@@ -1,7 +1,147 @@
-//! One reader per family of launchers.
+//! One reader per family of launchers. Each has `read(&Found)`.
+//!
+//! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
+//! invent entries for games that no list mentions: the engine finds those itself.
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+
+use crate::detect::Found;
+use crate::gamelist::{self, Dialect, List};
+use crate::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum ReadError {
+    #[error("{name} is recognised, but the app can't read it yet")]
+    NotYet { name: String },
+    #[error("{}: {problem}", path.display())]
+    Unreadable { path: PathBuf, problem: String },
+    /// The settings name a folder that isn't on this computer. Put the answer into
+    /// [`Found::moved`] with `configured` as the key, and read again.
+    #[error("the {holds} folder {configured:?} from the settings isn't on this computer")]
+    FolderMissing {
+        /// `games`, `lists` or `artwork`.
+        holds: &'static str,
+        configured: String,
+        /// A folder that is probably meant.
+        suggestion: Option<PathBuf>,
+    },
+}
+
+type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
+
+/// The reader of a product, or `None` when the app only recognises it.
+fn reader(product: &str) -> Option<Reader> {
+    Some(match product {
+        "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "folders" | "es-de-roms" => folders::read,
+        "emulationstation" | "retropie" | "batocera" | "knulli" | "retrobat" | "arkos"
+        | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
+        | "anbernic-stock" | "garlicos" => handheld::read,
+        "minui" | "nextui" | "myminui" | "pakui" => minui::read,
+        "muos" => muos::read,
+        _ => return None,
+    })
+}
+
+pub fn can_read(product: &str) -> bool {
+    reader(product).is_some()
+}
+
+/// Reads a recognised library. It never writes.
+pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
+    match reader(&found.product) {
+        Some(read) => read(found),
+        None => Err(ReadError::NotYet { name: found.name.clone() }),
+    }
+}
+
+/// Largest list or settings file that is read. Real ones have a few megabytes.
+const MAX_TEXT: u64 = 256 * 1024 * 1024;
+
+/// A whole small file, or a sentence that says why not.
+pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_TEXT {
+        return Err(format!("{size} bytes are too many for this kind of file"));
+    }
+    fs::read(path).map_err(|e| e.to_string())
+}
+
+pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
+    Note { code: code.into(), path: Some(path.to_path_buf()), text: text.into() }
+}
+
+/// Names and paths of the folders in a folder, sorted, without hidden ones.
+pub(crate) fn folders_in(folder: &Path) -> Vec<(String, PathBuf)> {
+    children(folder).filter(|(_, path)| path.is_dir()).collect()
+}
+
+/// Names and paths of the files in a folder, sorted, without hidden ones.
+pub(crate) fn files_in(folder: &Path) -> Vec<(String, PathBuf)> {
+    children(folder).filter(|(_, path)| path.is_file()).collect()
+}
+
+fn children(folder: &Path) -> impl Iterator<Item = (String, PathBuf)> {
+    let mut found: Vec<_> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|child| (child.file_name().to_string_lossy().into_owned(), child.path()))
+        .filter(|(name, _)| !name.starts_with('.'))
+        .collect();
+    found.sort();
+    found.into_iter()
+}
+
+/// Reads one `gamelist.xml`. A broken one becomes a note, and its games still come in without
+/// their details.
+pub(crate) fn game_list(path: &Path, dialect: &Dialect, notes: &mut Vec<Note>) -> Option<List> {
+    let list = read_file(path)
+        .and_then(|bytes| gamelist::read(&bytes, dialect).map_err(|e| e.to_string()));
+    list.map_err(|problem| notes.push(note("broken-list", path, problem))).ok()
+}
+
+/// A list entry as a source entry, without its media. Entries the launcher skips itself and
+/// entries without a file become notes.
+pub(crate) fn from_list(
+    entry: &gamelist::Entry,
+    system: &SourceSystem,
+    notes: &mut Vec<Note>,
+) -> Option<SourceEntry> {
+    if entry.superseded {
+        return None;
+    }
+    // An absolute path replaces the system folder here.
+    let path = system.path.join(&entry.file);
+    if entry.ignored {
+        let text = "The launcher skips this entry because of the way its path is written.";
+        notes.push(note("ignored-entry", &path, text));
+        return None;
+    }
+    let inside = path.strip_prefix(&system.path).ok();
+    let Some(inside) = inside.filter(|p| p.components().all(|c| c != Component::ParentDir)) else {
+        let text = "The list names a game outside its console folder.";
+        notes.push(note("entry-outside", &path, text));
+        return None;
+    };
+    if !path.exists() {
+        notes.push(note("entry-without-file", &path, "The list names a game that isn't there."));
+        return None;
+    }
+    let relative: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
+    Some(SourceEntry {
+        key: format!("{}/{}", system.folder, relative.join("/")),
+        folder: system.folder.clone(),
+        path: path.clone(),
+        fields: entry.fields.clone(),
+        extra: entry.extra.clone(),
+        ..SourceEntry::default()
+    })
+}
