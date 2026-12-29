@@ -26,6 +26,8 @@ export class World {
   /** System files the person added. */
   located = new Set<string>()
   answers = new Map<string, T.Answer>()
+  /** Incoming changes a test or the preview asks about, beside the unknown games. */
+  questions: T.Question[] = []
   undoAnswers: { answers: Map<string, T.Answer>; games: MockGame[] } | null = null
   lastCheck: T.CheckResult | null = null
   reports: T.Report[] = []

@@ -122,8 +122,13 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
         }
         // Looking into every folder beside the ones above would be slow and prove nothing.
         let near = |sign: &&Sign| level < 2 || !sign.all.iter().any(|path| path.starts_with('*'));
-        let fits = !found.targets.is_empty()
-            || product.signs.iter().filter(near).any(|sign| probe.check(sign, root, &mut found));
+        let mut fits = !found.targets.is_empty();
+        for sign in product.signs.iter().filter(near) {
+            // Another sign can still name the version.
+            if !fits || found.version.is_none() {
+                fits |= probe.check(sign, root, &mut found);
+            }
+        }
         // One console folder in a folder of other things isn't a library that starts there.
         if fits && !(product.weak && level > 0 && consoles_in(probe, root).len() < 2) {
             all.push(found);

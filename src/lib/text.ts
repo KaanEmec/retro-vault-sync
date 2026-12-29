@@ -8,7 +8,17 @@
 // `common`, `status` and `media` are shared. Every screen has its own part below.
 
 import { bytes, count, number } from './format'
-import type { ApiError, Field, FileStatus, MediaType, SortKey, SystemFileCondition } from './types'
+import type {
+  ApiError,
+  CheckResult,
+  Field,
+  FileStatus,
+  MediaType,
+  Operation,
+  QuestionKind,
+  SortKey,
+  SystemFileCondition,
+} from './types'
 
 const status: Record<FileStatus, string> & { discMissing: string } = {
   verified: 'Verified',
@@ -199,9 +209,144 @@ export const text = {
   },
   systemFiles: {
     title: 'System files',
+    intro: 'BIOS, firmware, support files and emulator settings.',
+    console: 'Console',
+    kind: 'File type',
+    condition: 'Condition',
+    allKinds: 'All types',
+    allConditions: 'All conditions',
+    groups: { bios: 'BIOS', firmware: 'Firmware', support: 'Support', settings: 'Settings' },
+    entries: (entries: number) => count(entries, 'entry', 'entries'),
+    noMatch: 'No matching files',
+    tryOther: 'Try a different system or type.',
+    reset: 'Reset',
+    none: 'No system files yet',
+    noneText: 'Import brings the BIOS files and settings it finds.',
+    requirement: 'Requirement',
+    role: 'Role',
+    system: 'System',
+    emulator: 'Emulator',
+    region: 'Region',
+    version: 'Version',
+    needed: 'Needed',
+    required: { true: 'Required', false: 'Optional' } as Record<string, string>,
+    inVault: 'In the vault',
+    file: 'File',
+    size: 'Size',
+    noFile: 'No file in the vault.',
+    verifiedCopy: 'Verified copy',
+    verifiedText: 'Checked against the vault record.',
+    notes: {
+      missing: 'Missing from the vault',
+      changed: 'The file has changed',
+      optional: 'Optional file',
+      unknown: 'Not known whether it is needed',
+      installation_needed: 'Install it on the device',
+    } satisfies Record<Exclude<SystemFileCondition, 'verified'>, string>,
+    locate: 'Locate file',
+    leftOut: 'Left out',
+    linked: (games: number) => count(games, 'linked game'),
+    more: (games: number) => `and ${number(games)} more`,
+  },
+  locate: {
+    title: (name: string) => `Locate ${name}`,
+    intro: 'Choose your own file. Its content is compared before anything is copied.',
+    folder: 'Look through a folder',
+    folderIntro: 'Choose a folder to search for everything that is missing. Nothing changes yet.',
+    chooseFile: 'Choose file',
+    lookThrough: 'Look through a folder',
+    verdict: { exact: 'Contents match', likely: 'Likely match', different: 'Different file' },
+    completes: (games: number) =>
+      `One copy serves ${count(games, 'game')}. The source stays intact.`,
+    nothing: 'Nothing missing was found in this folder.',
+    import: (files: number) => (files > 1 ? `Import ${number(files)} files` : 'Import file'),
+  },
+  check: {
+    start: 'Check files',
+    stop: 'Stop',
+    checking: 'Checking files',
+    complete: 'Check complete',
+    incomplete: 'Not every file was checked',
+    last: (time: string) => `Last check · ${time}`,
+    result: (result: CheckResult) =>
+      [
+        `${count(result.files, 'file')} in the vault`,
+        `${number(result.missing)} missing`,
+        `${number(result.changed)} changed`,
+        ...(result.unchecked
+          ? [`${number(result.unchecked)} could not be checked. Is every drive connected?`]
+          : []),
+      ].join(' · '),
   },
   attention: {
     title: 'Needs attention',
+    intro: 'Review file problems separately from possible matches.',
+    showIgnored: (items: number) => `Show ignored · ${number(items)}`,
+    undo: 'Undo last action',
+    backToGame: 'Back to the game',
+    showAll: 'Show everything',
+    problemsTitle: 'Problems',
+    problems: (problems: number) => `Problems · ${number(problems)}`,
+    questionsTitle: 'Questions',
+    noProblems: 'No unresolved file problems.',
+    noQuestions: 'No pending matches.',
+    inOrder: 'Everything is in order',
+    inOrderText: 'No file problems and no open questions.',
+    onlyIgnored: (items: number) => `Nothing left but ${count(items, 'ignored item')}`,
+    affected: (games: number, names: string, more: number) =>
+      `${count(games, 'game')}: ${names}` + (more > 0 ? ` and ${number(more)} more` : ''),
+    ignore: 'Ignore',
+    restore: 'Restore',
+    locate: 'Locate',
+    compare: 'Compare',
+    review: 'Review',
+    expected: 'Expected',
+    current: 'Current',
+    file: 'File',
+    size: 'Size',
+    fingerprint: 'SHA-256',
+    changedAt: 'Changed',
+    locateOriginal: 'Locate the original',
+    useCurrent: 'Use the current file',
+    vaultNow: 'In the vault',
+    incoming: 'Incoming',
+    groups: {
+      'file-name-match': {
+        title: 'Suggested matches',
+        accept: 'Accept match',
+        reject: 'Not this game',
+        acceptAll: (items: number) => `Accept ${number(items)} suggested matches`,
+        rejectAll: 'None of these',
+      },
+      field: {
+        title: 'Incoming changes',
+        accept: 'Use incoming',
+        reject: 'Keep mine',
+        acceptAll: (items: number) => `Use all ${number(items)} incoming`,
+        rejectAll: 'Keep all of mine',
+      },
+      media: {
+        title: 'Incoming artwork',
+        accept: 'Use new picture',
+        reject: 'Keep mine',
+        acceptAll: (items: number) => `Use all ${number(items)} new pictures`,
+        rejectAll: 'Keep all of mine',
+      },
+      'unmatched-media': {
+        title: 'Artwork without a certain game',
+        accept: 'Link to this game',
+        reject: 'Not this game',
+        acceptAll: (items: number) => `Link all ${number(items)}`,
+        rejectAll: 'None of these',
+      },
+      system: {
+        title: 'Systems to confirm',
+        accept: 'Use this system',
+        reject: 'Not this system',
+        acceptAll: (items: number) => `Accept ${number(items)} suggested systems`,
+        rejectAll: 'None of these',
+      },
+    } satisfies Record<QuestionKind, object>,
   },
   import: {
     title: 'Import',
@@ -211,6 +356,24 @@ export const text = {
   },
   activity: {
     title: 'Activity',
+    intro: 'Resume a copy or review an earlier report.',
+    inProgress: 'In progress',
+    reports: 'Reports',
+    empty: 'No imports or exports yet.',
+    summary: ({ kind, state, games, doneBytes, totalBytes }: Operation) => {
+      const [name, doing, done] =
+        kind === 'export'
+          ? ['Export', 'Exporting', 'exported']
+          : ['Import', 'Importing', 'imported']
+      const copied = `${totalBytes ? Math.floor((doneBytes / totalBytes) * 100) : 0}% copied`
+      return {
+        running: `${doing} ${count(games, 'game')} · ${copied}`,
+        interrupted: `${name} stopped · ${copied} · Continue or discard`,
+        partial: `${name} partly finished · ${count(games, 'game')}`,
+        done: `${count(games, 'game')} ${done} and checked`,
+        discarded: `${name} discarded · ${count(games, 'game')}`,
+      }[state]
+    },
   },
   settings: {
     title: 'Settings',

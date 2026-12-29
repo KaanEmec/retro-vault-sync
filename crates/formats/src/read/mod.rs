@@ -13,6 +13,7 @@ pub mod muos;
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
+use crate::{rules, systems};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -23,10 +24,11 @@ pub enum ReadError {
     #[error("{}: {problem}", path.display())]
     Unreadable { path: PathBuf, problem: String },
     /// The settings name a folder that isn't on this computer. Put the answer into
-    /// [`Found::moved`] with `configured` as the key, and read again.
+    /// [`Found::moved`] with `configured` as the key, and read again. One answer is usually
+    /// enough, because it says where the folders beside it are too.
     #[error("the {holds} folder {configured:?} from the settings isn't on this computer")]
     FolderMissing {
-        /// `games`, `lists` or `artwork`.
+        /// `games` or `artwork`. Artwork can be left out with an empty path as the answer.
         holds: &'static str,
         configured: String,
         /// A folder that is probably meant.
@@ -101,6 +103,12 @@ fn children(folder: &Path) -> impl Iterator<Item = (String, PathBuf)> {
     found.into_iter()
 }
 
+/// Whether a console folder has more in it than what ES-DE and EmuDeck put into every one.
+fn holds_games(folder: &Path) -> bool {
+    let generated = ["systeminfo.txt", "metadata.txt", "noload.txt"];
+    children(folder).any(|(name, path)| path.is_dir() || !generated.contains(&name.as_str()))
+}
+
 /// Reads one `gamelist.xml`. A broken one becomes a note, and its games still come in without
 /// their details.
 pub(crate) fn game_list(path: &Path, dialect: &Dialect, notes: &mut Vec<Note>) -> Option<List> {
@@ -120,14 +128,18 @@ pub(crate) fn from_list(
         return None;
     }
     // An absolute path replaces the system folder here.
-    let path = system.path.join(&entry.file);
+    let mut path = system.path.join(&entry.file);
     if entry.ignored {
         let text = "The launcher skips this entry because of the way its path is written.";
         notes.push(note("ignored-entry", &path, text));
         return None;
     }
-    let inside = path.strip_prefix(&system.path).ok();
-    let Some(inside) = inside.filter(|p| p.components().all(|c| c != Component::ParentDir)) else {
+    if !path.exists()
+        && let Some(here) = on_this_computer(&entry.file, system)
+    {
+        path = here;
+    }
+    let Some(key) = key(system, &path) else {
         let text = "The list names a game outside its console folder.";
         notes.push(note("entry-outside", &path, text));
         return None;
@@ -136,13 +148,56 @@ pub(crate) fn from_list(
         notes.push(note("entry-without-file", &path, "The list names a game that isn't there."));
         return None;
     }
-    let relative: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
     Some(SourceEntry {
-        key: format!("{}/{}", system.folder, relative.join("/")),
+        key,
         folder: system.folder.clone(),
-        path: path.clone(),
+        path,
         fields: entry.fields.clone(),
         extra: entry.extra.clone(),
         ..SourceEntry::default()
     })
+}
+
+/// `psx/Sea/Voyage.chd`, or `None` for a path that isn't in the folder of the system.
+pub(crate) fn key(system: &SourceSystem, path: &Path) -> Option<String> {
+    let inside = path.strip_prefix(&system.path).ok()?;
+    let mut key = system.folder.clone();
+    for part in inside.components() {
+        let Component::Normal(name) = part else { return None };
+        key = format!("{key}/{}", name.to_string_lossy());
+    }
+    (key != system.folder).then_some(key)
+}
+
+/// `/home/deck/ROMs/psx/Sea/Voyage.chd` from another computer is `Sea/Voyage.chd` in the `psx`
+/// folder here, if that file exists.
+fn on_this_computer(written: &str, system: &SourceSystem) -> Option<PathBuf> {
+    let parts: Vec<&str> = written.split(['/', '\\']).collect();
+    let after = |(at, name): (usize, &&str)| {
+        name.eq_ignore_ascii_case(&system.folder)
+            .then(|| system.path.join(parts[at + 1..].iter().collect::<PathBuf>()))
+    };
+    parts.iter().enumerate().filter_map(after).find(|path| *path != system.path && path.exists())
+}
+
+/// The console of a folder, by the names of the targets that fit the library. `None` when they
+/// disagree or the folder is used for several consoles, so that the person can be asked.
+pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
+    let mut consoles: Vec<&str> = rules::all()
+        .iter()
+        .filter(|t| match found.targets.is_empty() {
+            true => t.product == found.product,
+            false => found.targets.contains(&t.id),
+        })
+        .filter_map(|target| systems::folders(&target.folders))
+        .flat_map(|folders| folders.for_folder(folder))
+        .map(|system| system.id)
+        .collect();
+    consoles.sort_unstable();
+    consoles.dedup();
+    match consoles.as_slice() {
+        [] => systems::find(folder).map(|system| system.id.to_string()),
+        [console] => Some(console.to_string()),
+        _ => None,
+    }
 }
