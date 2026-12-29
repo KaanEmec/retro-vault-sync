@@ -44,53 +44,59 @@ emulator	saturn	libretro/beetle_saturn	optional	mpr-18811-mx.ic1			mpr-18811-mx.
 emulator	saturn	libretro/beetle_saturn	optional	mpr-19367-mx.ic1			mpr-19367-mx.ic1		1cd19988d1d72a3e7caa0b73234c96b4	56c1b93da6b660bf393fbf48ca47569000ef4047	b9644b52	2097152
 emulator	sega32x	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
 emulator	gamegear	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
-emulator	mark3	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
+emulator	mastersystem	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
 emulator	megadrive	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
 emulator	segacd	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
-emulator	multivision	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
+emulator	segapico	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
+emulator	sg-1000	libretro/blastem	optional	rom.db			rom.db		ff4a3572475236e859e3e9ac5c87d1f1	02c287d10da6de579af7a4ce73b134bbdf23c970	c94e8c8b	17742
 emulator	segacd	libretro/blastem	optional	bios_CD_U.bin		us	bios_CD_U.bin		2efd74e3232ff260e371b99f84024f7f	f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed	c6d10268	131072
 emulator	segacd	libretro/blastem	optional	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
 emulator	segacd	libretro/blastem	optional	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
 emulator	sega32x	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
 emulator	gamegear	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
-emulator	mark3	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
+emulator	mastersystem	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
 emulator	megadrive	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
 emulator	segacd	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
-emulator	multivision	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
+emulator	segapico	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
+emulator	sg-1000	libretro/blastem	optional	32X_M_BIOS.bin			32X_M_BIOS.bin		f88354ec482be09aeccd76a97bb75868	1e5b0b2441a4979b6966d942b20cc76c413b8c5e	dd9c46b8	2048
 emulator	sega32x	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
 emulator	gamegear	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
-emulator	mark3	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
+emulator	mastersystem	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
 emulator	megadrive	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
 emulator	segacd	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
-emulator	multivision	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
+emulator	segapico	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
+emulator	sg-1000	libretro/blastem	optional	32X_S_BIOS.bin			32X_S_BIOS.bin		7f041b6a55cd7423a6c08a219335269e	4103668c1bbd66c5e24558e73d4f3f92061a109a	bfda1fe5	1024
 emulator	sega32x	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
 emulator	gamegear	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
-emulator	mark3	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
+emulator	mastersystem	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
 emulator	megadrive	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
 emulator	segacd	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
-emulator	multivision	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
+emulator	segapico	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
+emulator	sg-1000	libretro/blastem	optional	32X_G_BIOS.bin			32X_G_BIOS.bin		6a5433f6a132a2b683635819a6dcf085	dbebd76a448447cb6e524ac3cb0fd19fc065d944	5c12eae8	256
 emulator	megadrive	libretro/blastem	optional	bios_MD.bin			bios_MD.bin		d3293ebaaa7f4eb2a6766b68a0fb4609	3f50b76b0529db7f79c396b5e808cc0786ffc311	3f888cf4	2048
 emulator	sega32x	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
 emulator	gamegear	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
-emulator	mark3	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
+emulator	mastersystem	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
 emulator	megadrive	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
 emulator	segacd	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
-emulator	multivision	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
+emulator	segapico	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
+emulator	sg-1000	libretro/blastem	optional	colecovision.rom			colecovision.rom		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
 emulator	sega32x	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
 emulator	gamegear	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
-emulator	mark3	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
+emulator	mastersystem	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
 emulator	megadrive	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
 emulator	segacd	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
-emulator	multivision	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
+emulator	segapico	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
+emulator	sg-1000	libretro/blastem	optional	laseractive_dyw_1322a.bin			laseractive_dyw_1322a.bin		d6ccd1da5c4a1b22c64e6eec899e0daf	b1e48d1f5e494a6cbece61cfca4469dea33fba4b	3d6f6ed3	65536
 emulator	msx	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
 emulator	msx2	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
 emulator	colecovision	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
-emulator	multivision	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
+emulator	sg-1000	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
 emulator	spectravideo	libretro/bluemsx	required	msxromdb.xml			Databases/msxromdb.xml		c0a94965701431e0df29949189e424dd	573aa830b7bef4452808b40df883469907db2fed	ed4c6720	930986
 emulator	msx	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
 emulator	msx2	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
 emulator	colecovision	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
-emulator	multivision	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
+emulator	sg-1000	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
 emulator	spectravideo	libretro/bluemsx	required	MSX.rom			Machines/Shared Roms/MSX.rom		364a1a579fe5cb8dba54519bcfcdac0d	e998f0c441f4f1800ef44e42cd1659150206cf79	a317e6b4	32768
 emulator	gba	libretro/boytacean	optional	gba_bios.bin			gba_bios.bin		a860e8c0b6d573d191e4ec7db1b1e4f6	300c20df6731a33952ded8c436f7f186d25d3492	81977335	16384
 emulator	saturn	libretro/brimir	optional	Sega Saturn BIOS v1.01 (JAP).bin			Sega Saturn BIOS v1.01 (JAP).bin					
@@ -624,51 +630,95 @@ emulator	psx	libretro/duckstation	required	scph5502.bin		eu	scph5502.bin		32736f
 emulator	scv	libretro/emuscv	required	upd7801g.s01			upd7801g.s01		635a978fd40db9a18ee44eff449fc126	6e89d1227581c76441a53d605f9e324185f1da33	7ac06182	4096
 emulator	gb	libretro/emux_gb	required	dmg_boot.bin			dmg_boot.bin		32fbbd84168d3482956eb3c5051637f5	4ed31ec6b0b175bb109c0eb5fd3d193da823339f	59c8598e	256
 emulator	gbc	libretro/emux_gb	required	dmg_boot.bin			dmg_boot.bin		32fbbd84168d3482956eb3c5051637f5	4ed31ec6b0b175bb109c0eb5fd3d193da823339f	59c8598e	256
-emulator	mark3	libretro/emux_sms	required	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
+emulator	mastersystem	libretro/emux_sms	required	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
+emulator	enterprise	libretro/ep128emu_core	optional	exos21.rom			ep128emu/roms/exos21.rom		f36f24cbb87745fbd2714e4df881db09	55315b20fecb4441a07ee4bc5dc7153f396e0a2e	982a3b44	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	exos21.rom			ep128emu/roms/exos21.rom		f36f24cbb87745fbd2714e4df881db09	55315b20fecb4441a07ee4bc5dc7153f396e0a2e	982a3b44	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	exos21.rom			ep128emu/roms/exos21.rom		f36f24cbb87745fbd2714e4df881db09	55315b20fecb4441a07ee4bc5dc7153f396e0a2e	982a3b44	32768
+emulator	tvc	libretro/ep128emu_core	optional	exos21.rom			ep128emu/roms/exos21.rom		f36f24cbb87745fbd2714e4df881db09	55315b20fecb4441a07ee4bc5dc7153f396e0a2e	982a3b44	32768
+emulator	enterprise	libretro/ep128emu_core	optional	basic21.rom			ep128emu/roms/basic21.rom		e972fe42b398c9ff1d93ff014786aec6	03bbb386cf530e804363acdfc1d13e64cf28af2e	55f96251	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	basic21.rom			ep128emu/roms/basic21.rom		e972fe42b398c9ff1d93ff014786aec6	03bbb386cf530e804363acdfc1d13e64cf28af2e	55f96251	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	basic21.rom			ep128emu/roms/basic21.rom		e972fe42b398c9ff1d93ff014786aec6	03bbb386cf530e804363acdfc1d13e64cf28af2e	55f96251	16384
+emulator	tvc	libretro/ep128emu_core	optional	basic21.rom			ep128emu/roms/basic21.rom		e972fe42b398c9ff1d93ff014786aec6	03bbb386cf530e804363acdfc1d13e64cf28af2e	55f96251	16384
+emulator	enterprise	libretro/ep128emu_core	optional	exdos13.rom			ep128emu/roms/exdos13.rom		ddff70c014d1958dc75378b6c9aab6f8	cb43ab3676b93c279f1ed8ffcb0d4dcd4b34e631	e0135929	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	exdos13.rom			ep128emu/roms/exdos13.rom		ddff70c014d1958dc75378b6c9aab6f8	cb43ab3676b93c279f1ed8ffcb0d4dcd4b34e631	e0135929	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	exdos13.rom			ep128emu/roms/exdos13.rom		ddff70c014d1958dc75378b6c9aab6f8	cb43ab3676b93c279f1ed8ffcb0d4dcd4b34e631	e0135929	32768
+emulator	tvc	libretro/ep128emu_core	optional	exdos13.rom			ep128emu/roms/exdos13.rom		ddff70c014d1958dc75378b6c9aab6f8	cb43ab3676b93c279f1ed8ffcb0d4dcd4b34e631	e0135929	32768
+emulator	enterprise	libretro/ep128emu_core	optional	exos20.rom			ep128emu/roms/exos20.rom		5ad3baaad3b5156d6b60b34229a676fb	6033a0535136c40c47137e4d1cd9273c06d5fdff	d421795f	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	exos20.rom			ep128emu/roms/exos20.rom		5ad3baaad3b5156d6b60b34229a676fb	6033a0535136c40c47137e4d1cd9273c06d5fdff	d421795f	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	exos20.rom			ep128emu/roms/exos20.rom		5ad3baaad3b5156d6b60b34229a676fb	6033a0535136c40c47137e4d1cd9273c06d5fdff	d421795f	32768
+emulator	tvc	libretro/ep128emu_core	optional	exos20.rom			ep128emu/roms/exos20.rom		5ad3baaad3b5156d6b60b34229a676fb	6033a0535136c40c47137e4d1cd9273c06d5fdff	d421795f	32768
+emulator	enterprise	libretro/ep128emu_core	optional	basic20.rom			ep128emu/roms/basic20.rom		8e18edce4a7acb2c33cc0ab18f988482	61d0987b906146e21b94f265d5b51b4938c986a9	1228de34	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	basic20.rom			ep128emu/roms/basic20.rom		8e18edce4a7acb2c33cc0ab18f988482	61d0987b906146e21b94f265d5b51b4938c986a9	1228de34	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	basic20.rom			ep128emu/roms/basic20.rom		8e18edce4a7acb2c33cc0ab18f988482	61d0987b906146e21b94f265d5b51b4938c986a9	1228de34	16384
+emulator	tvc	libretro/ep128emu_core	optional	basic20.rom			ep128emu/roms/basic20.rom		8e18edce4a7acb2c33cc0ab18f988482	61d0987b906146e21b94f265d5b51b4938c986a9	1228de34	16384
+emulator	enterprise	libretro/ep128emu_core	optional	epfileio.rom			ep128emu/roms/epfileio.rom		a68ebcbc73a4d2178d755b7755bf18fe	2f9077bcd89b1ec42dbdcd55d335bdbaf361eff3	60c79925	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	epfileio.rom			ep128emu/roms/epfileio.rom		a68ebcbc73a4d2178d755b7755bf18fe	2f9077bcd89b1ec42dbdcd55d335bdbaf361eff3	60c79925	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	epfileio.rom			ep128emu/roms/epfileio.rom		a68ebcbc73a4d2178d755b7755bf18fe	2f9077bcd89b1ec42dbdcd55d335bdbaf361eff3	60c79925	16384
+emulator	tvc	libretro/ep128emu_core	optional	epfileio.rom			ep128emu/roms/epfileio.rom		a68ebcbc73a4d2178d755b7755bf18fe	2f9077bcd89b1ec42dbdcd55d335bdbaf361eff3	60c79925	16384
+emulator	enterprise	libretro/ep128emu_core	optional	exos24uk.rom			ep128emu/roms/exos24uk.rom		55af78f877a21ca45eb2df68a74fcc60	cf12e971623a54bf8c4f891ca3a36d969f205c49	c099a5e3	65536
 emulator	amstradcpc	libretro/ep128emu_core	optional	exos24uk.rom			ep128emu/roms/exos24uk.rom		55af78f877a21ca45eb2df68a74fcc60	cf12e971623a54bf8c4f891ca3a36d969f205c49	c099a5e3	65536
 emulator	zxspectrum	libretro/ep128emu_core	optional	exos24uk.rom			ep128emu/roms/exos24uk.rom		55af78f877a21ca45eb2df68a74fcc60	cf12e971623a54bf8c4f891ca3a36d969f205c49	c099a5e3	65536
+emulator	tvc	libretro/ep128emu_core	optional	exos24uk.rom			ep128emu/roms/exos24uk.rom		55af78f877a21ca45eb2df68a74fcc60	cf12e971623a54bf8c4f891ca3a36d969f205c49	c099a5e3	65536
+emulator	enterprise	libretro/ep128emu_core	optional	hun.rom			ep128emu/roms/hun.rom		22167938f142c222f40992839aa21a06	325a5e28c2a0d896711f8829e7ff14fed5dd4103	596ab6d6	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	hun.rom			ep128emu/roms/hun.rom		22167938f142c222f40992839aa21a06	325a5e28c2a0d896711f8829e7ff14fed5dd4103	596ab6d6	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	hun.rom			ep128emu/roms/hun.rom		22167938f142c222f40992839aa21a06	325a5e28c2a0d896711f8829e7ff14fed5dd4103	596ab6d6	16384
+emulator	tvc	libretro/ep128emu_core	optional	hun.rom			ep128emu/roms/hun.rom		22167938f142c222f40992839aa21a06	325a5e28c2a0d896711f8829e7ff14fed5dd4103	596ab6d6	16384
+emulator	enterprise	libretro/ep128emu_core	optional	epd19hft.rom			ep128emu/roms/epd19hft.rom		12cfc9c7e48c8a16c2e09edbd926d467	8f28fe73d13e94dd1da02519908ecc6eebe104f6	bd503eeb	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	epd19hft.rom			ep128emu/roms/epd19hft.rom		12cfc9c7e48c8a16c2e09edbd926d467	8f28fe73d13e94dd1da02519908ecc6eebe104f6	bd503eeb	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	epd19hft.rom			ep128emu/roms/epd19hft.rom		12cfc9c7e48c8a16c2e09edbd926d467	8f28fe73d13e94dd1da02519908ecc6eebe104f6	bd503eeb	32768
+emulator	tvc	libretro/ep128emu_core	optional	epd19hft.rom			ep128emu/roms/epd19hft.rom		12cfc9c7e48c8a16c2e09edbd926d467	8f28fe73d13e94dd1da02519908ecc6eebe104f6	bd503eeb	32768
+emulator	enterprise	libretro/ep128emu_core	optional	zt19hfnt.rom			ep128emu/roms/zt19hfnt.rom		653daaf7b9b29c2c4e577f489580f247	9dd7f38a74f119f142b17e5a16ebd8afa7bbea01	58239527	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	zt19hfnt.rom			ep128emu/roms/zt19hfnt.rom		653daaf7b9b29c2c4e577f489580f247	9dd7f38a74f119f142b17e5a16ebd8afa7bbea01	58239527	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	zt19hfnt.rom			ep128emu/roms/zt19hfnt.rom		653daaf7b9b29c2c4e577f489580f247	9dd7f38a74f119f142b17e5a16ebd8afa7bbea01	58239527	32768
+emulator	tvc	libretro/ep128emu_core	optional	zt19hfnt.rom			ep128emu/roms/zt19hfnt.rom		653daaf7b9b29c2c4e577f489580f247	9dd7f38a74f119f142b17e5a16ebd8afa7bbea01	58239527	32768
+emulator	enterprise	libretro/ep128emu_core	optional	brd.rom			ep128emu/roms/brd.rom		6af0402906944fd134004b85097c8524	f34f0c330b44dbf2548329bea954d5991dec30ca	6999d6a3	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	brd.rom			ep128emu/roms/brd.rom		6af0402906944fd134004b85097c8524	f34f0c330b44dbf2548329bea954d5991dec30ca	6999d6a3	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	brd.rom			ep128emu/roms/brd.rom		6af0402906944fd134004b85097c8524	f34f0c330b44dbf2548329bea954d5991dec30ca	6999d6a3	16384
+emulator	tvc	libretro/ep128emu_core	optional	brd.rom			ep128emu/roms/brd.rom		6af0402906944fd134004b85097c8524	f34f0c330b44dbf2548329bea954d5991dec30ca	6999d6a3	16384
+emulator	enterprise	libretro/ep128emu_core	optional	zt19uk.rom			ep128emu/roms/zt19uk.rom		228540b6be83ae2acd7569c8ff0f91d0	b7af62f0bc95fdca4b31d236f8327dafc80f83b7	d6deedf1	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	zt19uk.rom			ep128emu/roms/zt19uk.rom		228540b6be83ae2acd7569c8ff0f91d0	b7af62f0bc95fdca4b31d236f8327dafc80f83b7	d6deedf1	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	zt19uk.rom			ep128emu/roms/zt19uk.rom		228540b6be83ae2acd7569c8ff0f91d0	b7af62f0bc95fdca4b31d236f8327dafc80f83b7	d6deedf1	32768
+emulator	tvc	libretro/ep128emu_core	optional	zt19uk.rom			ep128emu/roms/zt19uk.rom		228540b6be83ae2acd7569c8ff0f91d0	b7af62f0bc95fdca4b31d236f8327dafc80f83b7	d6deedf1	32768
+emulator	enterprise	libretro/ep128emu_core	optional	tvc22_sys.rom			ep128emu/roms/tvc22_sys.rom		8c54285f541930cde766069942bad0f2	f2572ee83d09fc08f4de4a62f101c8bb301a9505	79fa818c	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	tvc22_sys.rom			ep128emu/roms/tvc22_sys.rom		8c54285f541930cde766069942bad0f2	f2572ee83d09fc08f4de4a62f101c8bb301a9505	79fa818c	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	tvc22_sys.rom			ep128emu/roms/tvc22_sys.rom		8c54285f541930cde766069942bad0f2	f2572ee83d09fc08f4de4a62f101c8bb301a9505	79fa818c	16384
+emulator	tvc	libretro/ep128emu_core	optional	tvc22_sys.rom			ep128emu/roms/tvc22_sys.rom		8c54285f541930cde766069942bad0f2	f2572ee83d09fc08f4de4a62f101c8bb301a9505	79fa818c	16384
+emulator	enterprise	libretro/ep128emu_core	optional	tvc22_ext.rom			ep128emu/roms/tvc22_ext.rom		5ce95a26ceed5bec73995d83568da9cf	abf119cf947ea32defd08b29a8a25d75f6bd4987	05e1c3a8	8192
 emulator	amstradcpc	libretro/ep128emu_core	optional	tvc22_ext.rom			ep128emu/roms/tvc22_ext.rom		5ce95a26ceed5bec73995d83568da9cf	abf119cf947ea32defd08b29a8a25d75f6bd4987	05e1c3a8	8192
 emulator	zxspectrum	libretro/ep128emu_core	optional	tvc22_ext.rom			ep128emu/roms/tvc22_ext.rom		5ce95a26ceed5bec73995d83568da9cf	abf119cf947ea32defd08b29a8a25d75f6bd4987	05e1c3a8	8192
+emulator	tvc	libretro/ep128emu_core	optional	tvc22_ext.rom			ep128emu/roms/tvc22_ext.rom		5ce95a26ceed5bec73995d83568da9cf	abf119cf947ea32defd08b29a8a25d75f6bd4987	05e1c3a8	8192
+emulator	enterprise	libretro/ep128emu_core	optional	tvcfileio.rom			ep128emu/roms/tvcfileio.rom		a2cf86ba8e7fc58b242137fe59036832	98889c3a56b11dedf077f866ed2e12d51b604113	950e32fd	8192
 emulator	amstradcpc	libretro/ep128emu_core	optional	tvcfileio.rom			ep128emu/roms/tvcfileio.rom		a2cf86ba8e7fc58b242137fe59036832	98889c3a56b11dedf077f866ed2e12d51b604113	950e32fd	8192
 emulator	zxspectrum	libretro/ep128emu_core	optional	tvcfileio.rom			ep128emu/roms/tvcfileio.rom		a2cf86ba8e7fc58b242137fe59036832	98889c3a56b11dedf077f866ed2e12d51b604113	950e32fd	8192
+emulator	tvc	libretro/ep128emu_core	optional	tvcfileio.rom			ep128emu/roms/tvcfileio.rom		a2cf86ba8e7fc58b242137fe59036832	98889c3a56b11dedf077f866ed2e12d51b604113	950e32fd	8192
+emulator	enterprise	libretro/ep128emu_core	optional	tvc_dos12d.rom			ep128emu/roms/tvc_dos12d.rom		88dc7876d584f90e4106f91444ab23b7	072c6160d4e7d406f5d8f5b1b66066c797d35561	1466aed4	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	tvc_dos12d.rom			ep128emu/roms/tvc_dos12d.rom		88dc7876d584f90e4106f91444ab23b7	072c6160d4e7d406f5d8f5b1b66066c797d35561	1466aed4	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	tvc_dos12d.rom			ep128emu/roms/tvc_dos12d.rom		88dc7876d584f90e4106f91444ab23b7	072c6160d4e7d406f5d8f5b1b66066c797d35561	1466aed4	16384
+emulator	tvc	libretro/ep128emu_core	optional	tvc_dos12d.rom			ep128emu/roms/tvc_dos12d.rom		88dc7876d584f90e4106f91444ab23b7	072c6160d4e7d406f5d8f5b1b66066c797d35561	1466aed4	16384
+emulator	enterprise	libretro/ep128emu_core	optional	cpc464.rom			ep128emu/roms/cpc464.rom		a993f85b88ac4350cf4d41554e87fe4f	56d39c463da60968d93e58b4ba0e675829412a20	40852f25	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	cpc464.rom			ep128emu/roms/cpc464.rom		a993f85b88ac4350cf4d41554e87fe4f	56d39c463da60968d93e58b4ba0e675829412a20	40852f25	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	cpc464.rom			ep128emu/roms/cpc464.rom		a993f85b88ac4350cf4d41554e87fe4f	56d39c463da60968d93e58b4ba0e675829412a20	40852f25	32768
+emulator	tvc	libretro/ep128emu_core	optional	cpc464.rom			ep128emu/roms/cpc464.rom		a993f85b88ac4350cf4d41554e87fe4f	56d39c463da60968d93e58b4ba0e675829412a20	40852f25	32768
+emulator	enterprise	libretro/ep128emu_core	optional	cpc664.rom			ep128emu/roms/cpc664.rom		5a384a2310f472c7857888371c00ed66	073a7665527b5bd8a148747a3947dbd3328682c8	9ab5a036	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	cpc664.rom			ep128emu/roms/cpc664.rom		5a384a2310f472c7857888371c00ed66	073a7665527b5bd8a148747a3947dbd3328682c8	9ab5a036	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	cpc664.rom			ep128emu/roms/cpc664.rom		5a384a2310f472c7857888371c00ed66	073a7665527b5bd8a148747a3947dbd3328682c8	9ab5a036	32768
+emulator	tvc	libretro/ep128emu_core	optional	cpc664.rom			ep128emu/roms/cpc664.rom		5a384a2310f472c7857888371c00ed66	073a7665527b5bd8a148747a3947dbd3328682c8	9ab5a036	32768
+emulator	enterprise	libretro/ep128emu_core	optional	cpc6128.rom			ep128emu/roms/cpc6128.rom		b96280dc6c95a48857b4b8eb931533ae	5977adbad3f7c1e0e082cd02fe76a700d9860c30	9e827fe1	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	cpc6128.rom			ep128emu/roms/cpc6128.rom		b96280dc6c95a48857b4b8eb931533ae	5977adbad3f7c1e0e082cd02fe76a700d9860c30	9e827fe1	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	cpc6128.rom			ep128emu/roms/cpc6128.rom		b96280dc6c95a48857b4b8eb931533ae	5977adbad3f7c1e0e082cd02fe76a700d9860c30	9e827fe1	32768
+emulator	tvc	libretro/ep128emu_core	optional	cpc6128.rom			ep128emu/roms/cpc6128.rom		b96280dc6c95a48857b4b8eb931533ae	5977adbad3f7c1e0e082cd02fe76a700d9860c30	9e827fe1	32768
+emulator	enterprise	libretro/ep128emu_core	optional	cpc_amsdos.rom			ep128emu/roms/cpc_amsdos.rom		25629dfe870d097469c217b95fdc1c95	39102c8e9cb55fcc0b9b62098780ed4a3cb6a4bb	1fe22ecd	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	cpc_amsdos.rom			ep128emu/roms/cpc_amsdos.rom		25629dfe870d097469c217b95fdc1c95	39102c8e9cb55fcc0b9b62098780ed4a3cb6a4bb	1fe22ecd	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	cpc_amsdos.rom			ep128emu/roms/cpc_amsdos.rom		25629dfe870d097469c217b95fdc1c95	39102c8e9cb55fcc0b9b62098780ed4a3cb6a4bb	1fe22ecd	16384
+emulator	tvc	libretro/ep128emu_core	optional	cpc_amsdos.rom			ep128emu/roms/cpc_amsdos.rom		25629dfe870d097469c217b95fdc1c95	39102c8e9cb55fcc0b9b62098780ed4a3cb6a4bb	1fe22ecd	16384
+emulator	enterprise	libretro/ep128emu_core	optional	zx128.rom			ep128emu/roms/zx128.rom		85fede415f4294cc777517d7eada482e	16375d42ea109b47edded7a16028de7fdb3013a1	2cbe8995	32768
 emulator	amstradcpc	libretro/ep128emu_core	optional	zx128.rom			ep128emu/roms/zx128.rom		85fede415f4294cc777517d7eada482e	16375d42ea109b47edded7a16028de7fdb3013a1	2cbe8995	32768
 emulator	zxspectrum	libretro/ep128emu_core	optional	zx128.rom			ep128emu/roms/zx128.rom		85fede415f4294cc777517d7eada482e	16375d42ea109b47edded7a16028de7fdb3013a1	2cbe8995	32768
+emulator	tvc	libretro/ep128emu_core	optional	zx128.rom			ep128emu/roms/zx128.rom		85fede415f4294cc777517d7eada482e	16375d42ea109b47edded7a16028de7fdb3013a1	2cbe8995	32768
+emulator	enterprise	libretro/ep128emu_core	optional	zx48.rom			ep128emu/roms/zx48.rom		4c42a2f075212361c3117015b107ff68	5ea7c2b824672e914525d1d5c419d71b84a426a2	ddee531f	16384
 emulator	amstradcpc	libretro/ep128emu_core	optional	zx48.rom			ep128emu/roms/zx48.rom		4c42a2f075212361c3117015b107ff68	5ea7c2b824672e914525d1d5c419d71b84a426a2	ddee531f	16384
 emulator	zxspectrum	libretro/ep128emu_core	optional	zx48.rom			ep128emu/roms/zx48.rom		4c42a2f075212361c3117015b107ff68	5ea7c2b824672e914525d1d5c419d71b84a426a2	ddee531f	16384
+emulator	tvc	libretro/ep128emu_core	optional	zx48.rom			ep128emu/roms/zx48.rom		4c42a2f075212361c3117015b107ff68	5ea7c2b824672e914525d1d5c419d71b84a426a2	ddee531f	16384
 emulator	arcade	libretro/fbneo_cps12	optional	hiscore.dat			fbneo/hiscore.dat		37fc4e050b53a1ef2c2e7f3042553025	1bef29ccc16eeb2e3c0759bfd2a4f86b1aba03a7	92cfba00	324575
 emulator	neogeo	libretro/fbneo	optional	neogeo.zip			fbneo/neogeo.zip		00dad01abdbf8ea9e79ad2fe11bdb182	deb62b0074b8cae4f162c257662136733cfc76ad	81315163	1859335
 emulator	neogeocd	libretro/fbneo	optional	neocdz.zip			fbneo/neocdz.zip		62d56b126e78f3d82faa4ee8a92c3e82	4f28af31ca0defdd73d80edec2fa296908e624dc	6fc3e0de	214681
@@ -785,8 +835,8 @@ emulator	pcengine	libretro/geargrafx	optional	pac-n10.bin			pac-n10.bin		f0fb8a4
 emulator	pcenginecd	libretro/geargrafx	optional	pac-n10.bin			pac-n10.bin		f0fb8a4605ac7eefbafd4f2d5a793cc8	f7412aa822d70a55b2ff3d7095137263dc54f6b6	01223dd5	524288
 emulator	atarilynx	libretro/gearlynx	required	lynxboot.img			lynxboot.img		fcd403db69f54290b51035d82f835e7b	e4ed47fae31693e016b081c6bda48da5b70d7ccb	0d973c9d	512
 emulator	gamegear	libretro/gearsystem	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
-emulator	mark3	libretro/gearsystem	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
-emulator	multivision	libretro/gearsystem	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
+emulator	mastersystem	libretro/gearsystem	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
+emulator	sg-1000	libretro/gearsystem	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
 emulator	gamegear	libretro/gearsystem	optional	bios.gg			bios.gg		672e104c3be3a238301aceffc3b23fd6	914aa165e3d879f060be77870d345b60cfeb4ede	0ebea9d4	1024
 emulator	fmtowns	libretro/geartowns	required	FMT_SYS.ROM			geartowns/FMT_SYS.ROM		feaf8c5675151e00cfe3ad27673bff29	15d9cc705f3534fe97a2386e4d4848a1602cc534	53319e23	262144
 emulator	fmtowns	libretro/geartowns	required	FMT_DOS.ROM			geartowns/FMT_DOS.ROM		0585b19930d4a7f4c71bcc8a33746588	57fd146478226f7f215caf63154c763a6d52165e	112872ee	524288
@@ -940,8 +990,8 @@ emulator	segacd	libretro/jgenesis	optional	bios_CD_E.bin		eu	bios_CD_E.bin		e66f
 emulator	segacd	libretro/jgenesis	optional	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
 emulator	gba	libretro/jgenesis	optional	gba_bios.bin			gba_bios.bin		a860e8c0b6d573d191e4ec7db1b1e4f6	300c20df6731a33952ded8c436f7f186d25d3492	81977335	16384
 emulator	pcenginecd	libretro/jgenesis	optional	syscard3.pce			syscard3.pce		38179df8f4ac870017db21ebcbf53114	79f5ff55dd10187c7fd7b8daab0b3ffbd1f56a2c	6d9a73ef	262144
-emulator	multivision	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
-emulator	mark3	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
+emulator	sg-1000	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
+emulator	mastersystem	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
 emulator	gamegear	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
 emulator	megadrive	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
 emulator	segacd	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
@@ -953,8 +1003,8 @@ emulator	gbc	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9
 emulator	gba	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
 emulator	pcengine	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
 emulator	pcenginecd	libretro/jgenesis	optional	dsp1.rom			dsp1.rom		428fdb968d54353d9c9eced1b0586671	188d471fefea71eb53f0ee7064697ff0971b1014	e359f184	8192
-emulator	multivision	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
-emulator	mark3	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
+emulator	sg-1000	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
+emulator	mastersystem	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
 emulator	gamegear	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
 emulator	megadrive	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
 emulator	segacd	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
@@ -966,8 +1016,8 @@ emulator	gbc	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0
 emulator	gba	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
 emulator	pcengine	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
 emulator	pcenginecd	libretro/jgenesis	optional	dsp2.rom			dsp2.rom		9ebbdcec67c0c01d5a0593d3cf167c9e	198c4b1c3bfc6d69e734c5957af3dbfa26238dfb	9a984974	8192
-emulator	multivision	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
-emulator	mark3	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
+emulator	sg-1000	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
+emulator	mastersystem	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
 emulator	gamegear	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
 emulator	megadrive	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
 emulator	segacd	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
@@ -979,8 +1029,8 @@ emulator	gbc	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be
 emulator	gba	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
 emulator	pcengine	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
 emulator	pcenginecd	libretro/jgenesis	optional	dsp3.rom			dsp3.rom		484908d68405d44e2be757b4e1e75d15	558da7cb3bd3876a6ca693661ffc6c110e948cf9	d4a38ee7	8192
-emulator	multivision	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
-emulator	mark3	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
+emulator	sg-1000	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
+emulator	mastersystem	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
 emulator	gamegear	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
 emulator	megadrive	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
 emulator	segacd	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
@@ -992,8 +1042,8 @@ emulator	gbc	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218
 emulator	gba	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
 emulator	pcengine	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
 emulator	pcenginecd	libretro/jgenesis	optional	dsp4.rom			dsp4.rom		f229fda2d7b33c5a218cba28147ab9b8	af6478aecb6f1b67177e79c82ca04c56250a8c72	e15384c0	8192
-emulator	multivision	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
-emulator	mark3	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
+emulator	sg-1000	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
+emulator	mastersystem	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
 emulator	gamegear	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
 emulator	megadrive	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
 emulator	segacd	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
@@ -1005,8 +1055,8 @@ emulator	gbc	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c
 emulator	gba	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
 emulator	pcengine	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
 emulator	pcenginecd	libretro/jgenesis	optional	st010.rom			st010.rom		636093910fbaff60c8b327be00aefbd9	6472828403de3589433a906e2c3f3d274c0ff008	8fc29d4c	53248
-emulator	multivision	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
-emulator	mark3	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
+emulator	sg-1000	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
+emulator	mastersystem	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
 emulator	gamegear	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
 emulator	megadrive	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
 emulator	segacd	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
@@ -1018,8 +1068,8 @@ emulator	gbc	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b65
 emulator	gba	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
 emulator	pcengine	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
 emulator	pcenginecd	libretro/jgenesis	optional	st011.rom			st011.rom		5c209ce0283632b6574ad835bf862bee	fecbae2cec76c710422486baa186ffa7ca1cf925	84aab2ae	53248
-emulator	multivision	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
-emulator	mark3	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
+emulator	sg-1000	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
+emulator	mastersystem	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
 emulator	gamegear	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
 emulator	megadrive	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
 emulator	segacd	libretro/jgenesis	optional	st018.rom			st018.rom		dafae0e0c71c924075811c595c61a30e	91383b92745cc7cc4f15409ac5bc2c2f699a43f1	5c403cc5	163840
@@ -1485,13 +1535,13 @@ emulator	snes	libretro/nside_sfc_balanced	optional	program.rom			SGB2.sfc/progra
 emulator	gb	libretro/nside_sfc_balanced	optional	program.rom			SGB2.sfc/program.rom		8ecd73eb4edf7ed7e81aef1be80031d5	e5b2922ca137051059e4269b236d07a22c07bc84	cb176e45	524288
 emulator	gbc	libretro/nside_sfc_balanced	optional	program.rom			SGB2.sfc/program.rom		8ecd73eb4edf7ed7e81aef1be80031d5	e5b2922ca137051059e4269b236d07a22c07bc84	cb176e45	524288
 emulator	odyssey2	libretro/o2em	required	o2rom.bin			o2rom.bin		562d5ebf9e030a40d6fabfc2f33139fd	b2e1955d957a475de2411770452eff4ea19f4cee	8016a315	1024
-emulator	videopac	libretro/o2em	required	o2rom.bin			o2rom.bin		562d5ebf9e030a40d6fabfc2f33139fd	b2e1955d957a475de2411770452eff4ea19f4cee	8016a315	1024
+emulator	videopacplus	libretro/o2em	required	o2rom.bin			o2rom.bin		562d5ebf9e030a40d6fabfc2f33139fd	b2e1955d957a475de2411770452eff4ea19f4cee	8016a315	1024
 emulator	odyssey2	libretro/o2em	required	c52.bin			c52.bin		f1071cdb0b6b10dde94d3bc8a6146387	a6120aed50831c9c0d95dbdf707820f601d9452e	a318e8d6	1024
-emulator	videopac	libretro/o2em	required	c52.bin			c52.bin		f1071cdb0b6b10dde94d3bc8a6146387	a6120aed50831c9c0d95dbdf707820f601d9452e	a318e8d6	1024
+emulator	videopacplus	libretro/o2em	required	c52.bin			c52.bin		f1071cdb0b6b10dde94d3bc8a6146387	a6120aed50831c9c0d95dbdf707820f601d9452e	a318e8d6	1024
 emulator	odyssey2	libretro/o2em	required	g7400.bin			g7400.bin		c500ff71236068e0dc0d0603d265ae76	5130243429b40b01a14e1304d0394b8459a6fbae	e20a9f41	1024
-emulator	videopac	libretro/o2em	required	g7400.bin			g7400.bin		c500ff71236068e0dc0d0603d265ae76	5130243429b40b01a14e1304d0394b8459a6fbae	e20a9f41	1024
+emulator	videopacplus	libretro/o2em	required	g7400.bin			g7400.bin		c500ff71236068e0dc0d0603d265ae76	5130243429b40b01a14e1304d0394b8459a6fbae	e20a9f41	1024
 emulator	odyssey2	libretro/o2em	required	jopac.bin			jopac.bin		279008e4a0db2dc5f1c048853b033828	54b8d2c1317628de51a85fc1c424423a986775e4	11647ca5	1024
-emulator	videopac	libretro/o2em	required	jopac.bin			jopac.bin		279008e4a0db2dc5f1c048853b033828	54b8d2c1317628de51a85fc1c424423a986775e4	11647ca5	1024
+emulator	videopacplus	libretro/o2em	required	jopac.bin			jopac.bin		279008e4a0db2dc5f1c048853b033828	54b8d2c1317628de51a85fc1c424423a986775e4	11647ca5	1024
 emulator	arcade	libretro/odin	required	hikaru.zip			odin/hikaru.zip					
 emulator	arcade	libretro/odin	required	mie.zip			odin/mie.zip		e95415b161121bef35ade12367138c63	00f43f5bf58dd79135565d52c4eea7e314ebc810	e185c03f	725
 emulator	cdimono1	libretro/opencdi	optional	cdi220b.rom			cdi220b.rom		ac0d468be366779c9df633be98da250a	53360a1f21ddac952e95306ced64186a3fc0b93e	279683ca	524288
@@ -1766,9 +1816,9 @@ emulator	nds	libretro/skyemu	optional	firmware.bin			firmware.bin		e45033d9b0fa6
 emulator	gb	libretro/skyemu	optional	firmware.bin			firmware.bin		e45033d9b0fa6b0de071292bba7c9d13	cfe072921ee3fb93f688743f8beef89043c3e9ad	945f9dc9	262144
 emulator	gba	libretro/skyemu	optional	firmware.bin			firmware.bin		e45033d9b0fa6b0de071292bba7c9d13	cfe072921ee3fb93f688743f8beef89043c3e9ad	945f9dc9	262144
 emulator	gamegear	libretro/smsplus	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
-emulator	mark3	libretro/smsplus	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
+emulator	mastersystem	libretro/smsplus	optional	bios.sms			bios.sms		840481177270d5642a14ca71ee72844c	c315672807d8ddb8d91443729405c766dd95cae7	0072ed54	8192
 emulator	gamegear	libretro/smsplus	optional	BIOS.col			BIOS.col		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
-emulator	mark3	libretro/smsplus	optional	BIOS.col			BIOS.col		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
+emulator	mastersystem	libretro/smsplus	optional	BIOS.col			BIOS.col		2c66f5911e5b42b8ebe113403548eee7	45bedc4cbdeac66c7df59e9e599195c778d86a92	3aa93ef3	8192
 emulator	snes	libretro/snes9x	optional	BS-X.bin			BS-X.bin		fed4d8242cfbed61343d53d48432aced	604556b2e62860af18db5a77f2956ebc75450020	f51f07a0	1048576
 emulator	sufami	libretro/snes9x	optional	BS-X.bin			BS-X.bin		fed4d8242cfbed61343d53d48432aced	604556b2e62860af18db5a77f2956ebc75450020	f51f07a0	1048576
 emulator	satellaview	libretro/snes9x	optional	BS-X.bin			BS-X.bin		fed4d8242cfbed61343d53d48432aced	604556b2e62860af18db5a77f2956ebc75450020	f51f07a0	1048576
@@ -2155,9 +2205,6 @@ batocera	atomiswave		unstated	awbios.zip			dc/awbios.zip		85254fbe320ca82a768ec2
 batocera	segacd		unstated	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
 batocera	segacd		unstated	bios_CD_U.bin		us	bios_CD_U.bin		854b9150240a198070150e4566ae1290			
 batocera	segacd		unstated	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
-batocera	megadrive-msu		unstated	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
-batocera	megadrive-msu		unstated	bios_CD_U.bin		us	bios_CD_U.bin		854b9150240a198070150e4566ae1290			
-batocera	megadrive-msu		unstated	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
 batocera	saturn		unstated	sega_101.bin		jp	sega_101.bin		85ec9ca47d8f6807718151cbcca8b964	df94c5b4d47eb3cc404d88b33a8fda237eaf4720	224b752c	524288
 batocera	saturn		unstated	mpr-17933.bin		us eu	mpr-17933.bin		3240872c70984b6cbfda1586cab68dbe	faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3	4afcf0fa	524288
 batocera	saturn		unstated	mpr-18811-mx.ic1			mpr-18811-mx.ic1		255113ba943c92a54facd25a10fd780c	a67cd4f550751f8b91de2b8b74528ab4e0c11c77	90412e10	2097152
@@ -2922,9 +2969,6 @@ knulli	atomiswave		unstated	awbios.zip			dc/awbios.zip		85254fbe320ca82a768ec2c2
 knulli	segacd		unstated	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
 knulli	segacd		unstated	bios_CD_U.bin		us	bios_CD_U.bin		854b9150240a198070150e4566ae1290			
 knulli	segacd		unstated	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
-knulli	msu-md		unstated	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
-knulli	msu-md		unstated	bios_CD_U.bin		us	bios_CD_U.bin		854b9150240a198070150e4566ae1290			
-knulli	msu-md		unstated	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
 knulli	saturn		unstated	sega_101.bin		jp	sega_101.bin		85ec9ca47d8f6807718151cbcca8b964	df94c5b4d47eb3cc404d88b33a8fda237eaf4720	224b752c	524288
 knulli	saturn		unstated	mpr-17933.bin		us eu	mpr-17933.bin		3240872c70984b6cbfda1586cab68dbe	faa8ea183a6d7bbe5d4e03bb1332519800d3fbc3	4afcf0fa	524288
 knulli	saturn		unstated	mpr-18811-mx.ic1			mpr-18811-mx.ic1		255113ba943c92a54facd25a10fd780c	a67cd4f550751f8b91de2b8b74528ab4e0c11c77	90412e10	2097152
@@ -3915,9 +3959,6 @@ retrobat	megadrive		optional	sk.bin			sk.bin		4ea493ea4e9f6c9ebfccbdb15110367e	8
 retrobat	megadrive		optional	sk2chip.bin			sk2chip.bin		b4e76e416b887f4e7413ba76fa735f16	70429f1d80503a0632f603bf762fe0bbaa881d22	4dcfd55c	262144
 retrobat	megadrive		optional	areplay.bin			areplay.bin		a0028b3043f9d59ceeb03da5b073b30d	1e0f246826be4ebc7b99bb3f9de7f1de347122e5	95ff7c3e	32768
 retrobat	megadrive		optional	ggenie.bin			ggenie.bin		e8af7fe115a75c849f6aab3701e7799b	937e1878ebd104f489e6bdbc410a184f79f1144a	14dbce4a	32768
-retrobat	megadrive-msu		unstated	bios_CD_U.bin		us	bios_CD_U.bin		854b9150240a198070150e4566ae1290			
-retrobat	megadrive-msu		unstated	bios_CD_E.bin		eu	bios_CD_E.bin		e66fa1dc5820d254611fdcdba0662372	f891e0ea651e2232af0c5c4cb46a0cae2ee8f356	529ac15a	131072
-retrobat	megadrive-msu		unstated	bios_CD_J.bin		jp	bios_CD_J.bin		278a9397d192149e84e820ac621a8edd	4846f448160059a7da0215a5df12ca160f26dd69	9d2da8f2	131072
 retrobat	segastv		unstated	stvbios.zip			stvbios.zip					
 retrobat	segastv		optional	epr-20091.ic8			epr-20091.ic8					
 retrobat	segastv		optional	epr-17952a.ic8			epr-17952a.ic8					
