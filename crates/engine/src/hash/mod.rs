@@ -121,7 +121,7 @@ fn digests(
     progress: &dyn Progress,
 ) -> std::result::Result<Vec<Hash>, Failure> {
     let mut chunk = Vec::with_capacity(CHUNK);
-    let mut fill = |chunk: &mut Vec<u8>, reader: &mut dyn Read| {
+    let fill = |chunk: &mut Vec<u8>, reader: &mut dyn Read| {
         chunk.clear();
         reader.take(CHUNK as u64).read_to_end(chunk).map_err(Failure::Io)
     };

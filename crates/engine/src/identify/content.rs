@@ -185,7 +185,7 @@ fn of_chd(source: &mut dyn Source) -> Content {
             &[
                 "psx",
                 "saturn",
-                "megacd",
+                "segacd",
                 "pcenginecd",
                 "ps2",
                 "neogeocd",
@@ -194,7 +194,7 @@ fn of_chd(source: &mut dyn Source) -> Content {
                 "pcfx",
             ],
         ),
-        chd::Media::GdRom => ("GD-ROM in a CHD", &["dreamcast", "naomigd"]),
+        chd::Media::GdRom => ("GD-ROM in a CHD", &["dreamcast", "naomi"]),
         chd::Media::Dvd => ("DVD in a CHD", &["ps2", "psp"]),
         chd::Media::HardDisk | chd::Media::LaserDisc => ("arcade disk in a CHD", &["arcade"]),
         chd::Media::Unknown => ("CHD", &[]),
@@ -231,7 +231,7 @@ fn mega_drive(head: &[u8], size: u64) -> Option<Content> {
     let system = match console.as_str() {
         name if !name.starts_with("SEGA") => return None,
         name if name.contains("32X") => "sega32x",
-        name if name.contains("PICO") => "pico",
+        name if name.contains("PICO") => "segapico",
         _ => "megadrive",
     };
     Some(Content::sure("Mega Drive game", &[system]).serial(text(head, 0x180, 14)))
@@ -284,7 +284,7 @@ fn super_nintendo(head: &[u8], size: u64) -> Option<Content> {
 }
 
 /// Up to `len` bytes. A shorter result means the end of the file or a read error.
-pub(super) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
+pub(crate) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
     let mut data = Vec::new();
     if source.seek(SeekFrom::Start(at)).is_ok() {
         let _ = source.take(len as u64).read_to_end(&mut data);
@@ -292,7 +292,7 @@ pub(super) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
     data
 }
 
-pub(super) fn array<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
+pub(crate) fn array<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
     data.get(at..at + N)?.try_into().ok()
 }
 
