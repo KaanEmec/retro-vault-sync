@@ -123,9 +123,10 @@ impl Catalog {
         )
     }
 
-    /// Whether a managed file has this path. Case doesn't matter for plain letters.
-    pub fn path_taken(&self, path: &str) -> Result<bool> {
-        Ok(!self.rows("SELECT 1 FROM files WHERE path = ?1", [path], |_| Ok(()))?.is_empty())
+    /// The managed file with this path. Case doesn't matter for plain letters.
+    pub fn file_at(&self, path: &str) -> Result<Option<StoredFile>> {
+        let found = self.rows("SELECT * FROM files WHERE path = ?1", [path], stored_file)?;
+        Ok(found.into_iter().next())
     }
 
     /// Files whose bytes are already in the vault, by SHA-256.

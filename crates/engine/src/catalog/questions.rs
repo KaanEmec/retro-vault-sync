@@ -129,7 +129,8 @@ impl Catalog {
                     source: *source,
                     ..FieldValue::default()
                 };
-                self.accept_value(release, *field, value, before)
+                before.fields.push((release, *field, self.field(release, *field)?));
+                self.put_field(release, *field, &value)
             }
             Proposal::Media { file, media, source } => {
                 self.link_main_media(release, *file, *media, *source, before)
@@ -162,5 +163,123 @@ impl Catalog {
         };
         before.main_media.push((release, kind, main));
         self.set_main_media(release, kind, Some((media, true)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::edits::Edit;
+    use crate::catalog::files::FileKind;
+    use crate::testing::{game, listed_file, media};
+
+    fn undo_last(catalog: &Catalog) {
+        catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
+    }
+
+    fn ids(catalog: &Catalog, state: QuestionState) -> Vec<i64> {
+        catalog.questions(state).unwrap().iter().map(|q| q.id).collect()
+    }
+
+    /// Games that each have a cover, and a question about a better one.
+    fn better_covers(count: usize) -> (Catalog, Vec<i64>) {
+        let catalog = Catalog::in_memory().unwrap();
+        let mut games = Vec::new();
+        for i in 0..count {
+            let picture = |name: &str| {
+                let path = format!("media/nes/covers/{i} {name}.png");
+                listed_file(&catalog, FileKind::Media, &path, 1)
+            };
+            let release = catalog.add_release(&game("nes", &format!("Game {i}"))).unwrap();
+            catalog.add_media(release, &media(picture("old"), MediaType::Cover)).unwrap();
+            catalog.ask(&cover_question(i, Some(release), picture("new"))).unwrap();
+            games.push(release);
+        }
+        (catalog, games)
+    }
+
+    fn cover_question(i: usize, release: Option<i64>, file: i64) -> NewQuestion {
+        NewQuestion {
+            group: "covers from old card".into(),
+            subject: format!("cover:{i}"),
+            release,
+            proposal: Proposal::Media { file, media: MediaType::Cover, source: None },
+        }
+    }
+
+    #[test]
+    fn accepting_38_covers_is_one_action_and_undo_brings_back_38_questions() {
+        let (catalog, games) = better_covers(38);
+        let open = ids(&catalog, QuestionState::Open);
+        let before = catalog.releases(&games).unwrap();
+        catalog.answer(&open, QuestionState::Accepted).unwrap();
+        assert!(ids(&catalog, QuestionState::Open).is_empty());
+        for release in catalog.releases(&games).unwrap() {
+            assert!(release.media[0].file.path.ends_with("new.png"));
+            assert!(release.media[0].chosen);
+            assert_eq!(release.media.len(), 2);
+        }
+        undo_last(&catalog);
+        assert_eq!(ids(&catalog, QuestionState::Open), open);
+        assert_eq!(catalog.releases(&games).unwrap(), before);
+    }
+
+    #[test]
+    fn a_rejected_pairing_is_never_asked_again() {
+        let (catalog, games) = better_covers(1);
+        catalog.answer(&ids(&catalog, QuestionState::Open), QuestionState::Rejected).unwrap();
+        assert!(!catalog.ask(&cover_question(0, Some(games[0]), 1)).unwrap());
+        assert!(ids(&catalog, QuestionState::Open).is_empty());
+    }
+
+    #[test]
+    fn an_ignored_question_can_be_shown_and_opened_again() {
+        let (catalog, _) = better_covers(2);
+        let open = ids(&catalog, QuestionState::Open);
+        catalog.answer(&open[..1], QuestionState::Ignored).unwrap();
+        assert_eq!(ids(&catalog, QuestionState::Ignored), open[..1]);
+        catalog.answer(&open[..1], QuestionState::Open).unwrap();
+        assert_eq!(ids(&catalog, QuestionState::Open), open);
+    }
+
+    #[test]
+    fn accepting_an_incoming_title_replaces_the_edit_until_undo() {
+        let catalog = Catalog::in_memory().unwrap();
+        let id = catalog.add_release(&game("nes", "Orbit")).unwrap();
+        catalog.edit(&[id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
+        let proposal = Proposal::Field {
+            field: Field::Title,
+            value: "Orbit Deluxe".into(),
+            raw: None,
+            source: None,
+        };
+        let question = NewQuestion {
+            group: "titles".into(),
+            subject: "title:1:Orbit Deluxe".into(),
+            release: Some(id),
+            proposal,
+        };
+        catalog.ask(&question).unwrap();
+        catalog.answer(&ids(&catalog, QuestionState::Open), QuestionState::Accepted).unwrap();
+        let title = catalog.field(id, Field::Title).unwrap();
+        assert_eq!((title.shown(), title.is_personal()), (Some("Orbit Deluxe"), false));
+
+        undo_last(&catalog);
+        assert_eq!(catalog.field(id, Field::Title).unwrap().shown(), Some("My Orbit"));
+    }
+
+    #[test]
+    fn a_picture_without_a_game_waits_until_the_person_picks_one() {
+        let catalog = Catalog::in_memory().unwrap();
+        let id = catalog.add_release(&game("nes", "Orbit")).unwrap();
+        let file = listed_file(&catalog, FileKind::Media, "media/nes/covers/Orb.png", 1);
+        catalog.ask(&cover_question(0, None, file)).unwrap();
+        let open = ids(&catalog, QuestionState::Open);
+        let refused = catalog.answer(&open, QuestionState::Accepted);
+        assert!(matches!(refused, Err(Error::Refused(_))));
+
+        catalog.pick_game(open[0], id).unwrap();
+        catalog.answer(&open, QuestionState::Accepted).unwrap();
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].media[0].file.id, file);
     }
 }

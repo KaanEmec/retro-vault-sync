@@ -101,3 +101,110 @@ fn tag_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() { Err(Error::Invalid("a tag needs a name".into())) } else { Ok(name) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::edits::Edit;
+    use crate::testing::{details, game};
+    use formats::model::Field;
+
+    fn games(count: usize) -> (Catalog, Vec<i64>) {
+        let catalog = Catalog::in_memory().unwrap();
+        let add = || {
+            (0..count).map(|i| catalog.add_release(&game("nes", &format!("Game {i}")))).collect()
+        };
+        let ids = catalog.batch(add).unwrap();
+        (catalog, ids)
+    }
+
+    fn tags_of(catalog: &Catalog, id: i64) -> Vec<String> {
+        catalog.releases(&[id]).unwrap().remove(0).tags
+    }
+
+    fn undo_last(catalog: &Catalog) {
+        catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
+    }
+
+    fn tag(name: &str, games: u64) -> Tag {
+        Tag { name: name.into(), games }
+    }
+
+    #[test]
+    fn tagging_a_thousand_games_is_one_change_that_can_be_undone() {
+        let (catalog, ids) = games(1000);
+        catalog.tag(&ids[..10], "Party", true).unwrap();
+        catalog.tag(&ids[..5], "Short", true).unwrap();
+        catalog.tag(&ids, "Party", true).unwrap();
+        assert_eq!(catalog.tags().unwrap(), [tag("Party", 1000), tag("Short", 5)]);
+
+        undo_last(&catalog);
+        assert_eq!(catalog.tags().unwrap(), [tag("Party", 10), tag("Short", 5)]);
+        assert_eq!(tags_of(&catalog, ids[0]), ["Party", "Short"]);
+        assert_eq!(tags_of(&catalog, ids[7]), ["Party"]);
+        assert!(catalog.last_change().unwrap().is_none());
+    }
+
+    #[test]
+    fn marking_favourites_can_be_undone_for_each_game() {
+        let (catalog, ids) = games(3);
+        let set = |ids: &[i64], value: &str| {
+            catalog.edit(ids, Field::Favorite, &Edit::Set(value.into())).unwrap()
+        };
+        set(&ids[..1], "true");
+        set(&ids, "true");
+        undo_last(&catalog);
+        let favorite = |id| catalog.field(id, Field::Favorite).unwrap().edited;
+        assert_eq!(favorite(ids[0]).as_deref(), Some("true"));
+        assert_eq!(favorite(ids[1]), None);
+    }
+
+    #[test]
+    fn an_old_undo_button_does_not_take_back_a_newer_change() {
+        let (catalog, ids) = games(1);
+        catalog.tag(&ids, "Party", true).unwrap();
+        let old = catalog.last_change().unwrap().unwrap();
+        catalog.tag(&ids, "Short", true).unwrap();
+        assert!(matches!(catalog.undo(old.id), Err(Error::Refused(_))));
+        assert_eq!(tags_of(&catalog, ids[0]), ["Party", "Short"]);
+    }
+
+    #[test]
+    fn deleting_a_tag_deletes_no_game_and_can_be_undone() {
+        let (catalog, ids) = games(3);
+        catalog.tag(&ids, "Party", true).unwrap();
+        catalog.delete_tag("Party").unwrap();
+        assert_eq!(catalog.tags().unwrap(), []);
+        assert_eq!(catalog.all_releases().unwrap(), ids);
+        undo_last(&catalog);
+        assert_eq!(catalog.tags().unwrap(), [tag("Party", 3)]);
+    }
+
+    #[test]
+    fn a_renamed_tag_joins_one_with_the_same_name() {
+        let (catalog, ids) = games(3);
+        catalog.tag(&ids[..2], "party", true).unwrap();
+        catalog.rename_tag("party", "Party").unwrap();
+        assert_eq!(catalog.tags().unwrap(), [tag("Party", 2)]);
+        catalog.tag(&ids[1..], "Co-op", true).unwrap();
+        catalog.rename_tag("Party", "co-op").unwrap();
+        assert_eq!(catalog.tags().unwrap(), [tag("Co-op", 3)]);
+    }
+
+    #[test]
+    fn importing_again_changes_no_tag() {
+        let (catalog, ids) = games(1);
+        catalog.tag(&ids, "Party", true).unwrap();
+        let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+        let again = details(Some(source), &[(Field::Title, "New"), (Field::Genre, "Racing")]);
+        catalog.merge_fields(ids[0], &again).unwrap();
+        assert_eq!(tags_of(&catalog, ids[0]), ["Party"]);
+        assert!(catalog.last_change().unwrap().is_none(), "undo would collide with the import");
+    }
+
+    #[test]
+    fn a_tag_without_a_name_is_refused() {
+        let (catalog, ids) = games(1);
+        assert!(matches!(catalog.tag(&ids, "  ", true), Err(Error::Invalid(_))));
+    }
+}

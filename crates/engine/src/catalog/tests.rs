@@ -189,8 +189,8 @@ fn paths_outside_the_vault_are_refused() {
 fn two_files_cannot_differ_only_in_case() {
     let catalog = Catalog::in_memory().unwrap();
     listed_file(&catalog, FileKind::Rom, "roms/nes/Flight.nes", 1);
-    assert!(catalog.path_taken("roms/nes/FLIGHT.nes").unwrap());
-    assert!(!catalog.path_taken("roms/nes/Flight 2.nes").unwrap());
+    assert!(catalog.file_at("roms/nes/FLIGHT.nes").unwrap().is_some());
+    assert!(catalog.file_at("roms/nes/Flight 2.nes").unwrap().is_none());
 }
 
 #[test]

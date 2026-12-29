@@ -81,20 +81,16 @@ const WHERE: &str = "
 
 impl Sort {
     fn columns(self, reverse: bool) -> String {
-        let direction = if reverse { "DESC" } else { "ASC" };
-        let first = match self {
-            Sort::Title => "",
+        let column = match self {
+            Sort::Title => "sort_key",
             Sort::System => "system",
             Sort::Region => "region",
             Sort::Size => "size",
             Sort::Status => "status",
         };
+        let direction = if reverse { "DESC" } else { "ASC" };
         // The id last, so that games with the same title never change places between pages.
-        if first.is_empty() {
-            format!("sort_key {direction}, release_id {direction}")
-        } else {
-            format!("{first} {direction}, sort_key, release_id")
-        }
+        format!("{column} {direction}, sort_key, release_id")
     }
 }
 
@@ -307,3 +303,6 @@ fn search_terms(text: &str) -> Option<String> {
         .collect();
     (!words.is_empty()).then(|| words.join(" "))
 }
+
+#[cfg(test)]
+mod tests;
