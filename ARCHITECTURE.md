@@ -44,8 +44,8 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |
 | `playlist` | RetroArch `.lpl` and Ludo `.csv` |
 | `minui`, `muos`, `imgs` | Their small list formats |
-| `detect` | Which product a folder holds |
-| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(root, detected) -> SourceLibrary` |
+| `detect` | Which product a folder holds, from the signs in the rule files and `data/products.toml` |
+| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
 | `write` | `fn render(target, games, existing) -> Rendered`, chosen by `Target::writer` |
 | `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
 | `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |

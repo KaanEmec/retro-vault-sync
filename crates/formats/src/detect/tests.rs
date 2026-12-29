@@ -145,8 +145,10 @@ fn retropie_is_known_by_its_launch_command() {
 
 #[test]
 fn the_version_comes_from_the_file_that_names_it() {
-    let program: Vec<u8> =
-        "junk ProductVersion\0\013.21.0\0more".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let program: Vec<u8> = "junk ProductVersion\x00\x0013.21.0\x00more"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
     let retrodeck = ".var/app/net.retrodeck.retrodeck/config/retrodeck/";
     let (json, cfg) = (format!("{retrodeck}retrodeck.json"), format!("{retrodeck}retrodeck.cfg"));
     let cases: [(&[&str], &str, &[u8], &str); 10] = [
