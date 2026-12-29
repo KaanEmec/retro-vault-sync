@@ -34,6 +34,7 @@ export const icons = {
   menu: 'M3 6h18M3 12h18M3 18h18',
   missing: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 3.5v.15',
   moon: 'M21 14a9.5 9.5 0 0 1-11-11A9.5 9.5 0 1 0 21 14Z',
+  more: 'M6 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
   mountain: 'M2 19 10 4l5 10 3-5 5 10ZM7 10h6',
   network: 'M8 3h8v6H8ZM3 16h6v5H3Zm12 0h6v5h-6zM12 9v4M6 16v-3h12v3',
   next: 'm9 5 7 7-7 7',

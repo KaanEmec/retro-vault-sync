@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { markedMedia } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { FileStatus, LibrarySummary } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Select from '../../parts/Select.svelte'
   import Tick from '../../parts/Tick.svelte'
   import { list } from './list.svelte'
-  import { markedMedia } from './media'
 
   /** A tag's own place needs no tag filter. */
   let { summary, tagShown }: { summary: LibrarySummary; tagShown: boolean } = $props()

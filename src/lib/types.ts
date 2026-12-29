@@ -524,6 +524,8 @@ export interface ExportScope {
 export interface ExportRequest {
   path: string
   targetId: string
+  /** The root as the device names it, such as `/storage/1A2B-3C4D`, when the person said so. */
+  deviceRoot?: string
   scope: ExportScope
   /** Kinds of media to copy. */
   media: MediaType[]
@@ -542,6 +544,8 @@ export interface ExportPlan {
   request: ExportRequest
   outcome: 'ready' | 'warnings' | 'blocked' | 'up_to_date'
   blockers: ExportBlocker[]
+  /** Good to know about the place, such as a second card. They stop nothing. */
+  notices: string[]
   target: ExportTarget
   /** Ticked games that will be at the destination afterwards. */
   games: number
@@ -570,6 +574,8 @@ export type ExportBlocker =
   /** A warning with `needsAnswer` isn't answered yet. */
   | { cause: 'risk'; id: string }
   | { cause: 'destination'; problem: DestinationProblem }
+  /** The lists hold absolute paths, so the export needs `deviceRoot`. */
+  | { cause: 'device_root'; example: string }
   | { cause: 'busy' }
 
 export interface ExportSystem {

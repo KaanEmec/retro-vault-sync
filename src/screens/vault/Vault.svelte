@@ -207,9 +207,13 @@
     }
   }
   @container stage (max-width: 675px) {
+    /* The list keeps its height, and the details follow under it at theirs. */
     .work {
+      flex: 1 0 auto;
       flex-direction: column;
-      min-height: 600px;
+    }
+    .listing {
+      flex: 1 0 420px;
     }
   }
   @container list (max-width: 355px) {
