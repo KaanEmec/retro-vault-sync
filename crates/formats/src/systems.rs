@@ -88,6 +88,11 @@ pub fn folders(set: &str) -> Option<&'static FolderSet> {
     SETS.get(set)
 }
 
+/// The folders of all launchers, for asking which consoles use a file type.
+pub fn every_folder() -> impl Iterator<Item = &'static Folder> {
+    TABLES.iter().filter_map(|(name, ..)| folders(name)).flat_map(FolderSet::iter)
+}
+
 impl FolderSet {
     /// None means that the launcher doesn't support the console.
     pub fn for_system(&self, id: &str) -> Option<&Folder> {
