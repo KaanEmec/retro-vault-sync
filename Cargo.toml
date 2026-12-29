@@ -30,6 +30,8 @@ sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
 toml = "0.9"
+# Only for the computer's bin. Its author no longer maintains it, so a test uses the real bin.
+trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"] }
 unicode-normalization = "0.1"
 # With ring and the system certificate store: no licences beyond our policy.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }

@@ -3,6 +3,7 @@
 
 pub mod backup;
 pub mod catalog;
+pub mod copy;
 pub mod error;
 pub mod export;
 pub mod group;

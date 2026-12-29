@@ -10,7 +10,7 @@
 use crate::catalog::files::check_relative;
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::error::IoPath;
-use crate::{Error, Result, backup};
+use crate::{Error, Result, backup, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
 use std::path::{Component, Path, PathBuf};
@@ -61,6 +61,7 @@ impl Vault {
             vault.catalog.migrate()?;
         }
         vault.catalog.interrupt_operations()?;
+        manage::recover(&vault)?;
         Ok(vault)
     }
 

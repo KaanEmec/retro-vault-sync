@@ -2,10 +2,11 @@ use super::*;
 use crate::Error;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
-use crate::catalog::releases::{NewRelease, Role};
+use crate::catalog::releases::{NewPart, NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::testing::{game, media, part, put, vault, voyage};
 use formats::model::{Field, MediaType};
+use std::fs::File;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -172,4 +173,49 @@ fn a_check_can_be_stopped() {
     add_game(&vault, "Flight", b"1234");
     let result = check(&vault, Depth::Quick, &StopAfterFirst(AtomicBool::new(false)));
     assert!(matches!(result, Err(Error::Cancelled)));
+}
+
+#[test]
+fn an_ignored_problem_is_marked_and_comes_back_when_its_file_changes_again() {
+    let (_dir, vault) = vault();
+    let (_, path) = add_game(&vault, "Flight", b"invented bytes");
+    fs::write(&path, b"other").unwrap();
+    quick(&vault);
+    let problem = || vault.catalog.problems().unwrap().remove(0);
+    let id = problem().id;
+    vault.catalog.ignore(&id, true).unwrap();
+    quick(&vault);
+    assert!(problem().ignored);
+    vault.catalog.ignore(&id, false).unwrap();
+    assert!(!problem().ignored);
+
+    vault.catalog.ignore(&id, true).unwrap();
+    fs::remove_file(&path).unwrap();
+    quick(&vault);
+    assert_eq!((problem().id, problem().ignored), (id, false));
+}
+
+#[test]
+fn a_part_that_was_never_found_can_be_ignored() {
+    let (_dir, vault) = vault();
+    let disc = NewPart { file: None, ..part("Night.bin", 0, Role::Track) };
+    let new = NewRelease { parts: vec![disc], ..game("psx", "Voyage") };
+    vault.catalog.add_release(&new).unwrap();
+    vault.catalog.ignore(&vault.catalog.problems().unwrap()[0].id, true).unwrap();
+    assert!(vault.catalog.problems().unwrap()[0].ignored);
+}
+
+#[test]
+fn an_accepted_change_is_the_new_content() {
+    let (_dir, vault) = vault();
+    let (id, path) = add_game(&vault, "Flight", b"invented bytes");
+    fs::write(&path, b"translated").unwrap();
+    quick(&vault);
+    let file = vault.catalog.problems().unwrap().remove(0).file.unwrap();
+    accept_change(&vault, file.id, &()).unwrap();
+    assert_eq!(vault.catalog.problems().unwrap(), []);
+    check(&vault, Depth::Full, &()).unwrap();
+    assert_eq!(vault.catalog.problems().unwrap(), []);
+    let size = vault.catalog.releases(&[id]).unwrap()[0].parts[0].file.as_ref().unwrap().size;
+    assert_eq!(size, 10);
 }
