@@ -5,6 +5,8 @@
 
   interface Props {
     title: string
+    /** Room for a large picture. */
+    wide?: boolean
     /** The content shows its own title. This one is only read aloud. */
     titleHidden?: boolean
     /** Close button, Escape and a click beside the dialog. Ask here before a draft gets lost. */
@@ -13,13 +15,18 @@
     /** Buttons at the end. */
     actions?: Snippet
   }
-  let { title, titleHidden = false, onclose, children, actions }: Props = $props()
+  let { title, wide = false, titleHidden = false, onclose, children, actions }: Props = $props()
   const id = $props.id()
 
-  // The browser's own dialog keeps the focus inside and gives it back when it closes.
+  // The browser's own dialog keeps the focus inside. It would give it back too, but by the time it
+  // closes it has already left the page.
   function show(dialog: HTMLDialogElement) {
+    const before = document.activeElement
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+    }
   }
   function onkeydown(event: KeyboardEvent) {
     // Keys stay in the innermost dialog.
@@ -33,6 +40,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <dialog
   {@attach show}
+  class={{ wide }}
   aria-labelledby={id}
   {onkeydown}
   oncancel={(event) => {
@@ -64,6 +72,9 @@
     border-radius: 14px;
     box-shadow: 0 20px 70px #080b1840;
     overflow: auto;
+  }
+  .wide {
+    width: min(100% - 24px, 980px);
   }
   dialog::backdrop {
     background: #0b10235c;

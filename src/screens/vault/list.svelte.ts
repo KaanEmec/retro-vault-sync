@@ -139,6 +139,8 @@ class GameList {
     const ids = await api.gameIds(this.query)
     const index = ids.indexOf(id)
     this.focus(index < 0 ? Math.min(this.focused, this.total - 1) : index)
+    // Its new page may not be loaded yet. The details stay on the same game all the same.
+    if (index >= 0) this.focusedId = id
   }
 
   /** Replaces all rows by those of the current query, and with them the position. */

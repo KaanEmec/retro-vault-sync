@@ -1,11 +1,11 @@
 import type { Api } from '../api'
 import type * as T from '../types'
 import { art } from './art'
-import { otherSystems, shown, systems, titleOf, type MockGame } from './games'
+import { mediaKinds, otherSystems, shown, systems, titleOf, type MockGame } from './games'
 import { systemFileRows } from './system-files'
 import { fail, mediaBytes, systemName, total, type World } from './world'
 
-const allMedia: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
+const sourceMedia: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 const coreFields: T.Field[] = ['genre', 'release_date', 'players', 'developer', 'publisher']
 
 type LibraryApi = Pick<
@@ -31,9 +31,6 @@ type LibraryApi = Pick<
 >
 
 export function libraryApi(world: World): LibraryApi {
-  /** Covers taken from another picture, as `game id -> kind of the picture`. */
-  const chosenCover = new Map<number, T.MediaType>()
-
   const tagList = (games: MockGame[]): T.Tag[] =>
     world.tags.map(({ id, name }) => ({
       id,
@@ -49,10 +46,40 @@ export function libraryApi(world: World): LibraryApi {
     world.changed()
   }
 
-  function give(game: MockGame, kind: T.MediaType) {
-    const media = [...new Set([...game.media, kind])]
-    world.games = world.games.map((other) => (other === game ? { ...game, media } : other))
+  function update(game: MockGame, change: Partial<MockGame>): T.GameDetails {
+    world.games = world.games.map((other) => (other === game ? { ...game, ...change } : other))
+    world.changed()
+    return details(game.id)
   }
+
+  /** The files of the source and then the added ones, each kind with one main file. */
+  function mediaFiles(game: MockGame): T.MediaFile[] {
+    const files: T.MediaFile[] = game.media.map((kind) => ({
+      id: mediaId(game.id, kind),
+      fileId: mediaId(game.id, kind),
+      kind,
+      name: `${game.base}.${{ video: 'mp4', manual: 'pdf' }[kind as string] ?? 'png'}`,
+      bytes: mediaBytes(kind),
+      main: false,
+      status: 'verified',
+      region: game.region,
+      language: null,
+      disc: null,
+      duration: kind === 'video' ? 12 : null,
+      source: 'OLD CARD · ES-DE',
+    }))
+    const all = [...files, ...(game.added ?? [])]
+    return all.map((file) => {
+      const first = all.find((other) => other.kind === file.kind)!
+      return { ...file, main: file.id === (game.main?.[file.kind] ?? first.id) }
+    })
+  }
+
+  const newMedia = (game: MockGame, file: Omit<T.MediaFile, 'id' | 'main'>): T.MediaFile => ({
+    ...file,
+    id: ADDED + game.id * 10 + (game.added?.length ?? 0),
+    main: false,
+  })
 
   function details(id: number): T.GameDetails {
     const game = world.game(id)
@@ -71,23 +98,7 @@ export function libraryApi(world: World): LibraryApi {
       otherFields: [
         { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },
       ],
-      media: game.media.map((kind) => {
-        const picture = kind === 'cover' ? (chosenCover.get(id) ?? kind) : kind
-        return {
-          id: fileId(id, kind),
-          fileId: fileId(id, picture),
-          kind,
-          name: `${game.base}.${{ video: 'mp4', manual: 'pdf' }[kind as string] ?? 'png'}`,
-          bytes: mediaBytes(kind),
-          main: true,
-          status: 'verified',
-          region: game.region,
-          language: null,
-          disc: null,
-          duration: kind === 'video' ? 12 : null,
-          source: 'OLD CARD · ES-DE',
-        }
-      }),
+      media: mediaFiles(game),
       files: files(game),
       systemFiles: systemFileRows(world).filter((file) => file.system === game.system),
     }
@@ -130,32 +141,44 @@ export function libraryApi(world: World): LibraryApi {
       if (set.title === null || set.title?.trim() === '') fail('refused', 'A game needs a title')
       const edits = { ...game.edits, ...set }
       for (const field of revert) delete edits[field]
-      world.games = world.games.map((other) => (other === game ? { ...game, edits } : other))
-      world.changed()
-      return details(id)
+      return update(game, { edits })
     },
     pictureUrl(file) {
-      const kind = allMedia[file % 10]
-      const id = Math.floor(file / 10)
-      return art(id, titleOf(world.game(id)), kind === 'cover')
+      const added = file >= ADDED
+      const id = Math.floor((file % ADDED) / 10)
+      // An added picture gets other colours, so that it can be told apart.
+      const cover = added || sourceMedia[file % 10] === 'cover'
+      return art(added ? id + 1 + (file % 10) : id, titleOf(world.game(id)), cover)
     },
     async setMainMedia(mediaId, kind) {
-      const id = Math.floor(mediaId / 10)
-      const game = world.game(id)
-      give(game, kind)
-      if (kind === 'cover') chosenCover.set(id, allMedia[mediaId % 10]!)
-      world.changed()
-      return details(id)
+      const game = world.game(Math.floor((mediaId % ADDED) / 10))
+      const files = mediaFiles(game)
+      const file = files.find((file) => file.id === mediaId) ?? fail('invalid', 'No such picture')
+      const same = files.find((other) => other.fileId === file.fileId && other.kind === kind)
+      const used = same ?? newMedia(game, { ...file, kind })
+      const added = same ? game.added : [...(game.added ?? []), used]
+      return update(game, { added, main: { ...game.main, [kind]: used.id } })
     },
     async addMedia(id, kind, path) {
+      const name = path.split('/').at(-1)!
       const wanted = { video: /\.(mp4|mkv|webm)$/i, manual: /\.pdf$/i }[kind as string]
       if (!(wanted ?? /\.(png|jpe?g|webp)$/i).test(path)) {
-        fail('refused', `${path.split('/').at(-1)} has other content than its place needs`)
+        fail('refused', `${name} has other content than its place needs`)
       }
       const game = world.game(id)
-      give(game, kind)
-      world.changed()
-      return details(id)
+      const file = newMedia(game, {
+        fileId: ADDED + id * 10 + (game.added?.length ?? 0),
+        kind,
+        name,
+        bytes: mediaBytes(kind),
+        status: 'verified',
+        region: null,
+        language: null,
+        disc: null,
+        duration: null,
+        source: null,
+      })
+      return update(game, { added: [...(game.added ?? []), file] })
     },
 
     setFavorite: async (ids, favorite) =>
@@ -203,7 +226,7 @@ export function libraryApi(world: World): LibraryApi {
       const games = world.some(ids)
       return {
         games: games.length,
-        files: games.reduce((sum, game) => sum + files(game).length + game.media.length, 0),
+        files: games.reduce((sum, game) => sum + files(game).length + mediaFiles(game).length, 0),
         bytes: total(games),
         sharedFiles: games.some((game) => game.system === 'psx') ? 2 : 0,
       }
@@ -219,8 +242,9 @@ export function libraryApi(world: World): LibraryApi {
 
 const tagName = (world: World, id: number) => world.tags.find((tag) => tag.id === id)?.name
 
-const fileId = (gameId: number, kind: T.MediaType) =>
-  gameId * 10 + Math.max(0, allMedia.indexOf(kind))
+/** Media ids are ten times the game's id plus a position. Those of added files start here. */
+const ADDED = 1e9
+const mediaId = (gameId: number, kind: T.MediaType) => gameId * 10 + sourceMedia.indexOf(kind)
 
 export function row(game: MockGame): T.GameRow {
   return {
@@ -235,7 +259,7 @@ export function row(game: MockGame): T.GameRow {
     bytes: game.bytes,
     status: game.status,
     missingDisc: game.missingDisc,
-    media: game.media,
+    media: mediaKinds(game),
   }
 }
 
@@ -303,7 +327,7 @@ function search(world: World, query: T.GameQuery): MockGame[] {
       (!query.favorites || game.favorite) &&
       (query.region === null || game.region === query.region) &&
       (query.status === null || game.status === query.status) &&
-      (query.missingMedia === null || !game.media.includes(query.missingMedia)) &&
+      (query.missingMedia === null || !mediaKinds(game).includes(query.missingMedia)) &&
       (!query.edited || Object.keys(game.edits).length > 0) &&
       (query.importId === null || game.importId === query.importId) &&
       words.every((word) => searchText(game).includes(word)),

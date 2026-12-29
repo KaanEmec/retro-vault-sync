@@ -160,6 +160,11 @@ export interface Api {
 const on = <P>(name: string, handler: (payload: P) => void) =>
   listen<P>(name, (event) => handler(event.payload))
 
+/** Everyone who may keep the window open. Tauri closes it as soon as one of its own listeners
+ *  agrees, so a single listener asks them all. */
+const closeGuards = new Set<() => boolean | Promise<boolean>>()
+let closeListener: Promise<Stop> | undefined
+
 const tauri: Api = {
   appInfo: () => invoke('app_info'),
   pickFolder: (title) => invoke('pick_folder', { title }),
@@ -251,10 +256,14 @@ const tauri: Api = {
     getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === 'drop') handler(event.payload.paths)
     }),
-  onClose: (mayClose) =>
-    getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await mayClose())) event.preventDefault()
-    }),
+  onClose: async (mayClose) => {
+    closeGuards.add(mayClose)
+    closeListener ??= getCurrentWindow().onCloseRequested(async (event) => {
+      for (const guard of closeGuards) if (!(await guard())) return event.preventDefault()
+    })
+    await closeListener
+    return () => void closeGuards.delete(mayClose)
+  },
 }
 
 /** The implementation in use. */

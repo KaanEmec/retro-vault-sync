@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { markedMedia, mediaIcon, mediaName } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameRow, MediaType } from '../../lib/types'
   import Icon from '../../parts/Icon.svelte'
-  import { mark, markedMedia } from './media'
 
   /** Which media a game has. Filled is present, a dashed outline is missing. */
   interface Props {
@@ -14,8 +14,8 @@
   let { game, tabindex, onopen }: Props = $props()
 </script>
 
-{#each markedMedia as wanted (wanted)}
-  {const { kind, icon, name } = $derived(mark(wanted, game.system))}
+{#each markedMedia as kind (kind)}
+  {const name = $derived(mediaName(kind, game.system))}
   {const present = $derived(game.media.includes(kind))}
   <button
     type="button"
@@ -27,7 +27,7 @@
       onopen(kind)
     }}
   >
-    <Icon name={icon} />
+    <Icon name={mediaIcon(kind, game.system)} />
   </button>
 {/each}
 
