@@ -1,0 +1,383 @@
+use super::*;
+use crate::gamelist::{self, Dialect};
+
+fn names(card: &Card, path: &str) -> Vec<(String, String)> {
+    let list = gamelist::read(&card.0[path], Dialect::of("onion")).unwrap();
+    let name = |entry: &gamelist::Entry| entry.fields.get(&Field::Title).cloned();
+    list.entries.iter().map(|e| (e.file.clone(), name(e).unwrap_or_default())).collect()
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+}
+
+mod onion_write {
+    use super::*;
+
+    const LIST: &str = "Roms/GBA/miyoogamelist.xml";
+    const CONFIG: &str = r#"{"label":"Game Boy Advance","rompath":"../../Roms/GBA","imgpath":"../../Roms/GBA/Imgs","gamelist":"../../Roms/GBA/miyoogamelist.xml","extlist":"gba|zip|7z","launch":"launch.sh"}"#;
+
+    #[test]
+    fn one_changed_title_among_three_makes_a_list_of_all_three() {
+        let games = [
+            titled("onion", "gba", "Orbit.gba", "Orbit & Moon"),
+            titled("onion", "gba", "Drift.gba", "Drift"),
+            game("onion", "gba", "Voyage.gba", &[]),
+        ];
+        let mut card = Card::default();
+        assert_eq!(paths(&card.update("onion", None, &games)), [LIST]);
+        let expected =
+            [("Drift.gba", "Drift"), ("Orbit.gba", "Orbit & Moon"), ("Voyage.gba", "Voyage")];
+        assert_eq!(names(&card, LIST), pairs(&expected));
+        assert!(card.text(LIST).contains("Orbit &amp; Moon"));
+    }
+
+    #[test]
+    fn games_that_only_the_card_has_are_in_the_new_list_with_their_pictures() {
+        for (id, config) in [("onion", CONFIG), ("onion", ""), ("miyoo-stock", CONFIG)] {
+            let mut card = Card::with(&[
+                ("Emu/GBA/config.json", config),
+                ("Roms/GBA/Mine.gba", ""),
+                ("Roms/GBA/Imgs/Mine.png", ""),
+                ("Roms/GBA/Other.gba", ""),
+                ("Roms/GBA/._Mine.gba", ""),
+                ("Roms/GBA/readme.nfo", ""),
+                ("Roms/GBA/GBA_cache6.db", ""),
+            ]);
+            card.update(id, None, &[titled(id, "gba", "Orbit.gba", "Moon")]);
+            let expected = [("Orbit.gba", "Moon"), ("Mine.gba", "Mine"), ("Other.gba", "Other")];
+            assert_eq!(names(&card, LIST), pairs(&expected), "{id}");
+            assert_eq!(card.text(LIST).matches("<image>./Imgs/Mine.png</image>").count(), 1);
+            assert_eq!(card.text(LIST).matches("<image>").count(), 1);
+        }
+    }
+
+    #[test]
+    fn no_list_is_written_when_every_title_is_the_file_name() {
+        let games =
+            [titled("onion", "gba", "Drift.gba", "Drift"), game("onion", "gba", "A.gba", &[])];
+        let out = Card::default().update("onion", None, &games);
+        assert!(out.files.is_empty() && out.notes.is_empty());
+    }
+
+    #[test]
+    fn a_title_of_the_card_stays_when_the_vault_has_none() {
+        let old = "<gameList>\n<game><path>./Orbit.gba</path><name>Orbit & Moon</name></game>\n<game><path>./Drift.gba</path><name>Fast</name></game></gameList>";
+        let mut card =
+            Card::with(&[(LIST, old), ("Roms/GBA/Orbit.gba", ""), ("Roms/GBA/Drift.gba", "")]);
+        card.update("onion", None, &[titled("onion", "gba", "Drift.gba", "Drift")]);
+        let expected = [("Orbit.gba", "Orbit & Moon"), ("Drift.gba", "Drift")];
+        assert_eq!(names(&card, LIST), pairs(&expected));
+    }
+
+    #[test]
+    fn a_game_in_a_subfolder_shows_its_file_name() {
+        let games = [titled("onion", "gba", "Hacks/Drift.gba", "Drift: Night Run")];
+        assert!(Card::default().update("onion", None, &games).files.is_empty());
+        assert!(target("onion").help.iter().any(|help| help.contains("show their file names")));
+    }
+
+    #[test]
+    fn a_picture_is_named_in_the_list() {
+        let game = titled("onion", "psx", "Voyage.m3u", "The Voyage");
+        let game = with_media("onion", game, MediaType::Cover, "png");
+        let mut card = Card::default();
+        card.update("onion", None, &[game]);
+        let list = card.text("Roms/PS/miyoogamelist.xml");
+        assert!(list.contains("<image>./Imgs/Voyage.png</image>"), "{list}");
+    }
+}
+
+#[test]
+fn trimui_write_has_no_list_and_its_pictures_beside_the_games_folder() {
+    for id in ["trimui", "crossmix"] {
+        let game = titled(id, "gba", "Hacks/Orbit.gba", "Orbit (My Edit)");
+        let game = with_media(id, game, MediaType::Cover, "png");
+        assert_eq!(game.media[0].1, "Imgs/GBA/Orbit.png");
+        assert!(Card::default().update(id, None, &[game]).files.is_empty());
+        assert!(target(id).field(Field::Title).is_none(), "the report calls the title lost");
+    }
+    let game = with_media("trimui", game("trimui", "pgm", "a.zip", &[]), MediaType::Cover, "png");
+    assert_eq!(game.media[0].1, "Imgs/FBNEO/a.png");
+}
+
+mod miyoo_family_write {
+    use super::*;
+
+    const SFC: &str = "Roms/SFC/gamelist.xml";
+    const CARD: &str = "<gameList>\n  <game><path>./Orbit (World).sfc</path><name>Orbit</name><image>./Imgs/Orbit (World).png</image>\n    <rating>0.8</rating><releasedate>19930401T000000</releasedate><developer>Example Works</developer><genre>Racing, Arcade</genre></game>\n  <game><path>./Hacks/Drift.sfc</path><name>Drift &amp; Run</name></game>\n</gameList>\n";
+
+    #[test]
+    fn an_allium_list_with_another_title_of_the_same_length_has_another_size() {
+        let mut card = Card::with(&[(SFC, CARD)]);
+        card.update("allium", None, &[titled("allium", "snes", "Orbit (World).sfc", "Night")]);
+        assert!(card.text(SFC).contains("<name>Night</name>"));
+        assert_ne!(card.text(SFC).len(), CARD.len());
+    }
+
+    #[test]
+    fn every_entry_of_an_allium_list_has_a_name() {
+        let old = "<gameList><game><path>./Lost.sfc</path></game></gameList>";
+        let mut card = Card::with(&[(SFC, old)]);
+        card.update("allium", None, &[game("allium", "snes", "Hacks/Drift.sfc", &[])]);
+        assert_eq!(names(&card, SFC), pairs(&[("Lost.sfc", "Lost"), ("Hacks/Drift.sfc", "Drift")]));
+    }
+
+    #[test]
+    fn allium_gets_the_details_it_can_keep() {
+        let fields = [
+            (Field::Title, "Orbit"),
+            (Field::Genre, "Racing; Arcade"),
+            (Field::ReleaseDate, "1993-04"),
+            (Field::Description, "A fictional racer."),
+        ];
+        let mut card = Card::default();
+        card.update("allium", None, &[game("allium", "snes", "Orbit.sfc", &fields)]);
+        let list = card.text(SFC);
+        assert!(list.contains("<genre>Racing, Arcade</genre>"));
+        assert!(list.contains("<releasedate>19930401T000000</releasedate>"));
+        assert!(!list.contains("fictional"));
+    }
+
+    #[test]
+    fn spruceos_updates_the_list_it_reads_and_finds_games_in_subfolders() {
+        let title = [titled("spruceos", "snes", "Hacks/Drift.sfc", "Drift: Night Run")];
+        let own = "Roms/SFC/miyoogamelist.xml";
+        for (files, used) in
+            [(vec![], own), (vec![(SFC, CARD)], SFC), (vec![(SFC, CARD), (own, CARD)], own)]
+        {
+            let mut card = Card::with(&files);
+            assert_eq!(paths(&card.update("spruceos", None, &title)), [used]);
+            assert!(
+                names(&card, used).contains(&pairs(&[("Hacks/Drift.sfc", "Drift: Night Run")])[0])
+            );
+        }
+    }
+
+    const SECTIONS: &str = "[CONSOLES]\nconsoleList = MAME,SNES\n\n[SNES]\nromDirs = /mnt/SDCARD/Roms/SFC/\nromExts = .sfc\n\n[MAME]\nromDirs = /mnt/SDCARD/Roms/ARCADE/\nromExts = .zip\naliasFile = /mnt/SDCARD/.simplemenu/alias.txt\n";
+
+    #[test]
+    fn koriki_gets_a_title_only_where_the_section_has_an_alias_file() {
+        let alias = ".simplemenu/alias.txt";
+        let mut card = Card::with(&[
+            (".simplemenu/section_groups/arcades.ini", SECTIONS),
+            (alias, "other=Kept\ndriftrc=Old\nvoyage=Mine\n"),
+        ]);
+        let games = [
+            titled("koriki", "arcade", "driftrc.zip", "Drift = Racer"),
+            titled("koriki", "arcade", "orbit.zip", "orbit"),
+            titled("koriki", "arcade", "voyage.zip", ""),
+            titled("koriki", "snes", "Moss.sfc", "Moss Kart"),
+        ];
+        assert_eq!(paths(&card.update("koriki", None, &games)), [alias]);
+        assert_eq!(card.text(alias), "other=Kept\ndriftrc=Drift - Racer\nvoyage=voyage\n");
+    }
+}
+
+mod anbernic_write {
+    use super::*;
+
+    const TITLES: &str = "CFW/config/mame.csv";
+
+    #[test]
+    fn garlicos_gets_only_the_arcade_titles_it_lacks() {
+        let old = "driftrc,My, Name\r\norbit,Orbit\r\n";
+        let mut card = Card::with(&[(TITLES, old)]);
+        let games = [
+            titled("garlicos", "fbneo", "driftrc.zip", "Drift Racer (World, set 1)"),
+            titled("garlicos", "fbneo", "voyage.zip", "Voyage, The"),
+            titled("garlicos", "snes", "Moss.sfc", "Moss Kart"),
+        ];
+        assert_eq!(paths(&card.update("garlicos", None, &games)), [TITLES]);
+        assert_eq!(card.text(TITLES), format!("{old}voyage,Voyage, The\r\n"));
+    }
+
+    #[test]
+    fn a_card_without_the_system_gets_no_title_file() {
+        let games = [titled("garlicos", "fbneo", "voyage.zip", "Voyage")];
+        assert!(Card::default().update("garlicos", None, &games).files.is_empty());
+    }
+
+    #[test]
+    fn anbernic_stock_shows_file_names_and_so_has_no_list() {
+        let game = titled("anbernic-stock", "mastersystem", "Drift.sms", "Drift Run");
+        let game = with_media("anbernic-stock", game, MediaType::Cover, "png");
+        assert_eq!(game.media[0].1, "Roms/SMS/Imgs/Drift.png");
+        assert!(Card::default().update("anbernic-stock", None, &[game]).files.is_empty());
+    }
+}
+
+mod minui_write {
+    use super::*;
+
+    const MAP: &str = "Roms/Game Boy Advance (GBA)/map.txt";
+    const FAMILY: [&str; 4] = ["minui", "nextui", "myminui", "pakui"];
+
+    #[test]
+    fn a_title_that_the_device_shows_anyway_adds_no_line() {
+        for id in FAMILY {
+            let games = [titled(id, "gba", "Orbit (World) (Rev 1).gba", "Orbit")];
+            assert!(Card::default().update(id, None, &games).files.is_empty(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_hand_written_line_survives_and_a_cleared_title_goes() {
+        let mut card = Card::with(&[(MAP, "Mine.gba\tMy Name\nDrift.gba\tDrift: Night Run\n")]);
+        for (title, map) in
+            [("Drift 2", "Mine.gba\tMy Name\nDrift.gba\tDrift 2\n"), ("", "Mine.gba\tMy Name\n")]
+        {
+            card.update("nextui", None, &[titled("nextui", "gba", "Drift.gba", title)]);
+            assert_eq!(card.text(MAP), map);
+        }
+    }
+
+    #[test]
+    fn a_long_japanese_title_is_cut_at_a_whole_character_and_named() {
+        let title = "海".repeat(100);
+        let mut card = Card::default();
+        let out = card.update("nextui", None, &[titled("nextui", "gba", "Drift.gba", &title)]);
+        let line = card.text(MAP).trim_end();
+        assert!(line.len() <= 254 && line.ends_with('海'));
+        assert_eq!(codes(&out), ["title-shortened"]);
+        let path = "Roms/Game Boy Advance (GBA)/Drift.gba";
+        assert_eq!(out.notes[0].path.as_deref(), Some(path.as_ref()));
+    }
+
+    #[test]
+    fn a_game_with_discs_is_named_by_its_folder() {
+        let game = titled("nextui", "psx", "Voyage/Voyage.m3u", "The Voyage");
+        let game = with_media("nextui", game, MediaType::Cover, "png");
+        assert_eq!(game.media[0].1, "Roms/Sony PlayStation (PS)/.media/Voyage.png");
+        let mut card = Card::default();
+        card.update("nextui", None, &[game]);
+        assert_eq!(card.text("Roms/Sony PlayStation (PS)/map.txt"), "Voyage\tThe Voyage\n");
+    }
+
+    /// NextUI takes away the text after the last dot of a folder too.
+    #[test]
+    fn each_version_finds_its_picture() {
+        for (id, file, folder) in [
+            ("nextui", ".media/Orbit (World).png", ".media/Dr.png"),
+            ("myminui", "Imgs/Orbit (World).png", "Imgs/Dr.png"),
+            ("pakui", ".res/Orbit (World).gba.png", ".res/Dr. Orbit.png"),
+        ] {
+            for (entry, picture) in
+                [("Orbit (World).gba", file), ("Dr. Orbit/Dr. Orbit.m3u", folder)]
+            {
+                let game = with_media(id, game(id, "gba", entry, &[]), MediaType::Cover, "png");
+                assert_eq!(game.media[0].1, format!("Roms/{}/{picture}", game.folder), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_map_lies_in_the_subfolder_of_its_game() {
+        let mut card = Card::default();
+        let games = [
+            game("minui", "gba", "Hacks/Drift.gba", &[(Field::Title, "Fast")]),
+            game("minui", "gba", "Orbit.gba", &[(Field::Hidden, "true")]),
+        ];
+        card.update("minui", None, &games);
+        assert_eq!(card.text("Roms/Game Boy Advance (GBA)/Hacks/map.txt"), "Drift.gba\tFast\n");
+        assert_eq!(card.text(MAP), "Orbit.gba\t.Orbit\n");
+    }
+
+    #[test]
+    fn two_equal_titles_are_named_because_the_device_then_shows_file_names() {
+        let games = [
+            game("minui", "gba", "Orbit (EU).gba", &[]),
+            titled("minui", "gba", "Orbit (USA).gba", "Orbit"),
+        ];
+        let out = Card::default().update("minui", None, &games);
+        assert_eq!(codes(&out), ["shared-title"]);
+        assert!(out.notes[0].text.starts_with("Orbit (EU).gba has the same title"));
+    }
+
+    #[test]
+    fn system_files_go_to_the_folder_of_the_tag() {
+        for id in FAMILY {
+            let bios = target(id).bios.as_ref().unwrap();
+            assert_eq!(place(target(id), bios, &game(id, "gba", "a.gba", &[])), "Bios/GBA", "{id}");
+        }
+    }
+}
+
+mod muos_write {
+    use super::*;
+
+    const NAMES: &str = "MUOS/info/name/gba.json";
+    const GLOBAL: &str = "MUOS/info/name/global.json";
+    const GBA: &str = "MUOS/info/catalogue/Nintendo Game Boy Advance";
+
+    #[test]
+    fn the_card_is_unchanged_when_nothing_changed() {
+        let text = format!("{GBA}/text/Orbit (World).txt");
+        let files = [(NAMES, "{\"orbit (world)\": \"Orbit\"}"), (&text, "A fictional racer.")];
+        let mut card = Card::with(&files);
+        let before = card.0.clone();
+        let fields = [(Field::Title, "Orbit"), (Field::Description, "A fictional racer.")];
+        card.update("muos", None, &[game("muos", "gba", "Orbit (World).gba", &fields)]);
+        assert_eq!(card.0, before);
+    }
+
+    #[test]
+    fn a_title_that_was_only_in_the_global_file_is_still_shown() {
+        let mut card = Card::with(&[(GLOBAL, "{\"voyage\": \"The Voyage\"}")]);
+        let out =
+            card.update("muos", None, &[titled("muos", "gba", "Hacks/DRIFT.gba", "Drift Run")]);
+        assert_eq!(paths(&out), [NAMES]);
+        let names = muos::parse_names(card.text(NAMES).as_bytes()).unwrap();
+        assert_eq!(
+            names.into_iter().collect::<Vec<_>>(),
+            pairs(&[("drift", "Drift Run"), ("voyage", "The Voyage")])
+        );
+        assert!(card.text(NAMES).contains("\"drift\""), "names are in lower case");
+    }
+
+    #[test]
+    fn no_names_file_is_written_when_every_title_is_the_file_name() {
+        let games = [titled("muos", "gba", "Orbit.gba", "Orbit")];
+        assert!(Card::default().update("muos", None, &games).files.is_empty());
+    }
+
+    #[test]
+    fn pictures_and_descriptions_are_flat_in_the_catalogue() {
+        let fields = [(Field::Description, "A fictional racer.")];
+        let game = game("muos", "gba", "Hacks/Drift.gba", &fields);
+        let game = with_media("muos", game, MediaType::Cover, "png");
+        assert_eq!(game.media[0].1, format!("{GBA}/box/Drift.png"));
+        let mut card = Card::default();
+        card.update("muos", None, &[game]);
+        assert_eq!(card.text(&format!("{GBA}/text/Drift.txt")), "A fictional racer.\n");
+    }
+
+    #[test]
+    fn two_games_with_the_same_file_name_share_their_picture_and_say_so() {
+        let games = ["Orbit.gba", "Hacks/Orbit.gba"].map(|file| {
+            with_media("muos", titled("muos", "gba", file, file), MediaType::Cover, "png")
+        });
+        let out = Card::default().update("muos", None, &games);
+        assert_eq!(codes(&out), ["shared-picture", "shared-title"]);
+    }
+
+    #[test]
+    fn a_game_with_discs_is_named_by_its_playlist() {
+        let game = titled("muos", "psx", "Dr. Voyage/Dr. Voyage.m3u", "The Voyage");
+        let game = with_media("muos", game, MediaType::Cover, "png");
+        assert!(game.media[0].1.ends_with("/Sony PlayStation/box/Dr. Voyage.png"));
+        let mut card = Card::default();
+        card.update("muos", None, &[game]);
+        assert!(card.text("MUOS/info/name/psx.json").contains("\"dr. voyage\": \"The Voyage\""));
+    }
+
+    #[test]
+    fn a_broken_names_file_is_left_alone() {
+        for (path, other) in [(NAMES, GLOBAL), (GLOBAL, "x")] {
+            let mut card = Card::with(&[(path, "{oops"), (other, "{}")]);
+            let out = card.update("muos", None, &[titled("muos", "gba", "a.gba", "Moss")]);
+            assert!(out.files.is_empty());
+            assert_eq!(out.unreadable, [path]);
+        }
+    }
+}

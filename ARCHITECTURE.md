@@ -46,7 +46,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `minui`, `muos`, `imgs` | Their small list formats |
 | `detect` | Which product a folder holds |
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(root, detected) -> SourceLibrary` |
-| `write` | `fn render(target, games, existing) -> Rendered`, chosen by `Target::writer` |
+| `write` | `fn render(target, root_on_device, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file |
 | `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
 | `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |
 

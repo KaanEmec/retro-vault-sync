@@ -1,6 +1,8 @@
 //! Which emulator opens which file type, the core file names, and the Android
 //! emulators. Unknown is an answer: nothing here promises that a game will run.
 
+use std::sync::LazyLock;
+
 const PLAYERS: &str = include_str!("../../../data/players.tsv");
 const ANDROID: &str = include_str!("../../../data/android-players.tsv");
 
@@ -19,18 +21,22 @@ struct Row {
     refuses: &'static str,
 }
 
-fn rows() -> impl Iterator<Item = Row> {
-    PLAYERS.lines().skip(1).filter_map(|line| {
-        let mut cells = line.split('\t');
-        let mut cell = || cells.next();
-        Some(Row {
-            emulator: cell()?,
-            list: cell()?,
-            systems: cell()?,
-            accepts: cell()?,
-            refuses: cell()?,
-        })
-    })
+fn rows() -> impl Iterator<Item = &'static Row> {
+    static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
+        let rows = PLAYERS.lines().skip(1).filter_map(|line| {
+            let mut cells = line.split('\t');
+            let mut cell = || cells.next();
+            Some(Row {
+                emulator: cell()?,
+                list: cell()?,
+                systems: cell()?,
+                accepts: cell()?,
+                refuses: cell()?,
+            })
+        });
+        rows.collect()
+    });
+    ROWS.iter()
 }
 
 fn has(list: &str, word: &str) -> bool {

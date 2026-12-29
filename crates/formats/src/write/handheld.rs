@@ -183,9 +183,10 @@ fn arcade_titles(out: &mut Output, path: &str, games: &[&ExportGame]) {
 /// `map.txt` in every folder with a title that the launcher wouldn't show by itself.
 pub(super) fn minui(out: &mut Output, games: &[&ExportGame]) {
     let target = out.target;
+    let Some(list) = target.lists.first() else { return };
     let mut maps: BTreeMap<String, Vec<&ExportGame>> = BTreeMap::new();
     for game in games {
-        maps.entry(out.active_list(game).unwrap_or_default()).or_default().push(game);
+        maps.entry(place(target, list, game)).or_default().push(game);
     }
     for (path, games) in maps {
         let mut titles: HashMap<String, &ExportGame> = HashMap::new();

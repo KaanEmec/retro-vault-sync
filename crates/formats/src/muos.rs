@@ -44,11 +44,14 @@ pub fn render_names(
         (None, None) => Map::new(),
     };
     let mut changed = false;
+    // muOS looks names up by the lower-case stem.
+    let mut spellings: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for name in names.keys() {
+        spellings.entry(name.to_lowercase()).or_default().push(name.clone());
+    }
     for (stem, title) in titles {
-        // muOS looks names up by the lower-case stem.
         let key = stem.to_lowercase();
-        let old: Vec<String> =
-            names.keys().filter(|name| name.to_lowercase() == key).cloned().collect();
+        let old = spellings.remove(&key).unwrap_or_default();
         let shown = old.first().and_then(|name| names[name].as_str()).unwrap_or(stem);
         if title.trim().is_empty() || shown == title {
             continue;

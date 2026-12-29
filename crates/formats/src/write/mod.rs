@@ -53,10 +53,7 @@ pub fn render(
 ) -> Result<Rendered, WriteError> {
     let root = device_root(target, root_on_device)?;
     let mut games = games.to_vec();
-    games.sort_by(|a, b| {
-        let key = |game: &ExportGame| (game.folder.clone(), game.system.clone());
-        key(a).cmp(&key(b)).then_with(|| a.entry.cmp(&b.entry))
-    });
+    games.sort_by(|a, b| (&a.folder, &a.system, &a.entry).cmp(&(&b.folder, &b.system, &b.entry)));
     let mut out = Output::new(target, destination);
     for game in &mut games {
         if let Some(problem) = emulator::check(target, game) {
