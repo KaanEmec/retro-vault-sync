@@ -43,11 +43,14 @@ formats::named_enum! {
 /// The answer about a file. Nothing has been copied yet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Match {
+    #[serde(rename = "target")]
     pub wanted: Wanted,
     /// Name of what is missing.
     pub expected: String,
     pub path: PathBuf,
+    #[serde(rename = "bytes")]
     pub size: u64,
+    #[serde(rename = "match")]
     pub certainty: Certainty,
     pub reason: String,
     /// Games that the file is missing for.

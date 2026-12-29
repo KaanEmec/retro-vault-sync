@@ -6,6 +6,7 @@ use crate::hash;
 use crate::progress::Progress;
 use crate::scan::{extension, file_name, note, scan, stem};
 use formats::model::SettingsFile;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 /// Real settings files have a few kilobytes.
@@ -47,7 +48,11 @@ pub(super) fn collect(
             entry_key: hint.entry_key.clone(),
             content: None,
         };
-        return keep_if_safe(settings, found, progress);
+        match hint.emulator == "retroarch" && is_main_file(&settings.place) {
+            true => leave_out(&settings.path, found),
+            false => keep_if_safe(settings, found),
+        }
+        return Ok(());
     }
     if hint.emulator != "retroarch" {
         return Ok(());
@@ -59,7 +64,7 @@ pub(super) fn collect(
         if is_main_file(&file.path) {
             leave_out(&path, found);
         } else if let Some(settings) = of_retroarch(path, &file.path) {
-            keep_if_safe(settings, found, progress)?;
+            keep_if_safe(settings, found);
         }
     }
     Ok(())
@@ -102,28 +107,22 @@ fn of_retroarch(path: PathBuf, place: &str) -> Option<FoundSettings> {
     })
 }
 
-fn keep_if_safe(
-    mut settings: FoundSettings,
-    found: &mut Found,
-    progress: &dyn Progress,
-) -> Result<()> {
+fn keep_if_safe(mut settings: FoundSettings, found: &mut Found) {
     let path = &settings.path;
-    let read = |path: &Path| {
-        let size = std::fs::metadata(path).ok()?.len();
-        if size > MAX_SIZE { None } else { std::fs::read(path).ok() }
-    };
-    match read(path) {
+    let size = std::fs::metadata(path).map_or(u64::MAX, |about| about.len());
+    let bytes = if size > MAX_SIZE { None } else { std::fs::read(path).ok() };
+    match bytes {
         None => {
             let text = "This settings file is too large or can't be read, so it was left out.";
             found.left_out.push(note("unreadable", path.clone(), text));
         }
         Some(bytes) if holds_login(&bytes) => leave_out(path, found),
-        Some(_) => {
-            settings.sha256 = hash::sha256(path, progress)?;
+        Some(bytes) => {
+            // Of the bytes that were looked at, so that a later login is never copied.
+            settings.sha256 = hash::hex(&Sha256::digest(&bytes));
             found.settings.push(settings);
         }
     }
-    Ok(())
 }
 
 fn leave_out(path: &Path, found: &mut Found) {
@@ -134,10 +133,11 @@ fn leave_out(path: &Path, found: &mut Found) {
 /// Whether a name that stands for a login is followed by a value on its line. It rather
 /// leaves out a harmless file.
 fn holds_login(bytes: &[u8]) -> bool {
-    const WORDS: [&str; 9] = [
+    const WORDS: [&str; 10] = [
         "password",
         "passwd",
         "username",
+        "login",
         "token",
         "secret",
         "apikey",

@@ -2,9 +2,9 @@ use super::*;
 use crate::catalog::files::HashState;
 use crate::catalog::releases::{NewPart, NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
-use crate::testing::{details, game, media, part, put, vault, voyage};
+use crate::testing::{details, game, part, put, vault, voyage};
 use fixtures::{Snapshot, disc, write};
-use formats::model::{Field, MediaType};
+use formats::model::Field;
 use formats::rules;
 use std::fs;
 
@@ -227,6 +227,4 @@ fn the_window_and_the_engine_name_what_is_missing_alike() {
     let wanted = Wanted::GameFile { game_id: 7, name: "Night.bin".into() };
     let text = serde_json::to_string(&wanted).unwrap();
     assert_eq!(text, r#"{"kind":"game_file","gameId":7,"name":"Night.bin"}"#);
-    let covers = media(1, MediaType::Cover);
-    assert_eq!(covers.file, 1);
 }
