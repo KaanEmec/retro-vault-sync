@@ -41,13 +41,14 @@ fn slot(formats: &[&str], max: Option<[u32; 2]>, canvas: Option<[u32; 2]>) -> Me
         name: "art".into(),
         from: vec![MediaType::Cover],
         path: "Imgs/{stem}.{ext}".into(),
+        guessed: false,
         formats: formats.iter().map(|f| f.to_string()).collect(),
         max,
         canvas,
     }
 }
 
-fn onion() -> MediaSlot {
+fn small_screen() -> MediaSlot {
     slot(&["png"], Some([250, 360]), None)
 }
 
@@ -62,10 +63,10 @@ fn plain(w: u32, h: u32, format: ImageFormat) -> Vec<u8> {
 }
 
 #[test]
-fn a_large_cover_fits_onion_with_the_same_ratio() {
+fn a_large_cover_fits_a_small_screen_with_the_same_ratio() {
     let bench = Bench::new();
     let cover = bench.file("cover.png", &plain(1000, 1400, ImageFormat::Png));
-    let (picture, ext) = bench.converted(&cover, MediaType::Cover, &onion());
+    let (picture, ext) = bench.converted(&cover, MediaType::Cover, &small_screen());
     assert_eq!((picture.dimensions(), ext.as_str()), ((250, 350), "png"));
 }
 
@@ -73,7 +74,7 @@ fn a_large_cover_fits_onion_with_the_same_ratio() {
 fn a_jpeg_named_png_is_written_as_a_real_png() {
     let bench = Bench::new();
     let cover = bench.file("cover.png", &plain(100, 140, ImageFormat::Jpeg));
-    let (picture, ext) = bench.converted(&cover, MediaType::Cover, &onion());
+    let (picture, ext) = bench.converted(&cover, MediaType::Cover, &small_screen());
     assert_eq!((picture.dimensions(), ext.as_str()), ((100, 140), "png"));
 }
 
@@ -95,14 +96,16 @@ fn the_same_export_again_converts_no_picture_and_leaves_originals_alone() {
     let cache = bench.folder.path().join("cache");
     let run = |slot: &MediaSlot| fit(&cover, &digest, MediaType::Cover, slot, &cache).unwrap();
 
-    let Fitted::Converted { fresh: true, path, .. } = run(&onion()) else { panic!("not made") };
+    let Fitted::Converted { fresh: true, path, .. } = run(&small_screen()) else {
+        panic!("not made")
+    };
     let keep = slot(&["png"], None, None);
     assert_eq!(run(&keep), Fitted::Original { ext: "png".into() });
     assert_eq!(std::fs::read(&cover).unwrap(), bytes);
 
     // A cache hit does not even read the original.
     std::fs::remove_file(&cover).unwrap();
-    assert_eq!(run(&onion()), Fitted::Converted { path, ext: "png".into(), fresh: false });
+    assert_eq!(run(&small_screen()), Fitted::Converted { path, ext: "png".into(), fresh: false });
     assert_eq!(run(&keep), Fitted::Original { ext: "png".into() });
 }
 
@@ -110,7 +113,7 @@ fn the_same_export_again_converts_no_picture_and_leaves_originals_alone() {
 fn another_size_is_another_cache_entry() {
     let bench = Bench::new();
     let cover = bench.file("cover.png", &plain(600, 800, ImageFormat::Png));
-    let (first, _) = bench.converted(&cover, MediaType::Cover, &onion());
+    let (first, _) = bench.converted(&cover, MediaType::Cover, &small_screen());
     let small = slot(&["png"], Some([60, 80]), None);
     let (second, _) = bench.converted(&cover, MediaType::Cover, &small);
     assert_ne!(first.dimensions(), second.dimensions());
@@ -214,7 +217,7 @@ fn empty_broken_and_enormous_pictures_are_refused() {
         ("dot.png", &plain(1, 1, ImageFormat::Png), "single dot"),
     ] {
         let path = bench.file(name, bytes);
-        let error = bench.fit(&path, MediaType::Cover, &onion()).unwrap_err().to_string();
+        let error = bench.fit(&path, MediaType::Cover, &small_screen()).unwrap_err().to_string();
         assert!(error.contains(why) && error.contains(name), "{name}: {error}");
     }
 }
@@ -226,7 +229,7 @@ fn videos_and_manuals_are_copied_unchanged() {
         [("clip.MP4", MediaType::Video, "mp4"), ("book.pdf", MediaType::Manual, "pdf")]
     {
         let path = bench.file(name, b"invented");
-        let fitted = bench.fit(&path, kind, &onion()).unwrap();
+        let fitted = bench.fit(&path, kind, &small_screen()).unwrap();
         assert_eq!(fitted, Fitted::Original { ext: ext.into() });
     }
 }

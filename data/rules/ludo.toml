@@ -41,8 +41,5 @@ path = "ROMs/{folder}"
 [fields]
 title = { name = "name" }
 
-[options]
-format = "csv"
-
 [[detect]]
 all = [".local/share/ludo/playlists"]

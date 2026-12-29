@@ -1,4 +1,5 @@
 # The export root is the folder that holds retroarch.exe.
+# Favourites and play counts are in files of their own, which belong to the device and aren't written.
 # Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
 # One picture for each game and kind, because the newest versions look for names in another order.
 id = "retroarch-windows"
@@ -10,8 +11,6 @@ version = "1.22.2"
 sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
-  "https://github.com/libretro/RetroArch/blob/v1.22.2/runtime_file.c",
-  "https://github.com/libretro/RetroArch/blob/v1.22.2/configuration.c",
   "https://docs.libretro.com/guides/roms-playlists-thumbnails/",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_win32.c",
 ]
@@ -54,11 +53,6 @@ path = "ROMs/{folder}"
 
 [fields]
 title = { name = "label" }
-favorite = { name = "content_favorites", file = "playlists/builtin/content_favorites.lpl" }
-play_count = { name = "play_count", changed = "only when the core is known", file = "playlists/logs/{core}/{stem}.lrtl" }
-play_time = { name = "runtime", changed = "only when the core is known", file = "playlists/logs/{core}/{stem}.lrtl" }
-last_played = { name = "last_played", changed = "only when the core is known", file = "playlists/logs/{core}/{stem}.lrtl" }
-core = { name = "core_name", changed = "only when the core's file on the device is known" }
 
 [[detect]]
 all = ["retroarch.exe", "retroarch.cfg"]

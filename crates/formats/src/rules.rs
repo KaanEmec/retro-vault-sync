@@ -113,10 +113,8 @@ pub struct Target {
 /// Names allowed in [`Target::options`], so that a misspelt one is an error. The module of
 /// each writer explains its own.
 const OPTIONS: &[&str] = &[
-    // Playlist. `format` is `csv` for Ludo. `device-root` is what the device calls the export
-    // root, such as `/storage`, because playlists hold absolute paths.
+    // What the device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
-    "format",
     // Imgs folder and MinUI
     "art-align",
     "console-config",
@@ -132,11 +130,11 @@ const OPTIONS: &[&str] = &[
     "names",
 ];
 
-/// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{core}` is a
-/// RetroArch core, `{catalogue}` a console in muOS, `{tag}` the short name in a MinUI folder.
+/// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
+/// is a console in muOS, `{tag}` the short name in a MinUI folder.
 #[rustfmt::skip]
 const PLACEHOLDERS: &[&str] = &[
-    "folder", "dir", "stem", "file", "title", "ext", "libretro", "core", "catalogue", "tag",
+    "folder", "dir", "stem", "file", "title", "ext", "libretro", "catalogue", "tag",
 ];
 
 const FILE_SYSTEMS: &[&str] = &["FAT32", "exFAT", "NTFS", "ext4", "btrfs"];
@@ -204,8 +202,8 @@ pub struct MediaSlot {
     pub from: Vec<MediaType>,
     /// Relative to the export root. `{folder}` system folder, `{libretro}` name of the system
     /// in the libretro database, `{dir}` subfolder of the game with a trailing `/`, `{stem}`
-    /// file name without type, `{file}` file name, `{title}` title with each of
-    /// ``& * / : ` " < > ? \ |`` replaced by `_`, `{ext}` file type.
+    /// file name without type, `{file}` file name, `{title}` title through
+    /// `playlist::thumbnail_name`, `{ext}` file type.
     /// A folder that stands for a file keeps its type in `{stem}`.
     pub path: String,
     /// The target's name doesn't say what the picture shows, so a reader can only guess.
@@ -229,7 +227,7 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    /// Where the value goes when it isn't in the game list.
+    /// Where the value goes instead of the game list.
     #[serde(default)]
     pub file: Option<String>,
 }

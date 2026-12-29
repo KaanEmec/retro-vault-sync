@@ -61,6 +61,7 @@ fn update<'a>(
     let fields = target
         .fields
         .iter()
+        .filter(|(_, rule)| rule.file.is_none())
         .filter_map(|(field, rule)| Some((rule.name.as_str(), *field, game.fields.get(field)?)))
         .map(|(tag, field, value)| (tag, field, value.as_str()))
         .collect();

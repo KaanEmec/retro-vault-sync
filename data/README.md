@@ -7,6 +7,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `rules/<id>.toml` | One target: where files go, what it keeps, how to recognise it |
 | `folders/*.tsv` | Console folders and accepted file types of a target |
 | `systems.tsv` | The app's own console ids and names |
+| Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
 ## Add a target
 
@@ -29,7 +30,7 @@ Leave out `tried` until someone has used the export on the real thing. Then add 
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows |
 | `media_not_kept` | The vault's kinds without a slot. Each kind is either here or in `media` |
-| `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes if not into the list |
+| `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes instead of the list |
 | `saves` | Folders with saved games, which the app never changes. Name the games' folder too if saves lie beside the games |
 | `pending_edits` | Folders with edits the launcher hasn't put into its list yet |
 | `delete`, `create` | Caches to delete, and empty files the target needs |
@@ -51,4 +52,4 @@ Paths start at the export root, the folder or card that a person chooses. The fi
 | `{title}` | The title with characters such as `&` and `:` replaced by `_` |
 | `{libretro}` | `Sony - PlayStation`, the console in the libretro database |
 
-A few targets have their own: `{core}` is a RetroArch core, `{catalogue}` a console in muOS, `{tag}` the short name in a MinUI folder.
+A few targets have their own: `{catalogue}` a console in muOS, `{tag}` the short name in a MinUI folder.

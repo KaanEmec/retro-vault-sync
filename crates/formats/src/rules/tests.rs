@@ -1,4 +1,6 @@
 use super::*;
+use crate::gamelist;
+use crate::model::ExportGame;
 use std::collections::BTreeSet;
 
 const LINUX: &str = include_str!("../../../../data/rules/es-de-linux.toml");
@@ -161,7 +163,7 @@ fn lakka_and_ludo_have_their_own_folders_and_lists() {
     assert_eq!(lakka.options["device-root"], "/storage");
     assert_eq!(lakka.lists, ["playlists/{libretro}.lpl"]);
     let ludo = target("ludo");
-    assert_eq!(ludo.options["format"], "csv");
+    assert_eq!(ludo.lists, [".local/share/ludo/playlists/{libretro}.csv"]);
     assert_eq!(ludo.media.len(), 1);
     assert_eq!(ludo.media[0].from[0], MediaType::Cover);
 }
@@ -292,8 +294,9 @@ mod kept_fields {
             "rocknix" | "amberelec" | "emuelec" => &[EMULATIONSTATION, BATOCERA],
             "retropie" => &[EMULATIONSTATION, &[SortTitle]],
             "arkos" | "darkos" => &[EMULATIONSTATION, &[Emulator, Core]],
-            "retroarch" | "lakka" => &[&[Title, Favorite, PlayCount, PlayTime, LastPlayed, Core]],
-            "ludo" => &[&[Title]],
+            // The table also names favourites and play counts. RetroArch has them in
+            // `content_favorites.lpl` and `.lrtl` files, which belong to the device.
+            "retroarch" | "lakka" | "ludo" => &[&[Title]],
             "folders" => &[],
             _ => panic!("{product} has no row"),
         };
@@ -343,5 +346,46 @@ mod kept_fields {
         assert_eq!(file("knulli"), Some("system/knulli.conf"));
         assert_eq!(file("retrobat"), None);
         assert_eq!(file("arkos"), None);
+    }
+
+    fn sample(field: Field) -> &'static str {
+        match field {
+            Players => "1-4",
+            Rating => "0.86",
+            ReleaseDate => "1998-10-03",
+            LastPlayed => "1998-10-03T12:30:00",
+            PlayCount | PlayTime => "7",
+            Favorite | Hidden | Completed | KidGame | Broken => "true",
+            _ => "Moss",
+        }
+    }
+
+    /// Guards against a name in a rule file that the list writer doesn't know.
+    #[test]
+    fn every_kept_detail_and_picture_tag_reaches_the_game_list() {
+        for target in all().iter().filter(|t| t.writer == Writer::Gamelist) {
+            let path = |slot: &MediaSlot| {
+                let path = slot.path.replace("{folder}", "psx").replace("{dir}", "");
+                path.replace("{stem}", "Voyage").replace("{ext}", &slot.formats[0])
+            };
+            let game = ExportGame {
+                entry: "Voyage.chd".into(),
+                fields: Field::ALL.iter().map(|&f| (f, sample(f).to_string())).collect(),
+                media: target.media.iter().map(|slot| (slot.from[0], path(slot))).collect(),
+                ..ExportGame::default()
+            };
+            let list = gamelist::render(target, "psx", &[&game], None).unwrap();
+            let list = String::from_utf8(list).unwrap();
+            for rule in target.fields.values() {
+                let written = list.contains(&format!("<{}>", rule.name));
+                assert_eq!(written, rule.file.is_none(), "{} {}", target.id, rule.name);
+            }
+            // ES-DE finds pictures by file name, so its list names none.
+            let by_tag = target.fields.values().all(|rule| rule.name != "altemulator");
+            for slot in &target.media {
+                let written = list.contains(&format!("<{}>", slot.name));
+                assert_eq!(written, by_tag, "{} {}", target.id, slot.name);
+            }
+        }
     }
 }
