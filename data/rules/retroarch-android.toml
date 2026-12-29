@@ -1,4 +1,5 @@
-# The export root is the shared storage. On a memory card the path starts with the card's own name instead.
+# The export root is the shared storage, `/storage/emulated/0`, or a memory card, `/storage/1A2B-3C4D`.
+# Android names a card after its volume serial number.
 # Favourites and play counts are in files of their own, which belong to the device and aren't written.
 # Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
 # One picture for each game and kind, because the newest versions look for names in another order.
@@ -54,9 +55,6 @@ path = "ROMs/{folder}"
 
 [fields]
 title = { name = "label" }
-
-[options]
-device-root = "/storage/emulated/0"
 
 [[detect]]
 all = ["RetroArch/playlists", "RetroArch/thumbnails"]

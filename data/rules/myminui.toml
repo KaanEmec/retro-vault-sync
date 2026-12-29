@@ -10,6 +10,7 @@ sources = [
 ]
 folders = "myminui"
 file_systems = ["FAT32"]
+lists = ["Roms/{folder}/{dir}map.txt"]
 bios = "Bios/{tag}"
 saves = ["Saves", ".userdata"]
 help = [
@@ -44,9 +45,6 @@ max = [640, 640]
 [fields]
 title = { name = "map.txt", changed = "a title over 254 bytes with its file name is shortened" }
 hidden = { name = "map.txt" }
-
-[options]
-list = "map.txt"
 
 [[detect]]
 all = ["Roms/*(*)/Imgs"]

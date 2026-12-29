@@ -59,9 +59,8 @@ fn onion_gives_the_folders_art_and_refresh_of_its_card() {
     );
     assert!(onion.steps.is_empty());
     assert!(onion.help[0].contains("Refresh all roms"));
-    assert_eq!(onion.options["list"], "miyoogamelist.xml");
+    assert_eq!(onion.lists, ["Roms/{folder}/miyoogamelist.xml"]);
     assert_eq!(onion.options["list-when"], "title-differs");
-    assert_eq!(onion.options["list-holds"], "every-game");
 }
 
 #[test]
@@ -74,7 +73,7 @@ fn trimui_and_crossmix_give_the_folders_art_and_refresh_of_their_card() {
         assert_eq!(target.delete, ["Roms/{folder}/{folder}_cache7.db"]);
         assert_eq!(target.bios.as_deref(), Some(bios));
         assert_eq!(target.options["console-config"], "Emus/{folder}/config.json");
-        assert!(!target.options.contains_key("list"));
+        assert!(target.lists.is_empty());
     }
     assert!(load("trimui").steps.is_empty());
     assert!(load("crossmix").steps[0].contains("EmuCleaner"));
@@ -97,10 +96,9 @@ fn each_firmware_gets_its_own_art_place_and_size() {
 }
 
 #[test]
-fn allium_wants_a_list_of_a_new_size_and_keeps_its_database() {
+fn allium_reads_its_own_list_first_and_keeps_its_database() {
     let allium = load("allium");
-    assert_eq!(allium.options["list"], "gamelist.xml");
-    assert_eq!(allium.options["list-size"], "must-differ");
+    assert!(allium.lists[0].ends_with("/gamelist.xml"));
     assert!(allium.delete.is_empty());
 }
 
