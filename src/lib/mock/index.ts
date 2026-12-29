@@ -18,16 +18,17 @@ export { inventedGames, manyGames } from './games'
 export function createMock(games?: MockGame[]): { api: Api; world: World } {
   const world = new World(games)
   world.reports = [earlierReport()]
+  const imports = importApi(world)
   const api: Api = {
     ...computerApi(world),
     ...vaultApi(world),
     ...libraryApi(world),
     ...systemFilesApi(world),
-    ...importApi(world),
+    ...imports,
     ...exportApi(world),
     ...operationsApi(world),
     ...attentionApi(world),
-    ...databaseApi(world),
+    ...databaseApi(world, imports.cancelTask),
     onTaskProgress: (handler) => world.on('task', handler),
     onOperation: (handler) => world.on('operation', handler),
     onLibraryChanged: (handler) => world.on('library', handler),
@@ -50,7 +51,12 @@ function computerApi(world: World) {
     showLogs: async () => {},
     credits: async (): Promise<T.Credit[]> => [
       { name: 'Retro Vault Sync', licence: 'GPL-3.0-only', url: '', kind: 'app' },
-      { name: 'Invented game list', licence: 'CC0-1.0', url: '', kind: 'data' },
+      {
+        name: 'Invented game list',
+        licence: 'CC0-1.0',
+        url: 'https://example.org/list',
+        kind: 'data',
+      },
       { name: 'Invented library', licence: 'MIT', url: '', kind: 'library' },
     ],
   }
@@ -96,9 +102,12 @@ function vaultApi(world: World) {
   }
 }
 
-function databaseApi(world: World) {
+/** `cancelScan` is the other work that `cancelTask` ends. */
+function databaseApi(world: World, cancelScan: () => Promise<void>) {
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
+  const source = 'https://example.org/games.sqlite.gz'
   let installed = false
+  let stopped = false
   const set = async (value: boolean) => {
     installed = value
     world.changed()
@@ -106,13 +115,19 @@ function databaseApi(world: World) {
   return {
     gameDatabase: async (): Promise<T.GameDatabase> => ({
       installed: installed ? release : null,
-      offer: installed ? null : release,
+      offer: installed ? null : { ...release, source },
     }),
+    async cancelTask() {
+      stopped = true
+      await cancelScan()
+    },
     async downloadGameDatabase() {
+      stopped = false
       for (let part = 1; part <= 4; part++) {
         const progress = { done: (release.bytes / 4) * part, total: release.bytes }
         world.emit('task', { task: 'database', current: '', systems: 0, games: 0, ...progress })
         await wait(world.tick)
+        if (stopped) fail('cancelled', 'stopped')
       }
       await set(true)
     },
