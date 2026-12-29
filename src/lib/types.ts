@@ -774,7 +774,7 @@ export interface CheckResult {
 export interface GameDatabase {
   installed: { version: string; bytes: number } | null
   /** What can be downloaded, or `null` when it is already here. */
-  offer: { version: string; bytes: number } | null
+  offer: { version: string; bytes: number; source: string } | null
 }
 
 export interface Credit {
