@@ -322,6 +322,7 @@ fn an_import_that_cannot_begin_does_not_block_the_next_one() {
     let source = library(dir.path());
     let (_vault_dir, vault) = vault();
     let cache = vault.root().join("cache");
+    fs::create_dir_all(&cache).unwrap();
     let allow = |mode| fs::set_permissions(&cache, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o555);
     let result = run(&vault, &source, &Choices::default(), None, &());
