@@ -11,61 +11,18 @@ mod switch;
 mod tests;
 
 use crate::Result;
+pub use crate::catalog::releases::{ReleaseKind, Role};
 use crate::identify::types;
 use crate::progress::Progress;
 use crate::scan::{FoundFile, Scan, note, parent};
 use formats::model::Note;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Folders that belong to one console, as `path in the source -> console id`.
 pub type Consoles = BTreeMap<String, String>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Game,
-    /// A small file that names something installed elsewhere, such as `Flight.ps3`.
-    Pointer,
-    /// Starts a program. It is kept and never run.
-    Shortcut,
-    /// An update or add-on whose game wasn't found.
-    Orphan,
-}
-
-/// The names are those of `release_files.role` in the catalog.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    /// The only file, or the program that starts a folder.
-    Entry,
-    Playlist,
-    Descriptor,
-    Track,
-    Disc,
-    /// A file of a game folder.
-    Member,
-    Patch,
-    Sidecar,
-    Update,
-    Addon,
-}
-
-impl Role {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Role::Entry => "entry",
-            Role::Playlist => "playlist",
-            Role::Descriptor => "descriptor",
-            Role::Track => "track",
-            Role::Disc => "disc",
-            Role::Member => "member",
-            Role::Patch => "patch",
-            Role::Sidecar => "sidecar",
-            Role::Update => "update",
-            Role::Addon => "addon",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     /// In the source, relative to its root.
     pub path: String,
@@ -76,16 +33,16 @@ pub struct Part {
 }
 
 /// A file that a playlist or cue sheet names, but that isn't there.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Missing {
     pub name: String,
     pub role: Role,
     pub disc: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Game {
-    pub kind: Kind,
+    pub kind: ReleaseKind,
     /// What a launcher lists: a file, or a folder that stands for the game. Empty when the
     /// whole source is one game.
     pub entry: String,
@@ -98,12 +55,12 @@ pub struct Game {
     pub parts: Vec<Part>,
     pub missing: Vec<Missing>,
     /// The console, when the shape of the folder gives it away.
-    pub system: Option<&'static str>,
+    pub system: Option<String>,
     pub notes: Vec<Note>,
 }
 
 impl Game {
-    fn new(kind: Kind, entry: &str) -> Game {
+    fn new(kind: ReleaseKind, entry: &str) -> Game {
         Game {
             kind,
             entry: entry.to_string(),
@@ -116,7 +73,7 @@ impl Game {
         }
     }
 
-    fn single(kind: Kind, path: &str) -> Game {
+    fn single(kind: ReleaseKind, path: &str) -> Game {
         let mut game = Game::new(kind, path);
         game.add(path, Role::Entry, None);
         game
@@ -179,7 +136,7 @@ impl Grouped {
         }
         if scan.find(real).is_some() {
             // A launcher starts it, so it is a game whatever its type.
-            let mut game = Game::single(Kind::Game, real);
+            let mut game = Game::single(ReleaseKind::Game, real);
             game.finish();
             return Some(game);
         }
@@ -250,18 +207,20 @@ impl<'a> Grouping<'a> {
             let mut game = match types::type_of(&file.path).as_str() {
                 // ES-DE reads up to this size and takes the text as the id of a title.
                 "ps3" | "ps4" | "psvita" | "steam" if file.size <= 4096 => {
-                    let mut game = Game::single(Kind::Pointer, &file.path);
+                    let mut game = Game::single(ReleaseKind::Pointer, &file.path);
                     let text = "This file only names a game that is installed elsewhere.";
                     game.notes.push(self.note("content-elsewhere", &file.path, text));
                     game
                 }
                 "lnk" | "url" | "desktop" | "sh" | "bat" | "cmd" => {
-                    Game::single(Kind::Shortcut, &file.path)
+                    Game::single(ReleaseKind::Shortcut, &file.path)
                 }
-                file_type if types::is_game(file_type) => Game::single(Kind::Game, &file.path),
+                file_type if types::is_game(file_type) => {
+                    Game::single(ReleaseKind::Game, &file.path)
+                }
                 _ => continue,
             };
-            game.system = folders::system_of_suffix(&file.path);
+            game.system = folders::system_of_suffix(&file.path).map(str::to_string);
             self.push(game);
         }
     }

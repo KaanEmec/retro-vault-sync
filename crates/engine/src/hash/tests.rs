@@ -3,7 +3,7 @@ use crate::scan::scan;
 use fixtures::rom::{self, N64Order};
 use fixtures::{bytes, disc, write, zip};
 
-fn hash_files(files: &[(&str, Vec<u8>)]) -> Vec<Vec<Hash>> {
+fn hash_files(files: &[(&str, Vec<u8>)]) -> Vec<Vec<FileHash>> {
     let dir = tempfile::tempdir().unwrap();
     files.iter().for_each(|(path, data)| write(dir.path(), path, data));
     let scan = scan(dir.path(), &()).unwrap();
@@ -12,19 +12,18 @@ fn hash_files(files: &[(&str, Vec<u8>)]) -> Vec<Vec<Hash>> {
     files.iter().map(hash).collect()
 }
 
-fn hash_one(path: &str, data: Vec<u8>) -> Vec<Hash> {
+fn hash_one(path: &str, data: Vec<u8>) -> Vec<FileHash> {
     hash_files(&[(path, data)]).remove(0)
 }
 
-fn value<'a>(hashes: &'a [Hash], scope: &str, algo: &str) -> &'a str {
+fn value<'a>(hashes: &'a [FileHash], scope: &str, algo: &str) -> &'a str {
     let hash = hashes.iter().find(|hash| hash.scope == scope && hash.algo == algo);
-    &hash.unwrap_or_else(|| panic!("no {algo} for {scope}")).value
+    hash.and_then(|hash| hash.value.as_deref()).unwrap_or_else(|| panic!("no {algo} for {scope}"))
 }
 
 /// Digests of `data` as they should appear for `scope`.
-fn expect(scope: &str, data: &[u8]) -> Vec<Hash> {
-    let hash =
-        |algo, value| Hash { scope: scope.into(), algo, value, size: Some(data.len() as u64) };
+fn expect(scope: &str, data: &[u8]) -> Vec<FileHash> {
+    let hash = |algo, value| done(scope.into(), algo, value, Some(data.len() as u64));
     vec![
         hash("crc32", format!("{:08x}", crc32fast::hash(data))),
         hash("md5", hex(&Md5::digest(data))),

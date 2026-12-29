@@ -11,6 +11,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | --- | --- | --- |
 | `crates/formats` | Readers, list writers, file name and descriptor parsers, lookups in `data/` | Know the vault, SQLite or Tauri. Write any file. |
 | `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. |
+| `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
 | `src-tauri` | Thin commands and events between window and engine | Hold logic |
 | `src` | The Svelte 5 window | Touch files or decide rules |
@@ -26,7 +27,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 
 ## Shared types
 
-`formats::model` holds what crosses the border: `Field`, `MediaType`, `SourceLibrary`, `ExportGame`, `Rendered`. `formats::rules::Target` is one rule file. `crates/engine/src/catalog/schema.sql` is the catalog. Change these only together with every user of them.
+`formats::model` holds what crosses the border: `Field`, `MediaType`, `SourceLibrary`, `ExportGame`, `Rendered`. `formats::rules::Target` is one rule file. `crates/engine/src/catalog/schema.sql` is the catalog, `search.sql` beside it is derived from the rest. Change these only together with every user of them.
 
 System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into one, listed in `data/systems.tsv`.
 
@@ -41,22 +42,23 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `names` | No-Intro, Redump, TOSEC and GoodTools file names |
 | `descriptors` | M3U, CUE, GDI, CCD, MDS: references in, rewritten text out |
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |
-| `playlist` | RetroArch `.lpl` |
+| `playlist` | RetroArch `.lpl` and Ludo `.csv` |
 | `minui`, `muos`, `imgs` | Their small list formats |
 | `detect` | Which product a folder holds |
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(root, detected) -> SourceLibrary` |
 | `write` | `fn render(target, games, existing) -> Rendered`, chosen by `Target::writer` |
 | `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
+| `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |
 
 `engine`
 
 | Module | Job |
 | --- | --- |
-| `vault` | Create, open, lock, move, folder tree |
-| `catalog` | All SQL: `releases`, `files`, `edits`, `tags`, `search`, `questions`, `operations` |
+| `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
+| `catalog` | All SQL: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`. Wrap several writes in `Catalog::batch` |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
-| `reference` | The optional game database |
+| `reference` | The optional game database: lookups, download and install |
 | `import` | `plan`, `copy`, `again` |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |
@@ -64,6 +66,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 ## Conventions
 
 - Tests sit beside the code and use `fixtures` with temporary folders. A test name says the behaviour: `a_cleared_title_stays_cleared`. Every quirk taken from a launcher has a test.
+- Tests in `engine` take small vaults with invented games from `testing.rs`.
 - Comments explain why, or name the launcher quirk. No comment repeats the code.
 - Library code returns errors, it never panics on input.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm test` pass before a merge.

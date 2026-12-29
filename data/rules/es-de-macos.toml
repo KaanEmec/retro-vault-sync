@@ -1,0 +1,67 @@
+# The export root is the home folder.
+# ES-DE keeps its lists and artwork outside the games and finds artwork by file name only.
+# `marquees` holds logos, whatever its name says. An entry that ES-DE saves loses tags it doesn't know.
+id = "es-de-macos"
+name = "ES-DE on macOS"
+product = "es-de"
+writer = "gamelist"
+runs_on = ["macos"]
+version = "3.4.0 to 3.5.0"
+sources = [
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/USERGUIDE.md",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/INSTALL.md",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/MetaData.cpp",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
+]
+folders = "es-de-macos"
+lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
+close = ["ES-DE"]
+steps = ["Start ES-DE again."]
+help = [
+  "ES-DE reads its lists only when it starts.",
+  "If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.",
+  "ES-DE has no BIOS folder. Each emulator looks in its own.",
+]
+not_established = ["Where saves are. Each emulator uses its own folder."]
+
+media = [
+  { name = "miximages", from = ["mix"], path = "ES-DE/downloaded_media/{folder}/miximages/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "covers", from = ["cover"], path = "ES-DE/downloaded_media/{folder}/covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "backcovers", from = ["back_cover"], path = "ES-DE/downloaded_media/{folder}/backcovers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "3dboxes", from = ["box_3d"], path = "ES-DE/downloaded_media/{folder}/3dboxes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "physicalmedia", from = ["physical_media"], path = "ES-DE/downloaded_media/{folder}/physicalmedia/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "screenshots", from = ["screenshot"], path = "ES-DE/downloaded_media/{folder}/screenshots/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "titlescreens", from = ["title_screen"], path = "ES-DE/downloaded_media/{folder}/titlescreens/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "marquees", from = ["logo"], path = "ES-DE/downloaded_media/{folder}/marquees/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "fanart", from = ["fanart"], path = "ES-DE/downloaded_media/{folder}/fanart/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "videos", from = ["video"], path = "ES-DE/downloaded_media/{folder}/videos/{dir}{stem}.{ext}", formats = ["mp4", "mkv", "avi", "wmv", "mov", "webm", "m4v"] },
+  { name = "manuals", from = ["manual"], path = "ES-DE/downloaded_media/{folder}/manuals/{dir}{stem}.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "bezel", "map", "other"]
+
+[roms]
+path = "ROMs/{folder}"
+discs = "folder-as-file"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating", changed = "rating in tenths" }
+favorite = { name = "favorite" }
+completed = { name = "completed" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+broken = { name = "broken" }
+play_count = { name = "playcount" }
+play_time = { name = "playtime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "altemulator", changed = "only an emulator that ES-DE lists for the console is used" }
+
+[[detect]]
+all = ["ES-DE/settings/es_settings.xml", "ES-DE/gamelists"]

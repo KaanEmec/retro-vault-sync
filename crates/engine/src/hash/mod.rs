@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::catalog::files::{FileHash, HashState};
 use crate::error::IoPath;
 use crate::identify::chd;
 use crate::progress::Progress;
@@ -18,6 +19,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+// Scopes of a hash. A file in an archive has `member:<name>` and `member-headerless:<name>`.
+
 /// The stored bytes.
 pub const RAW: &str = "raw";
 /// The content as game databases list it: without the header a dumping tool added, and N64
@@ -28,21 +31,8 @@ pub const CHD: &str = "chd";
 /// SHA-1 of the data in a CHD, without its metadata. Equal for two CHDs of one disc.
 pub const CHD_DATA: &str = "chd-data";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hash {
-    /// `raw`, `headerless`, `chd`, `chd-data`, or `member:<name>` and
-    /// `member-headerless:<name>` for a file in an archive.
-    pub scope: String,
-    /// `crc32`, `md5`, `sha1` or `sha256`.
-    pub algo: &'static str,
-    /// Lower case hexadecimal.
-    pub value: String,
-    /// Bytes that were hashed.
-    pub size: Option<u64>,
-}
-
 /// Hashes that others already computed: checksums in an archive's table and in a CHD header.
-pub fn listed(path: &Path, file: &FoundFile) -> Vec<Hash> {
+pub fn listed(path: &Path, file: &FoundFile) -> Vec<FileHash> {
     if let Some(members) = &file.members {
         return members.iter().filter_map(member_crc32).collect();
     }
@@ -51,23 +41,18 @@ pub fn listed(path: &Path, file: &FoundFile) -> Vec<Hash> {
     }
     let header = File::open(path).and_then(|mut file| chd::read(&mut file));
     let Ok(header) = header else { return Vec::new() };
-    let hash = |scope: &str, value| Hash { scope: scope.into(), algo: "sha1", value, size: None };
+    let hash = |scope: &str, value| done(scope.into(), "sha1", value, None);
     vec![hash(CHD, header.sha1), hash(CHD_DATA, header.data_sha1)]
 }
 
-fn member_crc32(member: &Member) -> Option<Hash> {
+fn member_crc32(member: &Member) -> Option<FileHash> {
     let value = format!("{:08x}", member.crc32?);
-    Some(Hash {
-        scope: format!("member:{}", member.name),
-        algo: "crc32",
-        value,
-        size: Some(member.size),
-    })
+    Some(done(format!("member:{}", member.name), "crc32", value, Some(member.size)))
 }
 
-/// All digests of a file in one read, then those of the files in a zip. Members that are
+/// CRC32, MD5, SHA-1 and SHA-256 of a file in one read, then those of the files in a zip. Members that are
 /// encrypted or packed in a rare way are left out, their CRC32 is in `listed`.
-pub fn full(path: &Path, file: &FoundFile, progress: &dyn Progress) -> Result<Vec<Hash>> {
+pub fn full(path: &Path, file: &FoundFile, progress: &dyn Progress) -> Result<Vec<FileHash>> {
     let mut reader = File::open(path).at(path)?;
     let before = reader.metadata().at(path)?;
     let mut hashes =
@@ -91,9 +76,13 @@ pub fn full(path: &Path, file: &FoundFile, progress: &dyn Progress) -> Result<Ve
     Ok(hashes)
 }
 
-fn of_member(hash: Hash, name: &str) -> Hash {
+fn of_member(hash: FileHash, name: &str) -> FileHash {
     let scope = if hash.scope == RAW { "member" } else { "member-headerless" };
-    Hash { scope: format!("{scope}:{name}"), ..hash }
+    FileHash { scope: format!("{scope}:{name}"), ..hash }
+}
+
+fn done(scope: String, algo: &str, value: String, size: Option<u64>) -> FileHash {
+    FileHash { scope, algo: algo.into(), state: HashState::Done, value: Some(value), size }
 }
 
 enum Failure {
@@ -119,7 +108,7 @@ fn digests(
     size: u64,
     name: &str,
     progress: &dyn Progress,
-) -> std::result::Result<Vec<Hash>, Failure> {
+) -> std::result::Result<Vec<FileHash>, Failure> {
     let mut chunk = Vec::with_capacity(CHUNK);
     let fill = |chunk: &mut Vec<u8>, reader: &mut dyn Read| {
         chunk.clear();
@@ -173,8 +162,8 @@ impl Digests {
         self.sha256.update(data);
     }
 
-    fn finish(self, scope: &str) -> Vec<Hash> {
-        let hash = |algo, value| Hash { scope: scope.into(), algo, value, size: Some(self.size) };
+    fn finish(self, scope: &str) -> Vec<FileHash> {
+        let hash = |algo, value| done(scope.into(), algo, value, Some(self.size));
         vec![
             hash("crc32", format!("{:08x}", self.crc32.finalize())),
             hash("md5", hex(&self.md5.finalize())),

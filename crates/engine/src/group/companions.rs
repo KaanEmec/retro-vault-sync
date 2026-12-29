@@ -1,6 +1,6 @@
 //! Files that lie beside a game and belong to it because of their name.
 
-use super::{Grouping, Kind, Role};
+use super::{Grouping, ReleaseKind, Role};
 use crate::scan::{extension, file_name, parent, stem};
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,9 +28,10 @@ impl Grouping<'_> {
             if self.taken.contains(&path) {
                 continue;
             }
-            let kind = if extension(&path) == "sh" { Kind::Shortcut } else { Kind::Game };
+            let kind =
+                if extension(&path) == "sh" { ReleaseKind::Shortcut } else { ReleaseKind::Game };
             let mut game = super::Game::single(kind, &path);
-            game.system = super::folders::system_of_suffix(&path);
+            game.system = super::folders::system_of_suffix(&path).map(str::to_string);
             files.iter().for_each(|file| game.add(file, Role::Member, None));
             self.push(game);
         }

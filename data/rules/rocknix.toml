@@ -1,0 +1,76 @@
+# The export root is the second card, which needs an inner `roms` folder.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# The emulator of a game is chosen in a settings file on the system partition, which the card doesn't show.
+# Pictures of 640 pixels are advice for small screens and little memory, not a limit.
+id = "rocknix"
+name = "ROCKNIX"
+product = "rocknix"
+writer = "gamelist"
+runs_on = ["card"]
+version = "20261202"
+sources = [
+  "https://github.com/ROCKNIX/emulationstation-next/blob/dbeda55f43e124463ee61246563dfdfa67a87423/es-app/src/MetaData.cpp",
+  "https://github.com/ROCKNIX/emulationstation-next/blob/dbeda55f43e124463ee61246563dfdfa67a87423/es-app/src/SystemData.cpp",
+  "https://github.com/ROCKNIX/distribution/blob/434bb0281d03eecbca42fcb17e7d8da65f0d2fbe/projects/ROCKNIX/packages/rocknix/sources/scripts/automount",
+  "https://github.com/ROCKNIX/distribution/blob/434bb0281d03eecbca42fcb17e7d8da65f0d2fbe/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh",
+  "https://github.com/ROCKNIX/rocknix.org/blob/78913c784c98152353e38d2870df92aabcf6f88f/docs/play/add-games.md",
+]
+folders = "rocknix"
+file_systems = ["exFAT", "FAT32", "ext4", "NTFS", "btrfs"]
+lists = ["roms/{folder}/gamelist.xml"]
+bios = "roms/bios"
+saves = ["roms/{folder}", "roms/savestates"]
+before = [
+  "Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.",
+]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "The card has to be larger than 8 GB, or ROCKNIX ignores it.",
+  "The second card replaces the games on the first one, unless Merged Storage is on.",
+  "Windows and macOS can't read a device with a single card. Export over the network instead.",
+]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Which consoles each device can run.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "marquee", from = ["logo"], path = "roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "roms/{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "boxback", from = ["back_cover"], path = "roms/{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "cartridge", from = ["physical_media"], path = "roms/{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "fanart", from = ["fanart"], path = "roms/{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "map", from = ["map"], path = "roms/{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "bezel", "other"]
+
+[roms]
+path = "roms/{folder}"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+
+[[detect]]
+all = ["roms/bios", "roms/savestates"]
+none = ["roms/emuelecroms"]

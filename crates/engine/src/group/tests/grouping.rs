@@ -17,7 +17,7 @@ fn both_layouts_give_one_game_with_two_discs_and_three_tracks() {
         let source = Source::made_by(layout, &[]);
         assert_eq!(source.entries(), [format!("{folder}/Voyage.m3u")]);
         let game = &source.grouped.games[0];
-        assert_eq!((game.kind, game.folder.as_str()), (Kind::Game, folder));
+        assert_eq!((game.kind, game.folder.as_str()), (ReleaseKind::Game, folder));
         assert_eq!(parts(game), expected);
         assert!(game.missing.is_empty() && game.notes.is_empty());
         // Pictures and lists are left for the reader.

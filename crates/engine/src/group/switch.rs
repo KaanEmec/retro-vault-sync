@@ -1,7 +1,7 @@
 //! Switch games with their updates and add-ons, joined by title id. Only names are read:
 //! the content is encrypted, and keys are never used.
 
-use super::{Game, Grouping, Kind, Role};
+use super::{Game, Grouping, ReleaseKind, Role};
 use crate::identify::content::{array, read_at};
 use crate::scan::{extension, file_name};
 use formats::names;
@@ -31,8 +31,8 @@ impl Grouping<'_> {
             match read_title(&self.scan.full_path(&path), &path) {
                 Ok((base, title)) => sets.entry(base).or_default().push(title),
                 Err((code, text)) => {
-                    let mut game = Game::single(Kind::Game, &path);
-                    game.system = Some("switch");
+                    let mut game = Game::single(ReleaseKind::Game, &path);
+                    game.system = Some("switch".into());
                     game.notes.push(self.note(code, &path, text));
                     self.push(game);
                 }
@@ -50,18 +50,18 @@ impl Grouping<'_> {
         };
         titles.sort_by(|a, b| (order(a), b.version, &a.path).cmp(&(order(b), a.version, &b.path)));
         let bases = titles.iter().filter(|title| title.role == Role::Entry).count();
-        let mut game = Game::new(Kind::Game, &titles[0].path);
-        game.system = Some("switch");
+        let mut game = Game::new(ReleaseKind::Game, &titles[0].path);
+        game.system = Some("switch".into());
         // Two files of one game, such as a card image and a package, stay two entries.
         for copy in titles.drain(1.min(bases)..bases) {
-            let mut other = Game::single(Kind::Game, &copy.path);
-            other.system = Some("switch");
+            let mut other = Game::single(ReleaseKind::Game, &copy.path);
+            other.system = Some("switch".into());
             let text = "Another file holds the same game. Updates are kept with the other one.";
             other.notes.push(self.note("same-title-twice", &copy.path, text));
             self.push(other);
         }
         if bases == 0 {
-            game.kind = Kind::Orphan;
+            game.kind = ReleaseKind::Orphan;
             let text = "The game of this update or add-on wasn't found.";
             game.notes.push(self.note("update-without-game", &titles[0].path, text));
         }
