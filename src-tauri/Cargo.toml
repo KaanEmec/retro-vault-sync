@@ -1,0 +1,15 @@
+[package]
+name = "retro-vault-sync"
+description = "The desktop window: thin commands and events between window and engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+engine.workspace = true
+serde.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true

@@ -4,7 +4,7 @@
 //! what is left is grouped by name or becomes a game of its own.
 
 mod companions;
-mod discs;
+pub(crate) mod discs;
 mod folders;
 mod switch;
 #[cfg(test)]

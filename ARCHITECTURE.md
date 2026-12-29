@@ -63,6 +63,17 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |
 
+`src`
+
+| Place | Job |
+| --- | --- |
+| `lib/api.ts`, `lib/types.ts` | The border: every command and event. A method `listGames` is the command `list_games` |
+| `lib/mock/` | An invented vault behind the same border, for tests and `npm run dev` in a browser. Never in a build |
+| `lib/app.svelte.ts` | What the whole window shares: vault, place, ticked games, running copy, error |
+| `lib/text.ts` | Every text, one part per screen |
+| `app.css` | Colours, sizes and page layouts. `parts/` holds the shared components |
+| `shell/`, `screens/<name>/` | The frame, and one folder per screen, shown by `App.svelte` |
+
 ## Conventions
 
 - Tests sit beside the code and use `fixtures` with temporary folders. A test name says the behaviour: `a_cleared_title_stays_cleared`. Every quirk taken from a launcher has a test.

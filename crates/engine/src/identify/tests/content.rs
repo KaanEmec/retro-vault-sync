@@ -28,7 +28,7 @@ fn file(size: usize, parts: &[(usize, &[u8])]) -> Vec<u8> {
     data
 }
 
-fn sfo(entries: &[(&str, &str)]) -> Vec<u8> {
+pub(super) fn sfo(entries: &[(&str, &str)]) -> Vec<u8> {
     let (mut table, mut keys, mut values) = (Vec::new(), Vec::new(), Vec::new());
     for (key, value) in entries {
         let len = value.len() as u32 + 1;

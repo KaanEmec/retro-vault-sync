@@ -1,4 +1,6 @@
 system	shares	sets	note
+wonderswancolor	wonderswan	spruceos	The launcher opens the WonderSwan folder for both.
+arcade	fbneo	anbernic-stock	The other arcade folder is for vertical games.
 ngpc	ngp	*	One folder for Neo Geo Pocket and Color. The emulator plays both.
 ngp	ngpc	*	One folder for Neo Geo Pocket and Color. The emulator plays both.
 wonderswancolor	wonderswan	*	One folder for WonderSwan and Color. The emulator plays both.
@@ -12,7 +14,6 @@ cps2	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
 cps3	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
 pgm	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
 neogeo	fbneo	nextui	The arcade folder also plays Neo Geo.
-naomi	atomiswave	muos	One console for both boards.
 msx2	msx	*	One folder for MSX and MSX2. The emulator plays both.
 amiga1200	amiga	*	One folder for all Amiga models.
 atarixe	atari800	*	The Atari XE runs Atari 800 programs, with the same emulator.

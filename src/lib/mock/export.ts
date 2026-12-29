@@ -1,0 +1,319 @@
+import type { Api } from '../api'
+import type * as T from '../types'
+import { MB, shown, systems, titleOf, type MockGame } from './games'
+import { startOperation } from './operations'
+import { gamesNeeding, systemFileRows } from './system-files'
+import { fail, mediaBytes, reference, total, type World } from './world'
+
+type ExportApi = Pick<
+  Api,
+  | 'drives'
+  | 'inspectDestination'
+  | 'exportTargets'
+  | 'planExport'
+  | 'plannedFiles'
+  | 'warningGames'
+  | 'startExport'
+>
+
+const target = (
+  id: string,
+  name: string,
+  product: string,
+  productName: string,
+  runsOn: string,
+): T.ExportTarget => ({ id, name, product, productName, runsOn: [runsOn], tried: null })
+
+const targets = [
+  target('es-de-linux', 'ES-DE on Linux', 'es-de', 'ES-DE', 'linux'),
+  target('es-de-windows', 'ES-DE on Windows', 'es-de', 'ES-DE', 'windows'),
+  target('es-de-android', 'ES-DE on Android', 'es-de', 'ES-DE', 'android'),
+  target('retroarch-linux', 'RetroArch on Linux', 'retroarch', 'RetroArch', 'linux'),
+  target('minui', 'MinUI', 'minui', 'MinUI', 'card'),
+  target('folders', 'Plain folders', 'folders', 'Plain folders', 'card'),
+]
+const all: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
+const mediaOf: Record<string, T.MediaType[]> = {
+  'es-de': all,
+  retroarch: ['cover', 'screenshot'],
+  minui: [],
+  folders: all,
+}
+
+const drives: T.Drive[] = [
+  {
+    path: '/Volumes/RETRO',
+    name: 'RETRO',
+    kind: 'card',
+    fileSystem: 'exFAT',
+    online: true,
+    freeBytes: 6800 * MB,
+  },
+  {
+    path: '/Volumes/POCKET',
+    name: 'POCKET',
+    kind: 'card',
+    fileSystem: 'FAT32',
+    online: true,
+    freeBytes: 512 * MB,
+  },
+  {
+    path: '/Volumes/Studio/Retro',
+    name: 'Studio NAS',
+    kind: 'network',
+    fileSystem: null,
+    online: false,
+    freeBytes: null,
+  },
+]
+
+export function exportApi(world: World): ExportApi {
+  /** Games already at a place, by file name. */
+  const installed: Record<string, Set<string>> = {
+    '/Volumes/RETRO': new Set(
+      world.games.filter((game) => [1, 4, 15, 21, 27, 42].includes(game.id)).map((g) => g.base),
+    ),
+  }
+  const plans = new Map<string, { plan: T.ExportPlan; added: MockGame[]; kept: MockGame[] }>()
+
+  function plan(request: T.ExportRequest): T.ExportPlan {
+    const target =
+      targets.find((target) => target.id === request.targetId) ??
+      fail('invalid', `There is no target ${request.targetId}`)
+    const added = new Set(request.scope.added)
+    const removed = new Set(request.scope.removed)
+    const ticked = (game: MockGame) =>
+      request.scope.systems.includes(game.system) ? !removed.has(game.id) : added.has(game.id)
+    const chosen = world.games.filter(ticked)
+    const ready = chosen.filter((game) => game.status === 'verified')
+    const there = installed[request.path] ?? new Set()
+    const fresh = ready.filter((game) => !there.has(game.base))
+    const kept = ready.filter((game) => there.has(game.base))
+    const supported = mediaOf[target.product]!
+    const media = all.map((kind) => {
+      const files = fresh.filter((game) => game.media.includes(kind)).length
+      return { kind, files, bytes: files * mediaBytes(kind), supported: supported.includes(kind) }
+    })
+    const copied = media.filter((item) => item.supported && request.media.includes(item.kind))
+
+    const needed = ['es-de', 'retroarch'].includes(target.product)
+      ? systemFileRows(world).filter(
+          (file) =>
+            file.group === 'bios' &&
+            ready.some((game) => gamesNeeding(world, file.id).includes(game)),
+        )
+      : []
+    const systemFiles = needed.filter((file) => file.condition === 'verified')
+    const warnings: T.ExportWarning[] = needed
+      .filter((file) => file.condition === 'missing')
+      .map((file) => {
+        const games = ready.filter((game) => gamesNeeding(world, file.id).includes(game))
+        return {
+          id: `system-file:${file.id}`,
+          cause: 'system_file',
+          text: `${file.name} is missing. These games may not start in Beetle PSX.`,
+          games: games.length,
+          examples: games.slice(0, 5).map(reference),
+          locate: { kind: 'system_file', id: file.id },
+          needsAnswer: true,
+        }
+      })
+    const excluded = chosen.filter((game) => game.status !== 'verified')
+    if (excluded.length) {
+      warnings.push({
+        id: 'excluded',
+        cause: 'excluded',
+        text: 'These games have a missing, changed or unknown file and are left out.',
+        games: excluded.length,
+        examples: excluded.slice(0, 5).map(reference),
+        locate: null,
+        needsAnswer: false,
+      })
+    }
+
+    const conflicts: T.Conflict[] =
+      request.path === '/Games/Library' && copied.some((item) => item.kind === 'cover')
+        ? fresh
+            .filter((game) => game.original.title === 'Bitstream')
+            .map((game) => {
+              const path = `ES-DE/downloaded_media/gba/covers/${game.base}.png`
+              const answer = request.answers.find((answer) => answer.path === path)?.action ?? null
+              const sizes = { vaultBytes: MB, destinationBytes: 420000 }
+              return { path, title: titleOf(game), ...sizes, answer }
+            })
+        : []
+
+    const bytes =
+      total(fresh) +
+      copied.reduce((sum, item) => sum + item.bytes, 0) +
+      (fresh.length ? systemFiles.length * 524288 : 0)
+    const drive = drives.find((drive) => drive.path === request.path)
+    const freeBytes = drive ? (drive.freeBytes ?? 0) : 86 * 1024 * MB
+
+    const blockers: T.ExportBlocker[] = []
+    if (!ready.length) blockers.push({ cause: 'nothing_chosen' })
+    if (drive && !drive.online) blockers.push({ cause: 'destination', problem: 'offline' })
+    else if (bytes > freeBytes) blockers.push({ cause: 'space', missingBytes: bytes - freeBytes })
+    const open = conflicts.filter((conflict) => !conflict.answer).length
+    if (open) blockers.push({ cause: 'conflicts', files: open })
+    for (const warning of warnings) {
+      if (warning.needsAnswer && !request.acceptedRisks.includes(warning.id)) {
+        blockers.push({ cause: 'risk', id: warning.id })
+      }
+    }
+    if (world.lastOperation?.state === 'running') blockers.push({ cause: 'busy' })
+    const losses = lossesFor(target, ready, media)
+
+    const result: T.ExportPlan = {
+      id: `plan-${plans.size + 1}`,
+      request,
+      outcome: blockers.length
+        ? 'blocked'
+        : bytes === 0
+          ? 'up_to_date'
+          : warnings.length || losses.length
+            ? 'warnings'
+            : 'ready',
+      blockers,
+      target,
+      games: ready.length,
+      newGames: fresh.length,
+      excludedGames: excluded.length,
+      bytes,
+      freeBytes,
+      systems: systems.map(({ id }) => {
+        const own = world.games.filter((game) => game.system === id)
+        const some = own.filter(ticked)
+        const counts = { chosen: some.length, total: own.length, bytes: total(some) }
+        return { system: id, folder: id, ...counts, unsupported: null }
+      }),
+      media,
+      systemFiles: systemFiles.map((file) => file.name),
+      losses,
+      warnings,
+      files: {
+        new: fresh.length + copied.reduce((sum, item) => sum + item.files, 0) - conflicts.length,
+        identical: kept.length,
+        updated: ready.length ? 1 : 0,
+        excluded: excluded.length,
+        conflicting: conflicts.length,
+      },
+      conflicts,
+    }
+    plans.set(result.id, { plan: result, added: fresh, kept })
+    return result
+  }
+
+  const find = (id: string) => plans.get(id) ?? fail('invalid', `There is no plan ${id}`)
+
+  return {
+    drives: async () => drives,
+    async inspectDestination(path) {
+      const drive = drives.find((drive) => drive.path === path)
+      const prepared = path === '/Volumes/RETRO'
+      return {
+        path,
+        name: drive?.name ?? path.split('/').at(-1)!,
+        fileSystem: drive ? drive.fileSystem : 'APFS',
+        online: drive?.online ?? true,
+        freeBytes: drive ? drive.freeBytes : 86 * 1024 * MB,
+        detected: prepared
+          ? {
+              targetId: 'es-de-linux',
+              name: 'ES-DE',
+              version: '3.4.0',
+              evidence: ['ES-DE/gamelists', 'ROMs'],
+            }
+          : null,
+        problem: drive && !drive.online ? 'offline' : null,
+      }
+    },
+    exportTargets: async () => targets,
+    planExport: async (request) => plan(request),
+    async plannedFiles(id, state, offset, limit) {
+      const { plan, added, kept } = find(id)
+      const file = (game: MockGame, reason: string | null = null): T.PlannedFile => ({
+        path: `ROMs/${game.system}/${game.base}.${game.extension}`,
+        state,
+        bytes: game.bytes,
+        title: titleOf(game),
+        reason,
+      })
+      const list = (path: string) => ({ path, state, bytes: 4096, title: null, reason: null })
+      const rows: Record<T.PlannedFileState, T.PlannedFile[]> = {
+        new: added.map((game) => file(game)),
+        identical: kept.map((game) => file(game)),
+        updated: [list('ES-DE/gamelists/snes/gamelist.xml')],
+        excluded: world.games
+          .filter((game) => game.status !== 'verified')
+          .map((game) => file(game, 'Its file is not verified.')),
+        conflicting: plan.conflicts.map((conflict) => ({
+          ...list(conflict.path),
+          title: conflict.title,
+          reason: 'A different file is already there.',
+        })),
+      }
+      return { total: rows[state].length, rows: rows[state].slice(offset, offset + limit) }
+    },
+    async warningGames(id, warningId) {
+      const { added, kept } = find(id)
+      const needing = gamesNeeding(world, warningId.replace('system-file:', ''))
+      return [...added, ...kept].filter((game) => needing.includes(game)).map((game) => game.id)
+    },
+    async startExport(id) {
+      const { plan, added } = find(id)
+      if (plan.outcome === 'blocked') fail('refused', 'This export is not ready yet.')
+      const { request, target, conflicts, losses, files } = plan
+      return startOperation(
+        world,
+        {
+          kind: 'export',
+          place: request.path.split('/').at(-1)!,
+          productName: target.name,
+          games: plan.games,
+          totalBytes: plan.bytes,
+        },
+        {
+          root: request.path,
+          gamesAdded: added.length,
+          filesWritten: files.new,
+          filesIdentical: files.identical,
+          filesUpdated: files.updated,
+          skipped: conflicts
+            .filter((conflict) => conflict.answer === 'keep')
+            .map((conflict) => ({ name: conflict.path, detail: 'Kept the file that was there.' })),
+          renamed: [],
+          losses,
+          saves: null,
+          steps: [`Open ${target.productName} again to refresh its list.`],
+          help: ['Check the game folder that is set in the software.'],
+        },
+        () => {
+          const there = (installed[request.path] ??= new Set())
+          for (const game of added) there.add(game.base)
+        },
+      )
+    },
+  }
+}
+
+function lossesFor(target: T.ExportTarget, games: MockGame[], media: T.ExportMedia[]): T.Loss[] {
+  const losses: T.Loss[] = []
+  const edited = games.filter((game) => 'title' in game.edits)
+  const [first] = edited
+  if (first && ['minui', 'folders'].includes(target.product)) {
+    losses.push({
+      kind: 'edit',
+      field: 'title',
+      mediaKind: null,
+      games: edited.length,
+      example: { title: titleOf(first), vault: shown(first, 'title')!, destination: first.base },
+    })
+  }
+  for (const item of media) {
+    if (item.supported || !item.files) continue
+    const base = { kind: 'media', field: null, example: null } as const
+    losses.push({ ...base, mediaKind: item.kind, games: item.files })
+  }
+  return losses
+}

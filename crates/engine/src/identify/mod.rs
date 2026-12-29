@@ -9,6 +9,7 @@ mod sfo;
 mod tests;
 pub mod types;
 
+use crate::group::discs::MAX_SHEET;
 use crate::group::{Consoles, Game, Part, Role};
 use crate::scan::{FoundFile, Scan, file_name, note, parent, resolve};
 use content::{Content, read_at, sniff};
@@ -168,8 +169,7 @@ fn name_of(system: &str) -> &str {
     systems::get(system).map_or(system, |system| system.name)
 }
 
-/// The console most games of one folder belong to, for a folder whose name says nothing.
-/// `None` when they belong to several, or when none is known.
+/// The console of a folder whose name says nothing, when all its known games agree, and why.
 pub fn suggest_folder(games: &[Identity]) -> Option<(String, String)> {
     let mut reasons: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for game in games.iter().filter(|game| game.evidence != Evidence::Nothing) {
@@ -290,6 +290,9 @@ fn data_tracks(scan: &Scan, game: &Game, image: &Part) -> Vec<u64> {
     {
         let name = file_name(&sheet.path);
         let Some(kind) = descriptors::kind_of(name) else { continue };
+        if scan.find(&sheet.path).is_none_or(|file| file.size > MAX_SHEET) {
+            continue;
+        }
         let Ok(bytes) = std::fs::read(scan.full_path(&sheet.path)) else { continue };
         for reference in descriptors::parse(kind, name, &bytes).unwrap_or_default() {
             let path = resolve(parent(&sheet.path), &reference.path()).unwrap_or_default();
