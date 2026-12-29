@@ -54,7 +54,7 @@ mame	tg16	pcengine	tg16
 mame	vboy	virtualboy	vboy
 mame	vectrex	vectrex	vectrex
 mame	vic1001_cart	vic20	vic1001_cart
-mame	videopac	videopac	videopac
+mame	videopac	odyssey2	videopac
 mame	vsmile_cart	vsmile	vsmile_cart
 mame	wscolor	wonderswancolor	wscolor
 mame	wswan	wonderswan	wswan
@@ -94,9 +94,8 @@ no-intro	Fujitsu - FM-7	fm7
 no-intro	Fujitsu - FM-7 (Tapes)	fm7	
 no-intro	Funtech - Super Acan	supracan	
 no-intro	GCE - Vectrex	vectrex	
-no-intro	Google - Android	android	
 no-intro	Hartung - Game Master	gmaster	
-no-intro	IBM - PC and Compatibles	pc	
+no-intro	IBM - PC and Compatibles	dos	
 no-intro	Magnavox - Odyssey 2	odyssey2	
 no-intro	Mattel - Intellivision	intellivision	
 no-intro	Microsoft - MSX	msx	
@@ -129,7 +128,7 @@ no-intro	Nintendo - Super Nintendo Entertainment System	snes
 no-intro	Nintendo - Virtual Boy	virtualboy	
 no-intro	Nokia - N-Gage (WIP)	ngage	
 no-intro	Non-Redump - Atari - Atari Jaguar CD	atarijaguarcd	
-no-intro	Philips - Videopac+	videopac	
+no-intro	Philips - Videopac+	videopacplus	
 no-intro	SNK - NeoGeo Pocket	ngp	
 no-intro	SNK - NeoGeo Pocket Color	ngpc	
 no-intro	Sega - 32X	sega32x	
@@ -177,7 +176,7 @@ redump	Commodore - Amiga CDTV	cdtv	CDTV
 redump	Fujitsu - FM Towns series	fmtowns	FMT
 redump	Handheld - Palm OS	palm	PALM
 redump	Handheld - Symbian	symbian	SYMBIAN
-redump	IBM - PC compatible	pc	PC
+redump	IBM - PC compatible	dos	PC
 redump	Microsoft - Xbox	xbox	XBOX
 redump	Microsoft - Xbox 360	xbox360	XBOX360
 redump	Microsoft - Xbox One	xboxone	XBOXONE
