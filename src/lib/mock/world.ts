@@ -1,0 +1,117 @@
+// The state behind the invented vault, shared by all parts of the mock.
+
+import type * as T from '../types'
+import { inventedGames, MB, otherSystems, systems, titleOf, type MockGame } from './games'
+
+type Events = {
+  task: T.TaskProgress
+  operation: T.Operation
+  library: void
+  vault: T.VaultState
+  drop: string[]
+}
+type Handlers = { [E in keyof Events]: Set<(payload: Events[E]) => void> }
+
+export const DAY = '2026-12-30'
+export const VAULT_PATH = '/Volumes/Archive/Retro Vault'
+
+export class World {
+  games: MockGame[]
+  vault: T.VaultState
+  /** Paths the system dialogs answer with, in order. An empty list answers with a default. */
+  picks: (string | null)[] = []
+  tags = ['Starter', 'Travel', 'Co-op', 'Must play'].map((name, i) => ({ id: i + 1, name }))
+  /** What `undoChange` puts back. */
+  undo: { change: T.Change; games: MockGame[]; tags: World['tags'] } | null = null
+  /** System files the person added. */
+  located = new Set<string>()
+  answers = new Map<string, T.Answer>()
+  undoAnswers: { answers: Map<string, T.Answer>; games: MockGame[] } | null = null
+  lastCheck: T.CheckResult | null = null
+  reports: T.Report[] = []
+  /** Milliseconds between two steps of long work. */
+  tick = 400
+  private handlers: Handlers = {
+    task: new Set(),
+    operation: new Set(),
+    library: new Set(),
+    vault: new Set(),
+    drop: new Set(),
+  }
+
+  constructor(games: MockGame[] = inventedGames()) {
+    this.games = games
+    this.vault = { state: 'open', vault: vaultAt(VAULT_PATH) }
+  }
+
+  on<E extends keyof Events>(event: E, handler: (payload: Events[E]) => void): Promise<() => void> {
+    this.handlers[event].add(handler)
+    return Promise.resolve(() => this.handlers[event].delete(handler))
+  }
+
+  emit<E extends keyof Events>(event: E, payload: Events[E]) {
+    for (const handler of this.handlers[event]) handler(payload)
+  }
+
+  changed() {
+    this.emit('library', undefined)
+  }
+
+  game(id: number): MockGame {
+    return this.games.find((game) => game.id === id) ?? fail('invalid', `There is no game ${id}`)
+  }
+
+  some(ids: number[]): MockGame[] {
+    const wanted = new Set(ids)
+    return this.games.filter((game) => wanted.has(game.id))
+  }
+
+  pick(fallback: string): Promise<string | null> {
+    return Promise.resolve(this.picks.length ? this.picks.shift()! : fallback)
+  }
+
+  /** Marks a problem or question as answered, so that it can be undone. */
+  answer(keys: string[], answer: T.Answer) {
+    this.undoAnswers = { answers: new Map(this.answers), games: this.games }
+    for (const key of keys) {
+      if (answer === 'restore') this.answers.delete(key)
+      else this.answers.set(key, answer)
+    }
+    this.changed()
+  }
+
+  get lastOperation(): T.Operation | undefined {
+    return this.reports[0]?.operation
+  }
+}
+
+export function vaultAt(path: string): T.Vault {
+  const parts = path.split('/')
+  return { id: `vault-${path}`, name: parts.at(-1)!, path, volume: parts[2] ?? '' }
+}
+
+export function fail(kind: T.ApiError['kind'], message: string): never {
+  throw { kind, message } satisfies T.ApiError
+}
+
+export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+export const systemName = (id: string) =>
+  [...systems, ...otherSystems].find((system) => system.id === id)?.name ?? id
+
+export const reference = (game: MockGame): T.GameRef => ({
+  id: game.id,
+  title: titleOf(game),
+  system: game.system,
+})
+
+const mediaSizes: Partial<Record<T.MediaType, number>> = {
+  cover: MB,
+  physical_media: MB / 2,
+  screenshot: MB / 2,
+  video: 24 * MB,
+  manual: 2 * MB,
+}
+export const mediaBytes = (kind: T.MediaType) => mediaSizes[kind] ?? MB / 2
+
+export const total = (games: MockGame[]) => games.reduce((sum, game) => sum + game.bytes, 0)
