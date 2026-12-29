@@ -1,0 +1,156 @@
+<!-- Made from data/rules/. Don't edit. Run: UPDATE_DOCS=1 cargo test -p formats --test docs -->
+
+# EmulationStation frontends on computers and phones
+
+[All supported devices](../devices.md)
+
+## EmuDeck on Linux and Steam Deck
+
+Not tried. Runs on: Linux. Rules taken from version: 2.7. [Rule file](../../data/rules/emudeck.toml).
+
+### Before you export
+
+- Run this app on the Steam Deck itself. EmuDeck keeps its game lists in the home folder, even when the games are on a card.
+
+### After the export
+
+- Start ES-DE again.
+
+### Games not showing up?
+
+- The memory card and the home folder can both have an Emulation folder. EmuDeck uses only one of them.
+- ES-DE reads its lists only when it starts.
+
+### Not established
+
+- Which emulators keep real files in Emulation/saves and which only a link.
+
+## EmuDeck on Windows
+
+Not tried. Runs on: Windows. Rules taken from version: 2.7. [Rule file](../../data/rules/emudeck-windows.toml).
+
+### After the export
+
+- Start ES-DE again.
+
+### Games not showing up?
+
+- Two drives can both have an Emulation folder. EmuDeck uses only one of them.
+- ES-DE reads its lists only when it starts.
+
+### Not established
+
+- Which emulators keep real files in Emulation/saves and which only a link.
+
+## ES-DE on Android
+
+Not tried. Runs on: Android. Rules taken from version: 3.4.0 to 3.5.0. [Rule file](../../data/rules/es-de-android.toml).
+
+### Before you export
+
+- Close ES-DE on the device.
+
+### After the export
+
+- In ES-DE, choose the ROMs and ES-DE folders if it asks for them.
+- Give each emulator access to its own console folder, such as ROMs/psx.
+- Start ES-DE again.
+
+### Games not showing up?
+
+- An emulator needs access to the console's own folder. Access to ROMs alone isn't enough.
+- Keep the console folders in lower case. Some emulators don't start games otherwise.
+- ES-DE reads its lists only when it starts.
+- ES-DE has no BIOS folder. Each emulator looks in its own.
+
+### Not established
+
+- Where saves are. Each emulator uses its own folder.
+- Whether the artwork may lie on another drive than the games.
+
+## ES-DE on Linux
+
+Not tried. Runs on: Linux. Rules taken from version: 3.4.0 to 3.5.0. [Rule file](../../data/rules/es-de-linux.toml).
+
+### After the export
+
+- Start ES-DE again.
+
+### Games not showing up?
+
+- ES-DE reads its lists only when it starts.
+- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- ES-DE has no BIOS folder. Each emulator looks in its own.
+
+### Not established
+
+- Where saves are. Each emulator uses its own folder.
+
+## ES-DE on macOS
+
+Not tried. Runs on: macOS. Rules taken from version: 3.4.0 to 3.5.0. [Rule file](../../data/rules/es-de-macos.toml).
+
+### After the export
+
+- Start ES-DE again.
+
+### Games not showing up?
+
+- ES-DE reads its lists only when it starts.
+- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- ES-DE has no BIOS folder. Each emulator looks in its own.
+
+### Not established
+
+- Where saves are. Each emulator uses its own folder.
+
+## ES-DE on Windows
+
+Not tried. Runs on: Windows. Rules taken from version: 3.4.0 to 3.5.0. [Rule file](../../data/rules/es-de-windows.toml).
+
+### After the export
+
+- Start ES-DE again.
+
+### Games not showing up?
+
+- ES-DE reads its lists only when it starts.
+- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- ES-DE has no BIOS folder. Each emulator looks in its own.
+
+### Not established
+
+- Where saves are. Each emulator uses its own folder.
+
+## RetroBat
+
+Not tried. Runs on: Windows. Rules taken from version: 8.4.1. [Rule file](../../data/rules/retrobat.toml).
+
+### After the export
+
+- Start RetroBat again.
+
+### Games not showing up?
+
+- If RetroBat was open during the export, choose Update gamelists in its game settings.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+
+## RetroDECK
+
+Not tried. Runs on: Linux. Rules taken from version: 0.10.10b. [Rule file](../../data/rules/retrodeck.toml).
+
+### After the export
+
+- Start RetroDECK again.
+
+### Games not showing up?
+
+- RetroDECK can keep its games on a card and its lists in the home folder. Export to the folders it uses.
+- RetroDECK reads its lists only when it starts.
+
+### Not established
+
+- How the built-in console list differs from the one of ES-DE 3.5.0.

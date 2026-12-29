@@ -1,0 +1,190 @@
+<!-- Made from data/rules/. Don't edit. Run: UPDATE_DOCS=1 cargo test -p formats --test docs -->
+
+# EmulationStation firmware
+
+[All supported devices](../devices.md)
+
+## AmberELEC
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 20230203 and prereleases of 2026-10. [Rule file](../../data/rules/amberelec.toml).
+
+### Before you export
+
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+- If the device has two cards, use the second one. AmberELEC takes games, system files and saves from it.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- AmberELEC shows only consoles it has a folder for.
+- Files that macOS adds, such as ._Game.gba, show up as games. AmberELEC has a tool that removes them.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+- Whether the prereleases of 2026 join two cards.
+
+## ArkOS
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: v2.0.07.31.2025. [Rule file](../../data/rules/arkos.toml).
+
+### Before you export
+
+- Start the device once with a new card. The EASYROMS drive appears only after that.
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+- If the device has two cards, use the one it takes games from. The other one is ignored.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- After Switch to SD2 for Roms, only the second card counts.
+- The firmware shows only consoles it has a folder for.
+- Leave the other files in the console folders alone. Some emulators need them.
+
+### Not established
+
+- Whether cards sold with cheap handhelds keep the name EASYROMS.
+
+## Batocera
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: v43 to v44. [Rule file](../../data/rules/batocera.toml).
+
+### Before you export
+
+- Quit EmulationStation on the device, or turn the device off and take its drive out.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- Batocera shows only consoles that the device can run.
+- If the device takes its games from another drive, export to that drive.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+
+## dArkOS
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: v11172026. [Rule file](../../data/rules/darkos.toml).
+
+### Before you export
+
+- Start the device once with a new card. The EASYROMS drive appears only after that.
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+- If the device has two cards, use the one it takes games from. The other one is ignored.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- After Switch to SD2 for Roms, only the second card counts.
+- The firmware shows only consoles it has a folder for.
+- Leave the other files in the console folders alone. Some emulators need them.
+
+### Not established
+
+- Whether cards sold with cheap handhelds keep the name EASYROMS.
+
+## EmuELEC
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: v4.8. [Rule file](../../data/rules/emuelec.toml).
+
+### Before you export
+
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- EmuELEC shows only consoles it has a folder for.
+- If a USB drive with games is plugged in, EmuELEC ignores the games on its own card.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+- Where emulators other than RetroArch keep their saves.
+- Whether the discs beside a playlist are hidden in the list.
+- Which files show that a card without the name EEROMS belongs to EmuELEC.
+
+## KNULLI
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 20260511. [Rule file](../../data/rules/knulli.toml).
+
+### Before you export
+
+- Turn the device off and take the card out, or quit EmulationStation if you export over the network.
+- If the device has two cards, use the one that is chosen under Storage device. The other one is ignored.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- KNULLI finds games at most one folder deep.
+- A console without games stays hidden.
+- Windows and macOS show a card in Linux format as unformatted. Never format it. Export over the network instead.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+- Which consoles each device can run.
+
+## RetroPie
+
+Not tried. Runs on: a device's card or drive, Linux. Rules taken from version: EmulationStation 2.12.0. [Rule file](../../data/rules/retropie.toml).
+
+### Before you export
+
+- Quit EmulationStation on the device.
+
+### After the export
+
+- Restart EmulationStation.
+
+### Games not showing up?
+
+- EmulationStation reads its lists only when it starts.
+- File types count with their exact case, such as .chd and .CHD.
+- Windows and macOS can't read RetroPie's own card. Export over the network instead.
+
+### Not established
+
+- Where saves are if the user changed RetroArch's save folder.
+
+## ROCKNIX
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 20261202. [Rule file](../../data/rules/rocknix.toml).
+
+### Before you export
+
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- The card has to be larger than 8 GB, or ROCKNIX ignores it.
+- The second card replaces the games on the first one, unless Merged Storage is on.
+- Windows and macOS can't read a device with a single card. Export over the network instead.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+- Which consoles each device can run.
