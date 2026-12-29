@@ -6,6 +6,7 @@ mod choices;
 mod collections;
 mod files;
 mod games;
+mod guess;
 mod layout;
 mod media;
 mod systems_found;
@@ -20,16 +21,22 @@ use layout::Layout;
 
 /// The library of one of the products above.
 pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
-    let (root, product) = (found.root.as_path(), found.product.as_str());
+    let root = found.root.as_path();
     if let Err(e) = std::fs::read_dir(root) {
         return Err(ReadError::Unreadable { path: root.into(), problem: e.to_string() });
     }
-    let (layout, users) = Layout::of(product, root);
+    // Console folders with lists, copied out of some product.
+    let is_copy = found.product == "gamelists";
+    let product = if is_copy { guess::product(root) } else { &found.product };
+    let (mut layout, users) = Layout::of(product, root);
+    if is_copy {
+        layout.for_copy(root);
+    }
     let mut bases = vec![layout.home.as_path(), root];
     bases.extend(layout.disk.as_deref());
     let mut files = Files::new(&bases);
     let mut library = SourceLibrary {
-        product: product.into(),
+        product: found.product.clone(),
         version: found.version.clone(),
         ..Default::default()
     };

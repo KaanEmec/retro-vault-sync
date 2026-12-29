@@ -1,90 +1,90 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
-3do	PANASONIC	3DO		opera				
-amiga	AMIGA	amiga600		puae2021				
-amiga1200	amiga1200			puae2021				
-amigacd32	amigacd32			puae2021				
-amstradcpc	CPC	amstradcpc		crocods				
-arcade	ARCADE			mame2003_plus	mame2003_plus			
-atari2600	ATARI	atari2600		stella2014				
-atari5200	FIFTYTWOHUNDRED	atari5200		a5200				
-atari7800	SEVENTYEIGHTHUNDRED	atari7800		prosystem				
-atari800	EIGHTHUNDRED	atari800		atari800				
-atarijaguar	JAGUAR	atarijaguar		virtualjaguar				
-atarijaguarcd	atarijaguarcd			virtualjaguar				
-atarilynx	LYNX	atarilynx		handy				
-atarist	ATARIST			hatari				
-atarixe	atarixe			atari800				
-c64	COMMODORE	c64		vice_x64				
-cdtv	cdtv			puae2021				
-chailove	CHAILOVE			chailove				
-channelf	FAIRCHILD	channelf		freechaf				
-colecovision	COLECO	colecovision		bluemsx				
-cps1	CPS1			fbalpha2012_cps1	fbalpha2012			
-cps2	CPS2			fbalpha2012_cps2	fbalpha2012			
-cps3	CPS3			fbalpha2012_cps3	fbalpha2012			
-daphne	DAPHNE			daphne				
-doom	DOOM	PRBOOM		prboom				
-dos	DOS			dosbox_pure				
-easyrpg	EASYRPG			easyrpg				
-fbneo	fbneo	fba		mame2003_plus	mame2003_plus			
-fds	FDS			fceumm				
-gameandwatch	GW	gameandwatch		gw				
-gamegear	GG	gamegear		picodrive				
-gametank	GAMETANK			libgametank				
-gb	GB	TGB_Dual		gambatte				
-gba	GBA			gpsp				
-gbc	GBC			gambatte				
-intellivision	INTELLIVISION			freeintv				
-love	LOVE			lutro				
-lutro	lutro			lutro				
-mame	mame			mame2003_plus	mame2003_plus			
-mastersystem	MS	mastersystem,mark3		picodrive				
-megadrive	MD	genesis,megadrive,megadrivejp		picodrive				
-megaduck	MEGADUCK			sameduck				
-microw8	MICROW8			uw8				
-moto	THOMSON	moto,to8		theodore				
-msx	MSX	msx1		bluemsx				
-msx2	msx2			bluemsx				
-msxturbor	msxturbor			bluemsx				
-nds	NDS	DS		drastic				
-neogeo	NEOGEO			fbalpha2012_neogeo				
-neogeocd	NEOCD	neogeocd,neogeocdjp		neocd				
-nes	FC	NES,famicom		fceumm				
-ngp	NGP			mednafen_ngp				
-ngpc	ngpc	NGC		mednafen_ngp				
-odyssey2	ODYSSEY	odyssey2,VIDEOPAC		o2em				
-palm	PALMOS	palm		mu				
-pc88	PC8000	pc88		quasi88				
-pc98	PC98	PCNINETYEIGHT,NINETYEIGHT		np2kai				
-pcengine	PCE	tg16,pcengine		mednafen_pce_fast				
-pcenginecd	PCECD	tg-cd,pcenginecd		mednafen_pce_fast				
-pcfx	PCFX			mednafen_pcfx				
-pgm	fbneo			mame2003_plus	mame2003_plus			FinalBurn Neo plays this board, so its games go there.
-pico8	PICO	pico8		fake08				
-pokemini	POKE	PKM,pokemini		pokemini				
-psx	PSX	PS,PS1		pcsx_rearmed				
-quake	QUAKE			tyrquake				
-satellaview	SATELLAVIEW			snes9x				
-scummvm	SCUMMVM			scummvm				
-sega32x	THIRTYTWOX	sega32x,sega32xna,sega32xjp		picodrive				
-segacd	SEGACD	megacd,megacdjp		picodrive				
-sg-1000	SEGASGONE	sg-1000		gearsystem				
-sgb	SGB			mgba				
-singe	DAPHNE			daphne				The LaserDisc emulator plays both.
-snes	SFC	SNES,snesna		mednafen_supafaust				
-sufami	SUFAMI			snes9x				
-supergrafx	SGFX	supergrafx		mednafen_supergrafx				
-supervision	SUPERVISION			potator				
-ti83	TI83			numero				
-tic80	TIC	tic80		tic80				
-uzebox	UZEBOX			uzem				
-vectrex	VECTREX	VECRTEX		vecx				
-vic20	VIC20			vice_xvic				
-virtualboy	VB	virtualboy		mednafen_vb				
-vmu	VMU			vemulator				
-wonderswan	WS	wonderswan		mednafen_wswan				
-wonderswancolor	wonderswancolor			mednafen_wswan				
-x1	x1	SHARPX1		x1				
-x68000	X68000			px68k				
-zx81	ZX81	ZXEIGHTYONE		zx81				
-zxspectrum	ZXS	zxspectrum		fuse				
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+3do	PANASONIC	3DO		opera					
+amiga	AMIGA	amiga600		puae2021					
+amiga1200	amiga1200			puae2021					
+amigacd32	amigacd32			puae2021					
+amstradcpc	CPC	amstradcpc		crocods					
+arcade	ARCADE			mame2003_plus	mame2003_plus				
+atari2600	ATARI	atari2600		stella2014					
+atari5200	FIFTYTWOHUNDRED	atari5200		a5200					
+atari7800	SEVENTYEIGHTHUNDRED	atari7800		prosystem					
+atari800	EIGHTHUNDRED	atari800		atari800					
+atarijaguar	JAGUAR	atarijaguar		virtualjaguar					
+atarijaguarcd	atarijaguarcd			virtualjaguar					
+atarilynx	LYNX	atarilynx		handy					
+atarist	ATARIST			hatari					
+atarixe	atarixe			atari800					
+c64	COMMODORE	c64		vice_x64					
+cdtv	cdtv			puae2021					
+chailove	CHAILOVE			chailove					
+channelf	FAIRCHILD	channelf		freechaf					
+colecovision	COLECO	colecovision		bluemsx					
+cps1	CPS1			fbalpha2012_cps1	fbalpha2012				
+cps2	CPS2			fbalpha2012_cps2	fbalpha2012				
+cps3	CPS3			fbalpha2012_cps3	fbalpha2012				
+daphne	DAPHNE			daphne					
+doom	DOOM	PRBOOM		prboom					
+dos	DOS			dosbox_pure					
+easyrpg	EASYRPG			easyrpg					
+fbneo	fbneo	fba		mame2003_plus	mame2003_plus				
+fds	FDS			fceumm					
+gameandwatch	GW	gameandwatch		gw					
+gamegear	GG	gamegear		picodrive					
+gametank	GAMETANK			libgametank					
+gb	GB	TGB_Dual		gambatte					
+gba	GBA			gpsp					
+gbc	GBC			gambatte					
+intellivision	INTELLIVISION			freeintv					
+love	LOVE			lutro					
+lutro	lutro			lutro					
+mame	mame			mame2003_plus	mame2003_plus				
+mastersystem	MS	mastersystem,mark3		picodrive					
+megadrive	MD	genesis,megadrive,megadrivejp		picodrive					
+megaduck	MEGADUCK			sameduck					
+microw8	MICROW8			uw8					
+moto	THOMSON	moto,to8		theodore					
+msx	MSX	msx1		bluemsx					
+msx2	msx2			bluemsx					
+msxturbor	msxturbor			bluemsx					
+nds	NDS	DS		drastic					
+neogeo	NEOGEO			fbalpha2012_neogeo					
+neogeocd	NEOCD	neogeocd,neogeocdjp		neocd					
+nes	FC	NES,famicom		fceumm					
+ngp	NGP			mednafen_ngp					
+ngpc	ngpc	NGC		mednafen_ngp					
+odyssey2	ODYSSEY	odyssey2,VIDEOPAC		o2em					
+palm	PALMOS	palm		mu					
+pc88	PC8000	pc88		quasi88					
+pc98	PC98	PCNINETYEIGHT,NINETYEIGHT		np2kai					
+pcengine	PCE	tg16,pcengine		mednafen_pce_fast					
+pcenginecd	PCECD	tg-cd,pcenginecd		mednafen_pce_fast					
+pcfx	PCFX			mednafen_pcfx					
+pgm	fbneo			mame2003_plus	mame2003_plus			FinalBurn Neo plays this board, so its games go there.	
+pico8	PICO	pico8		fake08					
+pokemini	POKE	PKM,pokemini		pokemini					
+psx	PSX	PS,PS1		pcsx_rearmed					
+quake	QUAKE			tyrquake					
+satellaview	SATELLAVIEW			snes9x					
+scummvm	SCUMMVM			scummvm					
+sega32x	THIRTYTWOX	sega32x,sega32xna,sega32xjp		picodrive					
+segacd	SEGACD	megacd,megacdjp		picodrive					
+sg-1000	SEGASGONE	sg-1000		gearsystem					
+sgb	SGB			mgba					
+singe	DAPHNE			daphne				The LaserDisc emulator plays both.	
+snes	SFC	SNES,snesna		mednafen_supafaust					
+sufami	SUFAMI			snes9x					
+supergrafx	SGFX	supergrafx		mednafen_supergrafx					
+supervision	SUPERVISION			potator					
+ti83	TI83			numero					
+tic80	TIC	tic80		tic80					
+uzebox	UZEBOX			uzem					
+vectrex	VECTREX	VECRTEX		vecx					
+vic20	VIC20			vice_xvic					
+virtualboy	VB	virtualboy		mednafen_vb					
+vmu	VMU			vemulator					
+wonderswan	WS	wonderswan		mednafen_wswan					
+wonderswancolor	wonderswancolor			mednafen_wswan					
+x1	x1	SHARPX1		x1					
+x68000	X68000			px68k					
+zx81	ZX81	ZXEIGHTYONE		zx81					
+zxspectrum	ZXS	zxspectrum		fuse					

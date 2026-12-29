@@ -1,20 +1,20 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
-fds	Nintendo Entertainment System (FC)			fceumm				The NES emulator plays disk games in the same folder.
-gamegear	Sega Game Gear (GG)			picodrive				
-gb	Game Boy (GB)			gambatte				
-gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp				
-gbc	Game Boy Color (GBC)			gambatte				
-mastersystem	Sega Master System (SMS)			picodrive				
-megadrive	Sega Genesis (MD)			picodrive				
-nes	Nintendo Entertainment System (FC)			fceumm				
-ngp	Neo Geo Pocket (NGP)			race				
-ngpc	Neo Geo Pocket Color (NGPC)			race				
-pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast				
-pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.
-pico8	Pico-8 (P8)	PICO-8 (P8-NATIVE)		fake08				
-pokemini	Pokémon mini (PKM)			pokemini				
-psx	Sony PlayStation (PS)			pcsx_rearmed				
-segacd	Sega Genesis (MD)			picodrive				The Mega Drive emulator plays Sega CD discs in the same folder.
-sgb	Super Game Boy (SGB)			mgba				
-snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x2005_plus				
-virtualboy	Virtual Boy (VB)			mednafen_vb				
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+fds	Nintendo Entertainment System (FC)			fceumm				The NES emulator plays disk games in the same folder.	
+gamegear	Sega Game Gear (GG)			picodrive					
+gb	Game Boy (GB)			gambatte					
+gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp					
+gbc	Game Boy Color (GBC)			gambatte					
+mastersystem	Sega Master System (SMS)			picodrive					
+megadrive	Sega Genesis (MD)			picodrive					
+nes	Nintendo Entertainment System (FC)			fceumm					
+ngp	Neo Geo Pocket (NGP)			race					
+ngpc	Neo Geo Pocket Color (NGPC)			race					
+pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast					
+pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.	
+pico8	Pico-8 (P8)	PICO-8 (P8-NATIVE)		fake08					
+pokemini	Pokémon mini (PKM)			pokemini					
+psx	Sony PlayStation (PS)			pcsx_rearmed					
+segacd	Sega Genesis (MD)			picodrive				The Mega Drive emulator plays Sega CD discs in the same folder.	
+sgb	Super Game Boy (SGB)			mgba					
+snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x2005_plus					
+virtualboy	Virtual Boy (VB)			mednafen_vb					

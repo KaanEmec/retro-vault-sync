@@ -6,7 +6,7 @@
   import type { ExportPlan, PlannedFile, PlannedFileState } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
-  import Losses from './Losses.svelte'
+  import Losses from '../../parts/Losses.svelte'
 
   /** Every file of the plan with its path, or `only` those of one state. */
   interface Props {
@@ -40,7 +40,12 @@
 <Dialog title={only ? text.export.excludedGames : text.export.files} {onclose}>
   {#if !only}
     <p>{plan.request.path} · {plan.target.name}</p>
-    {#if plan.losses.length}<Losses losses={plan.losses} />{/if}
+    {#if plan.losses.length}
+      <section class="part">
+        <div class="kicker">{text.export.staysBehind}</div>
+        <Losses losses={plan.losses} />
+      </section>
+    {/if}
     {#if plan.systemFiles.length}
       <section class="part">
         <div class="kicker">{text.export.systemFiles}</div>

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { text } from '../../lib/text'
-  import type { Loss } from '../../lib/types'
-  import Info from '../../parts/Info.svelte'
+  import { text } from '../lib/text'
+  import type { Loss } from '../lib/types'
+  import Info from './Info.svelte'
 
   /** What a destination has no place for. The person's own edits come first. */
   let { losses }: { losses: Loss[] } = $props()
@@ -17,14 +17,11 @@
   }
 </script>
 
-<section class="part">
-  <div class="kicker">{text.export.staysBehind}</div>
-  {#each sorted as loss, i (i)}
-    <Info name={name(loss)}>
-      {text.common.games(loss.games)}
-      {#if loss.example}
-        <br /><small>{text.export.example(loss.example.vault, loss.example.destination)}</small>
-      {/if}
-    </Info>
-  {/each}
-</section>
+{#each sorted as loss, i (i)}
+  <Info name={name(loss)}>
+    {text.common.games(loss.games)}
+    {#if loss.example}
+      <br /><small>{text.export.example(loss.example.vault, loss.example.destination)}</small>
+    {/if}
+  </Info>
+{/each}

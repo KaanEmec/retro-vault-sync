@@ -9,6 +9,7 @@ sources = [
 ]
 folders = "miyoo-stock"
 file_systems = ["FAT32"]
+lists = ["Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"
 saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
 delete = ["Roms/{folder}/{folder}_cache6.db", "Roms/{folder}/{folder}_cache2.db"]
@@ -36,7 +37,7 @@ discs = "hidden"
 subfolders = false
 
 [[media]]
-name = "Imgs"
+name = "image"
 from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
 path = "Roms/{folder}/Imgs/{stem}.png"
 formats = ["png"]
@@ -46,9 +47,7 @@ max = [250, 360]
 title = { name = "name" }
 
 [options]
-list = "miyoogamelist.xml"
 list-when = "title-differs"
-list-holds = "every-game"
 console-config = "Emu/{folder}/config.json"
 
 [[detect]]

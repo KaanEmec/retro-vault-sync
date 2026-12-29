@@ -1,0 +1,136 @@
+//! Fills the placeholders of a rule file for one game.
+
+use crate::minui::folder_tag;
+use crate::model::{ExportGame, Field};
+use crate::playlist::thumbnail_name;
+use crate::rules::{DiscLayout, MediaSlot, Target, Writer};
+use crate::systems;
+
+/// What the launcher lists for a game: the launched file, or the folder that stands for it.
+pub(crate) struct Shown<'a> {
+    /// Relative to the console folder.
+    pub path: &'a str,
+    /// Folders above it, with a trailing `/`.
+    pub dir: &'a str,
+    pub name: &'a str,
+    /// File name for pictures, without its type.
+    pub stem: &'a str,
+}
+
+pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
+    let split = |path: &'a str| path.split_at(path.rfind('/').map_or(0, |at| at + 1));
+    let (dir, name) = split(entry);
+    let (above, folder) = split(dir.trim_end_matches('/'));
+    let stands_for_game = match target.roms.discs {
+        // `Voyage.m3u/Voyage.m3u`
+        DiscLayout::FolderAsFile => folder == name,
+        // `Voyage/Voyage.m3u`
+        DiscLayout::OwnFolder => {
+            [".m3u", ".cue"].iter().any(|kind| name.strip_suffix(kind) == Some(folder))
+        }
+        DiscLayout::Beside | DiscLayout::Hidden => false,
+    };
+    if !stands_for_game {
+        return Shown { path: entry, dir, name, stem: file_stem(name) };
+    }
+    // The MinUI family takes the text before the last dot, even of the folder `Dr. Orbit`.
+    let stem = if target.writer == Writer::Minui { file_stem(folder) } else { folder };
+    Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem }
+}
+
+pub(crate) fn file_stem(name: &str) -> &str {
+    let name = name.rsplit('/').next().unwrap_or(name);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+/// Where a list or another file for a game's console belongs, relative to the export root.
+pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
+    let beside_games = path.starts_with(&target.roms.path);
+    let folder = if beside_games { &game.folder } else { outside_folder(target, game) };
+    fill(target, path, game, folder, shown(target, &game.entry).stem, "")
+}
+
+/// Where a picture, video or document of a game belongs, relative to the export root.
+///
+/// `shared` means that another game in the same folder differs only in its file type. Where the
+/// launcher finds pictures by a tag, both games then get a name that includes the type.
+pub fn media_place(
+    target: &Target,
+    slot: &MediaSlot,
+    game: &ExportGame,
+    ext: &str,
+    shared: bool,
+) -> String {
+    let shown = shown(target, &game.entry);
+    let by_tag = target.writer == Writer::Gamelist && slot.path.starts_with(&target.roms.path);
+    let stem = if shared && by_tag { shown.name } else { shown.stem };
+    fill(target, &slot.path, game, outside_folder(target, game), stem, ext)
+}
+
+/// A few launchers name the folders for lists and pictures differently from the games' folder.
+fn outside_folder<'a>(target: &Target, game: &'a ExportGame) -> &'a str {
+    systems::folders(&target.folders)
+        .and_then(|set| set.for_system(&game.system))
+        .filter(|row| row.name == game.folder)
+        .map_or(&game.folder, |row| row.artwork)
+}
+
+fn fill(
+    target: &Target,
+    path: &str,
+    game: &ExportGame,
+    folder: &str,
+    stem: &str,
+    ext: &str,
+) -> String {
+    let mut parts = path.split('{');
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (name, rest) = part.split_once('}').unwrap_or((part, ""));
+        match name {
+            "folder" => out += folder,
+            "dir" => out += shown(target, &game.entry).dir,
+            "stem" => out += stem,
+            "file" => out += shown(target, &game.entry).name,
+            "ext" => out += ext,
+            "title" => out += &picture_title(target, game),
+            "libretro" => out += &database(game),
+            "catalogue" => out += catalogue(target, game),
+            "tag" => out += folder_tag(&game.folder).1,
+            // The rule files are checked for other names when they are read.
+            _ => {}
+        }
+        out += rest;
+    }
+    out
+}
+
+fn picture_title(target: &Target, game: &ExportGame) -> String {
+    let title = game.fields.get(&Field::Title).filter(|title| !title.is_empty());
+    let title = title.map_or(shown(target, &game.entry).stem, String::as_str);
+    match target.product.as_str() {
+        // Ludo keeps `"` in the name.
+        "ludo" => title.split('"').map(thumbnail_name).collect::<Vec<_>>().join("\""),
+        _ => thumbnail_name(title),
+    }
+}
+
+/// The console's name in RetroArch. One without a database gets a playlist under its full name.
+pub(super) fn database(game: &ExportGame) -> String {
+    match systems::get(&game.system) {
+        Some(system) => match system.libretro_db.first() {
+            Some(name) => name.to_string(),
+            None => thumbnail_name(system.name),
+        },
+        None => game.folder.clone(),
+    }
+}
+
+/// muOS has a catalogue folder for every console it knows.
+fn catalogue<'a>(target: &Target, game: &'a ExportGame) -> &'a str {
+    systems::folders(&target.folders)
+        .and_then(|set| set.for_system(&game.system))
+        .map(|row| row.catalogue)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&game.folder)
+}
