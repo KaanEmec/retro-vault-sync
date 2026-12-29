@@ -13,7 +13,7 @@ atarijaguar	atarijaguar	jaguar		virtual jaguar			Atari Jaguar
 atarilynx	atarilynx	lynx		handy			Atari Lynx	
 atarist	atarist	atariste,ast,aste,atarifalcon,falcon,tt,ataritt,st,ste		hatari			Atari ST-STE-TT-Falcon	
 atarixe	atari800			atari 800			Atari 800	The Atari XE runs Atari 800 programs, with the same emulator.
-atomiswave	atomiswave			flycast			Sega Atomiswave Naomi	
+atomiswave	atomiswave	segaatomiswave,aw,arcatomiswave		flycast			Sega Atomiswave Naomi	
 bennugd	bennugd			bennugd			BennuGD	
 bk	bk	elektronikabk,elektronika		bk			Elektronika BK	
 c128	c128	commodorec128,commodore128		vice x128			Commodore C128	
@@ -61,15 +61,15 @@ moto	thomson	thomsonmoto,theodore		theodore			Thomson MO-TO
 msx	msx	msx1,microsoftmsx		bluemsx			Microsoft MSX	
 msx2	msx2			bluemsx			Microsoft MSX	
 n3ds	n3ds	nintendo3ds,3ds		azahar - standalone			Nintendo 3DS	
-n64	n64			mupen64plus next			Nintendo N64	
-n64dd	n64dd	nintendonintendo64dd,nintendonintendo64,nintendon64,nintendo64,n64hacks,64dd,64		mupen64plus next			Nintendo N64	
-naomi	atomiswave	seganaomi,segaatomiswave,naomi,aw,arcseganaomi,arcsegaatomiswave,arcnaomi,arcatomiswave,arcadeseganaomi,arcadesegaatomiswave,arcadenaomi,arcadeatomiswave		flycast			Sega Atomiswave Naomi	One console for both boards.
+n64	n64	nintendonintendo64dd,nintendonintendo64,nintendon64,nintendo64,n64hacks,64		mupen64plus next			Nintendo N64	
+n64dd	n64dd	64dd		mupen64plus next			Nintendo N64	
+naomi	naomi	seganaomi,arcseganaomi,arcsegaatomiswave,arcnaomi,arcadeseganaomi,arcadesegaatomiswave,arcadenaomi,arcadeatomiswave		flycast			Sega Atomiswave Naomi	
 nds	nds	nintendonintendodsi,nintendodsi,nintendods,ninds,dsi,ds		drastic - standalone			Nintendo DS	
 neogeo	neogeo	snkneogeo,sng,ng,fbnneogeo,arcneogeo,arcadesnkneogeo,arcadesnk,arcadeneogeo		finalburn neo			SNK Neo Geo	
 neogeocd	neogeocd	snkngcd,snkneogeocd,ngcd,neocdz,neocd,arcneogeocd,arcadeneogeocd		neocd			SNK Neo Geo CD	
 nes	nes	nintendonintendoentertainmentsystem,nintendones,nintendofamicom,nintendoentertainmentsystem,ninnes,neshacks,nesfc,nesds,nescd,fcnes,fc,famicom		fceumm			Nintendo NES - Famicom	
-ngp	ngp			beetle neopop			SNK Neo Geo Pocket - Color	
-ngpc	ngpc	snkngpc,snkngp,snkneogeopocketcolor,snkneogeopocket,ngpocketcolor,ngpocket,neogeopocketcolor,neogeopocket		beetle neopop			SNK Neo Geo Pocket - Color	
+ngp	ngp	snkngp,ngpocket,neogeopocket		beetle neopop			SNK Neo Geo Pocket - Color	
+ngpc	ngpc	snkngpc,snkneogeopocketcolor,snkneogeopocket,ngpocketcolor,neogeopocketcolor		beetle neopop			SNK Neo Geo Pocket - Color	
 odyssey2	odyssey2	magnavox,magnavoxodyssey,magnavoxodyssey2,magnavoxvideopac,videopac,odyssey		odyssey2			Magnavox Odyssey - VideoPac	
 onscripter	story	visualstory		onscripter			Onscripter	
 openbor	openbor	openbeatsofrage		openbor v6412 - standalone			OpenBOR	
@@ -90,7 +90,7 @@ psx	psx	sonypsx,sonyps1,sonyps,sonyplaystation,psxpbps,psxpbp,psxisos,psxiso,psx
 puzzlescript	puzzlescript			puzzlescript			PuzzleScript	
 pyxel	pyxel			pyxel			Pyxel	
 quake	quake	idquake		tyrquake			Quake	
-satellaview	satellaview			snes9x			Nintendo SNES - SFC	
+satellaview	satellaview	satella		snes9x			Nintendo SNES - SFC	
 saturn	saturn	ss,segasaturn,segasat,satourne,sat		yabadabadoo			Sega Saturn	
 scummvm	scummvm	lucasart,lucasarts,scumm		scummvm			ScummVM	
 scv	scv	epochsupercassettevision,supercassettevision		emuscv			Epoch Super Cassette Vision	
@@ -98,7 +98,7 @@ sega32x	sega32x	thirtytwox,sega32,s32x,md32x,gen32x,32x		karashi			Sega 32X
 segacd	segacd	segasegacd,segascd,segamegacd,segamcd,scd,megadrivecd,megacd,mdsegacd,mdcd,gensegacd,genesiscd,gencd		genesis plus gx			Sega Mega CD - Sega CD	
 segapico	segapico			picodrive			Sega Pico	
 sg-1000	sg1000	segasgone,segasg1000		karashi			Sega SG-1000	
-snes	snes	zsnes,superpretendo,supernintendoentertainmentsystem,supernintendo,supernes,superfamicom,snesmsu1,snesmsu,sneshacks,snes9x,sfc,satella,nsv,nsnes,nintendosupernintendoentertainmentsystem,nintendosupernintendo,nintendosnesmsu1,nintendosnesmsu,nintendosnes,nintendosfc,ninsnes		snes9x			Nintendo SNES - SFC	
+snes	snes	zsnes,superpretendo,supernintendoentertainmentsystem,supernintendo,supernes,superfamicom,snesmsu1,snesmsu,sneshacks,snes9x,sfc,nsv,nsnes,nintendosupernintendoentertainmentsystem,nintendosupernintendo,nintendosnesmsu1,nintendosnesmsu,nintendosnes,nintendosfc,ninsnes		snes9x			Nintendo SNES - SFC	
 spectravideo	svi	svicoleco,svicolecovision		bluemsx			SVI - ColecoVision - SG1000	
 sufami	sufami			snes9x			Nintendo SNES - SFC	
 supergrafx	supergrafx	sgfx,necsupergrafx,necsgfx		beetle supergrafx			NEC PC Engine SuperGrafx	
@@ -112,8 +112,8 @@ vircon32	vircon32			vircon32			Vircon32
 virtualboy	virtualboy	virtuaboy,virtboy,vb,nvb,nintendovitrualboy,nintendovb		beetle vb			Nintendo Virtual Boy	
 vmu	vemulator			vemulator			VeMUlator	
 wasm4	wasm4			wasm-4			WASM-4	
-wonderswan	wonderswan	ws		beetle cygne			Bandai WonderSwan Color	
-wonderswancolor	wonderswancolor	wsc,bwsc,bws,bandaiwonderswancolor,bandaiwonderswan		beetle cygne			Bandai WonderSwan Color	
+wonderswan	wonderswan	ws,bandaiwonderswan		beetle cygne			Bandai WonderSwan Color	
+wonderswancolor	wonderswancolor	wsc,bwsc,bws,bandaiwonderswancolor		beetle cygne			Bandai WonderSwan Color	
 x1	x1	sharpx1		x millennium			Sharp X1	
 x68000	x68000	sharpx68000,x68k		px68k			Sharp X68000	
 zx81	zx81	sinclairzx81		eightyone			Sinclair ZX 81	
