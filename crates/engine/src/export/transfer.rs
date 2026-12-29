@@ -1,0 +1,171 @@
+//! Puts single files in place, and keeps copies of the lists that change.
+
+use super::destination::within;
+use super::manifest::{Entry, Manifest, Owner, digest, digest_of, hex, temporary};
+use super::{PlannedFile, Reason, State, What};
+use crate::error::IoPath;
+use crate::progress::Progress;
+use crate::{Error, Result};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Smaller files are left to the system's own pace. Waiting for each takes hours on a card.
+const WORTH_WAITING: u64 = 1 << 20;
+/// Below the app's own folder.
+pub(super) const OLD_LISTS: &str = ".retro-vault-sync/old-lists";
+const OLD_LISTS_KEPT: usize = 5;
+
+/// Bytes that are ready to be copied.
+#[derive(Clone)]
+pub(super) enum Bytes {
+    /// `sha256` is empty when the catalog doesn't have it yet.
+    File {
+        path: PathBuf,
+        sha256: String,
+    },
+    Text(Vec<u8>),
+}
+
+/// Copies one file under a temporary name, compares it, and gives it its real name.
+///
+/// `Some` is the reason to leave what is there.
+/// `checking` is called when the copy is complete and has no name yet.
+pub(super) fn put(
+    root: &Path,
+    manifest: &mut Manifest,
+    file: &PlannedFile,
+    bytes: &Bytes,
+    progress: &dyn Progress,
+    checking: &dyn Fn(),
+) -> Result<Option<Reason>> {
+    let place = within(root, &file.path)?;
+    // Only conflicts with a yes get here, and lists were merged with what is there.
+    let approved = file.state == State::Conflicting || file.what == What::List;
+    // Someone may have been there since the plan was made.
+    if !approved && !is_ours(manifest, &file.path, &place)? {
+        return Ok(Some(Reason::ChangedThere));
+    }
+    let folder = place.parent().unwrap_or(root);
+    fs::create_dir_all(folder).at(folder)?;
+    let (sha256, size) = match bytes {
+        Bytes::Text(bytes) => (digest_of(bytes), bytes.len() as u64),
+        Bytes::File { path, sha256 } => {
+            let sha256 = if sha256.is_empty() { digest(path)? } else { sha256.clone() };
+            (sha256, fs::metadata(path).at(path)?.len())
+        }
+    };
+    let copy = temporary(&place, &file.path);
+    manifest.intend(Entry {
+        path: file.path.clone(),
+        sha256: sha256.clone(),
+        size,
+        mtime: 0,
+        made_from: file.made_from.clone(),
+    })?;
+    let wait = size >= WORTH_WAITING || file.what == What::List;
+    let filled = fill(&copy, bytes, &sha256, wait, progress).and_then(|()| {
+        checking();
+        if digest(&copy)? != sha256 {
+            return Err(Error::Invalid(format!("the copy of {} has other bytes", file.path)));
+        }
+        fs::rename(&copy, &place).at(&place)
+    });
+    if let Err(error) = filled {
+        // The first error is the one to tell. A copy that stays is found by its name later.
+        let _ = fs::remove_file(&copy);
+        return Err(error);
+    }
+    manifest.finished(&file.path, &fs::metadata(&place).at(&place)?);
+    if let Some(other) = file.replaces.as_ref().filter(|other| **other != file.path) {
+        let place = within(root, other)?;
+        if place.is_file() && (approved || is_ours(manifest, other, &place)?) {
+            fs::remove_file(&place).at(place)?;
+            manifest.forget(other);
+        }
+    }
+    Ok(None)
+}
+
+/// Nothing is there, or bytes that the app wrote.
+fn is_ours(manifest: &Manifest, path: &str, place: &Path) -> Result<bool> {
+    match fs::metadata(place) {
+        Ok(found) if found.is_dir() => Ok(false),
+        Ok(found) => Ok(matches!(manifest.owner(path, place, &found)?, Owner::App(_))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(e).at(place),
+    }
+}
+
+fn fill(
+    copy: &Path,
+    bytes: &Bytes,
+    sha256: &str,
+    wait: bool,
+    progress: &dyn Progress,
+) -> Result<()> {
+    let mut to = File::create(copy).at(copy)?;
+    match bytes {
+        Bytes::Text(bytes) => to.write_all(bytes).at(copy)?,
+        Bytes::File { path, .. } => {
+            let mut from = File::open(path).at(path)?;
+            let mut hasher = Sha256::new();
+            let mut buffer = vec![0; 1 << 20];
+            loop {
+                progress.check()?;
+                let read = from.read(&mut buffer).at(path)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+                to.write_all(&buffer[..read]).at(copy)?;
+            }
+            if hex(&hasher.finalize()) != sha256 {
+                return Err(Error::Invalid(format!(
+                    "{} changed in the vault since it was imported",
+                    path.display()
+                )));
+            }
+        }
+    }
+    // FAT keeps every second second. With such a time the file looks unchanged next time.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    // Some shares refuse it. Then the file is read again to compare it.
+    let _ = to.set_modified(UNIX_EPOCH + Duration::from_secs(now / 2 * 2));
+    if wait { to.sync_all().at(copy) } else { Ok(()) }
+}
+
+/// Copies a list aside before it changes. When an export continues, the first copy stays.
+pub(super) fn keep_old(root: &Path, folder: &str, path: &str) -> Result<()> {
+    let from = within(root, path)?;
+    let to = within(root, &format!("{folder}/{path}"))?;
+    if to.exists() {
+        return Ok(());
+    }
+    let parent = to.parent().unwrap_or(root);
+    fs::create_dir_all(parent).at(parent)?;
+    let copy = temporary(&to, path);
+    fs::copy(&from, &copy).at(&copy)?;
+    if digest(&copy)? != digest(&from)? {
+        return Err(Error::Invalid(format!("the old {path} could not be kept")));
+    }
+    fs::rename(&copy, &to).at(to)
+}
+
+/// Keeps the old lists of the last exports only.
+pub(super) fn forget_oldest(root: &Path) -> Result<()> {
+    let folder = within(root, OLD_LISTS)?;
+    let Ok(entries) = fs::read_dir(&folder) else { return Ok(()) };
+    let mut exports: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let found = entry.metadata().ok().filter(|found| found.is_dir())?;
+            Some((found.modified().ok()?, entry.path()))
+        })
+        .collect();
+    exports.sort();
+    exports.truncate(exports.len().saturating_sub(OLD_LISTS_KEPT));
+    exports.into_iter().try_for_each(|(_, old)| fs::remove_dir_all(&old).at(old))
+}

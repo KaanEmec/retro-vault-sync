@@ -163,6 +163,13 @@ fn configured(
     found
 }
 
+/// Where the card's own settings look for the games in `folder`, if they say so.
+pub fn games_folder(root: &Path, target: &Target, folder: &str) -> Option<PathBuf> {
+    let config = root.join(target.options.get("console-config")?.replace("{folder}", folder));
+    let settings = lenient_json(&read_file(&config).ok()?).ok()?;
+    card::on_card(root, config.parent()?, settings.get("rompath")?.as_str()?)
+}
+
 /// JSON as TrimUI ships it: there may be a byte order mark and commas before a closing
 /// bracket.
 fn lenient_json(bytes: &[u8]) -> Result<Value, String> {

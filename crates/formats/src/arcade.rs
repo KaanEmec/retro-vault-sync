@@ -97,6 +97,19 @@ pub struct SetList {
     clones: HashMap<String, Vec<String>>,
 }
 
+/// Whether games of this console are sets, whose file names are part of how they work.
+pub fn has_sets(system: &str) -> bool {
+    #[rustfmt::skip]
+    const SYSTEMS: &[&str] = &[
+        "arcade", "atomiswave", "cave3rd", "cps1", "cps2", "cps3", "fbneo", "gaelco", "hbmame",
+        "hikaru", "hng64", "konami573", "konamigq", "konamigv", "konamitwinkle", "mame", "model1",
+        "model2", "model3", "namco10", "namco11", "namco12", "namco22", "namco2x6", "naomi",
+        "naomi2", "neogeo", "pgm", "pgm2", "psxarcade", "stv", "system32", "systemsp", "taitofx1",
+        "taitognet", "tecmotps", "triforce", "zn1", "zn2",
+    ];
+    SYSTEMS.contains(&system)
+}
+
 /// BIOS or device by name, from ES-DE's lists. Works without any DAT.
 pub fn known_dependency(name: &str) -> Option<Kind> {
     static KNOWN: OnceLock<HashMap<&str, Kind>> = OnceLock::new();

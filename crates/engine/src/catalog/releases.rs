@@ -307,6 +307,16 @@ impl Catalog {
         self.rows("SELECT id FROM releases ORDER BY id", [], |r| r.get(0))
     }
 
+    /// Everything of these consoles, or only the sets that other games need.
+    pub fn releases_in(&self, systems: &[String], only_needed: bool) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM releases WHERE system IN (SELECT value FROM json_each(?1))
+               AND (NOT ?2 OR kind = 'needed') ORDER BY system, id",
+            (super::to_json(&systems)?, only_needed),
+            |r| r.get(0),
+        )
+    }
+
     /// Releases in the order of `ids`, without those that no longer exist. Parts, media,
     /// details and tags come from one query each, so nothing is repeated or multiplied.
     pub fn releases(&self, ids: &[i64]) -> Result<Vec<Release>> {

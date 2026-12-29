@@ -1,0 +1,245 @@
+//! Where the files of one game go inside its console folder.
+
+use crate::catalog::releases::{Part, Release, Role};
+use formats::arcade;
+use formats::descriptors::{self, Kind};
+use formats::names;
+use formats::rules::DiscLayout;
+use std::collections::BTreeSet;
+
+/// Names that say nothing about the game. Two such games in one folder would be one file.
+const GENERIC: [&str; 4] = ["disc", "disk", "game", "image"];
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Placed {
+    /// What is launched, relative to the console folder.
+    pub entry: String,
+    /// Position in `Release::parts` and the new path, relative to the console folder.
+    pub files: Vec<(usize, String)>,
+    /// A playlist for discs that have none: its path and the parts it lists.
+    pub playlist: Option<(String, Vec<usize>)>,
+    /// Discs behind a playlist.
+    pub discs: Vec<String>,
+    /// The files find each other by name.
+    pub locked: bool,
+}
+
+pub(super) fn base_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub(super) fn split_type(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    }
+}
+
+/// Whether a part goes to the destination. Updates and add-ons would be listed as games.
+pub(super) fn is_exported(part: &Part) -> bool {
+    !matches!(part.role, Role::Update | Role::Addon)
+}
+
+/// `with_playlists`: the target shows `.m3u` files of this console.
+pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) -> Placed {
+    let parts: Vec<(usize, &Part)> =
+        release.parts.iter().enumerate().filter(|(_, part)| is_exported(part)).collect();
+    let lead = parts.iter().find(|(_, part)| part.is_entry).copied();
+    if parts.iter().any(|(_, part)| part.role == Role::Member) || lead.is_none() {
+        return game_folder(release, &parts, lead);
+    }
+    let Some((lead, lead_part)) = lead else { return Placed::default() };
+    let mut name = base_name(&lead_part.name).to_string();
+    if let [_] = parts[..] {
+        return Placed { entry: name.clone(), files: vec![(lead, name)], ..Placed::default() };
+    }
+
+    let disc_starts: Vec<usize> = disc_starts(&parts);
+    let mut made = None;
+    if lead_part.role != Role::Playlist && disc_starts.len() > 1 {
+        match names::disc_name(&name).filter(|_| with_playlists) {
+            Some(disc) => {
+                name = format!("{}.m3u", disc.rest);
+                made = Some(disc_starts.clone());
+            }
+            None => return side_by_side(&parts, lead),
+        }
+    }
+    let others: Vec<(usize, &str)> = parts
+        .iter()
+        .filter(|(index, _)| made.is_some() || *index != lead)
+        .map(|(index, part)| (*index, part.name.as_str()))
+        .collect();
+    let (stem, kind) = split_type(&name);
+    if made.is_none()
+        && GENERIC.contains(&stem.to_lowercase().as_str())
+        && matches!(descriptors::kind_of(&name), Some(Kind::Cue | Kind::Gdi))
+        && let Some(own) = own_folder(release)
+    {
+        name = format!("{own}{kind}");
+    }
+    let stem = split_type(&name).0;
+
+    let is_playlist = made.is_some() || lead_part.role == Role::Playlist;
+    let same_stem = others.iter().all(|(_, other)| !other.contains('/') && other.starts_with(stem));
+    let rewritable = matches!(descriptors::kind_of(&name), Some(Kind::M3u | Kind::Cue | Kind::Gdi));
+    let flat = !is_playlist && (same_stem || !rewritable);
+    // A cartridge with a patch or its music isn't a disc, and no launcher wants a folder for it.
+    let is_disc = is_playlist || descriptors::kind_of(&name).is_some();
+    let nested = others.iter().any(|(_, other)| other.contains('/'));
+    let (entry, folder) = match discs {
+        _ if !is_disc => (name.clone(), String::new()),
+        DiscLayout::FolderAsFile => (format!("{name}/{name}"), name.clone()),
+        DiscLayout::OwnFolder => (format!("{stem}/{name}"), stem.to_string()),
+        _ if flat => (name.clone(), String::new()),
+        DiscLayout::Beside => (name.clone(), stem.to_string()),
+        // Discs of all games share the hidden folder, so only full file names may lie in it.
+        DiscLayout::Hidden if is_playlist && !nested => (name.clone(), ".multi-disc".into()),
+        DiscLayout::Hidden => (name.clone(), format!(".multi-disc/{stem}")),
+    };
+    let mut files: Vec<(usize, String)> =
+        others.iter().map(|(index, other)| (*index, join(&folder, other))).collect();
+    let discs = if is_playlist {
+        files
+            .iter()
+            .filter(|(i, _)| disc_starts.contains(i))
+            .map(|(_, path)| path.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if made.is_none() {
+        files.insert(0, (lead, entry.clone()));
+    }
+    Placed {
+        playlist: made.map(|discs| (entry.clone(), discs)),
+        entry,
+        files,
+        discs,
+        locked: false,
+    }
+}
+
+/// An installed game keeps its tree and every name in it, and an arcade set the folder with its
+/// disks beside it. The names of the parts usually hold the game's folder already.
+fn game_folder(
+    release: &Release,
+    parts: &[(usize, &Part)],
+    lead: Option<(usize, &Part)>,
+) -> Placed {
+    // A second set with the same name lies in a numbered folder of the vault.
+    let folder = own_folder(release).filter(|_| !arcade::has_sets(&release.system)).unwrap_or("");
+    let files: Vec<(usize, String)> =
+        parts.iter().map(|(index, part)| (*index, join(folder, &part.name))).collect();
+    let entry = match (lead, files.first()) {
+        (Some((_, part)), _) => join(folder, &part.name),
+        (None, Some((_, path))) => path.split('/').next().unwrap_or(path).to_string(),
+        (None, None) => String::new(),
+    };
+    Placed { entry, files, locked: true, ..Placed::default() }
+}
+
+/// Discs without a playlist on a target that shows none: each is listed by itself.
+fn side_by_side(parts: &[(usize, &Part)], lead: usize) -> Placed {
+    let files: Vec<(usize, String)> =
+        parts.iter().map(|(index, part)| (*index, part.name.clone())).collect();
+    let entry =
+        files.iter().find(|(index, _)| *index == lead).map_or(String::new(), |f| f.1.clone());
+    Placed { entry, files, ..Placed::default() }
+}
+
+/// The part that starts each numbered disc.
+fn disc_starts(parts: &[(usize, &Part)]) -> Vec<usize> {
+    let mut seen = BTreeSet::new();
+    let starts = parts.iter().filter(|(_, part)| {
+        matches!(part.role, Role::Disc | Role::Descriptor | Role::Entry)
+            && part.disc.is_some_and(|disc| seen.insert(disc))
+    });
+    starts.map(|(index, _)| *index).collect()
+}
+
+/// The game's folder below `roms/<system>/` in the vault, if it has one.
+fn own_folder(release: &Release) -> Option<&str> {
+    release.parts.iter().find_map(|part| {
+        let folder =
+            part.file.as_ref()?.path.strip_suffix(part.name.as_str())?.strip_suffix('/')?;
+        folder.split('/').skip(2).last()
+    })
+}
+
+fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.to_string() } else { format!("{folder}/{name}") }
+}
+
+/// `path` with `.` and `..` worked out, below `folder`. `None` when it leads outside.
+fn resolve(folder: &str, path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// How a file in `folder` names the file `to`.
+pub(super) fn relative(folder: &str, to: &str) -> String {
+    let from: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
+    let to: Vec<&str> = to.split('/').collect();
+    let same = from.iter().zip(&to[..to.len() - 1]).take_while(|(a, b)| a == b).count();
+    let mut parts = vec![".."; from.len() - same];
+    parts.extend(&to[same..]);
+    parts.join("/")
+}
+
+/// A playlist or cue sheet with the names that its files have at the destination.
+///
+/// `moved` holds the name of each part and its new path. `own` is the position of the
+/// descriptor in it. Returns the text, and names that lead to none of the parts.
+pub(super) fn rewrite(
+    bytes: &[u8],
+    own: usize,
+    moved: &[(&str, &str)],
+) -> Result<(Vec<u8>, Vec<String>), descriptors::Error> {
+    let (old, new) = moved[own];
+    let Some(kind) = descriptors::kind_of(old) else { return Ok((bytes.to_vec(), Vec::new())) };
+    let mut unknown = Vec::new();
+    let text = descriptors::rewrite(kind, bytes, |reference| {
+        let written = reference.path();
+        // `disks.zip#one.adf` names a file in an archive.
+        let (file, inside) =
+            written.split_once('#').map_or((written.as_str(), None), |(f, i)| (f, Some(i)));
+        let place = resolve(parent(old), file).filter(|_| !reference.is_absolute());
+        let by_path = |wanted: &str| moved.iter().find(|(name, _)| same_name(name, wanted));
+        // A path of another computer still names the file.
+        let by_name = || {
+            let mut named =
+                moved.iter().filter(|(name, _)| same_name(base_name(name), base_name(file)));
+            named.next().filter(|_| named.next().is_none())
+        };
+        let found = place.as_deref().and_then(by_path).or_else(by_name);
+        let Some((_, target)) = found else {
+            unknown.push(written);
+            return None;
+        };
+        let name = relative(parent(new), target);
+        Some(inside.map_or(name.clone(), |inside| format!("{name}#{inside}")))
+    })?;
+    Ok((text, unknown))
+}
+
+/// Windows and most cards ignore case, so many playlists do as well.
+fn same_name(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
+}
+
+#[cfg(test)]
+mod tests;

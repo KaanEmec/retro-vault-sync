@@ -1,0 +1,373 @@
+use super::*;
+use crate::catalog::files::FileKind;
+use crate::catalog::releases::Role;
+use crate::export::Answer;
+use crate::export::testing::{one_file, planned, restarted, single, whole};
+use crate::testing::{media, part, put, vault, voyage};
+use fixtures::{Snapshot, png};
+use formats::model::MediaType;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU32, Ordering};
+use tempfile::TempDir;
+
+/// Three consoles, a game on two discs, real pictures and a changed title.
+fn library() -> (TempDir, Vault, PathBuf) {
+    let (dir, vault) = vault();
+    voyage(&vault);
+    for (system, title, kind) in
+        [("gba", "Orbit", "gba"), ("gba", "Kite", "gba"), ("nes", "Salt", "nes")]
+    {
+        let mut release = one_file(&vault, system, title, kind);
+        release.details = crate::testing::details(
+            None,
+            &[(formats::model::Field::Title, &format!("The {title}"))],
+        );
+        let cover = format!("media/{system}/covers/{title}.png");
+        let cover = put(&vault, FileKind::Media, &cover, &png(300, 400, [title.len() as u8, 2, 3]));
+        release.media = vec![media(cover, MediaType::Cover)];
+        vault.catalog.add_release(&release).unwrap();
+    }
+    let card = dir.path().join("card");
+    fs::create_dir(&card).unwrap();
+    (dir, vault, card)
+}
+
+const SYSTEMS: [&str; 3] = ["gba", "nes", "psx"];
+
+fn export(vault: &Vault, request: &Request) -> Report {
+    write(vault, planned(vault, request), &()).unwrap().1
+}
+
+/// Every path that a `miyoogamelist.xml` on the card names, below its console folder.
+fn listed(card: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for console in ["GBA", "FC", "PS"] {
+        let folder = card.join("Roms").join(console);
+        let Ok(text) = fs::read_to_string(folder.join("miyoogamelist.xml")) else { continue };
+        for tag in ["path", "image"] {
+            let start = format!("<{tag}>");
+            let values = text.split(&start).skip(1).filter_map(|rest| rest.split('<').next());
+            found.extend(values.map(|path| folder.join(path.trim_start_matches("./"))));
+        }
+    }
+    found
+}
+
+/// Ends the program at its `n`th step.
+struct Kill {
+    after: u32,
+    steps: AtomicU32,
+}
+
+impl Progress for Kill {
+    fn report(&self, _: &str, _: u64, _: u64, _: &str) {
+        if self.steps.fetch_add(1, Ordering::Relaxed) == self.after {
+            panic!("killed");
+        }
+    }
+}
+
+#[test]
+fn export_write_brings_everything_and_the_second_time_nothing() {
+    let (_dir, vault, card) = library();
+    let request = whole("onion", &card, &SYSTEMS);
+    let before = Snapshot::take(&vault.root().join("roms"));
+    let report = export(&vault, &request);
+    // The covers of the two-disc game aren't pictures.
+    assert_eq!(report.failed.len(), 1, "{:?}", report.failed);
+    assert_eq!((report.games, report.games_added), (4, 4));
+    assert!(listed(&card).len() >= 6);
+    assert!(listed(&card).iter().all(|path| path.is_file()), "{:?}", listed(&card));
+    assert!(before.diff(&Snapshot::take(&vault.root().join("roms"))).is_empty());
+
+    let request = Request { without: Vec::new(), ..whole("onion", &card, &["gba", "nes"]) };
+    let after = Snapshot::take(&card);
+    let plan = planned(&vault, &request);
+    assert!(plan.is_up_to_date(), "{:#?}", plan.files);
+    let (_, report) = write(&vault, plan, &()).unwrap();
+    assert_eq!((report.files_written, report.files_updated, report.games_added), (0, 0, 0));
+    assert!(after.diff(&Snapshot::take(&card)).is_empty());
+}
+
+#[test]
+fn export_write_killed_anywhere_leaves_no_list_that_names_an_absent_file() {
+    let mut finished = false;
+    for step in [0, 1, 2, 5, 9, 13, 14, 15, 17, 19, 21, 23, 24, 25, 26, 27, 200] {
+        let (_dir, vault, card) = library();
+        let request = whole("onion", &card, &SYSTEMS);
+        let plan = planned(&vault, &request);
+        let kill = Kill { after: step, steps: AtomicU32::new(0) };
+        let ended = catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill)));
+        finished |= ended.is_ok();
+        let absent = listed(&card).into_iter().find(|path| !path.is_file());
+        assert_eq!(absent, None, "step {step}");
+        // Every file with its own name is whole.
+        for game in ["Orbit", "Kite"] {
+            if let Ok(bytes) = fs::read(card.join(format!("Roms/GBA/{game}.gba"))) {
+                assert_eq!(bytes, format!("gba {game}").as_bytes(), "step {step}");
+            }
+        }
+
+        // The app starts again and goes on.
+        let vault = restarted(vault);
+        let operation = vault.catalog.operations().unwrap()[0].clone();
+        if ended.is_err() {
+            assert_eq!(operation.state, OperationState::Interrupted);
+            resume(&vault, operation.id, &()).unwrap();
+        }
+        assert_eq!(listed(&card).iter().filter(|path| !path.is_file()).count(), 0);
+        let nothing = Snapshot::take(tempfile::tempdir().unwrap().path());
+        let left = nothing.diff(&Snapshot::take(&card));
+        assert!(!format!("{left:?}").contains(".part"), "step {step}");
+        assert!(planned(&vault, &whole("onion", &card, &["gba", "nes"])).is_up_to_date());
+    }
+    assert!(finished, "the last step has to be behind the end");
+}
+
+#[test]
+fn export_write_never_touches_saves_and_files_of_others() {
+    let (_dir, vault, card) = library();
+    let own: [(&str, &[u8]); 4] = [
+        ("Roms/GBA/Orbit.sav", b"forty hours"),
+        ("Roms/GBA/notes.txt", b"unrelated"),
+        ("Saves/CurrentProfile/saves/gpSP/Kite.srm", b"more hours"),
+        ("Roms/GBA/Imgs/Kite.png", b"drawn by hand"),
+    ];
+    fixtures::tree(&card, &own);
+    let request = whole("onion", &card, &["gba"]);
+    let report = export(&vault, &request);
+    for (path, bytes) in own {
+        assert_eq!(fs::read(card.join(path)).unwrap(), bytes, "{path}");
+    }
+    let skipped = &report.skipped[0];
+    assert_eq!(skipped.path.as_deref(), Some("Roms/GBA/Imgs/Kite.png"));
+    assert_eq!(skipped.reason, Reason::ChangedThere);
+}
+
+#[test]
+fn export_write_replaces_a_changed_cover_only_after_a_yes() {
+    let (_dir, vault, card) = library();
+    let mut request = whole("onion", &card, &["gba"]);
+    export(&vault, &request);
+    let cover = "Roms/GBA/Imgs/Orbit.png";
+    let ours = fs::read(card.join(cover)).unwrap();
+    fs::write(card.join(cover), b"changed on the card").unwrap();
+
+    assert_eq!(export(&vault, &request).skipped[0].path.as_deref(), Some(cover));
+    assert_eq!(fs::read(card.join(cover)).unwrap(), b"changed on the card");
+    request.answers.insert(cover.into(), Answer::Replace);
+    assert_eq!(export(&vault, &request).files_updated, 1);
+    assert!(fs::read(card.join(cover)).unwrap() == ours);
+}
+
+#[test]
+fn export_write_notices_a_file_that_appeared_after_the_plan() {
+    let (_dir, vault, card) = library();
+    let plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    fixtures::write(&card, "Roms/GBA/Orbit.gba", b"put there in the meantime");
+    let (_, report) = write(&vault, plan, &()).unwrap();
+    assert_eq!(report.failed[0].reason, Reason::ChangedThere);
+    assert_eq!(fs::read(card.join("Roms/GBA/Orbit.gba")).unwrap(), b"put there in the meantime");
+}
+
+#[test]
+fn export_write_keeps_the_old_list_and_the_games_only_it_knows() {
+    let (_dir, vault, card) = library();
+    let old = b"<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Mine.gba</path>\n\t\t<name>Only Here</name>\n\t</game>\n</gameList>\n";
+    fixtures::write(&card, "Roms/GBA/miyoogamelist.xml", old);
+    fixtures::write(&card, "Roms/FC/miyoogamelist.xml", b"<gameList><game><path>./cut");
+    let report = export(&vault, &whole("onion", &card, &["gba", "nes"]));
+
+    let list = fs::read_to_string(card.join("Roms/GBA/miyoogamelist.xml")).unwrap();
+    assert!(list.contains("Only Here") && list.contains("The Orbit"), "{list}");
+    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(fs::read(kept.join("Roms/GBA/miyoogamelist.xml")).unwrap(), old);
+    // The broken one stays, and the report names it.
+    let broken = fs::read(card.join("Roms/FC/miyoogamelist.xml")).unwrap();
+    assert_eq!(broken, b"<gameList><game><path>./cut");
+    let named = report.skipped.iter().find(|item| item.reason == Reason::UnreadableList).unwrap();
+    assert_eq!(named.path.as_deref(), Some("Roms/FC/miyoogamelist.xml"));
+}
+
+#[test]
+fn export_write_removes_the_caches_that_would_hide_new_games() {
+    let (_dir, vault, card) = library();
+    fixtures::write(&card, "Roms/GBA/GBA_cache6.db", b"stale");
+    fixtures::write(&card, "Roms/MD/MD_cache6.db", b"not part of this export");
+    export(&vault, &whole("onion", &card, &["gba"]));
+    assert!(!card.join("Roms/GBA/GBA_cache6.db").exists());
+    assert!(card.join("Roms/MD/MD_cache6.db").exists());
+}
+
+#[test]
+fn export_write_merges_edits_the_launcher_had_not_saved() {
+    let (_dir, vault, card) = library();
+    let list = |name: &str, favorite: &str| {
+        format!(
+            "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Mine.gba</path>\n\t\t<name>{name}</name>\n{favorite}\t</game>\n</gameList>\n"
+        )
+    };
+    let pending = "system/configs/emulationstation/recovery/gba/1.xml";
+    let old = list("Mine", "");
+    let root = format!("<gameList parentHash=\"{}\">", old.len());
+    let edit = list("Renamed On The Device", "\t\t<favorite>true</favorite>\n")
+        .replace("<gameList>", &root);
+    fixtures::write(&card, "roms/gba/gamelist.xml", old.as_bytes());
+    fixtures::write(&card, pending, edit.as_bytes());
+    let request = whole("batocera", &card, &["gba"]);
+    let plan = planned(&vault, &request);
+    assert_eq!(plan.notices, [place::Notice::UnsavedEdits { files: 1 }]);
+    write(&vault, plan, &()).unwrap();
+    let merged = fs::read_to_string(card.join("roms/gba/gamelist.xml")).unwrap();
+    assert!(merged.contains("Renamed On The Device") && merged.contains("<favorite>true"));
+    assert!(!card.join(pending).exists());
+    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(fs::read_to_string(kept.join(pending)).unwrap(), edit);
+}
+
+#[test]
+fn export_write_stops_when_the_vault_file_is_not_what_was_imported() {
+    let (_dir, vault, card) = library();
+    fs::write(vault.root().join("roms/gba/Orbit.gba"), b"rotten").unwrap();
+    let report = export(&vault, &whole("onion", &card, &["gba"]));
+    assert!(!card.join("Roms/GBA/Orbit.gba").exists());
+    assert!(matches!(report.failed[0].reason, Reason::Failed { .. }));
+    let list = fs::read_to_string(card.join("Roms/GBA/miyoogamelist.xml")).unwrap();
+    assert!(!list.contains("Orbit") && list.contains("Kite"));
+    assert_eq!(report.games, 1);
+}
+
+#[test]
+fn export_write_keeps_an_older_picture_and_its_entry_when_the_new_one_fails() {
+    let (_dir, vault, card) = library();
+    let request = whole("onion", &card, &["gba"]);
+    export(&vault, &request);
+    let new = put(&vault, FileKind::Media, "media/gba/covers/New.png", b"no picture at all");
+    let orbit =
+        planned(&vault, &request).games.iter().find(|g| g.title == "The Orbit").unwrap().release;
+    let media = vault.catalog.add_media(orbit, &media(new, MediaType::Cover)).unwrap();
+    vault.catalog.choose_main_media(media).unwrap();
+    let old = fs::read(card.join("Roms/GBA/Imgs/Orbit.png")).unwrap();
+    let report = export(&vault, &request);
+    assert_eq!(report.failed[0].path.as_deref(), Some("Roms/GBA/Imgs/Orbit.png"));
+    assert!(fs::read(card.join("Roms/GBA/Imgs/Orbit.png")).unwrap() == old);
+    assert!(listed(&card).contains(&card.join("Roms/GBA/Imgs/Orbit.png")));
+}
+
+#[test]
+fn export_write_discard_takes_only_the_unfinished_copy() {
+    let (_dir, vault, card) = library();
+    fixtures::write(&card, "Roms/GBA/.rvs-someone.part", b"not ours");
+    let plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    // The second step of a file is after its copy and before its name.
+    let kill = Kill { after: 1, steps: AtomicU32::new(0) };
+    assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill))).is_err());
+    let vault = restarted(vault);
+    let id = vault.catalog.operations().unwrap()[0].id;
+    let (copy, size) = unfinished(&vault, id).unwrap().unwrap();
+    assert!(copy.is_file() && size > 0);
+    discard(&vault, id).unwrap();
+    assert!(!copy.exists());
+    assert!(card.join("Roms/GBA/.rvs-someone.part").is_file());
+    assert_eq!(vault.catalog.operations().unwrap()[0].state, OperationState::Discarded);
+    assert!(matches!(resume(&vault, id, &()), Err(Error::Refused(_))));
+}
+
+#[test]
+fn export_write_continues_only_on_the_same_drive() {
+    let (_dir, vault, card) = library();
+    let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    plan.identity.volume = "another card".into();
+    let stored = Stored { request: plan.request.clone(), identity: plan.identity.clone() };
+    let catalog = &vault.catalog;
+    let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
+    catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
+    assert!(matches!(resume(&vault, id, &()), Err(Error::Refused(_))));
+    assert!(matches!(discard(&vault, id), Err(Error::Refused(_))));
+    assert!(matches!(write(&vault, plan, &()), Err(Error::Refused(_))));
+    assert!(!card.join("Roms").exists());
+}
+
+#[test]
+fn export_write_finds_its_picture_again_when_the_name_lied_about_the_type() {
+    let (_dir, vault, card) = library();
+    let mut release = one_file(&vault, "snes", "Tide", "sfc");
+    let cover = put(
+        &vault,
+        FileKind::Media,
+        "media/snes/covers/Tide.png",
+        &fixtures::jpeg(40, 40, [1, 2, 3]),
+    );
+    release.media = vec![media(cover, MediaType::Cover)];
+    vault.catalog.add_release(&release).unwrap();
+    let request = whole("es-de-linux", &card, &["snes"]);
+    export(&vault, &request);
+    let covers = card.join("ES-DE/downloaded_media/snes/covers");
+    assert!(covers.join("Tide.jpg").is_file() && !covers.join("Tide.png").exists());
+    assert!(planned(&vault, &request).is_up_to_date());
+}
+
+/// The engine's half of what every target promises. The formats crate checks the lists.
+#[test]
+fn export_write_works_for_every_target_and_changes_nothing_the_second_time() {
+    let (dir, vault, _) = library();
+    let mut set = one_file(&vault, "arcade", "orbitk", "zip");
+    let disk = put(&vault, FileKind::Rom, "roms/arcade/orbitk/disk.chd", b"disk");
+    set.parts.push(part("orbitk/disk.chd", disk, Role::Member));
+    vault.catalog.add_release(&set).unwrap();
+    for kind in MediaType::ALL {
+        let name = match kind {
+            MediaType::Video => "Many.mp4",
+            MediaType::Manual => "Many.pdf",
+            _ => "Many.png",
+        };
+        let path = format!("media/megadrive/{}/{name}", kind.folder());
+        let file = put(&vault, FileKind::Media, &path, &png(30, 20, [*kind as u8, 0, 0]));
+        let mut release = one_file(&vault, "megadrive", &format!("Many {kind}"), "md");
+        release.media = vec![media(file, *kind)];
+        vault.catalog.add_release(&release).unwrap();
+    }
+    let mut expected = vec!["card".to_string(), "vault".to_string()];
+    let roms = Snapshot::take(&vault.root().join("roms"));
+    for target in formats::rules::all() {
+        let card = dir.path().join(&target.id);
+        fs::create_dir(&card).unwrap();
+        expected.push(target.id.clone());
+        let mut request = whole(&target.id, &card, &["gba", "nes", "megadrive", "arcade"]);
+        request.root_on_device = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"]
+            .into_iter()
+            .find(|root| {
+                let request = Request { root_on_device: Some(root.to_string()), ..request.clone() };
+                planned(&vault, &request).blockers.is_empty()
+            })
+            .map(String::from);
+        let report = export(&vault, &request);
+        assert_eq!(report.failed, [], "{}", target.id);
+        assert!(report.games >= 15 && report.games_added == report.games, "{}", target.id);
+        assert!(report.steps.len() <= 3, "{}", target.id);
+
+        let after = Snapshot::take(&card);
+        let plan = planned(&vault, &request);
+        let changed: Vec<_> = plan.files.iter().filter(|file| plan.is_written(file)).collect();
+        assert!(changed.is_empty(), "{}: {changed:#?}", target.id);
+        assert_eq!(plan.count(State::Conflicting), 0, "{}", target.id);
+        write(&vault, plan, &()).unwrap();
+        assert!(after.diff(&Snapshot::take(&card)).is_empty(), "{}", target.id);
+    }
+    assert!(roms.diff(&Snapshot::take(&vault.root().join("roms"))).is_empty());
+    let there = fs::read_dir(dir.path()).unwrap();
+    let mut there: Vec<_> =
+        there.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    there.sort();
+    expected.sort();
+    assert_eq!(there, expected, "nothing is written beside the card");
+}
+
+#[test]
+fn export_write_refuses_while_something_blocks_it() {
+    let (_dir, vault, card) = library();
+    single(&vault, "snes", "Tide", "sfc");
+    let plan = planned(&vault, &whole("onion", &card, &["atarist"]));
+    assert!(matches!(write(&vault, plan, &()), Err(Error::Refused(_))));
+    assert_eq!(vault.catalog.operations().unwrap(), []);
+}

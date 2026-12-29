@@ -1,0 +1,160 @@
+use super::*;
+use crate::catalog::edits::Edit;
+use crate::catalog::files::FileKind;
+use crate::export::Request;
+use crate::export::testing::{one_file, planned, restarted, single, whole};
+use crate::export::write::write;
+use crate::testing::{details, media, part, put, vault, voyage};
+use crate::vault::Vault;
+use formats::rules;
+use std::collections::HashSet;
+
+/// 23 games with a title that the person changed, and two without.
+fn edited(vault: &Vault) {
+    for index in 0..25 {
+        let id = single(vault, "gba", &format!("orbit{index}"), "gba");
+        if index < 23 {
+            let title = Edit::Set(format!("Orbit, Part {index}"));
+            vault.catalog.edit(&[id], Field::Title, &title).unwrap();
+        }
+    }
+}
+
+fn report(vault: &Vault, target: &str, card: &std::path::Path, systems: &[&str]) -> Report {
+    std::fs::create_dir_all(card).unwrap();
+    Report::new(&planned(vault, &whole(target, card, systems)))
+}
+
+#[test]
+fn export_report_starts_with_edited_titles_that_will_not_show() {
+    let (dir, vault) = vault();
+    edited(&vault);
+    let card = dir.path().join("card");
+    let trimui = report(&vault, "trimui", &card, &["gba"]);
+    assert_eq!(trimui.losses[0].text(), "23 edited titles won't show.");
+    let example = trimui.losses[0].example.as_ref().unwrap();
+    assert_eq!((example.vault.as_str(), example.destination.as_str()), ("Orbit, Part 0", "orbit0"));
+    let es_de = report(&vault, "es-de-linux", &card, &["gba"]);
+    assert!(es_de.losses.iter().all(|loss| loss.kind != LossKind::Edit), "{:?}", es_de.losses);
+}
+
+#[test]
+fn export_report_accounts_for_every_detail_and_picture() {
+    let (dir, vault) = vault();
+    let values: Vec<(Field, &str)> = Field::ALL.iter().map(|field| (*field, "1")).collect();
+    let mut release = one_file(&vault, "gba", "orbit", "gba");
+    release.details = details(None, &values);
+    for kind in MediaType::ALL {
+        let kinds = match kind {
+            MediaType::Video => "mp4",
+            MediaType::Manual => "pdf",
+            _ => "png",
+        };
+        let path = format!("media/gba/{}/orbit.{kinds}", kind.folder());
+        release.media.push(media(put(&vault, FileKind::Media, &path, path.as_bytes()), *kind));
+    }
+    vault.catalog.add_release(&release).unwrap();
+    for target in rules::all() {
+        let mut request = whole(&target.id, dir.path(), &["gba"]);
+        request.root = dir.path().join("card");
+        request.without = vec![MediaType::Manual];
+        std::fs::create_dir_all(&request.root).unwrap();
+        let plan = planned(&vault, &request);
+        let report = Report::new(&plan);
+        let lost: HashSet<Field> = report.losses.iter().filter_map(|loss| loss.field).collect();
+        for &field in Field::ALL {
+            let kept = target.field(field).is_some_and(|rule| rule.changed.is_none());
+            assert!(kept != lost.contains(&field), "{}: {field}", target.id);
+        }
+        let lost: HashSet<MediaType> = report.losses.iter().filter_map(|loss| loss.media).collect();
+        for &kind in MediaType::ALL {
+            let written =
+                plan.files.iter().any(|f| f.what == What::Media(kind) && plan.is_written(f));
+            let left_out = kind == MediaType::Manual;
+            let ways = [written, left_out, lost.contains(&kind)];
+            assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{}: {kind}", target.id);
+        }
+    }
+}
+
+#[test]
+fn export_report_names_the_chosen_cover_and_changed_file_names() {
+    let (dir, vault) = vault();
+    let id = voyage(&vault);
+    let mut odd = one_file(&vault, "gba", "What", "gba");
+    odd.parts = vec![part(
+        "What?.gba",
+        put(&vault, FileKind::Rom, "roms/gba/What?.gba", b"odd"),
+        crate::catalog::releases::Role::Entry,
+    )];
+    vault.catalog.add_release(&odd).unwrap();
+    let report = report(&vault, "onion", &dir.path().join("card"), &["psx", "gba"]);
+    let cover = &report.covers[0];
+    assert_eq!((cover.release, cover.out_of), (id, 2));
+    assert_eq!(cover.cover, "media/psx/covers/Voyage.png");
+    assert_eq!(report.renamed, [Renamed { from: "What?.gba".into(), to: "What_.gba".into() }]);
+}
+
+#[test]
+fn export_report_tells_losses_from_what_was_left_out() {
+    let (dir, vault) = vault();
+    let mut release = one_file(&vault, "gba", "Orbit", "gba");
+    for kind in [MediaType::Cover, MediaType::Video] {
+        let path = format!("media/gba/{}/Orbit.mp4", kind.folder());
+        release.media.push(media(put(&vault, FileKind::Media, &path, b"x"), kind));
+    }
+    vault.catalog.add_release(&release).unwrap();
+    let onion = report(&vault, "onion", dir.path().join("card").as_path(), &["gba"]);
+    assert_eq!(onion.losses[0].text(), "1 game has a video that won't show.");
+    let mut request: Request = whole("es-de-linux", &dir.path().join("card"), &["gba"]);
+    request.without = vec![MediaType::Video];
+    let es_de = Report::new(&planned(&vault, &request));
+    assert_eq!(es_de.losses, []);
+    assert_eq!(es_de.left_out, [LeftOut { media: MediaType::Video, files: 1 }]);
+}
+
+#[test]
+fn export_report_can_be_opened_after_a_restart() {
+    let (dir, vault) = vault();
+    edited(&vault);
+    let card = dir.path().join("card");
+    std::fs::create_dir(&card).unwrap();
+    let plan = planned(&vault, &whole("trimui", &card, &["gba"]));
+    let (operation, written) = write(&vault, plan, &()).unwrap();
+    let vault = restarted(vault);
+    assert_eq!(Report::open(&vault.catalog, operation).unwrap(), Some(written));
+}
+
+#[test]
+fn export_report_leaves_at_most_three_steps() {
+    let (dir, vault) = vault();
+    for system in ["ps3", "psvita", "wiiu", "n3ds", "switch", "xbox360", "gba"] {
+        single(&vault, system, "Orbit", "iso");
+    }
+    let systems = ["ps3", "psvita", "wiiu", "n3ds", "switch", "xbox360", "gba"];
+    for target in rules::all() {
+        let report = report(&vault, &target.id, &dir.path().join("card"), &systems);
+        assert!(report.steps.len() <= 3, "{}: {:?}", target.id, report.steps);
+        assert!(report.steps.starts_with(&target.steps), "{}", target.id);
+    }
+}
+
+#[test]
+fn export_report_has_a_copy_without_names_and_paths() {
+    let (dir, vault) = vault();
+    edited(&vault);
+    voyage(&vault);
+    let card = dir.path().join("ada-lovelace");
+    std::fs::create_dir(&card).unwrap();
+    fixtures::write(&card, "Roms/GBA/orbit1.gba", b"other");
+    let plan = planned(&vault, &whole("trimui", &card, &["gba", "psx"]));
+    let (_, mut report) = write(&vault, plan, &()).unwrap();
+    report.notes.push(("Roms/GBA/orbit2.gba".into(), "Orbit is shortened".into()));
+    assert!(!report.failed.is_empty() && !report.skipped.is_empty());
+    let text = report.without_names();
+    assert!(text.contains("23 edited titles won't show."), "{text}");
+    assert!(text.contains("Skipped: 1 changed at the destination"), "{text}");
+    for secret in ["rbit", "oyage", "ada-", "/", ".gba", ".png"] {
+        assert!(!text.contains(secret), "{secret} in {text}");
+    }
+}
