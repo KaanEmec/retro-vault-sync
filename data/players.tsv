@@ -6,7 +6,7 @@ libretro/DoubleCherryGB	any	gb gbc	cgb dmg gb gbc sgb
 libretro/FreeIntvTSOverlay	any	intellivision	intv bin rom zip	
 libretro/a5200	any	atari5200	a52 bin	
 libretro/advanced_tests	any			
-libretro/amiarcadia	any	arcadia	bin tvc	
+libretro/amiarcadia	any	tvgc arcadia vc4000	bin tvc	
 libretro/amiberry	any	amiga amigacd32 cdtv	adf adz dms fdi raw ipf hdf hdz lha lzh zip 7z uae rp9 m3u m3u8 iso cue ccd nrg mds chd	
 libretro/anarch	any			
 libretro/anybor	any		pak spk txt zip	
@@ -23,8 +23,8 @@ libretro/bbkemu	any		gam
 libretro/beetle_saturn	any	saturn	ccd chd cue toc m3u zip	
 libretro/bennugd	any		dcb dat exe	
 libretro/bk	any		bin	
-libretro/blastem	any	sega32x gamegear mark3 megadrive segacd multivision	md gen smd 32x sms gg sg sg1 sc sc3 sf7 col cue toc iso chd vgm vgz flac wav bin rom gz	
-libretro/bluemsx	any	msx msx2 colecovision multivision spectravideo	rom ri mx1 mx2 dsk col sg sc sf cas m3u	
+libretro/blastem	any	sega32x gamegear mastersystem megadrive segacd segapico sg-1000	md gen smd 32x sms gg sg sg1 sc sc3 sf7 col cue toc iso chd vgm vgz flac wav bin rom gz	
+libretro/bluemsx	any	msx msx2 colecovision sg-1000 spectravideo	rom ri mx1 mx2 dsk col sg sc sf cas m3u	
 libretro/bnes	any	nes	nes	
 libretro/boom3	any		pk4	
 libretro/boytacean	any	gb gbc gba	gb gbc gba	
@@ -58,7 +58,7 @@ libretro/cubspielecom	any	gamecom	tgc bin rom
 libretro/daphne	any		zip	
 libretro/desmume2015	any	nds	nds ids bin	
 libretro/desmume	any	nds	nds ids bin	
-libretro/dice	any		zip dmy k1 a1 6c c6 d2 s1 f4 a4 1da da1 c4 4c 4d d7 d4	
+libretro/dice	any	dice	zip dmy k1 a1 6c c6 d2 s1 f4 a4 1da da1 c4 4c 4d d7 d4	
 libretro/dingooemu	any		app cc c2s c3s	
 libretro/dinothawr	any		game	
 libretro/directxbox	any	xbox	iso	
@@ -81,8 +81,8 @@ libretro/emuscv	any	scv	cart bin rom 0 zip
 libretro/emux_chip8	any		ch8 bin rom	
 libretro/emux_gb	any	gb gbc	gb gbc bin rom	
 libretro/emux_nes	any	nes	nes bin rom	
-libretro/emux_sms	any	mark3	sms bms bin rom	
-libretro/ep128emu_core	any	amstradcpc zxspectrum	img dsk tap dtf com trn 128 bas cas cdt tzx wav tvcwav	
+libretro/emux_sms	any	mastersystem	sms bms bin rom	
+libretro/ep128emu_core	any	enterprise amstradcpc zxspectrum tvc	img dsk tap dtf com trn 128 bas cas cdt tzx wav tvcwav	
 libretro/eternal	any		capsule bootimage	
 libretro/fake08	any	pico8	p8 png	
 libretro/fbalpha2012_cps1	any		zip	
@@ -118,10 +118,10 @@ libretro/gearboy	any	gb gbc	gb dmg gbc cgb sgb
 libretro/gearcoleco	any	colecovision	col cv bin rom zip ddp dsk m3u	
 libretro/geargrafx	any	supergrafx pcengine pcenginecd	pce sgx hes cue chd mmi	
 libretro/gearlynx	any	atarilynx	lnx lyx o bin	
-libretro/gearsystem	any	gamegear mark3 multivision	sms gg sg mv bin rom	
+libretro/gearsystem	any	gamegear mastersystem sg-1000	sms gg sg mv bin rom	
 libretro/geartowns	any	fmtowns	cue chd iso zip d77 d88 hdm xdf img mfm bin m3u hdd h0 h1 h2 h3 h4 h5 h6	
-libretro/genesis_plus_gx	any	gamegear mark3 segacd megadrive multivision	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
-libretro/genesis_plus_gx_wide	any	gamegear mark3 segacd megadrive multivision	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
+libretro/genesis_plus_gx	any	gamegear mastersystem segacd megadrive segapico sg-1000	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
+libretro/genesis_plus_gx_wide	any	gamegear mastersystem segacd megadrive segapico sg-1000	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
 libretro/geolith	any	neogeo	neo cue chd	
 libretro/gme	any		ay gbs gym hes kss nsf nsfe sap spc vgm vgz zip	
 libretro/gong	any			
@@ -132,7 +132,7 @@ libretro/handy	any	atarilynx	lnx lyx o
 libretro/hatari2014	any	atarist	st msa zip stx dim ipf vhd gem ide m3u	
 libretro/hatari	any	atarist	st msa zip stx dim ipf vhd gem ide m3u	
 libretro/hatarib	any	atarist	st msa dim stx ipf ctr m3u m3u8 zip zst gz acsi ahd vhd scsi shd ide gem	
-libretro/hbmame	any		zip chd 7z cmd	
+libretro/hbmame	any	hbmame	zip chd 7z cmd	
 libretro/higan_sfc	any	snes gb gbc	sfc smc gb gbc bml rom	
 libretro/holani	any	atarilynx	lnx o	
 libretro/hyperscanemu	any		bin cue zip	
@@ -140,8 +140,8 @@ libretro/hypseushw	any		zip txt bat
 libretro/imageviewer	any		jpg jpeg png bmp psd tga gif hdr pic ppm pgm	
 libretro/irogb	any	gb gbc	gb gbc dmg cgb	
 libretro/ishiiruka	any	gc wii	gcm iso wbfs ciso gcz elf dol dff tgc wad	
-libretro/jaxe	any		ch8 sc8 xo8	
-libretro/jgenesis	any	multivision mark3 gamegear megadrive segacd sega32x nes snes gb gbc gba pcengine pcenginecd	sg sms gg gen md bin smd 32x nes sfc smc gb gbc gba pce cue chd m3u	
+libretro/jaxe	any	chip-8	ch8 sc8 xo8	
+libretro/jgenesis	any	sg-1000 mastersystem gamegear megadrive segacd sega32x nes snes gb gbc gba pcengine pcenginecd	sg sms gg gen md bin smd 32x nes sfc smc gb gbc gba pce cue chd m3u	
 libretro/jollycv	any	colecovision	col rom myv bin	
 libretro/jumpnbump	any		dat	
 libretro/kronos	any	saturn	ccd chd cue iso mds zip m3u	
@@ -211,7 +211,7 @@ libretro/nside_sfc_balanced	any	snes gb gbc	sfc smc gb gbc bml rom
 libretro/nuance	any		run cof nuon cd iso img chd	
 libretro/numero	any		8xp 8xk 8xg	
 libretro/nxengine	any		exe	
-libretro/o2em	any	odyssey2 videopac	bin	
+libretro/o2em	any	odyssey2 videopacplus	bin	
 libretro/oberon	any		dsk	
 libretro/odin	any	arcade	zip 7z	
 libretro/omicron	any		omicron	
@@ -241,8 +241,8 @@ libretro/pcsx2	any	ps2	elf iso ciso cue bin gz chd cso zso mdf nrg dump img m3u
 libretro/pcsx_rearmed_interpreter	any	psx	bin cue img mdf pbp cbn toc chd	
 libretro/pcsx_rearmed	any	psx	bin cue img mdf pbp toc cbn m3u ccd chd iso exe	
 libretro/pcsx_rearmed_neon	any	psx	bin cue img mdf pbp toc cbn m3u chd	
-libretro/pd777	any		zip bin777 ptn777	
-libretro/picodrive	any	mark3 gamegear segacd megadrive sega32x	bin gen smd md 32x cue iso chd sms gg sg sc m3u 68k sgd pco	
+libretro/pd777	any	cassettevision	zip bin777 ptn777	
+libretro/picodrive	any	mastersystem gamegear segacd megadrive segapico sega32x	bin gen smd md 32x cue iso chd sms gg sg sc m3u 68k sgd pco	
 libretro/piece	any		pfi	
 libretro/play	any	ps2	chd cso cue elf iso isz	
 libretro/playdiaemu	any		cue zip iso bin	
@@ -256,7 +256,7 @@ libretro/prboom	any	doom	wad iwad pwad pk3
 libretro/prosystem	any	atari7800	a78 bin cdf	
 libretro/puae2021	any	amiga amigacd32 cdtv	adf adz dms fdi ipf hdf hdz lha slave info cue ccd nrg mds iso chd uae m3u zip 7z rp9	
 libretro/puae	any	amiga amigacd32 cdtv	adf adz dms fdi ipf hdf hdz lha slave info cue ccd nrg mds iso chd uae m3u zip 7z rp9	
-libretro/puzzlescript	any		pz pzp	
+libretro/puzzlescript	any	puzzlescript	pz pzp	
 libretro/px68k	any	x68000	dim img d88 88d hdm dup 2hd xdf hdf cmd m3u	
 libretro/qemu	any		qemu_cmd_line iso img qcow qcow2	
 libretro/quasi88	any	pc88	d88 u88 m3u	
@@ -285,7 +285,7 @@ libretro/shadps4	any		bin pkg
 libretro/simcp	any		dsk mgt sbt sad	
 libretro/skyemu	any	nds gb gba	gb gbx gba nds	
 libretro/sm2	any		zip 7z	
-libretro/smsplus	any	gamegear mark3	sms bin rom col gg sg	
+libretro/smsplus	any	gamegear mastersystem	sms bin rom col gg sg	
 libretro/snes9x2002	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
 libretro/snes9x2005	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
 libretro/snes9x2005_plus	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
@@ -329,7 +329,7 @@ libretro/trident	any	n3ds	3ds 3dsx elf axf cci cxi app ncch
 libretro/tyrquake	any	quake	pak	
 libretro/uae4arm	any	amiga amigacd32 cdtv	adf dms ipf adz wrp zip uae lha cue ccd iso hdf	
 libretro/ume2015	any		zip chd 7z	
-libretro/uw8	any		uw8 wasm	
+libretro/uw8	any	microw8	uw8 wasm	
 libretro/uxn	any		rom	
 libretro/uzdoom	any	doom	wad iwad pwad pk3 ipk3 pkz pk7 ipk7	
 libretro/uzem	any	uzebox	uze	
@@ -345,7 +345,7 @@ libretro/vice_x64dtv	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt
 libretro/vice_x64sc	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
 libretro/vice_xcbm2	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
 libretro/vice_xcbm5x0	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
-libretro/vice_xpet	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xpet	any	pet	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
 libretro/vice_xplus4	any	plus4	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
 libretro/vice_xscpu64	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
 libretro/vice_xvic	any	vic20	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m 20 40 60 a0 b0 rom	
