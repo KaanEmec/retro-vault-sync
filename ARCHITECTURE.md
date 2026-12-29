@@ -47,6 +47,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(root, detected) -> SourceLibrary` |
 | `write` | `fn render(target, games, existing) -> Rendered`, chosen by `Target::writer` |
 | `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
+| `dat` | Logiqx XML and clrmamepro DAT files, for arcade sets and the game database |
 
 `engine`
 

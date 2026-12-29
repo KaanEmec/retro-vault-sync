@@ -1,0 +1,480 @@
+emulator	list	systems	accepts	refuses
+libretro/2048	any			
+libretro/3dengine	any		png jpg mtl obj	
+libretro/81	any	zx81	p tzx t81	
+libretro/DoubleCherryGB	any	gb gbc	cgb dmg gb gbc sgb	
+libretro/FreeIntvTSOverlay	any	intellivision	intv bin rom zip	
+libretro/a5200	any	atari5200	a52 bin	
+libretro/advanced_tests	any			
+libretro/amiarcadia	any	arcadia	bin tvc	
+libretro/amiberry	any	amiga amigacd32 cdtv	adf adz dms fdi raw ipf hdf hdz lha lzh zip 7z uae rp9 m3u m3u8 iso cue ccd nrg mds chd	
+libretro/anarch	any			
+libretro/anybor	any		pak spk txt zip	
+libretro/anygm	any		win droid unx zip port apk yyp yyz gmd gmk gm6 gm81 exe anygm	
+libretro/applewin	any	apple2	bin do dsk nib po gz woz zip 2mg 2img iie apl hdv yaml m3u	
+libretro/ardens	any	arduboy	hex arduboy	
+libretro/arduous	any	arduboy	hex	
+libretro/armsx2	any	ps2	elf iso ciso chd cso zso bin mdf nrg dump gz img irx m3u	
+libretro/atari800	any	atari5200 atari800	xfd atr dcm cas bin a52 zip atx car rom com xex m3u	
+libretro/azahar	any	n3ds	3ds 3dsx app axf bcci bcxi cci cxi elf z3dsx zcci zcxi	
+libretro/azahar_splitscreen	any		3ds cci cxi app	
+libretro/b2	any		ssd dsd	
+libretro/bbkemu	any		gam	
+libretro/beetle_saturn	any	saturn	ccd chd cue toc m3u zip	
+libretro/bennugd	any		dcb dat exe	
+libretro/bk	any		bin	
+libretro/blastem	any	sega32x gamegear mark3 megadrive segacd multivision	md gen smd 32x sms gg sg sg1 sc sc3 sf7 col cue toc iso chd vgm vgz flac wav bin rom gz	
+libretro/bluemsx	any	msx msx2 colecovision multivision spectravideo	rom ri mx1 mx2 dsk col sg sc sf cas m3u	
+libretro/bnes	any	nes	nes	
+libretro/boom3	any		pk4	
+libretro/boytacean	any	gb gbc gba	gb gbc gba	
+libretro/brimir	any	saturn	chd cue ccd mds iso m3u zip	
+libretro/bsnes-jg	any	snes sufami satellaview	smc sfc st gb gbc bs	
+libretro/bsnes2014_accuracy	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/bsnes2014_balanced	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/bsnes2014_performance	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/bsnes_cplusplus98	any	snes sufami satellaview	sfc smc gb gbc st bs	
+libretro/bsnes_hd_beta	any	snes sufami satellaview	smc sfc swc fig gb gbc bs	
+libretro/bsnes	any	snes sufami satellaview	smc sfc swc fig gb gbc bs	
+libretro/bsnes_mercury_accuracy	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/bsnes_mercury_balanced	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/bsnes_mercury_performance	any	snes sufami satellaview	sfc smc bml gb gbc st bs	
+libretro/cannonball	any		game 88	
+libretro/cap32	any	amstradcpc gx4000	dsk sna zip tap cdt voc cpr m3u	
+libretro/cdi2015	any	cdimono1	chd	
+libretro/cemu	any	wiiu	wud wux wua iso rpx elf tmd	
+libretro/chailove	any	chailove	chai chailove	
+libretro/chimerasnes	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx bs swc st	
+libretro/citra2018	any	n3ds	3ds 3dsx elf axf cci cxi app	
+libretro/citra_canary	any	n3ds	3ds 3dsx elf axf cci cxi app	
+libretro/citra	any	n3ds	3ds 3dsx elf axf cci cxi app	
+libretro/clownmdemu	any	segacd megadrive	bin md gen cue iso chd	
+libretro/colortvgame	any		ctg	
+libretro/coolbaremu	any		cbe	
+libretro/craft	any			
+libretro/crocods	any	amstradcpc	dsk sna kcr	
+libretro/cruzes	any		game	
+libretro/cubspielecom	any	gamecom	tgc bin rom	
+libretro/daphne	any		zip	
+libretro/desmume2015	any	nds	nds ids bin	
+libretro/desmume	any	nds	nds ids bin	
+libretro/dice	any		zip dmy k1 a1 6c c6 d2 s1 f4 a4 1da da1 c4 4c 4d d7 d4	
+libretro/dingooemu	any		app cc c2s c3s	
+libretro/dinothawr	any		game	
+libretro/directxbox	any	xbox	iso	
+libretro/dirksimple	any		ogv dirksimple	
+libretro/dolphin_launcher	any	gc wii	elf dol gcm iso wbfs ciso gcz wad	
+libretro/dolphin	any	gc wii	gcm iso wbfs ciso gcz elf dol dff tgc wad rvz m3u wia	
+libretro/dosbox_core	any	dos	exe com bat conf cue iso img	
+libretro/dosbox	any	dos	exe com bat conf img ima vhd iso cue chd m3u zip 7z	
+libretro/dosbox_pure	any	dos	zip dosz exe com bat iso chd cue ins img ima vhd jrc tc m3u m3u8 conf	
+libretro/dosbox_svn_ce	any	dos	exe com bat conf cue iso	
+libretro/dosbox_svn	any	dos	exe com bat conf cue iso img	
+libretro/doukutsu_rs	any		exe dll so	
+libretro/duckstation	any	psx	exe psexe cue bin img iso chd pbp ecm mds psf m3u	
+libretro/easyrpg	any	easyrpg	ldb zip lzh easyrpg	
+libretro/ecwolf	any		wl6 n3d sod sdm wl1 pk3 exe	
+libretro/eduke32	any		grp pk3 pk4 zip	
+libretro/eka2l1	any		sis sisx n-gage eka2l1	
+libretro/emucv	any		bin	
+libretro/emuscv	any	scv	cart bin rom 0 zip	
+libretro/emux_chip8	any		ch8 bin rom	
+libretro/emux_gb	any	gb gbc	gb gbc bin rom	
+libretro/emux_nes	any	nes	nes bin rom	
+libretro/emux_sms	any	mark3	sms bms bin rom	
+libretro/ep128emu_core	any	amstradcpc zxspectrum	img dsk tap dtf com trn 128 bas cas cdt tzx wav tvcwav	
+libretro/eternal	any		capsule bootimage	
+libretro/fake08	any	pico8	p8 png	
+libretro/fbalpha2012_cps1	any		zip	
+libretro/fbalpha2012_cps2	any		zip	
+libretro/fbalpha2012_cps3	any		zip	
+libretro/fbalpha2012	any		iso zip 7z	
+libretro/fbalpha2012_neogeo	any		zip	
+libretro/fbneo_cps12	any	arcade	zip 7z	
+libretro/fbneo	any	arcade	zip 7z cue ccd	
+libretro/fbneo_neogeo	any	arcade	zip 7z cue ccd	
+libretro/fceumm	any	nes fds	fds nes unif unf	
+libretro/ffmpeg	any		mkv avi f4v f4f 3gp ogm flv mp4 mp3 flac ogg m4a webm 3g2 mov wmv mpg mpeg vob asf divx m2p m2ts ps ts mxf wma wav	
+libretro/fixgb	any	gb gbc	gb gbc gbs	
+libretro/fixnes	any	nes fds	nes fds qd nsf	
+libretro/flashem	any		cue bin iso	
+libretro/flycast_gles2	any	dreamcast naomi	chd cdi iso elf bin cue gdi lst zip dat 7z m3u	
+libretro/flycast	any	dreamcast naomi naomi2 atomiswave	chd cdi elf bin cue gdi lst zip rar dat 7z m3u	
+libretro/fmsx	any	msx msx2	rom mx1 mx2 dsk fdi cas m3u	
+libretro/freechaf	any	channelf	bin chf	
+libretro/freeintv	any	intellivision	int bin rom	
+libretro/freej2me	any	j2me	jar	
+libretro/freej2me_plus	any	j2me	jar kjx	
+libretro/frodo	any	c64	d64 t64 x64 p00 lnx lyx zip	
+libretro/fsuae	any	amiga	adf ipf fs-uae	
+libretro/funacan	any	supracan	bin rom	
+libretro/fuse	any	zxspectrum	tzx tap z80 rzx scl trd dsk dck sna szx zip ipf m3u	
+libretro/galaksija	any		gal	
+libretro/gam4980	any		gam	
+libretro/gambatte	any	gb gbc	gb gbc dmg	
+libretro/gametank	any		gtr	
+libretro/gba_ds	any	gb gbc gba	gba gb gbc sgb dmg cgb zip 7z	
+libretro/gearboy	any	gb gbc	gb dmg gbc cgb sgb	
+libretro/gearcoleco	any	colecovision	col cv bin rom zip ddp dsk m3u	
+libretro/geargrafx	any	supergrafx pcengine pcenginecd	pce sgx hes cue chd mmi	
+libretro/gearlynx	any	atarilynx	lnx lyx o bin	
+libretro/gearsystem	any	gamegear mark3 multivision	sms gg sg mv bin rom	
+libretro/geartowns	any	fmtowns	cue chd iso zip d77 d88 hdm xdf img mfm bin m3u hdd h0 h1 h2 h3 h4 h5 h6	
+libretro/genesis_plus_gx	any	gamegear mark3 segacd megadrive multivision	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
+libretro/genesis_plus_gx_wide	any	gamegear mark3 segacd megadrive multivision	mdx md smd gen bin cue iso sms bms gg sg 68k sgd chd m3u	
+libretro/geolith	any	neogeo	neo cue chd	
+libretro/gme	any		ay gbs gym hes kss nsf nsfe sap spc vgm vgz zip	
+libretro/gong	any			
+libretro/gpsp	any	gba	gba bin	
+libretro/gw	any	gameandwatch	mgw	
+libretro/hakux-lr	any	xbox	iso chd	
+libretro/handy	any	atarilynx	lnx lyx o	
+libretro/hatari2014	any	atarist	st msa zip stx dim ipf vhd gem ide m3u	
+libretro/hatari	any	atarist	st msa zip stx dim ipf vhd gem ide m3u	
+libretro/hatarib	any	atarist	st msa dim stx ipf ctr m3u m3u8 zip zst gz acsi ahd vhd scsi shd ide gem	
+libretro/hbmame	any		zip chd 7z cmd	
+libretro/higan_sfc	any	snes gb gbc	sfc smc gb gbc bml rom	
+libretro/holani	any	atarilynx	lnx o	
+libretro/hyperscanemu	any		bin cue zip	
+libretro/hypseushw	any		zip txt bat	
+libretro/imageviewer	any		jpg jpeg png bmp psd tga gif hdr pic ppm pgm	
+libretro/irogb	any	gb gbc	gb gbc dmg cgb	
+libretro/ishiiruka	any	gc wii	gcm iso wbfs ciso gcz elf dol dff tgc wad	
+libretro/jaxe	any		ch8 sc8 xo8	
+libretro/jgenesis	any	multivision mark3 gamegear megadrive segacd sega32x nes snes gb gbc gba pcengine pcenginecd	sg sms gg gen md bin smd 32x nes sfc smc gb gbc gba pce cue chd m3u	
+libretro/jollycv	any	colecovision	col rom myv bin	
+libretro/jumpnbump	any		dat	
+libretro/kronos	any	saturn	ccd chd cue iso mds zip m3u	
+libretro/lavaxemu	any		lav pac	
+libretro/linuxloader	any		elf lindbergh exe	
+libretro/lowresnx	any	lowresnx	nx	
+libretro/lutro	any	lutro	lutro love lua	
+libretro/m2000	any		cas	
+libretro/makecode_arcade	any		pxt64	
+libretro/mame2000	any		zip	
+libretro/mame2003	any		zip	
+libretro/mame2003_midway	any		zip	
+libretro/mame2003_plus	any		zip	
+libretro/mame2009	any		zip	
+libretro/mame2010	any		zip	
+libretro/mame2015	any		cmd zip 7z	
+libretro/mame2016	any		cmd zip 7z	
+libretro/mame	any	arcade	cmd zip 7z	
+libretro/mamearcade	any	arcade	cmd zip 7z	
+libretro/mamemess	any	arcade	cmd zip 7z	
+libretro/mcsoftserve	any			
+libretro/mednafen_gba	any	gba	gba agb bin	
+libretro/mednafen_lynx	any	atarilynx	lnx lyx bll o	
+libretro/mednafen_ngp	any	ngp ngpc	ngp ngc ngpc npc	
+libretro/mednafen_pce_fast	any	pcengine pcenginecd	pce cue ccd chd toc m3u	
+libretro/mednafen_pce	any	supergrafx pcengine pcenginecd	pce sgx cue ccd chd toc m3u	
+libretro/mednafen_pcfx	any	pcfx	cue ccd toc chd	
+libretro/mednafen_psx_hw	any	psx	cue toc m3u ccd exe pbp chd bin	
+libretro/mednafen_psx	any	psx	cue toc m3u ccd exe pbp chd bin	
+libretro/mednafen_saturn	any	saturn	ccd chd cue toc m3u zip	
+libretro/mednafen_snes	any	snes sufami	smc fig bs st sfc	
+libretro/mednafen_supafaust	any	snes	smc fig sfc gd3 gd7 dx2 bsx swc	
+libretro/mednafen_supergrafx	any	supergrafx pcengine pcenginecd	pce sgx cue ccd chd	
+libretro/mednafen_vb	any	virtualboy	vb vboy bin	
+libretro/mednafen_wswan	any	wonderswan wonderswancolor	ws wsc pc2 pcv2	
+libretro/melonds	any	nds	nds ids dsi	
+libretro/melondsds	any	nds	nds ids dsi	
+libretro/mesen-s	any	snes satellaview gb gbc	sfc smc fig swc bs gb gbc	
+libretro/mesen2	any	snes satellaview gb gbc gba wonderswan wonderswancolor supergrafx pcengine pcenginecd nes fds	sfc smc fig swc bs gb gbc gba pce cue nes sms fc fds unf unif ws wsc pc2 pcv2 gg sg mv	
+libretro/mesen	any	nes fds	nes fds unf unif	
+libretro/mess2015	any		zip chd 7z	
+libretro/meteor	any	gba	gba	
+libretro/mgba	any	gb gbc gba	gb gbc gba	
+libretro/mgba_splitscreen	any	gba	gba	
+libretro/minivmac	any		dsk img zip hvf cmd	
+libretro/mkxp-z	any	easyrpg	ini json rxproj rvproj rvproj2 mkxpz zip 7z	
+libretro/mojozork	any	zmachine	dat z1 z3	
+libretro/moonlight	any			
+libretro/mpv	any		mkv avi f4v f4f 3gp ogm flv mp4 mp3 flac ogg m4a webm 3g2 mov wmv mpg mpeg vob asf divx m2p m2ts ps ts mxf wma wav	
+libretro/mrboom	any		desktop	
+libretro/mrpemu	any		mrp	
+libretro/mu	any		prc pqa img pdb zip	
+libretro/mupen64plus_next_develop	any	n64	n64 v64 z64 ndd bin u1	
+libretro/mupen64plus_next_gles2	any	n64	n64 v64 z64 ndd bin u1	
+libretro/mupen64plus_next_gles3	any	n64	n64 v64 z64 ndd bin u1	
+libretro/mupen64plus_next	any	n64	n64 v64 z64 ndd bin u1	
+libretro/my386	any		img iso m3u	
+libretro/n64emu	any	n64	n64 v64 z64 bin u1	
+libretro/native32emu	any		smf sgm ssl zip	
+libretro/nekop2	any	pc98	d98 zip 98d fdi fdd 2hd tfd d88 88d hdm xdf dup cmd hdi thd nhd hdd	
+libretro/neocd	any	neogeocd	cue chd	
+libretro/nes	any	nes	nes	
+libretro/nestopia	any	nes fds	nes fds unf unif nsf	
+libretro/noods	any	nds	nds gba	
+libretro/np2kai	any	pc98	d98 zip 98d fdi fdd 2hd tfd d88 88d hdm xdf dup cmd hdi thd nhd hdd hdn	
+libretro/nside_sfc_balanced	any	snes gb gbc	sfc smc gb gbc bml rom	
+libretro/nuance	any		run cof nuon cd iso img chd	
+libretro/numero	any		8xp 8xk 8xg	
+libretro/nxengine	any		exe	
+libretro/o2em	any	odyssey2 videopac	bin	
+libretro/oberon	any		dsk	
+libretro/odin	any	arcade	zip 7z	
+libretro/omicron	any		omicron	
+libretro/onscripter	any		txt dat ___ ons	
+libretro/onsyuri	any		txt dat ___ nt2 nt3 ons	
+libretro/opencdi	any	cdimono1	cue chd bin iso	
+libretro/openlara	any		phd psx tr2	
+libretro/openmsx	any	msx msx2	rom ri mx1 mx2 col sg sc dsk di1 di2 dmk xsa cas wav m3u zip 7z gz	
+libretro/opentyrian	any			
+libretro/opera	any	3do	iso bin chd cue	
+libretro/panda3ds	any	n3ds	3ds 3dsx elf axf cci cxi app	
+libretro/parallel_dc	any	dreamcast naomi naomi2 atomiswave	chd cdi elf bin cue gdi lst zip rar dat 7z m3u	
+libretro/parallel_gx1	any	gc wii gb gbc gba	gcm iso wbfs ciso gcz elf dol dff tgc wad rvz m3u wia gba gbc gb	
+libretro/parallel_gx2	any	wiiu	wud wux wua iso rpx elf tmd	
+libretro/parallel_n64_debug	any	n64 n64dd	n64 v64 z64 bin u1 ndd	
+libretro/parallel_n64	any	n64 n64dd	n64 v64 z64 bin u1 ndd	
+libretro/parallel_ps3	any	ps3	bin self elf iso pkg sfo sfb	
+libretro/parallel_ps4	any		bin pkg	
+libretro/parallel_psp	any	psp	elf iso cso prx pbp chd	
+libretro/parallel_xbox360	any	xbox360	iso xex zar xcp m3u	
+libretro/parallel_xbox	any	xbox	iso xiso bin chd	
+libretro/pascal_pong	any		game	
+libretro/pcee2	any	ps2	iso chd cue m3u cso zso gz bin mdf nrg elf irx gs acgame	
+libretro/pcem	any		exe com bat conf	
+libretro/pcsx1	any	psx	bin cue img mdf pbp toc cbn m3u	
+libretro/pcsx2	any	ps2	elf iso ciso cue bin gz chd cso zso mdf nrg dump img m3u	
+libretro/pcsx_rearmed_interpreter	any	psx	bin cue img mdf pbp cbn toc chd	
+libretro/pcsx_rearmed	any	psx	bin cue img mdf pbp toc cbn m3u ccd chd iso exe	
+libretro/pcsx_rearmed_neon	any	psx	bin cue img mdf pbp toc cbn m3u chd	
+libretro/pd777	any		zip bin777 ptn777	
+libretro/picodrive	any	mark3 gamegear segacd megadrive sega32x	bin gen smd md 32x cue iso chd sms gg sg sc m3u 68k sgd pco	
+libretro/piece	any		pfi	
+libretro/play	any	ps2	chd cso cue elf iso isz	
+libretro/playdiaemu	any		cue zip iso bin	
+libretro/pocketcdg	any		cdg	
+libretro/pokemini	any	pokemini	min	
+libretro/pokket	any		bin gme mcd mcr mcs pss	
+libretro/pom2	any	apple2	dsk do po nib woz d13 2mg 2img hdv m3u zip gz bin bas shk sdk bxy sea dc dc42 image a2r wav aci	
+libretro/potator	any	supervision	bin sv	
+libretro/ppsspp	any	psp	elf iso cso prx pbp chd	
+libretro/prboom	any	doom	wad iwad pwad pk3	
+libretro/prosystem	any	atari7800	a78 bin cdf	
+libretro/puae2021	any	amiga amigacd32 cdtv	adf adz dms fdi ipf hdf hdz lha slave info cue ccd nrg mds iso chd uae m3u zip 7z rp9	
+libretro/puae	any	amiga amigacd32 cdtv	adf adz dms fdi ipf hdf hdz lha slave info cue ccd nrg mds iso chd uae m3u zip 7z rp9	
+libretro/puzzlescript	any		pz pzp	
+libretro/px68k	any	x68000	dim img d88 88d hdm dup 2hd xdf hdf cmd m3u	
+libretro/qemu	any		qemu_cmd_line iso img qcow qcow2	
+libretro/quasi88	any	pc88	d88 u88 m3u	
+libretro/quicknes	any	nes	nes	
+libretro/race	any	ngp ngpc	ngp ngc ngpc npc	
+libretro/radio	any		m3u txt mp3 wav	
+libretro/redbook	any		cue bin	
+libretro/reminiscence	any		map aba seq lev	
+libretro/remotejoy	any			
+libretro/retro8	any	pico8	p8 png	
+libretro/retrodream	any	dreamcast	gdi chd cdi	
+libretro/riverhorse	any	psx	cue bin img iso chd ecm mds ccd pbp m3u exe psexe psf	
+libretro/romcleaner	any		sfc smc st swc bs cgb dmg gb gbc sgb a52 nes 3ds 3dsx cart rom sms bms int col cv md mdx smd gen gg sg gba nds lnx lyx pce sgx ws wsc vb vboy n64 z64 v64 vec	
+libretro/rp6502	any		rp6502	
+libretro/rpcs3	any	ps3	bin self elf iso pkg sfo sfb	
+libretro/rust_dos	any	dos	exe com bat zip dosz dosc 7z conf img ima vfd flp dsk 86f vhd hdd iso cue ins chd m3u m3u8	
+libretro/rustation	any	psx	cue toc m3u ccd exe	
+libretro/rustynes	any	nes fds	nes fds unf unif	
+libretro/rvvm	any		rvvm	
+libretro/same_cdi	any	arcade cdimono1	chd iso cue m3u	
+libretro/sameboy	any	gb gbc	gb gbc	
+libretro/sameduck	any		bin duck	
+libretro/scummvm	any	scummvm	scummvm	
+libretro/sdlpal	any		cfg	
+libretro/shadps4	any		bin pkg	
+libretro/simcp	any		dsk mgt sbt sad	
+libretro/skyemu	any	nds gb gba	gb gbx gba nds	
+libretro/sm2	any		zip 7z	
+libretro/smsplus	any	gamegear mark3	sms bin rom col gg sg	
+libretro/snes9x2002	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
+libretro/snes9x2005	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
+libretro/snes9x2005_plus	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
+libretro/snes9x2010	any	snes sufami satellaview	smc fig sfc gd3 gd7 dx2 bsx swc	
+libretro/snes9x	any	snes sufami satellaview	smc sfc swc fig bs st	
+libretro/snowfishemu	any		app	
+libretro/spmp8000emu	any		bin	
+libretro/squirreljme	any	j2me	jar sqc jam jad kjx adf sec sto sp sp0 sp1 sp2 sp3 sp4 sp5 sp6 sp7 sp8 sp9	
+libretro/stella2014	any	atari2600	a26 bin	
+libretro/stella2023	any	atari2600	a26 bin	
+libretro/stella	any	atari2600	a26 bin	
+libretro/stonesoup	any		crawlrc	
+libretro/superbroswar	any		game	
+libretro/supermodel	any		zip chd 7z	
+libretro/supersnes9x	any	snes sufami satellaview gb gbc	smc sfc swc fig bs st gb gbc dmg sgb	
+libretro/swanstation	any	psx	exe psexe cue bin img iso chd pbp ecm mds psf m3u	
+libretro/syobonaction	any			
+libretro/tamalibretro	any		b bin rom	
+libretro/tempgba	any	gba	gba bin agb gbz	
+libretro/test	any			
+libretro/test_netplay	any			
+libretro/testaudio_callback	any			
+libretro/testaudio_no_callback	any			
+libretro/testaudio_playback_wav	any			
+libretro/testgl_compute_shaders	any			
+libretro/testgl_ff	any			
+libretro/testgl	any			
+libretro/testinput_buttontest	any			
+libretro/testretroluxury	any			
+libretro/testsw	any			
+libretro/testsw_vram	any			
+libretro/testvulkan_async_compute	any			
+libretro/testvulkan	any			
+libretro/tgbdual	any	gb gbc	cgb dmg gb gbc sgb	
+libretro/tgpulse_next_m1	any		zip	
+libretro/theodore	any	moto	fd sap k7 m7 m5 rom	
+libretro/thepowdertoy	any		cps	
+libretro/tia	any	atari2600	a26 bin	
+libretro/tic80	any	tic80	tic	
+libretro/trident	any	n3ds	3ds 3dsx elf axf cci cxi app ncch	
+libretro/tyrquake	any	quake	pak	
+libretro/uae4arm	any	amiga amigacd32 cdtv	adf dms ipf adz wrp zip uae lha cue ccd iso hdf	
+libretro/ume2015	any		zip chd 7z	
+libretro/uw8	any		uw8 wasm	
+libretro/uxn	any		rom	
+libretro/uzdoom	any	doom	wad iwad pwad pk3 ipk3 pkz pk7 ipk7	
+libretro/uzem	any	uzebox	uze	
+libretro/v_bear	any	supracan	bin can zip 7z	
+libretro/vaporspec	any		vaporbin	
+libretro/vba_next	any	gba	gba	
+libretro/vbam	any	gb gbc gba	dmg gb gbc cgb sgb gba	
+libretro/vecx	any	vectrex	bin vec	
+libretro/vemulator	any		vms dci bin	
+libretro/vice_x128	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_x64	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_x64dtv	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_x64sc	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xcbm2	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xcbm5x0	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xpet	any		d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xplus4	any	plus4	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xscpu64	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m	
+libretro/vice_xvic	any	vic20	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z cmd m3u vfl vsf nib nbz d2m d4m 20 40 60 a0 b0 rom	
+libretro/video_capture	any		vidcap	
+libretro/video_processor	any			
+libretro/vidtest	any			
+libretro/vircon32	any	vircon32	v32	
+libretro/virtualjaguar	any	atarijaguar atarijaguarcd	j64 jag rom abs cof bin prg cue cdi chd	
+libretro/virtualxt	any		img zip	
+libretro/vita3k	any	psvita	vpk zip pkg bin pup	
+libretro/vitaquake2-rogue	any		pak	
+libretro/vitaquake2-xatrix	any		pak	
+libretro/vitaquake2-zaero	any		pak	
+libretro/vitaquake2	any		pak	
+libretro/vitaquake3	any		pk3	
+libretro/vitavoyager	any		pk3	
+libretro/vxpemu	any		vxp axf	
+libretro/wasm4	any	wasm4	wasm	
+libretro/wqxemu	any			
+libretro/x16emu	any		img prg bas crt	
+libretro/x1	any	x1	dx1 zip 2d 2hd tfd d88 88d hdm xdf dup tap cmd	
+libretro/x64sdl	any	c64	d64 d71 d80 d81 d82 g64 g41 x64 t64 tap prg p00 crt bin zip gz d6z d7z d8z g6z g4z x6z	
+libretro/xemu	any	xbox	iso xiso bin chd	
+libretro/xenia_edge	any	xbox360	iso xex zar xcp m3u	
+libretro/xrick	any		zip	
+libretro/yabasanshiro	any	saturn	bin ccd chd cue iso mds zip	
+libretro/yabause	any	saturn	bin ccd chd cue iso mds zip m3u	
+libretro/yaps2	any	ps2	elf iso ciso chd cso zso bin mdf nrg dump gz img irx m3u	
+libretro/ymir	any	saturn	cue chd mds ccd iso m3u	
+libretro/zcdi	any	cdimono1	chd cue bin iso m3u	
+libretro/zesarpcw	any		dsk m3u	
+duckstation	any	psx	bin cue iso chd pbp ccd img mds mdf ecm m3u	cso zso gz gdi cdi zip 7z
+pcsx2	any	ps2	bin iso chd cso zso gz img mdf	cue ccd mds pbp ecm gdi cdi m3u zip 7z
+ppsspp	any	psp	iso chd cso pbp zip	cue ccd mds gz ecm gdi cdi m3u 7z
+ppsspp	any	psx	bin cue iso chd pbp ccd img mds mdf	gz ecm gdi cdi m3u zip 7z
+flycast	any	dreamcast	bin cue chd gdi cdi zip 7z	iso cso zso gz pbp ccd mds ecm m3u
+flycast	any	naomi naomi2 atomiswave	zip 7z	
+ymir	any	saturn	bin cue iso chd ccd img mds mdf	cso zso gz pbp ecm gdi cdi m3u zip 7z
+dolphin	any	gc wii	gcm iso tgc bin ciso gcz wbfs wia rvz nfs wad dol elf json	zip 7z chd
+cemu	any	wiiu	rpx wua wuhb wud wux iso tmd	cia zip
+azahar	any	n3ds	3ds cci cxi app 3dsx elf axf z3dsx zcci zcxi bcci bcxi	cia zcia bcia
+xemu	any	xbox	iso xiso	xbe chd cso zar
+xenia-canary	any	xbox360	xex iso zar	
+eden	any	switch	nsp xci nca nro nso	
+ryujinx	any	switch	nsp pfs0 xci nca nro nso	nsz xcz
+rpcs3	any	ps3	iso	pkg
+shadps4	any	ps4	zar	pkg
+melonds	any	nds	nds srl dsi ids zst zip 7z rar tar	
+mgba	any	gb gbc gba	gb gbc gba zip 7z	
+mesence	any	nes snes gb gbc gba pcengine mastersystem wonderswan	zip 7z	
+ares	any	nes snes gb gbc gba n64 megadrive mastersystem pcengine	zip 7z	
+libretro/fbalpha2012_cps1	retrobat	cps1		7z
+libretro/fbalpha2012_cps2	retrobat	cps2		7z
+libretro/fbalpha2012_cps3	retrobat	cps3		7z
+libretro/fbneo	retrobat	neogeo		neo
+libretro/geolith	retrobat	neogeo		7z wad
+libretro/fbalpha	retrobat	neogeo		neo
+libretro/fbalpha2012_neogeo	retrobat	neogeo		neo
+fbneo	retrobat	neogeo		neo
+raine	retrobat	neogeo		neo
+mame64	retrobat	neogeo		neo
+libretro/neocd	retrobat	neogeocd		7z iso zip
+libretro/geolith	retrobat	neogeocd		7z iso zip
+libretro/fbneo	retrobat	neogeocd		7z iso zip
+raine	retrobat	neogeocd		chd
+xemu-chihiro	retrobat	chihiro		chd cue gdi
+xbased	retrobat	chihiro		iso
+chihiro	retrobat	chihiro		chd cue gdi
+chihiro-gun	retrobat	chihiro		chd cue gdi
+cxbx	retrobat	chihiro		chd cue gdi
+teknoparrot	retrobat	chihiro		chd cue gdi
+mednafen	retrobat	saturn		chd
+bizhawk	retrobat	saturn		chd
+mesen	retrobat	snes-msu1		squashfs
+snes9x	retrobat	snes-msu1		squashfs
+libretro/dolphin	retrobat	gc		7z zip
+libretro/dolphin	retrobat	wii		7z zip
+libretro/geargrafx	retrobat	pcengine		wad
+libretro/geargrafx	retrobat	pcenginecd		ccd cso img iso m3u
+mednafen	retrobat	pcenginecd		chd
+bizhawk	retrobat	pcenginecd		chd
+mednafen	retrobat	pcfx		chd
+bizhawk	retrobat	pcfx		chd
+mednafen	retrobat	psx		chd
+bizhawk	retrobat	psx		chd
+play	retrobat	ps2		gz
+emusyne	retrobat	xbox		xbe
+libretro/cap32	retrobat	amstradcpc		kcr
+libretro/crocods	retrobat	amstradcpc		cdt m3u tap voc zip
+applewin	retrobat	apple2		d13 zip
+mednafen	retrobat	apple2		2mg hdv nib zip
+bizhawk	retrobat	apple2		2mg d13 hdv nib woz zip
+libretro/applewin	retrobat	apple2		d13
+gsplus	retrobat	apple2gs		woz
+libretro/a5200	retrobat	atari5200		car
+libretro/hatari2014	retrobat	atarist		acsi ahd ctr gem gemdos gz ide scsi shd vhd
+libretro/virtualjaguar	retrobat	jaguarcd		bigpimg
+bizhawk	retrobat	jaguarcd		bigpimg cdi
+libretro/bluemsx	retrobat	msx1		ogv wav
+openmsx	retrobat	msx1		m3u
+libretro/bluemsx	retrobat	msx2		ogv wav
+openmsx	retrobat	msx2		m3u
+libretro/bluemsx	retrobat	msx2+		ogv wav
+openmsx	retrobat	msx2+		m3u
+libretro/bluemsx	retrobat	msxturbor		ogv wav
+openmsx	retrobat	msxturbor		m3u
+xm6pro	retrobat	x68000		cmd
+nosgba	retrobat	gba2players		m3u
+libretro/melondsds	retrobat	nds		bin
+libretro/desmume	retrobat	nds		bin
+libretro/desmume2015	retrobat	nds		bin
+libretro/melonds	retrobat	nds		bin
+libretro/noods	retrobat	nds		bin
+mandarine	retrobat	n3ds		z3dsx zcci zcia zcxi
+citra	retrobat	n3ds		z3dsx zcci zcia zcxi
+bizhawk	retrobat	n3ds		z3dsx zcci zcia zcxi
+openbor	retrobat	openbor		zip
+psxmame	retrobat	psxarcade		7z chd
+zinc	retrobat	psxarcade		7z chd
+libretro/mame	retrobat	psxarcade		chd
+mame64	retrobat	psxarcade		chd
+pcsx2x6	retrobat	namco2x6		zip
+play	retrobat	namco2x6		acgame
+libretro/fake08	retrobat	pico8		exe
+libretro/retro8	retrobat	pico8		exe
+libretro/zcdi	retrobat	cdi		cdr gdi nrg toc
+opencdi	retrobat	cdi		cdr gdi m3u nrg toc
+libretro/arduous	retrobat	arduboy		arduboy
+libretro/geartowns	retrobat	fmtowns		cd game
+tsugaru	retrobat	fmtowns		chd m3u mfm zip
+libretro/mame	retrobat	supracan		can
+mame64	retrobat	supracan		can

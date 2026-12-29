@@ -1,0 +1,22 @@
+list	emulator	version	family	change	dat	dat_licence
+any	libretro/mame2000	0.37b5	mame	fixed	https://github.com/libretro/mame2000-libretro/blob/master/metadata/MAME%200.37b5%20XML.dat	MAME licence, non-commercial
+any	libretro/mame2003	0.78	mame	fixed	https://github.com/libretro/mame2003-libretro/blob/master/metadata/mame2003.xml	MAME licence, non-commercial
+any	libretro/mame2003_plus	own, from 0.78	mame	moving	https://github.com/libretro/mame2003-plus-libretro/blob/master/metadata/mame2003-plus.xml	MAME licence, non-commercial
+any	libretro/mame2009	0.135u4	mame	fixed		
+any	libretro/mame2010	0.139	mame	fixed	https://github.com/libretro/mame2010-libretro/blob/master/metadata/mame2010.xml	MAME licence, non-commercial
+any	libretro/mame2015	0.160	mame	fixed	https://github.com/libretro/mame2015-libretro/blob/master/metadata/mame2015-xml.zip	MAME licence, non-commercial
+any	libretro/mame2016	0.174	mame	fixed	https://github.com/libretro/mame2016-libretro/blob/master/metadata/MAME%200.174%20Arcade%20XML%20DAT.zip	GPL-2.0-or-later code, no separate grant for the data
+any	libretro/mame	the build's own	mame	moving	https://www.mamedev.org/release.html	no separate grant for the data
+any	mame	the build's own	mame	moving	https://www.mamedev.org/release.html	no separate grant for the data
+any	groovymame	the build's own	mame	moving	https://www.mamedev.org/release.html	no separate grant for the data
+any	libretro/fbneo	the core's commit	fbneo	moving	https://github.com/libretro/FBNeo/tree/master/dats	FB Neo licence, non-commercial
+any	fbneo	the build's own	fbneo	moving	https://github.com/libretro/FBNeo/tree/master/dats	FB Neo licence, non-commercial
+any	libretro/fbalpha2012	0.2.97	fba	fixed		
+any	libretro/fbalpha2012_cps1	0.2.97	fba	fixed		
+any	libretro/fbalpha2012_cps2	0.2.97	fba	fixed		
+any	libretro/fbalpha2012_cps3	0.2.97	fba	fixed		
+any	libretro/fbalpha2012_neogeo	0.2.97	fba	fixed		
+any	libretro/hbmame	the core's commit	hbmame	moving	https://github.com/libretro/libretro-database/blob/master/dat/HBMAME.dat	CC BY-SA 4.0
+batocera	libretro/mame	0.289	mame	moving		
+batocera	groovymame	0.289	mame	moving		
+recalbox	libretro/mame	0.278 0.287	mame	moving		
