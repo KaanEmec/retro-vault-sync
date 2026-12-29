@@ -94,6 +94,7 @@ export interface Api {
   cancelTask(): Promise<void>
   /** The same scan with other choices. */
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
+  /** A chosen `newVaultPath` is created first, and `onVaultChanged` tells before the answer. */
   startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
 
   // Export
@@ -122,7 +123,7 @@ export interface Api {
   discardPreview(operationId: number): Promise<T.DiscardPreview>
   discardOperation(operationId: number): Promise<void>
   report(operationId: number): Promise<T.Report>
-  /** `anonymous` leaves out names, paths and titles. */
+  /** Writes a text file. `anonymous` leaves out names, paths and titles. */
   saveReport(operationId: number, path: string, anonymous: boolean): Promise<void>
 
   // Needs attention
