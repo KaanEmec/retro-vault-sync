@@ -57,7 +57,6 @@ CREATE TABLE file_hashes (
   size INTEGER,
   PRIMARY KEY (file_id, scope, algo)
 ) WITHOUT ROWID;
-CREATE INDEX file_hashes_value ON file_hashes(algo, value);
 
 -- The parts of a release in their order. A part without a file was never found, such as
 -- a track that a cue sheet names.

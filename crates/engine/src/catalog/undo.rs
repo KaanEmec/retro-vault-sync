@@ -1,6 +1,6 @@
 //! Taking back the person's last change.
 
-use super::edits::FieldValue;
+use super::edits::{FieldValue, MainMedia};
 use super::questions::QuestionState;
 use super::{Catalog, from_json, id_list, to_json};
 use crate::{Error, Result};
@@ -14,8 +14,8 @@ pub(super) struct Before {
     pub fields: Vec<(i64, Field, FieldValue)>,
     /// Tag, whether the releases had it, releases.
     pub tags: Vec<(String, bool, Vec<i64>)>,
-    /// Release, kind, main file with whether the person chose it.
-    pub main_media: Vec<(i64, MediaType, Option<(i64, bool)>)>,
+    /// Release, kind, main file.
+    pub main_media: Vec<(i64, MediaType, MainMedia)>,
     /// Links that the change added.
     pub added_media: Vec<i64>,
     pub questions: Vec<(i64, QuestionState)>,

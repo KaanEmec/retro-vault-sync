@@ -83,6 +83,9 @@ pub struct Conflict {
     pub personal: bool,
 }
 
+/// The main file of a kind, and whether the person chose it.
+pub(super) type MainMedia = Option<(i64, bool)>;
+
 impl Catalog {
     /// Brings in the details of a source, comparing the last import, the person's edit and
     /// the incoming value. Fills gaps and follows changes of the same source. Returns
@@ -169,41 +172,24 @@ impl Catalog {
         })
     }
 
-    /// Puts an incoming value in the place of both the imported and the personal one.
-    pub(super) fn accept_value(
-        &self,
-        release: i64,
-        field: Field,
-        accepted: FieldValue,
-        before: &mut Before,
-    ) -> Result<()> {
-        before.fields.push((release, field, self.field(release, field)?));
-        self.put_field(release, field, &accepted)
-    }
-
     /// Makes a file the person's choice for its kind. The others stay in the vault.
     pub fn choose_main_media(&self, media: i64) -> Result<()> {
         self.batch(|| {
-            let mut before = Before::default();
-            self.replace_main_media(media, &mut before)?;
-            self.remember("main_media", &before)
+            let found =
+                self.rows("SELECT release_id, kind FROM media WHERE id = ?1", [media], |r| {
+                    Ok((r.get(0)?, named(r, "kind", MediaType::parse)?))
+                })?;
+            let Some(&(release, kind)) = found.first() else {
+                return Err(Error::Invalid(format!("there is no media {media}")));
+            };
+            let old = self.main_media(release, kind)?;
+            self.set_main_media(release, kind, Some((media, true)))?;
+            let main_media = vec![(release, kind, old)];
+            self.remember("main_media", &Before { main_media, ..Before::default() })
         })
     }
 
-    pub(super) fn replace_main_media(&self, media: i64, before: &mut Before) -> Result<()> {
-        let found =
-            self.rows("SELECT release_id, kind FROM media WHERE id = ?1", [media], |r| {
-                Ok((r.get(0)?, named(r, "kind", MediaType::parse)?))
-            })?;
-        let Some(&(release, kind)) = found.first() else {
-            return Err(Error::Invalid(format!("there is no media {media}")));
-        };
-        before.main_media.push((release, kind, self.main_media(release, kind)?));
-        self.set_main_media(release, kind, Some((media, true)))
-    }
-
-    /// The main file of a kind, and whether the person chose it.
-    pub(super) fn main_media(&self, release: i64, kind: MediaType) -> Result<Option<(i64, bool)>> {
+    pub(super) fn main_media(&self, release: i64, kind: MediaType) -> Result<MainMedia> {
         let found = self.rows(
             "SELECT id, chosen FROM media WHERE release_id = ?1 AND kind = ?2 AND is_main",
             (release, kind.as_str()),
@@ -216,7 +202,7 @@ impl Catalog {
         &self,
         release: i64,
         kind: MediaType,
-        main: Option<(i64, bool)>,
+        main: MainMedia,
     ) -> Result<()> {
         self.execute(
             "UPDATE media SET is_main = 0, chosen = 0 WHERE release_id = ?1 AND kind = ?2",
@@ -229,5 +215,170 @@ impl Catalog {
             )?;
         }
         self.ensure_main_media(release, kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::files::FileKind;
+    use crate::catalog::releases::NewRelease;
+    use crate::testing::{details, game, listed_file, media};
+
+    /// A game whose title came from a source, with that source.
+    fn orbit() -> (Catalog, i64, i64) {
+        let catalog = Catalog::in_memory().unwrap();
+        let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+        let details = details(Some(source), &[(Field::Title, "Orbit")]);
+        let id = catalog.add_release(&NewRelease { details, ..game("nes", "") }).unwrap();
+        (catalog, source, id)
+    }
+
+    fn title(catalog: &Catalog, id: i64) -> Option<String> {
+        catalog.field(id, Field::Title).unwrap().shown().map(String::from)
+    }
+
+    fn import(catalog: &Catalog, id: i64, source: i64, values: &[(Field, &str)]) -> Vec<Conflict> {
+        catalog.merge_fields(id, &details(Some(source), values)).unwrap()
+    }
+
+    #[test]
+    fn a_change_in_the_source_is_taken_over_without_an_edit() {
+        let (catalog, source, id) = orbit();
+        assert_eq!(import(&catalog, id, source, &[(Field::Title, "Orbit Deluxe")]), []);
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit Deluxe");
+    }
+
+    #[test]
+    fn an_edit_survives_the_same_import() {
+        let (catalog, source, id) = orbit();
+        catalog.edit(&[id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
+        assert_eq!(import(&catalog, id, source, &[(Field::Title, "Orbit")]), []);
+        assert_eq!(title(&catalog, id).unwrap(), "My Orbit");
+    }
+
+    #[test]
+    fn an_edit_and_a_new_source_value_are_both_kept_as_a_conflict() {
+        let (catalog, source, id) = orbit();
+        catalog.edit(&[id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
+        let conflict = Conflict {
+            field: Field::Title,
+            shown: Some("My Orbit".into()),
+            incoming: "Orbit Deluxe".into(),
+            personal: true,
+        };
+        assert_eq!(import(&catalog, id, source, &[(Field::Title, "Orbit Deluxe")]), [conflict]);
+        let kept = catalog.field(id, Field::Title).unwrap();
+        assert_eq!(
+            (kept.imported.unwrap(), kept.edited.unwrap()),
+            ("Orbit".into(), "My Orbit".into())
+        );
+    }
+
+    #[test]
+    fn a_cleared_title_stays_cleared() {
+        let (catalog, source, id) = orbit();
+        catalog.edit(&[id], Field::Title, &Edit::Clear).unwrap();
+        assert_eq!(import(&catalog, id, source, &[(Field::Title, "Orbit")]), []);
+        assert_eq!(title(&catalog, id), None);
+    }
+
+    #[test]
+    fn a_missing_value_is_filled_and_remembers_its_source() {
+        let (catalog, _, id) = orbit();
+        let other = catalog.add_source("folders", None, "/more").unwrap();
+        assert_eq!(import(&catalog, id, other, &[(Field::Genre, "Puzzle")]), []);
+        let genre = catalog.field(id, Field::Genre).unwrap();
+        assert_eq!((genre.shown(), genre.source), (Some("Puzzle"), Some(other)));
+    }
+
+    #[test]
+    fn a_cleared_description_stays_cleared_after_the_same_library_again() {
+        let (catalog, source, id) = orbit();
+        let text = [(Field::Description, "A trip around a small moon.")];
+        import(&catalog, id, source, &text);
+        catalog.edit(&[id], Field::Description, &Edit::Clear).unwrap();
+        assert_eq!(import(&catalog, id, source, &text), []);
+        assert_eq!(catalog.field(id, Field::Description).unwrap().shown(), None);
+    }
+
+    #[test]
+    fn a_detail_the_source_no_longer_has_is_kept() {
+        let (catalog, source, id) = orbit();
+        import(&catalog, id, source, &[(Field::Genre, "Puzzle")]);
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit");
+    }
+
+    #[test]
+    fn two_sources_that_disagree_are_a_conflict() {
+        let (catalog, _, id) = orbit();
+        let other = catalog.add_source("folders", None, "/more").unwrap();
+        let conflicts = import(&catalog, id, other, &[(Field::Title, "Orbit!")]);
+        assert!(!conflicts[0].personal);
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit");
+    }
+
+    #[test]
+    fn a_title_guessed_from_the_file_name_gives_way_to_any_source() {
+        let catalog = Catalog::in_memory().unwrap();
+        let id = catalog.add_release(&game("nes", "orbit_final")).unwrap();
+        let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+        assert_eq!(import(&catalog, id, source, &[(Field::Title, "Orbit")]), []);
+        let guess = details(None, &[(Field::Title, "orbit_final")]);
+        assert_eq!(catalog.merge_fields(id, &guess).unwrap(), []);
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit");
+    }
+
+    #[test]
+    fn use_the_original_returns_the_imported_title() {
+        let (catalog, _, id) = orbit();
+        catalog.edit(&[id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
+        catalog.edit(&[id], Field::Title, &Edit::UseOriginal).unwrap();
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit");
+    }
+
+    #[test]
+    fn an_unmarked_favourite_is_not_marked_again_by_the_source() {
+        let (catalog, source, id) = orbit();
+        import(&catalog, id, source, &[(Field::Favorite, "true")]);
+        catalog.edit(&[id], Field::Favorite, &Edit::Set("false".into())).unwrap();
+        import(&catalog, id, source, &[(Field::Favorite, "true")]);
+        assert_eq!(catalog.field(id, Field::Favorite).unwrap().shown(), Some("false"));
+    }
+
+    #[test]
+    fn dates_and_ratings_keep_their_precision_and_raw_text() {
+        let (catalog, source, id) = orbit();
+        let mut incoming =
+            details(Some(source), &[(Field::ReleaseDate, "1998"), (Field::Rating, "0")]);
+        incoming.raw.insert(Field::Rating, "0%".into());
+        catalog.merge_fields(id, &incoming).unwrap();
+        let release = &catalog.releases(&[id]).unwrap()[0];
+        assert_eq!(release.shown(Field::ReleaseDate), Some("1998"));
+        assert_eq!(release.shown(Field::Rating), Some("0"));
+        assert_eq!(release.fields[&Field::Rating].raw.as_deref(), Some("0%"));
+
+        let unrated = catalog.add_release(&game("nes", "Comet")).unwrap();
+        assert_eq!(catalog.field(unrated, Field::Rating).unwrap().shown(), None);
+    }
+
+    #[test]
+    fn the_chosen_cover_stays_and_the_others_are_kept() {
+        let (catalog, _, id) = orbit();
+        let link = |name: &str| {
+            let path = format!("media/nes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            catalog.add_media(id, &media(file, MediaType::Cover)).unwrap()
+        };
+        let (first, second) = (link("one"), link("two"));
+        assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, false)));
+        catalog.choose_main_media(second).unwrap();
+        link("three");
+        assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((second, true)));
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 3);
+
+        let change = catalog.last_change().unwrap().unwrap();
+        catalog.undo(change.id).unwrap();
+        assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, false)));
     }
 }

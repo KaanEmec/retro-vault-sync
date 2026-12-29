@@ -1,7 +1,7 @@
 //! Finds files of the vault that are missing, changed or moved. Only reads files.
 
 use crate::Result;
-use crate::catalog::files::{Status, StoredFile};
+use crate::catalog::files::{Status, StoredFile, check_relative};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::{FILE_FOLDERS, Vault};
@@ -126,12 +126,12 @@ fn find_moved(vault: &Vault, progress: &dyn Progress, checked: &mut Checked) -> 
             missing.entry(file.size).or_default().push(file);
         }
     }
+    if missing.is_empty() {
+        return Ok(());
+    }
     let mut folders: Vec<PathBuf> =
         FILE_FOLDERS.iter().map(|folder| vault.root().join(folder)).collect();
     while let Some(folder) = folders.pop() {
-        if missing.is_empty() {
-            break;
-        }
         progress.check()?;
         // A folder that can't be read hides at most a moved file.
         for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -142,11 +142,8 @@ fn find_moved(vault: &Vault, progress: &dyn Progress, checked: &mut Checked) -> 
                 && let Ok(about) = entry.metadata()
                 && let Some(candidates) = missing.get_mut(&about.len())
                 && let Some(path) = relative(vault.root(), &entry.path())
-                && !vault.catalog.path_taken(&path)?
-                && let Ok(sha256) = sha256_of(&entry.path())
-                && let Some(i) = candidates.iter().position(|f| f.sha256.as_ref() == Some(&sha256))
+                && let Some(file) = take_match(vault, &entry.path(), &path, candidates)?
             {
-                let file = candidates.swap_remove(i);
                 vault.catalog.batch(|| {
                     vault.catalog.move_file(file.id, &path)?;
                     vault.catalog.set_mtime(file.id, modified(&about))?;
@@ -160,11 +157,33 @@ fn find_moved(vault: &Vault, progress: &dyn Progress, checked: &mut Checked) -> 
     Ok(())
 }
 
+/// Takes the missing file with the bytes of `place` out of `candidates`, unless the
+/// catalog knows `place` as another file.
+fn take_match(
+    vault: &Vault,
+    place: &Path,
+    path: &str,
+    candidates: &mut Vec<StoredFile>,
+) -> Result<Option<StoredFile>> {
+    let known = vault.catalog.file_at(path)?;
+    if known.as_ref().is_some_and(|k| k.status != Status::Missing) {
+        return Ok(None);
+    }
+    let Ok(sha256) = sha256_of(place) else { return Ok(None) };
+    let found = candidates.iter().position(|file| {
+        // Where case counts, a file renamed only in case is missing and known here.
+        file.sha256.as_ref() == Some(&sha256) && known.as_ref().is_none_or(|k| k.id == file.id)
+    });
+    Ok(found.map(|i| candidates.swap_remove(i)))
+}
+
 /// Path below the vault with `/`, or `None` for names the catalog can't hold.
 fn relative(root: &Path, path: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> =
         path.strip_prefix(root).ok()?.components().map(|part| part.as_os_str().to_str()).collect();
-    Some(parts?.join("/"))
+    let path = parts?.join("/");
+    check_relative(&path).ok()?;
+    Some(path)
 }
 
 /// Seconds since 1970, also before it.
