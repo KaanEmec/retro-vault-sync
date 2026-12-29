@@ -49,7 +49,8 @@ pub fn listed(path: &Path, file: &FoundFile) -> Vec<Hash> {
     if extension(&file.path) != "chd" {
         return Vec::new();
     }
-    let Ok(header) = chd::read(path) else { return Vec::new() };
+    let header = File::open(path).and_then(|mut file| chd::read(&mut file));
+    let Ok(header) = header else { return Vec::new() };
     let hash = |scope: &str, value| Hash { scope: scope.into(), algo: "sha1", value, size: None };
     vec![hash(CHD, header.sha1), hash(CHD_DATA, header.data_sha1)]
 }
@@ -244,7 +245,7 @@ fn join_halves(block: &mut [u8]) {
     block.copy_from_slice(&joined);
 }
 
-fn is_interleaved(head: &[u8], size: u64) -> bool {
+pub(crate) fn is_interleaved(head: &[u8], size: u64) -> bool {
     if size % BLOCK as u64 != 512 {
         return false;
     }

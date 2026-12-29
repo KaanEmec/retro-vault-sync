@@ -1,9 +1,8 @@
 //! CHD headers. The compressed data is not read.
 
+use super::content::Source;
 use crate::hash::hex;
-use std::fs::File;
-use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
-use std::path::Path;
+use std::io::{Error, ErrorKind, Result, SeekFrom};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chd {
@@ -26,8 +25,8 @@ pub enum Media {
     Unknown,
 }
 
-pub fn read(path: &Path) -> Result<Chd> {
-    let mut file = File::open(path)?;
+pub fn read(file: &mut dyn Source) -> Result<Chd> {
+    file.seek(SeekFrom::Start(0))?;
     let mut head = [0; 0x7C];
     let cut_off = |_| Error::new(ErrorKind::InvalidData, "this CHD ends inside its header");
     file.read_exact(&mut head[..0x10]).map_err(cut_off)?;
@@ -52,7 +51,7 @@ pub fn read(path: &Path) -> Result<Chd> {
         sha1: hex(&head[sha1..sha1 + 20]),
         data_sha1: hex(&head[data_sha1..data_sha1 + 20]),
         parent: parent.iter().any(|&byte| byte != 0).then(|| hex(parent)),
-        media: media(&mut file, metadata).unwrap_or(Media::Unknown),
+        media: media(file, metadata).unwrap_or(Media::Unknown),
     })
 }
 
@@ -60,7 +59,7 @@ fn bytes<const N: usize>(head: &[u8], at: usize) -> [u8; N] {
     std::array::from_fn(|i| head[at + i])
 }
 
-fn media(file: &mut File, metadata: u64) -> Result<Media> {
+fn media(file: &mut dyn Source, metadata: u64) -> Result<Media> {
     file.seek(SeekFrom::Start(metadata))?;
     let mut tag = [0; 4];
     file.read_exact(&mut tag)?;
