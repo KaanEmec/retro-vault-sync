@@ -372,6 +372,6 @@ impl Catalog {
     }
 }
 
-fn affected(r: &Row) -> rusqlite::Result<Affected> {
+pub(super) fn affected(r: &Row) -> rusqlite::Result<Affected> {
     Ok(Affected { release: r.get("release_id")?, title: r.get("title")?, system: r.get("system")? })
 }

@@ -1,9 +1,10 @@
 //! BIOS, firmware, support files and emulator settings.
 
-use super::files::{StoredFile, check_relative, stored_file};
-use super::{Catalog, named};
+use super::files::{Affected, StoredFile, affected, check_relative, stored_file};
+use super::{Catalog, named, to_json};
 use crate::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 formats::named_enum! {
     SystemGroup { Bios = "bios", Firmware = "firmware", Support = "support" }
@@ -86,6 +87,46 @@ impl Catalog {
                 };
                 Ok((stored_file(r)?, use_))
             },
+        )
+    }
+
+    /// Patches, and the arcade BIOS and device sets that are kept for other games, as
+    /// `(file, release, system, is a patch)`.
+    pub(crate) fn support_files(&self) -> Result<Vec<(StoredFile, i64, String, bool)>> {
+        self.rows(
+            "SELECT files.*, releases.id AS release_id, system, role = 'patch' AS is_patch
+             FROM release_files JOIN releases ON releases.id = release_id
+               JOIN files ON files.id = file_id
+             WHERE role = 'patch' OR releases.kind = 'needed'
+             GROUP BY files.id ORDER BY system, name",
+            [],
+            |r| Ok((stored_file(r)?, r.get("release_id")?, r.get("system")?, r.get("is_patch")?)),
+        )
+    }
+
+    /// How many games each console has of each region, as `((system, region), games)`.
+    pub(crate) fn games_by_region(&self) -> Result<Vec<((String, String), u64)>> {
+        self.rows(
+            "SELECT system, region, count(*) FROM listing GROUP BY system, region
+             ORDER BY system, region",
+            [],
+            |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)),
+        )
+    }
+
+    /// The games of these consoles and regions, and one more, in list order.
+    pub(crate) fn games_in(
+        &self,
+        groups: &BTreeSet<(String, String)>,
+        game: Option<i64>,
+    ) -> Result<Vec<Affected>> {
+        self.rows(
+            "SELECT release_id, title, system FROM listing
+             WHERE release_id = ?2 OR (system, region) IN (
+               SELECT value ->> 0, value ->> 1 FROM json_each(?1))
+             ORDER BY sort_key, release_id",
+            (to_json(groups)?, game),
+            affected,
         )
     }
 }
