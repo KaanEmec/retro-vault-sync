@@ -11,7 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "tauri": "tauri",
-    "format": "prettier --write src"
+    "format": "prettier --write src",
+    "licenses": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
