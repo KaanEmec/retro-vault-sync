@@ -10,11 +10,14 @@ pub mod copy;
 mod pictures;
 pub mod plan;
 mod saves;
+mod recognise;
 pub mod source;
 mod stage;
 #[cfg(test)]
 mod tests;
+mod titles;
 
 pub use copy::{Report, discard, run};
+pub use recognise::{look_up, recognise};
 pub use plan::{Choices, ImportPlan, plan};
 pub use source::{Lists, Request, Source};

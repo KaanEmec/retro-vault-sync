@@ -3,12 +3,13 @@
 use super::arcade;
 use super::pictures::{self, Loose, Picture};
 use super::saves;
+use super::titles;
 use crate::catalog::releases::{Match, ReleaseKind, Role};
 use crate::group::{self, Consoles, Game, Grouped};
 use crate::identify;
 use crate::progress::Progress;
 use crate::reference::Reference;
-use crate::scan::{FoundFile, Scan, file_name, join, scan, slashed};
+use crate::scan::{FoundFile, Scan, file_name, join, note, scan, slashed};
 use crate::{Error, Result};
 use formats::arcade::SetList;
 use formats::detect::Found;
@@ -16,6 +17,8 @@ use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use formats::names;
+use formats::read::handheld;
+use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -84,7 +87,6 @@ pub(super) struct FoundGame {
     /// Details from the file name and the arcade lists.
     pub guesses: Fields,
     pub arcade: Option<Match>,
-    pub serial: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -117,13 +119,14 @@ impl FoundGame {
 }
 
 impl Source {
-    /// Reads a recognised library and lists its files. Answer `ReadError::FolderMissing` in
-    /// `request.found.moved` first.
+    /// Reads a recognised library and lists its files. Put the answer to a
+    /// `ReadError::FolderMissing` into `request.found.moved` first. Of a product that the app
+    /// can't read, only the games come in.
     pub fn read(request: Request, lists: Lists, progress: &dyn Progress) -> Result<Source> {
         let library = if request.chosen.is_file() {
             one_folder(parent_folder(&request.chosen))
         } else {
-            formats::read::read(&request.found).map_err(|e| Error::Invalid(e.to_string()))?
+            read_library(&request.found)?
         };
         Source::of(request, library, lists, progress)
     }
@@ -217,16 +220,13 @@ impl Source {
         let system = tree.system_of(&game.entry);
         let mut known = system.system.clone();
         let mut candidate = None;
-        let mut serial = None;
         // A folder that the launcher itself ties to a console needs no second opinion.
-        if known.is_none() || lists.reference.is_available() {
+        if known.is_none() {
             let identity = identify::identify(&tree.scan, game, &tree.consoles);
-            serial = identity.serials.first().map(|(_, serial)| serial.clone());
-            if known.is_none() {
-                self.notes.extend(identity.notes);
-                candidate = identity.candidates.first().cloned();
-                known = identity.system;
-            }
+            self.notes.extend(identity.notes);
+            let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
+            candidate = identity.candidates.first().cloned().or_else(by_name);
+            known = identity.system;
         }
         let group = self.group(&system.folder, system.system.is_some(), known, candidate);
         let is_arcade = self.groups[group].system.as_deref().is_some_and(arcade::is_arcade);
@@ -286,7 +286,6 @@ impl Source {
             media,
             guesses,
             arcade,
-            serial,
         });
     }
 
@@ -365,6 +364,8 @@ struct Tree {
     consoles: Consoles,
     /// Systems in this folder with their path relative to it, the deepest first.
     systems: Vec<(String, SourceSystem)>,
+    /// Saved games that the reader named.
+    saves: HashSet<PathBuf>,
 }
 
 impl Tree {
@@ -377,6 +378,11 @@ impl Tree {
             .collect();
         systems.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
         let mut consoles = identify::console_folders(&scan);
+        // Some launchers keep two consoles in one folder. There the name decides nothing.
+        let shared = library.notes.iter().filter(|note| note.code == "shared-folder");
+        for folder in shared.filter_map(|note| note.path.as_ref()?.strip_prefix(root).ok()) {
+            consoles.remove(&slashed(folder).unwrap_or_default());
+        }
         for (path, system) in &systems {
             // What the reader says goes before what a name suggests.
             if let Some(system) = &system.system {
@@ -384,7 +390,9 @@ impl Tree {
             }
         }
         let grouped = group::group(&scan, &consoles, progress)?;
-        Ok(Tree { scan, grouped, consoles, systems })
+        let is_save = |note: &&Note| note.code == "save-beside-game";
+        let saves = library.notes.iter().filter(is_save).filter_map(|n| n.path.clone()).collect();
+        Ok(Tree { scan, grouped, consoles, systems, saves })
     }
 
     fn relative(&self, path: &Path) -> Option<String> {
@@ -404,6 +412,7 @@ impl Tree {
 
     fn is_save(&self, path: &str) -> bool {
         self.scan.find(path).is_some_and(|file| saves::is_save(path, file.size))
+            || self.saves.contains(&self.scan.full_path(path))
     }
 
     /// The record of a game that no list mentions.
@@ -418,6 +427,23 @@ impl Tree {
             ..SourceEntry::default()
         }
     }
+}
+
+fn read_library(found: &Found) -> Result<SourceLibrary> {
+    let read = |found: &Found| {
+        formats::read::read(found).map_err(|problem| Error::Invalid(problem.to_string()))
+    };
+    if !found.can_read {
+        return read(&Found { product: "folders".into(), ..found.clone() });
+    }
+    let mut library = read(found)?;
+    for cache in handheld::title_caches(&library) {
+        match titles::rows(&cache) {
+            Ok(rows) => handheld::add_cache_titles(&mut library, &found.root, &rows),
+            Err(problem) => library.notes.push(note("broken-list", cache, &problem.to_string())),
+        }
+    }
+    Ok(library)
 }
 
 fn finished(scan: Scan) -> Result<Scan> {
@@ -439,6 +465,7 @@ fn outermost(systems: &[SourceSystem]) -> Vec<PathBuf> {
     roots
 }
 
+/// For a single file: its folder, whose name may be that of a console.
 fn one_folder(path: &Path) -> SourceLibrary {
     let system = SourceSystem { folder: folder_name(path), path: path.into(), system: None };
     SourceLibrary { product: "folders".into(), systems: vec![system], ..SourceLibrary::default() }
