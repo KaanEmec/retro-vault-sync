@@ -1,0 +1,164 @@
+import { screen, waitFor, within } from '@testing-library/svelte'
+import { openApp, railItem } from '../../open-app'
+import { app } from '../../lib/app.svelte'
+import type { SystemFileCondition, SystemFileRow } from '../../lib/types'
+
+const file = (name: string) => screen.queryByRole('button', { name: new RegExp(`^${name}`) })
+const details = (name: string) => screen.getByRole('complementary', { name })
+
+async function openFiles(options?: Parameters<typeof openApp>[0]) {
+  const opened = await openApp(options)
+  // The narrow window's link has the same name as the one in the rail.
+  const rail = screen.getByRole('navigation', { name: 'Main' })
+  await opened.user.click(within(rail).getByRole('button', { name: 'System files' }))
+  await screen.findByRole('region', { name: 'BIOS' })
+  return opened
+}
+
+const row = (id: string, more: Partial<SystemFileRow> = {}): SystemFileRow => ({
+  id,
+  group: 'bios',
+  name: `${id}.bin`,
+  system: 'psx',
+  usedBy: 'Core · Europe',
+  condition: 'verified',
+  games: 1,
+  ...more,
+})
+
+test('files are grouped and every condition is shown as its own', async () => {
+  const conditions: SystemFileCondition[] = [
+    'verified',
+    'missing',
+    'changed',
+    'optional',
+    'unknown',
+    'installation_needed',
+  ]
+  const { user } = await openFiles({
+    arrange: (_, api) => {
+      api.systemFiles = async () => conditions.map((condition) => row(condition, { condition }))
+    },
+  })
+  for (const label of ['Verified', 'Missing', 'Changed', 'Optional', 'Unknown']) {
+    expect(file(`${label.toLowerCase()}.bin`)).toHaveTextContent(label)
+  }
+  expect(file('installation_needed.bin')).toHaveTextContent('Installation needed')
+  for (const condition of conditions) {
+    await user.selectOptions(
+      screen.getByLabelText('Condition'),
+      condition === 'installation_needed'
+        ? 'Installation needed'
+        : condition[0]!.toUpperCase() + condition.slice(1),
+    )
+    expect(screen.getByText('1 entry')).toBeVisible()
+    expect(file(`${condition}.bin`)).not.toBeNull()
+  }
+})
+
+test('the list is filtered by console and by file type', async () => {
+  const { user } = await openFiles()
+  await user.selectOptions(screen.getByLabelText('Console'), 'Game Boy Advance')
+  expect(screen.getByText('1 entry')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('File type'), 'BIOS')
+  expect(screen.getByText('No matching files')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(screen.getByText('9 entries')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('File type'), 'Settings')
+  expect(screen.getByText('2 entries')).toBeVisible()
+})
+
+test('two files with the same name are both listed', async () => {
+  await openFiles({
+    arrange: (_, api) => {
+      api.systemFiles = async () => [
+        row('a', { name: 'same.bin' }),
+        row('b', { name: 'same.bin', usedBy: 'Core · USA' }),
+      ]
+    },
+  })
+  expect(screen.getAllByRole('button', { name: /^same\.bin/ })).toHaveLength(2)
+})
+
+test('one file with two uses is one file with two requirements', async () => {
+  await openFiles({
+    arrange: (_, api) => {
+      const real = api.systemFileDetails
+      api.systemFileDetails = async (id) => {
+        const answer = await real(id)
+        const use = answer.uses[0]!
+        return { ...answer, uses: [use, { ...use, emulator: 'Another core', required: false }] }
+      }
+    },
+  })
+  const panel = details('scph5502.bin')
+  await waitFor(() =>
+    expect(within(panel).getAllByRole('heading', { name: 'Requirement' })).toHaveLength(2),
+  )
+  expect(screen.getAllByRole('button', { name: /^scph5502\.bin/ })).toHaveLength(1)
+})
+
+test('a missing optional boot ROM is not counted as a problem', async () => {
+  const { api } = await openFiles()
+  expect(file('gba_bios.bin')).toHaveTextContent('Optional')
+  const { problems } = await api.attention(false)
+  expect(problems.map((problem) => problem.name)).not.toContain('gba_bios.bin')
+  expect(railItem('Needs attention')).toHaveAccessibleName(`Needs attention ${problems.length}`)
+})
+
+test('a settings file that was left out is named without its contents', async () => {
+  const { user } = await openFiles()
+  await user.click(file('snes9x.opt')!)
+  expect(await screen.findByText('retroarch.cfg holds a login and was left out.')).toBeVisible()
+})
+
+test('a system heading or a warning opens the list filtered or at one file', async () => {
+  await openApp()
+  app.go({ name: 'system-files', system: 'snes' })
+  await screen.findByRole('region', { name: 'Settings' })
+  expect(screen.getByText('2 entries')).toBeVisible()
+  app.go({ name: 'system-files', file: 'gba_bios.bin' })
+  expect(await screen.findByRole('complementary', { name: 'gba_bios.bin' })).toBeVisible()
+})
+
+test('a wrong file changes nothing and says why', async () => {
+  const { user, world } = await openFiles()
+  world.picks = ['/Downloads/boot-copy.bin']
+  await user.click(await screen.findByRole('button', { name: 'Locate file' }))
+  const dialog = screen.getByRole('dialog', { name: 'Locate scph5502.bin' })
+  await user.click(within(dialog).getByRole('button', { name: 'Choose file' }))
+  expect(await within(dialog).findByText('Different file')).toBeVisible()
+  expect(dialog).toHaveTextContent('The contents do not match this requirement.')
+  expect(within(dialog).getByRole('button', { name: 'Import file' })).toBeDisabled()
+  expect(world.located.size).toBe(0)
+})
+
+test('the right file is shown first and then updates the file and its games', async () => {
+  const { user, world } = await openFiles()
+  await user.click(await screen.findByRole('button', { name: 'Locate file' }))
+  const dialog = screen.getByRole('dialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Choose file' }))
+  expect(await within(dialog).findByText('Contents match')).toBeVisible()
+  expect(world.located.size).toBe(0)
+  await user.click(within(dialog).getByRole('button', { name: 'Import file' }))
+  await waitFor(() => expect(file('scph5502.bin')).toHaveTextContent('Verified'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(railItem('Needs attention')).toHaveAccessibleName('Needs attention 4')
+})
+
+test('looking through a folder imports only the ticked files', async () => {
+  const { user, world } = await openFiles()
+  await user.click(screen.getByRole('button', { name: 'Look through a folder' }))
+  const dialog = screen.getByRole('dialog', { name: 'Look through a folder' })
+  await user.click(within(dialog).getByRole('button', { name: 'Look through a folder' }))
+  await user.click(await within(dialog).findByRole('checkbox', { name: /Disc 2/ }))
+  await user.click(within(dialog).getByRole('button', { name: 'Import file' }))
+  await waitFor(() => expect(world.located.has('scph5502.bin')).toBe(true))
+  expect(world.game(2).missingDisc).toBe(2)
+})
+
+test('a check of all files reports its result', async () => {
+  const { user } = await openFiles()
+  await user.click(screen.getByRole('button', { name: 'Check files' }))
+  expect(await screen.findByText('Check complete')).toBeVisible()
+})

@@ -84,15 +84,19 @@ export function attentionApi(world: World): AttentionApi {
           .filter((game) => ['missing', 'changed'].includes(game.status))
           .map(gameProblem),
       ]
-      const questions = world.games
-        .filter((game) => game.status === 'unknown' && !settled(`question-${game.id}`))
-        .map(question)
+      const questions = [
+        ...world.games.filter((game) => game.status === 'unknown').map(question),
+        ...world.questions.map((item) => ({ ...item, ignored: ignored(`question-${item.id}`) })),
+      ].filter((item) => !settled(`question-${item.id}`))
       const shown = questions.filter(show)
+      const kinds = [...new Set(shown.map((item) => item.kind))]
       return {
         problems: problems.filter(show),
-        questions: shown.length
-          ? [{ id: 'file-name-match', kind: 'file-name-match', questions: shown }]
-          : [],
+        questions: kinds.map((kind) => ({
+          id: kind,
+          kind,
+          questions: shown.filter((item) => item.kind === kind),
+        })),
         ignored: [...problems, ...questions].filter((item) => item.ignored).length,
         canUndo: world.undoAnswers !== null,
         lastCheck: world.lastCheck,
