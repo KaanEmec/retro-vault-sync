@@ -1,11 +1,28 @@
 <script lang="ts">
-  import type { Place } from '../../lib/app.svelte'
+  import { untrack } from 'svelte'
+  import { app } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
+  import TaskHead from '../../parts/TaskHead.svelte'
+  import Destination from './Destination.svelte'
+  import Review from './Review.svelte'
+  import { task, type ExportPlace } from './task.svelte'
 
-  let { place: _ }: { place: Extract<Place, { name: 'export' }> } = $props()
+  let { place }: { place: ExportPlace } = $props()
+  const copying = $derived(app.operation?.state)
+
+  $effect(() => {
+    // The summary is new after every change of the library, such as a located BIOS file.
+    void app.summary
+    // A copy that ends lets this one start.
+    void copying
+    const here = place
+    untrack(() => void task.open(here))
+  })
 </script>
 
-<div class="stage">
-  <div class="heading"><h2>{text.export.title}</h2></div>
-  <p>{text.shell.notBuilt}</p>
-</div>
+<TaskHead
+  title={text.export.title}
+  steps={text.export.steps}
+  step={task.step === 'review' ? 1 : 0}
+/>
+{#if task.step === 'review'}<Review />{:else}<Destination />{/if}

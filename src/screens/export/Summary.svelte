@@ -1,0 +1,218 @@
+<script lang="ts">
+  import { app } from '../../lib/app.svelte'
+  import { bytes, number } from '../../lib/format'
+  import { text } from '../../lib/text'
+  import type { ExportBlocker, ExportPlan, ExportWarning, LocateTarget } from '../../lib/types'
+  import Button from '../../parts/Button.svelte'
+  import Info from '../../parts/Info.svelte'
+  import Locate from '../../parts/Locate.svelte'
+  import Notice from '../../parts/Notice.svelte'
+  import Progress from '../../parts/Progress.svelte'
+  import Tick from '../../parts/Tick.svelte'
+  import { inOrder } from './blockers'
+  import Conflicts from './Conflicts.svelte'
+  import DeviceRoot from './DeviceRoot.svelte'
+  import Files from './Files.svelte'
+  import { task } from './task.svelte'
+
+  /** What this export does, with everything the person has to solve or to know first. */
+  let { plan }: { plan: ExportPlan } = $props()
+
+  let locating = $state.raw<LocateTarget | null>(null)
+  let files = $state<'all' | 'excluded' | null>(null)
+
+  const over = $derived(plan.blockers.some((blocker) => blocker.cause === 'space'))
+  const away = $derived(plan.blockers.some((blocker) => blocker.cause === 'destination'))
+  const lostEdits = $derived(plan.losses.filter((loss) => loss.kind === 'edit'))
+  const warnings = $derived(plan.warnings.filter((warning) => warning.cause !== 'excluded'))
+  const media = $derived(
+    plan.media.filter((item) => item.supported && !task.leftOut.includes(item.kind)),
+  )
+  const mediaBytes = $derived(media.reduce((sum, item) => sum + item.bytes, 0))
+  const videoBytes = $derived(media.find((item) => item.kind === 'video')?.bytes ?? 0)
+  const canStart = $derived(
+    ['ready', 'warnings'].includes(plan.outcome) && !task.planning && !task.starting,
+  )
+
+  const names = (warning: ExportWarning) =>
+    text.export.affected(
+      warning.examples.map((game) => game.title),
+      warning.games,
+    )
+</script>
+
+{#snippet checkAgain()}
+  <Button kind="link" disabled={task.planning} onclick={() => task.replan()}>
+    {text.export.checkAgain}
+  </Button>
+{/snippet}
+
+{#snippet openCopy()}
+  <Button
+    kind="link"
+    onclick={() => app.operation && app.go({ name: 'operation', id: app.operation.id })}
+  >
+    {text.export.openCopy}
+  </Button>
+{/snippet}
+
+<!-- Nothing chosen says enough in the heading. Conflicts and risks have their own place below. -->
+{#snippet fix(blocker: ExportBlocker)}
+  {#if blocker.cause === 'destination'}
+    <Notice
+      icon="drive"
+      tone="bad"
+      title={text.export.problems[blocker.problem]}
+      text={blocker.problem === 'offline'
+        ? text.export.connectDrive
+        : text.export.problemText[blocker.problem]}
+      action={checkAgain}
+    />
+  {:else if blocker.cause === 'program_open'}
+    <Notice
+      icon="missing"
+      tone="bad"
+      title={text.export.closeProgram(blocker.name)}
+      text={text.export.programText}
+      action={checkAgain}
+    />
+  {:else if blocker.cause === 'busy'}
+    <Notice
+      icon="clock"
+      tone="bad"
+      title={text.export.copyRunning}
+      text={text.export.copyRunningText}
+      action={openCopy}
+    />
+  {:else if blocker.cause === 'device_root'}
+    <DeviceRoot example={blocker.example} />
+  {:else if blocker.cause === 'file_too_large'}
+    <Notice
+      icon="missing"
+      tone="bad"
+      title={text.export.tooLarge}
+      text={text.export.tooLargeText(blocker.name)}
+    />
+  {:else if blocker.cause === 'space'}
+    <Notice
+      icon="missing"
+      tone="bad"
+      title={text.export.fewer}
+      text={videoBytes ? text.export.videoSaves(videoBytes) : text.export.fewerText}
+    />
+  {/if}
+{/snippet}
+
+<aside class="well" aria-busy={task.planning}>
+  <div class="kicker">{text.export.summary}</div>
+  <div class="between">
+    <h3>{text.common.games(plan.games)}</h3>
+    <b>{bytes(plan.bytes)}</b>
+  </div>
+  {#if !away}
+    <div class="meter">
+      <Progress
+        label={text.export.space}
+        value={plan.bytes}
+        total={Math.max(1, plan.freeBytes)}
+        tone={over ? 'bad' : 'accent'}
+      />
+    </div>
+    <small class="free">
+      {text.export.free(plan.freeBytes)} · {over
+        ? text.export.noFit
+        : text.export.left(plan.freeBytes - plan.bytes)}
+    </small>
+  {/if}
+
+  {#each inOrder(plan.blockers) as blocker (blocker)}{@render fix(blocker)}{/each}
+
+  {#each lostEdits as { field, games, example } (field)}
+    <Notice
+      icon="warn"
+      tone="warn"
+      title={field === 'title' || !field ? text.export.editedTitles : text.export.edits(field)}
+      text={[
+        text.common.games(games),
+        example && text.export.example(example.vault, example.destination),
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    />
+  {/each}
+  {#if plan.conflicts.length}<Conflicts conflicts={plan.conflicts} />{/if}
+  {#each warnings as warning (warning.id)}
+    <Notice
+      icon="warn"
+      tone="warn"
+      title="{text.export.causes[warning.cause]} · {text.common.games(warning.games)}"
+      text={warning.text}
+    >
+      <p>{names(warning)}</p>
+      {#snippet action()}
+        {#if warning.locate}
+          <Button kind="link" onclick={() => (locating = warning.locate)}>
+            {text.export.locate}
+          </Button>
+        {/if}
+      {/snippet}
+    </Notice>
+    <div class="between">
+      {#if warning.needsAnswer}
+        <Tick
+          label={warning.cause === 'system_file'
+            ? text.export.continueWithout
+            : text.export.continueAnyway}
+          checked={task.acceptedRisks.includes(warning.id)}
+          ontick={(on) => task.acceptRisk(warning.id, on)}
+        />
+      {/if}
+      <Button kind="link" onclick={() => task.leaveOut(warning)}>{text.export.leaveOut}</Button>
+    </div>
+  {/each}
+  {#each plan.notices as notice (notice)}<Notice icon="sd" title={notice} />{/each}
+  {#if plan.excludedGames}
+    <Button kind="link" icon="warn" onclick={() => (files = 'excluded')}>
+      {text.export.excludedReview(plan.excludedGames)}
+    </Button>
+  {/if}
+
+  <section class="part">
+    <div class="kicker">{text.export.changes}</div>
+    <Info name={text.export.toCopy} value={number(plan.newGames)} />
+    <Info name={text.export.alreadyThere} value={number(plan.games - plan.newGames)} />
+    <Info name={text.export.excluded} value={number(plan.excludedGames)} />
+    <Info name={text.export.systemFiles} value={number(plan.systemFiles.length)} />
+    <Info name={text.export.includedMedia} value={bytes(mediaBytes)} />
+  </section>
+  <Button kind="link" icon="doc" onclick={() => (files = 'all')}>{text.export.reviewFiles}</Button>
+  <p>
+    {plan.target.tried
+      ? text.export.triedWith(plan.target.tried.version, plan.target.tried.device)
+      : text.export.untried}. {text.export.closeFirst(plan.target.productName)}
+  </p>
+  <div class="actions">
+    <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
+      {text.export.start(plan.games)}
+    </Button>
+  </div>
+</aside>
+
+{#if locating}<Locate target={locating} onclose={() => (locating = null)} />{/if}
+{#if files}
+  <Files
+    {plan}
+    only={files === 'excluded' ? 'excluded' : undefined}
+    onclose={() => (files = null)}
+  />
+{/if}
+
+<style>
+  .meter {
+    margin: 13px 0 8px;
+  }
+  .free {
+    display: block;
+    margin-bottom: 8px;
+  }
+</style>
