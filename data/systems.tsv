@@ -1,0 +1,418 @@
+id	name	libretro_db	aliases
+2048	2048		
+240ptestsuite	240ptestsuite		
+2ship	2 Ship 2 Harkinian		
+3do	3DO Interactive Multiplayer	The 3DO Company - 3DO	
+abuse	Abuse		
+adam	Coleco Adam		
+advision	Adventure Vision		
+ags	Adventure Game Studio Game Engine		
+aleck64	Aleck 64		
+alice	Matra Hachette Alice		
+amazon	Amazon Prime Gaming		
+amiga	Commodore Amiga	Commodore - Amiga	
+amiga1200	Commodore Amiga 1200	Commodore - Amiga	
+amiga4000	Amiga 4000		
+amiga500	Amiga OCS/ECS		
+amiga600	Commodore Amiga 600	Commodore - Amiga	
+amigacd32	Commodore Amiga CD32	Commodore - CD32	
+amstradcpc	Amstrad CPC	Amstrad - CPC	
+android	Google Android		
+androidapps	Android Apps		
+androidgames	Android Games		
+apfm1000	APF M-1000		
+apple2	Apple II	Apple - II	
+apple2gs	Apple IIGS		
+aquarius	Mattel Aquarius		
+arcade	Arcade	MAME; FBNeo - Arcade Games	
+arcadia	Emerson Arcadia 2001	Emerson - Arcadia 2001	
+archimedes	Acorn Archimedes		
+arduboy	Arduboy Miniature Game System	Arduboy Inc - Arduboy	
+astrocde	Bally Astrocade		
+atari2600	Atari 2600	Atari - 2600	
+atari5200	Atari 5200	Atari - 5200	
+atari7800	Atari 7800 ProSystem	Atari - 7800	
+atari800	Atari 800	Atari - 8-bit Family	
+atarijaguar	Atari Jaguar	Atari - Jaguar	
+atarijaguarcd	Atari Jaguar CD	Atari - Jaguar CD	
+atarilynx	Atari Lynx	Atari - Lynx	
+atarist	Atari ST	Atari - ST	
+atarixe	Atari XE	Atari - 8-bit Family	
+atom	Atom		
+atomiswave	Sammy Corporation Atomiswave	Atomiswave	
+ayofthetiger	AY-3-85XX PONG family		
+bbcmicro	Acorn Computers BBC Micro		
+beena	Advanced Pico Beena		
+bennugd	BennuGD		
+bk	Elektronika BK		
+bstone	Blake Stone		
+bsyndrome	Bermuda Syndrome		
+c128	Commodore 128		
+c16	Commodore 16		
+c64	Commodore 64	Commodore - 64	
+caesar3	Caesar III		
+cannonball	Cannonball		
+cassettevision	Cassette Vision		
+catacomb	CatacombGL		
+cave3rd	CAVE		
+cavestory	Cavestory		
+cdimono1	Philips CD-i	Philips - CD-i	
+cdogs	CDogs		
+cdtv	Commodore CDTV	Commodore - CDTV	
+cgenie	Colour Genie		
+cgenius	Commander Genius		
+chailove	ChaiLove Game Engine	ChaiLove	
+channelf	Fairchild Channel F	Fairchild - Channel F	
+chihiro	Chihiro		
+chip-8	CHIP-8 / S-CHIP / XO-CHIP		
+coco	Tandy Color Computer		
+colecovision	Coleco ColecoVision	Coleco - ColecoVision	
+colortvgame	Color TV-Game		
+commanderx16	Commander X16		
+consolearcade	Console Arcade Systems	MAME	
+cps	Capcom Play System	FBNeo - Arcade Games; MAME	
+cps1	Capcom Play System I	FBNeo - Arcade Games; MAME	
+cps2	Capcom Play System II	FBNeo - Arcade Games; MAME	
+cps3	Capcom Play System III	FBNeo - Arcade Games; MAME	
+crvision	VTech CreatiVision	VTech - CreatiVision	
+ctvboy	Compact Vision TV Boy		
+daphne	Daphne Arcade LaserDisc Emulator		
+desktop	Desktop Applications		
+devilutionx	DevilutionX - Diablo Open-Source Implementation		
+dice	DICE		
+dinothawr	Dinothawr		
+doom	Doom	DOOM	
+doom3	Doom 3		
+dos	DOS (PC)	DOS	
+dragon32	Dragon Data Dragon 32		
+dreamcast	Sega Dreamcast	Sega - Dreamcast	
+dungeoncrawlstonesoup	Dungeon Crawl Stone Soup		
+dusklight	DuskLight		
+dxx-rebirth	DXX Rebirth		
+eagames	EA Games		
+easyrpg	EasyRPG Game Engine	RPG Maker	
+ecwolf	ECWolf		
+eduke32	Duke Nukem 3D		
+electron	Acorn Electron		
+emulators	Emulators		
+enterprise	Enterprise		
+epic	Epic Games Store		
+etlegacy	Wolfenstein - Enemy Territory		
+exl100	Exelvision EXL 100		
+exodos	eXoDOS		
+exowin3x	eXoWin3x		
+exowin9x	eXoWin9x		
+fallout1-ce	Fallout Community Edition		
+fallout2-ce	Fallout 2 Community Edition		
+famicom	Nintendo Family Computer	Nintendo - Nintendo Entertainment System	
+fba	FinalBurn Alpha	FBNeo - Arcade Games	
+fbneo	FinalBurn Neo	FBNeo - Arcade Games	
+fds	Nintendo Famicom Disk System	Nintendo - Family Computer Disk System	
+flash	Adobe Flash		
+flashback	Flashback		
+flatpak	Applications		
+fm7	Fujitsu FM-7		
+fmtowns	Fujitsu FM Towns	Fujitsu - FM Towns	
+fpinball	Future Pinball		
+fury	Ion Fury		
+gaelco	Gaelco		
+gamate	Bit Corporation Gamate		
+gameandwatch	Nintendo Game and Watch	Handheld Electronic Game	
+gamecom	Tiger Electronics Game.com	Tiger - Game.com	
+gamegear	Sega Game Gear	Sega - Game Gear	
+gamepock	Game Pocket Computer		
+gametank	GameTank		
+gb	Nintendo Game Boy	Nintendo - Game Boy	
+gb2players	Game Boy 2 Players		
+gba	Nintendo Game Boy Advance	Nintendo - Game Boy Advance	
+gba2players	Game Boy Advance 2 Players		
+gbah	Game Boy Advance (Hacks)		
+gbav	Game Boy Advance video		
+gbc	Nintendo Game Boy Color	Nintendo - Game Boy Color	
+gbc2players	Game Boy Color 2 Players		
+gbch	Game Boy Color (Hacks)		
+gbh	Game Boy (Hacks)		
+gc	Nintendo GameCube	Nintendo - GameCube	
+gemrb	GemRB - Infinity Engine Open-Source Implementation		
+genesis	Sega Genesis	Sega - Mega Drive - Genesis	
+genh	Genesis (Hacks)		
+ggh	Game Gear (Hacks)		
+ghostship	Ghostship		
+gmaster	Hartung Game Master	Hartung - Game Master	
+gog	GOG.com		
+gong	Pong		
+gp32	Game Park 32		
+gx4000	Amstrad GX4000	Amstrad - GX4000	
+halflife	Half-Life		
+hbmame	MAME Homebrew		
+hcl	Hydra Castle Labyrinth		
+heroic	Heroic Games Launcher		
+hikaru	Hikaru		
+hng64	Hyper Neo Geo 64		
+hurrican	Hurrican		
+idtech	iDtech		
+ikemen	IKEMEN		
+intellivision	Mattel Electronics Intellivision	Mattel - Intellivision	
+ios	iOS		
+j2me	Java 2 Micro Edition (J2ME)	Mobile - J2ME	
+jazz2	Jazz Jackrabbit 2		
+jkdf2	Jedi Knight - Dark Forces 2		
+jknight	Star Wars - Jedi Academy		
+karaoke	Karaoke		
+kodi	Kodi Home Theatre Software		
+konami573	Konami System 573		
+konamigq	Konami GQ		
+konamigv	Konami GV		
+konamitwinkle	Konami Twinkle		
+laser310	Laser 310		
+laseractive	Pioneer LaserActive		
+laserdisc	LaserDisc Games		
+lcdgames	LCD Handheld Games	Handheld Electronic Game	
+library	Library		
+lindbergh	Sega Lindbergh		
+loopy	Casio Loopy		
+love	LÖVE		
+lowresnx	LowRes NX Fantasy Console	LowRes NX	
+lutris	Lutris Open Gaming Platform		
+lutro	Lutro Game Engine	Lutro	
+lynx-camputers	Camputers Lynx		
+macintosh	Apple Macintosh		
+mame	Multiple Arcade Machine Emulator	MAME	
+mame-advmame	AdvanceMAME	MAME	
+mark3	Sega Mark III	Sega - Master System - Mark III	
+marty	Fujitsu FM Towns Marty		
+mastersystem	Sega Master System	Sega - Master System - Mark III	
+mc10	MC-10		
+megacd	Sega Mega-CD	Sega - Mega-CD - Sega CD	
+megacdjp	Sega Mega-CD	Sega - Mega-CD - Sega CD	
+megadrive	Sega Mega Drive	Sega - Mega Drive - Genesis	
+megadrive-msu	MD-MSU		
+megadriveh	Mega Drive (Hacks)		
+megadrivejp	Sega Mega Drive	Sega - Mega Drive - Genesis	
+megaduck	Creatronic Mega Duck		
+mess	Multi Emulator Super System		
+minecraft	Minecraft		
+model1	Model 1		
+model2	Sega Model 2	MAME	
+model3	Sega Model 3	MAME	
+mohaa	Medal Of Honor - Allied Assault		
+moonlight	Moonlight		
+moto	Thomson MO/TO Series	Thomson - MOTO	
+mplayer	Media Player		
+mpv	mpv		
+mrboom	MrBoom		
+msx	MSX	Microsoft - MSX	
+msx1	MSX1	Microsoft - MSX	
+msx2	MSX2	Microsoft - MSX2	
+msx2+	MSX2+		
+msxturbor	MSX Turbo R	Microsoft - MSX2	
+mugen	M.U.G.E.N Game Engine		
+multivision	Othello Multivision	Sega - SG-1000	
+music	Music Player		
+mz2000	Sharp MZ-2000		
+mz2500	Sharp MZ-2500		
+mz700	Sharp MZ-700		
+mz800	Sharp MZ-800		
+mz80k	Sharp MZ-80K		
+n3ds	Nintendo 3DS	Nintendo - Nintendo 3DS	
+n64	Nintendo 64	Nintendo - Nintendo 64	
+n64dd	Nintendo 64DD	Nintendo - Nintendo 64DD	
+namco10	Namco System 10		
+namco11	Namco System 11		
+namco12	Namco System 12		
+namco22	Namco System 22		
+namco2x6	Namco 246/256		
+namco3xx	Namco 357/369		
+namcoes3	Namco System ES3		
+namcos23	Namco System 23		
+naomi	Sega NAOMI	Sega - Naomi	
+naomi2	Sega NAOMI 2	Sega - Naomi 2	
+naomigd	Sega NAOMI GD-ROM	Sega - Naomi	
+nds	Nintendo DS	Nintendo - Nintendo DS	
+ndsiware	Nintendo DSiWare		
+ndsmultiplayer	Nintendo DS Multiplayer		
+neogeo	SNK Neo Geo	SNK - Neo Geo; FBNeo - Arcade Games	
+neogeocd	SNK Neo Geo CD	SNK - Neo Geo CD	
+neogeocdjp	SNK Neo Geo CD	SNK - Neo Geo CD	
+nes	Nintendo Entertainment System	Nintendo - Nintendo Entertainment System	
+nesh	NES (Hacks)		
+nesica	Taito NESiCAxLive		
+ngage	Nokia N-Gage		
+ngp	SNK Neo Geo Pocket	SNK - Neo Geo Pocket	
+ngpc	SNK Neo Geo Pocket Color	SNK - Neo Geo Pocket Color	
+odcommander	OD-Commander		
+odyssey2	Magnavox Odyssey 2	Magnavox - Odyssey2	
+openbor	OpenBOR Game Engine		
+opengoal	OpenGOAL		
+openjazz	OpenJazz		
+oric	Tangerine Computer Systems Oric		
+outrun	Out Run		
+p2000t	P2000T		
+palm	Palm OS		
+pc	IBM PC	DOS	
+pc60	PC-6000		
+pc80	PC-8001		
+pc88	NEC PC-8800 Series	NEC - PC-88	
+pc98	NEC PC-9800 Series	NEC - PC-98	
+pcarcade	PC Arcade Systems		
+pcengine	NEC PC Engine	NEC - PC Engine - TurboGrafx 16	
+pcenginecd	NEC PC Engine CD	NEC - PC Engine CD - TurboGrafx-CD	
+pcfx	NEC PC-FX	NEC - PC-FX	
+pcv2	Pocket Challenge v2		
+pcw	Amstrad PCW		
+pdark	Perfect Dark		
+pdp1	PDP-1		
+pegasus	Pegasus		
+pet	Commodore PET		
+pico	Sega Pico		
+pico8	PICO-8 Fantasy Console	PICO-8	
+pinballfx	Pinball FX		
+pinballfx2	Pinball FX2		
+pinballfx3	Pinball FX3		
+pinballm	Pinball FX Midnight		
+playdia	Playdia		
+plus4	Commodore Plus/4	Commodore - Plus-4	
+pokemini	Nintendo Pokémon Mini	Nintendo - Pokemon Mini	
+ports	Ports		
+powerbomberman	Power Bomberman		
+prboom	PrBoom		
+princeofpersia	Prince of Persia		
+ps2	Sony PlayStation 2	Sony - PlayStation 2	
+ps3	Sony PlayStation 3	Sony - PlayStation 3; Sony - PlayStation 3 (PSN)	
+ps4	Sony PlayStation 4		
+psp	Sony PlayStation Portable	Sony - PlayStation Portable; Sony - PlayStation Portable (PSN)	
+pspminis	PSP Minis		
+psvita	Sony PlayStation Vita	Sony - PlayStation Vita	
+psx	Sony PlayStation	Sony - PlayStation	
+psxarcade	PSX Arcade		
+pv1000	Casio PV-1000	Casio - PV-1000	
+pv2000	PV-2000		
+pygame	Pygame		
+pyxel	pyxel		
+quake	Quake	Quake	
+quake2	Quake II		
+quake3	Quake III		
+rawthrills	Raw Thrills		
+raze	Raze		
+recomp	Recompilation		
+recordings	Recordings		
+reminiscence	REminiscence		
+retrobat	RetroBat		
+rickdangerous	xrick		
+rott	Rise of the Triad		
+rtcw	RealRTCW		
+rx78	RX-78		
+samcoupe	MGT SAM Coupé		
+satellaview	Nintendo Satellaview	Nintendo - Satellaview	
+saturn	Sega Saturn	Sega - Saturn	
+saturnjp	Sega Saturn	Sega - Saturn	
+sc3000	SC-3000		
+screenshots	Screenshots		
+scummvm	ScummVM Game Engine	ScummVM	
+scv	Epoch Super Cassette Vision	Epoch - Super Cassette Vision	
+sdlpop	SdlPop		
+sega32x	Sega Mega Drive 32X	Sega - 32X	
+sega32xjp	Sega Super 32X	Sega - 32X	
+sega32xna	Sega Genesis 32X	Sega - 32X	
+segaai	Sega AI Computer		
+segacd	Sega CD	Sega - Mega-CD - Sega CD	
+segaring	Sega RingEdge / RingWide		
+sfc	Nintendo SFC (Super Famicom)	Nintendo - Super Nintendo Entertainment System	
+sg-1000	Sega SG-1000	Sega - SG-1000	
+sgb	Nintendo Super Game Boy	Nintendo - Game Boy	
+sgb-msu1	GameBoy MSU		
+sharpmz	Sharp MZ		
+singe	Singe		
+snes	Nintendo SNES (Super Nintendo)	Nintendo - Super Nintendo Entertainment System	
+snes-msu1	Super NES MSU-1		
+snesh	Super Nintendo (Hacks)		
+snesna	Nintendo SNES (Super Nintendo)	Nintendo - Super Nintendo Entertainment System	
+socrates	Socrates		
+soh	Ship of Harkinian		
+solarus	Solarus Game Engine		
+sonic-mania	Sonic Mania		
+sonic3-air	Sonic 3 AIR		
+sonicretro	Sonic Retro		
+sordm5	Sord M5		
+spectravideo	Spectravideo	Spectravideo - SVI-318 - SVI-328	
+starship	Starship		
+startrekvoyager	Star Trek Voyager		
+steam	Valve Steam		
+studio2	Studio II		
+stv	Sega Titan Video Game System	MAME	
+sufami	Bandai SuFami Turbo	Nintendo - Sufami Turbo	
+superbroswar	Super Mario War		
+supergrafx	NEC SuperGrafx	NEC - PC Engine SuperGrafx	
+supervision	Watara Supervision	Watara - Supervision	
+supracan	Funtech Super A'Can	Funtech - Super Acan	
+sv8000	Super Vision 8000		
+switch	Nintendo Switch	Nintendo - Nintendo Switch	
+symbian	Symbian		
+system32	System 32		
+systemsp	Sega System SP		
+taitofx1	Taito FX-1		
+taitognet	Taito G-Net		
+tamagotchi	Tamagotchi		
+tanodragon	Tano Dragon		
+tecmotps	Tecmo TPS		
+teknoparrot	TeknoParrot		
+tg-cd	NEC TurboGrafx-CD	NEC - PC Engine CD - TurboGrafx-CD	
+tg16	NEC TurboGrafx-16	NEC - PC Engine - TurboGrafx 16	
+theforceengine	The Force Engine		
+themehospital	CorsixTH		
+thepowdertoy	The Powder Toy		
+thextech	TheXTech		
+ti99	Texas Instruments TI-99		
+tic80	TIC-80 Fantasy Computer	TIC-80	
+to8	Thomson TO8	Thomson - MOTO	
+tombraider	OpenLara		
+tools	Tools		
+triforce	Namco-Sega-Nintendo Triforce		
+trs-80	Tandy TRS-80		
+tutor	Tutor		
+tvc	Videoton TVC		
+tvgames	TV Games		
+type-x	Taito Type X		
+tyrian	Tyrian		
+uqm	Ur-Quan Masters		
+uzdoom	UZDoom		
+uzebox	Uzebox Open Source Console	Uzebox	
+vaixterm	VaixTerm		
+vc4000	VC4000		
+vectrex	GCE Vectrex	GCE - Vectrex	
+vemulator	Dreamcast VMU		
+vg5000	VG5000		
+vgmplay	Video Game Music Player		
+vic20	Commodore VIC-20	Commodore - VIC-20	
+videopac	Philips Videopac G7000	Philips - Videopac+	
+videopacplus	Videopac+ G7400		
+vircon32	Vircon32 Virtual Console	Vircon32	
+virtualboy	Nintendo Virtual Boy	Nintendo - Virtual Boy	
+vis	Tandy Video Information System		
+vpinball	Visual Pinball		
+vsmile	VTech V.Smile	VTech - V.Smile	
+vvvvvv	VVVVVV		
+wasm4	WASM-4 Fantasy Console	WASM-4	
+wii	Nintendo Wii	Nintendo - Wii; Nintendo - Wii (Digital)	
+wiiu	Nintendo Wii U	Nintendo - Wii U	
+wiiware	WiiWare		
+windows	Microsoft Windows		
+windows3x	Microsoft Windows 3.x		
+windows9x	Microsoft Windows 9x		
+windows_installers	Install a new Windows game		
+wolfenstein3d	Wolfenstein 3D		
+wonderswan	Bandai WonderSwan	Bandai - WonderSwan	
+wonderswancolor	Bandai WonderSwan Color	Bandai - WonderSwan Color	
+x1	Sharp X1	Sharp - X1	
+x68000	Sharp X68000	Sharp - X68000	
+xbox	Microsoft Xbox	Microsoft - Xbox	
+xbox360	Microsoft Xbox 360	Microsoft - Xbox 360	
+xboxone	Microsoft Xbox One		
+zaccariapinball	Zaccaria Pinball		
+zeldaclassic	Zelda Classic		
+zmachine	Infocom Z-machine	Infocom - Z-Machine	
+zn1	Sony ZN-1		
+zn2	Sony ZN-2		
+zx81	Sinclair ZX81	Sinclair - ZX 81	
+zxnext	Sinclair ZX Spectrum Next		
+zxspectrum	Sinclair ZX Spectrum	Sinclair - ZX Spectrum; Sinclair - ZX Spectrum +3	

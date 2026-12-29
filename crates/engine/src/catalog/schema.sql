@@ -1,0 +1,197 @@
+-- Schema 1. Later versions add numbered steps in mod.rs, they never edit this file.
+-- Paths are relative to the vault, with `/`. Times are UTC text, `2026-12-30T01:02:03Z`.
+-- `system` is a vault system id from data/systems.tsv.
+
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+
+-- A work. Regional editions of one game share it.
+CREATE TABLE games (
+  id INTEGER PRIMARY KEY,
+  uid TEXT NOT NULL UNIQUE
+);
+
+-- The unit of the app: one row in the list, one tick in an export.
+CREATE TABLE releases (
+  id INTEGER PRIMARY KEY,
+  uid TEXT NOT NULL UNIQUE,
+  game_id INTEGER NOT NULL REFERENCES games(id),
+  system TEXT NOT NULL,
+  -- `game`, `pointer`, `shortcut` or `needed` (arcade BIOS and device sets, not listed)
+  kind TEXT NOT NULL DEFAULT 'game',
+  added_at TEXT NOT NULL
+);
+CREATE INDEX releases_system ON releases(system);
+CREATE INDEX releases_game ON releases(game_id);
+
+-- One row per detail. The shown value is: nothing when cleared, else edited, else imported.
+CREATE TABLE release_fields (
+  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  field TEXT NOT NULL,
+  imported TEXT,
+  imported_raw TEXT,
+  source_id INTEGER REFERENCES sources(id),
+  edited TEXT,
+  cleared INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (release_id, field)
+) WITHOUT ROWID;
+
+-- Every managed file once, however many games use it.
+CREATE TABLE files (
+  id INTEGER PRIMARY KEY,
+  uid TEXT NOT NULL UNIQUE,
+  path TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,               -- rom, media, bios, settings
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  sha256 TEXT,
+  status TEXT NOT NULL DEFAULT 'unknown', -- unknown, available, missing, changed
+  checked_at TEXT
+);
+CREATE INDEX files_sha256 ON files(sha256);
+CREATE INDEX files_status ON files(status) WHERE status IN ('missing', 'changed');
+
+-- Hashes for recognising content. scope: raw, headerless, member:<name>, track:<n>.
+CREATE TABLE file_hashes (
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL,
+  algo TEXT NOT NULL,
+  value TEXT NOT NULL,
+  size INTEGER,
+  PRIMARY KEY (file_id, scope, algo)
+) WITHOUT ROWID;
+CREATE INDEX file_hashes_value ON file_hashes(algo, value);
+
+CREATE TABLE release_files (
+  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  file_id INTEGER NOT NULL REFERENCES files(id),
+  -- entry (what is launched), playlist, descriptor, track, disc, member, patch, sidecar, update, addon
+  role TEXT NOT NULL,
+  is_entry INTEGER NOT NULL DEFAULT 0,
+  disc INTEGER,
+  position INTEGER NOT NULL DEFAULT 0,
+  -- Path relative to the game's own folder. Exports rebuild the tree from it.
+  name TEXT NOT NULL,
+  PRIMARY KEY (release_id, file_id, name)
+) WITHOUT ROWID;
+CREATE INDEX release_files_file ON release_files(file_id);
+
+-- Files a release refers to that were never found, such as a track of a cue sheet.
+CREATE TABLE missing_parts (
+  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  disc INTEGER,
+  PRIMARY KEY (release_id, name)
+) WITHOUT ROWID;
+
+CREATE TABLE media (
+  id INTEGER PRIMARY KEY,
+  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  file_id INTEGER NOT NULL REFERENCES files(id),
+  kind TEXT NOT NULL,               -- MediaType
+  is_main INTEGER NOT NULL DEFAULT 0,
+  chosen INTEGER NOT NULL DEFAULT 0, -- the person picked this main file
+  region TEXT,
+  language TEXT,
+  disc INTEGER,
+  source_id INTEGER REFERENCES sources(id),
+  UNIQUE (release_id, file_id, kind)
+);
+CREATE INDEX media_file ON media(file_id);
+CREATE UNIQUE INDEX media_main ON media(release_id, kind) WHERE is_main;
+
+-- BIOS, firmware and support files. Which game needs which one is worked out from data/bios.tsv.
+CREATE TABLE system_files (
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  system TEXT NOT NULL,
+  emulator TEXT NOT NULL DEFAULT '',
+  grp TEXT NOT NULL,                -- bios, firmware, support
+  name TEXT NOT NULL,               -- the name the emulator wants, may have folders
+  PRIMARY KEY (file_id, system, emulator, name)
+) WITHOUT ROWID;
+
+CREATE TABLE settings_files (
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  emulator TEXT NOT NULL,
+  preset TEXT NOT NULL DEFAULT 'default',
+  kind TEXT NOT NULL,               -- settings, core-options, override, remap, shader
+  system TEXT,
+  release_id INTEGER REFERENCES releases(id) ON DELETE SET NULL,
+  PRIMARY KEY (file_id, emulator, preset)
+) WITHOUT ROWID;
+
+-- A library that was imported. The same root and product is the same source.
+CREATE TABLE sources (
+  id INTEGER PRIMARY KEY,
+  product TEXT NOT NULL,
+  version TEXT,
+  root TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  UNIQUE (product, root)
+);
+
+-- What the source said about one game, unknown fields included, as JSON of SourceEntry.
+CREATE TABLE source_records (
+  source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  release_id INTEGER REFERENCES releases(id) ON DELETE SET NULL,
+  record TEXT NOT NULL,
+  PRIMARY KEY (source_id, key)
+) WITHOUT ROWID;
+CREATE INDEX source_records_release ON source_records(release_id);
+
+CREATE TABLE source_collections (
+  source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  record TEXT NOT NULL,             -- JSON of SourceCollection
+  PRIMARY KEY (source_id, name)
+) WITHOUT ROWID;
+
+-- Which entry of a game database a file or release matched.
+CREATE TABLE matches (
+  release_id INTEGER PRIMARY KEY REFERENCES releases(id) ON DELETE CASCADE,
+  database TEXT NOT NULL,
+  list TEXT NOT NULL,
+  version TEXT NOT NULL,
+  entry TEXT NOT NULL,
+  algo TEXT NOT NULL,               -- sha1, md5, crc32, serial, name
+  verified INTEGER NOT NULL
+);
+
+CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE release_tags (
+  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (release_id, tag_id)
+) WITHOUT ROWID;
+CREATE INDEX release_tags_tag ON release_tags(tag_id);
+
+-- Uncertain things that wait for the person. Rejected ones are kept, so they never return.
+CREATE TABLE questions (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,               -- field, media, unmatched-media, system, file-name-match
+  grp TEXT NOT NULL,                -- questions with the same group are answered together
+  subject TEXT NOT NULL UNIQUE,     -- stable key of the evidence
+  release_id INTEGER REFERENCES releases(id) ON DELETE CASCADE,
+  payload TEXT NOT NULL,            -- JSON
+  state TEXT NOT NULL DEFAULT 'open', -- open, accepted, rejected, ignored
+  answered_at TEXT,
+  batch INTEGER                     -- answers given together, for Undo
+);
+CREATE INDEX questions_open ON questions(state, grp);
+
+-- What the last changes to several games replaced, as JSON.
+CREATE TABLE undo (id INTEGER PRIMARY KEY, action TEXT NOT NULL, before TEXT NOT NULL, at TEXT NOT NULL);
+
+-- Imports and exports for Activity.
+CREATE TABLE operations (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,               -- import, export
+  state TEXT NOT NULL,              -- running, interrupted, partial, done, discarded
+  place TEXT NOT NULL,
+  product TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  plan TEXT NOT NULL,               -- JSON, enough to continue
+  report TEXT                       -- JSON
+);

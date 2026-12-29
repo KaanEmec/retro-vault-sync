@@ -1,0 +1,21 @@
+//! The vault: one folder with the games, artwork and system files, and one SQLite catalog.
+//! No Tauri here, so everything can be tested without a window.
+
+pub mod backup;
+pub mod catalog;
+pub mod error;
+pub mod export;
+pub mod group;
+pub mod hash;
+pub mod health;
+pub mod identify;
+pub mod import;
+pub mod locate;
+pub mod manage;
+pub mod progress;
+pub mod reference;
+pub mod scan;
+pub mod system_files;
+pub mod vault;
+
+pub use error::{Error, Result};

@@ -1,0 +1,18 @@
+//! Launcher formats and target rules. No vault, no database, no Tauri.
+
+pub mod arcade;
+pub mod bios;
+pub mod descriptors;
+pub mod detect;
+pub mod gamelist;
+pub mod imgs;
+pub mod minui;
+pub mod model;
+pub mod muos;
+pub mod names;
+pub mod players;
+pub mod playlist;
+pub mod read;
+pub mod rules;
+pub mod systems;
+pub mod write;
