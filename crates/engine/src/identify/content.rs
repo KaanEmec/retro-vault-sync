@@ -185,7 +185,7 @@ fn of_chd(source: &mut dyn Source) -> Content {
             &[
                 "psx",
                 "saturn",
-                "megacd",
+                "segacd",
                 "pcenginecd",
                 "ps2",
                 "neogeocd",
@@ -194,7 +194,7 @@ fn of_chd(source: &mut dyn Source) -> Content {
                 "pcfx",
             ],
         ),
-        chd::Media::GdRom => ("GD-ROM in a CHD", &["dreamcast", "naomigd"]),
+        chd::Media::GdRom => ("GD-ROM in a CHD", &["dreamcast", "naomi"]),
         chd::Media::Dvd => ("DVD in a CHD", &["ps2", "psp"]),
         chd::Media::HardDisk | chd::Media::LaserDisc => ("arcade disk in a CHD", &["arcade"]),
         chd::Media::Unknown => ("CHD", &[]),
@@ -231,7 +231,7 @@ fn mega_drive(head: &[u8], size: u64) -> Option<Content> {
     let system = match console.as_str() {
         name if !name.starts_with("SEGA") => return None,
         name if name.contains("32X") => "sega32x",
-        name if name.contains("PICO") => "pico",
+        name if name.contains("PICO") => "segapico",
         _ => "megadrive",
     };
     Some(Content::sure("Mega Drive game", &[system]).serial(text(head, 0x180, 14)))

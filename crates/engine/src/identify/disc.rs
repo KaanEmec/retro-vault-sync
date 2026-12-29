@@ -62,13 +62,12 @@ fn sega(first: &[u8]) -> Option<Content> {
     }
     if first.starts_with(b"SEGA SEGAKATANA ") {
         return Some(
-            Content::sure("Dreamcast disc", &["dreamcast", "naomigd"])
-                .serial(text(first, 0x40, 10)),
+            Content::sure("Dreamcast disc", &["dreamcast", "naomi"]).serial(text(first, 0x40, 10)),
         );
     }
     // A few Mega-CD discs have other words after the first four letters.
     let mega_cd = first.starts_with(b"SEGA");
-    mega_cd.then(|| Content::sure("Mega-CD disc", &["megacd"]).serial(text(first, 0x180, 14)))
+    mega_cd.then(|| Content::sure("Mega-CD disc", &["segacd"]).serial(text(first, 0x180, 14)))
 }
 
 /// GameCube and Wii discs, and the copy of their header in other formats.

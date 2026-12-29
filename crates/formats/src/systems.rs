@@ -63,12 +63,19 @@ pub fn get(id: &str) -> Option<&'static System> {
 /// The console for an id, full name or folder name in any case. None for names that differ between
 /// launchers, such as `NGC`: use [`FolderSet::for_folder`] for those.
 pub fn find(name: &str) -> Option<&'static System> {
-    let named = |same: fn(&str, &str) -> bool| {
-        all().iter().find(|s| {
-            same(s.id, name) || same(s.name, name) || s.aliases.iter().any(|a| same(a, name))
+    // An import asks this for every folder of a source.
+    static NAMES: LazyLock<[HashMap<String, &System>; 2]> = LazyLock::new(|| {
+        [lower, letters].map(|key| {
+            let mut names = HashMap::new();
+            for system in all() {
+                for name in [system.id, system.name].iter().chain(&system.aliases) {
+                    names.entry(key(name)).or_insert(system);
+                }
+            }
+            names
         })
-    };
-    named(same_name).or_else(|| named(same_letters))
+    });
+    NAMES[0].get(&lower(name)).or_else(|| NAMES[1].get(&letters(name))).copied()
 }
 
 /// The folders of a target, by the name in its rule file. None if there is no such table.
@@ -80,6 +87,11 @@ pub fn folders(set: &str) -> Option<&'static FolderSet> {
             .collect()
     });
     SETS.get(set)
+}
+
+/// The folders of all launchers, for asking which consoles use a file type.
+pub fn every_folder() -> impl Iterator<Item = &'static Folder> {
+    TABLES.iter().filter_map(|(name, ..)| folders(name)).flat_map(FolderSet::iter)
 }
 
 impl FolderSet {
@@ -158,13 +170,20 @@ fn tag(name: &str) -> &str {
     name.strip_suffix(')').and_then(|n| n.rsplit_once('(')).map_or(name, |(_, tag)| tag)
 }
 
+fn lower(name: &str) -> String {
+    tag(name).to_lowercase()
+}
+
 fn same_name(a: &str, b: &str) -> bool {
-    tag(a).to_lowercase() == tag(b).to_lowercase()
+    lower(a) == lower(b)
 }
 
 /// muOS ignores spaces and dashes in folder names. People add them too.
+fn letters(name: &str) -> String {
+    lower(name).replace([' ', '-', '_', '+'], "")
+}
+
 fn same_letters(a: &str, b: &str) -> bool {
-    let letters = |n: &str| tag(n).to_lowercase().replace([' ', '-', '_', '+'], "");
     letters(a) == letters(b)
 }
 

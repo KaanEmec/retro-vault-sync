@@ -13,7 +13,7 @@ mod tests;
 use crate::Result;
 use crate::identify::types;
 use crate::progress::Progress;
-use crate::scan::{FoundFile, Scan, extension, note, parent};
+use crate::scan::{FoundFile, Scan, note, parent};
 use formats::model::Note;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -247,7 +247,7 @@ impl<'a> Grouping<'a> {
     fn single_files(&mut self) {
         let files: Vec<&FoundFile> = self.free().collect();
         for file in files {
-            let mut game = match extension(&file.path).as_str() {
+            let mut game = match types::type_of(&file.path).as_str() {
                 // ES-DE reads up to this size and takes the text as the id of a title.
                 "ps3" | "ps4" | "psvita" | "steam" if file.size <= 4096 => {
                     let mut game = Game::single(Kind::Pointer, &file.path);
@@ -258,7 +258,7 @@ impl<'a> Grouping<'a> {
                 "lnk" | "url" | "desktop" | "sh" | "bat" | "cmd" => {
                     Game::single(Kind::Shortcut, &file.path)
                 }
-                extension if types::is_game(extension) => Game::single(Kind::Game, &file.path),
+                file_type if types::is_game(file_type) => Game::single(Kind::Game, &file.path),
                 _ => continue,
             };
             game.system = folders::system_of_suffix(&file.path);

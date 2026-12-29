@@ -58,7 +58,7 @@ fn cartridges_are_known_by_their_header() {
         assert_eq!(seen(&rom::n64(1, order)), (vec!["n64"], None));
     }
     assert_eq!(seen(&file(4096, &[(0x100, b"SEGA 32X U      ")])).0, ["sega32x"]);
-    assert_eq!(seen(&file(4096, &[(0x100, b"SEGA PICO       ")])).0, ["pico"]);
+    assert_eq!(seen(&file(4096, &[(0x100, b"SEGA PICO       ")])).0, ["segapico"]);
     assert_eq!(
         seen(&file(0x8000, &[(0x7FF0, b"TMR SEGA"), (0x7FFF, &[0x4C])])).0,
         ["mastersystem"]
@@ -91,7 +91,7 @@ fn discs_are_known_in_cooked_and_raw_images() {
         ),
         (disc::saturn(1), "saturn", "T-00000"),
         (disc::dreamcast(1), "dreamcast", "T-00000"),
-        (disc::sega_cd(1), "megacd", "GM T-00000-00"),
+        (disc::sega_cd(1), "segacd", "GM T-00000-00"),
     ];
     for (image, system, serial) in discs {
         let expected = (vec![*system], Some(serial.to_string()));
@@ -206,7 +206,7 @@ fn xbox_discs_are_told_apart_by_their_program() {
 fn a_chd_gives_its_medium_and_reports_what_is_wrong_with_it() {
     let cd = read("x.chd", &disc::chd(1, b"CHT2", None));
     assert!(!cd.sure && cd.systems.contains(&"psx") && cd.problem.is_none());
-    assert_eq!(read("x", &disc::chd(1, b"CHGD", None)).systems, ["dreamcast", "naomigd"]);
+    assert_eq!(read("x", &disc::chd(1, b"CHGD", None)).systems, ["dreamcast", "naomi"]);
 
     let problem = |data: &[u8]| read("x.chd", data).problem.map(|(code, _)| code);
     let whole = disc::chd(1, b"CHT2", None);

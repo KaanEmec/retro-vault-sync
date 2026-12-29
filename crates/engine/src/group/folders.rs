@@ -111,7 +111,7 @@ impl Grouping<'_> {
         }
         // Without a console folder around it, only a folder with nothing but the program's
         // own files is surely one game.
-        let alone = |file: &FoundFile| types::only_console(&extension(&file.path)).is_none();
+        let alone = |file: &FoundFile| !types::is_cartridge(&extension(&file.path));
         (console.is_none() && self.scan.below(folder).iter().all(alone)).then_some(folder)
     }
 
@@ -190,7 +190,6 @@ pub(super) fn system_of_suffix(path: &str) -> Option<&'static str> {
         "wine" | "windows" => "windows",
         "scummvm" | "svm" => "scummvm",
         "daphne" => "daphne",
-        "steam" => "steam",
         _ => return None,
     })
 }
