@@ -2,7 +2,9 @@
 //! then under its final name.
 
 use super::source::SourceFile;
+use crate::catalog::files::{FileKind, NewFile};
 use crate::error::IoPath;
+use crate::export::destination::size_on_drive;
 use crate::export::file_names::{self, FileSystem, Planned};
 use crate::hash;
 use crate::health::{modified, sha256_of};
@@ -42,6 +44,8 @@ pub(super) struct Meter<'a> {
     pub progress: &'a dyn Progress,
     pub done: u64,
     pub total: u64,
+    /// Smallest amount a file takes in the vault. The plan counts in blocks as well.
+    pub block: u64,
 }
 
 impl Meter<'_> {
@@ -59,6 +63,20 @@ pub(super) struct Staged {
     pub size: u64,
     pub mtime: i64,
     pub sha256: String,
+}
+
+impl Staged {
+    pub fn ready(self, path: String, kind: FileKind) -> Ready {
+        let Staged { temp, size, mtime, sha256 } = self;
+        Ready { temp, file: NewFile { path, kind, size, mtime, sha256: Some(sha256) } }
+    }
+}
+
+/// A copy that has a path to go to.
+#[derive(Debug)]
+pub(super) struct Ready {
+    pub temp: PathBuf,
+    pub file: NewFile,
 }
 
 /// The temporary folder of one import. It is on the vault's drive, so that the last step is
@@ -103,7 +121,7 @@ impl<'a> Stage<'a> {
     pub fn copy(
         &mut self,
         source: &SourceFile,
-        meter: &Meter,
+        meter: &mut Meter,
     ) -> std::result::Result<Staged, Failure> {
         self.count += 1;
         let temp = self.folder.join(format!("{}.part", self.count));
@@ -111,12 +129,16 @@ impl<'a> Stage<'a> {
         if result.is_err() {
             let _ = fs::remove_file(&temp);
         }
+        meter.done += size_on_drive(source.size, meter.block);
         result
     }
 
     /// Final paths for the files of one game or picture. `candidate(1)` is the first choice.
     /// Nothing that exists is ever replaced.
-    pub fn choose(&mut self, candidate: impl Fn(u32) -> Wanted) -> Result<Vec<String>> {
+    pub fn choose(
+        &mut self,
+        candidate: impl Fn(u32) -> Wanted,
+    ) -> std::result::Result<Vec<String>, Failure> {
         let mut number = 1;
         loop {
             let wanted = candidate(number);
@@ -126,7 +148,7 @@ impl<'a> Stage<'a> {
             let names = file_names::plan(&planned, ANY_DRIVE);
             if !names.clashes.is_empty() {
                 let text = "two of its files would have the same name in the vault";
-                return Err(Error::Invalid(text.into()));
+                return Err(Failure::File(text.into()));
             }
             let own_folder = wanted.own_folder.zip(names.paths.first()).map(|(depth, path)| {
                 path.split('/').take(depth).collect::<Vec<_>>().join("/")
@@ -152,20 +174,18 @@ impl<'a> Stage<'a> {
 
     /// Gives the copies their final names. Until [`Stage::committed`] a crash can still
     /// find them.
-    pub fn place(&self, files: &[(Staged, String)]) -> Result<()> {
-        let moves: Vec<Move> = files
-            .iter()
-            .map(|(staged, path)| Move { path: path.clone(), size: staged.size })
-            .collect();
+    pub fn place<'r>(&self, files: impl Iterator<Item = &'r Ready> + Clone) -> Result<()> {
+        let to_move = |ready: &Ready| Move { path: ready.file.path.clone(), size: ready.file.size };
+        let moves: Vec<Move> = files.clone().map(to_move).collect();
         let list = self.folder.join(MOVES);
         let text = serde_json::to_vec(&moves).map_err(|e| Error::Invalid(e.to_string()))?;
         let mut file = File::create(&list).at(&list)?;
         file.write_all(&text).and_then(|()| file.sync_all()).at(&list)?;
-        for (staged, path) in files {
-            let to = self.vault.resolve(path)?;
+        for Ready { temp, file } in files {
+            let to = self.vault.resolve(&file.path)?;
             let folder = to.parent().unwrap_or(self.vault.root());
             fs::create_dir_all(folder).at(folder)?;
-            fs::rename(&staged.temp, &to).at(&to)?;
+            fs::rename(temp, &to).at(&to)?;
         }
         Ok(())
     }

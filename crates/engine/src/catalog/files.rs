@@ -143,6 +143,26 @@ impl Catalog {
         Ok(found)
     }
 
+    /// Files that could be a copy of one with such a size.
+    pub fn files_with_sizes(&self, sizes: &[u64]) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE size IN (SELECT value FROM json_each(?1)) ORDER BY id",
+            [super::to_json(&sizes)?],
+            stored_file,
+        )
+    }
+
+    /// The next game files after `after` that nobody read for their hashes yet.
+    pub fn files_without_hashes(&self, after: i64, limit: usize) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE id > ?1 AND kind = 'rom' AND NOT EXISTS
+               (SELECT 1 FROM file_hashes WHERE file_id = id AND scope = 'raw' AND algo = 'sha1')
+             ORDER BY id LIMIT ?2",
+            (after, limit),
+            stored_file,
+        )
+    }
+
     /// Releases that have any of these files as a part, as `(file, release)`.
     pub fn releases_with_files(&self, files: &[i64]) -> Result<Vec<(i64, i64)>> {
         self.rows(

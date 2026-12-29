@@ -2,6 +2,7 @@
 //! Titles are never compared, because two editions of a game often share one.
 
 use super::arcade::is_arcade;
+use super::stage::Ready;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
 use crate::catalog::Catalog;
@@ -34,8 +35,10 @@ pub(super) struct ComparedGame {
     pub known: Option<i64>,
     /// Consoles for which the vault has a game with these files.
     pub systems: Vec<String>,
-    /// For each part, whether its bytes are in the vault.
+    /// For each of the game's files, whether its bytes are in the vault.
     pub parts: Vec<bool>,
+    /// The source says something else than at the last import.
+    pub is_changed: bool,
 }
 
 impl ComparedGame {
@@ -61,11 +64,19 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
             found.push(same.or_else(|| files.likely(file).map(|stored| stored.id)));
         }
         let known = before.filter(|release| continues(release, game, &found));
+        let is_changed = match &known {
+            Some(release) => {
+                let records = vault.catalog.records(release.id)?;
+                game.entries.iter().any(|entry| !records.iter().any(|(_, old)| old == entry))
+            }
+            None => false,
+        };
         let same = releases_with(game, &found, &vault.catalog)?;
         compared.games.push(ComparedGame {
             known: known.map(|release| release.id),
             systems: same.into_iter().map(|release| release.system).collect(),
             parts: found.iter().map(Option::is_some).collect(),
+            is_changed,
         });
         for media in &game.media {
             if files.likely(&media.file).is_some() {
@@ -168,10 +179,14 @@ pub(super) fn releases_with(
 /// Files of the vault that could have the bytes of a file in the source.
 pub(super) struct KnownFiles<'a> {
     vault: &'a Vault,
-    /// Not looked at yet, by size.
-    by_size: HashMap<u64, Vec<StoredFile>>,
-    /// By size and samples.
-    sampled: HashMap<(u64, Sample), StoredFile>,
+    by_size: HashMap<u64, Vec<Candidate>>,
+}
+
+struct Candidate {
+    file: StoredFile,
+    /// Taken on first use. `None` also when the file is gone: it can't stand for another one.
+    sample: Option<Sample>,
+    is_sampled: bool,
 }
 
 type Sample = [u8; 32];
@@ -182,27 +197,28 @@ impl<'a> KnownFiles<'a> {
         let media = source.games.iter().flat_map(|game| &game.media).map(|m| m.file.size);
         let loose = source.loose.iter().map(|loose| loose.file.size);
         let sizes: HashSet<u64> = parts.chain(media).chain(loose).collect();
-        let mut files =
-            KnownFiles { vault, by_size: HashMap::new(), sampled: HashMap::new() };
-        for file in vault.catalog.files_with_sizes(&Vec::from_iter(sizes))? {
-            files.add(file);
-        }
+        let mut files = KnownFiles { vault, by_size: HashMap::new() };
+        files.add(vault.catalog.files_with_sizes(&Vec::from_iter(sizes))?);
         Ok(files)
     }
 
-    pub fn add(&mut self, file: StoredFile) {
-        self.by_size.entry(file.size).or_default().push(file);
+    pub fn add(&mut self, files: Vec<StoredFile>) {
+        for file in files {
+            let candidate = Candidate { file, sample: None, is_sampled: false };
+            self.by_size.entry(candidate.file.size).or_default().push(candidate);
+        }
     }
 
     /// A file with the same size and the same samples.
     pub fn likely(&mut self, file: &SourceFile) -> Option<&StoredFile> {
-        for stored in self.by_size.remove(&file.size).unwrap_or_default() {
-            // A file that is gone can't stand for another one.
-            if let Ok(sample) = sample(&self.vault.root().join(&stored.path), stored.size) {
-                self.sampled.entry((stored.size, sample)).or_insert(stored);
-            }
+        let candidates = self.by_size.get_mut(&file.size)?;
+        let wanted = sample(&file.path, file.size).ok()?;
+        for candidate in candidates.iter_mut().filter(|candidate| !candidate.is_sampled) {
+            let path = self.vault.root().join(&candidate.file.path);
+            candidate.sample = sample(&path, file.size).ok();
+            candidate.is_sampled = true;
         }
-        self.sampled.get(&(file.size, sample(&file.path, file.size).ok()?))
+        candidates.iter().find(|c| c.sample == Some(wanted)).map(|c| &c.file)
     }
 
     /// A file with the same bytes.
@@ -211,6 +227,16 @@ impl<'a> KnownFiles<'a> {
         let sha256 = likely.sha256.as_ref()?;
         (sha256_of(&file.path).ok()? == *sha256).then_some(likely.id)
     }
+}
+
+/// Whether a copy that isn't in the catalog yet could have the bytes of this file.
+pub(super) fn is_among(file: &SourceFile, copies: &[&Ready]) -> bool {
+    let mut same_size = copies.iter().filter(|copy| copy.file.size == file.size).peekable();
+    if same_size.peek().is_none() {
+        return false;
+    }
+    let wanted = sample(&file.path, file.size).ok();
+    wanted.is_some() && same_size.any(|copy| sample(&copy.temp, file.size).ok() == wanted)
 }
 
 /// Start, middle and end of a file. Headers and checksums make these differ between games.
@@ -229,9 +255,8 @@ fn sample(path: &Path, size: u64) -> std::io::Result<Sample> {
 }
 
 /// A game of the source with its files in the vault.
-pub(super) struct Incoming<'a> {
+pub(super) struct Incoming {
     pub source: i64,
-    pub game: &'a FoundGame,
     pub fields: Fields,
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
@@ -243,7 +268,7 @@ pub(super) fn bring_up_to_date(
     catalog: &Catalog,
     release: &Release,
     incoming: &Incoming,
-) -> Result<u64> {
+) -> Result<usize> {
     let mut added = Vec::new();
     for part in &incoming.parts {
         match (release.parts.iter().find(|p| p.name == part.name), part.file) {
@@ -268,7 +293,7 @@ pub(super) fn bring_up_to_date(
         if is_counter(conflict.field) {
             continue;
         }
-        asked += u64::from(catalog.ask(&NewQuestion {
+        asked += usize::from(catalog.ask(&NewQuestion {
             group: format!("field:{}", conflict.field),
             subject: format!("field:{}:{}:{}", release.id, conflict.field, conflict.incoming),
             release: Some(release.id),
@@ -280,16 +305,15 @@ pub(super) fn bring_up_to_date(
             },
         })?);
     }
-    let mut kinds: HashSet<MediaType> = release.media.iter().map(|media| media.kind).collect();
     // Several new pictures of a kind the game had none of all come in.
-    let had = std::mem::take(&mut kinds);
+    let had: HashSet<MediaType> = release.media.iter().map(|media| media.kind).collect();
     for media in &incoming.media {
         let is_linked = release.media.iter().any(|m| m.file.id == media.file && m.kind == media.kind);
         if is_linked {
             continue;
         }
         if had.contains(&media.kind) {
-            asked += u64::from(ask_media(catalog, media.file, media.kind, Some(release.id), source)?);
+            asked += usize::from(ask_media(catalog, media.file, media.kind, Some(release.id), source)?);
         } else {
             catalog.add_media(release.id, media)?;
         }

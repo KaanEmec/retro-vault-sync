@@ -229,6 +229,32 @@ impl Catalog {
         })
     }
 
+    /// Gives arcade games the BIOS, parent and device sets they lack, once these are in the
+    /// vault as sets of their own.
+    pub fn link_arcade_sets(&self) -> Result<()> {
+        self.batch(|| {
+            let found: Vec<(i64, String, i64)> = self.rows(
+                "SELECT missing.release_id, missing.name, min(set_file.file_id)
+                 FROM release_files missing JOIN releases r ON r.id = missing.release_id
+                 JOIN releases other ON other.system = r.system AND other.id != r.id
+                 JOIN release_files set_file ON set_file.release_id = other.id
+                   AND set_file.name = missing.name COLLATE NOCASE
+                 WHERE missing.file_id IS NULL AND missing.role = 'member'
+                   AND set_file.file_id IS NOT NULL
+                   AND (set_file.is_entry OR missing.name NOT LIKE '%.zip')
+                   AND EXISTS (SELECT 1 FROM matches WHERE release_id = missing.release_id
+                               AND database = 'arcade')
+                 GROUP BY missing.release_id, missing.name",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            for (release, name, file) in found {
+                self.set_part_file(release, &name, file)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Links a picture, video or manual. The first one of its kind becomes the main one.
     /// Linking the same file again changes nothing. Returns the id of the link.
     pub fn add_media(&self, release: i64, media: &NewMedia) -> Result<i64> {

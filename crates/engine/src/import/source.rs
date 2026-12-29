@@ -153,6 +153,7 @@ impl Source {
             let tree = Tree::read(&root, &source.library, progress)?;
             source.add_games(&tree, lists);
             source.add_rest(&tree, &mut pictures);
+            source.saves.extend(tree.saves);
         }
         let listed: HashSet<&Path> =
             source.games.iter().flat_map(|g| &g.media).map(|m| m.file.path.as_path()).collect();
@@ -170,6 +171,13 @@ impl Source {
         source.saves.sort();
         source.saves.dedup();
         Ok(source)
+    }
+
+    /// The folder that names this source in the catalog.
+    pub(super) fn root(&self) -> String {
+        let root = &self.request.found.root;
+        let root = if root.as_os_str().is_empty() { &self.request.chosen } else { root };
+        root.to_string_lossy().into_owned()
     }
 
     /// How many games were found, BIOS and device sets of arcade machines left out.
@@ -246,7 +254,7 @@ impl Source {
                 let file = tree.scan.find(&part.path)?;
                 Some(FoundPart {
                     name: named(&part.name),
-                    role: role(part.role),
+                    role: part.role,
                     is_entry: game.start.as_ref() == Some(&part.path),
                     disc: part.disc,
                     file: Some(source_file(&tree.scan, file)),
@@ -255,13 +263,9 @@ impl Source {
             })
             .collect();
         parts.extend(game.missing.iter().map(|part| {
-            FoundPart { disc: part.disc, ..missing_part(named(&part.name), role(part.role)) }
+            FoundPart { disc: part.disc, ..missing_part(named(&part.name), part.role) }
         }));
-        let mut kind = match game.kind {
-            group::Kind::Pointer => ReleaseKind::Pointer,
-            group::Kind::Shortcut => ReleaseKind::Shortcut,
-            group::Kind::Game | group::Kind::Orphan => ReleaseKind::Game,
-        };
+        let mut kind = game.kind;
         let mut guesses = names::parse(&name, is_arcade).fields();
         let mut arcade = None;
         if let Some(found) = found {
@@ -274,7 +278,12 @@ impl Source {
         }
         let mut media = Vec::new();
         for entry in &entries {
-            media.extend(entry.media.iter().filter_map(listed_media));
+            for picture in entry.media.iter().filter_map(listed_media) {
+                // The discs of a game often name the same cover.
+                if !media.iter().any(|m: &FoundMedia| m.file.path == picture.file.path) {
+                    media.push(picture);
+                }
+            }
         }
         self.games.push(FoundGame {
             group,
@@ -477,10 +486,6 @@ fn parent_folder(path: &Path) -> &Path {
 
 fn folder_name(path: &Path) -> String {
     path.file_name().map_or("Games".into(), |name| name.to_string_lossy().into_owned())
-}
-
-fn role(role: group::Role) -> Role {
-    Role::parse(role.as_str()).unwrap_or(Role::Member)
 }
 
 fn missing_part(name: String, role: Role) -> FoundPart {
