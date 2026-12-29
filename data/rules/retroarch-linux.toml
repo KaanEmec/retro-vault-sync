@@ -1,0 +1,57 @@
+# The export root is the home folder.
+# Favourites and play counts are in files of their own, which belong to the device and aren't written.
+# Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
+# One picture for each game and kind, because the newest versions look for names in another order.
+id = "retroarch-linux"
+name = "RetroArch on Linux"
+product = "retroarch"
+writer = "playlist"
+runs_on = ["linux"]
+version = "1.22.2"
+sources = [
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
+  "https://docs.libretro.com/guides/roms-playlists-thumbnails/",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_unix.c",
+]
+folders = "vault"
+lists = [".config/retroarch/playlists/{libretro}.lpl"]
+bios = ".config/retroarch/system"
+saves = [".config/retroarch/saves", ".config/retroarch/states"]
+close = ["retroarch"]
+steps = ["Start RetroArch again.", "Choose a core when you start a game for the first time."]
+help = [
+  "RetroArch reads its playlists when it starts.",
+  "RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.",
+  "A game with several discs is in the list once. Its core has to support playlists.",
+]
+not_established = ["Where the Steam version on Windows and Linux keeps its folder."]
+
+media = [
+  { name = "Named_Boxarts", from = ["cover"], path = ".config/retroarch/thumbnails/{libretro}/Named_Boxarts/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Snaps", from = ["screenshot"], path = ".config/retroarch/thumbnails/{libretro}/Named_Snaps/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Titles", from = ["title_screen"], path = ".config/retroarch/thumbnails/{libretro}/Named_Titles/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Logos", from = ["logo"], path = ".config/retroarch/thumbnails/{libretro}/Named_Logos/{title}.png", formats = ["png"], max = [512, 1024] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+
+[fields]
+title = { name = "label" }
+
+[[detect]]
+all = [".config/retroarch/retroarch.cfg"]

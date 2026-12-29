@@ -1,0 +1,56 @@
+id = "miyoo-stock"
+name = "Miyoo stock"
+product = "miyoo-stock"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "unknown"
+sources = [
+  "https://github.com/OnionUI/Onion/tree/07505ea58c7bba698d6b9220ff43946a43cac76b",
+]
+folders = "miyoo-stock"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
+delete = ["Roms/{folder}/{folder}_cache6.db", "Roms/{folder}/{folder}_cache2.db"]
+help = [
+  "Press SELECT in a game list and choose Refresh all roms.",
+  "Some consoles show up only after their package is installed on the device.",
+  "Games in subfolders show their file names.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+subfolders = false
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{stem}.png"
+formats = ["png"]
+max = [250, 360]
+
+[fields]
+title = { name = "name" }
+
+[options]
+list = "miyoogamelist.xml"
+list-when = "title-differs"
+list-holds = "every-game"
+console-config = "Emu/{folder}/config.json"
+
+[[detect]]
+all = ["Emu", "App", "Roms", "miyoo"]
+none = ["RApp", ".tmp_update/onionVersion", "spruce", ".allium", "Koriki"]

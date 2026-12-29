@@ -1,0 +1,79 @@
+# The export root is the GAMES partition, with the console folders directly in it.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# The emulator of a game is chosen in a settings file on the system partition, which the card doesn't show.
+# Pictures of 640 pixels are advice for small screens and little memory, not a limit.
+id = "amberelec"
+name = "AmberELEC"
+product = "amberelec"
+writer = "gamelist"
+runs_on = ["card"]
+version = "20230203 and prereleases of 2026-10"
+sources = [
+  "https://github.com/AmberELEC/emulationstation/blob/e3846751ce50fdced1f2bbd7a5bb51f4da2e7007/es-app/src/MetaData.cpp",
+  "https://github.com/AmberELEC/AmberELEC/blob/66feb7579b600ed1bd38802b98d5b2521008d8b7/packages/ui/emulationstation/config/es_systems.cfg",
+  "https://github.com/AmberELEC/AmberELEC/blob/66feb7579b600ed1bd38802b98d5b2521008d8b7/packages/sysutils/busybox/scripts/fs-resize",
+  "https://github.com/AmberELEC/AmberELEC/blob/66feb7579b600ed1bd38802b98d5b2521008d8b7/packages/games/tools/retroarch/sources/retroarch.cfg",
+]
+folders = "amberelec"
+file_systems = ["exFAT"]
+lists = ["{folder}/gamelist.xml"]
+bios = "bios"
+saves = ["{folder}", "savestates"]
+before = [
+  "Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.",
+  "If the device has two cards, use the second one. AmberELEC takes games, system files and saves from it.",
+]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "AmberELEC shows only consoles it has a folder for.",
+  "Files that macOS adds, such as ._Game.gba, show up as games. AmberELEC has a tool that removes them.",
+]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Whether the prereleases of 2026 join two cards.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "marquee", from = ["logo"], path = "{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "boxback", from = ["back_cover"], path = "{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "cartridge", from = ["physical_media"], path = "{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "fanart", from = ["fanart"], path = "{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "map", from = ["map"], path = "{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "bezel", "other"]
+
+[roms]
+path = "{folder}"
+hide_discs = true
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+
+[[detect]]
+all = ["bios", "bezels", "BGM"]
+
+[[detect]]
+volume = "GAMES"
+all = ["bios"]
