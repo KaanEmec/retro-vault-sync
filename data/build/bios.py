@@ -23,7 +23,9 @@ HEADER = ["list", "system", "emulators", "level", "group", "mode", "region", "pa
 # Names that other projects use for a system of ours.
 SYSTEMS = {"genesis": "megadrive", "megacd": "segacd", "tg16": "pcengine", "turbografx16": "pcengine",
            "tg-cd": "pcenginecd", "famicom": "nes", "sfc": "snes", "gamecube": "gc", "3ds": "n3ds",
-           "pcecd": "pcenginecd", "amigacdtv": "cdtv", "jaguarcd": "atarijaguarcd", "64dd": "n64dd", "jaguar": "atarijaguar", "lynx": "atarilynx"}
+           "pcecd": "pcenginecd", "amigacdtv": "cdtv", "jaguarcd": "atarijaguarcd", "64dd": "n64dd", "jaguar": "atarijaguar", "lynx": "atarilynx",
+           # Only Mega Drive games with CD sound ask for the Sega CD BIOS.
+           "megadrive-msu": "segacd", "msu-md": "segacd"}
 
 # libretro database names that several of our systems share.
 DATABASES = {"Commodore - Amiga": "amiga", "MAME": "arcade", "FBNeo - Arcade Games": "arcade"}

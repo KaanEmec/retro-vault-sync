@@ -130,7 +130,7 @@ fn row(line: &'static str) -> Option<Row> {
     let mut cell = || cells.next();
     Some(Row {
         list: cell()?,
-        system: cell()?,
+        system: system_id(cell()?),
         emulators: cell()?,
         level: match cell()? {
             "required" => Level::Required,
@@ -149,17 +149,9 @@ fn row(line: &'static str) -> Option<Row> {
     })
 }
 
-/// Regional twins share one rule set.
+/// The lists name consoles in their own way.
 fn system_id(system: &str) -> &str {
-    match system {
-        "genesis" => "megadrive",
-        "megacd" => "segacd",
-        "tg16" => "pcengine",
-        "tg-cd" => "pcenginecd",
-        "famicom" => "nes",
-        "sfc" => "snes",
-        other => other,
-    }
+    crate::systems::find(system).map_or(system, |s| s.id)
 }
 
 fn regions(region: &str) -> Vec<&'static str> {

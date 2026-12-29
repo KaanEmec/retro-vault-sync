@@ -1,0 +1,65 @@
+es-de	trimui	crossmix	nextui	onion	spruceos	anbernic-stock	garlicos	darkos	rocknix	amberelec	knulli	muos	catalogue
+nes	FC	FC	FC	FC	FC	FC	FC	nes	nes	nes	nes	nes	Nintendo NES - Famicom
+famicom	FC	FC	FC	FC	FC	FC	FC	famicom	famicom	famicom	nes	famicom	Nintendo NES - Famicom
+fds	FDS	FDS	FDS	FDS	FDS	FDS	FDS	fds	fds	fds	fds	fds	Nintendo Famicom Disk System
+snes	SFC	SFC	SFC	SFC	SFC	SFC	SFC	snes	snes	snes	snes	snes	Nintendo SNES - SFC
+sfc	SFC	SFC	SFC	SFC	SFC	SFC	SFC	sfc	sfc	sfc	snes	sfc	Nintendo SNES - SFC
+satellaview	-	SATELLAVIEW	-	SATELLAVIEW	SATELLAVIEW	-	SATELLAVIEW	satellaview	satellaview	satellaview	satellaview	satellaview	Nintendo SNES - SFC
+gb	GB	GB	GB	GB	GB	GB	GB	gb	gb	gb	gb	gb	Nintendo Game Boy
+gbc	GBC	GBC	GBC	GBC	GBC	GBC	GBC	gbc	gbc	gbc	gbc	gbc	Nintendo Game Boy Color
+gba	GBA	GBA	GBA	GBA	GBA	GBA	GBA	gba	gba	gba	gba	gba	Nintendo Game Boy Advance
+sgb	SGB	SGB	SGB	SGB	SGB	-	SGB	sgb	-	-	sgb	-	-
+n64	N64	N64	-	-	N64	N64	-	n64	n64	n64	n64	n64	Nintendo N64
+nds	NDS	NDS	-	NDS	NDS	NDS	NDS	nds	nds	nds	nds	nds	Nintendo DS
+virtualboy	-	VB	VB	VB	VB	VB	VB	virtualboy	virtualboy	virtualboy	virtualboy	virtualboy	Nintendo Virtual Boy
+pokemini	-	POKEMINI	PKM	POKE	POKE	POKE	POKE	pokemonmini	pokemini	pokemini	pokemini	pokemini	Nintendo Pokemon Mini
+gameandwatch	GW	GW	-	GW	GW	GW	GW	gameandwatch	gameandwatch	gameandwatch	gameandwatch	gameandwatch	Handheld Electronic - Game and Watch
+mastersystem	MS	MS	SMS	MS	MS	SMS	MS	mastersystem	mastersystem	mastersystem	mastersystem	mastersystem	Sega Master System
+genesis	MD	MD	MD	MD	MD	MD	MD	genesis	genesis	genesis	megadrive	genesis	Sega Mega Drive - Genesis
+megadrive	MD	MD	MD	MD	MD	MD	MD	megadrive	megadrive	megadrive	megadrive	megadrive	Sega Mega Drive - Genesis
+segacd	MDCD	SEGACD	SEGACD	SEGACD	SEGACD	MDCD	SEGACD	segacd	segacd	segacd	segacd	segacd	Sega Mega CD - Sega CD
+sega32x	MD32X	SEGA32X	32X	THIRTYTWOX	THIRTYTWOX	SEGA32X	THIRTYTWOX	sega32x	sega32x	sega32x	sega32x	sega32x	Sega 32X
+gamegear	GG	GG	GG	GG	GG	GG	GG	gamegear	gamegear	gamegear	gamegear	gamegear	Sega Game Gear
+sg-1000	SG1000	SG1000	SG1000	SEGASGONE	SEGASGONE	-	SEGASGONE	sg-1000	sg-1000	sg-1000	sg1000	sg1000	Sega SG-1000
+saturn	SS	SATURN	-	-	SATURN	SATURN	-	saturn	saturn	saturn	saturn	saturn	Sega Saturn
+dreamcast	DC	DC	-	-	DC	DREAMCAST	-	dreamcast	dreamcast	dreamcast	dreamcast	dreamcast	Sega Dreamcast
+psx	PS	PS	PS	PS	PS	PS	PS	psx	psx	psx	psx	psx	Sony PlayStation
+psp	PSP	PSP	-	-	PSP	PSP	-	psp	psp	psp	psp	psp	Sony PlayStation Portable
+pcengine	PCE	PCE	PCE	PCE	PCE	PCE	PCE	pcengine	pcengine	pcengine	pcengine	pcengine	NEC PC Engine
+pcenginecd	PCECD	PCECD	-	PCECD	PCECD	PCECD	PCECD	pcenginecd	pcenginecd	pcenginecd	pcenginecd	pcenginecd	NEC PC Engine CD
+supergrafx	-	SFX	-	SGFX	SGFX	-	SGFX	supergrafx	sgfx	sgfx	supergrafx	supergrafx	NEC PC Engine SuperGrafx
+pcfx	-	PCFX	-	PCFX	PCFX	-	-	pcfx	pcfx	pcfx	pcfx	pcfx	NEC PC-FX
+ngp	NGP	NGP	NGP	NGP	NGP	NGP	NGP	ngp	ngp	ngp	ngp	ngp	SNK Neo Geo Pocket - Color
+ngpc	NGP	NGC	NGPC	NGP	NGPC	NGP	NGP	ngpc	ngpc	ngpc	ngpc	ngpc	SNK Neo Geo Pocket - Color
+neogeo	NEOGEO	NEOGEO	-	NEOGEO	NEOGEO	NEOGEO	NEOGEO	neogeo	neogeo	neogeo	neogeo	neogeo	SNK Neo Geo
+neogeocd	-	NEOCD	-	NEOCD	NEOCD	NEOCD	NEOCD	neogeocd	neocd	neocd	neogeocd	neogeocd	SNK Neo Geo CD
+atari2600	ATARI2600	ATARI2600	A2600	ATARI	ATARI	A2600	ATARI	atari2600	atari2600	atari2600	atari2600	atari2600	Atari 2600
+atari5200	-	ATARI5200	A5200	FIFTYTWOHUNDRED	FIFTYTWOHUNDRED	A5200	FIFTYTWOHUNDRED	atari5200	atari5200	atari5200	atari5200	atari5200	Atari 5200
+atari7800	ATARI7800	ATARI7800	A7800	SEVENTYEIGHTHUNDRED	SEVENTYEIGHTHUNDRED	A7800	SEVENTYEIGHTHUNDRED	atari7800	atari7800	atari7800	atari7800	atari7800	Atari 7800
+atarilynx	LYNX	LYNX	LYNX	LYNX	LYNX	LYNX	LYNX	atarilynx	atarilynx	atarilynx	lynx	atarilynx	Atari Lynx
+atarijaguar	-	-	-	JAGUAR	JAGUAR	-	-	atarijaguar	atarijaguar	atarijaguar	jaguar	atarijaguar	Atari Jaguar
+wonderswan	WS	WS	-	WS	WS	WS	WS	wonderswan	wonderswan	wonderswan	wswan	wonderswan	Bandai WonderSwan Color
+wonderswancolor	WS	WSC	-	WS	WSC	WS	WS	wonderswancolor	wonderswancolor	wonderswancolor	wswanc	wonderswancolor	Bandai WonderSwan Color
+arcade	ARCADE	FBNEO	FBN	ARCADE	ARCADE	FBNEO	ARCADE	arcade	arcade	arcade	fbneo	arcade	Arcade
+fbneo	FBNEO	FBNEO	FBN	FBNEO	FBNEO	FBNEO	FBNEO	arcade	fbneo	fbneo	fbneo	fbneo	Arcade
+mame	MAME	MAME	-	ARCADE	ARCADE	MAME	ARCADE	mame	mame	mame	mame	mame	Arcade
+cps1	CPS1	CPS1	FBN	CPS1	CPS1	CPS1	CPS1	cps1	cps1	arcade	fbneo	cps1	Arcade
+cps2	CPS2	CPS2	FBN	CPS2	CPS2	CPS2	CPS2	cps2	cps2	arcade	fbneo	cps2	Arcade
+cps3	CPS3	CPS3	FBN	CPS3	CPS3	CPS3	CPS3	cps3	cps3	arcade	fbneo	cps3	Arcade
+naomi	-	NAOMI	-	-	NAOMI	NAOMI	-	naomi	naomi	naomi	naomi	naomi	Sega Atomiswave Naomi
+atomiswave	-	ATOMISWAVE	-	-	ATOMISWAVE	ATOMISWAVE	-	atomiswave	atomiswave	atomiswave	atomiswave	atomiswave	Sega Atomiswave Naomi
+c64	-	C64	C64	COMMODORE	COMMODORE	C64	COMMODORE	c64	c64	c64	c64	c64	Commodore C64
+amiga	-	AMIGA	PUAE	AMIGA	AMIGA	AMIGA	AMIGA	amiga	amiga	amiga	amiga	amiga	Commodore Amiga
+amstradcpc	-	CPC	CPC	CPC	CPC	-	CPC	amstradcpc	amstradcpc	amstradcpc	amstradcpc	amstradcpc	Amstrad
+zxspectrum	-	ZXS	-	ZXS	ZXS	-	ZXS	zxspectrum	zxspectrum	zxspectrum	zxspectrum	zxs	Sinclair ZX Spectrum
+msx	-	MSX	MSX	MSX	MSX	MSX	MSX	msx	msx	msx	msx	msx	Microsoft MSX
+dos	-	DOS	-	DOS	DOS	DOS	DOS	dos	pc	pc	dos	dos	PC DOS
+scummvm	-	SCUMMVM	-	SCUMMVM/Shortcuts	SCUMMVM	SCUMMVM	SCUMMVM	scummvm	-	scummvm	scummvm	scummvm	ScummVM
+x68000	-	X68000	-	X68000	X68000	-	-	x68000	x68000	x68000	x68000	x68000	Sharp X68000
+pc98	-	PC98	-	PCNINETYEIGHT	PC98	-	-	pc98	pc98	pc98	pc98	pc98	NEC PC98
+colecovision	-	COLECO	COLECO	COLECO	COLECO	-	COLECO	coleco	coleco	coleco	colecovision	colecovision	ColecoVision
+intellivision	-	INTELLIVISION	-	INTELLIVISION	INTELLIVISION	-	INTELLIVISION	intellivision	intellivision	intellivision	intellivision	intellivision	Mattel Intellivision
+vectrex	-	VECTREX	-	VECTREX	VECTREX	-	VECTREX	vectrex	vectrex	vectrex	vectrex	vectrex	GCE Vectrex
+odyssey2	-	-	-	ODYSSEY	ODYSSEY	-	ODYSSEY	odyssey2	odyssey	odyssey	o2em	odyssey2	Magnavox Odyssey - VideoPac
+pico8	PICO8	PICO	P8	PICO	PICO8	PICO	PICO	pico-8/carts	pico-8	pico-8	pico8	pico8	PICO-8
+tic80	-	TIC	-	TIC	TIC	-	TIC	tic80	tic-80	tic-80	tic80	tic80	TIC-80
