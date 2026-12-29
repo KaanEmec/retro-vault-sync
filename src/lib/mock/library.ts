@@ -1,0 +1,316 @@
+import type { Api } from '../api'
+import type * as T from '../types'
+import { art } from './art'
+import { otherSystems, shown, systems, titleOf, type MockGame } from './games'
+import { systemFileRows } from './system-files'
+import { fail, mediaBytes, systemName, total, type World } from './world'
+
+const allMedia: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
+const coreFields: T.Field[] = ['genre', 'release_date', 'players', 'developer', 'publisher']
+
+type LibraryApi = Pick<
+  Api,
+  | 'librarySummary'
+  | 'allSystems'
+  | 'listGames'
+  | 'gameIds'
+  | 'gameDetails'
+  | 'saveDetails'
+  | 'pictureUrl'
+  | 'setMainMedia'
+  | 'addMedia'
+  | 'setFavorite'
+  | 'tagsOf'
+  | 'changeTags'
+  | 'renameTag'
+  | 'deleteTag'
+  | 'changeSystem'
+  | 'undoChange'
+  | 'removalPreview'
+  | 'removeGames'
+>
+
+export function libraryApi(world: World): LibraryApi {
+  /** Covers taken from another picture, as `game id -> kind of the picture`. */
+  const chosenCover = new Map<number, T.MediaType>()
+
+  const tagList = (games: MockGame[]): T.Tag[] =>
+    world.tags.map(({ id, name }) => ({
+      id,
+      name,
+      games: games.filter((game) => game.tags.includes(name)).length,
+    }))
+
+  /** Changes several games at once and remembers how they were. */
+  function change(ids: number[], action: T.Change['action'], edit: (game: MockGame) => MockGame) {
+    const chosen = new Set(ids)
+    world.undo = { change: { action, games: ids.length }, games: world.games, tags: world.tags }
+    world.games = world.games.map((game) => (chosen.has(game.id) ? edit(game) : game))
+    world.changed()
+  }
+
+  function details(id: number): T.GameDetails {
+    const game = world.game(id)
+    const fields = [...new Set([...coreFields, 'title', 'region', ...Object.keys(game.edits)])]
+    return {
+      ...row(game),
+      tags: tagList([game]).filter((tag) => tag.games),
+      issue: issue(game),
+      fields: (fields as T.Field[]).map((field) => ({
+        field,
+        value: shown(game, field),
+        original: game.original[field] ?? null,
+        edited: field in game.edits,
+        source: field in game.original ? 'OLD CARD · ES-DE' : null,
+      })),
+      otherFields: [
+        { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },
+      ],
+      media: game.media.map((kind) => {
+        const picture = kind === 'cover' ? (chosenCover.get(id) ?? kind) : kind
+        return {
+          id: fileId(id, kind),
+          fileId: fileId(id, picture),
+          kind,
+          name: `${game.base}.${{ video: 'mp4', manual: 'pdf' }[kind as string] ?? 'png'}`,
+          bytes: mediaBytes(kind),
+          main: true,
+          status: 'verified',
+          region: game.region,
+          language: null,
+          disc: null,
+          duration: kind === 'video' ? 12 : null,
+          source: 'OLD CARD · ES-DE',
+        }
+      }),
+      files: files(game),
+      systemFiles: systemFileRows(world).filter((file) => file.system === game.system),
+    }
+  }
+
+  return {
+    async librarySummary() {
+      const games = world.games
+      return {
+        games: games.length,
+        bytes: total(games),
+        verified: games.filter((game) => game.status === 'verified').length,
+        favorites: games.filter((game) => game.favorite).length,
+        problems: problemCount(world),
+        systems: [...systems, ...otherSystems]
+          .map((system) => {
+            const own = games.filter((game) => game.system === system.id)
+            return { ...system, games: own.length, bytes: total(own) }
+          })
+          .filter((system) => system.games),
+        tags: tagList(games),
+        regions: [...new Set(games.map((game) => game.region))].sort(),
+        lastChange: world.undo?.change ?? null,
+      }
+    },
+    allSystems: async () =>
+      [...systems, ...otherSystems].sort((a, b) => a.name.localeCompare(b.name)),
+    async listGames(query, offset, limit) {
+      const games = matching(world, query)
+      return {
+        total: games.length,
+        bytes: total(games),
+        rows: games.slice(offset, offset + limit).map(row),
+      }
+    },
+    gameIds: async (query) => matching(world, query).map((game) => game.id),
+    gameDetails: async (id) => details(id),
+    async saveDetails(id, { set, revert }) {
+      const game = world.game(id)
+      if (set.title === null || set.title?.trim() === '') fail('refused', 'A game needs a title')
+      const edits = { ...game.edits, ...set }
+      for (const field of revert) delete edits[field]
+      world.games = world.games.map((other) => (other === game ? { ...game, edits } : other))
+      world.changed()
+      return details(id)
+    },
+    pictureUrl(file) {
+      const kind = allMedia[file % 10]
+      const id = Math.floor(file / 10)
+      return art(id, titleOf(world.game(id)), kind === 'cover')
+    },
+    async setMainMedia(mediaId, kind) {
+      const id = Math.floor(mediaId / 10)
+      const game = world.game(id)
+      if (!game.media.includes(kind)) game.media = [kind, ...game.media]
+      if (kind === 'cover') chosenCover.set(id, allMedia[mediaId % 10]!)
+      world.changed()
+      return details(id)
+    },
+    async addMedia(id, kind, path) {
+      const wanted = { video: /\.(mp4|mkv|webm)$/i, manual: /\.pdf$/i }[kind as string]
+      if (!(wanted ?? /\.(png|jpe?g|webp)$/i).test(path)) {
+        fail('refused', `${path.split('/').at(-1)} has other content than its place needs`)
+      }
+      const game = world.game(id)
+      if (!game.media.includes(kind)) game.media = [...game.media, kind]
+      world.changed()
+      return details(id)
+    },
+
+    setFavorite: async (ids, favorite) =>
+      change(ids, 'favorite', (game) => ({ ...game, favorite })),
+    tagsOf: async (ids) => tagList(world.some(ids)),
+    async changeTags(ids, add, remove) {
+      change(ids, 'tags', (game) => ({
+        ...game,
+        tags: [...new Set([...game.tags, ...add])].filter((tag) => !remove.includes(tag)),
+      }))
+      for (const name of add) {
+        if (world.tags.some((tag) => tag.name === name)) continue
+        world.tags = [...world.tags, { id: Math.max(0, ...world.tags.map((t) => t.id)) + 1, name }]
+      }
+      world.changed()
+    },
+    async renameTag(id, name) {
+      const old = tagName(world, id)
+      if (world.tags.some((tag) => tag.name === name)) {
+        fail('refused', `There is already a tag ${name}`)
+      }
+      const swap = (tag: string) => (tag === old ? name : tag)
+      world.tags = world.tags.map((tag) => (tag.id === id ? { id, name } : tag))
+      world.games = world.games.map((game) => ({ ...game, tags: game.tags.map(swap) }))
+      world.changed()
+    },
+    async deleteTag(id) {
+      const old = tagName(world, id)
+      world.tags = world.tags.filter((tag) => tag.id !== id)
+      world.games = world.games.map((game) => ({
+        ...game,
+        tags: game.tags.filter((tag) => tag !== old),
+      }))
+      world.changed()
+    },
+    changeSystem: async (ids, system) => change(ids, 'system', (game) => ({ ...game, system })),
+    async undoChange() {
+      if (!world.undo) return
+      world.games = world.undo.games
+      world.tags = world.undo.tags
+      world.undo = null
+      world.changed()
+    },
+    async removalPreview(ids) {
+      const games = world.some(ids)
+      return {
+        games: games.length,
+        files: games.reduce((sum, game) => sum + files(game).length + game.media.length, 0),
+        bytes: total(games),
+        sharedFiles: games.some((game) => game.system === 'psx') ? 2 : 0,
+      }
+    },
+    async removeGames(ids) {
+      const gone = new Set(ids)
+      world.games = world.games.filter((game) => !gone.has(game.id))
+      world.undo = null
+      world.changed()
+    },
+  }
+}
+
+const tagName = (world: World, id: number) => world.tags.find((tag) => tag.id === id)?.name
+
+const fileId = (gameId: number, kind: T.MediaType) =>
+  gameId * 10 + Math.max(0, allMedia.indexOf(kind))
+
+export function row(game: MockGame): T.GameRow {
+  return {
+    id: game.id,
+    title: titleOf(game),
+    system: game.system,
+    favorite: game.favorite,
+    edited: Object.keys(game.edits).length > 0,
+    genre: shown(game, 'genre'),
+    tags: game.tags,
+    region: game.region,
+    bytes: game.bytes,
+    status: game.status,
+    missingDisc: game.missingDisc,
+    media: game.media,
+  }
+}
+
+function files(game: MockGame): T.GameFile[] {
+  const file = (name: string, bytes: number, status: T.FileStatus, disc: number | null = null) => ({
+    id: status === 'missing' ? null : game.id * 10 + 9 - (disc ?? 0),
+    name,
+    path: `games/${game.system}/${name}`,
+    role: disc ? 'disc' : 'entry',
+    disc,
+    bytes,
+    status,
+    checkedAt: status === 'missing' ? null : '2026-12-29T10:12:00Z',
+    source: `OLD CARD · ${systemName(game.system)}`,
+  })
+  if (!game.missingDisc) {
+    return [file(`${game.base}.${game.extension}`, game.bytes, game.status)]
+  }
+  return [
+    file(`${game.base} (Disc 1).${game.extension}`, game.bytes, 'verified', 1),
+    file(`${game.base} (Disc 2).${game.extension}`, 0, 'missing', 2),
+  ]
+}
+
+function issue(game: MockGame): T.GameIssue | null {
+  if (game.status === 'missing') {
+    const name = files(game).find((file) => file.status === 'missing')!.name
+    return { fix: 'locate', target: { kind: 'game_file', gameId: game.id, name } }
+  }
+  if (game.status === 'changed') return { fix: 'compare', problemId: `game-${game.id}` }
+  if (game.status === 'unknown') return { fix: 'review', questionId: game.id }
+  return null
+}
+
+export function problemCount(world: World): number {
+  const games = world.games.filter(
+    (game) => ['missing', 'changed'].includes(game.status) && !world.answers.has(`game-${game.id}`),
+  )
+  const files = systemFileRows(world).filter(
+    (file) => file.condition === 'missing' && !world.answers.has(file.id),
+  )
+  return games.length + files.length
+}
+
+export function matching(world: World, query: T.GameQuery): MockGame[] {
+  const words = query.text.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const tag = query.tag === null ? null : tagName(world, query.tag)
+  const found = world.games.filter(
+    (game) =>
+      (query.system === null || game.system === query.system) &&
+      (tag === null || (tag !== undefined && game.tags.includes(tag))) &&
+      (!query.favorites || game.favorite) &&
+      (query.region === null || game.region === query.region) &&
+      (query.status === null || game.status === query.status) &&
+      (query.missingMedia === null || !game.media.includes(query.missingMedia)) &&
+      (!query.edited || Object.keys(game.edits).length > 0) &&
+      (query.importId === null || game.importId === query.importId) &&
+      words.every((word) => searchText(game).includes(word)),
+  )
+  const direction = query.descending ? -1 : 1
+  const key = (game: MockGame) => {
+    if (query.sort === 'title') return titleOf(game)
+    if (query.sort === 'system') return systemName(game.system)
+    return game[query.sort]
+  }
+  return found.sort((a, b) => {
+    const [x, y] = [key(a), key(b)]
+    const order = x < y ? -1 : x > y ? 1 : 0
+    return order * direction || titleOf(a).localeCompare(titleOf(b)) || a.id - b.id
+  })
+}
+
+const searchText = (game: MockGame) =>
+  [
+    titleOf(game),
+    game.base,
+    shown(game, 'genre'),
+    game.system,
+    systemName(game.system),
+    ...game.tags,
+  ]
+    .join(' ')
+    .toLowerCase()
