@@ -70,7 +70,8 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
     (&["config/loginusers.vdf"], "steam", "config"),
-    (&["snes/gamelist.xml", "nes/gamelist.xml"], "emulationstation", "snes"),
+    (&["snes/gamelist.xml", "nes/gamelist.xml"], "gamelists", "snes"),
+    (&[".emulationstation/es_systems.cfg", "roms/snes/"], "emulationstation", "roms"),
 ];
 
 fn signs_of(product: &str) -> &'static [&'static str] {
@@ -85,6 +86,19 @@ fn every_signature_gives_its_product() {
         assert_eq!(&found.product, product, "{paths:?}");
         assert_eq!(found.root, card.path(), "{paths:?}");
         assert!(!found.evidence.is_empty(), "{paths:?}");
+    }
+}
+
+#[test]
+fn whatever_can_be_read_has_a_reader_that_accepts_its_root() {
+    for (paths, product, _) in SIGNATURES {
+        let card = library(paths);
+        let found = first(card.path());
+        match read::read(&found) {
+            Err(read::ReadError::NotYet { .. }) => assert!(!found.can_read, "{product}"),
+            Ok(_) | Err(read::ReadError::FolderMissing { .. }) => assert!(found.can_read),
+            Err(error) => panic!("{product}: {error}"),
+        }
     }
 }
 
@@ -145,8 +159,10 @@ fn retropie_is_known_by_its_launch_command() {
 
 #[test]
 fn the_version_comes_from_the_file_that_names_it() {
-    let program: Vec<u8> =
-        "junk ProductVersion\0\013.21.0\0more".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let program: Vec<u8> = "junk ProductVersion\x00\x0013.21.0\x00more"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
     let retrodeck = ".var/app/net.retrodeck.retrodeck/config/retrodeck/";
     let (json, cfg) = (format!("{retrodeck}retrodeck.json"), format!("{retrodeck}retrodeck.cfg"));
     let cases: [(&[&str], &str, &[u8], &str); 10] = [

@@ -73,8 +73,8 @@ static PRODUCTS: LazyLock<Vec<Product>> = LazyLock::new(|| {
     products
 });
 
-/// How far above the chosen folder a library can start. A console folder in
-/// `Emulation/roms` is three below the card.
+/// How far above the chosen folder a library can start. A console folder in `Emulation/roms`
+/// is three below the card, and games lie deeper still.
 const LEVELS_UP: usize = 6;
 
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
@@ -122,8 +122,13 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
         }
         // Looking into every folder beside the ones above would be slow and prove nothing.
         let near = |sign: &&Sign| level < 2 || !sign.all.iter().any(|path| path.starts_with('*'));
-        let fits = !found.targets.is_empty()
-            || product.signs.iter().filter(near).any(|sign| probe.check(sign, root, &mut found));
+        let mut fits = !found.targets.is_empty();
+        for sign in product.signs.iter().filter(near) {
+            // Another sign can still name the version.
+            if !fits || found.version.is_none() {
+                fits |= probe.check(sign, root, &mut found);
+            }
+        }
         // One console folder in a folder of other things isn't a library that starts there.
         if fits && !(product.weak && level > 0 && consoles_in(probe, root).len() < 2) {
             all.push(found);
@@ -139,7 +144,7 @@ fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
     let Some(first) = below.components().next() else { return true };
     let first = first.as_os_str().to_string_lossy();
     let targets: Vec<&Target> = rules::all().iter().filter(|t| t.product == product.id).collect();
-    if targets.is_empty() {
+    if targets.is_empty() && product.places.is_empty() {
         return true;
     }
     let signs = targets.iter().flat_map(|t| &t.detect).chain(&product.signs);

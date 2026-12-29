@@ -1,0 +1,58 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
+  import { dateTime } from '../../lib/format'
+  import { text } from '../../lib/text'
+  import type { Operation } from '../../lib/types'
+  import Icon from '../../parts/Icon.svelte'
+  import Row from '../../parts/Row.svelte'
+
+  const t = text.activity
+  let operations = $state.raw<Operation[] | null>(null)
+
+  const load = () => api.operations().then((all) => (operations = all), app.fail.bind(app))
+
+  onMount(() => {
+    void load()
+    const listening = api.onOperation(() => void load())
+    return () => void listening.then((stop) => stop())
+  })
+
+  const unfinished = (operation: Operation) => ['running', 'interrupted'].includes(operation.state)
+  const groups = $derived(
+    [
+      { title: t.inProgress, rows: (operations ?? []).filter(unfinished) },
+      { title: t.reports, rows: (operations ?? []).filter((one) => !unfinished(one)) },
+    ].filter((group) => group.rows.length),
+  )
+</script>
+
+<div class="page">
+  <div class="heading">
+    <div>
+      <h2>{t.title}</h2>
+      <p>{t.intro}</p>
+    </div>
+  </div>
+  {#each groups as group (group.title)}
+    <section class="part" aria-label={group.title}>
+      <h3 class="kicker">{group.title}</h3>
+      {#each group.rows as operation (operation.id)}
+        <Row
+          icon={operation.kind}
+          title="{operation.place} · {operation.productName}"
+          text={t.summary(operation)}
+          onclick={() => app.go({ name: 'operation', id: operation.id })}
+        >
+          {#snippet end()}
+            <small>{dateTime(operation.endedAt ?? operation.startedAt)}</small>
+            <Icon name="next" />
+          {/snippet}
+        </Row>
+      {/each}
+    </section>
+  {:else}
+    {#if operations}<p>{t.empty}</p>{/if}
+  {/each}
+</div>

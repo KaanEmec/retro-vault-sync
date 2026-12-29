@@ -1,0 +1,93 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { text } from '../lib/text'
+  import Button from './Button.svelte'
+
+  interface Props {
+    title: string
+    /** Close button, Escape and a click beside the dialog. Ask here before a draft gets lost. */
+    onclose: () => void
+    children: Snippet
+    /** Buttons at the end. */
+    actions?: Snippet
+  }
+  let { title, onclose, children, actions }: Props = $props()
+  const id = $props.id()
+
+  // The browser's own dialog keeps the focus inside and gives it back when it closes.
+  function show(dialog: HTMLDialogElement) {
+    dialog.showModal()
+    return () => dialog.close()
+  }
+  function onkeydown(event: KeyboardEvent) {
+    // Keys stay in the innermost dialog.
+    event.stopPropagation()
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    onclose()
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+<dialog
+  {@attach show}
+  aria-labelledby={id}
+  {onkeydown}
+  oncancel={(event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onclose()
+  }}
+  onclick={(event) => event.target === event.currentTarget && onclose()}
+>
+  <div class="inside">
+    <h2 {id}>{title}</h2>
+    {@render children()}
+    {#if actions}<div class="actions">{@render actions()}</div>{/if}
+    <div class="close">
+      <Button kind="icon" icon="close" label={text.common.close} onclick={onclose} />
+    </div>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(100% - 24px, 480px);
+    max-height: calc(100vh - 48px);
+    margin: 36px auto auto;
+    padding: 0;
+    color: var(--text);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 20px 70px #080b1840;
+    overflow: auto;
+  }
+  dialog::backdrop {
+    background: #0b10235c;
+    backdrop-filter: blur(3px);
+  }
+  .inside {
+    position: relative;
+    padding: 24px;
+  }
+  h2 {
+    padding-right: 26px;
+  }
+  .inside > :global(p) {
+    margin: 14px 0;
+  }
+  .close {
+    position: absolute;
+    top: 6px;
+    right: 7px;
+  }
+  @media (max-width: 675px) {
+    .inside {
+      padding: 18px;
+    }
+    dialog {
+      margin-top: 14px;
+    }
+  }
+</style>
