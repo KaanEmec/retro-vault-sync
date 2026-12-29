@@ -1,1 +1,155 @@
-//! Not written yet.
+//! The vault folder: create, open, lock, and paths inside it.
+//!
+//! ```text
+//! library.sqlite   the catalog
+//! roms/<system>/   bios/<system>/   configs/<emulator>/<preset>/   media/<system>/<kind>/
+//! backups/         snapshots of the catalog
+//! cache/           can be deleted at any time
+//! ```
+
+use crate::catalog::files::check_relative;
+use crate::catalog::{Catalog, FILE_NAME};
+use crate::error::IoPath;
+use crate::{Error, Result, backup};
+use formats::model::MediaType;
+use std::fs::{self, File, TryLockError};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+/// Folders with managed files. `backups` and `cache` hold nothing the catalog lists.
+pub const FILE_FOLDERS: [&str; 4] = ["roms", "bios", "configs", "media"];
+const LOCK_NAME: &str = ".vault.lock";
+
+/// An open vault. Work in the background takes its own [`Vault::handle`].
+pub struct Vault {
+    root: PathBuf,
+    id: String,
+    pub catalog: Catalog,
+    lock: Arc<File>,
+}
+
+impl Vault {
+    /// Creates a vault in a new or empty folder.
+    pub fn create(root: &Path) -> Result<Vault> {
+        fs::create_dir_all(root).at(root)?;
+        for entry in fs::read_dir(root).at(root)? {
+            // Hidden files, such as `.DS_Store`, are no reason to refuse.
+            if !entry.at(root)?.file_name().to_string_lossy().starts_with('.') {
+                return Err(Error::Refused(format!("the folder is not empty: {}", root.display())));
+            }
+        }
+        let lock = lock(root)?;
+        let catalog = Catalog::create(&root.join(FILE_NAME))?;
+        let id = uuid::Uuid::new_v4().to_string();
+        catalog.set_meta("vault_id", &id)?;
+        for folder in FILE_FOLDERS {
+            fs::create_dir(root.join(folder)).at(root.join(folder))?;
+        }
+        Ok(Vault { root: root.to_path_buf(), id, catalog, lock: Arc::new(lock) })
+    }
+
+    /// Opens a vault wherever it is now. Takes a backup before it updates an older catalog.
+    pub fn open(root: &Path) -> Result<Vault> {
+        check_present(root)?;
+        Self::open_locked(root, lock(root)?)
+    }
+
+    pub(crate) fn open_locked(root: &Path, lock: File) -> Result<Vault> {
+        let vault = Self::connect(root, Arc::new(lock))?;
+        if vault.catalog.is_older()? {
+            backup::take(&vault)?;
+            vault.catalog.migrate()?;
+        }
+        vault.catalog.interrupt_operations()?;
+        Ok(vault)
+    }
+
+    /// The same open vault again, with a connection of its own for another thread.
+    pub fn handle(&self) -> Result<Vault> {
+        Self::connect(&self.root, self.lock.clone())
+    }
+
+    fn connect(root: &Path, lock: Arc<File>) -> Result<Vault> {
+        let catalog = Catalog::connect(&root.join(FILE_NAME))?;
+        let id = catalog
+            .meta("vault_id")?
+            .ok_or_else(|| Error::CatalogDamaged("it has no vault id".into()))?;
+        Ok(Vault { root: root.to_path_buf(), id, catalog, lock })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Stays the same when the vault moves.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Where a file of the catalog is now.
+    pub fn resolve(&self, path: &str) -> Result<PathBuf> {
+        check_relative(path)?;
+        Ok(self.root.join(path))
+    }
+
+    /// Fails when the vault's drive or folder is gone. Ask before taking a file for missing.
+    pub fn check_present(&self) -> Result<()> {
+        check_present(&self.root)
+    }
+}
+
+/// Folder for media of one kind, relative to the vault.
+pub fn media_folder(system: &str, kind: MediaType) -> String {
+    format!("media/{system}/{}", kind.folder())
+}
+
+/// Tells why there is no vault to open at `root`.
+fn check_present(root: &Path) -> Result<()> {
+    if root.join(FILE_NAME).is_file() {
+        return Ok(());
+    }
+    if volume(root).is_some_and(|volume| is_unmounted(&volume)) {
+        return Err(Error::DriveOffline(root.to_path_buf()));
+    }
+    // Without its catalog but with backups, the vault can still be saved.
+    if !backup::list(root)?.is_empty() {
+        return Err(Error::CatalogDamaged(format!("{FILE_NAME} is missing")));
+    }
+    Err(Error::VaultMissing(root.to_path_buf()))
+}
+
+/// The folder where the drive of `path` appears, for drives that can be unplugged.
+fn volume(path: &Path) -> Option<PathBuf> {
+    let mut parts = path.components();
+    let first = parts.next()?;
+    if let Component::Prefix(_) = first {
+        return Some(Path::new(&first).join(Component::RootDir));
+    }
+    let names: Vec<&str> = parts.filter_map(|p| p.as_os_str().to_str()).collect();
+    let depth = match names[..] {
+        ["Volumes" | "mnt", _, ..] => 2,
+        ["run", "media", _, _, ..] => 4,
+        ["media", _, _, ..] => 3,
+        _ => return None,
+    };
+    Some(Path::new("/").join(names[..depth].iter().collect::<PathBuf>()))
+}
+
+/// Linux may leave the empty folder of a drive behind.
+fn is_unmounted(volume: &Path) -> bool {
+    fs::read_dir(volume).map_or(true, |mut entries| entries.next().is_none())
+}
+
+/// Held as long as the file is open. The system releases it when the app crashes.
+pub(crate) fn lock(root: &Path) -> Result<File> {
+    let path = root.join(LOCK_NAME);
+    let file = File::options().create(true).write(true).truncate(false).open(&path).at(&path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(Error::AlreadyOpen),
+        Err(TryLockError::Error(source)) => Err(Error::Io { path, source }),
+    }
+}
+
+#[cfg(test)]
+mod tests;

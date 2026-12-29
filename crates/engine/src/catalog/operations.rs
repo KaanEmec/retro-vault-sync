@@ -1,1 +1,106 @@
-//! Not written yet.
+//! Imports and exports, for Activity and for continuing after a stop.
+
+use super::{Catalog, from_json, named, to_json};
+use crate::{Error, Result};
+use rusqlite::Row;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+formats::named_enum! {
+    OperationKind { Import = "import", Export = "export" }
+}
+
+formats::named_enum! {
+    OperationState {
+        Running = "running",
+        /// Stopped or crashed. It can continue.
+        Interrupted = "interrupted",
+        /// Ended, but not everything worked.
+        Partial = "partial",
+        Done = "done",
+        Discarded = "discarded",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Operation {
+    pub id: i64,
+    pub kind: OperationKind,
+    pub state: OperationState,
+    /// The source or the destination.
+    pub place: String,
+    pub product: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+}
+
+fn operation(r: &Row) -> rusqlite::Result<Operation> {
+    Ok(Operation {
+        id: r.get("id")?,
+        kind: named(r, "kind", OperationKind::parse)?,
+        state: named(r, "state", OperationState::parse)?,
+        place: r.get("place")?,
+        product: r.get("product")?,
+        started_at: r.get("started_at")?,
+        ended_at: r.get("ended_at")?,
+    })
+}
+
+const COLUMNS: &str = "id, kind, state, place, product, started_at, ended_at";
+
+impl Catalog {
+    /// Notes that work starts. `plan` must be enough to continue it later.
+    pub fn start_operation(
+        &self,
+        kind: OperationKind,
+        place: &str,
+        product: &str,
+        plan: &impl Serialize,
+    ) -> Result<i64> {
+        self.insert(
+            "INSERT INTO operations (kind, state, place, product, plan)
+             VALUES (?1, 'running', ?2, ?3, ?4)",
+            (kind.as_str(), place, product, to_json(plan)?),
+        )
+    }
+
+    /// Stores how work went on or ended. `report` replaces the earlier one.
+    pub fn set_operation(
+        &self,
+        id: i64,
+        state: OperationState,
+        report: &impl Serialize,
+    ) -> Result<()> {
+        self.execute(
+            "UPDATE operations SET state = ?2, report = ?3,
+               ended_at = iif(?2 = 'running', NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+             WHERE id = ?1",
+            (id, state.as_str(), to_json(report)?),
+        )?;
+        Ok(())
+    }
+
+    /// Marks work that was running when the app ended.
+    pub(crate) fn interrupt_operations(&self) -> Result<()> {
+        self.execute("UPDATE operations SET state = 'interrupted' WHERE state = 'running'", [])?;
+        Ok(())
+    }
+
+    /// All imports and exports, the newest first, without their plans and reports.
+    pub fn operations(&self) -> Result<Vec<Operation>> {
+        self.rows(&format!("SELECT {COLUMNS} FROM operations ORDER BY id DESC"), [], operation)
+    }
+
+    /// One import or export with its plan and, once there is one, its report.
+    pub fn operation(&self, id: i64) -> Result<(Operation, Value, Option<Value>)> {
+        let found = self.rows("SELECT * FROM operations WHERE id = ?1", [id], |r| {
+            let report: Option<String> = r.get("report")?;
+            Ok((
+                operation(r)?,
+                from_json(&r.get::<_, String>("plan")?)?,
+                report.map(|text| from_json(&text)).transpose()?,
+            ))
+        })?;
+        found.into_iter().next().ok_or_else(|| Error::Invalid(format!("no operation {id}")))
+    }
+}
