@@ -43,8 +43,8 @@ fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
         "folders" | "es-de-roms" => folders::read,
-        "emulationstation" | "retropie" | "batocera" | "knulli" | "retrobat" | "arkos"
-        | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
+        | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
