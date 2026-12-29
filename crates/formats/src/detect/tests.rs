@@ -1,0 +1,311 @@
+use super::*;
+use fixtures::{Snapshot, write};
+use tempfile::TempDir;
+
+/// A folder of empty files. A name ending in `/` is a folder.
+fn library(paths: &[&str]) -> TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    add(temp.path(), paths);
+    temp
+}
+
+fn add(root: &Path, paths: &[&str]) {
+    for path in paths {
+        write(root, path, b"");
+    }
+}
+
+fn first(root: &Path) -> Found {
+    detect(root).remove(0)
+}
+
+fn products(found: &[Found]) -> Vec<&str> {
+    found.iter().map(|f| f.product.as_str()).collect()
+}
+
+/// Every row of the detection list: what is on the card, the product, and a folder inside it.
+#[rustfmt::skip]
+const SIGNATURES: &[(&[&str], &str, &str)] = &[
+    (&["Data/Platforms.xml", "Data/Platforms/Orbit.xml"], "launchbox", "Data"),
+    (&["library/database.json", "library/games.db"], "playnite", "library"),
+    (&["retrobat.ini", "RetroBat.exe", "roms/snes/", "system/version.info"], "retrobat", "roms"),
+    (&["system/recalbox.conf", "roms/snes/Orbit.sfc"], "recalbox", "system"),
+    (&["roms/snes/gamelist.xml", "roms/snes/gamelist-userdata.ini"], "recalbox", "roms"),
+    (&["system/knulli.conf", "system/batocera.conf", "roms/gba/"], "knulli", "roms"),
+    (&["system/batocera.conf", "roms/gba/"], "batocera", "roms"),
+    (&["opt/retropie/VERSION", "home/pi/RetroPie/roms/"], "retropie", "opt"),
+    (&["RetroPie/roms/nes/", "RetroPie/BIOS/"], "retropie", "RetroPie"),
+    (&["retrodeck/ES-DE/gamelists/", "retrodeck/roms/", "retrodeck/bios/"], "retrodeck", "retrodeck"),
+    (&["ES-DE/gamelists/", "roms/", "bios/", "borders/", "texture_packs/"], "retrodeck", "roms"),
+    (&["Emulation/roms/", "Emulation/bios/", "Emulation/saves/", "Emulation/storage/", "Emulation/tools/launchers/"], "emudeck", "Emulation"),
+    (&["roms/", "bios/", "saves/", "storage/", "tools/launchers/"], "emudeck", "roms"),
+    (&[".system/tg5040/paks/", "Roms/Game Boy (GB)/"], "minui", "Roms"),
+    (&["Roms/Game Boy (GB)/"], "minui", "Roms"),
+    (&["Roms/Game Boy (GB)/.media/"], "nextui", "Roms"),
+    (&["Roms/Game Boy (GB)/Imgs/"], "myminui", "Roms"),
+    (&["Roms/Game Boy (GB)/.res/"], "pakui", "Roms"),
+    (&["MUOS/info/catalogue/", "ROMS/"], "muos", "ROMS"),
+    (&[".allium/config/consoles.toml", "Roms/GB/"], "allium", "Roms"),
+    (&["spruce/", "App/PyUI/", "Emu/", "Roms/GB/"], "spruceos", "Roms"),
+    (&["Koriki/", "Roms/GB/"], "koriki", "Roms"),
+    (&[".tmp_update/onionVersion/version.txt", "Emu/", "RApp/", "App/", "Roms/GB/", "miyoo/"], "onion", "Roms"),
+    (&["Emus/", "Roms/GB/", "Imgs/"], "trimui", "Roms"),
+    (&["Emus/", "Roms/GB/", "Imgs/", "System/usr/trimui/scripts/"], "crossmix", "Roms"),
+    (&["Emu/", "App/", "Roms/GB/", "miyoo/"], "miyoo-stock", "Roms"),
+    (&["CFW/skin/settings.json", "Roms/GB/"], "garlicos", "Roms"),
+    (&["Roms/GB/Imgs/", "saves_RA/"], "anbernic-stock", "Roms"),
+    (&["bios/", "bezels/", "BGM/", "gba/"], "amberelec", "gba"),
+    (&["roms/bios/", "roms/savestates/", "roms/gba/"], "rocknix", "roms"),
+    (&["MiSTer", "menu.rbf", "games/SNES/"], "mister", "games"),
+    (&["_Console/", "_Arcade/", "games/"], "mister", "games"),
+    (&["Autobleem/", "Games/"], "autobleem", "Games"),
+    (&["project_eris/", "games/"], "project-eris", "project_eris"),
+    (&["CLV-P-ABCDE/CLV-P-ABCDE.desktop"], "hakchi", "CLV-P-ABCDE"),
+    (&["tico/roms/snes/"], "tico", "tico"),
+    (&["RetroPass.xml"], "retropass", ""),
+    (&["ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"], "es-de", "ES-DE"),
+    (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
+    (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
+    (&["snes/metadata.pegasus.txt", "nes/metadata.pegasus.txt"], "pegasus", "snes"),
+    (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
+    (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
+    (&["config/loginusers.vdf"], "steam", "config"),
+    (&["snes/gamelist.xml", "nes/gamelist.xml"], "gamelists", "snes"),
+    (&[".emulationstation/es_systems.cfg", "roms/snes/"], "emulationstation", "roms"),
+];
+
+fn signs_of(product: &str) -> &'static [&'static str] {
+    SIGNATURES.iter().find(|row| row.1 == product).unwrap().0
+}
+
+#[test]
+fn every_signature_gives_its_product() {
+    for (paths, product, _) in SIGNATURES {
+        let card = library(paths);
+        let found = first(card.path());
+        assert_eq!(&found.product, product, "{paths:?}");
+        assert_eq!(found.root, card.path(), "{paths:?}");
+        assert!(!found.evidence.is_empty(), "{paths:?}");
+    }
+}
+
+#[test]
+fn whatever_can_be_read_has_a_reader_that_accepts_its_root() {
+    for (paths, product, _) in SIGNATURES {
+        let card = library(paths);
+        let found = first(card.path());
+        match read::read(&found) {
+            Err(read::ReadError::NotYet { .. }) => assert!(!found.can_read, "{product}"),
+            Ok(_) | Err(read::ReadError::FolderMissing { .. }) => assert!(found.can_read),
+            Err(error) => panic!("{product}: {error}"),
+        }
+    }
+}
+
+#[test]
+fn choosing_the_parent_or_a_child_finds_the_same_library() {
+    for (paths, product, child) in SIGNATURES {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("card");
+        add(&root, paths);
+        for chosen in [parent.path(), &root.join(child)] {
+            let found = first(chosen);
+            assert_eq!((&*found.product, &*found.root), (*product, &*root), "{chosen:?}");
+        }
+    }
+}
+
+#[test]
+fn a_console_folder_leads_to_the_library_around_it() {
+    let card = library(signs_of("emudeck"));
+    add(card.path(), &["Emulation/roms/psx/Sea/Voyage.chd"]);
+    let found = first(&card.path().join("Emulation/roms/psx/Sea"));
+    assert_eq!((&*found.product, &*found.root), ("emudeck", card.path()));
+}
+
+#[test]
+fn a_drive_name_identifies_a_card() {
+    for (volume, expected) in [
+        ("EASYROMS", vec!["arkos", "darkos"]),
+        ("GAMES", vec!["amberelec"]),
+        ("EEROMS", vec!["emuelec"]),
+    ] {
+        let drives = tempfile::tempdir().unwrap();
+        let card = drives.path().join(volume);
+        add(&card, &["bios/", "psx/"]);
+        assert_eq!(products(&detect(&card)), expected);
+        assert_eq!(products(&detect(&card.join("psx"))), expected);
+    }
+    let ordinary = library(&["games/bios/", "games/psx/"]);
+    assert_eq!(first(ordinary.path()).product, "folders");
+}
+
+#[test]
+fn romm_needs_its_own_text_in_the_settings() {
+    let server = library(&["roms/snes/"]);
+    write(server.path(), "config/config.yml", b"title: shelf\n");
+    assert_eq!(products(&detect(server.path())), ["folders"]);
+    write(server.path(), "config/config.yml", b"filesystem:\n  roms_folder: roms\n");
+    assert_eq!(products(&detect(server.path())), ["romm", "folders"]);
+}
+
+#[test]
+fn retropie_is_known_by_its_launch_command() {
+    let card = tempfile::tempdir().unwrap();
+    let config = "<command>/opt/retropie/supplementary/runcommand/runcommand.sh 0 _SYS_</command>";
+    write(card.path(), "etc/emulationstation/es_systems.cfg", config.as_bytes());
+    assert_eq!(first(card.path()).product, "retropie");
+}
+
+#[test]
+fn the_version_comes_from_the_file_that_names_it() {
+    let program: Vec<u8> = "junk ProductVersion\x00\x0013.21.0\x00more"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let retrodeck = ".var/app/net.retrodeck.retrodeck/config/retrodeck/";
+    let (json, cfg) = (format!("{retrodeck}retrodeck.json"), format!("{retrodeck}retrodeck.cfg"));
+    let cases: [(&[&str], &str, &[u8], &str); 10] = [
+        (signs_of("launchbox"), "Core/LaunchBox.dll", &program, "13.21.0"),
+        (&["library/games.db"], "library/database.json", br#"{"Version": 4}"#, "4"),
+        (
+            signs_of("retrobat"),
+            "system/version.info",
+            b"7.4.0.0-stable-win64\r\n",
+            "7.4.0.0-stable-win64",
+        ),
+        (signs_of("knulli"), "system/data.version", b"20261005\n", "20261005"),
+        (signs_of("batocera"), "system/data.version", b"42 2026/10/01\n", "42 2026/10/01"),
+        (&[], "opt/retropie/VERSION", b"4.8.12\n", "4.8.12"),
+        (&[], &json, br#"{"version":"0.10.10b","paths":{}}"#, "0.10.10b"),
+        (&[], &cfg, b"version=0.9.4b\n[paths]\n", "0.9.4b"),
+        (&[], ".tmp_update/onionVersion/version.txt", b"4.4.0-beta\n", "4.4.0-beta"),
+        (&["MUOS/pickles/"], "MUOS/info/name/global.json", b"{}", "2606 or later"),
+    ];
+    for (paths, file, content, version) in cases {
+        let card = library(paths);
+        write(card.path(), file, content);
+        assert_eq!(first(card.path()).version.as_deref(), Some(version), "{file}");
+    }
+}
+
+#[test]
+fn a_version_file_with_junk_gives_no_version() {
+    let card = library(signs_of("batocera"));
+    write(card.path(), "system/data.version", &fixtures::bytes(1, 5000));
+    assert_eq!(first(card.path()).version, None);
+}
+
+#[test]
+fn emudeck_with_es_de_is_one_library() {
+    let home = library(&[
+        ".config/EmuDeck/settings.sh",
+        "ES-DE/settings/es_settings.xml",
+        "ES-DE/gamelists/",
+        ".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg",
+    ]);
+    add(home.path(), signs_of("emudeck"));
+    for chosen in ["", "ES-DE", "Emulation/roms"] {
+        let found = detect(&home.path().join(chosen));
+        assert_eq!(products(&found), ["emudeck"], "{chosen:?}");
+        assert_eq!(found[0].inside.as_ref().unwrap().product, "es-de");
+        assert_eq!(found[0].targets, ["emudeck", "emudeck-windows"]);
+    }
+}
+
+#[test]
+fn es_de_beside_retrodeck_is_a_library_of_its_own() {
+    let home = library(&[
+        "retrodeck/ES-DE/gamelists/",
+        "retrodeck/roms/",
+        "retrodeck/bios/",
+        "ES-DE/settings/es_settings.xml",
+        "ES-DE/gamelists/",
+    ]);
+    let found = detect(home.path());
+    assert_eq!(products(&found), ["retrodeck", "es-de"]);
+    let inside = found[0].inside.as_ref().unwrap();
+    assert_eq!(inside.root, home.path().join("retrodeck"));
+}
+
+#[test]
+fn the_player_of_a_firmware_is_not_a_library() {
+    let card = library(&["RetroArch/playlists/", "RetroArch/thumbnails/"]);
+    add(card.path(), signs_of("trimui"));
+    let found = detect(card.path());
+    assert_eq!(products(&found), ["trimui"]);
+    assert_eq!(found[0].inside.as_ref().unwrap().product, "retroarch");
+}
+
+#[test]
+fn a_copied_roms_folder_that_fits_three_systems_is_a_question() {
+    let copy = library(&["amiga500/Orbit.adf", "gamecube/Voyage.iso", "sgb/Tide.gb"]);
+    let found = detect(copy.path());
+    assert_eq!(products(&found), ["folders"]);
+    assert_eq!(found[0].targets, ["batocera", "knulli", "retrobat"]);
+    assert_eq!(found[0].evidence, ["amiga500", "gamecube", "sgb"]);
+}
+
+#[test]
+fn launchbox_is_recognised_but_cannot_be_read() {
+    let library = library(signs_of("launchbox"));
+    let found = first(library.path());
+    assert!(!found.can_read && found.targets.is_empty());
+    let error = read::read(&found).unwrap_err();
+    assert_eq!(error.to_string(), "LaunchBox is recognised, but the app can't read it yet");
+}
+
+#[test]
+fn the_launchbox_games_database_is_not_a_library() {
+    let folder = library(&["Metadata/Metadata.xml", "Metadata.xml"]);
+    assert_eq!(products(&detect(folder.path())), ["folders"]);
+}
+
+#[test]
+fn a_folder_beside_es_de_does_not_belong_to_it() {
+    let home =
+        library(&["Downloads/Old/psx/", "ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"]);
+    let chosen = home.path().join("Downloads/Old");
+    let found = detect(&chosen);
+    assert_eq!((products(&found), &found[0].root), (vec!["folders"], &chosen));
+    assert_eq!(first(&home.path().join("ROMs")).product, "es-de");
+}
+
+#[test]
+fn a_single_console_folder_is_a_library() {
+    let games = library(&["psx/Sea/Voyage.chd", "Music/"]);
+    let chosen = games.path().join("psx");
+    assert_eq!(first(&chosen).root, chosen);
+}
+
+#[test]
+fn unknown_folders_can_always_be_read() {
+    let shelf = library(&["Shelf/Voyage.m3u"]);
+    let found = detect(shelf.path());
+    assert_eq!((products(&found), &*found[0].root), (vec!["folders"], shelf.path()));
+    assert_eq!(first(&shelf.path().join("gone")).product, "folders");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_itself_does_not_hang() {
+    use std::os::unix::fs::symlink;
+    let home = library(signs_of("retrodeck"));
+    let bios = home.path().join("retrodeck/bios");
+    add(&bios, &["pcsx2/"]);
+    symlink(&bios, bios.join("pcsx2/bios")).unwrap();
+    symlink(home.path(), home.path().join("again")).unwrap();
+    for chosen in [home.path(), &bios, &bios.join("pcsx2/bios/pcsx2/bios")] {
+        assert_eq!(products(&detect(chosen)), ["retrodeck"], "{chosen:?}");
+    }
+}
+
+#[test]
+fn looking_changes_nothing() {
+    for (paths, ..) in SIGNATURES {
+        let card = library(paths);
+        let before = Snapshot::take(card.path());
+        detect(card.path());
+        assert!(before.diff(&Snapshot::take(card.path())).is_empty(), "{paths:?}");
+    }
+}
