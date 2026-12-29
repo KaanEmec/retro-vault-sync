@@ -1,0 +1,319 @@
+use super::sources::uses_of;
+use super::*;
+use crate::catalog::files::{FileHash, FileKind, HashState};
+use crate::catalog::releases::{NewRelease, Role};
+use crate::scan::scan;
+use crate::testing::{details as fields, game, part, put, vault};
+use fixtures::write;
+use formats::model::{Field, Fields, SettingsFile, SourceEntry};
+use formats::rules;
+use std::fs;
+use std::path::Path;
+
+/// The published MD5 of the European PlayStation BIOS. The bytes in these tests are invented.
+const EU_BIOS: &str = "32736f17079d0b2b7024407c39bd3050";
+const PASSWORD: &str = "invented-password-7291";
+
+fn es_de() -> &'static Target {
+    rules::get("es-de-linux").unwrap()
+}
+
+fn add_game(vault: &Vault, system: &str, title: &str, region: &str) -> i64 {
+    let values = [(Field::Title, title), (Field::Region, region)];
+    let new = NewRelease { details: fields(None, &values), ..game(system, title) };
+    vault.catalog.add_release(&new).unwrap()
+}
+
+fn with_md5(md5: &str) -> Vec<FileHash> {
+    vec![FileHash {
+        scope: "raw".into(),
+        algo: "md5".into(),
+        state: HashState::Done,
+        value: Some(md5.into()),
+        size: Some(8),
+    }]
+}
+
+/// A BIOS in the vault with the given digest, which the bytes don't really have.
+fn put_bios(vault: &Vault, name: &str, md5: &str) -> i64 {
+    let file = put(vault, FileKind::Bios, &format!("bios/psx/{name}"), name.as_bytes());
+    vault.catalog.set_hashes(file, &with_md5(md5)).unwrap();
+    vault.catalog.add_system_use(file, &sources::use_for("psx", name)).unwrap();
+    file
+}
+
+fn find_in(folder: &Path) -> Found {
+    find(&[folder.to_path_buf()], &[], &[], &()).unwrap()
+}
+
+fn row<'a>(rows: &'a [Row], name: &str) -> &'a Row {
+    rows.iter().find(|row| row.name == name).unwrap_or_else(|| panic!("no {name} in {rows:#?}"))
+}
+
+#[test]
+fn two_files_with_one_name_are_both_kept_and_equal_ones_once() {
+    let (dir, vault) = vault();
+    let source = dir.path().join("card/BIOS");
+    write(&source, "scph5501.bin", b"one");
+    write(&source, "old/SCPH5501.bin", b"two");
+    write(&source, "copy/scph5501.bin", b"one");
+    let kept = add(&vault, &find_in(&source), None, &()).unwrap();
+    let mut paths: Vec<_> = kept.into_iter().map(|kept| kept.path).collect();
+    paths.sort();
+    assert_eq!(paths, ["bios/psx/scph5501 (2).bin", "bios/psx/scph5501.bin"]);
+    let rows = rows(&vault, None).unwrap();
+    assert_eq!(rows.iter().filter(|row| row.name == "scph5501.bin").count(), 2);
+    // Adding the same folder again changes nothing.
+    add(&vault, &find_in(&source), None, &()).unwrap();
+    assert_eq!(vault.catalog.file_count().unwrap(), 2);
+}
+
+#[test]
+fn a_file_of_several_consoles_is_stored_once() {
+    let (dir, vault) = vault();
+    let source = dir.path().join("system");
+    write(&source, "dsp1b.program.rom", b"invented chip");
+    add(&vault, &find_in(&source), None, &()).unwrap();
+    assert_eq!(vault.catalog.file_count().unwrap(), 1);
+    let uses = vault.catalog.system_files().unwrap();
+    assert!(uses.len() > 1);
+    assert!(uses.iter().all(|(file, _)| *file == uses[0].0));
+    assert_eq!(rows(&vault, None).unwrap().len(), 1);
+}
+
+#[test]
+fn a_renamed_file_is_known_by_its_content_and_a_name_counts_only_in_a_bios_folder() {
+    let uses = uses_of("my boot file.bin", &with_md5(EU_BIOS), false);
+    assert_eq!((uses[0].system.as_str(), uses[0].name.as_str()), ("psx", "scph5502.bin"));
+
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "psx/scph5502.bin", b"a game with a misleading name");
+    let games = scan(dir.path(), &()).unwrap();
+    assert!(find(&[], &[], &[&games], &()).unwrap().files.is_empty());
+    assert_eq!(find_in(dir.path()).files.len(), 1);
+}
+
+#[test]
+fn unknown_and_personal_files_stay_in_the_source_and_are_named() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "notes.txt", b"hello");
+    write(dir.path(), "dsi_nand.bin", b"one person's device");
+    let found = find_in(dir.path());
+    assert!(found.files.is_empty());
+    let codes: Vec<_> = found.left_out.iter().map(|note| note.code.as_str()).collect();
+    assert_eq!(codes, ["personal-file", "unknown-system-file"]);
+    assert!(found.left_out[1].text.contains("notes.txt"));
+}
+
+/// A RetroArch folder with every kind of settings, and logins in two places.
+fn retroarch(root: &Path) -> SettingsFile {
+    let login = format!("video_smooth = \"true\"\ncheevos_password = \"{PASSWORD}\"\n");
+    for (path, text) in [
+        ("retroarch.cfg", login.as_str()),
+        ("config/Snes9x/Snes9x.cfg", "video_smooth = \"true\""),
+        ("config/Snes9x/Orbit.cfg", "video_smooth = \"false\""),
+        ("config/Snes9x/Orbit.opt", "snes9x_region = \"pal\""),
+        ("config/Snes9x/Glide.cfg", login.as_str()),
+        ("config/Snes9x/snes.cfg", "video_scale = \"3\""),
+        ("config/remaps/Snes9x/Orbit.rmp", "input_player1_a = \"1\""),
+        ("saves/Orbit.srm", "a saved game"),
+    ] {
+        write(root, path, text.as_bytes());
+    }
+    SettingsFile {
+        path: root.to_path_buf(),
+        emulator: "retroarch".into(),
+        kind: "settings".into(),
+        system: None,
+        entry_key: None,
+    }
+}
+
+fn import_orbit(vault: &Vault) -> (i64, i64) {
+    let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let record = SourceEntry {
+        key: "snes/Orbit.sfc".into(),
+        folder: "snes".into(),
+        path: "/cards/old/snes/Orbit.sfc".into(),
+        fields: Fields::new(),
+        media: Vec::new(),
+        extra: Vec::new(),
+    };
+    let values = fields(Some(source), &[(Field::Title, "Orbit")]);
+    let new = NewRelease { details: values, record: Some(record), ..game("snes", "") };
+    (source, vault.catalog.add_release(&new).unwrap())
+}
+
+#[test]
+fn settings_are_linked_to_their_game_console_and_core() {
+    let (dir, vault) = vault();
+    let (source, orbit) = import_orbit(&vault);
+    let hint = retroarch(&dir.path().join("card/RetroArch"));
+    let found = find(&[], &[hint], &[], &()).unwrap();
+    let kept = add(&vault, &found, Some(source), &()).unwrap();
+
+    let base = "configs/retroarch/default/config";
+    let override_ = kept.iter().find(|kept| kept.path.ends_with("Orbit.cfg")).unwrap();
+    assert_eq!(
+        (override_.owner.as_str(), override_.kind.as_str()),
+        ("retroarch/Snes9x", "override")
+    );
+    let uses: Vec<_> = vault.catalog.settings_files().unwrap();
+    let use_of = |name: &str| {
+        let path = format!("{base}/{name}");
+        let (_, use_) = uses.iter().find(|(file, _)| file.path == path).unwrap();
+        (use_.kind.as_str(), use_.release, use_.system.as_deref())
+    };
+    assert_eq!(uses.len(), 5);
+    assert_eq!(use_of("Snes9x/Snes9x.cfg"), ("override", None, None));
+    assert_eq!(use_of("Snes9x/Orbit.cfg"), ("override", Some(orbit), None));
+    assert_eq!(use_of("Snes9x/Orbit.opt"), ("core-options", Some(orbit), None));
+    assert_eq!(use_of("remaps/Snes9x/Orbit.rmp"), ("remap", Some(orbit), None));
+    assert_eq!(use_of("Snes9x/snes.cfg"), ("override", None, Some("snes")));
+}
+
+#[test]
+fn a_password_is_found_nowhere_in_the_vault() {
+    let (dir, vault) = vault();
+    let hint = retroarch(&dir.path().join("card/RetroArch"));
+    let found = find(&[], &[hint], &[], &()).unwrap();
+    add(&vault, &found, None, &()).unwrap();
+    let left_out: Vec<_> = found.left_out.iter().filter(|note| note.code == "login").collect();
+    let names = left_out.iter().map(|note| note.path.as_ref().unwrap().file_name().unwrap());
+    assert_eq!(names.collect::<Vec<_>>(), ["Glide.cfg", "retroarch.cfg"]);
+    assert!(!format!("{found:?}").contains(PASSWORD));
+
+    let mut folders = vec![vault.root().to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap().flatten() {
+            if entry.path().is_dir() {
+                folders.push(entry.path());
+                continue;
+            }
+            let bytes = fs::read(entry.path()).unwrap();
+            let found = bytes.windows(PASSWORD.len()).any(|part| part == PASSWORD.as_bytes());
+            assert!(!found, "{}", entry.path().display());
+        }
+    }
+}
+
+#[test]
+fn one_missing_bios_is_one_row_with_all_its_games() {
+    let (_dir, vault) = vault();
+    for i in 0..14 {
+        add_game(&vault, "psx", &format!("Voyage {i}"), "Europe");
+    }
+    add_game(&vault, "psx", "Harbour", "Japan");
+    let all = rows(&vault, Some(es_de())).unwrap();
+    let missing = row(&all, "scph5502.bin");
+    assert_eq!((missing.condition, missing.games), (Condition::Missing, 14));
+    assert_eq!(missing.used_by, "Beetle PSX · Europe");
+    let names: Vec<_> = all.iter().filter(|r| r.condition == Condition::Missing).collect();
+    assert_eq!(names.len(), 2, "one for each region that occurs");
+
+    let problems = problems(&vault, es_de()).unwrap();
+    assert_eq!(problems.iter().map(|p| p.releases.len()).collect::<Vec<_>>(), [1, 14]);
+    vault.catalog.ignore(&missing.id, true).unwrap();
+    let ignored = super::problems(&vault, es_de()).unwrap();
+    assert_eq!(ignored.iter().map(|p| p.ignored).collect::<Vec<_>>(), [false, true]);
+
+    let details = details(&vault, Some(es_de()), &missing.id).unwrap();
+    assert_eq!((details.path, details.examples.len()), (None, EXAMPLES));
+    assert_eq!(details.uses[0].required, Some(true));
+}
+
+#[test]
+fn a_missing_optional_boot_rom_is_no_problem() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "gba", "Flight", "Europe");
+    let all = rows(&vault, Some(es_de())).unwrap();
+    assert_eq!(row(&all, "gba_bios.bin").condition, Condition::Optional);
+    assert_eq!(problems(&vault, es_de()).unwrap(), []);
+}
+
+#[test]
+fn games_without_a_region_leave_it_open_which_file_is_missing() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "psx", "Voyage", "");
+    let rows = rows(&vault, Some(es_de())).unwrap();
+    assert!(rows.iter().all(|row| row.condition != Condition::Missing), "{rows:#?}");
+    assert!(rows.iter().any(|row| row.condition == Condition::Unknown));
+}
+
+#[test]
+fn one_file_that_meets_two_requirements_is_one_row_with_two_uses() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "psx", "Voyage", "Europe");
+    add_game(&vault, "psx", "Harbour", "World");
+    let file = put_bios(&vault, "renamed.bin", EU_BIOS);
+    let all = rows(&vault, Some(es_de())).unwrap();
+    let id = format!("file:{file}");
+    let found = all.iter().find(|row| row.id == id).unwrap();
+    assert_eq!((found.condition, found.games), (Condition::Verified, 2));
+    assert!(all.iter().all(|row| row.condition != Condition::Missing));
+    let details = details(&vault, Some(es_de()), &id).unwrap();
+    assert_eq!(details.uses.len(), 2);
+    assert_eq!(details.path.as_deref(), Some("bios/psx/renamed.bin"));
+}
+
+#[test]
+fn a_file_that_is_gone_or_changed_says_so_once() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "psx", "Voyage", "Europe");
+    let file = put_bios(&vault, "scph5502.bin", EU_BIOS);
+    for (status, condition) in
+        [(Status::Missing, Condition::Missing), (Status::Changed, Condition::Changed)]
+    {
+        vault.catalog.set_status(&[file], status).unwrap();
+        let all = rows(&vault, Some(es_de())).unwrap();
+        let named: Vec<_> = all.iter().filter(|row| row.name == "scph5502.bin").collect();
+        assert_eq!(named.iter().map(|row| row.condition).collect::<Vec<_>>(), [condition]);
+        // `Catalog::problems` has it already.
+        assert_eq!(problems(&vault, es_de()).unwrap(), []);
+    }
+}
+
+#[test]
+fn a_right_name_with_other_content_is_not_called_verified() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "psx", "Voyage", "Europe");
+    put_bios(&vault, "scph5502.bin", "00000000000000000000000000000000");
+    let all = rows(&vault, Some(es_de())).unwrap();
+    assert_eq!(row(&all, "scph5502.bin").condition, Condition::Unknown);
+}
+
+#[test]
+fn an_update_file_waits_for_its_installation() {
+    let (dir, vault) = vault();
+    let source = dir.path().join("bios");
+    write(&source, "PS3UPDAT.PUP", b"invented update");
+    add(&vault, &find_in(&source), None, &()).unwrap();
+    let rows = rows(&vault, None).unwrap();
+    let update = row(&rows, "PS3UPDAT.PUP");
+    assert_eq!((update.group, update.condition), (Group::Firmware, Condition::InstallationNeeded));
+}
+
+#[test]
+fn patches_and_settings_of_a_game_are_listed_with_it() {
+    let (_dir, vault) = vault();
+    let patch = put(&vault, FileKind::Rom, "roms/snes/Orbit.ips", b"patch");
+    let parts = vec![part("Orbit.ips", patch, Role::Patch)];
+    vault.catalog.add_release(&NewRelease { parts, ..game("snes", "Orbit") }).unwrap();
+    let rows = rows(&vault, Some(es_de())).unwrap();
+    let patch = row(&rows, "Orbit.ips");
+    assert_eq!((patch.group, patch.games), (Group::Support, 1));
+    assert_eq!(patch.condition, Condition::Verified);
+}
+
+#[test]
+fn every_target_can_be_asked_about_every_console() {
+    let (_dir, vault) = vault();
+    for system in systems::all() {
+        add_game(&vault, system.id, system.name, "Europe");
+    }
+    for target in rules::all() {
+        let rows = rows(&vault, Some(target)).unwrap();
+        let ids: BTreeSet<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids.len(), rows.len(), "{}", target.id);
+    }
+}

@@ -1,15 +1,15 @@
 //! Finds files of the vault that are missing, changed or moved. Only reads files.
 
-use crate::Result;
 use crate::catalog::files::{Status, StoredFile, check_relative};
 use crate::error::IoPath;
+use crate::hash;
 use crate::progress::Progress;
 use crate::vault::{FILE_FOLDERS, Vault};
+use crate::{Error, Result};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -68,13 +68,14 @@ fn check_step(
     let mut new_times = Vec::new();
     for file in files {
         progress.check()?;
-        match look_at(vault, file, depth) {
+        match look_at(vault, file, depth, progress) {
             Ok((status, mtime)) => {
                 found.entry(status).or_default().push(file.id);
                 if status == Status::Available && mtime != file.mtime {
                     new_times.push((file.id, mtime));
                 }
             }
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => checked.unreadable.push(file.path.clone()),
         }
     }
@@ -96,7 +97,12 @@ fn check_step(
 }
 
 /// The condition of one file, and its modification time.
-fn look_at(vault: &Vault, file: &StoredFile, depth: Depth) -> Result<(Status, i64)> {
+fn look_at(
+    vault: &Vault,
+    file: &StoredFile,
+    depth: Depth,
+    progress: &dyn Progress,
+) -> Result<(Status, i64)> {
     let path = vault.resolve(&file.path)?;
     let about = match fs::metadata(&path) {
         Ok(about) if about.is_file() => about,
@@ -112,10 +118,21 @@ fn look_at(vault: &Vault, file: &StoredFile, depth: Depth) -> Result<(Status, i6
     // The bytes decide about a file that was changed the last time, whatever its time says.
     let trusted = depth == Depth::Quick && same_time && file.status != Status::Changed;
     let same = match &file.sha256 {
-        Some(sha256) if !trusted => *sha256 == sha256_of(&path)?,
+        Some(sha256) if !trusted => *sha256 == hash::sha256(&path, progress)?,
         _ => true,
     };
     Ok((if same { Status::Available } else { Status::Changed }, mtime))
+}
+
+/// Takes a changed file as it is now. Its games are in order again and exports use the new
+/// bytes.
+pub fn accept_change(vault: &Vault, file: i64, progress: &dyn Progress) -> Result<()> {
+    let file = vault.catalog.files(&[file])?.pop();
+    let file = file.ok_or_else(|| Error::Refused("this file is no longer in the vault".into()))?;
+    let path = vault.resolve(&file.path)?;
+    let about = fs::metadata(&path).at(&path)?;
+    let sha256 = hash::sha256(&path, progress)?;
+    vault.catalog.set_content(file.id, about.len(), modified(&about), &sha256)
 }
 
 /// Looks for missing files under other names, by size and then by hash.
@@ -142,7 +159,7 @@ fn find_moved(vault: &Vault, progress: &dyn Progress, checked: &mut Checked) -> 
                 && let Ok(about) = entry.metadata()
                 && let Some(candidates) = missing.get_mut(&about.len())
                 && let Some(path) = relative(vault.root(), &entry.path())
-                && let Some(file) = take_match(vault, &entry.path(), &path, candidates)?
+                && let Some(file) = take_match(vault, &entry.path(), &path, candidates, progress)?
             {
                 vault.catalog.batch(|| {
                     vault.catalog.move_file(file.id, &path)?;
@@ -164,12 +181,13 @@ fn take_match(
     place: &Path,
     path: &str,
     candidates: &mut Vec<StoredFile>,
+    progress: &dyn Progress,
 ) -> Result<Option<StoredFile>> {
     let known = vault.catalog.file_at(path)?;
     if known.as_ref().is_some_and(|k| k.status != Status::Missing) {
         return Ok(None);
     }
-    let Ok(sha256) = sha256_of(place) else { return Ok(None) };
+    let Ok(sha256) = hash::sha256(place, progress) else { return Ok(None) };
     let found = candidates.iter().position(|file| {
         // Where case counts, a file renamed only in case is missing and known here.
         file.sha256.as_ref() == Some(&sha256) && known.as_ref().is_none_or(|k| k.id == file.id)
@@ -187,25 +205,12 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 }
 
 /// Seconds since 1970, also before it.
-fn modified(about: &fs::Metadata) -> i64 {
+pub(crate) fn modified(about: &fs::Metadata) -> i64 {
     match about.modified().map(|time| time.duration_since(UNIX_EPOCH)) {
         Ok(Ok(after)) => after.as_secs() as i64,
         Ok(Err(before)) => -(before.duration().as_secs() as i64),
         Err(_) => 0,
     }
-}
-
-fn sha256_of(path: &Path) -> Result<String> {
-    let mut file = File::open(path).at(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 1 << 20];
-    loop {
-        match file.read(&mut buffer).at(path)? {
-            0 => break,
-            n => hasher.update(&buffer[..n]),
-        }
-    }
-    Ok(format!("{:x}", hasher.finalize()))
 }
 
 #[cfg(test)]
