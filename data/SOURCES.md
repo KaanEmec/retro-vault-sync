@@ -29,3 +29,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 ## Emulators
 
 `players.tsv` and `android-players.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68), ES-DE's Android rules (MIT, commit 6cfa6f8) and the loaders of the standalone emulators.
+
+## Game database
+
+The database is not in this repository. `build/gamedb-download.sh` fetches the lists and `cargo run --release -p gamedb -- <folder> games.sqlite` builds it. `gamedb/sources.tsv` states the terms of every source in it. Other sources are refused. `gamedb/lists.tsv` maps each list to a console, matched by hand against the names inside the lists (checked on 2026-12-30). `gamedb/retool-LICENSE.txt` is the notice that travels with the Retool clone lists.

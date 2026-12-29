@@ -11,6 +11,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | --- | --- | --- |
 | `crates/formats` | Readers, list writers, file name and descriptor parsers, lookups in `data/` | Know the vault, SQLite or Tauri. Write any file. |
 | `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. |
+| `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
 | `src-tauri` | Thin commands and events between window and engine | Hold logic |
 | `src` | The Svelte 5 window | Touch files or decide rules |
@@ -47,7 +48,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(root, detected) -> SourceLibrary` |
 | `write` | `fn render(target, games, existing) -> Rendered`, chosen by `Target::writer` |
 | `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
-| `dat` | Logiqx XML and clrmamepro DAT files, for arcade sets and the game database |
+| `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |
 
 `engine`
 
@@ -57,7 +58,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `catalog` | All SQL: `releases`, `files`, `edits`, `tags`, `search`, `questions`, `operations` |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
-| `reference` | The optional game database |
+| `reference` | The optional game database: lookups, download and install |
 | `import` | `plan`, `copy`, `again` |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |

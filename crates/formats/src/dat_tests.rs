@@ -94,3 +94,33 @@ fn broken_or_foreign_files_are_errors_not_panics() {
         assert!(parse(text.as_bytes()).is_err(), "{text:?}");
     }
 }
+
+#[test]
+fn a_software_list_gives_titles_serials_parents_hex_sizes_and_disks() {
+    let text = r#"<?xml version="1.0"?><!DOCTYPE softwarelist SYSTEM "softwarelist.dtd">
+<softwarelist name="megadriv" description="Console cartridges">
+  <software name="hopperj" cloneof="hopper">
+    <description>Star Hopper (Japan)</description><info name="alt_title" value="x"/><info name="serial" value="G-1"/>
+    <part name="cart" interface="x"><dataarea name="rom" size="0x80000">
+      <rom name="a.ic1" size="0x80000" crc="00000001"/>
+    </dataarea></part>
+    <part name="cd"><diskarea name="cdrom"><disk name="hopper" sha1="AB"/></diskarea></part>
+  </software>
+</softwarelist>"#;
+    let dat = parse(text.as_bytes()).unwrap();
+    assert_eq!(dat.header.name, "megadriv");
+    let game = &dat.games[0];
+    assert_eq!((game.name.as_str(), game.cloneof.as_deref()), ("hopperj", Some("hopper")));
+    assert_eq!((game.description.as_str(), game.serial.as_str()), ("Star Hopper (Japan)", "G-1"));
+    assert_eq!(game.roms[0].size, Some(0x80000));
+    assert_eq!(game.disks[0].sha1, "ab");
+}
+
+#[test]
+fn numbered_parents_and_the_date_of_a_list_are_read() {
+    let text = r#"<datafile><header><name>n</name><date>2026-12-01</date></header>
+        <game name="B" id="0002" cloneofid="0001"/></datafile>"#;
+    let dat = parse(text.as_bytes()).unwrap();
+    assert_eq!(dat.header.date, "2026-12-01");
+    assert_eq!((dat.games[0].id.as_str(), dat.games[0].cloneof.as_deref()), ("0002", Some("0001")));
+}
