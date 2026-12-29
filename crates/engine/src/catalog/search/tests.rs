@@ -80,7 +80,18 @@ fn file_names_other_titles_genres_tags_and_systems_are_searched() {
     };
     let id = catalog.add_release(&new).unwrap();
     catalog.tag(&[id], "Party", true).unwrap();
-    for text in ["flight", "aviator", "hikou", "night", "racing", "party", "psx", "psx racing"] {
+    for text in [
+        "flight",
+        "aviator",
+        "hikou",
+        "night",
+        "racing",
+        "party",
+        "psx",
+        "psx racing",
+        "ps1",
+        "PlayStation",
+    ] {
         assert_eq!(search(&catalog, text), ["Flight"], "{text}");
     }
 }

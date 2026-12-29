@@ -58,6 +58,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `catalog` | All SQL: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`. Wrap several writes in `Catalog::batch` |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
+| `copy` | One file into the vault: temporary name, compare, rename. The same bytes are stored once |
 | `reference` | The optional game database: lookups, download and install |
 | `import` | `plan`, `copy`, `again` |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |

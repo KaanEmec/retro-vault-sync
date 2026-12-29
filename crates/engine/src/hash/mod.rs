@@ -16,7 +16,7 @@ use md5::Md5;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 
 // Scopes of a hash. A file in an archive has `member:<name>` and `member-headerless:<name>`.
@@ -74,6 +74,34 @@ pub fn full(path: &Path, file: &FoundFile, progress: &dyn Progress) -> Result<Ve
         }
     }
     Ok(hashes)
+}
+
+/// SHA-256 of a file, the digest the vault compares its own files with.
+pub fn sha256(path: &Path, progress: &dyn Progress) -> Result<String> {
+    let mut file = File::open(path).at(path)?;
+    copy(&mut file, path, &mut std::io::sink(), path, progress)
+}
+
+/// Writes everything from `from` to `to` and returns its SHA-256. The paths are for errors.
+pub(crate) fn copy(
+    from: &mut dyn Read,
+    from_path: &Path,
+    to: &mut dyn Write,
+    to_path: &Path,
+    progress: &dyn Progress,
+) -> Result<String> {
+    let mut hasher = Sha256::new();
+    let mut chunk = vec![0; CHUNK];
+    loop {
+        progress.check()?;
+        match from.read(&mut chunk).at(from_path)? {
+            0 => return Ok(hex(&hasher.finalize())),
+            n => {
+                hasher.update(&chunk[..n]);
+                to.write_all(&chunk[..n]).at(to_path)?;
+            }
+        }
+    }
 }
 
 fn of_member(hash: FileHash, name: &str) -> FileHash {
