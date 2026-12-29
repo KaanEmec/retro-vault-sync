@@ -1,0 +1,213 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { app } from '../../lib/app.svelte'
+  import { isFree } from '../../lib/keys'
+  import { text } from '../../lib/text'
+  import Button from '../../parts/Button.svelte'
+  import Icon from '../../parts/Icon.svelte'
+  import SearchField from '../../parts/SearchField.svelte'
+  import Select from '../../parts/Select.svelte'
+  import GameDetails from '../details/GameDetails.svelte'
+  import FilterLine from './FilterLine.svelte'
+  import GameTable from './GameTable.svelte'
+  import { list, type VaultPlace } from './list.svelte'
+
+  let { place }: { place: VaultPlace } = $props()
+
+  const summary = $derived(app.summary!)
+  const system = $derived(place.games.kind === 'system' ? place.games.system : null)
+  const title = $derived.by(() => {
+    const { games } = place
+    if (games.kind === 'system') return app.systemName(games.system)
+    if (games.kind === 'tag') return summary.tags.find((tag) => tag.id === games.tag)?.name ?? ''
+    if (games.kind === 'favorites') return text.shell.favorites
+    return games.kind === 'import' ? text.shell.lastImport : text.shell.allGames
+  })
+  let typing: ReturnType<typeof setTimeout> | undefined
+  let table = $state<ReturnType<typeof GameTable>>()
+
+  $effect(() => {
+    // The summary is new after every change of the library.
+    void summary
+    const here = place
+    untrack(() => void list.open(here))
+  })
+
+  function search(value: string) {
+    clearTimeout(typing)
+    typing = setTimeout(() => void list.narrow({ search: value }), 120)
+  }
+
+  function clear() {
+    clearTimeout(typing)
+    void list.clear()
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    const inSearch = (event.target as HTMLElement).matches?.('input[type=search]')
+    if (event.key === 'Escape' && list.narrowed && (inSearch || isFree(event))) {
+      event.preventDefault()
+      clear()
+    } else if (isFree(event) || (inSearch && event.key === 'ArrowDown')) {
+      table?.move(event)
+    }
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="work">
+  <section class="listing" aria-label={title}>
+    <div class="bar">
+      <div class="narrow-nav">
+        <Select
+          label={text.shell.systems}
+          value={system}
+          options={[
+            { value: null, label: text.shell.allSystems },
+            ...summary.systems.map(({ id, name }) => ({ value: id, label: name })),
+          ]}
+          onchoose={(id) =>
+            app.go({ name: 'vault', games: id ? { kind: 'system', system: id } : { kind: 'all' } })}
+        />
+        <Button kind="link" icon="chip" onclick={() => app.go({ name: 'system-files' })}>
+          {text.shell.systemFiles}
+        </Button>
+        <Button kind="link" icon="warn" onclick={() => app.go({ name: 'attention' })}>
+          {text.shell.review(summary.problems)}
+        </Button>
+      </div>
+      <div class="title">
+        <h2>{title}</h2>
+        <small aria-live="polite">{text.vault.summary(list.total, list.bytes)}</small>
+        {#if system}
+          <Button
+            kind="icon"
+            icon="chip"
+            label={text.vault.systemFilesFor(title)}
+            onclick={() => app.go({ name: 'system-files', system })}
+          />
+        {/if}
+      </div>
+      <div class="search">
+        <SearchField label={text.vault.search} value={list.search} onsearch={search} />
+        <Button
+          icon="filter"
+          aria-expanded={list.filtersOpen}
+          onclick={() => (list.filtersOpen = !list.filtersOpen)}
+        >
+          {list.filterCount ? text.vault.filtersOn(list.filterCount) : text.vault.filters}
+        </Button>
+      </div>
+      {#if list.filtersOpen}<FilterLine {summary} tagShown={place.games.kind !== 'tag'} />{/if}
+    </div>
+    {#if app.selected.size}
+      <div class="bulk">
+        <b aria-live="polite">{text.vault.selected(app.selected.size, list.hidden)}</b>
+        <Button
+          kind="link"
+          icon="export"
+          onclick={() => app.go({ name: 'export', games: [...app.selected] })}
+        >
+          {text.vault.exportSelected}
+        </Button>
+        <Button kind="link" onclick={() => list.untickAll()}>{text.common.clear}</Button>
+      </div>
+    {/if}
+    {#if list.total}
+      <GameTable bind:this={table} single={system !== null} label={title} />
+    {:else if list.loaded}
+      <div class="blank">
+        {#if list.narrowed}
+          <Icon name="search" size={27} />
+          <b role="status">{text.vault.noMatch}</b>
+          <Button onclick={clear}>
+            {list.filterCount ? text.vault.clearFilters : text.vault.clearSearch}
+          </Button>
+        {:else if summary.games}
+          <Icon name="stack" size={27} />
+          <b>{text.vault.noGames}</b>
+        {:else}
+          <Icon name="stack" size={27} />
+          <b>{text.vault.empty}</b>
+          <Button icon="import" onclick={() => app.go({ name: 'import' })}>
+            {text.vault.importGames}
+          </Button>
+        {/if}
+      </div>
+    {/if}
+  </section>
+  {#if list.total && list.focusedId !== null}<GameDetails gameId={list.focusedId} />{/if}
+</div>
+
+<style>
+  /* In a very low window, such as at 200% zoom, the whole place scrolls. */
+  .work {
+    flex: 1 0 0;
+    display: flex;
+    min-height: 420px;
+  }
+  .listing {
+    container: list / inline-size;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .bar {
+    padding: 16px var(--pad) 14px;
+  }
+  .title,
+  .search,
+  .narrow-nav,
+  .bulk {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .title {
+    min-height: 32px;
+    margin-bottom: 13px;
+  }
+  .narrow-nav {
+    display: none;
+    justify-content: space-between;
+    margin-bottom: 13px;
+  }
+  .bulk {
+    gap: 12px;
+    padding: 6px var(--pad);
+    font-size: 12px;
+    background: var(--tint);
+  }
+  .bulk b {
+    margin-right: auto;
+  }
+  .blank {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 170px;
+    color: var(--muted);
+  }
+  @container stage (max-width: 880px) {
+    .narrow-nav {
+      display: flex;
+    }
+  }
+  @container stage (max-width: 675px) {
+    .work {
+      flex-direction: column;
+      min-height: 600px;
+    }
+  }
+  @container list (max-width: 355px) {
+    .search :global(label) {
+      flex-basis: 100%;
+    }
+  }
+</style>

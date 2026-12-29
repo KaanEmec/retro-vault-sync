@@ -1,0 +1,225 @@
+// Every word the app shows, in one place.
+//
+// Agreed words: Import copies into the vault, Export makes a library elsewhere. Location is where
+// files land, Format is the software that reads them. Verified passed a check, Included belongs to
+// this export only, Missing means that something expected isn't there, and Unknown is an answer.
+// Never promise that a game will start.
+//
+// `common`, `status` and `media` are shared. Every screen has its own part below.
+
+import { bytes, count, number } from './format'
+import type { ApiError, Field, FileStatus, MediaType, SortKey, SystemFileCondition } from './types'
+
+const status: Record<FileStatus, string> & { discMissing: string } = {
+  verified: 'Verified',
+  missing: 'Missing',
+  changed: 'Changed',
+  unknown: 'Unknown',
+  discMissing: 'Disc missing',
+}
+
+const media: Record<MediaType, string> = {
+  cover: 'Cover',
+  back_cover: 'Back cover',
+  box_3d: '3D box',
+  physical_media: 'Disc or cart art',
+  screenshot: 'Screenshot',
+  title_screen: 'Title screen',
+  logo: 'Logo',
+  marquee: 'Marquee',
+  fanart: 'Fan art',
+  mix: 'Mix image',
+  bezel: 'Bezel',
+  map: 'Map',
+  video: 'Video',
+  manual: 'Manual',
+  other: 'Other picture',
+}
+
+const fields: Record<Field, string> = {
+  title: 'Title',
+  sort_title: 'Sort title',
+  alt_titles: 'Other names',
+  description: 'Description',
+  developer: 'Developer',
+  publisher: 'Publisher',
+  genre: 'Genre',
+  series: 'Series',
+  players: 'Players',
+  release_date: 'Released',
+  rating: 'Rating',
+  age_rating: 'Age rating',
+  region: 'Region',
+  language: 'Language',
+  revision: 'Revision',
+  favorite: 'Favourite',
+  hidden: 'Hidden',
+  completed: 'Completed',
+  kid_game: 'For children',
+  broken: 'Broken',
+  play_count: 'Times played',
+  play_time: 'Time played',
+  last_played: 'Last played',
+  emulator: 'Emulator',
+  core: 'Core',
+}
+
+const conditions: Record<SystemFileCondition, string> = {
+  verified: 'Verified',
+  missing: 'Missing',
+  changed: 'Changed',
+  optional: 'Optional',
+  unknown: 'Unknown',
+  installation_needed: 'Installation needed',
+}
+
+const sort: Record<SortKey, string> = {
+  title: 'Name',
+  system: 'System',
+  region: 'Region',
+  bytes: 'Size',
+  status: 'Status',
+}
+
+const errors: Partial<Record<ApiError['kind'], string>> = {
+  io: 'A file could not be read or written',
+  catalog: 'The catalog could not be read or written',
+  drive_offline: 'The drive is not connected',
+}
+
+export const text = {
+  common: {
+    app: 'Retro Vault Sync',
+    back: 'Back',
+    cancel: 'Cancel',
+    close: 'Close',
+    clear: 'Clear',
+    undo: 'Undo',
+    unknown: 'Unknown',
+    missing: 'Missing',
+    loading: 'Loading',
+    games: (games: number) => count(games, 'game'),
+    problems: (problems: number) => count(problems, 'problem'),
+  },
+  status,
+  media,
+  fields,
+  conditions,
+  errors: { ...errors, other: 'That did not work' },
+
+  shell: {
+    navigation: 'Navigation',
+    main: 'Main',
+    vault: 'Vault',
+    import: 'Import',
+    export: 'Export',
+    exportSome: (games: number) => `Export · ${number(games)}`,
+    copying: 'Copying',
+    stopped: 'Stopped',
+    backToVault: 'Back to vault',
+    browse: 'Browse vault',
+    appearance: 'Switch appearance',
+    allGames: 'All games',
+    favorites: 'Favourites',
+    attention: 'Needs attention',
+    review: (problems: number) => `Review · ${number(problems)}`,
+    systemFiles: 'System files',
+    systems: 'Systems',
+    allSystems: 'All systems',
+    tags: 'Tags',
+    lastImport: 'Last import',
+    activity: 'Activity',
+    settings: 'Settings',
+    size: (vault: string, size: number) => `${vault} · ${bytes(size)} of games`,
+    verified: (games: number) => `${number(games)} verified`,
+    keys: 'Up and down: inspect · Space: tick · /: search',
+    notBuilt: 'This place is not built yet.',
+  },
+
+  progress: {
+    importing: (place: string) => `Importing from ${place}`,
+    exporting: (place: string) => `Exporting to ${place}`,
+    stopped: (place: string) => `Copy stopped · ${place}`,
+    stop: 'Stop',
+    open: 'Open',
+    copying: 'Copying',
+    checking: 'Checking',
+    lists: 'Writing lists',
+    finished: 'Copy finished',
+  },
+
+  vault: {
+    search: 'Find by title, genre, file or tag',
+    filters: 'Filters',
+    filtersOn: (filters: number) => `Filters · ${filters}`,
+    games: 'Games',
+    summary: (games: number, size: number) => `${count(games, 'game')} · ${bytes(size)}`,
+    systemFilesFor: (system: string) => `System files for ${system}`,
+    sort,
+    genre: 'Genre',
+    allStatuses: 'All statuses',
+    allRegions: 'All regions',
+    allTags: 'All tags',
+    allMedia: 'All media',
+    region: 'Region',
+    status: 'Status',
+    tag: 'Tag',
+    media: 'Media',
+    missingMedia: (kind: MediaType) => `Missing ${media[kind].toLowerCase()}`,
+    edited: 'Edited by you',
+    favorite: 'Favourite',
+    select: (title: string) => `Select ${title}`,
+    selectVisible: 'Select the games in view',
+    selectAll: (games: number) => `Select all ${number(games)}`,
+    selected: (games: number, hidden: number) =>
+      `${number(games)} selected` + (hidden ? ` · ${number(hidden)} hidden` : ''),
+    exportSelected: 'Export selected',
+    range: (first: number, last: number, all: number) =>
+      `${number(first)}–${number(last)} of ${number(all)}`,
+    noMatch: 'No matching games',
+    clearSearch: 'Clear search',
+    clearFilters: 'Clear filters',
+    empty: 'Your vault is empty',
+    noGames: 'No games here',
+    importGames: 'Import games',
+  },
+
+  details: {
+    label: 'Game details',
+  },
+  start: {
+    title: 'Bring your games together',
+    text: 'A vault keeps your games, media and edits together. Export a copy in the format each launcher needs.',
+    import: 'Import my games',
+    importText: 'Start with an existing folder, file or SD card.',
+    open: 'Open a vault',
+    openText: 'Choose the folder of a vault you already have.',
+  },
+  systemFiles: {
+    title: 'System files',
+  },
+  attention: {
+    title: 'Needs attention',
+  },
+  import: {
+    title: 'Import',
+  },
+  export: {
+    title: 'Export',
+  },
+  activity: {
+    title: 'Activity',
+  },
+  settings: {
+    title: 'Settings',
+  },
+}
+
+/** The title and explanation of a rejected command. */
+export function errorText(error: unknown): { title: string; text: string } {
+  const { kind, message } = error as Partial<ApiError>
+  return {
+    title: (kind && text.errors[kind]) || text.errors.other,
+    text: message ?? String(error),
+  }
+}

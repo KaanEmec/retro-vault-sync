@@ -49,6 +49,11 @@ export function libraryApi(world: World): LibraryApi {
     world.changed()
   }
 
+  function give(game: MockGame, kind: T.MediaType) {
+    const media = [...new Set([...game.media, kind])]
+    world.games = world.games.map((other) => (other === game ? { ...game, media } : other))
+  }
+
   function details(id: number): T.GameDetails {
     const game = world.game(id)
     const fields = [...new Set([...coreFields, 'title', 'region', ...Object.keys(game.edits)])]
@@ -137,7 +142,7 @@ export function libraryApi(world: World): LibraryApi {
     async setMainMedia(mediaId, kind) {
       const id = Math.floor(mediaId / 10)
       const game = world.game(id)
-      if (!game.media.includes(kind)) game.media = [kind, ...game.media]
+      give(game, kind)
       if (kind === 'cover') chosenCover.set(id, allMedia[mediaId % 10]!)
       world.changed()
       return details(id)
@@ -148,7 +153,7 @@ export function libraryApi(world: World): LibraryApi {
         fail('refused', `${path.split('/').at(-1)} has other content than its place needs`)
       }
       const game = world.game(id)
-      if (!game.media.includes(kind)) game.media = [...game.media, kind]
+      give(game, kind)
       world.changed()
       return details(id)
     },
@@ -275,7 +280,20 @@ export function problemCount(world: World): number {
   return games.length + files.length
 }
 
+/** The last answer, so that scrolling through 100,000 games doesn't sort them every time. */
+let last: { games: MockGame[]; query: string; found: MockGame[] } | null = null
+
 export function matching(world: World, query: T.GameQuery): MockGame[] {
+  const text = JSON.stringify(query)
+  if (last?.games !== world.games || last.query !== text) {
+    last = { games: world.games, query: text, found: search(world, query) }
+  }
+  return last.found
+}
+
+const { compare } = new Intl.Collator('en')
+
+function search(world: World, query: T.GameQuery): MockGame[] {
   const words = query.text.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const tag = query.tag === null ? null : tagName(world, query.tag)
   const found = world.games.filter(
@@ -299,7 +317,7 @@ export function matching(world: World, query: T.GameQuery): MockGame[] {
   return found.sort((a, b) => {
     const [x, y] = [key(a), key(b)]
     const order = x < y ? -1 : x > y ? 1 : 0
-    return order * direction || titleOf(a).localeCompare(titleOf(b)) || a.id - b.id
+    return order * direction || compare(titleOf(a), titleOf(b)) || a.id - b.id
   })
 }
 

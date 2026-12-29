@@ -1,0 +1,56 @@
+<script lang="ts">
+  import Icon from './Icon.svelte'
+
+  /** `/` anywhere in the window focuses the first one of the screen. */
+  let {
+    label,
+    value,
+    onsearch,
+  }: { label: string; value: string; onsearch: (text: string) => void } = $props()
+</script>
+
+<label>
+  <Icon name="search" />
+  <input
+    type="search"
+    aria-label={label}
+    placeholder={label}
+    {value}
+    oninput={(event) => onsearch(event.currentTarget.value)}
+  />
+</label>
+
+<style>
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 129px;
+    min-height: 34px;
+    padding: 6px 10px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--muted);
+  }
+  label:focus-within {
+    border-color: var(--accent);
+  }
+  input {
+    flex: 1;
+    width: 100%;
+    height: 20px;
+    color: var(--text);
+    outline-offset: 5px;
+  }
+  input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    input {
+      font-size: 16px;
+    }
+  }
+</style>
