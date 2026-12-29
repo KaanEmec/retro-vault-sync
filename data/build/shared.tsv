@@ -1,0 +1,23 @@
+system	shares	sets	note
+wonderswancolor	wonderswan	spruceos	The launcher opens the WonderSwan folder for both.
+arcade	fbneo	anbernic-stock	The other arcade folder is for vertical games.
+ngpc	ngp	*	One folder for Neo Geo Pocket and Color. The emulator plays both.
+ngp	ngpc	*	One folder for Neo Geo Pocket and Color. The emulator plays both.
+wonderswancolor	wonderswan	*	One folder for WonderSwan and Color. The emulator plays both.
+wonderswan	wonderswancolor	*	One folder for WonderSwan and Color. The emulator plays both.
+fbneo	arcade	*	FinalBurn Neo sets go into the general arcade folder.
+mame	arcade	onion miyoo-stock garlicos	MAME sets go into the general arcade folder.
+mame	arcade	*	MAME sets go into the general arcade folder.
+arcade	fbneo mame	*	This target has no general arcade folder.
+cps1	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
+cps2	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
+cps3	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
+pgm	fbneo arcade	*	FinalBurn Neo plays this board, so its games go there.
+neogeo	fbneo	nextui	The arcade folder also plays Neo Geo.
+msx2	msx	*	One folder for MSX and MSX2. The emulator plays both.
+amiga1200	amiga	*	One folder for all Amiga models.
+atarixe	atari800	*	The Atari XE runs Atari 800 programs, with the same emulator.
+singe	daphne	*	The LaserDisc emulator plays both.
+segacd	megadrive	minui myminui	The Mega Drive emulator plays Sega CD discs in the same folder.
+fds	nes	minui myminui	The NES emulator plays disk games in the same folder.
+pcenginecd	pcengine	minui nextui myminui	The PC Engine emulator plays discs in the same folder.

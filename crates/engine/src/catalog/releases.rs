@@ -16,6 +16,8 @@ formats::named_enum! {
         Shortcut = "shortcut",
         /// An arcade BIOS or device set. Kept for other games and not listed.
         Needed = "needed",
+        /// An update or add-on whose game wasn't found. Kept and reported.
+        Orphan = "orphan",
     }
 }
 

@@ -33,3 +33,38 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 ## Game database
 
 The database is not in this repository. `build/gamedb-download.sh` fetches the lists and `cargo run --release -p gamedb -- <folder> games.sqlite` builds it. `gamedb/sources.tsv` states the terms of every source in it. Other sources are refused. `gamedb/lists.tsv` maps each list to a console, matched by hand against the names inside the lists (checked on 2026-12-30). `gamedb/retool-LICENSE.txt` is the notice that travels with the Retool clone lists.
+
+## Consoles and folders
+
+`systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.
+
+Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
+
+| Source | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| es-de | https://gitlab.com/es-de/emulationstation-de | 6cfa6f8d830fe913e30112e9041d62bb185d4741 | MIT |
+| retrodeck | https://github.com/RetroDECK/ES-DE | 8cb4a95e5fb5b1878ad5ae327f72519cbe4487dc | MIT |
+| emudeck | https://github.com/dragoonDorise/EmuDeck | ad84bdb803a4b02a1804da86aebae2b28a22bca3 | GPL-3.0 |
+| emudeck-windows | https://github.com/EmuDeck/emudeck-we | a64e0c3fcdff2b511820d9f77afc2382fdc2ac20 | GPL-3.0 |
+| batocera | https://github.com/batocera-linux/batocera.linux | fe0c55834ab1541c40688d777a5fc2a9c8eb2728 | LGPL-3.0 |
+| knulli | https://github.com/knulli-cfw/knulli-linux | 57afa662009641d181f57241bcc480119b131530 | GPL-2.0-or-later |
+| retrobat | https://github.com/RetroBat-Official/retrobat | fa66f6874a67acdb6f3674cbf60c4496d7f9fe26 | LGPL-3.0, the project as a whole CC BY-NC-SA 4.0 |
+| retropie | https://github.com/RetroPie/RetroPie-Setup | 506a49909ffcf5b10219b6abfd7f279740035785 | GPL-3.0 |
+| darkos | https://github.com/christianhaitian/dArkOS | 03847ff9bfdec0b9224e1f0428a48fff0bd9f047 | per component, no single licence |
+| rocknix | https://github.com/ROCKNIX/distribution | 434bb0281d03eecbca42fcb17e7d8da65f0d2fbe | GPL-2.0 |
+| amberelec | https://github.com/AmberELEC/AmberELEC | 66feb7579b600ed1bd38802b98d5b2521008d8b7 | GPL-2.0-or-later |
+| emuelec | https://github.com/EmuELEC/EmuELEC | 7051dda96e3e0fe2d205efb9f68aa9f9eef277c8 | GPL-2.0-or-later |
+| onion | https://github.com/OnionUI/Onion | 07505ea58c7bba698d6b9220ff43946a43cac76b | GPL-3.0 |
+| trimui | https://github.com/rulerofoz/AnotherStockMix | a8f7628818df9a8c1e6c265988913b5bf1f2ac21 | none stated |
+| crossmix | https://github.com/cizia64/CrossMix-OS | 206d612fdef83972ed54a17de955125d0c0b3528 | GPL-3.0 |
+| spruceos | https://github.com/spruceUI/spruceOS | 0b785e136b81d9065521f2924d16f9e6f95c8fcf | CC BY-NC 4.0 |
+| allium | https://github.com/goweiwen/Allium | a82a8a722792e140c4dfbb4b1864a23c95949e81 | MIT |
+| koriki | https://github.com/Rparadise-Team/Koriki | ede9c3bcefb10c791624ee8d6c612f28c4a8e983 | none stated |
+| minui | https://github.com/shauninman/MinUI | dbf89435a5179788418ff3573042cf9c7e75d9e0 | none stated |
+| nextui | https://github.com/LoveRetro/NextUI | b6ec1343c0a2636ddaf2502fde52cff237c67377 | PolyForm Noncommercial 1.0.0 |
+| myminui | https://github.com/Turro75/MyMinUI | 2d73a4662cd5d07bbd1127a62394106b1f141de9 | none stated |
+| pakui | https://github.com/tenlevels/PakUI | 52dc699f28fefa1489ddf9c9a7addd2163633271 | empty licence file |
+| muos | https://github.com/MustardOS/mustardos.github.io | e094162355f44cb3f6e58737eaa60304ea1a71e0 | MIT |
+| anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
+| garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |
+| libretro-database | https://github.com/libretro/libretro-database | ebd053693daaf0b355afad39ef9a0d4d0c892f2f | CC BY-SA 4.0 |
