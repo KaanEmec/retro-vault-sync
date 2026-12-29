@@ -1,0 +1,256 @@
+import { screen, waitFor, within } from '@testing-library/svelte'
+import type { ExportBlocker, ExportPlan, ExportWarning } from '../../lib/types'
+import {
+  changePlans,
+  chooseLibrary,
+  headline,
+  openExport,
+  openReview,
+  startButton,
+  summary,
+} from './open-export'
+
+const tick = (name: string) => screen.getByRole('checkbox', { name })
+const button = (name: string) => screen.getByRole('button', { name })
+const bitstream = 'ES-DE/downloaded_media/gba/covers/Bitstream (USA).png'
+
+/** The review of a MinUI export whose plans say something else. */
+const planned = (change: (plan: ExportPlan) => Partial<ExportPlan>) =>
+  openReview('MinUI', undefined, { arrange: (_, api) => changePlans(api, change) })
+
+test('nothing is written before Export is pressed', async () => {
+  const { user, api } = await openReview('MinUI')
+  const start = vi.spyOn(api, 'startExport')
+  expect(headline()).toHaveTextContent('Ready with warnings')
+  expect(screen.getByText('MinUI → /Games/Library')).toBeVisible()
+  await user.click(tick('Game Boy'))
+  await waitFor(() => expect(startButton()).toHaveTextContent('Export 30 games'))
+  expect(start).not.toHaveBeenCalled()
+  await user.click(startButton())
+  expect(await screen.findByText('30 games exported and checked', { selector: 'h2' })).toBeVisible()
+  expect(start).toHaveBeenCalledOnce()
+})
+
+test('a plan without a loss or a warning is ready', async () => {
+  await planned(() => ({ outcome: 'ready', warnings: [], losses: [] }))
+  expect(headline()).toHaveTextContent('Ready to export')
+  expect(startButton()).toBeEnabled()
+})
+
+test('the same export again is already up to date', async () => {
+  const { user } = await openReview('MinUI')
+  await user.click(startButton())
+  await user.click(await screen.findByRole('button', { name: 'Done' }))
+  await user.click(await screen.findByRole('button', { name: 'Export' }))
+  await chooseLibrary(user, 'MinUI')
+  await waitFor(() => expect(headline()).toHaveTextContent('Already up to date'))
+  expect(startButton()).toBeDisabled()
+})
+
+test('lost edits stand above other losses, with both values', async () => {
+  const { user } = await openReview('MinUI', undefined, {
+    arrange: (world) => (world.game(12).edits = { title: 'Bitstream Deluxe' }),
+  })
+  const inSummary = within(summary())
+  expect(inSummary.getByText('Edited titles stay in the vault')).toBeVisible()
+  expect(inSummary.getByText('1 game · Bitstream Deluxe → Bitstream (USA)')).toBeVisible()
+  await user.click(button('Review files and omissions'))
+  const omissions = within(screen.getByRole('dialog')).getByText('Stays in the vault').parentElement
+  expect(omissions).toHaveTextContent(
+    /^Stays in the vault Your edit · Title 1 game Bitstream Deluxe → Bitstream \(USA\)\s*Cover/,
+  )
+})
+
+test('a missing BIOS is one row, and goes away with the right file', async () => {
+  const { user } = await openReview('ES-DE', 'Linux', {
+    arrange: (world) => (world.picks = ['/Games/Library', '/Volumes/OLD CARD/BIOS/scph5502.bin']),
+  })
+  expect(headline()).toHaveTextContent('Review before exporting')
+  expect(screen.getByText('System file missing · 2 games')).toBeVisible()
+  expect(screen.getByText('Echo Run, Solar Crest')).toBeVisible()
+  await user.click(button('Locate file'))
+  await user.click(await screen.findByRole('button', { name: 'Choose file' }))
+  await waitFor(() => expect(button('Import file')).toBeEnabled())
+  await user.click(button('Import file'))
+  await waitFor(() => expect(screen.queryByText(/^System file missing/)).toBeNull())
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a missing BIOS can be accepted, or its games left out', async () => {
+  const { user } = await openReview('ES-DE', 'Linux')
+  await user.selectOptions(screen.getByLabelText(bitstream), 'Keep')
+  await user.click(tick('Continue without this file'))
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  await user.click(tick('Continue without this file'))
+  await waitFor(() => expect(startButton()).toBeDisabled())
+  await user.click(button('Leave games out'))
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  expect(screen.queryByText(/^System file missing/)).toBeNull()
+  expect(screen.getByText(/^8 of 10/)).toBeVisible()
+})
+
+test('an open launcher blocks until it is closed and checked again', async () => {
+  let isOpen = true
+  const { user } = await planned(() =>
+    isOpen ? { outcome: 'blocked', blockers: [{ cause: 'program_open', name: 'ES-DE' }] } : {},
+  )
+  expect(headline()).toHaveTextContent('Close ES-DE first')
+  expect(startButton()).toBeDisabled()
+  isOpen = false
+  await user.click(button('Check again'))
+  await waitFor(() => expect(headline()).toHaveTextContent('Ready with warnings'))
+  expect(startButton()).toBeEnabled()
+})
+
+test.each<[ExportBlocker, string, string]>([
+  [{ cause: 'destination', problem: 'offline' }, 'Location unavailable', 'Connect the card'],
+  [{ cause: 'busy' }, 'Another copy is still open', 'Finish or discard it'],
+  [{ cause: 'file_too_large', name: 'Voyage.iso' }, 'A file is too large', 'Voyage.iso. Leave'],
+  [{ cause: 'space', missingBytes: 2048 }, '2 KB over capacity', 'Choose a larger destination'],
+])('the blocker %j says what to do first', async (blocker, title, fix) => {
+  // The first fix comes first, whatever the order of the answer.
+  const blockers: ExportBlocker[] = [{ cause: 'conflicts', files: 1 }, blocker]
+  await planned(() => ({ outcome: 'blocked', blockers }))
+  expect(headline()).toHaveTextContent(title)
+  expect(summary()).toHaveTextContent(fix)
+  expect(startButton()).toBeDisabled()
+})
+
+test('an offline destination shows no free space', async () => {
+  await planned(() => ({
+    outcome: 'blocked',
+    blockers: [{ cause: 'destination', problem: 'offline' }],
+  }))
+  expect(summary()).not.toHaveTextContent('free')
+})
+
+test('lists with full paths ask where the device sees the folder', async () => {
+  const example = '/storage/emulated/0/RetroArch'
+  const roots: (string | undefined)[] = []
+  const { user } = await planned(({ request }) => {
+    roots.push(request.deviceRoot)
+    if (request.deviceRoot) return {}
+    return { outcome: 'blocked', blockers: [{ cause: 'device_root', example }] }
+  })
+  expect(summary()).toHaveTextContent(`For example ${example}`)
+  await user.type(screen.getByRole('textbox'), '/storage/1A2B-3C4D{Enter}')
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  expect(roots.at(-1)).toBe('/storage/1A2B-3C4D')
+})
+
+test('a file someone else put there is kept or replaced by choice', async () => {
+  const { user } = await openReview('ES-DE', 'Linux')
+  await user.click(tick('Continue without this file'))
+  expect(screen.getByText('1 different file already there')).toBeVisible()
+  expect(startButton()).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText(bitstream), 'Replace')
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  expect(screen.getByLabelText(bitstream)).toHaveDisplayValue('Replace')
+})
+
+test('another destination clears every earlier answer and accepted risk', async () => {
+  const { user } = await openReview('ES-DE', 'Linux')
+  await user.click(tick('Continue without this file'))
+  await user.selectOptions(screen.getByLabelText(bitstream), 'Keep')
+  await waitFor(() => expect(startButton()).toBeEnabled())
+
+  // Only looking keeps them.
+  await user.click(button('Change destination'))
+  await user.click(button('Review export'))
+  await waitFor(() => expect(startButton()).toBeEnabled())
+
+  await user.click(button('Change destination'))
+  await user.click(screen.getByRole('button', { name: /RETRO/ }))
+  await chooseLibrary(user, 'ES-DE', 'Linux')
+  expect(screen.getByLabelText(bitstream)).toHaveDisplayValue('Choose')
+  expect(tick('Continue without this file')).not.toBeChecked()
+  expect(startButton()).toBeDisabled()
+})
+
+test('files are listed by state with their paths', async () => {
+  const { user } = await openReview('ES-DE', 'Linux')
+  await user.click(button('Review files and omissions'))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(await dialog.findByText('ROMs/psx/Arc Drift (Japan).chd')).toBeVisible()
+  expect(dialog.getByText('scph5501.bin, scph5500.bin')).toBeVisible()
+  await user.click(dialog.getByRole('button', { name: /^Updated/ }))
+  expect(await dialog.findByText('ES-DE/gamelists/snes/gamelist.xml')).toBeVisible()
+  await user.click(dialog.getByRole('button', { name: /^Conflicting/ }))
+  expect(await dialog.findByText('A different file is already there.')).toBeVisible()
+  await user.click(dialog.getByRole('button', { name: /^Identical/ }))
+  expect(await dialog.findByText('No files')).toBeVisible()
+})
+
+test('excluded games are listed with the reason', async () => {
+  const { user } = await openReview('MinUI')
+  await user.click(button('6 games excluded · Review'))
+  const dialog = within(screen.getByRole('dialog', { name: 'Excluded games' }))
+  expect(await dialog.findByText('Blue Meridian')).toBeVisible()
+  expect(dialog.getAllByText('Its file is not verified.')).toHaveLength(6)
+})
+
+test('a warning names its cause, games and fix, and advice about the card is shown', async () => {
+  const warning: ExportWarning = {
+    id: 'arcade_set/arcade/clone',
+    cause: 'arcade_set',
+    text: 'orbit2.zip needs orbit.zip.',
+    games: 7,
+    examples: [{ id: 1, title: 'Orbit Two', system: 'arcade' }],
+    locate: null,
+    needsAnswer: false,
+  }
+  await planned(() => ({ warnings: [warning], notices: ['POCKET is a card of the same system.'] }))
+  expect(screen.getByText('Arcade set may not match · 7 games')).toBeVisible()
+  expect(screen.getByText('Orbit Two and 6 more')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Locate file' })).toBeNull()
+  expect(button('Leave games out')).toBeVisible()
+  expect(screen.getByText('POCKET is a card of the same system.')).toBeVisible()
+})
+
+test('an untried target is named as such again', async () => {
+  await openReview('MinUI')
+  expect(summary()).toHaveTextContent('Not tried on a real device yet. Saves are untouched.')
+})
+
+test('a place that went away can be checked again', async () => {
+  const { user, api } = await openReview('MinUI')
+  const away = { kind: 'destination_offline', message: '/Games is not connected' }
+  vi.spyOn(api, 'planExport').mockRejectedValueOnce(away)
+  await user.click(tick('Game Boy'))
+  expect(await screen.findByText('/Games is not connected')).toBeVisible()
+  expect(screen.queryByRole('complementary')).toBeNull()
+  await user.click(button('Check again'))
+  await screen.findByRole('complementary')
+  expect(startButton()).toBeEnabled()
+})
+
+test('a plan that no longer holds is made again instead of starting', async () => {
+  const { user, api } = await openReview('MinUI')
+  const changed = { kind: 'refused', message: 'The card was changed.' }
+  vi.spyOn(api, 'startExport').mockRejectedValueOnce(changed)
+  const plan = vi.spyOn(api, 'planExport')
+  await user.click(startButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('The card was changed.')
+  expect(plan).toHaveBeenCalledOnce()
+  await waitFor(() => expect(startButton()).toBeEnabled())
+})
+
+test('the keyboard alone leads from the destination to the start', async () => {
+  const { user } = await openExport()
+  expect(headline()).toHaveFocus()
+  const goTo = async (name: string | RegExp) => {
+    const wanted = screen.getByRole('button', { name })
+    for (let i = 0; i < 60 && document.activeElement !== wanted; i++) await user.tab()
+    expect(wanted).toHaveFocus()
+    await user.keyboard('{Enter}')
+  }
+  await goTo(/POCKET/)
+  await user.selectOptions(screen.getByLabelText('Format'), 'MinUI')
+  await waitFor(() => expect(button('Review export')).toBeEnabled())
+  await goTo('Review export')
+  expect(headline()).toHaveFocus()
+  await user.click(tick('PlayStation'))
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  await goTo(/^Export \d+ games$/)
+  expect(await screen.findByText(/exported and checked$/, { selector: 'h2' })).toBeVisible()
+})

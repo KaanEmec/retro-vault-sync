@@ -18,6 +18,7 @@ folders = "retrodeck"
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
 saves = ["retrodeck/saves", "retrodeck/states"]
+retroarch = ".var/app/net.retrodeck.retrodeck/config/retroarch"
 close = ["es-de"]
 steps = ["Start RetroDECK again."]
 help = [

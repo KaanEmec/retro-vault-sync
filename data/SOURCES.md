@@ -20,8 +20,6 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 ## System files
 
-`emulator-names.tsv` maps the names that launchers show for emulators to the ids in `players.tsv`. It was written by hand from the names in `folders/*.tsv`.
-
 `bios.tsv` holds file names, sizes and hashes only, never file content. Built by `build/bios.py` from:
 
 - libretro core info (MIT, commit 949b1ff)

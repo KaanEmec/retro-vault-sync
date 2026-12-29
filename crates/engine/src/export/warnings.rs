@@ -355,9 +355,11 @@ fn emulator(target: &Target, folder: &Folder, game: &ExportGame) -> Option<&'sta
         target.field(field)?;
         game.fields.get(&field).filter(|name| !name.is_empty())
     };
-    let core = chosen(Field::Core).and_then(|core| players::emulator(&format!("libretro/{core}")));
-    core.or_else(|| players::emulator(chosen(Field::Emulator)?))
-        .or_else(|| players::emulator(folder.default_emulator))
+    // Boards such as CPS-1 are played by the arcade emulators.
+    let console = if arcade::has_sets(&game.system) { "arcade" } else { &game.system };
+    let known = |name: &str| players::emulator_id(console, name);
+    let core = chosen(Field::Core).and_then(|core| known(&format!("libretro/{core}")));
+    core.or_else(|| known(chosen(Field::Emulator)?)).or_else(|| known(folder.default_emulator))
 }
 
 /// `scph5500.bin or scph5501.bin`.

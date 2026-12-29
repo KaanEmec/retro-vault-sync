@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { markedMedia } from '../../lib/media'
   import { text } from '../../lib/text'
-  import type { FileStatus, LibrarySummary, MediaType } from '../../lib/types'
+  import type { FileStatus, LibrarySummary } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Select from '../../parts/Select.svelte'
   import Tick from '../../parts/Tick.svelte'
@@ -10,8 +11,6 @@
   let { summary, tagShown }: { summary: LibrarySummary; tagShown: boolean } = $props()
 
   const statuses: FileStatus[] = ['missing', 'changed', 'unknown', 'verified']
-  /** The five kinds of the wide grid. */
-  const media: MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 </script>
 
 <div>
@@ -53,7 +52,7 @@
     value={list.filters.missingMedia}
     options={[
       { value: null, label: text.vault.allMedia },
-      ...media.map((value) => ({ value, label: text.vault.missingMedia(value) })),
+      ...markedMedia.map((value) => ({ value, label: text.vault.missingMedia(value) })),
     ]}
     onchoose={(missingMedia) => list.narrow({ missingMedia })}
   />

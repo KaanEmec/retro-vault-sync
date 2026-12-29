@@ -21,6 +21,7 @@ lists = [
 ]
 bios = "bios"
 saves = ["saves"]
+retroarch = "emulators/retroarch"
 close = ["RetroBat.exe", "emulationstation.exe"]
 pending_edits = ["emulationstation/.emulationstation/recovery/{folder}"]
 steps = ["Start RetroBat again."]

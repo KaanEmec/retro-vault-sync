@@ -1,7 +1,7 @@
 // The invented vault of the browser preview and of all screen tests: 42 games on five systems.
 // Six of them have something wrong. No title, company or file belongs to a real game.
 
-import type { Field, FileStatus, MediaType, System } from '../types'
+import type { Field, FileStatus, MediaFile, MediaType, System } from '../types'
 
 export interface MockGame {
   id: number
@@ -13,7 +13,12 @@ export interface MockGame {
   region: string
   status: FileStatus
   missingDisc: number | null
+  /** Kinds that came from the source, one file each. */
   media: MediaType[]
+  /** Files the person added, or uses for a second kind. */
+  added?: MediaFile[]
+  /** Media id of the person's choice for a kind. */
+  main?: Partial<Record<MediaType, number>>
   original: Partial<Record<Field, string>>
   /** Personal edits. `null` clears a field. */
   edits: Partial<Record<Field, string | null>>
@@ -171,5 +176,9 @@ export function manyGames(count: number): MockGame[] {
 
 export const shown = (game: MockGame, field: Field): string | null =>
   field in game.edits ? (game.edits[field] ?? null) : (game.original[field] ?? null)
+
+export const mediaKinds = (game: MockGame): MediaType[] => [
+  ...new Set([...game.media, ...(game.added ?? []).map((file) => file.kind)]),
+]
 
 export const titleOf = (game: MockGame) => shown(game, 'title') ?? game.base

@@ -22,6 +22,7 @@ lists = [
 ]
 bios = "bios"
 saves = ["saves"]
+retroarch = "system/configs/retroarch"
 pending_edits = ["system/configs/emulationstation/recovery/{folder}"]
 before = ["Quit EmulationStation on the device, or turn the device off and take its drive out."]
 steps = ["On the device, choose Update gamelists in the game settings, or restart it."]

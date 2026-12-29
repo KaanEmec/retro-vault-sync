@@ -68,9 +68,9 @@ const drives: T.Drive[] = [
 ]
 
 export function exportApi(world: World): ExportApi {
-  /** Games already at a place, by file name. */
+  /** Games already in a library, by file name. A place can hold one library per product. */
   const installed: Record<string, Set<string>> = {
-    '/Volumes/RETRO': new Set(
+    'es-de in /Volumes/RETRO': new Set(
       world.games.filter((game) => [1, 4, 15, 21, 27, 42].includes(game.id)).map((g) => g.base),
     ),
   }
@@ -86,7 +86,8 @@ export function exportApi(world: World): ExportApi {
       request.scope.systems.includes(game.system) ? !removed.has(game.id) : added.has(game.id)
     const chosen = world.games.filter(ticked)
     const ready = chosen.filter((game) => game.status === 'verified')
-    const there = installed[request.path] ?? new Set()
+    const isReady = new Set(ready)
+    const there = installed[`${target.product} in ${request.path}`] ?? new Set()
     const fresh = ready.filter((game) => !there.has(game.base))
     const kept = ready.filter((game) => there.has(game.base))
     const supported = mediaOf[target.product]!
@@ -99,15 +100,14 @@ export function exportApi(world: World): ExportApi {
     const needed = ['es-de', 'retroarch'].includes(target.product)
       ? systemFileRows(world).filter(
           (file) =>
-            file.group === 'bios' &&
-            ready.some((game) => gamesNeeding(world, file.id).includes(game)),
+            file.group === 'bios' && gamesNeeding(world, file.id).some((game) => isReady.has(game)),
         )
       : []
     const systemFiles = needed.filter((file) => file.condition === 'verified')
     const warnings: T.ExportWarning[] = needed
       .filter((file) => file.condition === 'missing')
       .map((file) => {
-        const games = ready.filter((game) => gamesNeeding(world, file.id).includes(game))
+        const games = gamesNeeding(world, file.id).filter((game) => isReady.has(game))
         return {
           id: `system-file:${file.id}`,
           cause: 'system_file',
@@ -175,6 +175,7 @@ export function exportApi(world: World): ExportApi {
             ? 'warnings'
             : 'ready',
       blockers,
+      notices: [],
       target,
       games: ready.length,
       newGames: fresh.length,
@@ -257,8 +258,8 @@ export function exportApi(world: World): ExportApi {
     },
     async warningGames(id, warningId) {
       const { added, kept } = find(id)
-      const needing = gamesNeeding(world, warningId.replace('system-file:', ''))
-      return [...added, ...kept].filter((game) => needing.includes(game)).map((game) => game.id)
+      const needing = new Set(gamesNeeding(world, warningId.replace('system-file:', '')))
+      return [...added, ...kept].filter((game) => needing.has(game)).map((game) => game.id)
     },
     async startExport(id) {
       const { plan, added } = find(id)
@@ -289,7 +290,7 @@ export function exportApi(world: World): ExportApi {
           help: ['Check the game folder that is set in the software.'],
         },
         () => {
-          const there = (installed[request.path] ??= new Set())
+          const there = (installed[`${target.product} in ${request.path}`] ??= new Set())
           for (const game of added) there.add(game.base)
         },
       )

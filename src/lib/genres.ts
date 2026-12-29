@@ -21,6 +21,9 @@ const table: [name: string, icon: IconName, colour: number, words: string][] = [
   ['Adventure', 'mountain', 4, 'adventure|visual novel|point.and.click'],
   ['Action', 'bolt', 2, 'action|fight|beat|hack and slash|brawl'],
 ]
+/** Suggestions for a genre field, by name. */
+export const genreNames = table.map(([name]) => name).sort()
+
 const patterns = table.map(
   ([name, icon, colour, words]) =>
     [new RegExp(`\\b(${words})`, 'i'), { name, icon, colour }] as const,

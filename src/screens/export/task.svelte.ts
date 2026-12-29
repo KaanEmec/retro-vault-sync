@@ -1,0 +1,402 @@
+// One export from the choice of its place to the start: what the person chose and what the engine
+// says about it. It outlives the screen, so that going back and coming again keeps every choice.
+
+import { api } from '../../lib/api'
+import { app, type Place } from '../../lib/app.svelte'
+import { errorText, text } from '../../lib/text'
+import type * as T from '../../lib/types'
+
+export type ExportPlace = Extract<Place, { name: 'export' }>
+
+/** How the person came to the location. */
+export type Way = 'drive' | 'folder' | 'network'
+
+/** Every game of a system except some, or none of them except some. */
+interface Ticks {
+  whole: boolean
+  except: ReadonlySet<number>
+}
+const none: Ticks = { whole: false, except: new Set() }
+
+/** What the next export of the same kind starts with. */
+interface Choices {
+  vault: string | undefined
+  way: Way
+  targetId: string
+  deviceRoot: string | undefined
+  ticks: Record<string, Ticks>
+  leftOut: T.MediaType[]
+}
+
+const kinds = Object.keys(text.media) as T.MediaType[]
+const everything: T.GameQuery = {
+  text: '',
+  system: null,
+  tag: null,
+  favorites: false,
+  region: null,
+  status: null,
+  missingMedia: null,
+  edited: false,
+  importId: null,
+  sort: 'title',
+  descending: false,
+}
+export const gamesOf = (system: string, text: string): T.GameQuery => ({
+  ...everything,
+  system,
+  text,
+})
+
+class ExportTask {
+  private place: ExportPlace | null = null
+  step = $state<'destination' | 'review'>('destination')
+
+  drives = $state.raw<T.Drive[]>([])
+  targets = $state.raw<T.ExportTarget[]>([])
+  way = $state<Way | null>(null)
+  path = $state<string | null>(null)
+  /** What the engine sees at `path`. */
+  destination = $state.raw<T.Destination | null>(null)
+  product = $state<string | null>(null)
+  targetId = $state<string | null>(null)
+
+  private ticks = $state.raw<Record<string, Ticks>>({})
+  leftOut = $state.raw<T.MediaType[]>([])
+  private answers = $state.raw<T.ConflictAnswer[]>([])
+  acceptedRisks = $state.raw<string[]>([])
+  private deviceRoot = $state<string>()
+  /** Games that match the search, by system. It only changes what is shown. */
+  found = $state.raw<{ text: string; ids: Record<string, number[]> } | null>(null)
+
+  plan = $state.raw<T.ExportPlan | null>(null)
+  /** Why there is no plan. */
+  problem = $state.raw<{ title: string; text: string } | null>(null)
+  /** The plan doesn't show the last choice yet. */
+  planning = $state(false)
+  starting = $state(false)
+  private stale = false
+  private searches = 0
+  private started = new Map<number, Choices>()
+
+  target = $derived(this.targets.find((target) => target.id === this.targetId))
+  /** Why nothing can go to this place. */
+  refusal = $derived.by(() => {
+    if (!this.destination) return null
+    const { online, problem } = this.destination
+    if (!online) return 'offline'
+    // The handheld may still have to start with this card. That is advice and stops nothing.
+    return problem === 'not_prepared' ? null : problem
+  })
+  chosen = $derived(Boolean(this.target && this.destination && !this.refusal))
+  systems = $derived(app.summary?.systems ?? [])
+  private unsupported = $derived(
+    new Map(this.plan?.systems.map((system) => [system.system, system.unsupported])),
+  )
+  private usable = $derived(this.systems.filter((system) => !this.unsupported.get(system.id)))
+  selected = $derived(this.usable.reduce((sum, system) => sum + this.count(system), 0))
+  /** Ticked games that the search doesn't show. */
+  hidden = $derived.by(() => {
+    if (!this.found) return 0
+    const { ids } = this.found
+    const shown = this.usable.reduce((sum, system) => sum + this.ticked(system.id, ids), 0)
+    return this.selected - shown
+  })
+
+  /** Shows a place. The same one again keeps every choice and looks at the engine anew. */
+  async open(place: ExportPlace) {
+    if (place !== this.place) {
+      this.reset(place)
+      this.tickAll(!place.games)
+      if (place.games) void this.tickOnly({}, place.games)
+    }
+    if (this.step === 'review') await this.replan()
+    else await this.look()
+  }
+
+  private reset(place: ExportPlace) {
+    this.place = place
+    this.step = 'destination'
+    this.way = this.path = this.destination = this.product = this.targetId = null
+    this.leftOut = []
+    this.plan = this.found = this.problem = null
+    this.forgetAnswers()
+  }
+
+  /** What was agreed to counts for one destination only. */
+  private forgetAnswers() {
+    this.answers = []
+    this.acceptedRisks = []
+    this.deviceRoot = undefined
+  }
+
+  // -------------------------------------------------------------- Destination
+
+  /** Looks again which drives are there, and at the chosen place. */
+  async look() {
+    try {
+      ;[this.drives, this.targets] = await Promise.all([api.drives(), api.exportTargets()])
+      if (this.path) await this.inspect(this.path)
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  async choose(way: Way, path: string) {
+    this.way = way
+    if (path !== this.path) {
+      this.path = path
+      this.destination = null
+      this.chooseTarget(null)
+    }
+    await this.inspect(path)
+  }
+
+  private async inspect(path: string) {
+    try {
+      const destination = await api.inspectDestination(path)
+      if (path !== this.path) return
+      this.destination = destination
+      const detected = this.targets.find((target) => target.id === destination.detected?.targetId)
+      if (detected && !this.product) this.chooseTarget(detected)
+    } catch (error) {
+      if (path === this.path) this.destination = null
+      app.fail(error)
+    }
+  }
+
+  chooseProduct(product: string | null) {
+    const variants = this.targets.filter((target) => target.product === product)
+    this.chooseTarget(variants.length === 1 ? variants[0]! : null)
+    this.product = product
+  }
+
+  chooseTarget(target: T.ExportTarget | null) {
+    if (target?.id !== this.targetId) {
+      this.forgetAnswers()
+      this.plan = null
+    }
+    this.targetId = target?.id ?? null
+    this.product = target?.product ?? null
+  }
+
+  async review() {
+    this.step = 'review'
+    await this.replan()
+  }
+
+  async changeDestination() {
+    this.step = 'destination'
+    await this.look()
+  }
+
+  // -------------------------------------------------------------- Games and media
+
+  private ofSystem = (system: string) => this.ticks[system] ?? none
+
+  isTicked(system: string, game: number): boolean {
+    const { whole, except } = this.ofSystem(system)
+    return whole !== except.has(game)
+  }
+
+  /** Ticked games of a system. */
+  count({ id, games }: T.SystemCount): number {
+    const { whole, except } = this.ofSystem(id)
+    return whole ? games - except.size : except.size
+  }
+
+  /** How many of these games are ticked. */
+  ticked(system: string, ids: Record<string, number[]>): number {
+    return ids[system]?.filter((id) => this.isTicked(system, id)).length ?? 0
+  }
+
+  tick(system: string, games: number[], on: boolean) {
+    this.setTicks({ [system]: this.changed(system, games, on) })
+  }
+
+  /** Ticks a system, or only its games that match the search. */
+  tickSystem(system: string, on: boolean) {
+    if (this.found) this.tick(system, this.found.ids[system] ?? [], on)
+    else this.setTicks({ [system]: { ...none, whole: on } })
+  }
+
+  tickAll(on: boolean) {
+    this.setTicks(Object.fromEntries(this.systems.map(({ id }) => [id, { ...none, whole: on }])))
+  }
+
+  /** Ticks the matching games and no others. */
+  async tickOnly(query: Partial<T.GameQuery>, only?: number[]) {
+    try {
+      const games = Object.entries(await this.bySystem(query, only))
+      this.setTicks(
+        Object.fromEntries(games.map(([id, ids]) => [id, { ...none, except: new Set(ids) }])),
+      )
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** Leaves out every game that a warning is about. */
+  async leaveOut(warning: T.ExportWarning) {
+    try {
+      const affected = await api.warningGames(this.plan!.id, warning.id)
+      const games = Object.entries(await this.bySystem({}, affected))
+      this.setTicks(
+        Object.fromEntries(games.map(([id, ids]) => [id, this.changed(id, ids, false)])),
+      )
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  private changed(system: string, games: number[], on: boolean): Ticks {
+    const { whole, except: before } = this.ofSystem(system)
+    const except = new Set(before)
+    for (const game of games) {
+      if (on === whole) except.delete(game)
+      else except.add(game)
+    }
+    return { whole, except }
+  }
+
+  private setTicks(ticks: Record<string, Ticks>) {
+    this.ticks = { ...this.ticks, ...ticks }
+    this.changedChoice()
+  }
+
+  /** Ids of the matching games for each system, limited to `only`. */
+  private async bySystem(query: Partial<T.GameQuery>, only?: number[]) {
+    const wanted = only && new Set(only)
+    const lists = this.systems.map(async ({ id }) => {
+      const ids = await api.gameIds({ ...everything, ...query, system: id })
+      return [id, wanted ? ids.filter((game) => wanted.has(game)) : ids] as const
+    })
+    return Object.fromEntries(await Promise.all(lists))
+  }
+
+  async search(typed: string) {
+    const search = ++this.searches
+    const text = typed.trim()
+    try {
+      const ids = text ? await this.bySystem({ text }) : {}
+      if (search === this.searches) this.found = text ? { text, ids } : null
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  tickMedia(kind: T.MediaType, on: boolean) {
+    this.leftOut = on ? this.leftOut.filter((other) => other !== kind) : [...this.leftOut, kind]
+    this.changedChoice()
+  }
+
+  // -------------------------------------------------------------- Plan
+
+  answer(paths: string[], action: T.ConflictAnswer['action'] | null) {
+    const answered = new Set(paths)
+    const others = this.answers.filter((answer) => !answered.has(answer.path))
+    this.answers = [...others, ...(action ? paths.map((path) => ({ path, action })) : [])]
+    this.changedChoice()
+  }
+
+  acceptRisk(id: string, on: boolean) {
+    this.acceptedRisks = on
+      ? [...this.acceptedRisks, id]
+      : this.acceptedRisks.filter((other) => other !== id)
+    this.changedChoice()
+  }
+
+  setDeviceRoot(path: string) {
+    this.deviceRoot = path
+    this.changedChoice()
+  }
+
+  private request(): T.ExportRequest {
+    const all = Object.entries(this.ticks)
+    const whole = all.filter(([, ticks]) => ticks.whole)
+    const parts = all.filter(([, ticks]) => !ticks.whole)
+    return {
+      path: this.path!,
+      targetId: this.targetId!,
+      deviceRoot: this.deviceRoot,
+      scope: {
+        systems: whole.map(([system]) => system),
+        added: parts.flatMap(([, ticks]) => [...ticks.except]),
+        removed: whole.flatMap(([, ticks]) => [...ticks.except]),
+      },
+      media: kinds.filter((kind) => !this.leftOut.includes(kind)),
+      answers: this.answers,
+      acceptedRisks: this.acceptedRisks,
+    }
+  }
+
+  private changedChoice() {
+    if (this.step === 'review') void this.replan()
+  }
+
+  /** Plans one request at a time. Choices made meanwhile are planned together afterwards. */
+  async replan() {
+    this.stale = true
+    if (this.planning) return
+    this.planning = true
+    while (this.stale) {
+      this.stale = false
+      try {
+        const plan = await api.planExport(this.request())
+        if (this.stale) continue
+        this.plan = plan
+        this.problem = null
+      } catch (error) {
+        this.plan = null
+        this.problem = errorText(error)
+      }
+    }
+    this.planning = false
+  }
+
+  // -------------------------------------------------------------- Start
+
+  async start() {
+    this.starting = true
+    try {
+      const operation = await api.startExport(this.plan!.id)
+      this.started.set(operation.id, {
+        vault: vaultId(),
+        way: this.way!,
+        targetId: this.targetId!,
+        deviceRoot: this.deviceRoot,
+        ticks: this.ticks,
+        leftOut: this.leftOut,
+      })
+      app.go({ name: 'operation', id: operation.id })
+    } catch (error) {
+      app.fail(error)
+      await this.replan()
+    }
+    this.starting = false
+  }
+
+  /**
+   * Opens Export with the choices of an earlier export. After a restart only its place is known.
+   * Keep, Replace and accepted risks are asked again, because the destination has changed since.
+   */
+  async again({ operation, root }: T.Report) {
+    const place: ExportPlace = { name: 'export' }
+    const before = this.started.get(operation.id)
+    this.reset(place)
+    this.tickAll(true)
+    app.go(place)
+    await this.look()
+    if (before?.vault !== vaultId()) return this.choose('folder', root)
+    await this.choose(before!.way, root)
+    this.chooseTarget(this.targets.find((target) => target.id === before!.targetId) ?? null)
+    this.deviceRoot = before!.deviceRoot
+    this.ticks = before!.ticks
+    this.leftOut = before!.leftOut
+    if (this.chosen) await this.review()
+  }
+}
+
+const vaultId = () => (app.vault?.state === 'open' ? app.vault.vault.id : undefined)
+
+export const task = new ExportTask()

@@ -17,6 +17,7 @@ folders = "emudeck"
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
 saves = ["Emulation/saves"]
+retroarch = ".var/app/org.libretro.RetroArch/config/retroarch"
 close = ["es-de"]
 before = [
   "Run this app on the Steam Deck itself. EmuDeck keeps its game lists in the home folder, even when the games are on a card.",

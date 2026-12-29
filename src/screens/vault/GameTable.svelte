@@ -3,7 +3,7 @@
   import { app } from '../../lib/app.svelte'
   import { bytes } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { GameRow, SortKey } from '../../lib/types'
+  import type { GameRow, MediaType, SortKey } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import GenreMark from '../../parts/GenreMark.svelte'
   import Icon from '../../parts/Icon.svelte'
@@ -12,9 +12,19 @@
   import Tick from '../../parts/Tick.svelte'
   import VirtualRows from '../../parts/VirtualRows.svelte'
   import { list } from './list.svelte'
+  import MediaLegend from './MediaLegend.svelte'
+  import MediaMarks from './MediaMarks.svelte'
 
-  /** `single` shows one system: a genre mark takes the place of the system. */
-  let { single, label }: { single: boolean; label: string } = $props()
+  interface Props {
+    /** One system: a genre mark takes the place of the system. */
+    single: boolean
+    /** Every column and the media marks. Details open on demand. */
+    wide: boolean
+    label: string
+    /** Details of the focused game, only from the wide grid. */
+    onopen: (media?: MediaType) => void
+  }
+  let { single, wide, label, onopen }: Props = $props()
 
   let rows: ReturnType<typeof VirtualRows>
   let element: HTMLDivElement
@@ -22,6 +32,10 @@
   let last = $state(0)
   /** The focused game was reached with the keyboard, so its row takes the focus. */
   let keyboard = $state(false)
+  let width = $state(0)
+  /** In a narrow window the marks have their own line under the title. */
+  const stacked = $derived(wide && width > 0 && width <= 605)
+  const rowHeight = $derived((single ? 57 : 54) + (stacked ? 27 : 0))
 
   const inView = $derived.by(() => {
     const games: GameRow[] = []
@@ -55,6 +69,9 @@
       if (!row || (event.target as Element).closest('button, input')) return
       event.preventDefault()
       void list.tick(list.focused, !app.selected.has(row.id), event.shiftKey)
+    } else if (event.key === 'Enter' && wide && (event.target as Element).matches('.game')) {
+      event.preventDefault()
+      onopen()
     }
   }
 
@@ -65,6 +82,20 @@
     const row = `[aria-rowindex="${list.focused + 2}"]`
     void rendered().then(() => element.querySelector<HTMLElement>(row)?.focus())
   })
+
+  // Another view or row height keeps the focused game in sight. Coming back keeps the position.
+  let drawn = ''
+  $effect(() => {
+    const now = `${app.layout} ${rowHeight}`
+    if (!width) return
+    if (drawn && drawn !== now) void rendered().then(() => rows?.reveal(list.focused))
+    drawn = now
+  })
+
+  function open(index: number, media?: MediaType) {
+    list.focus(index)
+    if (wide) onopen(media)
+  }
 
   const spoken = (row: GameRow) =>
     [
@@ -94,12 +125,13 @@
 {/snippet}
 
 <div
-  class={['table', { single }]}
+  class={['table', { single, wide, stacked }]}
   role="grid"
   aria-label={label}
   aria-multiselectable="true"
   aria-rowcount={list.total + 1}
   bind:this={element}
+  bind:clientWidth={width}
 >
   <div class="row head" role="row" aria-rowindex="1">
     <span role="columnheader">
@@ -118,11 +150,12 @@
     {@render sorter('region')}
     {@render sorter('bytes')}
     {@render sorter('status')}
+    {#if wide}<span role="columnheader" class="marks">{text.vault.media}</span>{/if}
   </div>
   <VirtualRows
     bind:this={rows}
     total={list.total}
-    rowHeight={single ? 57 : 54}
+    {rowHeight}
     bind:scrollTop={list.scrollTop}
     onview={(from, to) => {
       first = from
@@ -143,7 +176,8 @@
           aria-current={focused ? 'true' : undefined}
           aria-label={spoken(game)}
           tabindex={focused ? 0 : -1}
-          onclick={() => list.focus(index)}
+          style:height="{rowHeight}px"
+          onclick={() => open(index)}
         >
           <span role="gridcell" class="mark">
             <Tick
@@ -191,15 +225,25 @@
           <span role="gridcell" class="mark">
             <Status status={game.status} missingDisc={game.missingDisc} />
           </span>
+          {#if wide}
+            <span role="gridcell" class="marks">
+              <MediaMarks
+                {game}
+                tabindex={focused ? 0 : -1}
+                onopen={(media) => open(index, media)}
+              />
+            </span>
+          {/if}
         </div>
       {:else}
-        <div class="row" aria-hidden="true"></div>
+        <div class="row" aria-hidden="true" style:height="{rowHeight}px"></div>
       {/if}
     {/snippet}
   </VirtualRows>
 </div>
 <div class="foot">
   <Button kind="link" onclick={() => list.tickAll()}>{text.vault.selectAll(list.total)}</Button>
+  {#if wide}<MediaLegend />{/if}
   <span>{text.vault.range(first + 1, last + 1, list.total)}</span>
 </div>
 
@@ -271,7 +315,10 @@
   .game > span {
     overflow: hidden;
   }
-  .game > .mark {
+  .game > .marks {
+    overflow: visible;
+  }
+  .game > :is(.mark, .marks) {
     display: flex;
     align-items: center;
   }
@@ -342,6 +389,34 @@
     font-size: 12px;
   }
 
+  .wide {
+    --columns: 58px minmax(0, 1fr) 10% 11% 108px 150px;
+  }
+  .wide.single {
+    --columns: 112px minmax(0, 1fr) 10% 11% 108px 150px;
+  }
+  .marks {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .head .marks {
+    padding-left: 6px;
+  }
+  .stacked .row {
+    grid-template-rows: minmax(0, 1fr) 27px;
+  }
+  .stacked .head {
+    grid-template-rows: none;
+  }
+  .stacked .game .marks {
+    grid-column: 2 / -1;
+    align-self: start;
+  }
+  .stacked .head .marks {
+    display: none;
+  }
+
   /* Less important columns go first. Title and status always stay. */
   @container list (max-width: 645px) {
     .table {
@@ -382,6 +457,50 @@
     }
     .name {
       font-size: 12.5px;
+    }
+  }
+  @container list (max-width: 848px) {
+    .wide {
+      --columns: 57px minmax(0, 1fr) 71px 104px 150px;
+    }
+    .wide.single {
+      --columns: 103px minmax(0, 1fr) 68px 98px 150px;
+    }
+    .wide .row {
+      column-gap: 8px;
+    }
+    .wide .region {
+      display: none;
+    }
+  }
+  @container list (max-width: 728px) {
+    .wide {
+      --columns: 53px minmax(0, 1fr) 100px 130px;
+    }
+    .wide.single {
+      --columns: 100px minmax(0, 1fr) 99px 130px;
+    }
+    .wide .bytes {
+      display: none;
+    }
+    .marks {
+      gap: 0;
+    }
+  }
+  @container list (max-width: 605px) {
+    .wide {
+      --columns: 53px minmax(0, 1fr) 98px;
+    }
+    .wide.single {
+      --columns: 101px minmax(0, 1fr) 98px;
+    }
+  }
+  @container list (max-width: 405px) {
+    .wide {
+      --columns: 51px minmax(0, 1fr) 87px;
+    }
+    .wide.single {
+      --columns: 84px minmax(0, 1fr) 82px;
     }
   }
 </style>

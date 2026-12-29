@@ -1,0 +1,291 @@
+//! Copies the files of many games safely: to a temporary place first, compared with their
+//! source, and only then under their final names. `crate::copy` does the same for one file
+//! whose hash is known already.
+
+use super::source::SourceFile;
+use crate::catalog::files::{FileKind, NewFile};
+use crate::error::IoPath;
+use crate::export::destination::size_on_drive;
+use crate::export::file_names::{self, FileSystem, Planned};
+use crate::hash;
+use crate::health::modified;
+use crate::progress::Progress;
+use crate::vault::Vault;
+use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+
+const CHUNK: usize = 1 << 20;
+/// Names must fit on every computer, because a vault moves between them.
+const ANY_DRIVE: &[FileSystem] = &[FileSystem::ExFat, FileSystem::Ntfs, FileSystem::Apfs];
+/// The files that are about to get their final name.
+const MOVES: &str = "moves.json";
+
+/// Why a file was not copied.
+#[derive(Debug)]
+pub(super) enum Failure {
+    /// Only this file: it can't be read, or it changed. The rest goes on.
+    File(String),
+    /// Nothing more can be done now: stopped, no space, or a drive is gone.
+    Stop(Error),
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Failure {
+        Failure::Stop(error)
+    }
+}
+
+/// Bytes done so far, for the whole job.
+pub(super) struct Meter<'a> {
+    pub progress: &'a dyn Progress,
+    pub done: u64,
+    pub total: u64,
+    /// Smallest amount a file takes in the vault. The plan counts in blocks as well.
+    pub block: u64,
+}
+
+impl Meter<'_> {
+    pub fn report(&self, stage: &str, more: u64, name: &str) -> Result<()> {
+        let done = self.done + more;
+        self.progress.report(stage, done, self.total.max(done), name);
+        self.progress.check()
+    }
+}
+
+/// A copy with the same bytes as its source, still in the temporary folder.
+#[derive(Debug)]
+pub(super) struct Staged {
+    pub temp: PathBuf,
+    pub size: u64,
+    pub mtime: i64,
+    pub sha256: String,
+}
+
+impl Staged {
+    pub fn ready(self, path: String, kind: FileKind) -> Ready {
+        let Staged { temp, size, mtime, sha256 } = self;
+        Ready { temp, file: NewFile { path, kind, size, mtime, sha256: Some(sha256) } }
+    }
+}
+
+/// A copy that has a path to go to.
+#[derive(Debug)]
+pub(super) struct Ready {
+    pub temp: PathBuf,
+    pub file: NewFile,
+}
+
+/// The temporary folder of one import. It is on the vault's drive, so that the last step is
+/// a rename.
+pub(super) struct Stage<'a> {
+    vault: &'a Vault,
+    folder: PathBuf,
+    count: u64,
+    /// Paths that files of the running batch will get, in lower case.
+    reserved: HashSet<String>,
+}
+
+/// A file on its way to its final name, relative to the vault.
+#[derive(Debug, Serialize, Deserialize)]
+struct Move {
+    path: String,
+    size: u64,
+}
+
+/// The names a game or picture would like to have. Paths are relative to the vault.
+pub(super) struct Wanted {
+    pub files: Vec<String>,
+    /// How many parts of the paths are the game's own folder, when it has one. Nothing else
+    /// may be in it.
+    pub own_folder: Option<usize>,
+}
+
+fn folder_of(vault: &Vault, operation: i64) -> PathBuf {
+    vault.root().join("cache").join(format!("import-{operation}"))
+}
+
+impl<'a> Stage<'a> {
+    /// Starts with an empty folder. What a crash left behind is removed.
+    pub fn new(vault: &'a Vault, operation: i64) -> Result<Stage<'a>> {
+        clean_up(vault, operation)?;
+        let folder = folder_of(vault, operation);
+        fs::create_dir_all(&folder).at(&folder)?;
+        Ok(Stage { vault, folder, count: 0, reserved: HashSet::new() })
+    }
+
+    /// Copies one file and reads the copy again to compare it.
+    pub fn copy(
+        &mut self,
+        source: &SourceFile,
+        meter: &mut Meter,
+    ) -> std::result::Result<Staged, Failure> {
+        self.count += 1;
+        let temp = self.folder.join(format!("{}.part", self.count));
+        let result = copy(source, &temp, meter);
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        meter.done += size_on_drive(source.size, meter.block);
+        result
+    }
+
+    /// Final paths for the files of one game or picture. `candidate(1)` is the first choice.
+    /// Nothing that exists is ever replaced.
+    pub fn choose(
+        &mut self,
+        candidate: impl Fn(u32) -> Wanted,
+    ) -> std::result::Result<Vec<String>, Failure> {
+        let mut number = 1;
+        loop {
+            let wanted = candidate(number);
+            let files = wanted.files.iter();
+            let planned: Vec<Planned> =
+                files.map(|path| Planned { path: path.clone(), locked: false }).collect();
+            let names = file_names::plan(&planned, ANY_DRIVE);
+            if !names.clashes.is_empty() {
+                let text = "two of its files would have the same name in the vault";
+                return Err(Failure::File(text.into()));
+            }
+            let own_folder = wanted
+                .own_folder
+                .zip(names.paths.first())
+                .map(|(depth, path)| path.split('/').take(depth).collect::<Vec<_>>().join("/"));
+            let mut is_free = true;
+            for path in names.paths.iter().chain(&own_folder) {
+                is_free &= !self.is_taken(path)?;
+            }
+            if is_free {
+                let used = names.paths.iter().chain(&own_folder);
+                self.reserved.extend(used.map(|path| path.to_lowercase()));
+                return Ok(names.paths);
+            }
+            number += 1;
+        }
+    }
+
+    fn is_taken(&self, path: &str) -> Result<bool> {
+        Ok(self.reserved.contains(&path.to_lowercase())
+            || self.vault.root().join(path).symlink_metadata().is_ok()
+            || self.vault.catalog.is_taken(path)?)
+    }
+
+    /// Gives the copies their final names. Until [`Stage::committed`] a crash can still
+    /// find them.
+    pub fn place<'r>(&self, files: impl Iterator<Item = &'r Ready> + Clone) -> Result<()> {
+        let to_move = |ready: &Ready| Move { path: ready.file.path.clone(), size: ready.file.size };
+        let moves: Vec<Move> = files.clone().map(to_move).collect();
+        let list = self.folder.join(MOVES);
+        let text = serde_json::to_vec(&moves).map_err(|e| Error::Invalid(e.to_string()))?;
+        let mut file = File::create(&list).at(&list)?;
+        file.write_all(&text).and_then(|()| file.sync_all()).at(&list)?;
+        for Ready { temp, file } in files {
+            let to = self.vault.resolve(&file.path)?;
+            let folder = to.parent().unwrap_or(self.vault.root());
+            fs::create_dir_all(folder).at(folder)?;
+            fs::rename(temp, &to).at(&to)?;
+        }
+        Ok(())
+    }
+
+    /// The catalog lists the files now.
+    pub fn committed(&mut self) -> Result<()> {
+        self.reserved.clear();
+        let list = self.folder.join(MOVES);
+        fs::remove_file(&list).at(&list)
+    }
+}
+
+/// Unfinished copies of an import with their sizes. `clean_up` removes exactly these.
+pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u64)>> {
+    let folder = folder_of(vault, operation);
+    let mut found = Vec::new();
+    for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        if entry.path().extension().is_some_and(|kind| kind == "part") {
+            found.push((entry.path(), entry.metadata().map_or(0, |about| about.len())));
+        }
+    }
+    // Files that got their final name, but not their line in the catalog.
+    let moves = fs::read(folder.join(MOVES)).unwrap_or_default();
+    for planned in serde_json::from_slice::<Vec<Move>>(&moves).unwrap_or_default() {
+        let path = vault.resolve(&planned.path)?;
+        let is_ours = fs::symlink_metadata(&path).is_ok_and(|about| about.len() == planned.size);
+        if is_ours && vault.catalog.file_at(&planned.path)?.is_none() {
+            found.push((path, planned.size));
+        }
+    }
+    Ok(found)
+}
+
+/// Removes the unfinished copies of an import. Finished games stay.
+pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
+    for (path, _) in leftovers(vault, operation)? {
+        fs::remove_file(&path).at(&path)?;
+        // Folders made for the file go too. `roms` and the like stay.
+        let made = path.ancestors().skip(1).take_while(|f| f.parent() != Some(vault.root()));
+        for folder in made {
+            if fs::remove_dir(folder).is_err() {
+                break;
+            }
+        }
+    }
+    let folder = folder_of(vault, operation);
+    match fs::remove_dir_all(&folder) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(folder),
+        _ => Ok(()),
+    }
+}
+
+fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<Staged, Failure> {
+    let name = source.path.file_name().unwrap_or_default().to_string_lossy();
+    let unreadable = |e: std::io::Error| Failure::File(format!("it can't be read: {e}"));
+    let unwritable = |e: std::io::Error| match e.kind() {
+        // The limit of FAT32. The drive still takes smaller files.
+        ErrorKind::FileTooLarge => Failure::File("it is too large for the vault's drive".into()),
+        _ => Failure::Stop(Error::Io { path: temp.into(), source: e }),
+    };
+    let mut from = File::open(&source.path).map_err(unreadable)?;
+    let check_unchanged = |about: std::io::Result<fs::Metadata>| {
+        let about = about.map_err(unreadable)?;
+        let same_time = about.modified().map_or(true, |time| time == source.modified);
+        match about.len() == source.size && same_time {
+            true => Ok(()),
+            false => Err(Failure::File("it changed after the scan".into())),
+        }
+    };
+    check_unchanged(from.metadata())?;
+
+    let mut to = File::create(temp).map_err(unwritable)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; CHUNK.min(source.size as usize + 1)];
+    let mut size = 0;
+    loop {
+        meter.report("copying", size, &name)?;
+        let read = match from.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(unreadable(e)),
+        };
+        to.write_all(&buffer[..read]).map_err(unwritable)?;
+        hasher.update(&buffer[..read]);
+        size += read as u64;
+    }
+    // The time travels along. It tells the next import that nothing changed.
+    let _ = to.set_modified(source.modified);
+    to.sync_all().map_err(unwritable)?;
+    drop(to);
+    check_unchanged(fs::metadata(&source.path))?;
+
+    meter.report("checking", size, &name)?;
+    let sha256 = hash::hex(&hasher.finalize());
+    if hash::sha256(temp, meter.progress)? != sha256 {
+        return Err(Failure::File("the copy differs from the original".into()));
+    }
+    let about = fs::metadata(temp).map_err(unwritable)?;
+    Ok(Staged { temp: temp.into(), size, mtime: modified(&about), sha256 })
+}

@@ -65,6 +65,9 @@ pub struct Target {
     /// beside the games. The app never changes a file there that it didn't write.
     #[serde(default)]
     pub saves: Vec<String>,
+    /// Folder of RetroArch's settings, for products that come with RetroArch.
+    #[serde(default)]
+    pub retroarch: Option<String>,
     /// Slots in the order they are filled.
     #[serde(default)]
     pub media: Vec<MediaSlot>,
@@ -316,6 +319,7 @@ impl Target {
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)
             .chain(&self.bios)
+            .chain(&self.retroarch)
             .chain(self.media.iter().map(|slot| &slot.path))
             .chain(lists.into_iter().flatten())
             .chain(fields)

@@ -4,7 +4,7 @@ use super::{CHUNK, Catalog, id_list, named};
 use crate::{Error, Result};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 formats::named_enum! {
     FileKind { Rom = "rom", Media = "media", Bios = "bios", Settings = "settings" }
@@ -65,6 +65,10 @@ pub struct FileHash {
 /// Something wrong with one file, however many games it touches.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Problem {
+    /// Stays the same as long as the problem does.
+    pub id: String,
+    /// The person doesn't want to see it for now.
+    pub ignored: bool,
     /// `None` for a part that was never found.
     pub file: Option<StoredFile>,
     /// Path of the file in the vault, or the name of the part.
@@ -143,6 +147,26 @@ impl Catalog {
         Ok(found)
     }
 
+    /// Files that could be a copy of one with such a size.
+    pub fn files_with_sizes(&self, sizes: &[u64]) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE size IN (SELECT value FROM json_each(?1)) ORDER BY id",
+            [super::to_json(&sizes)?],
+            stored_file,
+        )
+    }
+
+    /// The next game files after `after` that nobody read for their hashes yet.
+    pub fn files_without_hashes(&self, after: i64, limit: usize) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE id > ?1 AND kind = 'rom' AND NOT EXISTS
+               (SELECT 1 FROM file_hashes WHERE file_id = id AND scope = 'raw' AND algo = 'sha1')
+             ORDER BY id LIMIT ?2",
+            (after, limit),
+            stored_file,
+        )
+    }
+
     /// Releases that have any of these files as a part, as `(file, release)`.
     pub fn releases_with_files(&self, files: &[i64]) -> Result<Vec<(i64, i64)>> {
         self.rows(
@@ -210,10 +234,17 @@ impl Catalog {
         )
     }
 
-    /// Stores what a check found, and the time of the check.
+    /// Stores what a check found, and the time of the check. A file whose condition changed
+    /// is no longer ignored.
     pub fn set_status(&self, files: &[i64], status: Status) -> Result<()> {
         let files = id_list(files);
         self.batch(|| {
+            self.execute(
+                "DELETE FROM ignored_problems WHERE id IN (
+                   SELECT 'file:' || id FROM files
+                   WHERE id IN (SELECT value FROM json_each(?1)) AND status != ?2)",
+                (&files, status.as_str()),
+            )?;
             let affected = self.rows(
                 "SELECT DISTINCT release_id FROM files JOIN release_files ON file_id = id
                  WHERE id IN (SELECT value FROM json_each(?1)) AND status != ?2",
@@ -236,6 +267,38 @@ impl Catalog {
         Ok(())
     }
 
+    /// Notes that a file has these bytes from now on and that they are there. What was known
+    /// about other bytes goes.
+    pub fn set_content(&self, file: i64, size: u64, mtime: i64, sha256: &str) -> Result<()> {
+        self.batch(|| {
+            self.execute(
+                "DELETE FROM file_hashes WHERE file_id IN (
+                   SELECT id FROM files WHERE id = ?1 AND sha256 IS NOT ?2)",
+                (file, sha256),
+            )?;
+            self.execute(
+                "UPDATE files SET size = ?2, mtime = ?3, sha256 = ?4 WHERE id = ?1",
+                (file, size, mtime, sha256),
+            )?;
+            self.touch(
+                &self.releases_with_files(&[file])?.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            );
+            self.set_status(&[file], Status::Available)
+        })
+    }
+
+    /// Whether a managed file, missing ones included, has this path or lies below it.
+    pub(crate) fn is_taken(&self, path: &str) -> Result<bool> {
+        let below = (format!("{path}/"), format!("{path}0"));
+        let found = self.rows(
+            "SELECT EXISTS (SELECT 1 FROM files WHERE path = ?1)
+               OR EXISTS (SELECT 1 FROM files WHERE path > ?2 AND path < ?3)",
+            (path, below.0, below.1),
+            |r| r.get(0),
+        )?;
+        Ok(found[0])
+    }
+
     /// Notes that a file now has another path in the vault. Its id and all links stay.
     pub fn move_file(&self, file: i64, path: &str) -> Result<()> {
         check_relative(path)?;
@@ -244,50 +307,55 @@ impl Catalog {
     }
 
     /// Missing and changed files, each once with every game it touches, then parts that
-    /// were never found. A system file touches all games of its system.
+    /// were never found. Ignored ones are marked, not left out.
     pub fn problems(&self) -> Result<Vec<Problem>> {
         self.read(|| {
             let mut problems = self.file_problems()?;
             problems.extend(self.missing_parts()?);
+            let ignored = self.ignored()?;
+            problems.iter_mut().for_each(|p| p.ignored = ignored.contains(&p.id));
             Ok(problems)
         })
     }
 
     fn file_problems(&self) -> Result<Vec<Problem>> {
-        let mut problems = self.rows(
+        let files = self.rows(
             "SELECT * FROM files WHERE status IN ('missing', 'changed') ORDER BY path",
             [],
-            |r| {
-                let file = stored_file(r)?;
-                let (name, status) = (file.path.clone(), file.status);
-                Ok(Problem { file: Some(file), name, status, releases: Vec::new() })
-            },
+            stored_file,
         )?;
-        let links = self.rows(
-            "WITH bad AS MATERIALIZED (SELECT id FROM files WHERE status IN ('missing', 'changed')),
+        let mut affected: HashMap<i64, Vec<Affected>> = HashMap::new();
+        for (file, release) in self.affected(&files.iter().map(|f| f.id).collect::<Vec<_>>())? {
+            affected.entry(file).or_default().push(release);
+        }
+        let problem = |file: StoredFile| Problem {
+            id: format!("file:{}", file.id),
+            ignored: false,
+            name: file.path.clone(),
+            status: file.status,
+            releases: affected.remove(&file.id).unwrap_or_default(),
+            file: Some(file),
+        };
+        Ok(files.into_iter().map(problem).collect())
+    }
+
+    /// The games that use any of these files, in list order, as `(file, game)`. A system
+    /// file touches all games of its system.
+    pub fn affected(&self, files: &[i64]) -> Result<Vec<(i64, Affected)>> {
+        self.rows(
+            "WITH chosen AS MATERIALIZED (SELECT value AS id FROM json_each(?1)),
              used AS (
-               SELECT file_id, release_id FROM release_files WHERE file_id IN bad
-               UNION SELECT file_id, release_id FROM media WHERE file_id IN bad
-               UNION SELECT file_id, release_id FROM settings_files WHERE file_id IN bad
+               SELECT file_id, release_id FROM release_files WHERE file_id IN chosen
+               UNION SELECT file_id, release_id FROM media WHERE file_id IN chosen
+               UNION SELECT file_id, release_id FROM settings_files WHERE file_id IN chosen
                UNION SELECT s.file_id, r.id FROM system_files s JOIN releases r
-                 ON r.system = s.system WHERE s.file_id IN bad
+                 ON r.system = s.system WHERE s.file_id IN chosen
              )
              SELECT file_id, release_id, title, system FROM used JOIN listing USING (release_id)
              ORDER BY sort_key, release_id",
-            [],
-            |r| Ok((r.get::<_, i64>("file_id")?, affected(r)?)),
-        )?;
-        let place: HashMap<i64, usize> = problems
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| Some((p.file.as_ref()?.id, i)))
-            .collect();
-        for (file, release) in links {
-            if let Some(&i) = place.get(&file) {
-                problems[i].releases.push(release);
-            }
-        }
-        Ok(problems)
+            [id_list(files)],
+            |r| Ok((r.get("file_id")?, affected(r)?)),
+        )
     }
 
     fn missing_parts(&self) -> Result<Vec<Problem>> {
@@ -296,17 +364,34 @@ impl Catalog {
              WHERE file_id IS NULL ORDER BY sort_key, release_id, position",
             [],
             |r| {
+                let (name, game): (String, _) = (r.get("name")?, affected(r)?);
                 Ok(Problem {
+                    id: format!("part:{}:{name}", game.release),
+                    ignored: false,
                     file: None,
-                    name: r.get("name")?,
+                    name,
                     status: Status::Missing,
-                    releases: vec![affected(r)?],
+                    releases: vec![game],
                 })
             },
         )
     }
+
+    /// Hides a problem, or shows it again. `id` is that of a [`Problem`].
+    pub fn ignore(&self, id: &str, ignored: bool) -> Result<()> {
+        let sql = match ignored {
+            true => "INSERT OR IGNORE INTO ignored_problems (id) VALUES (?1)",
+            false => "DELETE FROM ignored_problems WHERE id = ?1",
+        };
+        self.execute(sql, [id])?;
+        Ok(())
+    }
+
+    pub(crate) fn ignored(&self) -> Result<HashSet<String>> {
+        Ok(self.rows("SELECT id FROM ignored_problems", [], |r| r.get(0))?.into_iter().collect())
+    }
 }
 
-fn affected(r: &Row) -> rusqlite::Result<Affected> {
+pub(super) fn affected(r: &Row) -> rusqlite::Result<Affected> {
     Ok(Affected { release: r.get("release_id")?, title: r.get("title")?, system: r.get("system")? })
 }

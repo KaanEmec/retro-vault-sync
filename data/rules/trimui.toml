@@ -12,6 +12,7 @@ folders = "trimui"
 file_systems = ["FAT32"]
 bios = "RetroArch/.retroarch/system"
 saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
+retroarch = "RetroArch/.retroarch"
 delete = ["Roms/{folder}/{folder}_cache7.db"]
 help = [
   "Press MENU on the device and choose Refresh Roms.",

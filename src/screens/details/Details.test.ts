@@ -1,0 +1,270 @@
+import { screen, waitFor, within } from '@testing-library/svelte'
+import type { Api } from '../../lib/api'
+import { app } from '../../lib/app.svelte'
+import { openApp } from '../../open-app'
+
+type Options = Parameters<typeof openApp>[0]
+type User = Awaited<ReturnType<typeof openApp>>['user']
+
+const ALPINE = 21
+const panel = () => screen.getByRole('complementary', { name: 'Game details' })
+const button = (name: string | RegExp, inside = document.body) =>
+  within(inside).getByRole('button', { name })
+const row = (title: string) => screen.getByRole('row', { name: new RegExp(`^${title},`) })
+const focusedRow = () =>
+  screen.getAllByRole('row').find((row) => row.getAttribute('aria-current') === 'true')
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+
+/** Chooses a game in the list and waits for its details. */
+async function openGame(title: string, options?: Options) {
+  const opened = await openApp(options)
+  await opened.user.click(await screen.findByRole('row', { name: new RegExp(`^${title},`) }))
+  await within(panel()).findByRole('heading', { name: title })
+  return opened
+}
+async function edit(title: string, options?: Options) {
+  const opened = await openGame(title, options)
+  await opened.user.click(button('Edit details', panel()))
+  return opened
+}
+async function enter(user: User, label: string, value: string) {
+  await user.clear(field(label))
+  if (value) await user.type(field(label), value)
+}
+
+test('the panel shows a game with its status, tags and details', async () => {
+  await openGame('Blue Meridian')
+  expect(panel()).toHaveTextContent('PlayStation · USA · 382 MB')
+  expect(within(panel()).getByText('Disc missing')).toBeVisible()
+  expect(button('Remove Must play', panel())).toBeVisible()
+  expect(within(panel()).getByText('Northstar Studio')).toBeVisible()
+  // The source named no publisher.
+  expect(within(panel()).getAllByText('4 / 5')[0]).toBeVisible()
+  expect(within(panel()).getByText('Missing')).toBeVisible()
+})
+
+test('files are listed with names, paths, sizes and checks', async () => {
+  const { user } = await openGame('Blue Meridian')
+  await user.click(within(panel()).getByText('ROM files · 1 of 2 discs'))
+  expect(within(panel()).getByText('Blue Meridian (USA) (Disc 1).chd')).toBeVisible()
+  expect(within(panel()).getByText('games/psx/Blue Meridian (USA) (Disc 1).chd')).toBeVisible()
+  expect(within(panel()).getByText(/^Checked 29 Dec/)).toBeVisible()
+  expect(within(panel()).getByText('Not checked yet')).toBeVisible()
+})
+
+test('a needed system file leads to its place', async () => {
+  const { user } = await openGame('Blue Meridian')
+  await user.click(within(panel()).getByText('Related system files'))
+  await user.click(button(/^scph5502\.bin/, panel()))
+  expect(app.place).toMatchObject({ name: 'system-files' })
+})
+
+test('an unknown field of a source is shown with the name of its source', async () => {
+  const { user } = await openGame('Alpine Run')
+  await user.click(within(panel()).getByText('More details'))
+  expect(within(panel()).getByText('sourcenote')).toBeVisible()
+  expect(within(panel()).getByText('From the attic box')).toBeVisible()
+  expect(within(panel()).getByText('OLD CARD · ES-DE')).toBeVisible()
+})
+
+test('a new title is saved and the file keeps its name', async () => {
+  const { user, api, world } = await edit('Alpine Run')
+  const { files } = await api.gameDetails(ALPINE)
+  expect(files[0]!.name).toBe('Alpine Run (Japan).sfc')
+  expect(screen.getByText(/The file name stays Alpine Run \(Japan\)\.sfc\./)).toBeVisible()
+  await enter(user, 'Title', 'Summit Run')
+  await user.click(button('Save changes'))
+  await within(panel()).findByRole('heading', { name: 'Summit Run' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect((await api.gameDetails(ALPINE)).files).toEqual(files)
+  expect(world.game(ALPINE).original.title).toBe('Alpine Run')
+  expect(button('Edited by you', panel())).toBeVisible()
+})
+
+test('closing the dialog returns to the same row and the same button', async () => {
+  const { user } = await edit('Copper Ridge')
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(focusedRow()).toBe(row('Copper Ridge'))
+  expect(button('Edit details', panel())).toHaveFocus()
+})
+
+test('closing the details of the wide grid returns to the same row', async () => {
+  const { user } = await openGame('Copper Ridge')
+  await user.click(button('Wide grid'))
+  await user.click(button(/^Cover.*Copper Ridge/))
+  const details = await screen.findByRole('dialog', { name: 'Game details' })
+  await within(details).findByRole('heading', { name: 'Copper Ridge' })
+  await user.click(button('Edit details', details))
+  await user.keyboard('{Escape}')
+  // Only the inner dialog closes.
+  expect(screen.getByRole('dialog', { name: 'Game details' })).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(focusedRow()).toBe(row('Copper Ridge'))
+  expect(row('Copper Ridge')).toContainElement(document.activeElement as HTMLElement)
+})
+
+test('a renamed game stays open when it moves in the list', async () => {
+  const { user } = await edit('Action Squad')
+  await enter(user, 'Title', 'Zebra Squad')
+  await user.click(button('Save changes'))
+  await within(panel()).findByRole('heading', { name: 'Zebra Squad' })
+  await waitFor(() =>
+    expect(screen.queryByRole('row', { name: /^Action Squad,/ })).not.toBeInTheDocument(),
+  )
+  expect(within(panel()).getByRole('heading', { name: 'Zebra Squad' })).toBeVisible()
+})
+
+test.each(['Cancel', 'Close', '{Escape}'])(
+  'leaving with %s asks before a draft is lost',
+  async (way) => {
+    const { user, world } = await edit('Alpine Run')
+    const leave = () => (way === '{Escape}' ? user.keyboard(way) : user.click(button(way)))
+    await enter(user, 'Genre', 'Snow')
+    await leave()
+    await user.click(button('Keep editing', screen.getByRole('dialog', { name: /^Discard/ })))
+    expect(field('Genre')).toHaveValue('Snow')
+    await leave()
+    await user.click(button('Discard'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(world.game(ALPINE).edits).toEqual({})
+  },
+)
+
+test('closing the window with a draft asks first', async () => {
+  const guards = new Set<() => boolean | Promise<boolean>>()
+  const onClose: Api['onClose'] = async (guard) => {
+    guards.add(guard)
+    return () => void guards.delete(guard)
+  }
+  const mayClose = async () =>
+    (await Promise.all([...guards].map((guard) => guard()))).every(Boolean)
+
+  const { user } = await edit('Alpine Run', {
+    arrange: (_, api) => Object.assign(api, { onClose }),
+  })
+  expect(await mayClose()).toBe(true)
+  await enter(user, 'Genre', 'Snow')
+  expect(await mayClose()).toBe(false)
+  await user.click(await screen.findByRole('button', { name: 'Discard' }))
+  await waitFor(async () => expect(await mayClose()).toBe(true))
+})
+
+test('each field shows the value of the source and goes back to it', async () => {
+  const { user, world } = await openGame('Alpine Run', {
+    arrange: (world) => {
+      world.game(ALPINE).edits = { genre: 'Snow', developer: 'Someone' }
+    },
+  })
+  await user.click(button('Edited by you', panel()))
+  expect(field('Genre')).toHaveAccessibleDescription('Original: Sports · OLD CARD · ES-DE')
+  await user.click(button('Use original for genre'))
+  expect(field('Genre')).toHaveValue('Sports')
+  expect(field('Genre')).toHaveFocus()
+  await user.click(button('Save changes'))
+  await waitFor(() => expect(world.game(ALPINE).edits).toEqual({ developer: 'Someone' }))
+})
+
+test('all fields go back to the source at once', async () => {
+  const { user, world } = await openGame('Alpine Run', {
+    arrange: (world) => {
+      world.game(ALPINE).edits = { genre: 'Snow', publisher: null }
+    },
+  })
+  await user.click(button('Edited by you', panel()))
+  await user.click(button('Use original values'))
+  await user.click(button('Save changes'))
+  await waitFor(() => expect(world.game(ALPINE).edits).toEqual({}))
+})
+
+test('an emptied field is cleared and keeps its original', async () => {
+  const { user, world } = await edit('Alpine Run')
+  await enter(user, 'Genre', '')
+  expect(field('Genre')).toHaveAccessibleDescription('Cleared. Original: Sports · OLD CARD · ES-DE')
+  await user.click(button('Save changes'))
+  expect(await within(panel()).findByText('Cleared')).toBeVisible()
+  expect(world.game(ALPINE).edits).toEqual({ genre: null })
+  expect(world.game(ALPINE).original.genre).toBe('Sports')
+})
+
+test.each([
+  ['Title', '', 'Enter a title'],
+  ['Released', '199', 'Enter a year such as 1998, or a date such as 1998-10-03'],
+  ['Released', '1998-02-31', 'Enter a year such as 1998, or a date such as 1998-10-03'],
+  ['Players', 'two', 'Enter a number such as 1, or a range such as 1-4'],
+])('%s refuses "%s" and says what fits', async (label, value, reason) => {
+  const { user, world } = await edit('Alpine Run')
+  await enter(user, label, value)
+  await user.click(button('Save changes'))
+  expect(field(label)).toHaveAccessibleDescription(reason)
+  await waitFor(() => expect(field(label)).toHaveFocus())
+  expect(world.game(ALPINE).edits).toEqual({})
+})
+
+test('a draft stays when saving fails', async () => {
+  const { user } = await edit('Alpine Run', {
+    arrange: (_, api) =>
+      Object.assign(api, {
+        saveDetails: () => Promise.reject({ kind: 'io', message: 'The drive is full' }),
+      }),
+  })
+  await enter(user, 'Genre', 'Snow')
+  await user.click(button('Save changes'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your changes are not saved')
+  expect(field('Genre')).toHaveValue('Snow')
+})
+
+test('a draft stays when the library changes meanwhile', async () => {
+  const { user, api } = await edit('Alpine Run')
+  await enter(user, 'Genre', 'Snow')
+  await api.setFavorite([ALPINE], true)
+  await within(panel()).findByRole('button', { name: 'Remove from favourites' })
+  expect(field('Genre')).toHaveValue('Snow')
+})
+
+test('favourite and tags change in the panel', async () => {
+  const { user, world } = await openGame('Blue Meridian')
+  await user.click(button('Remove from favourites', panel()))
+  await within(panel()).findByRole('button', { name: 'Add to favourites' })
+  await user.click(button('Remove Must play', panel()))
+  await waitFor(() => expect(world.game(2).tags).toEqual(['Starter']))
+  expect(world.game(2).favorite).toBe(false)
+  await user.click(button('Add tag', panel()))
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Blue Meridian')
+})
+
+test('More shows the file in its folder', async () => {
+  const showFile = vi.fn(async () => {})
+  const { user } = await openGame('Alpine Run', {
+    arrange: (_, api) => Object.assign(api, { showFile }),
+  })
+  await user.click(button('More for Alpine Run', panel()))
+  await user.click(button(/^Show in folder/))
+  expect(showFile).toHaveBeenCalledWith(ALPINE * 10 + 9)
+})
+
+test('one action stands beside a missing file', async () => {
+  const { user } = await openGame('Blue Meridian')
+  await user.click(button('Locate disc 2', panel()))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Blue Meridian (USA) (Disc 2).chd')
+})
+
+test.each([
+  ['changed', 'Compare versions'],
+  ['unknown', 'Review match'],
+] as const)('a game with status %s leads to its question with %s', async (status, action) => {
+  const { user } = await openGame('Alpine Run', {
+    arrange: (world) => {
+      world.game(ALPINE).status = status
+    },
+  })
+  await user.click(button(action, panel()))
+  expect(app.place).toMatchObject({ name: 'attention', item: expect.any(String) })
+})
+
+test('Export game starts an export of this game', async () => {
+  const { user } = await openGame('Alpine Run')
+  await user.click(button('Export game', panel()))
+  expect(app.place).toMatchObject({ name: 'export', games: [ALPINE] })
+})

@@ -2,11 +2,13 @@
   import { app } from '../../lib/app.svelte'
   import { dateTime, number } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { Loss, Report, ReportItem } from '../../lib/types'
+  import type { Report, ReportItem } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Info from '../../parts/Info.svelte'
+  import Losses from '../../parts/Losses.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import { task } from '../export/task.svelte'
   import SaveReport from './SaveReport.svelte'
   import { headline, isPartial } from './headline'
 
@@ -20,11 +22,6 @@
 
   let saving = $state(false)
   let savedAs = $state<string | null>(null)
-
-  const lossName = (loss: Loss) => {
-    if (loss.field) return text.fields[loss.field]
-    return loss.mediaKind ? text.media[loss.mediaKind] : text.operation.lossOf[loss.kind]
-  }
 </script>
 
 {#snippet items(list: ReportItem[])}
@@ -106,9 +103,7 @@
     {#if report.losses.length}
       <details>
         <summary>{text.operation.losses(report.losses.length)}</summary>
-        {#each report.losses as loss, i (i)}
-          <Info name={lossName(loss)} value={text.common.games(loss.games)} />
-        {/each}
+        <Losses losses={report.losses} />
       </details>
     {/if}
     {#if !isImport && report.help.length}
@@ -127,6 +122,9 @@
   <div class="actions">
     <Button kind="link" onclick={() => app.go({ name: 'activity' })}>{text.operation.all}</Button>
     <Button icon="doc" onclick={() => (saving = true)}>{text.operation.save}</Button>
+    {#if !isImport}
+      <Button icon="export" onclick={() => task.again(report)}>{text.export.again}</Button>
+    {/if}
     {#if isImport && report.gamesAdded}
       <Button
         kind="primary"

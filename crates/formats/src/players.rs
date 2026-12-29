@@ -2,14 +2,10 @@
 //! emulators. Unknown is an answer: nothing here promises that a game will run.
 
 use crate::systems;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 const PLAYERS: &str = include_str!("../../../data/players.tsv");
 const ANDROID: &str = include_str!("../../../data/android-players.tsv");
-/// Names that launchers show and that don't follow from the emulator's id, without spaces,
-/// punctuation and capitals.
-const NAMES: &str = include_str!("../../../data/emulator-names.tsv");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
@@ -84,42 +80,49 @@ pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> An
     answer
 }
 
-/// The id of an emulator from the name a launcher has for it, such as `Beetle PSX`,
-/// `retroarch/pcsx_rearmed`, `lr-fceumm` or `PCSX2 (Standalone)`. `None` when it isn't known,
-/// so that nobody guesses.
-pub fn emulator(name: &str) -> Option<&'static str> {
-    static CORES: LazyLock<HashMap<String, &str>> = LazyLock::new(|| {
-        let ids = rows().filter_map(|row| Some((squashed(core_of(row.emulator)?), row.emulator)));
-        let names = NAMES.lines().skip(1).filter_map(|line| line.split_once('\t'));
-        ids.chain(names.map(|(name, id)| (name.to_string(), id))).collect()
-    });
-    static PROGRAMS: LazyLock<HashMap<String, &str>> = LazyLock::new(|| {
-        let programs = rows().filter(|row| core_of(row.emulator).is_none());
-        programs.map(|row| (squashed(row.emulator), row.emulator)).collect()
-    });
-    // Some launchers name several and take the first one the device has.
-    let name = name.split(" or ").next().unwrap_or(name).trim();
-    let lower = name.to_lowercase();
-    let core = ["libretro/", "retroarch/", "retroarch32/", "lr-"]
-        .iter()
-        .find_map(|prefix| lower.strip_prefix(prefix));
-    if let Some(core) = core {
-        return CORES.get(&squashed(core)).copied();
+/// The id of an emulator that a folder table or a launcher writes its own way, such as
+/// `Beetle PSX`, `retroarch/mgba_rumble` or `DuckStation (Standalone)`. `None` when no
+/// emulator known for this console has that name.
+pub fn emulator_id(system: &str, name: &str) -> Option<&'static str> {
+    let ids = || rows().filter(|row| has(row.systems, system)).map(|row| row.emulator);
+    if let Some(id) = ids().find(|id| *id == name) {
+        return Some(id);
     }
-    if let Some(program) = lower.split(" (standalone").next().filter(|p| p.len() < lower.len()) {
-        return PROGRAMS.get(&squashed(program)).copied();
+    // Some tables name a second choice after the first.
+    let name = name.split(" or ").next()?.to_ascii_lowercase();
+    let program = name.contains("standalone") || name.contains("-sa");
+    let own_name = match name.split_once('/') {
+        Some(("libretro" | "retroarch" | "retroarch32", core)) => core,
+        Some((program, _)) => program,
+        None => &name,
+    };
+    let mut wanted = letters(&own_name.replace("standalone", ""));
+    for end in ["rumble", "32b", "32", "current"] {
+        if let Some(rest) = wanted.strip_suffix(end) {
+            wanted = rest.to_string();
+        }
     }
-    // `dolphin` is a program in a settings file, and `Dolphin` a core in a menu.
-    let (core, program) = (CORES.get(&squashed(name)), PROGRAMS.get(&squashed(name)));
-    if name == lower { program.or(core) } else { core.or(program) }.copied()
+    let wanted = match wanted.replace("beetle", "mednafen").as_str() {
+        "finalburnneo" => "fbneo".to_string(),
+        "mednafencygne" => "mednafenwswan".into(),
+        "mednafenneopop" => "mednafenngp".into(),
+        other => other.to_string(),
+    };
+    let of_kind = |is_core: bool| {
+        ids().find(|id| match id.strip_prefix("libretro/") {
+            // Batocera leaves out the first part of `mednafen_pce_fast`.
+            Some(core) => {
+                let core = letters(core);
+                is_core && (core == wanted || core.strip_prefix("mednafen") == Some(&wanted))
+            }
+            None => !is_core && letters(id) == wanted,
+        })
+    };
+    if program { of_kind(false) } else { of_kind(true).or_else(|| of_kind(false)) }
 }
 
-fn core_of(emulator: &str) -> Option<&str> {
-    emulator.strip_prefix("libretro/")
-}
-
-fn squashed(name: &str) -> String {
-    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+fn letters(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
 }
 
 /// Cores that declare a system, as `libretro/<core>`. Which one is the default is
@@ -228,6 +231,25 @@ mod tests {
     }
 
     #[test]
+    fn emulator_names_of_launchers_lead_to_one_id() {
+        for (system, name, id) in [
+            ("psx", "Beetle PSX", "libretro/mednafen_psx"),
+            ("psx", "PCSX ReARMed", "libretro/pcsx_rearmed"),
+            ("psx", "retroarch32/pcsx_rearmed_rumble", "libretro/pcsx_rearmed"),
+            ("psx", "libretro/mednafen_psx_hw", "libretro/mednafen_psx_hw"),
+            ("psx", "duckstation", "duckstation"),
+            ("snes", "Snes9x - Current", "libretro/snes9x"),
+            ("wonderswan", "Beetle Cygne", "libretro/mednafen_wswan"),
+            ("psp", "PPSSPP (Standalone)", "ppsspp"),
+            ("pcenginecd", "libretro/pce_fast", "libretro/mednafen_pce_fast"),
+        ] {
+            assert_eq!(emulator_id(system, name), Some(id), "{system} {name}");
+        }
+        assert_eq!(emulator_id("psx", "Snes9x"), None);
+        assert_eq!(emulator_id("psx", ""), None);
+    }
+
+    #[test]
     fn an_unknown_combination_is_never_said_to_work() {
         let cases = [
             ("es-de", "psx", "nosuch", "chd"),
@@ -304,33 +326,5 @@ mod tests {
             assert!(install_step(system).is_some(), "{system}");
         }
         assert_eq!(install_step("snes"), None);
-    }
-
-    #[test]
-    fn emulators_are_known_by_the_names_that_launchers_show() {
-        for (name, id) in [
-            ("Beetle PSX", "libretro/mednafen_psx"),
-            ("SwanStation", "libretro/swanstation"),
-            ("PCSX ReARMed", "libretro/pcsx_rearmed"),
-            ("retroarch32/pcsx_rearmed_rumble", "libretro/pcsx_rearmed"),
-            ("retroarch/pcsx_rearmed32 or retroarch/pcsx_rearmed", "libretro/pcsx_rearmed"),
-            ("lr-fceumm", "libretro/fceumm"),
-            ("DuckStation (Standalone)", "duckstation"),
-            ("dolphin", "dolphin"),
-            ("Dolphin", "libretro/dolphin"),
-        ] {
-            assert_eq!(emulator(name), Some(id), "{name}");
-        }
-        assert_eq!(emulator("Paper Machine"), None);
-        assert_eq!(emulator(""), None);
-    }
-
-    #[test]
-    fn every_listed_name_leads_to_an_emulator_in_the_tables() {
-        for line in NAMES.lines().skip(1) {
-            let (name, id) = line.split_once('\t').unwrap();
-            assert_eq!(name, squashed(name));
-            assert!(rows().any(|row| row.emulator == id), "{name}: {id}");
-        }
     }
 }

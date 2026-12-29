@@ -21,6 +21,7 @@ file_systems = ["ext4"]
 lists = ["RetroPie/roms/{folder}/gamelist.xml", ".emulationstation/gamelists/{folder}/gamelist.xml"]
 bios = "RetroPie/BIOS"
 saves = ["RetroPie/roms/{folder}"]
+retroarch = ".config/retroarch"
 close = ["emulationstation"]
 before = ["Quit EmulationStation on the device."]
 steps = ["Restart EmulationStation."]

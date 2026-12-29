@@ -150,7 +150,7 @@ fn fields(release: &Release) -> Fields {
 /// Whether discs without a playlist can get one.
 fn shows_playlists(target: &Target, folder: &Folder, release: &Release) -> bool {
     let refuses = || {
-        let emulator = players::emulator(folder.default_emulator);
+        let emulator = players::emulator_id(&release.system, folder.default_emulator);
         let opens = |id| players::opens(&target.product, &release.system, id, "m3u");
         emulator.is_some_and(|id| opens(id) == Answer::No)
     };

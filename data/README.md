@@ -33,6 +33,7 @@ Leave out `tried` until someone has used the export on the real thing. Then add 
 | `media_not_kept` | The vault's kinds without a slot. Each kind is either here or in `media` |
 | `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes instead of the list |
 | `saves` | Folders with saved games, which the app never changes. Name the games' folder too if saves lie beside the games |
+| `retroarch` | Folder of RetroArch's own settings, if the product comes with RetroArch and the folder can be reached from the root |
 | `pending_edits` | Folders with edits the launcher hasn't put into its list yet |
 | `delete`, `create` | Caches to delete, and empty files the target needs |
 | `close`, `before` | Programs the app checks for, and what only the person can do first |
