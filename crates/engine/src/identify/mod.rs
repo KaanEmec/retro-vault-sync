@@ -6,3 +6,4 @@ mod disc;
 mod sfo;
 #[cfg(test)]
 mod tests;
+pub mod types;

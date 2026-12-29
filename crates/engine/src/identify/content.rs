@@ -284,7 +284,7 @@ fn super_nintendo(head: &[u8], size: u64) -> Option<Content> {
 }
 
 /// Up to `len` bytes. A shorter result means the end of the file or a read error.
-pub(super) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
+pub(crate) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
     let mut data = Vec::new();
     if source.seek(SeekFrom::Start(at)).is_ok() {
         let _ = source.take(len as u64).read_to_end(&mut data);
@@ -292,7 +292,7 @@ pub(super) fn read_at(source: &mut dyn Source, at: u64, len: usize) -> Vec<u8> {
     data
 }
 
-pub(super) fn array<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
+pub(crate) fn array<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
     data.get(at..at + N)?.try_into().ok()
 }
 
