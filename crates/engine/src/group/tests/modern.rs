@@ -36,8 +36,8 @@ fn switch_updates_and_addons_belong_to_their_game() {
     assert_eq!(source.entries(), [game.as_str()]);
     let found = &source.grouped.games[0];
     assert_eq!(
-        (found.kind, found.system, found.folder.as_str()),
-        (Kind::Game, Some("switch"), "switch")
+        (found.kind, found.system.as_deref(), found.folder.as_str()),
+        (ReleaseKind::Game, Some("switch"), "switch")
     );
     // The newest update comes first, the older one is kept.
     assert_eq!(
@@ -55,7 +55,7 @@ fn switch_updates_and_addons_belong_to_their_game() {
 fn an_update_without_its_game_is_kept_and_reported() {
     let source = Source::new(&[(UPDATE_1, b"x"), (ADDON, b"x")], &[]);
     let orphan = &source.grouped.games[0];
-    assert_eq!((source.grouped.games.len(), orphan.kind), (1, Kind::Orphan));
+    assert_eq!((source.grouped.games.len(), orphan.kind), (1, ReleaseKind::Orphan));
     assert_eq!(parts(orphan), [format!("{UPDATE_1} update"), format!("{ADDON} addon")]);
     assert_eq!(codes(&orphan.notes), ["update-without-game"]);
 }
@@ -65,7 +65,7 @@ fn a_package_with_two_titles_gets_no_single_id() {
     let package = pfs0(&["1.nca", &tik("0100abcd12340000"), &tik("0100abcd55550000")]);
     let source = Source::new(&[("Set.nsp", &package), (UPDATE_1, b"x")], &[]);
     assert_eq!(codes(&source.game("Set.nsp").notes), ["several-titles"]);
-    assert_eq!(source.game(UPDATE_1).kind, Kind::Orphan);
+    assert_eq!(source.game(UPDATE_1).kind, ReleaseKind::Orphan);
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn a_ticket_identifies_a_package_without_tags_and_contradicts_a_wrong_tag() {
 fn a_switch_package_without_any_id_is_a_question() {
     let source = Source::new(&[("game.nsp", b"x")], &[]);
     let game = source.game("game.nsp");
-    assert_eq!((game.kind, codes(&game.notes)), (Kind::Game, vec!["title-id-unknown"]));
+    assert_eq!((game.kind, codes(&game.notes)), (ReleaseKind::Game, vec!["title-id-unknown"]));
 }
 
 #[test]
@@ -109,11 +109,14 @@ fn a_small_ps3_file_is_a_pointer_and_a_ps3_folder_is_a_game() {
     );
     assert_eq!(source.entries(), ["a/Flight.ps3", "b/Flight.ps3"]);
     let pointer = source.game("a/Flight.ps3");
-    assert_eq!((pointer.kind, codes(&pointer.notes)), (Kind::Pointer, vec!["content-elsewhere"]));
+    assert_eq!(
+        (pointer.kind, codes(&pointer.notes)),
+        (ReleaseKind::Pointer, vec!["content-elsewhere"])
+    );
     let game = source.game("b/Flight.ps3");
     assert_eq!(
-        (game.kind, game.system, game.folder.as_str()),
-        (Kind::Game, Some("ps3"), "b/Flight.ps3")
+        (game.kind, game.system.as_deref(), game.folder.as_str()),
+        (ReleaseKind::Game, Some("ps3"), "b/Flight.ps3")
     );
     assert_eq!(game.start.as_deref(), Some("b/Flight.ps3/PS3_GAME/USRDIR/EBOOT.BIN"));
     assert_eq!(game.parts.len(), 4);
@@ -187,7 +190,7 @@ fn a_ps4_update_folder_belongs_to_the_folder_beside_it() {
     let files: Vec<(&str, &[u8])> = paths.iter().map(|path| (path.as_str(), &b"x"[..])).collect();
     let source = Source::new(&files, &[]);
     assert_eq!(source.entries(), ["Lost Tide-patch", "Paper Harbor"]);
-    assert_eq!(source.game("Lost Tide-patch").kind, Kind::Orphan);
+    assert_eq!(source.game("Lost Tide-patch").kind, ReleaseKind::Orphan);
     assert_eq!(
         parts(source.game("Paper Harbor")),
         [
@@ -219,7 +222,7 @@ fn shortcuts_and_ports_are_kept_as_entries_and_never_run() {
     write(&root, "windows/Voyage.lnk", b"x");
     let scan = scan(&root, &()).unwrap();
     let grouped = group(&scan, &Consoles::new(), &()).unwrap();
-    assert!(grouped.games.iter().all(|game| game.kind == Kind::Shortcut));
+    assert!(grouped.games.iter().all(|game| game.kind == ReleaseKind::Shortcut));
     assert_eq!(parts(&grouped.games[0]), ["Orbit.sh entry", "Orbit/data.pak member"]);
     assert_eq!(grouped.games[1].entry, "windows/Voyage.lnk");
     assert!(!proof.exists());

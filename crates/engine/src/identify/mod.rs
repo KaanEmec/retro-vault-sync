@@ -9,18 +9,20 @@ mod sfo;
 mod tests;
 pub mod types;
 
+use crate::group::discs::MAX_SHEET;
 use crate::group::{Consoles, Game, Part, Role};
 use crate::scan::{FoundFile, Scan, file_name, note, parent, resolve};
 use content::{Content, read_at, sniff};
 use formats::descriptors;
 use formats::model::Note;
 use formats::systems;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Cursor, Read};
 
 /// What settled the console, or what the candidates come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Evidence {
     Content,
     Folder,
@@ -28,7 +30,7 @@ pub enum Evidence {
     Nothing,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Identity {
     /// `None` when it must be asked.
     pub system: Option<String>,
@@ -167,8 +169,7 @@ fn name_of(system: &str) -> &str {
     systems::get(system).map_or(system, |system| system.name)
 }
 
-/// The console most games of one folder belong to, for a folder whose name says nothing.
-/// `None` when they belong to several, or when none is known.
+/// The console of a folder whose name says nothing, when all its known games agree, and why.
 pub fn suggest_folder(games: &[Identity]) -> Option<(String, String)> {
     let mut reasons: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for game in games.iter().filter(|game| game.evidence != Evidence::Nothing) {
@@ -214,11 +215,13 @@ fn console_of<'a>(path: &str, consoles: &'a Consoles) -> Option<&'a str> {
 fn contents<'a>(scan: &Scan, game: &'a Game) -> Vec<(&'a Part, Content)> {
     let sfo =
         game.parts.iter().find(|part| file_name(&part.path).eq_ignore_ascii_case("PARAM.SFO"));
-    if let Some(content) = sfo.and_then(|part| Some((part, unpacked(scan, part, game.system)?))) {
+    if let Some(content) =
+        sfo.and_then(|part| Some((part, unpacked(scan, part, game.system.as_deref())?)))
+    {
         return vec![content];
     }
-    if let Some(system) = game.system {
-        let content = Content::sure(name_of(system), &[system]);
+    if let Some(system) = game.system.as_deref().and_then(systems::get) {
+        let content = Content::sure(system.name, &[system.id]);
         return game.parts.first().map(|part| (part, content)).into_iter().collect();
     }
     let mut found: Vec<(&Part, Content)> = Vec::new();
@@ -237,12 +240,12 @@ fn contents<'a>(scan: &Scan, game: &'a Game) -> Vec<(&'a Part, Content)> {
 }
 
 /// An installed PlayStation title, by the id in its details.
-fn unpacked(scan: &Scan, part: &Part, system: Option<&'static str>) -> Option<Content> {
+fn unpacked(scan: &Scan, part: &Part, system: Option<&str>) -> Option<Content> {
     let mut file = File::open(scan.full_path(&part.path)).ok()?;
     let data = read_at(&mut file, 0, sfo::MAX_SIZE);
     let id = sfo::value(&data, "TITLE_ID")?;
     let content = match system {
-        Some(system) => Content::sure("unpacked game", &[system]),
+        Some(system) => Content::sure("unpacked game", &[systems::get(system)?.id]),
         None if id.starts_with("CUSA") || id.starts_with("PPSA") => {
             Content::sure("unpacked game", &["ps4"])
         }
@@ -287,6 +290,9 @@ fn data_tracks(scan: &Scan, game: &Game, image: &Part) -> Vec<u64> {
     {
         let name = file_name(&sheet.path);
         let Some(kind) = descriptors::kind_of(name) else { continue };
+        if scan.find(&sheet.path).is_none_or(|file| file.size > MAX_SHEET) {
+            continue;
+        }
         let Ok(bytes) = std::fs::read(scan.full_path(&sheet.path)) else { continue };
         for reference in descriptors::parse(kind, name, &bytes).unwrap_or_default() {
             let path = resolve(parent(&sheet.path), &reference.path()).unwrap_or_default();

@@ -143,6 +143,22 @@ fn a_dreamcast_disc_is_known_by_its_third_track() {
 }
 
 #[test]
+fn an_unpacked_game_is_known_by_its_title_id() {
+    let details =
+        ["CUSA00001", "PCSA00001", "ABCD00001"].map(|id| super::content::sfo(&[("TITLE_ID", id)]));
+    let games = identities(|root| {
+        for (folder, details) in ["a", "b", "c"].iter().zip(&details) {
+            fixtures::write(root, &format!("{folder}/eboot.bin"), b"x");
+            fixtures::write(root, &format!("{folder}/sce_sys/param.sfo"), details);
+        }
+    });
+    let found: Vec<_> = games.iter().map(|(_, game)| game.system.as_deref()).collect();
+    assert_eq!(found, [Some("ps4"), Some("psvita"), None]);
+    assert_eq!(games[0].1.serials, [(None, "CUSA00001".to_string())]);
+    assert_eq!(games[2].1.candidates, ["ps4", "psvita"]);
+}
+
+#[test]
 fn names_below_a_console_folder_are_no_consoles() {
     let games = identities(|root| {
         tree(

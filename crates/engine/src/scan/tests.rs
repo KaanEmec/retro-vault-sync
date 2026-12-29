@@ -231,7 +231,7 @@ mod links {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "Orbit.nes", b"x");
         let locked = dir.path().join("Orbit.nes");
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
         // The administrator can read everything.
         if File::open(&locked).is_ok() {
             return;

@@ -260,7 +260,7 @@ fn game_boy(head: &[u8], size: u64) -> Option<Content> {
     let header = head.get(0x134..0x14E)?;
     let sum = header[..0x19].iter().fold(0u8, |sum, &byte| sum.wrapping_sub(byte).wrapping_sub(1));
     let title = header[..11].iter().all(|&byte| byte == 0 || (0x20..0x7F).contains(&byte));
-    if header[0x19] != sum || !title || size < 0x8000 || size % 0x4000 != 0 {
+    if header[0x19] != sum || !title || size < 0x8000 || !size.is_multiple_of(0x4000) {
         return None;
     }
     // Only the byte tells the two apart, file types are often wrong.

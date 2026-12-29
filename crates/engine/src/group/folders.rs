@@ -1,6 +1,6 @@
 //! Folders that are one game: installed trees, and folders named like a file.
 
-use super::{Game, Grouping, Kind, Role, is_below};
+use super::{Game, Grouping, ReleaseKind, Role, is_below};
 use crate::identify::types;
 use crate::scan::{FoundFile, extension, file_name, join, parent};
 use std::collections::BTreeMap;
@@ -151,7 +151,7 @@ impl Grouping<'_> {
                 self.taken.extend(files.iter().map(|file| file.path.clone()));
             } else if self.is_title(folder) {
                 let mut game = whole(folder, files, Some("ps4"), None);
-                game.kind = Kind::Orphan;
+                game.kind = ReleaseKind::Orphan;
                 game.parts.iter_mut().for_each(|part| part.role = role);
                 game.notes.push(self.note(
                     "update-without-game",
@@ -171,7 +171,8 @@ pub(super) fn whole(
     system: Option<&'static str>,
     start: Option<String>,
 ) -> Game {
-    let mut game = Game { system, ..Game::new(Kind::Game, folder) };
+    let mut game =
+        Game { system: system.map(str::to_string), ..Game::new(ReleaseKind::Game, folder) };
     for file in files {
         let role = if start.as_ref() == Some(&file.path) { Role::Entry } else { Role::Member };
         game.add(&file.path, role, None);

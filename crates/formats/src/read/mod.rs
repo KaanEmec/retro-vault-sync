@@ -2,6 +2,7 @@
 //!
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
+mod card;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;

@@ -1,8 +1,11 @@
 //! Files that lie beside a game and belong to it because of their name.
 
-use super::{Grouping, Kind, Role};
+use super::{Grouping, ReleaseKind, Role};
 use crate::scan::{extension, file_name, parent, stem};
 use std::collections::{BTreeMap, HashMap};
+
+/// Position of a game, and the disc a companion belongs to.
+type Owner = (usize, Option<u32>);
 
 impl Grouping<'_> {
     /// Folders that carry the rest of a file: `Orbit.zip` and `Orbit/disk.chd`.
@@ -28,9 +31,10 @@ impl Grouping<'_> {
             if self.taken.contains(&path) {
                 continue;
             }
-            let kind = if extension(&path) == "sh" { Kind::Shortcut } else { Kind::Game };
+            let kind =
+                if extension(&path) == "sh" { ReleaseKind::Shortcut } else { ReleaseKind::Game };
             let mut game = super::Game::single(kind, &path);
-            game.system = super::folders::system_of_suffix(&path);
+            game.system = super::folders::system_of_suffix(&path).map(str::to_string);
             files.iter().for_each(|file| game.add(file, Role::Member, None));
             self.push(game);
         }
@@ -39,7 +43,7 @@ impl Grouping<'_> {
     /// Patches, subchannel data, MSU-1 sound and button layouts with the name of a game.
     pub(super) fn files_beside_games(&mut self) {
         // The same name can belong to two games, such as `Orbit.gb` and `Orbit.gbc`.
-        let mut owners: HashMap<String, Vec<(usize, Option<u32>)>> = HashMap::new();
+        let mut owners: HashMap<String, Vec<Owner>> = HashMap::new();
         for (index, game) in self.games.iter().enumerate() {
             let named = game.parts.iter().filter(|part| part.role != Role::Member);
             for part in named {
@@ -51,7 +55,7 @@ impl Grouping<'_> {
                 }
             }
         }
-        let found: Vec<(String, Role, Vec<(usize, Option<u32>)>)> = self
+        let found: Vec<(String, Role, Vec<Owner>)> = self
             .free()
             .filter_map(|file| {
                 let (role, owner) = belongs_to(&file.path)?;

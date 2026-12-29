@@ -1,6 +1,6 @@
 //! Playlists, cue sheets and their relatives, and discs that only their names join.
 
-use super::{Game, Grouping, Kind, Missing, Role};
+use super::{Game, Grouping, Missing, ReleaseKind, Role};
 use crate::Result;
 use crate::identify::types;
 use crate::progress::Progress;
@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 const MAX_DEPTH: usize = 8;
 /// Far above any real playlist or sheet.
-const MAX_SHEET: u64 = 4 << 20;
+pub(crate) const MAX_SHEET: u64 = 4 << 20;
 
 pub(super) fn is_descriptor(path: &str) -> bool {
     descriptors::kind_of(file_name(path)).is_some()
@@ -59,7 +59,7 @@ impl Grouping<'_> {
 
     /// The game behind one playlist or sheet, with everything it leads to.
     pub(super) fn described(&self, start: &str) -> Game {
-        let mut game = Game::new(Kind::Game, start);
+        let mut game = Game::new(ReleaseKind::Game, start);
         self.follow(start, None, &mut Vec::new(), &mut game);
         game
     }
@@ -160,7 +160,7 @@ impl Grouping<'_> {
         }
         for (name, mut tracks) in games {
             tracks.sort_by_key(|track| names::parse(file_name(track), false).track);
-            let mut game = Game::new(Kind::Game, &tracks[0]);
+            let mut game = Game::new(ReleaseKind::Game, &tracks[0]);
             tracks.iter().for_each(|track| game.add(track, Role::Track, None));
             let sheet = format!("{}.cue", stem(&name));
             let text = format!("The tracks have no cue sheet. {} is missing.", file_name(&sheet));
@@ -178,7 +178,7 @@ impl Grouping<'_> {
             if is_playlist(&game.entry) {
                 let discs = game.parts.iter().filter_map(|part| disc_of(&part.path));
                 listed.extend(discs.map(|(set, ..)| (set, index)));
-            } else if game.kind == Kind::Game && !game.is_folder() {
+            } else if game.kind == ReleaseKind::Game && !game.is_folder() {
                 let Some((set, disc, side)) = disc_of(&game.entry) else { continue };
                 // `(Part 1)` on a cartridge is an episode, not a disk.
                 if !types::is_cartridge(&set.2) {
@@ -218,7 +218,7 @@ impl Grouping<'_> {
 
 /// One game from several, in the given order. The first disc starts it.
 fn join_discs(discs: Vec<(u32, Game)>) -> Game {
-    let mut joined = Game::new(Kind::Game, &discs[0].1.entry);
+    let mut joined = Game::new(ReleaseKind::Game, &discs[0].1.entry);
     for (disc, game) in discs {
         for part in game.parts {
             let role = if part.role == Role::Entry { Role::Disc } else { part.role };
