@@ -2,7 +2,7 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { extensions, MB, type MockGame } from './games'
 import { startOperation } from './operations'
-import { fail, mediaBytes, total, VAULT_PATH, wait, type World } from './world'
+import { fail, mediaBytes, total, VAULT_PATH, vaultAt, wait, type World } from './world'
 
 type ImportApi = Pick<Api, 'scanSource' | 'cancelTask' | 'planImport' | 'startImport'>
 
@@ -158,6 +158,11 @@ export function importApi(world: World): ImportApi {
     async startImport(_scanId, choices) {
       const ready = plan(choices)
       if (ready.blockers.length) fail('refused', 'This import is not ready yet.')
+      if (choices.newVaultPath) {
+        world.games = []
+        world.vault = { state: 'open', vault: vaultAt(choices.newVaultPath) }
+        world.emit('vault', world.vault)
+      }
       const known = new Set(world.games.map((game) => game.base))
       const added = incoming(choices).filter((game) => !known.has(game.base))
       const operation = startOperation(

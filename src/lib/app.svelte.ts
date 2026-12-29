@@ -20,6 +20,7 @@ export type Place =
   | { name: 'system-files'; system?: string; file?: string }
   /** `item` is the id of a problem or question to show first. */
   | { name: 'attention'; item?: string }
+  /** `path` is scanned at once. */
   | { name: 'import'; path?: string }
   /** Without `games` everything is ticked. */
   | { name: 'export'; games?: number[] }
@@ -64,6 +65,7 @@ class App {
         api.onLibraryChanged(() => void this.refresh()),
         api.onVaultChanged((state) => void this.setVault(state)),
         api.onOperation((operation) => this.follow(operation)),
+        api.onDrop((paths) => this.receive(paths)),
       ])
       await this.setVault(await api.openLastVault())
     } catch (error) {
@@ -92,6 +94,14 @@ class App {
     } catch (error) {
       this.fail(error)
     }
+  }
+
+  /** Something dropped on the window is a source for Import, unless another task needs an answer. */
+  private receive([path]: string[]) {
+    const mayImport = this.vault?.state === 'open' || this.vault?.state === 'none'
+    const busy = ['export', 'operation'].includes(this.place.name)
+    if (!path || !mayImport || busy || document.querySelector('dialog[open]')) return
+    this.go({ name: 'import', path })
   }
 
   private follow(operation: Operation) {
