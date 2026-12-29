@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 /// The names in one folder, by their lower case form.
@@ -68,19 +67,4 @@ pub(super) fn sorted(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = entries.filter_map(|e| e.file_name().into_string().ok()).collect();
     names.sort();
     names
-}
-
-/// A whole file, unless it is larger than any list or settings file can be.
-pub(super) fn read(path: &Path) -> std::io::Result<Vec<u8>> {
-    const LIMIT: u64 = 256 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    // Not a pipe or a device, which would never end.
-    if !fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::other("not a file"));
-    }
-    fs::File::open(path)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
-    match bytes.len() as u64 > LIMIT {
-        true => Err(std::io::Error::other("too large")),
-        false => Ok(bytes),
-    }
 }

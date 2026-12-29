@@ -2,9 +2,9 @@
 
 use super::files::{Files, sorted};
 use crate::model::{MediaType, SourceMedia};
+use MediaType::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use MediaType::*;
 
 /// Gamelist tag, the kind it holds, and whether the tag leaves that open. The scraper's default
 /// is a screenshot in `image`, but people change it.

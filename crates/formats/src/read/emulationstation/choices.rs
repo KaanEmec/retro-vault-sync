@@ -1,7 +1,7 @@
 //! Per-game launch choices kept outside the game lists. These files also hold account names,
 //! passwords and Wi-Fi keys, so only the keys named here are ever kept.
 
-use super::files;
+use super::super::read_file;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ pub(super) struct Settings {
 impl Settings {
     /// `key=value` lines of `batocera.conf` and `knulli.conf`.
     pub fn conf(path: &Path) -> Option<Settings> {
-        let bytes = files::read(path).ok()?;
+        let bytes = read_file(path).ok()?;
         let mut settings = Settings::default();
         for line in String::from_utf8_lossy(&bytes).lines() {
             let line = line.trim();
@@ -47,7 +47,7 @@ impl Settings {
 
     /// `<string name="..." value="..."/>` elements of RetroBat's `es_settings.cfg`.
     pub fn es_settings(path: &Path) -> Option<Settings> {
-        let bytes = files::read(path).ok()?;
+        let bytes = read_file(path).ok()?;
         let text = String::from_utf8_lossy(&bytes);
         let mut reader = Reader::from_str(&text);
         let mut settings = Settings::default();
@@ -103,7 +103,7 @@ impl Settings {
 
 /// `name = "value"` lines of RetroPie's `emulators.cfg`.
 pub(super) fn emulators_cfg(path: &Path) -> HashMap<String, String> {
-    let bytes = files::read(path).unwrap_or_default();
+    let bytes = read_file(path).unwrap_or_default();
     String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| line.split_once('='))

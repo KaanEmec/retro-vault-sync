@@ -1,9 +1,10 @@
 //! `custom-<name>.cfg`: one game per line.
 
+use super::super::note;
+use super::super::read_file;
 use super::files::{self, Files};
 use super::games::Removed;
 use super::layout::Layout;
-use super::note;
 use crate::model::{SourceCollection, SourceLibrary};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -37,12 +38,12 @@ pub(super) fn read(
         // Rules that pick games by themselves, not a list.
         if file.ends_with(".xcc") {
             let text = "A collection made of rules. Its games aren't listed in it.";
-            note(library, "dynamic-collection", Some(&path), text);
+            library.notes.push(note("dynamic-collection", &path, text));
             continue;
         }
         let name = file.strip_prefix("custom-").and_then(|n| n.strip_suffix(".cfg"));
         let Some(name) = name else { continue };
-        let bytes = files::read(&path).unwrap_or_default();
+        let bytes = read_file(&path).unwrap_or_default();
         let mut collection = SourceCollection { name: name.into(), ..Default::default() };
         for line in String::from_utf8_lossy(&bytes).lines() {
             let line = line.trim_start_matches('\u{feff}');

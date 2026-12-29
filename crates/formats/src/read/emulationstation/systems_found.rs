@@ -1,8 +1,9 @@
 //! The system folders of a library, and the list each of them uses.
 
+use super::super::note;
+use super::super::read_file;
 use super::files::{self, Files};
 use super::layout::Layout;
-use super::note;
 use crate::model::{SourceLibrary, SourceSystem};
 use crate::systems;
 use std::collections::HashSet;
@@ -81,7 +82,7 @@ pub(super) fn find(
     if used_roms.len() > 1 {
         let text = "Two folders here hold games, such as those of a second card. Both are read. \
                     Check which one the device uses.";
-        note(library, "two-game-folders", Some(&layout.home), text);
+        library.notes.push(note("two-game-folders", &layout.home, text));
     }
     found
 }
@@ -111,7 +112,7 @@ fn list(
     for other in places {
         if other.canonicalize().is_ok_and(|real| seen.insert(real)) {
             let text = "The program doesn't use this list, as it has one with priority.";
-            note(library, "other-list", Some(&other), text);
+            library.notes.push(note("other-list", &other, text));
         }
     }
     Some(active)
@@ -122,7 +123,7 @@ fn configured(layout: &Layout, files: &mut Files) -> Vec<(String, PathBuf)> {
     let Some(config) = files.find(&layout.home, ".emulationstation/es_systems.cfg") else {
         return Vec::new();
     };
-    let bytes = files::read(&config).unwrap_or_default();
+    let bytes = read_file(&config).unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes);
     let mut reader = quick_xml::Reader::from_str(&text);
     let mut systems = Vec::new();
@@ -133,7 +134,8 @@ fn configured(layout: &Layout, files: &mut Files) -> Vec<(String, PathBuf)> {
             Event::Eof => break,
             Event::Start(tag) if matches!(tag.name().as_ref(), b"name" | b"path") => {
                 let Ok(raw) = reader.read_text(tag.name()) else { break };
-                let value = quick_xml::escape::unescape(&raw).unwrap_or_default().trim().to_string();
+                let value =
+                    quick_xml::escape::unescape(&raw).unwrap_or_default().trim().to_string();
                 match tag.name().as_ref() {
                     b"name" => name = value,
                     _ => path = value,

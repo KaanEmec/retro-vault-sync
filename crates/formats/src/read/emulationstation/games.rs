@@ -1,10 +1,11 @@
 //! The games the lists name, with their artwork and launch choices.
 
+use super::super::note;
+use super::super::read_file;
 use super::choices::{Settings, emulators_cfg, retropie_key};
 use super::files::{self, Files};
 use super::layout::Layout;
 use super::media::{ByName, kind_of_tag};
-use super::note;
 use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
@@ -28,7 +29,7 @@ pub(super) fn read(
         if layout.saves_beside {
             saves(&system.path, 3, library);
         }
-        choices.system_default(&system.name, library);
+        choices.system_default(system, library);
         let Some(list) = list_entries(layout, product, system, files, library) else { continue };
 
         let by_name = ByName::index(&system.path, files);
@@ -37,12 +38,16 @@ pub(super) fn read(
         for entry in list.into_iter().filter(|e| !e.folder && !e.superseded) {
             let Some((path, relative)) = game_file(system, &entry.file, files) else {
                 let text = format!("The list names {:?}, which isn't there.", entry.file);
-                note(library, "entry-without-file", system.list.as_deref(), text);
+                library.notes.push(note("entry-without-file", &system.path, text));
                 continue;
             };
             let key = format!("{}/{relative}", system.folder);
             if !keys.insert(key.clone()) {
                 continue;
+            }
+            if entry.ignored {
+                let text = "The launcher skips this entry because of the way its path is written.";
+                library.notes.push(note("ignored-entry", &path, text));
             }
             let mut game = SourceEntry {
                 key,
@@ -56,7 +61,7 @@ pub(super) fn read(
             for (tag, written) in &entry.media {
                 let Some(path) = media_file(layout, product, system, written, files) else {
                     let text = format!("The list names {written:?}, which isn't there.");
-                    note(library, "media-without-file", system.list.as_deref(), text);
+                    library.notes.push(note("media-without-file", &system.path, text));
                     continue;
                 };
                 let (kind, guessed) = kind_of_tag(tag);
@@ -84,10 +89,10 @@ fn list_entries(
 ) -> Option<Vec<Entry>> {
     let path = system.list.as_deref()?;
     let dialect = Dialect::of(product);
-    let mut bytes = match files::read(path) {
+    let mut bytes = match read_file(path) {
         Ok(bytes) => bytes,
         Err(e) => {
-            note(library, "broken-list", Some(path), format!("The list can't be read: {e}."));
+            library.notes.push(note("broken-list", path, e.to_string()));
             return None;
         }
     };
@@ -97,7 +102,7 @@ fn list_entries(
         let Some(folder) = files.find(&layout.home, &folder) else { continue };
         for name in files::sorted(&folder) {
             if name.to_ascii_lowercase().ends_with(".xml") {
-                pending.extend(files.find(&folder, &name).and_then(|f| files::read(&f).ok()));
+                pending.extend(files.find(&folder, &name).and_then(|f| read_file(&f).ok()));
             }
         }
     }
@@ -108,7 +113,7 @@ fn list_entries(
     match gamelist::read(&bytes, dialect) {
         Ok(list) => Some(list.entries),
         Err(e) => {
-            note(library, "broken-list", Some(path), format!("The list can't be read: {e}."));
+            library.notes.push(note("broken-list", path, e.to_string()));
             None
         }
     }
@@ -117,9 +122,12 @@ fn list_entries(
 /// The file of an entry, and its path below the system folder. A bare path is taken too, even
 /// where the program itself would skip it. Outside the system folder nothing is a game.
 fn game_file(system: &Found, written: &str, files: &mut Files) -> Option<(PathBuf, String)> {
-    let path = match written.starts_with('/') || written.get(1..3) == Some(":/") {
-        true => files.find_device(&system.path, written),
-        false => files.find(&system.path, written),
+    let path = if written.starts_with('/') || written.get(1..3) == Some(":/") {
+        // The device's own path: what follows the console folder.
+        let folder = format!("/{}/", system.path.file_name()?.to_str()?);
+        files.find(&system.path, &written[written.rfind(&folder)? + folder.len()..])
+    } else {
+        files.find(&system.path, written)
     }?;
     let relative = path.strip_prefix(&system.path).ok()?;
     let parts: Option<Vec<&str>> = relative.iter().map(|part| part.to_str()).collect();
@@ -200,13 +208,15 @@ impl Choices {
             }
         }
         let chosen = self.retropie.as_ref();
-        if let Some(emulator) = chosen.and_then(|(_, games)| games.get(&retropie_key(system, file))) {
+        if let Some(emulator) = chosen.and_then(|(_, games)| games.get(&retropie_key(system, file)))
+        {
             game.fields.insert(Field::Emulator, emulator.clone());
         }
     }
 
     /// A choice for the whole system has no field. It is reported.
-    fn system_default(&self, system: &str, library: &mut SourceLibrary) {
+    fn system_default(&self, found: &Found, library: &mut SourceLibrary) {
+        let system = found.name.as_str();
         let mut chosen: Vec<(&str, String)> = Vec::new();
         for (name, option, value) in &self.settings.systems {
             if name == system {
@@ -218,8 +228,9 @@ impl Choices {
             chosen.extend(emulators_cfg(&path).remove("default").map(|value| ("emulator", value)));
         }
         for (option, value) in chosen {
-            let text = format!("{system} uses the {option} {value:?} unless a game says otherwise.");
-            note(library, "system-emulator", None, text);
+            let text =
+                format!("{system} uses the {option} {value:?} unless a game says otherwise.");
+            library.notes.push(note("system-emulator", &found.path, text));
         }
     }
 }
@@ -256,7 +267,7 @@ fn discs(path: &Path, files: &mut Files, depth: u8) -> Vec<PathBuf> {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return Vec::new() };
     let Some(kind) = descriptors::kind_of(name).filter(|_| depth > 0) else { return Vec::new() };
     let Some(folder) = path.parent() else { return Vec::new() };
-    let bytes = files::read(path).unwrap_or_default();
+    let bytes = read_file(path).unwrap_or_default();
     let mut found = Vec::new();
     for reference in descriptors::parse(kind, name, &bytes).unwrap_or_default() {
         if let Some(disc) = files.find(folder, &reference.path()) {
@@ -281,7 +292,8 @@ fn saves(folder: &Path, depth: u8, library: &mut SourceLibrary) {
         let extension = lower.rsplit_once('.').map_or("", |(_, extension)| extension);
         // RetroArch's states end in `.state`, `.state1` or `.state.auto`.
         if kind.is_file() && (SAVES.contains(&extension) || lower.contains(".state")) {
-            note(library, "save-beside-game", Some(&path), "A saved game. It isn't a game.");
+            let text = "A saved game. It isn't imported as a game.";
+            library.notes.push(note("save-beside-game", &path, text));
         }
     }
 }

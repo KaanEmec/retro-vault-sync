@@ -12,32 +12,36 @@ mod systems_found;
 #[cfg(test)]
 mod tests;
 
-use crate::model::{Note, SourceLibrary};
+use super::{ReadError, note};
+use crate::detect::Found;
+use crate::model::SourceLibrary;
 use files::Files;
 use layout::Layout;
-use std::path::Path;
 
-/// The library of one of the products above, found at `root`.
-pub fn read(root: &Path, product: &str, version: Option<String>) -> SourceLibrary {
+/// The library of one of the products above.
+pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
+    let (root, product) = (found.root.as_path(), found.product.as_str());
+    if let Err(e) = std::fs::read_dir(root) {
+        return Err(ReadError::Unreadable { path: root.into(), problem: e.to_string() });
+    }
     let (layout, users) = Layout::of(product, root);
     let mut bases = vec![layout.home.as_path(), root];
     bases.extend(layout.disk.as_deref());
     let mut files = Files::new(&bases);
-    let mut library = SourceLibrary { product: product.into(), version, ..Default::default() };
+    let mut library = SourceLibrary {
+        product: product.into(),
+        version: found.version.clone(),
+        ..Default::default()
+    };
     if users > 1 {
         let text = "Several users have RetroPie games here. Only the first one's are read. \
                     Choose the other user's home folder to import those.";
-        note(&mut library, "several-users", Some(&layout.home), text);
+        library.notes.push(note("several-users", &layout.home, text));
     }
 
-    let found = systems_found::find(&layout, product, &mut files, &mut library);
-    let removed = games::read(&layout, product, &found, &mut files, &mut library);
+    let systems = systems_found::find(&layout, product, &mut files, &mut library);
+    let removed = games::read(&layout, product, &systems, &mut files, &mut library);
     collections::read(&layout, &removed, &mut files, &mut library);
     library.system_paths.extend(layout.bios.filter(|bios| bios.is_dir()));
-    library
-}
-
-fn note(library: &mut SourceLibrary, code: &str, path: Option<&Path>, text: impl Into<String>) {
-    let path = path.map(Path::to_path_buf);
-    library.notes.push(Note { code: code.into(), path, text: text.into() });
+    Ok(library)
 }
