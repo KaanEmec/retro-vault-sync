@@ -1,0 +1,45 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
+amiga	Commodore Amiga (PUAE)			puae2021				
+amiga1200	Commodore Amiga (PUAE)			puae2021				One folder for all Amiga models.
+arcade	FinalBurnNeo (FBN)			fbneo	fbneo			This target has no general arcade folder.
+atari2600	Atari 2600 (A2600)			stella2014				
+atari5200	Atari5200 (A5200)			a5200				
+atari7800	Atari7800 (A7800)			prosystem				
+atarilynx	AtariLynx (LYNX)			handy				
+cps1	FinalBurnNeo (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
+cps2	FinalBurnNeo (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
+cps3	FinalBurnNeo (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
+doom	Doom (DOOM)			prboom				
+dos	MSDOS (DOS)			dosbox				
+dreamcast	Sega Dreamcast (DC)							
+fbneo	FinalBurnNeo (FBN)			fbneo	fbneo			
+fds	Nintendo Entertainment System (FC)			fceumm				The NES emulator plays disk games in the same folder.
+gamegear	Sega Game Gear (GG)			picodrive				
+gb	Game Boy (GB)			gambatte				
+gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp				
+gbc	Game Boy Color (GBC)			gambatte				
+mame	Arcade (MAME)			mame2003_plus	mame2003_plus			
+mastersystem	Sega Master System (SMS)			picodrive				
+megadrive	Sega Genesis (MD)			picodrive				
+n64	Nintendo 64 (N64)							
+nds	Nintendo DS (NDS)							
+neogeo	NeoGeo (NG)			fbneo				
+neogeocd	NeoGeo CD (NGCD)			neocd				
+nes	Nintendo Entertainment System (FC)			fceumm				
+ngp	Neo Geo Pocket (NGP)			mednafen_ngp				
+ngpc	Neo Geo Pocket Color (NGPC)			mednafen_ngp				
+pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast				
+pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.
+pgm	FinalBurnNeo (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
+pico8	Pico-8 (P8)	Pico-8 Native (P8N)		fake08				
+pokemini	Pokémon mini (PKM)			pokemini				
+psp	PlayStation Portable (PSP)							
+psx	Sony PlayStation (PS)			pcsx_rearmed				
+quake	Quake (QUAKE)			tyrquake				
+segacd	Sega Genesis (MD)			picodrive				The Mega Drive emulator plays Sega CD discs in the same folder.
+sgb	Super Game Boy (SGB)			mgba				
+snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x2005_plus				
+virtualboy	Virtual Boy (VB)			mednafen_vb				
+wonderswan	WonderSwan (WS)			mednafen_wswan				
+wonderswancolor	WonderSwan (WS)			mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.
+zxspectrum	ZX Spectrum (ZXS)			fuse				
