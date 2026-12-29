@@ -1,9 +1,18 @@
 //! Which product a folder holds. It only looks at names and a few small files, and never
 //! at anything a rule file or `data/products.toml` doesn't name.
 
+mod signs;
+#[cfg(test)]
+mod tests;
+
+use crate::rules::{self, Sign, Target};
+use crate::{read, systems};
 use serde::{Deserialize, Serialize};
+use signs::Probe;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 /// A library or a card that was recognised.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -29,16 +38,219 @@ pub struct Found {
     pub moved: BTreeMap<String, PathBuf>,
 }
 
+/// One entry of `data/products.toml`, which explains the keys.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Product {
+    id: String,
+    name: String,
+    #[serde(default)]
+    inside: Vec<String>,
+    #[serde(default)]
+    places: Vec<String>,
+    #[serde(default)]
+    weak: bool,
+    #[serde(rename = "sign")]
+    signs: Vec<Sign>,
+}
+
+/// The products of the rule files first, then the others.
+static PRODUCTS: LazyLock<Vec<Product>> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct List {
+        product: Vec<Product>,
+    }
+    // The file is part of the program, and every test of this module reads it.
+    let list: List = toml::from_str(include_str!("../../../data/products.toml"))
+        .unwrap_or_else(|e| panic!("data/products.toml: {e}"));
+    let mut products = list.product;
+    for target in rules::all().iter().rev().filter(|t| !t.detect.is_empty()) {
+        if !products.iter().any(|p| p.id == target.product) {
+            let (id, name) = (target.product.clone(), target.name.clone());
+            products.insert(0, Product { id, name, ..Product::default() });
+        }
+    }
+    products
+});
+
+/// How far above the chosen folder a library can start. A console folder in
+/// `Emulation/roms` is three below the card.
+const LEVELS_UP: usize = 6;
+
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
-/// Several results with the same `root` are a question: the signs fit each of them. There is
+/// Several results with the same `root` are a question, because the signs fit each of them. There is
 /// always at least one result, because any folder can be read as plain folders.
 pub fn detect(chosen: &Path) -> Vec<Found> {
-    vec![Found {
-        product: "folders".into(),
-        name: "Plain folders".into(),
-        root: chosen.to_path_buf(),
-        can_read: true,
-        ..Found::default()
-    }]
+    let mut probe = Probe::default();
+    let mut candidates = Vec::new();
+    for (level, root) in chosen.ancestors().take(LEVELS_UP + 1).enumerate() {
+        candidates.extend(products_at(&mut probe, root, level, chosen));
+    }
+    for child in folders_below(&mut probe, chosen) {
+        candidates.extend(products_at(&mut probe, &child, 0, &child));
+    }
+    let mut found = nest(without_repeats(candidates));
+    if !found.iter().any(|f| f.can_read) {
+        found.extend(plain_folders(&mut probe, chosen, found.is_empty()));
+    }
+    found
+}
+
+/// Folders directly below, without links and hidden ones.
+fn folders_below(probe: &mut Probe, folder: &Path) -> Vec<PathBuf> {
+    let names = probe.names(folder);
+    let paths = names.iter().filter(|name| !name.starts_with('.')).map(|name| folder.join(name));
+    paths.filter(|path| path.symlink_metadata().is_ok_and(|m| m.is_dir())).collect()
+}
+
+/// The products whose signs are in `root` and that the chosen folder belongs to.
+fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> Vec<Found> {
+    let mut all = Vec::new();
+    for product in PRODUCTS.iter().filter(|p| owns(p, root, chosen)) {
+        let mut found = Found {
+            product: product.id.clone(),
+            name: product.name.clone(),
+            root: root.to_path_buf(),
+            can_read: read::can_read(&product.id),
+            ..Found::default()
+        };
+        for target in rules::all().iter().filter(|t| t.product == product.id) {
+            if target.detect.iter().any(|sign| probe.check(sign, root, &mut found)) {
+                found.targets.push(target.id.clone());
+            }
+        }
+        // Looking into every folder beside the ones above would be slow and prove nothing.
+        let near = |sign: &&Sign| level < 2 || !sign.all.iter().any(|path| path.starts_with('*'));
+        let fits = !found.targets.is_empty()
+            || product.signs.iter().filter(near).any(|sign| probe.check(sign, root, &mut found));
+        // One console folder in a folder of other things isn't a library that starts there.
+        if fits && !(product.weak && level > 0 && consoles_in(probe, root).len() < 2) {
+            all.push(found);
+        }
+    }
+    all
+}
+
+/// Whether a folder at or below `root` is part of the product. A home folder with ES-DE in it
+/// holds a lot that has nothing to do with games.
+fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
+    let Ok(below) = folder.strip_prefix(root) else { return false };
+    let Some(first) = below.components().next() else { return true };
+    let first = first.as_os_str().to_string_lossy();
+    let targets: Vec<&Target> = rules::all().iter().filter(|t| t.product == product.id).collect();
+    if targets.is_empty() {
+        return true;
+    }
+    let signs = targets.iter().flat_map(|t| &t.detect).chain(&product.signs);
+    let mut paths = signs
+        .flat_map(|sign| &sign.all)
+        .chain(&product.places)
+        .map(String::as_str)
+        .chain(targets.iter().flat_map(|t| t.templates()));
+    paths.any(|path| {
+        let start = path.split('/').next().unwrap_or(path);
+        start.contains(['{', '*']) || start.eq_ignore_ascii_case(&first)
+    })
+}
+
+fn product(found: &Found) -> &'static Product {
+    PRODUCTS.iter().find(|p| p.id == found.product).expect("every candidate comes from the list")
+}
+
+fn holds(outer: &Found, inner: &Found) -> bool {
+    owns(product(outer), &outer.root, &inner.root)
+}
+
+/// Drops a second find of the same library, and weak ones where a better one is known.
+fn without_repeats(mut candidates: Vec<Found>) -> Vec<Found> {
+    let all = candidates.clone();
+    candidates.retain(|this| {
+        !all.iter().any(|other| {
+            let repeat = other.product == this.product && other.root != this.root;
+            let better =
+                product(this).weak && !product(other).weak && (other.can_read || !this.can_read);
+            (repeat || better) && holds(other, this)
+        })
+    });
+    candidates.sort_by_key(|f| (product(f).weak, f.root.components().count()));
+    candidates
+}
+
+/// Puts ES-DE into EmuDeck and players into their firmware.
+fn nest(candidates: Vec<Found>) -> Vec<Found> {
+    let mut nested = Vec::new();
+    let mut results = candidates.clone();
+    for outer in &mut results {
+        let mut inner: Vec<&Found> = candidates
+            .iter()
+            .filter(|f| product(f).inside.contains(&outer.product) && holds(outer, f))
+            .collect();
+        // RetroDECK's own ES-DE lies deeper than one that is installed beside it.
+        inner.sort_by_key(|f| (f.product != "es-de", Reverse(f.root.components().count())));
+        let Some(first) = inner.first().copied() else { continue };
+        inner.retain(|f| f.product != first.product || f.root == first.root);
+        nested.extend(inner.into_iter().cloned());
+        outer.inside = Some(Box::new(first.clone()));
+    }
+    results.retain(|f| !nested.iter().any(|n| (&n.product, &n.root) == (&f.product, &f.root)));
+    results
+}
+
+/// Console folders without anything that names a product. Every target whose folder names fit
+/// best is listed, so that the person can say which one it was.
+fn plain_folders(probe: &mut Probe, chosen: &Path, always: bool) -> Vec<Found> {
+    let has_consoles = |probe: &mut Probe, root: &PathBuf| !consoles_in(probe, root).is_empty();
+    let here = chosen.to_path_buf();
+    let is_console =
+        here.file_name().is_some_and(|name| systems::is_known(&name.to_string_lossy()));
+    let mut roots = Vec::new();
+    if is_console || has_consoles(probe, &here) {
+        roots.push(here);
+    } else {
+        roots = folders_below(probe, chosen);
+        roots.retain(|root| has_consoles(probe, root));
+        if roots.is_empty() && always {
+            roots.push(here);
+        }
+    }
+    let found = roots.into_iter().map(|root| {
+        let evidence = consoles_in(probe, &root);
+        Found {
+            product: "folders".into(),
+            name: "Plain folders".into(),
+            targets: targets_naming(&evidence),
+            root,
+            evidence,
+            can_read: true,
+            ..Found::default()
+        }
+    });
+    found.collect()
+}
+
+/// Names of the console folders directly in a folder.
+fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
+    let folders = folders_below(probe, root);
+    let names = folders.iter().filter_map(|f| Some(f.file_name()?.to_string_lossy().into_owned()));
+    names.filter(|name| systems::is_known(name)).collect()
+}
+
+/// The targets that spell the most of these folder names exactly like this.
+fn targets_naming(names: &[String]) -> Vec<String> {
+    let mut best = (1, Vec::new());
+    for target in rules::all() {
+        let Some(folders) = systems::folders(&target.folders) else { continue };
+        let spelt = |name: &&String| {
+            folders.iter().any(|f| f.name == **name || f.also.contains(&name.as_str()))
+        };
+        let count = names.iter().filter(spelt).count();
+        if count > best.0 {
+            best = (count, Vec::new());
+        }
+        if count == best.0 {
+            best.1.push(target.id.clone());
+        }
+    }
+    best.1
 }
