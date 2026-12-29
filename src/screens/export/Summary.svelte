@@ -34,11 +34,11 @@
     ['ready', 'warnings'].includes(plan.outcome) && !task.planning && !task.starting,
   )
 
-  const names = (warning: ExportWarning) =>
-    text.export.affected(
-      warning.examples.map((game) => game.title),
-      warning.games,
-    )
+  /** Handheld software can't be open on this computer. */
+  const runsHere = $derived(plan.target.runsOn.some((system) => system !== 'card'))
+
+  const names = ({ examples, games }: ExportWarning) =>
+    text.export.affected(examples.map((game) => game.title).join(', '), games - examples.length)
 </script>
 
 {#snippet checkAgain()}
@@ -189,7 +189,8 @@
   <p>
     {plan.target.tried
       ? text.export.triedWith(plan.target.tried.version, plan.target.tried.device)
-      : text.export.untried}. {text.export.closeFirst(plan.target.productName)}
+      : text.export.untried}. {runsHere ? text.export.closeFirst(plan.target.productName) : ''}
+    {text.export.savesStay}
   </p>
   <div class="actions">
     <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>

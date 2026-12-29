@@ -703,7 +703,7 @@ export const text = {
     formatTitle: 'What will read this library?',
     detected: (name: string, place: string) =>
       `${name} detected on ${place}. You can change the format.`,
-    evidence: (files: string[]) => `Found: ${files.join(', ')}`,
+    evidence: (files: string) => `Found: ${files}`,
     chooseFormat: 'Choose the software that will open this folder.',
     choose: 'Choose',
     platform: 'Target platform',
@@ -790,9 +790,8 @@ export const text = {
       arcade_set: 'Arcade set may not match',
       excluded: 'Left out',
     } satisfies Record<ExportWarning['cause'], string>,
-    affected: (titles: string[], games: number) =>
-      titles.join(', ') +
-      (games > titles.length ? ` and ${number(games - titles.length)} more` : ''),
+    affected: (titles: string, more: number) =>
+      titles + (more > 0 ? ` and ${number(more)} more` : ''),
     locate: 'Locate file',
     continueWithout: 'Continue without this file',
     continueAnyway: 'Continue anyway',
@@ -805,7 +804,8 @@ export const text = {
     systemFiles: 'System files',
     includedMedia: 'Included media',
     reviewFiles: 'Review files and omissions',
-    closeFirst: (product: string) => `Close ${product} before exporting. Saves are untouched.`,
+    closeFirst: (product: string) => `Close ${product} before exporting.`,
+    savesStay: 'Saves are untouched.',
     start: (games: number) => `Export ${count(games, 'game')}`,
 
     files: 'Files and omissions',

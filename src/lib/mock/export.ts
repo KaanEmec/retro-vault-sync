@@ -68,9 +68,9 @@ const drives: T.Drive[] = [
 ]
 
 export function exportApi(world: World): ExportApi {
-  /** Games already at a place, by file name. */
+  /** Games already in a library, by file name. A place can hold one library per product. */
   const installed: Record<string, Set<string>> = {
-    '/Volumes/RETRO': new Set(
+    'es-de in /Volumes/RETRO': new Set(
       world.games.filter((game) => [1, 4, 15, 21, 27, 42].includes(game.id)).map((g) => g.base),
     ),
   }
@@ -87,7 +87,7 @@ export function exportApi(world: World): ExportApi {
     const chosen = world.games.filter(ticked)
     const ready = chosen.filter((game) => game.status === 'verified')
     const isReady = new Set(ready)
-    const there = installed[request.path] ?? new Set()
+    const there = installed[`${target.product} in ${request.path}`] ?? new Set()
     const fresh = ready.filter((game) => !there.has(game.base))
     const kept = ready.filter((game) => there.has(game.base))
     const supported = mediaOf[target.product]!
@@ -290,7 +290,7 @@ export function exportApi(world: World): ExportApi {
           help: ['Check the game folder that is set in the software.'],
         },
         () => {
-          const there = (installed[request.path] ??= new Set())
+          const there = (installed[`${target.product} in ${request.path}`] ??= new Set())
           for (const game of added) there.add(game.base)
         },
       )

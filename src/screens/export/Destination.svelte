@@ -163,7 +163,7 @@
         <p>
           {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
         </p>
-        <small>{text.export.evidence(evidence)}</small>
+        <small>{text.export.evidence(evidence.join(', '))}</small>
       {:else}
         <p>{text.export.chooseFormat}</p>
       {/if}
