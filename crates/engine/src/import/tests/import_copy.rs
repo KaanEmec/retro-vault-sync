@@ -302,6 +302,35 @@ fn a_source_that_disappears_stops_the_import_and_it_can_continue() {
     assert!(report.failed.is_empty());
 }
 
+#[test]
+#[cfg(unix)]
+fn a_name_that_the_vault_cannot_keep_fails_only_its_game() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "gb/Orbit\\Tide.gb", &rom::gb(1));
+    write(dir.path(), "gb/Hopper.gb", &rom::gb(2));
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &read(dir.path()));
+    assert_eq!((report.games_added, report.failed.len()), (1, 1));
+    assert_eq!(titles(&vault), ["Hopper"]);
+}
+
+#[test]
+#[cfg(unix)]
+fn an_import_that_cannot_begin_does_not_block_the_next_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let cache = vault.root().join("cache");
+    let allow = |mode| fs::set_permissions(&cache, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o555);
+    let result = run(&vault, &source, &Choices::default(), None, &());
+    allow(0o755);
+    assert!(result.is_err());
+    assert_eq!(last_operation(&vault).1, OperationState::Interrupted);
+    assert_eq!(import(&vault, &source).games_added, 2);
+}
+
 /// Stands for a full disk as well: nothing more can be written.
 #[test]
 #[cfg(unix)]

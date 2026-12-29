@@ -235,6 +235,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     plan.needed_bytes =
         games.sum::<u64>() + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes;
     plan.missing_bytes = plan.needed_bytes.saturating_sub(plan.free_bytes.unwrap_or(u64::MAX));
+    // Such as a folder whose files were all BIOS files.
+    plan.groups.retain(|group| group.games > 0 || group.bytes > 0);
     let has_news =
         plan.new_games + plan.changed_games > 0 || pictures.count() > 0 || system_bytes > 0;
     let is_open = |group: &PlannedGroup| group.included && group.system.is_none();

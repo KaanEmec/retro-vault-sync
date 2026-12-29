@@ -9,6 +9,7 @@ pub mod again;
 pub mod arcade;
 pub mod copy;
 pub mod journal;
+mod layout;
 mod pictures;
 pub mod plan;
 pub mod recognise;
@@ -18,6 +19,7 @@ mod stage;
 #[cfg(test)]
 mod tests;
 mod titles;
+mod tree;
 
 pub use again::compare;
 pub use copy::run;

@@ -5,14 +5,14 @@ use super::again::{
     self, Incoming, KnownFiles, ask_media, bring_up_to_date, compare, continues, releases_with,
     unchanged,
 };
-use super::arcade::is_arcade;
 use super::journal::{Report, ReportItem, stopped};
+use super::layout::{details, numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
 use crate::catalog::edits::Imported;
-use crate::catalog::files::{FileHash, FileKind};
+use crate::catalog::files::{FileHash, FileKind, check_relative};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
 use crate::export::destination::drive_of;
@@ -22,7 +22,7 @@ use crate::scan::{extension, file_name, stem};
 use crate::system_files::{self, Found};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
-use formats::model::{Field, Fields, MediaType};
+use formats::model::{Fields, MediaType};
 use std::collections::HashMap;
 
 /// A transaction holds this many games or bytes, whichever comes first.
@@ -60,6 +60,13 @@ pub fn run(
         return Err(Error::Refused(text));
     }
 
+    let source_id = catalog.add_source(
+        &source.library.product,
+        source.library.version.as_deref(),
+        &source.root(),
+    )?;
+    let known = KnownFiles::new(source, vault)?;
+    let entries = again::known_entries(source, vault)?;
     let operation = match continued {
         Some(id) => {
             catalog.set_operation(id, OperationState::Running, &report)?;
@@ -75,6 +82,14 @@ pub fn run(
             )?
         }
     };
+    // From here on every way out must end the operation, or nothing else could start.
+    let stage = match Stage::new(vault, operation) {
+        Ok(stage) => stage,
+        Err(error) => {
+            catalog.set_operation(operation, OperationState::Interrupted, &report)?;
+            return Err(error);
+        }
+    };
     let meter = Meter {
         progress,
         done: 0,
@@ -86,14 +101,10 @@ pub fn run(
         source,
         choices,
         operation,
-        source_id: catalog.add_source(
-            &source.library.product,
-            source.library.version.as_deref(),
-            &source.root(),
-        )?,
-        known: KnownFiles::new(source, vault)?,
-        entries: again::known_entries(source, vault)?,
-        stage: Stage::new(vault, operation)?,
+        source_id,
+        known,
+        entries,
+        stage,
         meter,
         batch: Batch::default(),
         report,
@@ -337,6 +348,10 @@ impl<'a> Run<'a> {
                 slots.push(Slot::Missing);
                 continue;
             };
+            if check_relative(&part.name).is_err() {
+                let text = "the vault can't keep a file with this name";
+                return Err(Failure::File(format!("{}: {text}", part.name)));
+            }
             if let Some(Some(id)) = stored.next() {
                 slots.push(Slot::Stored(id));
                 continue;
@@ -575,58 +590,6 @@ impl<'a> Run<'a> {
         }
         Ok(release)
     }
-}
-
-/// What the source says about a game, and what the app works out for the gaps.
-fn details(game: &FoundGame) -> (Fields, Fields) {
-    let mut fields = game.entries[0].fields.clone();
-    let mut guesses = game.guesses.clone();
-    // Launchers without a title show `orbitk`. The name in the arcade list says more.
-    let title = fields.get(&Field::Title);
-    if title.is_some_and(|title| title.eq_ignore_ascii_case(stem(&game.name)))
-        && guesses.contains_key(&Field::Title)
-    {
-        fields.remove(&Field::Title);
-    }
-    if fields.contains_key(&Field::Title) {
-        // These two come from the file name's title and would contradict the source's.
-        guesses.remove(&Field::SortTitle);
-        guesses.remove(&Field::AltTitles);
-    }
-    guesses.retain(|field, _| !fields.contains_key(field));
-    (fields, guesses)
-}
-
-/// Paths for new files of a game. A single file lies in the console's folder. Several share a
-/// folder of their own, and additions to a game in the vault go into a folder of that name.
-fn part_paths(
-    game: &FoundGame,
-    system: &str,
-    names: &[&str],
-    is_addition: bool,
-    number: u32,
-) -> Wanted {
-    let console = format!("roms/{system}");
-    let own = format!("{console}/{}{}", stem(&game.name), numbered(number));
-    let in_folder = |folder: &str| names.iter().map(|name| format!("{folder}/{name}")).collect();
-    // The names of arcade sets and of folders that are games must stay.
-    if is_arcade(system) || game.is_folder {
-        let folder = if number == 1 { &console } else { &own };
-        let own_folder = (game.is_folder && !is_addition).then_some(3);
-        return Wanted { files: in_folder(folder), own_folder };
-    }
-    match names {
-        [name] if game.parts.len() == 1 => {
-            let (stem, kind) = name.split_at(stem(name).len());
-            let file = format!("{console}/{stem}{}{kind}", numbered(number));
-            Wanted { files: vec![file], own_folder: None }
-        }
-        _ => Wanted { files: in_folder(&own), own_folder: (!is_addition).then_some(3) },
-    }
-}
-
-fn numbered(number: u32) -> String {
-    if number == 1 { String::new() } else { format!(" ({number})") }
 }
 
 fn name_of(file: &SourceFile) -> String {

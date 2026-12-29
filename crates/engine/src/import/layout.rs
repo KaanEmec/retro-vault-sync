@@ -1,0 +1,59 @@
+//! What a game looks like in the vault: where its files go, and the details it starts with.
+
+use super::arcade::is_arcade;
+use super::source::FoundGame;
+use super::stage::Wanted;
+use crate::scan::stem;
+use formats::model::{Field, Fields};
+
+/// What the source says about a game, and what the app works out for the gaps.
+pub(super) fn details(game: &FoundGame) -> (Fields, Fields) {
+    let mut fields = game.entries[0].fields.clone();
+    let mut guesses = game.guesses.clone();
+    // Launchers without a title show `orbitk`. The name in the arcade list says more.
+    let title = fields.get(&Field::Title);
+    if title.is_some_and(|title| title.eq_ignore_ascii_case(stem(&game.name)))
+        && guesses.contains_key(&Field::Title)
+    {
+        fields.remove(&Field::Title);
+    }
+    if fields.contains_key(&Field::Title) {
+        // These two come from the file name's title and would contradict the source's.
+        guesses.remove(&Field::SortTitle);
+        guesses.remove(&Field::AltTitles);
+    }
+    guesses.retain(|field, _| !fields.contains_key(field));
+    (fields, guesses)
+}
+
+/// Paths for new files of a game. A single file lies in the console's folder. Several share a
+/// folder of their own, and additions to a game in the vault go into a folder of that name.
+pub(super) fn part_paths(
+    game: &FoundGame,
+    system: &str,
+    names: &[&str],
+    is_addition: bool,
+    number: u32,
+) -> Wanted {
+    let console = format!("roms/{system}");
+    let own = format!("{console}/{}{}", stem(&game.name), numbered(number));
+    let in_folder = |folder: &str| names.iter().map(|name| format!("{folder}/{name}")).collect();
+    // The names of arcade sets and of folders that are games must stay.
+    if is_arcade(system) || game.is_folder {
+        let folder = if number == 1 { &console } else { &own };
+        let own_folder = (game.is_folder && !is_addition).then_some(3);
+        return Wanted { files: in_folder(folder), own_folder };
+    }
+    match names {
+        [name] if game.parts.len() == 1 => {
+            let (stem, kind) = name.split_at(stem(name).len());
+            let file = format!("{console}/{stem}{}{kind}", numbered(number));
+            Wanted { files: vec![file], own_folder: None }
+        }
+        _ => Wanted { files: in_folder(&own), own_folder: (!is_addition).then_some(3) },
+    }
+}
+
+pub(super) fn numbered(number: u32) -> String {
+    if number == 1 { String::new() } else { format!(" ({number})") }
+}

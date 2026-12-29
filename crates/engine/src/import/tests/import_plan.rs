@@ -230,6 +230,16 @@ fn a_single_file_brings_its_own_artwork_and_no_other() {
 }
 
 #[test]
+fn a_bios_folder_is_counted_apart_from_the_games() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "bios/scph5501.bin", &bytes(3, 524_288));
+    write(dir.path(), "gb/Orbit.gb", &rom::gb(1));
+    let plan = planned(&read(dir.path()), &Choices::default(), None);
+    assert_eq!((plan.new_games, plan.system_files.len(), plan.groups.len()), (1, 1, 1));
+    assert_eq!(plan.blockers, [Blocker::NoVault]);
+}
+
+#[test]
 fn a_console_that_does_not_exist_is_no_answer() {
     let dir = tempdir().unwrap();
     write(dir.path(), "gb/Orbit.gb", &rom::gb(1));
