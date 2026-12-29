@@ -1,0 +1,139 @@
+use super::*;
+use crate::model::SourceEntry;
+use fixtures::tree;
+use tempfile::TempDir;
+
+fn card(files: &[(&str, &str)]) -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(p, b)| (*p, b.as_bytes())).collect();
+    tree(dir.path(), &files);
+    dir
+}
+
+fn open(dir: &TempDir, product: &str) -> SourceLibrary {
+    let found =
+        Found { product: product.into(), root: dir.path().to_path_buf(), ..Found::default() };
+    read(&found).unwrap()
+}
+
+fn entry<'a>(library: &'a SourceLibrary, key: &str) -> &'a SourceEntry {
+    library.entries.iter().find(|e| e.key == key).unwrap_or_else(|| panic!("no entry {key}"))
+}
+
+fn pictures(library: &SourceLibrary, dir: &TempDir, key: &str) -> Vec<String> {
+    entry(library, key).media.iter().map(|m| card::relative(dir.path(), &m.path)).collect()
+}
+
+const GBA: &str = "Game Boy Advance (GBA)";
+const PS: &str = "Sony PlayStation (PS)";
+
+fn fixture() -> TempDir {
+    card(&[
+        ("Roms/Game Boy Advance (GBA)/Orbit (World) (Rev 1).gba", "1"),
+        ("Roms/Game Boy Advance (GBA)/Drift.gba", "2"),
+        ("Roms/Game Boy Advance (GBA)/map.txt", "Drift.gba\tDrift: Night Run\n"),
+        ("Roms/Game Boy Advance (GBA)/.media/Drift.png", "png"),
+        (
+            "Roms/Sony PlayStation (PS)/Voyage/Voyage.m3u",
+            "Voyage (Disc 1).chd\nVoyage (Disc 2).chd\n",
+        ),
+        ("Roms/Sony PlayStation (PS)/Voyage/Voyage (Disc 1).chd", "1"),
+        ("Roms/Sony PlayStation (PS)/Voyage/Voyage (Disc 2).chd", "2"),
+        ("Roms/Sony PlayStation (PS)/.media/Voyage.png", "png"),
+        (
+            "Collections/Best Of.txt",
+            "/Roms/Sony PlayStation (PS)/Voyage/Voyage.m3u\n/Roms/Game Boy Advance (GBA)/Drift.gba\n\
+             /Roms/Game Boy Advance (GBA)/Gone.gba\n",
+        ),
+    ])
+}
+
+#[test]
+fn a_nextui_card_brings_titles_pictures_and_collections() {
+    let dir = fixture();
+    let before = fixtures::Snapshot::take(dir.path());
+    let library = open(&dir, "nextui");
+
+    let consoles: Vec<_> =
+        library.systems.iter().map(|s| (s.folder.as_str(), s.system.as_deref())).collect();
+    assert_eq!(consoles, [(GBA, Some("gba")), (PS, Some("psx"))]);
+    // The game without a title or picture of its own is left for the scan.
+    let drift = format!("{GBA}/Drift.gba");
+    let voyage = format!("{PS}/Voyage/Voyage.m3u");
+    let keys: Vec<_> = library.entries.iter().map(|e| e.key.as_str()).collect();
+    assert_eq!(keys, [drift.as_str(), voyage.as_str()]);
+
+    assert_eq!(entry(&library, &drift).fields[&Field::Title], "Drift: Night Run");
+    assert_eq!(pictures(&library, &dir, &drift), [format!("Roms/{GBA}/.media/Drift.png")]);
+    assert_eq!(pictures(&library, &dir, &voyage), [format!("Roms/{PS}/.media/Voyage.png")]);
+
+    let best = &library.collections[0];
+    assert_eq!(best.name, "Best Of");
+    assert_eq!(best.entries, [voyage, drift]);
+    assert_eq!(best.missing, ["/Roms/Game Boy Advance (GBA)/Gone.gba"]);
+    assert_eq!(library.notes.iter().filter(|n| n.code == "entry-without-file").count(), 1);
+    assert!(before.diff(&fixtures::Snapshot::take(dir.path())).is_empty());
+}
+
+#[test]
+fn a_pico8_cart_png_is_a_game_and_the_art_folder_png_is_its_cover() {
+    let dir = card(&[
+        ("Roms/PICO-8 (P8)/Orbit.p8.png", "cart"),
+        ("Roms/PICO-8 (P8)/.media/Orbit.p8.png", "art"),
+    ]);
+    let library = open(&dir, "nextui");
+    assert_eq!(library.entries.len(), 1);
+    assert_eq!(
+        pictures(&library, &dir, "PICO-8 (P8)/Orbit.p8.png"),
+        ["Roms/PICO-8 (P8)/.media/Orbit.p8.png"]
+    );
+}
+
+#[test]
+fn each_fork_keeps_its_pictures_in_its_own_place() {
+    let dir = card(&[
+        ("Roms/GB (GB)/Orbit.gb", "1"),
+        ("Roms/GB (GB)/Imgs/Orbit.png", "png"),
+        ("Roms/GBC (GBC)/Drift.gbc", "2"),
+        ("Roms/GBC (GBC)/.res/Drift.gbc.png", "png"),
+    ]);
+    let library = open(&dir, "myminui");
+    assert_eq!(pictures(&library, &dir, "GB (GB)/Orbit.gb"), ["Roms/GB (GB)/Imgs/Orbit.png"]);
+    assert_eq!(
+        pictures(&library, &dir, "GBC (GBC)/Drift.gbc"),
+        ["Roms/GBC (GBC)/.res/Drift.gbc.png"]
+    );
+}
+
+#[test]
+fn hidden_lines_favourites_and_renamed_collections_are_read() {
+    let dir = card(&[
+        ("Roms/Game Boy (GB)/Orbit.gb", "1"),
+        ("Roms/Game Boy (GB)/Old.gb.disabled", "1"),
+        ("Roms/Game Boy (GB)/map.txt", "Orbit.gb\t.hidden\nGone.gb\tGone\n"),
+        ("Collections/a.txt", "/Roms/Game Boy (GB)/Orbit.gb\r\n/Roms/../../x\r\n"),
+        ("Collections/map.txt", "a.txt\tShort Ones\n"),
+        (".userdata/shared/.minui/favorite.txt", "/Roms/Game Boy (GB)/Orbit.gb\tAlias\n"),
+    ]);
+    let library = open(&dir, "myminui");
+    let orbit = entry(&library, "Game Boy (GB)/Orbit.gb");
+    assert_eq!(orbit.fields.get(&Field::Hidden).map(String::as_str), Some("true"));
+    assert_eq!(orbit.fields.get(&Field::Favorite).map(String::as_str), Some("true"));
+    assert_eq!(orbit.fields.get(&Field::Title), None);
+    assert_eq!(library.entries.len(), 1);
+    assert_eq!(library.collections[0].name, "Short Ones");
+    assert_eq!(library.collections[0].missing, ["/Roms/../../x"]);
+}
+
+#[test]
+fn a_shared_tag_is_decided_by_the_file_types() {
+    let dir = card(&[
+        ("Roms/Sega Genesis (MD)/Orbit.md", "1"),
+        ("Roms/Nintendo (FC)/Drift.zip", "2"),
+        ("Roms/TurboGrafx-16 (PCE)/Voyage/Voyage.cue", "3"),
+    ]);
+    let library = open(&dir, "minui");
+    let consoles: Vec<_> = library.systems.iter().map(|s| s.system.as_deref()).collect();
+    assert_eq!(consoles, [None, Some("megadrive"), Some("pcenginecd")]);
+    assert!(library.notes.iter().any(|n| n.text.ends_with("nes, fds.")));
+}

@@ -4,9 +4,10 @@
 Usage, from the repository root: python3 -I data/build/systems.py <cache folder>
 
 The pinned files are fetched with git into the cache folder on the first run. Nothing from them is
-executed. Needs Python 3.9, git, and Ruby to read YAML. Three small tables beside this script are kept
-by hand: systems.tsv (names), shared.tsv (consoles that use another console's folder) and left-out.tsv
-(folders that are not consoles). The script stops when a launcher lists a folder that none of them explains.
+executed. Needs Python 3.9, git, and Ruby to read YAML. The tables beside this script are kept by hand:
+systems-sources.tsv (pinned files), systems.tsv (names), shared.tsv (consoles that use another console's
+folder) and left-out.tsv (folders that are not consoles). The script stops when a launcher lists a folder
+that none of them explains.
 """
 import ast, collections, csv, glob, json, os, re, subprocess, sys
 import xml.etree.ElementTree as ET
@@ -15,69 +16,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.dirname(HERE)
 CACHE = os.path.abspath(sys.argv[1])
 
-# Name: repository, commit, licence, files.
-SOURCES = {
-    "es-de": ("https://gitlab.com/es-de/emulationstation-de", "6cfa6f8d830fe913e30112e9041d62bb185d4741", "MIT",
-              ["/resources/systems/*/es_systems.xml"]),
-    "retrodeck": ("https://github.com/RetroDECK/ES-DE", "8cb4a95e5fb5b1878ad5ae327f72519cbe4487dc", "MIT",
-                  ["/resources/systems/linux/es_systems.xml"]),
-    "emudeck": ("https://github.com/dragoonDorise/EmuDeck", "ad84bdb803a4b02a1804da86aebae2b28a22bca3", "GPL-3.0",
-                ["/configs/emulationstation/custom_systems/es_systems.xml"]),
-    "emudeck-windows": ("https://github.com/EmuDeck/emudeck-we", "a64e0c3fcdff2b511820d9f77afc2382fdc2ac20", "GPL-3.0",
-                        ["/configs/emulationstation/custom_systems/es_systems.xml"]),
-    "batocera": ("https://github.com/batocera-linux/batocera.linux", "fe0c55834ab1541c40688d777a5fc2a9c8eb2728", "LGPL-3.0",
-                 ["/package/batocera/**/es_systems.yml", "/package/batocera/**/*.emulator.yml",
-                  "/package/batocera/**/*.core.yml", "/python-src/batocera-launch/resources/defaults/config.yml",
-                  "/python-src/batocera-launch/resources/defaults/config-x86_64.yml"]),
-    "knulli": ("https://github.com/knulli-cfw/knulli-linux", "57afa662009641d181f57241bcc480119b131530", "GPL-2.0-or-later",
-               ["/package/emulationstation/knulli-es-system/es_systems.yml",
-                "/package/system/knulli-configgen/configs/configgen-defaults.yml"]),
-    "retrobat": ("https://github.com/RetroBat-Official/retrobat", "fa66f6874a67acdb6f3674cbf60c4496d7f9fe26", "LGPL-3.0, the project as a whole CC BY-NC-SA 4.0",
-                 ["/system/templates/emulationstation/es_systems.cfg"]),
-    "retropie": ("https://github.com/RetroPie/RetroPie-Setup", "506a49909ffcf5b10219b6abfd7f279740035785", "GPL-3.0",
-                 ["/platforms.cfg", "/scriptmodules/libretrocores/*.sh", "/scriptmodules/emulators/*.sh"]),
-    "darkos": ("https://github.com/christianhaitian/dArkOS", "03847ff9bfdec0b9224e1f0428a48fff0bd9f047", "per component, no single licence",
-               ["/Emulationstation/es_systems.cfg.rk3326", "/Emulationstation/es_systems.cfg.rk3566"]),
-    "rocknix": ("https://github.com/ROCKNIX/distribution", "434bb0281d03eecbca42fcb17e7d8da65f0d2fbe", "GPL-2.0",
-                ["/config/emulators/*.conf", "/projects/ROCKNIX/packages/virtual/emulators/package.mk"]),
-    "amberelec": ("https://github.com/AmberELEC/AmberELEC", "66feb7579b600ed1bd38802b98d5b2521008d8b7", "GPL-2.0-or-later",
-                  ["/packages/ui/emulationstation/config/es_systems.cfg"]),
-    "emuelec": ("https://github.com/EmuELEC/EmuELEC", "7051dda96e3e0fe2d205efb9f68aa9f9eef277c8", "GPL-2.0-or-later",
-                ["/packages/sx05re/emuelec-emulationstation/config/es_systems.json"]),
-    "onion": ("https://github.com/OnionUI/Onion", "07505ea58c7bba698d6b9220ff43946a43cac76b", "GPL-3.0",
-              ["/static/packages/*/*/*/*/config.json"]),
-    "trimui": ("https://github.com/rulerofoz/AnotherStockMix", "a8f7628818df9a8c1e6c265988913b5bf1f2ac21", "none stated",
-               ["/Emus/*/config.json", "/Emus/*/*.sh"]),
-    "crossmix": ("https://github.com/cizia64/CrossMix-OS", "206d612fdef83972ed54a17de955125d0c0b3528", "GPL-3.0",
-                 ["/Emus/*/config.json", "/Emus/*/*.sh"]),
-    "spruceos": ("https://github.com/spruceUI/spruceOS", "0b785e136b81d9065521f2924d16f9e6f95c8fcf", "CC BY-NC 4.0",
-                 ["/Emu/*/config.json"]),
-    "allium": ("https://github.com/goweiwen/Allium", "a82a8a722792e140c4dfbb4b1864a23c95949e81", "MIT",
-               ["/static/.allium/config/consoles.toml"]),
-    "koriki": ("https://github.com/Rparadise-Team/Koriki", "ede9c3bcefb10c791624ee8d6c612f28c4a8e983", "none stated",
-               ["/base/App/SectionsSelector/sections/default/section_groups/*.ini"]),
-    "minui": ("https://github.com/shauninman/MinUI", "dbf89435a5179788418ff3573042cf9c7e75d9e0", "none stated",
-              ["/skeleton/**/*.pak/launch.sh"]),
-    "nextui": ("https://github.com/LoveRetro/NextUI", "b6ec1343c0a2636ddaf2502fde52cff237c67377", "PolyForm Noncommercial 1.0.0",
-               ["/skeleton/**/*.pak/launch.sh"]),
-    "myminui": ("https://github.com/Turro75/MyMinUI", "2d73a4662cd5d07bbd1127a62394106b1f141de9", "none stated",
-                ["/skeleton/**/*.pak/launch.sh"]),
-    "pakui": ("https://github.com/tenlevels/PakUI", "52dc699f28fefa1489ddf9c9a7addd2163633271", "empty licence file",
-              ["/Emus/*/*.pak/launch.sh"]),
-    "muos": ("https://github.com/MustardOS/mustardos.github.io", "e094162355f44cb3f6e58737eaa60304ea1a71e0", "MIT",
-             ["/_data/core_manifest/core.json"]),
-    "anbernic-stock": ("https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification",
-                       "9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4", "none stated", ["/Tiny-scraper/tiny_scraper/systems.py"]),
-    "garlicos": ("https://github.com/prosthetichead/GarlicPress", "8b6f77811822993d060e4c2812c4b2f4946eef33", "MIT",
-                 ["/models/Models.cs"]),
-    "libretro-database": ("https://github.com/libretro/libretro-database", "ebd053693daaf0b355afad39ef9a0d4d0c892f2f", "CC BY-SA 4.0", []),
-}
-
-
 # One folder a launcher knows. `names` are all folder names it accepts for it; an empty `folder` means
 # that the launcher prefers none of them.
 Entry = collections.namedtuple("Entry", "folder names extensions emulator artwork catalogue", defaults=["", "", "", ""])
 problems = []
+unclear = set()   # names of an entry for several consoles, where the source doesn't say which one is meant
 
 
 # --- Reading helpers
@@ -86,14 +29,14 @@ def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 def fetch(name):
-    url, commit, _, files = SOURCES[name]
+    source = SOURCES[name]
     folder = os.path.join(CACHE, name)
     if not os.path.isdir(folder):
         git("init", "-q", folder)
-        git("-C", folder, "remote", "add", "origin", url)
-        git("-C", folder, "sparse-checkout", "set", "--no-cone", *(files or ["/none"]))
-        git("-C", folder, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
-        git("-C", folder, "checkout", "-q", commit)
+        git("-C", folder, "remote", "add", "origin", source["repository"])
+        git("-C", folder, "sparse-checkout", "set", "--no-cone", *(source["files"].split() or ["/none"]))
+        git("-C", folder, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", source["commit"])
+        git("-C", folder, "checkout", "-q", source["commit"])
     return folder
 
 def paths(source, pattern):
@@ -234,7 +177,8 @@ def retropie():
     entries = []
     for name in sorted(k[:-len("_fullname")] for k in config if k.endswith("_fullname")):
         types = config.get(name + "_exts", "").split()
-        entries.append(Entry(name, [name], extensions([x for t in types for x in (t, t.upper())], exact=True), default.get(name, "")))
+        both = extensions([x for t in types for x in (t, t.upper())], exact=True)
+        entries.append(Entry(name, [name], both, default.get(name, "")))
     return entries
 
 def rocknix():
@@ -247,14 +191,16 @@ def rocknix():
         s = dict(re.findall(r'^(\w+)="(.*)"', read(f), re.M))
         folder = s["SYSTEM_PATH"].replace("/storage/roms/", "") if "SYSTEM_PATH" in s else ""
         if folder and "SYSTEM_NAME" in s:
-            entries.append(Entry(folder, [folder], extensions(s.get("SYSTEM_EXTENSION", "").split()), " or ".join(default[s["SYSTEM_NAME"]])))
+            entries.append(Entry(folder, [folder], extensions(s.get("SYSTEM_EXTENSION", "").split()),
+                                 " or ".join(default[s["SYSTEM_NAME"]])))
     return entries
 
 def emuelec():
     entries = []
     for s in lenient_json(paths("emuelec", "packages/**/es_systems.json")[0])["systems"]:
         folder = s["path"].replace("/storage/roms/", "").strip("/")
-        choices = [(e["name"], c["name"], c.get("default")) for e in s.get("emulators", []) for c in e.get("cores", [{"name": ""}])]
+        choices = [(e["name"], c["name"], c.get("default"))
+                   for e in s.get("emulators", []) for c in e.get("cores", [{"name": ""}])]
         default = next((c for c in choices if c[2]), choices[0] if choices else ("", ""))
         entries.append(Entry(folder, [folder], extensions(s.get("extensions", [])), emulator(default[0], default[1])))
     return entries
@@ -283,8 +229,9 @@ def trimui(source):
         folder, art = c["rompath"].split("Roms/")[1], c["imgpath"].split("Imgs/")[1]
         here = os.path.dirname(f)
         menu = [i for i in c.get("launchlist") or [] if i["launch"] and not i["name"].startswith("-")]   # "---" is a divider
-        default = (core_in(os.path.join(here, menu[0]["launch"])) or menu[0]["name"]) if menu else core_in(os.path.join(here, "launch.sh"))
-        entries.append(Entry(folder, [folder], extensions((c.get("extlist") or "").split("|")), default, art if art != folder else ""))
+        default = core_in(os.path.join(here, menu[0]["launch"] if menu else "launch.sh")) or (menu[0]["name"] if menu else "")
+        entries.append(Entry(folder, [folder], extensions((c.get("extlist") or "").split("|")), default,
+                             art if art != folder else ""))
     return entries
 
 def spruceos():
@@ -337,7 +284,8 @@ def muos():
 def anbernic():
     """Folders known to a scraper for this firmware. Its file types are not the firmware's, so they are left out."""
     text = read(paths("anbernic-stock", "Tiny-scraper/tiny_scraper/systems.py")[0])
-    systems = next(ast.literal_eval(n.value) for n in ast.parse(text).body if isinstance(n, ast.Assign) and n.targets[0].id == "systems")
+    systems = next(ast.literal_eval(n.value) for n in ast.parse(text).body
+                   if isinstance(n, ast.Assign) and n.targets[0].id == "systems")
     return [Entry(s["name"], [s["name"]]) for s in systems]
 
 def garlicos():
@@ -354,6 +302,7 @@ def tag(name):
     m = re.search(r"\(([^()]*)\)$", name)
     return (m[1] if m else name.split("/")[0]).lower()
 
+SOURCES = {row["name"]: row for row in table("systems-sources.tsv")}
 NAMES = {row["id"]: row for row in table("systems.tsv")}
 LEFT_OUT = {n.strip().lower(): row["reason"] for row in table("left-out.tsv") for n in row["folders"].split(",")}
 SHARED = table("shared.tsv")
@@ -398,6 +347,8 @@ def folder_table(target, entries):
             if not any(tag(n) in LEFT_OUT for n in entry.names): problems.append(f"{target}: {entry.names}")
             continue
         main = next(consoles[0] for _, consoles in mine if consoles)
+        if any(consoles != [main] for _, consoles in mine if consoles):
+            unclear.update(tag(n) for n, consoles in mine if not consoles)
         for name, consoles in mine:
             for console in consoles or [main]:
                 also[console].append(name)
@@ -461,8 +412,8 @@ def write(path, header, rows):
 def write_sources():
     """Replaces this script's section and leaves the others alone."""
     path = os.path.join(DATA, "SOURCES.md")
-    old = re.sub(r"\n## Consoles and folders\n.*?(?=\n## |\Z)", "", read(path) if os.path.isfile(path) else "# Data sources\n", flags=re.S)
-    rows = "".join(f"| {name} | {url} | {commit} | {licence} |\n" for name, (url, commit, licence, _) in SOURCES.items())
+    old = re.sub(r"\n## Consoles and folders\n.*?(?=\n## |\Z)", "", read(path), flags=re.S)
+    rows = "".join("| {name} | {repository} | {commit} | {licence} |\n".format(**source) for source in SOURCES.values())
     with open(path, "w", encoding="utf-8") as f:
         f.write(old + f"""
 ## Consoles and folders
@@ -476,7 +427,8 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 {rows}""")
 
 def main():
-    known = {os.path.basename(f)[:-4] for f in git("-C", fetch("libretro-database"), "ls-tree", "--name-only", "HEAD", "rdb/").splitlines()}
+    databases = git("-C", fetch("libretro-database"), "ls-tree", "--name-only", "HEAD", "rdb/").splitlines()
+    known = {os.path.basename(f)[:-4] for f in databases}
     for row in NAMES.values():
         for database in filter(None, row["libretro_db"].split("; ")):
             if database not in known: problems.append(f"systems.tsv: {row['id']}: no RetroArch database {database!r}")
@@ -495,10 +447,11 @@ def main():
     # RetroArch and plain folders have no names of their own, so they get the ids.
     tables["vault"] = {i: {**dict.fromkeys(COLUMNS, ""), "folder": i} for i in NAMES}
     for target, rows in tables.items():
-        write(f"folders/{target}.tsv", COLUMNS, [[console if c == "system" else row[c] for c in COLUMNS] for console, row in sorted(rows.items())])
+        write(f"folders/{target}.tsv", COLUMNS, [[{**row, "system": i}[c] for c in COLUMNS] for i, row in sorted(rows.items())])
     rows = []
     for console, row in sorted(NAMES.items()):
-        mine = row["aliases"].split(",") + sorted(n for n, owners in aliases.items() if owners == {console})
+        met = (n for n, owners in aliases.items() if owners == {console} and n not in unclear and n not in AMBIGUOUS)
+        mine = row["aliases"].split(",") + sorted(met)
         row["aliases"] = ",".join(dict.fromkeys(n for n in mine if n and n != console))
         rows.append([row[c] for c in ("id", "name", "mark", "libretro_db", "aliases")])
     write("systems.tsv", ["id", "name", "mark", "libretro_db", "aliases"], rows)
