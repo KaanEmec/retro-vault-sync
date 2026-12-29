@@ -150,9 +150,10 @@ impl<'a> Stage<'a> {
                 let text = "two of its files would have the same name in the vault";
                 return Err(Failure::File(text.into()));
             }
-            let own_folder = wanted.own_folder.zip(names.paths.first()).map(|(depth, path)| {
-                path.split('/').take(depth).collect::<Vec<_>>().join("/")
-            });
+            let own_folder = wanted
+                .own_folder
+                .zip(names.paths.first())
+                .map(|(depth, path)| path.split('/').take(depth).collect::<Vec<_>>().join("/"));
             let mut is_free = true;
             for path in names.paths.iter().chain(&own_folder) {
                 is_free &= !self.is_taken(path)?;
@@ -238,11 +239,7 @@ pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
     }
 }
 
-fn copy(
-    source: &SourceFile,
-    temp: &Path,
-    meter: &Meter,
-) -> std::result::Result<Staged, Failure> {
+fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<Staged, Failure> {
     let name = source.path.file_name().unwrap_or_default().to_string_lossy();
     let unreadable = |e: std::io::Error| Failure::File(format!("it can't be read: {e}"));
     let unwritable = |e: std::io::Error| match e.kind() {

@@ -332,13 +332,12 @@ pub fn suggest_drive<'a>(needed: u64, drives: &'a [Drive], source: &Path) -> Opt
         let holding = drives.iter().filter(|other| source.starts_with(&other.mount));
         holding.max_by_key(|other| other.mount.as_os_str().len()) == Some(drive)
     };
-    drives
-        .iter()
-        .filter(|drive| drive.space.is_some_and(|space| space.free > needed))
-        .max_by_key(|drive| {
+    drives.iter().filter(|drive| drive.space.is_some_and(|space| space.free > needed)).max_by_key(
+        |drive| {
             let is_fixed = !drive.removable && !drive.network;
             (is_fixed, !holds_source(drive), drive.space.map(|space| space.free))
-        })
+        },
+    )
 }
 
 /// The name a person knows the game by.

@@ -262,8 +262,9 @@ impl Source {
                 })
             })
             .collect();
-        parts.extend(game.missing.iter().map(|part| {
-            FoundPart { disc: part.disc, ..missing_part(named(&part.name), part.role) }
+        parts.extend(game.missing.iter().map(|part| FoundPart {
+            disc: part.disc,
+            ..missing_part(named(&part.name), part.role)
         }));
         let mut kind = game.kind;
         let mut guesses = names::parse(&name, is_arcade).fields();

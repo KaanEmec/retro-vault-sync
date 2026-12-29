@@ -11,8 +11,19 @@ const PS1_CARD: u64 = 131_072;
 
 /// Folders that emulators and launchers use for nothing else, in lower case.
 const FOLDERS: &[&str] = &[
-    "saves", "save", "savefiles", "savestates", "states", "savedata", "memcards", "memorycards",
-    "memory cards", "saves_ra", "states_ra", "save_nds", ".savestates",
+    "saves",
+    "save",
+    "savefiles",
+    "savestates",
+    "states",
+    "savedata",
+    "memcards",
+    "memorycards",
+    "memory cards",
+    "saves_ra",
+    "states_ra",
+    "save_nds",
+    ".savestates",
 ];
 
 /// Whether a file of a games folder is a saved game, by its type, its place or its size.

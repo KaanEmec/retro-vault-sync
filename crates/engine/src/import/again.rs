@@ -2,8 +2,8 @@
 //! Titles are never compared, because two editions of a game often share one.
 
 use super::arcade::is_arcade;
-use super::stage::Ready;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
+use super::stage::Ready;
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
@@ -43,7 +43,8 @@ pub(super) struct ComparedGame {
 
 impl ComparedGame {
     pub fn is_in_vault(&self, system: Option<&str>) -> bool {
-        self.known.is_some() || system.is_some_and(|system| self.systems.iter().any(|s| s == system))
+        self.known.is_some()
+            || system.is_some_and(|system| self.systems.iter().any(|s| s == system))
     }
 }
 
@@ -308,12 +309,14 @@ pub(super) fn bring_up_to_date(
     // Several new pictures of a kind the game had none of all come in.
     let had: HashSet<MediaType> = release.media.iter().map(|media| media.kind).collect();
     for media in &incoming.media {
-        let is_linked = release.media.iter().any(|m| m.file.id == media.file && m.kind == media.kind);
+        let is_linked =
+            release.media.iter().any(|m| m.file.id == media.file && m.kind == media.kind);
         if is_linked {
             continue;
         }
         if had.contains(&media.kind) {
-            asked += usize::from(ask_media(catalog, media.file, media.kind, Some(release.id), source)?);
+            asked +=
+                usize::from(ask_media(catalog, media.file, media.kind, Some(release.id), source)?);
         } else {
             catalog.add_media(release.id, media)?;
         }

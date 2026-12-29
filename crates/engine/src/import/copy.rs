@@ -401,9 +401,9 @@ impl<'a> Run<'a> {
         if names.is_empty() {
             return Ok(slots);
         }
-        let paths = self.stage.choose(|number| {
-            part_paths(game, system, &names, existing.is_some(), number)
-        })?;
+        let paths = self
+            .stage
+            .choose(|number| part_paths(game, system, &names, existing.is_some(), number))?;
         for ((_, copy, hashes), path) in copies.into_iter().zip(paths) {
             new.push((copy.ready(path, FileKind::Rom), hashes));
         }
@@ -498,8 +498,7 @@ impl<'a> Run<'a> {
         files: impl IntoIterator<Item = &'f SourceFile>,
     ) -> Result<()> {
         let pending: Vec<&Ready> = self.batch.files.iter().map(|(ready, _)| ready).collect();
-        let is_pending =
-            files.into_iter().any(|file| again::is_among(file, &pending));
+        let is_pending = files.into_iter().any(|file| again::is_among(file, &pending));
         if is_pending { self.commit() } else { Ok(()) }
     }
 
@@ -507,7 +506,9 @@ impl<'a> Run<'a> {
     fn commit(&mut self) -> Result<()> {
         let batch = std::mem::take(&mut self.batch);
         let Some(last) = batch.last.clone() else { return Ok(()) };
+        self.report_saving();
         self.stage.place(batch.files.iter().map(|(ready, _)| ready))?;
+        self.report_saving();
         let mut report = self.report.clone();
         report.last = Some(last);
         report.failed.extend(batch.failed);
@@ -539,9 +540,15 @@ impl<'a> Run<'a> {
         })?;
         self.report = report;
         self.entries.extend(entries);
+        self.report_saving();
         self.stage.committed()?;
         self.known.add(catalog.files(&ids)?);
         Ok(())
+    }
+
+    /// Nothing can stop here: these steps are short, and the copies are done.
+    fn report_saving(&self) {
+        self.meter.progress.report("saving", self.meter.done, self.meter.total, "");
     }
 
     fn store_game(
@@ -558,7 +565,9 @@ impl<'a> Run<'a> {
             if let Slot::New(index) = *slot {
                 let path = &files[index].0.file.path;
                 if file_name(path) != file_name(&part.name) {
-                    report.renamed.push(ReportItem { name: part.name.clone(), detail: path.clone() });
+                    report
+                        .renamed
+                        .push(ReportItem { name: part.name.clone(), detail: path.clone() });
                 }
             }
             parts.push(NewPart {
@@ -582,7 +591,8 @@ impl<'a> Run<'a> {
             report.questions += bring_up_to_date(catalog, existing, &incoming)?;
             existing.id
         } else {
-            let details = Imported { source: Some(self.source_id), values: fields, raw: Fields::new() };
+            let details =
+                Imported { source: Some(self.source_id), values: fields, raw: Fields::new() };
             let release = catalog.add_release(&NewRelease {
                 system: work.system.clone(),
                 kind: game.kind,

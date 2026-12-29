@@ -86,7 +86,8 @@ fn look_up(vault: &Vault, reference: &Reference, releases: &[i64]) -> Result<()>
         if is_known || is_arcade(&release.system) {
             continue;
         }
-        let files: Vec<i64> = release.parts.iter().filter_map(|p| Some(p.file.as_ref()?.id)).collect();
+        let files: Vec<i64> =
+            release.parts.iter().filter_map(|p| Some(p.file.as_ref()?.id)).collect();
         let hashes = catalog.hashes(&files)?;
         // The rest of the game is still to be read.
         if files.is_empty() || !files.iter().all(|file| is_read(hashes.get(file))) {
@@ -130,7 +131,8 @@ fn by_content(
         .filter(|(part, _)| on_disc(part) && part.role == Role::Track)
         .filter_map(|(_, file)| forms(&hashes[&file.id]).into_iter().next())
         .collect();
-    let serial = files().filter(|(part, _)| on_disc(part)).find_map(|(_, file)| serial(vault, file));
+    let serial =
+        files().filter(|(part, _)| on_disc(part)).find_map(|(_, file)| serial(vault, file));
     reference.disc(system, &tracks, serial.as_deref())
 }
 

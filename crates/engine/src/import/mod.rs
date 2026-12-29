@@ -9,16 +9,16 @@ pub mod arcade;
 pub mod copy;
 mod pictures;
 pub mod plan;
-mod saves;
 pub mod recognise;
+mod saves;
 pub mod source;
 mod stage;
 #[cfg(test)]
 mod tests;
 mod titles;
 
-pub use copy::{DiscardPreview, Report, discard, discard_preview, journal, run};
 pub use again::compare;
+pub use copy::{DiscardPreview, Report, discard, discard_preview, journal, run};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
 pub use source::{Lists, Request, Source};

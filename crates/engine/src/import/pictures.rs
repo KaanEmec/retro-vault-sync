@@ -58,7 +58,10 @@ pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Pic
     let root = scan.root.file_name().map(|name| plain(&name.to_string_lossy()));
     let by_folder = || {
         folders.chain(root).find_map(|folder| {
-            FOLDERS.iter().find(|(_, names)| names.contains(&folder.as_str())).map(|(kind, _)| *kind)
+            FOLDERS
+                .iter()
+                .find(|(_, names)| names.contains(&folder.as_str()))
+                .map(|(kind, _)| *kind)
         })
     };
     let kind = match type_of(Path::new(&file.path))? {

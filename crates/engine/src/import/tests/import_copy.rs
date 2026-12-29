@@ -1,0 +1,455 @@
+use super::*;
+use crate::catalog::operations::OperationState;
+use crate::catalog::questions::QuestionState;
+use crate::health::sha256_of;
+use crate::import::copy::ReportItem;
+use crate::testing::vault;
+use fixtures::{Snapshot, bytes, rom, tree, write};
+use formats::model::{Field, MediaType};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tempfile::tempdir;
+
+/// Two games, two covers and a picture nobody can place.
+fn library(root: &Path) -> Source {
+    fixtures::layout_a(root);
+    let orphan = fixtures::png(8, 8, [1, 2, 3]);
+    tree(root, &[("ROMs/gb/Orbit.gb", &rom::gb(1)), ("Alternates/Unknown Thing.png", &orphan)]);
+    read_a(root)
+}
+
+/// Everything that counts in a vault: files with their bytes, and games with their parts.
+fn contents(vault: &Vault) -> (BTreeMap<String, String>, Vec<String>) {
+    let files = vault.catalog.files_after(0, 1000).unwrap();
+    let hash = |path: &str| sha256_of(&vault.resolve(path).unwrap()).unwrap();
+    for file in &files {
+        assert_eq!(file.sha256.as_deref(), Some(hash(&file.path).as_str()), "{}", file.path);
+    }
+    let mut games: Vec<String> = releases(vault)
+        .iter()
+        .map(|game| {
+            let paths = |part: &crate::catalog::releases::Part| {
+                (part.name.clone(), part.file.as_ref().map(|file| file.path.clone()))
+            };
+            let parts: Vec<_> = game.parts.iter().map(paths).collect();
+            let media: Vec<_> = game.media.iter().map(|media| &media.file.path).collect();
+            format!("{} {} {parts:?} {media:?}", game.system, game.title())
+        })
+        .collect();
+    games.sort();
+    (files.into_iter().map(|file| (file.path.clone(), hash(&file.path))).collect(), games)
+}
+
+/// Files below `roms` and `media`, whether the catalog knows them or not.
+fn on_disk(vault: &Vault) -> Vec<String> {
+    let mut found = Vec::new();
+    for folder in ["roms", "media"] {
+        let scan = crate::scan::scan(&vault.root().join(folder), &()).unwrap();
+        found.extend(scan.files.iter().map(|file| format!("{folder}/{}", file.path)));
+    }
+    found.sort();
+    found
+}
+
+fn last_operation(vault: &Vault) -> (i64, OperationState) {
+    let operation = &vault.catalog.operations().unwrap()[0];
+    (operation.id, operation.state)
+}
+
+fn go_on(vault: &Vault) -> Report {
+    let (id, state) = last_operation(vault);
+    assert_eq!(state, OperationState::Interrupted);
+    let (request, choices) = journal(vault, id).unwrap();
+    let reference = Reference::none();
+    let source = Source::read(request, Lists { reference: &reference, arcade: &[] }, &()).unwrap();
+    run(vault, &source, &choices, Some(id), &()).unwrap()
+}
+
+#[test]
+fn a_game_arrives_with_its_folders_details_and_covers() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let before = Snapshot::take(dir.path());
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &source);
+
+    assert!(before.diff(&Snapshot::take(dir.path())).is_empty(), "the source is untouched");
+    assert_eq!((report.games_added, report.files_written, report.questions), (2, 10, 1));
+    assert_eq!(last_operation(&vault).1, OperationState::Done);
+    let (files, _) = contents(&vault);
+    let paths: Vec<&str> = files.keys().map(String::as_str).collect();
+    let expected = [
+        "media/psx/covers/Voyage (2).png",
+        "media/psx/covers/Voyage.png",
+        "media/unmatched/covers/Unknown Thing.png",
+        "roms/gb/Orbit.gb",
+        "roms/psx/Voyage/D1/Day audio.bin",
+        "roms/psx/Voyage/D1/Day data.bin",
+        "roms/psx/Voyage/D1/Day.cue",
+        "roms/psx/Voyage/D2/Night.bin",
+        "roms/psx/Voyage/D2/Night.cue",
+        "roms/psx/Voyage/Voyage.m3u",
+    ];
+    assert_eq!(paths, expected);
+    assert_eq!(on_disk(&vault), expected);
+
+    let games = releases(&vault);
+    let voyage = games.iter().find(|game| game.system == "psx").unwrap();
+    assert_eq!(voyage.title(), "Voyage & Tide");
+    assert_eq!(voyage.shown(Field::Rating), Some("0.8"));
+    assert_eq!(voyage.entry().unwrap().name, "Voyage.m3u");
+    let main = voyage.media.iter().find(|media| media.is_main).unwrap();
+    assert_eq!(fs::read(vault.resolve(&main.file.path).unwrap()).unwrap(), fixtures::cover());
+    let records = vault.catalog.records(voyage.id).unwrap();
+    assert!(records[0].1.extra.iter().any(|(name, _)| name == "x-fixture"));
+    assert_eq!(report.releases, [(games[0].id, games[1].id)]);
+}
+
+/// Ends the app at every single report, before, during and after each stage.
+#[test]
+fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {
+    let dir = tempdir().unwrap();
+    // Small, because it is imported again for every report.
+    let sheet = b"FILE \"Tide data.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+    tree(
+        dir.path(),
+        &[
+            ("gb/Orbit.gb", &rom::gb(1)),
+            ("psx/Tide.cue", sheet),
+            ("psx/Tide data.bin", &bytes(3, 2352)),
+            ("psx/covers/Tide.png", &fixtures::cover()),
+            ("psx/covers/Unknown Thing.png", &fixtures::alternate_cover()),
+        ],
+    );
+    let source = read(dir.path());
+    let (_vault_dir, whole) = vault();
+    let expected_report = import(&whole, &source);
+    let expected = contents(&whole);
+    let before = Snapshot::take(dir.path());
+
+    let mut stopped = 0;
+    for at in 1.. {
+        let (vault_dir, vault) = vault();
+        let crash = StopAt::new(at, true);
+        let root = vault.root().to_path_buf();
+        let choices = Choices::default();
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            run(&vault, &source, &choices, None, &crash).unwrap()
+        }));
+        if result.is_ok() {
+            break;
+        }
+        drop(vault);
+        let vault = Vault::open(&root).unwrap();
+        let (_, games) = contents(&vault);
+        assert!(games.iter().all(|game| expected.1.contains(game)), "crash {at}: {games:?}");
+        if vault.catalog.operations().unwrap().is_empty() {
+            continue; // It hadn't started to copy.
+        }
+        stopped += 1;
+        let report = go_on(&vault);
+        assert_eq!(contents(&vault), expected, "crash {at}");
+        assert_eq!(on_disk(&vault), on_disk(&whole), "crash {at}");
+        assert_eq!(report, expected_report, "crash {at}");
+        drop(vault_dir);
+    }
+    assert!(stopped > 20, "only {stopped} places to stop");
+    assert!(before.diff(&Snapshot::take(dir.path())).is_empty());
+}
+
+#[test]
+fn a_stopped_import_keeps_whole_games_and_cleans_up() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let result = run(&vault, &source, &Choices::default(), None, &StopAt::new(12, false));
+    assert!(matches!(result, Err(crate::Error::Cancelled)));
+    assert_eq!(last_operation(&vault).1, OperationState::Interrupted);
+    let (files, _) = contents(&vault);
+    assert_eq!(Vec::from_iter(files.into_keys()), on_disk(&vault));
+    assert_eq!(fs::read_dir(vault.root().join("cache")).unwrap().count(), 0);
+}
+
+#[test]
+fn a_discarded_import_removes_only_unfinished_copies() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let root = vault.root().to_path_buf();
+    // The crash comes after the files got their names and before the catalog knows them.
+    let crash = CrashAtStage { stage: "saving", left: Mutex::new(2) };
+    let run = || run(&vault, &source, &Choices::default(), None, &crash);
+    assert!(catch_unwind(AssertUnwindSafe(run)).is_err());
+    drop(vault);
+
+    let vault = Vault::open(&root).unwrap();
+    let mine = root.join("roms/gb/My own.gb");
+    fs::write(&mine, "not from here").unwrap();
+    let (id, _) = last_operation(&vault);
+    let preview = discard_preview(&vault, id).unwrap();
+    assert_eq!(preview.files, 9);
+    assert!(preview.places.contains(&root.join("roms/psx/Voyage/D1")), "{:?}", preview.places);
+    discard(&vault, id).unwrap();
+    assert_eq!(on_disk(&vault), ["roms/gb/My own.gb"]);
+    assert!(!root.join("roms/psx").exists());
+    assert_eq!(last_operation(&vault).1, OperationState::Discarded);
+    assert!(discard(&vault, id).is_err(), "it is over");
+}
+
+struct CrashAtStage {
+    stage: &'static str,
+    left: Mutex<u32>,
+}
+
+impl Progress for CrashAtStage {
+    fn report(&self, stage: &str, _: u64, _: u64, _: &str) {
+        if stage == self.stage {
+            let mut left = self.left.lock().unwrap();
+            *left -= 1;
+            assert!(*left > 0, "crash");
+        }
+    }
+}
+
+/// Runs something once, at the first report of a stage for a file.
+struct Meanwhile<F: Fn()> {
+    stage: &'static str,
+    file: &'static str,
+    action: F,
+    done: Mutex<bool>,
+}
+
+impl<F: Fn() + Sync> Progress for Meanwhile<F> {
+    fn report(&self, stage: &str, _: u64, _: u64, current: &str) {
+        let mut done = self.done.lock().unwrap();
+        if !*done && stage == self.stage && current == self.file {
+            *done = true;
+            (self.action)();
+        }
+    }
+}
+
+fn import_while(
+    vault: &Vault,
+    source: &Source,
+    stage: &'static str,
+    file: &'static str,
+    action: impl Fn() + Sync,
+) -> crate::Result<Report> {
+    let meanwhile = Meanwhile { stage, file, action, done: Mutex::new(false) };
+    run(vault, source, &Choices::default(), None, &meanwhile)
+}
+
+#[test]
+fn a_file_that_changes_during_the_copy_is_not_recorded() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let path = dir.path().join("ROMs/gb/Orbit.gb");
+    let report = import_while(&vault, &source, "copying", "Orbit.gb", || {
+        fs::write(&path, bytes(7, 40_000)).unwrap();
+    })
+    .unwrap();
+    assert_eq!(titles(&vault), ["Voyage & Tide"]);
+    let detail = "Orbit.gb: it changed after the scan".to_string();
+    assert_eq!(report.failed, [ReportItem { name: "Orbit".into(), detail }]);
+    assert_eq!(last_operation(&vault).1, OperationState::Partial);
+    assert!(!on_disk(&vault).iter().any(|path| path.contains("Orbit")));
+}
+
+#[test]
+fn a_copy_that_differs_is_never_recorded() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let cache = vault.root().join("cache");
+    // Flips a byte in every copy that is about to be read back.
+    let damage = || {
+        for folder in fs::read_dir(&cache).unwrap() {
+            for copy in fs::read_dir(folder.unwrap().path()).unwrap() {
+                let path: PathBuf = copy.unwrap().path();
+                let mut bytes = fs::read(&path).unwrap();
+                if bytes == rom::gb(1) {
+                    bytes[100] ^= 1;
+                    fs::write(&path, bytes).unwrap();
+                }
+            }
+        }
+    };
+    let report = import_while(&vault, &source, "checking", "Orbit.gb", damage).unwrap();
+    assert_eq!(report.failed[0].detail, "Orbit.gb: the copy differs from the original");
+    assert_eq!(titles(&vault), ["Voyage & Tide"]);
+}
+
+#[test]
+fn a_source_that_disappears_stops_the_import_and_it_can_continue() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    let away = dir.path().join("away");
+    let source = library(&card);
+    let (_vault_dir, vault) = vault();
+    let result = import_while(&vault, &source, "copying", "Day audio.bin", || {
+        fs::rename(&card, &away).unwrap();
+    });
+    assert!(result.unwrap_err().to_string().contains("not connected"));
+    fs::rename(&away, &card).unwrap();
+    let report = go_on(&vault);
+    assert_eq!(report.games_added, 2);
+    assert!(report.failed.is_empty());
+}
+
+/// Stands for a full disk as well: nothing more can be written.
+#[test]
+#[cfg(unix)]
+fn a_vault_that_takes_no_more_files_stops_the_import() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let roms = vault.root().join("roms");
+    let allow = |mode| fs::set_permissions(&roms, fs::Permissions::from_mode(mode)).unwrap();
+    let result = import_while(&vault, &source, "copying", "Orbit.gb", || allow(0o555));
+    allow(0o755);
+    assert!(matches!(result, Err(crate::Error::Io { .. })), "{result:?}");
+    assert_eq!((on_disk(&vault).len(), releases(&vault).len()), (0, 0));
+    assert_eq!(go_on(&vault).games_added, 2);
+}
+
+#[test]
+fn a_cover_that_is_gone_costs_only_the_cover() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    fs::remove_file(dir.path().join("Alternates/Sea/Voyage.png")).unwrap();
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &source);
+    assert_eq!((report.games_added, report.failed.len()), (2, 1));
+    assert_eq!(report.failed[0].name, "Voyage.png");
+}
+
+#[test]
+fn files_with_equal_bytes_are_stored_once() {
+    let dir = tempdir().unwrap();
+    let cover = fixtures::cover();
+    tree(
+        dir.path(),
+        &[
+            ("gb/Orbit.gb", &rom::gb(1)),
+            ("gb/Orbit copy.gb", &rom::gb(1)),
+            ("gb/Tide.gb", &rom::gb(2)),
+            ("gb/covers/Orbit.png", &cover),
+            ("gb/covers/Tide.png", &cover),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &read(dir.path()));
+    assert_eq!((report.games_added, report.games_existing), (2, 1));
+    assert_eq!((report.files_written, report.files_identical), (3, 2));
+    assert_eq!(on_disk(&vault).len(), 3);
+}
+
+#[test]
+fn names_that_another_computer_cannot_hold_are_changed_and_reported() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "gb/Orbit: Tides?.gb", &rom::gb(1));
+    write(dir.path(), "gb/Dr. Sea.gb", &rom::gb(2));
+    let source = read(dir.path());
+    let (_vault_dir, vault) = vault();
+    fs::create_dir_all(vault.root().join("roms/gb")).unwrap();
+    fs::write(vault.root().join("roms/gb/dr. sea.GB"), "someone's file").unwrap();
+    let report = import(&vault, &source);
+    let names: Vec<&str> = report.renamed.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(names, ["Dr. Sea.gb", "Orbit: Tides?.gb"]);
+    assert_eq!(report.renamed[0].detail, "roms/gb/Dr. Sea (2).gb");
+    let game = &releases(&vault)[1];
+    assert_eq!(game.parts[0].name, "Orbit: Tides?.gb", "an export can use the real name");
+    let old = fs::read(vault.root().join("roms/gb/dr. sea.GB")).unwrap();
+    assert_eq!(old, b"someone's file");
+}
+
+#[test]
+fn a_game_without_one_of_its_discs_comes_in_incomplete() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    fs::remove_file(dir.path().join("ROMs/psx/Sea/D2/Night.bin")).unwrap();
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &read_a(dir.path()));
+    assert_eq!(report.games_added, 1);
+    let problems = vault.catalog.problems().unwrap();
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].name, "D2/Night.bin");
+}
+
+#[test]
+fn progress_never_goes_back_and_ends_at_the_total() {
+    struct Log(Mutex<RefCell<Vec<(u64, u64)>>>);
+    impl Progress for Log {
+        fn report(&self, stage: &str, done: u64, total: u64, _: &str) {
+            if matches!(stage, "copying" | "checking" | "saving") {
+                self.0.lock().unwrap().borrow_mut().push((done, total));
+            }
+        }
+    }
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let log = Log(Mutex::default());
+    run(&vault, &source, &Choices::default(), None, &log).unwrap();
+    let log = log.0.into_inner().unwrap().into_inner();
+    assert!(log.is_sorted_by_key(|(done, _)| *done));
+    let (done, total) = *log.last().unwrap();
+    assert_eq!(done, total);
+}
+
+#[test]
+fn layout_b_with_answers_gives_the_same_game_as_layout_a() {
+    let (a, b) = (tempdir().unwrap(), tempdir().unwrap());
+    let (_dir_a, vault_a) = vault();
+    import(&vault_a, &layout_a(a.path()));
+    fixtures::layout_b(b.path());
+    let source = read_with(b.path(), Some(&b.path().join("Prints")), &[]);
+    let (_dir_b, vault_b) = vault();
+    let group = &planned(&source, &Choices::default(), None).groups[0];
+    let choices = as_console(&group.id, "psx");
+    run(&vault_b, &source, &choices, None, &()).unwrap();
+
+    let (from_a, from_b) = (&releases(&vault_a)[0], &releases(&vault_b)[0]);
+    let parts = |vault: &Vault, game: &Release| -> Vec<_> {
+        let bytes = |part: &crate::catalog::releases::Part| {
+            let file = part.file.as_ref().unwrap();
+            (part.name.clone(), part.disc, fs::read(vault.resolve(&file.path).unwrap()).unwrap())
+        };
+        game.parts.iter().map(bytes).collect()
+    };
+    assert_eq!(parts(&vault_a, from_a), parts(&vault_b, from_b));
+    let covers = |vault: &Vault, game: &Release| -> Vec<_> {
+        let bytes = |m: &crate::catalog::releases::Media| {
+            (m.kind, m.is_main, fs::read(vault.resolve(&m.file.path).unwrap()).unwrap())
+        };
+        game.media.iter().map(bytes).collect()
+    };
+    assert_eq!(covers(&vault_a, from_a), covers(&vault_b, from_b));
+    assert_eq!(from_b.title(), "Voyage", "layout B has no list with a longer title");
+}
+
+#[test]
+fn two_pictures_that_fit_equally_well_become_a_question() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_b(dir.path());
+    let source = read(dir.path());
+    let group = &planned(&source, &Choices::default(), None).groups[0];
+    let (_vault_dir, vault) = vault();
+    let report = run(&vault, &source, &as_console(&group.id, "psx"), None, &()).unwrap();
+    assert_eq!(report.questions, 2);
+    let game = &releases(&vault)[0];
+    assert!(game.media.is_empty());
+    let questions = vault.catalog.questions(QuestionState::Open).unwrap();
+    assert!(questions.iter().all(|question| question.release == Some(game.id)));
+
+    vault.catalog.answer(&[questions[1].id], QuestionState::Accepted).unwrap();
+    let game = &releases(&vault)[0];
+    assert_eq!((game.media.len(), game.media[0].kind), (1, MediaType::Cover));
+}
