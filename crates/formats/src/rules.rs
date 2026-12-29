@@ -243,9 +243,15 @@ pub struct Sign {
     /// Paths that must not exist.
     #[serde(default)]
     pub none: Vec<String>,
+    /// Text that must be near the start of a file, by path. For names many programs use.
+    #[serde(default)]
+    pub contains: BTreeMap<String, String>,
     /// File that names the version.
     #[serde(default)]
     pub version_file: Option<String>,
+    /// What the sign alone says about the version, such as `2606 or later`.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,7 +314,7 @@ impl Target {
     }
 
     /// Every path in the file that may hold placeholders.
-    fn templates(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn templates(&self) -> impl Iterator<Item = &str> {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)

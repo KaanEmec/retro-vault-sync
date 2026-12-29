@@ -1,6 +1,7 @@
 //! Consoles, and the folder each launcher keeps them in. The tables are built by `data/build/systems.py`.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
 /// A console, computer or arcade system. Its id is the ES-DE name.
 #[derive(Debug, PartialEq)]
@@ -75,6 +76,17 @@ pub fn find(name: &str) -> Option<&'static System> {
         names
     });
     NAMES.get(&letters(name)).copied()
+}
+
+/// Whether any launcher or [`find`] knows a console by this name, even if they mean different ones.
+pub fn is_known(name: &str) -> bool {
+    static NAMES: LazyLock<HashSet<String>> = LazyLock::new(|| {
+        let named = |s: &System| [s.id, s.name].into_iter().chain(s.aliases.clone());
+        let sets = TABLES.iter().filter_map(|(set, ..)| folders(set));
+        let folders = sets.flat_map(FolderSet::iter).flat_map(Folder::names);
+        all().iter().flat_map(named).chain(folders).map(letters).collect()
+    });
+    NAMES.contains(&letters(name))
 }
 
 /// The folders of a target, by the name in its rule file. None if there is no such table.
