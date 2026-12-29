@@ -62,7 +62,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `reference` | The optional game database: lookups, download and install |
 | `import` | `source` (read once), `plan`, `copy`, `again`, then `recognise` in the background |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
-| `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |
+| `export` | `plan` (from `gather` and `layout` to `states`), `file_names`, `destination`, `artwork`, `lists`, `manifest`, `write`, `report`, `warnings` |
 
 `src`
 

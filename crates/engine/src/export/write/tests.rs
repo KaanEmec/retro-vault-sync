@@ -337,8 +337,9 @@ fn export_write_works_for_every_target_and_changes_nothing_the_second_time() {
         request.root_on_device = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"]
             .into_iter()
             .find(|root| {
-                let request = Request { root_on_device: Some(root.to_string()), ..request.clone() };
-                planned(&vault, &request).blockers.is_empty()
+                let root_on_device = Some(root.to_string());
+                let small = Request { root_on_device, ..whole(&target.id, &card, &["gba"]) };
+                planned(&vault, &small).blockers.is_empty()
             })
             .map(String::from);
         let report = export(&vault, &request);
