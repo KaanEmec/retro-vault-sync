@@ -71,6 +71,10 @@ global-names = "MUOS/info/name/global.json"
 descriptions = "MUOS/info/catalogue/{catalogue}/text/{stem}.txt"
 
 [[detect]]
+all = ["MUOS/info", "MUOS/pickles"]
+version = "2606 or later"
+
+[[detect]]
 all = ["MUOS/info/catalogue"]
 
 [[detect]]

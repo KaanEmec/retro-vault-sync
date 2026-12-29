@@ -1,0 +1,247 @@
+# Products the app recognises besides the targets in `rules/`, and signs of targets that don't
+# start at the export root. Rule files come first, then this file, from the surest sign to the
+# weakest. Signs work as in the rule files.
+#
+# inside  products that contain this one, so it isn't a library of its own
+# places  more folders below the root that belong to the product, besides those in its signs and
+#         rule file. Without either, everything below the root does
+# weak    only counts when no other product was recognised
+
+[[product]]
+id = "launchbox"
+name = "LaunchBox"
+
+[[product.sign]]
+all = ["Data/Platforms.xml", "Data/Platforms/*.xml"]
+version_file = "Core/LaunchBox.dll"
+
+[[product]]
+id = "playnite"
+name = "Playnite"
+
+[[product.sign]]
+all = ["library/database.json", "library/games.db"]
+version_file = "library/database.json"
+
+[[product]]
+id = "recalbox"
+name = "Recalbox"
+
+[[product.sign]]
+all = ["roms/*/gamelist-userdata.ini"]
+version = "10 or later"
+
+[[product.sign]]
+all = ["system/recalbox.conf"]
+
+[[product.sign]]
+all = ["*/gamelist-userdata.ini"]
+version = "10 or later"
+
+[[product]]
+id = "retropie"
+name = "RetroPie"
+
+[[product.sign]]
+all = ["opt/retropie/VERSION"]
+version_file = "opt/retropie/VERSION"
+
+[[product.sign]]
+all = ["etc/emulationstation/es_systems.cfg"]
+contains = { "etc/emulationstation/es_systems.cfg" = "runcommand.sh" }
+
+# The home folder names the version. The other sign is a data folder with another name.
+[[product]]
+id = "retrodeck"
+name = "RetroDECK"
+
+[[product.sign]]
+all = [".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json"]
+version_file = ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json"
+
+[[product.sign]]
+all = [".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.cfg"]
+version_file = ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.cfg"
+version = "before 0.10.0"
+
+[[product.sign]]
+all = ["ES-DE", "roms", "bios", "borders", "texture_packs"]
+
+# The games can be on a card, so the home folder may hold nothing but the settings and ES-DE.
+[[product]]
+id = "emudeck"
+name = "EmuDeck"
+places = ["ES-DE"]
+
+[[product.sign]]
+all = [".config/EmuDeck/settings.sh"]
+
+[[product.sign]]
+all = ["emudeck/settings.sh"]
+
+[[product.sign]]
+all = ["AppData/Roaming/EmuDeck/settings.ps1"]
+
+[[product.sign]]
+all = ["roms", "bios", "saves", "storage", "tools/launchers"]
+
+[[product]]
+id = "mister"
+name = "MiSTer"
+
+[[product.sign]]
+all = ["MiSTer", "menu.rbf"]
+
+[[product.sign]]
+all = ["_Console", "_Arcade", "games"]
+
+[[product]]
+id = "autobleem"
+name = "AutoBleem"
+
+[[product.sign]]
+all = ["Autobleem"]
+
+[[product]]
+id = "project-eris"
+name = "Project Eris"
+
+[[product.sign]]
+all = ["project_eris"]
+
+[[product]]
+id = "hakchi"
+name = "hakchi"
+
+[[product.sign]]
+all = ["hakchi/games"]
+
+[[product.sign]]
+all = ["CLV-*-*"]
+
+[[product]]
+id = "tico"
+name = "tico"
+
+[[product.sign]]
+all = ["tico/roms"]
+
+[[product]]
+id = "retropass"
+name = "RetroPass"
+
+[[product.sign]]
+all = ["RetroPass.xml"]
+
+# The release all others come from.
+[[product]]
+id = "emulationstation"
+name = "EmulationStation"
+inside = ["retrobat", "retropie"]
+places = ["roms"]
+
+[[product.sign]]
+all = [".emulationstation/es_systems.cfg"]
+none = ["RetroPie/roms", "opt/retropie"]
+
+# Its own data folder under another name, or from before version 3.
+[[product]]
+id = "es-de"
+name = "ES-DE"
+inside = ["emudeck", "retrodeck"]
+places = ["Emulation"]
+
+[[product.sign]]
+all = ["ES-DE/gamelists"]
+version = "3.0 or later"
+
+[[product.sign]]
+all = [".emulationstation/settings/es_settings.xml"]
+version = "before 3.0"
+
+[[product.sign]]
+all = ["settings/es_settings.xml", "gamelists"]
+
+[[product]]
+id = "steam-rom-manager"
+name = "Steam ROM Manager"
+
+[[product.sign]]
+all = ["userData/userConfigurations.json"]
+
+[[product.sign]]
+all = ["userConfigurations.json", "userSettings.json"]
+
+[[product]]
+id = "steam"
+name = "Steam"
+
+[[product.sign]]
+all = ["config/loginusers.vdf"]
+
+[[product]]
+id = "romm"
+name = "RomM"
+
+[[product.sign]]
+all = ["config/config.yml", "roms"]
+contains = { "config/config.yml" = "filesystem:" }
+
+[[product.sign]]
+all = ["config.yml", "roms"]
+contains = { "config.yml" = "filesystem:" }
+
+# Most firmware ships RetroArch as its player, often with empty playlists.
+[[product]]
+id = "retroarch"
+name = "RetroArch"
+inside = [
+  "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
+  "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
+  "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
+  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris",
+]
+
+[[product.sign]]
+all = ["retroarch.cfg", "playlists/*.lpl"]
+
+[[product]]
+id = "es-de-roms"
+name = "ES-DE games folder without its settings"
+weak = true
+
+[[product.sign]]
+all = ["systems.txt", "*/systeminfo.txt"]
+
+[[product.sign]]
+all = ["*/systeminfo.txt"]
+
+[[product]]
+id = "pegasus"
+name = "Pegasus"
+weak = true
+
+[[product.sign]]
+all = ["metadata.pegasus.txt"]
+
+[[product.sign]]
+all = ["*.metadata.pegasus.txt"]
+
+[[product.sign]]
+all = ["*/metadata.pegasus.txt"]
+
+[[product.sign]]
+all = ["*/*.metadata.pegasus.txt"]
+
+# Copied out of some product. The root is the folder that holds the console folders, or a
+# single console folder.
+[[product]]
+id = "gamelists"
+name = "EmulationStation game lists"
+weak = true
+
+[[product.sign]]
+all = ["*/gamelist.xml"]
+
+[[product.sign]]
+all = ["gamelist.xml"]

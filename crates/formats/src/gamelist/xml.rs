@@ -9,7 +9,7 @@ use std::ops::Range;
 /// `gameList`, `game`, its fields and one level inside them. Deeper elements stay plain text.
 const DEPTH: usize = 4;
 
-pub(super) struct Element {
+pub(crate) struct Element {
     pub name: String,
     pub attributes: Vec<(String, String)>,
     /// With its tags.
@@ -20,7 +20,7 @@ pub(super) struct Element {
 }
 
 /// The top-level elements. Several are fine, because ES-DE writes two.
-pub(super) fn elements(text: &str) -> Result<Vec<Element>, ListError> {
+pub(crate) fn elements(text: &str) -> Result<Vec<Element>, ListError> {
     let mut reader = Reader::from_str(text);
     // Onion's own generator writes a bare `&`.
     reader.config_mut().allow_dangling_amp = true;
@@ -81,7 +81,7 @@ fn element(tag: &BytesStart, at: Range<usize>) -> Element {
 
 /// Plain text of an element without children. Only the five built-in entities and character
 /// numbers are replaced. Anything else, such as an entity from a DTD, stays as it is written.
-pub(super) fn decode(raw: &str) -> String {
+pub(crate) fn decode(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some(at) = rest.find(['&', '<']) {
@@ -129,6 +129,6 @@ fn entity(text: &str) -> Option<(char, &str)> {
     Some((character, &text[end + 1..]))
 }
 
-pub(super) fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }

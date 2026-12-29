@@ -39,6 +39,7 @@ pub(super) fn find(
         let Some(base) = files.find(&layout.home, roms) else { continue };
         // Links come last, so that `genesis -> megadrive` counts as `megadrive`.
         let mut names = files::sorted(&base);
+        names.retain(|name| layout.only.as_ref().is_none_or(|only| only == name));
         names.sort_by_key(|name| base.join(name).is_symlink());
         for name in names {
             // RetroPie's own menu.

@@ -67,3 +67,4 @@ emulator = { name = "altemulator", changed = "only an emulator that ES-DE lists 
 
 [[detect]]
 all = ["ES-DE/settings/es_settings.xml", "ES-DE/gamelists"]
+version = "3.0 or later"
