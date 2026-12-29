@@ -35,9 +35,16 @@
     if (Math.abs(element.scrollTop - top) > 1) element.scrollTop = top
   })
 
+  function follow() {
+    // The last scroll event can come after the list was left. Its position must survive.
+    if (element?.isConnected) scrollTop = element.scrollTop
+  }
+
   /** Scrolls just enough to show a row. */
   export function reveal(index: number) {
     const start = index * rowHeight
+    // Measured now, because the list may just have changed its size.
+    const height = element.clientHeight
     if (start < scrollTop) scrollTop = start
     else if (start + rowHeight > scrollTop + height) scrollTop = start + rowHeight - height
   }
@@ -48,7 +55,7 @@
   role="presentation"
   bind:this={element}
   bind:clientHeight={height}
-  onscroll={() => (scrollTop = element.scrollTop)}
+  onscroll={follow}
 >
   <div class="all" role="presentation" style:height="{total * rowHeight}px">
     <div class="drawn" role="presentation" style:top="{from * rowHeight}px">

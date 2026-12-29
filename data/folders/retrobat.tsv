@@ -1,187 +1,187 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
-3do	3do		.chd .cue .iso	libretro/opera				
-adam	adam		.1dd .7z .bin .col .cqi .cqm .d77 .d88 .ddp .dfi .dsk .hfe .imd .m3u .mfi .mfm .rom .td0 .wav .zip	libretro/mame				
-advision	advision		.7z .bin .zip	libretro/mame				
-amiga	amiga500		.7z .adf .adz .ags .dms .hdf .ipf .lha .m3u .rp9 .uae .zip	libretro/puae				
-amiga1200	amiga1200	amiga4000	.7z .adf .adz .dms .hdf .ipf .lha .m3u .rp9 .uae .zip	libretro/puae				
-amigacd32	amigacd32		.7z .ccd .chd .cue .iso .lha .mds .nrg .rp9 .zip	libretro/puae				
-amstradcpc	amstradcpc		.7z .cdt .dsk .kcr .m3u .sna .tap .voc .zip	libretro/cap32				
-apfm1000	apfm1000		.7z .bin .zip	libretro/mame				
-apple2	apple2		.2mg .d13 .do .dsk .hdv .m3u .nib .po .woz .zip	applewin				
-apple2gs	apple2gs		.2mg .hdv .m3u .woz .zip	gsplus				
-aquarius	aquarius		.zip	libretro/mame				
-arcade	fbneo		.7z .zip	libretro/fbneo	fbneo			This target has no general arcade folder.
-arcadia	arcadia		.7z .bin .zip	libretro/amiarcadia				
-archimedes	archimedes		.1dd .360 .7z .adf .adl .adm .ads .apd .bbc .cqi .cqm .d77 .d88 .dfi .dsd .dsk .hfe .ima .imd .img .ipf .jfd .mfi .mfm .msa .ssd .st .td0 .ufi .zip	libretro/mame				
-arduboy	arduboy		.7z .arduboy .hex .zip	libretro/ardens				
-astrocde	astrocade		.7z .bin .zip	libretro/mame				
-atari2600	atari2600		.7z .a26 .bin .gz .rom .zip	libretro/stella				
-atari5200	atari5200		.7z .a52 .bin .car .rom .zip	libretro/a5200				
-atari7800	atari7800		.7z .a78 .bin .zip	libretro/prosystem				
-atari800	atari800		.7z .a52 .atr .atx .bin .car .cas .com .dcm .m3u .rom .xex .xfd .zip	libretro/atari800				
-atarijaguar	jaguar		.7z .abs .bin .cdi .cof .cue .j64 .jag .prg .rom .squashfs .zip	libretro/virtualjaguar				
-atarijaguarcd	jaguarcd		.7z .bigpimg .cdi .cue .squashfs .zip	libretro/virtualjaguar				
-atarilynx	lynx		.7z .lnx .o .zip	libretro/mednafen_lynx				
-atarist	atarist		.7z .acsi .ahd .ctr .dim .gem .gemdos .gz .ide .ipf .m3u .msa .scsi .shd .st .stx .vhd .zip	libretro/hatarib				
-atarixe	xegs		.7z .atr .bin .car .dsk .rom .xfd .zip	libretro/atari800				
-atom	atom		.1dd .40t .7z .atm .bin .cqi .cqm .csw .d77 .d88 .dfi .dsk .hfe .imd .mfi .mfm .rom .tap .td0 .uef .wav .zip	libretro/mame				
-atomiswave	atomiswave		.7z .bin .lst .zip	libretro/flycast				
-bbcmicro	bbcmicro		.7z .dsd .ssd .zip	libretro/mame				
-bennugd	bennugd		.dat .dcb	libretro/bennugd				
-bk	bk		.bin .zip	libretro/bk				
-c128	c128		.7z .crt .d64 .d71 .d81 .g64 .m3u .prg .t64 .tap .zip	libretro/vice_x128				
-c64	c64		.7z .crt .d64 .d71 .d81 .g64 .m3u .nib .prg .t64 .tap .zip	libretro/vice_x64				
-camplynx	camplynx		.7z .bin .squashfs .tap .zip	libretro/mame				
-cassettevision	cassettevision		.bin777 .zip	libretro/pd777				
-cave3rd	cave		.7z .zip	libretro/fbneo	fbneo			
-cdimono1	cdi		.cdr .chd .cue .gdi .iso .m3u .nrg .toc	libretro/same_cdi				
-cdtv	amigacdtv		.7z .ccd .chd .cue .iso .m3u .mds .nrg .rp9 .zip	libretro/puae				
-channelf	channelf		.7z .bin .rom .zip	libretro/freechaf				
-chihiro	chihiro		.bin .chd .cue .gdi .iso .xbe	teknoparrot/chihiro				
-coco	coco		.7z .cas .ccc .dsk .rom .wav .zip	libretro/mame				
-colecovision	colecovision		.7z .cas .col .ddp .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/gearcoleco				
-cps1	cps1		.7z .zip	libretro/fbneo	fbneo			
-cps2	cps2		.7z .zip	libretro/fbneo	fbneo			
-cps3	cps3		.7z .decomp .zip	libretro/fbneo	fbneo			
-crvision	crvision		.7z .bin .rom .zip	libretro/jollycv				
-daphne	daphne		.7z .daphne .hypseus .rar .squashfs	hypseus				
-dice	dice		.dmy .zip	libretro/dice				
-doom	doom		.gzdoom .ipk3 .iwad .pk3 .pwad .uzdoom .wad	libretro/prboom				
-dos	dos		.bat .dos .dosbox .dosz .m3u8 .pc .zip	libretro/dosbox_pure				
-dragon32	dragon32		.cas .dmk .dsk .jvc .os9 .vdk .wav	xroar				
-dreamcast	dreamcast		.cdi .chd .cue .gdi .m3u .mdf .mds	libretro/flycast				
-easyrpg	easyrpg		.7z .easyrpg .ldb .squashfs .zip	libretro/easyrpg				
-electron	electron		.7z .zip	libretro/mame				
-enterprise	enterprise		.bas .com .dsk .dtf .img .tap .zip	libretro/ep128emu_core				
-fbneo	fbneo		.7z .zip	libretro/fbneo	fbneo			
-fds	fds		.7z .fds .nes .zip	libretro/fceumm				
-flash	flash		.swf	arcadeflashweb				
-fm7	fm7		.1dd .7z .cqi .cqm .d77 .d88 .dfi .dsk .hfe .imd .mfi .mfm .t77 .td0 .wav .zip	libretro/mame				
-fmtowns	fmtowns		.cd .chd .cue .d77 .d88 .game .hdm .img .iso .m3u .mfm .xdf .zip	libretro/geartowns				
-fpinball	fpinball		.7z .fpt .rar .zip	fpinball/bam				
-gaelco	gaelco		.zip	demul/gaelco				
-gamate	gamate		.bin .zip	libretro/mame				
-gameandwatch	gameandwatch		.7z .mgw .zip	libretro/gw				
-gamecom	gamecom		.7z .bin .tgc .zip	libretro/mame				
-gamegear	gamegear		.7z .bin .gg .zip	libretro/genesis_plus_gx				
-gamepock	gamepock		.7z .bin .zip	libretro/mame				
-gb	gb	gb2players	.7z .gb .zip	libretro/gambatte				
-gba	gba	gba2players	.7z .decomp .gba .zip	libretro/mgba				
-gbc	gbc	gbc2players	.7z .gbc .zip	libretro/gambatte				
-gc	gamecube		.7z .ciso .decomp .dol .gcm .gcz .iso .json .m3u .rvz .squashfs .tgc .wad .wbfs .wia .zip	dolphin				
-gmaster	gmaster		.7z .bin .zip	libretro/mame				
-gp32	gp32		.smc .zip	libretro/mame				
-gx4000	gx4000		.7z .cpr .dsk .m3u .zip	libretro/cap32				
-hbmame	hbmame		.7z .hb .zip	libretro/mame	mame			
-hikaru	hikaru		.zip	demul/hikaru				
-hng64	neogeo64		.7z .zip	libretro/mame	mame			
-intellivision	intellivision		.7z .bin .int .rom .zip	libretro/freeintv				
-j2me	j2me		.jar	libretro/freej2me				
-laseractive	laseractive		.mmi	ares/MegaLD				
-lcdgames	lcdgames		.zip	libretro/mame				
-lindbergh	lindbergh		.game	linuxloader				
-loopy	loopy		.bin .zip	libretro/mame				
-love	love		.7z .exe .love .zip	love				
-lowresnx	lowresnx		.nx	libretro/lowresnx				
-lutro	lutro		.7z .lua .lutro .zip	libretro/lutro				
-mame	mame		.7z .decomp .zip	libretro/mame	mame			
-mastersystem	mastersystem		.7z .bin .sms .zip	libretro/genesis_plus_gx				
-megadrive	megadrive	megadrive-msu	.68k .7z .bin .gen .md .sg .sgd .smd .wad .zip	libretro/genesis_plus_gx				
-megaduck	megaduck		.7z .bin .zip	libretro/sameduck				
-model1	model1		.7z .decomp .zip	libretro/mame	mame			
-model2	model2		.decomp .zip	m2emulator/multicpu				
-model3	model3		.decomp .zip	libretro/supermodel				
-moto	thomson		.7z .fd .k7 .m5 .m7 .rom .sap .zip	libretro/theodore				
-msx	msx1		.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx				
-msx2	msx2	msx2+	.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx				
-msxturbor	msxturbor		.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx				
-mugen	mugen	ikemen	.game .mugen .pc .win	mugen				
-multivision	multivision		.7z .bin .gg .rom .sg .sms .zip	libretro/gearsystem				
-n3ds	3ds		.3ds .3dsx .7z .app .axf .cci .cia .cxi .decomp .elf .m3u .squashfs .z3dsx .zcci .zcia .zcxi .zip	libretro/azahar				
-n64	n64		.7z .decomp .n64 .v64 .z64 .zip	libretro/mupen64plus_next				
-n64dd	n64dd		.7z .n64 .ndd .v64 .z64 .zip	libretro/mupen64plus_next				
-namco2x6	namco2x6		.acgame .m3u .zip	pcsx2x6/namco2x6				
-namco3xx	namco3xx		.game	teknoparrot/namco3xx				
-naomi	naomi		.7z .bin .dat .decomp .lst .zip	libretro/flycast				
-naomi2	naomi2		.7z .decomp .zip	libretro/flycast				
-nds	nds	ndsmultiplayer	.7z .bin .decomp .nds .zip	libretro/melondsds				
-neogeo	neogeo		.7z .neo .wad .zip	libretro/fbneo				
-neogeocd	neogeocd		.7z .chd .cue .iso .zip	libretro/neocd				
-nes	nes		.7z .fds .nes .zip	libretro/fceumm				
-ngage	ngage		.ngage .symbian	eka2l1				
-ngp	ngp		.7z .ngc .ngp .zip	libretro/mednafen_ngp				
-ngpc	ngpc		.7z .ngc .ngp .zip	libretro/mednafen_ngp				
-odyssey2	odyssey2		.7z .bin .zip	libretro/o2em				
-openbor	openbor		.exe .pak .zip	libretro/anybor				
-oric	oricatmos		.dsk .tap	oricutron				
-p2000t	p2000t		.cas .zip	libretro/m2000				
-pc88	pc88		.d88 .m3u .u88	libretro/quasi88				
-pc98	pc98		.2hd .88d .98d .cmd .cue .d88 .d98 .dup .fdd .fdi .hdd .hdi .hdm .hdn .m3u .nhd .tfd .thd .xdf .zip	libretro/np2kai				
-pcarcade	teknoparrot		.7z .game .parrot .rar .teknoparrot .zip	teknoparrot				
-pcengine	pcengine		.7z .bin .pce .squashfs .wad .zip	libretro/mednafen_pce				
-pcenginecd	pcenginecd		.7z .bin .ccd .chd .cso .cue .img .iso .m3u .pce .squashfs .zip	libretro/mednafen_pce				
-pcfx	pcfx		.ccd .chd .cue .m3u .toc	libretro/mednafen_pcfx				
-pcw	pcw		.7z .dsk .m3u .zip	libretro/zesarpcw				
-pegasus	pegasus		.bin .zip	libretro/mame				
-pet	pet		.7z .crt .d64 .d80 .d81 .d82 .m3u .prg .t64 .tap .zip	libretro/vice_xpet				
-pgm	fbneo		.7z .zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-pico8	pico8		.exe .p8 .png	libretro/fake08				
-playdia	playdia		.bin .cue .img .iso .zip	libretro/playdiaemu				
-plus4	cplus4	c16	.7z .bin .crt .d64 .m3u .prg .t64 .tap .zip	libretro/vice_xplus4				
-pokemini	pokemini		.7z .min .zip	libretro/pokemini				
-ps2	ps2		.7z .bin .chd .cso .decomp .gz .iso .m3u .mdf .squashfs .zip	pcsx2				
-ps3	ps3		.7z .decomp .iso .lnk .m3u .ps3 .psn .rar .squashfs .zip	rpcs3				
-ps4	ps4		.decomp .lnk .m3u .ps4 .zar	shadps4				
-psp	psp		.7z .chd .cso .decomp .elf .iso .pbp .prx .squashfs .zip	libretro/ppsspp				
-psvita	psvita		.decomp .m3u .psvita .vpk .zip	vita3k				
-psx	psx		.7z .cbn .ccd .chd .cso .cue .decomp .img .iso .m3u .mdf .pbp .squashfs .toc .zip	libretro/mednafen_psx_hw				
-psxarcade	psxarcade		.7z .chd .zip	libretro/mame	mame			
-pv1000	pv1000		.7z .bin .zip	libretro/mame				
-quake	quake		.pak .quake	libretro/tyrquake				
-samcoupe	samcoupe		.dsk .mgt .sad .sbt	simcoupe				
-satellaview	satellaview		.7z .bs .fig .sfc .smc .st .zip	libretro/snes9x				
-saturn	saturn		.ccd .chd .cso .cue .decomp .iso .m3u .mds .squashfs .toc .zip	libretro/kronos				
-scummvm	scummvm		.7z .rar .scummvm .squashfs .zip	libretro/scummvm				
-scv	scv		.bin .zip	libretro/emuscv				
-sega32x	sega32x		.32x .7z .bin .md .smd .zip	libretro/picodrive				
-segacd	megacd		.7z .chd .cue .iso .m3u .zip	libretro/genesis_plus_gx				
-sg-1000	sg1000		.7z .bin .gg .rom .sg .sms .zip	libretro/gearsystem				
-sgb	sgb	sgb-msu1	.7z .gb .gbc .zip	libretro/mgba				
-singe	singe	actionmax	.hypseus .zip	hypseus				
-snes	snes	snes-msu1	.7z .bsx .decomp .dx2 .fig .gd3 .gd7 .rom .sfc .smc .swc .wad .zip	libretro/snes9x				
-solarus	solarus		.solarus .zip	solarus				
-spectravideo	spectravideo		.7z .bin .cas .zip	libretro/bluemsx				
-studio2	studio2		.7z .bin .rom .st2 .zip	libretro/mame				
-stv	segastv		.zip	libretro/kronos				
-sufami	sufami		.7z .bs .fig .sfc .smc .st .zip	libretro/snes9x				
-supergrafx	supergrafx		.7z .fba .pce .sgx .zip	libretro/mednafen_supergrafx				
-supervision	supervision		.7z .sv .zip	libretro/potator				
-supracan	supracan		.7z .bin .can .zip	libretro/v_bear				
-switch	switch		.decomp .kip .nca .nro .nso .nsp .xci	eden				
-system32	system32		.7z .zip	libretro/mame	mame			
-ti99	ti99		.rpk .zip	libretro/mame				
-tic80	tic80		.tic	libretro/tic80				
-triforce	triforce		.7z .cue .decomp .iso .zip	dolphin				
-tutor	tutor		.7z .bin .wav .zip	libretro/mame				
-tvgames	tvgames		.7z .zip	libretro/mame				
-uzebox	uzebox		.uze	libretro/uzem				
-vc4000	vc4000		.bin .zip	libretro/amiarcadia				
-vectrex	vectrex		.7z .bin .gam .vec .zip	libretro/vecx				
-vg5000	vg5k		.zip	libretro/mame				
-vic20	c20		.7z .a0 .b0 .crt .d64 .d81 .m3u .nib .prg .t64 .tap .zip	libretro/vice_xvic				
-vircon32	vircon32		.v32 .zip	libretro/vircon32				
-virtualboy	virtualboy		.7z .bin .vb .vboy .zip	libretro/mednafen_vb				
-vpinball	vpinball		.7z .rar .vpx .zip	vpinball				
-vsmile	vsmile		.bin .zip	libretro/mame				
-wasm4	wasm4		.wasm .zip	libretro/wasm4				
-wii	wii		.7z .ciso .decomp .dol .elf .gcz .iso .json .rvz .squashfs .wad .wbfs .wia .zip	dolphin				
-wiiu	wiiu		.decomp .iso .m3u .rpx .wua .wud .wux	cemu				
-windows	windows		.7z .bat .cmd .exe .game .lnk .pc .rar .url .win .windows .wine .wsquashfs .zip	windows				
-wonderswan	wswan		.7z .ws .zip	libretro/mednafen_wswan				
-wonderswancolor	wswanc		.7z .wsc .zip	libretro/mednafen_wswan				
-x1	x1		.2d .2hd .7z .88d .cmd .d88 .dup .dx1 .hdm .tfd .xdf .zip	libretro/x1				
-x68000	x68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	libretro/px68k				
-xbox	xbox		.chd .decomp .iso .xbe	xemu				
-xbox360	xbox360		.decomp .iso .m3u .xbox360 .xcp .xex .zar	xenia-manager/canary				
-zx81	zx81		.7z .p .rzx .scl .tap .trd .tzx .z80 .zip	libretro/81				
-zxspectrum	zxspectrum		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	libretro/fuse				
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+3do	3do		.chd .cue .iso	libretro/opera					libretro/opera | phoenix
+adam	adam		.1dd .7z .bin .col .cqi .cqm .d77 .d88 .ddp .dfi .dsk .hfe .imd .m3u .mfi .mfm .rom .td0 .wav .zip	libretro/mame					libretro/mame | libretro/gearcoleco | mame64/adam
+advision	advision		.7z .bin .zip	libretro/mame					libretro/mame | mame64/advision
+amiga	amiga500		.7z .adf .adz .ags .dms .hdf .ipf .lha .m3u .rp9 .uae .zip	libretro/puae					libretro/puae | libretro/amiberry | amiberry | winuae | amigaforever
+amiga1200	amiga1200	amiga4000	.7z .adf .adz .dms .hdf .ipf .lha .m3u .rp9 .uae .zip	libretro/puae					libretro/puae | libretro/amiberry | amiberry | winuae | amigaforever
+amigacd32	amigacd32		.7z .ccd .chd .cue .iso .lha .mds .nrg .rp9 .zip	libretro/puae					libretro/puae | libretro/amiberry | winuae/cd32 | amiberry | amigaforever
+amstradcpc	amstradcpc		.7z .cdt .dsk .kcr .m3u .sna .tap .voc .zip	libretro/cap32					libretro/cap32 | libretro/crocods | capriceforever
+apfm1000	apfm1000		.7z .bin .zip	libretro/mame					libretro/mame | mame64/apfm1000
+apple2	apple2		.2mg .d13 .do .dsk .hdv .m3u .nib .po .woz .zip	applewin					applewin | pom2 | mednafen/apple2 | bizhawk/AppleII | libretro/applewin | libretro/pom2 | libretro/mame | mame64
+apple2gs	apple2gs		.2mg .hdv .m3u .woz .zip	gsplus					gsplus | libretro/mame | mame64
+aquarius	aquarius		.zip	libretro/mame					libretro/mame | mame64/aquarius
+arcade	fbneo		.7z .zip	libretro/fbneo	fbneo			This target has no general arcade folder.	libretro/fbneo | libretro/fbalpha | libretro/fbalpha2012 | libretro/fbalpha2012_neogeo | fbneo/arcade
+arcadia	arcadia		.7z .bin .zip	libretro/amiarcadia					libretro/amiarcadia | libretro/mame | mame64/arcadia
+archimedes	archimedes		.1dd .360 .7z .adf .adl .adm .ads .apd .bbc .cqi .cqm .d77 .d88 .dfi .dsd .dsk .hfe .ima .imd .img .ipf .jfd .mfi .mfm .msa .ssd .st .td0 .ufi .zip	libretro/mame					libretro/mame | mame64/archimedes
+arduboy	arduboy		.7z .arduboy .hex .zip	libretro/ardens					libretro/ardens | libretro/arduous
+astrocde	astrocade		.7z .bin .zip	libretro/mame					libretro/mame | mame64/astrocde
+atari2600	atari2600		.7z .a26 .bin .gz .rom .zip	libretro/stella					libretro/stella | libretro/stella2014 | bizhawk/Atari2600Hawk | stella
+atari5200	atari5200		.7z .a52 .bin .car .rom .zip	libretro/a5200					libretro/a5200 | libretro/atari800 | altirra
+atari7800	atari7800		.7z .a78 .bin .zip	libretro/prosystem					libretro/prosystem | bizhawk/A78
+atari800	atari800		.7z .a52 .atr .atx .bin .car .cas .com .dcm .m3u .rom .xex .xfd .zip	libretro/atari800					libretro/atari800 | altirra
+atarijaguar	jaguar		.7z .abs .bin .cdi .cof .cue .j64 .jag .prg .rom .squashfs .zip	libretro/virtualjaguar					libretro/virtualjaguar | bizhawk/Jaguar | bigpemu | phoenix
+atarijaguarcd	jaguarcd		.7z .bigpimg .cdi .cue .squashfs .zip	libretro/virtualjaguar					libretro/virtualjaguar | bizhawk/Jaguar | bigpemu
+atarilynx	lynx		.7z .lnx .o .zip	libretro/mednafen_lynx					libretro/mednafen_lynx | libretro/handy | libretro/holani | libretro/gearlynx | mednafen/lynx | bizhawk/Handy
+atarist	atarist		.7z .acsi .ahd .ctr .dim .gem .gemdos .gz .ide .ipf .m3u .msa .scsi .shd .st .stx .vhd .zip	libretro/hatarib					libretro/hatarib | libretro/hatari2014 | hatari
+atarixe	xegs		.7z .atr .bin .car .dsk .rom .xfd .zip	libretro/atari800					libretro/atari800 | libretro/mame | mame64/xegs | altirra
+atom	atom		.1dd .40t .7z .atm .bin .cqi .cqm .csw .d77 .d88 .dfi .dsk .hfe .imd .mfi .mfm .rom .tap .td0 .uef .wav .zip	libretro/mame					libretro/mame | mame64/atom
+atomiswave	atomiswave		.7z .bin .lst .zip	libretro/flycast					libretro/flycast | flycast/atomiswave | demul/atomiswave
+bbcmicro	bbcmicro		.7z .dsd .ssd .zip	libretro/mame					libretro/mame | libretro/b2 | mame64/bbcmicro
+bennugd	bennugd		.dat .dcb	libretro/bennugd					libretro/bennugd
+bk	bk		.bin .zip	libretro/bk					libretro/bk
+c128	c128		.7z .crt .d64 .d71 .d81 .g64 .m3u .prg .t64 .tap .zip	libretro/vice_x128					libretro/vice_x128
+c64	c64		.7z .crt .d64 .d71 .d81 .g64 .m3u .nib .prg .t64 .tap .zip	libretro/vice_x64					libretro/vice_x64 | libretro/vice_x64sc | libretro/frodo
+camplynx	camplynx		.7z .bin .squashfs .tap .zip	libretro/mame					libretro/mame | mame64/camplynx | jynx
+cassettevision	cassettevision		.bin777 .zip	libretro/pd777					libretro/pd777
+cave3rd	cave		.7z .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/fbalpha | libretro/fbalpha2012 | libretro/mame2003_plus | libretro/mame2016 | libretro/mame | fbneo | mame64 | demul
+cdimono1	cdi		.cdr .chd .cue .gdi .iso .m3u .nrg .toc	libretro/same_cdi					libretro/same_cdi | libretro/zcdi | libretro/mame | mame64/cdi | opencdi
+cdtv	amigacdtv		.7z .ccd .chd .cue .iso .m3u .mds .nrg .rp9 .zip	libretro/puae					libretro/puae | libretro/amiberry | winuae/cdtv | amiberry | amigaforever
+channelf	channelf		.7z .bin .rom .zip	libretro/freechaf					libretro/freechaf | bizhawk/ChannelFHawk
+chihiro	chihiro		.bin .chd .cue .gdi .iso .xbe	teknoparrot/chihiro					teknoparrot/chihiro | xemu-chihiro | xbased | chihiro | chihiro-gun | cxbx
+coco	coco		.7z .cas .ccc .dsk .rom .wav .zip	libretro/mame					libretro/mame | mame64/coco | xroar
+colecovision	colecovision		.7z .cas .col .ddp .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/gearcoleco					libretro/gearcoleco | libretro/jollycv | libretro/bluemsx | libretro/fbneo | ares/ColecoVision | bizhawk/Coleco | openmsx | mesen
+cps1	cps1		.7z .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/fbalpha2012_cps1 | libretro/fbalpha | libretro/fbalpha2012 | libretro/mame | fbneo | mame64
+cps2	cps2		.7z .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/fbalpha2012_cps2 | libretro/fbalpha | libretro/fbalpha2012 | libretro/mame | fbneo | mame64
+cps3	cps3		.7z .decomp .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/fbalpha2012_cps3 | libretro/fbalpha | libretro/fbalpha2012 | libretro/mame | fbneo | mame64
+crvision	crvision		.7z .bin .rom .zip	libretro/jollycv					libretro/jollycv | libretro/mame | mame64/crvision
+daphne	daphne		.7z .daphne .hypseus .rar .squashfs	hypseus					hypseus | daphne | singe2
+dice	dice		.dmy .zip	libretro/dice					libretro/dice
+doom	doom		.gzdoom .ipk3 .iwad .pk3 .pwad .uzdoom .wad	libretro/prboom					libretro/prboom | uzdoom | gzdoom
+dos	dos		.bat .dos .dosbox .dosz .m3u8 .pc .zip	libretro/dosbox_pure					libretro/dosbox_pure | dosbox-staging | dosbox-pure | dosbox
+dragon32	dragon32		.cas .dmk .dsk .jvc .os9 .vdk .wav	xroar					xroar
+dreamcast	dreamcast		.cdi .chd .cue .gdi .m3u .mdf .mds	libretro/flycast					libretro/flycast | flycast/dreamcast | redream | demul/dreamcast
+easyrpg	easyrpg		.7z .easyrpg .ldb .squashfs .zip	libretro/easyrpg					libretro/easyrpg
+electron	electron		.7z .zip	libretro/mame					libretro/mame | mame64/electron
+enterprise	enterprise		.bas .com .dsk .dtf .img .tap .zip	libretro/ep128emu_core					libretro/ep128emu_core
+fbneo	fbneo		.7z .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/fbalpha | libretro/fbalpha2012 | libretro/fbalpha2012_neogeo | fbneo/arcade
+fds	fds		.7z .fds .nes .zip	libretro/fceumm					libretro/fceumm | libretro/nestopia | libretro/mesen | ares/FamicomDiskSystem | mesen
+flash	flash		.swf	arcadeflashweb					arcadeflashweb | ruffle
+fm7	fm7		.1dd .7z .cqi .cqm .d77 .d88 .dfi .dsk .hfe .imd .mfi .mfm .t77 .td0 .wav .zip	libretro/mame					libretro/mame | mame64/fm7
+fmtowns	fmtowns		.cd .chd .cue .d77 .d88 .game .hdm .img .iso .m3u .mfm .xdf .zip	libretro/geartowns					libretro/geartowns | libretro/mame | tsugaru | mame64/fmtownsux
+fpinball	fpinball		.7z .fpt .rar .zip	fpinball/bam					fpinball/bam | fpinball
+gaelco	gaelco		.zip	demul/gaelco					demul/gaelco | libretro/mame | libretro/mame2016 | libretro/mame2014 | odin | mame64
+gamate	gamate		.bin .zip	libretro/mame					libretro/mame | mame64/gamate
+gameandwatch	gameandwatch		.7z .mgw .zip	libretro/gw					libretro/gw | libretro/mame | mame64
+gamecom	gamecom		.7z .bin .tgc .zip	libretro/mame					libretro/mame | mame64/gamecom
+gamegear	gamegear		.7z .bin .gg .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx | libretro/picodrive | libretro/gearsystem | libretro/fbneo | mednafen/gg | ares/GameGear | bizhawk/SMSHawk | jgenesis | blastem
+gamepock	gamepock		.7z .bin .zip	libretro/mame					libretro/mame | mame64/gamepock
+gb	gb	gb2players	.7z .gb .zip	libretro/gambatte					libretro/gambatte | libretro/mesen-s | libretro/tgbdual | libretro/sameboy | libretro/DoubleCherryGB | libretro/gearboy | mgba | mednafen/gb | ares/GameBoy | bizhawk/Gambatte | bizhawk/GBHawk | bizhawk/SameBoy | mesen | jgenesis
+gba	gba	gba2players	.7z .decomp .gba .zip	libretro/mgba					libretro/mgba | libretro/mednafen_gba | libretro/gpsp | mgba | mednafen/gba | ares/GameBoyAdvance | bizhawk/mGBA | jgenesis | mesen | nosgba
+gbc	gbc	gbc2players	.7z .gbc .zip	libretro/gambatte					libretro/gambatte | libretro/tgbdual | libretro/sameboy | libretro/DoubleCherryGB | libretro/gearboy | mgba | mednafen/gbc | ares/GameBoyColor | bizhawk/Gambatte | bizhawk/GBHawk | bizhawk/SameBoy | mesen | jgenesis
+gc	gamecube		.7z .ciso .decomp .dol .gcm .gcz .iso .json .m3u .rvz .squashfs .tgc .wad .wbfs .wia .zip	dolphin					dolphin | libretro/dolphin
+gmaster	gmaster		.7z .bin .zip	libretro/mame					libretro/mame | mame64/gmaster
+gp32	gp32		.smc .zip	libretro/mame					libretro/mame | mame64/gp32
+gx4000	gx4000		.7z .cpr .dsk .m3u .zip	libretro/cap32					libretro/cap32 | capriceforever
+hbmame	hbmame		.7z .hb .zip	libretro/mame	mame				libretro/mame | hbmame
+hikaru	hikaru		.zip	demul/hikaru					demul/hikaru | odin
+hng64	neogeo64		.7z .zip	libretro/mame	mame				libretro/mame | mame64
+intellivision	intellivision		.7z .bin .int .rom .zip	libretro/freeintv					libretro/freeintv | bizhawk/IntelliHawk | jzintv
+j2me	j2me		.jar	libretro/freej2me					libretro/freej2me
+laseractive	laseractive		.mmi	ares/MegaLD					ares/MegaLD | ares/NecLD | libretro/geargrafx
+lcdgames	lcdgames		.zip	libretro/mame					libretro/mame | libretro/gw | mame64/lcdgames
+lindbergh	lindbergh		.game	linuxloader					linuxloader | teknoparrot
+loopy	loopy		.bin .zip	libretro/mame					libretro/mame | mame64/casloopy
+love	love		.7z .exe .love .zip	love					love
+lowresnx	lowresnx		.nx	libretro/lowresnx					libretro/lowresnx
+lutro	lutro		.7z .lua .lutro .zip	libretro/lutro					libretro/lutro
+mame	mame		.7z .decomp .zip	libretro/mame	mame				libretro/mame | libretro/mame2016 | libretro/mame2014 | libretro/mame2010 | libretro/mame2003_plus | libretro/mame2003 | libretro/mame2003_midway | libretro/mame2000 | mame64 | groovymame
+mastersystem	mastersystem		.7z .bin .sms .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx | libretro/picodrive | libretro/gearsystem | libretro/fbneo | mednafen/mastersystem | ares/MasterSystem | kega-fusion/auto | kega-fusion/mastersystem | bizhawk/SMSHawk | jgenesis | blastem | mesen
+megadrive	megadrive	megadrive-msu	.68k .7z .bin .gen .md .sg .sgd .smd .wad .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx | libretro/genesis_plus_gx_wide | libretro/genesis_plus_gx_expanded | libretro/picodrive | libretro/fbneo | mednafen/megadrive | ares/MegaDrive | kega-fusion/auto | kega-fusion/megadrive | kega-fusion/genesis | bizhawk/Genplus-gx | jgenesis | blastem
+megaduck	megaduck		.7z .bin .zip	libretro/sameduck					libretro/sameduck | libretro/mame | mame64/megaduck
+model1	model1		.7z .decomp .zip	libretro/mame	mame				libretro/mame | keisho | supermodel | mame64
+model2	model2		.decomp .zip	m2emulator/multicpu					m2emulator/multicpu | m2emulator/singlecpu | libretro/sm2 | libretro/mame | keisho | supermodel | mame64
+model3	model3		.decomp .zip	libretro/supermodel					libretro/supermodel | supermodel | keisho | model3-vulkan
+moto	thomson		.7z .fd .k7 .m5 .m7 .rom .sap .zip	libretro/theodore					libretro/theodore
+msx	msx1		.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx					libretro/bluemsx | libretro/fbneo | openmsx
+msx2	msx2	msx2+	.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx					libretro/bluemsx | openmsx
+msxturbor	msxturbor		.7z .cas .dsk .m3u .mx1 .mx2 .ogv .ri .rom .wav .zip	libretro/bluemsx					libretro/bluemsx | openmsx
+mugen	mugen	ikemen	.game .mugen .pc .win	mugen					mugen
+multivision	multivision		.7z .bin .gg .rom .sg .sms .zip	libretro/gearsystem					libretro/gearsystem
+n3ds	3ds		.3ds .3dsx .7z .app .axf .cci .cia .cxi .decomp .elf .m3u .squashfs .z3dsx .zcci .zcia .zcxi .zip	libretro/azahar					libretro/azahar | citra/citra-qt | bizhawk/Encore | azahar | azahar-plus | mandarine
+n64	n64		.7z .decomp .n64 .v64 .z64 .zip	libretro/mupen64plus_next					libretro/mupen64plus_next | libretro/parallel_n64 | ares/Nintendo64 | bizhawk/Ares64 | bizhawk/Mupen64Plus | mupen64 | gopher64 | simple64 | project64
+n64dd	n64dd		.7z .n64 .ndd .v64 .z64 .zip	libretro/mupen64plus_next					libretro/mupen64plus_next | libretro/parallel_n64 | ares/Nintendo64DD | mupen64 | project64
+namco2x6	namco2x6		.acgame .m3u .zip	pcsx2x6/namco2x6					pcsx2x6/namco2x6 | teknoparrot/pcsx2x6 | play
+namco3xx	namco3xx		.game	teknoparrot/namco3xx					teknoparrot/namco3xx
+naomi	naomi		.7z .bin .dat .decomp .lst .zip	libretro/flycast					libretro/flycast | flycast/naomi | demul/naomi
+naomi2	naomi2		.7z .decomp .zip	libretro/flycast					libretro/flycast | flycast/naomi2 | demul/naomi
+nds	nds	ndsmultiplayer	.7z .bin .decomp .nds .zip	libretro/melondsds					libretro/melondsds | libretro/desmume | libretro/desmume2015 | libretro/melonds | libretro/noods | bizhawk/melonDS | melonds | desmume
+neogeo	neogeo		.7z .neo .wad .zip	libretro/fbneo					libretro/fbneo | libretro/geolith | libretro/fbalpha | libretro/fbalpha2012_neogeo | mame64/neogeo | fbneo | raine
+neogeocd	neogeocd		.7z .chd .cue .iso .zip	libretro/neocd					libretro/neocd | libretro/geolith | libretro/fbneo | raine
+nes	nes		.7z .fds .nes .zip	libretro/fceumm					libretro/fceumm | libretro/nestopia | libretro/mesen | mednafen/nes | ares/Famicom | bizhawk/NesHawk | bizhawk/quickerNES | mesen | jgenesis
+ngage	ngage		.ngage .symbian	eka2l1					eka2l1
+ngp	ngp		.7z .ngc .ngp .zip	libretro/mednafen_ngp					libretro/mednafen_ngp | libretro/race | mednafen/ngp | ares/NeoGeoPocket | bizhawk/NeoPop
+ngpc	ngpc		.7z .ngc .ngp .zip	libretro/mednafen_ngp					libretro/mednafen_ngp | libretro/race | mednafen/ngp | ares/NeoGeoPocketColor | bizhawk/NeoPop
+odyssey2	odyssey2		.7z .bin .zip	libretro/o2em					libretro/o2em | libretro/mame | mame64/videopac | bizhawk/O2Hawk
+openbor	openbor		.exe .pak .zip	libretro/anybor					libretro/anybor | openbor | openbor/openbor-specific-version
+oric	oricatmos		.dsk .tap	oricutron					oricutron | libretro/mame
+p2000t	p2000t		.cas .zip	libretro/m2000					libretro/m2000
+pc88	pc88		.d88 .m3u .u88	libretro/quasi88					libretro/quasi88
+pc98	pc98		.2hd .88d .98d .cmd .cue .d88 .d98 .dup .fdd .fdi .hdd .hdi .hdm .hdn .m3u .nhd .tfd .thd .xdf .zip	libretro/np2kai					libretro/np2kai | libretro/nekop2
+pcarcade	teknoparrot		.7z .game .parrot .rar .teknoparrot .zip	teknoparrot					teknoparrot
+pcengine	pcengine		.7z .bin .pce .squashfs .wad .zip	libretro/mednafen_pce					libretro/mednafen_pce | libretro/mednafen_pce_fast | libretro/geargrafx | libretro/fbneo | mednafen/pce | ares/PCEngine | bizhawk/HyperNyma | bizhawk/PCEHawk | bizhawk/TurboNyma | mesen | magicengine
+pcenginecd	pcenginecd		.7z .bin .ccd .chd .cso .cue .img .iso .m3u .pce .squashfs .zip	libretro/mednafen_pce					libretro/mednafen_pce | libretro/mednafen_pce_fast | libretro/geargrafx | libretro/fbneo | mednafen/pce | ares/PCEngineCD | bizhawk/HyperNyma | bizhawk/PCEHawk | bizhawk/TurboNyma | mesen
+pcfx	pcfx		.ccd .chd .cue .m3u .toc	libretro/mednafen_pcfx					libretro/mednafen_pcfx | mednafen/pcfx | bizhawk/PCFX
+pcw	pcw		.7z .dsk .m3u .zip	libretro/zesarpcw					libretro/zesarpcw
+pegasus	pegasus		.bin .zip	libretro/mame					libretro/mame | mame64/pegasus
+pet	pet		.7z .crt .d64 .d80 .d81 .d82 .m3u .prg .t64 .tap .zip	libretro/vice_xpet					libretro/vice_xpet
+pgm	fbneo		.7z .zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	libretro/fbneo | libretro/fbalpha | libretro/fbalpha2012 | libretro/fbalpha2012_neogeo | fbneo/arcade
+pico8	pico8		.exe .p8 .png	libretro/fake08					libretro/fake08 | libretro/retro8 | pico8
+playdia	playdia		.bin .cue .img .iso .zip	libretro/playdiaemu					libretro/playdiaemu
+plus4	cplus4	c16	.7z .bin .crt .d64 .m3u .prg .t64 .tap .zip	libretro/vice_xplus4					libretro/vice_xplus4
+pokemini	pokemini		.7z .min .zip	libretro/pokemini					libretro/pokemini
+ps2	ps2		.7z .bin .chd .cso .decomp .gz .iso .m3u .mdf .squashfs .zip	pcsx2					pcsx2 | libretro/pcsx2 | play | pcsx2-16
+ps3	ps3		.7z .decomp .iso .lnk .m3u .ps3 .psn .rar .squashfs .zip	rpcs3					rpcs3
+ps4	ps4		.decomp .lnk .m3u .ps4 .zar	shadps4					shadps4
+psp	psp		.7z .chd .cso .decomp .elf .iso .pbp .prx .squashfs .zip	libretro/ppsspp					libretro/ppsspp | ppsspp
+psvita	psvita		.decomp .m3u .psvita .vpk .zip	vita3k					vita3k
+psx	psx		.7z .cbn .ccd .chd .cso .cue .decomp .img .iso .m3u .mdf .pbp .squashfs .toc .zip	libretro/mednafen_psx_hw					libretro/mednafen_psx_hw | libretro/pcsx_rearmed | libretro/swanstation | mednafen/psx | bizhawk/Nymashock | bizhawk/Octoshock | duckstation
+psxarcade	psxarcade		.7z .chd .zip	libretro/mame	mame				libretro/mame | arcadeduck | psxmame | zinc | mame64
+pv1000	pv1000		.7z .bin .zip	libretro/mame					libretro/mame | mame64/pv1000
+quake	quake		.pak .quake	libretro/tyrquake					libretro/tyrquake | vkquake
+samcoupe	samcoupe		.dsk .mgt .sad .sbt	simcoupe					simcoupe
+satellaview	satellaview		.7z .bs .fig .sfc .smc .st .zip	libretro/snes9x					libretro/snes9x | libretro/mesen-s | libretro/bsnes | ares/SuperFamicom
+saturn	saturn		.ccd .chd .cso .cue .decomp .iso .m3u .mds .squashfs .toc .zip	libretro/kronos					libretro/kronos | libretro/mednafen_saturn | libretro/ymir | libretro/yabasanshiro | mednafen/saturn | bizhawk/Saturnus | ymir | yabasanshiro | kronos | ssf
+scummvm	scummvm		.7z .rar .scummvm .squashfs .zip	libretro/scummvm					libretro/scummvm | scummvm
+scv	scv		.bin .zip	libretro/emuscv					libretro/emuscv | libretro/mame | mame64/scv
+sega32x	sega32x		.32x .7z .bin .md .smd .zip	libretro/picodrive					libretro/picodrive | ares/Mega32X | kega-fusion/sega32x | bizhawk/PicoDrive | jgenesis | blastem
+segacd	megacd		.7z .chd .cue .iso .m3u .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx | libretro/genesis_plus_gx_wide | libretro/picodrive | ares/MegaCD | ares/MegaCD32X | kega-fusion/megacd | kega-fusion/segacd | jgenesis | blastem
+sg-1000	sg1000		.7z .bin .gg .rom .sg .sms .zip	libretro/gearsystem					libretro/gearsystem | libretro/genesis_plus_gx | libretro/picodrive | libretro/fbneo | ares/SG-1000 | bizhawk/SMSHawk
+sgb	sgb	sgb-msu1	.7z .gb .gbc .zip	libretro/mgba					libretro/mgba | libretro/sameboy | libretro/mesen-s | libretro/bsnes | libretro/gearboy | mgba | bizhawk/BSNES | bizhawk/Gambatte | mesen
+singe	singe	actionmax	.hypseus .zip	hypseus					hypseus | singe2
+snes	snes	snes-msu1	.7z .bsx .decomp .dx2 .fig .gd3 .gd7 .rom .sfc .smc .swc .wad .zip	libretro/snes9x					libretro/snes9x | libretro/bsnes-jg | libretro/bsnes | libretro/bsnes_hd_beta | libretro/mednafen_snes | libretro/mesen-s | libretro/snes9x2005 | mednafen/snes | ares/SuperFamicom | bizhawk/BSNES | bizhawk/Faust | bizhawk/Snes9x | mesen | snes9x | jgenesis
+solarus	solarus		.solarus .zip	solarus					solarus | solarus2
+spectravideo	spectravideo		.7z .bin .cas .zip	libretro/bluemsx					libretro/bluemsx
+studio2	studio2		.7z .bin .rom .st2 .zip	libretro/mame					libretro/mame | mame64/studio2
+stv	segastv		.zip	libretro/kronos					libretro/kronos | libretro/mednafen_saturn | libretro/mame | libretro/mame2016 | libretro/mame2014 | libretro/mame2010 | libretro/mame2003_plus | libretro/mame2003 | mednafen/saturn | mame64
+sufami	sufami		.7z .bs .fig .sfc .smc .st .zip	libretro/snes9x					libretro/snes9x | libretro/bsnes-jg | ares/SuperFamicom
+supergrafx	supergrafx		.7z .fba .pce .sgx .zip	libretro/mednafen_supergrafx					libretro/mednafen_supergrafx | libretro/geargrafx | libretro/fbneo | mednafen/pce | ares/SuperGrafx | bizhawk/HyperNyma | bizhawk/PCEHawk | bizhawk/TurboNyma | mesen | magicengine
+supervision	supervision		.7z .sv .zip	libretro/potator					libretro/potator
+supracan	supracan		.7z .bin .can .zip	libretro/v_bear					libretro/v_bear | libretro/mame | mame64/supracan
+switch	switch		.decomp .kip .nca .nro .nso .nsp .xci	eden					eden | ryujinx | citron | sudachi | yuzu
+system32	system32		.7z .zip	libretro/mame	mame				libretro/mame | supermodel | mame64
+ti99	ti99		.rpk .zip	libretro/mame					libretro/mame | mame64/ti99
+tic80	tic80		.tic	libretro/tic80					libretro/tic80 | bizhawk/TIC-80
+triforce	triforce		.7z .cue .decomp .iso .zip	dolphin					dolphin | libretro/dolphin | teknoparrot/triforce | dolphin-triforce
+tutor	tutor		.7z .bin .wav .zip	libretro/mame					libretro/mame | mame64/tutor
+tvgames	tvgames		.7z .zip	libretro/mame					libretro/mame | mame64/tvgames
+uzebox	uzebox		.uze	libretro/uzem					libretro/uzem | bizhawk/Uzem
+vc4000	vc4000		.bin .zip	libretro/amiarcadia					libretro/amiarcadia | libretro/mame | mame64/vc4000
+vectrex	vectrex		.7z .bin .gam .vec .zip	libretro/vecx					libretro/vecx | bizhawk/VectrexHawk
+vg5000	vg5k		.zip	libretro/mame					libretro/mame | mame64/vg5k
+vic20	c20		.7z .a0 .b0 .crt .d64 .d81 .m3u .nib .prg .t64 .tap .zip	libretro/vice_xvic					libretro/vice_xvic
+vircon32	vircon32		.v32 .zip	libretro/vircon32					libretro/vircon32
+virtualboy	virtualboy		.7z .bin .vb .vboy .zip	libretro/mednafen_vb					libretro/mednafen_vb | libretro/vboycolor | bizhawk/VirtualBoyee
+vpinball	vpinball		.7z .rar .vpx .zip	vpinball					vpinball | vpinball/vpinball-10.9
+vsmile	vsmile		.bin .zip	libretro/mame					libretro/mame | mame64/vsmile
+wasm4	wasm4		.wasm .zip	libretro/wasm4					libretro/wasm4
+wii	wii		.7z .ciso .decomp .dol .elf .gcz .iso .json .rvz .squashfs .wad .wbfs .wia .zip	dolphin					dolphin | libretro/dolphin
+wiiu	wiiu		.decomp .iso .m3u .rpx .wua .wud .wux	cemu					cemu
+windows	windows		.7z .bat .cmd .exe .game .lnk .pc .rar .url .win .windows .wine .wsquashfs .zip	windows					windows
+wonderswan	wswan		.7z .ws .zip	libretro/mednafen_wswan					libretro/mednafen_wswan | mednafen/wswan | ares/WonderSwan | bizhawk/Cygne
+wonderswancolor	wswanc		.7z .wsc .zip	libretro/mednafen_wswan					libretro/mednafen_wswan | mednafen/wswan | ares/WonderSwanColor | bizhawk/Cygne
+x1	x1		.2d .2hd .7z .88d .cmd .d88 .dup .dx1 .hdm .tfd .xdf .zip	libretro/x1					libretro/x1
+x68000	x68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	libretro/px68k					libretro/px68k | xm6pro
+xbox	xbox		.chd .decomp .iso .xbe	xemu					xemu | xbased | cxbx | emusyne
+xbox360	xbox360		.decomp .iso .m3u .xbox360 .xcp .xex .zar	xenia-manager/canary					xenia-manager/canary | xenia-manager/mousehook | xenia-manager/netplay | xenia-canary | xenia-edge | xenia
+zx81	zx81		.7z .p .rzx .scl .tap .trd .tzx .z80 .zip	libretro/81					libretro/81 | libretro/fuse | libretro/fbneo
+zxspectrum	zxspectrum		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	libretro/fuse					libretro/fuse | libretro/fbneo | bizhawk/ZXHawk | zesarux

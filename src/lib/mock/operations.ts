@@ -71,6 +71,7 @@ export function startOperation(
   }
   world.reports = [{ ...report, operation, failed: [] }, ...world.reports]
   finishers.set(operation, whenDone)
+  world.emit('operation', { ...operation })
   void run(world, operation)
   return { ...operation }
 }

@@ -8,7 +8,7 @@ mod dialect;
 mod merge;
 #[cfg(test)]
 mod tests;
-mod xml;
+pub(crate) mod xml;
 
 pub use dialect::Dialect;
 pub use merge::{render, with_pending_edits};

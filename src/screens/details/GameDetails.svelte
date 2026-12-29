@@ -3,6 +3,7 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { bytes } from '../../lib/format'
+  import { markedMedia } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameDetails, LocateTarget, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -19,7 +20,7 @@
   import MediaSection from './MediaSection.svelte'
   import Metadata from './Metadata.svelte'
   import PictureView from './PictureView.svelte'
-  import { coreMedia, mainOf } from './values'
+  import { mainOf } from './values'
 
   /** Everything about one game: beside the list, under it, or inside a dialog. */
   interface Props {
@@ -37,7 +38,7 @@
     return media
   })
   const kinds = $derived([
-    ...new Set([...coreMedia, media, ...(game?.media ?? []).map((file) => file.kind)]),
+    ...new Set([...markedMedia, media, ...(game?.media ?? []).map((file) => file.kind)]),
   ])
 
   // The dialogs keep the game they were opened for, so a draft survives changes in the list.
@@ -165,6 +166,7 @@
         <button
           type="button"
           class="chip new"
+          aria-label={text.details.addTagLabel}
           onclick={() => game && (open = { dialog: 'tags', game })}
         >
           <Icon name="plus" size={13} />{text.details.addTag}
@@ -228,8 +230,8 @@
         text={file?.path ?? text.details.noFile}
         disabled={!file}
         onclick={() => {
-          close()
           if (file?.id != null) void run(api.showFile(file.id))
+          close()
         }}
       />
       <Row

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { api } from '../../lib/api'
+  import { mediaIcon, mediaName } from '../../lib/media'
   import { errorText, text } from '../../lib/text'
   import type { ApiError, GameDetails, MediaFile, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -10,7 +11,7 @@
   import Row from '../../parts/Row.svelte'
   import Select from '../../parts/Select.svelte'
   import Status from '../../parts/Status.svelte'
-  import { isPicture, mainOf, mediaFacts, mediaIcon, mediaName } from './values'
+  import { isPicture, mainOf, mediaFacts } from './values'
 
   /** The files of one kind: which is the main one, and adding another. */
   interface Props {

@@ -60,6 +60,14 @@ export interface Mark {
   colour: number
 }
 
+const discs = new Set(
+  '3do amigacd32 cdimono1 dreamcast gc megacd neogeocd pcenginecd pcfx ps2 ps3 psp psx saturn segacd wii wiiu xbox xbox360'.split(
+    ' ',
+  ),
+)
+/** Whether the art of a system's games shows a disc and not a cartridge. */
+export const usesDiscs = (id: string) => discs.has(id)
+
 /** A system without an entry gets the start of its id and a colour that stays the same. */
 export function systemMark(id: string): Mark {
   const known = marks[id]

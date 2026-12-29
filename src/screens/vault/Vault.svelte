@@ -3,14 +3,18 @@
   import { app } from '../../lib/app.svelte'
   import { isFree } from '../../lib/keys'
   import { text } from '../../lib/text'
+  import type { MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Dialog from '../../parts/Dialog.svelte'
   import Icon from '../../parts/Icon.svelte'
   import SearchField from '../../parts/SearchField.svelte'
   import Select from '../../parts/Select.svelte'
   import GameDetails from '../details/GameDetails.svelte'
+  import BulkBar from './BulkBar.svelte'
   import FilterLine from './FilterLine.svelte'
   import GameTable from './GameTable.svelte'
   import { list, type VaultPlace } from './list.svelte'
+  import ViewSwitch from './ViewSwitch.svelte'
 
   let { place }: { place: VaultPlace } = $props()
 
@@ -24,6 +28,9 @@
     return games.kind === 'import' ? text.shell.lastImport : text.shell.allGames
   })
   let typing: ReturnType<typeof setTimeout> | undefined
+  const wide = $derived(app.layout === 'grid')
+  /** The wide grid shows details only on demand, starting with a kind of media if one was chosen. */
+  let opened = $state.raw<{ media?: MediaType } | null>(null)
   let table = $state<ReturnType<typeof GameTable>>()
 
   $effect(() => {
@@ -56,7 +63,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="work">
+<div class={['work', { panel: app.layout === 'panel' }]}>
   <section class="listing" aria-label={title}>
     <div class="bar">
       <div class="narrow-nav">
@@ -88,6 +95,7 @@
             onclick={() => app.go({ name: 'system-files', system })}
           />
         {/if}
+        <ViewSwitch />
       </div>
       <div class="search">
         <SearchField label={text.vault.search} value={list.search} onsearch={search} />
@@ -101,21 +109,15 @@
       </div>
       {#if list.filtersOpen}<FilterLine {summary} tagShown={place.games.kind !== 'tag'} />{/if}
     </div>
-    {#if app.selected.size}
-      <div class="bulk">
-        <b aria-live="polite">{text.vault.selected(app.selected.size, list.hidden)}</b>
-        <Button
-          kind="link"
-          icon="export"
-          onclick={() => app.go({ name: 'export', games: [...app.selected] })}
-        >
-          {text.vault.exportSelected}
-        </Button>
-        <Button kind="link" onclick={() => list.untickAll()}>{text.common.clear}</Button>
-      </div>
-    {/if}
+    <BulkBar />
     {#if list.total}
-      <GameTable bind:this={table} single={system !== null} label={title} />
+      <GameTable
+        bind:this={table}
+        single={system !== null}
+        {wide}
+        label={title}
+        onopen={(media) => (opened = { media })}
+      />
     {:else if list.loaded}
       <div class="blank">
         {#if list.narrowed}
@@ -133,11 +135,22 @@
           <Button icon="import" onclick={() => app.go({ name: 'import' })}>
             {text.vault.importGames}
           </Button>
+          <Button kind="link" onclick={() => app.go({ name: 'start' })}>
+            {text.vault.otherVault}
+          </Button>
         {/if}
       </div>
     {/if}
   </section>
-  {#if list.total && list.focusedId !== null}<GameDetails gameId={list.focusedId} />{/if}
+  {#if list.total && list.focusedId !== null}
+    {#if !wide}
+      <GameDetails gameId={list.focusedId} layout={app.layout === 'panel' ? 'bottom' : 'side'} />
+    {:else if opened}
+      <Dialog title={text.details.label} titleHidden onclose={() => (opened = null)}>
+        <GameDetails gameId={list.focusedId} layout="dialog" media={opened.media} />
+      </Dialog>
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -146,6 +159,10 @@
     flex: 1 0 0;
     display: flex;
     min-height: 420px;
+  }
+  .panel {
+    flex-direction: column;
+    min-height: 600px;
   }
   .listing {
     container: list / inline-size;
@@ -159,8 +176,7 @@
   }
   .title,
   .search,
-  .narrow-nav,
-  .bulk {
+  .narrow-nav {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -174,15 +190,6 @@
     display: none;
     justify-content: space-between;
     margin-bottom: 13px;
-  }
-  .bulk {
-    gap: 12px;
-    padding: 6px var(--pad);
-    font-size: 12px;
-    background: var(--tint);
-  }
-  .bulk b {
-    margin-right: auto;
   }
   .blank {
     flex: 1;

@@ -7,13 +7,15 @@
     title: string
     /** Room for a large picture. */
     wide?: boolean
+    /** The content shows its own title. This one is only read aloud. */
+    titleHidden?: boolean
     /** Close button, Escape and a click beside the dialog. Ask here before a draft gets lost. */
     onclose: () => void
     children: Snippet
     /** Buttons at the end. */
     actions?: Snippet
   }
-  let { title, wide = false, onclose, children, actions }: Props = $props()
+  let { title, wide = false, titleHidden = false, onclose, children, actions }: Props = $props()
   const id = $props.id()
 
   // The browser's own dialog keeps the focus inside. It would give it back too, but by the time it
@@ -49,7 +51,7 @@
   onclick={(event) => event.target === event.currentTarget && onclose()}
 >
   <div class="inside">
-    <h2 {id}>{title}</h2>
+    <h2 {id} class={{ 'sr-only': titleHidden }}>{title}</h2>
     {@render children()}
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
     <div class="close">

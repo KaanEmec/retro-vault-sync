@@ -1,11 +1,12 @@
 <script lang="ts">
   import { api } from '../../lib/api'
+  import { mediaIcon, mediaName } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameDetails, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import VideoPlayer from './VideoPlayer.svelte'
-  import { isPicture, mainOf, mediaIcon, mediaName } from './values'
+  import { isPicture, mainOf } from './values'
 
   /** The main file of one kind, large enough to recognise the game. */
   interface Props {

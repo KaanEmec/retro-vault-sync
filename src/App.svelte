@@ -7,6 +7,7 @@
   import Button from './parts/Button.svelte'
   import Activity from './screens/activity/Activity.svelte'
   import Attention from './screens/attention/Attention.svelte'
+  import CloseQuestion from './screens/operation/CloseQuestion.svelte'
   import Export from './screens/export/Export.svelte'
   import Import from './screens/import/Import.svelte'
   import OperationView from './screens/operation/OperationView.svelte'
@@ -47,6 +48,7 @@
 </script>
 
 <svelte:window {onkeydown} />
+<CloseQuestion />
 
 <TopBar {vaultOpen} bind:railOpen />
 {#if app.operation && place.name !== 'operation'}<ProgressStrip operation={app.operation} />{/if}
@@ -74,7 +76,7 @@
       <p class="sr-only" role="status">{text.common.loading}</p>
     {:else if place.name === 'import'}
       <Import {place} />
-    {:else if app.vault.state !== 'open'}
+    {:else if app.vault.state !== 'open' || place.name === 'start'}
       <Start state={app.vault} />
     {:else if place.name === 'vault'}
       <Vault {place} />

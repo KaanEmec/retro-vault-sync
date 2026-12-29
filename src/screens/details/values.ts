@@ -1,26 +1,13 @@
-// How the vault's texts for details and media are shown, and which come first.
+// How the vault's texts for details and media are shown.
 
 import { bytes, dateTime } from '../../lib/format'
-import { usesDiscs } from '../../lib/systems'
 import { text } from '../../lib/text'
 import type { Field, MediaFile, MediaType } from '../../lib/types'
 
 /** Always shown, also when they are missing. */
 export const coreFields: Field[] = ['genre', 'release_date', 'players', 'developer', 'publisher']
-export const coreMedia: MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 /** Videos and manuals open in their own way. */
 export const isPicture = (kind: MediaType) => kind !== 'video' && kind !== 'manual'
-
-export function mediaName(kind: MediaType, system: string): string {
-  if (kind !== 'physical_media') return text.media[kind]
-  return usesDiscs(system) ? text.vault.discArt : text.vault.cartArt
-}
-
-export const mediaIcon = (kind: MediaType, system: string) => {
-  if (kind === 'physical_media') return usesDiscs(system) ? 'disc' : 'cart'
-  if (kind === 'cover' || kind === 'video' || kind === 'manual') return kind
-  return 'image'
-}
 
 /** The main file of a kind. */
 export const mainOf = (media: MediaFile[], kind: MediaType) =>

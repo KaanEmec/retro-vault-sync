@@ -4,7 +4,8 @@ use super::dialect::{Value, is_absolute};
 use super::xml::{self, Element};
 use super::{Dialect, ListError, counting, path, text};
 use crate::model::{ExportGame, Field, MediaType};
-use crate::rules::{DiscLayout, Target};
+use crate::rules::Target;
+use crate::write::shown;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -50,14 +51,7 @@ fn update<'a>(
     folder: &str,
     game: &'a ExportGame,
 ) -> Update<'a> {
-    let mut file = game.entry.as_str();
-    if target.roms.discs == DiscLayout::FolderAsFile
-        && let Some((parent, name)) = file.rsplit_once('/')
-        && parent.rsplit('/').next() == Some(name)
-    {
-        // `Voyage.m3u/Voyage.m3u`: the folder is the entry.
-        file = parent;
-    }
+    let file = shown(target, &game.entry).path;
     let fields = target
         .fields
         .iter()

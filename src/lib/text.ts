@@ -11,8 +11,11 @@ import { bytes, count, number } from './format'
 import type {
   ApiError,
   CheckResult,
+  ExcludedFiles,
   Field,
   FileStatus,
+  ImportBlocker,
+  Loss,
   MediaType,
   Operation,
   QuestionKind,
@@ -96,6 +99,7 @@ const errors: Partial<Record<ApiError['kind'], string>> = {
   catalog: 'The catalog could not be read or written',
   drive_offline: 'The drive is not connected',
   destination_offline: 'The drive is not connected',
+  vault_missing: 'There is no vault in this folder',
 }
 
 export const text = {
@@ -176,7 +180,6 @@ export const text = {
     region: 'Region',
     status: 'Status',
     tag: 'Tag',
-    media: 'Media',
     missingMedia: (kind: MediaType) => `Missing ${media[kind].toLowerCase()}`,
     edited: 'Edited by you',
     favorite: 'Favourite',
@@ -194,6 +197,62 @@ export const text = {
     empty: 'Your vault is empty',
     noGames: 'No games here',
     importGames: 'Import games',
+    otherVault: 'Open another vault',
+
+    layout: 'View',
+    layouts: { inspector: 'Inspector', panel: 'Bottom panel', grid: 'Wide grid' },
+    media: 'Media',
+    present: 'Present',
+    missing: 'Missing',
+    discArt: 'Disc art',
+    cartArt: 'Cart art',
+    mark: (kind: string, present: boolean, title: string) =>
+      `${kind} ${present ? 'present' : 'missing'} · ${title}`,
+
+    tagSome: 'Tag',
+    someSelected: (games: number) => `${count(games, 'game')} selected`,
+    addFavorites: 'Mark as favourites',
+    addFavoritesText: 'Include in the Favourites filter',
+    dropFavorites: 'Remove from favourites',
+    dropFavoritesText: 'The games stay in the vault',
+    changeSystem: 'Change system',
+    changeSystemText: 'Move the files. Keep edits, media and links',
+    remove: 'Remove from vault',
+    removeText: 'Review before removing',
+    changed: {
+      favorite: (games: number) => `Favourites changed for ${count(games, 'game')}`,
+      tags: (games: number) => `Tags changed for ${count(games, 'game')}`,
+      system: (games: number) => `System changed for ${count(games, 'game')}`,
+    },
+  },
+
+  tags: {
+    title: 'Edit tags',
+    assigned: 'Assigned',
+    some: (games: number, all: number) => `${number(games)} of ${number(all)}`,
+    add: 'Add to all',
+    remove: 'Remove from all',
+    new: 'New tag',
+    newHint: 'New tag name',
+    note: 'Tags help you filter the vault. They never start an export.',
+    apply: 'Apply tags',
+  },
+  changeSystem: {
+    title: (games: number) => `Change system of ${count(games, 'game')}`,
+    text: 'The files move to the folder of the new system. Titles, edits, tags and media stay as they are.',
+    system: 'New system',
+    choose: 'Choose a system',
+    apply: 'Change system',
+  },
+  remove: {
+    title: (games: number) => `Remove ${count(games, 'game')}?`,
+    text: 'Only files used exclusively by these games go to the computer’s bin. Shared assets, import sources and earlier exports stay intact.',
+    files: 'Files to the bin',
+    amount: (files: number, size: number) => `${number(files)} · ${bytes(size)}`,
+    shared: 'Shared files that stay',
+    hidden: (games: number) =>
+      `${number(games)} of them ${games === 1 ? 'is' : 'are'} hidden by the search or filters.`,
+    apply: 'Remove from vault',
   },
 
   details: {
@@ -206,8 +265,8 @@ export const text = {
     compare: 'Compare versions',
     reviewMatch: 'Review match',
     addTag: 'Tag',
+    addTagLabel: 'Add tag',
     removeTag: (tag: string) => `Remove ${tag}`,
-    more: 'More',
     moreFor: (title: string) => `More for ${title}`,
     editTags: 'Edit tags',
     showInFolder: 'Show in folder',
@@ -293,6 +352,57 @@ export const text = {
     importText: 'Start with an existing folder, file or SD card.',
     open: 'Open a vault',
     openText: 'Choose the folder of a vault you already have.',
+    create: 'Create an empty vault',
+    createIn: 'Choose an empty folder for the new vault',
+    recent: 'Recent vaults',
+    openOther: 'Open another vault',
+    retry: 'Retry',
+    lastSeen: 'Last location',
+
+    offline: 'Drive offline',
+    offlineText: (drive: string) =>
+      `Reconnect ${drive || 'the drive'} and try again. Your games stay as they are, and nothing counts as missing.`,
+    offlineStill: 'The drive is still not connected.',
+    moved: 'Folder moved',
+    movedText: (vault: string) =>
+      `${vault} is no longer in its last location. Locate the whole vault to open it again.`,
+    locate: 'Locate the whole vault',
+    locateText: 'The app checks that it is the same vault.',
+    damaged: 'Catalog damaged',
+    damagedText: (vault: string) =>
+      `The catalog of ${vault} can’t be read. It holds your titles, edits and links. Choose a backup to restore.`,
+    backups: 'Backups',
+    noBackup: 'No usable backup',
+    noBackupText: (vault: string) =>
+      `The catalog library.sqlite of ${vault} can’t be read, and no backup of it was found. It held your titles, edits and links. Adding the games again does not bring them back.`,
+    fullBackup: 'Locate a full backup',
+    fullBackupText: 'Choose a copy of the whole vault folder.',
+    backup: (games: number, later: number | null) =>
+      `${count(games, 'game')} · ` +
+      (later === null
+        ? 'later changes unknown'
+        : later
+          ? `${count(later, 'later change')} not included`
+          : 'nothing changed since'),
+    newer: 'Newer vault version',
+    newerText: (vault: string, schema: number) =>
+      `Update Retro Vault Sync before opening ${vault}. Its catalog has version ${schema}, which this app can’t read. Nothing in the vault was changed.`,
+    inUse: 'Vault in use',
+    inUseText: (vault: string) =>
+      `${vault} is open in another window or on another computer. Close it there and try again.`,
+    inUseStill: 'The vault is still open elsewhere.',
+
+    restore: 'Restore this backup?',
+    restoreText: (date: string) =>
+      `${date}. This replaces the catalog, edits and links with the snapshot.`,
+    restoreLoss: (later: number | null) =>
+      later === null
+        ? 'Later edits may be lost.'
+        : later
+          ? `${count(later, 'later edit or answer', 'later edits and answers')} will be lost.`
+          : 'No later edits will be lost.',
+    restoreFiles: 'This cannot bring back missing game or media files.',
+    restoreNow: 'Restore snapshot',
   },
   systemFiles: {
     title: 'System files',
@@ -437,6 +547,201 @@ export const text = {
   },
   import: {
     title: 'Import',
+    steps: ['Source', 'Review import'],
+
+    where: 'Where are your games?',
+    whereText: 'Import copies into your vault. The original files stay where they are.',
+    choose: 'Choose a source',
+    folder: 'Local folder',
+    folderText: 'Choose a folder on this computer or a drive.',
+    file: 'Game file',
+    fileText: 'Choose one game.',
+    readOnly: 'Read-only scan',
+    nothingChosen: 'No source chosen',
+    nothingChosenText: 'Choose a card, folder or file, or drop one on this window.',
+    untouched: 'Originals stay untouched',
+    untouchedText: 'Only files you approve will be copied into the vault.',
+    mediaFolder: 'Separate media folder',
+    addMediaFolder: 'Add a separate media folder',
+    removeMediaFolder: 'Remove the media folder',
+    scan: 'Scan source',
+
+    scanning: (source: string) => `Scanning ${source}`,
+    scanText: 'Checking games, related media and system files. No files have been copied.',
+    found: (systems: number, games: number) =>
+      `${count(systems, 'system')} · ${count(games, 'game')} found so far`,
+    cancelScan: 'Cancel scan',
+    problems: {
+      source_empty: {
+        title: 'Nothing found',
+        text: 'Choose a folder that contains game files or a prepared library.',
+      },
+      source_unreadable: {
+        title: 'Cannot read this location',
+        text: 'Allow access to this folder or reconnect the drive.',
+      },
+      source_in_vault: {
+        title: 'This is the open vault',
+        text: 'Choose the original games folder outside your vault.',
+      },
+    } as Partial<Record<ApiError['kind'], { title: string; text: string }>>,
+    unchanged: 'Your files are unchanged.',
+    another: 'Choose another source',
+    retry: 'Retry',
+
+    question: (open: number) => (open === 1 ? 'Which system is this?' : 'Which systems are these?'),
+    moreSpace: (missing: number) => `You need ${bytes(missing)} more space`,
+    ready: (games: number) => `${count(games, 'game')} ready to import`,
+    known: 'Already in your vault',
+    nothing: 'No games included',
+    change: 'Change source',
+    gamesOnly: 'Game files only',
+    gamesOnlyText: (product: string) =>
+      `${product} libraries cannot be read in this version. These stay at the source:`,
+
+    gamesFound: 'Games found',
+    group: (name: string, games: number) => `${name} · ${count(games, 'game')}`,
+    here: (games: number) => `${number(games)} already here`,
+    systemOf: (folder: string) => `System of ${folder}`,
+    changeSystem: 'Change system',
+    changeSystemOf: (folder: string) => `Change the system of ${folder}`,
+    chooseSystem: 'Choose system',
+    suggested: 'Suggested',
+    allSystems: 'All systems',
+    use: (system: string) => `Use ${system}`,
+    leaveOut: 'Leave out',
+
+    layout: 'Layout',
+    evidence: 'Recognised by',
+    otherFiles: 'Other files',
+    videos: 'Videos',
+    files: (files: number, size: number) => `${count(files, 'file')} · ${bytes(size)}`,
+    systemFiles: 'System files',
+    settings: 'Emulator settings',
+    andMore: (more: number) => ` and ${number(more)} more`,
+    staysBehind: 'Stays at the source',
+    excluded: {
+      login: 'Can hold a login',
+      unknown_type: 'Unknown file type',
+      unreadable: 'Cannot be read',
+      left_out: 'Left out by you',
+    } satisfies Record<ExcludedFiles['reason'], string>,
+    keepCard: 'Keep your original card',
+    saves: (files: number, place: string) =>
+      files === 1
+        ? `1 saved game was found. It stays on ${place} and will not be copied.`
+        : `${number(files)} saved games were found. They stay on ${place} and will not be copied.`,
+    artwork: 'Media folder included',
+    artworkText: 'Uncertain matches go to Needs attention.',
+
+    destination: 'Destination',
+    vaultFolder: 'Vault folder',
+    whichVault: 'Your vault holds its own copy of every game. Choose an empty folder for it.',
+    chooseVault: 'Choose vault folder',
+    otherVault: 'Choose another folder',
+    plan: 'Import plan',
+    newGames: 'New games',
+    existing: 'Already here',
+    leftOut: 'Left out',
+    space: 'Space needed',
+    free: 'Free space',
+    noSpace: 'Not enough space',
+    noSpaceFirst: 'Choose a vault folder on another drive.',
+    noSpaceLater: 'Leave out some systems or the videos.',
+    promise: 'Keep personal edits. Skip matching files.',
+    blocked: {
+      question: 'Choose a system for each folder, or leave it out.',
+      no_vault: 'Choose a folder for your vault first.',
+      busy: 'Another copy is still running. Start this one when it is finished.',
+    } as Partial<Record<ImportBlocker, string>>,
+    start: 'Start import',
+  },
+  operation: {
+    title: {
+      import: 'Importing and checking',
+      export: 'Exporting and checking',
+      stopped: 'Copy stopped',
+    },
+    from: (place: string, product: string) => `${place} · ${product}`,
+    percent: (percent: number) => `${percent}%`,
+    announce: (percent: number) => `${percent}% checked`,
+    left: (seconds: number) => {
+      if (seconds < 60) return 'under a minute left'
+      if (seconds < 3600) return `about ${count(Math.round(seconds / 60), 'minute')} left`
+      return `about ${count(Math.round(seconds / 3600), 'hour')} left`
+    },
+    system: 'System',
+    checked: 'Checked',
+    of: (done: number, total: number) => `${bytes(done)} of ${bytes(total)}`,
+    lastFile: 'Last checked file',
+    remaining: 'Still to copy',
+    safe: 'Checked files are safe',
+    resume: 'Continue from the last checked file',
+    resumeText: 'The same location will be checked again before copying.',
+    continue: 'Continue',
+
+    discard: 'Discard unfinished work',
+    discardTitle: 'Discard unfinished work?',
+    discardText: 'Temporary copies will be removed. Completed files stay where they are.',
+    discardFiles: (files: number, size: number) =>
+      `${count(files, 'temporary copy', 'temporary copies')} · ${bytes(size)}`,
+    discardYes: 'Discard',
+
+    done: {
+      import: (games: number) => `${count(games, 'game')} imported and checked`,
+      export: (games: number) => `${count(games, 'game')} exported and checked`,
+    },
+    partial: {
+      import: 'Import only partly finished',
+      export: 'Export only partly finished',
+    },
+    partialText: (added: number, all: number) =>
+      `${number(added)} of ${count(all, 'game')} are in your vault.`,
+    discarded: 'Unfinished work discarded',
+    failed: (files: number) => `${count(files, 'file')} could not be copied`,
+    safeSource: 'Original files are safe',
+    safeSourceText: 'The source is unchanged. Back up the whole vault on another drive.',
+    keepCard: 'Keep your original card',
+    saves: (files: number, place: string) =>
+      files === 1
+        ? `1 saved game stays on ${place}. Keep that card.`
+        : `${number(files)} saved games stay on ${place}. Keep that card.`,
+    afterExport: 'After export',
+    untouched: 'Saved games and unrelated files were left untouched.',
+    result: 'Result',
+    added: 'Games added',
+    written: 'Files written',
+    updated: 'Files updated',
+    identical: 'Already identical',
+    ended: 'Ended',
+    skipped: (items: number) => `Skipped · ${number(items)}`,
+    renamed: (items: number) => `Renamed · ${number(items)}`,
+    losses: (items: number) => `Not shown at the destination · ${number(items)}`,
+    lossOf: {
+      edit: 'Personal edit',
+      field: 'Detail',
+      media: 'Media',
+      renamed: 'File name',
+    } satisfies Record<Loss['kind'], string>,
+    more: (items: number) => `${number(items)} more are in the saved report.`,
+    help: 'Games not showing up?',
+    all: 'All reports',
+    view: 'View imported games',
+    finish: 'Done',
+
+    save: 'Save report',
+    saveText: 'Choose what the file may contain.',
+    full: 'With names',
+    fullText: 'For yourself. Holds paths, file names and game titles.',
+    anonymous: 'Without names',
+    anonymousText: 'For sharing. Leaves out names, paths and game titles.',
+    fileName: (kind: Operation['kind'], day: string) => `${kind}-report-${day}.txt`,
+    saved: 'Report saved',
+
+    closeTitle: 'Stop copying and close?',
+    closeText: 'Checked files are kept. You can continue the next time you open the app.',
+    keepCopying: 'Keep copying',
+    stopAndClose: 'Stop and close',
   },
   export: {
     title: 'Export',
@@ -464,6 +769,70 @@ export const text = {
   },
   settings: {
     title: 'Settings',
+    openOther: 'Open another vault',
+    vault: 'Vault',
+    size: 'Vault size',
+    free: 'Free space',
+    lastBackup: 'Last catalog backup',
+    noBackup: 'None yet',
+    showFolder: 'Show folder',
+    showFolderText: 'Open the vault in the file manager',
+    restore: 'Restore catalog',
+    restoreText: 'Review the latest snapshot',
+    move: 'Move or back up the vault',
+    moveText: 'Keep the entire folder together',
+    moveTitle: 'Keep the folder together',
+    moveSteps: (path: string) =>
+      `Close the app. Copy ${path} including library.sqlite, media and original files. Open the copied folder and verify it before retiring the old drive.`,
+    appearance: 'Appearance',
+    theme: 'Theme',
+    themes: { system: 'Default', light: 'Light', dark: 'Dark' },
+    maintenance: 'Maintenance',
+    rebuild: 'Rebuild search and thumbnails',
+    rebuildText: 'Original files and edits stay intact',
+    rebuildTitle: 'Rebuild derived data?',
+    rebuildExplain:
+      'Search and thumbnails will be recreated. No files or personal edits will change.',
+    rebuildStart: 'Rebuild',
+    rebuilding: 'Rebuilding search and thumbnails',
+    rebuilt: 'Search and thumbnails rebuilt',
+    json: 'Export game details',
+    jsonText: 'Review JSON output',
+    jsonTitle: 'Export details as JSON',
+    jsonExplain: 'Share a copy of game details without ROMs, media or system files.',
+    jsonSave: 'Save copy',
+    jsonSaved: 'Game details saved',
+    about: 'About & diagnostics',
+    aboutText: 'Version, licences and logs',
+    backupsTitle: 'Catalog backups protect your edits',
+    backupsText: 'Back up the whole vault separately to protect ROMs, BIOS files and media.',
+
+    licence: 'Licence: GPL-3.0-only',
+    credits: { app: 'This app', data: 'Reference data', library: 'Libraries' },
+    logs: 'Logs stay on this computer.',
+    showLogs: 'Show logs',
+  },
+
+  gameDatabase: {
+    title: 'Game database',
+    holds:
+      'Names, regions and fingerprints of known games, from No-Intro, Redump and MAME lists. It helps to recognise files. The app works without it.',
+    noOffer: 'No download is offered yet. You can still use a database file you already have.',
+    size: 'Download size',
+    source: 'Source',
+    sent: 'Downloading asks for that one file. Nothing about your games is sent.',
+    download: 'Download',
+    resume: 'Continue download',
+    downloading: 'Downloading the game database',
+    progress: (done: number, total: number) => `${bytes(done)} of ${bytes(total)}`,
+    stop: 'Stop',
+    useFile: 'Use a downloaded file',
+    notNow: 'Not now',
+    installed: 'Installed',
+    version: (version: string, size: number) => `${version} · ${bytes(size)}`,
+    remove: 'Remove',
+    removeTitle: 'Remove the game database?',
+    removeExplain: 'Games keep their titles and matches. Later imports are not matched against it.',
   },
 }
 

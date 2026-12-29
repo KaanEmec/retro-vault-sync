@@ -21,6 +21,10 @@
   --bad: light-dark(#ba3e35, #ff9287);
   --info: light-dark(#6955bd, #b5abff);
 
+  /* Media marks: present and missing. */
+  --present: light-dark(#316980, #a7d4ec);
+  --absent: light-dark(#7b87a0, #77819b);
+
   /* Six colours for system and genre marks. */
   --mark-0: light-dark(#2659ba, #8ab7ff);
   --mark-1: light-dark(#7943b2, #c0a0fd);
@@ -192,18 +196,15 @@ input[type='checkbox'] {
   overflow: auto;
   padding: var(--panel);
 }
-.stage > * {
-  max-width: 982px;
-  margin-inline: auto;
-}
+/* A column in the middle, by its side space, so that parts keep their own margins. */
 .stage {
-  padding: clamp(24px, 3.1cqw, 54px);
+  --column: 982px;
+  --side: clamp(24px, 3.1cqw, 54px);
+  padding: var(--side) max(var(--side), (100% - var(--column)) / 2);
 }
 /* One narrow column for a single question, such as the first opening. */
-.stage.welcome > * {
-  max-width: 508px;
-}
 .stage.welcome {
+  --column: 508px;
   padding-top: max(24px, 9vh);
 }
 .heading {
@@ -245,6 +246,13 @@ input[type='checkbox'] {
 .well > p {
   margin-top: 5px;
 }
+.well .actions {
+  margin-top: 17px;
+}
+.well .actions > .primary {
+  flex: 1;
+  min-height: 38px;
+}
 /* A titled section. It starts with a `.kicker`. */
 .part {
   border-top: 1px solid var(--line);
@@ -267,16 +275,18 @@ input[type='checkbox'] {
 }
 @container stage (max-width: 880px) {
   .stage {
-    padding: 18px;
+    --side: 18px;
   }
 }
 @container stage (max-width: 695px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
-  .page,
-  .stage {
+  .page {
     padding: 15px;
+  }
+  .stage {
+    --side: 15px;
   }
   .heading {
     margin-bottom: 15px;

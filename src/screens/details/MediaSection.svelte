@@ -1,11 +1,12 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
+  import { mediaName } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameDetails, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
-  import { mainOf, mediaFacts, mediaName } from './values'
+  import { mainOf, mediaFacts } from './values'
 
   /** Which media the game has. Choosing a kind shows it in the gallery. */
   interface Props {

@@ -10,6 +10,8 @@ pub(super) struct Layout {
     pub disk: Option<PathBuf>,
     /// Folders below `home` that may hold system folders. The first is the product's own.
     pub roms: Vec<String>,
+    /// The only system folder to read.
+    pub only: Option<String>,
     /// List file in the system folder.
     pub list: &'static str,
     /// Other places of the list, relative to `home` or `disk`, in the order the program looks.
@@ -87,6 +89,7 @@ impl Layout {
         let layout = Layout {
             disk,
             roms,
+            only: None,
             list: "gamelist.xml",
             other_lists,
             pending: rule.map_or_else(Vec::new, |rule| rule.pending_edits.clone()),
@@ -98,6 +101,20 @@ impl Layout {
             home,
         };
         (layout, users)
+    }
+
+    /// The system folders lie directly in `root`, or it is one of them.
+    pub fn for_copy(&mut self, root: &Path) {
+        self.home = root.to_path_buf();
+        self.roms = vec![String::new()];
+        self.bios = Some(root.join("bios"));
+        if root.join(self.list).is_file()
+            && let (Some(parent), Some(name)) = (root.parent(), root.file_name())
+        {
+            self.home = parent.to_path_buf();
+            self.only = Some(name.to_string_lossy().into_owned());
+            self.bios = None;
+        }
     }
 
     /// Where `~` leads in a list.

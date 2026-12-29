@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { api } from '../../lib/api'
+  import { mediaName } from '../../lib/media'
   import { errorText, text } from '../../lib/text'
   import type { GameDetails, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Status from '../../parts/Status.svelte'
-  import { isPicture, mainOf, mediaFacts, mediaName } from './values'
+  import { isPicture, mainOf, mediaFacts } from './values'
 
   /** The original pictures of a game, one at a time and as large as the window allows. */
   interface Props {
