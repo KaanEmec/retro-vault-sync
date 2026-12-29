@@ -1,0 +1,145 @@
+// What the whole window shares: the open vault, where the person is, ticked games and copying.
+
+import { SvelteSet } from 'svelte/reactivity'
+import { api, type Stop } from './api'
+import { errorText } from './text'
+import type { LibrarySummary, Operation, VaultState } from './types'
+
+/** Which games the list shows. */
+export type Games =
+  | { kind: 'all' }
+  | { kind: 'favorites' }
+  | { kind: 'system'; system: string }
+  | { kind: 'tag'; tag: number }
+  /** The games one import added. */
+  | { kind: 'import'; operation: number }
+
+export type Place =
+  | { name: 'vault'; games: Games }
+  /** `system` opens the list filtered, `file` opens one entry. */
+  | { name: 'system-files'; system?: string; file?: string }
+  /** `item` is the id of a problem or question to show first. */
+  | { name: 'attention'; item?: string }
+  | { name: 'import'; path?: string }
+  /** Without `games` everything is ticked. */
+  | { name: 'export'; games?: number[] }
+  /** A running or stopped copy, and afterwards its report. */
+  | { name: 'operation'; id: number }
+  | { name: 'activity' }
+  | { name: 'settings' }
+
+export type Theme = 'system' | 'light' | 'dark'
+
+/** Places without the rail. They have one task and a way back. */
+const tasks: Place['name'][] = ['import', 'export', 'operation']
+
+const allGames = (): Place => ({ name: 'vault', games: { kind: 'all' } })
+
+class App {
+  /** `null` until the engine has answered. */
+  vault = $state.raw<VaultState | null>(null)
+  summary = $state.raw<LibrarySummary | null>(null)
+  place = $state.raw<Place>(allGames())
+  /** Ticked games. They stay ticked while search and filters change. */
+  selected = new SvelteSet<number>()
+  /** The import or export that runs, or stopped and can continue. */
+  operation = $state.raw<Operation | null>(null)
+  error = $state.raw<{ title: string; text: string } | null>(null)
+  theme = $state<Theme>('system')
+
+  inTask = $derived(tasks.includes(this.place.name))
+  private trail: Place[] = []
+  private stops: Stop[] = []
+
+  /** Loads everything from the beginning and listens to the engine. */
+  async start() {
+    this.stop()
+    this.place = allGames()
+    this.trail = []
+    this.selected.clear()
+    this.vault = this.summary = this.operation = this.error = null
+    this.setTheme((localStorage.getItem('theme') as Theme | null) ?? 'system')
+    try {
+      this.stops = await Promise.all([
+        api.onLibraryChanged(() => void this.refresh()),
+        api.onVaultChanged((state) => void this.setVault(state)),
+        api.onOperation((operation) => this.follow(operation)),
+      ])
+      await this.setVault(await api.openLastVault())
+    } catch (error) {
+      this.fail(error)
+    }
+  }
+
+  stop() {
+    for (const stop of this.stops) stop()
+    this.stops = []
+  }
+
+  /** Use it with every answer that is a `VaultState`. */
+  async setVault(state: VaultState) {
+    // The rail and the list need the summary from the start.
+    if (state.state === 'open') this.summary = await api.librarySummary()
+    this.vault = state
+    if (state.state !== 'open') return
+    const [last] = await api.operations()
+    if (last) this.follow(last)
+  }
+
+  async refresh() {
+    try {
+      this.summary = await api.librarySummary()
+    } catch (error) {
+      this.fail(error)
+    }
+  }
+
+  private follow(operation: Operation) {
+    const open = ['running', 'interrupted'].includes(operation.state)
+    if (open) this.operation = operation
+    else if (this.operation?.id === operation.id) this.operation = null
+  }
+
+  go(place: Place) {
+    this.trail.push(this.place)
+    this.place = place
+    this.error = null
+  }
+
+  /** Returns to the place before, as it was left. */
+  back() {
+    this.place = this.trail.pop() ?? allGames()
+  }
+
+  /** Leaves a task for the games that were shown last. */
+  backToVault() {
+    while (this.trail.length && this.trail.at(-1)?.name !== 'vault') this.trail.pop()
+    this.back()
+  }
+
+  /** Shows a rejected command to the person. Stopping on purpose isn't an error. */
+  fail(error: unknown) {
+    if ((error as { kind?: string }).kind !== 'cancelled') this.error = errorText(error)
+  }
+
+  setTheme(theme: Theme) {
+    this.theme = theme
+    localStorage.setItem('theme', theme)
+    if (theme === 'system') delete document.documentElement.dataset.theme
+    else document.documentElement.dataset.theme = theme
+  }
+
+  /** The button in the top bar goes to the other of light and dark. */
+  switchTheme() {
+    const dark =
+      this.theme === 'dark' ||
+      (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+    this.setTheme(dark ? 'light' : 'dark')
+  }
+
+  systemName(id: string): string {
+    return this.summary?.systems.find((system) => system.id === id)?.name ?? id
+  }
+}
+
+export const app = new App()

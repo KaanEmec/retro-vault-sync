@@ -1,0 +1,299 @@
+//! The games the lists name, with their artwork and launch choices.
+
+use super::super::note;
+use super::super::read_file;
+use super::choices::{Settings, emulators_cfg, retropie_key};
+use super::files::{self, Files};
+use super::layout::Layout;
+use super::media::{ByName, kind_of_tag};
+use super::systems_found::Found;
+use crate::descriptors;
+use crate::gamelist::{self, Dialect, Entry};
+use crate::model::{Field, SourceEntry, SourceLibrary, SourceMedia};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+/// Discs that got no entry of their own, and the key of the game they belong to.
+pub(super) type Removed = HashMap<PathBuf, String>;
+
+pub(super) fn read(
+    layout: &Layout,
+    product: &str,
+    systems: &[Found],
+    files: &mut Files,
+    library: &mut SourceLibrary,
+) -> Removed {
+    let choices = Choices::read(layout, product, files);
+    let mut removed = Removed::new();
+    for system in systems {
+        if layout.saves_beside {
+            saves(&system.path, 3, library);
+        }
+        choices.system_default(system, library);
+        let Some(list) = list_entries(layout, product, system, files, library) else { continue };
+
+        let by_name = ByName::index(&system.path, files);
+        let mut games: Vec<SourceEntry> = Vec::new();
+        let mut keys = HashSet::new();
+        for entry in list.into_iter().filter(|e| !e.folder && !e.superseded) {
+            let Some((path, relative)) = game_file(system, &entry.file, files) else {
+                let text = format!("The list names {:?}, which isn't there.", entry.file);
+                library.notes.push(note("entry-without-file", &system.path, text));
+                continue;
+            };
+            let key = format!("{}/{relative}", system.folder);
+            if !keys.insert(key.clone()) {
+                continue;
+            }
+            if entry.ignored {
+                let text = "The launcher skips this entry because of the way its path is written.";
+                library.notes.push(note("ignored-entry", &path, text));
+            }
+            let mut game = SourceEntry {
+                key,
+                folder: system.folder.clone(),
+                path,
+                fields: entry.fields,
+                media: Vec::new(),
+                extra: entry.extra,
+            };
+            choices.apply(&system.name, &relative, &mut game);
+            for (tag, written) in &entry.media {
+                let Some(path) = media_file(layout, product, system, written, files) else {
+                    let text = format!("The list names {written:?}, which isn't there.");
+                    library.notes.push(note("media-without-file", &system.path, text));
+                    continue;
+                };
+                let (kind, guessed) = kind_of_tag(tag);
+                game.media.push(SourceMedia { kind, path, guessed, region: None });
+            }
+            let file = relative.rsplit('/').next().unwrap_or(&relative);
+            let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+            let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
+            by_name.add(&[stem, &title], &mut game.media);
+            games.push(game);
+        }
+        join_hidden_discs(&mut games, files, &mut removed);
+        library.entries.append(&mut games);
+    }
+    removed
+}
+
+/// The entries of the list in use, with the edits the program hasn't saved into it yet.
+fn list_entries(
+    layout: &Layout,
+    product: &str,
+    system: &Found,
+    files: &mut Files,
+    library: &mut SourceLibrary,
+) -> Option<Vec<Entry>> {
+    let path = system.list.as_deref()?;
+    let dialect = Dialect::of(product);
+    let mut bytes = match read_file(path) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            library.notes.push(note("broken-list", path, e.to_string()));
+            return None;
+        }
+    };
+    let mut pending = Vec::new();
+    for template in &layout.pending {
+        let folder = template.replace("{folder}", &system.name);
+        let Some(folder) = files.find(&layout.home, &folder) else { continue };
+        for name in files::sorted(&folder) {
+            if name.to_ascii_lowercase().ends_with(".xml") {
+                pending.extend(files.find(&folder, &name).and_then(|f| read_file(&f).ok()));
+            }
+        }
+    }
+    let pending: Vec<&[u8]> = pending.iter().map(Vec::as_slice).collect();
+    if let Ok(merged) = gamelist::with_pending_edits(&bytes, &pending, &system.name, dialect) {
+        bytes = merged;
+    }
+    match gamelist::read(&bytes, dialect) {
+        Ok(list) => Some(list.entries),
+        Err(e) => {
+            library.notes.push(note("broken-list", path, e.to_string()));
+            None
+        }
+    }
+}
+
+/// The file of an entry, and its path below the system folder. A bare path is taken too, even
+/// where the program itself would skip it. Outside the system folder nothing is a game.
+fn game_file(system: &Found, written: &str, files: &mut Files) -> Option<(PathBuf, String)> {
+    let path = if written.starts_with('/') || written.get(1..3) == Some(":/") {
+        // The device's own path: what follows the console folder.
+        let folder = format!("/{}/", system.path.file_name()?.to_str()?);
+        files.find(&system.path, &written[written.rfind(&folder)? + folder.len()..])
+    } else {
+        files.find(&system.path, written)
+    }?;
+    let relative = path.strip_prefix(&system.path).ok()?;
+    let parts: Option<Vec<&str>> = relative.iter().map(|part| part.to_str()).collect();
+    let relative = parts?.join("/");
+    (!relative.is_empty()).then_some((path, relative))
+}
+
+fn media_file(
+    layout: &Layout,
+    product: &str,
+    system: &Found,
+    written: &str,
+    files: &mut Files,
+) -> Option<PathBuf> {
+    let path = if let Some(relative) = written.strip_prefix("~/") {
+        files.find(&layout.tilde(product), relative)
+    } else if written.starts_with('/') || written.get(1..3) == Some(":/") {
+        files.find_device(&layout.home, written)
+    } else {
+        files.find(&system.path, written)
+    };
+    path.filter(|path| path.is_file())
+}
+
+/// Launch choices that aren't in the list.
+struct Choices {
+    settings: Settings,
+    /// `batocera.conf` overrides the tags. RetroBat's settings only fill what the tags leave open.
+    settings_win: bool,
+    /// RetroPie's `/opt/retropie/configs`, and its choices for single games.
+    retropie: Option<(PathBuf, HashMap<String, String>)>,
+}
+
+impl Choices {
+    fn read(layout: &Layout, product: &str, files: &mut Files) -> Choices {
+        let mut find = |path: &str| files.find(&layout.home, path);
+        let settings = match product {
+            "batocera" => find("system/batocera.conf").and_then(|f| Settings::conf(&f)),
+            // Older KNULLI versions used Batocera's name.
+            "knulli" => find("system/knulli.conf")
+                .or_else(|| find("system/batocera.conf"))
+                .and_then(|f| Settings::conf(&f)),
+            "retrobat" => find("emulationstation/.emulationstation/es_settings.cfg")
+                .and_then(|f| Settings::es_settings(&f)),
+            _ => None,
+        };
+        let retropie = layout.disk.as_ref().and_then(|disk| {
+            let configs = files.find(disk, "opt/retropie/configs")?;
+            let games = files.find(&configs, "all/emulators.cfg");
+            Some((configs, games.map(|f| emulators_cfg(&f)).unwrap_or_default()))
+        });
+        Choices {
+            settings: settings.unwrap_or_default(),
+            settings_win: product != "retrobat",
+            retropie,
+        }
+    }
+
+    fn apply(&self, system: &str, file: &str, game: &mut SourceEntry) {
+        // RetroBat's settings use its system names, which differ from three folders.
+        let named = match system {
+            "pb" => "powerbomberman",
+            "windows" => "Windows",
+            "loopy" => "casloopy",
+            name => name,
+        };
+        for (option, value) in self.settings.game(named, file) {
+            let field = match *option {
+                "emulator" => Field::Emulator,
+                "core" => Field::Core,
+                _ => {
+                    game.extra.push((option.to_string(), value.clone()));
+                    continue;
+                }
+            };
+            if self.settings_win || !game.fields.contains_key(&field) {
+                game.fields.insert(field, value.clone());
+            }
+        }
+        let chosen = self.retropie.as_ref();
+        if let Some(emulator) = chosen.and_then(|(_, games)| games.get(&retropie_key(system, file)))
+        {
+            game.fields.insert(Field::Emulator, emulator.clone());
+        }
+    }
+
+    /// A choice for the whole system has no field. It is reported.
+    fn system_default(&self, found: &Found, library: &mut SourceLibrary) {
+        let system = found.name.as_str();
+        let mut chosen: Vec<(&str, String)> = Vec::new();
+        for (name, option, value) in &self.settings.systems {
+            if name == system {
+                chosen.push((option, value.clone()));
+            }
+        }
+        if let Some((configs, _)) = &self.retropie {
+            let path = configs.join(system).join("emulators.cfg");
+            chosen.extend(emulators_cfg(&path).remove("default").map(|value| ("emulator", value)));
+        }
+        for (option, value) in chosen {
+            let text =
+                format!("{system} uses the {option} {value:?} unless a game says otherwise.");
+            library.notes.push(note("system-emulator", &found.path, text));
+        }
+    }
+}
+
+/// A launcher without a filter for disc files lists them beside their playlist, so people hide
+/// them. Those entries are part of the game, not games of their own.
+fn join_hidden_discs(games: &mut Vec<SourceEntry>, files: &mut Files, removed: &mut Removed) {
+    let mut owners = Removed::new();
+    for game in games.iter() {
+        for disc in discs(&game.path, files, 2) {
+            owners.insert(disc, game.key.clone());
+        }
+    }
+    let hidden = |game: &SourceEntry| game.fields.get(&Field::Hidden).is_some_and(|v| v == "true");
+    let (discs, rest): (Vec<_>, Vec<_>) = std::mem::take(games)
+        .into_iter()
+        .partition(|game| hidden(game) && owners.contains_key(&game.path));
+    *games = rest;
+    for disc in discs {
+        let owner = owners[&disc.path].clone();
+        if let Some(game) = games.iter_mut().find(|game| game.key == owner) {
+            for media in disc.media {
+                if !game.media.iter().any(|m| m.kind == media.kind) {
+                    game.media.push(media);
+                }
+            }
+        }
+        removed.insert(disc.path, owner);
+    }
+}
+
+/// The files a playlist or cue sheet names, and those that these name.
+fn discs(path: &Path, files: &mut Files, depth: u8) -> Vec<PathBuf> {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return Vec::new() };
+    let Some(kind) = descriptors::kind_of(name).filter(|_| depth > 0) else { return Vec::new() };
+    let Some(folder) = path.parent() else { return Vec::new() };
+    let bytes = read_file(path).unwrap_or_default();
+    let mut found = Vec::new();
+    for reference in descriptors::parse(kind, name, &bytes).unwrap_or_default() {
+        if let Some(disc) = files.find(folder, &reference.path()) {
+            found.extend(discs(&disc, files, depth - 1));
+            found.push(disc);
+        }
+    }
+    found
+}
+
+/// Names saved games and save states that lie among the games. Links aren't followed.
+fn saves(folder: &Path, depth: u8, library: &mut SourceLibrary) {
+    const SAVES: [&str; 10] =
+        ["srm", "sav", "dsv", "mcr", "mcd", "eep", "sra", "fla", "rtc", "nvr"];
+    for name in files::sorted(folder) {
+        let path = folder.join(&name);
+        let Ok(kind) = path.symlink_metadata().map(|m| m.file_type()) else { continue };
+        if kind.is_dir() && depth > 0 && !matches!(name.as_str(), "images" | "videos" | "manuals") {
+            saves(&path, depth - 1, library);
+        }
+        let lower = name.to_lowercase();
+        let extension = lower.rsplit_once('.').map_or("", |(_, extension)| extension);
+        // RetroArch's states end in `.state`, `.state1` or `.state.auto`.
+        if kind.is_file() && (SAVES.contains(&extension) || lower.contains(".state")) {
+            let text = "A saved game. It isn't imported as a game.";
+            library.notes.push(note("save-beside-game", &path, text));
+        }
+    }
+}

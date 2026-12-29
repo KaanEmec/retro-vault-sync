@@ -1,7 +1,7 @@
 system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
 amiga	AMIGA								
 amiga1200	AMIGA							One folder for all Amiga models.	
-arcade	VARCADE								
+arcade	FBNEO	VARCADE						The other arcade folder is for vertical games.	
 atari2600	A2600								
 atari5200	A5200								
 atari7800	A7800								

@@ -1,6 +1,7 @@
 //! Which emulator opens which file type, the core file names, and the Android
 //! emulators. Unknown is an answer: nothing here promises that a game will run.
 
+use crate::systems;
 use std::sync::LazyLock;
 
 const PLAYERS: &str = include_str!("../../../data/players.tsv");
@@ -43,6 +44,11 @@ fn has(list: &str, word: &str) -> bool {
     list.split(' ').any(|w| w == word)
 }
 
+/// The lists name consoles in their own way.
+fn has_system(list: &str, system: &str) -> bool {
+    list.split(' ').any(|s| s == system || systems::find(s).is_some_and(|s| s.id == system))
+}
+
 /// Whether `emulator` (`libretro/<core>` or a program such as `duckstation`) on a target
 /// of `product` opens a file of this type, such as `chd`.
 pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> Answer {
@@ -52,9 +58,9 @@ pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> An
     for row in rows().filter(|r| r.emulator == emulator) {
         // A core's file types are its own. A program's differ by console.
         let applies = if row.list == "any" {
-            core || has(row.systems, system)
+            core || has_system(row.systems, system)
         } else {
-            row.list == product && has(row.systems, system)
+            row.list == product && has_system(row.systems, system)
         };
         if !applies {
             continue;
@@ -79,7 +85,7 @@ pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> An
 pub fn cores(system: &str) -> Vec<&'static str> {
     rows()
         .filter(|r| {
-            r.emulator.starts_with("libretro/") && r.list == "any" && has(r.systems, system)
+            r.emulator.starts_with("libretro/") && r.list == "any" && has_system(r.systems, system)
         })
         .map(|r| r.emulator)
         .collect()

@@ -1,0 +1,288 @@
+use super::edits::Edit;
+use super::files::{FileHash, FileKind, HashState, NewFile, Status};
+use super::operations::{OperationKind, OperationState};
+use super::releases::{Match, NewPart, NewRelease, Role};
+use super::system::{SettingsUse, SystemGroup, SystemUse};
+use super::*;
+use crate::testing::{details, game, listed_file, media, part, vault, voyage};
+use formats::model::{Field, MediaType, SourceCollection};
+use serde_json::json;
+
+fn count(catalog: &Catalog, table: &str) -> i64 {
+    catalog.db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn a_two_disc_game_with_two_covers_comes_back_as_one_release() {
+    let (_dir, vault) = vault();
+    let id = voyage(&vault);
+    let releases = vault.catalog.releases(&[id]).unwrap();
+    assert_eq!((count(&vault.catalog, "games"), count(&vault.catalog, "releases")), (1, 1));
+    assert_eq!(count(&vault.catalog, "files"), 8);
+
+    let release = &releases[0];
+    let parts: Vec<_> =
+        release.parts.iter().map(|p| (p.role, p.disc, p.name.as_str(), p.is_entry)).collect();
+    assert_eq!(
+        parts,
+        [
+            (Role::Playlist, None, "Voyage.m3u", true),
+            (Role::Descriptor, Some(1), "D1/Day.cue", false),
+            (Role::Track, Some(1), "D1/Day data.bin", false),
+            (Role::Track, Some(1), "D1/Day audio.bin", false),
+            (Role::Descriptor, Some(2), "D2/Night.cue", false),
+            (Role::Track, Some(2), "D2/Night.bin", false),
+        ]
+    );
+    let covers: Vec<_> = release.media.iter().map(|m| (m.kind, m.is_main)).collect();
+    assert_eq!(covers, [(MediaType::Cover, true), (MediaType::Cover, false)]);
+    assert_eq!(release.title(), "Voyage & Tide");
+    assert_eq!(release.entry().unwrap().name, "Voyage.m3u");
+}
+
+#[test]
+fn an_unknown_field_of_the_source_comes_back_unchanged() {
+    let (_dir, vault) = vault();
+    let id = voyage(&vault);
+    let records = vault.catalog.records(id).unwrap();
+    assert_eq!(records[0].1.extra, [("x-fixture".to_string(), "keep this field".to_string())]);
+    let known = vault.catalog.known_entries(records[0].0).unwrap();
+    assert_eq!(known["psx/Sea/Voyage.m3u"], Some(id));
+}
+
+#[test]
+fn importing_the_same_library_again_is_the_same_source() {
+    let catalog = Catalog::in_memory().unwrap();
+    let first = catalog.add_source("es-de", Some("3.1"), "/cards/old").unwrap();
+    assert_eq!(catalog.add_source("es-de", Some("3.2"), "/cards/old").unwrap(), first);
+    assert_ne!(catalog.add_source("es-de", None, "/cards/new").unwrap(), first);
+    assert_eq!(catalog.sources().unwrap()[0].version.as_deref(), Some("3.2"));
+
+    let list = SourceCollection { name: "Weekend".into(), ..Default::default() };
+    catalog.keep_collection(first, &list).unwrap();
+    assert_eq!(catalog.collections(first).unwrap(), [list]);
+}
+
+#[test]
+fn one_system_file_for_two_emulators_is_one_file() {
+    let catalog = Catalog::in_memory().unwrap();
+    let file = listed_file(&catalog, FileKind::Bios, "bios/psx/boot.bin", 512);
+    for emulator in ["one", "two"] {
+        let use_ = SystemUse {
+            system: "psx".into(),
+            emulator: emulator.into(),
+            group: SystemGroup::Bios,
+            name: "boot.bin".into(),
+        };
+        catalog.add_system_use(file, &use_).unwrap();
+    }
+    assert_eq!(count(&catalog, "files"), 1);
+    let uses = catalog.system_files().unwrap();
+    assert_eq!(uses.iter().map(|(f, _)| f.id).collect::<Vec<_>>(), [file, file]);
+}
+
+#[test]
+fn settings_belong_to_an_emulator_a_preset_and_a_game() {
+    let catalog = Catalog::in_memory().unwrap();
+    let release = catalog.add_release(&game("psx", "Flight")).unwrap();
+    let file = listed_file(&catalog, FileKind::Settings, "configs/one/default/Flight.cfg", 9);
+    let use_ = SettingsUse {
+        emulator: "one".into(),
+        preset: "default".into(),
+        kind: "override".into(),
+        system: Some("psx".into()),
+        release: Some(release),
+    };
+    catalog.add_settings_use(file, &use_).unwrap();
+    let found = catalog.settings_files().unwrap();
+    assert_eq!((found[0].0.kind, &found[0].1), (FileKind::Settings, &use_));
+}
+
+#[test]
+fn each_hash_keeps_its_scope_and_state() {
+    let catalog = Catalog::in_memory().unwrap();
+    let file = listed_file(&catalog, FileKind::Rom, "roms/nes/Flight.zip", 100);
+    let hash = |scope: &str, algo: &str, state, value: Option<&str>| FileHash {
+        scope: scope.into(),
+        algo: algo.into(),
+        state,
+        value: value.map(String::from),
+        size: Some(64),
+    };
+    let hashes = [
+        hash("headerless", "crc32", HashState::Done, Some("0000beef")),
+        hash("member:Flight.nes", "crc32", HashState::Done, Some("0000cafe")),
+        hash("member:Flight.nes", "sha1", HashState::Queued, None),
+    ];
+    catalog.set_hashes(file, &hashes).unwrap();
+    assert_eq!(catalog.hashes(&[file]).unwrap()[&file], hashes);
+}
+
+#[test]
+fn many_parts_media_and_tags_do_not_multiply() {
+    let catalog = Catalog::in_memory().unwrap();
+    let rom = |i| {
+        let name = format!("{i}.bin");
+        let file = listed_file(&catalog, FileKind::Rom, &format!("roms/psx/{name}"), 1);
+        part(&name, file, Role::Track)
+    };
+    let picture = |i| {
+        let path = format!("media/psx/covers/{i}.png");
+        media(listed_file(&catalog, FileKind::Media, &path, 1), MediaType::Cover)
+    };
+    let new = NewRelease {
+        parts: (0..3).map(rom).collect(),
+        media: (0..6).map(picture).collect(),
+        ..game("psx", "Flight")
+    };
+    let id = catalog.add_release(&new).unwrap();
+    catalog.tag(&[id], "one", true).unwrap();
+    catalog.tag(&[id], "two", true).unwrap();
+    let release = &catalog.releases(&[id]).unwrap()[0];
+    assert_eq!((release.parts.len(), release.media.len(), release.tags.len()), (3, 6, 2));
+}
+
+#[test]
+fn releases_come_back_in_the_order_asked_for() {
+    let catalog = Catalog::in_memory().unwrap();
+    let ids: Vec<i64> =
+        ["A", "B", "C"].map(|t| catalog.add_release(&game("nes", t)).unwrap()).to_vec();
+    let found = catalog.releases(&[ids[2], 999, ids[0]]).unwrap();
+    assert_eq!(found.iter().map(|r| r.title()).collect::<Vec<_>>(), ["C", "A"]);
+}
+
+#[test]
+fn a_part_that_was_missing_gets_its_file_and_keeps_its_place() {
+    let catalog = Catalog::in_memory().unwrap();
+    let one = listed_file(&catalog, FileKind::Rom, "roms/psx/Flight/1.bin", 10);
+    let missing = NewPart { file: None, disc: Some(2), ..part("2.bin", 0, Role::Disc) };
+    let three = NewPart { name: "3.bin".into(), ..part("3.bin", one, Role::Disc) };
+    let new = NewRelease {
+        parts: vec![part("1.bin", one, Role::Disc), missing, three],
+        ..game("psx", "Flight")
+    };
+    let id = catalog.add_release(&new).unwrap();
+    let problems = catalog.problems().unwrap();
+    assert_eq!((problems.len(), problems[0].name.as_str()), (1, "2.bin"));
+    assert_eq!(problems[0].releases[0].release, id);
+
+    let two = listed_file(&catalog, FileKind::Rom, "roms/psx/Flight/2.bin", 10);
+    catalog.set_part_file(id, "2.bin", two).unwrap();
+    let release = &catalog.releases(&[id]).unwrap()[0];
+    let order: Vec<_> = release.parts.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(order, ["1.bin", "2.bin", "3.bin"]);
+    assert_eq!(release.parts[1].disc, Some(2));
+    assert_eq!(catalog.problems().unwrap(), []);
+}
+
+#[test]
+fn paths_outside_the_vault_are_refused() {
+    let catalog = Catalog::in_memory().unwrap();
+    for path in ["/etc/x", "../x", "roms/../../x", "C:/x", "roms\\x", "roms//x", ""] {
+        let file =
+            NewFile { path: path.into(), kind: FileKind::Rom, size: 1, mtime: 0, sha256: None };
+        assert!(matches!(catalog.add_file(&file), Err(Error::Invalid(_))), "{path}");
+    }
+}
+
+#[test]
+fn two_files_cannot_differ_only_in_case() {
+    let catalog = Catalog::in_memory().unwrap();
+    listed_file(&catalog, FileKind::Rom, "roms/nes/Flight.nes", 1);
+    assert!(catalog.file_at("roms/nes/FLIGHT.nes").unwrap().is_some());
+    assert!(catalog.file_at("roms/nes/Flight 2.nes").unwrap().is_none());
+}
+
+#[test]
+fn a_failed_batch_leaves_nothing_behind() {
+    let catalog = Catalog::in_memory().unwrap();
+    let result: Result<()> = catalog.batch(|| {
+        catalog.add_release(&game("nes", "Flight"))?;
+        Err(Error::Cancelled)
+    });
+    assert!(matches!(result, Err(Error::Cancelled)));
+    assert_eq!((count(&catalog, "releases"), count(&catalog, "listing")), (0, 0));
+    // The next write is a transaction of its own again.
+    catalog.add_release(&game("nes", "Flight")).unwrap();
+    assert_eq!(count(&catalog, "listing"), 1);
+}
+
+#[test]
+fn an_older_catalog_migrates_without_losing_a_row() {
+    let catalog = Catalog::in_memory().unwrap();
+    let id = catalog.add_release(&game("nes", "Flight")).unwrap();
+    catalog.edit(&[id], Field::Title, &Edit::Set("My Flight".into())).unwrap();
+    let steps = [MIGRATIONS[0], "ALTER TABLE games ADD COLUMN note TEXT;"];
+    catalog.migrate_with(&steps).unwrap();
+    assert_eq!(catalog.version().unwrap(), 2);
+    assert_eq!(count(&catalog, "games WHERE note IS NULL"), 1);
+    assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "My Flight");
+}
+
+#[test]
+fn a_failed_migration_step_keeps_the_old_schema() {
+    let catalog = Catalog::in_memory().unwrap();
+    let steps = [MIGRATIONS[0], "CREATE TABLE extra (x); SELECT broken;"];
+    assert!(catalog.migrate_with(&steps).is_err());
+    assert_eq!(catalog.version().unwrap(), 1);
+    assert_eq!(count(&catalog, "sqlite_schema WHERE name = 'extra'"), 0);
+}
+
+#[test]
+fn a_recognised_game_keeps_its_database_entry() {
+    let catalog = Catalog::in_memory().unwrap();
+    let id = catalog.add_release(&game("nes", "Flight")).unwrap();
+    let found = Match {
+        database: "invented".into(),
+        list: "NES".into(),
+        version: "2026-12-30".into(),
+        entry: "Flight (Europe)".into(),
+        algo: "sha1".into(),
+        verified: true,
+    };
+    catalog.set_match(id, &found).unwrap();
+    assert_eq!(catalog.matches(&[id]).unwrap()[&id], found);
+}
+
+#[test]
+fn an_operation_can_be_opened_again_with_its_plan_and_report() {
+    let catalog = Catalog::in_memory().unwrap();
+    let plan = json!({ "games": [1, 2] });
+    let id = catalog.start_operation(OperationKind::Export, "/cards/new", "es-de", &plan).unwrap();
+    catalog.interrupt_operations().unwrap();
+    assert_eq!(catalog.operations().unwrap()[0].state, OperationState::Interrupted);
+    assert_eq!(catalog.operation(id).unwrap().2, None);
+
+    catalog.set_operation(id, OperationState::Done, &json!({ "written": 2 })).unwrap();
+    let (operation, kept, report) = catalog.operation(id).unwrap();
+    assert_eq!((operation.state, kept), (OperationState::Done, plan));
+    assert_eq!(report, Some(json!({ "written": 2 })));
+    assert!(operation.ended_at.is_some());
+}
+
+#[test]
+fn thousands_of_games_are_stored_in_one_batch() {
+    let catalog = Catalog::in_memory().unwrap();
+    let source = catalog.add_source("folders", None, "/cards/old").unwrap();
+    let before = std::time::Instant::now();
+    let ids = catalog
+        .batch(|| {
+            (0..2000)
+                .map(|i| {
+                    let name = format!("Game {i}.nes");
+                    let file = listed_file(&catalog, FileKind::Rom, &format!("roms/nes/{name}"), 1);
+                    let values = [(Field::Title, name.as_str()), (Field::Genre, "Puzzle")];
+                    catalog.add_release(&NewRelease {
+                        details: details(Some(source), &values),
+                        parts: vec![part(&name, file, Role::Entry)],
+                        ..game("nes", "")
+                    })
+                })
+                .collect::<Result<Vec<i64>>>()
+        })
+        .unwrap();
+    eprintln!("2000 games in {:?}", before.elapsed());
+    assert_eq!(catalog.releases(&ids).unwrap().len(), 2000);
+    assert_eq!(count(&catalog, "listing"), 2000);
+    assert_eq!(catalog.files(&[1]).unwrap()[0].status, Status::Available);
+}

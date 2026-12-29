@@ -1,0 +1,140 @@
+import type { Api } from '../api'
+import type * as T from '../types'
+import { titleOf, type MockGame } from './games'
+import { systemFileRows, gamesNeeding } from './system-files'
+import { reference, wait, type World } from './world'
+
+type AttentionApi = Pick<
+  Api,
+  'attention' | 'answerProblem' | 'answerQuestions' | 'undoAnswers' | 'checkFiles'
+>
+
+export function attentionApi(world: World): AttentionApi {
+  /** Accepting settles a game. The catalog would do the same. */
+  const settled = (key: string) => ['accept', 'reject'].includes(world.answers.get(key) ?? '')
+  const ignored = (key: string) => world.answers.get(key) === 'ignore'
+
+  const accept = (ids: number[]) => {
+    world.games = world.games.map((game) =>
+      ids.includes(game.id) ? { ...game, status: 'verified' as const } : game,
+    )
+  }
+
+  function gameProblem(game: MockGame): T.Problem {
+    const missing = game.status === 'missing'
+    const name = `${game.base}${game.missingDisc ? ' (Disc 2)' : ''}.${game.extension}`
+    const path = `games/${game.system}/${name}`
+    const now = { path, bytes: game.bytes, sha256: '5e1f…c07a', changedAt: '2026-12-28T19:40:00Z' }
+    return {
+      id: `game-${game.id}`,
+      kind: missing ? 'missing' : 'changed',
+      name,
+      system: game.system,
+      games: 1,
+      examples: [reference(game)],
+      consequence: missing ? 'Left out of exports until it is found.' : 'Exports use the new file.',
+      evidence: missing ? 'Not in its folder at the last check.' : 'Its contents changed.',
+      expected: { path, bytes: game.bytes, sha256: 'a41c…9d22', changedAt: null },
+      current: missing ? null : now,
+      locate: { kind: 'game_file', gameId: game.id, name },
+      ignored: ignored(`game-${game.id}`),
+    }
+  }
+
+  function fileProblem(file: T.SystemFileRow): T.Problem {
+    return {
+      id: file.id,
+      kind: 'missing',
+      name: file.name,
+      system: file.system,
+      games: file.games,
+      examples: gamesNeeding(world, file.id).slice(0, 12).map(reference),
+      consequence: `May not start in ${file.usedBy.split(' · ')[0]}.`,
+      evidence: `${file.usedBy} asks for it.`,
+      expected: null,
+      current: null,
+      locate: { kind: 'system_file', id: file.id },
+      ignored: ignored(file.id),
+    }
+  }
+
+  const question = (game: MockGame): T.Question => ({
+    id: game.id,
+    kind: 'file-name-match',
+    game: reference(game),
+    current: {
+      text: `${titleOf(game).replaceAll(' ', '_').toUpperCase()}01.${game.extension}`,
+      field: null,
+      fileId: null,
+      source: null,
+    },
+    incoming: { text: titleOf(game), field: 'title', fileId: null, source: 'Game database' },
+    evidence: 'Suggested from the file name and region.',
+    ignored: ignored(`question-${game.id}`),
+  })
+
+  return {
+    async attention(includeIgnored) {
+      const show = (item: { ignored: boolean }) => includeIgnored || !item.ignored
+      const problems = [
+        ...systemFileRows(world)
+          .filter((file) => file.condition === 'missing' && !settled(file.id))
+          .map(fileProblem),
+        ...world.games
+          .filter((game) => ['missing', 'changed'].includes(game.status))
+          .map(gameProblem),
+      ]
+      const questions = world.games
+        .filter((game) => game.status === 'unknown' && !settled(`question-${game.id}`))
+        .map(question)
+      const shown = questions.filter(show)
+      return {
+        problems: problems.filter(show),
+        questions: shown.length
+          ? [{ id: 'file-name-match', kind: 'file-name-match', questions: shown }]
+          : [],
+        ignored: [...problems, ...questions].filter((item) => item.ignored).length,
+        canUndo: world.undoAnswers !== null,
+        lastCheck: world.lastCheck,
+      }
+    },
+    async answerProblem(id, answer) {
+      world.answer([id], answer)
+      if (answer === 'accept') accept([Number(id.replace('game-', ''))])
+      world.changed()
+    },
+    async answerQuestions(ids, answer) {
+      world.answer(
+        ids.map((id) => `question-${id}`),
+        answer,
+      )
+      if (answer === 'accept') accept(ids)
+      world.changed()
+    },
+    async undoAnswers() {
+      if (world.undoAnswers) Object.assign(world, world.undoAnswers)
+      world.undoAnswers = null
+      world.changed()
+    },
+    async checkFiles() {
+      const files = world.games.length * 4
+      for (let done = 0; done < files; done += Math.ceil(files / 4)) {
+        const current = 'games/psx'
+        world.emit('task', { task: 'check', done, total: files, current, systems: 0, games: 0 })
+        await wait(world.tick)
+      }
+      const count = (status: T.FileStatus) =>
+        world.games.filter((game) => game.status === status).length
+      const missingFiles = systemFileRows(world).filter((file) => file.condition === 'missing')
+      world.lastCheck = {
+        finishedAt: '2026-12-30T10:30:00Z',
+        files,
+        missing: count('missing') + missingFiles.length,
+        changed: count('changed'),
+        unchecked: 0,
+      }
+      world.changed()
+      return world.lastCheck
+    },
+  }
+}
