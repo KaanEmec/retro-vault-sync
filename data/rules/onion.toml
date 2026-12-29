@@ -13,6 +13,7 @@ file_systems = ["FAT32"]
 lists = ["Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"
 saves = ["Saves"]
+retroarch = "RetroArch/.retroarch"
 delete = ["Roms/{folder}/{folder}_cache6.db", "Roms/{folder}/{folder}_cache2.db"]
 help = [
   "Press SELECT in a game list and choose Refresh all roms.",

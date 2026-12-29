@@ -12,8 +12,9 @@ pub mod muos;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
-use crate::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
-use crate::{rules, systems};
+use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::rules::{self, Target};
+use crate::systems;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -59,10 +60,28 @@ pub fn can_read(product: &str) -> bool {
 
 /// Reads a recognised library. It never writes.
 pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
-    match reader(&found.product) {
-        Some(read) => read(found),
-        None => Err(ReadError::NotYet { name: found.name.clone() }),
-    }
+    let Some(read) = reader(&found.product) else {
+        return Err(ReadError::NotYet { name: found.name.clone() });
+    };
+    let mut library = read(found)?;
+    let mut folders: Vec<PathBuf> =
+        targets(found).filter_map(|t| Some(found.root.join(t.retroarch.as_ref()?))).collect();
+    folders.sort();
+    folders.dedup();
+    // The engine picks the files worth keeping, so naming the folder is enough.
+    library.settings.extend(folders.into_iter().filter(|folder| folder.is_dir()).map(|path| {
+        let (emulator, kind) = ("retroarch".into(), "settings".into());
+        SettingsFile { path, emulator, kind, system: None, entry_key: None }
+    }));
+    Ok(library)
+}
+
+/// The rules that fit a recognised library.
+fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
+    rules::all().iter().filter(|target| match found.targets.is_empty() {
+        true => target.product == found.product,
+        false => found.targets.contains(&target.id),
+    })
 }
 
 /// Largest list or settings file that is read. Real ones have a few megabytes.
@@ -183,12 +202,7 @@ fn on_this_computer(written: &str, system: &SourceSystem) -> Option<PathBuf> {
 /// The console of a folder, by the names of the targets that fit the library. `None` when they
 /// disagree or the folder is used for several consoles, so that the person can be asked.
 pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
-    let mut consoles: Vec<&str> = rules::all()
-        .iter()
-        .filter(|t| match found.targets.is_empty() {
-            true => t.product == found.product,
-            false => found.targets.contains(&t.id),
-        })
+    let mut consoles: Vec<&str> = targets(found)
         .filter_map(|target| systems::folders(&target.folders))
         .flat_map(|folders| folders.for_folder(folder))
         .map(|system| system.id)
@@ -199,5 +213,32 @@ pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
         [] => systems::find(folder).map(|system| system.id.to_string()),
         [console] => Some(console.to_string()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::detect::detect;
+
+    #[test]
+    fn the_folder_of_retroarch_is_named_for_products_that_bring_it() {
+        let named = |files: &[&str]| {
+            let dir = tempfile::tempdir().unwrap();
+            files.iter().for_each(|file| fixtures::write(dir.path(), file, b"x"));
+            let settings = super::read(&detect(dir.path()).remove(0)).unwrap().settings;
+            let folders = settings.iter().filter(|hint| hint.emulator == "retroarch");
+            let path = |path: &std::path::Path| path.strip_prefix(dir.path()).unwrap().to_owned();
+            folders.map(|hint| path(&hint.path)).collect::<Vec<_>>()
+        };
+        let onion = [".tmp_update/onionVersion/version.txt", "Roms/GB/Orbit.gb"];
+        assert!(named(&onion).is_empty(), "it isn't there");
+        let with_retroarch = [&onion[..], &["RetroArch/.retroarch/config/mGBA/Orbit.cfg"]].concat();
+        assert_eq!(named(&with_retroarch), [std::path::Path::new("RetroArch/.retroarch")]);
+        let batocera = [
+            "system/batocera.conf",
+            "roms/gb/Orbit.gb",
+            "system/configs/retroarch/config/Gambatte/Orbit.cfg",
+        ];
+        assert_eq!(named(&batocera), [std::path::Path::new("system/configs/retroarch")]);
     }
 }

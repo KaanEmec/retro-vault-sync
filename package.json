@@ -12,7 +12,8 @@
     "test": "vitest run",
     "tauri": "tauri",
     "format": "prettier --write src",
-    "licenses": "node scripts/check-licenses.mjs"
+    "licenses": "node scripts/check-licenses.mjs",
+    "credits": "node scripts/credits.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

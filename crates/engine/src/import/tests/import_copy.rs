@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalog::operations::OperationState;
 use crate::catalog::questions::QuestionState;
-use crate::health::sha256_of;
+use crate::hash::sha256;
 use crate::import::journal::ReportItem;
 use crate::testing::vault;
 use fixtures::{Snapshot, bytes, rom, tree, write};
@@ -25,7 +25,7 @@ fn library(root: &Path) -> Source {
 /// Everything that counts in a vault: files with their bytes, and games with their parts.
 fn contents(vault: &Vault) -> (BTreeMap<String, String>, Vec<String>) {
     let files = vault.catalog.files_after(0, 1000).unwrap();
-    let hash = |path: &str| sha256_of(&vault.resolve(path).unwrap()).unwrap();
+    let hash = |path: &str| sha256(&vault.resolve(path).unwrap(), &()).unwrap();
     for file in &files {
         assert_eq!(file.sha256.as_deref(), Some(hash(&file.path).as_str()), "{}", file.path);
     }
@@ -452,4 +452,37 @@ fn two_pictures_that_fit_equally_well_become_a_question() {
     vault.catalog.answer(&[questions[1].id], QuestionState::Accepted).unwrap();
     let game = &releases(&vault)[0];
     assert_eq!((game.media.len(), game.media[0].kind), (1, MediaType::Cover));
+}
+
+#[test]
+fn system_files_and_overrides_arrive_without_any_password() {
+    let dir = tempdir().unwrap();
+    let game = b"[core]\nvideo_smooth = \"true\"\n";
+    tree(
+        dir.path(),
+        &[
+            ("system/batocera.conf", b"system.language=en_US\n"),
+            ("roms/snes/Orbit.sfc", &rom::snes(1, false)),
+            ("bios/scph5501.bin", &bytes(3, 524_288)),
+            ("system/configs/retroarch/config/Snes9x/Orbit.cfg", game),
+            ("system/configs/retroarch/retroarch.cfg", b"cheevos_password = \"invented-word\"\n"),
+        ],
+    );
+    let source = read(dir.path());
+    let plan = planned(&source, &Choices::default(), None);
+    assert_eq!((plan.system_files.len(), plan.settings.len()), (1, 1));
+    let login = &plan.excluded[0];
+    assert_eq!((login.reason.as_str(), &login.examples[0]), ("login", &"retroarch.cfg".into()));
+
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &source);
+    let kinds: Vec<_> = report.system_files.iter().map(|kept| kept.kind.as_str()).collect();
+    assert_eq!(kinds, ["bios", "override"]);
+    assert_eq!(report.system_files[1].owner, "retroarch/Snes9x");
+    for file in vault.catalog.files_after(0, 100).unwrap() {
+        let stored = fs::read(vault.resolve(&file.path).unwrap()).unwrap();
+        assert!(!stored.windows(13).any(|part| part == b"invented-word"), "{}", file.path);
+    }
+    let again = planned(&read(dir.path()), &Choices::default(), Some(&vault));
+    assert_eq!((again.needed_bytes, again.blockers.len()), (0, 1));
 }

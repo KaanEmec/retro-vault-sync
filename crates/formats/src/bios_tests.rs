@@ -219,3 +219,15 @@ fn an_unknown_emulator_makes_nothing_certain() {
     assert!(!needs.is_empty());
     assert!(needs.iter().all(|n| n.level == Level::Unstated));
 }
+
+#[test]
+fn a_file_with_a_known_name_is_found_by_its_place_first() {
+    assert!(could_be("SCPH5502.BIN", 1));
+    assert!(could_be("renamed.bin", 524288));
+    assert!(!could_be("Voyage.bin", 7));
+    let systems = |path| named(path).iter().map(|known| known.system).collect::<Vec<_>>();
+    assert!(systems("scph5502.bin").contains(&"psx"));
+    assert!(systems("PS/scph5502.bin").contains(&"psx"));
+    assert!(named("dc/dc_boot.bin").iter().all(|known| known.path == "dc/dc_boot.bin"));
+    assert_eq!(systems("Voyage.bin"), [""; 0]);
+}

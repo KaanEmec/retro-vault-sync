@@ -67,6 +67,8 @@ formats::named_enum! {
 
 formats::named_enum! {
     Reason {
+        /// Settings that can hold a password.
+        Login = "login",
         UnknownType = "unknown_type",
         Unreadable = "unreadable",
         LeftOut = "left_out",
@@ -168,7 +170,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     let mut media: BTreeMap<MediaType, MediaTotal> = BTreeMap::new();
     let mut left_out = Vec::new();
     let mut add_media = |file: &SourceFile, kind: MediaType| {
-        if !goal.compared.is_some_and(|known| known.media.contains(&file.path)) {
+        if !goal.compared.is_some_and(|known| known.files.contains(&file.path)) {
             let total = media.entry(kind).or_insert(MediaTotal { kind, files: 0, bytes: 0 });
             total.files += 1;
             total.bytes += size_on_drive(file.size, block);
@@ -214,13 +216,27 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
 
+    let system = &source.system;
+    let settings = system
+        .settings
+        .iter()
+        .map(|one| (&one.path, std::fs::metadata(&one.path).map_or(0, |about| about.len())));
+    let mut system_bytes = 0;
+    for (path, size) in system.files.iter().map(|file| (&file.path, file.size)).chain(settings) {
+        if !goal.compared.is_some_and(|known| known.files.contains(path)) {
+            system_bytes += size_on_drive(size, block);
+        }
+    }
+
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);
     let games = plan.groups.iter().filter(|group| group.included).map(|group| group.bytes);
     let pictures = plan.media.iter().filter(|m| choices.takes(m.kind));
-    plan.needed_bytes = games.sum::<u64>() + pictures.clone().map(|m| m.bytes).sum::<u64>();
+    plan.needed_bytes =
+        games.sum::<u64>() + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes;
     plan.missing_bytes = plan.needed_bytes.saturating_sub(plan.free_bytes.unwrap_or(u64::MAX));
-    let has_news = plan.new_games + plan.changed_games > 0 || pictures.count() > 0;
+    let has_news =
+        plan.new_games + plan.changed_games > 0 || pictures.count() > 0 || system_bytes > 0;
     let is_open = |group: &PlannedGroup| group.included && group.system.is_none();
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
@@ -281,8 +297,8 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         changed_games: 0,
         left_out_games: 0,
         media: Vec::new(),
-        system_files: source.library.system_paths.clone(),
-        settings: source.library.settings.iter().map(|s| s.path.clone()).collect(),
+        system_files: source.system.files.iter().map(|file| file.path.clone()).collect(),
+        settings: source.system.settings.iter().map(|one| one.path.clone()).collect(),
         excluded: Vec::new(),
         saves: saves(source),
         notes: other_notes(source),
@@ -305,17 +321,22 @@ pub(super) fn saves(source: &Source) -> Option<Saves> {
 
 /// Notes that `saves` and `excluded` don't cover.
 pub(super) fn other_notes(source: &Source) -> Vec<Note> {
-    let covered = ["save-beside-game", "unreadable", "key-file"];
-    source.notes.iter().filter(|n| !covered.contains(&n.code.as_str())).cloned().collect()
+    let covered = ["save-beside-game", "unreadable", "key-file", "login"];
+    all_notes(source).filter(|n| !covered.contains(&n.code.as_str())).cloned().collect()
+}
+
+fn all_notes(source: &Source) -> impl Iterator<Item = &Note> {
+    source.notes.iter().chain(&source.system.left_out)
 }
 
 fn excluded(source: &Source, left_out: &[&PathBuf]) -> Vec<Excluded> {
     let noted = |code: &str| -> Vec<&PathBuf> {
-        source.notes.iter().filter(|n| n.code == code).filter_map(|n| n.path.as_ref()).collect()
+        all_notes(source).filter(|n| n.code == code).filter_map(|n| n.path.as_ref()).collect()
     };
     let all = [
         (Reason::UnknownType, source.unknown.iter().collect()),
         (Reason::Unreadable, noted("unreadable")),
+        (Reason::Login, noted("login")),
         (Reason::Key, noted("key-file")),
         (Reason::LeftOut, left_out.to_vec()),
     ];

@@ -28,11 +28,16 @@ export type Place =
   | { name: 'operation'; id: number }
   | { name: 'activity' }
   | { name: 'settings' }
+  /** Opens another vault. Also shown whenever no vault is open. */
+  | { name: 'start' }
 
 export type Theme = 'system' | 'light' | 'dark'
 
+/** Details beside the list, under it, or only on demand with every column. */
+export type Layout = 'inspector' | 'panel' | 'grid'
+
 /** Places without the rail. They have one task and a way back. */
-const tasks: Place['name'][] = ['import', 'export', 'operation']
+const tasks: Place['name'][] = ['import', 'export', 'operation', 'start']
 
 const allGames = (): Place => ({ name: 'vault', games: { kind: 'all' } })
 
@@ -47,9 +52,12 @@ class App {
   operation = $state.raw<Operation | null>(null)
   error = $state.raw<{ title: string; text: string } | null>(null)
   theme = $state<Theme>('system')
+  layout = $state<Layout>('inspector')
 
   inTask = $derived(tasks.includes(this.place.name))
   private trail: Place[] = []
+  /** The vault that ticks and the trail belong to. */
+  private vaultId: string | null = null
   private stops: Stop[] = []
 
   /** Loads everything from the beginning and listens to the engine. */
@@ -58,8 +66,9 @@ class App {
     this.place = allGames()
     this.trail = []
     this.selected.clear()
-    this.vault = this.summary = this.operation = this.error = null
+    this.vault = this.summary = this.operation = this.error = this.vaultId = null
     this.setTheme((localStorage.getItem('theme') as Theme | null) ?? 'system')
+    this.layout = (localStorage.getItem('layout') as Layout | null) ?? 'inspector'
     try {
       this.stops = await Promise.all([
         api.onLibraryChanged(() => void this.refresh()),
@@ -81,11 +90,36 @@ class App {
   /** Use it with every answer that is a `VaultState`. */
   async setVault(state: VaultState) {
     // The rail and the list need the summary from the start.
-    if (state.state === 'open') this.summary = await api.librarySummary()
+    if (state.state === 'open') {
+      this.summary = await api.librarySummary()
+      if (state.vault.id !== this.vaultId || this.place.name === 'start') this.enter(state.vault.id)
+    } else if (this.place.name === 'start') this.place = allGames()
     this.vault = state
+    this.error = null
     if (state.state !== 'open') return
     const [last] = await api.operations()
     if (last) this.follow(last)
+  }
+
+  /** A vault opens with the games that were shown last. */
+  private enter(id: string) {
+    if (id !== this.vaultId) this.selected.clear()
+    this.vaultId = id
+    this.trail = []
+    // An import can create the vault it copies into, and goes on.
+    if (this.place.name !== 'import' && this.place.name !== 'operation') {
+      this.place = { name: 'vault', games: this.lastGames(id) }
+    }
+  }
+
+  private lastGames(id: string): Games {
+    const stored = localStorage.getItem(`games:${id}`)
+    const games: Games = stored ? JSON.parse(stored) : { kind: 'all' }
+    const { systems, tags } = this.summary!
+    const gone =
+      (games.kind === 'system' && !systems.some((system) => system.id === games.system)) ||
+      (games.kind === 'tag' && !tags.some((tag) => tag.id === games.tag))
+    return gone ? { kind: 'all' } : games
   }
 
   async refresh() {
@@ -114,6 +148,9 @@ class App {
     this.trail.push(this.place)
     this.place = place
     this.error = null
+    if (place.name === 'vault' && place.games.kind !== 'import' && this.vaultId) {
+      localStorage.setItem(`games:${this.vaultId}`, JSON.stringify(place.games))
+    }
   }
 
   /** Returns to the place before, as it was left. */
@@ -137,6 +174,11 @@ class App {
     localStorage.setItem('theme', theme)
     if (theme === 'system') delete document.documentElement.dataset.theme
     else document.documentElement.dataset.theme = theme
+  }
+
+  setLayout(layout: Layout) {
+    this.layout = layout
+    localStorage.setItem('layout', layout)
   }
 
   /** The button in the top bar goes to the other of light and dark. */

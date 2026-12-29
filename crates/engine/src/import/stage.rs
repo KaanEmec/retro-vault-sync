@@ -1,5 +1,6 @@
-//! Copies one file safely: to a temporary place first, compared with its source, and only
-//! then under its final name.
+//! Copies the files of many games safely: to a temporary place first, compared with their
+//! source, and only then under their final names. `crate::copy` does the same for one file
+//! whose hash is known already.
 
 use super::source::SourceFile;
 use crate::catalog::files::{FileKind, NewFile};
@@ -7,7 +8,7 @@ use crate::error::IoPath;
 use crate::export::destination::size_on_drive;
 use crate::export::file_names::{self, FileSystem, Planned};
 use crate::hash;
-use crate::health::{modified, sha256_of};
+use crate::health::modified;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -170,7 +171,7 @@ impl<'a> Stage<'a> {
     fn is_taken(&self, path: &str) -> Result<bool> {
         Ok(self.reserved.contains(&path.to_lowercase())
             || self.vault.root().join(path).symlink_metadata().is_ok()
-            || self.vault.catalog.file_at(path)?.is_some())
+            || self.vault.catalog.is_taken(path)?)
     }
 
     /// Gives the copies their final names. Until [`Stage::committed`] a crash can still
@@ -282,7 +283,7 @@ fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<
 
     meter.report("checking", size, &name)?;
     let sha256 = hash::hex(&hasher.finalize());
-    if sha256_of(temp)? != sha256 {
+    if hash::sha256(temp, meter.progress)? != sha256 {
         return Err(Failure::File("the copy differs from the original".into()));
     }
     let about = fs::metadata(temp).map_err(unwritable)?;

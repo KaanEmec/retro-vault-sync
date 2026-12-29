@@ -14,7 +14,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Filter {
-    /// Beginnings of words in titles, file names, genres, tags and system ids.
+    /// Beginnings of words in titles, file names, genres, tags, system ids and system names.
     pub text: String,
     pub system: Option<String>,
     pub region: Option<String>,
@@ -248,6 +248,8 @@ impl Catalog {
                 media,
             ),
         )?;
+        let system = formats::systems::get(&release.system)
+            .map_or(String::new(), |s| format!("{}\n{}", s.name, s.mark));
         let files: Vec<&str> = release.parts.iter().map(|p| p.name.as_str()).collect();
         self.execute(
             "INSERT INTO search (rowid, title, other_titles, files, genre, tags, system)
@@ -259,7 +261,7 @@ impl Catalog {
                 files.join("\n"),
                 text(Field::Genre),
                 release.tags.join("\n"),
-                &release.system,
+                format!("{}\n{}", release.system, system),
             ),
         )?;
         Ok(())

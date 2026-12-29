@@ -6,6 +6,7 @@ use super::{Catalog, from_json, id_list, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// What a change replaced. Only what really changed is listed.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -19,13 +20,16 @@ pub(super) struct Before {
     /// Links that the change added.
     pub added_media: Vec<i64>,
     pub questions: Vec<(i64, QuestionState)>,
+    /// The system each release had.
+    pub systems: BTreeMap<i64, String>,
 }
 
 /// The change that Undo would take back.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Change {
     pub id: i64,
-    /// Name of the field, `tag`, `delete_tag`, `main_media` or `answers`.
+    /// Name of the field, `tag`, `delete_tag`, `main_media`, `answers` or
+    /// `system`.
     pub action: String,
 }
 
@@ -58,19 +62,21 @@ impl Catalog {
     }
 
     /// Takes back the last change. `change` is its id, so that an old Undo button can't
-    /// take back something newer.
-    pub fn undo(&self, change: i64) -> Result<()> {
+    /// take back something newer. A change of system also moved files, so the window calls
+    /// `manage::undo`.
+    pub(crate) fn undo(&self, change: i64) -> Result<()> {
         self.batch(|| {
-            let found =
-                self.rows("SELECT before FROM last_change WHERE id = ?1", [change], |r| {
-                    from_json::<Before>(&r.get::<_, String>(0)?)
-                })?;
-            let Some(before) = found.into_iter().next() else {
-                return Err(Error::Refused("this change can no longer be undone".into()));
-            };
-            self.restore(&before)?;
+            self.restore(&self.before(change)?)?;
             self.forget_undo()
         })
+    }
+
+    pub(super) fn before(&self, change: i64) -> Result<Before> {
+        let found = self.rows("SELECT before FROM last_change WHERE id = ?1", [change], |r| {
+            from_json(&r.get::<_, String>(0)?)
+        })?;
+        let gone = || Error::Refused("this change can no longer be undone".into());
+        found.into_iter().next().ok_or_else(gone)
     }
 
     fn restore(&self, before: &Before) -> Result<()> {
@@ -88,6 +94,7 @@ impl Catalog {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);
         }
+        self.put_systems(before.systems.iter().map(|(&id, system)| (id, system.as_str())))?;
         for state in QuestionState::ALL {
             let ids: Vec<i64> =
                 before.questions.iter().filter(|(_, s)| s == state).map(|(id, _)| *id).collect();

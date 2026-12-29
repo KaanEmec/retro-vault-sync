@@ -1,0 +1,199 @@
+import { render, screen, waitFor, within } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
+import { useApi } from '../../lib/api'
+import { createMock } from '../../lib/mock'
+import { openApp, railItem } from '../../open-app'
+import GameDatabase from '../../parts/GameDatabase.svelte'
+
+type Arrange = NonNullable<Parameters<typeof openApp>[0]>['arrange']
+
+async function openSettings(arrange?: Arrange) {
+  const app = await openApp({ arrange })
+  await app.user.click(railItem('Settings'))
+  await screen.findByText('86 GB')
+  return app
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const row = (title: string) => button(new RegExp(`^${title}`))
+const dialog = () => screen.getByRole('dialog')
+const database = () => screen.findByRole('region', { name: 'Game database' })
+const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+test('the vault shows its place, size, free space, latest backup and what it protects', async () => {
+  const { api, user } = await openSettings()
+  const storage = await api.vaultStorage()
+  expect(screen.getByText('Retro Vault · /Volumes/Archive/Retro Vault')).toBeVisible()
+  expect(screen.getByText('Vault size').nextElementSibling).toHaveTextContent(/[KMG]B$/)
+  expect(storage.backups.length).toBeGreaterThan(0)
+  expect(screen.getByText('Last catalog backup').nextElementSibling).toHaveTextContent(/2026/)
+  expect(screen.getByText('Catalog backups protect your edits')).toBeVisible()
+  expect(screen.getByText(/separately to protect ROMs, BIOS files and media/)).toBeVisible()
+  await user.click(row('Move or back up the vault'))
+  expect(dialog()).toHaveTextContent('Close the app. Copy /Volumes/Archive/Retro Vault')
+})
+
+test('the folder of the vault can be shown', async () => {
+  const shown: string[] = []
+  const { user } = await openSettings((_, api) => {
+    api.showFolder = async (path) => void shown.push(path)
+  })
+  await user.click(row('Show folder'))
+  expect(shown).toEqual(['/Volumes/Archive/Retro Vault'])
+})
+
+test('another vault is chosen on the start screen', async () => {
+  const { user, world } = await openSettings()
+  await user.click(button('Open another vault'))
+  world.picks = ['/Volumes/External/Second Vault']
+  await user.click(row('Open a vault'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Open a vault/ })).toBeNull())
+  await user.click(railItem('Settings'))
+  expect(await screen.findByText('Second Vault · /Volumes/External/Second Vault')).toBeVisible()
+})
+
+test('restoring the latest backup asks first and names what will change', async () => {
+  const restored: string[] = []
+  const { user } = await openSettings((_, api) => {
+    const restore = api.restoreBackup
+    api.restoreBackup = (path, id) => {
+      restored.push(id)
+      return restore(path, id)
+    }
+  })
+  await user.click(row('Restore catalog'))
+  expect(dialog()).toHaveTextContent('cannot bring back missing game or media files')
+  await user.click(button('Cancel'))
+  expect(restored).toEqual([])
+  await user.click(row('Restore catalog'))
+  await user.click(button('Restore snapshot'))
+  await noDialog()
+  expect(restored).toEqual(['b2'])
+})
+
+test('rebuilding asks first, shows progress and changes no game', async () => {
+  const { user, api, world } = await openSettings()
+  const before = JSON.stringify(world.games)
+  world.tick = 30
+  await user.click(row('Rebuild search and thumbnails'))
+  expect(dialog()).toHaveTextContent('No files or personal edits will change.')
+  await user.click(button('Rebuild'))
+  expect(
+    screen.getByRole('progressbar', { name: 'Rebuilding search and thumbnails' }),
+  ).toBeVisible()
+  expect(await screen.findByText('Search and thumbnails rebuilt')).toBeVisible()
+  await noDialog()
+  expect(JSON.stringify(world.games)).toBe(before)
+  expect((await api.librarySummary()).games).toBe(42)
+})
+
+test('game details are saved as JSON where the person chooses', async () => {
+  const saved: string[] = []
+  const { user, world } = await openSettings((_, api) => {
+    api.exportJson = async (path) => void saved.push(path)
+  })
+  await user.click(row('Export game details'))
+  expect(dialog()).toHaveTextContent('without ROMs, media or system files')
+  world.picks = [null]
+  await user.click(button('Save copy'))
+  expect(saved).toEqual([])
+  await user.click(row('Export game details'))
+  await user.click(button('Save copy'))
+  expect(await screen.findByText('Game details saved')).toBeVisible()
+  expect(saved).toEqual(['/Games/retro-vault.json'])
+})
+
+test('about names the version, licences, reference data and logs', async () => {
+  let logs = 0
+  const { user } = await openSettings((_, api) => {
+    api.showLogs = async () => void logs++
+  })
+  await user.click(row('About & diagnostics'))
+  expect(await within(dialog()).findByText('Version 0.1.0')).toBeVisible()
+  expect(dialog()).toHaveTextContent('GPL-3.0-only')
+  const data = await within(dialog()).findByRole('list', { name: 'Reference data' })
+  expect(data).toHaveTextContent('Invented game list CC0-1.0')
+  expect(within(dialog()).getByRole('list', { name: 'Libraries' })).toBeVisible()
+  await user.click(button('Show logs'))
+  expect(logs).toBe(1)
+  await user.keyboard('{Escape}')
+  await noDialog()
+})
+
+test('the appearance can follow the system, or be light or dark', async () => {
+  const { user } = await openSettings()
+  const theme = screen.getByRole('combobox', { name: 'Theme' })
+  await user.selectOptions(theme, 'Dark')
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+  await user.selectOptions(theme, 'Default')
+  expect(document.documentElement).not.toHaveAttribute('data-theme')
+})
+
+test('the database is offered with size, source and what is sent, and waits for a yes', async () => {
+  let downloads = 0
+  const { user } = await openSettings((_, api) => {
+    const download = api.downloadGameDatabase
+    api.downloadGameDatabase = () => {
+      downloads++
+      return download()
+    }
+  })
+  const part = await database()
+  expect(part).toHaveTextContent('48 MB')
+  expect(part).toHaveTextContent('https://example.org/games.sqlite.gz')
+  expect(part).toHaveTextContent('Nothing about your games is sent.')
+  expect(downloads).toBe(0)
+  await user.click(button('Download'))
+  expect(await screen.findByText('2026.12 · 48 MB')).toBeVisible()
+  expect(downloads).toBe(1)
+})
+
+test('a stopped download can be continued', async () => {
+  const { user, world } = await openSettings()
+  await database()
+  world.tick = 30
+  await user.click(button('Download'))
+  expect(screen.getByRole('progressbar', { name: 'Downloading the game database' })).toBeVisible()
+  await user.click(button('Stop'))
+  await screen.findByRole('button', { name: 'Continue download' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  world.tick = 5
+  await user.click(button('Continue download'))
+  expect(await screen.findByText('2026.12 · 48 MB')).toBeVisible()
+})
+
+test('a downloaded file is used, and removing the database keeps the games', async () => {
+  const { user, world } = await openSettings()
+  await database()
+  const before = JSON.stringify(world.games)
+  await user.click(button('Use a downloaded file'))
+  expect(await screen.findByText('2026.12 · 48 MB')).toBeVisible()
+  await user.click(button('Remove'))
+  expect(dialog()).toHaveTextContent('Games keep their titles and matches.')
+  await user.click(within(dialog()).getByRole('button', { name: 'Remove' }))
+  expect(await screen.findByRole('button', { name: 'Download' })).toBeVisible()
+  expect(JSON.stringify(world.games)).toBe(before)
+})
+
+test('without an offered download the screen says so and takes a file', async () => {
+  const { user } = await openSettings((_, api) => {
+    let installed: { version: string; bytes: number } | null = null
+    api.gameDatabase = async () => ({ installed, offer: null })
+    api.useGameDatabaseFile = async () => void (installed = { version: '1', bytes: 1024 })
+  })
+  expect(await database()).toHaveTextContent('No download is offered yet.')
+  expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+  await user.click(button('Use a downloaded file'))
+  expect(await screen.findByText('1 · 1 KB')).toBeVisible()
+})
+
+test('the offer beside an import is made until it is answered, and Not now ends it', async () => {
+  useApi(createMock().api)
+  const first = render(GameDatabase, { first: true })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('region')).toBeNull()
+  first.unmount()
+  render(GameDatabase, { first: true })
+  await new Promise((done) => setTimeout(done))
+  expect(screen.queryByRole('region')).toBeNull()
+})

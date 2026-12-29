@@ -52,6 +52,8 @@ class GameList {
   focusedId = $state<number | null>(null)
   /** Ticked games that search and filters hide right now. */
   hidden = $state(0)
+  /** The last change to several games was made here, so the list offers to undo it. */
+  canUndo = $state(false)
 
   /** Where the person was before searching and filtering. */
   private before: Position | null = null
@@ -224,6 +226,25 @@ class GameList {
 
   async tickAll() {
     this.set(await api.gameIds(this.query), true)
+  }
+
+  /** Waits for a change to several games and then offers to undo it. */
+  async change(work: Promise<void>) {
+    try {
+      await work
+      this.canUndo = true
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  async undo() {
+    this.canUndo = false
+    try {
+      await api.undoChange()
+    } catch (error) {
+      app.fail(error)
+    }
   }
 
   untickAll() {

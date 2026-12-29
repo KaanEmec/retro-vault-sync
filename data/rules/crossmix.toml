@@ -12,6 +12,7 @@ folders = "crossmix"
 file_systems = ["FAT32"]
 bios = "BIOS"
 saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
+retroarch = "RetroArch/.retroarch"
 delete = ["Roms/{folder}/{folder}_cache7.db"]
 steps = [
   "For a console that was empty before, run the EmuCleaner app.",

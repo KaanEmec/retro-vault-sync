@@ -23,6 +23,7 @@ lists = [
 ]
 bios = "bios"
 saves = ["saves"]
+retroarch = "system/configs/retroarch"
 pending_edits = ["system/configs/emulationstation/recovery/{folder}"]
 before = [
   "Turn the device off and take the card out, or quit EmulationStation if you export over the network.",

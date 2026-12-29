@@ -13,6 +13,7 @@ file_systems = ["FAT32"]
 lists = ["Roms/{folder}/miyoogamelist.xml", "Roms/{folder}/gamelist.xml"]
 bios = "BIOS"
 saves = ["Saves"]
+retroarch = "RetroArch/.retroarch"
 help = [
   "Open the console again. New files are found in the background.",
 ]

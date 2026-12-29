@@ -19,6 +19,7 @@ use crate::export::destination::drive_of;
 use crate::hash;
 use crate::progress::Progress;
 use crate::scan::{extension, file_name, stem};
+use crate::system_files::{self, Found};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
@@ -130,6 +131,15 @@ struct Run<'a> {
     report: Report,
 }
 
+/// Counts files where the import counts bytes, so only its stop is passed on.
+struct Quiet<'a>(&'a dyn Progress);
+
+impl Progress for Quiet<'_> {
+    fn cancelled(&self) -> bool {
+        self.0.cancelled()
+    }
+}
+
 /// Finished copies that aren't in the catalog yet.
 #[derive(Default)]
 struct Batch<'a> {
@@ -221,6 +231,7 @@ impl<'a> Run<'a> {
             }
         }
         self.commit()?;
+        self.system_files()?;
 
         self.report.saves = plan::saves(self.source);
         self.report.notes = plan::other_notes(self.source);
@@ -231,6 +242,42 @@ impl<'a> Run<'a> {
             }
             catalog.link_arcade_sets()
         })
+    }
+
+    /// The games are in the catalog now, and settings can be linked to them.
+    fn system_files(&mut self) -> Result<()> {
+        let found = &self.source.system;
+        let quiet = Quiet(self.meter.progress);
+        let mut kept = Vec::new();
+        let mut failed = Vec::new();
+        for file in &found.files {
+            let one = Found { files: vec![file.clone()], ..Found::default() };
+            match system_files::add(self.vault, &one, None, &quiet) {
+                Ok(added) => kept.extend(added),
+                Err(error) => failed.push((file.path.display().to_string(), error)),
+            }
+        }
+        let settings = Found { settings: found.settings.clone(), ..Found::default() };
+        match system_files::add(self.vault, &settings, Some(self.source_id), &quiet) {
+            Ok(added) => kept.extend(added),
+            Err(error) => failed.push(("settings".into(), error)),
+        }
+        for (name, error) in failed {
+            let is_file = match &error {
+                Error::Io { path, .. } => !path.starts_with(self.vault.root()),
+                Error::Refused(_) => true,
+                _ => false,
+            };
+            if !is_file {
+                return Err(error);
+            }
+            self.check_connected()?;
+            self.report.failed.push(ReportItem { name, detail: error.to_string() });
+        }
+        self.report.system_files = kept;
+        self.meter.done = self.meter.done.max(self.meter.total);
+        self.report_saving();
+        Ok(())
     }
 
     /// One unreadable file is a matter of that file, unless the whole source is gone.
@@ -253,7 +300,10 @@ impl<'a> Run<'a> {
         let mut stored = Vec::new();
         for (part, file) in game.files() {
             let same = before.as_ref().and_then(|release| unchanged(release, part, file));
-            stored.push(same.or_else(|| self.known.same(file)));
+            stored.push(match same {
+                Some(id) => Some(id),
+                None => self.known.same(file, self.meter.progress)?,
+            });
         }
         let mut existing = before.filter(|release| continues(release, game, &stored));
         if existing.is_none() {
@@ -358,7 +408,7 @@ impl<'a> Run<'a> {
         system: &str,
         name: &str,
     ) -> std::result::Result<(Option<Slot>, Option<Ready>), Failure> {
-        if let Some(id) = self.known.same(file) {
+        if let Some(id) = self.known.same(file, self.meter.progress)? {
             return Ok((Some(Slot::Stored(id)), None));
         }
         let copy = self.stage.copy(file, &mut self.meter)?;

@@ -10,6 +10,7 @@ use crate::identify;
 use crate::progress::Progress;
 use crate::reference::Reference;
 use crate::scan::{FoundFile, Scan, file_name, join, note, scan, slashed};
+use crate::system_files;
 use crate::{Error, Result};
 use formats::arcade::SetList;
 use formats::detect::Found;
@@ -51,6 +52,8 @@ pub struct Source {
     /// Artwork whose game isn't certain.
     pub(super) loose: Vec<Loose>,
     pub(super) saves: Vec<PathBuf>,
+    /// BIOS files and settings, wherever they lie.
+    pub(super) system: system_files::Found,
     /// Files that nothing here knows.
     pub(super) unknown: Vec<PathBuf>,
 }
@@ -144,16 +147,22 @@ impl Source {
             games: Vec::new(),
             loose: Vec::new(),
             saves: Vec::new(),
+            system: system_files::Found::default(),
             unknown: Vec::new(),
             request,
             library,
         };
         let mut pictures = Vec::new();
+        let mut scans = Vec::new();
         for root in outermost(&source.library.systems) {
             let tree = Tree::read(&root, &source.library, progress)?;
             source.add_games(&tree, lists);
             source.add_rest(&tree, &mut pictures);
             source.saves.extend(tree.saves);
+            scans.push(tree.scan);
+        }
+        if !source.request.chosen.is_file() {
+            source.find_system_files(&scans, progress)?;
         }
         let listed: HashSet<&Path> =
             source.games.iter().flat_map(|g| &g.media).map(|m| m.file.path.as_path()).collect();
@@ -350,6 +359,21 @@ impl Source {
                 self.unknown.push(full);
             }
         }
+    }
+
+    /// Some launchers want BIOS files among the games. They are no games then.
+    fn find_system_files(&mut self, scans: &[Scan], progress: &dyn Progress) -> Result<()> {
+        let library = &self.library;
+        let scans: Vec<&Scan> = scans.iter().collect();
+        self.system =
+            system_files::find(&library.system_paths, &library.settings, &scans, progress)?;
+        let known: HashSet<&Path> =
+            self.system.files.iter().map(|file| file.path.as_path()).collect();
+        self.unknown.retain(|path| !known.contains(path.as_path()));
+        self.games.retain(|game| {
+            game.arcade.is_some() || !game.files().all(|(_, file)| known.contains(&*file.path))
+        });
+        Ok(())
     }
 
     /// For a single file, the rest of its folder doesn't matter.

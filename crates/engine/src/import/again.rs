@@ -4,29 +4,31 @@
 use super::arcade::is_arcade;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use super::stage::Ready;
-use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::StoredFile;
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind};
-use crate::health::{MTIME_TOLERANCE, sha256_of};
+use crate::hash;
+use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
 use crate::vault::Vault;
+use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What a plan needs to know about the vault. It stays true until the vault changes.
 #[derive(Debug, Default)]
 pub struct Compared {
     pub(super) games: Vec<ComparedGame>,
-    /// Artwork whose bytes are in the vault, by its place in the source.
-    pub(super) media: HashSet<std::path::PathBuf>,
+    /// Artwork, system files and settings whose bytes are in the vault, by their place in the
+    /// source.
+    pub(super) files: HashSet<PathBuf>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -81,15 +83,23 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
         });
         for media in &game.media {
             if files.likely(&media.file).is_some() {
-                compared.media.insert(media.file.path.clone());
+                compared.files.insert(media.file.path.clone());
             }
         }
     }
     for loose in &source.loose {
         if files.likely(&loose.file).is_some() {
-            compared.media.insert(loose.file.path.clone());
+            compared.files.insert(loose.file.path.clone());
         }
     }
+    let system = &source.system;
+    let files = system.files.iter().map(|file| (&file.sha256, &file.path));
+    let all: Vec<_> =
+        files.chain(system.settings.iter().map(|one| (&one.sha256, &one.path))).collect();
+    let hashes: Vec<String> = all.iter().map(|(sha256, _)| sha256.to_string()).collect();
+    let stored = vault.catalog.files_with_sha256(&hashes)?;
+    let known_files = all.iter().filter(|(sha256, _)| stored.contains_key(*sha256));
+    compared.files.extend(known_files.map(|(_, path)| path.to_path_buf()));
     Ok(compared)
 }
 
@@ -223,10 +233,14 @@ impl<'a> KnownFiles<'a> {
     }
 
     /// A file with the same bytes.
-    pub fn same(&mut self, file: &SourceFile) -> Option<i64> {
-        let likely = self.likely(file)?;
-        let sha256 = likely.sha256.as_ref()?;
-        (sha256_of(&file.path).ok()? == *sha256).then_some(likely.id)
+    pub fn same(&mut self, file: &SourceFile, progress: &dyn Progress) -> Result<Option<i64>> {
+        let Some(likely) = self.likely(file) else { return Ok(None) };
+        match hash::sha256(&file.path, progress) {
+            Ok(sha256) => Ok((likely.sha256 == Some(sha256)).then_some(likely.id)),
+            Err(Error::Cancelled) => Err(Error::Cancelled),
+            // Copying it says what is wrong.
+            Err(_) => Ok(None),
+        }
     }
 }
 

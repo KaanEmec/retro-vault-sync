@@ -88,6 +88,22 @@ pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
     Ok(scan)
 }
 
+/// One file outside a scan, such as one the person points to. Its path is only its name.
+pub(crate) fn single(path: &Path) -> Result<FoundFile> {
+    let meta = fs::metadata(path).at(path)?;
+    let name = path.file_name().and_then(|name| name.to_str());
+    let Some(name) = name.filter(|_| meta.is_file()) else {
+        return Err(Error::Refused(format!("{} is not an ordinary file", path.display())));
+    };
+    Ok(FoundFile {
+        path: name.to_string(),
+        size: meta.len(),
+        modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        link_to: None,
+        members: archive::is_archive(name).then(|| archive::list(path).ok()).flatten(),
+    })
+}
+
 struct Walk<'a> {
     real_root: PathBuf,
     scan: Scan,

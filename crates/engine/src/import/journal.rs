@@ -4,6 +4,7 @@ use super::plan::{Choices, Saves};
 use super::source::Request;
 use super::stage;
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::system_files::Kept;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::Note;
@@ -28,6 +29,8 @@ pub struct Report {
     pub renamed: Vec<ReportItem>,
     /// Games and artwork that didn't come in.
     pub failed: Vec<ReportItem>,
+    /// BIOS files and settings that are in the vault now, with their console or emulator.
+    pub system_files: Vec<Kept>,
     /// They are still only in the source.
     pub saves: Option<Saves>,
     pub notes: Vec<Note>,
