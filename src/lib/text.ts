@@ -210,6 +210,7 @@ export const text = {
       `${kind} ${present ? 'present' : 'missing'} · ${title}`,
 
     tagSome: 'Tag',
+    more: 'More',
     someSelected: (games: number) => `${count(games, 'game')} selected`,
     addFavorites: 'Mark as favourites',
     addFavoritesText: 'Include in the Favourites filter',

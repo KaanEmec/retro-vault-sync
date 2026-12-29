@@ -80,6 +80,51 @@ pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> An
     answer
 }
 
+/// The id of an emulator that a folder table or a launcher writes its own way, such as
+/// `Beetle PSX`, `retroarch/mgba_rumble` or `DuckStation (Standalone)`. `None` when no
+/// emulator known for this console has that name.
+pub fn emulator_id(system: &str, name: &str) -> Option<&'static str> {
+    let ids = || rows().filter(|row| has(row.systems, system)).map(|row| row.emulator);
+    if let Some(id) = ids().find(|id| *id == name) {
+        return Some(id);
+    }
+    // Some tables name a second choice after the first.
+    let name = name.split(" or ").next()?.to_ascii_lowercase();
+    let program = name.contains("standalone") || name.contains("-sa");
+    let own_name = match name.split_once('/') {
+        Some(("libretro" | "retroarch" | "retroarch32", core)) => core,
+        Some((program, _)) => program,
+        None => &name,
+    };
+    let mut wanted = letters(&own_name.replace("standalone", ""));
+    for end in ["rumble", "32b", "32", "current"] {
+        if let Some(rest) = wanted.strip_suffix(end) {
+            wanted = rest.to_string();
+        }
+    }
+    let wanted = match wanted.replace("beetle", "mednafen").as_str() {
+        "finalburnneo" => "fbneo".to_string(),
+        "mednafencygne" => "mednafenwswan".into(),
+        "mednafenneopop" => "mednafenngp".into(),
+        other => other.to_string(),
+    };
+    let of_kind = |is_core: bool| {
+        ids().find(|id| match id.strip_prefix("libretro/") {
+            // Batocera leaves out the first part of `mednafen_pce_fast`.
+            Some(core) => {
+                let core = letters(core);
+                is_core && (core == wanted || core.strip_prefix("mednafen") == Some(&wanted))
+            }
+            None => !is_core && letters(id) == wanted,
+        })
+    };
+    if program { of_kind(false) } else { of_kind(true).or_else(|| of_kind(false)) }
+}
+
+fn letters(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
+}
+
 /// Cores that declare a system, as `libretro/<core>`. Which one is the default is
 /// the folder table's business.
 pub fn cores(system: &str) -> Vec<&'static str> {
@@ -183,6 +228,25 @@ mod tests {
         assert_eq!(opens("retrobat", "psx", "duckstation", "chd"), Answer::Yes);
         assert_eq!(opens("retrobat", "psx", "mednafen", "chd"), Answer::No);
         assert_eq!(opens("es-de", "psx", "mednafen", "chd"), Answer::Unknown);
+    }
+
+    #[test]
+    fn emulator_names_of_launchers_lead_to_one_id() {
+        for (system, name, id) in [
+            ("psx", "Beetle PSX", "libretro/mednafen_psx"),
+            ("psx", "PCSX ReARMed", "libretro/pcsx_rearmed"),
+            ("psx", "retroarch32/pcsx_rearmed_rumble", "libretro/pcsx_rearmed"),
+            ("psx", "libretro/mednafen_psx_hw", "libretro/mednafen_psx_hw"),
+            ("psx", "duckstation", "duckstation"),
+            ("snes", "Snes9x - Current", "libretro/snes9x"),
+            ("wonderswan", "Beetle Cygne", "libretro/mednafen_wswan"),
+            ("psp", "PPSSPP (Standalone)", "ppsspp"),
+            ("pcenginecd", "libretro/pce_fast", "libretro/mednafen_pce_fast"),
+        ] {
+            assert_eq!(emulator_id(system, name), Some(id), "{system} {name}");
+        }
+        assert_eq!(emulator_id("psx", "Snes9x"), None);
+        assert_eq!(emulator_id("psx", ""), None);
     }
 
     #[test]

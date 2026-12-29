@@ -1,7 +1,7 @@
 //! Which system files a game needs on a target, and whether a file is one of them.
 //! The data holds names, sizes and hashes only.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 const DATA: &str = include_str!("../../../data/bios.tsv");
@@ -347,6 +347,36 @@ pub fn check(need: &Need, have: &[Found]) -> State {
     })
 }
 
+/// Whether a file could be a system file, by its name or its size. Saves hashing the others.
+pub fn could_be(name: &str, size: u64) -> bool {
+    static KNOWN: OnceLock<(HashSet<String>, HashSet<u64>)> = OnceLock::new();
+    let (names, sizes) = KNOWN.get_or_init(|| {
+        let names = rows().iter().map(|row| name_of(row.path).to_ascii_lowercase());
+        (names.collect(), rows().iter().filter_map(|row| number(row.size)).collect())
+    });
+    sizes.contains(&size) || names.contains(&name.to_ascii_lowercase())
+}
+
+/// The system files with this name. A path in a BIOS folder, such as `dc/dc_boot.bin`, counts
+/// more than the bare name. The content may still be something else.
+pub fn named(path: &str) -> Vec<Known> {
+    let place = |row: &Row| row.path.trim_start_matches('/').eq_ignore_ascii_case(path);
+    let name = |row: &Row| name_of(row.path).eq_ignore_ascii_case(name_of(path));
+    let by_place = distinct(rows().iter().filter(|row| place(row)));
+    if by_place.is_empty() { distinct(rows().iter().filter(|row| name(row))) } else { by_place }
+}
+
+fn distinct(rows: impl Iterator<Item = &'static Row>) -> Vec<Known> {
+    let mut known: Vec<Known> = Vec::new();
+    for row in rows {
+        let one = Known { system: row.system, list: row.list, path: row.path };
+        if !known.contains(&one) {
+            known.push(one);
+        }
+    }
+    known
+}
+
 /// Which system files this is, whatever it is called.
 pub fn recognise(found: &Found) -> Vec<Known> {
     static BY_MD5: OnceLock<HashMap<&str, Vec<&Row>>> = OnceLock::new();
@@ -360,14 +390,7 @@ pub fn recognise(found: &Found) -> Vec<Known> {
         index
     });
     let md5 = found.md5.to_ascii_lowercase();
-    let mut known: Vec<Known> = Vec::new();
-    for row in index.get(md5.as_str()).into_iter().flatten() {
-        let one = Known { system: row.system, list: row.list, path: row.path };
-        if !known.contains(&one) {
-            known.push(one);
-        }
-    }
-    known
+    distinct(index.get(md5.as_str()).into_iter().flatten().copied())
 }
 
 #[cfg(test)]

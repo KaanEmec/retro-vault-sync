@@ -6,6 +6,7 @@
 
 pub mod edits;
 pub mod files;
+pub(crate) mod manage;
 pub mod operations;
 pub mod questions;
 pub mod releases;
@@ -154,6 +155,11 @@ impl Catalog {
 
     pub(crate) fn set_meta(&self, key: &str, value: &str) -> Result<()> {
         self.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", [key, value])?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_meta(&self, key: &str) -> Result<()> {
+        self.execute("DELETE FROM meta WHERE key = ?1", [key])?;
         Ok(())
     }
 
