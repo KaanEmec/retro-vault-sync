@@ -60,22 +60,21 @@ pub fn get(id: &str) -> Option<&'static System> {
     all().iter().find(|s| s.id == id)
 }
 
-/// The console for an id, full name or folder name in any case. None for names that differ between
-/// launchers, such as `NGC`: use [`FolderSet::for_folder`] for those.
+/// The console for an id, full name, RetroArch database or folder name, however it is written. None for
+/// names that differ between launchers, such as `NGC`: use [`FolderSet::for_folder`] for those.
 pub fn find(name: &str) -> Option<&'static System> {
-    // An import asks this for every folder of a source.
-    static NAMES: LazyLock<[HashMap<String, &System>; 2]> = LazyLock::new(|| {
-        [lower, letters].map(|key| {
-            let mut names = HashMap::new();
-            for system in all() {
-                for name in [system.id, system.name].iter().chain(&system.aliases) {
-                    names.entry(key(name)).or_insert(system);
-                }
-            }
-            names
-        })
+    static NAMES: LazyLock<HashMap<String, &System>> = LazyLock::new(|| {
+        let mut names = HashMap::new();
+        let mut add = |name: &str, system| {
+            names.entry(letters(name)).or_insert(system);
+        };
+        // An id wins over another console's alias, and an alias over a shared database.
+        all().iter().for_each(|s| add(s.id, s));
+        all().iter().for_each(|s| s.aliases.iter().chain([&s.name]).for_each(|n| add(n, s)));
+        all().iter().for_each(|s| s.libretro_db.iter().for_each(|n| add(n, s)));
+        names
     });
-    NAMES[0].get(&lower(name)).or_else(|| NAMES[1].get(&letters(name))).copied()
+    NAMES.get(&letters(name)).copied()
 }
 
 /// The folders of a target, by the name in its rule file. None if there is no such table.
@@ -89,11 +88,6 @@ pub fn folders(set: &str) -> Option<&'static FolderSet> {
     SETS.get(set)
 }
 
-/// The folders of all launchers, for asking which consoles use a file type.
-pub fn every_folder() -> impl Iterator<Item = &'static Folder> {
-    TABLES.iter().filter_map(|(name, ..)| folders(name)).flat_map(FolderSet::iter)
-}
-
 impl FolderSet {
     /// None means that the launcher doesn't support the console.
     pub fn for_system(&self, id: &str) -> Option<&Folder> {
@@ -102,16 +96,10 @@ impl FolderSet {
 
     /// The consoles kept in a folder, the folder's own console first. With several, ask the person.
     pub fn for_folder(&self, name: &str) -> Vec<&'static System> {
-        let matching = |same: fn(&str, &str) -> bool| {
-            let mut found: Vec<&Folder> =
-                self.0.iter().filter(|f| f.names().any(|n| same(n, name))).collect();
-            found.sort_by_key(|f| !f.note.is_empty());
-            found
-        };
-        let mut found = matching(same_name);
-        if found.is_empty() {
-            found = matching(same_letters);
-        }
+        let name = letters(name);
+        let mut found: Vec<&Folder> =
+            self.0.iter().filter(|f| f.names().any(|n| letters(n) == name)).collect();
+        found.sort_by_key(|f| !f.note.is_empty());
         found.iter().filter_map(|f| get(f.system)).collect()
     }
 
@@ -165,26 +153,11 @@ impl Folder {
     }
 }
 
-/// MinUI reads only the tag at the end, so `Super Nintendo (SFC)` is `SFC`.
-fn tag(name: &str) -> &str {
-    name.strip_suffix(')').and_then(|n| n.rsplit_once('(')).map_or(name, |(_, tag)| tag)
-}
-
-fn lower(name: &str) -> String {
-    tag(name).to_lowercase()
-}
-
-fn same_name(a: &str, b: &str) -> bool {
-    lower(a) == lower(b)
-}
-
-/// muOS ignores spaces and dashes in folder names. People add them too.
+/// What counts in a folder name. MinUI reads only the tag at the end, so `Super Nintendo (SFC)` is `SFC`.
+/// muOS ignores spaces and dashes, and people add them.
 fn letters(name: &str) -> String {
-    lower(name).replace([' ', '-', '_', '+'], "")
-}
-
-fn same_letters(a: &str, b: &str) -> bool {
-    letters(a) == letters(b)
+    let tag = name.strip_suffix(')').and_then(|n| n.rsplit_once('(')).map_or(name, |(_, tag)| tag);
+    tag.to_lowercase().replace([' ', '-', '_', '+'], "")
 }
 
 fn rows<const N: usize>(table: &'static str) -> impl Iterator<Item = [&'static str; N]> {
