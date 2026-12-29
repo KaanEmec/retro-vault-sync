@@ -1,0 +1,45 @@
+# The export root is the home folder. Ludo's lists are tab-separated text: path, name and CRC32.
+# It shows one picture for each game, so the cover comes first. Unlike RetroArch it keeps `"` in picture names.
+id = "ludo"
+name = "Ludo"
+product = "ludo"
+writer = "playlist"
+runs_on = ["linux"]
+version = "0.22.5"
+sources = [
+  "https://github.com/libretro/ludo/blob/7a2dc452c72e43dc06b5ecc711c3d03c8aeeb261/playlists/playlists.go",
+  "https://github.com/libretro/ludo/blob/7a2dc452c72e43dc06b5ecc711c3d03c8aeeb261/settings/defaults.go",
+  "https://github.com/libretro/ludo/blob/7a2dc452c72e43dc06b5ecc711c3d03c8aeeb261/menu/thumbnail.go",
+]
+folders = "vault"
+lists = [".local/share/ludo/playlists/{libretro}.csv"]
+bios = ".local/share/ludo/system"
+saves = [".local/share/ludo/savefiles", ".local/share/ludo/savestates"]
+close = ["ludo"]
+steps = ["Start Ludo again."]
+help = ["Ludo shows only consoles it has a core for.", "Ludo reads its lists when it starts."]
+
+media = [
+  { name = "Named_Snaps", from = ["cover", "box_3d", "mix", "screenshot", "title_screen"], path = ".local/share/ludo/thumbnails/{libretro}/Named_Snaps/{title}.png", formats = ["png"], max = [512, 1024], guessed = true },
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+
+[fields]
+title = { name = "name" }
+
+[[detect]]
+all = [".local/share/ludo/playlists"]

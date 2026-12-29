@@ -1,0 +1,72 @@
+# The export root is the folder that holds RetroBat.exe.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# Here the emulator tags in the list count. RetroBat ignores a pair that it doesn't list for the console.
+id = "retrobat"
+name = "RetroBat"
+product = "retrobat"
+writer = "gamelist"
+runs_on = ["windows"]
+version = "8.4.1"
+sources = [
+  "https://github.com/RetroBat-Official/emulationstation/blob/db10c3caccdbdb70a0f12ff699665d14d672de57/es-app/src/MetaData.cpp",
+  "https://github.com/RetroBat-Official/retrobat/blob/fa66f6874a67acdb6f3674cbf60c4496d7f9fe26/CHANGELOG.md",
+  "https://github.com/RetroBat-Official/retrobat/blob/fa66f6874a67acdb6f3674cbf60c4496d7f9fe26/system/templates/emulationstation/emulatorLauncher.cfg",
+  "https://wiki.retrobat.org/",
+]
+folders = "retrobat"
+file_systems = ["NTFS", "exFAT"]
+lists = [
+  "roms/{folder}/gamelist.xml",
+  "emulationstation/.emulationstation/gamelists/{folder}/gamelist.xml",
+]
+bios = "bios"
+saves = ["saves"]
+close = ["RetroBat.exe", "emulationstation.exe"]
+pending_edits = ["emulationstation/.emulationstation/recovery/{folder}"]
+steps = ["Start RetroBat again."]
+help = ["If RetroBat was open during the export, choose Update gamelists in its game settings."]
+not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "marquee", from = ["logo"], path = "roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "roms/{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"] },
+  { name = "boxback", from = ["back_cover"], path = "roms/{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"] },
+  { name = "cartridge", from = ["physical_media"], path = "roms/{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"] },
+  { name = "fanart", from = ["fanart"], path = "roms/{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"] },
+  { name = "bezel", from = ["bezel"], path = "roms/{folder}/images/{dir}{stem}-bezel.{ext}", formats = ["png", "jpg"] },
+  { name = "map", from = ["map"], path = "roms/{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "other"]
+
+[roms]
+path = "roms/{folder}"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "emulator", changed = "only an emulator and core that RetroBat lists for the console are used" }
+core = { name = "core", changed = "only an emulator and core that RetroBat lists for the console are used" }
+
+[[detect]]
+all = ["retrobat.ini", "RetroBat.exe"]
+version_file = "system/version.info"

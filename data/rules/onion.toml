@@ -1,0 +1,61 @@
+id = "onion"
+name = "Onion"
+product = "onion"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "4.3.1-1"
+sources = [
+  "https://github.com/OnionUI/Onion/tree/07505ea58c7bba698d6b9220ff43946a43cac76b",
+  "https://onionui.github.io/docs/advanced/scraping",
+]
+folders = "onion"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["Saves"]
+delete = ["Roms/{folder}/{folder}_cache6.db", "Roms/{folder}/{folder}_cache2.db"]
+help = [
+  "Press SELECT in a game list and choose Refresh all roms.",
+  "Some consoles show up only after their package is installed on the device.",
+  "Games in subfolders show their file names.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+subfolders = false
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{stem}.png"
+formats = ["png"]
+max = [250, 360]
+
+[fields]
+title = { name = "name" }
+
+[options]
+list = "miyoogamelist.xml"
+list-when = "title-differs"
+list-holds = "every-game"
+console-config = "Emu/{folder}/config.json"
+
+[[detect]]
+all = [".tmp_update/onionVersion/version.txt"]
+version_file = ".tmp_update/onionVersion/version.txt"
+
+[[detect]]
+all = ["Emu", "RApp", "App", "Roms", "miyoo"]
+none = [".allium", "spruce", "App/PyUI"]

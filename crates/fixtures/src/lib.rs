@@ -1,1 +1,57 @@
 //! Invented libraries for tests. Nothing here comes from a real game, BIOS or cover.
+//!
+//! Everything is deterministic: the same call gives the same bytes on every system.
+//! These are test helpers, so they panic when the file system fails.
+
+pub mod disc;
+mod layouts;
+mod media;
+pub mod rom;
+mod snapshot;
+
+pub use layouts::{alternate_cover, cover, layout_a, layout_b};
+pub use media::{jpeg, png, zip};
+pub use snapshot::{Diff, Snapshot};
+
+use std::fs;
+use std::path::Path;
+
+/// Writes one file below `root`, creating its folders. `path` uses `/`.
+/// A path ending in `/` creates an empty folder.
+pub fn write(root: &Path, path: &str, bytes: &[u8]) {
+    let target = root.join(path);
+    if path.ends_with('/') {
+        fs::create_dir_all(&target).expect("create fixture folder");
+        return;
+    }
+    let folder = target.parent().expect("a file has a folder");
+    fs::create_dir_all(folder).expect("create fixture folder");
+    fs::write(&target, bytes).expect("write fixture file");
+}
+
+/// Writes many files: `tree(root, &[("Roms/GBA/Orbit.gba", &rom::gba(1))])`.
+pub fn tree(root: &Path, files: &[(&str, &[u8])]) {
+    for (path, bytes) in files {
+        write(root, path, bytes);
+    }
+}
+
+/// `len` bytes of noise that depend only on `seed` (SplitMix64).
+pub fn bytes(seed: u64, len: usize) -> Vec<u8> {
+    let mut state = seed;
+    let mut out = Vec::with_capacity(len + 8);
+    while out.len() < len {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        out.extend_from_slice(&(z ^ (z >> 31)).to_le_bytes());
+    }
+    out.truncate(len);
+    out
+}
+
+/// Copies `value` into `target` at `offset`.
+fn put(target: &mut [u8], offset: usize, value: &[u8]) {
+    target[offset..offset + value.len()].copy_from_slice(value);
+}

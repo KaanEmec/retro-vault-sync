@@ -1,0 +1,52 @@
+id = "anbernic-stock"
+name = "Anbernic stock"
+product = "anbernic-stock"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "20261129"
+sources = [
+  "https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/tree/9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4",
+  "https://github.com/cbepx-me/RG35xx-P-RG35xx-H-Modification/wiki/Stock-OS-Practical-Guide",
+]
+folders = "anbernic-stock"
+file_systems = ["FAT32"]
+bios = "bios"
+saves = ["save", "saves_RA", "states_RA", "save_nds", ".pcsx/memcards", ".config/ppsspp/PSP/SAVEDATA"]
+steps = [
+  "Restart the device. This step is not confirmed.",
+]
+help = [
+  "Look on the card you copied to. The two cards are listed separately.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+subfolders = false
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{stem}.png"
+formats = ["png"]
+canvas = [320, 240]
+
+[[detect]]
+all = ["Roms/*/Imgs", "saves_RA"]
+
+[[detect]]
+all = ["Roms/*/Imgs", "states_RA"]
+
+[[detect]]
+all = ["Roms/*/Imgs", "anbernic"]

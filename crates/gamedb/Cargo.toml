@@ -1,0 +1,17 @@
+[package]
+name = "gamedb"
+description = "Builds the optional game database from DAT files. The app does not link it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+formats.workspace = true
+flate2.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+zip.workspace = true

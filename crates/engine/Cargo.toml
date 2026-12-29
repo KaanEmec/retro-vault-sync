@@ -8,17 +8,29 @@ license.workspace = true
 [dependencies]
 formats.workspace = true
 crc32fast.workspace = true
+flate2.workspace = true
 image.workspace = true
 md-5.workspace = true
 rusqlite.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+unicode-normalization.workspace = true
+ureq.workspace = true
 uuid.workspace = true
 zip.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 fixtures.workspace = true
+gamedb.workspace = true

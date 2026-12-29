@@ -1,1 +1,312 @@
-//! Not written yet.
+//! Managed files, their hashes and their condition.
+
+use super::{CHUNK, Catalog, id_list, named};
+use crate::{Error, Result};
+use rusqlite::Row;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+formats::named_enum! {
+    FileKind { Rom = "rom", Media = "media", Bios = "bios", Settings = "settings" }
+}
+
+formats::named_enum! {
+    /// Condition of a file or a game, best first.
+    Status {
+        Available = "available",
+        /// Never checked, or a game without files.
+        Unknown = "unknown",
+        Changed = "changed",
+        Missing = "missing",
+    }
+}
+
+formats::named_enum! {
+    HashState { Queued = "queued", Done = "done", Failed = "failed" }
+}
+
+/// A file that was just copied into the vault and compared with its source.
+#[derive(Debug, Clone)]
+pub struct NewFile {
+    /// Relative to the vault, with `/`.
+    pub path: String,
+    pub kind: FileKind,
+    pub size: u64,
+    /// Seconds since 1970.
+    pub mtime: i64,
+    pub sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StoredFile {
+    pub id: i64,
+    pub path: String,
+    pub kind: FileKind,
+    pub size: u64,
+    pub mtime: i64,
+    pub sha256: Option<String>,
+    pub status: Status,
+    pub checked_at: Option<String>,
+}
+
+/// One digest of a file or of a part of it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FileHash {
+    /// `raw`, `headerless`, `member:<name>` or `track:<n>`.
+    pub scope: String,
+    /// `crc32`, `md5`, `sha1`.
+    pub algo: String,
+    pub state: HashState,
+    pub value: Option<String>,
+    /// Bytes the digest covers.
+    pub size: Option<u64>,
+}
+
+/// Something wrong with one file, however many games it touches.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Problem {
+    /// `None` for a part that was never found.
+    pub file: Option<StoredFile>,
+    /// Path of the file in the vault, or the name of the part.
+    pub name: String,
+    pub status: Status,
+    pub releases: Vec<Affected>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Affected {
+    pub release: i64,
+    pub title: String,
+    pub system: String,
+}
+
+/// `path` must stay below the folder it is relative to, on every operating system.
+pub(crate) fn check_relative(path: &str) -> Result<()> {
+    let drive = path.as_bytes().get(1) == Some(&b':');
+    let steps = path.split('/').any(|part| matches!(part, "" | "." | ".."));
+    if drive || steps || path.contains(['\\', '\0']) {
+        return Err(Error::Invalid(format!("not a path inside its folder: {path:?}")));
+    }
+    Ok(())
+}
+
+/// Reads a row that has all columns of `files`.
+pub(super) fn stored_file(r: &Row) -> rusqlite::Result<StoredFile> {
+    Ok(StoredFile {
+        id: r.get("id")?,
+        path: r.get("path")?,
+        kind: named(r, "kind", FileKind::parse)?,
+        size: r.get("size")?,
+        mtime: r.get("mtime")?,
+        sha256: r.get("sha256")?,
+        status: named(r, "status", Status::parse)?,
+        checked_at: r.get("checked_at")?,
+    })
+}
+
+impl Catalog {
+    pub fn add_file(&self, file: &NewFile) -> Result<i64> {
+        check_relative(&file.path)?;
+        self.insert(
+            "INSERT INTO files (path, kind, size, mtime, sha256, status, checked_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'available', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+            (&file.path, file.kind.as_str(), file.size, file.mtime, &file.sha256),
+        )
+    }
+
+    /// Files by id, in no particular order.
+    pub fn files(&self, ids: &[i64]) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE id IN (SELECT value FROM json_each(?1))",
+            [id_list(ids)],
+            stored_file,
+        )
+    }
+
+    /// The managed file with this path. Case doesn't matter for plain letters.
+    pub fn file_at(&self, path: &str) -> Result<Option<StoredFile>> {
+        let found = self.rows("SELECT * FROM files WHERE path = ?1", [path], stored_file)?;
+        Ok(found.into_iter().next())
+    }
+
+    /// Files whose bytes are already in the vault, by SHA-256.
+    pub fn files_with_sha256(&self, values: &[String]) -> Result<HashMap<String, StoredFile>> {
+        let mut found = HashMap::new();
+        for chunk in values.chunks(CHUNK) {
+            let files = self.rows(
+                "SELECT * FROM files WHERE sha256 IN (SELECT value FROM json_each(?1))",
+                [super::to_json(&chunk)?],
+                stored_file,
+            )?;
+            found.extend(files.into_iter().filter_map(|f| Some((f.sha256.clone()?, f))));
+        }
+        Ok(found)
+    }
+
+    /// Releases that have any of these files as a part, as `(file, release)`.
+    pub fn releases_with_files(&self, files: &[i64]) -> Result<Vec<(i64, i64)>> {
+        self.rows(
+            "SELECT file_id, release_id FROM release_files
+             WHERE file_id IN (SELECT value FROM json_each(?1)) ORDER BY file_id, release_id",
+            [id_list(files)],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
+    pub fn set_hashes(&self, file: i64, hashes: &[FileHash]) -> Result<()> {
+        self.batch(|| {
+            for hash in hashes {
+                self.execute(
+                    "INSERT OR REPLACE INTO file_hashes (file_id, scope, algo, state, value, size)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    (file, &hash.scope, &hash.algo, hash.state.as_str(), &hash.value, hash.size),
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn hashes(&self, files: &[i64]) -> Result<HashMap<i64, Vec<FileHash>>> {
+        let mut found: HashMap<i64, Vec<FileHash>> = HashMap::new();
+        let rows = self.rows(
+            "SELECT * FROM file_hashes WHERE file_id IN (SELECT value FROM json_each(?1))
+             ORDER BY file_id, scope, algo",
+            [id_list(files)],
+            |r| {
+                let hash = FileHash {
+                    scope: r.get("scope")?,
+                    algo: r.get("algo")?,
+                    state: named(r, "state", HashState::parse)?,
+                    value: r.get("value")?,
+                    size: r.get("size")?,
+                };
+                Ok((r.get::<_, i64>("file_id")?, hash))
+            },
+        )?;
+        for (file, hash) in rows {
+            found.entry(file).or_default().push(hash);
+        }
+        Ok(found)
+    }
+
+    pub fn file_count(&self) -> Result<u64> {
+        Ok(self.rows("SELECT count(*) FROM files", [], |r| r.get(0))?[0])
+    }
+
+    /// The next files after `after`, for work that goes through the whole vault in steps.
+    pub fn files_after(&self, after: i64, limit: usize) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE id > ?1 ORDER BY id LIMIT ?2",
+            (after, limit),
+            stored_file,
+        )
+    }
+
+    pub fn files_with_status(&self, status: Status) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT * FROM files WHERE status = ?1 ORDER BY path",
+            [status.as_str()],
+            stored_file,
+        )
+    }
+
+    /// Stores what a check found, and the time of the check.
+    pub fn set_status(&self, files: &[i64], status: Status) -> Result<()> {
+        let files = id_list(files);
+        self.batch(|| {
+            let affected = self.rows(
+                "SELECT DISTINCT release_id FROM files JOIN release_files ON file_id = id
+                 WHERE id IN (SELECT value FROM json_each(?1)) AND status != ?2",
+                (&files, status.as_str()),
+                |r| r.get(0),
+            )?;
+            self.touch(&affected);
+            self.execute(
+                "UPDATE files SET status = ?2, checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                 WHERE id IN (SELECT value FROM json_each(?1))",
+                (&files, status.as_str()),
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Stores a new modification time of a file whose bytes are still the same.
+    pub(crate) fn set_mtime(&self, file: i64, mtime: i64) -> Result<()> {
+        self.execute("UPDATE files SET mtime = ?2 WHERE id = ?1", (file, mtime))?;
+        Ok(())
+    }
+
+    /// Notes that a file now has another path in the vault. Its id and all links stay.
+    pub fn move_file(&self, file: i64, path: &str) -> Result<()> {
+        check_relative(path)?;
+        self.execute("UPDATE files SET path = ?2 WHERE id = ?1", (file, path))?;
+        Ok(())
+    }
+
+    /// Missing and changed files, each once with every game it touches, then parts that
+    /// were never found. A system file touches all games of its system.
+    pub fn problems(&self) -> Result<Vec<Problem>> {
+        self.read(|| {
+            let mut problems = self.file_problems()?;
+            problems.extend(self.missing_parts()?);
+            Ok(problems)
+        })
+    }
+
+    fn file_problems(&self) -> Result<Vec<Problem>> {
+        let mut problems = self.rows(
+            "SELECT * FROM files WHERE status IN ('missing', 'changed') ORDER BY path",
+            [],
+            |r| {
+                let file = stored_file(r)?;
+                let (name, status) = (file.path.clone(), file.status);
+                Ok(Problem { file: Some(file), name, status, releases: Vec::new() })
+            },
+        )?;
+        let links = self.rows(
+            "WITH bad AS MATERIALIZED (SELECT id FROM files WHERE status IN ('missing', 'changed')),
+             used AS (
+               SELECT file_id, release_id FROM release_files WHERE file_id IN bad
+               UNION SELECT file_id, release_id FROM media WHERE file_id IN bad
+               UNION SELECT file_id, release_id FROM settings_files WHERE file_id IN bad
+               UNION SELECT s.file_id, r.id FROM system_files s JOIN releases r
+                 ON r.system = s.system WHERE s.file_id IN bad
+             )
+             SELECT file_id, release_id, title, system FROM used JOIN listing USING (release_id)
+             ORDER BY sort_key, release_id",
+            [],
+            |r| Ok((r.get::<_, i64>("file_id")?, affected(r)?)),
+        )?;
+        let place: HashMap<i64, usize> = problems
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((p.file.as_ref()?.id, i)))
+            .collect();
+        for (file, release) in links {
+            if let Some(&i) = place.get(&file) {
+                problems[i].releases.push(release);
+            }
+        }
+        Ok(problems)
+    }
+
+    fn missing_parts(&self) -> Result<Vec<Problem>> {
+        self.rows(
+            "SELECT name, release_id, title, system FROM release_files JOIN listing USING (release_id)
+             WHERE file_id IS NULL ORDER BY sort_key, release_id, position",
+            [],
+            |r| {
+                Ok(Problem {
+                    file: None,
+                    name: r.get("name")?,
+                    status: Status::Missing,
+                    releases: vec![affected(r)?],
+                })
+            },
+        )
+    }
+}
+
+fn affected(r: &Row) -> rusqlite::Result<Affected> {
+    Ok(Affected { release: r.get("release_id")?, title: r.get("title")?, system: r.get("system")? })
+}

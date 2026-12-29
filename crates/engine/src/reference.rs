@@ -1,1 +1,421 @@
-//! Not written yet.
+//! The optional game database, built by the `gamedb` crate. Without it every
+//! lookup answers nothing and the app takes names from the files.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use formats::dat::name_key;
+use formats::names::{self, title_key};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
+
+use crate::{Error, Result};
+
+pub mod database_download;
+#[cfg(test)]
+mod tests;
+
+/// The `user_version` this reader understands.
+const SCHEMA: i64 = 1;
+/// Below this two titles are not worth asking about.
+const SIMILAR: f32 = 0.75;
+
+/// Digests of one file or one of its forms, as lower case hex.
+#[derive(Debug, Clone, Default)]
+pub struct Fingerprint {
+    pub size: Option<u64>,
+    pub crc32: Option<String>,
+    pub md5: Option<String>,
+    pub sha1: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidence {
+    Sha1,
+    Md5,
+    Crc32,
+    Serial,
+    Name,
+}
+
+impl Evidence {
+    /// As the catalog stores it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sha1 => "sha1",
+            Self::Md5 => "md5",
+            Self::Crc32 => "crc32",
+            Self::Serial => "serial",
+            Self::Name => "name",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    /// `redump`, `no-intro` or `mame`.
+    pub source: String,
+    pub list: String,
+    pub version: String,
+    /// The name of the entry as the list writes it.
+    pub entry: String,
+    pub title: String,
+    pub region: Option<String>,
+    pub revision: Option<String>,
+    pub system: String,
+    /// Entries of one list with the same value are editions of one game.
+    pub parent: String,
+    pub by: Evidence,
+    /// The content is a known good copy. A serial or a name never says that.
+    pub verified: bool,
+}
+
+/// What a downloaded database holds, for Settings and for the credits.
+#[derive(Debug, Clone)]
+pub struct List {
+    pub source: String,
+    pub name: String,
+    pub version: String,
+    pub notice: String,
+}
+
+/// A title of one console, prepared for comparing.
+struct Candidate {
+    entry: i64,
+    pairs: HashSet<(char, char)>,
+    numbers: Vec<String>,
+}
+
+pub struct Reference {
+    db: Option<Connection>,
+    /// Titles per console, read on the first unknown name.
+    titles: RefCell<HashMap<String, Vec<Candidate>>>,
+}
+
+fn unreadable(e: rusqlite::Error) -> Error {
+    Error::Invalid(format!("the game database could not be read: {e}"))
+}
+
+fn blob(hex: &str) -> Option<Vec<u8>> {
+    (0..hex.len() / 2).map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect()
+}
+
+/// Two-letter pairs of the title key, so that a typo costs little.
+fn pairs(title: &str) -> HashSet<(char, char)> {
+    let chars: Vec<char> = format!(" {} ", title_key(title)).chars().collect();
+    chars.windows(2).map(|w| (w[0], w[1])).collect()
+}
+
+/// `Star Hopper 2` is another game than `Star Hopper 3`, however alike.
+fn numbers(title: &str) -> Vec<String> {
+    let roman = ["ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+    let is_number =
+        |w: &String| w.bytes().all(|b| b.is_ascii_digit()) || roman.contains(&w.as_str());
+    let words = title.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase);
+    words.filter(|w| !w.is_empty() && is_number(w)).collect()
+}
+
+impl Reference {
+    /// No database.
+    pub fn none() -> Self {
+        Self { db: None, titles: RefCell::default() }
+    }
+
+    /// Opens the database read-only. A file that is not there is not an error.
+    pub fn open(path: &Path) -> Result<Self> {
+        if !path.exists() {
+            return Ok(Self::none());
+        }
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let db = Connection::open_with_flags(path, flags).map_err(unreadable)?;
+        // The file may be one a person picked: its schema gets no say.
+        db.execute_batch("PRAGMA trusted_schema = OFF").map_err(unreadable)?;
+        let version: i64 =
+            db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(unreadable)?;
+        let tables: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table'
+                 AND name IN ('lists', 'entries', 'files', 'serials')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(unreadable)?;
+        if version != SCHEMA || tables != 4 {
+            return Err(Error::Invalid(format!(
+                "{}: not a game database this app can read",
+                path.display()
+            )));
+        }
+        Ok(Self { db: Some(db), titles: RefCell::default() })
+    }
+
+    pub fn is_available(&self) -> bool {
+        self.db.is_some()
+    }
+
+    pub fn lists(&self) -> Result<Vec<List>> {
+        let Some(db) = &self.db else { return Ok(Vec::new()) };
+        let mut query = db
+            .prepare("SELECT source, name, version, notice FROM lists ORDER BY id")
+            .map_err(unreadable)?;
+        let rows = query
+            .query_map([], |r| {
+                Ok(List {
+                    source: r.get(0)?,
+                    name: r.get(1)?,
+                    version: r.get(2)?,
+                    notice: r.get(3)?,
+                })
+            })
+            .map_err(unreadable)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(unreadable)
+    }
+
+    /// A file by its content. Give every form of it, such as raw and without header.
+    /// An entry of `system` is preferred, another console still counts.
+    pub fn file(&self, system: Option<&str>, forms: &[Fingerprint]) -> Result<Option<Match>> {
+        let Some(db) = &self.db else { return Ok(None) };
+        for by in [Evidence::Sha1, Evidence::Md5, Evidence::Crc32] {
+            for form in forms {
+                let found = hits(db, form, by).map_err(unreadable)?;
+                if found.is_empty() {
+                    continue;
+                }
+                // Without a SHA-1 a CRC32 can stand for two different files.
+                let distinct: HashSet<_> = found.iter().filter_map(|h| h.sha1.as_ref()).collect();
+                let ambiguous = by == Evidence::Crc32 && form.sha1.is_none() && distinct.len() > 1;
+                let ids: Vec<i64> = found.iter().map(|h| h.entry).collect();
+                let matches = matches(db, &ids, by).map_err(unreadable)?;
+                if ambiguous && !same_game(&matches) {
+                    return Ok(None);
+                }
+                return Ok(prefer(matches, system).map(|(id, mut m)| {
+                    m.verified = !found.iter().any(|h| h.entry == id && h.bad);
+                    m
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// A disc by the content of its tracks, cue or GDI text left out, else by the
+    /// serial on the disc. It is verified only when exactly the entry's tracks are there.
+    pub fn disc(
+        &self,
+        system: Option<&str>,
+        tracks: &[Fingerprint],
+        serial: Option<&str>,
+    ) -> Result<Option<Match>> {
+        let Some(db) = &self.db else { return Ok(None) };
+        if let Some(found) = by_tracks(db, system, tracks).map_err(unreadable)? {
+            return Ok(Some(found));
+        }
+        let Some(serial) = serial else { return Ok(None) };
+        let serial: String = serial.chars().filter(char::is_ascii_alphanumeric).collect();
+        let mut query = db
+            .prepare_cached("SELECT entry_id FROM serials WHERE serial = ?1")
+            .map_err(unreadable)?;
+        let ids = query
+            .query_map([serial.to_ascii_uppercase()], |r| r.get(0))
+            .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
+            .map_err(unreadable)?;
+        let mut found = matches(db, &ids, Evidence::Serial).map_err(unreadable)?;
+        if let Some(system) = system {
+            found.retain(|(_, m)| m.system == system);
+        }
+        if !same_game(&found) {
+            return Ok(None);
+        }
+        // Several revisions can carry one serial: then the revision is not known.
+        let several = found.iter().any(|(_, m)| m.revision != found[0].1.revision);
+        Ok(prefer(found, system).map(|(_, mut m)| {
+            if several {
+                m.revision = None;
+            }
+            m
+        }))
+    }
+
+    /// An entry of this console with the same name, tags included. `name` has no
+    /// extension. This is a suggestion, never proof.
+    pub fn name(&self, system: &str, name: &str) -> Result<Option<Match>> {
+        let Some(db) = &self.db else { return Ok(None) };
+        let mut query =
+            db.prepare_cached("SELECT id FROM entries WHERE name_key = ?1").map_err(unreadable)?;
+        let ids = query
+            .query_map([name_key(name)], |r| r.get(0))
+            .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
+            .map_err(unreadable)?;
+        let mut found = matches(db, &ids, Evidence::Name).map_err(unreadable)?;
+        found.retain(|(_, m)| m.system == system);
+        Ok(prefer(found, Some(system)).map(|(_, m)| m))
+    }
+
+    /// Up to three games of this console with a similar title, best first, to ask
+    /// about. The score is the share of two-letter pairs both titles have, from 0 to 1.
+    /// Tags are ignored and numbers must be equal.
+    pub fn similar(&self, system: &str, name: &str) -> Result<Vec<(Match, f32)>> {
+        let Some(db) = &self.db else { return Ok(Vec::new()) };
+        let title = names::parse(&format!("{name}.rom"), false).title;
+        let (wanted, wanted_numbers) = (pairs(&title), numbers(&title));
+        let mut titles = self.titles.borrow_mut();
+        if !titles.contains_key(system) {
+            titles.insert(system.to_string(), candidates(db, system).map_err(unreadable)?);
+        }
+        let mut scored: Vec<(f32, i64)> = titles[system]
+            .iter()
+            .filter(|c| c.numbers == wanted_numbers)
+            .filter_map(|c| {
+                let common = wanted.intersection(&c.pairs).count();
+                let score = 2.0 * common as f32 / (wanted.len() + c.pairs.len()).max(1) as f32;
+                (score >= SIMILAR).then_some((score, c.entry))
+            })
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut seen = HashSet::new();
+        let mut result = Vec::new();
+        for (score, id) in scored {
+            for (_, m) in matches(db, &[id], Evidence::Name).map_err(unreadable)? {
+                if seen.insert(m.parent.clone()) {
+                    result.push((m, score));
+                }
+            }
+            if result.len() == 3 {
+                break;
+            }
+        }
+        Ok(result)
+    }
+}
+
+fn candidates(db: &Connection, system: &str) -> rusqlite::Result<Vec<Candidate>> {
+    let mut query = db.prepare(
+        "SELECT min(e.id), e.title FROM entries e JOIN lists l ON l.id = e.list_id
+         WHERE l.system = ?1 GROUP BY e.title",
+    )?;
+    let rows = query.query_map([system], |r| {
+        let title: String = r.get(1)?;
+        Ok(Candidate { entry: r.get(0)?, pairs: pairs(&title), numbers: numbers(&title) })
+    })?;
+    rows.collect()
+}
+
+struct Hit {
+    entry: i64,
+    sha1: Option<Vec<u8>>,
+    bad: bool,
+}
+
+/// Files that agree with the form on one kind of digest and contradict it on none.
+fn hits(db: &Connection, form: &Fingerprint, by: Evidence) -> rusqlite::Result<Vec<Hit>> {
+    let sha1 = form.sha1.as_deref().and_then(blob);
+    let md5 = form.md5.as_deref().and_then(blob);
+    let crc32 = form.crc32.as_deref().and_then(|c| u32::from_str_radix(c, 16).ok());
+    let size = form.size.and_then(|s| i64::try_from(s).ok());
+    let (condition, keys): (&str, Vec<&dyn rusqlite::ToSql>) = match by {
+        Evidence::Sha1 if sha1.is_some() => ("sha1 = ?1", vec![&sha1]),
+        Evidence::Md5 if md5.is_some() => ("md5 = ?1", vec![&md5]),
+        Evidence::Crc32 if crc32.is_some() && size.is_some() => {
+            ("crc32 = ?1 AND size = ?2", vec![&crc32, &size])
+        }
+        _ => return Ok(Vec::new()),
+    };
+    let sql = format!("SELECT entry_id, sha1, md5, size, bad FROM files WHERE {condition}");
+    let mut query = db.prepare_cached(&sql)?;
+    let mut rows = query.query(params_from_iter(keys))?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let other_sha1: Option<Vec<u8>> = row.get(1)?;
+        let other_md5: Option<Vec<u8>> = row.get(2)?;
+        let other_size: Option<i64> = row.get(3)?;
+        let differs =
+            |a: &Option<Vec<u8>>, b: &Option<Vec<u8>>| a.is_some() && b.is_some() && a != b;
+        let other_length = size.is_some() && other_size.is_some() && size != other_size;
+        if differs(&sha1, &other_sha1) || differs(&md5, &other_md5) || other_length {
+            continue;
+        }
+        found.push(Hit { entry: row.get(0)?, sha1: other_sha1, bad: row.get(4)? });
+    }
+    Ok(found)
+}
+
+/// The entries with their lists. Redump and No-Intro come before MAME.
+fn matches(db: &Connection, ids: &[i64], by: Evidence) -> rusqlite::Result<Vec<(i64, Match)>> {
+    let mut query = db.prepare_cached(
+        "SELECT l.source, l.name, l.version, e.name, e.title, e.region, e.revision, l.system, e.parent
+         FROM entries e JOIN lists l ON l.id = e.list_id WHERE e.id = ?1",
+    )?;
+    let mut found = Vec::new();
+    for &id in ids {
+        let row = query.query_row(params![id], |r| {
+            Ok(Match {
+                source: r.get(0)?,
+                list: r.get(1)?,
+                version: r.get(2)?,
+                entry: r.get(3)?,
+                title: r.get(4)?,
+                region: r.get(5)?,
+                revision: r.get(6)?,
+                system: r.get::<_, Option<String>>(7)?.unwrap_or_default(),
+                parent: r.get(8)?,
+                by,
+                verified: false,
+            })
+        });
+        found.extend(row.optional()?.map(|m| (id, m)));
+    }
+    found.sort_by_key(|(id, m)| (m.source == "mame", *id));
+    Ok(found)
+}
+
+fn same_game(found: &[(i64, Match)]) -> bool {
+    found.windows(2).all(|w| (&w[0].1.title, &w[0].1.region) == (&w[1].1.title, &w[1].1.region))
+}
+
+fn prefer(found: Vec<(i64, Match)>, system: Option<&str>) -> Option<(i64, Match)> {
+    let at = found.iter().position(|(_, m)| Some(m.system.as_str()) == system).unwrap_or(0);
+    found.into_iter().nth(at)
+}
+
+/// The entry that holds the largest track and most of the others.
+fn by_tracks(
+    db: &Connection,
+    system: Option<&str>,
+    tracks: &[Fingerprint],
+) -> rusqlite::Result<Option<Match>> {
+    let mut found: Vec<Vec<Hit>> = Vec::new();
+    for track in tracks {
+        let mut entries = Vec::new();
+        for by in [Evidence::Sha1, Evidence::Md5, Evidence::Crc32] {
+            entries = hits(db, track, by)?;
+            if !entries.is_empty() {
+                break;
+            }
+        }
+        found.push(entries);
+    }
+    // Short audio tracks and pregaps are shared between discs, the largest is not.
+    let largest = (0..tracks.len()).max_by_key(|&i| tracks[i].size);
+    let Some(largest) = largest else { return Ok(None) };
+    let count = |id: i64| found.iter().filter(|hits| hits.iter().any(|h| h.entry == id)).count();
+    let best = found[largest].iter().map(|h| count(h.entry)).max().unwrap_or(0);
+    let ids: Vec<i64> =
+        found[largest].iter().map(|h| h.entry).filter(|&id| count(id) == best).collect();
+    let by = match &tracks[largest] {
+        t if t.sha1.is_some() => Evidence::Sha1,
+        t if t.md5.is_some() => Evidence::Md5,
+        _ => Evidence::Crc32,
+    };
+    let matches = matches(db, &ids, by)?;
+    if !same_game(&matches) {
+        return Ok(None);
+    }
+    let Some((id, mut m)) = prefer(matches, system) else { return Ok(None) };
+    let expected: usize =
+        db.query_row("SELECT count(*) FROM files WHERE entry_id = ?1 AND NOT sheet", [id], |r| {
+            r.get(0)
+        })?;
+    let bad = found.iter().flatten().any(|h| h.entry == id && h.bad);
+    m.verified = !bad && best == tracks.len() && expected == tracks.len();
+    Ok(Some(m))
+}

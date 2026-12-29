@@ -9,11 +9,13 @@ pub enum Error {
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
     #[error("the catalog could not be read or written: {0}")]
-    Catalog(#[from] rusqlite::Error),
+    Catalog(rusqlite::Error),
     #[error("stopped")]
     Cancelled,
     #[error("the drive with the vault is not connected: {0}")]
     DriveOffline(PathBuf),
+    #[error("the destination is not connected: {0}")]
+    DestinationOffline(PathBuf),
     #[error("there is no vault at {0}")]
     VaultMissing(PathBuf),
     #[error("the catalog is damaged: {0}")]
@@ -26,6 +28,17 @@ pub enum Error {
     Refused(String),
     #[error("{0}")]
     Invalid(String),
+}
+
+impl From<rusqlite::Error> for Error {
+    /// Damage can show up in any query, and the way out is always a backup.
+    fn from(error: rusqlite::Error) -> Error {
+        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        match error.sqlite_error_code() {
+            Some(DatabaseCorrupt | NotADatabase) => Error::CatalogDamaged(error.to_string()),
+            _ => Error::Catalog(error),
+        }
+    }
 }
 
 /// Adds the path to an I/O error.

@@ -1,0 +1,201 @@
+source	list	system	download
+mame	32x	sega32x	32x
+mame	3do	3do	3do
+mame	a2600	atari2600	a2600
+mame	a5200	atari5200	a5200
+mame	a7800	atari7800	a7800
+mame	a800	atari800	a800
+mame	arcadia	arcadia	arcadia
+mame	c64_cart	c64	c64_cart
+mame	cd32	amigacd32	cd32
+mame	cdi	cdimono1	cdi
+mame	cdtv	cdtv	cdtv
+mame	channelf	channelf	channelf
+mame	coleco	colecovision	coleco
+mame	crvision	crvision	crvision
+mame	dc	dreamcast	dc
+mame	famicom_flop	fds	famicom_flop
+mame	gamate	gamate	gamate
+mame	gameboy	gb	gameboy
+mame	gamecom	gamecom	gamecom
+mame	gamegear	gamegear	gamegear
+mame	gba	gba	gba
+mame	gbcolor	gbc	gbcolor
+mame	gmaster	gmaster	gmaster
+mame	intv	intellivision	intv
+mame	jaguar	atarijaguar	jaguar
+mame	lynx	atarilynx	lynx
+mame	megacd	segacd	megacd
+mame	megadriv	megadrive	megadriv
+mame	megaduck	megaduck	megaduck
+mame	msx1_cart	msx	msx1_cart
+mame	msx2_cart	msx2	msx2_cart
+mame	n64	n64	n64
+mame	n64dd	n64dd	n64dd
+mame	neocd	neogeocd	neocd
+mame	nes	nes	nes
+mame	ngp	ngp	ngp
+mame	ngpc	ngpc	ngpc
+mame	pce	pcengine	pce
+mame	pcecd	pcenginecd	pcecd
+mame	pcfx	pcfx	pcfx
+mame	pokemini	pokemini	pokemini
+mame	psx	psx	psx
+mame	saturn	saturn	saturn
+mame	sg1000	sg-1000	sg1000
+mame	sgx	supergrafx	sgx
+mame	sms	mastersystem	sms
+mame	snes	snes	snes
+mame	snes_bspack	satellaview	snes_bspack
+mame	snes_strom	sufami	snes_strom
+mame	supracan	supracan	supracan
+mame	svision	supervision	svision
+mame	tg16	pcengine	tg16
+mame	vboy	virtualboy	vboy
+mame	vectrex	vectrex	vectrex
+mame	vic1001_cart	vic20	vic1001_cart
+mame	videopac	videopac	videopac
+mame	vsmile_cart	vsmile	vsmile_cart
+mame	wscolor	wonderswancolor	wscolor
+mame	wswan	wonderswan	wswan
+no-intro	Acorn - Archimedes	archimedes	
+no-intro	Amstrad - CPC	amstradcpc	
+no-intro	Apple - II	apple2	
+no-intro	Apple - II Plus	apple2	
+no-intro	Apple - IIGS	apple2gs	
+no-intro	Apple - IIe	apple2	
+no-intro	Apple - Macintosh	macintosh	
+no-intro	Arcade - PC-based	pcarcade	
+no-intro	Arduboy Inc - Arduboy	arduboy	
+no-intro	Atari - 8-bit Family	atari800	
+no-intro	Atari - Atari 2600	atari2600	
+no-intro	Atari - Atari 5200	atari5200	
+no-intro	Atari - Atari 7800	atari7800	
+no-intro	Atari - Atari Jaguar	atarijaguar	
+no-intro	Atari - Atari Lynx	atarilynx	
+no-intro	Atari - Atari ST	atarist	
+no-intro	Bally - Astrocade	astrocde	
+no-intro	Bandai - WonderSwan	wonderswan	
+no-intro	Bandai - WonderSwan Color	wonderswancolor	
+no-intro	Bit Corporation - Gamate	gamate	
+no-intro	Casio - PV-1000	pv1000	
+no-intro	Coleco - ColecoVision	colecovision	
+no-intro	Commodore - Amiga	amiga	
+no-intro	Commodore - Commodore 64	c64	
+no-intro	Commodore - Commodore 64 (PP)	c64	
+no-intro	Commodore - Commodore 64 (Tapes)	c64	
+no-intro	Commodore - Plus-4	plus4	
+no-intro	Commodore - VIC-20	vic20	
+no-intro	Emerson - Arcadia 2001	arcadia	
+no-intro	Epoch - Super Cassette Vision	scv	
+no-intro	Fairchild - Channel F	channelf	
+no-intro	Fujitsu - FM Towns	fmtowns	
+no-intro	Fujitsu - FM-7	fm7	
+no-intro	Fujitsu - FM-7 (Tapes)	fm7	
+no-intro	Funtech - Super Acan	supracan	
+no-intro	GCE - Vectrex	vectrex	
+no-intro	Google - Android	android	
+no-intro	Hartung - Game Master	gmaster	
+no-intro	IBM - PC and Compatibles	pc	
+no-intro	Magnavox - Odyssey 2	odyssey2	
+no-intro	Mattel - Intellivision	intellivision	
+no-intro	Microsoft - MSX	msx	
+no-intro	Microsoft - MSX2	msx2	
+no-intro	Microsoft - Xbox 360 (Digital)	xbox360	
+no-intro	Microsoft - Xbox One (Digital)	xboxone	
+no-intro	Mobile - J2ME	j2me	
+no-intro	Mobile - Palm OS	palm	
+no-intro	Mobile - Symbian	symbian	
+no-intro	NEC - PC Engine - TurboGrafx-16	pcengine	
+no-intro	NEC - PC Engine SuperGrafx	supergrafx	
+no-intro	NEC - PC-88	pc88	
+no-intro	NEC - PC-98	pc98	
+no-intro	Nintendo - Family Computer Disk System	fds	
+no-intro	Nintendo - Game & Watch	gameandwatch	
+no-intro	Nintendo - Game Boy	gb	
+no-intro	Nintendo - Game Boy Advance	gba	
+no-intro	Nintendo - Game Boy Color	gbc	
+no-intro	Nintendo - New Nintendo 3DS	n3ds	
+no-intro	Nintendo - Nintendo 3DS	n3ds	
+no-intro	Nintendo - Nintendo 3DS (Digital)	n3ds	
+no-intro	Nintendo - Nintendo 64	n64	
+no-intro	Nintendo - Nintendo 64DD	n64dd	
+no-intro	Nintendo - Nintendo DS	nds	
+no-intro	Nintendo - Nintendo Entertainment System	nes	
+no-intro	Nintendo - Pokemon Mini	pokemini	
+no-intro	Nintendo - Satellaview	satellaview	
+no-intro	Nintendo - Sufami Turbo	sufami	
+no-intro	Nintendo - Super Nintendo Entertainment System	snes	
+no-intro	Nintendo - Virtual Boy	virtualboy	
+no-intro	Nokia - N-Gage (WIP)	ngage	
+no-intro	Non-Redump - Atari - Atari Jaguar CD	atarijaguarcd	
+no-intro	Philips - Videopac+	videopac	
+no-intro	SNK - NeoGeo Pocket	ngp	
+no-intro	SNK - NeoGeo Pocket Color	ngpc	
+no-intro	Sega - 32X	sega32x	
+no-intro	Sega - Game Gear	gamegear	
+no-intro	Sega - Master System - Mark III	mastersystem	
+no-intro	Sega - Mega Drive - Genesis	megadrive	
+no-intro	Sega - SG-1000	sg-1000	
+no-intro	Sega - SG-1000 - SC-3000	sg-1000	
+no-intro	Sharp - X1	x1	
+no-intro	Sharp - X68000	x68000	
+no-intro	Sinclair - ZX Spectrum +3	zxspectrum	
+no-intro	Sony - PlayStation Portable (PSN)	psp	
+no-intro	Texas Instruments - TI-99-4A	ti99	
+no-intro	Tiger - Game.com	gamecom	
+no-intro	Unofficial - Nintendo - Wii U (Digital)	wiiu	
+no-intro	Unofficial - Sony - PlayStation 3 (PSN)	ps3	
+no-intro	Unofficial - Sony - PlayStation 4 (PSN)	ps4	
+no-intro	Unofficial - Sony - PlayStation Portable (PSN)	psp	
+no-intro	Unofficial - Sony - PlayStation Vita	psvita	
+no-intro	Unofficial - Sony - PlayStation Vita (PSN)	psvita	
+no-intro	VTech - CreatiVision	crvision	
+no-intro	VTech - V.Smile	vsmile	
+no-intro	Watara - Supervision	supervision	
+no-intro	Welback - Mega Duck	megaduck	
+redump	3DO Interactive Multiplayer	3do	3DO
+redump	Acorn - Archimedes & Risc PC	archimedes	ARCH
+redump	Apple - Macintosh	macintosh	MAC
+redump	Arcade - Capcom - Play System III	cps3	CPS3
+redump	Arcade - Konami - System 573	konami573	KS573
+redump	Arcade - Konami - System GV	konamigv	KSGV
+redump	Arcade - Namco - Sega - Nintendo - Triforce	triforce	TRF
+redump	Arcade - Namco - System 12	namco12	NS12
+redump	Arcade - Namco - System 22	namco22	NS22
+redump	Arcade - Namco - System 246	namco2x6	NS246
+redump	Arcade - PC-based Arcade	pcarcade	PCARCADE
+redump	Arcade - Sega - Chihiro	chihiro	CHIHIRO
+redump	Arcade - Sega - Lindbergh	lindbergh	LINDBERGH
+redump	Arcade - Sega - Naomi	naomi	NAOMI
+redump	Arcade - Sega - Naomi 2	naomi2	NAOMI2
+redump	Atari - Jaguar CD Interactive Multimedia System	atarijaguarcd	AJCD
+redump	Atari - ST series	atarist	ATARIST
+redump	Commodore - Amiga CD	amiga	ACD
+redump	Commodore - Amiga CD32	amigacd32	CD32
+redump	Commodore - Amiga CDTV	cdtv	CDTV
+redump	Fujitsu - FM Towns series	fmtowns	FMT
+redump	Handheld - Palm OS	palm	PALM
+redump	Handheld - Symbian	symbian	SYMBIAN
+redump	IBM - PC compatible	pc	PC
+redump	Microsoft - Xbox	xbox	XBOX
+redump	Microsoft - Xbox 360	xbox360	XBOX360
+redump	Microsoft - Xbox One	xboxone	XBOXONE
+redump	NEC - PC Engine CD & TurboGrafx CD	pcenginecd	PCE
+redump	NEC - PC-88 series	pc88	PC-88
+redump	NEC - PC-98 series	pc98	PC-98
+redump	NEC - PC-FX & PC-FXGA	pcfx	PC-FX
+redump	Nintendo - GameCube	gc	GC
+redump	Nintendo - Wii	wii	WII
+redump	Nintendo - Wii U	wiiu	WIIU
+redump	Philips - CD-i	cdimono1	CDI
+redump	SNK - Neo Geo CD	neogeocd	NGCD
+redump	Sega - Dreamcast	dreamcast	DC
+redump	Sega - Mega CD & Sega CD	segacd	MCD
+redump	Sega - Saturn	saturn	SS
+redump	Sharp - X68000	x68000	X68K
+redump	Sony - PlayStation	psx	PSX
+redump	Sony - PlayStation 2	ps2	PS2
+redump	Sony - PlayStation 3	ps3	PS3
+redump	Sony - PlayStation 4	ps4	PS4
+redump	Sony - PlayStation Portable	psp	PSP

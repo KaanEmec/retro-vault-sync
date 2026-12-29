@@ -1,0 +1,52 @@
+# {tag} is the text in the last brackets of the console folder.
+id = "pakui"
+name = "PakUI"
+product = "pakui"
+writer = "minui"
+runs_on = ["card"]
+version = "52dc699"
+sources = [
+  "https://github.com/tenlevels/PakUI/tree/52dc699f28fefa1489ddf9c9a7addd2163633271",
+]
+folders = "pakui"
+file_systems = ["FAT32"]
+bios = "Bios/{tag}"
+saves = ["Saves", ".userdata"]
+help = [
+  "A console folder needs its short name in brackets, such as (GBA).",
+  "A console shows up only when the device has an emulator for that short name.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "own-folder"
+subfolders = true
+
+[[media]]
+name = ".res"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/{dir}.res/{file}.png"
+formats = ["png"]
+max = [640, 640]
+
+[fields]
+title = { name = "map.txt", changed = "a title over 254 bytes with its file name is shortened" }
+hidden = { name = "map.txt" }
+
+[options]
+list = "map.txt"
+
+[[detect]]
+all = ["Roms/*(*)/.res"]

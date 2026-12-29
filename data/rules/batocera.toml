@@ -1,0 +1,77 @@
+# The export root is `/userdata`, which the network calls `share`.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# Batocera's own Clean gamelists deletes artwork without a tag.
+# The emulator tags in the list do nothing here. The choice is one line in `batocera.conf`, which also holds passwords.
+id = "batocera"
+name = "Batocera"
+product = "batocera"
+writer = "gamelist"
+runs_on = ["card"]
+version = "v43 to v44"
+sources = [
+  "https://github.com/batocera-linux/batocera-emulationstation/blob/b879b3ab91d96a340c0196694fd56576b5412e3f/es-app/src/MetaData.cpp",
+  "https://github.com/batocera-linux/batocera-emulationstation/blob/b879b3ab91d96a340c0196694fd56576b5412e3f/es-app/src/Gamelist.cpp",
+  "https://github.com/batocera-linux/batocera-emulationstation/blob/b879b3ab91d96a340c0196694fd56576b5412e3f/es-core/src/Paths.cpp",
+  "https://github.com/batocera-linux/batocera.linux/blob/fe0c55834ab1541c40688d777a5fc2a9c8eb2728/batocera-Changelog.md",
+  "https://wiki.batocera.org/",
+]
+folders = "batocera"
+lists = [
+  "roms/{folder}/gamelist.xml",
+  "system/configs/emulationstation/gamelists/{folder}/gamelist.xml",
+]
+bios = "bios"
+saves = ["saves"]
+pending_edits = ["system/configs/emulationstation/recovery/{folder}"]
+before = ["Quit EmulationStation on the device, or turn the device off and take its drive out."]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "Batocera shows only consoles that the device can run.",
+  "If the device takes its games from another drive, export to that drive.",
+]
+not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "marquee", from = ["logo"], path = "roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "roms/{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"] },
+  { name = "boxback", from = ["back_cover"], path = "roms/{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"] },
+  { name = "cartridge", from = ["physical_media"], path = "roms/{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"] },
+  { name = "fanart", from = ["fanart"], path = "roms/{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"] },
+  { name = "bezel", from = ["bezel"], path = "roms/{folder}/images/{dir}{stem}-bezel.{ext}", formats = ["png", "jpg"] },
+  { name = "map", from = ["map"], path = "roms/{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "other"]
+
+[roms]
+path = "roms/{folder}"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "emulator", file = "system/batocera.conf", changed = "only an emulator and core that Batocera lists for the console are used" }
+core = { name = "core", file = "system/batocera.conf", changed = "only an emulator and core that Batocera lists for the console are used" }
+
+[[detect]]
+all = ["system/batocera.conf"]
+none = ["system/knulli.conf"]
+version_file = "system/data.version"

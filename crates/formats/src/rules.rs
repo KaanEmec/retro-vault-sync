@@ -1,9 +1,38 @@
 //! One TOML file per target in `data/rules/`. Everything that differs between targets
 //! and can be data is here, so a new target needs no code when a writer fits.
+//! `data/README.md` explains how to write one.
 
 use crate::model::{Field, MediaType};
+use include_dir::{Dir, include_dir};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+static FILES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../data/rules");
+
+static TARGETS: LazyLock<Vec<Target>> = LazyLock::new(|| {
+    let mut targets: Vec<Target> = FILES
+        .files()
+        .filter(|file| file.path().extension().is_some_and(|e| e == "toml"))
+        .map(|file| {
+            let id = file.path().file_stem().unwrap_or_default().to_string_lossy();
+            // The files are part of the program, and a test reads every one of them.
+            Target::parse(&id, file.contents_utf8().unwrap_or_default())
+                .unwrap_or_else(|e| panic!("data/rules/{e}"))
+        })
+        .collect();
+    targets.sort_by(|a, b| a.id.cmp(&b.id));
+    targets
+});
+
+/// Every target the app knows, sorted by id.
+pub fn all() -> &'static [Target] {
+    &TARGETS
+}
+
+pub fn get(id: &str) -> Option<&'static Target> {
+    all().iter().find(|t| t.id == id)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,14 +55,25 @@ pub struct Target {
     #[serde(default)]
     pub file_systems: Vec<String>,
     pub roms: Roms,
+    /// Places of the game list. The first one that exists is updated, because a second list
+    /// would hide it. If none exists, the first is created.
+    #[serde(default)]
+    pub lists: Vec<String>,
     #[serde(default)]
     pub bios: Option<String>,
-    /// Places with saved games. Never written.
+    /// Folders with saved games. They can be the games' own folders, where the saves lie
+    /// beside the games. The app never changes a file there that it didn't write.
     #[serde(default)]
     pub saves: Vec<String>,
-    /// Slots in the order they are filled. A vault kind without a slot is not kept.
+    /// Slots in the order they are filled.
     #[serde(default)]
     pub media: Vec<MediaSlot>,
+    /// Vault kinds without a slot. Together with `media` it names every kind.
+    #[serde(default)]
+    pub media_not_kept: Vec<MediaType>,
+    /// Empty files the target needs, such as `.nomedia`.
+    #[serde(default)]
+    pub create: Vec<String>,
     /// Details the target keeps. A vault field that is missing here is reported as lost.
     #[serde(default)]
     pub fields: BTreeMap<Field, FieldRule>,
@@ -46,6 +86,10 @@ pub struct Target {
     /// Folders with edits the launcher hasn't saved into its list yet.
     #[serde(default)]
     pub pending_edits: Vec<String>,
+    /// What the person has to do before the export and the app can't check, such as quitting
+    /// the launcher on a device.
+    #[serde(default)]
+    pub before: Vec<String>,
     /// Steps left for the person, three at most.
     #[serde(default)]
     pub steps: Vec<String>,
@@ -55,13 +99,45 @@ pub struct Target {
     /// Any one of these signs identifies the target.
     #[serde(default)]
     pub detect: Vec<Sign>,
-    /// Options only one writer understands, such as the path of its list file.
+    /// Options only one writer understands. `OPTIONS` below names them.
     #[serde(default)]
     pub options: BTreeMap<String, String>,
+    /// What no source settles, in plain words. Nobody should rely on a guess about it.
+    #[serde(default)]
+    pub not_established: Vec<String>,
     /// `None` means that nobody has tried it on the real thing.
     #[serde(default)]
     pub tried: Option<Tried>,
 }
+
+/// Names allowed in [`Target::options`], so that a misspelt one is an error. The module of
+/// each writer explains its own.
+const OPTIONS: &[&str] = &[
+    // What the device calls the export root, such as `/storage`. Playlists hold absolute paths.
+    "device-root",
+    // Imgs folder and MinUI
+    "art-align",
+    "console-config",
+    "list",
+    "list-holds",
+    "list-size",
+    "list-when",
+    "section-groups",
+    "title-file",
+    // muOS
+    "descriptions",
+    "global-names",
+    "names",
+];
+
+/// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
+/// is a console in muOS, `{tag}` the short name in a MinUI folder.
+#[rustfmt::skip]
+const PLACEHOLDERS: &[&str] = &[
+    "folder", "dir", "stem", "file", "title", "ext", "libretro", "catalogue", "tag",
+];
+
+const FILE_SYSTEMS: &[&str] = &["FAT32", "exFAT", "NTFS", "ext4", "btrfs"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -90,6 +166,12 @@ pub struct Roms {
     /// Whether games may lie in subfolders of the system folder.
     #[serde(default = "yes")]
     pub subfolders: bool,
+    /// Deepest level of subfolders the target reads. Absent means any.
+    #[serde(default)]
+    pub max_depth: Option<u32>,
+    /// The launcher lists every disc beside its playlist unless a hidden entry says otherwise.
+    #[serde(default)]
+    pub hide_discs: bool,
 }
 
 fn yes() -> bool {
@@ -118,10 +200,15 @@ pub struct MediaSlot {
     pub name: String,
     /// Vault kinds that may fill it, best first.
     pub from: Vec<MediaType>,
-    /// Relative to the export root. `{folder}` system folder, `{dir}` subfolder of the game
-    /// with a trailing `/`, `{stem}` file name without type, `{file}` file name, `{title}`
-    /// sanitised title, `{ext}` file type.
+    /// Relative to the export root. `{folder}` system folder, `{libretro}` name of the system
+    /// in the libretro database, `{dir}` subfolder of the game with a trailing `/`, `{stem}`
+    /// file name without type, `{file}` file name, `{title}` title through
+    /// `playlist::thumbnail_name`, `{ext}` file type.
+    /// A folder that stands for a file keeps its type in `{stem}`.
     pub path: String,
+    /// The target's name doesn't say what the picture shows, so a reader can only guess.
+    #[serde(default)]
+    pub guessed: bool,
     /// Accepted file types, best first. A picture of another type is converted to the first.
     pub formats: Vec<String>,
     /// Largest width and height in pixels.
@@ -140,12 +227,18 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
+    /// Where the value goes instead of the game list.
+    #[serde(default)]
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sign {
-    /// Paths relative to the root that must all exist. `*` matches within one name.
+    /// Name of the drive, such as `EASYROMS`. It has to match as well.
+    #[serde(default)]
+    pub volume: Option<String>,
+    /// Paths relative to the export root that must all exist. `*` matches within one name.
     pub all: Vec<String>,
     /// Paths that must not exist.
     #[serde(default)]
@@ -174,18 +267,56 @@ pub struct RuleError {
 impl Target {
     /// Reads and checks one rule file.
     pub fn parse(id: &str, text: &str) -> Result<Target, RuleError> {
-        let error = |problem: String| RuleError { file: format!("{id}.toml"), problem };
+        let error = |problem| RuleError { file: format!("{id}.toml"), problem };
         let target: Target = toml::from_str(text).map_err(|e| error(e.to_string()))?;
-        if target.id != id {
-            return Err(error(format!("id is {:?}", target.id)));
+        match target.problem(id) {
+            Some(problem) => Err(error(problem)),
+            None => Ok(target),
         }
-        if target.sources.is_empty() {
-            return Err(error("no source link".into()));
+    }
+
+    /// The first mistake that the types alone don't catch.
+    fn problem(&self, id: &str) -> Option<String> {
+        if self.id != id {
+            return Some(format!("id is {:?}", self.id));
         }
-        if target.steps.len() > 3 {
-            return Err(error("more than three steps".into()));
+        if self.sources.is_empty() {
+            return Some("no source link".into());
         }
-        Ok(target)
+        if let Some(link) = self.sources.iter().find(|s| !s.starts_with("https://")) {
+            return Some(format!("source {link:?} is not a public link"));
+        }
+        if self.steps.len() > 3 {
+            return Some("more than three steps".into());
+        }
+        if let Some(name) = self.options.keys().find(|k| !OPTIONS.contains(&k.as_str())) {
+            return Some(format!("unknown option {name:?}"));
+        }
+        if let Some(name) = self.file_systems.iter().find(|f| !FILE_SYSTEMS.contains(&f.as_str())) {
+            return Some(format!("unknown file system {name:?}"));
+        }
+        for &kind in MediaType::ALL {
+            let has_slot = self.media.iter().any(|slot| slot.from.contains(&kind));
+            if has_slot == self.media_not_kept.contains(&kind) {
+                return Some(format!("{kind} needs either a slot or a place in media_not_kept"));
+            }
+        }
+        if let Some(slot) = self.media.iter().find(|s| s.from.is_empty() || s.formats.is_empty()) {
+            return Some(format!("media slot {:?} has no kinds or no formats", slot.name));
+        }
+        self.templates().find_map(template_problem)
+    }
+
+    /// Every path in the file that may hold placeholders.
+    fn templates(&self) -> impl Iterator<Item = &str> {
+        let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
+        let fields = self.fields.values().filter_map(|f| f.file.as_ref());
+        std::iter::once(&self.roms.path)
+            .chain(&self.bios)
+            .chain(self.media.iter().map(|slot| &slot.path))
+            .chain(lists.into_iter().flatten())
+            .chain(fields)
+            .map(String::as_str)
     }
 
     /// The rule for a field, or `None` when the target loses it.
@@ -193,3 +324,17 @@ impl Target {
         self.fields.get(&field)
     }
 }
+
+fn template_problem(path: &str) -> Option<String> {
+    if path.starts_with('/') || path.contains('\\') || path.split('/').any(|part| part == "..") {
+        return Some(format!("path {path:?} must be relative and use /"));
+    }
+    path.split('{').skip(1).find_map(|rest| {
+        let name = rest.split('}').next().unwrap_or(rest);
+        let known = PLACEHOLDERS.contains(&name);
+        (!known).then(|| format!("unknown placeholder {{{name}}} in {path:?}"))
+    })
+}
+
+#[cfg(test)]
+mod tests;

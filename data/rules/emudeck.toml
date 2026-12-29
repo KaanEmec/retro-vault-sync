@@ -1,0 +1,77 @@
+# The export root is the folder or card that holds `Emulation`. EmuDeck shows the games with ES-DE.
+# Never write `metadata.txt` or `media` into a console folder. EmuDeck replaces both.
+# `storage/es-de/gamelists` is a link to `ES-DE/gamelists` in the home folder.
+id = "emudeck"
+name = "EmuDeck on Linux and Steam Deck"
+product = "emudeck"
+writer = "gamelist"
+runs_on = ["linux"]
+version = "2.7"
+sources = [
+  "https://github.com/dragoonDorise/EmuDeck/blob/ad84bdb803a4b02a1804da86aebae2b28a22bca3/functions/ToolScripts/emuDeckESDE.sh",
+  "https://github.com/dragoonDorise/EmuDeck/blob/ad84bdb803a4b02a1804da86aebae2b28a22bca3/functions/helperFunctions.sh",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/MetaData.cpp",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
+]
+folders = "emudeck"
+lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
+bios = "Emulation/bios"
+saves = ["Emulation/saves"]
+close = ["es-de"]
+before = [
+  "Run this app on the Steam Deck itself. EmuDeck keeps its game lists in the home folder, even when the games are on a card.",
+]
+steps = ["Start ES-DE again."]
+help = [
+  "The memory card and the home folder can both have an Emulation folder. EmuDeck uses only one of them.",
+  "ES-DE reads its lists only when it starts.",
+]
+not_established = ["Which emulators keep real files in Emulation/saves and which only a link."]
+
+media = [
+  { name = "miximages", from = ["mix"], path = "Emulation/tools/downloaded_media/{folder}/miximages/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "covers", from = ["cover"], path = "Emulation/tools/downloaded_media/{folder}/covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "backcovers", from = ["back_cover"], path = "Emulation/tools/downloaded_media/{folder}/backcovers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "3dboxes", from = ["box_3d"], path = "Emulation/tools/downloaded_media/{folder}/3dboxes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "physicalmedia", from = ["physical_media"], path = "Emulation/tools/downloaded_media/{folder}/physicalmedia/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "screenshots", from = ["screenshot"], path = "Emulation/tools/downloaded_media/{folder}/screenshots/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "titlescreens", from = ["title_screen"], path = "Emulation/tools/downloaded_media/{folder}/titlescreens/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "marquees", from = ["logo"], path = "Emulation/tools/downloaded_media/{folder}/marquees/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "fanart", from = ["fanart"], path = "Emulation/tools/downloaded_media/{folder}/fanart/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "videos", from = ["video"], path = "Emulation/tools/downloaded_media/{folder}/videos/{dir}{stem}.{ext}", formats = ["mp4", "mkv", "avi", "wmv", "mov", "webm", "m4v"] },
+  { name = "manuals", from = ["manual"], path = "Emulation/tools/downloaded_media/{folder}/manuals/{dir}{stem}.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "bezel", "map", "other"]
+
+[roms]
+path = "Emulation/roms/{folder}"
+discs = "folder-as-file"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating", changed = "rating in tenths" }
+favorite = { name = "favorite" }
+completed = { name = "completed" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+broken = { name = "broken" }
+play_count = { name = "playcount" }
+play_time = { name = "playtime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "altemulator", changed = "only an emulator that ES-DE lists for the console is used" }
+
+[[detect]]
+all = [
+  "Emulation/roms",
+  "Emulation/bios",
+  "Emulation/saves",
+  "Emulation/storage",
+  "Emulation/tools/launchers",
+]

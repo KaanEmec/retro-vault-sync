@@ -1,0 +1,63 @@
+# The export root is the shared storage. On a memory card the path starts with the card's own name instead.
+# Favourites and play counts are in files of their own, which belong to the device and aren't written.
+# Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
+# One picture for each game and kind, because the newest versions look for names in another order.
+id = "retroarch-android"
+name = "RetroArch on Android"
+product = "retroarch"
+writer = "playlist"
+runs_on = ["android"]
+version = "1.22.2"
+sources = [
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
+  "https://docs.libretro.com/guides/roms-playlists-thumbnails/",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_unix.c",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "vault"
+file_systems = ["exFAT", "FAT32"]
+lists = ["RetroArch/playlists/{libretro}.lpl"]
+bios = "RetroArch/system"
+saves = ["RetroArch/saves", "RetroArch/states"]
+create = ["RetroArch/thumbnails/.nomedia"]
+before = ["Close RetroArch on the device."]
+steps = ["Start RetroArch again.", "Choose a core when you start a game for the first time."]
+help = [
+  "RetroArch reads its playlists when it starts.",
+  "RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.",
+  "A game with several discs is in the list once. Its core has to support playlists.",
+]
+
+media = [
+  { name = "Named_Boxarts", from = ["cover"], path = "RetroArch/thumbnails/{libretro}/Named_Boxarts/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Snaps", from = ["screenshot"], path = "RetroArch/thumbnails/{libretro}/Named_Snaps/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Titles", from = ["title_screen"], path = "RetroArch/thumbnails/{libretro}/Named_Titles/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Logos", from = ["logo"], path = "RetroArch/thumbnails/{libretro}/Named_Logos/{title}.png", formats = ["png"], max = [512, 1024] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+
+[fields]
+title = { name = "label" }
+
+[options]
+device-root = "/storage/emulated/0"
+
+[[detect]]
+all = ["RetroArch/playlists", "RetroArch/thumbnails"]
+none = ["RetroArch/.retroarch"]

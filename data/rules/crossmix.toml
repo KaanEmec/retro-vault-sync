@@ -1,0 +1,57 @@
+id = "crossmix"
+name = "CrossMix"
+product = "crossmix"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "1.3.0"
+sources = [
+  "https://github.com/cizia64/CrossMix-OS/tree/206d612fdef83972ed54a17de955125d0c0b3528",
+  "https://github.com/cizia64/CrossMix-OS/wiki",
+]
+folders = "crossmix"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
+delete = ["Roms/{folder}/{folder}_cache7.db"]
+steps = [
+  "For a console that was empty before, run the EmuCleaner app.",
+]
+help = [
+  "Press MENU on the device and choose Refresh Roms.",
+  "Run the EmuCleaner app if a whole console is missing.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Imgs/{folder}/{stem}.png"
+formats = ["png"]
+max = [400, 580]
+
+[options]
+console-config = "Emus/{folder}/config.json"
+
+[[detect]]
+all = ["Emus", "Roms", "System/usr/trimui/scripts"]
+
+[[detect]]
+all = ["Emus", "Roms", "Apps/SystemTools"]
+
+[[detect]]
+all = ["Emus", "Roms", "Best"]
