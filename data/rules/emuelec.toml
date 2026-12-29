@@ -1,0 +1,79 @@
+# The export root is the EEROMS partition, with the console folders directly in it.
+# A USB drive differs: its folders are in `roms`, beside an empty file `emuelecroms`.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# The emulator of a game is chosen in a settings file on the system partition, which the card doesn't show.
+id = "emuelec"
+name = "EmuELEC"
+product = "emuelec"
+writer = "gamelist"
+runs_on = ["card"]
+version = "v4.8"
+sources = [
+  "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-app/src/MetaData.cpp",
+  "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sx05re/emuelec-emulationstation/config/es_systems.json",
+  "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sysutils/busybox/scripts/fs-resize",
+  "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sx05re/emuelec/bin/setsettings.sh",
+  "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sx05re/libretro_base/retroarch/package.mk",
+  "https://github.com/EmuELEC/EmuELEC/wiki",
+]
+folders = "emuelec"
+file_systems = ["exFAT", "FAT32", "NTFS", "ext4"]
+lists = ["{folder}/gamelist.xml"]
+bios = "bios"
+saves = ["{folder}", "savestates"]
+before = [
+  "Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.",
+]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "EmuELEC shows only consoles it has a folder for.",
+  "If a USB drive with games is plugged in, EmuELEC ignores the games on its own card.",
+]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Where emulators other than RetroArch keep their saves.",
+  "Whether the discs beside a playlist are hidden in the list.",
+  "Which files show that a card without the name EEROMS belongs to EmuELEC.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "marquee", from = ["logo"], path = "{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"] },
+  { name = "boxback", from = ["back_cover"], path = "{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"] },
+  { name = "cartridge", from = ["physical_media"], path = "{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"] },
+  { name = "fanart", from = ["fanart"], path = "{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"] },
+  { name = "bezel", from = ["bezel"], path = "{folder}/images/{dir}{stem}-bezel.{ext}", formats = ["png", "jpg"] },
+  { name = "map", from = ["map"], path = "{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "other"]
+
+[roms]
+path = "{folder}"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+
+[[detect]]
+volume = "EEROMS"
+all = ["bios"]

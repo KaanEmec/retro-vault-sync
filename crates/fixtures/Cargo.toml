@@ -8,3 +8,8 @@ license.workspace = true
 [dependencies]
 sha2.workspace = true
 tempfile.workspace = true
+crc32fast.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

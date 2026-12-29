@@ -1,0 +1,65 @@
+# The export root is the home folder. Flatpak gives the app its own settings folder.
+# Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
+# One picture for each game and kind, because the newest versions look for names in another order.
+id = "retroarch-flatpak"
+name = "RetroArch from Flathub on Linux"
+product = "retroarch"
+writer = "playlist"
+runs_on = ["linux"]
+version = "1.22.2"
+sources = [
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/runtime_file.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/configuration.c",
+  "https://docs.libretro.com/guides/roms-playlists-thumbnails/",
+  "https://github.com/flathub/org.libretro.RetroArch/blob/master/org.libretro.RetroArch.json",
+]
+folders = "vault"
+lists = [".var/app/org.libretro.RetroArch/config/retroarch/playlists/{libretro}.lpl"]
+bios = ".var/app/org.libretro.RetroArch/config/retroarch/system"
+saves = [
+  ".var/app/org.libretro.RetroArch/config/retroarch/saves",
+  ".var/app/org.libretro.RetroArch/config/retroarch/states",
+]
+close = ["retroarch"]
+steps = ["Start RetroArch again.", "Choose a core when you start a game for the first time."]
+help = [
+  "RetroArch reads its playlists when it starts.",
+  "RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.",
+  "A game with several discs is in the list once. Its core has to support playlists.",
+]
+
+media = [
+  { name = "Named_Boxarts", from = ["cover"], path = ".var/app/org.libretro.RetroArch/config/retroarch/thumbnails/{libretro}/Named_Boxarts/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Snaps", from = ["screenshot"], path = ".var/app/org.libretro.RetroArch/config/retroarch/thumbnails/{libretro}/Named_Snaps/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Titles", from = ["title_screen"], path = ".var/app/org.libretro.RetroArch/config/retroarch/thumbnails/{libretro}/Named_Titles/{title}.png", formats = ["png"], max = [512, 1024] },
+  { name = "Named_Logos", from = ["logo"], path = ".var/app/org.libretro.RetroArch/config/retroarch/thumbnails/{libretro}/Named_Logos/{title}.png", formats = ["png"], max = [512, 1024] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+
+[fields]
+title = { name = "label" }
+favorite = { name = "content_favorites", file = ".var/app/org.libretro.RetroArch/config/retroarch/playlists/builtin/content_favorites.lpl" }
+play_count = { name = "play_count", changed = "only when the core is known", file = ".var/app/org.libretro.RetroArch/config/retroarch/playlists/logs/{core}/{stem}.lrtl" }
+play_time = { name = "runtime", changed = "only when the core is known", file = ".var/app/org.libretro.RetroArch/config/retroarch/playlists/logs/{core}/{stem}.lrtl" }
+last_played = { name = "last_played", changed = "only when the core is known", file = ".var/app/org.libretro.RetroArch/config/retroarch/playlists/logs/{core}/{stem}.lrtl" }
+core = { name = "core_name", changed = "only when the core's file on the device is known" }
+
+[[detect]]
+all = [".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"]

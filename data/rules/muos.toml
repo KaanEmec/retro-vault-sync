@@ -1,0 +1,80 @@
+# {catalogue} is the console's folder name in the muOS art catalogue.
+# Art folders are flat, however deep the game lies. Never make a .muxcat: it replaces the whole catalogue.
+id = "muos"
+name = "muOS"
+product = "muos"
+writer = "muos"
+runs_on = ["card"]
+version = "2612"
+sources = [
+  "https://github.com/MustardOS/mustardos.github.io/tree/e094162355f44cb3f6e58737eaa60304ea1a71e0",
+  "https://github.com/MustardOS/frontend/tree/439c6fd5bebec4cac9ead1bc567233641d8541c4",
+]
+folders = "muos"
+file_systems = ["exFAT", "FAT32", "ext4"]
+bios = "MUOS/bios"
+saves = ["MUOS/save", "MUOS/pickles"]
+steps = [
+  "Restart the device to see changed titles.",
+]
+help = [
+  "Use a folder name that muOS knows, or assign the folder on the device.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "other",
+]
+
+[roms]
+path = "ROMS/{folder}"
+discs = "own-folder"
+
+[[media]]
+name = "box"
+from = ["cover", "box_3d", "mix"]
+path = "MUOS/info/catalogue/{catalogue}/box/{stem}.png"
+formats = ["png"]
+max = [354, 480]
+
+[[media]]
+name = "preview"
+from = ["screenshot", "title_screen"]
+path = "MUOS/info/catalogue/{catalogue}/preview/{stem}.png"
+formats = ["png"]
+max = [354, 480]
+
+[[media]]
+name = "preview"
+from = ["video"]
+path = "MUOS/info/catalogue/{catalogue}/preview/{stem}.mp4"
+formats = ["mp4"]
+
+[[media]]
+name = "manual"
+from = ["manual"]
+path = "MUOS/info/catalogue/{catalogue}/manual/{stem}.{ext}"
+formats = ["pdf", "txt", "epub", "cbz"]
+
+[fields]
+title = { name = "name file" }
+description = { name = "text file" }
+
+[options]
+names = "MUOS/info/name/{folder}.json"
+global-names = "MUOS/info/name/global.json"
+descriptions = "MUOS/info/catalogue/{catalogue}/text/{stem}.txt"
+
+[[detect]]
+all = ["MUOS/info/catalogue"]
+
+[[detect]]
+all = ["MUOS/info/name"]
+
+[[detect]]
+all = ["MUOS", "ROMS", "ARCHIVE"]

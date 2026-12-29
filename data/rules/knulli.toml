@@ -1,0 +1,84 @@
+# The export root is `/userdata`: the SHARE partition of card 1, or card 2.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# KNULLI's console folders differ from Batocera's, and it knows no `sortname`.
+# Pictures of 640 pixels are advice for small screens and little memory, not a limit.
+id = "knulli"
+name = "KNULLI"
+product = "knulli"
+writer = "gamelist"
+runs_on = ["card"]
+version = "20260511"
+sources = [
+  "https://github.com/knulli-cfw/batocera-emulationstation/blob/f7c5ae103815761ccd34bc55b021c6e150442c96/es-app/src/MetaData.cpp",
+  "https://github.com/knulli-cfw/batocera-emulationstation/blob/f7c5ae103815761ccd34bc55b021c6e150442c96/es-app/src/SystemData.cpp",
+  "https://github.com/knulli-cfw/batocera-emulationstation/blob/f7c5ae103815761ccd34bc55b021c6e150442c96/es-app/src/Gamelist.cpp",
+  "https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/knulli-Changelog.md",
+  "https://knulli.org/",
+]
+folders = "knulli"
+file_systems = ["exFAT", "ext4"]
+lists = [
+  "roms/{folder}/gamelist.xml",
+  "system/configs/emulationstation/gamelists/{folder}/gamelist.xml",
+]
+bios = "bios"
+saves = ["saves"]
+pending_edits = ["system/configs/emulationstation/recovery/{folder}"]
+before = [
+  "Turn the device off and take the card out, or quit EmulationStation if you export over the network.",
+  "If the device has two cards, use the one that is chosen under Storage device. The other one is ignored.",
+]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "KNULLI finds games at most one folder deep.",
+  "A console without games stays hidden.",
+  "Windows and macOS show a card in Linux format as unformatted. Never format it. Export over the network instead.",
+]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Which consoles each device can run.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "marquee", from = ["logo"], path = "roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "titleshot", from = ["title_screen"], path = "roms/{folder}/images/{dir}{stem}-titleshot.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "boxback", from = ["back_cover"], path = "roms/{folder}/images/{dir}{stem}-boxback.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "cartridge", from = ["physical_media"], path = "roms/{folder}/images/{dir}{stem}-cartridge.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "fanart", from = ["fanart"], path = "roms/{folder}/images/{dir}{stem}-fanart.{ext}", formats = ["png", "jpg"], max = [640, 640] },
+  { name = "bezel", from = ["bezel"], path = "roms/{folder}/images/{dir}{stem}-bezel.{ext}", formats = ["png", "jpg"] },
+  { name = "map", from = ["map"], path = "roms/{folder}/images/{dir}{stem}-map.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/manuals/{dir}{stem}-manual.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "other"]
+
+[roms]
+path = "roms/{folder}"
+max_depth = 1
+
+[fields]
+title = { name = "name" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+play_time = { name = "gametime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "emulator", file = "system/knulli.conf", changed = "only an emulator and core that KNULLI lists for the console are used" }
+core = { name = "core", file = "system/knulli.conf", changed = "only an emulator and core that KNULLI lists for the console are used" }
+
+[[detect]]
+all = ["system/knulli.conf"]
+version_file = "system/data.version"

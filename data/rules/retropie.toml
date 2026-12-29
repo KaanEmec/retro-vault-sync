@@ -1,0 +1,73 @@
+# The export root is the home folder of the user who installed RetroPie, usually `pi`.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# `roms/retropie` belongs to RetroPie's own menu. The emulator of a game is chosen in `/opt/retropie`, outside this folder.
+# An entry that EmulationStation saves loses tags it doesn't know.
+# Pictures of 640 pixels are advice for small screens and little memory, not a limit.
+id = "retropie"
+name = "RetroPie"
+product = "retropie"
+writer = "gamelist"
+runs_on = ["card", "linux"]
+version = "EmulationStation 2.12.0"
+sources = [
+  "https://github.com/RetroPie/EmulationStation/blob/39918a6871e6d4ad7f02618e643e166a82cc70ff/es-app/src/MetaData.cpp",
+  "https://github.com/RetroPie/EmulationStation/blob/39918a6871e6d4ad7f02618e643e166a82cc70ff/es-app/src/Gamelist.cpp",
+  "https://github.com/RetroPie/EmulationStation/blob/39918a6871e6d4ad7f02618e643e166a82cc70ff/GAMELISTS.md",
+  "https://github.com/RetroPie/RetroPie-Setup/blob/506a49909ffcf5b10219b6abfd7f279740035785/platforms.cfg",
+  "https://github.com/RetroPie/RetroPie-Setup/blob/506a49909ffcf5b10219b6abfd7f279740035785/scriptmodules/emulators/retroarch.sh",
+]
+folders = "retropie"
+file_systems = ["ext4"]
+lists = ["RetroPie/roms/{folder}/gamelist.xml", ".emulationstation/gamelists/{folder}/gamelist.xml"]
+bios = "RetroPie/BIOS"
+saves = ["RetroPie/roms/{folder}"]
+close = ["emulationstation"]
+before = ["Quit EmulationStation on the device."]
+steps = ["Restart EmulationStation."]
+help = [
+  "EmulationStation reads its lists only when it starts.",
+  "File types count with their exact case, such as .chd and .CHD.",
+  "Windows and macOS can't read RetroPie's own card. Export over the network instead.",
+]
+not_established = ["Where saves are if the user changed RetroArch's save folder."]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "marquee", from = ["logo"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "video", from = ["video"], path = "RetroPie/roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "title_screen",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "RetroPie/roms/{folder}"
+hide_discs = true
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players", changed = "only the highest number" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+last_played = { name = "lastplayed" }
+
+[[detect]]
+all = ["RetroPie/roms", "RetroPie/BIOS"]

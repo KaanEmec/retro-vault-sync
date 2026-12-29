@@ -14,6 +14,8 @@ pub enum Error {
     Cancelled,
     #[error("the drive with the vault is not connected: {0}")]
     DriveOffline(PathBuf),
+    #[error("the destination is not connected: {0}")]
+    DestinationOffline(PathBuf),
     #[error("there is no vault at {0}")]
     VaultMissing(PathBuf),
     #[error("the catalog is damaged: {0}")]

@@ -1,0 +1,69 @@
+# The export root is the folder or card that holds `retrodeck`. RetroDECK shows the games with ES-DE.
+# Each folder can be moved on its own. `retrodeck.json` in the home folder says where they are.
+# Its starter searches the list line by line, so every element needs its own line.
+id = "retrodeck"
+name = "RetroDECK"
+product = "retrodeck"
+writer = "gamelist"
+runs_on = ["linux"]
+version = "0.10.10b"
+sources = [
+  "https://github.com/RetroDECK/RetroDECK/blob/5f258d86b57a71ae8a026c5c8c62fbb7e3b10328/config/retrodeck/retrodeck.json",
+  "https://github.com/RetroDECK/RetroDECK/blob/5f258d86b57a71ae8a026c5c8c62fbb7e3b10328/functions/run_game.sh",
+  "https://github.com/RetroDECK/components/blob/fcd0d72995d7aa2e741e2753ac6914025b2ff1ac/es-de/component_prepare.sh",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/MetaData.cpp",
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
+]
+folders = "retrodeck"
+lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
+bios = "retrodeck/bios"
+saves = ["retrodeck/saves", "retrodeck/states"]
+close = ["es-de"]
+steps = ["Start RetroDECK again."]
+help = [
+  "RetroDECK can keep its games on a card and its lists in the home folder. Export to the folders it uses.",
+  "RetroDECK reads its lists only when it starts.",
+]
+not_established = ["How the built-in console list differs from the one of ES-DE 3.5.0."]
+
+media = [
+  { name = "miximages", from = ["mix"], path = "retrodeck/ES-DE/downloaded_media/{folder}/miximages/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "covers", from = ["cover"], path = "retrodeck/ES-DE/downloaded_media/{folder}/covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "backcovers", from = ["back_cover"], path = "retrodeck/ES-DE/downloaded_media/{folder}/backcovers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "3dboxes", from = ["box_3d"], path = "retrodeck/ES-DE/downloaded_media/{folder}/3dboxes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "physicalmedia", from = ["physical_media"], path = "retrodeck/ES-DE/downloaded_media/{folder}/physicalmedia/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "screenshots", from = ["screenshot"], path = "retrodeck/ES-DE/downloaded_media/{folder}/screenshots/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "titlescreens", from = ["title_screen"], path = "retrodeck/ES-DE/downloaded_media/{folder}/titlescreens/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "marquees", from = ["logo"], path = "retrodeck/ES-DE/downloaded_media/{folder}/marquees/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "fanart", from = ["fanart"], path = "retrodeck/ES-DE/downloaded_media/{folder}/fanart/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "videos", from = ["video"], path = "retrodeck/ES-DE/downloaded_media/{folder}/videos/{dir}{stem}.{ext}", formats = ["mp4", "mkv", "avi", "wmv", "mov", "webm", "m4v"] },
+  { name = "manuals", from = ["manual"], path = "retrodeck/ES-DE/downloaded_media/{folder}/manuals/{dir}{stem}.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["marquee", "bezel", "map", "other"]
+
+[roms]
+path = "retrodeck/roms/{folder}"
+discs = "folder-as-file"
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating", changed = "rating in tenths" }
+favorite = { name = "favorite" }
+completed = { name = "completed" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+broken = { name = "broken" }
+play_count = { name = "playcount" }
+play_time = { name = "playtime" }
+last_played = { name = "lastplayed" }
+emulator = { name = "altemulator", changed = "only an emulator that RetroDECK lists for the console is used, and not for games in subfolders" }
+
+[[detect]]
+all = ["retrodeck/ES-DE", "retrodeck/roms", "retrodeck/bios"]

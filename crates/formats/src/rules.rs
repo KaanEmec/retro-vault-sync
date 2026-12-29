@@ -61,7 +61,8 @@ pub struct Target {
     pub lists: Vec<String>,
     #[serde(default)]
     pub bios: Option<String>,
-    /// Places with saved games. Never written.
+    /// Folders with saved games. They can be the games' own folders, where the saves lie
+    /// beside the games. The app never changes a file there that it didn't write.
     #[serde(default)]
     pub saves: Vec<String>,
     /// Slots in the order they are filled.
@@ -85,6 +86,10 @@ pub struct Target {
     /// Folders with edits the launcher hasn't saved into its list yet.
     #[serde(default)]
     pub pending_edits: Vec<String>,
+    /// What the person has to do before the export and the app can't check, such as quitting
+    /// the launcher on a device.
+    #[serde(default)]
+    pub before: Vec<String>,
     /// Steps left for the person, three at most.
     #[serde(default)]
     pub steps: Vec<String>,
@@ -94,7 +99,7 @@ pub struct Target {
     /// Any one of these signs identifies the target.
     #[serde(default)]
     pub detect: Vec<Sign>,
-    /// Options only one writer understands. The names are in [`OPTIONS`].
+    /// Options only one writer understands. `OPTIONS` below names them.
     #[serde(default)]
     pub options: BTreeMap<String, String>,
     /// What no source settles, in plain words. Nobody should rely on a guess about it.
@@ -105,14 +110,36 @@ pub struct Target {
     pub tried: Option<Tried>,
 }
 
-/// Names allowed in [`Target::options`], so that a misspelt one is an error.
-pub const OPTIONS: &[&str] = &[
-    // The export root as the device names it, such as `/storage/emulated/0`. Playlist writer.
-    "device_root",
+/// Names allowed in [`Target::options`], so that a misspelt one is an error. The module of
+/// each writer explains its own.
+const OPTIONS: &[&str] = &[
+    // Playlist. `format` is `csv` for Ludo. `device-root` is what the device calls the export
+    // root, such as `/storage`, because playlists hold absolute paths.
+    "device-root",
+    "format",
+    // Imgs folder and MinUI
+    "art-align",
+    "console-config",
+    "list",
+    "list-holds",
+    "list-size",
+    "list-when",
+    "section-groups",
+    "title-file",
+    // muOS
+    "descriptions",
+    "global-names",
+    "names",
 ];
 
-/// Placeholders allowed in path templates.
-pub const PLACEHOLDERS: &[&str] = &["folder", "libretro", "dir", "stem", "file", "title", "ext"];
+/// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{core}` is a
+/// RetroArch core, `{catalogue}` a console in muOS, `{tag}` the short name in a MinUI folder.
+#[rustfmt::skip]
+const PLACEHOLDERS: &[&str] = &[
+    "folder", "dir", "stem", "file", "title", "ext", "libretro", "core", "catalogue", "tag",
+];
+
+const FILE_SYSTEMS: &[&str] = &["FAT32", "exFAT", "NTFS", "ext4", "btrfs"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -199,52 +226,21 @@ pub struct MediaSlot {
 pub struct FieldRule {
     /// Name in the target's format.
     pub name: String,
-    /// What the target changes, such as `shown in tenths`, for the report. With `shown_as`
-    /// it is true only for values that [`FieldRule::shown`] alters.
+    /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    #[serde(default)]
-    pub shown_as: Option<ShownAs>,
     /// Where the value goes when it isn't in the game list.
     #[serde(default)]
     pub file: Option<String>,
 }
 
-/// How a target alters a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ShownAs {
-    /// Players `1-4` become `4`. The list holds only the number.
-    Highest,
-    /// A rating of `0.86` is shown as `0.9`. The list still holds the exact value.
-    Tenths,
-    /// `1998` becomes `1998-01-01`, because the list has no shorter dates.
-    FullDate,
-}
-
-impl FieldRule {
-    /// A vault value as the target shows it.
-    pub fn shown(&self, value: &str) -> String {
-        match self.shown_as {
-            Some(ShownAs::Highest) => value.rsplit('-').next().unwrap_or(value).to_string(),
-            Some(ShownAs::Tenths) => match value.parse::<f64>() {
-                Ok(rating) => format!("{}", (rating.clamp(0.0, 1.0) * 10.0).round() / 10.0),
-                Err(_) => value.to_string(),
-            },
-            Some(ShownAs::FullDate) => match value.len() {
-                4 => format!("{value}-01-01"),
-                7 => format!("{value}-01"),
-                _ => value.to_string(),
-            },
-            None => value.to_string(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sign {
-    /// Paths relative to the root that must all exist. `*` matches within one name.
+    /// Name of the drive, such as `EASYROMS`. It has to match as well.
+    #[serde(default)]
+    pub volume: Option<String>,
+    /// Paths relative to the export root that must all exist. `*` matches within one name.
     pub all: Vec<String>,
     /// Paths that must not exist.
     #[serde(default)]
@@ -297,6 +293,9 @@ impl Target {
         }
         if let Some(name) = self.options.keys().find(|k| !OPTIONS.contains(&k.as_str())) {
             return Some(format!("unknown option {name:?}"));
+        }
+        if let Some(name) = self.file_systems.iter().find(|f| !FILE_SYSTEMS.contains(&f.as_str())) {
+            return Some(format!("unknown file system {name:?}"));
         }
         for &kind in MediaType::ALL {
             let has_slot = self.media.iter().any(|slot| slot.from.contains(&kind));

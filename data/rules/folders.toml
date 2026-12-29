@@ -1,0 +1,35 @@
+# Games and artwork without any list, for people who sort by folder or use another program.
+# The console folders have the names that ES-DE uses, and the artwork folders those of the vault.
+id = "folders"
+name = "Plain folders"
+product = "folders"
+writer = "folders"
+runs_on = ["windows", "macos", "linux", "android", "card"]
+version = "1"
+sources = [
+  "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/USERGUIDE.md",
+]
+folders = "vault"
+bios = "bios"
+help = ["A game is named after its file. Titles and other details stay in the vault."]
+
+media = [
+  { name = "covers", from = ["cover"], path = "media/{folder}/covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "back-covers", from = ["back_cover"], path = "media/{folder}/back-covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "3d-boxes", from = ["box_3d"], path = "media/{folder}/3d-boxes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "physical-media", from = ["physical_media"], path = "media/{folder}/physical-media/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "screenshots", from = ["screenshot"], path = "media/{folder}/screenshots/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "title-screens", from = ["title_screen"], path = "media/{folder}/title-screens/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "logos", from = ["logo"], path = "media/{folder}/logos/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "marquees", from = ["marquee"], path = "media/{folder}/marquees/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "fanart", from = ["fanart"], path = "media/{folder}/fanart/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "mixes", from = ["mix"], path = "media/{folder}/mixes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "bezels", from = ["bezel"], path = "media/{folder}/bezels/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+  { name = "maps", from = ["map"], path = "media/{folder}/maps/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp", "pdf"] },
+  { name = "videos", from = ["video"], path = "media/{folder}/videos/{dir}{stem}.{ext}", formats = ["mp4", "mkv", "avi", "wmv", "mov", "webm", "m4v"] },
+  { name = "manuals", from = ["manual"], path = "media/{folder}/manuals/{dir}{stem}.{ext}", formats = ["pdf", "cbz", "epub", "txt"] },
+  { name = "other", from = ["other"], path = "media/{folder}/other/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp", "gif", "bmp"] },
+]
+
+[roms]
+path = "roms/{folder}"
