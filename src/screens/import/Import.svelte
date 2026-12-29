@@ -1,11 +1,86 @@
 <script lang="ts">
-  import type { Place } from '../../lib/app.svelte'
+  import { onMount, untrack } from 'svelte'
+  import { api } from '../../lib/api'
+  import { app, type Place } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
+  import type { ImportPlan, TaskProgress } from '../../lib/types'
+  import TaskHead from '../../parts/TaskHead.svelte'
+  import ChooseSource from './ChooseSource.svelte'
+  import Review from './Review.svelte'
+  import Scan from './Scan.svelte'
+  import ScanProblem from './ScanProblem.svelte'
 
-  let { place: _ }: { place: Extract<Place, { name: 'import' }> } = $props()
+  let { place }: { place: Extract<Place, { name: 'import' }> } = $props()
+
+  let step = $state<'choose' | 'scan' | 'problem' | 'review'>('choose')
+  let path = $state<string | null>(null)
+  let mediaPath = $state<string | null>(null)
+  let progress = $state.raw<TaskProgress | null>(null)
+  let problem = $state.raw<unknown>(null)
+  let plan = $state.raw<ImportPlan | null>(null)
+
+  const name = $derived(path?.split(/[\\/]/).filter(Boolean).at(-1) ?? path ?? '')
+
+  /** Only the latest scan may change the screen. */
+  let turn = 0
+  let ending: Promise<unknown> = Promise.resolve()
+
+  async function scan() {
+    if (step === 'scan') cancel()
+    const mine = ++turn
+    step = 'scan'
+    progress = null
+    // The engine reads one source at a time.
+    await ending
+    if (mine !== turn) return
+    const result = api.scanSource({ path: path!, mediaPath })
+    ending = result.catch(() => {})
+    try {
+      const found = await result
+      if (mine !== turn) return
+      plan = found
+      step = 'review'
+    } catch (error) {
+      if (mine !== turn) return
+      problem = error
+      step = 'problem'
+    }
+  }
+
+  function cancel() {
+    turn++
+    step = 'choose'
+    api.cancelTask().catch((error) => app.fail(error))
+  }
+
+  onMount(() => {
+    const stop = api.onTaskProgress((next) => {
+      if (next.task === 'scan') progress = next
+    })
+    return () => {
+      if (step === 'scan') cancel()
+      void stop.then((stop) => stop())
+    }
+  })
+  $effect(() => {
+    // Something was dropped on the window.
+    const dropped = place.path
+    if (!dropped) return
+    untrack(() => {
+      path = dropped
+      mediaPath = null
+      void scan()
+    })
+  })
 </script>
 
-<div class="stage">
-  <div class="heading"><h2>{text.import.title}</h2></div>
-  <p>{text.shell.notBuilt}</p>
-</div>
+<TaskHead title={text.import.title} steps={text.import.steps} step={step === 'review' ? 1 : 0} />
+{#if step === 'choose'}
+  <ChooseSource bind:path bind:mediaPath {name} onscan={scan} />
+{:else if step === 'scan'}
+  <Scan {name} {progress} oncancel={cancel} />
+{:else if step === 'problem'}
+  <ScanProblem {name} path={path!} {problem} onback={() => (step = 'choose')} onretry={scan} />
+{:else if plan}
+  <Review first={plan} {name} withMedia={mediaPath !== null} onback={() => (step = 'choose')} />
+{/if}

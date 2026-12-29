@@ -10,6 +10,7 @@ sources = [
 ]
 folders = "spruceos"
 file_systems = ["FAT32"]
+lists = ["Roms/{folder}/miyoogamelist.xml", "Roms/{folder}/gamelist.xml"]
 bios = "BIOS"
 saves = ["Saves"]
 help = [
@@ -33,7 +34,7 @@ path = "Roms/{folder}"
 discs = "hidden"
 
 [[media]]
-name = "Imgs"
+name = "image"
 from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
 path = "Roms/{folder}/Imgs/{dir}{stem}.png"
 formats = ["png"]
@@ -43,9 +44,7 @@ max = [640, 480]
 title = { name = "name" }
 
 [options]
-list = "miyoogamelist.xml"
 list-when = "title-differs"
-list-holds = "every-game"
 
 [[detect]]
 all = ["spruce"]

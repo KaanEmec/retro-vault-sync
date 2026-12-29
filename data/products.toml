@@ -3,7 +3,8 @@
 # weakest. Signs work as in the rule files.
 #
 # inside  products that contain this one, so it isn't a library of its own
-# places  more folders below the root that belong to the product
+# places  more folders below the root that belong to the product, besides those in its signs and
+#         rule file. Without either, everything below the root does
 # weak    only counts when no other product was recognised
 
 [[product]]
@@ -132,6 +133,17 @@ name = "RetroPass"
 [[product.sign]]
 all = ["RetroPass.xml"]
 
+# The release all others come from.
+[[product]]
+id = "emulationstation"
+name = "EmulationStation"
+inside = ["retrobat", "retropie"]
+places = ["roms"]
+
+[[product.sign]]
+all = [".emulationstation/es_systems.cfg"]
+none = ["RetroPie/roms", "opt/retropie"]
+
 # Its own data folder under another name, or from before version 3.
 [[product]]
 id = "es-de"
@@ -221,10 +233,11 @@ all = ["*/metadata.pegasus.txt"]
 [[product.sign]]
 all = ["*/*.metadata.pegasus.txt"]
 
-# The root is the folder that holds the console folders, or a single console folder.
+# Copied out of some product. The root is the folder that holds the console folders, or a
+# single console folder.
 [[product]]
-id = "emulationstation"
-name = "EmulationStation"
+id = "gamelists"
+name = "EmulationStation game lists"
 weak = true
 
 [[product.sign]]

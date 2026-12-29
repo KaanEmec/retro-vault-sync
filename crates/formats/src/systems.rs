@@ -35,6 +35,9 @@ pub struct Folder {
     pub catalogue: &'static str,
     /// Why this console uses the folder of another one. Empty when the folder is its own.
     pub note: &'static str,
+    /// What a person can choose for one game, by the launcher's own names: `SwanStation`, or
+    /// `libretro/swanstation` for an emulator with a core. Empty when the launcher has no such list.
+    pub emulators: Vec<&'static str>,
     exact_case: bool,
 }
 
@@ -135,7 +138,8 @@ impl FolderSet {
             artwork,
             catalogue,
             note,
-        ]: [&'static str; 9]| Folder {
+            emulators,
+        ]: [&'static str; 10]| Folder {
             system,
             name,
             also: list(also, ","),
@@ -145,6 +149,7 @@ impl FolderSet {
             artwork: if artwork.is_empty() { name } else { artwork },
             catalogue,
             note,
+            emulators: list(emulators, " | "),
             exact_case,
         };
         FolderSet(rows(table).map(folder).collect())

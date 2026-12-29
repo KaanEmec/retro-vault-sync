@@ -113,14 +113,11 @@ pub struct Target {
 /// Names allowed in [`Target::options`], so that a misspelt one is an error. The module of
 /// each writer explains its own.
 const OPTIONS: &[&str] = &[
-    // What the device calls the export root, such as `/storage`. Playlists hold absolute paths.
+    // What every device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
     // Imgs folder and MinUI
     "art-align",
     "console-config",
-    "list",
-    "list-holds",
-    "list-size",
     "list-when",
     "section-groups",
     "title-file",

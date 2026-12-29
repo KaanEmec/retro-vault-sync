@@ -1,110 +1,110 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
-3do	3do		.bin .chd .cue .iso	retroarch/opera				
-advision	advision		.7z .bin .zip	mame/advision				
-amiga	amiga		.adf .adz .dms .hdf .hdz .ipf .lha .m3u .uae .zip	retroarch/puae2021				
-amiga1200	amiga		.adf .adz .dms .hdf .hdz .ipf .lha .m3u .uae .zip	retroarch/puae2021				One folder for all Amiga models.
-amigacd32	amigacd32		.chd .cue .iso .lha	retroarch/puae2021				
-amstradcpc	amstradcpc		.7z .cdt .dsk .kcr .m3u .sna .tap .voc .zip	retroarch/crocods				
-arcade	arcade		.7z .zip	retroarch/mame2003_plus	mame2003_plus			
-arduboy	arduboy		.hex	retroarch/arduous				
-atari2600	atari2600		.7z .a26 .bin .zip	retroarch/stella2014				
-atari5200	atari5200		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/a5200				
-atari7800	atari7800		.7z .a78 .bin .zip	retroarch/prosystem				
-atari800	atari800		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/atari800				
-atarijaguar	atarijaguar		.7z .j64 .jag .zip	retroarch/virtualjaguar				
-atarilynx	atarilynx		.7z .lnx .o .zip	retroarch/handy				
-atarist	atarist		.7z .dim .ipf .m3u .msa .st .stx .zip	retroarch/hatari				
-atarixe	atari800		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/atari800				The Atari XE runs Atari 800 programs, with the same emulator.
-atomiswave	atomiswave		.7z .bin .dat .lst .zip	retrorun/flycast2021le				
-c128	c128		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_x128				
-c64	c64		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_x64				
-cdimono1	cdi		.chd .iso	retroarch/same_cdi				
-channelf	channelf		.7z .bin .chf .zip	retroarch/freechaf				
-chip-8	chip-8		.ch8 .sc8 .xo8	retroarch/jaxe				
-colecovision	coleco		.7z .bin .col .rom .zip	retroarch/bluemsx				
-cps1	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-cps2	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-cps3	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-ctvboy	tvboy		.7z .bin .zip	mame/ctvboy				
-daphne	laserdisc		.daphne .ld	hypseus_singe				
-doom	doom		.doom	gzdoom				
-dos	pc		.bat .com .dosz .exe	retroarch/dosbox_pure				
-dreamcast	dreamcast		.cdi .chd .gdi .m3u	retrorun/flycast2021le				
-easyrpg	easyrpg		.easyrpg .ldb .zip	retroarch/easyrpg				
-enterprise	ep64-128		.128 .7z .com .dsk .dtf .img .tap .trn .zip	retroarch/ep128emu_core				
-fbneo	fbneo		.7z .zip	retroarch/fbneo	fbneo			
-fds	fds		.7z .fds .zip	retroarch/nestopia				
-gamate	gamate		.7z .bin .zip	mame/gamate				
-gameandwatch	gameandwatch		.7z .mgw .zip	retroarch/gw				
-gamecom	gamecom		.7z .bin .tgc .zip	mame/gamecom/cart1				
-gamegear	gamegear	gamegearh	.7z .bin .gg .zip	retroarch/gearsystem				
-gameking	gameking	gameking3	.7z .bin .gk .zip	mame/gameking				
-gamepock	gamepocketcomputer		.7z .bin .zip	mame/gamepock				
-gb	gb	gbh	.7z .gb .gbc .zip	retroarch/gambatte				
-gba	gba	gbah	.7z .gba .zip	retroarch/mgba				
-gbc	gbc	gbch	.7z .gb .gbc .zip	retroarch/gambatte				
-gmaster	gamemaster		.7z .bin .zip	mame/gmaster				
-intellivision	intellivision		.7z .bin .int .rom .zip	retroarch/freeintv				
-j2me	j2me		.jar	retroarch/freej2me-plus				
-lowresnx	lowresnx		.nx	retroarch/lowresnx				
-mame	mame		.7z .zip	retroarch/mame2003_plus	mame2003_plus			
-mastersystem	mastersystem		.7z .bin .sms .zip	retroarch/gearsystem				
-megadrive	megadrive	genesis,genh,megadrive-japan	.7z .bin .gen .md .sg .smd .zip	retroarch/genesis_plus_gx				
-megaduck	megaduck		.7z .bin .zip	retroarch/sameduck				
-microw8	microw8		.uw8 .wasm	retroarch/uw8				
-moto	thomson		.7z .fd .k7 .m5 .m7 .rom .sap .zip	retroarch/theodore				
-msx	msx		.7z .dsk .m3u .mx1 .mx2 .rom .zip	retroarch/bluemsx				
-msx2	msx2		.7z .dsk .m3u .mx1 .mx2 .rom .zip	retroarch/bluemsx				
-n64	n64		.7z .n64 .v64 .z64 .zip	mupen64plussa/m64p_rice				
-naomi	naomi		.7z .bin .dat .lst .zip	retrorun/flycast2021le				
-nds	nds		.7z .nds .zip	drastic				
-neogeo	neogeo		.7z .neo .zip	retroarch/fbneo				
-neogeocd	neocd		.chd .cue .iso	retroarch/neocd				
-nes	nes	famicom,nesh	.7z .nes .unf .unif .zip	retroarch/nestopia				
-ngp	ngp		.7z .ngc .ngp .zip	retroarch/beetle_ngp				
-ngpc	ngpc		.7z .ngc .zip	retroarch/beetle_ngp				
-odyssey2	odyssey	videopac	.7z .bin .zip	retroarch/o2em				
-openbor	openbor		.pak	OPENBOR				
-pc88	pc88		.d88 .m3u .u88	retroarch/quasi88				
-pc98	pc98		.2hd .88d .98d .d88 .d98 .dup .fdd .fdi .hdd .hdi .hdm .hdn .nhd .tfd .thd .xdf .zip	retroarch/np2kai				
-pcengine	pcengine	tg16	.7z .bin .pce .zip	retroarch/beetle_pce_fast				
-pcenginecd	pcenginecd	tg16cd	.ccd .chd .cue .m3u .toc	retroarch/beetle_pce_fast				
-pcfx	pcfx		.ccd .chd .cue .toc	retroarch/beetle_pcfx				
-pgm	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-pico8	pico-8		.p8 .png	retroarch/fake08				
-piece	piece		.pex .pfi	piemu				
-plus4	c16		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_xplus4				
-pokemini	pokemini		.7z .min .zip	retroarch/pokemini				
-psp	psp	pspminis	.chd .cso .iso .pbp	PPSSPPSDL				
-psx	psx		.bin .cbn .ccd .chd .cue .img .iso .m3u .mdf .pbp .toc	retroarch/pcsx_rearmed				
-pv1000	pv1000		.7z .bin .zip	mame/pv1000				
-satellaview	satellaview		.7z .bs .bsx .fig .sfc .smc .swc .zip	retroarch/snes9x				
-saturn	saturn		.chd .cue .iso	yabasanshiroSA				
-sc3000	sc-3000		.7z .bin .sg .zip	retroarch/bluemsx				
-scummvm	scummvm		.scummvm	SCUMMVMSA				
-scv	scv		.0 .7z .bin .rom .zip	retroarch/emuscv				
-sega32x	sega32x		.32x .7z .bin .md .smd .zip	retroarch/picodrive				
-segacd	segacd	megacd	.chd .cue .iso .m3u	retroarch/genesis_plus_gx				
-sg-1000	sg-1000		.7z .bin .sg .zip	retroarch/gearsystem				
-singe	laserdisc		.daphne .ld	hypseus_singe				The LaserDisc emulator plays both.
-snes	snes	snesmsu1,snesh,sfc	.7z .fig .sfc .smc .swc .zip	retroarch/snes9x				
-solarus	solarus		.solarus	solarus				
-sufami	sufami		.7z .st .zip	retroarch/snes9x				
-supergrafx	sgfx		.7z .ccd .chd .cue .pce .sgx .zip	retroarch/beetle_supergrafx				
-supervision	supervision		.7z .sv .zip	retroarch/potator				
-tic80	tic-80		.tic	retroarch/tic80				
-tvc	tvc		.7z .cas .dsk .img .tvcwav .zip	retroarch/ep128emu_core				
-uzebox	uzebox		.uze	retroarch/uzem				
-vectrex	vectrex		.7z .bin .gam .vec .zip	retroarch/vecx				
-vic20	vic20		.20 .40 .60 .a0 .b0 .bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_xvic				
-vircon32	vircon32		.7z .v32 .zip	retroarch/vircon32				
-virtualboy	virtualboy		.7z .vb .zip	retroarch/beetle_vb				
-vsmile	vsmile		.7z .bin .zip	mame/vsmile				
-wasm4	wasm4		.wasm	retroarch/wasm4				
-wonderswan	wonderswan		.7z .ws .zip	retroarch/beetle_wswan				
-wonderswancolor	wonderswancolor		.7z .wsc .zip	retroarch/beetle_wswan				
-x1	x1		.2d .2hd .7z .88d .cmd .d88 .dup .dx1 .hdm .tap .tfd .xdf .zip	retroarch/x1				
-x68000	x68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	retroarch/px68k				
-zmachine	zmachine		.7z .dat .z1 .z3 .zip	retroarch/mojozork				
-zx81	zx81		.7z .p .t81 .tzx .zip	retroarch/81				
-zxspectrum	zxspectrum		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	retroarch/fuse				
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+3do	3do		.bin .chd .cue .iso	retroarch/opera					retroarch/opera
+advision	advision		.7z .bin .zip	mame/advision					mame/advision
+amiga	amiga		.adf .adz .dms .hdf .hdz .ipf .lha .m3u .uae .zip	retroarch/puae2021					retroarch/puae2021 | retroarch/puae | retroarch/uae4arm | AMIBERRY
+amiga1200	amiga		.adf .adz .dms .hdf .hdz .ipf .lha .m3u .uae .zip	retroarch/puae2021				One folder for all Amiga models.	retroarch/puae2021 | retroarch/puae | retroarch/uae4arm | AMIBERRY
+amigacd32	amigacd32		.chd .cue .iso .lha	retroarch/puae2021					retroarch/puae2021 | retroarch/puae | retroarch/uae4arm
+amstradcpc	amstradcpc		.7z .cdt .dsk .kcr .m3u .sna .tap .voc .zip	retroarch/crocods					retroarch/crocods | retroarch/cap32 | retroarch/ep128emu_core
+arcade	arcade		.7z .zip	retroarch/mame2003_plus	mame2003_plus				retroarch/mame2003_plus | retroarch/mame2000 | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbneo | retroarch/fbalpha2012 | retroarch/fbalpha2019 | retrorun/mame | AdvanceMame
+arduboy	arduboy		.hex	retroarch/arduous					retroarch/arduous
+atari2600	atari2600		.7z .a26 .bin .zip	retroarch/stella2014					retroarch/stella | retroarch/stella2014 | retrorun/stella | retrorun/stella2014
+atari5200	atari5200		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/a5200					retroarch/atari800 | retroarch/a5200
+atari7800	atari7800		.7z .a78 .bin .zip	retroarch/prosystem					retroarch/prosystem | mame/a7800 | mame/a7800p
+atari800	atari800		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/atari800					retroarch/atari800
+atarijaguar	atarijaguar		.7z .j64 .jag .zip	retroarch/virtualjaguar					retroarch/virtualjaguar | retrorun/virtualjaguar
+atarilynx	atarilynx		.7z .lnx .o .zip	retroarch/handy					retroarch/handy | retroarch/beetle_lynx
+atarist	atarist		.7z .dim .ipf .m3u .msa .st .stx .zip	retroarch/hatari					retroarch/hatari | HATARISA
+atarixe	atari800		.7z .a52 .atr .atx .bin .car .cas .cdm .rom .xex .xfd .zip	retroarch/atari800				The Atari XE runs Atari 800 programs, with the same emulator.	retroarch/atari800
+atomiswave	atomiswave		.7z .bin .dat .lst .zip	retrorun/flycast2021le					retroarch/flycast | retroarch/flycast2021 | retroarch/flycast2021le | retrorun/flycast | retrorun/flycast2021 | retrorun/flycast2021le
+c128	c128		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_x128					retroarch/vice_x128
+c64	c64		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_x64					retroarch/vice_x64
+cdimono1	cdi		.chd .iso	retroarch/same_cdi					retroarch/same_cdi
+channelf	channelf		.7z .bin .chf .zip	retroarch/freechaf					retroarch/freechaf
+chip-8	chip-8		.ch8 .sc8 .xo8	retroarch/jaxe					retroarch/jaxe
+colecovision	coleco		.7z .bin .col .rom .zip	retroarch/bluemsx					retroarch/bluemsx | retroarch/gearcoleco | retroarch/smsplus
+cps1	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	retroarch/fbneo | retroarch/mame2003_plus | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbalpha2012 | retroarch/fbalpha2019
+cps2	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	retroarch/fbneo | retroarch/mame2003_plus | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbalpha2012 | retroarch/fbalpha2019
+cps3	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	retroarch/fbneo | retroarch/mame2003_plus | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbalpha2012 | retroarch/fbalpha2019
+ctvboy	tvboy		.7z .bin .zip	mame/ctvboy					mame/ctvboy
+daphne	laserdisc		.daphne .ld	hypseus_singe					hypseus_singe
+doom	doom		.doom	gzdoom					gzdoom | lzdoom | retroarch/prboom
+dos	pc		.bat .com .dosz .exe	retroarch/dosbox_pure					retroarch/dosbox_pure | retroarch/dosbox_core | retrorun/dosbox_pure | retrorun/dosbox_core
+dreamcast	dreamcast		.cdi .chd .gdi .m3u	retrorun/flycast2021le					retroarch/flycast | retroarch/flycast2021 | retroarch/flycast2021le | retrorun/flycast | retrorun/flycast2021 | retrorun/flycast2021le
+easyrpg	easyrpg		.easyrpg .ldb .zip	retroarch/easyrpg					retroarch/easyrpg
+enterprise	ep64-128		.128 .7z .com .dsk .dtf .img .tap .trn .zip	retroarch/ep128emu_core					retroarch/ep128emu_core
+fbneo	fbneo		.7z .zip	retroarch/fbneo	fbneo				retroarch/fbneo | retroarch/mame2003_plus | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbalpha2012 | retroarch/fbalpha2019
+fds	fds		.7z .fds .zip	retroarch/nestopia					retroarch/fceumm | retroarch/nestopia | retroarch/quicknes | retroarch/mesen
+gamate	gamate		.7z .bin .zip	mame/gamate					mame/gamate
+gameandwatch	gameandwatch		.7z .mgw .zip	retroarch/gw					retroarch/gw
+gamecom	gamecom		.7z .bin .tgc .zip	mame/gamecom/cart1					mame/gamecom/cart1
+gamegear	gamegear	gamegearh	.7z .bin .gg .zip	retroarch/gearsystem					retroarch/gearsystem | retroarch/genesis_plus_gx | retroarch/picodrive | retroarch/smsplus | retrorun/genesis_plus_gx | retrorun/picodrive
+gameking	gameking	gameking3	.7z .bin .gk .zip	mame/gameking					mame/gameking
+gamepock	gamepocketcomputer		.7z .bin .zip	mame/gamepock					mame/gamepock
+gb	gb	gbh	.7z .gb .gbc .zip	retroarch/gambatte					retroarch/gambatte | retroarch/sameboy | retroarch/gearboy | retroarch/tgbdual | retroarch/DoubleCherryGB | retroarch/mgba | retroarch/vbam | retroarch/bsnes | retroarch/mesen-s | retrorun/mgba | retrorun/vbam
+gba	gba	gbah	.7z .gba .zip	retroarch/mgba					retroarch/mgba | retroarch/gpsp | retroarch/vbam | retroarch/vba_next | retroarch/beetle_gba | retrorun/mgba | retrorun/vbam
+gbc	gbc	gbch	.7z .gb .gbc .zip	retroarch/gambatte					retroarch/gambatte | retroarch/sameboy | retroarch/gearboy | retroarch/tgbdual | retroarch/DoubleCherryGB | retroarch/mgba | retroarch/vbam | retroarch/bsnes | retroarch/mesen-s | retrorun/mgba | retrorun/vbam
+gmaster	gamemaster		.7z .bin .zip	mame/gmaster					mame/gmaster
+intellivision	intellivision		.7z .bin .int .rom .zip	retroarch/freeintv					retroarch/freeintv
+j2me	j2me		.jar	retroarch/freej2me-plus					retroarch/freej2me-plus | retroarch/freej2me
+lowresnx	lowresnx		.nx	retroarch/lowresnx					retroarch/lowresnx
+mame	mame		.7z .zip	retroarch/mame2003_plus	mame2003_plus				retroarch/mame2003_plus | retroarch/mame2000 | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbneo | retroarch/fbalpha2012 | retroarch/fbalpha2019 | retrorun/mame | AdvanceMame
+mastersystem	mastersystem		.7z .bin .sms .zip	retroarch/gearsystem					retroarch/gearsystem | retroarch/genesis_plus_gx | retroarch/picodrive | retroarch/smsplus | retrorun/genesis_plus_gx | retrorun/picodrive
+megadrive	megadrive	genesis,genh,megadrive-japan	.7z .bin .gen .md .sg .smd .zip	retroarch/genesis_plus_gx					retroarch/genesis_plus_gx | retroarch/genesis_plus_gx_wide | retroarch/picodrive | retrorun/genesis_plus_gx | retrorun/picodrive
+megaduck	megaduck		.7z .bin .zip	retroarch/sameduck					retroarch/sameduck
+microw8	microw8		.uw8 .wasm	retroarch/uw8					retroarch/uw8
+moto	thomson		.7z .fd .k7 .m5 .m7 .rom .sap .zip	retroarch/theodore					retroarch/theodore
+msx	msx		.7z .dsk .m3u .mx1 .mx2 .rom .zip	retroarch/bluemsx					retroarch/bluemsx | retroarch/fmsx
+msx2	msx2		.7z .dsk .m3u .mx1 .mx2 .rom .zip	retroarch/bluemsx					retroarch/bluemsx | retroarch/fmsx
+n64	n64		.7z .n64 .v64 .z64 .zip	mupen64plussa/m64p_rice					retroarch/parallel_n64 | retroarch/mupen64plus_next | retrorun/parallel_n64 | mupen64plussa/m64p_gl64mk2 | mupen64plussa/m64p_rice
+naomi	naomi		.7z .bin .dat .lst .zip	retrorun/flycast2021le					retroarch/flycast | retroarch/flycast2021 | retroarch/flycast2021le | retrorun/flycast | retrorun/flycast2021 | retrorun/flycast2021le
+nds	nds		.7z .nds .zip	drastic					retroarch/melonds | retroarch/melondsds | drastic
+neogeo	neogeo		.7z .neo .zip	retroarch/fbneo					retroarch/fbneo | retroarch/geolith | retroarch/mame2003_plus | retroarch/fbalpha2012 | retroarch/fbalpha2019 | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame
+neogeocd	neocd		.chd .cue .iso	retroarch/neocd					retroarch/neocd | retroarch/fbneo
+nes	nes	famicom,nesh	.7z .nes .unf .unif .zip	retroarch/nestopia					retroarch/fceumm | retroarch/nestopia | retroarch/quicknes | retroarch/mesen
+ngp	ngp		.7z .ngc .ngp .zip	retroarch/beetle_ngp					retroarch/beetle_ngp | retroarch/race
+ngpc	ngpc		.7z .ngc .zip	retroarch/beetle_ngp					retroarch/beetle_ngp | retroarch/race
+odyssey2	odyssey	videopac	.7z .bin .zip	retroarch/o2em					retroarch/o2em
+openbor	openbor		.pak	OPENBOR					OPENBOR
+pc88	pc88		.d88 .m3u .u88	retroarch/quasi88					retroarch/quasi88
+pc98	pc98		.2hd .88d .98d .d88 .d98 .dup .fdd .fdi .hdd .hdi .hdm .hdn .nhd .tfd .thd .xdf .zip	retroarch/np2kai					retroarch/np2kai | retroarch/nekop2
+pcengine	pcengine	tg16	.7z .bin .pce .zip	retroarch/beetle_pce_fast					retroarch/beetle_pce_fast | retroarch/beetle_pce | retroarch/beetle_supergrafx
+pcenginecd	pcenginecd	tg16cd	.ccd .chd .cue .m3u .toc	retroarch/beetle_pce_fast					retroarch/beetle_pce_fast | retroarch/beetle_pce | retroarch/beetle_supergrafx
+pcfx	pcfx		.ccd .chd .cue .toc	retroarch/beetle_pcfx					retroarch/beetle_pcfx
+pgm	fbneo		.7z .zip	retroarch/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	retroarch/fbneo | retroarch/mame2003_plus | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame | retroarch/fbalpha2012 | retroarch/fbalpha2019
+pico8	pico-8		.p8 .png	retroarch/fake08					retroarch/fake08 | pico8/pico8_64
+piece	piece		.pex .pfi	piemu					piemu
+plus4	c16		.bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_xplus4					retroarch/vice_xplus4
+pokemini	pokemini		.7z .min .zip	retroarch/pokemini					retroarch/pokemini
+psp	psp	pspminis	.chd .cso .iso .pbp	PPSSPPSDL					PPSSPPSDL | retroarch/ppsspp | retrorun/ppsspp
+psx	psx		.bin .cbn .ccd .chd .cue .img .iso .m3u .mdf .pbp .toc	retroarch/pcsx_rearmed					retroarch/pcsx_rearmed | retroarch/duckstation | retroarch/swanstation | retrorun/pcsx_rearmed | retrorun/duckstation | retrorun/swanstation
+pv1000	pv1000		.7z .bin .zip	mame/pv1000					mame/pv1000
+satellaview	satellaview		.7z .bs .bsx .fig .sfc .smc .swc .zip	retroarch/snes9x					retroarch/snes9x | retroarch/snes9x2010 | retroarch/snes9x2002 | retroarch/snes9x2005_plus | retroarch/beetle_snes | retroarch/bsnes | retroarch/bsnes2014_performance | retroarch/bsnes2014_balanced | retroarch/bsnes_mercury_performance | retroarch/bsnes_mercury_balanced | retroarch/mesen-s
+saturn	saturn		.chd .cue .iso	yabasanshiroSA					yabasanshiroSA
+sc3000	sc-3000		.7z .bin .sg .zip	retroarch/bluemsx					retroarch/bluemsx
+scummvm	scummvm		.scummvm	SCUMMVMSA					retroarch/scummvm | SCUMMVMSA
+scv	scv		.0 .7z .bin .rom .zip	retroarch/emuscv					retroarch/emuscv
+sega32x	sega32x		.32x .7z .bin .md .smd .zip	retroarch/picodrive					retroarch/picodrive | retrorun/picodrive
+segacd	segacd	megacd	.chd .cue .iso .m3u	retroarch/genesis_plus_gx					retroarch/genesis_plus_gx | retroarch/picodrive | retrorun/genesis_plus_gx | retrorun/picodrive
+sg-1000	sg-1000		.7z .bin .sg .zip	retroarch/gearsystem					retroarch/gearsystem | retroarch/genesis_plus_gx | retroarch/picodrive | retrorun/genesis_plus_gx | retrorun/picodrive
+singe	laserdisc		.daphne .ld	hypseus_singe				The LaserDisc emulator plays both.	hypseus_singe
+snes	snes	snesmsu1,snesh,sfc	.7z .fig .sfc .smc .swc .zip	retroarch/snes9x					retroarch/snes9x | retroarch/snes9x2010 | retroarch/snes9x2002 | retroarch/snes9x2005_plus | retroarch/beetle_supafaust | retroarch/beetle_snes | retroarch/bsnes | retroarch/bsnes2014_performance | retroarch/bsnes2014_balanced | retroarch/bsnes_mercury_performance | retroarch/bsnes_mercury_balanced | retroarch/mesen-s | retrorun/snes9x | retrorun/snes9x2010 | retrorun/snes9x2002 | retrorun/snes9x2005_plus
+solarus	solarus		.solarus	solarus					solarus
+sufami	sufami		.7z .st .zip	retroarch/snes9x					retroarch/snes9x
+supergrafx	sgfx		.7z .ccd .chd .cue .pce .sgx .zip	retroarch/beetle_supergrafx					retroarch/beetle_supergrafx | retroarch/beetle_pce
+supervision	supervision		.7z .sv .zip	retroarch/potator					retroarch/potator
+tic80	tic-80		.tic	retroarch/tic80					retroarch/tic80
+tvc	tvc		.7z .cas .dsk .img .tvcwav .zip	retroarch/ep128emu_core					retroarch/ep128emu_core
+uzebox	uzebox		.uze	retroarch/uzem					retroarch/uzem
+vectrex	vectrex		.7z .bin .gam .vec .zip	retroarch/vecx					retroarch/vecx
+vic20	vic20		.20 .40 .60 .a0 .b0 .bin .cmd .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .m3u .nbz .nib .p00 .prg .t64 .tap .vsf .x64 .x6z .zip	retroarch/vice_xvic					retroarch/vice_xvic
+vircon32	vircon32		.7z .v32 .zip	retroarch/vircon32					retroarch/vircon32
+virtualboy	virtualboy		.7z .vb .zip	retroarch/beetle_vb					retroarch/beetle_vb | retrorun/beetle_vb
+vsmile	vsmile		.7z .bin .zip	mame/vsmile					mame/vsmile
+wasm4	wasm4		.wasm	retroarch/wasm4					retroarch/wasm4
+wonderswan	wonderswan		.7z .ws .zip	retroarch/beetle_wswan					retroarch/beetle_wswan
+wonderswancolor	wonderswancolor		.7z .wsc .zip	retroarch/beetle_wswan					retroarch/beetle_wswan
+x1	x1		.2d .2hd .7z .88d .cmd .d88 .dup .dx1 .hdm .tap .tfd .xdf .zip	retroarch/x1					retroarch/x1
+x68000	x68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	retroarch/px68k					retroarch/px68k
+zmachine	zmachine		.7z .dat .z1 .z3 .zip	retroarch/mojozork					retroarch/mojozork
+zx81	zx81		.7z .p .t81 .tzx .zip	retroarch/81					retroarch/81
+zxspectrum	zxspectrum		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	retroarch/fuse					retroarch/fuse | retroarch/ep128emu_core

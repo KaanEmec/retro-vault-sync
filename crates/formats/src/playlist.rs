@@ -206,7 +206,7 @@ fn device_path(target: &Target, root: &str, folder: &str, entry: &str) -> String
     if is_windows(root) { path.replace('/', "\\") } else { path }
 }
 
-fn is_windows(path: &str) -> bool {
+pub(crate) fn is_windows(path: &str) -> bool {
     path.starts_with("\\\\") || path.as_bytes().get(1) == Some(&b':')
 }
 

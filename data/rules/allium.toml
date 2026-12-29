@@ -10,6 +10,7 @@ sources = [
 ]
 folders = "allium"
 file_systems = ["FAT32"]
+lists = ["Roms/{folder}/gamelist.xml", "Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"
 saves = ["Saves"]
 help = [
@@ -33,7 +34,7 @@ path = "Roms/{folder}"
 discs = "hidden"
 
 [[media]]
-name = "Imgs"
+name = "image"
 from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
 path = "Roms/{folder}/Imgs/{dir}{stem}.png"
 formats = ["png"]
@@ -46,10 +47,6 @@ publisher = { name = "publisher" }
 genre = { name = "genre" }
 release_date = { name = "releasedate", changed = "a partial date is filled up to a full day" }
 rating = { name = "rating", changed = "rating in tenths" }
-
-[options]
-list = "gamelist.xml"
-list-size = "must-differ"
 
 [[detect]]
 all = [".allium/config/consoles.toml"]

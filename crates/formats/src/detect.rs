@@ -73,8 +73,8 @@ static PRODUCTS: LazyLock<Vec<Product>> = LazyLock::new(|| {
     products
 });
 
-/// How far above the chosen folder a library can start. A console folder in
-/// `Emulation/roms` is three below the card.
+/// How far above the chosen folder a library can start. A console folder in `Emulation/roms`
+/// is three below the card, and games lie deeper still.
 const LEVELS_UP: usize = 6;
 
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
@@ -144,7 +144,7 @@ fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
     let Some(first) = below.components().next() else { return true };
     let first = first.as_os_str().to_string_lossy();
     let targets: Vec<&Target> = rules::all().iter().filter(|t| t.product == product.id).collect();
-    if targets.is_empty() {
+    if targets.is_empty() && product.places.is_empty() {
         return true;
     }
     let signs = targets.iter().flat_map(|t| &t.detect).chain(&product.signs);

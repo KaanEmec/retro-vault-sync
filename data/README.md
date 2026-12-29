@@ -6,7 +6,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | --- | --- |
 | `rules/<id>.toml` | One target: where files go, what it keeps, how to recognise it |
 | `products.toml` | Signs of products the app recognises but can't write for |
-| `folders/*.tsv` | Console folders and accepted file types of a target |
+| `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
