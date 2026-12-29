@@ -1,0 +1,228 @@
+//! Renders the list files of one export.
+//!
+//! The formats have modules of their own. Here is what the rule files add: which list is in
+//! use, when one is needed at all, and which values go into other files.
+
+mod emulator;
+mod handheld;
+mod place;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use place::{file_stem, shown};
+pub use place::{media_place, place};
+
+use crate::gamelist::{self, Dialect};
+use crate::model::{ExportGame, Field, Note, Rendered};
+use crate::playlist::{self, is_windows};
+use crate::rules::{Target, Writer};
+use std::collections::{BTreeMap, HashMap};
+
+/// What is at the destination now. Paths are relative to the export root, with `/`.
+pub struct Destination<'a> {
+    /// The bytes of a file, or `None` when there is no such file. If a file is there and can't
+    /// be read, the export has to stop, because the list would lose what is in it.
+    pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// Names of the files directly in a folder.
+    pub files: &'a dyn Fn(&str) -> Vec<String>,
+}
+
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub enum WriteError {
+    /// Only lists with absolute paths need it.
+    #[error("{target} needs to know what the device calls the exported folder, such as {example}")]
+    DeviceRoot { target: String, example: &'static str },
+}
+
+/// Every list file of the target with these games in it, merged with what is there.
+///
+/// A list that needs no change is returned with the bytes it has. The order of `games` doesn't
+/// matter. A disc that the launcher would list beside its playlist is a game with only
+/// [`Field::Hidden`].
+///
+/// `root_on_device` is the export root as the device names it, such as `/storage/1A2B-3C4D`.
+/// Pass `None` when nobody knows it. The rule file wins where it is always the same.
+///
+/// Codes of the notes: `emulator-left-out`, `settings-file-missing`, `shared-picture`,
+/// `shared-title`, `title-shortened`.
+pub fn render(
+    target: &Target,
+    root_on_device: Option<&str>,
+    games: &[ExportGame],
+    destination: &Destination,
+) -> Result<Rendered, WriteError> {
+    let root = device_root(target, root_on_device)?;
+    let mut games = games.to_vec();
+    games.sort_by(|a, b| {
+        let key = |game: &ExportGame| (game.folder.clone(), game.system.clone());
+        key(a).cmp(&key(b)).then_with(|| a.entry.cmp(&b.entry))
+    });
+    let mut out = Output::new(target, destination);
+    for game in &mut games {
+        if let Some(problem) = emulator::check(target, game) {
+            out.note("emulator-left-out", &place(target, &target.roms.path, game), game, problem);
+        }
+    }
+    out.note_shared_pictures(&games);
+
+    let games: Vec<&ExportGame> = games.iter().collect();
+    let folders = games.chunk_by(|a, b| a.folder == b.folder);
+    match target.writer {
+        Writer::Gamelist => folders.for_each(|games| out.gamelist(games)),
+        Writer::Playlist => games
+            .chunk_by(|a, b| (&a.folder, &a.system) == (&b.folder, &b.system))
+            .for_each(|games| out.playlist(&root, games)),
+        Writer::ImgsFolder => folders.for_each(|games| handheld::imgs_folder(&mut out, games)),
+        Writer::Minui => folders.for_each(|games| handheld::minui(&mut out, games)),
+        Writer::Muos => folders.for_each(|games| handheld::muos(&mut out, games)),
+        Writer::Folders => {}
+    }
+    out.settings(&games);
+    let Output { files, unreadable, notes, .. } = out;
+    Ok(Rendered { files: files.into_iter().collect(), unreadable, notes })
+}
+
+fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
+    if target.writer != Writer::Playlist {
+        return Ok(String::new());
+    }
+    if let Some(root) = target.options.get("device-root") {
+        return Ok(root.clone());
+    }
+    let runs_on = |host: &str| target.runs_on.iter().any(|name| name == host);
+    // The path of a card in this computer looks right, but means nothing on the device.
+    let (fits, example): (fn(&str) -> bool, _) = if runs_on("windows") {
+        (is_windows, r"D:\Games")
+    } else if runs_on("android") {
+        (|root| root.starts_with("/storage/"), "/storage/1A2B-3C4D")
+    } else {
+        (|root| root.starts_with('/'), "/home/ada")
+    };
+    match given.filter(|root| fits(root)) {
+        Some(root) => Ok(root.to_string()),
+        None => Err(WriteError::DeviceRoot { target: target.name.clone(), example }),
+    }
+}
+
+/// The files made so far. Two consoles can share a list, so later ones read what earlier ones
+/// made.
+struct Output<'a> {
+    target: &'a Target,
+    destination: &'a Destination<'a>,
+    files: BTreeMap<String, Vec<u8>>,
+    unreadable: Vec<String>,
+    notes: Vec<Note>,
+}
+
+impl<'a> Output<'a> {
+    fn new(target: &'a Target, destination: &'a Destination<'a>) -> Self {
+        Output {
+            target,
+            destination,
+            files: BTreeMap::new(),
+            unreadable: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.get(path).cloned().or_else(|| (self.destination.read)(path))
+    }
+
+    fn put(&mut self, path: String, bytes: Vec<u8>) {
+        self.files.insert(path, bytes);
+    }
+
+    /// A list that can't be read stays as it is.
+    fn leave_alone(&mut self, path: String) {
+        if !self.unreadable.contains(&path) {
+            self.unreadable.push(path);
+        }
+    }
+
+    /// `folder` is the one that `game.entry` starts from.
+    fn note(&mut self, code: &str, folder: &str, game: &ExportGame, text: String) {
+        let path = Some(format!("{folder}/{}", game.entry).into());
+        self.notes.push(Note { code: code.into(), path, text });
+    }
+
+    fn note_shared_pictures(&mut self, games: &[ExportGame]) {
+        let mut first: HashMap<&str, &ExportGame> = HashMap::new();
+        for game in games {
+            let taken = game.media.iter().find_map(|(_, path)| {
+                let other = *first.entry(path).or_insert(game);
+                (!std::ptr::eq(other, game)).then_some(other)
+            });
+            if let Some(other) = taken {
+                let folder = place(self.target, &self.target.roms.path, game);
+                let text = format!("It shares its picture with {}.", other.entry);
+                self.note("shared-picture", &folder, game, text);
+            }
+        }
+    }
+
+    /// The list that is in use. A new one in another place would hide it.
+    fn active_list(&self, game: &ExportGame) -> Option<String> {
+        let mut places = self.target.lists.iter().map(|list| place(self.target, list, game));
+        places.clone().find(|path| self.read(path).is_some()).or_else(|| places.next())
+    }
+
+    fn gamelist(&mut self, games: &[&ExportGame]) {
+        let (target, folder) = (self.target, &games[0].folder);
+        let Some(path) = self.active_list(games[0]) else { return };
+        let mut old = self.read(&path);
+        let pending = self.pending_edits(games[0]);
+        if let (Some(list), false) = (&old, pending.is_empty()) {
+            let pending: Vec<&[u8]> = pending.iter().map(Vec::as_slice).collect();
+            let dialect = Dialect::of(&target.product);
+            // An error comes back when the list itself is rendered.
+            old = gamelist::with_pending_edits(list, &pending, folder, dialect).ok().or(old);
+        }
+        match gamelist::render(target, folder, games, old.as_deref()) {
+            Ok(list) => self.put(path, list),
+            Err(_) => self.leave_alone(path),
+        }
+    }
+
+    /// Edits the launcher hasn't put into its list yet.
+    fn pending_edits(&self, game: &ExportGame) -> Vec<Vec<u8>> {
+        let folders = self.target.pending_edits.iter().map(|path| place(self.target, path, game));
+        folders
+            .flat_map(|folder| {
+                let mut names = (self.destination.files)(&folder);
+                names.retain(|name| name.to_ascii_lowercase().ends_with(".xml"));
+                names.sort();
+                names.into_iter().filter_map(move |name| self.read(&format!("{folder}/{name}")))
+            })
+            .collect()
+    }
+
+    fn playlist(&mut self, root: &str, games: &[&ExportGame]) {
+        let Some(path) = self.active_list(games[0]) else { return };
+        let (folder, name) = (&games[0].folder, place::database(games[0]));
+        let old = self.read(&path);
+        match playlist::render(self.target, root, folder, &name, games, old.as_deref()) {
+            Ok(list) => self.put(path, list),
+            Err(_) => self.leave_alone(path),
+        }
+    }
+
+    /// Emulator choices that the target keeps in its settings file instead of the list.
+    fn settings(&mut self, games: &[&ExportGame]) {
+        let rule = self.target.field(Field::Emulator).and_then(|rule| rule.file.as_ref());
+        let Some(path) = rule else { return };
+        let values = emulator::settings(self.target, games);
+        if values.values().all(String::is_empty) && self.read(path).is_none() {
+            return;
+        }
+        match self.read(path) {
+            Some(old) => self.put(path.clone(), emulator::set_lines(&old, &values)),
+            // The device makes this file with its own defaults, but only when it is missing.
+            None => self.notes.push(Note {
+                code: "settings-file-missing".into(),
+                path: Some(path.into()),
+                text: "Start the device once. Then its emulator choices can be written.".into(),
+            }),
+        }
+    }
+}

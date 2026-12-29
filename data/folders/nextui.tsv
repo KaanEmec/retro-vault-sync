@@ -1,45 +1,45 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
-amiga	Amiga (PUAE)			puae2021				
-amiga1200	Amiga (PUAE)			puae2021				One folder for all Amiga models.
-amstradcpc	Amstrad CPC (CPC)			cap32				
-arcade	Arcade (FBN)			fbneo	fbneo			This target has no general arcade folder.
-atari2600	Atari 2600 (A2600)			stella2014				
-atari5200	Atari 5200 (A5200)			a5200				
-atari7800	Atari 7800 (A7800)			prosystem				
-atarilynx	Atari Lynx (LYNX)			handy				
-c128	Commodore 128 (C128)			vice_x128				
-c64	Commodore 64 (C64)			vice_x64				
-colecovision	Colecovision (COLECO)			gearcoleco				
-cps1	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-cps2	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-cps3	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-doom	Doom (PRBOOM)			prboom				
-fbneo	Arcade (FBN)			fbneo	fbneo			
-fds	Famicom Disk System (FDS)			fceumm				
-gamegear	Sega Game Gear (GG)			picodrive				
-gb	Game Boy (GB)			gambatte				
-gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp				
-gbc	Game Boy Color (GBC)			gambatte				
-mastersystem	Sega Master System (SMS)			picodrive				
-megadrive	Sega Genesis (MD)			picodrive				
-msx	Microsoft MSX (MSX)			bluemsx				
-msx2	Microsoft MSX (MSX)			bluemsx				One folder for MSX and MSX2. The emulator plays both.
-neogeo	Arcade (FBN)			fbneo				The arcade folder also plays Neo Geo.
-nes	Nintendo Entertainment System (FC)			fceumm				
-ngp	Neo Geo Pocket (NGP)			race				
-ngpc	Neo Geo Pocket Color (NGPC)			race				
-pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast				
-pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.
-pet	Commodore PET (PET)			vice_xpet				
-pgm	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.
-pico8	Pico-8 (P8)			fake08				
-plus4	Commodore Plus4 (PLUS4)			vice_xplus4				
-pokemini	Pokémon mini (PKM)			pokemini				
-psx	Sony PlayStation (PS)			pcsx_rearmed				
-sega32x	Sega 32X (32X)			picodrive				
-segacd	Sega CD (SEGACD)			picodrive				
-sg-1000	Sega SG-1000 (SG1000)			picodrive				
-sgb	Super Game Boy (SGB)			mgba				
-snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x				
-vic20	Commodore VIC20 (VIC)			vice_xvic				
-virtualboy	Virtual Boy (VB)			mednafen_vb				
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+amiga	Amiga (PUAE)			puae2021					
+amiga1200	Amiga (PUAE)			puae2021				One folder for all Amiga models.	
+amstradcpc	Amstrad CPC (CPC)			cap32					
+arcade	Arcade (FBN)			fbneo	fbneo			This target has no general arcade folder.	
+atari2600	Atari 2600 (A2600)			stella2014					
+atari5200	Atari 5200 (A5200)			a5200					
+atari7800	Atari 7800 (A7800)			prosystem					
+atarilynx	Atari Lynx (LYNX)			handy					
+c128	Commodore 128 (C128)			vice_x128					
+c64	Commodore 64 (C64)			vice_x64					
+colecovision	Colecovision (COLECO)			gearcoleco					
+cps1	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	
+cps2	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	
+cps3	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	
+doom	Doom (PRBOOM)			prboom					
+fbneo	Arcade (FBN)			fbneo	fbneo				
+fds	Famicom Disk System (FDS)			fceumm					
+gamegear	Sega Game Gear (GG)			picodrive					
+gb	Game Boy (GB)			gambatte					
+gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp					
+gbc	Game Boy Color (GBC)			gambatte					
+mastersystem	Sega Master System (SMS)			picodrive					
+megadrive	Sega Genesis (MD)			picodrive					
+msx	Microsoft MSX (MSX)			bluemsx					
+msx2	Microsoft MSX (MSX)			bluemsx				One folder for MSX and MSX2. The emulator plays both.	
+neogeo	Arcade (FBN)			fbneo				The arcade folder also plays Neo Geo.	
+nes	Nintendo Entertainment System (FC)			fceumm					
+ngp	Neo Geo Pocket (NGP)			race					
+ngpc	Neo Geo Pocket Color (NGPC)			race					
+pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast					
+pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.	
+pet	Commodore PET (PET)			vice_xpet					
+pgm	Arcade (FBN)			fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	
+pico8	Pico-8 (P8)			fake08					
+plus4	Commodore Plus4 (PLUS4)			vice_xplus4					
+pokemini	Pokémon mini (PKM)			pokemini					
+psx	Sony PlayStation (PS)			pcsx_rearmed					
+sega32x	Sega 32X (32X)			picodrive					
+segacd	Sega CD (SEGACD)			picodrive					
+sg-1000	Sega SG-1000 (SG1000)			picodrive					
+sgb	Super Game Boy (SGB)			mgba					
+snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x					
+vic20	Commodore VIC20 (VIC)			vice_xvic					
+virtualboy	Virtual Boy (VB)			mednafen_vb					

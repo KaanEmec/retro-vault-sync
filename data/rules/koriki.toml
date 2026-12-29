@@ -40,7 +40,6 @@ formats = ["png"]
 title = { name = "alias", changed = "only for consoles that have an alias file; an = sign is replaced" }
 
 [options]
-list = "alias.txt"
 section-groups = ".simplemenu/section_groups/*.ini"
 
 [[detect]]
