@@ -2,6 +2,7 @@
 
 pub mod arcade;
 pub mod bios;
+pub mod dat;
 pub mod descriptors;
 pub mod detect;
 pub mod gamelist;
