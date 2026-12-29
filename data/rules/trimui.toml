@@ -1,0 +1,36 @@
+id = "trimui"
+name = "TrimUI stock"
+product = "trimui"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "1.1.1"
+sources = [
+  "https://github.com/trimui/firmware_smartpro/releases",
+  "https://github.com/rulerofoz/AnotherStockMix/tree/a8f7628818df9a8c1e6c265988913b5bf1f2ac21/Emus",
+]
+folders = "trimui"
+file_systems = ["FAT32"]
+bios = "RetroArch/.retroarch/system"
+saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]
+delete = ["Roms/{folder}/{folder}_cache7.db"]
+help = [
+  "Press MENU on the device and choose Refresh Roms.",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Imgs/{folder}/{stem}.png"
+formats = ["png"]
+max = [400, 580]
+
+[options]
+console-config = "Emus/{folder}/config.json"
+
+[[detect]]
+all = ["Emus", "Roms", "Imgs"]
+none = ["System/usr/trimui/scripts", "Apps/SystemTools", "Best"]

@@ -1,0 +1,42 @@
+id = "spruceos"
+name = "spruceOS"
+product = "spruceos"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "4.7.0"
+sources = [
+  "https://github.com/spruceUI/spruceOS/tree/0b785e136b81d9065521f2924d16f9e6f95c8fcf",
+  "https://github.com/spruceUI/spruceOS/wiki",
+]
+folders = "spruceos"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["Saves"]
+help = [
+  "Open the console again. New files are found in the background.",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{dir}{stem}.png"
+formats = ["png"]
+max = [640, 480]
+
+[fields]
+title = { name = "name" }
+
+[options]
+list = "miyoogamelist.xml"
+list-when = "title-differs"
+list-holds = "every-game"
+
+[[detect]]
+all = ["spruce"]
+
+[[detect]]
+all = ["App/PyUI"]

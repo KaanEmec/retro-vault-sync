@@ -1,0 +1,38 @@
+id = "koriki"
+name = "Koriki"
+product = "koriki"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "1.7.2"
+sources = [
+  "https://github.com/Rparadise-Team/Koriki/tree/ede9c3bcefb10c791624ee8d6c612f28c4a8e983",
+  "https://github.com/Rparadise-Team/Koriki/wiki/En:-02.-Content-installation",
+]
+folders = "koriki"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["Saves/RA_saves", "Saves/RA_states"]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+subfolders = false
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{stem}.png"
+formats = ["png"]
+
+[fields]
+title = { name = "alias", changed = "only for consoles that have an alias file; an = sign is replaced" }
+
+[options]
+list = "alias.txt"
+section-groups = ".simplemenu/section_groups/*.ini"
+
+[[detect]]
+all = ["Koriki"]
+
+[[detect]]
+all = [".simplemenu"]

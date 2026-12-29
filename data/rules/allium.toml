@@ -1,0 +1,46 @@
+id = "allium"
+name = "Allium"
+product = "allium"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "1.0.2"
+sources = [
+  "https://github.com/goweiwen/Allium/tree/a82a8a722792e140c4dfbb4b1864a23c95949e81",
+  "https://github.com/goweiwen/Allium/wiki",
+]
+folders = "allium"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["Saves"]
+help = [
+  "Allium reads a game list again only when its size changed.",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "hidden"
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{dir}{stem}.png"
+formats = ["png"]
+max = [250, 480]
+
+[fields]
+title = { name = "name" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+release_date = { name = "releasedate", changed = "a partial date is filled up to a full day" }
+rating = { name = "rating", changed = "rating in tenths" }
+
+[options]
+list = "gamelist.xml"
+list-size = "must-differ"
+
+[[detect]]
+all = [".allium/config/consoles.toml"]
+
+[[detect]]
+all = [".allium"]
