@@ -4,6 +4,7 @@
   import { text } from '../../lib/text'
   import type { VaultState } from '../../lib/types'
   import Row from '../../parts/Row.svelte'
+  import Version from '../../parts/Version.svelte'
 
   let { state: _ }: { state: VaultState } = $props()
 
@@ -27,4 +28,5 @@
     onclick={() => app.go({ name: 'import' })}
   />
   <Row icon="folder" title={text.start.open} text={text.start.openText} onclick={open} />
+  <Version />
 </div>

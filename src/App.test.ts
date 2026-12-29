@@ -71,6 +71,7 @@ test('without a vault the first opening is shown', async () => {
   await openApp({ arrange: (world) => (world.vault = { state: 'none' }) })
   expect(await screen.findByText('Bring your games together')).toBeVisible()
   expect(screen.queryByRole('navigation')).toBeNull()
+  expect(await screen.findByText(/^Version \d/)).toBeVisible()
 })
 
 test('a failing command is shown with its reason and can be closed', async () => {

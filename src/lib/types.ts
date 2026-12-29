@@ -13,6 +13,7 @@ export interface ApiError {
     | 'catalog'
     | 'cancelled'
     | 'drive_offline'
+    | 'destination_offline'
     | 'vault_missing'
     | 'catalog_damaged'
     | 'newer_vault'

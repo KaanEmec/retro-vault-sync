@@ -21,3 +21,5 @@ mod testing;
 pub mod vault;
 
 pub use error::{Error, Result};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

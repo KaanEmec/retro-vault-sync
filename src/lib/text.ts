@@ -85,11 +85,13 @@ const errors: Partial<Record<ApiError['kind'], string>> = {
   io: 'A file could not be read or written',
   catalog: 'The catalog could not be read or written',
   drive_offline: 'The drive is not connected',
+  destination_offline: 'The drive is not connected',
 }
 
 export const text = {
   common: {
     app: 'Retro Vault Sync',
+    version: (version: string) => `Version ${version}`,
     back: 'Back',
     cancel: 'Cancel',
     close: 'Close',
