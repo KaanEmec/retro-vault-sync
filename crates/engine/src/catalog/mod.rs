@@ -1,5 +1,8 @@
 //! `library.sqlite`, the one authoritative catalog of a vault. All SQL lives in this
 //! module and its children. The search index is derived and can be rebuilt.
+//!
+//! Every method that writes is one transaction. Wrap several calls in [`Catalog::batch`]
+//! to make them one: that is also what makes writing thousands of games fast.
 
 pub mod edits;
 pub mod files;
@@ -7,59 +10,201 @@ pub mod operations;
 pub mod questions;
 pub mod releases;
 pub mod search;
+pub mod sources;
+pub mod system;
 pub mod tags;
+pub mod undo;
 
 use crate::{Error, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags, Params, Row, Transaction, TransactionBehavior};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[concat!(include_str!("schema.sql"), include_str!("search.sql"))];
+
+/// How many ids one query gets, so that memory stays small in a large vault.
+const CHUNK: usize = 500;
 
 pub struct Catalog {
-    pub(crate) db: Connection,
+    db: Connection,
+    /// Releases whose row in the search index is out of date, while a batch runs.
+    touched: RefCell<Option<BTreeSet<i64>>>,
 }
 
 impl Catalog {
-    /// Opens the catalog and brings an older one up to date.
-    pub fn open(path: &Path) -> Result<Catalog> {
-        Self::prepare(Connection::open(path)?)
-    }
-
+    /// An empty catalog for tests.
     pub fn in_memory() -> Result<Catalog> {
-        Self::prepare(Connection::open_in_memory()?)
+        let catalog = Self::prepare(Connection::open_in_memory()?)?;
+        catalog.migrate()?;
+        Ok(catalog)
     }
 
-    fn prepare(mut db: Connection) -> Result<Catalog> {
+    /// Creates the file of a new vault.
+    pub(crate) fn create(path: &Path) -> Result<Catalog> {
+        let catalog = Self::prepare(Connection::open(path)?)?;
+        catalog.migrate()?;
+        Ok(catalog)
+    }
+
+    /// Opens an existing catalog without changing its schema. Never creates one, because
+    /// an empty catalog would look like a vault that lost all its games.
+    pub(crate) fn connect(path: &Path) -> Result<Catalog> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let catalog = Self::prepare(Connection::open_with_flags(path, flags)?)?;
+        match catalog.version()? {
+            0 => Err(Error::CatalogDamaged("the file is empty".into())),
+            version if version > MIGRATIONS.len() as i64 => Err(Error::NewerVault(version)),
+            _ => Ok(catalog),
+        }
+    }
+
+    fn prepare(db: Connection) -> Result<Catalog> {
+        db.busy_timeout(Duration::from_secs(30))?;
+        db.set_prepared_statement_cache_capacity(64);
         db.execute_batch(
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
         )?;
-        let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let newest = MIGRATIONS.len() as i64;
-        if version > newest {
-            return Err(Error::NewerVault(version));
-        }
-        for (i, step) in MIGRATIONS.iter().enumerate().skip(version as usize) {
-            let tx = db.transaction()?;
+        Ok(Catalog { db, touched: RefCell::new(None) })
+    }
+
+    fn version(&self) -> Result<i64> {
+        Ok(self.db.pragma_query_value(None, "user_version", |r| r.get(0))?)
+    }
+
+    pub(crate) fn is_older(&self) -> Result<bool> {
+        Ok(self.version()? < MIGRATIONS.len() as i64)
+    }
+
+    pub(crate) fn migrate(&self) -> Result<()> {
+        self.migrate_with(MIGRATIONS)
+    }
+
+    fn migrate_with(&self, steps: &[&str]) -> Result<()> {
+        for (i, step) in steps.iter().enumerate().skip(self.version()? as usize) {
+            let tx = self.db.unchecked_transaction()?;
             tx.execute_batch(step)?;
             tx.pragma_update(None, "user_version", i as i64 + 1)?;
             tx.commit()?;
         }
-        Ok(Catalog { db })
+        Ok(())
     }
+
+    /// Runs `work` as one transaction: all of it is kept or, on an error, nothing.
+    /// Batches inside a batch join the outer one, so pass their errors on.
+    pub fn batch<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        if !self.db.is_autocommit() && self.touched.borrow().is_some() {
+            return work();
+        }
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        self.touched.replace(Some(BTreeSet::new()));
+        let result = work();
+        let touched = self.touched.take().unwrap_or_default();
+        let value = result?;
+        self.refresh_listing(&Vec::from_iter(touched))?;
+        tx.commit()?;
+        Ok(value)
+    }
+
+    /// Runs several reads against one unchanging view, while others may write.
+    pub fn read<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        if !self.db.is_autocommit() {
+            return work();
+        }
+        let _tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Deferred)?;
+        work()
+    }
+
+    /// Notes that the list and the search index must be brought up to date for these releases.
+    fn touch(&self, releases: &[i64]) {
+        if let Some(touched) = self.touched.borrow_mut().as_mut() {
+            touched.extend(releases);
+        }
+    }
+
+    fn execute(&self, sql: &str, params: impl Params) -> Result<usize> {
+        Ok(self.db.prepare_cached(sql)?.execute(params)?)
+    }
+
+    fn insert(&self, sql: &str, params: impl Params) -> Result<i64> {
+        Ok(self.db.prepare_cached(sql)?.insert(params)?)
+    }
+
+    fn rows<T>(
+        &self,
+        sql: &str,
+        params: impl Params,
+        map: impl FnMut(&Row) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut statement = self.db.prepare_cached(sql)?;
+        let rows = statement.query_map(params, map)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub(crate) fn meta(&self, key: &str) -> Result<Option<String>> {
+        let found = self.rows("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))?;
+        Ok(found.into_iter().next())
+    }
+
+    pub(crate) fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", [key, value])?;
+        Ok(())
+    }
+
+    /// Writes a consistent copy of the whole catalog, also while others write.
+    pub(crate) fn copy_to(&self, path: &Path) -> Result<()> {
+        let path = path.to_str().ok_or_else(|| {
+            Error::Invalid(format!("the path is not readable text: {}", path.display()))
+        })?;
+        self.execute("VACUUM INTO ?1", [path])?;
+        Ok(())
+    }
+
+    /// UTC time that sorts by name and fits into a file name.
+    pub(crate) fn time_for_name(&self, days_ago: u32) -> Result<String> {
+        Ok(self.db.query_row(
+            "SELECT strftime('%Y-%m-%dT%H-%M-%fZ', 'now', ?1)",
+            [format!("-{days_ago} days")],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Reads the whole catalog and reports the first damage.
+    pub(crate) fn check(&self) -> Result<()> {
+        let result: String = self.db.pragma_query_value(None, "integrity_check", |r| r.get(0))?;
+        if result == "ok" { Ok(()) } else { Err(Error::CatalogDamaged(result)) }
+    }
+}
+
+/// Text that goes into a JSON column.
+fn to_json(value: &impl Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|e| Error::Invalid(e.to_string()))
+}
+
+fn from_json<T: DeserializeOwned>(text: &str) -> rusqlite::Result<T> {
+    serde_json::from_str(text).map_err(|e| unreadable(e.to_string()))
+}
+
+/// A list of ids as one parameter, read with `json_each`.
+fn id_list(ids: &[i64]) -> String {
+    serde_json::Value::from(ids).to_string()
+}
+
+fn unreadable(problem: String) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, problem.into())
+}
+
+/// Reads a column with the name of a `named_enum`.
+fn named<T>(row: &Row, column: &str, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+    let text: String = row.get(column)?;
+    parse(&text).ok_or_else(|| unreadable(format!("unknown {column} {text:?}")))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_new_catalog_has_the_newest_schema() {
-        let catalog = Catalog::in_memory().unwrap();
-        let version: i64 =
-            catalog.db.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(version, MIGRATIONS.len() as i64);
-    }
-}
+mod tests;
