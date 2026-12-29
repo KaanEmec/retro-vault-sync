@@ -3,6 +3,7 @@
 use crate::error::IoPath;
 use crate::export::file_names::FileSystem;
 use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc;
@@ -77,7 +78,7 @@ fn reachable<T: Send + 'static>(
 }
 
 /// Tells one folder on one volume from the same path on another card or an unmounted share.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Identity {
     pub path: PathBuf,
     /// Volume UUID or serial number; the share's address where there is none.

@@ -1,8 +1,283 @@
 //! From the vault to a destination.
+//!
+//! [`plan::plan`] works out every file and writes nothing. [`write::write`] carries a plan out.
+//! [`report::Report`] says what the destination won't show, before and after.
 pub mod artwork;
+mod assign;
 pub mod destination;
 pub mod file_names;
+mod gather;
+mod layout;
+mod lists;
+mod manifest;
+mod media;
+pub mod place;
 pub mod plan;
 pub mod report;
+mod states;
+#[cfg(test)]
+mod testing;
+mod transfer;
 pub mod warnings;
 pub mod write;
+
+use destination::{Identity, Space, size_on_drive};
+use formats::model::{ExportGame, MediaType};
+use formats::rules::Target;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// What to send where. It is all that is needed to plan again, so an interrupted export
+/// continues from it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Request {
+    /// Id of a rule file.
+    pub target: String,
+    pub root: PathBuf,
+    /// The root as the device names it, such as `/storage/1A2B-3C4D`, when the person said so.
+    #[serde(default)]
+    pub root_on_device: Option<String>,
+    pub scope: Scope,
+    /// Kinds of media that the person leaves out this time.
+    #[serde(default)]
+    pub without: Vec<MediaType>,
+    /// What to do with files that someone else changed, by path. Without an answer they stay.
+    #[serde(default)]
+    pub answers: BTreeMap<String, Answer>,
+    /// DAT file of the arcade sets that the destination's emulator takes.
+    #[serde(default)]
+    pub arcade_list: Option<PathBuf>,
+}
+
+/// Whole consoles, with single games added and taken out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Scope {
+    pub systems: Vec<String>,
+    pub added: Vec<i64>,
+    pub removed: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Keep,
+    Replace,
+}
+
+/// Everything an export will do.
+#[derive(Debug, Clone)]
+pub struct Plan {
+    pub request: Request,
+    pub target: &'static Target,
+    pub identity: Identity,
+    /// As the operating system names it.
+    pub file_system: String,
+    pub space: Space,
+    /// The version that the launcher's own file names.
+    pub launcher_version: Option<String>,
+    /// The chosen games in order, also those that can't go along.
+    pub games: Vec<PlannedGame>,
+    /// Every file once, in the order they are written.
+    pub files: Vec<PlannedFile>,
+    /// What the destination won't show, the person's own edits first.
+    pub losses: Vec<report::Loss>,
+    pub covers: Vec<report::ChosenCover>,
+    pub checks: warnings::Checks,
+    pub notices: Vec<place::Notice>,
+    /// What the lists can't take as it is: a path and a text.
+    pub notes: Vec<(String, String)>,
+    pub blockers: Vec<Blocker>,
+    /// Free space the export needs, with room for temporary copies.
+    pub needed: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedGame {
+    pub release: i64,
+    /// The title in the vault, or the file name.
+    pub title: String,
+    pub system: String,
+    /// The console's folder at the destination, or `None` when it has none.
+    pub folder: Option<String>,
+    /// Why the game stays behind.
+    pub excluded: Option<Reason>,
+    /// The launched file isn't at the destination yet.
+    pub is_new: bool,
+    /// An arcade BIOS or device set, which goes along for other games and isn't listed.
+    pub needed: bool,
+    /// What the lists say about it.
+    pub(crate) listed: ExportGame,
+    /// Discs that the launcher would list beside their playlist.
+    pub(crate) hidden: Vec<String>,
+    /// Paths of files that an earlier game already brings.
+    pub(crate) shared: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedFile {
+    /// Relative to the export root, with `/`.
+    pub path: String,
+    pub what: What,
+    pub state: State,
+    /// Bytes to write. An estimate for pictures that have to be converted.
+    pub size: u64,
+    /// Position in [`Plan::games`]. The first one, when games share the file.
+    pub game: Option<usize>,
+    /// Why it is excluded or conflicting.
+    pub reason: Option<Reason>,
+    /// The name it would have if the destination accepted it.
+    pub renamed_from: Option<String>,
+    pub(crate) source: Source,
+    /// Fingerprint of what the bytes are made from.
+    pub(crate) made_from: String,
+    /// Size of the file that is there now.
+    pub(crate) old_size: u64,
+    /// The path in [`PlannedGame::listed`], when the file type turned out to be another one.
+    pub(crate) planned_as: Option<String>,
+    /// A picture of another file type that would be shown instead, so it has to go.
+    pub(crate) replaces: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum What {
+    Game,
+    SystemFile,
+    /// An empty file the target needs, such as `.nomedia`.
+    Marker,
+    Media(MediaType),
+    List,
+}
+
+formats::named_enum! {
+    State {
+        New = "new",
+        Identical = "identical",
+        /// The app wrote it before and nobody changed it since, or it is a list.
+        Updated = "updated",
+        Excluded = "excluded",
+        /// Someone else wrote or changed it.
+        Conflicting = "conflicting",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Source {
+    /// A file of the vault, copied as it is.
+    Vault {
+        path: String,
+        sha256: String,
+    },
+    /// A picture of the vault that is fitted into one of the target's slots.
+    Picture {
+        path: String,
+        sha256: String,
+        kind: MediaType,
+        slot: usize,
+    },
+    Bytes(Vec<u8>),
+}
+
+/// Why something isn't written.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "code")]
+pub enum Reason {
+    LeftOut,
+    NoConsole,
+    MissingFile {
+        name: String,
+    },
+    TooLarge,
+    NameRefused,
+    NameTaken {
+        by: String,
+    },
+    /// Updates and add-ons.
+    InstalledSeparately,
+    ChangedThere,
+    UnreadableList,
+    Failed {
+        why: String,
+    },
+}
+
+impl Reason {
+    pub fn text(&self) -> String {
+        match self {
+            Reason::LeftOut => "You left it out.".into(),
+            Reason::NoConsole => "The destination has no folder for this console.".into(),
+            Reason::MissingFile { name } => format!("{name} is missing in the vault."),
+            Reason::TooLarge => "The drive can't hold a file of this size.".into(),
+            Reason::NameRefused => "The drive can't hold this name, and it must not change.".into(),
+            Reason::NameTaken { by } => format!("{by} uses the same name there."),
+            Reason::InstalledSeparately => {
+                "Updates and add-ons are installed in the emulator.".into()
+            }
+            Reason::ChangedThere => "Someone else wrote or changed this file.".into(),
+            Reason::UnreadableList => "The list can't be read, so it stays as it is.".into(),
+            Reason::Failed { why } => why.clone(),
+        }
+    }
+
+    /// The same without names and paths.
+    fn name(&self) -> &'static str {
+        match self {
+            Reason::LeftOut => "left out",
+            Reason::NoConsole => "no console folder",
+            Reason::MissingFile { .. } => "missing in the vault",
+            Reason::TooLarge => "too large for the drive",
+            Reason::NameRefused => "name not possible",
+            Reason::NameTaken { .. } => "name taken",
+            Reason::InstalledSeparately => "installed separately",
+            Reason::ChangedThere => "changed at the destination",
+            Reason::UnreadableList => "unreadable list",
+            Reason::Failed { .. } => "not written",
+        }
+    }
+}
+
+/// Why an export can't start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Blocker {
+    NothingChosen,
+    Space {
+        missing: u64,
+    },
+    ProgramOpen {
+        name: String,
+    },
+    /// The lists hold absolute paths. The person has to say where the device sees the root.
+    DeviceRoot {
+        example: &'static str,
+    },
+}
+
+impl Plan {
+    pub fn count(&self, state: State) -> usize {
+        self.files.iter().filter(|file| file.state == state).count()
+    }
+
+    /// Space that these files take on the destination's drive once they are there.
+    pub fn size(&self, which: impl Fn(&PlannedFile) -> bool) -> u64 {
+        let files = self.files.iter().filter(|file| which(file));
+        files.map(|file| size_on_drive(file.size, self.space.block)).sum()
+    }
+
+    /// Games that will be at the destination, without the sets that others need.
+    pub fn included(&self) -> impl Iterator<Item = &PlannedGame> {
+        self.games.iter().filter(|game| game.excluded.is_none() && !game.needed)
+    }
+
+    pub fn is_up_to_date(&self) -> bool {
+        !self.files.iter().any(|file| self.is_written(file))
+    }
+
+    pub(crate) fn is_written(&self, file: &PlannedFile) -> bool {
+        match file.state {
+            State::New | State::Updated => true,
+            State::Conflicting => self.request.answers.get(&file.path) == Some(&Answer::Replace),
+            State::Identical | State::Excluded => false,
+        }
+    }
+}

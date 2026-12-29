@@ -5,6 +5,7 @@ use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 /// A library that was imported. The same root and product is the same source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -41,6 +42,23 @@ impl Catalog {
                 imported_at: r.get("imported_at")?,
             })
         })
+    }
+
+    /// The folders of games in all sources, as they were when they were imported.
+    pub(crate) fn source_folders(&self) -> Result<Vec<PathBuf>> {
+        // One entry per console is enough: `<folder>/<path below it>` is the end of its path.
+        let entries: Vec<SourceEntry> = self.rows(
+            "SELECT record, min(key) FROM source_records
+             GROUP BY source_id, json_extract(record, '$.folder')",
+            [],
+            |r| from_json(&r.get::<_, String>(0)?),
+        )?;
+        let folder = |entry: SourceEntry| {
+            let below = entry.key.strip_prefix(&entry.folder)?.trim_start_matches('/').to_string();
+            let depth = Path::new(&below).components().count();
+            entry.path.ancestors().nth(depth).map(Path::to_path_buf)
+        };
+        Ok(entries.into_iter().filter_map(folder).collect())
     }
 
     /// Keeps what a source said about a game, unknown fields included. An entry that led

@@ -1,0 +1,79 @@
+//! Exports to a temporary folder that counts as a FAT32 card.
+
+use super::destination::{Space, identity};
+use super::place::{Look, name_rules};
+use super::plan::build;
+use super::{Plan, PlannedFile, Request, Scope};
+use crate::Error;
+use crate::catalog::files::FileKind;
+use crate::catalog::releases::{NewRelease, Role};
+use crate::testing::{game, part, put};
+use crate::vault::Vault;
+use formats::rules;
+use std::path::Path;
+
+pub const ROOM: u64 = 64 << 30;
+
+pub fn whole(target: &str, root: &Path, systems: &[&str]) -> Request {
+    Request {
+        target: target.into(),
+        root: root.to_path_buf(),
+        scope: Scope {
+            systems: systems.iter().map(|system| system.to_string()).collect(),
+            ..Scope::default()
+        },
+        ..Request::default()
+    }
+}
+
+pub fn look(request: &Request, file_system: &str) -> Look {
+    let target = rules::get(&request.target).unwrap();
+    Look {
+        identity: identity(&request.root).unwrap(),
+        file_system: file_system.into(),
+        space: Space { total: ROOM, free: ROOM, block: 32 << 10 },
+        rules: name_rules(file_system, target),
+        launcher_version: None,
+        notices: Vec::new(),
+        blockers: Vec::new(),
+    }
+}
+
+pub fn planned(vault: &Vault, request: &Request) -> Plan {
+    let target = rules::get(&request.target).unwrap();
+    build(vault, request.clone(), target, look(request, "msdos"), &()).unwrap()
+}
+
+/// A game of one file, named after its title.
+pub fn single(vault: &Vault, system: &str, title: &str, kind: &str) -> i64 {
+    vault.catalog.add_release(&one_file(vault, system, title, kind)).unwrap()
+}
+
+pub fn one_file(vault: &Vault, system: &str, title: &str, kind: &str) -> NewRelease {
+    let name = format!("{title}.{kind}");
+    let bytes = format!("{system} {title}");
+    let file = put(vault, FileKind::Rom, &format!("roms/{system}/{name}"), bytes.as_bytes());
+    NewRelease { parts: vec![part(&name, file, Role::Entry)], ..game(system, title) }
+}
+
+pub fn file<'a>(plan: &'a Plan, path: &str) -> &'a PlannedFile {
+    let found = plan.files.iter().find(|file| file.path == path);
+    found.unwrap_or_else(|| panic!("{path} isn't among {:#?}", paths(plan)))
+}
+
+pub fn paths(plan: &Plan) -> Vec<&str> {
+    plan.files.iter().map(|file| file.path.as_str()).collect()
+}
+
+/// The vault as the app finds it when it starts again.
+pub fn restarted(vault: Vault) -> Vault {
+    let place = vault.root().to_path_buf();
+    drop(vault);
+    loop {
+        match Vault::open(&place) {
+            // A program that another test starts holds the lock until it runs.
+            Err(Error::AlreadyOpen) => std::thread::yield_now(),
+            opened => return opened.unwrap(),
+        }
+    }
+}

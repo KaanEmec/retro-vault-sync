@@ -1,5 +1,9 @@
 # Data sources
 
+## Rule files and products
+
+`rules/*.toml` and `products.toml` hold names, paths and short notes written for this project. Each rule file names the public sources it follows under `sources`.
+
 ## Arcade DAT files
 
 No arcade DAT is shipped. The person opens one from a file. Licences checked on 2026-12-30 in each project's licence file.
@@ -16,6 +20,8 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 | https://github.com/libretro/FBNeo/tree/master/dats | libretro/fbneo, fbneo | FB Neo licence, non-commercial | no |
 | https://github.com/libretro/libretro-database/blob/master/dat/HBMAME.dat | libretro/hbmame | CC BY-SA 4.0 | no |
 
+`arcade.tsv` lists the set version each emulator expects, from the libretro core info files and the libretro arcade guide, and the versions Batocera and Recalbox ship, read from their package recipes on 2026-12-29. Only facts are taken.
+
 `arcade-dependencies.tsv` holds the short names from ES-DE's `mamebioses.xml` and `mamedevices.xml` (MIT, commit 6cfa6f8).
 
 ## System files
@@ -24,7 +30,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 - libretro core info (MIT, commit 949b1ff)
 - libretro database `System.dat` (CC BY-SA 4.0, commit ebd0536). Its hashes keep that licence.
-- the BIOS lists of Batocera (fe0c558), KNULLI (57afa66), RetroBat's emulator launcher (38e8e8f) and Recalbox (2e81609). Only facts are taken.
+- the BIOS lists of Batocera (fe0c558), KNULLI (57afa66), RetroBat's emulator launcher (38e8e8f) and Recalbox (2e81609). Only facts are taken. The licences of the lists in RetroBat's emulator launcher and in Recalbox have not been checked.
 
 ## Emulators
 

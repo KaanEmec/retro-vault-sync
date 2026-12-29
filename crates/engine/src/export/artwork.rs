@@ -43,11 +43,8 @@ pub fn fit(
         let ext = original.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         return Ok(Fitted::Original { ext });
     }
-    // Transparent borders are cut only from cut-out artwork.
-    let trim = matches!(kind, MediaType::Logo | MediaType::Box3d | MediaType::PhysicalMedia);
-    let recipe =
-        format!("{VERSION} {sha256} {trim} {:?} {:?} {:?}", slot.formats, slot.max, slot.canvas);
-    let key: String = Sha256::digest(recipe).iter().map(|b| format!("{b:02x}")).collect();
+    let trim = trims(kind);
+    let key = recipe(sha256, kind, slot);
     let folder = cache.join("artwork").join(&key[..2]);
 
     // Remembering "nothing to do" spares decoding the picture again.
@@ -120,6 +117,19 @@ pub fn fit(
     let path = folder.join(format!("{key}.{ext}"));
     store(&folder, &path, &encode(picture, ext, original)?)?;
     Ok(Fitted::Converted { path, ext: ext.into(), fresh: true })
+}
+
+/// Transparent borders are cut only from cut-out artwork.
+fn trims(kind: MediaType) -> bool {
+    matches!(kind, MediaType::Logo | MediaType::Box3d | MediaType::PhysicalMedia)
+}
+
+/// The same text as long as [`fit`] gives the same bytes.
+pub(super) fn recipe(sha256: &str, kind: MediaType, slot: &MediaSlot) -> String {
+    let trim = trims(kind);
+    let recipe =
+        format!("{VERSION} {sha256} {trim} {:?} {:?} {:?}", slot.formats, slot.max, slot.canvas);
+    Sha256::digest(recipe).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The upright picture, its real type, and whether the file said to turn it.
