@@ -12,17 +12,74 @@ Everything that differs between launchers and devices is here, not in the code. 
 
 ## Add a target
 
-1. Copy the closest file in `rules/`. The file name without `.toml` is the `id`.
-2. Read the launcher's source or documents. Put each public link you used into `sources`. Prefer links to a fixed commit.
-3. Fill in the keys below. Leave out what doesn't apply. If no source settles something, write it into `not_established` instead of guessing.
-4. Set `folders` to a table in `folders/`, or to `vault` for the app's own console ids.
-5. Run `cargo test -p formats rules`. An error names the file and the problem. No code has to change if a writer fits.
+A target is one rule file. How much else you need depends on what you add:
 
-Leave out `tried` until someone has used the export on the real thing. Then add `version`, `device`, `date` and `by`.
+| You add | Also needed |
+| --- | --- |
+| A variant of a target we have, such as another host | Nothing in code. Keep its `product` |
+| Other console folder names | A [folder table](#folder-tables) and one line of code |
+| Another program, with a new `product` | The lines in [A new product](#a-new-product) |
+
+1. Copy the closest file in `rules/`. The file name without `.toml` is the `id`. Set `id`, `name`, `product`, `version` and `runs_on` (`windows`, `macos`, `linux`, `android` or `card`). Rewrite the comments at the top.
+2. Read the launcher's source or documents. Put each public link you used into `sources`. Prefer links to a fixed commit. Check every line you copied against them.
+3. Fill in the keys below. Leave out what doesn't apply. If no source settles something, write it into `not_established` instead of guessing.
+4. Set `folders`: the table of a target with the same folder names, `vault` for the app's own console ids, or a new table.
+5. Make the public pages again, then run the tests:
+
+```sh
+UPDATE_DOCS=1 cargo test -p formats --test docs
+cargo test -p formats
+```
+
+An error names the file or the target and the problem. Run all of `cargo test -p formats`: it checks every rule file with real exports. Each target needs a folder for at least one of `psx`, `snes` and `arcade`.
+
+Leave out `tried` until someone has used the export on the real thing. Then add it, and make the pages again:
+
+```toml
+[tried]
+version = "4.3.1-1"
+device = "the model you used"
+date = "2027-01-31"
+by = "your name or handle"
+```
+
+The test `every_target_starts_untried` in `crates/formats/src/rules/tests.rs` fails for the first such entry. Change it with the same commit. For a handheld, `crates/formats/tests/handheld_rules.rs` has a second check of this kind.
+
+## Folder tables
+
+A table is a file `folders/<name>.tsv` with tabs between the cells. The first line is this header, then one line for each console:
+
+```text
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+```
+
+Only `system` (an id from `systems.tsv`) and `folder` must be filled. Keep the other tabs.
+
+| Column | Meaning |
+| --- | --- |
+| `also` | Other folder names the launcher reads, with commas |
+| `extensions` | File types it shows, with spaces, such as `.chd .cue`. Empty means any |
+| `default_emulator`, `emulators` | As the launcher calls them. `emulators` with ` \| ` between them |
+| `arcade_set` | The arcade set the emulator needs, such as `fbneo` |
+| `artwork`, `catalogue` | Artwork folder if it has another name, and the muOS catalogue name |
+| `note` | Needed when two consoles share a folder: all but one of them say why |
+
+A table has more than ten consoles. The larger tables here are built by `build/systems.py`; a table you write by hand stays as you wrote it.
+
+Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise the count beside `TABLES`. The `true` or `false` says whether file types must match in upper and lower case.
+
+## A new product
+
+`product` names the software. A new one exports without code, except for these:
+
+- A `gamelist` target reads and writes the tags of RetroPie unless its product has a line in `Dialect::of` in `crates/formats/src/gamelist/dialect.rs`.
+- For the writers `gamelist`, `playlist` and `folders`, add the fields it keeps to `expected` in `crates/formats/src/rules/tests.rs`.
+- With `roms.hide_discs`, add the id to `a_launcher_that_lists_every_disc_is_told_to_hide_them` in the same file.
+- The app can recognise it from `detect`, but can't import from it until `reader` in `crates/formats/src/read/mod.rs` names it.
 
 ## Keys
 
-`crates/formats/src/rules.rs` explains every key. These need the most care:
+`crates/formats/src/rules.rs` explains every key, and the modules of the writers explain their `options`. These need the most care:
 
 | Key | Meaning |
 | --- | --- |
@@ -38,7 +95,8 @@ Leave out `tried` until someone has used the export on the real thing. Then add 
 | `delete`, `create` | Caches to delete, and empty files the target needs |
 | `close`, `before` | Programs the app checks for, and what only the person can do first |
 | `steps`, `help` | What is left to do on the device, three at most, and tips for games that don't show up |
-| `detect` | Signs of the target. One complete sign is enough |
+| `file_systems` | What the card may have: `FAT32`, `exFAT`, `NTFS`, `ext4`, `btrfs`. Leave out for any |
+| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version |
 
 ## Paths
 
