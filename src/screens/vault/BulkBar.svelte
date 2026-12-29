@@ -1,0 +1,108 @@
+<script lang="ts">
+  import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
+  import { text } from '../../lib/text'
+  import Button from '../../parts/Button.svelte'
+  import Dialog from '../../parts/Dialog.svelte'
+  import Row from '../../parts/Row.svelte'
+  import { list } from './list.svelte'
+  import RemoveDialog from './RemoveDialog.svelte'
+  import SystemDialog from './SystemDialog.svelte'
+  import TagDialog from './TagDialog.svelte'
+
+  let dialog = $state<'tags' | 'more' | 'system' | 'remove' | null>(null)
+  const games = $derived(app.selected.size)
+  const change = $derived(list.canUndo ? app.summary?.lastChange : null)
+  const close = () => (dialog = null)
+
+  function setFavorite(favorite: boolean) {
+    void list.change(api.setFavorite([...app.selected], favorite))
+    close()
+  }
+</script>
+
+<!-- Both texts stay in the page while empty, so that screen readers announce what appears. -->
+<div class={['bulk', { filled: change }]}>
+  <span role="status">
+    {#if change}{text.vault.changed[change.action](change.games)}{/if}
+  </span>
+  {#if change}
+    <Button kind="link" icon="undo" onclick={() => list.undo()}>{text.common.undo}</Button>
+    <Button
+      kind="icon"
+      icon="close"
+      label={text.common.close}
+      onclick={() => (list.canUndo = false)}
+    />
+  {/if}
+</div>
+<div class={['bulk', { filled: games }]}>
+  <b role="status">{games ? text.vault.selected(games, list.hidden) : ''}</b>
+  {#if games}
+    <Button kind="link" icon="tag" onclick={() => (dialog = 'tags')}>{text.vault.tagSome}</Button>
+    <Button kind="link" onclick={() => (dialog = 'more')}>{text.vault.more}</Button>
+    <Button
+      kind="link"
+      icon="export"
+      onclick={() => app.go({ name: 'export', games: [...app.selected] })}
+    >
+      {text.vault.exportSelected}
+    </Button>
+    <Button kind="link" onclick={() => list.untickAll()}>{text.common.clear}</Button>
+  {/if}
+</div>
+
+{#if dialog === 'tags'}
+  <TagDialog gameIds={[...app.selected]} onclose={close} />
+{:else if dialog === 'more'}
+  <Dialog title={text.vault.someSelected(games)} onclose={close}>
+    <Row
+      icon="star"
+      title={text.vault.addFavorites}
+      text={text.vault.addFavoritesText}
+      onclick={() => setFavorite(true)}
+    />
+    <Row
+      icon="star"
+      title={text.vault.dropFavorites}
+      text={text.vault.dropFavoritesText}
+      onclick={() => setFavorite(false)}
+    />
+    <Row
+      icon="folder"
+      title={text.vault.changeSystem}
+      text={text.vault.changeSystemText}
+      onclick={() => (dialog = 'system')}
+    />
+    <Row
+      icon="remove"
+      title={text.vault.remove}
+      text={text.vault.removeText}
+      onclick={() => (dialog = 'remove')}
+    />
+  </Dialog>
+{:else if dialog === 'system'}
+  <SystemDialog gameIds={[...app.selected]} onclose={close} />
+{:else if dialog === 'remove'}
+  <RemoveDialog gameIds={[...app.selected]} hidden={list.hidden} onclose={close} />
+{/if}
+
+<style>
+  .bulk {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 12px;
+    background: var(--tint);
+  }
+  .filled {
+    padding: 6px var(--pad);
+  }
+  .filled + .filled {
+    border-top: 1px solid var(--line);
+  }
+  .bulk > :first-child {
+    margin-right: auto;
+  }
+</style>

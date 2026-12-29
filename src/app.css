@@ -21,6 +21,10 @@
   --bad: light-dark(#ba3e35, #ff9287);
   --info: light-dark(#6955bd, #b5abff);
 
+  /* Media marks: present and missing. */
+  --present: light-dark(#316980, #a7d4ec);
+  --absent: light-dark(#7b87a0, #77819b);
+
   /* Six colours for system and genre marks. */
   --mark-0: light-dark(#2659ba, #8ab7ff);
   --mark-1: light-dark(#7943b2, #c0a0fd);

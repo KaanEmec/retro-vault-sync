@@ -74,7 +74,7 @@
       <p class="sr-only" role="status">{text.common.loading}</p>
     {:else if place.name === 'import'}
       <Import {place} />
-    {:else if app.vault.state !== 'open'}
+    {:else if app.vault.state !== 'open' || place.name === 'start'}
       <Start state={app.vault} />
     {:else if place.name === 'vault'}
       <Vault {place} />
