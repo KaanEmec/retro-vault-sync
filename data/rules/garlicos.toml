@@ -1,0 +1,42 @@
+id = "garlicos"
+name = "GarlicOS"
+product = "garlicos"
+writer = "imgs-folder"
+runs_on = ["card"]
+version = "1.x"
+sources = [
+  "https://github.com/prosthetichead/GarlicPress/tree/8b6f77811822993d060e4c2812c4b2f4946eef33",
+  "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/tree/1eadfe01d13f4c4dbd2b840a1c019a8948507e31",
+]
+folders = "garlicos"
+file_systems = ["FAT32"]
+bios = "BIOS"
+saves = ["Saves"]
+steps = [
+  "Restart the device. This step is not confirmed.",
+]
+help = [
+  "BIOS files must be on the same card as the games.",
+]
+
+[roms]
+path = "Roms/{folder}"
+subfolders = false
+
+[[media]]
+name = "Imgs"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/Imgs/{stem}.png"
+formats = ["png"]
+max = [340, 480]
+canvas = [640, 480]
+
+[fields]
+title = { name = "mame.csv", changed = "only arcade sets get a title; other games show the file name" }
+
+[options]
+title-file = "CFW/config/mame.csv"
+art-align = "right"
+
+[[detect]]
+all = ["CFW/skin/settings.json", "Roms"]

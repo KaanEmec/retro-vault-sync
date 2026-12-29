@@ -1,0 +1,43 @@
+# {tag} is the text in the last brackets of the console folder.
+id = "nextui"
+name = "NextUI"
+product = "nextui"
+writer = "minui"
+runs_on = ["card"]
+version = "6.15.0"
+sources = [
+  "https://github.com/LoveRetro/NextUI/tree/b6ec1343c0a2636ddaf2502fde52cff237c67377",
+]
+folders = "nextui"
+file_systems = ["FAT32", "exFAT"]
+bios = "Bios/{tag}"
+saves = ["Saves", ".userdata"]
+help = [
+  "A console folder needs its short name in brackets, such as (GBA).",
+  "A console shows up only when the device has an emulator for that short name.",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "own-folder"
+subfolders = true
+
+[[media]]
+name = ".media"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Roms/{folder}/{dir}.media/{stem}.png"
+formats = ["png"]
+max = [640, 640]
+
+[fields]
+title = { name = "map.txt", changed = "a title over 254 bytes with its file name is shortened" }
+hidden = { name = "map.txt" }
+
+[options]
+list = "map.txt"
+
+[[detect]]
+all = [".userdata/shared/game_logs.sqlite"]
+
+[[detect]]
+all = ["Roms/*(*)/.media"]

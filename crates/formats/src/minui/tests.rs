@@ -1,0 +1,105 @@
+use super::*;
+
+fn entry(file: &str, title: &str) -> MapEntry {
+    MapEntry { file: file.into(), title: Some(title.into()), hidden: false }
+}
+
+fn text(map: &MapFile) -> &str {
+    std::str::from_utf8(&map.bytes).unwrap()
+}
+
+#[test]
+fn the_card_fixture_round_trips() {
+    let map = b"Drift.gba\tDrift: Night Run\n";
+    let read = parse_map(map);
+    assert_eq!(read, [MapLine { file: "Drift.gba".into(), title: "Drift: Night Run".into() }]);
+    let out = render_map(map, &[entry("Drift.gba", &read[0].title)]);
+    assert_eq!(out.bytes, map);
+    assert!(out.shortened.is_empty());
+}
+
+#[test]
+fn a_title_the_launcher_shows_anyway_gets_no_line() {
+    let out = render_map(b"", &[entry("Orbit (World) (Rev 1).gba", "Orbit")]);
+    assert_eq!(out, MapFile::default());
+}
+
+#[test]
+fn a_hand_written_line_survives_an_update() {
+    let existing = b"\xef\xbb\xbfmine.gba\tMy Game\r\nodd line\r\nDrift.gba\tOld\r\n";
+    let out = render_map(existing, &[entry("Drift.gba", "New"), entry("Orbit.gba", "Moon")]);
+    assert_eq!(text(&out), "mine.gba\tMy Game\nodd line\nDrift.gba\tNew\nOrbit.gba\tMoon\n");
+}
+
+#[test]
+fn no_opinion_keeps_the_line_and_a_cleared_title_removes_it() {
+    let existing = b"Drift.gba\tMine\n";
+    let silent = MapEntry { file: "Drift.gba".into(), ..Default::default() };
+    assert_eq!(render_map(existing, &[silent]).bytes, existing);
+    assert!(render_map(existing, &[entry("Drift.gba", "Drift")]).bytes.is_empty());
+}
+
+#[test]
+fn a_hidden_game_gets_a_title_that_starts_with_a_dot() {
+    let hidden = MapEntry { file: "Orbit.gba".into(), title: None, hidden: true };
+    let out = render_map(b"", std::slice::from_ref(&hidden));
+    assert_eq!(text(&out), "Orbit.gba\t.Orbit\n");
+    assert!(parse_map(&out.bytes)[0].hidden());
+    let kept = render_map(b"Orbit.gba\tMy Orbit\n", &[hidden]);
+    assert_eq!(text(&kept), "Orbit.gba\t.My Orbit\n");
+}
+
+#[test]
+fn a_long_japanese_title_is_cut_at_a_whole_character_to_fit_the_line() {
+    let out = render_map(b"", &[entry("Orbit.gba", &"星".repeat(100))]);
+    let line = text(&out).trim_end_matches('\n');
+    assert!(line.len() <= 254 && line.len() > 250);
+    assert!(line.ends_with('星'));
+    assert_eq!(out.shortened, ["Orbit.gba"]);
+}
+
+#[test]
+fn a_file_name_that_leaves_no_room_gets_no_line_and_is_reported() {
+    let file = format!("{}.gba", "o".repeat(260));
+    let out = render_map(b"", &[entry(&file, "Moon")]);
+    assert!(out.bytes.is_empty());
+    assert_eq!(out.shortened, [file]);
+}
+
+#[test]
+fn tabs_and_line_breaks_never_reach_the_file() {
+    let out = render_map(b"", &[entry("Orbit.gba", "Moon\tRun\nTwo"), entry("Blank.gba", " ")]);
+    assert_eq!(text(&out), "Orbit.gba\tMoon Run Two\n");
+}
+
+#[test]
+fn the_automatic_name_drops_types_brackets_and_sorting_numbers() {
+    assert_eq!(display_name("Orbit (World) (Rev 1).gba"), "Orbit");
+    assert_eq!(display_name("001) Drift [!].p8.png"), "Drift");
+    assert_eq!(display_name("Dr. Orbit (USA).zip"), "Dr. Orbit");
+    assert_eq!(display_name("(Proto).gba"), "(Proto)");
+    assert_eq!(display_name("1942.gba"), "1942");
+}
+
+#[test]
+fn the_tag_is_the_text_in_the_last_brackets() {
+    assert_eq!(folder_tag("Game Boy Advance (MGBA)"), ("Game Boy Advance", "MGBA"));
+    assert_eq!(folder_tag("Ports (New) (PORTS)"), ("Ports (New)", "PORTS"));
+    assert_eq!(folder_tag("GBA"), ("GBA", "GBA"));
+    assert!(is_hidden_name("map.txt") && is_hidden_name("Old.disabled"));
+    assert!(!is_hidden_name("Orbit.gba"));
+}
+
+#[test]
+fn a_collection_keeps_its_order_and_its_missing_paths() {
+    let file = b"/Roms/Sony PlayStation (PS)/Voyage/Voyage.m3u\r\n\
+/Roms/Game Boy Advance (GBA)/Drift.gba\n\n/Roms/Game Boy Advance (GBA)/Gone.gba\n";
+    assert_eq!(
+        parse_collection(file),
+        [
+            "/Roms/Sony PlayStation (PS)/Voyage/Voyage.m3u",
+            "/Roms/Game Boy Advance (GBA)/Drift.gba",
+            "/Roms/Game Boy Advance (GBA)/Gone.gba"
+        ]
+    );
+}
