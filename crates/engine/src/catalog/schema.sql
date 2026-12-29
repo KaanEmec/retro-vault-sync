@@ -1,24 +1,21 @@
 -- Schema 1. Later versions add numbered steps in mod.rs, they never edit this file.
 -- Paths are relative to the vault, with `/`. Times are UTC text, `2026-12-30T01:02:03Z`.
 -- `system` is a vault system id from data/systems.tsv.
+-- AUTOINCREMENT where other places keep an id: the id of a removed game is never used again.
 
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 
 -- A work. Regional editions of one game share it.
-CREATE TABLE games (
-  id INTEGER PRIMARY KEY,
-  uid TEXT NOT NULL UNIQUE
-);
+CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT);
 
 -- The unit of the app: one row in the list, one tick in an export.
 CREATE TABLE releases (
-  id INTEGER PRIMARY KEY,
-  uid TEXT NOT NULL UNIQUE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   game_id INTEGER NOT NULL REFERENCES games(id),
   system TEXT NOT NULL,
   -- `game`, `pointer`, `shortcut` or `needed` (arcade BIOS and device sets, not listed)
   kind TEXT NOT NULL DEFAULT 'game',
-  added_at TEXT NOT NULL
+  added_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 CREATE INDEX releases_system ON releases(system);
 CREATE INDEX releases_game ON releases(game_id);
@@ -37,12 +34,12 @@ CREATE TABLE release_fields (
 
 -- Every managed file once, however many games use it.
 CREATE TABLE files (
-  id INTEGER PRIMARY KEY,
-  uid TEXT NOT NULL UNIQUE,
-  path TEXT NOT NULL UNIQUE,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  -- NOCASE, so that a vault made on Linux still fits on a Windows drive.
+  path TEXT NOT NULL UNIQUE COLLATE NOCASE,
   kind TEXT NOT NULL,               -- rom, media, bios, settings
   size INTEGER NOT NULL,
-  mtime INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,           -- seconds since 1970
   sha256 TEXT,
   status TEXT NOT NULL DEFAULT 'unknown', -- unknown, available, missing, changed
   checked_at TEXT
@@ -55,34 +52,28 @@ CREATE TABLE file_hashes (
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
   scope TEXT NOT NULL,
   algo TEXT NOT NULL,
-  value TEXT NOT NULL,
+  state TEXT NOT NULL,              -- queued, done, failed
+  value TEXT,
   size INTEGER,
   PRIMARY KEY (file_id, scope, algo)
 ) WITHOUT ROWID;
-CREATE INDEX file_hashes_value ON file_hashes(algo, value);
 
+-- The parts of a release in their order. A part without a file was never found, such as
+-- a track that a cue sheet names.
 CREATE TABLE release_files (
   release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
-  file_id INTEGER NOT NULL REFERENCES files(id),
-  -- entry (what is launched), playlist, descriptor, track, disc, member, patch, sidecar, update, addon
-  role TEXT NOT NULL,
-  is_entry INTEGER NOT NULL DEFAULT 0,
-  disc INTEGER,
-  position INTEGER NOT NULL DEFAULT 0,
   -- Path relative to the game's own folder. Exports rebuild the tree from it.
   name TEXT NOT NULL,
-  PRIMARY KEY (release_id, file_id, name)
-) WITHOUT ROWID;
-CREATE INDEX release_files_file ON release_files(file_id);
-
--- Files a release refers to that were never found, such as a track of a cue sheet.
-CREATE TABLE missing_parts (
-  release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
+  file_id INTEGER REFERENCES files(id),
+  -- entry (a single game file), playlist, descriptor, track, disc, member, patch, sidecar, update, addon
   role TEXT NOT NULL,
+  is_entry INTEGER NOT NULL DEFAULT 0, -- what is launched
   disc INTEGER,
+  position INTEGER NOT NULL,
   PRIMARY KEY (release_id, name)
 ) WITHOUT ROWID;
+CREATE INDEX release_files_file ON release_files(file_id);
+CREATE INDEX release_files_missing ON release_files(release_id) WHERE file_id IS NULL;
 
 CREATE TABLE media (
   id INTEGER PRIMARY KEY,
@@ -126,7 +117,7 @@ CREATE TABLE sources (
   product TEXT NOT NULL,
   version TEXT,
   root TEXT NOT NULL,
-  imported_at TEXT NOT NULL,
+  imported_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   UNIQUE (product, root)
 );
 
@@ -168,29 +159,31 @@ CREATE INDEX release_tags_tag ON release_tags(tag_id);
 
 -- Uncertain things that wait for the person. Rejected ones are kept, so they never return.
 CREATE TABLE questions (
-  id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL,               -- field, media, unmatched-media, system, file-name-match
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   grp TEXT NOT NULL,                -- questions with the same group are answered together
   subject TEXT NOT NULL UNIQUE,     -- stable key of the evidence
   release_id INTEGER REFERENCES releases(id) ON DELETE CASCADE,
-  payload TEXT NOT NULL,            -- JSON
-  state TEXT NOT NULL DEFAULT 'open', -- open, accepted, rejected, ignored
-  answered_at TEXT,
-  batch INTEGER                     -- answers given together, for Undo
+  proposal TEXT NOT NULL,           -- JSON of Proposal
+  state TEXT NOT NULL DEFAULT 'open' -- open, accepted, rejected, ignored
 );
-CREATE INDEX questions_open ON questions(state, grp);
+CREATE INDEX questions_state ON questions(state, grp);
+CREATE INDEX questions_release ON questions(release_id);
 
--- What the last changes to several games replaced, as JSON.
-CREATE TABLE undo (id INTEGER PRIMARY KEY, action TEXT NOT NULL, before TEXT NOT NULL, at TEXT NOT NULL);
+-- The person's last change and what it replaced, as JSON. One row at most.
+CREATE TABLE last_change (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  action TEXT NOT NULL,
+  before TEXT NOT NULL
+);
 
 -- Imports and exports for Activity.
 CREATE TABLE operations (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,               -- import, export
   state TEXT NOT NULL,              -- running, interrupted, partial, done, discarded
   place TEXT NOT NULL,
   product TEXT NOT NULL,
-  started_at TEXT NOT NULL,
+  started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   ended_at TEXT,
   plan TEXT NOT NULL,               -- JSON, enough to continue
   report TEXT                       -- JSON

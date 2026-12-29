@@ -1,1 +1,308 @@
-//! Not written yet.
+//! The list of games: search, filters, sorting and pages.
+
+use super::files::Status;
+use super::releases::{Release, ReleaseKind};
+use super::{CHUNK, Catalog, id_list};
+use crate::Result;
+use formats::model::{Field, MediaType};
+use rusqlite::{ToSql, named_params};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+/// Which games to list. Everything that is set must hold.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    /// Beginnings of words in titles, file names, genres, tags and system ids.
+    pub text: String,
+    pub system: Option<String>,
+    pub region: Option<String>,
+    pub status: Option<Status>,
+    pub favorite: bool,
+    pub tag: Option<String>,
+    /// Games without any file of this kind.
+    pub missing_media: Option<MediaType>,
+    /// Games with a detail the person changed. A favourite mark alone doesn't count.
+    pub edited: bool,
+    /// Only these, such as the games of the last import or the ticked ones.
+    pub among: Option<Vec<i64>>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    #[default]
+    Title,
+    System,
+    Region,
+    Size,
+    Status,
+}
+
+/// What a row of the list shows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    pub id: i64,
+    pub system: String,
+    pub title: String,
+    pub region: String,
+    pub genre: String,
+    pub favorite: bool,
+    pub edited: bool,
+    /// Bytes of the game's own files.
+    pub size: u64,
+    /// The worst condition among the game's files. Media don't count.
+    pub status: Status,
+    /// Kinds of media the game has.
+    pub media: Vec<MediaType>,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Page {
+    pub rows: Vec<Row>,
+    /// Games on all pages.
+    pub total: u64,
+    /// Matching games per system, also of the systems that `Filter::system` leaves out.
+    pub systems: Vec<(String, u64)>,
+}
+
+const WHERE: &str = "
+  (:region IS NULL OR instr('; ' || region || '; ', '; ' || :region || '; '))
+  AND (:status IS NULL OR status = :status)
+  AND (NOT :favorite OR favorite)
+  AND (NOT :edited OR edited)
+  AND (:media IS NULL OR media & :media = 0)
+  AND (:tag IS NULL OR release_id IN (
+    SELECT release_id FROM release_tags JOIN tags ON id = tag_id WHERE name = :tag))
+  AND (:among IS NULL OR release_id IN (SELECT value FROM json_each(:among)))
+  AND (:text IS NULL OR release_id IN (SELECT rowid FROM search WHERE search MATCH :text))";
+
+impl Sort {
+    fn columns(self, reverse: bool) -> String {
+        let column = match self {
+            Sort::Title => "sort_key",
+            Sort::System => "system",
+            Sort::Region => "region",
+            Sort::Size => "size",
+            Sort::Status => "status",
+        };
+        let direction = if reverse { "DESC" } else { "ASC" };
+        // The id last, so that games with the same title never change places between pages.
+        format!("{column} {direction}, sort_key, release_id")
+    }
+}
+
+impl Catalog {
+    /// One page of the list, with the number of matches in total and per system.
+    pub fn list(
+        &self,
+        filter: &Filter,
+        sort: Sort,
+        reverse: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Page> {
+        self.read(|| {
+            let systems = self.query(
+                filter,
+                &format!("SELECT system, count(*) FROM listing WHERE {WHERE} GROUP BY system"),
+                &[],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)),
+            )?;
+            let total = systems
+                .iter()
+                .filter(|(system, _)| filter.system.as_ref().is_none_or(|s| s == system))
+                .map(|(_, games)| games)
+                .sum();
+            let mut rows = self.query(
+                filter,
+                &format!(
+                    "SELECT * FROM listing WHERE (:system IS NULL OR system = :system) AND {WHERE}
+                     ORDER BY {} LIMIT :limit OFFSET :offset",
+                    sort.columns(reverse)
+                ),
+                &[(":system", &filter.system), (":limit", &limit), (":offset", &offset)],
+                row,
+            )?;
+            self.add_tags(&mut rows)?;
+            Ok(Page { rows, total, systems })
+        })
+    }
+
+    /// Ids of all matching games in list order, for selecting them.
+    pub fn list_ids(&self, filter: &Filter, sort: Sort, reverse: bool) -> Result<Vec<i64>> {
+        self.query(
+            filter,
+            &format!(
+                "SELECT release_id FROM listing
+                 WHERE (:system IS NULL OR system = :system) AND {WHERE} ORDER BY {}",
+                sort.columns(reverse)
+            ),
+            &[(":system", &filter.system)],
+            |r| r.get(0),
+        )
+    }
+
+    /// Regions that occur in the vault, for the filter.
+    pub fn regions(&self) -> Result<Vec<String>> {
+        let values: Vec<String> =
+            self.rows("SELECT DISTINCT region FROM listing", [], |r| r.get(0))?;
+        let mut regions: Vec<String> =
+            values.iter().flat_map(|v| v.split("; ")).map(String::from).collect();
+        regions.retain(|region| !region.is_empty());
+        regions.sort();
+        regions.dedup();
+        Ok(regions)
+    }
+
+    fn query<T>(
+        &self,
+        filter: &Filter,
+        sql: &str,
+        more: &[(&str, &dyn ToSql)],
+        map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let status = filter.status.map(|s| s as i64);
+        let media = filter.missing_media.map(media_bit);
+        let among = filter.among.as_deref().map(id_list);
+        let text = search_terms(&filter.text);
+        let mut params: Vec<(&str, &dyn ToSql)> = named_params! {
+            ":region": filter.region, ":status": status, ":favorite": filter.favorite,
+            ":edited": filter.edited, ":media": media, ":tag": filter.tag,
+            ":among": among, ":text": text,
+        }
+        .to_vec();
+        params.extend(more);
+        self.rows(sql, params.as_slice(), map)
+    }
+
+    fn add_tags(&self, rows: &mut [Row]) -> Result<()> {
+        let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+        let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
+        for (release, tag) in self.tags_of(&id_list(&ids))? {
+            tags.entry(release).or_default().push(tag);
+        }
+        for row in rows {
+            row.tags = tags.remove(&row.id).unwrap_or_default();
+        }
+        Ok(())
+    }
+
+    /// Builds the list and the search index again from the rest of the catalog.
+    pub fn rebuild_search(&self) -> Result<()> {
+        self.batch(|| {
+            self.db.execute_batch("DROP TABLE IF EXISTS listing; DROP TABLE IF EXISTS search;")?;
+            self.db.execute_batch(include_str!("search.sql"))?;
+            self.touch(&self.all_releases()?);
+            Ok(())
+        })
+    }
+
+    /// Brings the rows of these releases up to date. `batch` calls it before it commits.
+    pub(super) fn refresh_listing(&self, releases: &[i64]) -> Result<()> {
+        for chunk in releases.chunks(CHUNK) {
+            self.execute(
+                "DELETE FROM listing WHERE release_id IN (SELECT value FROM json_each(?1))",
+                [id_list(chunk)],
+            )?;
+            for release in self.releases(chunk)? {
+                if release.kind != ReleaseKind::Needed {
+                    self.insert_listing(&release)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn insert_listing(&self, release: &Release) -> Result<()> {
+        let text = |field| release.shown(field).unwrap_or_default();
+        let title = release.title();
+        let sort_title = release.shown(Field::SortTitle);
+        let edited =
+            release.fields.iter().any(|(f, value)| *f != Field::Favorite && value.is_personal());
+        let size: u64 = release.parts.iter().filter_map(|p| p.file.as_ref()).map(|f| f.size).sum();
+        let status = release
+            .parts
+            .iter()
+            .map(|p| p.file.as_ref().map_or(Status::Missing, |f| f.status))
+            .max()
+            .unwrap_or(Status::Unknown);
+        let media = release.media.iter().fold(0, |bits, m| bits | media_bit(m.kind));
+        self.execute(
+            "INSERT INTO listing (release_id, system, title, sort_key, region, genre, favorite,
+               edited, size, status, media)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            (
+                release.id,
+                &release.system,
+                title,
+                sort_key(sort_title.unwrap_or(title)),
+                text(Field::Region),
+                text(Field::Genre),
+                text(Field::Favorite) == "true",
+                edited,
+                size,
+                status as i64,
+                media,
+            ),
+        )?;
+        let files: Vec<&str> = release.parts.iter().map(|p| p.name.as_str()).collect();
+        self.execute(
+            "INSERT INTO search (rowid, title, other_titles, files, genre, tags, system)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            (
+                release.id,
+                title,
+                format!("{}\n{}", sort_title.unwrap_or_default(), text(Field::AltTitles)),
+                files.join("\n"),
+                text(Field::Genre),
+                release.tags.join("\n"),
+                &release.system,
+            ),
+        )?;
+        Ok(())
+    }
+}
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
+    let status: usize = r.get("status")?;
+    let media: i64 = r.get("media")?;
+    Ok(Row {
+        id: r.get("release_id")?,
+        system: r.get("system")?,
+        title: r.get("title")?,
+        region: r.get("region")?,
+        genre: r.get("genre")?,
+        favorite: r.get("favorite")?,
+        edited: r.get("edited")?,
+        size: r.get("size")?,
+        status: Status::ALL.get(status).copied().unwrap_or(Status::Unknown),
+        media: MediaType::ALL.iter().copied().filter(|&m| media & media_bit(m) != 0).collect(),
+        tags: Vec::new(),
+    })
+}
+
+fn media_bit(kind: MediaType) -> i64 {
+    1 << kind as i64
+}
+
+/// Without case and accents, so that `Élan` stands near `Elan`.
+fn sort_key(title: &str) -> String {
+    title.nfd().filter(|c| !is_combining_mark(*c)).collect::<String>().to_lowercase()
+}
+
+/// The search words as an FTS5 query, or `None` for no search. Each one is quoted, because
+/// `-`, `*` and `AND` in a title are plain text.
+fn search_terms(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .filter(|word| word.contains(char::is_alphanumeric))
+        .map(|word| format!("\"{}\"*", word.replace('"', "\"\"")))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+#[cfg(test)]
+mod tests;

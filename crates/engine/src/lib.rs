@@ -16,6 +16,8 @@ pub mod progress;
 pub mod reference;
 pub mod scan;
 pub mod system_files;
+#[cfg(test)]
+mod testing;
 pub mod vault;
 
 pub use error::{Error, Result};
