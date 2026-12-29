@@ -212,6 +212,32 @@ fn a_hidden_disc_is_part_of_its_game() {
 }
 
 #[test]
+fn a_single_file_brings_its_own_artwork_and_no_other() {
+    let dir = tempdir().unwrap();
+    tree(
+        &dir.path().join("gb"),
+        &[
+            ("Orbit.gb", &rom::gb(1)),
+            ("Tide.gb", &rom::gb(2)),
+            ("Tide.srm", b"save"),
+            ("covers/Orbit.png", &fixtures::cover()),
+            ("covers/Tide.png", &fixtures::alternate_cover()),
+        ],
+    );
+    let plan = planned(&read(&dir.path().join("gb/Orbit.gb")), &Choices::default(), None);
+    assert_eq!((plan.new_games, plan.groups[0].system.as_deref()), (1, Some("gb")));
+    assert_eq!((plan.media[0].files, plan.saves), (1, None));
+}
+
+#[test]
+fn a_console_that_does_not_exist_is_no_answer() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "gb/Orbit.gb", &rom::gb(1));
+    let plan = planned(&read(dir.path()), &as_console("gb", "../outside"), None);
+    assert!(plan.blockers.contains(&Blocker::Question));
+}
+
+#[test]
 fn a_vault_inside_the_source_is_refused() {
     let dir = tempdir().unwrap();
     let source = layout_a(dir.path());

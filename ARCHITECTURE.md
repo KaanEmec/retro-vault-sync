@@ -59,7 +59,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
 | `reference` | The optional game database: lookups, download and install |
-| `import` | `plan`, `copy`, `again` |
+| `import` | `source` (read once), `plan`, `copy`, `again`, then `recognise` in the background |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |
 

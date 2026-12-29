@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::operations::OperationState;
 use crate::catalog::questions::QuestionState;
 use crate::health::sha256_of;
-use crate::import::copy::ReportItem;
+use crate::import::journal::ReportItem;
 use crate::testing::vault;
 use fixtures::{Snapshot, bytes, rom, tree, write};
 use formats::model::{Field, MediaType};

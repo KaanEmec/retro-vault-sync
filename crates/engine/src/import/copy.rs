@@ -6,9 +6,10 @@ use super::again::{
     unchanged,
 };
 use super::arcade::is_arcade;
+use super::journal::{Report, ReportItem, stopped};
 use super::pictures::Loose;
-use super::plan::{self, Blocker, Choices, Goal, Saves, check_source};
-use super::source::{FoundGame, Request, Source, SourceFile};
+use super::plan::{self, Blocker, Choices, Goal, check_source};
+use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, FileKind};
@@ -20,112 +21,14 @@ use crate::progress::Progress;
 use crate::scan::{extension, file_name, stem};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
-use formats::model::{Field, Fields, MediaType, Note};
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
+use formats::model::{Field, Fields, MediaType};
+use std::collections::HashMap;
 
 /// A transaction holds this many games or bytes, whichever comes first.
 const BATCH_GAMES: usize = 32;
 const BATCH_BYTES: u64 = 256 << 20;
 /// Folder in `media/` for artwork that waits for its game.
 const UNMATCHED: &str = "unmatched";
-
-/// What an import did. It is stored with every step, so it is right after a crash too.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Report {
-    pub games_added: usize,
-    /// Games that the vault had before.
-    pub games_existing: usize,
-    pub files_written: usize,
-    pub bytes_written: u64,
-    /// Files whose bytes were in the vault already.
-    pub files_identical: usize,
-    /// New questions for Needs attention.
-    pub questions: usize,
-    /// Files with another name in the vault.
-    pub renamed: Vec<ReportItem>,
-    /// Games and artwork that didn't come in.
-    pub failed: Vec<ReportItem>,
-    /// They are still only in the source.
-    pub saves: Option<Saves>,
-    pub notes: Vec<Note>,
-    /// First and last id of the added games, for showing what this import brought.
-    pub releases: Vec<(i64, i64)>,
-    /// The last finished step. Continuing starts after it.
-    last: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportItem {
-    pub name: String,
-    pub detail: String,
-}
-
-impl Report {
-    fn added(&mut self, release: i64) {
-        match self.releases.last_mut() {
-            Some((_, last)) if *last + 1 == release => *last = release,
-            _ => self.releases.push((release, release)),
-        }
-    }
-}
-
-/// The plan of an operation in the catalog: enough to read the source again.
-#[derive(Serialize, Deserialize)]
-struct Journal<R, C> {
-    request: R,
-    choices: C,
-}
-
-/// What a stopped import was about. Read the source with it again, then call [`run`] with the
-/// same operation.
-pub fn journal(vault: &Vault, operation: i64) -> Result<(Request, Choices)> {
-    let (_, plan, _) = vault.catalog.operation(operation)?;
-    let journal: Journal<Request, Choices> = from_json(plan)?;
-    Ok((journal.request, journal.choices))
-}
-
-fn from_json<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T> {
-    let broken = |e| Error::Invalid(format!("the record of this import can't be read: {e}"));
-    serde_json::from_value(value).map_err(broken)
-}
-
-/// Unfinished copies that [`discard`] removes.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct DiscardPreview {
-    pub files: usize,
-    pub bytes: u64,
-    pub places: Vec<PathBuf>,
-}
-
-pub fn discard_preview(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
-    let files = stage::leftovers(vault, operation)?;
-    let places: BTreeSet<_> = files.iter().filter_map(|(path, _)| path.parent()).collect();
-    Ok(DiscardPreview {
-        files: files.len(),
-        bytes: files.iter().map(|(_, size)| size).sum(),
-        places: places.into_iter().map(PathBuf::from).collect(),
-    })
-}
-
-/// Gives up the rest of a stopped import. Games that are in the vault stay.
-pub fn discard(vault: &Vault, operation: i64) -> Result<Report> {
-    let report = stopped(vault, operation)?;
-    stage::clean_up(vault, operation)?;
-    vault.catalog.set_operation(operation, OperationState::Discarded, &report)?;
-    Ok(report)
-}
-
-/// The report of an import that can continue.
-fn stopped(vault: &Vault, operation: i64) -> Result<Report> {
-    let (about, _, report) = vault.catalog.operation(operation)?;
-    if about.kind != OperationKind::Import || about.state != OperationState::Interrupted {
-        return Err(Error::Refused("this is not an import that was stopped".into()));
-    }
-    report.map_or(Ok(Report::default()), from_json)
-}
 
 /// Imports a source, or goes on with the import `continued`. An error means that it stopped,
 /// and that it can continue.
@@ -163,12 +66,11 @@ pub fn run(
         }
         None => {
             let place = source.request.chosen.to_string_lossy();
-            let journal = Journal { request: &source.request, choices };
             catalog.start_operation(
                 OperationKind::Import,
                 &place,
                 &source.library.product,
-                &journal,
+                &(&source.request, choices),
             )?
         }
     };

@@ -167,6 +167,10 @@ impl Source {
             pictures.extend(pictures::among(&artwork));
         }
         source.loose = pictures::attach(&mut source.games, &source.groups, pictures);
+        if source.request.chosen.is_file() {
+            // The other pictures in the folder belong to games nobody asked for.
+            source.loose.retain(|loose| loose.game.is_some());
+        }
         source.saves.extend(saves::in_own_folders(&source.request.found, progress)?);
         source.saves.sort();
         source.saves.dedup();

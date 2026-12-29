@@ -7,6 +7,7 @@ use crate::Result;
 use crate::catalog::releases::ReleaseKind;
 use crate::export::destination::{Drive, Space, check_apart, size_on_drive};
 use formats::model::{MediaType, Note};
+use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -40,10 +41,12 @@ impl Default for Choices {
 impl Choices {
     /// Whether the games of a group are wanted, and the console they get.
     pub(super) fn of<'a>(&'a self, group: &'a Group) -> (bool, Option<&'a str>) {
-        match self.groups.iter().find(|choice| choice.id == group.id) {
+        let (included, system) = match self.groups.iter().find(|choice| choice.id == group.id) {
             Some(choice) => (choice.included, choice.system.as_deref()),
             None => (true, group.system.as_deref()),
-        }
+        };
+        // It becomes a folder name in the vault, so only known ones count.
+        (included, system.filter(|id| systems::get(id).is_some()))
     }
 
     pub(super) fn takes(&self, kind: MediaType) -> bool {
