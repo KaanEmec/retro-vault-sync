@@ -78,6 +78,14 @@ mod onion_write {
     }
 
     #[test]
+    fn a_list_on_the_card_stays_when_all_exported_games_are_in_subfolders() {
+        let old = "<gameList><game><path>./Lost.gba</path></game></gameList>";
+        let mut card = Card::with(&[(LIST, old)]);
+        let out = card.update("onion", None, &[titled("onion", "gba", "Hacks/Drift.gba", "Fast")]);
+        assert!(out.files.is_empty() && out.unreadable.is_empty());
+    }
+
+    #[test]
     fn a_picture_is_named_in_the_list() {
         let game = titled("onion", "psx", "Voyage.m3u", "The Voyage");
         let game = with_media("onion", game, MediaType::Cover, "png");
@@ -171,6 +179,16 @@ mod miyoo_family_write {
         ];
         assert_eq!(paths(&card.update("koriki", None, &games)), [alias]);
         assert_eq!(card.text(alias), "other=Kept\ndriftrc=Drift - Racer\nvoyage=voyage\n");
+    }
+
+    #[test]
+    fn a_koriki_section_cannot_lead_out_of_the_card() {
+        for file in ["../alias.txt", ".simplemenu/../../alias.txt"] {
+            let sections = SECTIONS.replace(".simplemenu/alias.txt", file);
+            let mut card = Card::with(&[(".simplemenu/section_groups/arcades.ini", &sections)]);
+            let games = [titled("koriki", "arcade", "driftrc.zip", "Drift Racer")];
+            assert!(card.update("koriki", None, &games).files.is_empty(), "{file}");
+        }
     }
 }
 

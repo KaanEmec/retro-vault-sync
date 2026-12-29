@@ -38,6 +38,9 @@ fn xml_list(out: &mut Output, games: &[&ExportGame]) {
         .filter(|game| target.roms.subfolders || !game.entry.contains('/'))
         .map(|game| (*game).clone())
         .collect();
+    if games.is_empty() {
+        return;
+    }
     let differs =
         |game: &ExportGame| title(target, game).is_some_and(|t| t != file_stem(&game.entry));
     if only_for_titles && old.is_none() && !games.iter().any(differs) {
@@ -79,8 +82,7 @@ fn dialect(target: &Target) -> &'static Dialect {
 
 /// Files in the console folder that the firmware shows.
 fn games_on_card(out: &Output, games: &[ExportGame], list: &str) -> Vec<String> {
-    let Some(game) = games.first() else { return Vec::new() };
-    let types = shown_types(out, game);
+    let types = shown_types(out, &games[0]);
     let folder = list.rsplit_once('/').map_or("", |(folder, _)| folder);
     let mut names = (out.destination.files)(folder);
     names.sort();
@@ -157,7 +159,10 @@ fn alias_path(ini: &str, console: &str) -> Option<String> {
         let mut folders = value("romDirs")?.split(',');
         let card =
             folders.find_map(|dir| dir.trim().trim_end_matches('/').strip_suffix(console))?;
-        Some(value("aliasFile")?.strip_prefix(card)?.trim_start_matches('/').to_string())
+        let file = value("aliasFile")?.strip_prefix(card)?.trim_start_matches('/');
+        // The file on the card decides where we write, so it must not lead out of the card.
+        (!file.is_empty() && file.split(['/', '\\']).all(|part| part != ".."))
+            .then(|| file.to_string())
     })
 }
 
