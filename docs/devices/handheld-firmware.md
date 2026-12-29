@@ -1,0 +1,114 @@
+<!-- Made from data/rules/. Don't edit. Run: UPDATE_DOCS=1 cargo test -p formats --test docs -->
+
+# Handheld firmware with picture folders
+
+[All supported devices](../devices.md)
+
+## Allium
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 1.0.2. [Rule file](../../data/rules/allium.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+### Games not showing up?
+
+- Allium reads a game list again only when its size changed.
+
+## Anbernic stock
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 20261129. [Rule file](../../data/rules/anbernic-stock.toml).
+
+### After the export
+
+- Restart the device. This step is not confirmed.
+
+### Games not showing up?
+
+- Look on the card you copied to. The two cards are listed separately.
+
+## CrossMix
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 1.3.0. [Rule file](../../data/rules/crossmix.toml).
+
+### After the export
+
+- For a console that was empty before, run the EmuCleaner app.
+
+### Games not showing up?
+
+- Press MENU on the device and choose Refresh Roms.
+- Run the EmuCleaner app if a whole console is missing.
+
+## GarlicOS
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 1.x. [Rule file](../../data/rules/garlicos.toml).
+
+### After the export
+
+- Restart the device. This step is not confirmed.
+
+### Games not showing up?
+
+- BIOS files must be on the same card as the games.
+
+## Koriki
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 1.7.2. [Rule file](../../data/rules/koriki.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+## Miyoo stock
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: unknown. [Rule file](../../data/rules/miyoo-stock.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+### Games not showing up?
+
+- Press SELECT in a game list and choose Refresh all roms.
+- Some consoles show up only after their package is installed on the device.
+- Games in subfolders show their file names.
+
+## Onion
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 4.3.1-1. [Rule file](../../data/rules/onion.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+### Games not showing up?
+
+- Press SELECT in a game list and choose Refresh all roms.
+- Some consoles show up only after their package is installed on the device.
+- Games in subfolders show their file names.
+
+## spruceOS
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 4.7.0. [Rule file](../../data/rules/spruceos.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+### Games not showing up?
+
+- Open the console again. New files are found in the background.
+
+## TrimUI stock
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 1.1.1. [Rule file](../../data/rules/trimui.toml).
+
+### After the export
+
+The rules name no step for this target.
+
+### Games not showing up?
+
+- Press MENU on the device and choose Refresh Roms.
