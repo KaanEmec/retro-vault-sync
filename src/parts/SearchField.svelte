@@ -34,15 +34,18 @@
     border-radius: var(--radius);
     color: var(--muted);
   }
+  /* The ring goes around the whole field, not the text inside it. */
   label:focus-within {
     border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   input {
     flex: 1;
     width: 100%;
     height: 20px;
     color: var(--text);
-    outline-offset: 5px;
+    outline: none;
   }
   input::placeholder {
     color: var(--muted);

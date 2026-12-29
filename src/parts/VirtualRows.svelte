@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
 
   /** Draws only the rows in view, however many there are. All rows have the same height. */
   interface Props {
@@ -26,7 +26,10 @@
   const from = $derived(Math.max(0, first - SPARE))
   const until = $derived(Math.min(total, last + 1 + SPARE))
 
-  $effect(() => onview(first, last))
+  $effect(() => {
+    const view = [first, last] as const
+    untrack(() => onview(...view))
+  })
   $effect(() => {
     void total
     if (Math.abs(element.scrollTop - top) > 1) element.scrollTop = top

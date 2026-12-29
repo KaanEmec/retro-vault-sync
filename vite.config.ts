@@ -15,5 +15,7 @@ export default defineConfig({
     globals: true,
     setupFiles: 'src/test-setup.ts',
     include: ['src/**/*.test.ts'],
+    // A failed query names the element, without printing the whole window.
+    env: { DEBUG_PRINT_LIMIT: '0' },
   },
 })

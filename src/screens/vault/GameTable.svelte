@@ -20,6 +20,8 @@
   let element: HTMLDivElement
   let first = $state(0)
   let last = $state(0)
+  /** The focused game was reached with the keyboard, so its row takes the focus. */
+  let keyboard = $state(false)
 
   const inView = $derived.by(() => {
     const games: GameRow[] = []
@@ -45,7 +47,9 @@
     const step = steps[event.key]
     if (step !== undefined) {
       event.preventDefault()
-      void focus(list.focused + step)
+      list.focus(list.focused + step)
+      rows.reveal(list.focused)
+      keyboard = true
     } else if (event.key === ' ' && element.contains(event.target as Node)) {
       const row = list.row(list.focused)
       if (!row || (event.target as Element).closest('button, input')) return
@@ -54,14 +58,13 @@
     }
   }
 
-  async function focus(index: number) {
-    list.focus(index)
-    rows.reveal(list.focused)
-    await list.show(list.focused, list.focused)
-    list.focus(list.focused)
-    await rendered()
-    element.querySelector<HTMLElement>(`[aria-rowindex="${list.focused + 2}"]`)?.focus()
-  }
+  // A row that isn't loaded yet gets the keyboard focus as soon as it is there.
+  $effect(() => {
+    if (!keyboard || !list.row(list.focused)) return
+    keyboard = false
+    const row = `[aria-rowindex="${list.focused + 2}"]`
+    void rendered().then(() => element.querySelector<HTMLElement>(row)?.focus())
+  })
 
   const spoken = (row: GameRow) =>
     [
