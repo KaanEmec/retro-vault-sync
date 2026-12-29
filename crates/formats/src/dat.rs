@@ -1,5 +1,5 @@
-//! DAT files, in both shapes collectors have: Logiqx XML (also `mame -listxml`)
-//! and clrmamepro text. A DAT is untrusted input.
+//! DAT files, in the shapes collectors have: Logiqx XML (also `mame -listxml` and
+//! MAME software lists) and clrmamepro text. A DAT is untrusted input.
 
 use quick_xml::events::{BytesStart, Event};
 use std::io::BufRead;
@@ -18,11 +18,14 @@ pub struct Header {
     pub name: String,
     pub description: String,
     pub version: String,
+    pub date: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Game {
     pub name: String,
+    /// No-Intro numbers its games and names parents by number.
+    pub id: String,
     pub description: String,
     pub year: String,
     pub manufacturer: String,
@@ -41,6 +44,7 @@ impl Default for Game {
     fn default() -> Self {
         Game {
             name: String::new(),
+            id: String::new(),
             description: String::new(),
             year: String::new(),
             manufacturer: String::new(),
@@ -118,6 +122,8 @@ fn set_game(game: &mut Game, key: &str, value: String) {
     let some = |v: String| (!v.is_empty()).then_some(v);
     match key {
         "name" => game.name = value,
+        "id" => game.id = value,
+        "cloneofid" => game.cloneof = game.cloneof.take().or(some(value)),
         "description" => game.description = value,
         "year" => game.year = value,
         "manufacturer" => game.manufacturer = value,
@@ -134,7 +140,13 @@ fn set_game(game: &mut Game, key: &str, value: String) {
 fn set_rom(rom: &mut Rom, key: &str, value: String) {
     match key {
         "name" => rom.name = value,
-        "size" => rom.size = value.parse().ok(),
+        // Software lists write sizes in hex.
+        "size" => {
+            rom.size = match value.strip_prefix("0x") {
+                Some(hex) => u64::from_str_radix(hex, 16).ok(),
+                None => value.parse().ok(),
+            }
+        }
         "crc" => rom.crc32 = u32::from_str_radix(&value, 16).ok(),
         "md5" => rom.md5 = value.to_ascii_lowercase(),
         "sha1" => rom.sha1 = value.to_ascii_lowercase(),
@@ -223,16 +235,25 @@ impl Xml {
             return Err("tags nested too deeply".into());
         }
         if self.open.is_empty() {
-            if !matches!(name.as_str(), "datafile" | "mame" | "dat") {
+            if !matches!(name.as_str(), "datafile" | "mame" | "dat" | "softwarelist") {
                 return Err(format!("<{name}> does not start a DAT"));
             }
             self.root = true;
             if let Some((_, build)) = attributes(tag).find(|(key, _)| key == "build") {
                 self.header = Header { name: "MAME".into(), version: build, ..Header::default() };
             }
+            if name == "softwarelist" {
+                for (key, value) in attributes(tag) {
+                    match key.as_str() {
+                        "name" => self.header.name = value,
+                        "description" => self.header.description = value,
+                        _ => {}
+                    }
+                }
+            }
         }
         match name.as_str() {
-            "game" | "machine" => {
+            "game" | "machine" | "software" => {
                 let mut game = Game::default();
                 for (key, value) in attributes(tag) {
                     set_game(&mut game, &key, value);
@@ -246,6 +267,15 @@ impl Xml {
                         set_rom(&mut rom, &key, value);
                     }
                     if name == "rom" { game.roms.push(rom) } else { add_disk(game, rom) }
+                }
+            }
+            "info" => {
+                let mut pairs = attributes(tag);
+                if let Some(game) = &mut self.game
+                    && pairs.any(|(key, value)| key == "name" && value == "serial")
+                    && let Some((_, serial)) = attributes(tag).find(|(key, _)| key == "value")
+                {
+                    game.serial = serial;
                 }
             }
             "device_ref" => {
@@ -267,9 +297,10 @@ impl Xml {
                 "name" => self.header.name = text,
                 "description" => self.header.description = text,
                 "version" => self.header.version = text,
+                "date" => self.header.date = text,
                 _ => {}
             },
-            Some("game" | "machine") => {
+            Some("game" | "machine" | "software") => {
                 if let Some(game) = &mut self.game
                     && matches!(name.as_str(), "description" | "year" | "manufacturer" | "serial")
                 {
@@ -278,7 +309,7 @@ impl Xml {
             }
             _ => {}
         }
-        if matches!(name.as_str(), "game" | "machine")
+        if matches!(name.as_str(), "game" | "machine" | "software")
             && let Some(game) = self.game.take()
         {
             each(game);
@@ -376,6 +407,7 @@ impl Text {
                 "name" => self.header.name = value,
                 "description" => self.header.description = value,
                 "version" => self.header.version = value,
+                "date" => self.header.date = value,
                 _ => {}
             },
             (Some("game" | "machine" | "resource"), None) => set_game(&mut self.game, key, value),
@@ -399,6 +431,14 @@ impl Text {
         }
         Ok(())
     }
+}
+
+/// The key that a full game name is compared by: the title as
+/// [`title_key`](crate::names::title_key) reads it, then everything in its tags.
+pub fn name_key(name: &str) -> String {
+    let (title, tags) = name.split_at(name.find(['(', '[']).unwrap_or(name.len()));
+    let tags = tags.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase);
+    format!("{}|{}", crate::names::title_key(title), tags.collect::<String>())
 }
 
 #[cfg(test)]
