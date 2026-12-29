@@ -16,7 +16,7 @@ use std::time::UNIX_EPOCH;
 /// Files per step. The catalog is free for others between two steps.
 const STEP: usize = 500;
 /// FAT keeps times in steps of two seconds.
-const MTIME_TOLERANCE: i64 = 2;
+pub(crate) const MTIME_TOLERANCE: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Depth {
@@ -187,7 +187,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 }
 
 /// Seconds since 1970, also before it.
-fn modified(about: &fs::Metadata) -> i64 {
+pub(crate) fn modified(about: &fs::Metadata) -> i64 {
     match about.modified().map(|time| time.duration_since(UNIX_EPOCH)) {
         Ok(Ok(after)) => after.as_secs() as i64,
         Ok(Err(before)) => -(before.duration().as_secs() as i64),
@@ -195,7 +195,7 @@ fn modified(about: &fs::Metadata) -> i64 {
     }
 }
 
-fn sha256_of(path: &Path) -> Result<String> {
+pub(crate) fn sha256_of(path: &Path) -> Result<String> {
     let mut file = File::open(path).at(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 20];

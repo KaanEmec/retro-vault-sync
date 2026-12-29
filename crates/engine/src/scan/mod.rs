@@ -295,7 +295,7 @@ pub(crate) fn stem(path: &str) -> &str {
     path[name_at..].rfind('.').map_or(path, |dot| &path[..name_at + dot])
 }
 
-fn slashed(path: &Path) -> Option<String> {
+pub(crate) fn slashed(path: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> = path.iter().map(|part| part.to_str()).collect();
     parts.map(|parts| parts.join("/"))
 }
