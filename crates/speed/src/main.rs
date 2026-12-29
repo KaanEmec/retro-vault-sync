@@ -1,0 +1,190 @@
+//! Measures the engine with an invented vault of 100,000 games and 1,000,000 files.
+//!
+//! `cargo run --release -p speed` takes about two minutes and a few GB in the temporary
+//! folder (`TMPDIR`). It fails when a count is wrong or a limit is exceeded.
+
+mod library;
+mod measure;
+mod shelf;
+
+use engine::catalog::files::Status;
+use engine::catalog::questions::QuestionState;
+use engine::catalog::search::{Filter, Sort};
+use engine::health::{self, Depth};
+use engine::import::{self, Choices, Goal, Lists, Request, Source};
+use engine::manage;
+use engine::reference::Reference;
+use engine::vault::Vault;
+use formats::detect::detect;
+use formats::model::MediaType;
+use library::{Contents, SYSTEMS};
+use measure::Results;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::time::Instant;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+const SEED: u64 = 20_260_730;
+const GAMES: usize = 100_000;
+const FILES: u64 = 1_000_000;
+/// Games in one transaction while the vault is made.
+const STEP: usize = 500;
+/// The vault whose files are on the drive is a tenth, so that a run stays short.
+const SMALL: usize = 10;
+const SHELF_GAMES: usize = 5_000;
+
+fn main() -> Result<()> {
+    let started = Instant::now();
+    if cfg!(debug_assertions) {
+        println!("This build isn't optimised. Use --release, the limits are made for it.");
+    }
+    let folder = tempfile::tempdir()?;
+    println!("seed: {SEED}");
+    measure::print_computer(folder.path())?;
+    let mut results = Results::new();
+
+    let root = folder.path().join("large");
+    let contents = fill(&Vault::create(&root)?, &mut results)?;
+    // A new connection has nothing in its cache.
+    let vault = results.time("open the vault", 500, 5, |_| Ok(Vault::open(&root)?))?;
+    catalog_work(&vault, &contents, &mut results)?;
+    println!(
+        "{} games, {} files, {} problems",
+        contents.games.len(),
+        contents.files,
+        contents.problems.len()
+    );
+
+    import_work(&vault, folder.path(), &mut results)?;
+    drop(vault);
+    check_work(&folder.path().join("small"), &mut results)?;
+    folder.close()?;
+
+    let memory = measure::peak_memory().map_or("not known".into(), |mb| format!("{mb} MB"));
+    println!("\npeak memory: {memory}\nwhole run: {} s", started.elapsed().as_secs());
+    if results.slow.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("over the limit: {}", results.slow.join(", ")).into())
+    }
+}
+
+fn fill(vault: &Vault, results: &mut Results) -> Result<Contents> {
+    let catalog = &vault.catalog;
+    let mut contents = Contents::new(catalog, SEED)?;
+    results.time("catalog: store 500 games, 5,000 files", 1000, GAMES / STEP, |run| {
+        Ok(contents.add_games(catalog, run * STEP..(run + 1) * STEP)?)
+    })?;
+    contents.finish(catalog, FILES)?;
+    results
+        .time("catalog: rebuild the search index", 60_000, 1, |_| Ok(catalog.rebuild_search()?))?;
+    Ok(contents)
+}
+
+/// Fails with both numbers when the engine found something else than the vault holds.
+fn expect<T: PartialEq + std::fmt::Debug>(what: &str, found: T, wanted: T) -> Result<()> {
+    if found == wanted { Ok(()) } else { Err(format!("{what}: {found:?}, not {wanted:?}").into()) }
+}
+
+fn catalog_work(vault: &Vault, contents: &Contents, results: &mut Results) -> Result<()> {
+    let catalog = &vault.catalog;
+    let games = contents.games.len() as u64;
+    expect("files", catalog.file_count()?, contents.files)?;
+
+    let list =
+        |filter: &Filter, offset| Ok(catalog.list(filter, Sort::Title, false, offset, 100)?);
+    let all = Filter::default();
+    let page = results.time("list: first 100 games", 500, 20, |_| list(&all, 0))?;
+    expect("games", page.total, games)?;
+    expect("systems", page.systems.len(), SYSTEMS.len())?;
+    let page =
+        results.time("list: 100 games from the middle", 500, 20, |_| list(&all, games / 2))?;
+    expect("rows", page.rows.len(), 100)?;
+    let one = Filter { system: Some("nes".into()), ..Filter::default() };
+    let page = results.time("list: one system", 500, 20, |_| list(&one, 0))?;
+    expect("games of one system", page.total, games.div_ceil(SYSTEMS.len() as u64))?;
+    let bare = Filter { missing_media: Some(MediaType::Cover), ..Filter::default() };
+    let page = results.time("list: games without a cover", 500, 20, |_| list(&bare, 0))?;
+    expect("games without a cover", page.total, contents.without_cover)?;
+    let letter = Filter { text: "a".into(), ..Filter::default() };
+    results.time("search: one letter", 500, 20, |_| list(&letter, 0))?;
+    let words = Filter { text: "voy 4321".into(), ..Filter::default() };
+    results.time("search: two words", 500, 20, |_| list(&words, 0))?;
+    let ids = results.time("list: the ids of all games", 500, 20, |_| {
+        Ok(catalog.list_ids(&all, Sort::Title, false)?)
+    })?;
+    expect("different games", BTreeSet::from_iter(ids).len(), contents.games.len())?;
+    results.time("one game with everything", 50, 20, |run| {
+        Ok(catalog.releases(&[contents.games[run * 97]])?)
+    })?;
+
+    let problems = results.time("attention: problems", 1000, 20, |_| Ok(catalog.problems()?))?;
+    let found =
+        problems.iter().flat_map(|p| p.releases.iter().map(|r| (p.name.clone(), r.release)));
+    expect("problems", BTreeSet::from_iter(found) == contents.problems, true)?;
+    let asked = results
+        .time("attention: questions", 500, 20, |_| Ok(catalog.questions(QuestionState::Open)?))?;
+    expect("questions", asked.len(), contents.questions)?;
+
+    let preview = |games: &[i64]| Ok(manage::preview_removal(vault, games)?);
+    results.time("removal preview: 100 games", 500, 20, |_| preview(&contents.games[..100]))?;
+    results
+        .time("removal preview: 10,000 games", 3000, 5, |_| preview(&contents.games[..10_000]))?;
+    let removal =
+        results.time("removal preview: all games", 20_000, 3, |_| preview(&contents.games))?;
+    expect("games to remove", removal.games, games)?;
+    Ok(())
+}
+
+fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
+    let shelves: Vec<_> = (0..3).map(|number| folder.join(format!("shelf {number}"))).collect();
+    for (number, shelf) in shelves.iter().enumerate() {
+        shelf::write(shelf, SEED, number as u64, SHELF_GAMES);
+    }
+    let reference = Reference::none();
+    let mut sources = Vec::new();
+    results.time("import: read 5,000 games", 5000, 3, |run| {
+        let chosen = shelves[run].clone();
+        let request = Request { found: detect(&chosen).remove(0), chosen, media: None };
+        let lists = Lists { reference: &reference, arcade: &[] };
+        sources.push(Source::read(request, lists, &())?);
+        Ok(())
+    })?;
+    let choices = Choices::default();
+    let plan = results.time("import: compare and plan 5,000 games", 5000, 3, |run| {
+        let compared = import::compare(&sources[run], vault, &())?;
+        let goal = Goal { vault: Some(vault.root()), space: None, compared: Some(&compared) };
+        Ok(import::plan(&sources[run], &choices, &goal)?)
+    })?;
+    expect("new games", plan.new_games, SHELF_GAMES)?;
+    let report = results.time("import: copy 5,000 games, 10,000 files", 60_000, 3, |run| {
+        Ok(import::run(vault, &sources[run], &choices, None, &())?)
+    })?;
+    expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))
+}
+
+fn check_work(root: &Path, results: &mut Results) -> Result<()> {
+    let vault = Vault::create(root)?;
+    let mut contents = Contents::new(&vault.catalog, SEED)?;
+    contents.add_games(&vault.catalog, 0..GAMES / SMALL)?;
+    contents.finish(&vault.catalog, FILES / SMALL as u64)?;
+    library::write_files(&vault)?;
+    let wrong = (contents.missing.len() as u64, contents.changed.len() as u64);
+    let checked = results.time("health: quick check of 100,000 files", 30_000, 3, |_| {
+        Ok(health::check(&vault, Depth::Quick, &())?)
+    })?;
+    expect("checked files", checked.files, contents.files)?;
+    expect("missing and changed files", (checked.missing, checked.changed), wrong)?;
+
+    let healthy = vault.catalog.files_after(0, 1000)?;
+    let healthy = healthy.iter().filter(|file| file.status == Status::Available).take(100);
+    for file in healthy {
+        fs::write(vault.resolve(&file.path)?, "other bytes")?;
+    }
+    let checked = results.time("health: again after 100 changes", 30_000, 1, |_| {
+        Ok(health::check(&vault, Depth::Quick, &())?)
+    })?;
+    expect("changed files", checked.changed, wrong.1 + 100)
+}
