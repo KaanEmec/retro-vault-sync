@@ -217,4 +217,6 @@ pub struct Rendered {
     pub files: Vec<(String, Vec<u8>)>,
     /// Existing lists that can't be read and so must be left alone.
     pub unreadable: Vec<String>,
+    /// Values the target can't take as they are, such as `title-shortened`.
+    pub notes: Vec<Note>,
 }
