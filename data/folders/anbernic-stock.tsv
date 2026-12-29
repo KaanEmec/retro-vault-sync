@@ -1,0 +1,57 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
+amiga	AMIGA							
+amiga1200	AMIGA							One folder for all Amiga models.
+arcade	VARCADE							
+atari2600	A2600							
+atari5200	A5200							
+atari7800	A7800							
+atari800	A800							
+atarilynx	LYNX							
+atarist	ATARIST							
+atarixe	A800							The Atari XE runs Atari 800 programs, with the same emulator.
+atomiswave	ATOMISWAVE							
+c64	C64							
+cps1	CPS1							
+cps2	CPS2							
+cps3	CPS3							
+dos	DOS							
+dreamcast	DREAMCAST							
+easyrpg	EASYRPG							
+fbneo	FBNEO							
+fds	FDS							
+gameandwatch	GW							
+gamegear	GG							
+gb	GB							
+gba	GBA							
+gbc	GBC							
+hbmame	HBMAME							
+mame	MAME							
+mastersystem	SMS							
+megadrive	MD							
+msx	MSX							
+msx2	MSX							One folder for MSX and MSX2. The emulator plays both.
+n64	N64							
+naomi	NAOMI							
+nds	NDS							
+neogeo	NEOGEO							
+neogeocd	NEOCD							
+nes	FC							
+ngp	NGP							
+ngpc	NGP							One folder for Neo Geo Pocket and Color. The emulator plays both.
+pcengine	PCE							
+pcenginecd	PCECD							
+pgm	FBNEO							FinalBurn Neo plays this board, so its games go there.
+pgm2	PGM2							
+pico8	PICO							
+pokemini	POKE							
+psp	PSP							
+psx	PS							
+saturn	SATURN							
+scummvm	SCUMMVM							
+sega32x	SEGA32X							
+segacd	MDCD							
+snes	SFC							
+vic20	VIC20							
+virtualboy	VB							
+wonderswan	WS							
+wonderswancolor	WS							One folder for WonderSwan and Color. The emulator plays both.
