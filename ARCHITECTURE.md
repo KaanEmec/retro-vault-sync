@@ -27,7 +27,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 
 ## Shared types
 
-`formats::model` holds what crosses the border: `Field`, `MediaType`, `SourceLibrary`, `ExportGame`, `Rendered`. `formats::rules::Target` is one rule file. `crates/engine/src/catalog/schema.sql` is the catalog. Change these only together with every user of them.
+`formats::model` holds what crosses the border: `Field`, `MediaType`, `SourceLibrary`, `ExportGame`, `Rendered`. `formats::rules::Target` is one rule file. `crates/engine/src/catalog/schema.sql` is the catalog, `search.sql` beside it is derived from the rest. Change these only together with every user of them.
 
 System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into one, listed in `data/systems.tsv`.
 
@@ -54,8 +54,8 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 
 | Module | Job |
 | --- | --- |
-| `vault` | Create, open, lock, move, folder tree |
-| `catalog` | All SQL: `releases`, `files`, `edits`, `tags`, `search`, `questions`, `operations` |
+| `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
+| `catalog` | All SQL: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`. Wrap several writes in `Catalog::batch` |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
 | `reference` | The optional game database: lookups, download and install |
@@ -63,9 +63,21 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan`, `file_names`, `destination`, `artwork`, `write`, `report`, `warnings` |
 
+`src`
+
+| Place | Job |
+| --- | --- |
+| `lib/api.ts`, `lib/types.ts` | The border: every command and event. A method `listGames` is the command `list_games` |
+| `lib/mock/` | An invented vault behind the same border, for tests and `npm run dev` in a browser. Never in a build |
+| `lib/app.svelte.ts` | What the whole window shares: vault, place, ticked games, running copy, error |
+| `lib/text.ts` | Every text, one part per screen |
+| `app.css` | Colours, sizes and page layouts. `parts/` holds the shared components |
+| `shell/`, `screens/<name>/` | The frame, and one folder per screen, shown by `App.svelte` |
+
 ## Conventions
 
 - Tests sit beside the code and use `fixtures` with temporary folders. A test name says the behaviour: `a_cleared_title_stays_cleared`. Every quirk taken from a launcher has a test.
+- Tests in `engine` take small vaults with invented games from `testing.rs`.
 - Comments explain why, or name the launcher quirk. No comment repeats the code.
 - Library code returns errors, it never panics on input.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm test` pass before a merge.

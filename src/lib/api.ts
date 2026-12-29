@@ -1,0 +1,265 @@
+// The one border between the window and the engine.
+//
+// `Api` lists every command and event. The app talks to Rust through `tauri`, where a method such
+// as `listGames(query, offset, limit)` is the command `list_games` with those argument names.
+// `npm run dev` in a browser and all tests use the invented vault in `mock/` instead.
+// Screens import `api` from here and never call `invoke` themselves.
+
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import type * as T from './types'
+
+/** Ends a subscription. */
+export type Stop = () => void
+
+export interface Api {
+  // App and computer
+  /** The answer comes from the engine, so it also proves that the border works. */
+  appInfo(): Promise<T.AppInfo>
+  /** The system's own dialogs. `null` when the person cancels. */
+  pickFolder(title: string): Promise<string | null>
+  pickFile(title: string, extensions: string[]): Promise<string | null>
+  pickSaveFile(title: string, name: string): Promise<string | null>
+  /** Shows a managed file in the file manager. */
+  showFile(fileId: number): Promise<void>
+  showFolder(path: string): Promise<void>
+  /** Opens a managed file with the computer's own program, for example a video. */
+  openFile(fileId: number): Promise<void>
+  credits(): Promise<T.Credit[]>
+  showLogs(): Promise<void>
+
+  // Vault
+  /** Opens the vault of the last session, or says why it can't. */
+  openLastVault(): Promise<T.VaultState>
+  openVault(path: string): Promise<T.VaultState>
+  createVault(path: string): Promise<T.VaultState>
+  /** Opens the moved folder. Refused when it is a different vault. */
+  locateMovedVault(path: string): Promise<T.VaultState>
+  recentVaults(): Promise<T.Vault[]>
+  /** Also works for a vault that doesn't open. Files stay as they are. */
+  restoreBackup(vaultPath: string, backupId: string): Promise<T.VaultState>
+  vaultStorage(): Promise<T.VaultStorage>
+  /** Rebuilds the search index and thumbnails. Reports `rebuild` progress. */
+  rebuildSearch(): Promise<void>
+  exportJson(path: string): Promise<void>
+
+  // Library
+  librarySummary(): Promise<T.LibrarySummary>
+  /** Every known system, for choosing one. */
+  allSystems(): Promise<T.System[]>
+  listGames(query: T.GameQuery, offset: number, limit: number): Promise<T.GamePage>
+  /** Ids of all matching games in list order, for ranges and Select all. */
+  gameIds(query: T.GameQuery): Promise<number[]>
+  gameDetails(gameId: number): Promise<T.GameDetails>
+  saveDetails(gameId: number, changes: T.DetailChanges): Promise<T.GameDetails>
+  /** Address of a picture. `small` is a thumbnail, `full` the original. */
+  pictureUrl(fileId: number, size: 'small' | 'full'): string
+  /** Makes a file the main one of a kind. A screenshot can become the cover. */
+  setMainMedia(mediaId: number, kind: T.MediaType): Promise<T.GameDetails>
+  /** Copies a file into the vault. Refused when its content isn't of that kind. */
+  addMedia(gameId: number, kind: T.MediaType, path: string): Promise<T.GameDetails>
+
+  // Several games
+  setFavorite(gameIds: number[], favorite: boolean): Promise<void>
+  /** Tags of these games, counting only them. */
+  tagsOf(gameIds: number[]): Promise<T.Tag[]>
+  /** Tags by name. A new name creates the tag. */
+  changeTags(gameIds: number[], add: string[], remove: string[]): Promise<void>
+  renameTag(tagId: number, name: string): Promise<void>
+  deleteTag(tagId: number): Promise<void>
+  changeSystem(gameIds: number[], system: string): Promise<void>
+  /** Takes `LibrarySummary.lastChange` back. */
+  undoChange(): Promise<void>
+  removalPreview(gameIds: number[]): Promise<T.RemovalPreview>
+  removeGames(gameIds: number[]): Promise<void>
+
+  // System files
+  systemFiles(): Promise<T.SystemFileRow[]>
+  systemFileDetails(id: string): Promise<T.SystemFileDetails>
+
+  // Locate a file
+  /** Compares one file with what is missing. Changes nothing. */
+  checkFile(target: T.LocateTarget, path: string): Promise<T.LocateMatch>
+  /** Looks through a folder for everything that is missing. Changes nothing. */
+  findMissingFiles(folder: string): Promise<T.LocateMatch[]>
+  /** Copies the files the person agreed to into the vault. */
+  acceptFiles(matches: T.LocateMatch[]): Promise<void>
+
+  // Import
+  /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
+  scanSource(request: T.ScanRequest): Promise<T.ImportPlan>
+  /** Ends a scan, file check, rebuild or database download. */
+  cancelTask(): Promise<void>
+  /** The same scan with other choices. */
+  planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
+  startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
+
+  // Export
+  drives(): Promise<T.Drive[]>
+  inspectDestination(path: string): Promise<T.Destination>
+  exportTargets(): Promise<T.ExportTarget[]>
+  /** Writes nothing. Call it again after every change of the request. */
+  planExport(request: T.ExportRequest): Promise<T.ExportPlan>
+  plannedFiles(
+    planId: string,
+    state: T.PlannedFileState,
+    offset: number,
+    limit: number,
+  ): Promise<{ total: number; rows: T.PlannedFile[] }>
+  /** All games behind one warning, for leaving them out. */
+  warningGames(planId: string, warningId: string): Promise<number[]>
+  /** Checks everything again and starts. Refused when the plan no longer holds. */
+  startExport(planId: string): Promise<T.Operation>
+
+  // Copying, activity and reports
+  /** Everything that ran or runs, newest first. */
+  operations(): Promise<T.Operation[]>
+  stopOperation(operationId: number): Promise<void>
+  /** Checks location, access and space again before it goes on. */
+  continueOperation(operationId: number): Promise<T.Operation>
+  discardPreview(operationId: number): Promise<T.DiscardPreview>
+  discardOperation(operationId: number): Promise<void>
+  report(operationId: number): Promise<T.Report>
+  /** `anonymous` leaves out names, paths and titles. */
+  saveReport(operationId: number, path: string, anonymous: boolean): Promise<void>
+
+  // Needs attention
+  attention(includeIgnored: boolean): Promise<T.Attention>
+  /** `accept` on a changed file takes it as it is now. */
+  answerProblem(problemId: string, answer: T.Answer): Promise<void>
+  /** Questions answered together are undone together. */
+  answerQuestions(questionIds: number[], answer: T.Answer): Promise<void>
+  undoAnswers(): Promise<void>
+  /** Checks all files of the vault and reports `check` progress. */
+  checkFiles(): Promise<T.CheckResult>
+
+  // Game database
+  gameDatabase(): Promise<T.GameDatabase>
+  /** Only after a yes. Reports `database` progress and continues an earlier download. */
+  downloadGameDatabase(): Promise<void>
+  useGameDatabaseFile(path: string): Promise<void>
+  removeGameDatabase(): Promise<void>
+
+  // Events
+  onTaskProgress(handler: (progress: T.TaskProgress) => void): Promise<Stop>
+  /** At most a few times a second while copying, and at every change of state. */
+  onOperation(handler: (operation: T.Operation) => void): Promise<Stop>
+  /** Games, files, tags or questions changed: load again what is shown. */
+  onLibraryChanged(handler: () => void): Promise<Stop>
+  /** The vault's drive went away or came back. */
+  onVaultChanged(handler: (state: T.VaultState) => void): Promise<Stop>
+  /** Files or folders dropped on the window. */
+  onDrop(handler: (paths: string[]) => void): Promise<Stop>
+  /** Asks before the window closes. `false` keeps it open. */
+  onClose(mayClose: () => boolean | Promise<boolean>): Promise<Stop>
+}
+
+const on = <P>(name: string, handler: (payload: P) => void) =>
+  listen<P>(name, (event) => handler(event.payload))
+
+const tauri: Api = {
+  appInfo: () => invoke('app_info'),
+  pickFolder: (title) => invoke('pick_folder', { title }),
+  pickFile: (title, extensions) => invoke('pick_file', { title, extensions }),
+  pickSaveFile: (title, name) => invoke('pick_save_file', { title, name }),
+  showFile: (fileId) => invoke('show_file', { fileId }),
+  showFolder: (path) => invoke('show_folder', { path }),
+  openFile: (fileId) => invoke('open_file', { fileId }),
+  credits: () => invoke('credits'),
+  showLogs: () => invoke('show_logs'),
+
+  openLastVault: () => invoke('open_last_vault'),
+  openVault: (path) => invoke('open_vault', { path }),
+  createVault: (path) => invoke('create_vault', { path }),
+  locateMovedVault: (path) => invoke('locate_moved_vault', { path }),
+  recentVaults: () => invoke('recent_vaults'),
+  restoreBackup: (vaultPath, backupId) => invoke('restore_backup', { vaultPath, backupId }),
+  vaultStorage: () => invoke('vault_storage'),
+  rebuildSearch: () => invoke('rebuild_search'),
+  exportJson: (path) => invoke('export_json', { path }),
+
+  librarySummary: () => invoke('library_summary'),
+  allSystems: () => invoke('all_systems'),
+  listGames: (query, offset, limit) => invoke('list_games', { query, offset, limit }),
+  gameIds: (query) => invoke('game_ids', { query }),
+  gameDetails: (gameId) => invoke('game_details', { gameId }),
+  saveDetails: (gameId, changes) => invoke('save_details', { gameId, changes }),
+  // Rust registers the `vault` protocol and serves `small-<file id>` and `full-<file id>`.
+  pictureUrl: (fileId, size) => convertFileSrc(`${size}-${fileId}`, 'vault'),
+  setMainMedia: (mediaId, kind) => invoke('set_main_media', { mediaId, kind }),
+  addMedia: (gameId, kind, path) => invoke('add_media', { gameId, kind, path }),
+
+  setFavorite: (gameIds, favorite) => invoke('set_favorite', { gameIds, favorite }),
+  tagsOf: (gameIds) => invoke('tags_of', { gameIds }),
+  changeTags: (gameIds, add, remove) => invoke('change_tags', { gameIds, add, remove }),
+  renameTag: (tagId, name) => invoke('rename_tag', { tagId, name }),
+  deleteTag: (tagId) => invoke('delete_tag', { tagId }),
+  changeSystem: (gameIds, system) => invoke('change_system', { gameIds, system }),
+  undoChange: () => invoke('undo_change'),
+  removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
+  removeGames: (gameIds) => invoke('remove_games', { gameIds }),
+
+  systemFiles: () => invoke('system_files'),
+  systemFileDetails: (id) => invoke('system_file_details', { id }),
+
+  checkFile: (target, path) => invoke('check_file', { target, path }),
+  findMissingFiles: (folder) => invoke('find_missing_files', { folder }),
+  acceptFiles: (matches) => invoke('accept_files', { matches }),
+
+  scanSource: (request) => invoke('scan_source', { request }),
+  cancelTask: () => invoke('cancel_task'),
+  planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
+  startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
+
+  drives: () => invoke('drives'),
+  inspectDestination: (path) => invoke('inspect_destination', { path }),
+  exportTargets: () => invoke('export_targets'),
+  planExport: (request) => invoke('plan_export', { request }),
+  plannedFiles: (planId, state, offset, limit) =>
+    invoke('planned_files', { planId, state, offset, limit }),
+  warningGames: (planId, warningId) => invoke('warning_games', { planId, warningId }),
+  startExport: (planId) => invoke('start_export', { planId }),
+
+  operations: () => invoke('operations'),
+  stopOperation: (operationId) => invoke('stop_operation', { operationId }),
+  continueOperation: (operationId) => invoke('continue_operation', { operationId }),
+  discardPreview: (operationId) => invoke('discard_preview', { operationId }),
+  discardOperation: (operationId) => invoke('discard_operation', { operationId }),
+  report: (operationId) => invoke('report', { operationId }),
+  saveReport: (operationId, path, anonymous) =>
+    invoke('save_report', { operationId, path, anonymous }),
+
+  attention: (includeIgnored) => invoke('attention', { includeIgnored }),
+  answerProblem: (problemId, answer) => invoke('answer_problem', { problemId, answer }),
+  answerQuestions: (questionIds, answer) => invoke('answer_questions', { questionIds, answer }),
+  undoAnswers: () => invoke('undo_answers'),
+  checkFiles: () => invoke('check_files'),
+
+  gameDatabase: () => invoke('game_database'),
+  downloadGameDatabase: () => invoke('download_game_database'),
+  useGameDatabaseFile: (path) => invoke('use_game_database_file', { path }),
+  removeGameDatabase: () => invoke('remove_game_database'),
+
+  onTaskProgress: (handler) => on('task-progress', handler),
+  onOperation: (handler) => on('operation', handler),
+  onLibraryChanged: (handler) => on('library-changed', handler),
+  onVaultChanged: (handler) => on('vault-changed', handler),
+  onDrop: (handler) =>
+    getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === 'drop') handler(event.payload.paths)
+    }),
+  onClose: (mayClose) =>
+    getCurrentWindow().onCloseRequested(async (event) => {
+      if (!(await mayClose())) event.preventDefault()
+    }),
+}
+
+/** The implementation in use. */
+export let api: Api = tauri
+
+/** Replaces the engine. Only the browser preview and tests call this. */
+export function useApi(other: Api) {
+  api = other
+}

@@ -1,0 +1,121 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { app } from './lib/app.svelte'
+  import { isFree } from './lib/keys'
+  import { text } from './lib/text'
+  import Notice from './parts/Notice.svelte'
+  import Button from './parts/Button.svelte'
+  import Activity from './screens/activity/Activity.svelte'
+  import Attention from './screens/attention/Attention.svelte'
+  import Export from './screens/export/Export.svelte'
+  import Import from './screens/import/Import.svelte'
+  import OperationView from './screens/operation/OperationView.svelte'
+  import Settings from './screens/settings/Settings.svelte'
+  import Start from './screens/start/Start.svelte'
+  import SystemFiles from './screens/system-files/SystemFiles.svelte'
+  import Vault from './screens/vault/Vault.svelte'
+  import ProgressStrip from './shell/ProgressStrip.svelte'
+  import Rail from './shell/Rail.svelte'
+  import StatusBar from './shell/StatusBar.svelte'
+  import TopBar from './shell/TopBar.svelte'
+
+  let railOpen = $state(false)
+  const vaultOpen = $derived(app.vault?.state === 'open')
+  const place = $derived(app.place)
+
+  onMount(() => {
+    void app.start()
+    return () => app.stop()
+  })
+  $effect(() => {
+    void place
+    railOpen = false
+  })
+
+  function onkeydown(event: KeyboardEvent) {
+    if (!isFree(event)) return
+    const search = document.querySelector<HTMLInputElement>('main input[type=search]')
+    if (event.key === '/' && search) {
+      event.preventDefault()
+      search.focus()
+      search.select()
+    } else if (event.key === 'Escape' && railOpen) {
+      event.preventDefault()
+      railOpen = false
+    }
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<TopBar {vaultOpen} bind:railOpen />
+{#if app.operation && place.name !== 'operation'}<ProgressStrip operation={app.operation} />{/if}
+{#if app.error}
+  <div class="error">
+    <Notice icon="missing" tone="bad" role="alert" title={app.error.title} text={app.error.text}>
+      {#snippet action()}
+        <Button
+          kind="icon"
+          icon="close"
+          label={text.common.close}
+          onclick={() => (app.error = null)}
+        />
+      {/snippet}
+    </Notice>
+  </div>
+{/if}
+
+<div class="body">
+  {#if vaultOpen && !app.inTask && app.summary}
+    <Rail summary={app.summary} open={railOpen} />
+  {/if}
+  <main>
+    {#if !app.vault}
+      <p class="sr-only" role="status">{text.common.loading}</p>
+    {:else if place.name === 'import'}
+      <Import {place} />
+    {:else if app.vault.state !== 'open'}
+      <Start state={app.vault} />
+    {:else if place.name === 'vault'}
+      <Vault {place} />
+    {:else if place.name === 'system-files'}
+      <SystemFiles {place} />
+    {:else if place.name === 'attention'}
+      <Attention {place} />
+    {:else if place.name === 'export'}
+      <Export {place} />
+    {:else if place.name === 'operation'}
+      <OperationView {place} />
+    {:else if place.name === 'activity'}
+      <Activity />
+    {:else}
+      <Settings />
+    {/if}
+  </main>
+</div>
+{#if vaultOpen && app.vault?.state === 'open' && app.summary}
+  <StatusBar vault={app.vault.vault} summary={app.summary} showKeys={place.name === 'vault'} />
+{/if}
+
+<style>
+  .body {
+    flex: 1 1 0;
+    display: flex;
+    min-height: 0;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .error {
+    padding-inline: var(--panel);
+  }
+  @container stage (max-width: 880px) {
+    .body {
+      flex-direction: column;
+    }
+  }
+</style>

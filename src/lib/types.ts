@@ -1,0 +1,785 @@
+// Everything that crosses the border between the window and the engine.
+//
+// Rust sends these shapes with `#[serde(rename_all = "camelCase")]`. Enum texts are the engine's
+// own names (`Field`, `MediaType`, `product`, target ids). Sizes are bytes, times are UTC text such
+// as `2026-12-30T01:02:03Z`, and system ids are those of `data/systems.tsv`.
+
+// ---------------------------------------------------------------- Errors and progress
+
+/** Every command rejects with this. `kind` follows `engine::Error`. */
+export interface ApiError {
+  kind:
+    | 'io'
+    | 'catalog'
+    | 'cancelled'
+    | 'drive_offline'
+    | 'destination_offline'
+    | 'vault_missing'
+    | 'catalog_damaged'
+    | 'newer_vault'
+    | 'already_open'
+    /** The engine understood and declined, for example a wrong picture. The message says why. */
+    | 'refused'
+    | 'invalid'
+    /** The three problems a source can have (see `scanSource`). */
+    | 'source_empty'
+    | 'source_unreadable'
+    | 'source_in_vault'
+  message: string
+}
+
+/** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
+export interface TaskProgress {
+  task: 'scan' | 'check' | 'rebuild' | 'database'
+  done: number
+  /** 0 while the total isn't known yet. */
+  total: number
+  current: string
+  /** Only for `scan`: what was found so far. */
+  systems: number
+  games: number
+}
+
+// ---------------------------------------------------------------- Vault
+
+export interface AppInfo {
+  version: string
+  os: 'windows' | 'macos' | 'linux'
+}
+
+export interface Vault {
+  id: string
+  /** Name of the vault's folder. */
+  name: string
+  path: string
+  volume: string
+}
+
+/** What the app shows first. Every state except `open` has its own screen. */
+export type VaultState =
+  | { state: 'none' }
+  | { state: 'open'; vault: Vault }
+  | { state: 'drive_offline'; name: string; path: string; volume: string }
+  | { state: 'folder_moved'; name: string; path: string }
+  /** No backups means that only a full copy of the vault can help. */
+  | { state: 'catalog_damaged'; name: string; path: string; backups: Backup[] }
+  | { state: 'newer_vault'; name: string; path: string; schema: number }
+  | { state: 'already_open'; name: string; path: string }
+
+export interface Backup {
+  id: string
+  madeAt: string
+  games: number
+  /** Edits and answers made after this backup. `null` when the catalog can't be read. */
+  laterChanges: number | null
+}
+
+export interface VaultStorage {
+  games: number
+  /** Everything in the vault's folder. */
+  bytes: number
+  freeBytes: number
+  backups: Backup[]
+}
+
+// ---------------------------------------------------------------- Library
+
+/** Text names of `formats::model::Field`. */
+export type Field =
+  | 'title'
+  | 'sort_title'
+  | 'alt_titles'
+  | 'description'
+  | 'developer'
+  | 'publisher'
+  | 'genre'
+  | 'series'
+  | 'players'
+  | 'release_date'
+  | 'rating'
+  | 'age_rating'
+  | 'region'
+  | 'language'
+  | 'revision'
+  | 'favorite'
+  | 'hidden'
+  | 'completed'
+  | 'kid_game'
+  | 'broken'
+  | 'play_count'
+  | 'play_time'
+  | 'last_played'
+  | 'emulator'
+  | 'core'
+
+/** Text names of `formats::model::MediaType`. */
+export type MediaType =
+  | 'cover'
+  | 'back_cover'
+  | 'box_3d'
+  | 'physical_media'
+  | 'screenshot'
+  | 'title_screen'
+  | 'logo'
+  | 'marquee'
+  | 'fanart'
+  | 'mix'
+  | 'bezel'
+  | 'map'
+  | 'video'
+  | 'manual'
+  | 'other'
+
+/** `verified` is the catalog's `available`: the file passed its last check. */
+export type FileStatus = 'verified' | 'missing' | 'changed' | 'unknown'
+
+export interface System {
+  id: string
+  name: string
+}
+
+export interface SystemCount extends System {
+  games: number
+  bytes: number
+}
+
+export interface Tag {
+  id: number
+  name: string
+  games: number
+}
+
+/** What the rail, the footer and the filters need. */
+export interface LibrarySummary {
+  games: number
+  bytes: number
+  verified: number
+  favorites: number
+  /** Problems only. Questions aren't counted. */
+  problems: number
+  /** Systems with games, by name. */
+  systems: SystemCount[]
+  tags: Tag[]
+  /** Regions that occur, by name. */
+  regions: string[]
+  /** The last change to several games, while it can be undone. */
+  lastChange: Change | null
+}
+
+export interface Change {
+  action: 'favorite' | 'tags' | 'system'
+  games: number
+}
+
+export type SortKey = 'title' | 'system' | 'region' | 'bytes' | 'status'
+
+/** All conditions apply together. `null`, `false` and an empty text mean any. */
+export interface GameQuery {
+  text: string
+  system: string | null
+  tag: number | null
+  favorites: boolean
+  region: string | null
+  status: FileStatus | null
+  missingMedia: MediaType | null
+  edited: boolean
+  /** Games added by one import. */
+  importId: number | null
+  sort: SortKey
+  descending: boolean
+}
+
+export interface GamePage {
+  /** All games that match, not only these rows. */
+  total: number
+  bytes: number
+  rows: GameRow[]
+}
+
+export interface GameRow {
+  id: number
+  title: string
+  system: string
+  favorite: boolean
+  /** The person changed at least one detail. */
+  edited: boolean
+  /** Text of the source, or `null`. */
+  genre: string | null
+  tags: string[]
+  region: string | null
+  bytes: number
+  status: FileStatus
+  /** The missing disc of a game that has others. */
+  missingDisc: number | null
+  /** Kinds of media the game has. */
+  media: MediaType[]
+}
+
+export interface GameDetails {
+  id: number
+  title: string
+  system: string
+  favorite: boolean
+  edited: boolean
+  region: string | null
+  bytes: number
+  status: FileStatus
+  missingDisc: number | null
+  tags: Tag[]
+  /** What to do about the status, or `null` when nothing is wrong. */
+  issue: GameIssue | null
+  /** Every field with a value, plus genre, release_date, players, developer and publisher. */
+  fields: FieldValue[]
+  /** Fields of the source without a place of their own. */
+  otherFields: SourceField[]
+  media: MediaFile[]
+  files: GameFile[]
+  systemFiles: SystemFileRow[]
+}
+
+export type GameIssue =
+  | { fix: 'locate'; target: LocateTarget }
+  | { fix: 'compare'; problemId: string }
+  | { fix: 'review'; questionId: number }
+
+export interface FieldValue {
+  field: Field
+  /** The shown value. `null` when unknown or cleared. */
+  value: string | null
+  /** What the source said. */
+  original: string | null
+  edited: boolean
+  /** Library the original came from. */
+  source: string | null
+}
+
+export interface SourceField {
+  name: string
+  value: string
+  source: string
+}
+
+/** One save from Edit details. Everything is applied or nothing. */
+export interface DetailChanges {
+  /** `null` clears a field on purpose. */
+  set: Partial<Record<Field, string | null>>
+  /** Fields that go back to the source's value. */
+  revert: Field[]
+}
+
+export interface GameFile {
+  /** `null` for a part that was never found. */
+  id: number | null
+  name: string
+  /** Relative to the vault. */
+  path: string
+  role: string
+  disc: number | null
+  bytes: number
+  status: FileStatus
+  checkedAt: string | null
+  source: string | null
+}
+
+export interface MediaFile {
+  id: number
+  fileId: number
+  kind: MediaType
+  name: string
+  bytes: number
+  /** The one that lists and exports use for its kind. */
+  main: boolean
+  status: FileStatus
+  region: string | null
+  language: string | null
+  disc: number | null
+  /** Seconds, for videos when known. */
+  duration: number | null
+  source: string | null
+}
+
+export interface RemovalPreview {
+  games: number
+  /** Files only these games use. They go to the computer's bin. */
+  files: number
+  bytes: number
+  /** Files other games use too. They stay. */
+  sharedFiles: number
+}
+
+// ---------------------------------------------------------------- System files
+
+export type SystemFileGroup = 'bios' | 'firmware' | 'support' | 'settings'
+
+export type SystemFileCondition =
+  'verified' | 'missing' | 'changed' | 'optional' | 'unknown' | 'installation_needed'
+
+/** One file, or one expected file that isn't there. */
+export interface SystemFileRow {
+  id: string
+  group: SystemFileGroup
+  name: string
+  system: string | null
+  /** Such as `Beetle PSX · Europe`. */
+  usedBy: string
+  condition: SystemFileCondition
+  /** Games that depend on it. */
+  games: number
+}
+
+export interface SystemFileDetails extends SystemFileRow {
+  /** `null` while missing. */
+  path: string | null
+  bytes: number | null
+  /** What needs this file. One file can meet several. */
+  uses: Requirement[]
+  /** The first of the affected games. `games` has the full number. */
+  examples: GameRef[]
+  /** Set when a file named here was left out because it holds a login. */
+  leftOut: string | null
+}
+
+export interface Requirement {
+  system: string
+  role: string
+  emulator: string | null
+  region: string | null
+  version: string | null
+  /** `null` when nothing says whether it is needed. */
+  required: boolean | null
+  /** What happens without it. */
+  consequence: string
+}
+
+export interface GameRef {
+  id: number
+  title: string
+  system: string
+}
+
+// ---------------------------------------------------------------- Locate a file
+
+export type LocateTarget =
+  { kind: 'game_file'; gameId: number; name: string } | { kind: 'system_file'; id: string }
+
+/** The answer about a file the person points to. Nothing has been copied yet. */
+export interface LocateMatch {
+  target: LocateTarget
+  /** Name of what was missing. */
+  expected: string
+  path: string
+  bytes: number
+  /** `exact` by content, `likely` by size and file type, `different` can't be used. */
+  match: 'exact' | 'likely' | 'different'
+  reason: string
+  /** Games that this file completes. */
+  games: number
+}
+
+// ---------------------------------------------------------------- Import
+
+export interface ScanRequest {
+  /** Folder, card or single file. */
+  path: string
+  /** Separate folder with artwork. */
+  mediaPath: string | null
+}
+
+/** What the person decided on the review screen. */
+export interface ImportChoices {
+  groups: ImportGroupChoice[]
+  includeVideos: boolean
+  /** Folder for a new vault. `null` uses the open one. */
+  newVaultPath: string | null
+}
+
+export interface ImportGroupChoice {
+  id: string
+  /** `null` means that the question isn't answered yet. */
+  system: string | null
+  included: boolean
+}
+
+export interface ImportPlan {
+  /** Names the scan. `planImport` and `startImport` refer to it. */
+  scanId: string
+  source: ImportSource
+  choices: ImportChoices
+  groups: ImportGroup[]
+  /** Counts below already follow `choices`. */
+  newGames: number
+  existingGames: number
+  leftOutGames: number
+  media: MediaTotal[]
+  systemFiles: string[]
+  settings: string[]
+  /** Files that aren't copied, by reason. */
+  excluded: ExcludedFiles[]
+  /** Saved games found in the source. They stay there. */
+  saves: { files: number; place: string } | null
+  vaultPath: string
+  neededBytes: number
+  freeBytes: number
+  /** Why the import can't start yet. Empty when it can. */
+  blockers: ImportBlocker[]
+}
+
+export type ImportBlocker = 'question' | 'space' | 'no_vault' | 'nothing_new' | 'busy'
+
+export interface ImportSource {
+  path: string
+  /** Such as `es-de`, or `folders`. */
+  product: string
+  productName: string
+  version: string | null
+  /** Why the app thinks so, such as `ES-DE/gamelists`. */
+  evidence: string[]
+  /** `games_only`: recognised, but its edits and artwork can't be read yet. */
+  support: 'full' | 'games_only'
+  /** What `games_only` leaves behind. */
+  staysBehind: string[]
+}
+
+export interface ImportGroup {
+  id: string
+  folder: string
+  /** Chosen or recognised system. `null` asks the person. */
+  system: string | null
+  /** The best guess when `system` is `null`. */
+  suggestion: string | null
+  included: boolean
+  games: number
+  existingGames: number
+  bytes: number
+  /** Up to three file names. */
+  examples: string[]
+}
+
+export interface MediaTotal {
+  kind: MediaType
+  files: number
+  bytes: number
+}
+
+export interface ExcludedFiles {
+  reason: 'login' | 'unknown_type' | 'unreadable' | 'left_out'
+  files: number
+  examples: string[]
+}
+
+// ---------------------------------------------------------------- Export
+
+export interface Drive {
+  path: string
+  name: string
+  kind: 'card' | 'drive' | 'network'
+  fileSystem: string | null
+  /** An offline share has no sizes. */
+  online: boolean
+  freeBytes: number | null
+}
+
+/** What the engine sees at a folder before anything is planned. */
+export interface Destination {
+  path: string
+  name: string
+  fileSystem: string | null
+  online: boolean
+  freeBytes: number | null
+  detected: { targetId: string; name: string; version: string | null; evidence: string[] } | null
+  problem: DestinationProblem | null
+}
+
+export type DestinationProblem =
+  | 'offline'
+  | 'read_only'
+  | 'in_vault'
+  | 'in_source'
+  /** The handheld has to start once with this card first. */
+  | 'not_prepared'
+  /** Recognised, but there are no rules to write it. */
+  | 'unsupported'
+
+export interface ExportTarget {
+  id: string
+  name: string
+  /** Variants of one product share it, such as ES-DE on Linux and on Android. */
+  product: string
+  productName: string
+  runsOn: string[]
+  /** `null` when nobody has tried it on the real thing. */
+  tried: { version: string; device: string; date: string } | null
+}
+
+/** Ticks of the export. A whole system stays small however many games it has. */
+export interface ExportScope {
+  /** Systems with every game ticked. */
+  systems: string[]
+  /** Games ticked beyond those systems. */
+  added: number[]
+  /** Games unticked inside those systems. */
+  removed: number[]
+}
+
+export interface ExportRequest {
+  path: string
+  targetId: string
+  scope: ExportScope
+  /** Kinds of media to copy. */
+  media: MediaType[]
+  answers: ConflictAnswer[]
+  /** Causes of warnings the person accepts, such as a missing BIOS. */
+  acceptedRisks: string[]
+}
+
+export interface ConflictAnswer {
+  path: string
+  action: 'keep' | 'replace'
+}
+
+export interface ExportPlan {
+  id: string
+  request: ExportRequest
+  outcome: 'ready' | 'warnings' | 'blocked' | 'up_to_date'
+  blockers: ExportBlocker[]
+  target: ExportTarget
+  /** Ticked games that will be at the destination afterwards. */
+  games: number
+  newGames: number
+  /** Ticked games that can't be exported. */
+  excludedGames: number
+  bytes: number
+  freeBytes: number
+  systems: ExportSystem[]
+  media: ExportMedia[]
+  /** Names of BIOS and support files that go along. */
+  systemFiles: string[]
+  /** What stays in the vault. The person's own edits come first. */
+  losses: Loss[]
+  warnings: ExportWarning[]
+  files: Record<PlannedFileState, number>
+  conflicts: Conflict[]
+}
+
+export type ExportBlocker =
+  | { cause: 'nothing_chosen' }
+  | { cause: 'space'; missingBytes: number }
+  | { cause: 'file_too_large'; name: string }
+  | { cause: 'program_open'; name: string }
+  | { cause: 'conflicts'; files: number }
+  /** A warning with `needsAnswer` isn't answered yet. */
+  | { cause: 'risk'; id: string }
+  | { cause: 'destination'; problem: DestinationProblem }
+  | { cause: 'busy' }
+
+export interface ExportSystem {
+  system: string
+  /** Name of its folder at the destination. */
+  folder: string | null
+  chosen: number
+  total: number
+  bytes: number
+  /** Why the target can't use this system, or `null`. */
+  unsupported: string | null
+}
+
+export interface ExportMedia {
+  kind: MediaType
+  files: number
+  bytes: number
+  /** The target has a place for it. */
+  supported: boolean
+}
+
+export interface Loss {
+  /** `edit`: a detail the person changed. `field` and `media`: the target has no place for it.
+   *  `renamed`: the file gets another name there. */
+  kind: 'edit' | 'field' | 'media' | 'renamed'
+  field: Field | null
+  mediaKind: MediaType | null
+  games: number
+  /** One game to show: the vault's value and what the destination will show. */
+  example: { title: string; vault: string; destination: string } | null
+}
+
+/** Games that may not start, grouped by one cause. */
+export interface ExportWarning {
+  id: string
+  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'excluded'
+  text: string
+  games: number
+  examples: GameRef[]
+  /** Set when a file would solve it. */
+  locate: LocateTarget | null
+  /** The export waits until the person accepts it, adds the file or leaves the games out. */
+  needsAnswer: boolean
+}
+
+export type PlannedFileState = 'new' | 'identical' | 'updated' | 'excluded' | 'conflicting'
+
+export interface PlannedFile {
+  /** Relative to the destination. */
+  path: string
+  state: PlannedFileState
+  bytes: number
+  title: string | null
+  /** Why it is excluded or conflicting. */
+  reason: string | null
+}
+
+export interface Conflict {
+  path: string
+  title: string | null
+  vaultBytes: number
+  destinationBytes: number
+  answer: 'keep' | 'replace' | null
+}
+
+// ---------------------------------------------------------------- Copying, reports and activity
+
+export type OperationState = 'running' | 'interrupted' | 'partial' | 'done' | 'discarded'
+
+/** An import or export while it copies, and as a line in Activity. */
+export interface Operation {
+  id: number
+  kind: 'import' | 'export'
+  state: OperationState
+  place: string
+  productName: string
+  startedAt: string
+  endedAt: string | null
+  games: number
+  doneBytes: number
+  totalBytes: number
+  /** Only while running or interrupted. */
+  stage: 'copying' | 'checking' | 'lists' | null
+  system: string | null
+  /** The last file whose copy was checked. */
+  lastFile: string | null
+  /** `null` until it is reliable. */
+  secondsLeft: number | null
+}
+
+export interface DiscardPreview {
+  files: number
+  bytes: number
+  /** Folders with the unfinished copies. */
+  places: string[]
+}
+
+export interface Report {
+  operation: Operation
+  /** Exact root folder. */
+  root: string
+  gamesAdded: number
+  filesWritten: number
+  filesIdentical: number
+  filesUpdated: number
+  skipped: ReportItem[]
+  renamed: ReportItem[]
+  failed: ReportItem[]
+  losses: Loss[]
+  saves: { files: number; place: string } | null
+  /** What to do at the destination, three at most. */
+  steps: string[]
+  /** For "Games not showing up?". */
+  help: string[]
+}
+
+export interface ReportItem {
+  name: string
+  detail: string
+}
+
+// ---------------------------------------------------------------- Needs attention
+
+export interface Attention {
+  problems: Problem[]
+  questions: QuestionGroup[]
+  /** Hidden unless they were asked for. */
+  ignored: number
+  /** The last answers can be taken back. */
+  canUndo: boolean
+  lastCheck: CheckResult | null
+}
+
+/** One cause, however many games it affects. */
+export interface Problem {
+  id: string
+  kind: 'missing' | 'changed'
+  /** File that is missing or changed. */
+  name: string
+  system: string | null
+  games: number
+  examples: GameRef[]
+  consequence: string
+  evidence: string
+  expected: FileFacts | null
+  current: FileFacts | null
+  /** For missing files. A changed file can also be accepted as it is now. */
+  locate: LocateTarget
+  ignored: boolean
+}
+
+export interface FileFacts {
+  path: string
+  bytes: number
+  sha256: string | null
+  changedAt: string | null
+}
+
+export interface QuestionGroup {
+  id: string
+  kind: QuestionKind
+  questions: Question[]
+}
+
+/** Kinds of the catalog's `questions` table. */
+export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'system' | 'file-name-match'
+
+export interface Question {
+  id: number
+  kind: QuestionKind
+  game: GameRef | null
+  /** What the vault has now. */
+  current: QuestionSide | null
+  /** What came in or is suggested. */
+  incoming: QuestionSide
+  evidence: string
+  ignored: boolean
+}
+
+export interface QuestionSide {
+  text: string
+  field: Field | null
+  /** A picture to compare, for `pictureUrl`. */
+  fileId: number | null
+  source: string | null
+}
+
+export type Answer = 'accept' | 'reject' | 'ignore' | 'restore'
+
+export interface CheckResult {
+  finishedAt: string
+  files: number
+  missing: number
+  changed: number
+  /** Files that couldn't be checked, such as on a drive that was removed. */
+  unchecked: number
+}
+
+// ---------------------------------------------------------------- Settings
+
+/** The optional download that recognises known games. */
+export interface GameDatabase {
+  installed: { version: string; bytes: number } | null
+  /** What can be downloaded, or `null` when it is already here. */
+  offer: { version: string; bytes: number } | null
+}
+
+export interface Credit {
+  name: string
+  licence: string
+  url: string
+  kind: 'app' | 'data' | 'library'
+}
