@@ -75,8 +75,8 @@ SOURCES = {
 
 
 # One folder a launcher knows. `names` are all folder names it accepts for it; an empty `folder` means
-# that the launcher prefers none of them.
-Entry = collections.namedtuple("Entry", "folder names extensions emulator artwork catalogue", defaults=["", "", "", ""])
+# that the launcher prefers none of them. `emulators` are all choices a person has, where a game can have its own.
+Entry = collections.namedtuple("Entry", "folder names extensions emulator artwork catalogue emulators", defaults=["", "", "", "", []])
 problems = []
 
 
@@ -144,7 +144,7 @@ def es_de(source, file):
         folder = re.sub(r"%ROMPATH%[/\\]", "", s.findtext("path")).replace("\\", "/")
         labels = [c.get("label") or "" for c in s.findall("command")]
         entries.append(Entry(folder, [folder], extensions((s.findtext("extension") or "").split(), exact=True),
-                             labels[0] if labels else "", name if folder != name else ""))
+                             labels[0] if labels else "", name if folder != name else "", emulators=labels))
     return entries
 
 def emudeck(source, base):
@@ -164,7 +164,8 @@ def es_systems(source, file, exact=False):
         default = next((c for c in choices if c[2] == "true"), choices[0] if choices else ("", started[1] if started else ""))
         folder = path.replace("\\", "/").strip("/")
         entries.append(Entry(folder, [folder], extensions((s.findtext("extension") or "").split(), exact),
-                             emulator(default[0], default[1]) if default[0] else default[1]))
+                             emulator(default[0], default[1]) if default[0] else default[1],
+                             emulators=[emulator(name, core) for name, core, _ in choices]))
     return entries
 
 def batocera():
@@ -196,21 +197,24 @@ def batocera():
         parts = os.path.basename(f).split(".")
         if parts[-2] == "core": cores[parts[-3], parts[-4]].append(docs[f] or {})
         elif not parts[-3].startswith("_"): emulators[parts[-3]].append(docs[f] or {})
-    types, by_emulator = collections.defaultdict(list), {}
-    def attach(own, systems):
+    types, choices, by_emulator = collections.defaultdict(list), collections.defaultdict(list), {}
+    def attach(choice, own, systems):
         for name, s in systems.items():
-            if not s.get("disabled"): types[name] += resolve(s.get("file_extensions"), own)
+            if s.get("disabled"): continue
+            types[name] += resolve(s.get("file_extensions"), own)
+            if choice: choices[name].append(choice)
+    with_cores = {name for name, _ in cores}
     for name, parts in emulators.items():
         by_emulator[name], systems = merge(parts, [])
-        attach(by_emulator[name], systems)
-    for (name, _), parts in cores.items():
-        attach(*merge(parts, by_emulator.get(name, [])))
+        attach("" if name in with_cores else name, by_emulator[name], systems)
+    for (name, core), parts in cores.items():
+        attach(emulator(name, core), *merge(parts, by_emulator.get(name, [])))
 
     default = {}
     for f in defaults:
         for name, d in docs[f].items(): default.setdefault(name, {}).update(d)
     return [Entry(s.get("path") or n, [s.get("path") or n], extensions(types.get(n) or s.get("file_extensions") or []),
-                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")))
+                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")), emulators=choices[n])
             for n, s in docs[catalog].items() if n in types or s.get("force")]
 
 def knulli():
@@ -220,7 +224,8 @@ def knulli():
     docs = yaml_files([catalog, defaults])
     default = docs[defaults]
     return [Entry(s.get("path") or n, [s.get("path") or n], extensions(s.get("extensions") or []),
-                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")))
+                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")),
+                  emulators=[emulator(name, core) for name, cores in (s.get("emulators") or {}).items() for core in cores or [""]])
             for n, s in docs[catalog].items() if any((s.get("emulators") or {}).values()) or s.get("force")]
 
 def retropie():
@@ -406,7 +411,7 @@ def folder_table(target, entries):
     for console, choices in found.items():
         _, name, entry = min(choices, key=lambda c: c[0])
         rows[console] = dict(folder=name, extensions=entry.extensions, default_emulator=entry.emulator, artwork=entry.artwork,
-                             catalogue=entry.catalogue, note="")
+                             catalogue=entry.catalogue, emulators=" | ".join(dict.fromkeys(e for e in entry.emulators if e)), note="")
     for rule in SHARED:
         named = target in rule["sets"].split()
         if rule["system"] in rows and not named or rule["sets"] != "*" and not named: continue
@@ -452,7 +457,7 @@ FOLDER_SETS = {
     "garlicos": garlicos,
     "muos": muos,
 }
-COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note"]
+COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators"]
 
 def write(path, header, rows):
     with open(os.path.join(DATA, path), "w", encoding="utf-8", newline="") as f:
