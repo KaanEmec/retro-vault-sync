@@ -281,6 +281,8 @@ fn game_lists_come_back_with_a_restored_backup_and_move_with_the_vault() {
 
     vault.catalog.delete_list(weekend).unwrap();
     vault.catalog.new_list("Later", None).unwrap();
+    let later = backup::contents(&backup, Some(&vault)).unwrap().later.unwrap();
+    assert_eq!(later.changes, 2, "a restore would take back two lists");
     let root = vault.root().to_path_buf();
     drop(vault);
 
@@ -295,6 +297,18 @@ fn game_lists_come_back_with_a_restored_backup_and_move_with_the_vault() {
     std::fs::rename(&root, &moved).unwrap();
     let vault = Vault::open(&moved).unwrap();
     assert_eq!(vault.catalog.list_games(weekend).unwrap(), [ids[1], ids[0]]);
+}
+
+#[test]
+fn a_backup_from_before_game_lists_counts_every_list_as_later() {
+    let (_dir, vault) = vault();
+    let backup = backup::take(&vault).unwrap();
+    let old = Connection::open(&backup.path).unwrap();
+    old.execute_batch("DROP TABLE list_games; DROP TABLE game_lists;").unwrap();
+    drop(old);
+    vault.catalog.new_list("Weekend", None).unwrap();
+    let later = backup::contents(&backup, Some(&vault)).unwrap().later.unwrap();
+    assert_eq!(later.changes, 1);
 }
 
 #[test]
