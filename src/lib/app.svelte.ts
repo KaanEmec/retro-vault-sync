@@ -91,7 +91,10 @@ class App {
       this.stops = await Promise.all([
         api.onLibraryChanged(() => void this.refresh()),
         api.onVaultChanged((state) => void this.setVault(state).catch((error) => this.fail(error))),
-        api.onOperation((operation) => this.follow(operation)),
+        api.onOperation((operation) => {
+          this.heard++
+          this.follow(operation)
+        }),
         api.onDrop((paths) => this.receive(paths)),
       ])
       await this.setVault(await api.openLastVault())
@@ -107,6 +110,9 @@ class App {
     this.stops = []
   }
 
+  /** Operation events so far. */
+  private heard = 0
+
   /** Use it with every answer that is a `VaultState`. */
   async setVault(state: VaultState) {
     // The rail and the list need the summary from the start.
@@ -117,8 +123,10 @@ class App {
     this.vault = state
     this.error = null
     if (state.state !== 'open') return
+    // Events come in order, the answer may not: one heard meanwhile is the newer news.
+    const heard = this.heard
     const [last] = await api.operations()
-    if (last) this.follow(last)
+    if (last && heard === this.heard) this.follow(last)
   }
 
   /** A vault opens with the games that were shown last. */
