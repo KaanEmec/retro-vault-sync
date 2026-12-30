@@ -407,13 +407,42 @@ fn libretro_lists_come_only_from_its_own_folders_for_the_consoles_in_the_vault()
     let expected: Vec<String> =
         LIBRETRO_FOLDERS.iter().map(|folder| format!("{base}/{folder}/{snes}")).collect();
     assert_eq!(urls, expected);
-    // Hidden until J25.4 reads its details (D-86).
-    assert!(!is_offered(libretro, &systems(&["snes"])));
-    let dir = tempfile::tempdir().unwrap();
-    let refused = download(libretro, &systems(&["snes"]), dir.path(), 1, &());
-    assert!(matches!(refused, Err(Error::Refused(_))));
+    assert!(is_offered(libretro, &systems(&["snes"])));
+    // It has nothing of its own for arcade sets.
+    assert!(!is_offered(libretro, &systems(&["arcade"])));
     let shared = per_console(libretro, &systems(&["snes", "snes"]));
     assert_eq!(shared.len(), LIBRETRO_FOLDERS.len(), "a shared list is fetched once");
+}
+
+#[test]
+fn libretro_lists_bring_their_games_and_details_once_downloaded() {
+    let site = Site::start();
+    let snes = "Nintendo%20-%20Super%20Nintendo%20Entertainment%20System.dat";
+    for (folder, detail) in [("genre", "genre \"Platform\""), ("maxusers", "users 2")] {
+        let text = format!(
+            "clrmamepro (\n\tname \"Nintendo - Super Nintendo Entertainment System\"\n)\n\
+             game (\n\tcomment \"Orbit Kite (USA)\"\n\t{detail}\n\trom ( crc 0000000A )\n)\n"
+        );
+        site.put(&format!("/metadat/{folder}/{snes}"), text.as_bytes(), folder);
+    }
+    let libretro = site.source("libretro", "/metadat/{}");
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("databases");
+    // The other folders have no list for this console, which is no error.
+    let prepared = download(&libretro, &systems(&["snes"]), &folder, 1, &()).unwrap();
+    assert_eq!(prepared.consoles[0].system.as_deref(), Some("snes"));
+    assert_eq!((prepared.consoles[0].lists, prepared.consoles[0].games), (2, 1));
+    keep(prepared, &folder);
+    let reference = Reference::open(&files(&folder).unwrap()[0]).unwrap();
+    let details = reference.details("snes", &["Orbit Kite (USA)"]).unwrap();
+    let found: Vec<(&str, &str, &str)> = details
+        .iter()
+        .map(|d| (d.database.as_str(), d.key.as_str(), d.value.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [("libretro-database", "genre", "Platform"), ("libretro-database", "users", "2")]
+    );
 }
 
 #[test]
