@@ -316,3 +316,23 @@ fn export_plan_and_the_quick_total_agree_about_an_empty_card() {
     request.scope.removed = releases;
     assert_eq!((all.0 - total(&request).0, total(&whole("onion", &card(&dir), &[])).0), (2, 0));
 }
+
+fn steam(card: &std::path::Path, systems: &[&str]) -> Request {
+    let mut request = whole("steam-rom-manager", card, systems);
+    request.root_on_device = Some("/home/deck".into());
+    request.launch_command = Some("/usr/bin/retroarch -L {core} {file}".into());
+    request
+}
+
+#[test]
+fn export_plan_for_steam_asks_for_a_command_unless_emudeck_starts_the_games() {
+    let (dir, vault) = vault();
+    single(&vault, "snes", "Otter", "sfc");
+    let card = card(&dir);
+    let mut request = steam(&card, &["snes"]);
+    request.launch_command = None;
+    let example = "/usr/bin/retroarch -L {core} {file}";
+    assert_eq!(planned(&vault, &request).blockers, [Blocker::LaunchCommand { example }]);
+    fixtures::write(&card, "Emulation/tools/launchers/retroarch.sh", b"#!/bin/sh\n");
+    assert_eq!(planned(&vault, &request).blockers, []);
+}
