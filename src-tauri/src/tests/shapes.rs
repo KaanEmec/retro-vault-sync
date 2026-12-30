@@ -1,15 +1,18 @@
 //! What Rust sends has the names that `src/lib/types.ts` lists, no more and no fewer.
 
 use super::*;
+use crate::arcade::ArcadeList;
 use crate::attention::{Answer, answer_questions, attention, check_files};
 use crate::database::{credits, game_database};
 use crate::destinations::{drives, export_targets, inspect_destination};
-use crate::details::game_details;
-use crate::export::{plan_export, planned_files};
+use crate::details::{Recognised, game_details};
+use crate::export::covers::ChosenCover;
+use crate::export::{NotKnown, plan_export, planned_files};
 use crate::library::{library_summary, list_games, removal_preview};
 use crate::report::report;
 use crate::system_files::{system_file_details, system_files};
 use crate::vault::{open_last_vault, vault_storage};
+use engine::catalog::operations::{StopReason, Stopped};
 use serde::Serialize;
 use serde_json::to_value;
 use std::collections::BTreeSet;
@@ -98,7 +101,7 @@ fn the_library_sends_the_shapes_of_the_border() {
     check("Attention", &attention(app, false).unwrap());
     check("GameDatabase", &game_database(app).unwrap());
     check("Credit", &credits(app).unwrap()[0]);
-    assert!(answer_questions(app, Vec::new(), Answer::Ignore).is_ok());
+    assert!(answer_questions(app, Vec::new(), Answer::Ignore, None).is_ok());
 }
 
 #[test]
@@ -118,7 +121,9 @@ fn an_export_sends_the_shapes_of_the_border() {
     check("PlannedFile", &files.rows[0]);
     let done = copying::export(&desk, "es-de-linux", "card");
     check("Operation", &done);
-    check("Report", &report(app, done.id).unwrap());
+    let done = report(app, done.id).unwrap();
+    check("Report", &done);
+    check("ExportRequest", done.request.as_ref().unwrap());
 
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.
     let rows = system_files(app).unwrap();
@@ -132,4 +137,22 @@ fn an_export_sends_the_shapes_of_the_border() {
     let found = attention(app, false).unwrap();
     check("Problem", &found.problems[0]);
     check("FileFacts", found.problems[0].expected.as_ref().unwrap());
+}
+
+/// Shapes that need a rare situation to be sent.
+#[test]
+fn what_is_seldom_sent_has_the_shapes_of_the_border() {
+    let text = String::new;
+    let by = || "sha1".into();
+    check("NotKnown", &NotKnown { text: text(), games: 1 });
+    check("ArcadeList", &ArcadeList::default());
+    check("ChosenCover", &ChosenCover { game: text(), cover: text(), chosen: true });
+    check(
+        "Recognised",
+        &Recognised { database: text(), list: text(), version: text(), by: by(), verified: true },
+    );
+    check("Stopped", &Stopped { reason: StopReason::Person, detail: text() });
+    for reason in StopReason::ALL {
+        assert!(TYPES.contains(&format!("'{reason}'")), "{reason}");
+    }
 }

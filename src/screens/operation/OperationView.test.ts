@@ -252,3 +252,20 @@ test('closing during a copy asks first, and stops the copy only after a yes', as
   expect(await second).toBe(true)
   expect(world.lastOperation!.state).toBe('interrupted')
 })
+
+test.each([
+  [{ reason: 'person', detail: '' }, 'You stopped this copy', /Continue whenever/],
+  [{ reason: 'disk_full', detail: 'x' }, 'The drive is full', /Free some space/],
+  [
+    { reason: 'drive_gone', detail: '/Volumes/OLD' },
+    'A location is not connected',
+    /\/Volumes\/OLD/,
+  ],
+  [{ reason: 'source_changed', detail: 'Gone.' }, 'The source can’t be read as before', /^Gone\./],
+  [{ reason: 'other', detail: 'Odd.' }, 'Something did not work', /^Odd\. Continue to try again/],
+  [null, 'This copy ended without notice', /The app was closed/],
+] as const)('a stopped copy with %j says why and what to do', async (stopped, title, next) => {
+  await withReport({ ...interrupted, stopped })
+  expect(await screen.findByText(title)).toBeVisible()
+  expect(screen.getByText(next)).toBeVisible()
+})

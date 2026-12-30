@@ -77,6 +77,15 @@ describe('the vault', () => {
     await expectClean('empty')
   })
 
+  test('of one tag, and the dialog to manage it', async () => {
+    const { user } = await openVault()
+    await goTo(user, 'Travel')
+    await click(user, 'Manage the tag Travel')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Starter')
+    await expectClean('manage a tag')
+  })
+
   test('with ticked games and their dialogs', async () => {
     const { user } = await openVault()
     await user.click(screen.getByLabelText('Select Afterglow'))
@@ -204,6 +213,21 @@ test('needs attention', async () => {
   await expectClean('in order')
 })
 
+test('a picture that fits no game', async () => {
+  const side = { text: 'stray.png', field: null, fileId: 210, source: 'OLD CARD' }
+  const { user } = await openApp({
+    arrange: (world) => {
+      const about = { game: null, current: null, incoming: side, evidence: '', ignored: false }
+      world.questions = [{ id: 2000, kind: 'unmatched-media', ...about }]
+    },
+  })
+  app.go({ name: 'attention', item: '2000' })
+  await click(user, 'Review')
+  await user.type(within(await dialog()).getByRole('searchbox'), 'alpine')
+  await click(user, /^Alpine Run/)
+  await expectClean('pick a game')
+})
+
 async function choose(path: string, arrange?: (world: World, api: Api) => void) {
   const opened = await openApp({
     arrange(world, api) {
@@ -242,6 +266,7 @@ describe('import', () => {
   test.each([
     ['/Games/Private', 'Cannot read this location'],
     ['/Games/LaunchBox', '3 games ready to import'],
+    ['/Games/Cabinet', '3 games ready to import'],
   ])('of %s', async (path, title) => {
     const { user } = await choose(path)
     await click(user, 'Scan source')
@@ -289,6 +314,7 @@ describe('export', () => {
     { blockers: [{ cause: 'program_open', name: 'ES-DE' }, { cause: 'busy' }] },
     { blockers: [{ cause: 'destination', problem: 'read_only' }] },
     { notices: ['This handheld has a second card.'] },
+    { arcadeList: { path: '/Games/sets.dat', readable: false } },
   ]
   test.each(problems)('the review with %j', async (change) => {
     await openReview('MinUI', undefined, {

@@ -6,7 +6,6 @@
   import type { MediaFile } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
-  import { clock } from './values'
 
   /** Nothing of the video is read before Play. `poster` is a picture of the game. */
   let { video, poster }: { video: MediaFile; poster: string | null } = $props()
@@ -43,9 +42,7 @@
           onclick={() => (state = 'playing')}
         />
         <span>
-          {[video.duration !== null && clock(video.duration), bytes(video.bytes)]
-            .filter(Boolean)
-            .join(' · ')}
+          {bytes(video.bytes)}
         </span>
       </div>
     {/if}

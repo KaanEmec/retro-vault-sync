@@ -31,6 +31,15 @@ const covers = (world: World) => {
   })
 }
 
+const strayPictures = (world: World) => {
+  world.questions = [0, 1].map((i): Question => {
+    const incoming = { text: `stray ${i}.png`, field: null, fileId: 210, source: 'OLD CARD' }
+    const evidence = 'Its name leads to no single game.'
+    const kind = 'unmatched-media'
+    return { id: 2000 + i, kind, game: null, current: null, incoming, evidence, ignored: false }
+  })
+}
+
 test('problems and questions are two groups, and only problems are counted in the rail', async () => {
   await openAttention()
   const rows = within(problems()).getAllByRole('listitem')
@@ -167,4 +176,23 @@ test('a game of a problem is opened from its line', async () => {
   const [link] = await screen.findAllByRole('button', { name: 'Blue Meridian' })
   await user.click(link!)
   expect(await screen.findByRole('heading', { name: 'Blue Meridian' })).toBeVisible()
+})
+
+test('a picture without a game is linked to the one that the person finds', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  const answer = vi.spyOn(api, 'answerQuestions')
+  const group = within(questions()).getByRole('region', { name: 'Media without a certain game' })
+  expect(within(group).getByRole('button', { name: 'Leave all of them out' })).toBeVisible()
+  expect(within(group).queryByRole('button', { name: /^Link/ })).toBeNull()
+
+  await user.click(within(group).getAllByRole('button', { name: 'Review' })[0]!)
+  const link = await screen.findByRole('button', { name: 'Link to this game' })
+  expect(link).toBeDisabled()
+  await user.type(screen.getByRole('searchbox'), 'alpine')
+  await user.click(await screen.findByRole('button', { name: /^Alpine Run/ }))
+  expect(link).toBeEnabled()
+  await user.click(link)
+  expect(answer).toHaveBeenCalledWith([2000], 'accept', 21)
+  await waitFor(() => expect(within(questions()).queryByText('stray 0.png')).toBeNull())
+  expect(within(questions()).getAllByText('stray 1.png')[0]).toBeVisible()
 })

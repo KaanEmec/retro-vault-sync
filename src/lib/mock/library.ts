@@ -65,7 +65,6 @@ export function libraryApi(world: World): LibraryApi {
       region: game.region,
       language: null,
       disc: null,
-      duration: kind === 'video' ? 12 : null,
       source: 'OLD CARD · ES-DE',
     }))
     const all = [...files, ...(game.added ?? [])]
@@ -88,6 +87,7 @@ export function libraryApi(world: World): LibraryApi {
       ...row(game),
       tags: tagList([game]).filter((tag) => tag.games),
       issue: issue(game),
+      recognised: world.gameDatabase ? recognised(game) : null,
       fields: (fields as T.Field[]).map((field) => ({
         field,
         value: shown(game, field),
@@ -121,6 +121,7 @@ export function libraryApi(world: World): LibraryApi {
           .filter((system) => system.games),
         tags: tagList(games),
         regions: [...new Set(games.map((game) => game.region))].sort(),
+        gameDatabase: world.gameDatabase,
         lastChange: world.undo?.change ?? null,
       }
     },
@@ -175,7 +176,6 @@ export function libraryApi(world: World): LibraryApi {
         region: null,
         language: null,
         disc: null,
-        duration: null,
         source: null,
       })
       return update(game, { added: [...(game.added ?? []), file] })
@@ -197,16 +197,22 @@ export function libraryApi(world: World): LibraryApi {
     },
     async renameTag(id, name) {
       const old = tagName(world, id)
-      if (world.tags.some((tag) => tag.name === name)) {
-        fail('refused', `There is already a tag ${name}`)
-      }
+      // Two tags with one name become one.
+      const twin = world.tags.some((tag) => tag.id !== id && tag.name === name)
       const swap = (tag: string) => (tag === old ? name : tag)
-      world.tags = world.tags.map((tag) => (tag.id === id ? { id, name } : tag))
-      world.games = world.games.map((game) => ({ ...game, tags: game.tags.map(swap) }))
+      world.tags = twin
+        ? world.tags.filter((tag) => tag.id !== id)
+        : world.tags.map((tag) => (tag.id === id ? { id, name } : tag))
+      world.games = world.games.map((game) => ({
+        ...game,
+        tags: [...new Set(game.tags.map(swap))],
+      }))
       world.changed()
     },
     async deleteTag(id) {
       const old = tagName(world, id)
+      const games = world.games.filter((game) => game.tags.includes(old!)).length
+      world.undo = { change: { action: 'tags', games }, games: world.games, tags: world.tags }
       world.tags = world.tags.filter((tag) => tag.id !== id)
       world.games = world.games.map((game) => ({
         ...game,
@@ -282,6 +288,18 @@ function files(game: MockGame): T.GameFile[] {
     file(`${game.base} (Disc 1).${game.extension}`, game.bytes, 'verified', 1),
     file(`${game.base} (Disc 2).${game.extension}`, 0, 'missing', 2),
   ]
+}
+
+function recognised(game: MockGame): T.Recognised | null {
+  if (game.status === 'unknown') return null
+  const onDiscs = game.system === 'psx'
+  return {
+    database: onDiscs ? 'redump' : 'no-intro',
+    list: systemName(game.system),
+    version: '2026-12-01',
+    by: onDiscs ? 'serial' : 'sha1',
+    verified: !onDiscs && game.status === 'verified',
+  }
 }
 
 function issue(game: MockGame): T.GameIssue | null {

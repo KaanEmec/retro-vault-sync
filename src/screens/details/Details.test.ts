@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/svelte'
+import { cleanup, screen, waitFor, within } from '@testing-library/svelte'
 import type { Api } from '../../lib/api'
 import { app } from '../../lib/app.svelte'
 import { openApp } from '../../open-app'
@@ -267,4 +267,28 @@ test('Export game starts an export of this game', async () => {
   const { user } = await openGame('Alpine Run')
   await user.click(button('Export game', panel()))
   expect(app.place).toMatchObject({ name: 'export', games: [ALPINE] })
+})
+
+test('without a game database the details say where the name comes from', async () => {
+  const { user } = await openGame('Alpine Run')
+  await user.click(button(/^ROM files/, panel()))
+  expect(within(panel()).getByText('No game database installed')).toBeVisible()
+  expect(panel()).not.toHaveTextContent('Known good copy')
+})
+
+test('a recognised game names the list, and only a verified one is a known good copy', async () => {
+  const known = async (title: string) => {
+    const { user } = await openGame(title, { arrange: (world) => (world.gameDatabase = true) })
+    await user.click(button(/^ROM files/, panel()))
+    const shown = panel().textContent
+    cleanup()
+    return shown
+  }
+  const good = await known('Alpine Run')
+  expect(good).toContain('Known good copy')
+  expect(good).toContain('No-Intro · Super Nintendo · 2026-12-01')
+  const serial = await known('Arc Drift')
+  expect(serial).toContain('Recognised by its serial number')
+  expect(serial).not.toContain('Known good copy')
+  expect(await known('Crystal Wing')).toContain('Recognised by its content')
 })

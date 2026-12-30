@@ -33,6 +33,11 @@ pub fn path(app: &App) -> PathBuf {
     app.folders.data.join("games.sqlite")
 }
 
+/// Whether imported games are compared with a game database.
+pub fn is_installed(app: &App) -> bool {
+    path(app).is_file()
+}
+
 pub fn game_database(app: &App) -> Result<GameDatabase> {
     let path = path(app);
     let lists = Reference::open(&path)?.lists()?;
@@ -80,7 +85,9 @@ pub fn use_game_database_file(app: &Arc<App>, path: PathBuf) -> Result<()> {
 
 pub fn remove_game_database(app: &App) -> Result<()> {
     app.hashing.stop();
-    Ok(download::remove(&path(app))?)
+    download::remove(&path(app))?;
+    app.library_changed();
+    Ok(())
 }
 
 /// Made by `npm run credits`, already in the shape of `Credit` in `types.ts`.

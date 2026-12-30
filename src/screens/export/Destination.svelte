@@ -20,6 +20,11 @@
     api.appInfo().then((info) => (os = info.os), app.fail.bind(app))
   })
 
+  $effect(() => {
+    const timer = setInterval(() => void task.watchDrives(), 3000)
+    return () => clearInterval(timer)
+  })
+
   const destination = $derived(task.destination)
   const drive = $derived(task.drives.find((drive) => drive.path === task.path))
   const isShare = $derived(task.way === 'network' || drive?.kind === 'network')

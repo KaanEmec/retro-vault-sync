@@ -4,15 +4,18 @@
   import type { Answer, Question, QuestionSide } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
+  import PickGame from './PickGame.svelte'
   import { questionTitle } from './words'
 
   interface Props {
     question: Question
-    onanswer: (answer: Answer) => void
+    onanswer: (answer: Answer, gameId?: number) => void
     onclose: () => void
   }
   let { question, onanswer, onclose }: Props = $props()
   const t = text.attention
+  const needsGame = $derived(question.kind === 'unmatched-media')
+  let game = $state<number | null>(null)
   const group = $derived(t.groups[question.kind])
 </script>
 
@@ -33,12 +36,20 @@
     {#if question.current}{@render side(t.vaultNow, question.current)}{/if}
     {@render side(t.incoming, question.incoming)}
   </div>
+  {#if needsGame}<PickGame bind:chosen={game} />{/if}
   {#snippet actions()}
     <Button kind="plain" onclick={() => onanswer(question.ignored ? 'restore' : 'ignore')}>
       {question.ignored ? t.restore : t.ignore}
     </Button>
     <Button onclick={() => onanswer('reject')}>{group.reject}</Button>
-    <Button kind="primary" icon="check" onclick={() => onanswer('accept')}>{group.accept}</Button>
+    <Button
+      kind="primary"
+      icon="check"
+      disabled={needsGame && game === null}
+      onclick={() => onanswer('accept', game ?? undefined)}
+    >
+      {group.accept}
+    </Button>
   {/snippet}
 </Dialog>
 

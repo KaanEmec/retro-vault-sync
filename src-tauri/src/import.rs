@@ -1,5 +1,6 @@
 //! Reading a source, reviewing what comes in, and starting the import.
 
+use crate::arcade::{self, ArcadeList};
 use crate::error::{ApiError, FolderQuestion, Result, refused};
 use crate::operations::{self, Copy, Operation};
 use crate::state::{App, TaskReporter, lock};
@@ -7,10 +8,12 @@ use crate::{database, log, vault};
 use engine::Error;
 use engine::export::destination::{check_apart, drive_of};
 use engine::import::again::Compared;
+use engine::import::arcade::is_arcade;
 use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
 use engine::progress::Progress;
 use engine::reference::Reference;
 use engine::vault::Vault;
+use formats::arcade::SetList;
 use formats::detect::{self, Found};
 use formats::read::{self, ReadError};
 use serde::{Deserialize, Serialize};
@@ -56,6 +59,10 @@ pub struct ImportPlan {
     pub vault_path: PathBuf,
     pub needed_bytes: u64,
     pub free_bytes: u64,
+    /// Without one, titles come from the source and from file names.
+    pub game_database: bool,
+    /// `None` when the source has no arcade games.
+    pub arcade_list: Option<ArcadeList>,
     pub blockers: Vec<String>,
 }
 
@@ -72,6 +79,8 @@ pub struct ImportSource {
 pub struct Scan {
     id: String,
     source: Source,
+    /// The list that its arcade games were compared with.
+    arcade: ArcadeList,
     /// What the open vault has of it, and the state of the library that this is true for.
     compared: Mutex<Option<(u64, Arc<Compared>)>>,
 }
@@ -94,9 +103,10 @@ pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
                 return Err(ApiError::new("source_in_vault", message));
             }
         }
-        let source = read(app, request, progress)?;
+        let (arcade, list) = arcade::open(app)?;
+        let source = read(app, request, one(&list), progress)?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
-        let scan = Arc::new(Scan { id, source, compared: Mutex::default() });
+        let scan = Arc::new(Scan { id, source, arcade, compared: Mutex::default() });
         let choices = Choices::default();
         let plan = plan(app, &scan, ImportChoices { choices, new_vault_path: None }, progress)?;
         if plan.groups.iter().all(|group| group.games == 0)
@@ -111,7 +121,12 @@ pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
     })
 }
 
-fn read(app: &App, request: ScanRequest, progress: &TaskReporter) -> Result<Source> {
+fn read(
+    app: &App,
+    request: ScanRequest,
+    arcade: &[SetList],
+    progress: &TaskReporter,
+) -> Result<Source> {
     let ScanRequest { path, media_path, folders } = request;
     if let Err(error) = std::fs::metadata(&path) {
         return Err(ApiError::new("source_unreadable", format!("{}: {error}", path.display())));
@@ -123,13 +138,15 @@ fn read(app: &App, request: ScanRequest, progress: &TaskReporter) -> Result<Sour
     });
     found.moved = folders;
     let request = Request { chosen: path, found, media: media_path };
-    read_source(request, &lists(app), progress)
+    read_source(request, Lists { reference: &lists(app), arcade }, progress)
 }
 
-fn read_source(request: Request, reference: &Reference, progress: &dyn Progress) -> Result<Source> {
+fn one(list: &Option<Arc<SetList>>) -> &[SetList] {
+    list.as_deref().map_or(&[], std::slice::from_ref)
+}
+
+fn read_source(request: Request, lists: Lists, progress: &dyn Progress) -> Result<Source> {
     let found = request.found.clone();
-    // Lists of arcade sets come from the person, and nothing asks for one yet.
-    let lists = Lists { reference, arcade: &[] };
     Source::read(request, lists, progress).map_err(|error| match error {
         Error::Io { .. } => ApiError::new("source_unreadable", error.to_string()),
         Error::Invalid(message) => question(&found, message),
@@ -233,6 +250,11 @@ fn plan(
         choices: Choices { groups: groups.collect(), ..choices.choices },
         ..choices
     };
+    // An answer on the review screen comes too late for a comparison with the list.
+    let is_compared = |group: &engine_import::plan::PlannedGroup| {
+        group.suggestion.is_none() && group.system.as_deref().is_some_and(is_arcade)
+    };
+    let has_arcade = plan.groups.iter().any(is_compared);
     Ok(ImportPlan {
         scan_id: scan.id.clone(),
         source: ImportSource {
@@ -256,6 +278,8 @@ fn plan(
         vault_path: plan.vault_path.unwrap_or_default(),
         needed_bytes: plan.needed_bytes,
         free_bytes: plan.free_bytes.unwrap_or_default(),
+        game_database: database::is_installed(app),
+        arcade_list: has_arcade.then(|| scan.arcade.clone()),
         blockers,
     })
 }
@@ -274,6 +298,9 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     }
     if let Some(path) = &choices.new_vault_path {
         let state = vault::create_vault(app, path.clone())?;
+        if let Some(list) = &scan.arcade.path {
+            app.read(|vault| Ok(vault.catalog.set_arcade_list(Some(list))?))?;
+        }
         app.emit("vault-changed", &state);
     }
     let games = plan.new_games as u64;
@@ -289,7 +316,9 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
     let for_reading = app.clone();
     operations::start(app, Some(operation), move |vault, copy: &Copy| {
         let (request, choices) = engine_import::journal(vault, operation)?;
-        let source = read_source(request, &lists(&for_reading), copy)?;
+        let (_, list) = arcade::open(&for_reading)?;
+        let lists = Lists { reference: &lists(&for_reading), arcade: one(&list) };
+        let source = read_source(request, lists, copy)?;
         engine_import::run(vault, &source, &choices, Some(operation), copy)?;
         Ok(())
     })
