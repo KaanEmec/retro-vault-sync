@@ -654,6 +654,9 @@ export const text = {
       'It lets the app say how sure a match is. Nothing about your games is sent. Settings has it too.',
     download: (size: number) => `Download · ${bytes(size)}`,
     databaseAdded: 'Game database added. Matches say how sure they are.',
+    databaseArrived: 'The game database is ready',
+    databaseArrivedText: 'This reading began without it. Read again to use it.',
+    readAgain: 'Read again with the game database',
     scanning: (source: string) => `Reading ${source}`,
     found: (systems: number, games: number) =>
       `${count(systems, 'system')} and ${count(games, 'game')} found`,

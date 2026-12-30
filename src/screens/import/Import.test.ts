@@ -460,6 +460,64 @@ describe('when something changes', () => {
   })
 })
 
+describe('a game database that arrives later', () => {
+  /** The download ends when the test says so. */
+  function slowDownload(world: World, api: Api) {
+    let finish = () => {}
+    api.downloadGameDatabase = () =>
+      new Promise<void>((resolve) => {
+        finish = () => {
+          world.gameDatabase = true
+          resolve()
+        }
+      })
+    return () => finish()
+  }
+
+  test('after the reading, What to import offers to read again and keeps every answer', async () => {
+    let finish = () => {}
+    const { user, api } = await openApp({
+      arrange: (world, api) => {
+        world.picks = ['/Volumes/OLD CARD']
+        finish = slowDownload(world, api)
+      },
+    })
+    await user.click(button('Import'))
+    await user.click(await screen.findByRole('button', { name: /^Download/ }))
+    await user.click(button(/^Local folder/))
+    await what('OLD CARD')
+    await user.click(screen.getByRole('switch', { name: 'Videos' }))
+    const scanSource = vi.spyOn(api, 'scanSource')
+    finish()
+    expect(await screen.findByText('The game database is ready')).toBeVisible()
+    expect(scanSource).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch', { name: 'Videos' })).not.toBeChecked()
+    await user.click(button('Read again with the game database'))
+    await what('OLD CARD')
+    expect(scanSource).toHaveBeenCalledOnce()
+    expect(screen.queryByText('The game database is ready')).toBeNull()
+  })
+
+  test('during a reading, What to import offers to read again', async () => {
+    let finish = () => {}
+    const { user, world } = await openApp({
+      arrange: (world, api) => {
+        world.picks = ['/Volumes/OLD CARD']
+        finish = slowDownload(world, api)
+      },
+    })
+    await user.click(button('Import'))
+    await user.click(await screen.findByRole('button', { name: /^Download/ }))
+    world.tick = 60
+    await user.click(button(/^Local folder/))
+    await heading('Reading OLD CARD')
+    finish()
+    world.tick = 5
+    await what('OLD CARD')
+    expect(screen.getByText('The game database is ready')).toBeVisible()
+  })
+})
+
 describe('if I already have a game', () => {
   test('one rule for all, or one for each kind', async () => {
     const { user } = await arrive('/Volumes/BIG CARD')

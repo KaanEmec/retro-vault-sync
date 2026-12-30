@@ -98,7 +98,7 @@
     <GameDatabase
       offer
       onlater={() => (wizard.databaseLater = true)}
-      oninstalled={() => wizard.reread()}
+      oninstalled={() => wizard.databaseInstalled()}
     />
   {/if}
 </section>

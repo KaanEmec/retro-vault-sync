@@ -131,6 +131,13 @@
     {/each}
   </div>
   <div class="lines" role="group" aria-label={text.import.settings}>
+    {#if wizard.databaseArrived}
+      <Line icon="stack" title={text.import.databaseArrived} text={text.import.databaseArrivedText}>
+        {#snippet end()}
+          <Button onclick={() => wizard.scan()}>{text.import.readAgain}</Button>
+        {/snippet}
+      </Line>
+    {/if}
     {#each asked as group (group.id)}<FolderQuestion {group} />{/each}
     {#if firstVault}
       <Line

@@ -42,6 +42,8 @@ class Wizard {
   limit = $state.raw<T.ImportLimit | null>(null)
   /** Hides the offer of the game database for this import. */
   databaseLater = $state(false)
+  /** The game database arrived after this reading began. */
+  databaseArrived = $state(false)
 
   plan = $state.raw<T.ImportPlan | null>(null)
   choices = $state.raw<T.ImportChoices | null>(null)
@@ -206,6 +208,7 @@ class Wizard {
   private forget() {
     this.plan = this.choices = this.settled = this.collection = null
     this.asking++
+    this.waiting = false
     this.matches = this.questions = []
     this.checking = this.line = null
     this.ticked = new Set()
@@ -216,7 +219,9 @@ class Wizard {
   async scan() {
     if (this.reading === 'scan') this.cancel()
     const mine = ++this.turn
+    this.step = 'source'
     this.reading = 'scan'
+    this.databaseArrived = false
     this.progress = null
     this.read = []
     this.forget()
@@ -273,13 +278,22 @@ class Wizard {
   }
 
   /** A reading with another media folder or the game database is another reading. */
-  reread() {
-    if (this.path && (this.plan || this.reading === 'problem')) void this.scan()
+  private reread() {
+    if (this.step === 'source' && this.path && (this.plan || this.reading === 'problem')) {
+      void this.scan()
+    }
   }
 
   setMediaPath(path: string | null) {
     this.mediaPath = path
     this.reread()
+  }
+
+  /** The game database arrived. On the first page the source is read again. Later, or during a
+   *  reading, What to import offers to read again, so that no answer is lost by itself. */
+  databaseInstalled() {
+    if (this.step === 'source' && this.reading !== 'scan') this.reread()
+    else if (this.path) this.databaseArrived = true
   }
 
   /** Another source has its own folders. */
