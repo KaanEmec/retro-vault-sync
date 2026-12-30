@@ -54,6 +54,8 @@ pub struct ExportRequest {
     pub folders: BTreeMap<place::Part, PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_command: Option<String>,
     pub scope: Scope,
     pub media: Vec<MediaType>,
     pub answers: Vec<ConflictAnswer>,
@@ -133,6 +135,9 @@ pub enum Blocker {
         id: String,
     },
     DeviceRoot {
+        example: String,
+    },
+    LaunchCommand {
         example: String,
     },
     OtherFolder {
@@ -286,6 +291,9 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
             }
             engine_export::Blocker::DeviceRoot { example } => {
                 Blocker::DeviceRoot { example: example.to_string() }
+            }
+            engine_export::Blocker::LaunchCommand { example } => {
+                Blocker::LaunchCommand { example: example.to_string() }
             }
             engine_export::Blocker::OtherFolder { text } => {
                 Blocker::OtherFolder { text: text.clone() }

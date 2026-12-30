@@ -1,0 +1,100 @@
+//! The list for Steam ROM Manager's Manual parser. Steam's own files are never written: Steam ROM
+//! Manager makes the shortcuts out of the list.
+//!
+//! Options: `launcher` is a program of a setup such as EmuDeck, below the export root, and
+//! `launcher-options` what comes after it. When the destination has that program, it starts the
+//! games. Otherwise the person names one.
+
+use super::{Output, WriteError, place};
+use crate::model::{ExportGame, Field};
+use crate::players;
+use crate::playlist::is_windows;
+use crate::rules::Target;
+use crate::steam_srm::{self, Command, Entry, Unfit};
+use crate::systems;
+
+/// The command that starts the games: the person's, or that of the setup at the destination.
+pub(super) fn launch(
+    target: &Target,
+    root: &str,
+    given: Option<&str>,
+    out: &Output,
+) -> Result<Command, WriteError> {
+    if let Some(command) = given.and_then(Command::parse) {
+        return Ok(command);
+    }
+    let setup = target.options.get("launcher").filter(|launcher| {
+        let (folder, name) = launcher.rsplit_once('/').unwrap_or(("", launcher));
+        (out.destination.files)(folder).iter().any(|file| file == name)
+    });
+    match setup {
+        Some(launcher) => Ok(Command {
+            program: on_device(root, launcher),
+            arguments: target.options.get("launcher-options").cloned().unwrap_or_default(),
+        }),
+        None => Err(WriteError::LaunchCommand {
+            target: target.name.clone(),
+            example: match is_windows(root) {
+                true => r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#,
+                false => "/usr/bin/retroarch -L {core} {file}",
+            },
+        }),
+    }
+}
+
+/// A path below the export root as the computer with Steam names it.
+fn on_device(root: &str, path: &str) -> String {
+    let path = format!("{}/{path}", root.trim_end_matches(['/', '\\']));
+    if is_windows(root) { path.replace('/', "\\") } else { path }
+}
+
+/// The short name of the RetroArch core that the target's table names for the console.
+fn core(target: &Target, system: &str) -> Option<&'static str> {
+    let row = systems::folders(&target.folders)?.for_system(system)?;
+    players::emulator_id(system, row.default_emulator)?.strip_prefix("libretro/")
+}
+
+/// One list for all consoles. Titles were made unique before the pictures got their names.
+pub(super) fn list(out: &mut Output, root: &str, command: &Command, games: &[&ExportGame]) {
+    let target = out.target;
+    let Some(path) = games.first().and_then(|game| out.active_list(game)) else { return };
+    let mut games: Vec<ExportGame> = games.iter().map(|game| (*game).clone()).collect();
+    games.retain(|game| game.fields.get(&Field::Hidden).is_none_or(|hidden| hidden != "true"));
+    let mut titled: Vec<&mut ExportGame> = games.iter_mut().collect();
+    out.notes.extend(super::settle_titles(target, &mut titled));
+    let folder = |game: &ExportGame| place(target, &target.roms.path, game);
+    let (mut entries, mut listed) = (Vec::new(), Vec::new());
+    for game in &games {
+        let file = on_device(root, &format!("{}/{}", folder(game), game.entry));
+        let core = core(target, &game.system);
+        match command.options(&file, core, is_windows(root)) {
+            Ok(options) => {
+                let title = steam_srm::title_of(game);
+                entries.push(Entry { title, program: command.program.clone(), options, file });
+                listed.push(game);
+            }
+            Err(unfit) => {
+                let why = match unfit {
+                    Unfit::NoCore => "No RetroArch core is known for this console",
+                    Unfit::TooLong => "Its path is too long for Steam",
+                };
+                let text = format!("{why}, so it isn't in the list for Steam ROM Manager.");
+                out.note("not-started", &folder(game), game, text);
+            }
+        }
+    }
+    let old = out.read(&path);
+    let Ok(list) = steam_srm::render(&entries, old.as_deref()) else {
+        return out.leave_alone(path);
+    };
+    let shared = steam_srm::shared_titles(&list);
+    for (entry, game) in entries.iter().zip(listed) {
+        if shared.contains(&entry.title) {
+            let text = "Another game in the list has the same title. Steam ROM Manager adds only \
+                        the first."
+                .to_string();
+            out.note("shared-title", &folder(game), game, text);
+        }
+    }
+    out.put(path, list);
+}

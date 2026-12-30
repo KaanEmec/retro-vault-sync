@@ -1,7 +1,7 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
 use super::places::Places;
-use super::{PlannedGame, Reason, State};
+use super::{PlannedGame, Reason, Request, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
 use formats::model::{ExportGame, Field, Fields, Note};
@@ -42,6 +42,8 @@ pub(super) enum Rendered {
     },
     /// The lists need to know where the device sees the root. Holds an example.
     DeviceRoot(&'static str),
+    /// The list needs a command that starts the games. Holds an example.
+    LaunchCommand(&'static str),
 }
 
 /// Files with edits that the launcher hadn't put into its lists.
@@ -73,7 +75,7 @@ pub(super) fn entries<'a>(games: impl Iterator<Item = &'a PlannedGame>) -> Vec<E
 pub(super) fn render(
     target: &Target,
     places: &Places,
-    root_on_device: Option<&str>,
+    request: &Request,
     games: &[ExportGame],
 ) -> Result<Rendered> {
     // The writer can't carry an error, and a list made without an old one would lose its games.
@@ -91,9 +93,13 @@ pub(super) fn render(
     };
     let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
-    let mut rendered = match write::render(target, root_on_device, games, &destination) {
+    let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
+    let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
         Err(WriteError::DeviceRoot { example, .. }) => return Ok(Rendered::DeviceRoot(example)),
+        Err(WriteError::LaunchCommand { example, .. }) => {
+            return Ok(Rendered::LaunchCommand(example));
+        }
     };
     if let Some(error) = problem.take() {
         return Err(error);

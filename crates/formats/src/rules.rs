@@ -126,6 +126,13 @@ pub struct Target {
     /// What no source settles, in plain words. Nobody should rely on a guess about it.
     #[serde(default)]
     pub not_established: Vec<String>,
+    /// Signs of another program's own folder, such as Steam's `config/loginusers.vdf`. The
+    /// export refuses a folder that has one, or lies below one.
+    #[serde(default)]
+    pub never_inside: Vec<String>,
+    /// More games than the launcher handles well. The plan says so above it.
+    #[serde(default)]
+    pub most_games: Option<usize>,
     /// `None` means that nobody has tried it on the real thing.
     #[serde(default)]
     pub tried: Option<Tried>,
@@ -146,6 +153,9 @@ const OPTIONS: &[&str] = &[
     "descriptions",
     "global-names",
     "names",
+    // Steam ROM Manager
+    "launcher",
+    "launcher-options",
 ];
 
 /// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
@@ -172,6 +182,8 @@ pub enum Writer {
     Muos,
     /// Folders only, no list.
     Folders,
+    /// A list for the Manual parser of Steam ROM Manager.
+    SteamRomManager,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

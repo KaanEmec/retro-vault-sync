@@ -59,6 +59,8 @@ pub fn request(vault: &Vault, target: &str, root: &Path) -> export::Request {
         target: target.id.clone(),
         root: root.into(),
         root_on_device: Some(root_on_device(target).into()),
+        // Only targets that start the games themselves read it.
+        launch_command: Some("/usr/bin/retroarch -L {core} {file}".into()),
         scope: Scope { systems, ..Scope::default() },
         ..export::Request::default()
     }

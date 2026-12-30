@@ -261,10 +261,12 @@ fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
 /// Renders the lists as they will be. The writer does it again with what it really wrote.
 fn add_lists(plan: &mut Plan) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
-    let device = plan.request.root_on_device.as_deref();
-    match lists::render(&plan.target, &plan.places, device, &games)? {
+    match lists::render(&plan.target, &plan.places, &plan.request, &games)? {
         lists::Rendered::DeviceRoot(example) => {
             plan.blockers.push(Blocker::DeviceRoot { example });
+        }
+        lists::Rendered::LaunchCommand(example) => {
+            plan.blockers.push(Blocker::LaunchCommand { example });
         }
         lists::Rendered::Lists { lists, notes, pending, hidden } => {
             if !pending.merged.is_empty() {

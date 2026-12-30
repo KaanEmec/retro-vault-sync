@@ -58,6 +58,9 @@ pub struct Request {
     /// The root as the device names it, such as `/storage/1A2B-3C4D`, when the person said so.
     #[serde(default)]
     pub root_on_device: Option<String>,
+    /// The command that starts a game, for a target that needs one, when the person said so.
+    #[serde(default)]
+    pub launch_command: Option<String>,
     pub scope: Scope,
     /// Kinds of media that the person leaves out this time.
     #[serde(default)]
@@ -333,6 +336,10 @@ pub enum Blocker {
     DeviceRoot {
         example: &'static str,
     },
+    /// Nothing at the destination starts the games. The person has to name a command.
+    LaunchCommand {
+        example: &'static str,
+    },
     /// The games belong in another folder, and `text` names it.
     OtherFolder {
         text: String,
@@ -352,6 +359,9 @@ impl Blocker {
             Blocker::ProgramOpen { name } => format!("Close {name} first."),
             Blocker::DeviceRoot { .. } => {
                 "The game lists need the full path of this folder on the device.".into()
+            }
+            Blocker::LaunchCommand { .. } => {
+                "The game list needs the command that starts a game.".into()
             }
             Blocker::OtherFolder { text } => text.clone(),
         }

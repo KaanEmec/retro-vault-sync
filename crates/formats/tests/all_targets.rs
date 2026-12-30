@@ -5,7 +5,7 @@ use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
-use formats::{minui, muos, playlist, systems};
+use formats::{minui, muos, playlist, steam_srm, systems};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
@@ -101,6 +101,7 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
                     add(&list, r#"{"items": [{"path": "/mine.zip", "label": "Mine"}]}"#)
                 }
                 Some((_, "csv")) => add(&list, "/mine.zip\tMine\t0\n"),
+                Some((_, "json")) => add(&list, r#"[{"title": "Mine", "target": "/mine"}]"#),
                 _ => add(&list, "mine.zip\tMine\n"),
             };
         }
@@ -116,7 +117,9 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
     let destination = Destination { read: &read, files: &names };
-    render(target, Some(root), games, &destination).unwrap()
+    // Targets that start games themselves need a command. The others ignore it.
+    let command = "/usr/bin/retroarch -L {core} {file}";
+    render(target, Some(root), Some(command), games, &destination).unwrap()
 }
 
 /// How often each game is in the list of its console, by what the launcher lists.
@@ -151,6 +154,12 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             paths.iter().filter_map(|path| path.strip_prefix(&start)).map(Into::into).collect()
         }
         Writer::Minui => minui::parse_map(bytes).into_iter().map(|line| line.file).collect(),
+        Writer::SteamRomManager => {
+            let start = format!("{root}/{roms}/");
+            let items = steam_srm::read(bytes).unwrap();
+            let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
+            files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
         Writer::Muos | Writer::Folders => Vec::new(),
     }
 }
