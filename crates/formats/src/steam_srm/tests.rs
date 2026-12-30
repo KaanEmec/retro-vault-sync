@@ -199,7 +199,7 @@ fn steam_srm_games_that_share_a_title_get_the_mark_of_their_console() {
         game("snes", "Lamp.sfc", "Lamp Quest"),
     ];
     let mut all: Vec<&mut ExportGame> = games.iter_mut().collect();
-    let changed = unique_titles(&mut all);
+    let changed = unique_titles(&mut all, |_| None);
     let titles: Vec<&str> = games.iter().map(|game| game.fields[&Field::Title].as_str()).collect();
     assert_eq!(
         titles,
@@ -208,7 +208,7 @@ fn steam_srm_games_that_share_a_title_get_the_mark_of_their_console() {
     assert_eq!(changed.len(), 3);
     // Titles that are unique stay, so a second time changes nothing.
     let mut all: Vec<&mut ExportGame> = games.iter_mut().collect();
-    assert!(unique_titles(&mut all).is_empty());
+    assert!(unique_titles(&mut all, |_| None).is_empty());
 
     // The order of the games doesn't matter.
     let mut reversed = [
@@ -217,8 +217,48 @@ fn steam_srm_games_that_share_a_title_get_the_mark_of_their_console() {
         game("snes", "Otter (USA).sfc", "Star Otter"),
     ];
     let mut all: Vec<&mut ExportGame> = reversed.iter_mut().collect();
-    unique_titles(&mut all);
+    unique_titles(&mut all, |_| None);
     assert_eq!(reversed[2].fields[&Field::Title], "Star Otter (SNES) (2)");
+}
+
+#[test]
+fn steam_srm_titles_in_the_list_stay_when_other_games_come_along() {
+    fn titles(files: &mut BTreeMap<String, Vec<u8>>, games: &[ExportGame]) -> Vec<String> {
+        let out = export(files, "/home/deck", None, games).unwrap();
+        files.extend(out.files.clone());
+        let mut titles: Vec<String> =
+            entries(&out).iter().map(|entry| entry["title"].as_str().unwrap().into()).collect();
+        titles.sort();
+        titles
+    }
+    let mut files = emudeck();
+    let usa = game("snes", "Otter (USA).sfc", "Star Otter");
+    assert_eq!(titles(&mut files, std::slice::from_ref(&usa)), ["Star Otter"]);
+    // A new game with the same title gets the mark, and the one in the list keeps its title.
+    let gba = game("gba", "Otter.gba", "Star Otter");
+    let world = game("snes", "Otter (World).sfc", "Star Otter");
+    assert_eq!(
+        titles(&mut files, &[usa.clone(), gba.clone(), world.clone()]),
+        ["Star Otter", "Star Otter (GBA)", "Star Otter (SNES)"]
+    );
+    // One that sorts first doesn't take the title of another.
+    let europe = game("snes", "Otter (Europe).sfc", "Star Otter");
+    assert_eq!(
+        titles(&mut files, &[europe.clone(), usa.clone(), gba.clone(), world.clone()]),
+        ["Star Otter", "Star Otter (GBA)", "Star Otter (SNES)", "Star Otter (SNES) (2)"]
+    );
+    let list = read(&files[LIST]).unwrap();
+    let title_of = |file: &str| {
+        let item = list.iter().find(|item| item[FILE].as_str().unwrap().ends_with(file));
+        item.unwrap()["title"].as_str().unwrap().to_string()
+    };
+    assert_eq!(title_of("(USA).sfc"), "Star Otter");
+    assert_eq!(title_of("(World).sfc"), "Star Otter (SNES)");
+    assert_eq!(title_of("(Europe).sfc"), "Star Otter (SNES) (2)");
+    // A title changed in the vault replaces the one in the list.
+    let renamed = game("snes", "Otter (USA).sfc", "Star Otter Deluxe");
+    let all = [renamed, gba, world, europe];
+    assert!(titles(&mut files, &all).contains(&"Star Otter Deluxe".into()));
 }
 
 #[test]

@@ -364,8 +364,34 @@ fn export_plan_for_steam_names_the_pictures_after_titles_of_their_own() {
     assert_eq!(
         notes,
         [
-            "Another game has the same title, so Steam shows Star Otter (GBA).",
-            "Another game has the same title, so Steam shows Star Otter (SNES).",
+            "Another game has or had the same title, so Steam shows Star Otter (GBA).",
+            "Another game has or had the same title, so Steam shows Star Otter (SNES).",
+        ]
+    );
+}
+
+#[test]
+fn export_plan_for_steam_keeps_the_titles_in_its_list() {
+    let (dir, vault) = vault();
+    with_cover(&vault, "snes", "Star Otter", "Otter USA");
+    with_cover(&vault, "gba", "Star Otter", "Otter");
+    let card = card(&dir);
+    // An earlier export had only the game for the SNES.
+    let file = "/home/deck/Emulation/roms/snes/Otter USA.sfc";
+    let list = serde_json::json!([{"title": "Star Otter", "romFile": file}]).to_string();
+    fixtures::write(
+        &card,
+        "Emulation/steam-rom-manager/manifests/retro-vault-sync.json",
+        list.as_bytes(),
+    );
+    let plan = planned(&vault, &steam(&card, &["snes", "gba"]));
+    let pictures = plan.files.iter().filter(|file| matches!(file.what, What::Media(_)));
+    let pictures: Vec<&str> = pictures.map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        pictures,
+        [
+            "Emulation/steam-rom-manager/tall/Star Otter (GBA).png",
+            "Emulation/steam-rom-manager/tall/Star Otter.png",
         ]
     );
 }

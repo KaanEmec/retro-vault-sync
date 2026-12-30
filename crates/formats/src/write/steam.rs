@@ -5,8 +5,8 @@
 //! `launcher-options` what comes after it. When the destination has that program, it starts the
 //! games. Otherwise the person names one.
 
-use super::{Output, WriteError, place};
-use crate::model::{ExportGame, Field};
+use super::{Destination, Output, WriteError, place};
+use crate::model::{ExportGame, Field, Note};
 use crate::players;
 use crate::playlist::is_windows;
 use crate::rules::Target;
@@ -47,6 +47,37 @@ fn on_device(root: &str, path: &str) -> String {
     if is_windows(root) { path.replace('/', "\\") } else { path }
 }
 
+/// The game's file as the computer with Steam names it. Its entry in the list holds it.
+fn file(target: &Target, root: &str, game: &ExportGame) -> String {
+    on_device(root, &format!("{}/{}", place(target, &target.roms.path, game), game.entry))
+}
+
+/// Titles of their own for the games, and those that the list has where they still are.
+pub(super) fn settle_titles(
+    target: &Target,
+    root: &str,
+    destination: &Destination,
+    games: &mut [&mut ExportGame],
+) -> Vec<Note> {
+    let Some(first) = games.first() else { return Vec::new() };
+    let list =
+        target.lists.first().and_then(|list| (destination.read)(&place(target, list, first)));
+    let listed = list.map(|bytes| steam_srm::titles_by_file(&bytes)).unwrap_or_default();
+    let changed = steam_srm::unique_titles(games, |game| {
+        listed.get(&file(target, root, game)).map(String::as_str)
+    });
+    let notes = changed.into_iter().map(|(index, title)| {
+        let game = &games[index];
+        let folder = place(target, &target.roms.path, game);
+        Note {
+            code: "shared-title".into(),
+            path: Some(format!("{folder}/{}", game.entry).into()),
+            text: format!("Another game has or had the same title, so Steam shows {title}."),
+        }
+    });
+    notes.collect()
+}
+
 /// The short name of the RetroArch core that the target's table names for the console.
 fn core(target: &Target, system: &str) -> Option<&'static str> {
     let row = systems::folders(&target.folders)?.for_system(system)?;
@@ -60,11 +91,11 @@ pub(super) fn list(out: &mut Output, root: &str, command: &Command, games: &[&Ex
     let mut games: Vec<ExportGame> = games.iter().map(|game| (*game).clone()).collect();
     games.retain(|game| game.fields.get(&Field::Hidden).is_none_or(|hidden| hidden != "true"));
     let mut titled: Vec<&mut ExportGame> = games.iter_mut().collect();
-    out.notes.extend(super::settle_titles(target, &mut titled));
+    out.notes.extend(settle_titles(target, root, out.destination, &mut titled));
     let folder = |game: &ExportGame| place(target, &target.roms.path, game);
     let (mut entries, mut listed) = (Vec::new(), Vec::new());
     for game in &games {
-        let file = on_device(root, &format!("{}/{}", folder(game), game.entry));
+        let file = file(target, root, game);
         let core = core(target, &game.system);
         match command.options(&file, core, is_windows(root)) {
             Ok(options) => {

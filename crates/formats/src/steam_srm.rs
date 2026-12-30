@@ -54,42 +54,84 @@ pub fn title_of(game: &ExportGame) -> String {
 }
 
 /// Gives every game a title of its own, because Steam ROM Manager keeps only the first game with
-/// a title. Games that share one get their console's mark, then a number. The order of `games`
-/// doesn't matter. Returns the games that changed, with their new titles.
-pub fn unique_titles(games: &mut [&mut ExportGame]) -> Vec<(usize, String)> {
+/// a title. `listed` is the title that the list has for a game. It stays while no other game
+/// keeps it, because a new title makes a new shortcut in Steam. Other games that share a title
+/// get their console's mark, then a number. The order of `games` doesn't matter. Returns the
+/// games with other titles than their own, and those titles.
+pub fn unique_titles<'a>(
+    games: &mut [&mut ExportGame],
+    listed: impl Fn(&ExportGame) -> Option<&'a str>,
+) -> Vec<(usize, String)> {
     let mut order: Vec<usize> = (0..games.len()).collect();
     order.sort_by(|&a, &b| {
         let key =
             |game: &ExportGame| (game.system.clone(), game.folder.clone(), game.entry.clone());
         key(games[a]).cmp(&key(games[b]))
     });
-    let titles: Vec<String> = games.iter().map(|game| title_of(game)).collect();
-    let mut count: HashMap<String, usize> = HashMap::new();
-    for title in &titles {
-        *count.entry(title.to_lowercase()).or_default() += 1;
-    }
+    let bases: Vec<String> = games.iter().map(|game| title_of(game)).collect();
+    let marked: Vec<String> = games
+        .iter()
+        .zip(&bases)
+        .map(|(game, base)| {
+            let mark =
+                systems::get(&game.system).map_or(game.folder.as_str(), |system| system.mark);
+            format!("{base} ({})", title(mark))
+        })
+        .collect();
+    let mut titles: Vec<Option<String>> = vec![None; games.len()];
     // Names count without their case on Windows.
-    let mut taken: HashSet<String> = titles.iter().map(|title| title.to_lowercase()).collect();
-    let mut changed = Vec::new();
-    for index in order {
-        let base = &titles[index];
-        if count[&base.to_lowercase()] < 2 {
+    let mut kept = HashSet::new();
+    for &index in &order {
+        let Some(old) = listed(games[index]) else { continue };
+        let numbered = old
+            .strip_prefix(&format!("{} (", marked[index]))
+            .and_then(|rest| rest.strip_suffix(')').filter(|number| number.parse::<u32>().is_ok()));
+        let is_its_own = old == bases[index] || old == marked[index] || numbered.is_some();
+        if is_its_own && kept.insert(old.to_lowercase()) {
+            titles[index] = Some(old.to_string());
+        }
+    }
+    let new: Vec<usize> = order.into_iter().filter(|&index| titles[index].is_none()).collect();
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for &index in &new {
+        *count.entry(bases[index].to_lowercase()).or_default() += 1;
+    }
+    let mut taken = kept.clone();
+    taken.extend(new.iter().map(|&index| bases[index].to_lowercase()));
+    for index in new {
+        let base = bases[index].to_lowercase();
+        if count[&base] < 2 && !kept.contains(&base) {
+            titles[index] = Some(bases[index].clone());
             continue;
         }
-        let game = &mut games[index];
-        let mark = systems::get(&game.system).map_or(game.folder.as_str(), |system| system.mark);
-        let marked = format!("{base} ({})", title(mark));
-        let mut new = marked.clone();
+        let mut title = marked[index].clone();
         for number in 2.. {
-            if taken.insert(new.to_lowercase()) {
+            if taken.insert(title.to_lowercase()) {
                 break;
             }
-            new = format!("{marked} ({number})");
+            title = format!("{} ({number})", marked[index]);
         }
-        game.fields.insert(Field::Title, new.clone());
-        changed.push((index, new));
+        titles[index] = Some(title);
+    }
+    let mut changed = Vec::new();
+    for (index, title) in titles.into_iter().enumerate() {
+        let title = title.expect("every game got one above");
+        if title != bases[index] {
+            games[index].fields.insert(Field::Title, title.clone());
+            changed.push((index, title));
+        }
     }
     changed
+}
+
+/// The title of each entry in a list, by the entry's file.
+pub fn titles_by_file(bytes: &[u8]) -> HashMap<String, String> {
+    let items = read(bytes).unwrap_or_default();
+    let pairs = items.iter().filter_map(|item| {
+        let text = |key: &str| Some(item.get(key)?.as_str()?.to_string());
+        Some((text(FILE)?, text("title")?))
+    });
+    pairs.collect()
 }
 
 /// A program and what comes after it.

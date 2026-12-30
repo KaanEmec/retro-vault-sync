@@ -96,24 +96,21 @@ pub fn render(
     Ok(Rendered { files: files.into_iter().collect(), unreadable, notes })
 }
 
-/// Gives games their own titles where the target tells games apart by the title alone. The engine
-/// calls it before the pictures get their names, which follow the titles. Says which games
-/// changed.
-pub fn settle_titles(target: &Target, games: &mut [&mut ExportGame]) -> Vec<Note> {
-    if target.writer != Writer::SteamRomManager {
-        return Vec::new();
-    }
-    let changed = crate::steam_srm::unique_titles(games);
-    let notes = changed.into_iter().map(|(index, title)| {
-        let game = &games[index];
-        let folder = place(target, &target.roms.path, game);
-        Note {
-            code: "shared-title".into(),
-            path: Some(format!("{folder}/{}", game.entry).into()),
-            text: format!("Another game has the same title, so Steam shows {title}."),
+/// Gives games their own titles where the target tells games apart by the title alone, and
+/// keeps the titles that its list has. The engine calls it before the pictures get their names,
+/// which follow the titles. Says which games changed.
+pub fn settle_titles(
+    target: &Target,
+    root_on_device: Option<&str>,
+    destination: &Destination,
+    games: &mut [&mut ExportGame],
+) -> Vec<Note> {
+    match (target.writer, device_root(target, root_on_device)) {
+        (Writer::SteamRomManager, Ok(root)) => {
+            steam::settle_titles(target, &root, destination, games)
         }
-    });
-    notes.collect()
+        _ => Vec::new(),
+    }
 }
 
 fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {

@@ -154,6 +154,20 @@ pub(super) fn render(
     Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden, replaced })
 }
 
+/// Titles of their own for the games where the target needs them, which keep those in its list.
+/// A list that can't be read has no titles to keep, and stays as it is.
+pub(super) fn settle_titles(
+    target: &Target,
+    places: &Places,
+    request: &Request,
+    games: &mut [&mut ExportGame],
+) -> Vec<Note> {
+    let read = |path: &str| read(places, path).ok().flatten();
+    let files = |folder: &str| names(places, folder).unwrap_or_default();
+    let destination = write::Destination { read: &read, files: &files };
+    write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
+}
+
 /// The console folder that the paths in each game list start from, by the path of the list.
 fn system_folders(target: &Target, games: &[ExportGame]) -> HashMap<String, String> {
     let mut found = HashMap::new();

@@ -25,7 +25,6 @@ use formats::model::{ExportGame, MediaType};
 use formats::paths::file_name;
 use formats::rules::{self, Target};
 use formats::systems;
-use formats::write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -106,7 +105,7 @@ pub(super) fn build(
     let included = drafts.iter_mut().filter(|draft| draft.game.excluded.is_none());
     let mut listed: Vec<&mut ExportGame> =
         included.filter(|draft| !draft.game.needed).map(|draft| &mut draft.game.listed).collect();
-    let titles = write::settle_titles(target, &mut listed);
+    let titles = lists::settle_titles(target, &places, &request, &mut listed);
     let rivals = assigner.media(&mut drafts, &mut files);
     drop(assigner);
     files.extend(apart(&drafts));
