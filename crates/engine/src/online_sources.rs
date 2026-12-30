@@ -10,8 +10,10 @@
 mod keys;
 #[cfg(test)]
 mod tests;
+mod thumbnails;
 
 pub use keys::{Keys, SystemKeys};
+pub use thumbnails::{SERVER as THUMBNAILS_SERVER, find_thumbnails};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
