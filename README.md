@@ -40,6 +40,14 @@ npm run tauri build   # an app for your own system, below target/release
 
 To work on the window alone, `npm run dev` shows it with invented games at http://127.0.0.1:1420.
 
+## Get help
+
+There is no public place for questions yet; it comes with the first release. Until then:
+
+- An import and an export each keep a report. It says what was left out and why, and Activity shows it again later.
+- Needs attention lists missing files, unsure matches and pictures without a game.
+- [Supported devices and frontends](docs/devices.md) has the steps for each device.
+
 ## Contribute
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) says where code belongs.

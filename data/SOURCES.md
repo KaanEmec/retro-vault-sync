@@ -30,7 +30,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 - libretro core info (MIT, commit 949b1ff)
 - libretro database `System.dat` (CC BY-SA 4.0, commit ebd0536). Its hashes keep that licence.
-- the BIOS lists of Batocera (fe0c558), KNULLI (57afa66), RetroBat's emulator launcher (38e8e8f) and Recalbox (2e81609). Only facts are taken. The licences of the lists in RetroBat's emulator launcher and in Recalbox have not been checked.
+- the BIOS lists of Batocera (fe0c558), KNULLI (57afa66), RetroBat's emulator launcher (38e8e8f) and Recalbox (2e81609). Only facts are taken. Batocera's list is under LGPL-3.0 and KNULLI's under GPL-2.0-or-later. RetroBat's emulator launcher states no licence. Recalbox has its own, which forbids selling and commercial use. Checked on 2026-12-30.
 
 ## Emulators
 
