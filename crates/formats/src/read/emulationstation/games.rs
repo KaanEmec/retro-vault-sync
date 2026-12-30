@@ -37,10 +37,14 @@ pub(super) fn read(
         let mut games: Vec<SourceEntry> = Vec::new();
         let mut keys = HashSet::new();
         for entry in list.into_iter().filter(|e| !e.folder && !e.superseded) {
-            let Some((path, relative)) = game_file(system, &entry.file, files) else {
-                let text = format!("The list names {:?}, which isn't there.", entry.file);
-                library.notes.push(note("entry-without-file", &system.path, text));
-                continue;
+            let (path, relative, is_there) = match game_file(system, &entry.file, files) {
+                Some((path, relative)) => (path, relative, true),
+                None => {
+                    let text = format!("The list names {:?}, which isn't there.", entry.file);
+                    library.notes.push(note("entry-without-file", &system.path, text));
+                    let Some(relative) = named_relative(system, &entry.file) else { continue };
+                    (system.path.join(&relative), relative, false)
+                }
             };
             let key = format!("{}/{relative}", system.folder);
             if !keys.insert(key.clone()) {
@@ -72,7 +76,11 @@ pub(super) fn read(
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
             by_name.add(&[stem, &title], &mut game.media);
-            games.push(game);
+            if is_there {
+                games.push(game);
+            } else {
+                library.unfiled.push(game);
+            }
         }
         join_hidden_discs(&mut games, files, &mut removed);
         library.entries.append(&mut games);
@@ -135,6 +143,19 @@ fn game_file(system: &Found, written: &str, files: &mut Files) -> Option<(PathBu
     let parts: Option<Vec<&str>> = relative.iter().map(|part| part.to_str()).collect();
     let relative = parts?.join("/");
     (!relative.is_empty()).then_some((path, relative))
+}
+
+/// The path below the system folder that an entry names, whether its file is there or not.
+fn named_relative(system: &Found, written: &str) -> Option<String> {
+    let written = written.replace('\\', "/");
+    let inside = if written.starts_with('/') || written.get(1..3) == Some(":/") {
+        let folder = format!("/{}/", system.path.file_name()?.to_str()?);
+        &written[written.rfind(&folder)? + folder.len()..]
+    } else {
+        &written
+    };
+    let parts: Vec<&str> = inside.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
+    (!parts.is_empty() && !parts.contains(&"..")).then(|| parts.join("/"))
 }
 
 fn media_file(

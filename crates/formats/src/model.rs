@@ -126,6 +126,10 @@ pub struct SourceLibrary {
     pub version: Option<String>,
     pub systems: Vec<SourceSystem>,
     pub entries: Vec<SourceEntry>,
+    /// Entries of a game list whose game file isn't there. Their details and media can still
+    /// go to a game that the vault has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unfiled: Vec<SourceEntry>,
     pub collections: Vec<SourceCollection>,
     /// The game lists that the launcher uses, when it can keep them outside its folders of games.
     #[serde(default)]

@@ -100,6 +100,24 @@ fn a_list_cannot_name_files_outside_the_library() {
     assert_eq!(noted(&found, "media-without-file").len(), 2);
 }
 
+#[test]
+fn an_entry_without_its_file_is_kept_apart_with_its_details_and_picture() {
+    let root = card(&[("snes/Tide.sfc", "x"), ("snes/images/Gone-image.png", "x")]);
+    let gone = "<name>Gone Again</name><image>./images/Gone-image.png</image>";
+    let list = games(&format!("{}{}", game("./Tide.sfc", ""), game("/roms/snes/Gone.sfc", gone)));
+    write(root.path(), "snes/gamelist.xml", list.as_bytes());
+    let found = library("arkos", root.path());
+    assert_eq!(keys(&found), ["snes/Tide.sfc"]);
+    let gone = &found.unfiled[0];
+    assert_eq!(
+        (gone.key.as_str(), gone.fields[&Field::Title].as_str()),
+        ("snes/Gone.sfc", "Gone Again")
+    );
+    assert_eq!(gone.path, root.path().join("snes/Gone.sfc"));
+    assert!(gone.media[0].path.ends_with("images/Gone-image.png"));
+    assert_eq!(noted(&found, "entry-without-file").len(), 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_out_of_the_library_or_in_a_circle_is_not_followed() {

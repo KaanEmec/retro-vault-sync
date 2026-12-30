@@ -175,6 +175,13 @@ fn read_console(console: &Console, roots: &Roots, library: &mut SourceLibrary) {
                 continue;
             }
             let Some(mut game) = from_list(entry, system, &mut library.notes) else { continue };
+            if !game.path.exists() {
+                let name = artwork::name_of(&game);
+                game.media = artwork.get(&name).cloned().unwrap_or_default();
+                used.insert(name);
+                library.unfiled.push(game);
+                continue;
+            }
             // Only a folder named like a file, such as `Orbit.m3u`, is a game.
             if game.path.is_dir() && game.path.extension().is_none() {
                 let text = "The list names a folder as a game, which ES-DE skips.";

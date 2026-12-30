@@ -136,8 +136,8 @@ pub(crate) fn game_list(path: &Path, dialect: &Dialect, notes: &mut Vec<Note>) -
     list.map_err(|problem| notes.push(note("broken-list", path, problem))).ok()
 }
 
-/// A list entry as a source entry, without its media. Entries the launcher skips itself and
-/// entries without a file become notes.
+/// A list entry as a source entry, without its media. Entries the launcher skips itself become
+/// notes. An entry without a file comes back with a note: its path isn't there.
 pub(crate) fn from_list(
     entry: &gamelist::Entry,
     system: &SourceSystem,
@@ -165,7 +165,6 @@ pub(crate) fn from_list(
     };
     if !path.exists() {
         notes.push(note("entry-without-file", &path, "The list names a game that isn't there."));
-        return None;
     }
     Some(SourceEntry {
         key,

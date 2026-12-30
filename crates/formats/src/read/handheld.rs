@@ -280,7 +280,8 @@ fn read_lists(
                 }
                 listed.file = card::relative(&system.path, &target);
             }
-            if let Some(mut entry) = from_list(&listed, system, notes) {
+            let entry = from_list(&listed, system, notes);
+            if let Some(mut entry) = entry.filter(|entry| entry.path.exists()) {
                 add_listed_media(root, folder, &listed.media, &mut entry);
                 games.add(entry);
             }

@@ -141,6 +141,26 @@ mod es_de_read {
     }
 
     #[test]
+    fn an_entry_without_its_file_is_kept_apart_with_its_details_and_cover() {
+        let games = format!("{}{}", game("./Tide.sfc", "Tide"), game("./Gone.sfc", "Gone Again"));
+        let files = Files::new(&[
+            ("ES-DE/gamelists/snes/gamelist.xml", &list(&games)),
+            ("ES-DE/downloaded_media/snes/covers/Gone.png", "cover"),
+            ("ROMs/snes/Tide.sfc", ""),
+        ]);
+        let library = files.read("");
+        assert_eq!(keys(&library), ["snes/Tide.sfc"]);
+        let gone = &library.unfiled[0];
+        assert_eq!(
+            (gone.key.as_str(), gone.fields[&Field::Title].as_str()),
+            ("snes/Gone.sfc", "Gone Again")
+        );
+        assert!(gone.media[0].path.ends_with("covers/Gone.png"));
+        assert!(codes(&library).contains(&"entry-without-file"));
+        assert!(!codes(&library).contains(&"artwork-without-game"), "the cover has its entry");
+    }
+
+    #[test]
     fn layout_a_is_read_with_its_cover_and_unknown_field() {
         let temp = tempfile::tempdir().unwrap();
         layout_a(temp.path());
