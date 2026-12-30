@@ -35,9 +35,10 @@
     }
   }
   async function undo() {
+    const seen = undoing!
     undoing = null
     try {
-      await api.undoImport(operation.id)
+      await api.undoImport(seen)
       onchanged?.()
     } catch (error) {
       app.fail(error)
@@ -181,13 +182,13 @@
 
 {#if undoing}
   <Dialog title={text.operation.undoTitle} onclose={() => (undoing = null)}>
-    {#if undoing.games || undoing.restored}
-      <p>{text.operation.undoText(undoing.games, undoing.restored)}</p>
+    {#if undoing.gamesAdded || undoing.gamesChanged}
+      <p>{text.operation.undoText(undoing.gamesAdded, undoing.gamesChanged)}</p>
     {/if}
     {#if undoing.editedSince.length}
       <p>{text.operation.editedSince}</p>
       <ul>
-        {#each undoing.editedSince as game (game.id)}<li>{game.title}</li>{/each}
+        {#each undoing.editedSince as title, i (i)}<li>{title}</li>{/each}
       </ul>
     {/if}
     {#snippet actions()}

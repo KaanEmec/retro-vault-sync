@@ -848,6 +848,7 @@ export const text = {
       notSame: 'Not the same',
     },
     verdicts: {
+      same: ['Same file', 'The contents match, so it is your game. It gets all the details.'],
       edition: ['Another edition', 'The same game from another region.'],
       cantTell: [
         'Can’t tell',
@@ -876,6 +877,8 @@ export const text = {
     acceptAllOpen: (games: number) => `Accept all ${number(games)}`,
     position: (at: number, all: number) => `${number(at)} of ${number(all)}`,
     why: {
+      same_file: () =>
+        'The contents match, only the name or the header differs. It gets all the details.',
       another_edition: (ours: string, theirs: string) =>
         `The game database knows both as this game. Yours is from ${ours}, this one is from ${theirs}. Title, region and release date stay yours.`,
       same_full_name: () =>
@@ -886,6 +889,7 @@ export const text = {
         `Yours is for ${ours}, this one is for ${theirs}.`,
     } satisfies Record<MatchVerdict, (ours: string, theirs: string) => string>,
     verdict: {
+      same_file: 'Same file',
       another_edition: 'Another edition',
       same_full_name: 'Can’t tell',
       title_only: 'Can’t tell',
@@ -1053,8 +1057,8 @@ export const text = {
     undoLineText: 'Possible until the next import.',
     undo: 'Undo this import',
     undoTitle: 'Undo this import?',
-    undoText: (games: number, restored: number) =>
-      `${games ? `${count(games, 'new game')} leave the vault. ` : ''}${restored === 1 ? '1 picture or detail goes back to how it was.' : restored ? `${number(restored)} pictures and details go back to how they were.` : ''}`.trim(),
+    undoText: (games: number, changed: number) =>
+      `${games === 1 ? '1 new game leaves the vault. ' : games ? `${number(games)} new games leave the vault. ` : ''}${changed === 1 ? '1 game gets its pictures and details back as they were.' : changed ? `${number(changed)} games get their pictures and details back as they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
     undoYes: 'Undo import',
     undone: 'Import undone',

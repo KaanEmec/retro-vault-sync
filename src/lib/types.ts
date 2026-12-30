@@ -465,8 +465,9 @@ export interface ImportChoices {
   /** Matches the person accepted: `ImportGame.id` to the game of the vault. Such a game
    *  isn't added and brings only media and details. Asked again at the next import (D-40). */
   matched: Record<string, number>
-  /** Games answered with "Not the same", by `ImportGame.id`. Remembered at Start import. */
-  notSame: string[]
+  /** Games answered with "Not the same": `ImportGame.id` to the game of the vault. Remembered
+   *  for those two files at Start import. */
+  notSame: Record<string, number>
   /** Answers of Compare, for kinds with the rule `ask`. */
   answers: ImportAnswer[]
   /** The same answer for every other open question of a kind. Never for an own edit. */
@@ -634,7 +635,8 @@ export interface ImportGame {
   bytes: number
   /** `familiar`: same name, another file (see `importMatches`). */
   status: 'new' | 'in_vault' | 'familiar'
-  /** The game of the vault with the same file, or the one a match suggests. */
+  /** The game of the vault with the same file. A game with another file has its suggestion in
+   *  `importMatches`. */
   vaultGame: number | null
 }
 
@@ -647,9 +649,11 @@ export interface ImportList {
   games: string[]
 }
 
-/** Text names of `engine::import::match_certainty::Verdict`. Same file isn't a question and isn't
- *  listed: those games have the status `in_vault`. */
+/** Text names of `engine::import::match_certainty::Verdict`. */
 export type MatchVerdict =
+  /** The checksums are the same, such as of a file without its copier header, or those that a
+   *  list entry without its file holds. It gives all its details. */
+  | 'same_file'
   | 'another_edition'
   /** Can't tell, and the whole name with region is the same. Accepted together per system. */
   | 'same_full_name'
@@ -701,14 +705,19 @@ export interface CompareSide {
   picture: number | null
 }
 
-/** What Undo this import would do. */
+/** What Undo this import would do, as `engine::import::ImportUndo`. `undoImport` takes it back
+ *  as the person saw it. */
 export interface UndoImportPreview {
+  operation: number
   /** Games that leave the vault. */
-  games: number
-  /** Main pictures and details that go back to how they were. */
-  restored: number
-  /** Games edited since the import. Undo asks first. */
-  editedSince: GameRef[]
+  gamesAdded: number
+  /** Games of the vault whose pictures and details go back to how they were. */
+  gamesChanged: number
+  /** Titles of games edited since the import. Undo takes those edits back too. */
+  editedSince: string[]
+  editedGames: number[]
+  /** BIOS files that came with the import. They stay. */
+  systemFilesStay: number
 }
 
 export interface ExcludedFiles {

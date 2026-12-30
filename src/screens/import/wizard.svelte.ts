@@ -11,16 +11,17 @@ export type Step = 'source' | 'what' | 'games' | 'matches' | 'compare' | 'summar
 
 /** Verdicts that a person may accept. The others are shown so that nobody wonders. */
 export const acceptable = (verdict: T.MatchVerdict) =>
-  verdict === 'another_edition' || verdict === 'same_full_name' || verdict === 'title_only'
+  verdict !== 'different_game' && verdict !== 'other_system'
 
-/** Lines whose games may be accepted all at once: another edition, and the same full name. */
-export const together = (line: MatchLine) => line.kind === 'edition' || line.kind === 'name'
+/** Lines whose games may be accepted all at once: the same file, another edition, and the same
+ *  full name. */
+export const together = (line: MatchLine) => line.kind !== 'title' && line.kind !== 'different'
 
 /** One line of Check matches: the matches of one verdict, per system where they can be accepted
  *  together. */
 export interface MatchLine {
   key: string
-  kind: 'edition' | 'name' | 'title' | 'different'
+  kind: 'same' | 'edition' | 'name' | 'title' | 'different'
   /** `null` for the lines across systems. */
   system: string | null
   matches: T.ImportMatch[]
@@ -109,8 +110,14 @@ class Wizard {
       const ids = new Set(this.groups.map((group) => group.id))
       return games.filter((game) => ids.has(game.group))
     }
+    // Games with another file come in through the match that Check matches suggests.
     const wanted = new Set(limit.games)
-    return games.filter((game) => game.vaultGame !== null && wanted.has(game.vaultGame))
+    const suggested = new Set(
+      this.matches.filter((match) => wanted.has(match.vaultGame.id)).map((match) => match.game),
+    )
+    return games.filter(
+      (game) => (game.vaultGame !== null && wanted.has(game.vaultGame)) || suggested.has(game.id),
+    )
   })
 
   /** New, in the vault, and familiar, within the limit. */
@@ -134,6 +141,15 @@ class Wizard {
       matches: T.ImportMatch[],
     ) => matches.length && lines.push({ key, kind, system, matches })
     const systems = [...new Set(this.inScope.map((match) => match.theirs.system))]
+    for (const system of systems) {
+      const own = this.inScope.filter((match) => match.theirs.system === system)
+      add(
+        `same-${system}`,
+        'same',
+        system,
+        own.filter((match) => match.verdict === 'same_file'),
+      )
+    }
     for (const system of systems) {
       const own = this.inScope.filter((match) => match.theirs.system === system)
       add(
@@ -400,20 +416,20 @@ class Wizard {
     const choices = this.choices
     if (!choices) return null
     if (game in choices.matched) return 'yes'
-    return choices.notSame.includes(game) ? 'no' : null
+    return game in choices.notSame ? 'no' : null
   }
 
   /** The same answer again takes it back. */
   decide(matches: T.ImportMatch[], answer: 'yes' | 'no' | null) {
     const choices = this.choices!
     const ids = new Set(matches.map((match) => match.game))
-    const matched = Object.fromEntries(
-      Object.entries(choices.matched).filter(([game]) => !ids.has(game)),
-    )
-    const notSame = choices.notSame.filter((game) => !ids.has(game))
+    const without = (answers: Record<string, number>) =>
+      Object.fromEntries(Object.entries(answers).filter(([game]) => !ids.has(game)))
+    const matched = without(choices.matched)
+    const notSame = without(choices.notSame)
     for (const match of matches) {
       if (answer === 'yes') matched[match.game] = match.vaultGame.id
-      if (answer === 'no') notSame.push(match.game)
+      if (answer === 'no') notSame[match.game] = match.vaultGame.id
     }
     void this.update({ matched, notSame })
   }

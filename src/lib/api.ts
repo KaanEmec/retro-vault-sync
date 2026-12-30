@@ -104,7 +104,8 @@ export interface Api {
   /** The games and lists of a scan, all at once, for choosing and searching in the window. */
   importGames(scanId: string): Promise<T.ImportCollection>
   /** Games of the collection with the name of a game of the vault but another file, with how
-   *  sure the app is. Only games of one system are compared. */
+   *  sure the app is: the surest game of their own system, or one of another system to say why
+   *  it isn't one. Reads their files with `scan` progress. */
   importMatches(scanId: string): Promise<T.ImportMatch[]>
   /** Old and new side by side for every kind with the rule `ask`, under these choices. */
   importQuestions(scanId: string, choices: T.ImportChoices): Promise<T.ImportQuestion[]>
@@ -114,8 +115,9 @@ export interface Api {
   /** What Undo this import would take back. */
   undoImportPreview(operationId: number): Promise<T.UndoImportPreview>
   /** Removes the games the import added and brings back every main picture and detail from
-   *  before. Refused once another import has started. */
-  undoImport(operationId: number): Promise<void>
+   *  before. `preview` is the one the person confirmed: refused when other games were edited
+   *  since, and once another import has started. */
+  undoImport(preview: T.UndoImportPreview): Promise<void>
   /** The person's own list of arcade sets, or none. The open vault remembers it, and before the
    *  first import the new one will. Imports and exports planned from now on use it. */
   chooseArcadeList(path: string | null): Promise<void>
@@ -263,7 +265,7 @@ const tauri: Api = {
   sourcePictureUrl: (scanId, pictureId) =>
     convertFileSrc(`source-${encodeURIComponent(scanId)}-${pictureId}`, 'vault'),
   undoImportPreview: (operationId) => invoke('undo_import_preview', { operationId }),
-  undoImport: (operationId) => invoke('undo_import', { operationId }),
+  undoImport: (preview) => invoke('undo_import', { preview }),
   chooseArcadeList: (path) => invoke('choose_arcade_list', { path }),
 
   drives: () => invoke('drives'),

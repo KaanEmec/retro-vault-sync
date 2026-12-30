@@ -32,7 +32,13 @@
         : (match.theirs.region ?? text.import.notNamed),
     ),
   )
-  const tone = $derived(match.verdict === 'another_edition' ? 'info' : mayAccept ? 'warn' : 'bad')
+  const tone = $derived(
+    match.verdict === 'same_file' || match.verdict === 'another_edition'
+      ? 'info'
+      : mayAccept
+        ? 'warn'
+        : 'bad',
+  )
   const facts = $derived.by(() => {
     const side = (one: MatchSide) => [
       wizard.systemName(one.system),

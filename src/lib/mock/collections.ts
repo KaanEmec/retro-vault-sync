@@ -204,6 +204,8 @@ function fromVault(id: (game: MockGame) => number, systems: string[], noFiles: b
     'Night Ferry (USA)',
     'Night Ferry (Europe)',
   ])
+  // The same contents under another name: it gets all the details.
+  like('Crater Quest', 'same_file', { base: 'crater quest' })
   like('Amber Road', 'same_full_name')
   like('Bitstream', 'same_full_name')
   like('Tidepool', 'title_only', { region: null, base: 'tidepool' })

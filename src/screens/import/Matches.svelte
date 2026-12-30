@@ -24,6 +24,7 @@
   const no = $derived(taken.filter((match) => wizard.decision(match.game) === 'no').length)
   const remaining = $derived(taken.filter(open).length)
   const sections = [
+    ['same', ['same'], 'verified', 'info'],
     ['edition', ['edition'], 'changed', 'info'],
     ['cantTell', ['name', 'title'], 'unknown', 'warn'],
     ['different', ['different'], 'missing', 'bad'],

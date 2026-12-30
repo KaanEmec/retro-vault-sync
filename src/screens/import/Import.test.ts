@@ -261,9 +261,9 @@ describe('what to import', () => {
     await arrive('/Volumes/BIG CARD')
     expect(screen.getByText(/^100 systems, 20,000 games, 6 game lists/)).toBeVisible()
     expect(part('New')).toBe('19,958')
-    expect(part('In your vault')).toBe('37')
-    expect(part('Look familiar')).toBe('5')
-    expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,963 games$/)
+    expect(part('In your vault')).toBe('36')
+    expect(part('Look familiar')).toBe('6')
+    expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,964 games$/)
   })
 
   test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
@@ -749,6 +749,9 @@ describe('media and details for games I have', () => {
 
   test('matches come in lines by verdict, and only some may be accepted all at once', async () => {
     const { user } = await matches()
+    // The same contents under another name: all its details come.
+    const same = screen.getByRole('region', { name: 'Same file' })
+    expect(within(same).getByRole('button', { name: 'Accept 1 on Game Boy Advance' })).toBeVisible()
     const edition = screen.getByRole('region', { name: 'Another edition' })
     expect(within(edition).getByText('PlayStation')).toBeVisible()
     const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
@@ -763,11 +766,11 @@ describe('media and details for games I have', () => {
     expect(within(titleOnly).getByRole('button', { name: 'Review' })).toBeVisible()
     const different = screen.getByRole('region', { name: 'Different games' })
     expect(within(different).queryByRole('button', { name: /^Accept|Review/ })).toBeNull()
-    expect(dock()).toHaveTextContent('4 open ones can wait in Needs attention')
+    expect(dock()).toHaveTextContent('5 open ones can wait in Needs attention')
 
     await user.click(within(edition).getByRole('button', { name: 'Accept 1 on PlayStation' }))
     expect(await within(edition).findByText('Accepted')).toBeVisible()
-    expect(dock()).toHaveTextContent('3 open ones')
+    expect(dock()).toHaveTextContent('4 open ones')
     await user.click(within(edition).getByRole('button', { name: 'Undo' }))
     expect(await within(edition).findByRole('button', { name: 'Review' })).toBeVisible()
   })
@@ -800,11 +803,10 @@ describe('media and details for games I have', () => {
     await user.keyboard('2')
     await user.keyboard('{Escape}')
     await heading('Are these the same games?')
-    await user.click(button('Accept 1 on Game Boy Advance'))
-    expect(
-      await within(screen.getByRole('region', { name: 'Can’t tell' })).findByText('1 accepted'),
-    ).toBeVisible()
-    expect(wizard.choices!.notSame).toHaveLength(1)
+    const again = () => screen.getByRole('region', { name: 'Can’t tell' })
+    await user.click(within(again()).getByRole('button', { name: 'Accept 1 on Game Boy Advance' }))
+    expect(await within(again()).findByText('1 accepted')).toBeVisible()
+    expect(Object.keys(wizard.choices!.notSame)).toHaveLength(1)
     expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
   })
 
@@ -883,7 +885,7 @@ describe('media and details for games I have', () => {
     await user.click(button('Accept 1 on PlayStation'))
     await user.click(button('Done'))
     await what('BIG CARD')
-    await waitFor(() => expect(screen.getByText('3 games look familiar')).toBeVisible())
+    await waitFor(() => expect(screen.getByText('4 games look familiar')).toBeVisible())
   })
 })
 

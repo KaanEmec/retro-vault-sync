@@ -47,7 +47,7 @@ export const usualChoices = (groups: T.ImportGroupChoice[]): T.ImportChoices => 
   rule: 'fill',
   kinds: {},
   matched: {},
-  notSame: [],
+  notSame: {},
   answers: [],
   rest: {},
   limit: null,
@@ -132,7 +132,6 @@ export function importApi(world: World): ImportApi {
   function* walk(choices: T.ImportChoices) {
     const files = vaultFiles()
     const picked = choices.picked && new Set(choices.picked)
-    const notSame = new Set(choices.notSame)
     for (const game of collection.games) {
       const system = systemOf(choices, game)
       const found = look(game, system, files)
@@ -142,7 +141,7 @@ export function importApi(world: World): ImportApi {
       const accepted =
         found.status === 'in_vault' ||
         (found.status === 'familiar' && choices.matched[key] === found.vault!.id)
-      const undecided = found.status === 'familiar' && !accepted && !notSame.has(key)
+      const undecided = found.status === 'familiar' && !accepted && !(key in choices.notSame)
       yield { game, key, system, found, wanted, accepted, undecided }
     }
   }
@@ -557,16 +556,25 @@ export function importApi(world: World): ImportApi {
         (game) => game.importId === operationId && Object.keys(game.edits).length,
       )
       return {
-        games: report.gamesAdded,
-        restored: report.replaced + report.filledDetails,
-        editedSince: edited.map(reference),
+        operation: operationId,
+        gamesAdded: report.gamesAdded,
+        gamesChanged: report.gamesUpdated,
+        editedSince: edited.map((game) => reference(game).title),
+        editedGames: edited.map((game) => game.id),
+        systemFilesStay: 0,
       }
     },
-    async undoImport(operationId) {
+    async undoImport(preview) {
+      const operationId = preview.operation
       const report = world.reports.find((one) => one.operation.id === operationId)
       const old = before.get(operationId)
       if (report?.undo !== 'possible' || !old)
         fail('refused', 'This import can no longer be undone.')
+      const edited = world.games.filter(
+        (game) => game.importId === operationId && Object.keys(game.edits).length,
+      )
+      if (edited.some((game) => !preview.editedGames.includes(game.id)))
+        fail('refused', 'Games were edited since Undo was shown. Look at it again.')
       world.games = old
       report.undo = 'undone'
       world.changed()
