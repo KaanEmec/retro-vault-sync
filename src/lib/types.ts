@@ -24,6 +24,8 @@ export interface ApiError {
     | 'invalid'
     /** A site online asked to wait. The message says until when. */
     | 'wait'
+    /** A request online would have sent a path. The message says which game. */
+    | 'private'
     /** The three problems a source can have (see `scanSource`). */
     | 'source_empty'
     | 'source_unreadable'

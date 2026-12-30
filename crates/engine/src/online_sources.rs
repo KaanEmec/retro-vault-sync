@@ -13,7 +13,6 @@ mod tests;
 
 pub use keys::{Keys, SystemKeys};
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::ErrorKind;
@@ -120,8 +119,9 @@ impl Site {
         self.developer.iter().all(|(_, value)| value.is_some())
     }
 
-    fn has_param(&self, name: &str) -> bool {
-        self.params.iter().any(|(param, _)| *param == name)
+    /// What the query parameter `name` sends, if the site lists it.
+    fn param(&self, name: &str) -> Option<&'static str> {
+        self.params.iter().find(|(param, _)| *param == name).map(|(_, sent)| *sent)
     }
 
     /// Where a value fetched now came from: the site, its own id of the game or picture, and
@@ -290,8 +290,9 @@ impl Online {
     /// limit), 431 (too many unknown files) and 401 (closed to guests) are for J22.2.
     pub fn get(&self, site: &Site, url: &str, query: &[(&str, &str)]) -> Result<Reply> {
         self.may_ask(site)?;
-        if let Some((name, _)) = query.iter().find(|(name, _)| !site.has_param(name)) {
-            return Err(Error::Refused(format!(
+        // A mistake of the app's own code, not of the game: it stops the run.
+        if let Some((name, _)) = query.iter().find(|(name, _)| site.param(name).is_none()) {
+            return Err(Error::Invalid(format!(
                 "The app would have sent {name} to {}, which you weren't asked about.",
                 site.name
             )));
@@ -404,9 +405,10 @@ pub struct Outcome {
 }
 
 /// Looks up the games in a site's queue, oldest first, with `look_up`. A game leaves the queue
-/// when `look_up` succeeds, and when it is refused, with the reason. The run ends early when the
-/// site asks to wait; the game that it was asked about stays first. Another error ends it as
-/// well, and the game stays.
+/// when `look_up` succeeds, and when its request would have sent a path ([`Error::Private`]),
+/// with the reason. The run ends early when the site asks to wait; the game that it was asked
+/// about stays first. Another error, such as consent taken back, ends it as well, and the game
+/// stays.
 pub fn work_through(
     catalog: &Catalog,
     online: &Online,
@@ -427,7 +429,7 @@ pub fn work_through(
         progress.report("lookup", done as u64, queued.len() as u64, "");
         match look_up(*release) {
             Ok(()) => catalog.finish_lookup(site.id, *release)?,
-            Err(Error::Refused(why)) => {
+            Err(Error::Private(why)) => {
                 catalog.finish_lookup(site.id, *release)?;
                 outcome.refused.push((*release, why));
             }
@@ -464,12 +466,14 @@ fn check_private(
     let home = std::env::home_dir().map(|home| home.to_string_lossy().to_lowercase());
     let in_home =
         |text: &str| home.as_ref().is_some_and(|home| home.len() > 1 && text.contains(home));
-    let path =
-        query.iter().any(|(_, value)| looks_like_path(value) || in_home(&value.to_lowercase()));
+    let path = query.iter().any(|(name, value)| {
+        looks_like_path(value, site.param(name).unwrap_or_default())
+            || in_home(&value.to_lowercase())
+    });
     let mut folders = address.split(['/', '\\']);
     let named = folders.any(|folder| personal.iter().any(|name| name == folder));
     if path || in_home(&address) || named {
-        return Err(Error::Refused(format!(
+        return Err(Error::Private(format!(
             "A request to {} would have sent a path, your user name or the computer's name, \
              so it wasn't sent.",
             site.name
@@ -478,14 +482,18 @@ fn check_private(
     Ok(())
 }
 
-/// A backslash, or a slash with no space before or after it, as in `roms/snes`. "Mega Man X /
-/// Rockman X" is a title.
-fn looks_like_path(value: &str) -> bool {
-    let spaced = |c: Option<char>| c.is_none_or(char::is_whitespace);
+/// Whether a value that sends `sent` looks like a path: a backslash, a leading `/` or `~`, or
+/// a drive such as `C:/`. A file name has no `/` either, but "AC/DC" and "Ranma 1/2" are titles.
+fn looks_like_path(value: &str, sent: &str) -> bool {
+    let bytes = value.as_bytes();
+    let drive = bytes.len() > 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\');
     value.contains('\\')
-        || value.match_indices('/').any(|(at, _)| {
-            !spaced(value[..at].chars().next_back()) || !spaced(value[at + 1..].chars().next())
-        })
+        || value.starts_with(['/', '~'])
+        || drive
+        || sent == "file-names" && value.contains('/')
 }
 
 /// The person's user name and the computer's name, in lower case. Shorter names than three
@@ -536,38 +544,82 @@ fn decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Takes the keys out of an answer or a message, because a server may repeat the request in it.
-/// A user name is taken out only where it follows its parameter, as in `ssid=name`, so that a
-/// title with the same word stays whole.
+/// Takes the keys out of an answer or a message, because a server may repeat the request in it,
+/// encoded in any way. A user name is taken out only where it follows its parameter, as in
+/// `ssid=name`, so that a title with the same word stays whole.
 fn hide(text: &[u8], secrets: &[(&str, String)]) -> Vec<u8> {
-    let mut text = text.to_vec();
-    for (name, value) in secrets.iter().filter(|(_, value)| !value.is_empty()) {
-        for form in forms(value) {
-            let hidden = format!("{name}=(hidden)");
-            text = replace(&text, format!("{name}={form}").as_bytes(), hidden.as_bytes());
-            if name.contains("password") {
-                text = replace(&text, form.as_bytes(), b"(hidden)");
+    let secrets: Vec<_> = secrets.iter().filter(|(_, value)| !value.is_empty()).collect();
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    'text: while at < text.len() {
+        for (name, value) in &secrets {
+            let named = format!("{name}=");
+            let skip = match text[at..].starts_with(named.as_bytes()) {
+                true => named.len(),
+                false if name.contains("password") => 0,
+                false => continue,
+            };
+            if let Some(length) = repeats(&text[at + skip..], value.as_bytes()) {
+                out.extend_from_slice(&text[at..at + skip]);
+                out.extend_from_slice(b"(hidden)");
+                at += skip + length;
+                continue 'text;
             }
         }
+        out.push(text[at]);
+        at += 1;
     }
-    text
+    out
 }
 
-/// The ways an answer can repeat a key, longest first: as sent, with `%xx` in small letters or
-/// `+` for a space, as typed, and escaped in JSON with or without `\/` and `\u00e9`.
-fn forms(value: &str) -> Vec<String> {
-    let sent = encoded(value);
-    let mut forms = vec![
-        sent.replace("%20", "+"),
-        small_hex(&sent),
-        sent,
-        value.to_string(),
-        json(value, false),
-        json(value, true),
-    ];
-    forms.sort_by(|a, b| (Reverse(a.len()), a).cmp(&(Reverse(b.len()), b)));
-    forms.dedup();
-    forms
+/// How many bytes at the start of `text` say `value`, read as a URL or JSON would write it:
+/// `%xx` in either case, `+` for a space, and `\/`, `\\`, `\"` and `\u00e9`.
+fn repeats(text: &[u8], value: &[u8]) -> Option<usize> {
+    let (mut at, mut matched) = (0, 0);
+    while matched < value.len() {
+        let rest = &value[matched..];
+        let (said, length) = unit(&text[at..])?;
+        let (said, length) = match said {
+            Some(said) if rest.starts_with(&said) => (said, length),
+            _ if text[at] == b'+' && rest[0] == b' ' => (vec![b' '], 1),
+            _ if text[at] == rest[0] => (vec![rest[0]], 1),
+            _ => return None,
+        };
+        matched += said.len();
+        at += length;
+    }
+    Some(at)
+}
+
+/// The bytes that an escape at the start of `text` stands for, and its length; `None` for a
+/// byte that is no escape. Nothing at all at the end of `text`.
+fn unit(text: &[u8]) -> Option<(Option<Vec<u8>>, usize)> {
+    let hex = |from: usize, digits: usize| {
+        let digits = std::str::from_utf8(text.get(from..from + digits)?).ok()?;
+        u32::from_str_radix(digits, 16).ok()
+    };
+    let escape = match text.first()? {
+        b'%' => hex(1, 2).map(|byte| (vec![byte as u8], 3)),
+        b'\\' => match text.get(1) {
+            Some(c @ (b'/' | b'\\' | b'"')) => Some((vec![*c], 2)),
+            Some(b'u') => hex(2, 4).and_then(|unit| {
+                let low = hex(8, 4).filter(|_| text.get(6..8) == Some(b"\\u"));
+                let (c, length) = match (unit, low) {
+                    (0xD800..=0xDBFF, Some(low)) => {
+                        (char::from_u32(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)), 12)
+                    }
+                    _ => (char::from_u32(unit), 6),
+                };
+                Some((c?.to_string().into_bytes(), length))
+            }),
+            _ => None,
+        },
+        _ => None,
+    };
+    Some(match escape {
+        Some((bytes, length)) => (Some(bytes), length),
+        None => (None, 1),
+    })
 }
 
 /// As a URL carries it: every byte but letters, digits and `-._~` as `%XX`.
@@ -576,49 +628,4 @@ fn encoded(text: &str) -> String {
     text.bytes()
         .map(|byte| if keep(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") })
         .collect()
-}
-
-/// `%C3%A9` as `%c3%a9`.
-fn small_hex(sent: &str) -> String {
-    let mut out = String::with_capacity(sent.len());
-    let mut left = 0u8;
-    for c in sent.chars() {
-        out.push(if left > 0 { c.to_ascii_lowercase() } else { c });
-        left = if c == '%' { 2 } else { left.saturating_sub(1) };
-    }
-    out
-}
-
-/// Inside a JSON string. `strict` also escapes `/` and every character beyond ASCII, as PHP does.
-fn json(value: &str, strict: bool) -> String {
-    let mut out = String::new();
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '/' if strict => out.push_str("\\/"),
-            c if c < ' ' || strict && !c.is_ascii() => {
-                for unit in c.encode_utf16(&mut [0; 2]) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut at = 0;
-    while at < text.len() {
-        if text[at..].starts_with(from) {
-            out.extend_from_slice(to);
-            at += from.len();
-        } else {
-            out.push(text[at]);
-            at += 1;
-        }
-    }
-    out
 }

@@ -340,7 +340,7 @@ fn a_request_to_sources_holds_no_path_user_name_or_computer_name() {
     }
 
     let refused = |url: &str, query: &[(&str, &str)]| {
-        matches!(online.get(&SITE, url, query), Err(Error::Refused(_)))
+        matches!(online.get(&SITE, url, query), Err(Error::Private(_)))
     };
     let path = home.join("roms").join("Star Otter.sfc");
     assert!(refused(&site.url, &[("romnom", &path.to_string_lossy())]));
@@ -371,9 +371,18 @@ fn sources_send_a_name_in_a_title_but_not_in_a_path() {
     assert!(allowed(api, "Max Payne"));
     assert!(allowed(api, "Home Alone"));
     assert!(allowed(api, "Mega Man X / Rockman X"));
+    for title in ["AC/DC", "Ranma 1/2 - Hard Battle", "F/A-18 Hornet"] {
+        assert!(allowed(api, title), "{title}");
+    }
+    for path in ["/home/x/a.sfc", r"C:\a", "C:/a", "~/a", r"\\home\games\Home Alone.sfc"] {
+        assert!(!allowed(api, path), "{path}");
+    }
     assert!(!allowed(api, "/Users/max/roms/Max Payne.iso"));
-    assert!(!allowed(api, r"\\home\games\Home Alone.sfc"));
     assert!(!allowed("https://api.example.org/max/roms", "Max Payne"));
+    // A file name has no folders at all.
+    let file = |value: &str| check_private(&SITE, api, &[("romnom", value)], &personal).is_ok();
+    assert!(file("Ranma 1_2 - Hard Battle (Japan).sfc"));
+    assert!(!file("Ranma 1/2 - Hard Battle (Japan).sfc"));
 }
 
 #[test]
@@ -542,7 +551,7 @@ fn sources_without_an_answer_from_the_key_store_are_asked_without_the_account() 
 }
 
 #[test]
-fn sources_drop_a_refused_game_from_the_queue_with_the_reason_and_go_on() {
+fn sources_drop_a_game_whose_request_would_send_a_path_with_the_reason_and_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let online = online(dir.path(), &FakeKeys::default());
     let catalog = Catalog::in_memory().unwrap();
@@ -591,8 +600,39 @@ fn sources_send_only_the_parameters_they_list_under_what_the_person_agreed_to() 
     online.answer(&SITE, true).unwrap();
     let site = pretend(vec![]);
     let unlisted = online.get(&SITE, &site.url, &[("email", "otter@example.org")]);
-    assert!(matches!(unlisted, Err(Error::Refused(_))));
+    assert!(matches!(unlisted, Err(Error::Invalid(_))), "a mistake of the app's code");
     assert!(site.requests().is_empty());
+}
+
+#[test]
+fn sources_keep_the_queue_when_consent_is_taken_back_or_the_app_sends_an_unlisted_parameter() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    online.answer(&SITE, true).unwrap();
+    let catalog = Catalog::in_memory().unwrap();
+    let games = ["Orbit", "Star Otter", "Comet"];
+    let games = games.map(|title| catalog.add_release(&testing::game("snes", title)).unwrap());
+    catalog.queue_lookups(SITE.id, &games).unwrap();
+    let site = pretend(vec![("200 OK", "", "")]);
+
+    // An unlisted parameter stops the run at the first game.
+    let unlisted = work_through(&catalog, &online, &SITE, &(), |_| {
+        online.get(&SITE, &site.url, &[("email", "otter@example.org")]).map(|_| ())
+    });
+    assert!(matches!(unlisted, Err(Error::Invalid(_))));
+    assert_eq!(catalog.queued_lookups(SITE.id).unwrap(), games);
+
+    // The person says no while the first game is looked up.
+    let taken_back = work_through(&catalog, &online, &SITE, &(), |release| {
+        online.get(&SITE, &site.url, &[("crc", "1A2B3C4D")])?;
+        if release == games[0] {
+            online.answer(&SITE, false)?;
+        }
+        Ok(())
+    });
+    assert!(matches!(taken_back, Err(Error::Refused(_))));
+    assert_eq!(catalog.queued_lookups(SITE.id).unwrap(), &games[1..]);
+    assert_eq!(site.requests().len(), 1);
 }
 
 #[test]
@@ -602,4 +642,19 @@ fn sources_never_wait_longer_than_a_week_also_when_the_clock_went_back() {
     online.wait(&SITE, now() + 10 * WAIT_LONGEST).unwrap();
     let until = online.waits_until(&SITE).unwrap().unwrap();
     assert!(until <= now() + WAIT_LONGEST);
+}
+
+#[test]
+fn sources_hide_a_key_however_an_answer_escapes_it() {
+    let secrets = [("sspassword", "a b~é".to_string())];
+    let echo = "x a+b~%c3%a9 y a%20b%7E%C3%A9 z sspassword=a+b%7e%C3%a9 j a b~\\u00e9 k a b~é.";
+    let hidden = String::from_utf8(hide(echo.as_bytes(), &secrets)).unwrap();
+    assert_eq!(
+        hidden, "x (hidden) y (hidden) z sspassword=(hidden) j (hidden) k (hidden).",
+        "{echo}"
+    );
+    // A user name only after its parameter, so that a title with the same word stays.
+    let secrets = [("ssid", "otter".to_string())];
+    let hidden = hide(b"Star Otter otter ssid=ot%74er", &secrets);
+    assert_eq!(String::from_utf8(hidden).unwrap(), "Star Otter otter ssid=(hidden)");
 }
