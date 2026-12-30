@@ -29,6 +29,11 @@ export interface Api {
   openFile(fileId: number): Promise<void>
   credits(): Promise<T.Credit[]>
   showLogs(): Promise<void>
+  /** Asks GitHub for the newest release when the person presses the button. Nothing is
+   *  downloaded. Rejects without a connection. */
+  checkNewVersion(): Promise<T.NewVersion>
+  /** Opens the page of the newest release in the browser. */
+  showNewVersion(): Promise<void>
 
   // Vault
   /** Opens the vault of the last session, or says why it can't. */
@@ -196,6 +201,8 @@ const tauri: Api = {
   openFile: (fileId) => invoke('open_file', { fileId }),
   credits: () => invoke('credits'),
   showLogs: () => invoke('show_logs'),
+  checkNewVersion: () => invoke('check_new_version'),
+  showNewVersion: () => invoke('show_new_version'),
 
   openLastVault: () => invoke('open_last_vault'),
   openVault: (path) => invoke('open_vault', { path }),

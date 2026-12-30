@@ -76,14 +76,12 @@
     pointer-events: none;
   }
   /* Same width as `stacked` in GameTable: the marks are at the left there. */
-  @container list (max-width: 605px) {
-    button {
-      flex-basis: 30px;
-      height: 26px;
-    }
-    button:is(:hover, :focus-visible)::after {
-      right: auto;
-      left: calc(100% + 4px);
-    }
+  :global(:where(.w605)) button {
+    flex-basis: 30px;
+    height: 26px;
+  }
+  :global(:where(.w605)) button:is(:hover, :focus-visible)::after {
+    right: auto;
+    left: calc(100% + 4px);
   }
 </style>

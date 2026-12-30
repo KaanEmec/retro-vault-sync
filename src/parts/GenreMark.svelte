@@ -42,11 +42,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  @container list (max-width: 405px) {
-    span {
-      padding: 5px 4px;
-      gap: 4px;
-      font-size: 11px;
-    }
+  :global(:where(.w405)) span {
+    padding: 5px 4px;
+    gap: 4px;
+    font-size: 11px;
   }
 </style>

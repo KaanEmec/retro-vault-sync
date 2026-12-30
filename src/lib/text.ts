@@ -1119,7 +1119,7 @@ export const text = {
     jsonSave: 'Save file',
     jsonSaved: 'Game details saved',
     about: 'About and logs',
-    aboutText: 'Version, licences and where the logs are',
+    aboutText: 'Version, new versions, licences and where the logs are',
     backupsTitle: 'Catalog backups protect your edits',
     backupsText: 'Back up the whole vault separately to protect ROMs, BIOS files and media.',
 
@@ -1127,6 +1127,16 @@ export const text = {
     credits: { app: 'This app', data: 'Reference data', library: 'Libraries' },
     logs: 'Logs stay on this computer.',
     showLogs: 'Show logs',
+    check: 'Check for a new version',
+    checking: 'Checking…',
+    newVersion: (version: string) => `Version ${version} is out`,
+    newVersionText:
+      'Its page has the installers and what changed. The app doesn’t download or install anything by itself.',
+    openRelease: 'Open its page',
+    upToDate: 'This is the newest version',
+    noRelease: 'No version has been published yet',
+    offline: 'GitHub can’t be reached',
+    offlineText: 'Check the internet connection and try again.',
   },
 
   arcade: {

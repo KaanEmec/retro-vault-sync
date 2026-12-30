@@ -2,9 +2,10 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
-  import type { Credit } from '../../lib/types'
+  import type { ApiError, Credit, NewVersion } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
+  import Notice from '../../parts/Notice.svelte'
   import Version from '../../parts/Version.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -16,10 +17,63 @@
     (list) => (credits = list),
     (error) => app.fail(error),
   )
+
+  // Only the button asks GitHub. Nothing is downloaded.
+  let checking = $state(false)
+  let answer = $state.raw<NewVersion | null>(null)
+  let failed = $state.raw<{ title: string; text?: string } | null>(null)
+
+  async function check() {
+    checking = true
+    answer = failed = null
+    try {
+      answer = await api.checkNewVersion()
+    } catch (error) {
+      const { kind, message } = error as Partial<ApiError>
+      failed =
+        kind === 'refused' && message
+          ? { title: message }
+          : { title: words.offline, text: words.offlineText }
+    } finally {
+      checking = false
+    }
+  }
 </script>
 
 <Dialog title={text.common.app} {onclose}>
   <Version />
+  <p>
+    <Button icon="refresh" disabled={checking} onclick={check}>
+      {checking ? words.checking : words.check}
+    </Button>
+  </p>
+  {#if answer?.newer && answer.latest}
+    <Notice
+      icon="down"
+      tone="good"
+      role="status"
+      title={words.newVersion(answer.latest)}
+      text={words.newVersionText}
+    >
+      {#snippet action()}
+        <Button
+          kind="primary"
+          icon="link"
+          onclick={() => api.showNewVersion().catch((error) => app.fail(error))}
+        >
+          {words.openRelease}
+        </Button>
+      {/snippet}
+    </Notice>
+  {:else if answer}
+    <Notice
+      icon="verified"
+      role="status"
+      title={answer.latest ? words.upToDate : words.noRelease}
+    />
+  {:else if failed}
+    <Notice icon="network" tone="warn" role="status" title={failed.title} text={failed.text} />
+  {/if}
   <p>{words.licence}</p>
   {#each kinds as kind (kind)}
     {const list = $derived(credits.filter((credit) => credit.kind === kind))}

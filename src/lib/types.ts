@@ -63,6 +63,12 @@ export interface AppInfo {
   os: 'windows' | 'macos' | 'linux'
 }
 
+export interface NewVersion {
+  /** `null` while no version is published. */
+  latest: string | null
+  newer: boolean
+}
+
 export interface Vault {
   id: string
   /** Name of the vault's folder. */
