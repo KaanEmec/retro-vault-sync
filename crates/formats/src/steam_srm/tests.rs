@@ -318,11 +318,43 @@ fn steam_srm_games_steam_couldnt_start_are_left_out_and_named() {
 }
 
 #[test]
-fn steam_srm_says_when_an_entry_already_in_the_list_has_the_same_title() {
-    let other = r#"[{"title": "Otter", "target": "/x", "launchOptions": "", "romFile": "/old"}]"#;
+fn steam_srm_says_when_an_entry_already_in_the_list_has_the_same_title_and_program() {
+    let codes = |program: &str| {
+        let other = json!([{"title": "Otter", "target": program, "romFile": "/old"}]);
+        let mut files = emudeck();
+        files.insert(LIST.into(), other.to_string().into());
+        let out = export(&files, "/home/deck", None, &[game("snes", "Otter.sfc", "Otter")]);
+        let notes = out.unwrap().notes.into_iter().map(|note| note.code);
+        notes.collect::<Vec<_>>()
+    };
+    assert_eq!(codes("/home/deck/Emulation/tools/launchers/retroarch.sh"), ["shared-title"]);
+    // Steam ROM Manager tells them apart by their program too.
+    assert!(codes("/usr/bin/mednafen").is_empty());
+}
+
+#[test]
+fn steam_srm_a_command_the_person_changed_in_the_list_stays() {
     let mut files = emudeck();
-    files.insert(LIST.into(), other.into());
-    let out = export(&files, "/home/deck", None, &[game("snes", "Otter.sfc", "Otter")]).unwrap();
-    let codes: Vec<&str> = out.notes.iter().map(|note| note.code.as_str()).collect();
-    assert_eq!(codes, ["shared-title"]);
+    let games = [game("snes", "Otter.sfc", "Otter"), game("snes", "Lamp.sfc", "Lamp")];
+    let first = export(&files, "/home/deck", None, &games).unwrap();
+    let text = String::from_utf8(first.files[0].1.clone()).unwrap();
+    let changed = text.replace("-L snes9x '/home/deck/Emulation/roms/snes/Otter.sfc'", "-L bsnes");
+    files.insert(LIST.into(), changed.clone().into_bytes());
+
+    let again = export(&files, "/home/deck", None, &games).unwrap();
+    assert_eq!(again.files[0].1, changed.as_bytes(), "the list stays as the person left it");
+    let notes: Vec<(&str, String)> = again
+        .notes
+        .iter()
+        .map(|note| (note.code.as_str(), note.path.as_ref().unwrap().display().to_string()))
+        .collect();
+    assert_eq!(notes, [("own-command", "Emulation/roms/snes/Otter.sfc".to_string())]);
+
+    // Another command keeps the ones in the list too, and a new title still comes in.
+    let renamed = [game("snes", "Otter.sfc", "Otter Two")];
+    let out = export(&files, "/home/deck", Some("/usr/bin/retroarch -L {core}"), &renamed);
+    let list = entries(&out.unwrap());
+    let entry = list.iter().find(|entry| entry["launchOptions"] == "-L bsnes").unwrap();
+    assert_eq!(entry["title"], "Otter Two");
+    assert_eq!(entry["target"], "/home/deck/Emulation/tools/launchers/retroarch.sh");
 }

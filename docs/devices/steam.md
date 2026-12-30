@@ -19,7 +19,7 @@ Not tried. Runs on: Linux, Windows, macOS. Rules taken from version: 2.6.3. [Rul
 - The parser's local artwork: Emulation/steam-rom-manager/tall/${title}.@(png|jpg), and the same with long, hero and logo, each in its own field. Use the whole path.
 - Set the parser's title modifier to ${title}, or Steam shows other titles than the vault.
 - Steam ROM Manager removes a game from Steam when it is no longer in the list.
-- Steam starts each game with the command in the list. Without EmuDeck, it is the one you entered.
+- Steam starts each game with the command in the list: EmuDeck's RetroArch, or the one you entered. A command you change in the list stays at the next export.
 
 ### Not established
 

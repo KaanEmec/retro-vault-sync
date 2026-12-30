@@ -87,14 +87,17 @@ pub(super) fn list(out: &mut Output, root: &str, command: &Command, games: &[&Ex
     let Ok(list) = steam_srm::render(&entries, old.as_deref()) else {
         return out.leave_alone(path);
     };
-    let shared = steam_srm::shared_titles(&list);
-    for (entry, game) in entries.iter().zip(listed) {
-        if shared.contains(&entry.title) {
-            let text = "Another game in the list has the same title. Steam ROM Manager adds only \
-                        the first."
-                .to_string();
-            out.note("shared-title", &folder(game), game, text);
-        }
+    for index in list.own_command {
+        let text = "The list starts this game with another command, which stays. Delete the \
+                    game's entry in the list to have the export write it again."
+            .to_string();
+        out.note("own-command", &folder(listed[index]), listed[index], text);
     }
-    out.put(path, list);
+    for index in list.shared_title {
+        let text = "Another game in the list has the same title and program. Steam ROM Manager \
+                    adds only the first."
+            .to_string();
+        out.note("shared-title", &folder(listed[index]), listed[index], text);
+    }
+    out.put(path, list.bytes);
 }

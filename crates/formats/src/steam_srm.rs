@@ -211,32 +211,72 @@ pub enum ListError {
     NotAList,
 }
 
+/// A list with the export's games in it.
+pub struct List {
+    pub bytes: Vec<u8>,
+    /// Entries that the list already starts with another command, which stays.
+    pub own_command: Vec<usize>,
+    /// Entries that share their program and title with another one in the list. Steam ROM Manager
+    /// adds only the first.
+    pub shared_title: Vec<usize>,
+}
+
 /// The list with these games in it. Entries that only the list has, and their unknown keys,
-/// stay. When nothing changes, the result is `existing`, byte for byte.
-pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<Vec<u8>, ListError> {
+/// stay. An entry that is there keeps its command, which the person may have changed, as
+/// RetroArch's playlists keep the core. When nothing changes, the result is `existing`, byte for
+/// byte.
+pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<List, ListError> {
     let existing = existing.filter(|bytes| !bytes.trim_ascii().is_empty());
     let before = existing.map(read).transpose()?;
     let mut items = before.clone().unwrap_or_default();
-    for entry in entries {
-        let found = items.iter().position(|item| item.get(FILE) == Some(&json!(entry.file)));
-        let item = match found {
-            Some(at) => &mut items[at],
+    let mut found: HashMap<String, usize> = HashMap::new();
+    for (index, item) in items.iter().enumerate() {
+        if let Some(file) = item.get(FILE).and_then(Value::as_str) {
+            found.entry(file.to_string()).or_insert(index);
+        }
+    }
+    let (mut own_command, mut places) = (Vec::new(), Vec::with_capacity(entries.len()));
+    for (index, entry) in entries.iter().enumerate() {
+        let at = match found.get(&entry.file) {
+            Some(&at) => at,
             None => {
-                items.push(Map::new());
-                items.last_mut().expect("just added")
+                items.push(Map::from_iter([
+                    ("target".into(), json!(entry.program)),
+                    ("startIn".into(), json!("")),
+                    ("launchOptions".into(), json!(entry.options)),
+                    ("appendArgsToExecutable".into(), json!(false)),
+                ]));
+                found.insert(entry.file.clone(), items.len() - 1);
+                items.len() - 1
             }
         };
+        let item = &mut items[at];
         item.insert("title".into(), json!(entry.title));
-        item.insert("target".into(), json!(entry.program));
-        item.entry("startIn").or_insert(json!(""));
-        item.insert("launchOptions".into(), json!(entry.options));
-        item.insert("appendArgsToExecutable".into(), json!(false));
         item.insert(FILE.into(), json!(entry.file));
+        let theirs = |key: &str| item.get(key).and_then(Value::as_str);
+        if theirs("target") != Some(&entry.program)
+            || theirs("launchOptions") != Some(&entry.options)
+        {
+            own_command.push(index);
+        }
+        places.push(at);
     }
-    match existing {
-        Some(existing) if before.as_ref() == Some(&items) => Ok(existing.to_vec()),
-        _ => Ok((serde_json::to_string_pretty(&items)? + "\n").into_bytes()),
+    // Steam ROM Manager tells games apart by their program and title (preview-builder.ts).
+    let key = |item: &Map<String, Value>| {
+        let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default();
+        (text("target").to_string(), text("title").to_string())
+    };
+    let mut count: HashMap<(String, String), usize> = HashMap::new();
+    for item in &items {
+        *count.entry(key(item)).or_default() += 1;
     }
+    let shared_title = (0..entries.len()).filter(|&index| count[&key(&items[places[index]])] > 1);
+    let shared_title = shared_title.collect();
+    let bytes = match existing {
+        Some(existing) if before.as_ref() == Some(&items) => existing.to_vec(),
+        _ => (serde_json::to_string_pretty(&items)? + "\n").into_bytes(),
+    };
+    Ok(List { bytes, own_command, shared_title })
 }
 
 /// A list, or a single entry as Steam ROM Manager also reads it.
@@ -253,12 +293,4 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Map<String, Value>>, ListError> {
         Value::Object(item) => Ok(vec![item]),
         _ => Err(ListError::NotAList),
     }
-}
-
-/// The titles that come more than once, in the order of the list.
-pub fn shared_titles(bytes: &[u8]) -> Vec<String> {
-    let items = read(bytes).unwrap_or_default();
-    let mut seen = HashSet::new();
-    let titles = items.iter().filter_map(|item| item.get("title")?.as_str());
-    titles.filter(|title| !seen.insert(*title)).map(str::to_string).collect()
 }
