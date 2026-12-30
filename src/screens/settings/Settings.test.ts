@@ -121,6 +121,72 @@ test('about names the version, licences, reference data and logs', async () => {
   await noDialog()
 })
 
+test('a new version is looked for only on request, and only its page is opened', async () => {
+  let asked = 0
+  let opened = 0
+  const { user } = await openSettings((_, api) => {
+    api.checkNewVersion = async () => {
+      asked++
+      return { latest: '1.0.0', newer: true }
+    }
+    api.showNewVersion = async () => void opened++
+  })
+  await user.click(row('About and logs'))
+  await within(dialog()).findByText('Version 0.1.0')
+  expect(asked).toBe(0)
+  await user.click(button('Check for a new version'))
+  const notice = await within(dialog()).findByRole('status')
+  expect(notice).toHaveTextContent('Version 1.0.0 is out')
+  expect(notice).toHaveTextContent('doesn’t download or install anything by itself')
+  await user.click(button('Open its page'))
+  expect([asked, opened]).toEqual([1, 1])
+})
+
+test('checking says when this is the newest version, or none is published', async () => {
+  let latest: string | null = '0.1.0'
+  const { user } = await openSettings((_, api) => {
+    api.checkNewVersion = async () => ({ latest, newer: false })
+  })
+  await user.click(row('About and logs'))
+  await user.click(button('Check for a new version'))
+  expect(await within(dialog()).findByRole('status')).toHaveTextContent(
+    'This is the newest version',
+  )
+  expect(screen.queryByRole('button', { name: 'Open its page' })).toBeNull()
+  latest = null
+  await user.click(button('Check for a new version'))
+  await waitFor(() =>
+    expect(within(dialog()).getByRole('status')).toHaveTextContent(
+      'No version has been published yet',
+    ),
+  )
+})
+
+test('checking without a connection says so and leaves no error behind', async () => {
+  let refused = false
+  const { user } = await openSettings((_, api) => {
+    api.checkNewVersion = async () => {
+      throw refused
+        ? { kind: 'refused', message: 'This copy of the app doesn’t know where.' }
+        : { kind: 'invalid', message: 'could not download https://api.github.com/: dns' }
+    }
+  })
+  await user.click(row('About and logs'))
+  await user.click(button('Check for a new version'))
+  const notice = await within(dialog()).findByRole('status')
+  expect(notice).toHaveTextContent('GitHub can’t be reached')
+  expect(notice).toHaveTextContent('Check the internet connection and try again.')
+  expect(notice).not.toHaveTextContent('dns')
+  refused = true
+  await user.click(button('Check for a new version'))
+  await waitFor(() =>
+    expect(within(dialog()).getByRole('status')).toHaveTextContent(
+      'This copy of the app doesn’t know where.',
+    ),
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 test('the appearance can follow the system, or be light or dark', async () => {
   const { user } = await openSettings()
   const theme = screen.getByRole('combobox', { name: 'Theme' })

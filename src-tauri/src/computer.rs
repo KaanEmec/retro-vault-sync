@@ -3,6 +3,7 @@
 use crate::error::{Result, refused};
 use crate::state::App;
 use engine::catalog::files::{FileKind, StoredFile};
+use engine::new_version;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::Window;
@@ -17,6 +18,28 @@ pub struct AppInfo {
 
 pub fn app_info(_: &App) -> Result<AppInfo> {
     Ok(AppInfo { version: engine::VERSION, os: std::env::consts::OS })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewVersion {
+    /// `None` while no version is published.
+    latest: Option<String>,
+    newer: bool,
+}
+
+/// Asks GitHub for the newest release. Only a button calls it; nothing is downloaded.
+pub fn check_new_version(_: &App) -> Result<NewVersion> {
+    let latest = new_version::latest()?;
+    let newer =
+        latest.as_deref().is_some_and(|latest| new_version::is_newer(latest, engine::VERSION));
+    Ok(NewVersion { latest, newer })
+}
+
+/// Opens the page of the newest release in the browser.
+pub fn show_new_version(_: &App) -> Result<()> {
+    tauri_plugin_opener::open_url(new_version::release_page()?, None::<&str>)
+        .map_err(|e| refused(e.to_string()))
 }
 
 // The pickers are async because a blocking dialog must not hold the main thread.

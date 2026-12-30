@@ -5,7 +5,7 @@
 //! on a thread of its own, because a slow drive must not hold the window.
 
 use crate::attention::{Answer, Attention, CheckResult};
-use crate::computer::{self, AppInfo};
+use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::GameDatabase;
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
@@ -82,6 +82,8 @@ commands! {
     }
     computer {
         app_info() -> AppInfo;
+        check_new_version() -> NewVersion;
+        show_new_version() -> ();
         show_file(file_id: i64) -> ();
         show_folder(path: PathBuf) -> ();
         open_file(file_id: i64) -> ();

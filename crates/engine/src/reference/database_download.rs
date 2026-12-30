@@ -53,11 +53,20 @@ fn manifest_at(url: &str) -> Result<Option<Manifest>> {
     serde_json::from_str(&body).map(Some).map_err(|e| failed(url, e))
 }
 
-fn failed(url: &str, why: impl std::fmt::Display) -> Error {
+pub(crate) fn failed(url: &str, why: impl std::fmt::Display) -> Error {
     Error::Invalid(format!("could not download {url}: {why}"))
 }
 
 fn get(url: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>> {
+    let mut request = agent(url)?.get(url);
+    if from > 0 {
+        request = request.header("Range", &format!("bytes={from}-"));
+    }
+    request.call().map_err(|e| failed(url, e))
+}
+
+/// A client for `url`, which must be HTTPS or on this computer.
+pub(crate) fn agent(url: &str) -> Result<ureq::Agent> {
     // Plain HTTP only reaches this computer.
     let secure = url.starts_with("https://");
     if !secure && !url.starts_with("http://127.0.0.1:") {
@@ -73,19 +82,14 @@ fn get(url: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>> {
         .unversioned_rustls_crypto_provider(provider)
         .root_certs(RootCerts::from(trusted))
         .build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    Ok(ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(secure)
         .user_agent("RetroVaultSync")
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
-        .into();
-    let mut request = agent.get(url);
-    if from > 0 {
-        request = request.header("Range", &format!("bytes={from}-"));
-    }
-    request.call().map_err(|e| failed(url, e))
+        .into())
 }
 
 /// The unfinished download. Its name carries the digest, so an older version's
