@@ -5,7 +5,7 @@ use crate::Result;
 use std::collections::{HashMap, HashSet};
 
 /// The entry of a game database that a release was recognised as.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Match {
     pub database: String,
     pub list: String,
@@ -15,6 +15,9 @@ pub struct Match {
     pub algo: String,
     pub verified: bool,
 }
+
+/// How many databases a game remembers being looked up in.
+const KEPT_LOOKUPS: usize = 8;
 
 impl Catalog {
     pub fn set_match(&self, release: i64, found: &Match) -> Result<()> {
@@ -54,19 +57,35 @@ impl Catalog {
         Ok(rows.into_iter().collect())
     }
 
-    /// Releases that weren't looked up in this game database yet.
-    pub(crate) fn releases_to_look_up(&self, database: &str) -> Result<Vec<i64>> {
+    /// Releases that weren't looked up in one of these game databases yet. A database that is
+    /// gone asks for nothing, so removing one changes no game.
+    pub(crate) fn releases_to_look_up(&self, databases: &[String]) -> Result<Vec<i64>> {
         self.rows(
             "SELECT id FROM releases WHERE NOT EXISTS
-               (SELECT 1 FROM lookups WHERE release_id = id AND database = ?1) ORDER BY id",
-            [database],
+               (SELECT 1 FROM lookups l WHERE l.release_id = id AND NOT EXISTS
+                  (SELECT 1 FROM json_each(?1) WHERE instr(l.database, value) = 0)) ORDER BY id",
+            [to_json(&databases)?],
             |r| r.get(0),
         )
     }
 
-    pub(crate) fn set_looked_up(&self, release: i64, database: &str) -> Result<()> {
+    /// Keeps the databases that the game was looked up in before, too, so that a vault used on
+    /// two computers with different files isn't looked up again at each change. Old versions
+    /// of the project's database drop out after a few.
+    pub(crate) fn set_looked_up(&self, release: i64, databases: &[String]) -> Result<()> {
+        let before: Vec<String> =
+            self.rows("SELECT database FROM lookups WHERE release_id = ?1", [release], |r| {
+                r.get(0)
+            })?;
+        let mut all = databases.to_vec();
+        for id in before.iter().flat_map(|ids| ids.split(' ')) {
+            if !id.is_empty() && !all.iter().any(|known| known == id) {
+                all.push(id.to_string());
+            }
+        }
+        all.truncate(databases.len().max(KEPT_LOOKUPS));
         let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
-        self.execute(sql, (release, database))?;
+        self.execute(sql, (release, all.join(" ")))?;
         Ok(())
     }
 

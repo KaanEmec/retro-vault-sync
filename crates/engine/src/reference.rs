@@ -1,5 +1,6 @@
-//! The optional game database, built by the `gamedb` crate. Without it every
-//! lookup answers nothing and the app takes names from the files.
+//! The optional game database, built by the `gamedb` crate, and the database files that the
+//! person added. Without any every lookup answers nothing and the app takes names from the
+//! files.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -13,8 +14,10 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_ite
 use crate::{Error, Result, hash};
 
 pub mod database_download;
+pub mod database_files;
 #[cfg(test)]
 mod tests;
+pub mod write;
 
 /// The `user_version` this reader understands.
 const SCHEMA: i64 = 1;
@@ -89,9 +92,13 @@ struct Candidate {
 }
 
 pub struct Reference {
-    db: Option<Connection>,
-    /// Titles per console, read on the first unknown name.
-    titles: RefCell<HashMap<String, Vec<Candidate>>>,
+    /// The project's database first, then the files that the person added, oldest first. A
+    /// match by content in any of them comes before a match by name in any, and among matches
+    /// of one kind the first database decides. Recognition asks before such a match changes a
+    /// game that has a match already.
+    dbs: Vec<Connection>,
+    /// Titles per database and console, read on the first unknown name.
+    titles: RefCell<HashMap<(usize, String), Vec<Candidate>>>,
 }
 
 fn unreadable(e: rusqlite::Error) -> Error {
@@ -138,88 +145,59 @@ fn numbers(title: &str) -> Vec<String> {
 impl Reference {
     /// No database.
     pub fn none() -> Self {
-        Self { db: None, titles: RefCell::default() }
+        Self { dbs: Vec::new(), titles: RefCell::default() }
     }
 
     /// Opens the database read-only. A file that is not there is not an error.
     pub fn open(path: &Path) -> Result<Self> {
-        if !path.exists() {
-            return Ok(Self::none());
+        Ok(Self { dbs: connect(path)?.into_iter().collect(), titles: RefCell::default() })
+    }
+
+    /// The project's database at `path` and the files added to `added`, see
+    /// [`database_files`]. One that can't be read is left out, and returned with the reason.
+    pub fn open_all(path: &Path, added: &Path) -> (Self, Vec<Error>) {
+        let (mut found, mut broken) = (Self::none(), Vec::new());
+        let files = database_files::files(added).unwrap_or_else(|error| {
+            broken.push(error);
+            Vec::new()
+        });
+        for file in std::iter::once(path.to_path_buf()).chain(files) {
+            match connect(&file) {
+                Ok(db) => found.dbs.extend(db),
+                Err(error) => broken.push(error),
+            }
         }
-        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let db = Connection::open_with_flags(path, flags).map_err(unreadable)?;
-        // The file may be one a person picked: its schema gets no say.
-        db.execute_batch("PRAGMA trusted_schema = OFF").map_err(unreadable)?;
-        let version: i64 =
-            db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(unreadable)?;
-        let tables: i64 = db
-            .query_row(
-                "SELECT count(*) FROM sqlite_schema WHERE type = 'table'
-                 AND name IN ('lists', 'entries', 'files', 'serials')",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(unreadable)?;
-        if version != SCHEMA || tables != 4 {
-            return Err(Error::Invalid(format!(
-                "{}: not a game database this app can read",
-                path.display()
-            )));
-        }
-        Ok(Self { db: Some(db), titles: RefCell::default() })
+        (found, broken)
     }
 
     pub fn is_available(&self) -> bool {
-        self.db.is_some()
+        !self.dbs.is_empty()
     }
 
-    /// Changes with every list or version in it. `None` without a database.
-    pub(crate) fn id(&self) -> Result<Option<String>> {
-        let lists = self.lists()?.into_iter();
-        let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
-        Ok(self.is_available().then(|| hash::sha256_of(format!("{names:?}"))))
+    /// One for each database, which changes with every list or version in it.
+    pub(crate) fn ids(&self) -> Result<Vec<String>> {
+        let ids = self.dbs.iter().map(|db| {
+            let lists = lists(db)?.into_iter();
+            let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
+            Ok(hash::sha256_of(format!("{names:?}")))
+        });
+        ids.collect()
     }
 
     pub fn lists(&self) -> Result<Vec<List>> {
-        let Some(db) = &self.db else { return Ok(Vec::new()) };
-        let mut query = db
-            .prepare("SELECT source, name, version, notice FROM lists ORDER BY id")
-            .map_err(unreadable)?;
-        let rows = query
-            .query_map([], |r| {
-                Ok(List {
-                    source: r.get(0)?,
-                    name: r.get(1)?,
-                    version: r.get(2)?,
-                    notice: r.get(3)?,
-                })
-            })
-            .map_err(unreadable)?;
-        rows.collect::<rusqlite::Result<_>>().map_err(unreadable)
+        let mut all = Vec::new();
+        for db in &self.dbs {
+            all.extend(lists(db)?);
+        }
+        Ok(all)
     }
 
     /// A file by its content. Give every form of it, such as raw and without header.
     /// An entry of `system` is preferred, another console still counts.
     pub fn file(&self, system: Option<&str>, forms: &[Fingerprint]) -> Result<Option<Match>> {
-        let Some(db) = &self.db else { return Ok(None) };
-        for by in [Evidence::Sha1, Evidence::Md5, Evidence::Crc32] {
-            for form in forms {
-                let found = hits(db, form, by).map_err(unreadable)?;
-                if found.is_empty() {
-                    continue;
-                }
-                // Without a SHA-1 a CRC32 can stand for two different files.
-                let distinct: HashSet<_> = found.iter().filter_map(|h| h.sha1.as_ref()).collect();
-                let ambiguous = by == Evidence::Crc32 && form.sha1.is_none() && distinct.len() > 1;
-                let ids: Vec<i64> = found.iter().map(|h| h.entry).collect();
-                let matches = matches(db, &ids, by).map_err(unreadable)?;
-                if ambiguous && !same_game(&matches) {
-                    return Ok(None);
-                }
-                return Ok(prefer(matches, system).map(|(id, mut m)| {
-                    m.verified = !found.iter().any(|h| h.entry == id && h.bad);
-                    m
-                }));
+        for db in &self.dbs {
+            if let Some(found) = file(db, system, forms).map_err(unreadable)? {
+                return Ok(Some(found));
             }
         }
         Ok(None)
@@ -233,76 +211,66 @@ impl Reference {
         tracks: &[Fingerprint],
         serial: Option<&str>,
     ) -> Result<Option<Match>> {
-        let Some(db) = &self.db else { return Ok(None) };
-        if let Some(found) = by_tracks(db, system, tracks).map_err(unreadable)? {
-            return Ok(Some(found));
+        for db in &self.dbs {
+            if let Some(found) = by_tracks(db, system, tracks).map_err(unreadable)? {
+                return Ok(Some(found));
+            }
         }
         let Some(serial) = serial else { return Ok(None) };
-        let serial: String = serial.chars().filter(char::is_ascii_alphanumeric).collect();
-        let mut query = db
-            .prepare_cached("SELECT entry_id FROM serials WHERE serial = ?1")
-            .map_err(unreadable)?;
-        let ids = query
-            .query_map([serial.to_ascii_uppercase()], |r| r.get(0))
-            .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
-            .map_err(unreadable)?;
-        let mut found = matches(db, &ids, Evidence::Serial).map_err(unreadable)?;
-        if let Some(system) = system {
-            found.retain(|(_, m)| m.system == system);
-        }
-        if !same_game(&found) {
-            return Ok(None);
-        }
-        // Several revisions can carry one serial: then the revision is not known.
-        let several = found.iter().any(|(_, m)| m.revision != found[0].1.revision);
-        Ok(prefer(found, system).map(|(_, mut m)| {
-            if several {
-                m.revision = None;
+        for db in &self.dbs {
+            if let Some(found) = by_serial(db, system, serial).map_err(unreadable)? {
+                return Ok(Some(found));
             }
-            m
-        }))
+        }
+        Ok(None)
     }
 
     /// An entry of this console with the same name, tags included. `name` has no
     /// extension. This is a suggestion, never proof.
     pub fn name(&self, system: &str, name: &str) -> Result<Option<Match>> {
-        let Some(db) = &self.db else { return Ok(None) };
-        let mut query =
-            db.prepare_cached("SELECT id FROM entries WHERE name_key = ?1").map_err(unreadable)?;
-        let ids = query
-            .query_map([name_key(name)], |r| r.get(0))
-            .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
-            .map_err(unreadable)?;
-        let mut found = matches(db, &ids, Evidence::Name).map_err(unreadable)?;
-        found.retain(|(_, m)| m.system == system);
-        Ok(prefer(found, Some(system)).map(|(_, m)| m))
+        for db in &self.dbs {
+            let mut query = db
+                .prepare_cached("SELECT id FROM entries WHERE name_key = ?1")
+                .map_err(unreadable)?;
+            let ids = query
+                .query_map([name_key(name)], |r| r.get(0))
+                .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
+                .map_err(unreadable)?;
+            let mut found = matches(db, &ids, Evidence::Name).map_err(unreadable)?;
+            found.retain(|(_, m)| m.system == system);
+            if let Some((_, found)) = prefer(found, Some(system)) {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
     /// Up to three games of this console with a similar title, best first, to ask
     /// about. The score is the share of two-letter pairs both titles have, from 0 to 1.
     /// Tags are ignored and numbers must be equal.
     pub fn similar(&self, system: &str, name: &str) -> Result<Vec<(Match, f32)>> {
-        let Some(db) = &self.db else { return Ok(Vec::new()) };
         let title = names::parse(&format!("{name}.rom"), false).title;
         let (wanted, wanted_numbers) = (pairs(&title), numbers(&title));
         let mut titles = self.titles.borrow_mut();
-        if !titles.contains_key(system) {
-            titles.insert(system.to_string(), candidates(db, system).map_err(unreadable)?);
+        let mut scored: Vec<(f32, usize, i64)> = Vec::new();
+        for (at, db) in self.dbs.iter().enumerate() {
+            let key = (at, system.to_string());
+            if !titles.contains_key(&key) {
+                titles.insert(key.clone(), candidates(db, system).map_err(unreadable)?);
+            }
+            scored.extend(titles[&key].iter().filter(|c| c.numbers == wanted_numbers).filter_map(
+                |c| {
+                    let common = common(&wanted, &c.pairs);
+                    let score = 2.0 * common as f32 / (wanted.len() + c.pairs.len()).max(1) as f32;
+                    (score >= SIMILAR).then_some((score, at, c.entry))
+                },
+            ));
         }
-        let mut scored: Vec<(f32, i64)> = titles[system]
-            .iter()
-            .filter(|c| c.numbers == wanted_numbers)
-            .filter_map(|c| {
-                let common = common(&wanted, &c.pairs);
-                let score = 2.0 * common as f32 / (wanted.len() + c.pairs.len()).max(1) as f32;
-                (score >= SIMILAR).then_some((score, c.entry))
-            })
-            .collect();
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
         let mut seen = HashSet::new();
         let mut result = Vec::new();
-        for (score, id) in scored {
-            for (_, m) in matches(db, &[id], Evidence::Name).map_err(unreadable)? {
+        for (score, at, id) in scored {
+            for (_, m) in matches(&self.dbs[at], &[id], Evidence::Name).map_err(unreadable)? {
                 if seen.insert(m.parent.clone()) {
                     result.push((m, score));
                 }
@@ -313,6 +281,100 @@ impl Reference {
         }
         Ok(result)
     }
+}
+
+/// A game database, read-only. `None` when there is no file.
+fn connect(path: &Path) -> Result<Option<Connection>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = Connection::open_with_flags(path, flags).map_err(unreadable)?;
+    // The file may be one a person picked: its schema gets no say.
+    db.execute_batch("PRAGMA trusted_schema = OFF").map_err(unreadable)?;
+    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(unreadable)?;
+    let tables: i64 = db
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table'
+             AND name IN ('lists', 'entries', 'files', 'serials')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(unreadable)?;
+    if version != SCHEMA || tables != 4 {
+        return Err(Error::Invalid(format!(
+            "{}: not a game database this app can read",
+            path.display()
+        )));
+    }
+    Ok(Some(db))
+}
+
+fn lists(db: &Connection) -> Result<Vec<List>> {
+    let mut query = db
+        .prepare("SELECT source, name, version, notice FROM lists ORDER BY id")
+        .map_err(unreadable)?;
+    let rows = query
+        .query_map([], |r| {
+            Ok(List { source: r.get(0)?, name: r.get(1)?, version: r.get(2)?, notice: r.get(3)? })
+        })
+        .map_err(unreadable)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(unreadable)
+}
+
+fn file(
+    db: &Connection,
+    system: Option<&str>,
+    forms: &[Fingerprint],
+) -> rusqlite::Result<Option<Match>> {
+    for by in [Evidence::Sha1, Evidence::Md5, Evidence::Crc32] {
+        for form in forms {
+            let found = hits(db, form, by)?;
+            if found.is_empty() {
+                continue;
+            }
+            // Without a SHA-1 a CRC32 can stand for two different files.
+            let distinct: HashSet<_> = found.iter().filter_map(|h| h.sha1.as_ref()).collect();
+            let ambiguous = by == Evidence::Crc32 && form.sha1.is_none() && distinct.len() > 1;
+            let ids: Vec<i64> = found.iter().map(|h| h.entry).collect();
+            let matches = matches(db, &ids, by)?;
+            if ambiguous && !same_game(&matches) {
+                return Ok(None);
+            }
+            return Ok(prefer(matches, system).map(|(id, mut m)| {
+                m.verified = !found.iter().any(|h| h.entry == id && h.bad);
+                m
+            }));
+        }
+    }
+    Ok(None)
+}
+
+fn by_serial(
+    db: &Connection,
+    system: Option<&str>,
+    serial: &str,
+) -> rusqlite::Result<Option<Match>> {
+    let serial: String = serial.chars().filter(char::is_ascii_alphanumeric).collect();
+    let mut query = db.prepare_cached("SELECT entry_id FROM serials WHERE serial = ?1")?;
+    let ids = query
+        .query_map([serial.to_ascii_uppercase()], |r| r.get(0))
+        .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)?;
+    let mut found = matches(db, &ids, Evidence::Serial)?;
+    if let Some(system) = system {
+        found.retain(|(_, m)| m.system == system);
+    }
+    if !same_game(&found) {
+        return Ok(None);
+    }
+    // Several revisions can carry one serial: then the revision is not known.
+    let several = found.iter().any(|(_, m)| m.revision != found[0].1.revision);
+    Ok(prefer(found, system).map(|(_, mut m)| {
+        if several {
+            m.revision = None;
+        }
+        m
+    }))
 }
 
 fn candidates(db: &Connection, system: &str) -> rusqlite::Result<Vec<Candidate>> {

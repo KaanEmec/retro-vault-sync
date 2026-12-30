@@ -11,6 +11,7 @@
   import { bytes } from '../lib/format'
   import { text } from '../lib/text'
   import type { GameDatabase } from '../lib/types'
+  import AddDatabaseFile from './AddDatabaseFile.svelte'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
   import Icon from './Icon.svelte'
@@ -78,6 +79,15 @@
       task.stopped = false
       await load()
       oninstalled?.()
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  async function addFile() {
+    try {
+      const path = await api.pickFile(words.addFile, ['dat', 'xml', 'zip', 'ini'])
+      if (path) app.databaseFile = path
     } catch (error) {
       app.fail(error)
     }
@@ -186,7 +196,13 @@
         {/if}
       </div>
     {/if}
+    <p class="apart">{words.apart}</p>
+    <Button icon="import" onclick={addFile}>{words.addFile}</Button>
   </section>
+{/if}
+
+{#if !offer && app.databaseFile}
+  <AddDatabaseFile path={app.databaseFile} onclose={() => (app.databaseFile = null)} />
 {/if}
 
 {#if removing}
@@ -232,5 +248,9 @@
   }
   .buttons {
     margin-top: 12px;
+  }
+  .apart {
+    margin-top: 16px;
+    color: var(--muted);
   }
 </style>

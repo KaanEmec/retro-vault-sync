@@ -1426,6 +1426,27 @@ export const text = {
     remove: 'Remove',
     removeTitle: 'Remove the game database?',
     removeExplain: 'Games keep their titles and matches. Later imports are not matched against it.',
+    addFile: 'Add a list file',
+    addFileTitle: 'Add a list file to recognise games',
+    reading: (name: string) => `Reading ${name}`,
+    readingProgress: (done: number, total: number) => `${number(done)} of ${number(total)} files`,
+    apart:
+      'Lists from No-Intro, Redump, TOSEC or MAME, a zip with a whole pack, or support files such as catver.ini. They stay on this computer beside the game database, and each can be removed alone.',
+    brings: (games: number, consoles: number) =>
+      `${count(games, 'game')} for ${count(consoles, 'system')}`,
+    lists: (lists: number, games: number) => `${count(lists, 'list')} · ${count(games, 'game')}`,
+    systemOf: (name: string) => `System of ${name}`,
+    unknown: 'Which system is this?',
+    chooseSystem: 'Choose a system',
+    leaveOut: 'Leave it out',
+    suggested: 'Suggested',
+    allSystems: 'All systems',
+    support: (sets: number) => `details of ${count(sets, 'set')}`,
+    skipped: (files: number) => `${count(files, 'file')} skipped`,
+    more: (files: number) => `and ${number(files)} more`,
+    add: 'Add',
+    adding: (name: string) => `Adding ${name}…`,
+    nothing: 'Choose a system for at least one list.',
   },
 }
 

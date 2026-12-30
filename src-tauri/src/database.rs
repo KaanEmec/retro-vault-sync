@@ -2,10 +2,12 @@
 
 use crate::error::{Result, refused};
 use crate::log;
-use crate::state::App;
+use crate::state::{App, lock};
+use engine::reference::database_files::{self, Console, Skipped, Support};
 use engine::reference::{Reference, database_download as download};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,6 +33,22 @@ pub struct Offer {
 
 pub fn path(app: &App) -> PathBuf {
     app.folders.data.join("games.sqlite")
+}
+
+/// The database files that the person added, apart from the project's database. They stay on
+/// this computer: what they recognised is in the vault's catalog.
+pub fn added(app: &App) -> PathBuf {
+    app.folders.data.join("databases")
+}
+
+/// What a database file brings, before it is added.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseFile {
+    pub name: String,
+    pub consoles: Vec<Console>,
+    pub support: Vec<Support>,
+    pub skipped: Vec<Skipped>,
 }
 
 /// Whether imported games are compared with a game database.
@@ -80,6 +98,40 @@ pub fn use_game_database_file(app: &Arc<App>, path: PathBuf) -> Result<()> {
 
 pub fn remove_game_database(app: &Arc<App>) -> Result<()> {
     replace(app, |path| Ok(download::remove(path)?))
+}
+
+/// Reads a list, a pack of lists or a support file that the person dropped or picked.
+pub fn read_database_file(app: &Arc<App>, path: PathBuf) -> Result<DatabaseFile> {
+    // Its staged copy goes before the next one is read.
+    lock(&app.database_file).take();
+    let prepared = app.run_task("database-file", |progress| {
+        Ok(database_files::read(&path, &added(app), progress)?)
+    })?;
+    let answer = DatabaseFile {
+        name: prepared.name.clone(),
+        consoles: prepared.consoles.clone(),
+        support: prepared.support.clone(),
+        skipped: prepared.skipped.clone(),
+    };
+    *lock(&app.database_file) = Some(prepared);
+    Ok(answer)
+}
+
+/// Adds the file that was read last. `systems` holds the person's answer for a console, `None`
+/// to leave it out.
+pub fn add_database_file(app: &Arc<App>, systems: BTreeMap<String, Option<String>>) -> Result<()> {
+    let prepared = lock(&app.database_file).take();
+    let prepared = prepared.ok_or_else(|| refused("Choose the database file again."))?;
+    database_files::add(prepared, &added(app), &systems)?;
+    // The games are looked up again, now also in this file.
+    app.hashing.stop();
+    crate::import::recognise_games(app);
+    Ok(())
+}
+
+pub fn forget_database_file(app: &App) -> Result<()> {
+    lock(&app.database_file).take();
+    Ok(())
 }
 
 /// Recognition reads the database, and Windows doesn't replace a file that is open. It goes on

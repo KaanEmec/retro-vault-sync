@@ -1201,6 +1201,7 @@ dependencies = [
 name = "gamedb"
 version = "0.1.0"
 dependencies = [
+ "engine",
  "flate2",
  "formats",
  "rusqlite",

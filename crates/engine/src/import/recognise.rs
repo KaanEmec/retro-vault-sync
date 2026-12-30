@@ -34,15 +34,13 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// `Error::Cancelled` when it was stopped; what it did so far is kept.
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let database = reference.id()?;
-    let releases = match &database {
-        Some(database) => catalog.releases_to_look_up(database)?,
-        None => Vec::new(),
-    };
+    let databases = reference.ids()?;
+    let releases =
+        if databases.is_empty() { Vec::new() } else { catalog.releases_to_look_up(&databases)? };
     for (index, chunk) in releases.chunks(STEP).enumerate() {
         progress.check()?;
         progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
-        catalog.batch(|| look_up(vault, reference, database.as_deref(), chunk))?;
+        catalog.batch(|| look_up(vault, reference, &databases, chunk))?;
     }
     let mut after = 0;
     loop {
@@ -63,11 +61,11 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
                 }
             }
             if since.elapsed() > PAUSE {
-                keep(vault, reference, database.as_deref(), &std::mem::take(&mut read))?;
+                keep(vault, reference, &databases, &std::mem::take(&mut read))?;
                 since = Instant::now();
             }
         }
-        keep(vault, reference, database.as_deref(), &read)?;
+        keep(vault, reference, &databases, &read)?;
         result?;
     }
 }
@@ -76,7 +74,7 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
 fn keep(
     vault: &Vault,
     reference: &Reference,
-    database: Option<&str>,
+    databases: &[String],
     read: &[(i64, Vec<FileHash>)],
 ) -> Result<()> {
     let catalog = &vault.catalog;
@@ -87,7 +85,7 @@ fn keep(
         let files: Vec<i64> = read.iter().map(|(file, _)| *file).collect();
         let users = catalog.releases_with_files(&files)?;
         let users: BTreeSet<i64> = users.into_iter().map(|(_, release)| release).collect();
-        look_up(vault, reference, database, &Vec::from_iter(users))
+        look_up(vault, reference, databases, &Vec::from_iter(users))
     })
 }
 
@@ -114,21 +112,24 @@ fn hashes(
 }
 
 /// Looks for the games in the game database: by content, by the serial on a disc, then by
-/// name. A similar name is only worth a question. Each game is looked up once in a `database`.
+/// name. A similar name is only worth a question. Each game is looked up once in the
+/// `databases`, and again when one is added.
 fn look_up(
     vault: &Vault,
     reference: &Reference,
-    database: Option<&str>,
+    databases: &[String],
     releases: &[i64],
 ) -> Result<()> {
     let catalog = &vault.catalog;
-    let Some(database) = database else { return Ok(()) };
+    if databases.is_empty() {
+        return Ok(());
+    }
     let known = catalog.matches(releases)?;
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
         if is_known || has_sets(&release.system) {
-            catalog.set_looked_up(release.id, database)?;
+            catalog.set_looked_up(release.id, databases)?;
             continue;
         }
         let files: Vec<i64> =
@@ -143,12 +144,27 @@ fn look_up(
             Some(found) => Some(found),
             None => reference.name(&release.system, name)?,
         };
-        if let Some(found) = found {
-            store(catalog, release.id, &found)?;
-        } else if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
-            ask_title(catalog, &release, similar)?;
+        let stored = known.get(&release.id);
+        match found {
+            // A database sets the title only while it is the guess from the file name. Another
+            // match, or an answer of the person, is never replaced without a yes.
+            Some(found) if stored.is_none() && !catalog.answered_title(release.id)? => {
+                store(catalog, release.id, &found)?;
+            }
+            Some(found) if title_key(release.title()) == title_key(&found.title) => {
+                if stored.is_none_or(|stored| !stored.verified) {
+                    catalog.set_match(release.id, &match_of(&found))?;
+                }
+            }
+            Some(found) if stored.is_some_and(|stored| is_entry(stored, &found)) => {}
+            Some(found) => ask_title(catalog, &release, &found, DATABASE_MATCH)?,
+            None => {
+                if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
+                    ask_title(catalog, &release, similar, FILE_NAME_MATCH)?;
+                }
+            }
         }
-        catalog.set_looked_up(release.id, database)?;
+        catalog.set_looked_up(release.id, databases)?;
     }
     Ok(())
 }
@@ -239,6 +255,26 @@ fn serial(vault: &Vault, file: &StoredFile) -> Option<String> {
     sniff(&mut content, file.size, &file.path)?.serial
 }
 
+/// A title that a similar file name suggests.
+pub const FILE_NAME_MATCH: &str = "file-name-match";
+/// Another title for a game that has one from a database or from the person's answer.
+pub const DATABASE_MATCH: &str = "database-match";
+
+fn is_entry(stored: &Match, found: &reference::Match) -> bool {
+    (&stored.database, &stored.list, &stored.entry) == (&found.source, &found.list, &found.entry)
+}
+
+fn match_of(found: &reference::Match) -> Match {
+    Match {
+        database: found.source.clone(),
+        list: found.list.clone(),
+        version: found.version.clone(),
+        entry: found.entry.clone(),
+        algo: found.by.as_str().into(),
+        verified: found.verified && !matches!(found.by, Evidence::Name | Evidence::Serial),
+    }
+}
+
 fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()> {
     let guesses = [
         (Field::Title, Some(&found.title)),
@@ -248,35 +284,35 @@ fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()
     let values: Fields =
         guesses.into_iter().filter_map(|(field, value)| Some((field, value?.clone()))).collect();
     catalog.batch(|| {
-        catalog.set_match(
-            release,
-            &Match {
-                database: found.source.clone(),
-                list: found.list.clone(),
-                version: found.version.clone(),
-                entry: found.entry.clone(),
-                algo: found.by.as_str().into(),
-                verified: found.verified && !matches!(found.by, Evidence::Name | Evidence::Serial),
-            },
-        )?;
+        catalog.set_match(release, &match_of(found))?;
         catalog.merge_fields(release, &Imported { source: None, values, raw: Fields::new() })?;
         Ok(())
     })
 }
 
-fn ask_title(catalog: &Catalog, release: &Release, similar: &reference::Match) -> Result<()> {
+fn ask_title(
+    catalog: &Catalog,
+    release: &Release,
+    similar: &reference::Match,
+    group: &str,
+) -> Result<()> {
     if title_key(release.title()) == title_key(&similar.title) {
         return Ok(());
     }
+    let subject = match group {
+        FILE_NAME_MATCH => format!("{group}:{}:{}", release.id, similar.entry),
+        _ => format!("{group}:{}:{}:{}", release.id, similar.source, similar.entry),
+    };
     catalog.ask(&NewQuestion {
-        group: "file-name-match".into(),
-        subject: format!("file-name-match:{}:{}", release.id, similar.entry),
+        group: group.into(),
+        subject,
         release: Some(release.id),
         proposal: Proposal::Field {
             field: Field::Title,
             value: similar.title.clone(),
             raw: None,
             source: None,
+            matched: (group == DATABASE_MATCH).then(|| match_of(similar)),
         },
     })?;
     Ok(())
