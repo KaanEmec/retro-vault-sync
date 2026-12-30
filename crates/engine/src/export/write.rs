@@ -355,7 +355,7 @@ impl<'a> Writer<'a> {
             let kept = keep_old(&root, &self.old_lists, path, self.progress);
             self.remove(path, kept, report)?;
         }
-        forget_oldest(&root)?;
+        forget_oldest(&root, &self.old_lists)?;
         Ok(stale)
     }
 

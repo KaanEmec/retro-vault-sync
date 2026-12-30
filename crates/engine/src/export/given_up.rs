@@ -1,12 +1,14 @@
 //! Tests that a file of the person goes only when the person gave up this very file.
 
-use super::testing::{file, planned, replace, single, whole, write};
+use super::testing::{file, one_file, planned, replace, single, whole, write};
+use super::transfer::OLD_LISTS;
 use super::write::resume;
 use super::{Reason, Request, State};
 use crate::Error;
 use crate::progress::Progress;
-use crate::testing::vault;
+use crate::testing::{details, vault};
 use crate::vault::Vault;
+use formats::model::Field;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -89,4 +91,44 @@ fn export_given_up_a_yes_is_used_up_when_an_export_continues() {
         assert_eq!(report.skipped[0].reason, Reason::ChangedThere);
         assert_eq!(report.games, 2, "a game is there under that name");
     }
+}
+
+/// Exports one game after the other, so that the list changes `count` times. Calls `before`
+/// ahead of each export and returns the lists that were kept.
+fn lists_kept(count: u32, before: impl Fn(&Path)) -> Vec<String> {
+    let (dir, vault) = vault();
+    let card = dir.path().join("card");
+    fixtures::write(&card, LIST, MINE.as_bytes());
+    for number in 0..count {
+        let mut release = one_file(&vault, "gba", &format!("Orbit {number}"), "gba");
+        release.details = details(None, &[(Field::Title, &format!("The Orbit {number}"))]);
+        vault.catalog.add_release(&release).unwrap();
+        before(&card);
+        let plan = planned(&vault, &whole("onion", &card, &["gba"]));
+        assert_eq!(write(&vault, plan, &()).unwrap().1.failed, []);
+    }
+    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap();
+    kept.filter_map(|folder| fs::read_to_string(folder.unwrap().path().join(LIST)).ok()).collect()
+}
+
+const LIST: &str = "Roms/GBA/miyoogamelist.xml";
+const MINE: &str = "<gameList><game><path>./Mine.gba</path><name>Mine</name></game></gameList>";
+
+#[test]
+fn export_given_up_the_first_list_of_the_person_is_kept_for_good() {
+    let kept = lists_kept(9, |_| ());
+    assert!(kept.iter().any(|list| list == MINE));
+    assert!(kept.len() < 8, "{}", kept.len());
+}
+
+#[test]
+fn export_given_up_a_clock_that_was_set_back_never_costs_the_newest_copy() {
+    let kept = lists_kept(9, |card| {
+        for folder in fs::read_dir(card.join(OLD_LISTS)).into_iter().flatten() {
+            let tomorrow = SystemTime::now() + Duration::from_secs(86_400);
+            File::open(folder.unwrap().path()).unwrap().set_modified(tomorrow).unwrap();
+        }
+    });
+    // What the ninth export replaced.
+    assert!(kept.iter().any(|list| list.contains("Orbit 7") && !list.contains("Orbit 8")));
 }

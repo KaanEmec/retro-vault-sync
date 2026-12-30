@@ -45,7 +45,7 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     fixtures::write(&card, list, b"<gameList />");
     let outside = dir.path().join("diary.txt");
     fs::write(&outside, b"private").unwrap();
-    let kept = format!("{OLD_LISTS}/first/{list}");
+    let kept = format!("{OLD_LISTS}/original/{list}");
     fs::create_dir_all(card.join(&kept).parent().unwrap()).unwrap();
     let game = "Roms/GBA/Orbit.gba";
     for link in [
@@ -55,7 +55,7 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     ] {
         symlink(&outside, link).unwrap();
     }
-    keep_old(&card, &format!("{OLD_LISTS}/first"), list, &()).unwrap();
+    keep_old(&card, &format!("{OLD_LISTS}/now"), list, &()).unwrap();
     assert_eq!(read(&card, &kept), "<gameList />");
     let report = export(&vault, &whole("onion", &card, &["gba"]));
     assert_eq!(report.failed, []);

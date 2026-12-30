@@ -19,6 +19,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Below the app's own folder.
 pub(super) const OLD_LISTS: &str = ".retro-vault-sync/old-lists";
+/// The first copy of every list, as it was before the app came. It stays for good.
+const FIRST_LISTS: &str = ".retro-vault-sync/old-lists/original";
+/// Exports before the running one whose lists are kept.
 const OLD_LISTS_KEPT: usize = 5;
 
 /// Bytes that are ready to be copied.
@@ -193,7 +196,8 @@ thread_local! {
     pub(super) static SETTLED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// Copies a list aside before it changes. When an export continues, the first copy stays.
+/// Copies a list aside before it changes: the first time for good, later into `folder` of the
+/// running export. When an export continues, what it kept before stays.
 pub(super) fn keep_old(
     root: &Path,
     folder: &str,
@@ -201,7 +205,10 @@ pub(super) fn keep_old(
     progress: &dyn Progress,
 ) -> Result<()> {
     let from = within(root, path)?;
-    let to = within(root, &format!("{folder}/{path}"))?;
+    let mut to = within(root, &format!("{FIRST_LISTS}/{path}"))?;
+    if to.exists() {
+        to = within(root, &format!("{folder}/{path}"))?;
+    }
     if to.exists() {
         return Ok(());
     }
@@ -221,8 +228,9 @@ pub(super) fn keep_old(
     file.sync_all().at(to)
 }
 
-/// Keeps the old lists of the last exports only.
-pub(super) fn forget_oldest(root: &Path) -> Result<()> {
+/// Keeps the old lists of the last exports, and those in `running` whatever the clock says.
+pub(super) fn forget_oldest(root: &Path, running: &str) -> Result<()> {
+    let stay = [within(root, FIRST_LISTS)?, within(root, running)?];
     let folder = within(root, OLD_LISTS)?;
     let Ok(entries) = fs::read_dir(&folder) else { return Ok(()) };
     let mut exports: Vec<(SystemTime, PathBuf)> = entries
@@ -232,6 +240,7 @@ pub(super) fn forget_oldest(root: &Path) -> Result<()> {
             Some((found.modified().ok()?, entry.path()))
         })
         .collect();
+    exports.retain(|(_, folder)| !stay.contains(folder));
     exports.sort();
     exports.truncate(exports.len().saturating_sub(OLD_LISTS_KEPT));
     exports.into_iter().try_for_each(|(_, old)| fs::remove_dir_all(&old).at(old))
