@@ -5,7 +5,7 @@ use crate::Result;
 use std::collections::{HashMap, HashSet};
 
 /// The entry of a game database that a release was recognised as.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Match {
     pub database: String,
     pub list: String,

@@ -312,6 +312,7 @@ fn ask_title(
             value: similar.title.clone(),
             raw: None,
             source: None,
+            matched: (group == DATABASE_MATCH).then(|| match_of(similar)),
         },
     })?;
     Ok(())

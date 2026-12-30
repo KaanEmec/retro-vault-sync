@@ -314,6 +314,7 @@ impl Contents {
                 value: format!("Another name {game}"),
                 raw: None,
                 source: Some(self.source),
+                matched: None,
             };
             let (group, subject) = ("field:title".into(), format!("field:{game}:title"));
             catalog.ask(&NewQuestion { group, subject, release: Some(*game), proposal })?;

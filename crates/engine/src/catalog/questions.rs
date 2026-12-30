@@ -1,6 +1,7 @@
 //! Uncertain things that wait for the person.
 
 use super::edits::FieldValue;
+use super::matches::Match;
 use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
@@ -28,7 +29,15 @@ formats::named_enum! {
 #[serde(tag = "about", rename_all = "snake_case")]
 pub enum Proposal {
     /// Replace the value in the vault, a personal edit included, with one from a source.
-    Field { field: Field, value: String, raw: Option<String>, source: Option<i64> },
+    Field {
+        field: Field,
+        value: String,
+        raw: Option<String>,
+        source: Option<i64>,
+        /// The entry of a game database that the value comes from. It becomes the game's match.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        matched: Option<Match>,
+    },
     /// Link a file that is already in the vault to the game. It becomes the main one, except
     /// in the group [`UNMATCHED`].
     Media(NewMedia),
@@ -146,7 +155,10 @@ impl Catalog {
             return Err(Error::Refused("choose the game first".into()));
         };
         match &question.proposal {
-            Proposal::Field { field, value, raw, source } => {
+            Proposal::Field { field, value, raw, source, matched } => {
+                if let Some(matched) = matched {
+                    self.set_match(release, matched)?;
+                }
                 let value = FieldValue {
                     imported: Some(value.clone()),
                     raw: raw.clone(),
@@ -294,6 +306,7 @@ mod tests {
             value: "Orbit Deluxe".into(),
             raw: None,
             source: None,
+            matched: None,
         };
         let question = NewQuestion {
             group: "titles".into(),
