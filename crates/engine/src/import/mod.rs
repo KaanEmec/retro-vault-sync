@@ -10,6 +10,7 @@ pub mod again;
 mod arcade;
 mod batch;
 pub mod copy;
+pub mod enrich;
 pub mod journal;
 mod known;
 mod layout;
@@ -27,6 +28,7 @@ mod tree;
 
 pub use again::compare;
 pub use copy::run;
+pub use enrich::{Answer, Answered, Kind, Limit, Overwrite, Rule};
 pub use journal::{DiscardPreview, Report, begin, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;

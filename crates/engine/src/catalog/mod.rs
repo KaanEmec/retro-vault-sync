@@ -46,6 +46,13 @@ const MIGRATIONS: &[&str] = &[
        other TEXT NOT NULL,
        PRIMARY KEY (release_id, other)
      ) WITHOUT ROWID;",
+    // What each step of the last import changed in games that the vault had, as JSON of
+    // `undo::ImportChanges`, so that the whole import can be undone until the next one starts.
+    "CREATE TABLE import_changes (
+       id INTEGER PRIMARY KEY,
+       operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
+       changes TEXT NOT NULL
+     );",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

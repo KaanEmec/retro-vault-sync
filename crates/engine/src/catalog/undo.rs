@@ -1,12 +1,14 @@
 //! Taking back the person's last change.
 
 use super::edits::{FieldValue, MainMedia};
-use super::questions::QuestionState;
+use super::files::{StoredFile, stored_file};
+use super::questions::{NewQuestion, QuestionState};
+use super::releases::NewMedia;
 use super::{Catalog, from_json, id_list, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// What a change replaced. Only what really changed is listed.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -117,5 +119,208 @@ impl Catalog {
             )?;
         }
         Ok(())
+    }
+}
+
+/// What an import changed in games that the vault had, and the files it brought, so that the
+/// whole import can be taken back until the next one starts. Each step of the import keeps its
+/// own, in the transaction that stores it.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct ImportChanges {
+    /// Release, detail, the value before and the one the import left.
+    pub fields: Vec<(i64, Field, FieldValue, FieldValue)>,
+    /// Release, kind, main file before and after.
+    pub main_media: Vec<(i64, MediaType, MainMedia, MainMedia)>,
+    /// Links that the import added.
+    pub added_media: Vec<i64>,
+    /// Questions that the import asked.
+    pub asked: Vec<i64>,
+    /// Files that the import put into the vault.
+    pub added_files: Vec<i64>,
+}
+
+impl ImportChanges {
+    pub fn is_empty(&self) -> bool {
+        *self == ImportChanges::default()
+    }
+
+    pub fn extend(&mut self, other: ImportChanges) {
+        self.fields.extend(other.fields);
+        self.main_media.extend(other.main_media);
+        self.added_media.extend(other.added_media);
+        self.asked.extend(other.asked);
+        self.added_files.extend(other.added_files);
+    }
+}
+
+impl Catalog {
+    /// Gives a game a detail from an import.
+    pub(crate) fn take_field(
+        &self,
+        release: i64,
+        field: Field,
+        value: FieldValue,
+        changes: &mut ImportChanges,
+    ) -> Result<()> {
+        let before = self.field(release, field)?;
+        if before == value {
+            return Ok(());
+        }
+        // The person's last change can't be undone over it.
+        self.forget_undo()?;
+        self.put_field(release, field, &value)?;
+        changes.fields.push((release, field, before, value));
+        Ok(())
+    }
+
+    /// Links a picture, video or manual from an import. `main` makes it the main one of its
+    /// kind, and says whether the person chose it. The others stay.
+    pub(crate) fn link_imported(
+        &self,
+        release: i64,
+        new: &NewMedia,
+        main: Option<bool>,
+        changes: &mut ImportChanges,
+    ) -> Result<()> {
+        let mut before = Before::default();
+        let was = self.main_media(release, new.kind)?;
+        let media = self.link_media(release, new, &mut before)?;
+        if let Some(chosen) = main {
+            self.set_main_media(release, new.kind, Some((media, chosen)))?;
+        }
+        let now = self.main_media(release, new.kind)?;
+        if now != was {
+            changes.main_media.push((release, new.kind, was, now));
+        }
+        changes.added_media.extend(before.added_media);
+        self.touch(&[release]);
+        Ok(())
+    }
+
+    /// Asks a question for an import. Returns `false` when the same one was asked before.
+    pub(crate) fn ask_for_import(
+        &self,
+        new: &NewQuestion,
+        changes: &mut ImportChanges,
+    ) -> Result<bool> {
+        let asked = self.ask_id(new)?;
+        changes.asked.extend(asked);
+        Ok(asked.is_some())
+    }
+
+    pub(crate) fn keep_import_changes(
+        &self,
+        operation: i64,
+        changes: &ImportChanges,
+    ) -> Result<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        self.execute(
+            "INSERT INTO import_changes (operation_id, changes) VALUES (?1, ?2)",
+            (operation, to_json(changes)?),
+        )?;
+        Ok(())
+    }
+
+    /// When the next import starts, the one before can no longer be undone.
+    pub(crate) fn forget_import_changes(&self) -> Result<()> {
+        self.execute("DELETE FROM import_changes", [])?;
+        Ok(())
+    }
+
+    /// Everything that the steps of an import kept, in their order.
+    pub(crate) fn import_changes(&self, operation: i64) -> Result<ImportChanges> {
+        let steps: Vec<ImportChanges> = self.rows(
+            "SELECT changes FROM import_changes WHERE operation_id = ?1 ORDER BY id",
+            [operation],
+            |r| from_json(&r.get::<_, String>(0)?),
+        )?;
+        let mut all = ImportChanges::default();
+        steps.into_iter().for_each(|step| all.extend(step));
+        Ok(all)
+    }
+
+    /// Games whose details or main pictures were changed since the import left them.
+    pub(crate) fn changed_since(&self, changes: &ImportChanges) -> Result<BTreeSet<i64>> {
+        let mut changed = BTreeSet::new();
+        for (release, field, _, after) in &changes.fields {
+            if self.field(*release, *field)? != *after {
+                changed.insert(*release);
+            }
+        }
+        for (release, kind, _, after) in &changes.main_media {
+            if self.main_media(*release, *kind)? != *after {
+                changed.insert(*release);
+            }
+        }
+        let existing = self.systems_of(&Vec::from_iter(changed.iter().copied()))?;
+        changed.retain(|release| existing.contains_key(release));
+        Ok(changed)
+    }
+
+    /// Brings back every detail and main picture from before an import, and takes away the
+    /// links and questions it added. Games that were removed since are left alone.
+    pub(crate) fn undo_import_changes(&self, operation: i64) -> Result<()> {
+        self.batch(|| {
+            let changes = self.import_changes(operation)?;
+            let releases = changes.fields.iter().map(|(release, ..)| *release);
+            let releases = releases.chain(changes.main_media.iter().map(|(release, ..)| *release));
+            let existing = self.systems_of(&releases.collect::<Vec<_>>())?;
+            let is_there = |release: &i64| existing.contains_key(release);
+            let before = Before {
+                fields: (changes.fields.iter())
+                    .filter(|(release, ..)| is_there(release))
+                    .map(|(release, field, before, _)| (*release, *field, before.clone()))
+                    .collect(),
+                main_media: (changes.main_media.iter())
+                    .filter(|(release, ..)| is_there(release))
+                    .map(|(release, kind, before, _)| (*release, *kind, *before))
+                    .collect(),
+                added_media: changes.added_media.clone(),
+                ..Before::default()
+            };
+            self.restore(&before)?;
+            self.execute(
+                "DELETE FROM questions WHERE id IN (SELECT value FROM json_each(?1))",
+                [id_list(&changes.asked)],
+            )?;
+            self.execute("DELETE FROM import_changes WHERE operation_id = ?1", [operation])?;
+            self.forget_undo()
+        })
+    }
+
+    /// Files that an import brought and that nothing uses once it is undone: neither a game
+    /// that stays, nor an emulator, nor a question that stays.
+    pub(crate) fn unused_after_undo(
+        &self,
+        changes: &ImportChanges,
+        removed: &[i64],
+    ) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "WITH brought AS MATERIALIZED (SELECT value AS id FROM json_each(?1)),
+             added AS MATERIALIZED (SELECT value AS id FROM json_each(?2)),
+             asked AS MATERIALIZED (SELECT value AS id FROM json_each(?3)),
+             gone AS MATERIALIZED (SELECT value AS id FROM json_each(?4))
+             SELECT * FROM files WHERE id IN brought
+               AND NOT EXISTS (SELECT 1 FROM release_files o
+                 WHERE o.file_id = files.id AND o.release_id NOT IN gone)
+               AND NOT EXISTS (SELECT 1 FROM media o
+                 WHERE o.file_id = files.id AND o.id NOT IN added AND o.release_id NOT IN gone)
+               AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id
+                 AND (o.release_id IS NULL OR o.release_id NOT IN gone))
+               AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM questions o
+                 WHERE json_extract(o.proposal, '$.file') = files.id AND o.id NOT IN asked
+                 AND (o.release_id IS NULL OR o.release_id NOT IN gone))",
+            (
+                id_list(&changes.added_files),
+                id_list(&changes.added_media),
+                id_list(&changes.asked),
+                id_list(removed),
+            ),
+            stored_file,
+        )
     }
 }

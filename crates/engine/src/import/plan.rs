@@ -1,7 +1,8 @@
 //! What an import would do, worked out from a source that was read already. Changing a choice
 //! takes no new scan.
 
-use super::again::Compared;
+use super::again::{Compared, ComparedGame};
+use super::enrich::{Kind, Limit, Overwrite, Rule};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
 use crate::catalog::releases::ReleaseKind;
@@ -26,6 +27,15 @@ pub struct Choices {
     /// aren't added, and bring only what another edition may give.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub matched: BTreeMap<String, i64>,
+    /// The route "Media and details for games I have": no game is added.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_new_games: bool,
+    /// Set when the import starts from a system or from selected games of the vault.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<Limit>,
+    /// What may replace media and details of games that the vault has.
+    #[serde(default)]
+    pub overwrite: Overwrite,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,7 +48,14 @@ pub struct GroupChoice {
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { groups: Vec::new(), include_videos: true, matched: BTreeMap::new() }
+        Choices {
+            groups: Vec::new(),
+            include_videos: true,
+            matched: BTreeMap::new(),
+            no_new_games: false,
+            limit: None,
+            overwrite: Overwrite::default(),
+        }
     }
 }
 
@@ -54,7 +71,24 @@ impl Choices {
     }
 
     pub(super) fn takes(&self, kind: MediaType) -> bool {
-        self.include_videos || kind != MediaType::Video
+        (self.include_videos || kind != MediaType::Video)
+            && self.overwrite.rule(Kind::Media(kind)) != Rule::Skip
+    }
+
+    /// Whether an included game takes part: the limit holds it, and it is the game `in_vault`
+    /// or may come in as a new one.
+    pub(super) fn wants(
+        &self,
+        system: Option<&str>,
+        in_vault: Option<i64>,
+        has_file: bool,
+    ) -> bool {
+        let in_limit = match &self.limit {
+            None => true,
+            Some(Limit::System(only)) => system == Some(only.as_str()),
+            Some(Limit::Games(games)) => in_vault.is_some_and(|id| games.contains(&id)),
+        };
+        in_limit && (in_vault.is_some() || has_file && !self.no_new_games)
     }
 }
 
@@ -91,6 +125,10 @@ pub struct ImportPlan {
     /// Those of the existing games that the source describes differently than last time.
     pub changed_games: usize,
     pub left_out_games: usize,
+    /// Games of included groups that stay in the source: the route adds no game, the import is
+    /// limited to other games, or a list names them without a file and the vault doesn't have
+    /// them.
+    pub staying_games: usize,
     /// Files whose copy in the vault is missing or changed. They are put back.
     pub restored: Vec<PathBuf>,
     pub media: Vec<MediaTotal>,
@@ -166,8 +204,10 @@ pub struct Goal<'a> {
     pub compared: Option<&'a Compared>,
 }
 
-/// Refuses a vault that overlaps the source, because a source is never written to.
+/// Refuses a vault that overlaps the source, because a source is never written to, and rules
+/// that have no meaning.
 pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPlan> {
+    choices.overwrite.check()?;
     if let Some(vault) = goal.vault {
         check_source(&source.request, vault)?;
     }
@@ -192,12 +232,15 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     };
 
+    let wanted = wanted(source, choices, goal.compared);
+    let mut game_bytes = 0;
+    let mut brings_details = false;
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
         let group = &mut plan.groups[game.group];
         let (is_included, system) = choices.of(&source.groups[game.group]);
         let is_matched = choices.matched.contains_key(game.key());
-        let is_known = is_matched || known.is_some_and(|known| known.is_in_vault(system));
+        let is_known = in_vault(choices, game, known, system).is_some();
         // BIOS and device sets come along, but nobody plays them.
         let counts = usize::from(game.kind != ReleaseKind::Needed);
         group.games += counts;
@@ -205,17 +248,27 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         if counts > 0 && group.examples.len() < EXAMPLES {
             group.examples.push(game.name.clone());
         }
+        let mut bytes = 0;
         for (position, (_, file)) in game.files().enumerate() {
             let is_stored = is_matched || known.is_some_and(|known| known.parts[position]);
             if !is_stored && counted.insert(&file.path) {
-                group.bytes += size_on_drive(file.size, block);
+                bytes += size_on_drive(file.size, block);
             }
         }
+        group.bytes += bytes;
         if !is_included {
             plan.left_out_games += counts;
             left_out.extend(game.files().map(|(_, file)| &file.path));
             continue;
         }
+        if !wanted[index] {
+            plan.staying_games += counts;
+            continue;
+        }
+        game_bytes += bytes;
+        // What came from this source before and is described as then brings nothing new.
+        let is_as_before = known.is_some_and(|known| known.known.is_some() && !known.is_changed);
+        brings_details |= is_known && !is_as_before && !game.entries[0].fields.is_empty();
         plan.existing_games += counts * usize::from(is_known);
         plan.new_games += counts * usize::from(!is_known);
         plan.changed_games += counts * usize::from(known.is_some_and(|known| known.is_changed));
@@ -230,10 +283,11 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
     for loose in &source.loose {
-        if choices.takes(loose.kind) && is_wanted(source, choices, loose.game) {
+        let is_wanted = is_wanted(choices, &wanted, loose.game);
+        if choices.takes(loose.kind) && is_wanted {
             note_lost(&loose.file.path);
         }
-        if is_wanted(source, choices, loose.game) && seen_media.insert(&loose.file.path) {
+        if is_wanted && seen_media.insert(&loose.file.path) {
             add_media(&loose.file, loose.kind);
         }
     }
@@ -254,16 +308,15 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     plan.restored = restored.into_iter().collect();
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);
-    let games = plan.groups.iter().filter(|group| group.included).map(|group| group.bytes);
     let pictures = plan.media.iter().filter(|m| choices.takes(m.kind));
-    plan.needed_bytes =
-        games.sum::<u64>() + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes;
+    plan.needed_bytes = game_bytes + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes;
     plan.missing_bytes = plan.needed_bytes.saturating_sub(plan.free_bytes.unwrap_or(u64::MAX));
     // Such as a folder whose files were all BIOS files.
     plan.groups.retain(|group| group.games > 0 || group.bytes > 0);
     let has_news = plan.new_games + plan.changed_games + plan.restored.len() > 0
         || pictures.count() > 0
-        || system_bytes > 0;
+        || system_bytes > 0
+        || brings_details;
     let is_open = |group: &PlannedGroup| group.included && group.system.is_none();
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
@@ -287,10 +340,37 @@ pub(super) fn check_source(request: &Request, vault: &Path) -> Result<()> {
     check_apart(vault, &protected)
 }
 
+/// Which games of the source the choices take: those of included groups that the limit holds,
+/// when they are in the vault or may come in. `compared` is `None` for a new vault.
+pub(super) fn wanted(source: &Source, choices: &Choices, compared: Option<&Compared>) -> Vec<bool> {
+    let wants = |(index, game): (usize, &FoundGame)| {
+        let (is_included, system) = choices.of(&source.groups[game.group]);
+        let known = compared.map(|compared| &compared.games[index]);
+        let in_vault = in_vault(choices, game, known, system);
+        is_included && choices.wants(system, in_vault, game.files().next().is_some())
+    };
+    source.games.iter().enumerate().map(wants).collect()
+}
+
+/// The game of the vault that a game of the source is, as far as a plan can tell.
+fn in_vault(
+    choices: &Choices,
+    game: &FoundGame,
+    known: Option<&ComparedGame>,
+    system: Option<&str>,
+) -> Option<i64> {
+    let matched = choices.matched.get(game.key()).copied();
+    matched.or_else(|| known?.release(system))
+}
+
 /// Whether artwork without a sure game comes along. It stays out with the game it may
-/// belong to.
-pub(super) fn is_wanted(source: &Source, choices: &Choices, game: Option<usize>) -> bool {
-    game.is_none_or(|game| choices.of(&source.groups[source.games[game].group]).0)
+/// belong to. Artwork that fits no game stays out when the import brings only media and
+/// details, because nobody could say which game of the vault it is for.
+pub(super) fn is_wanted(choices: &Choices, wanted: &[bool], game: Option<usize>) -> bool {
+    match game {
+        Some(game) => wanted.get(game).copied().unwrap_or(false),
+        None => choices.limit.is_none() && !choices.no_new_games,
+    }
 }
 
 fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
@@ -324,6 +404,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         existing_games: 0,
         changed_games: 0,
         left_out_games: 0,
+        staying_games: 0,
         restored: Vec::new(),
         media: Vec::new(),
         system_files: source.system.files.iter().map(|file| file.path.clone()).collect(),

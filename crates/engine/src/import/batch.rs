@@ -3,6 +3,7 @@
 
 use super::again::{Incoming, ask_media, bring_up_to_date};
 use super::copy::Run;
+use super::enrich::{Brought, Kind, Rule, Settle};
 use super::journal::{Report, ReportItem};
 use super::known::is_among;
 use super::layout::details;
@@ -12,10 +13,11 @@ use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
+use crate::catalog::undo::ImportChanges;
 use crate::file_names::composed;
 use crate::{Error, Result};
 use formats::arcade::has_sets;
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use formats::paths::file_name;
 use std::path::PathBuf;
 
@@ -95,6 +97,9 @@ struct Stored {
     release: i64,
     files: Vec<i64>,
     questions: usize,
+    /// Personal edits that a rule would have replaced.
+    kept: usize,
+    changes: ImportChanges,
 }
 
 impl Run<'_> {
@@ -124,6 +129,7 @@ impl Run<'_> {
         let mut files = Vec::new();
         let mut entries = Vec::new();
         let mut refused = Vec::new();
+        let mut changes = ImportChanges::default();
         catalog.batch(|| {
             for work in &batch.games {
                 let title = plan::title(work.game);
@@ -135,6 +141,7 @@ impl Run<'_> {
                             entries.push((work.game.key().to_string(), stored.release));
                         }
                         files.extend(stored.files);
+                        changes.extend(stored.changes);
                     }
                     Err(error) => refused.push(of_one_game(title, error)?),
                 }
@@ -147,11 +154,13 @@ impl Run<'_> {
                         report.files_identical += usize::from(work.file.is_identical());
                         report.questions += stored.questions;
                         files.extend(stored.files);
+                        changes.extend(stored.changes);
                     }
                     Err(error) => refused.push(of_one_game(name.into(), error)?),
                 }
             }
             report.failed.extend(refused.iter().cloned());
+            catalog.keep_import_changes(self.operation, &changes)?;
             catalog.finish_steps(self.operation, &batch.steps)?;
             catalog.set_operation(self.operation, OperationState::Running, &report)
         })?;
@@ -169,7 +178,7 @@ impl Run<'_> {
     }
 
     /// Lists the new files, in their order.
-    fn store_files(&self, new: &[Ready]) -> Result<Vec<i64>> {
+    fn store_files(&self, new: &[Ready], changes: &mut ImportChanges) -> Result<Vec<i64>> {
         let catalog = &self.vault.catalog;
         let mut ids = Vec::new();
         for Ready { file, lost, hashes, .. } in new {
@@ -179,7 +188,11 @@ impl Run<'_> {
                     catalog.set_content(*id, file.size, file.mtime, sha256)?;
                     *id
                 }
-                None => catalog.add_file(file)?,
+                None => {
+                    let id = catalog.add_file(file)?;
+                    changes.added_files.push(id);
+                    id
+                }
             };
             catalog.set_hashes(id, hashes)?;
             ids.push(id);
@@ -188,21 +201,24 @@ impl Run<'_> {
     }
 
     fn store_loose(&self, work: &LooseWork) -> Result<Stored> {
-        let files = self.store_files(&work.new)?;
+        let mut changes = ImportChanges::default();
+        let files = self.store_files(&work.new, &mut changes)?;
         let mut questions = 0;
         if let Some(file) = work.file.id(&files) {
             let name = work.path.file_name().unwrap_or_default().to_string_lossy();
             let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
-            let is_new = ask_media(&self.vault.catalog, media, work.release)?;
+            let is_new = ask_media(&self.vault.catalog, media, work.release, &mut changes)?;
             questions = usize::from(is_new);
         }
-        Ok(Stored { release: work.release.unwrap_or_default(), files, questions })
+        let release = work.release.unwrap_or_default();
+        Ok(Stored { release, files, questions, kept: 0, changes })
     }
 
     fn store_game(&self, work: &GameWork) -> Result<Stored> {
         let game = work.game;
         let catalog = &self.vault.catalog;
-        let files = self.store_files(&work.new)?;
+        let mut changes = ImportChanges::default();
+        let files = self.store_files(&work.new, &mut changes)?;
         let part = |(part, slot): (&super::source::FoundPart, &Slot)| NewPart {
             name: part.name.clone(),
             file: slot.id(&files),
@@ -216,8 +232,8 @@ impl Run<'_> {
         };
         let media: Vec<NewMedia> = work.media.iter().filter_map(with_file).collect();
 
-        let (mut details, guesses) = details(game, self.source_id);
-        let mut questions = 0;
+        let (mut details, mut guesses) = details(game, self.source_id);
+        let mut brought = Brought::default();
         let release = if let Some(existing) = &work.existing {
             if let Some(own) = &self.own {
                 let is_echo = |field, value: &str| {
@@ -230,9 +246,19 @@ impl Run<'_> {
             }
             let is_other_edition = work.is_match;
             let incoming = Incoming { details, is_other_edition, parts, media };
-            questions = bring_up_to_date(catalog, existing, &incoming)?;
+            let settle = Settle {
+                overwrite: &self.choices.overwrite,
+                answers: &self.answers,
+                game: game.key(),
+            };
+            brought = bring_up_to_date(catalog, existing, &incoming, &settle, &mut changes)?;
             existing.id
         } else {
+            // Skip leaves a detail out of new games too.
+            let rules = &self.choices.overwrite;
+            let takes = |field: &Field| rules.rule(Kind::Detail(*field)) != Rule::Skip;
+            details.values.retain(|field, _| takes(field));
+            guesses.values.retain(|field, _| takes(field));
             let release = catalog.add_release(&NewRelease {
                 system: work.system.clone(),
                 kind: game.kind,
@@ -257,7 +283,7 @@ impl Run<'_> {
                 catalog.keep_record(self.source_id, None, entry)?;
             }
         }
-        Ok(Stored { release, files, questions })
+        Ok(Stored { release, files, questions: brought.asked, kept: brought.kept, changes })
     }
 
     /// The game of another archive that holds the same files, however it was packed. Arcade
@@ -306,6 +332,7 @@ fn count_game(report: &mut Report, work: &GameWork, stored: &Stored) {
     let slots = work.parts.iter().chain(work.media.iter().map(|(_, slot)| slot));
     report.files_identical += slots.filter(|slot| slot.is_identical()).count();
     report.questions += stored.questions;
+    report.edits_kept += stored.kept;
     // BIOS and device sets come along, but nobody plays them.
     if work.game.kind != ReleaseKind::Needed {
         if work.existing.is_some() {

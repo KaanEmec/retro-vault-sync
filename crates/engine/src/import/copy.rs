@@ -3,6 +3,7 @@
 
 use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
+use super::enrich::{self, Answers, Settle};
 use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
@@ -101,10 +102,13 @@ fn work(
         total: plan.needed_bytes,
         block: space.map_or(1, |space| space.block),
     };
+    let wanted = plan::wanted(source, choices, Some(&compared));
     let mut run = Run {
         vault,
         source,
         choices,
+        answers: choices.overwrite.answers(),
+        wanted,
         reference,
         matcher: None,
         operation,
@@ -130,7 +134,10 @@ fn work(
 pub(super) struct Run<'a> {
     pub vault: &'a Vault,
     source: &'a Source,
-    choices: &'a Choices,
+    pub choices: &'a Choices,
+    pub answers: Answers<'a>,
+    /// For each game of the source, whether the choices take it, as far as a plan can tell.
+    wanted: Vec<bool>,
     reference: &'a Reference,
     /// Made for the first match that the person accepted.
     matcher: Option<Matcher<'a>>,
@@ -288,7 +295,9 @@ impl<'a> Run<'a> {
             let last = before.as_ref().and_then(|release| file_of(release, part));
             stored.push(self.known.same(file, last, self.meter.progress)?);
         }
-        let mut existing = before.filter(|release| continues(release, game, &stored));
+        // An entry without a file leads to the game it led to before, which nothing contradicts.
+        let has_file = game.files().next().is_some();
+        let mut existing = before.filter(|release| !has_file || continues(release, game, &stored));
         if existing.is_none() {
             let mut same = releases_with(game, &stored, catalog)?;
             same.retain(|release| release.system == system);
@@ -310,6 +319,9 @@ impl<'a> Run<'a> {
         let is_match = existing.is_none() && self.choices.matched.contains_key(game.key());
         if is_match {
             existing = Some(self.matched(game, system)?);
+        }
+        if !self.choices.wants(Some(system), existing.as_ref().map(|r| r.id), has_file) {
+            return Ok(());
         }
 
         let mut new = Vec::new();
@@ -456,12 +468,28 @@ impl<'a> Run<'a> {
     ) -> std::result::Result<Vec<(NewMedia, Slot)>, Failure> {
         // `Dr. Sea.ps3/` is a folder name, and `Sea` no file type.
         let name = if game.is_folder { &game.name } else { stem(&game.name) };
+        let had = existing.map(enrich::had).unwrap_or_default();
+        let settle =
+            Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: game.key() };
+        let taken: Vec<_> = (game.media.iter())
+            .filter(|media| self.choices.takes(media.kind) && !self.is_copy(&media.file, existing))
+            .map(|media| {
+                let had = had.get(&media.kind).copied().unwrap_or_default();
+                (media, settle.takes_media(media.kind, had))
+            })
+            .collect();
         let mut found = Vec::new();
-        for picture in game.media.iter().filter(|media| self.choices.takes(media.kind)) {
-            if self.is_copy(&picture.file, existing) {
-                continue;
-            }
-            let slot = match self.picture(&picture.file, picture.kind, system, name, new) {
+        for (picture, is_used) in taken {
+            let copied = if is_used {
+                self.picture(&picture.file, picture.kind, system, name, new)
+            } else {
+                // Nothing would use a new file, so none is copied. The vault's own counts.
+                match self.known.same(&picture.file, None, self.meter.progress)? {
+                    Some(held) if !held.is_lost => Ok(Slot::Stored(held.id)),
+                    _ => continue,
+                }
+            };
+            let slot = match copied {
                 Ok(slot) => slot,
                 // The game is worth more than its cover.
                 Err(Failure::File(reason)) => {
@@ -511,7 +539,7 @@ impl<'a> Run<'a> {
 
     fn loose(&mut self, loose: &Loose) -> std::result::Result<(), Failure> {
         if !self.choices.takes(loose.kind)
-            || !plan::is_wanted(self.source, self.choices, loose.game)
+            || !plan::is_wanted(self.choices, &self.wanted, loose.game)
         {
             return Ok(());
         }

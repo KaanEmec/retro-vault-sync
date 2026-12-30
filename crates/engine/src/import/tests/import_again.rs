@@ -44,10 +44,10 @@ fn an_edited_title_stays_and_the_new_one_becomes_a_question() {
     change_list(dir.path(), "<rating>0.8<", "<rating>0.9<");
 
     let source = read_a(dir.path());
-    let plan = planned(&source, &Choices::default(), Some(&vault));
+    let plan = planned(&source, &asking(), Some(&vault));
     assert_eq!((plan.new_games, plan.changed_games), (0, 1));
     assert!(plan.blockers.is_empty(), "there is something to bring in");
-    let report = import(&vault, &source);
+    let report = import_asking(&vault, &source);
     assert_eq!(report.questions, 1);
 
     let game = &releases(&vault)[0];
@@ -75,7 +75,7 @@ fn a_group_of_covers_is_accepted_and_undone_at_once() {
     for game in 0..38 {
         write(dir.path(), &format!("nes/covers/Game {game}.png"), &cover(game, 2));
     }
-    let report = import(&vault, &read(dir.path()));
+    let report = import_asking(&vault, &read(dir.path()));
     assert_eq!((report.questions, report.games_added, report.files_written), (38, 0, 38));
 
     let questions = open_questions(&vault);
@@ -101,11 +101,11 @@ fn a_rejected_cover_is_never_suggested_again() {
     import(&vault, &layout_a(dir.path()));
     let other = fixtures::png(9, 9, [9, 9, 9]);
     write(dir.path(), "ES-DE/downloaded_media/psx/covers/Sea/Voyage.png", &other);
-    assert_eq!(import(&vault, &read_a(dir.path())).questions, 1);
+    assert_eq!(import_asking(&vault, &read_a(dir.path())).questions, 1);
     vault.catalog.answer(&[open_questions(&vault)[0].id], QuestionState::Rejected).unwrap();
 
     let files = vault.catalog.file_count().unwrap();
-    let third = import(&vault, &read_a(dir.path()));
+    let third = import_asking(&vault, &read_a(dir.path()));
     assert_eq!((third.questions, third.files_written), (0, 0));
     assert!(open_questions(&vault).is_empty());
     assert_eq!(vault.catalog.file_count().unwrap(), files);
@@ -242,7 +242,7 @@ fn a_converted_value_keeps_the_text_of_its_source() {
     let id = releases(&vault)[0].id;
     vault.catalog.edit(&[id], Field::Rating, &Edit::Set("0.5".into())).unwrap();
     change_list(dir.path(), "<rating>0.90<", "<rating>0.70<");
-    import(&vault, &read_a(dir.path()));
+    import_asking(&vault, &read_a(dir.path()));
     let question = &open_questions(&vault)[0];
     vault.catalog.answer(&[question.id], QuestionState::Accepted).unwrap();
     assert_eq!(rating(&vault).raw.as_deref(), Some("0.70"));
@@ -263,7 +263,7 @@ fn two_cards_at_one_path_are_two_sources() {
     };
     let (_vault_dir, vault) = vault();
     import(&vault, &card("A", "Orbit, the Long Way"));
-    let report = import(&vault, &card("B", "orbit_v2"));
+    let report = import_asking(&vault, &card("B", "orbit_v2"));
     assert_eq!((report.games_added, report.questions), (0, 1));
     assert_eq!(titles(&vault), ["Orbit, the Long Way"]);
     // The first card again, with a title that was changed on it.

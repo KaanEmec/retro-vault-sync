@@ -1,6 +1,7 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
+use super::enrich::{Brought, Kind, Settle};
 use super::known::{Held, KnownFiles};
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
@@ -10,11 +11,11 @@ use crate::catalog::files::Status;
 use crate::catalog::questions::{NewQuestion, Proposal, UNMATCHED};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
 use crate::catalog::sources;
+use crate::catalog::undo::ImportChanges;
 use crate::export::own::OwnCard;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
-use formats::model::{Field, MediaType};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ pub struct Compared {
     /// Files of the source whose copy in the vault is missing or changed, with its place in
     /// the vault. An import puts them back.
     pub(super) lost: HashMap<PathBuf, String>,
+    /// The file of the vault with the bytes of a picture, video or manual of the source.
+    pub(super) held: HashMap<PathBuf, i64>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -36,6 +39,8 @@ pub(super) struct ComparedGame {
     pub known: Option<i64>,
     /// Consoles for which the vault has a game with these files.
     pub systems: Vec<String>,
+    /// Those games, in the order of `systems`.
+    pub releases: Vec<i64>,
     /// For each of the game's files, whether its bytes are in the vault and in order.
     pub parts: Vec<bool>,
     /// The source says something else than at the last import.
@@ -43,9 +48,10 @@ pub(super) struct ComparedGame {
 }
 
 impl ComparedGame {
-    pub fn is_in_vault(&self, system: Option<&str>) -> bool {
-        self.known.is_some()
-            || system.is_some_and(|system| self.systems.iter().any(|s| s == system))
+    /// The game of the vault that this one is, when it has this system.
+    pub fn release(&self, system: Option<&str>) -> Option<i64> {
+        let same = || self.systems.iter().position(|s| Some(s.as_str()) == system);
+        self.known.or_else(|| Some(self.releases[same()?]))
     }
 }
 
@@ -91,7 +97,9 @@ pub(super) fn compare_with(
             compared.note_lost(file, held.as_ref());
             found.push(held);
         }
-        let known = before.filter(|release| continues(release, game, &found));
+        // An entry without a file leads to the game it led to before, which nothing contradicts.
+        let is_unfiled = game.files().next().is_none();
+        let known = before.filter(|release| is_unfiled || continues(release, game, &found));
         let is_changed = match &known {
             Some(release) => {
                 let records = vault.catalog.records(release.id)?;
@@ -116,6 +124,7 @@ pub(super) fn compare_with(
         let parts = game.files().zip(&found).map(is_there).collect();
         compared.games.push(ComparedGame {
             known: known.map(|release| release.id),
+            releases: same.iter().map(|release| release.id).collect(),
             systems: same.into_iter().map(|release| release.system).collect(),
             parts,
             is_changed,
@@ -149,8 +158,9 @@ pub(super) fn compare_with(
 
 impl Compared {
     fn note(&mut self, file: &SourceFile, held: Option<Held>) {
-        if held.as_ref().is_some_and(|held| !held.is_lost) {
+        if let Some(held) = held.as_ref().filter(|held| !held.is_lost) {
             self.files.insert(file.path.clone());
+            self.held.insert(file.path.clone(), held.id);
         }
         self.note_lost(file, held.as_ref());
     }
@@ -260,13 +270,16 @@ pub(super) struct Incoming {
     pub media: Vec<NewMedia>,
 }
 
-/// Brings what is new to a game that the vault has. Whatever would replace something
-/// becomes a question. Returns how many were asked.
+/// Brings what is new to a game that the vault has. The rules settle the details and media
+/// that differ. Returns how many questions were asked and how many personal edits a rule
+/// would have replaced.
 pub(super) fn bring_up_to_date(
     catalog: &Catalog,
     release: &Release,
     incoming: &Incoming,
-) -> Result<usize> {
+    settle: &Settle,
+    changes: &mut ImportChanges,
+) -> Result<Brought> {
     let mut added = Vec::new();
     for part in &incoming.parts {
         match (release.parts.iter().find(|p| p.name == part.name), part.file) {
@@ -283,71 +296,29 @@ pub(super) fn bring_up_to_date(
     if !added.is_empty() {
         catalog.add_parts(release.id, &added)?;
     }
-
-    let source = incoming.details.source;
-    let mut details = incoming.details.clone();
-    let mut conflicts = Vec::new();
-    if incoming.is_other_edition {
-        for (field, value) in std::mem::take(&mut details.values) {
-            let current = catalog.field(release.id, field)?;
-            match current.shown() {
-                None if !current.is_personal() => {
-                    details.values.insert(field, value);
-                }
-                Some(shown) if shown == value => {}
-                _ => conflicts.push((field, value)),
-            }
-        }
-    }
-    let merged = catalog.merge_fields(release.id, &details)?;
-    conflicts.extend(merged.into_iter().map(|conflict| (conflict.field, conflict.incoming)));
-    let mut asked = 0;
-    for (field, value) in conflicts {
-        if is_counter(field) {
-            continue;
-        }
-        asked += usize::from(catalog.ask(&NewQuestion {
-            group: format!("field:{field}"),
-            subject: format!("field:{}:{field}:{value}", release.id),
-            release: Some(release.id),
-            proposal: Proposal::Field {
-                field,
-                value,
-                raw: incoming.details.raw.get(&field).cloned(),
-                source,
-            },
-        })?);
-    }
-    // Several new pictures of a kind the game had none of all come in.
-    let had: HashSet<MediaType> = release.media.iter().map(|media| media.kind).collect();
-    for media in &incoming.media {
-        let is_linked =
-            release.media.iter().any(|m| m.file.id == media.file && m.kind == media.kind);
-        if is_linked {
-            continue;
-        }
-        if had.contains(&media.kind) {
-            asked += usize::from(ask_media(catalog, media.clone(), Some(release.id))?);
-        } else {
-            catalog.add_media(release.id, media)?;
-        }
-    }
-    Ok(asked)
+    let details = &incoming.details;
+    let mut brought =
+        settle.details(catalog, release.id, details, incoming.is_other_edition, changes)?;
+    let media = settle.media(catalog, release, &incoming.media, changes)?;
+    brought.asked += media.asked;
+    brought.kept += media.kept;
+    Ok(brought)
 }
 
 /// Asks whether a picture belongs to a game. The same picture is asked about once, whatever
 /// the answer was. Returns whether the question is new.
-pub(super) fn ask_media(catalog: &Catalog, media: NewMedia, release: Option<i64>) -> Result<bool> {
+pub(super) fn ask_media(
+    catalog: &Catalog,
+    media: NewMedia,
+    release: Option<i64>,
+    changes: &mut ImportChanges,
+) -> Result<bool> {
     // The id stands for the bytes: the vault keeps each content once.
     let NewMedia { file, kind, .. } = media;
     let (group, subject) = match release {
-        Some(release) => (format!("media:{kind}"), format!("media:{release}:{kind}:{file}")),
+        Some(release) => (Kind::Media(kind).group(), format!("media:{release}:{kind}:{file}")),
         None => (UNMATCHED.to_string(), format!("{UNMATCHED}:{file}")),
     };
-    catalog.ask(&NewQuestion { group, subject, release, proposal: Proposal::Media(media) })
-}
-
-/// These go up by playing. A lower or higher number is nothing to ask about.
-fn is_counter(field: Field) -> bool {
-    matches!(field, Field::PlayCount | Field::PlayTime | Field::LastPlayed)
+    let question = NewQuestion { group, subject, release, proposal: Proposal::Media(media) };
+    catalog.ask_for_import(&question, changes)
 }

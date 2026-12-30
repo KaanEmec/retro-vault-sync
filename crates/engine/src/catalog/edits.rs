@@ -20,7 +20,7 @@ pub struct Imported {
 
 impl Imported {
     /// `current` with the imported value replaced and the person's own left alone.
-    pub(super) fn value(&self, field: Field, current: FieldValue) -> FieldValue {
+    pub(crate) fn value(&self, field: Field, current: FieldValue) -> FieldValue {
         FieldValue {
             imported: self.values.get(&field).cloned(),
             raw: self.raw.get(&field).cloned(),

@@ -64,6 +64,19 @@ fn start(
     run(vault, source, choices, &reference, begin(vault, source, choices)?, progress)
 }
 
+/// Choices with the rule "Ask me" for every kind of media and detail of games in the vault.
+fn asking() -> Choices {
+    Choices {
+        overwrite: Overwrite { all: Rule::Ask, ..Overwrite::default() },
+        ..Choices::default()
+    }
+}
+
+/// Imports with the rule "Ask me".
+fn import_asking(vault: &Vault, source: &Source) -> Report {
+    start(vault, source, &asking(), &()).unwrap()
+}
+
 /// Puts a folder that wasn't recognised under a console.
 fn as_console(id: &str, system: &str) -> Choices {
     let group = GroupChoice { id: id.into(), system: Some(system.into()), included: true };

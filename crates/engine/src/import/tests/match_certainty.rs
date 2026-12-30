@@ -397,7 +397,7 @@ fn another_edition_from_the_same_source_fills_gaps_and_asks_about_the_rest() {
     );
     let source = read(card.path());
     let key = source.games.iter().find(|game| game.name.contains("Europe")).unwrap().key();
-    let choices = Choices { matched: [(key.to_string(), ours)].into(), ..Choices::default() };
+    let choices = Choices { matched: [(key.to_string(), ours)].into(), ..asking() };
     let report = start(&vault, &source, &choices, &()).unwrap();
     assert_eq!((report.games_added, report.questions), (0, 1));
     let game = vault.catalog.releases(&[ours]).unwrap().remove(0);

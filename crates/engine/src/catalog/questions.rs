@@ -68,12 +68,18 @@ fn question(r: &Row) -> rusqlite::Result<Question> {
 impl Catalog {
     /// Stores a question. Returns `false` when the same one was asked before.
     pub fn ask(&self, new: &NewQuestion) -> Result<bool> {
-        let added = self.execute(
+        Ok(self.ask_id(new)?.is_some())
+    }
+
+    /// Stores a question and returns its id, or `None` when the same one was asked before.
+    pub(super) fn ask_id(&self, new: &NewQuestion) -> Result<Option<i64>> {
+        let added = self.rows(
             "INSERT INTO questions (grp, subject, release_id, proposal) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (subject) DO NOTHING",
+             ON CONFLICT (subject) DO NOTHING RETURNING id",
             (&new.group, &new.subject, new.release, to_json(&new.proposal)?),
+            |r| r.get(0),
         )?;
-        Ok(added > 0)
+        Ok(added.into_iter().next())
     }
 
     /// Questions in one state, group by group.
@@ -158,7 +164,12 @@ impl Catalog {
         Ok(region.split("; ").any(|region| own.split("; ").any(|own| own == region)))
     }
 
-    fn link_media(&self, release: i64, new: &NewMedia, before: &mut Before) -> Result<i64> {
+    pub(super) fn link_media(
+        &self,
+        release: i64,
+        new: &NewMedia,
+        before: &mut Before,
+    ) -> Result<i64> {
         let known = self.rows(
             "SELECT id FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
             (release, new.file, new.kind.as_str()),

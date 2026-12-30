@@ -1,0 +1,375 @@
+//! Media and details for games that the vault has. The rules settle before the copy what an
+//! import may replace, on every route. The rule "Ask me" shows the differences side by side,
+//! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
+//! rule, only by an answer for its own game, and a replaced picture stays in the vault.
+
+use super::again::ask_media;
+use crate::catalog::Catalog;
+use crate::catalog::edits::{FieldValue, Imported};
+use crate::catalog::questions::{NewQuestion, Proposal};
+use crate::catalog::releases::{NewMedia, Release};
+use crate::catalog::undo::ImportChanges;
+use crate::{Error, Result};
+use formats::model::{Field, MediaType};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+formats::named_enum! {
+    /// What an import does with one kind of media or one detail of a game that the vault has.
+    Rule {
+        /// Leaves the kind out, also for new games.
+        Skip = "skip",
+        /// Adds what a game lacks. Anything it has stays. The usual answer.
+        FillGaps = "fill_gaps",
+        /// Adds new media beside what the game has. Only for media.
+        AddBeside = "add_beside",
+        /// Takes the source's media and details where they differ. The new picture becomes the
+        /// main one, and the old one stays.
+        Overwrite = "overwrite",
+        /// Shows each difference side by side.
+        Ask = "ask",
+    }
+}
+
+formats::named_enum! {
+    /// An answer in Compare.
+    Answer {
+        KeepMine = "keep_mine",
+        TakeNew = "take_new",
+        /// Only for media: the new one comes in beside the old one.
+        KeepBoth = "keep_both",
+    }
+}
+
+/// A kind of media or a detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "of", content = "name")]
+pub enum Kind {
+    Media(MediaType),
+    Detail(Field),
+}
+
+impl Kind {
+    /// The group of its questions in Needs attention.
+    pub fn group(self) -> String {
+        match self {
+            Kind::Media(kind) => format!("media:{kind}"),
+            Kind::Detail(field) => format!("field:{field}"),
+        }
+    }
+}
+
+/// What an import may replace in games that the vault has. Every import starts with Fill gaps
+/// only, so that nobody overwrites something by habit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Overwrite {
+    /// The rule for every kind that `media` and `details` don't name.
+    pub all: Rule,
+    pub media: BTreeMap<MediaType, Rule>,
+    pub details: BTreeMap<Field, Rule>,
+    /// What the person answered in Compare.
+    pub answers: Vec<Answered>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answered {
+    pub kind: Kind,
+    /// The game of the source, by the key of its entry. `None` answers the rest of the kind,
+    /// apart from personal edits.
+    pub game: Option<String>,
+    pub answer: Answer,
+}
+
+impl Default for Overwrite {
+    fn default() -> Overwrite {
+        Overwrite {
+            all: Rule::FillGaps,
+            media: BTreeMap::new(),
+            details: BTreeMap::new(),
+            answers: Vec::new(),
+        }
+    }
+}
+
+/// Where an import that starts from the vault may bring media and details.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Limit {
+    /// Games of this system.
+    System(String),
+    /// These games of the vault.
+    Games(BTreeSet<i64>),
+}
+
+impl Overwrite {
+    pub fn rule(&self, kind: Kind) -> Rule {
+        let named = match kind {
+            Kind::Media(kind) => self.media.get(&kind),
+            Kind::Detail(field) => self.details.get(&field),
+        };
+        named.copied().unwrap_or(self.all)
+    }
+
+    /// Refuses what has no meaning: adding a detail beside another, or keeping both texts.
+    pub(super) fn check(&self) -> Result<()> {
+        let beside = self.all == Rule::AddBeside
+            || self.details.values().any(|rule| *rule == Rule::AddBeside);
+        let both = |answered: &Answered| {
+            answered.answer == Answer::KeepBoth && matches!(answered.kind, Kind::Detail(_))
+        };
+        if beside || self.answers.iter().any(both) {
+            return Err(Error::Invalid("only media can be added beside".into()));
+        }
+        Ok(())
+    }
+
+    pub(super) fn answers(&self) -> Answers<'_> {
+        let given = self.answers.iter();
+        Answers(given.map(|a| ((a.kind, a.game.as_deref()), a.answer)).collect())
+    }
+}
+
+/// The answers of Compare, found quickly. A later answer wins.
+pub(super) struct Answers<'a>(HashMap<(Kind, Option<&'a str>), Answer>);
+
+impl Answers<'_> {
+    /// The answer for one game. A personal edit takes only an answer for its own game.
+    pub fn of(&self, kind: Kind, game: &str, is_personal: bool) -> Option<Answer> {
+        let own = self.0.get(&(kind, Some(game)));
+        own.or_else(|| self.0.get(&(kind, None)).filter(|_| !is_personal)).copied()
+    }
+}
+
+/// How an incoming detail stands to the one in the vault.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Look {
+    Same,
+    /// A gap, a guess from a file name, or what the same source said before: every rule but
+    /// Skip takes it. A personal edit stays.
+    Fill,
+    Differs {
+        personal: bool,
+    },
+}
+
+/// `source` is that of the incoming value. Another edition fills only real gaps, even those of
+/// its own source, because its title or region may belong to that edition.
+pub(super) fn look(
+    current: &FieldValue,
+    incoming: &str,
+    source: Option<i64>,
+    is_other_edition: bool,
+) -> Look {
+    let personal = current.is_personal();
+    if is_other_edition {
+        return match current.shown() {
+            None if !personal => Look::Fill,
+            Some(shown) if shown == incoming => Look::Same,
+            _ => Look::Differs { personal },
+        };
+    }
+    if current.imported.as_deref() == Some(incoming) {
+        return Look::Same;
+    }
+    let agrees = current.edited.as_deref() == Some(incoming);
+    let follows =
+        current.imported.is_none() || current.source.is_none() || current.source == source;
+    if follows && (agrees || !personal) {
+        Look::Fill
+    } else if agrees {
+        Look::Same
+    } else {
+        Look::Differs { personal }
+    }
+}
+
+/// What happens to a detail.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Change {
+    Leave,
+    /// Takes the value and keeps a personal edit over it.
+    Fill,
+    /// Takes the value in place of everything, a personal edit included.
+    Replace,
+    /// A personal edit that the rule would have replaced. It stays.
+    Kept,
+    Ask,
+}
+
+pub(super) fn change(look: Look, rule: Rule, answer: Option<Answer>, field: Field) -> Change {
+    match (look, rule) {
+        (_, Rule::Skip) | (Look::Same, _) => Change::Leave,
+        (Look::Fill, _) => Change::Fill,
+        // These go up by playing. A lower or higher number is nothing to replace.
+        _ if is_counter(field) => Change::Leave,
+        (Look::Differs { personal: true }, Rule::Overwrite) => Change::Kept,
+        (Look::Differs { .. }, Rule::Overwrite) => Change::Replace,
+        (Look::Differs { .. }, Rule::Ask) => match answer {
+            Some(Answer::TakeNew) => Change::Replace,
+            Some(_) => Change::Leave,
+            None => Change::Ask,
+        },
+        _ => Change::Leave,
+    }
+}
+
+/// What happens to a new picture, video or manual of a game that the vault has.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Placing {
+    Leave,
+    /// Linked beside the others. It is the main one only when the game had none of its kind.
+    Link,
+    /// Linked as the main one. The old one stays, and can be chosen again.
+    Main {
+        chosen: bool,
+    },
+    Ask,
+}
+
+/// What the game has of the kind.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Had {
+    pub any: bool,
+    /// The person chose the main one.
+    pub chosen: bool,
+}
+
+/// `is_first` tells the first new file of its kind for the game from the others: only it can
+/// become the main one.
+pub(super) fn placing(rule: Rule, had: Had, answer: Option<Answer>, is_first: bool) -> Placing {
+    let main = |chosen| if is_first { Placing::Main { chosen } } else { Placing::Link };
+    match rule {
+        Rule::Skip => Placing::Leave,
+        _ if !had.any => Placing::Link,
+        Rule::FillGaps => Placing::Leave,
+        Rule::AddBeside => Placing::Link,
+        // The person's own choice stays the main one.
+        Rule::Overwrite if had.chosen => Placing::Link,
+        Rule::Overwrite => main(false),
+        Rule::Ask => match answer {
+            Some(Answer::TakeNew) => main(true),
+            Some(Answer::KeepBoth) => Placing::Link,
+            Some(Answer::KeepMine) => Placing::Leave,
+            None => Placing::Ask,
+        },
+    }
+}
+
+fn is_counter(field: Field) -> bool {
+    matches!(field, Field::PlayCount | Field::PlayTime | Field::LastPlayed)
+}
+
+/// The rules and answers of an import, for one game of the source.
+pub(super) struct Settle<'a> {
+    pub overwrite: &'a Overwrite,
+    pub answers: &'a Answers<'a>,
+    /// The key of the game's entry in the source.
+    pub game: &'a str,
+}
+
+/// What the rules left to the person.
+#[derive(Debug, Default)]
+pub(super) struct Brought {
+    /// New questions for Needs attention.
+    pub asked: usize,
+    /// Personal edits that a rule would have replaced.
+    pub kept: usize,
+}
+
+impl Settle<'_> {
+    pub fn details(
+        &self,
+        catalog: &Catalog,
+        release: i64,
+        details: &Imported,
+        is_other_edition: bool,
+        changes: &mut ImportChanges,
+    ) -> Result<Brought> {
+        let mut brought = Brought::default();
+        for (&field, value) in &details.values {
+            let kind = Kind::Detail(field);
+            let current = catalog.field(release, field)?;
+            let look = look(&current, value, details.source, is_other_edition);
+            let answer = self.answers.of(kind, self.game, look == Look::Differs { personal: true });
+            let raw = details.raw.get(&field).cloned();
+            let source = details.source;
+            match change(look, self.overwrite.rule(kind), answer, field) {
+                Change::Leave => {}
+                Change::Fill => {
+                    catalog.take_field(release, field, details.value(field, current), changes)?;
+                }
+                Change::Replace => {
+                    let imported = Some(value.clone());
+                    let value = FieldValue { imported, raw, source, ..FieldValue::default() };
+                    catalog.take_field(release, field, value, changes)?;
+                }
+                Change::Kept => brought.kept += 1,
+                Change::Ask => {
+                    let question = NewQuestion {
+                        group: kind.group(),
+                        subject: format!("field:{release}:{field}:{value}"),
+                        release: Some(release),
+                        proposal: Proposal::Field { field, value: value.clone(), raw, source },
+                    };
+                    brought.asked += usize::from(catalog.ask_for_import(&question, changes)?);
+                }
+            }
+        }
+        Ok(brought)
+    }
+
+    pub fn media(
+        &self,
+        catalog: &Catalog,
+        release: &Release,
+        media: &[NewMedia],
+        changes: &mut ImportChanges,
+    ) -> Result<Brought> {
+        let mut brought = Brought::default();
+        let had = had(release);
+        let mut seen = HashSet::new();
+        for new in media {
+            if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
+                continue;
+            }
+            let kind = Kind::Media(new.kind);
+            let had = had.get(&new.kind).copied().unwrap_or_default();
+            let rule = self.overwrite.rule(kind);
+            let is_first = seen.insert(new.kind);
+            match placing(rule, had, self.answers.of(kind, self.game, had.chosen), is_first) {
+                Placing::Leave => {}
+                Placing::Link => {
+                    brought.kept += usize::from(rule == Rule::Overwrite && had.chosen && is_first);
+                    catalog.link_imported(release.id, new, None, changes)?;
+                }
+                Placing::Main { chosen } => {
+                    catalog.link_imported(release.id, new, Some(chosen), changes)?;
+                }
+                Placing::Ask => {
+                    let is_new = ask_media(catalog, new.clone(), Some(release.id), changes)?;
+                    brought.asked += usize::from(is_new);
+                }
+            }
+        }
+        Ok(brought)
+    }
+
+    /// Whether a new file of this kind would be used at all. Others aren't copied.
+    pub fn takes_media(&self, kind: MediaType, had: Had) -> bool {
+        let answer = self.answers.of(Kind::Media(kind), self.game, had.chosen);
+        placing(self.overwrite.rule(Kind::Media(kind)), had, answer, true) != Placing::Leave
+    }
+}
+
+/// What a game has of each kind of media.
+pub(super) fn had(release: &Release) -> HashMap<MediaType, Had> {
+    let mut had: HashMap<MediaType, Had> = HashMap::new();
+    for media in &release.media {
+        let kind = had.entry(media.kind).or_default();
+        kind.any = true;
+        kind.chosen |= media.is_main && media.chosen;
+    }
+    had
+}

@@ -270,6 +270,38 @@ impl Source {
             self.notes.extend(game.notes.iter().cloned());
             self.add_game(tree, &game, entries, lists);
         }
+        for entry in &self.library.unfiled.clone() {
+            self.add_unfiled(tree, entry);
+        }
+    }
+
+    /// A game that a list names without its file, if it lies in this folder. It can only bring
+    /// details and media to a game that the vault has.
+    fn add_unfiled(&mut self, tree: &Tree, entry: &SourceEntry) {
+        let Some(path) = tree.relative(&entry.path) else { return };
+        let system = tree.system_of(&path);
+        let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
+        let suggestion = if system.system.is_none() { by_name() } else { None };
+        let group = self.group(
+            &system.folder,
+            system.system.is_some(),
+            system.system.clone(),
+            suggestion,
+            None,
+        );
+        let name = file_name(&path).to_string();
+        let part = FoundPart { is_entry: true, ..missing_part(name.clone(), Role::Entry) };
+        self.games.push(FoundGame {
+            group,
+            kind: ReleaseKind::Game,
+            guesses: names::parse(&name, false).fields(),
+            name,
+            is_folder: false,
+            entries: vec![entry.clone()],
+            parts: vec![part],
+            media: entry.media.iter().filter_map(listed_media).collect(),
+            arcade: None,
+        });
     }
 
     fn add_game(&mut self, tree: &Tree, game: &Game, entries: Vec<SourceEntry>, lists: Lists) {
@@ -415,7 +447,11 @@ impl Source {
             self.system.files.iter().map(|file| file.path.as_path()).collect();
         self.unknown.retain(|path| !known.contains(path.as_path()));
         self.games.retain(|game| {
-            game.arcade.is_some() || !game.files().all(|(_, file)| known.contains(&*file.path))
+            let mut files = game.files().peekable();
+            let is_unfiled = files.peek().is_none();
+            is_unfiled
+                || game.arcade.is_some()
+                || !files.all(|(_, file)| known.contains(&*file.path))
         });
         Ok(())
     }

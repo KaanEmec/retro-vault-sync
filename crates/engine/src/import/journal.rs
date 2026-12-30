@@ -26,6 +26,8 @@ pub struct Report {
     pub files_identical: usize,
     /// New questions for Needs attention.
     pub questions: usize,
+    /// Personal edits that a rule would have replaced. They stay.
+    pub edits_kept: usize,
     /// Files that were missing or changed in the vault and have their bytes back, with the
     /// game and their place.
     pub restored: Vec<ReportItem>,
@@ -68,10 +70,15 @@ pub(super) struct Plan {
 /// Notes a new import, so that it has a number at once. [`super::run`] does the work.
 pub fn begin(vault: &Vault, source: &Source, choices: &Choices) -> Result<i64> {
     let drive = ready(vault, source, None)?;
+    choices.overwrite.check()?;
     let place = source.request.chosen.to_string_lossy();
     let plan = Plan { request: source.request.clone(), choices: choices.clone(), drive };
     let product = &source.library.product;
-    vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
+    // The import before can be undone until this one starts.
+    vault.catalog.batch(|| {
+        vault.catalog.forget_import_changes()?;
+        vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
+    })
 }
 
 /// Whether the import can start or go on, and the drive that it reads. `operation` is its number,

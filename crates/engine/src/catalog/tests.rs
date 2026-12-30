@@ -366,3 +366,31 @@ fn a_finished_change_is_on_the_drive() {
     };
     assert_eq!((setting("synchronous"), setting("fullfsync")), (2, 1));
 }
+
+/// Tests of what `cargo test -p engine import_enrich` runs for the import of media and details.
+mod import_enrich {
+    use super::*;
+    use crate::catalog::edits::FieldValue;
+    use crate::catalog::undo::ImportChanges;
+
+    #[test]
+    fn a_vault_from_before_import_undo_keeps_its_games_and_can_undo_its_next_import() {
+        let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        catalog.migrate_with(&MIGRATIONS[..3]).unwrap();
+        let id = catalog.add_release(&game("snes", "Comet")).unwrap();
+        catalog.migrate().unwrap();
+        assert_eq!(catalog.version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "Comet");
+
+        let operation =
+            catalog.start_operation(OperationKind::Import, "/cards/one", "es-de", &"plan").unwrap();
+        let mut changes = ImportChanges::default();
+        let value = FieldValue { imported: Some("Comet!".into()), ..FieldValue::default() };
+        catalog.take_field(id, Field::Title, value, &mut changes).unwrap();
+        catalog.keep_import_changes(operation, &changes).unwrap();
+        assert_eq!(catalog.import_changes(operation).unwrap(), changes);
+        catalog.undo_import_changes(operation).unwrap();
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "Comet");
+        assert_eq!(count(&catalog, "import_changes"), 0);
+    }
+}
