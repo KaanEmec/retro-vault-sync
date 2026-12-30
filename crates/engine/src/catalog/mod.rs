@@ -39,6 +39,13 @@ const MIGRATIONS: &[&str] = &[
        path TEXT NOT NULL,
        PRIMARY KEY (source_id, path)
      ) WITHOUT ROWID;",
+    // Games of the vault and files of a source that the person called "Not the same". The
+    // other file has no id, so each of its checksums names it, such as `md5:<hex>`.
+    "CREATE TABLE not_same (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       other TEXT NOT NULL,
+       PRIMARY KEY (release_id, other)
+     ) WITHOUT ROWID;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

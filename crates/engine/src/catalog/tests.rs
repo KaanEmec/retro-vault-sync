@@ -237,6 +237,21 @@ fn a_source_from_before_the_lists_were_noted_gets_them_with_its_next_import() {
 }
 
 #[test]
+fn a_catalog_from_before_not_the_same_was_kept_remembers_it_after_migrating() {
+    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..2]).unwrap();
+    let id = catalog.add_release(&game("snes", "Comet")).unwrap();
+    catalog.migrate().unwrap();
+    let other = ["md5:00ff".to_string(), "sha1:11ee".to_string()];
+    assert!(!catalog.is_not_same(id, &other).unwrap());
+    catalog.set_not_same(id, &other).unwrap();
+    assert!(catalog.is_not_same(id, &other[1..]).unwrap());
+    // Removing the game takes its answers along.
+    catalog.execute("DELETE FROM releases WHERE id = ?1", [id]).unwrap();
+    assert_eq!(count(&catalog, "not_same"), 0);
+}
+
+#[test]
 fn a_failed_migration_step_keeps_the_old_schema() {
     let catalog = Catalog::in_memory().unwrap();
     let steps = [MIGRATIONS, &["CREATE TABLE extra (x); SELECT broken;"]].concat();

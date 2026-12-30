@@ -1,6 +1,6 @@
 //! What the game database said about the games.
 
-use super::{Catalog, id_list};
+use super::{Catalog, id_list, to_json};
 use crate::Result;
 use std::collections::HashMap;
 
@@ -68,5 +68,26 @@ impl Catalog {
         let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
         self.execute(sql, (release, database))?;
         Ok(())
+    }
+
+    /// Notes that a game of the vault and another file are not the same game. `other` names
+    /// the file by each of its checksums.
+    pub fn set_not_same(&self, release: i64, other: &[String]) -> Result<()> {
+        self.execute(
+            "INSERT OR IGNORE INTO not_same SELECT ?1, value FROM json_each(?2)",
+            (release, to_json(&other)?),
+        )?;
+        Ok(())
+    }
+
+    /// Whether the person said that they are not the same. One checksum that agrees is enough.
+    pub fn is_not_same(&self, release: i64, other: &[String]) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM not_same WHERE release_id = ?1
+               AND other IN (SELECT value FROM json_each(?2)) LIMIT 1",
+            (release, to_json(&other)?),
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
     }
 }
