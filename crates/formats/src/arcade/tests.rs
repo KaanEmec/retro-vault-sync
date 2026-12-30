@@ -205,8 +205,8 @@ fn bios_and_device_names_are_known_without_a_list() {
 
 #[test]
 fn every_dat_is_named_with_its_licence_and_none_is_shipped() {
-    let sources = include_str!("../../../data/SOURCES.md");
-    let versions = include_str!("../../../data/arcade.tsv");
+    let sources = include_str!("../../../../data/SOURCES.md");
+    let versions = include_str!("../../../../data/arcade.tsv");
     for line in versions.lines().skip(1) {
         let cells: Vec<&str> = line.split('\t').collect();
         if cells[5].is_empty() {
