@@ -34,10 +34,11 @@ pub struct Destination<'a> {
 pub enum WriteError {
     /// Only lists with absolute paths need it.
     #[error("{target} needs to know what the device calls the exported folder, such as {example}")]
-    DeviceRoot { target: String, example: &'static str },
+    DeviceRoot { target: String, example: &'static str, why: Option<&'static str> },
     /// The games need a program that starts them, and none is known.
     #[error("{target} needs the command that starts a game, such as {example}")]
-    LaunchCommand { target: String, example: &'static str },
+    /// `why` says what was wrong with the command given.
+    LaunchCommand { target: String, example: &'static str, why: Option<&'static str> },
 }
 
 /// Every list file of the target with these games in it, merged with what is there.
@@ -134,10 +135,19 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     } else {
         (|root| root.starts_with('/'), "/home/ada")
     };
-    match given.filter(|root| fits(root)) {
-        Some(root) => Ok(root.to_string()),
-        None => Err(WriteError::DeviceRoot { target: target.name.clone(), example }),
+    let error = |why| WriteError::DeviceRoot { target: target.name.clone(), example, why };
+    let root = given.filter(|root| fits(root)).ok_or(error(None))?;
+    // Steam ROM Manager puts the program, which is below the root, in `"…"` for `sh`.
+    let breaks: &[char] = match is_windows(root) {
+        true => &['"'],
+        false => &['"', '$', '`', '\\'],
+    };
+    if target.writer == Writer::SteamRomManager && root.contains(breaks) {
+        return Err(error(Some(
+            "Steam's command can't hold the characters \" $ ` \\ of this path.",
+        )));
     }
+    Ok(root.to_string())
 }
 
 /// The files made so far. Two consoles can share a list, so later ones read what earlier ones

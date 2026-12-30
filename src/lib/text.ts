@@ -1241,7 +1241,8 @@ export const text = {
     videoSaves: (size: number) => `Removing video saves ${bytes(size)}.`,
     deviceRoot: 'Where does the device see this folder?',
     deviceRootText: 'The game lists need the full path on the device.',
-    forExample: (example: string) => `For example ${example}`,
+    forExample: (example: string, why?: string) =>
+      why ? `${why} For example ${example}` : `For example ${example}`,
     use: 'Use this path',
     launchCommand: 'How does Steam start a game?',
     launchCommandText:

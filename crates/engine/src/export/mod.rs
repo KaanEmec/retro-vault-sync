@@ -333,12 +333,16 @@ pub enum Blocker {
         name: String,
     },
     /// The lists hold absolute paths. The person has to say where the device sees the root.
+    /// `why` says what was wrong with the path given.
     DeviceRoot {
         example: &'static str,
+        why: Option<&'static str>,
     },
-    /// Nothing at the destination starts the games. The person has to name a command.
+    /// Nothing at the destination starts the games. The person has to name a command. `why`
+    /// says what was wrong with the command given.
     LaunchCommand {
         example: &'static str,
+        why: Option<&'static str>,
     },
     /// The games belong in another folder, and `text` names it.
     OtherFolder {

@@ -284,11 +284,11 @@ fn add_lists(
 ) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
     match lists::render(&plan.target, &plan.places, &plan.request, &games)? {
-        lists::Rendered::DeviceRoot(example) => {
-            plan.blockers.push(Blocker::DeviceRoot { example });
+        lists::Rendered::DeviceRoot(example, why) => {
+            plan.blockers.push(Blocker::DeviceRoot { example, why });
         }
-        lists::Rendered::LaunchCommand(example) => {
-            plan.blockers.push(Blocker::LaunchCommand { example });
+        lists::Rendered::LaunchCommand(example, why) => {
+            plan.blockers.push(Blocker::LaunchCommand { example, why });
         }
         lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
             let mut destination = Destination::new(&plan.places, rules, records, progress);

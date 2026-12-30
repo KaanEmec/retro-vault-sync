@@ -94,7 +94,7 @@
       icon="sd"
       title={text.export.deviceRoot}
       label={text.export.deviceRootText}
-      hint={text.export.forExample(blocker.example)}
+      hint={text.export.forExample(blocker.example, blocker.why)}
       button={text.export.use}
       answer={(path) => task.setDeviceRoot(path)}
     />
@@ -103,7 +103,7 @@
       icon="play"
       title={text.export.launchCommand}
       label={text.export.launchCommandText}
-      hint={text.export.forExample(blocker.example)}
+      hint={text.export.forExample(blocker.example, blocker.why)}
       button={text.export.useCommand}
       answer={(command) => task.setLaunchCommand(command)}
     />

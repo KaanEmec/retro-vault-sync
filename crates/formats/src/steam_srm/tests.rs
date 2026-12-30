@@ -114,8 +114,56 @@ fn steam_srm_a_command_is_split_as_steam_rom_manager_splits_it() {
         Command { program: "/opt/My Emu/run".into(), arguments: "--full {file} --x".into() }
     );
     assert_eq!(parse("/usr/bin/mednafen").arguments, "{file}");
-    assert_eq!(Command::parse("  "), None);
-    assert_eq!(Command::parse("\"/no/end"), None);
+    assert_eq!(Command::parse("  "), Err("The command needs a program first."));
+    assert_eq!(Command::parse("\"/no/end"), Err("The quote before the program isn't closed."));
+}
+
+#[test]
+fn steam_srm_a_file_name_never_runs_as_part_of_the_command() {
+    // The quoted file has to be a word of its own, or the shell would run what its name holds.
+    for command in [
+        r#"/usr/bin/x "--rom={file}""#,
+        "/usr/bin/x --rom={file}",
+        "/usr/bin/x '{file}.sfc'",
+        r#"/usr/bin/x "-a {file}""#,
+        "/usr/bin/x '-a {file}",
+        r"/usr/bin/x \{file}",
+    ] {
+        assert!(Command::parse(command).unwrap_err().contains("{file} on its own"), "{command}");
+    }
+    let games = [game("snes", "a.sfc", "A")];
+    let error = export(&emudeck(), "/home/deck", Some(r#"/usr/bin/x "--rom={file}""#), &games);
+    assert!(matches!(error, Err(WriteError::LaunchCommand { why: Some(_), .. })), "{error:?}");
+
+    // What the shell makes of the launch options is the file, whatever its name.
+    let command = Command::parse("printf %s {file}").unwrap();
+    for name in [
+        "a $(touch /tmp/pwned) b.sfc",
+        "a `touch /tmp/pwned` b.sfc",
+        "$HOME and ${PATH}.sfc",
+        "a; touch /tmp/pwned.sfc",
+        "two\nlines.sfc",
+        r#"a "quoted" \ name.sfc"#,
+        "it's.sfc",
+    ] {
+        let file = format!("/home/deck/Emulation/roms/snes/{name}");
+        let options = command.options(&file, None, false).unwrap();
+        #[cfg(unix)]
+        {
+            let script = format!("{} {options}", command.program);
+            let out = std::process::Command::new("sh").args(["-c", &script]).output().unwrap();
+            assert_eq!(String::from_utf8(out.stdout).unwrap(), file);
+        }
+        assert!(options.starts_with("%s '"), "{options}");
+    }
+    // Windows names can't hold `"`, so a path with one is no file there.
+    assert_eq!(command.options(r#"D:\a"b.sfc"#, None, true), Err(Unfit::Quote));
+
+    // Steam ROM Manager puts the program in `"…"`, where the shell would expand these.
+    for root in ["/home/$USER", "/home/`id`", r#"/home/a"b"#, r"/home/a\b"] {
+        let error = export(&emudeck(), root, None, &games).unwrap_err();
+        assert!(matches!(error, WriteError::DeviceRoot { why: Some(_), .. }), "{root}");
+    }
 }
 
 #[test]
@@ -126,7 +174,8 @@ fn steam_srm_without_a_known_setup_the_export_asks_for_the_command() {
         (r"D:\Games", r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#),
     ] {
         let error = export(&BTreeMap::new(), root, None, &games).unwrap_err();
-        let expected = WriteError::LaunchCommand { target: target().name.clone(), example };
+        let name = target().name.clone();
+        let expected = WriteError::LaunchCommand { target: name, example, why: None };
         assert_eq!(error, expected);
     }
     // EmuDeck's program, where the computer with Steam has it.

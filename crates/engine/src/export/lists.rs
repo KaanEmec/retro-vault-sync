@@ -44,10 +44,12 @@ pub(super) enum Rendered {
         /// Pictures that a list named and that ours take the place of there: ours and theirs.
         replaced: Vec<(String, Named)>,
     },
-    /// The lists need to know where the device sees the root. Holds an example.
-    DeviceRoot(&'static str),
-    /// The list needs a command that starts the games. Holds an example.
-    LaunchCommand(&'static str),
+    /// The lists need to know where the device sees the root. Holds an example, and what was
+    /// wrong with the answer.
+    DeviceRoot(&'static str, Option<&'static str>),
+    /// The list needs a command that starts the games. Holds an example, and what was wrong with
+    /// the answer.
+    LaunchCommand(&'static str, Option<&'static str>),
 }
 
 /// Files with edits that the launcher hadn't put into its lists.
@@ -100,9 +102,11 @@ pub(super) fn render(
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
     let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
-        Err(WriteError::DeviceRoot { example, .. }) => return Ok(Rendered::DeviceRoot(example)),
-        Err(WriteError::LaunchCommand { example, .. }) => {
-            return Ok(Rendered::LaunchCommand(example));
+        Err(WriteError::DeviceRoot { example, why, .. }) => {
+            return Ok(Rendered::DeviceRoot(example, why));
+        }
+        Err(WriteError::LaunchCommand { example, why, .. }) => {
+            return Ok(Rendered::LaunchCommand(example, why));
         }
     };
     if let Some(error) = problem.take() {

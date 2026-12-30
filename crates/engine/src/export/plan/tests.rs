@@ -378,7 +378,13 @@ fn export_plan_for_steam_asks_for_a_command_unless_emudeck_starts_the_games() {
     let mut request = steam(&card, &["snes"]);
     request.launch_command = None;
     let example = "/usr/bin/retroarch -L {core} {file}";
-    assert_eq!(planned(&vault, &request).blockers, [Blocker::LaunchCommand { example }]);
+    let asks = |why| [Blocker::LaunchCommand { example, why }];
+    assert_eq!(planned(&vault, &request).blockers, asks(None));
+    // The question comes back and says why.
+    request.launch_command = Some(r#"/usr/bin/x "--rom={file}""#.into());
+    let blockers = planned(&vault, &request).blockers;
+    assert!(matches!(blockers[..], [Blocker::LaunchCommand { why: Some(_), .. }]), "{blockers:?}");
+    request.launch_command = None;
     fixtures::write(&card, "Emulation/tools/launchers/retroarch.sh", b"#!/bin/sh\n");
     assert_eq!(planned(&vault, &request).blockers, []);
 }

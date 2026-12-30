@@ -20,8 +20,13 @@ pub(super) fn launch(
     given: Option<&str>,
     out: &Output,
 ) -> Result<Command, WriteError> {
-    if let Some(command) = given.and_then(Command::parse) {
-        return Ok(command);
+    let example = match is_windows(root) {
+        true => r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#,
+        false => "/usr/bin/retroarch -L {core} {file}",
+    };
+    let error = |why| WriteError::LaunchCommand { target: target.name.clone(), example, why };
+    if let Some(given) = given {
+        return Command::parse(given).map_err(|why| error(Some(why)));
     }
     let setup = target.options.get("launcher").filter(|launcher| {
         let (folder, name) = launcher.rsplit_once('/').unwrap_or(("", launcher));
@@ -32,13 +37,7 @@ pub(super) fn launch(
             program: on_device(root, launcher),
             arguments: target.options.get("launcher-options").cloned().unwrap_or_default(),
         }),
-        None => Err(WriteError::LaunchCommand {
-            target: target.name.clone(),
-            example: match is_windows(root) {
-                true => r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#,
-                false => "/usr/bin/retroarch -L {core} {file}",
-            },
-        }),
+        None => Err(error(None)),
     }
 }
 
@@ -77,6 +76,7 @@ pub(super) fn list(out: &mut Output, root: &str, command: &Command, games: &[&Ex
                 let why = match unfit {
                     Unfit::NoCore => "No RetroArch core is known for this console",
                     Unfit::TooLong => "Its path is too long for Steam",
+                    Unfit::Quote => "Its path has a quote, which Steam's command can't hold",
                 };
                 let text = format!("{why}, so it isn't in the list for Steam ROM Manager.");
                 out.note("not-started", &folder(game), game, text);

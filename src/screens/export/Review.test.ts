@@ -154,12 +154,17 @@ test('a list for Steam asks for the command that starts a game when none is know
   const commands: (string | undefined)[] = []
   const { user } = await planned(({ request }) => {
     commands.push(request.launchCommand)
-    if (request.launchCommand) return {}
-    return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example }] }
+    if (request.launchCommand === '/usr/bin/mednafen') return {}
+    const why = request.launchCommand ? 'The program can\'t hold a quote.' : undefined
+    return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example, why }] }
   })
   expect(summary()).toHaveTextContent('How does Steam start a game?')
   expect(summary()).toHaveTextContent(`For example ${example}`)
   expect(startButton()).toBeDisabled()
+  await user.type(screen.getByRole('textbox'), '/usr/bin/"x')
+  await user.click(button('Use this command'))
+  await waitFor(() => expect(summary()).toHaveTextContent("The program can't hold a quote."))
+  await user.clear(screen.getByRole('textbox'))
   await user.type(screen.getByRole('textbox'), '/usr/bin/mednafen')
   await user.click(button('Use this command'))
   await waitFor(() => expect(startButton()).toBeEnabled())

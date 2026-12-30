@@ -136,9 +136,11 @@ pub enum Blocker {
     },
     DeviceRoot {
         example: String,
+        why: Option<String>,
     },
     LaunchCommand {
         example: String,
+        why: Option<String>,
     },
     OtherFolder {
         text: String,
@@ -289,11 +291,12 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
             engine_export::Blocker::ProgramOpen { name } => {
                 Blocker::ProgramOpen { name: name.clone() }
             }
-            engine_export::Blocker::DeviceRoot { example } => {
-                Blocker::DeviceRoot { example: example.to_string() }
+            engine_export::Blocker::DeviceRoot { example, why } => {
+                Blocker::DeviceRoot { example: example.to_string(), why: why.map(str::to_string) }
             }
-            engine_export::Blocker::LaunchCommand { example } => {
-                Blocker::LaunchCommand { example: example.to_string() }
+            engine_export::Blocker::LaunchCommand { example, why } => {
+                let why = why.map(str::to_string);
+                Blocker::LaunchCommand { example: example.to_string(), why }
             }
             engine_export::Blocker::OtherFolder { text } => {
                 Blocker::OtherFolder { text: text.clone() }

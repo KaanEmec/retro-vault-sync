@@ -902,9 +902,9 @@ export type ExportBlocker =
   /** A warning with `needsAnswer` isn't answered yet. */
   | { cause: 'risk'; id: string }
   /** The lists hold absolute paths, so the export needs `deviceRoot`. */
-  | { cause: 'device_root'; example: string }
+  | { cause: 'device_root'; example: string; why?: string }
   /** Nothing at the destination starts the games, so the export needs `launchCommand`. */
-  | { cause: 'launch_command'; example: string }
+  | { cause: 'launch_command'; example: string; why?: string }
   /** The games belong in another folder, and `text` names it. */
   | { cause: 'other_folder'; text: string }
   | { cause: 'busy' }

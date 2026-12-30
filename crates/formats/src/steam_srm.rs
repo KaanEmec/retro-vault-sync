@@ -103,14 +103,21 @@ pub struct Command {
 impl Command {
     /// Splits a command line as Steam ROM Manager does (`splitCommand`): the program is the
     /// first word, or the text in quotes at the start. Without `{file}`, the game comes last.
-    pub fn parse(text: &str) -> Option<Command> {
+    /// A command that can't start the right game says why.
+    pub fn parse(text: &str) -> Result<Command, &'static str> {
         let text = text.trim();
         let (program, rest) = match text.strip_prefix('"') {
-            Some(quoted) => quoted.split_once('"')?,
+            Some(quoted) => {
+                quoted.split_once('"').ok_or("The quote before the program isn't closed.")?
+            }
             None => text.split_once(char::is_whitespace).unwrap_or((text, "")),
         };
-        if program.is_empty() {
-            return None;
+        if program.trim().is_empty() {
+            return Err("The command needs a program first.");
+        }
+        // Steam ROM Manager puts the program in quotes.
+        if program.contains('"') {
+            return Err("The program can't hold a quote.");
         }
         // The file is quoted here, so quotes around it would be doubled.
         let mut arguments =
@@ -118,7 +125,11 @@ impl Command {
         if !arguments.contains("{file}") {
             arguments = format!("{arguments} {{file}}").trim_start().to_string();
         }
-        Some(Command { program: program.to_string(), arguments })
+        if !file_stands_alone(&arguments) {
+            return Err("Put {file} on its own, with spaces around it. The game's file is quoted \
+                        there, and quotes or letters around {file} would break that.");
+        }
+        Ok(Command { program: program.to_string(), arguments })
     }
 
     /// The launch options for one game. `file` is the whole path as the computer with Steam
@@ -128,8 +139,8 @@ impl Command {
             true => core.ok_or(Unfit::NoCore)?,
             false => "",
         };
-        let options =
-            self.arguments.replace("{core}", core).replace("{file}", &quote(file, windows));
+        let file = quote(file, windows).ok_or(Unfit::Quote)?;
+        let options = self.arguments.replace("{core}", core).replace("{file}", &file);
         match options.chars().count() > MOST_OPTIONS {
             true => Err(Unfit::TooLong),
             false => Ok(options),
@@ -143,14 +154,42 @@ pub enum Unfit {
     NoCore,
     /// Steam would cut the path off.
     TooLong,
+    /// The path has a `"`, which a command on Windows can't quote.
+    Quote,
 }
 
-/// One word for the command line. Windows file names can't hold `"`, and Steam runs the
-/// command through `sh` elsewhere, where only `'` needs care.
-pub fn quote(text: &str, windows: bool) -> String {
+/// Whether every `{file}` is a word of its own outside quotes, where the quoted file stays one
+/// word. In `"--rom={file}"`, the shell would run what the file's name holds.
+fn file_stands_alone(arguments: &str) -> bool {
+    let mut quote = None;
+    let mut escaped = false;
+    for (at, c) in arguments.char_indices() {
+        if arguments[at..].starts_with("{file}") {
+            let before = arguments[..at].chars().next_back();
+            let after = arguments[at + "{file}".len()..].chars().next();
+            let apart = |c: Option<char>| c.is_none_or(char::is_whitespace);
+            if quote.is_some() || !apart(before) || !apart(after) {
+                return false;
+            }
+        }
+        match (quote, c) {
+            _ if escaped => escaped = false,
+            (None | Some('"'), '\\') => escaped = true,
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(open), c) if c == open => quote = None,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// One word for the command line. Steam runs the command through `sh` on Linux and macOS, where
+/// in `'…'` only `'` needs care. Windows file names can't hold `"`, so a path with one isn't a
+/// file there.
+pub fn quote(text: &str, windows: bool) -> Option<String> {
     match windows {
-        true => format!("\"{text}\""),
-        false => format!("'{}'", text.replace('\'', r"'\''")),
+        true => (!text.contains('"')).then(|| format!("\"{text}\"")),
+        false => Some(format!("'{}'", text.replace('\'', r"'\''"))),
     }
 }
 
