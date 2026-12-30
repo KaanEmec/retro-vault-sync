@@ -122,6 +122,8 @@ fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -
 fn forget(vault: &Vault, removal: &Removing) -> Result<()> {
     if let Some(operation) = removal.import {
         vault.catalog.undo_import_changes(operation)?;
+        // In the same transaction, so that the report never says otherwise.
+        vault.catalog.set_meta(&crate::import::undo::undone(operation), "true")?;
     }
     let files = match &removal.files {
         Some(files) => files.clone(),

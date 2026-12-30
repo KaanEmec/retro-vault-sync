@@ -111,10 +111,9 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
     });
     let root =
         import::journal(vault, stored.id).map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen);
-    let is_last = import::undo_preview(vault)?.is_some_and(|last| last.operation == stored.id);
     let undo = match import::was_undone(vault, stored.id)? {
         true => Some("undone"),
-        false => is_last.then_some("possible"),
+        false => import::can_undo(vault, stored.id)?.then_some("possible"),
     };
     Ok(Report {
         games_updated: done.games_updated,

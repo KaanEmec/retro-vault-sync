@@ -54,6 +54,22 @@ pub fn undo_preview(vault: &Vault) -> Result<Option<ImportUndo>> {
     })
 }
 
+/// Whether Undo this import is possible for `operation`: [`undo_preview`] without the edits
+/// it names, for a report.
+pub fn can_undo(vault: &Vault, operation: i64) -> Result<bool> {
+    let Some(last) = last_import(vault)?.filter(|last| last.operation == operation) else {
+        return Ok(false);
+    };
+    let catalog = &vault.catalog;
+    catalog.read(|| {
+        let Some(changes) = catalog.import_changes(operation)? else { return Ok(false) };
+        if !last.added.is_empty() {
+            return Ok(true);
+        }
+        Ok(!catalog.changed_by_import(&changes)?.is_empty())
+    })
+}
+
 /// Takes back the last import: the games it added go, with the files that nothing else uses,
 /// and every detail and main picture of the other games is as before. Pictures it replaced
 /// were never removed. `seen` is the [`undo_preview`] that the person confirmed: an old button
@@ -67,8 +83,7 @@ pub fn undo(vault: &Vault, seen: &ImportUndo) -> Result<()> {
         return Err(Error::Refused(text.into()));
     }
     let added = last_import(vault)?.map(|last| last.added).unwrap_or_default();
-    manage::undo_import(vault, seen.operation, &added)?;
-    vault.catalog.set_meta(&undone(seen.operation), "true")
+    manage::undo_import(vault, seen.operation, &added)
 }
 
 /// Whether the person took this import back.
@@ -76,7 +91,8 @@ pub fn was_undone(vault: &Vault, operation: i64) -> Result<bool> {
     Ok(vault.catalog.meta(&undone(operation))?.is_some())
 }
 
-fn undone(operation: i64) -> String {
+/// The mark of an import that was taken back, set together with the catalog's changes.
+pub(crate) fn undone(operation: i64) -> String {
     format!("undone import {operation}")
 }
 

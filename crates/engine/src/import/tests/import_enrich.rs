@@ -505,8 +505,10 @@ fn undo_brings_back_every_detail_and_main_picture_and_takes_away_what_the_import
 
     let seen = undo_preview(&vault).unwrap().unwrap();
     assert!(!was_undone(&vault, seen.operation).unwrap());
+    assert!(can_undo(&vault, seen.operation).unwrap());
     undo(&vault, &seen).unwrap();
     assert!(was_undone(&vault, seen.operation).unwrap(), "the report says so");
+    assert!(!can_undo(&vault, seen.operation).unwrap());
     assert_eq!(titles(&vault), ["Orbit"]);
     assert_eq!(looks(&release(&vault, "Orbit")), before);
     assert!(!vault.resolve(&new_cover).unwrap().exists(), "the new cover went to the bin");
