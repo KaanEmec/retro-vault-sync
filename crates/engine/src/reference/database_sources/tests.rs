@@ -435,10 +435,8 @@ fn libretro_lists_bring_their_games_and_details_once_downloaded() {
     keep(prepared, &folder);
     let reference = Reference::open(&files(&folder).unwrap()[0]).unwrap();
     let details = reference.details("snes", &["Orbit Kite (USA)"]).unwrap();
-    let found: Vec<(&str, &str, &str)> = details
-        .iter()
-        .map(|d| (d.database.as_str(), d.key.as_str(), d.value.as_str()))
-        .collect();
+    let found: Vec<(&str, &str, &str)> =
+        details.iter().map(|d| (d.database.as_str(), d.key.as_str(), d.value.as_str())).collect();
     assert_eq!(
         found,
         [("libretro-database", "genre", "Platform"), ("libretro-database", "users", "2")]
