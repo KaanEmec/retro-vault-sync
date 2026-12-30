@@ -11,6 +11,7 @@
   import Dock from './Dock.svelte'
   import FolderQuestion from './FolderQuestion.svelte'
   import GameList from './GameList.svelte'
+  import SystemSelect from './SystemSelect.svelte'
   import { wizard } from './wizard.svelte'
 
   /** 3. Only a part: systems, lists and games are three views of one selection. Selecting adds,
@@ -19,7 +20,9 @@
   let view = $state<View>('systems')
   let search = $state('')
   let system = $state<string | null>(null)
-  let list = $state<number | null>(null)
+  let list = $state<string | null>(null)
+  /** The folder whose system is being changed. */
+  let changing = $state<string | null>(null)
   let newOnly = $state(false)
 
   const games = $derived(wizard.games)
@@ -29,6 +32,7 @@
     wizard
       .collection!.lists.map((one) => ({
         ...one,
+        name: one.name || text.import.favourites,
         games: one.games.filter((id) => inScope.has(id)),
       }))
       .filter((one) => one.games.length),
@@ -133,7 +137,7 @@
             partly={some > 0 && some < one.games.length}
             ontick={(on) => wizard.tick(one.games, on)}
           />
-          <Icon name={one.favorites ? 'star' : 'stack'} />
+          <Icon name={one.id === 'favourites' ? 'star' : 'stack'} />
           <b class="grow">{one.name}</b>
           {@render amount(some, one.games.length)}
         </label>
@@ -152,30 +156,45 @@
         <span class="n">{text.import.columns.inVault}</span>
         <span class="n">{text.import.columns.size}</span>
         <span class="n">{text.import.columns.games}</span>
+        <span></span>
       </div>
       {#each wizard.groups.filter((group) => group.name
             .toLowerCase()
             .includes(words) || group.folder.toLowerCase().includes(words)) as group (group.id)}
         {const all = $derived(wizard.byGroup.get(group.id) ?? [])}
         {const some = $derived(wizard.share(all))}
-        <label class="row">
-          <Tick
-            bare
-            label={text.import.select(group.name)}
-            checked={some > 0 && some === all.length}
-            partly={some > 0 && some < all.length}
-            ontick={(on) =>
-              wizard.tick(
-                all.map((game) => game.id),
-                on,
-              )}
+        <div class="row">
+          <label class="pick">
+            <Tick
+              bare
+              label={text.import.select(group.name)}
+              checked={some > 0 && some === all.length}
+              partly={some > 0 && some < all.length}
+              ontick={(on) =>
+                wizard.tick(
+                  all.map((game) => game.id),
+                  on,
+                )}
+            />
+            <SystemMark system={group.system ?? group.folder} />
+            <b class="grow">{group.name}</b>
+            <span class="n muted">{group.existingGames || ''}</span>
+            <span class="n muted">{group.bytes ? bytes(group.bytes) : ''}</span>
+            {@render amount(some, all.length)}
+          </label>
+          <Button
+            kind="icon"
+            icon="edit"
+            label={text.import.changeSystem(group.folder)}
+            aria-expanded={changing === group.id}
+            onclick={() => (changing = changing === group.id ? null : group.id)}
           />
-          <SystemMark system={group.system ?? group.folder} />
-          <b class="grow">{group.name}</b>
-          <span class="n muted">{group.existingGames || ''}</span>
-          <span class="n muted">{group.bytes ? bytes(group.bytes) : ''}</span>
-          {@render amount(some, all.length)}
-        </label>
+          {#if changing === group.id}
+            <div class="change">
+              <SystemSelect {group} onchosen={() => (changing = null)} />
+            </div>
+          {/if}
+        </div>
       {/each}
     </div>
   {/if}
@@ -184,6 +203,9 @@
   {#snippet left()}
     {#if picked}
       <b role="status">{text.import.selected(picked)}</b>
+      {#if wizard.plan!.along.length}
+        <span class="muted">{text.import.alongCount(wizard.plan!.along.length)}</span>
+      {/if}
       <Button
         kind="link"
         onclick={() =>
@@ -242,7 +264,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 18px 62px minmax(0, 1fr) 96px 80px 120px;
+    grid-template-columns: 18px 62px minmax(0, 1fr) 96px 80px 120px 32px;
     gap: 12px;
     align-items: center;
     min-height: 40px;
@@ -277,12 +299,21 @@
   .row > :global(svg) {
     color: var(--muted);
   }
+  .pick {
+    display: contents;
+  }
+  .change {
+    grid-column: 3 / -1;
+    padding-bottom: 8px;
+  }
   @container stage (max-width: 760px) {
     .row {
-      grid-template-columns: 18px 56px minmax(0, 1fr) 84px;
+      grid-template-columns: 18px 56px minmax(0, 1fr) 84px 32px;
     }
-    .row > :nth-child(4),
-    .row > :nth-child(5) {
+    .pick > :nth-child(4),
+    .pick > :nth-child(5),
+    .head > :nth-child(3),
+    .head > :nth-child(4) {
       display: none;
     }
   }
