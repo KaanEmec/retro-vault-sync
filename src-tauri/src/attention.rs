@@ -20,6 +20,8 @@ use std::fs;
 use time::OffsetDateTime;
 
 const EXAMPLES: usize = 12;
+/// Group and kind of the questions about a picture that fits no game.
+const UNMATCHED: &str = "unmatched-media";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -284,16 +286,17 @@ fn question(
                 file_id: Some(file),
                 source: source(from),
             };
-            match game {
+            // It stays such a question when a picked game was taken back.
+            match game.filter(|_| asked.group != UNMATCHED) {
                 Some(_) => ("media", current, incoming, "The source has another file."),
-                None => ("unmatched-media", None, incoming, "Its name leads to no single game."),
+                None => (UNMATCHED, None, incoming, "Its name leads to no single game."),
             }
         }
     };
     Question {
         id: asked.id,
         kind,
-        game: game.map(|game| GameRef {
+        game: game.filter(|_| kind != UNMATCHED).map(|game| GameRef {
             id: game.id,
             title: game.title().into(),
             system: game.system.clone(),
@@ -347,14 +350,28 @@ pub fn answer_problem(app: &App, problem_id: String, answer: Answer) -> Result<(
     Ok(())
 }
 
-pub fn answer_questions(app: &App, question_ids: Vec<i64>, answer: Answer) -> Result<()> {
+/// `game_id` is the game that the person picked for a picture without one.
+pub fn answer_questions(
+    app: &App,
+    question_ids: Vec<i64>,
+    answer: Answer,
+    game_id: Option<i64>,
+) -> Result<()> {
     let state = match answer {
         Answer::Accept => QuestionState::Accepted,
         Answer::Reject => QuestionState::Rejected,
         Answer::Ignore => QuestionState::Ignored,
         Answer::Restore => QuestionState::Open,
     };
-    app.change(|vault| Ok(vault.catalog.answer(&question_ids, state)?))
+    app.change(|vault| {
+        let catalog = &vault.catalog;
+        Ok(catalog.batch(|| {
+            if let Some(game) = game_id {
+                question_ids.iter().try_for_each(|id| catalog.pick_game(*id, game))?;
+            }
+            catalog.answer(&question_ids, state)
+        })?)
+    })
 }
 
 pub fn undo_answers(app: &App) -> Result<()> {

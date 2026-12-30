@@ -2882,9 +2882,11 @@ dependencies = [
 name = "retro-vault-sync"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "engine",
  "fixtures",
  "formats",
+ "gamedb",
  "serde",
  "serde_json",
  "sha2 0.10.9",

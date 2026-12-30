@@ -3,6 +3,7 @@
 // Without this a release on Windows opens a console window as well.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arcade;
 mod attention;
 mod commands;
 mod computer;

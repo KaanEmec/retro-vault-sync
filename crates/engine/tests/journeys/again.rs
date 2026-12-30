@@ -3,6 +3,7 @@
 use crate::support::*;
 use crate::there_and_back::library;
 use engine::catalog::edits::Edit;
+use engine::catalog::questions::{Proposal, QuestionState};
 use engine::export::report::Renamed;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree, write};
@@ -48,7 +49,8 @@ fn a_second_export_writes_nothing_and_a_second_import_adds_nothing() {
 fn a_card_that_the_app_wrote_brings_no_game_twice_into_the_same_vault() {
     let (_dir, vault) = filled();
     let known = games(&vault).len();
-    for target in ["es-de-linux", "batocera", "onion", "minui", "muos"] {
+    let had: Vec<_> = games(&vault).iter().map(shown).collect();
+    for target in TARGETS {
         let card = tempdir().unwrap();
         match target {
             "onion" => write(card.path(), ".tmp_update/onionVersion/version.txt", b"4.3"),
@@ -59,7 +61,49 @@ fn a_card_that_the_app_wrote_brings_no_game_twice_into_the_same_vault() {
         let report = import(&vault, &read(card.path(), None));
         assert_eq!(report.games_added, 0, "{target}");
         assert_eq!(games(&vault).len(), known, "{target}");
+        let open = vault.catalog.questions(QuestionState::Open).unwrap();
+        assert_eq!(open, [], "{target}");
+        let now: Vec<_> = games(&vault).iter().map(shown).collect();
+        assert_eq!(now, had, "{target}");
     }
+}
+
+/// The card shows a rounded rating, a whole date and a smaller cover, and the vault has moved on.
+/// Only what a person changed on the card is news.
+#[test]
+fn a_card_of_the_app_asks_only_about_what_was_changed_on_it() {
+    let (_dir, vault) = filled();
+    let orbit = game(&vault, "Orbit").id;
+    let rate = |rating: &str| {
+        vault.catalog.edit(&[orbit], Field::Rating, &Edit::Set(rating.into())).unwrap();
+    };
+    rate("0.73");
+    let card = tempdir().unwrap();
+    export(&vault, &request(&vault, "es-de-linux", card.path()));
+    let ask = || {
+        import(&vault, &read(card.path(), None));
+        let open = vault.catalog.questions(QuestionState::Open).unwrap();
+        open.into_iter().map(|question| (question.release, question.proposal)).collect::<Vec<_>>()
+    };
+    assert_eq!(ask(), []);
+    let rating = game(&vault, "Orbit").fields[&Field::Rating].clone();
+    assert!(rating.is_personal() && rating.edited.as_deref() == Some("0.73"), "{rating:?}");
+
+    let list = card.path().join("ES-DE/gamelists/gba/gamelist.xml");
+    let text = fs::read_to_string(&list).unwrap();
+    let changed = text.replace("<name>Orbit</name>", "<name>Orbit Gold</name>");
+    assert_ne!(changed, text);
+    fs::write(&list, changed).unwrap();
+    let covers = card.path().join("ES-DE/downloaded_media/gba/covers");
+    let cover = fs::read_dir(covers).unwrap().next().unwrap().unwrap().path();
+    fs::write(&cover, png(120, 120, [9, 9, 9])).unwrap();
+    let asked = ask();
+    let [(Some(a), title), (Some(b), picture)] = &asked[..] else { panic!("{asked:?}") };
+    assert_eq!((*a, *b), (orbit, orbit));
+    assert!(
+        matches!(title, Proposal::Field { field: Field::Title, value, .. } if value == "Orbit Gold")
+    );
+    assert!(matches!(picture, Proposal::Media { media: MediaType::Cover, .. }));
 }
 
 type Files = &'static [(&'static str, &'static [u8])];

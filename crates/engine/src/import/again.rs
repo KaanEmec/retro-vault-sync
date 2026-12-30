@@ -9,6 +9,7 @@ use crate::catalog::edits::Imported;
 use crate::catalog::files::{Status, StoredFile};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
+use crate::export::own::OwnCard;
 use crate::hash;
 use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
@@ -27,7 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct Compared {
     pub(super) games: Vec<ComparedGame>,
     /// Artwork, system files and settings whose bytes are in the vault, by their place in the
-    /// source.
+    /// source. Also pictures that the app itself made from one in the vault.
     pub(super) files: HashSet<PathBuf>,
     /// Files of the source whose copy in the vault is missing or changed, with its place in
     /// the vault. An import puts them back.
@@ -56,13 +57,20 @@ impl ComparedGame {
 /// Compares a source with the vault. Files are judged by their size and a few samples, so
 /// this is quick. The import itself compares all bytes of files that came from elsewhere.
 pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Result<Compared> {
-    compare_with(source, vault, &mut KnownFiles::new(source, vault)?, progress)
+    let own = own_card(source)?;
+    compare_with(source, vault, &mut KnownFiles::new(source, vault)?, own.as_ref(), progress)
+}
+
+/// Set when the app has exported to the source.
+pub(super) fn own_card(source: &Source) -> Result<Option<OwnCard>> {
+    OwnCard::find(Path::new(&source.root()), &source.library.product)
 }
 
 pub(super) fn compare_with(
     source: &Source,
     vault: &Vault,
     files: &mut KnownFiles,
+    own: Option<&OwnCard>,
     progress: &dyn Progress,
 ) -> Result<Compared> {
     // Without its drive every file would look lost.
@@ -70,9 +78,9 @@ pub(super) fn compare_with(
     let known = known_entries(source, vault)?;
     let mut compared = Compared::default();
     let total = source.games.len() as u64;
-    for game in &source.games {
+    for (index, game) in source.games.iter().enumerate() {
         progress.check()?;
-        progress.report("compare", compared.games.len() as u64, total, &game.name);
+        progress.report("compare", index as u64, total, &game.name);
         let before = entry_release(game, &known, &vault.catalog)?;
         let mut found = Vec::new();
         for (part, file) in game.files() {
@@ -90,6 +98,15 @@ pub(super) fn compare_with(
             None => false,
         };
         let same = releases_with(game, &found, &vault.catalog)?;
+        if let Some(own) = own {
+            let loose = source.loose.iter().filter(|loose| loose.game == Some(index));
+            let loose = loose.map(|loose| &loose.file.path);
+            for picture in game.media.iter().map(|media| &media.file.path).chain(loose) {
+                if known.iter().chain(&same).any(|release| own.is_copy(picture, release)) {
+                    compared.files.insert(picture.clone());
+                }
+            }
+        }
         let is_there = |((part, _), held): ((&FoundPart, _), &Option<Held>)| match held {
             Some(held) => !held.is_lost,
             None => !same.is_empty() && names_files(part),

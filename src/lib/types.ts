@@ -10,6 +10,7 @@
 export interface ApiError {
   kind:
     | 'io'
+    | 'disk_full'
     | 'catalog'
     | 'cancelled'
     | 'drive_offline'
@@ -174,6 +175,8 @@ export interface LibrarySummary {
   tags: Tag[]
   /** Regions that occur, by name. */
   regions: string[]
+  /** A game database is installed. Without one, names come from the files. */
+  gameDatabase: boolean
   /** The last change to several games, while it can be undone. */
   lastChange: Change | null
 }
@@ -240,6 +243,8 @@ export interface GameDetails {
   tags: Tag[]
   /** What to do about the status, or `null` when nothing is wrong. */
   issue: GameIssue | null
+  /** `null` when no list knows this game, or none is installed. */
+  recognised: Recognised | null
   /** Every field with a value, plus genre, release_date, players, developer and publisher. */
   fields: FieldValue[]
   /** Fields of the source without a place of their own. */
@@ -247,6 +252,18 @@ export interface GameDetails {
   media: MediaFile[]
   files: GameFile[]
   systemFiles: SystemFileRow[]
+}
+
+/** The entry of a game database or arcade list that a game was recognised as. */
+export interface Recognised {
+  /** `no-intro`, `redump`, `mame` or `arcade`. */
+  database: string
+  list: string
+  version: string
+  /** What was compared. */
+  by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name'
+  /** The content is exactly that of the entry. Only then it is a known good copy. */
+  verified: boolean
 }
 
 export type GameIssue =
@@ -305,8 +322,6 @@ export interface MediaFile {
   region: string | null
   language: string | null
   disc: number | null
-  /** Seconds, for videos when known. */
-  duration: number | null
   source: string | null
 }
 
@@ -347,8 +362,8 @@ export interface SystemFileDetails extends SystemFileRow {
   uses: Requirement[]
   /** The first of the affected games. `games` has the full number. */
   examples: GameRef[]
-  /** Set when a file named here was left out because it holds a login. */
-  leftOut: string | null
+  /** For settings: names of files that weren't imported, because they can hold a login. */
+  leftOut: string[]
 }
 
 export interface Requirement {
@@ -356,7 +371,6 @@ export interface Requirement {
   role: string
   emulator: string | null
   region: string | null
-  version: string | null
   /** `null` when nothing says whether it is needed. */
   required: boolean | null
   /** What happens without it. */
@@ -389,6 +403,13 @@ export interface LocateMatch {
 }
 
 // ---------------------------------------------------------------- Import
+
+/** The person's own list of arcade sets, a DAT file. The vault remembers it. */
+export interface ArcadeList {
+  path: string | null
+  /** False when the file is gone or no longer such a list. */
+  readable: boolean
+}
 
 export interface ScanRequest {
   /** Folder, card or single file. */
@@ -436,6 +457,9 @@ export interface ImportPlan {
   vaultPath: string
   neededBytes: number
   freeBytes: number
+  gameDatabase: boolean
+  /** `null` when the source has no arcade games. */
+  arcadeList: ArcadeList | null
   /** Why the import can't start yet. Empty when it can. */
   blockers: ImportBlocker[]
 }
@@ -580,6 +604,25 @@ export interface ExportPlan {
   warnings: ExportWarning[]
   files: Record<PlannedFileState, number>
   conflicts: Conflict[]
+  /** Games whose cover isn't simply the first one of their source: how many, and the first rows. */
+  covers: { total: number; rows: ChosenCover[] }
+  /** What no source settles, so it is no warning. */
+  notKnown: NotKnown[]
+  /** `null` when no arcade game is chosen. */
+  arcadeList: ArcadeList | null
+}
+
+export interface NotKnown {
+  text: string
+  games: number
+}
+
+export interface ChosenCover {
+  game: string
+  /** File name in the vault. */
+  cover: string
+  /** The person made it the main one. Otherwise the main one can't be used. */
+  chosen: boolean
 }
 
 export type ExportBlocker =
@@ -677,13 +720,21 @@ export interface Operation {
   games: number
   doneBytes: number
   totalBytes: number
-  /** Only while running or interrupted. */
+  /** Only while running, like `system`. */
   stage: 'copying' | 'checking' | 'lists' | null
   system: string | null
   /** The last file whose copy was checked. */
   lastFile: string | null
   /** `null` until it is reliable. */
   secondsLeft: number | null
+  /** Why it was interrupted. `null` in every other state, and when the app itself ended. */
+  stopped: Stopped | null
+}
+
+export interface Stopped {
+  reason: 'person' | 'disk_full' | 'drive_gone' | 'source_changed' | 'other'
+  /** The place that is gone, or the message of the error. */
+  detail: string
 }
 
 export interface DiscardPreview {
@@ -710,6 +761,9 @@ export interface Report {
   steps: string[]
   /** For "Games not showing up?". */
   help: string[]
+  /** What an export was about, to do the same again. Without answers and accepted risks,
+   *  because the destination has changed since. */
+  request: ExportRequest | null
 }
 
 export interface ReportItem {
@@ -761,7 +815,7 @@ export interface QuestionGroup {
 }
 
 /** Kinds of the catalog's `questions` table. */
-export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'system' | 'file-name-match'
+export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'file-name-match'
 
 export interface Question {
   id: number

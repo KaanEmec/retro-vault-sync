@@ -11,6 +11,7 @@ const operation = (id: number, state: OperationState): Operation => ({
   place: `Place ${id}`,
   doneBytes: 2,
   totalBytes: 5,
+  stopped: state === 'interrupted' ? { reason: 'disk_full', detail: '' } : null,
 })
 
 async function openActivity(operations?: Operation[]) {
@@ -45,6 +46,7 @@ test('running and stopped copies are apart from the reports', async () => {
   expect(within(current).getAllByRole('button')).toHaveLength(2)
   expect(current).toHaveTextContent('Exporting 2 games · 40% copied')
   expect(current).toHaveTextContent('Export stopped · 40% copied')
+  expect(current).toHaveTextContent('drive full · Continue or discard')
   const reports = screen.getByRole('region', { name: 'Reports' })
   expect(reports).toHaveTextContent('Export partly finished')
   expect(reports).toHaveTextContent('2 games exported and checked')

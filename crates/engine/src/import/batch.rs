@@ -208,9 +208,15 @@ impl Run<'_> {
         };
         let media: Vec<NewMedia> = work.media.iter().filter_map(with_file).collect();
 
-        let (details, guesses) = details(game, self.source_id);
+        let (mut details, guesses) = details(game, self.source_id);
         let mut questions = 0;
         let release = if let Some(existing) = &work.existing {
+            if let Some(own) = &self.own {
+                let is_echo = |field, value: &str| {
+                    game.entries.iter().any(|entry| own.is_echo(entry, existing, field, value))
+                };
+                details.values.retain(|field, value| !is_echo(*field, value));
+            }
             let incoming = Incoming { details, parts, media };
             questions = bring_up_to_date(catalog, existing, &incoming)?;
             existing.id

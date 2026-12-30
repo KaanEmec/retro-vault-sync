@@ -1,5 +1,11 @@
 //! Reviewing an export and starting it.
 
+pub mod covers;
+mod request;
+
+pub use request::choices;
+
+use crate::arcade::ArcadeList;
 use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
 use crate::library::system;
@@ -9,16 +15,16 @@ use crate::system_files::GameRef;
 use engine::Error;
 use engine::catalog::search::SystemTotal;
 use engine::export::place;
-use engine::export::plan::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write;
 use engine::export::{
-    self as engine_export, Answer, Plan, PlannedGame, Reason, Request, Scope, State, What,
+    self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, What,
 };
 use engine::locate::Wanted;
 use engine::system_files::{self, Condition, Row};
 use engine::vault::Vault;
+use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -69,6 +75,17 @@ pub struct ExportPlan {
     pub warnings: Vec<ExportWarning>,
     pub files: BTreeMap<&'static str, usize>,
     pub conflicts: Vec<Conflict>,
+    pub covers: covers::Covers,
+    pub not_known: Vec<NotKnown>,
+    /// `None` when no arcade game is chosen.
+    pub arcade_list: Option<ArcadeList>,
+}
+
+/// What no source settles, so it is no warning.
+#[derive(Debug, Serialize)]
+pub struct NotKnown {
+    pub text: String,
+    pub games: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -163,7 +180,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let vault = app.vault()?;
     let changes = app.changes.load(Ordering::Relaxed);
-    let plan = plan(&vault, engine_request(&request), &())?;
+    let (plan, arcade_list) = request::make_plan(app, &vault, &request)?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
     let blockers = blockers(app, &plan, &request.accepted_risks);
     let rows = system_files::rows(&vault, Some(plan.target))?;
@@ -202,26 +219,20 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
             plan.files.iter().filter(|f| f.renamed_from.is_some()).count(),
         ),
         warnings,
+        covers: covers::covers(&vault, &plan)?,
+        not_known: plan
+            .checks
+            .not_known
+            .iter()
+            .map(|one| NotKnown { text: one.text.clone(), games: one.games.len() })
+            .collect(),
+        arcade_list: plan.games.iter().any(|game| has_sets(&game.system)).then_some(arcade_list),
         files: State::ALL.iter().map(|state| (state.as_str(), plan.count(*state))).collect(),
         conflicts,
         request,
     };
     *lock(&app.planned) = Some(Arc::new(Planned { id, plan, blockers, changes }));
     Ok(answer)
-}
-
-fn engine_request(request: &ExportRequest) -> Request {
-    let is_left_out = |kind: &MediaType| !request.media.contains(kind);
-    Request {
-        target: request.target_id.clone(),
-        root: request.path.clone(),
-        root_on_device: request.device_root.clone(),
-        scope: request.scope.clone(),
-        without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
-        answers: request.answers.iter().map(|a| (a.path.clone(), a.action)).collect(),
-        // Nothing asks for the list of an arcade emulator yet.
-        arcade_list: None,
-    }
 }
 
 fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {

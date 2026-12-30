@@ -40,6 +40,8 @@ pub struct App {
     /// The source and the export that are under review.
     pub scan: Mutex<Option<Arc<Scan>>>,
     pub planned: Mutex<Option<Arc<Planned>>>,
+    /// Chosen during the first import. The new vault remembers it then.
+    pub arcade_list: Mutex<Option<PathBuf>>,
     /// Goes up when the library changes or another vault opens.
     pub changes: AtomicU64,
 }
@@ -68,6 +70,7 @@ impl App {
             copying: Mutex::default(),
             scan: Mutex::default(),
             planned: Mutex::default(),
+            arcade_list: Mutex::default(),
             changes: AtomicU64::new(0),
         }
     }

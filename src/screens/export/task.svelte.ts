@@ -18,16 +18,6 @@ interface Ticks {
 }
 const none: Ticks = { whole: false, except: new Set() }
 
-/** What the next export of the same kind starts with. */
-interface Choices {
-  vault: string | undefined
-  way: Way
-  targetId: string
-  deviceRoot: string | undefined
-  ticks: Record<string, Ticks>
-  leftOut: T.MediaType[]
-}
-
 const kinds = Object.keys(text.media) as T.MediaType[]
 export const gamesOf = (system: string, text: string): T.GameQuery => ({
   ...everyGame,
@@ -64,7 +54,7 @@ class ExportTask {
   starting = $state(false)
   private stale = false
   private searches = 0
-  private started = new Map<number, Choices>()
+  private watching = false
 
   target = $derived(this.targets.find((target) => target.id === this.targetId))
   /** Why nothing can go to this place. */
@@ -347,14 +337,6 @@ class ExportTask {
     this.starting = true
     try {
       const operation = await api.startExport(this.plan!.id)
-      this.started.set(operation.id, {
-        vault: vaultId(),
-        way: this.way!,
-        targetId: this.targetId!,
-        deviceRoot: this.deviceRoot,
-        ticks: this.ticks,
-        leftOut: this.leftOut,
-      })
       app.go({ name: 'operation', id: operation.id })
     } catch (error) {
       app.fail(error)
@@ -364,26 +346,52 @@ class ExportTask {
   }
 
   /**
-   * Opens Export with the choices of an earlier export. After a restart only its place is known.
-   * Keep, Replace and accepted risks are asked again, because the destination has changed since.
+   * Opens Export with the choices of an earlier export. Keep, Replace and accepted risks are asked
+   * again, because the destination has changed since.
    */
-  async again({ operation, root }: T.Report) {
+  async again({ root, request }: T.Report) {
     const place: ExportPlace = { name: 'export' }
-    const before = this.started.get(operation.id)
     this.reset(place)
     this.tickAll(true)
     app.go(place)
     await this.look()
-    if (before?.vault !== vaultId()) return this.choose('folder', root)
-    await this.choose(before!.way, root)
-    this.chooseTarget(this.targets.find((target) => target.id === before!.targetId) ?? null)
-    this.deviceRoot = before!.deviceRoot
-    this.ticks = before!.ticks
-    this.leftOut = before!.leftOut
+    const isDrive = this.drives.some((drive) => drive.path === root)
+    await this.choose(isDrive ? 'drive' : 'folder', root)
+    if (!request) return
+    this.chooseTarget(this.targets.find((target) => target.id === request.targetId) ?? null)
+    this.deviceRoot = request.deviceRoot
+    this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
+    await this.tickScope(request.scope)
     if (this.chosen) await this.review()
   }
-}
 
-const vaultId = () => (app.vault?.state === 'open' ? app.vault.vault.id : undefined)
+  private async tickScope({ systems, added, removed }: T.ExportScope) {
+    try {
+      // Games may have left the vault or changed their system since.
+      const [some, others] = await Promise.all([
+        this.bySystem({}, added),
+        this.bySystem({}, removed),
+      ])
+      const ticks = this.systems.map(({ id }) => {
+        const whole = systems.includes(id)
+        return [id, { whole, except: new Set((whole ? others : some)[id]) }]
+      })
+      this.setTicks(Object.fromEntries(ticks))
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** Shows a card as soon as it is plugged in. */
+  async watchDrives() {
+    if (this.watching) return
+    this.watching = true
+    // A list that can't be read now is tried again soon.
+    const drives = await api.drives().catch(() => this.drives)
+    this.watching = false
+    const seen = (all: T.Drive[]) => all.map((drive) => `${drive.online} ${drive.path}`).join('\n')
+    if (seen(drives) !== seen(this.drives)) await this.look()
+  }
+}
 
 export const task = new ExportTask()

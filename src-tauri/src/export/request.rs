@@ -1,0 +1,64 @@
+//! Turns what the window asks for into the engine's request and back.
+
+use super::ExportRequest;
+use crate::arcade::{self, ArcadeList};
+use crate::error::Result;
+use crate::state::App;
+use engine::Error;
+use engine::export::plan::plan;
+use engine::export::{Plan, Request};
+use engine::vault::Vault;
+use formats::arcade::has_sets;
+use formats::model::MediaType;
+use std::path::{Path, PathBuf};
+
+/// A list of arcade sets only helps with warnings, so an export goes on without one that can't
+/// be read any more.
+pub fn make_plan(app: &App, vault: &Vault, request: &ExportRequest) -> Result<(Plan, ArcadeList)> {
+    let has_arcade = vault.catalog.totals()?.iter().any(|total| has_sets(&total.system));
+    let path = if has_arcade { arcade::chosen(app)? } else { None };
+    let list = ArcadeList { readable: path.is_some(), path: path.clone() };
+    match plan(vault, engine_request(request, path.clone()), &()) {
+        Err(error) if path.is_some_and(|path| is_about(&error, &path)) => {
+            let plan = plan(vault, engine_request(request, None), &())?;
+            Ok((plan, ArcadeList { readable: false, ..list }))
+        }
+        plan => Ok((plan?, list)),
+    }
+}
+
+fn is_about(error: &Error, list: &Path) -> bool {
+    match error {
+        Error::Io { path, .. } => path == list,
+        Error::Invalid(text) => text.starts_with(&*list.to_string_lossy()),
+        _ => false,
+    }
+}
+
+fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> Request {
+    let is_left_out = |kind: &MediaType| !request.media.contains(kind);
+    Request {
+        target: request.target_id.clone(),
+        root: request.path.clone(),
+        root_on_device: request.device_root.clone(),
+        scope: request.scope.clone(),
+        without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
+        answers: request.answers.iter().map(|a| (a.path.clone(), a.action)).collect(),
+        arcade_list,
+    }
+}
+
+/// What the person chose for an earlier export. Conflicts and risks are asked about again,
+/// because the destination has changed since.
+pub fn choices(request: Request) -> ExportRequest {
+    let is_included = |kind: &MediaType| !request.without.contains(kind);
+    ExportRequest {
+        media: MediaType::ALL.iter().copied().filter(is_included).collect(),
+        path: request.root,
+        target_id: request.target,
+        device_root: request.root_on_device,
+        scope: request.scope,
+        answers: Vec::new(),
+        accepted_risks: Vec::new(),
+    }
+}

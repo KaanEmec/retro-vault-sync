@@ -275,3 +275,42 @@ test('ticked games that a restored backup does not have are forgotten', async ()
   expect(await screen.findByText('1 selected')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Export · 1' })).toBeVisible()
 })
+
+describe('a tag', () => {
+  async function manage(tag: string) {
+    const opened = await openApp()
+    await opened.user.click(railItem(tag))
+    await opened.user.click(await screen.findByRole('button', { name: `Manage the tag ${tag}` }))
+    return opened
+  }
+
+  test('gets another name and stays open', async () => {
+    const { user } = await manage('Travel')
+    const rename = screen.getByRole('button', { name: 'Rename' })
+    expect(rename).toBeDisabled()
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Holiday')
+    await user.click(rename)
+    expect(await screen.findByRole('heading', { name: 'Holiday' })).toBeVisible()
+    expect(railItem('Holiday')).toBeVisible()
+  })
+
+  test('with the name of another one becomes one with it, after saying so', async () => {
+    const { user, world } = await manage('Travel')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Starter')
+    expect(screen.getByText(/^There is already a tag Starter/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(await screen.findByRole('heading', { name: 'Starter' })).toBeVisible()
+    expect(world.tags.map((tag) => tag.name)).not.toContain('Travel')
+  })
+
+  test('is deleted without its games, and comes back with Undo', async () => {
+    const { user } = await manage('Travel')
+    await user.click(screen.getByRole('button', { name: 'Delete tag' }))
+    expect(await screen.findByText(/^42 games/)).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Travel/ })).toBeNull())
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(railItem('Travel')).toBeVisible())
+  })
+})

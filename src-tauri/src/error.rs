@@ -1,5 +1,6 @@
 use engine::Error;
 use serde::Serialize;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub type Result<T> = std::result::Result<T, ApiError>;
@@ -34,6 +35,7 @@ pub fn refused(message: impl Into<String>) -> ApiError {
 impl From<Error> for ApiError {
     fn from(error: Error) -> ApiError {
         let kind = match &error {
+            Error::Io { source, .. } if source.kind() == ErrorKind::StorageFull => "disk_full",
             Error::Io { .. } => "io",
             Error::Catalog(_) => "catalog",
             Error::Cancelled => "cancelled",

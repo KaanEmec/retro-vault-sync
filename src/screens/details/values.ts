@@ -18,7 +18,6 @@ export function mediaFacts(file: MediaFile): string {
   const type = /\.(\w+)$/.exec(file.name)?.[1]?.toUpperCase()
   return [
     type,
-    file.duration !== null && clock(file.duration),
     bytes(file.bytes),
     file.region,
     file.language,

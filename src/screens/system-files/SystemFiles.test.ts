@@ -109,7 +109,10 @@ test('a missing optional boot ROM is not counted as a problem', async () => {
 test('a settings file that was left out is named without its contents', async () => {
   const { user } = await openFiles()
   await user.click(file('snes9x.opt')!)
-  expect(await screen.findByText('retroarch.cfg holds a login and was left out.')).toBeVisible()
+  expect(
+    await screen.findByText(/^Left out of imports, because it can hold a login$/),
+  ).toBeVisible()
+  expect(await screen.findByText('retroarch.cfg')).toBeVisible()
 })
 
 test('a system heading or a warning opens the list filtered or at one file', async () => {

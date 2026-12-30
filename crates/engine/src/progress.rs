@@ -6,6 +6,8 @@ use std::time::Duration;
 pub trait Progress: Sync {
     /// `done` of `total` bytes or items, and what is being worked on.
     fn report(&self, _stage: &str, _done: u64, _total: u64, _current: &str) {}
+    /// The console whose files are copied from here on.
+    fn system(&self, _system: &str) {}
     /// What the scan of a source found so far.
     fn found(&self, _systems: usize, _games: usize) {}
     fn cancelled(&self) -> bool {

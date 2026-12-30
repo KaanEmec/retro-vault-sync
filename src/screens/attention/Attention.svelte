@@ -77,11 +77,12 @@
     }
   }
   const problem = (id: string, answer: Answer) => run(() => api.answerProblem(id, answer))
-  const answer = (questions: Question[], answer: Answer) =>
+  const answer = (questions: Question[], answer: Answer, gameId?: number) =>
     run(() =>
       api.answerQuestions(
         questions.map((question) => question.id),
         answer,
+        gameId,
       ),
     )
   const open = (questions: Question[]) => questions.filter((question) => !question.ignored)
@@ -177,9 +178,11 @@
                 <Button kind="link" onclick={() => answer(open(group.questions), 'reject')}>
                   {words.rejectAll}
                 </Button>
-                <Button icon="check" onclick={() => answer(open(group.questions), 'accept')}>
-                  {words.acceptAll(open(group.questions).length)}
-                </Button>
+                {#if 'acceptAll' in words}
+                  <Button icon="check" onclick={() => answer(open(group.questions), 'accept')}>
+                    {words.acceptAll(open(group.questions).length)}
+                  </Button>
+                {/if}
               </div>
             {/if}
           </section>
@@ -205,7 +208,7 @@
 {#if reviewing}
   <CompareQuestion
     question={reviewing}
-    onanswer={(choice) => answer([reviewing!], choice)}
+    onanswer={(choice, gameId) => answer([reviewing!], choice, gameId)}
     onclose={() => (reviewing = null)}
   />
 {/if}

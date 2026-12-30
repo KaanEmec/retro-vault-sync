@@ -357,3 +357,30 @@ test('a later import does not offer the game database', async () => {
   expect(await heading('OLD CARD')).toBeVisible()
   expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
 })
+
+test('without a game database the review says where names come from', async () => {
+  await scan('/Volumes/OLD CARD')
+  await heading('3 games ready to import')
+  expect(screen.getByText('No game database installed')).toBeVisible()
+})
+
+test('with a game database the review says nothing about it', async () => {
+  await scan('/Volumes/OLD CARD', (world) => (world.gameDatabase = true))
+  await heading('3 games ready to import')
+  expect(screen.queryByText('No game database installed')).toBeNull()
+})
+
+test('an arcade list is read with the source at once, and the choices stay', async () => {
+  const { user, world, api } = await scan('/Games/Cabinet', noVault)
+  await heading('3 games ready to import')
+  world.picks = ['/Games/Vault', '/Games/sets.dat']
+  await user.click(button('Choose vault folder'))
+  await screen.findByText('/Games/Vault')
+  const scanSource = vi.spyOn(api, 'scanSource')
+  await user.click(button('Choose arcade list'))
+  expect(await screen.findByText('/Games/sets.dat')).toBeVisible()
+  expect(scanSource).toHaveBeenCalledOnce()
+  expect(screen.getByText('/Games/Vault')).toBeVisible()
+  await user.click(button('Go on without a list'))
+  expect(await screen.findByText('No arcade list chosen')).toBeVisible()
+})

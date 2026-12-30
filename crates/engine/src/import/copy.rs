@@ -14,6 +14,7 @@ use crate::catalog::operations::{OperationKind, OperationState};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::error::IoPath;
 use crate::export::destination::drive_of;
+use crate::export::own::OwnCard;
 use crate::hash;
 use crate::progress::Progress;
 use crate::scan::{extension, stem};
@@ -49,7 +50,8 @@ pub fn run(
     }
 
     let mut known = KnownFiles::new(source, vault)?;
-    let compared = compare_with(source, vault, &mut known, progress)?;
+    let own = again::own_card(source)?;
+    let compared = compare_with(source, vault, &mut known, own.as_ref(), progress)?;
     let space = drive_of(vault.root())?.space;
     let goal = Goal { vault: Some(vault.root()), space, compared: Some(&compared) };
     let plan = plan::plan(source, choices, &goal)?;
@@ -105,6 +107,7 @@ pub fn run(
         source_id,
         known,
         lost: compared.lost,
+        own,
         entries,
         stage,
         meter,
@@ -138,6 +141,8 @@ pub(super) struct Run<'a> {
     pub known: KnownFiles<'a>,
     /// Files to put back, with their place in the vault.
     lost: HashMap<PathBuf, String>,
+    /// Set when the app has exported to the source.
+    pub own: Option<OwnCard>,
     /// Releases by the key of their entry.
     pub entries: HashMap<String, i64>,
     pub stage: Stage<'a>,
@@ -273,6 +278,7 @@ impl<'a> Run<'a> {
         let (true, Some(system)) = self.choices.of(&self.source.groups[game.group]) else {
             return Ok(());
         };
+        self.meter.progress.system(system);
         self.commit_if_pending(game.files().map(|(_, file)| file))?;
         self.commit_if_pending(game.media.iter().map(|media| &media.file))?;
         let catalog = &self.vault.catalog;
@@ -303,7 +309,7 @@ impl<'a> Run<'a> {
 
         let mut new = Vec::new();
         let parts = self.parts(game, system, existing.as_ref(), stored, &mut new)?;
-        let media = self.media(game, system, &mut new)?;
+        let media = self.media(game, system, existing.as_ref(), &mut new)?;
         let system = system.into();
         self.batch.games.push(GameWork { game, system, existing, parts, media, new });
         Ok(())
@@ -388,12 +394,16 @@ impl<'a> Run<'a> {
         &mut self,
         game: &FoundGame,
         system: &str,
+        existing: Option<&Release>,
         new: &mut Vec<Ready>,
     ) -> std::result::Result<Vec<(NewMedia, Slot)>, Failure> {
         // `Dr. Sea.ps3/` is a folder name, and `Sea` no file type.
         let name = if game.is_folder { &game.name } else { stem(&game.name) };
         let mut found = Vec::new();
         for picture in game.media.iter().filter(|media| self.choices.takes(media.kind)) {
+            if self.is_copy(&picture.file, existing) {
+                continue;
+            }
             let slot = match self.picture(&picture.file, picture.kind, system, name, new) {
                 Ok(slot) => slot,
                 // The game is worth more than its cover.
@@ -416,6 +426,12 @@ impl<'a> Run<'a> {
             found.push((media, slot));
         }
         Ok(found)
+    }
+
+    /// Whether the app made the picture for this card from one that the game has.
+    fn is_copy(&self, picture: &SourceFile, release: Option<&Release>) -> bool {
+        let own = self.own.as_ref().zip(release);
+        own.is_some_and(|(own, release)| own.is_copy(&picture.path, release))
     }
 
     fn picture(
@@ -455,6 +471,12 @@ impl<'a> Run<'a> {
         self.commit_if_pending([&loose.file])?;
         let game = loose.game.map(|game| &self.source.games[game]);
         let release = game.and_then(|game| self.entries.get(game.key())).copied();
+        if let Some(id) = release {
+            let known = self.vault.catalog.releases(&[id])?;
+            if self.is_copy(&loose.file, known.first()) {
+                return Ok(());
+            }
+        }
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
         let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);
         let name = name_of(&loose.file);

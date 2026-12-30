@@ -106,16 +106,15 @@ function vaultApi(world: World) {
 function databaseApi(world: World, cancelScan: () => Promise<void>) {
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
   const source = 'https://example.org/games.sqlite.gz'
-  let installed = false
   let stopped = false
   const set = async (value: boolean) => {
-    installed = value
+    world.gameDatabase = value
     world.changed()
   }
   return {
     gameDatabase: async (): Promise<T.GameDatabase> => ({
-      installed: installed ? release : null,
-      offer: installed ? null : { ...release, source },
+      installed: world.gameDatabase ? release : null,
+      offer: world.gameDatabase ? null : { ...release, source },
     }),
     async cancelTask() {
       stopped = true
