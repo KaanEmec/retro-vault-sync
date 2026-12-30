@@ -6,6 +6,7 @@ use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
 use formats::model::{Field, MediaType};
 use formats::names::sort_title;
+use formats::paths::file_stem;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -163,11 +164,7 @@ impl Release {
     /// The title, or the file name of a game without one.
     pub fn title(&self) -> &str {
         self.shown(Field::Title)
-            .or_else(|| {
-                let name = &self.entry()?.name;
-                let name = name.rsplit('/').next()?;
-                Some(name.rsplit_once('.').map_or(name, |(stem, _)| stem))
-            })
+            .or_else(|| Some(file_stem(&self.entry()?.name)))
             .unwrap_or_default()
     }
 }

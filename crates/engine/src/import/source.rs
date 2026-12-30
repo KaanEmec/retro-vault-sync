@@ -10,7 +10,7 @@ use crate::group::Game;
 use crate::identify;
 use crate::progress::Progress;
 use crate::reference::Reference;
-use crate::scan::{FoundFile, Scan, file_name, join, note, scan};
+use crate::scan::{FoundFile, Scan, note, scan};
 use crate::system_files;
 use crate::{Error, Result};
 use formats::arcade::{SetList, has_sets};
@@ -19,6 +19,7 @@ use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use formats::names;
+use formats::paths::{file_name, join};
 use formats::read::handheld;
 use formats::systems;
 use serde::{Deserialize, Serialize};

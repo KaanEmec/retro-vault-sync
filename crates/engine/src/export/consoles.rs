@@ -4,11 +4,12 @@
 use super::destination::{link_out, resolved, within};
 use super::file_names::{self, FileSystem, Planned, key};
 use super::gather::Draft;
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use super::place::{Notice, Part};
 use super::{Blocker, Plan, PlannedFile, Reason, What};
 use formats::minui::folder_tag;
 use formats::model::{ExportGame, Field, Moved};
+use formats::paths::file_name;
 use formats::read::es_de::folder_settings;
 use formats::read::handheld::{console_folders, lacks_console};
 use formats::rules::{Target, Writer};
@@ -194,7 +195,7 @@ pub(super) fn settle(
         }
         let title = listed.fields.get(&Field::Title).filter(|title| !title.is_empty());
         if console.settings.no_titles
-            && title.is_some_and(|title| title != split_type(base_name(&listed.entry)).0)
+            && title.is_some_and(|title| title != split_type(file_name(&listed.entry)).0)
         {
             no_titles.insert(console.folder.clone());
         }

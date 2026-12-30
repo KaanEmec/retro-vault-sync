@@ -4,6 +4,7 @@ use super::dialect::{Value, is_absolute};
 use super::xml::{self, Element};
 use super::{Dialect, ListError, counting, path, text};
 use crate::model::{ExportGame, Field, MediaType};
+use crate::paths::file_stem;
 use crate::rules::Target;
 use crate::write::shown;
 use std::borrow::Cow;
@@ -227,7 +228,7 @@ impl<'a> Document<'a> {
         for (tag, field, value) in &update.fields {
             let Some(mut new) = self.dialect.encode(*field, value) else { continue };
             if *field == Field::Title && new.is_empty() {
-                new = stem(update.file).into();
+                new = file_stem(update.file).into();
             }
             let Some(element) = current(tag) else {
                 if !new.is_empty() {
@@ -295,7 +296,7 @@ impl<'a> Document<'a> {
             .iter()
             .any(|(_, field, value)| *field == Field::Title && !value.is_empty())
         {
-            add("name", stem(update.file));
+            add("name", file_stem(update.file));
         }
         for (tag, field, value) in &update.fields {
             match self.dialect.encode(*field, value) {
@@ -359,10 +360,4 @@ fn node(tag: &str, value: &str) -> String {
 
 fn space_before(text: &str) -> &str {
     &text[text.trim_end().len()..]
-}
-
-/// The name every one of these programs shows for a game without a title.
-fn stem(file: &str) -> &str {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }

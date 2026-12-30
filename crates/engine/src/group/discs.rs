@@ -4,9 +4,9 @@ use super::{Game, Grouping, Missing, ReleaseKind, Role};
 use crate::Result;
 use crate::identify::types;
 use crate::progress::Progress;
-use crate::scan::{extension, file_name, join, parent, resolve, stem};
 use formats::descriptors::{self, Reference};
 use formats::names;
+use formats::paths::{extension, file_name, join, parent, resolve, stem};
 use std::collections::{BTreeMap, HashMap};
 
 const MAX_DEPTH: usize = 8;

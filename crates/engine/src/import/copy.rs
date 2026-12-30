@@ -19,11 +19,11 @@ use crate::export::destination::drive_of;
 use crate::export::own::OwnCard;
 use crate::hash;
 use crate::progress::Progress;
-use crate::scan::{extension, stem};
 use crate::system_files::{self, Kept};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
 use formats::model::MediaType;
+use formats::paths::{extension, stem};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 

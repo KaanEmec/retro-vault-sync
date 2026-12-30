@@ -1,9 +1,10 @@
 //! Which picture, video or manual goes into which slot of the target.
 
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use crate::catalog::files::Status;
 use crate::catalog::releases::{Media, Release};
 use formats::model::{ExportGame, MediaType};
+use formats::paths::file_name;
 use formats::rules::{MediaSlot, Target};
 use formats::write::media_place;
 
@@ -52,7 +53,7 @@ fn fits(slot: &MediaSlot, media: &Media) -> bool {
 }
 
 fn file_type(path: &str) -> String {
-    let kind = split_type(base_name(path)).1.trim_start_matches('.').to_lowercase();
+    let kind = split_type(file_name(path)).1.trim_start_matches('.').to_lowercase();
     if kind == "jpeg" { "jpg".into() } else { kind }
 }
 

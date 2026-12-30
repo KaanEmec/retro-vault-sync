@@ -3,8 +3,9 @@
 use super::source::Lists;
 use crate::catalog::releases::{Match, ReleaseKind};
 use crate::group::Game;
-use crate::scan::{Scan, extension, file_name, stem};
+use crate::scan::Scan;
 use formats::arcade::{self, Entry, Kind, Style};
+use formats::paths::{extension, file_name, stem};
 
 pub(super) struct Inspected {
     pub kind: ReleaseKind,

@@ -12,12 +12,13 @@ use crate::identify::content::sniff;
 use crate::identify::types;
 use crate::progress::Progress;
 use crate::reference::{self, Evidence, Fingerprint, Reference};
-use crate::scan::{FoundFile, archive, file_name, stem};
+use crate::scan::{FoundFile, archive};
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
 use formats::names::title_key;
+use formats::paths::file_stem;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -136,7 +137,7 @@ fn look_up(
         if files.is_empty() || !files.iter().all(|file| is_read(hashes.get(file))) {
             continue;
         }
-        let name = stem(file_name(&release.entry().unwrap_or(&release.parts[0]).name));
+        let name = file_stem(&release.entry().unwrap_or(&release.parts[0]).name);
         let found = match by_content(vault, reference, &release, &hashes)? {
             Some(found) => Some(found),
             None => reference.name(&release.system, name)?,

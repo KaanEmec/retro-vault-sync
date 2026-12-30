@@ -83,11 +83,6 @@ fn paths_with_extra_dots_and_slashes_are_the_same_path() {
     let odd = dir.path().join(".").join("a").join(".").join("b");
     let odd = PathBuf::from(format!("{}//", odd.display()));
     assert_eq!(scan(&odd, &()).unwrap().root, dir.path().join("a").join("b"));
-
-    assert_eq!(resolve("", "./a//b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a", "./b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a/c", "../b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a", "../../b"), None);
 }
 
 #[test]

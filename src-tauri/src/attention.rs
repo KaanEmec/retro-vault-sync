@@ -3,7 +3,6 @@
 use crate::details::source_name;
 use crate::error::{Result, refused};
 use crate::log::time_text;
-use crate::names::file_name;
 use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
@@ -15,6 +14,7 @@ use engine::manage;
 use engine::system_files as engine_files;
 use engine::vault::Vault;
 use formats::model::{Field, MediaType};
+use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;

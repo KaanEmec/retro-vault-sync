@@ -2,8 +2,9 @@
 
 use crate::Result;
 use crate::progress::Progress;
-use crate::scan::{extension, file_name, scan};
+use crate::scan::scan;
 use formats::detect::Found;
+use formats::paths::{extension, file_name, parent};
 use formats::rules;
 use std::path::PathBuf;
 
@@ -30,8 +31,7 @@ const FOLDERS: &[&str] = &[
 /// `path` is relative to the source, with `/`.
 pub(super) fn is_save(path: &str, size: u64) -> bool {
     let path = path.to_lowercase();
-    let folders = path.rsplit_once('/').map_or("", |(folders, _)| folders);
-    if folders.split('/').any(|folder| FOLDERS.contains(&folder)) {
+    if parent(&path).split('/').any(|folder| FOLDERS.contains(&folder)) {
         return true;
     }
     let name = file_name(&path);

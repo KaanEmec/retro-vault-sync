@@ -14,8 +14,9 @@ use crate::Result;
 pub use crate::catalog::releases::{ReleaseKind, Role};
 use crate::identify::types;
 use crate::progress::Progress;
-use crate::scan::{FoundFile, Scan, note, parent};
+use crate::scan::{FoundFile, Scan, note};
 use formats::model::Note;
+use formats::paths::parent;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 

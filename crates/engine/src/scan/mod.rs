@@ -10,6 +10,7 @@ use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::{Error, Result};
 use formats::model::Note;
+use formats::paths::{file_name, join, slashed};
 use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
 use std::io::Read;
@@ -300,50 +301,4 @@ fn holds_keys(file: File) -> bool {
         digits.count() == 32
     };
     read.is_err() || text.split(|byte| *byte == b'\n').any(is_key)
-}
-
-pub(crate) fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() { name.to_string() } else { format!("{folder}/{name}") }
-}
-
-/// The folder of a path, `""` for the root.
-pub(crate) fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(folder, _)| folder)
-}
-
-pub(crate) fn file_name(path: &str) -> &str {
-    path.rsplit_once('/').map_or(path, |(_, name)| name)
-}
-
-/// Lower case, without the dot. Empty when there is none.
-pub(crate) fn extension(path: &str) -> String {
-    let name = file_name(path);
-    name.rsplit_once('.').map_or(String::new(), |(_, extension)| extension.to_lowercase())
-}
-
-/// Path without its file type.
-pub(crate) fn stem(path: &str) -> &str {
-    let name_at = path.len() - file_name(path).len();
-    path[name_at..].rfind('.').map_or(path, |dot| &path[..name_at + dot])
-}
-
-pub(crate) fn slashed(path: &Path) -> Option<String> {
-    let parts: Option<Vec<&str>> = path.iter().map(|part| part.to_str()).collect();
-    parts.map(|parts| parts.join("/"))
-}
-
-/// Reads `reference` as seen from `folder`. Both are relative to the source.
-/// `None` when it leads out of the source.
-pub fn resolve(folder: &str, reference: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in folder.split('/').chain(reference.split('/')) {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            name => parts.push(name),
-        }
-    }
-    Some(parts.join("/"))
 }

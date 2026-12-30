@@ -3,7 +3,7 @@
 use super::destination::file_fits;
 use super::file_names::{self, FileSystem, Planned, key};
 use super::gather::Draft;
-use super::layout::{self, base_name, split_type};
+use super::layout::{self, split_type};
 use super::media::{Choice, expected_size, is_picture, paths};
 use super::{PlannedFile, Reason, Source, State, What, artwork};
 use crate::Result;
@@ -11,6 +11,7 @@ use crate::catalog::files::{Status, StoredFile};
 use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::descriptors::{self, Kind};
+use formats::paths::{file_name, parent};
 use formats::rules::Target;
 use formats::write::place;
 use std::collections::{HashMap, HashSet};
@@ -127,10 +128,10 @@ impl<'a> Assigner<'a> {
                 continue;
             }
             file.game = Some(index);
-            let old = base_name(&old[at].path);
+            let old = file_name(&old[at].path);
             let numbered = draft.placed.renamed_from.as_deref();
-            let old = numbered.filter(|_| old == base_name(&draft.placed.entry)).unwrap_or(old);
-            file.renamed_from = (old != base_name(&new[at])).then(|| old.to_string());
+            let old = numbered.filter(|_| old == file_name(&draft.placed.entry)).unwrap_or(old);
+            file.renamed_from = (old != file_name(&new[at])).then(|| old.to_string());
             files.push(file);
         }
         let final_path = |path: &str| {
@@ -147,7 +148,7 @@ impl<'a> Assigner<'a> {
         if self.target.roms.hide_discs {
             let inside = format!("{}/", draft.placed.entry);
             let is_listed = |path: &&str| {
-                let kind = split_type(base_name(path)).1;
+                let kind = split_type(file_name(path)).1;
                 let shown = draft.folder.is_some_and(|folder| folder.accepts(kind));
                 !kind.is_empty() && shown && !path.starts_with(&inside)
             };
@@ -196,7 +197,7 @@ impl<'a> Assigner<'a> {
         }
         if let Some((_, discs)) = &placed.playlist {
             let at = placed.files.len();
-            let folder = below[at].rsplit_once('/').map_or("", |(folder, _)| folder);
+            let folder = parent(below[at]);
             let lines =
                 placed.files.iter().zip(below).filter(|((part, _), _)| discs.contains(part));
             let lines = lines.map(|(_, path)| layout::relative(folder, path) + "\n");

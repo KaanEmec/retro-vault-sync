@@ -11,10 +11,10 @@ use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
-use crate::scan::file_name;
 use crate::{Error, Result};
 use formats::arcade::has_sets;
 use formats::model::MediaType;
+use formats::paths::file_name;
 use std::path::PathBuf;
 
 /// A transaction holds this many games or bytes, whichever comes first.

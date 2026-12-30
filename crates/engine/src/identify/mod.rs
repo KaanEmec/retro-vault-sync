@@ -11,10 +11,11 @@ pub mod types;
 
 use crate::group::discs::MAX_SHEET;
 use crate::group::{Consoles, Game, Part, Role};
-use crate::scan::{FoundFile, Scan, file_name, note, parent, resolve};
+use crate::scan::{FoundFile, Scan, note};
 use content::{Content, read_at, sniff};
 use formats::descriptors;
 use formats::model::Note;
+use formats::paths::{file_name, parent, resolve};
 use formats::systems;
 use std::collections::BTreeSet;
 use std::fs::File;

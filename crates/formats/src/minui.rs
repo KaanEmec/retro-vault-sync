@@ -1,6 +1,7 @@
 //! The text files of MinUI, NextUI, MyMinUI and PakUI: `map.txt`, folder tags and
 //! collections.
 
+use crate::paths::file_name;
 use std::collections::BTreeMap;
 
 /// The launchers read lines into 256 bytes, which leaves 254 before the line end.
@@ -119,7 +120,7 @@ fn push_line(out: &mut MapFile, entry: &MapEntry, old: Option<&MapLine>) {
 /// The name the launcher shows without a `map.txt` line: no file types of up to four
 /// characters, no trailing `(...)` or `[...]`, and no sorting prefix such as `001) `.
 pub fn display_name(file: &str) -> String {
-    let mut name = file.rsplit('/').next().unwrap_or(file);
+    let mut name = file_name(file);
     while let Some((rest, kind)) = name.rsplit_once('.') {
         if rest.is_empty() || !(1..=4).contains(&kind.chars().count()) {
             break;

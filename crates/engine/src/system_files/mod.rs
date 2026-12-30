@@ -19,6 +19,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
 use formats::bios::{self, Level, Need, Query, State};
+use formats::paths::file_name;
 use formats::rules::Target;
 use formats::{players, systems};
 use serde::{Deserialize, Serialize};
@@ -283,7 +284,7 @@ fn wanted(target: &Target, games: &[Games]) -> Vec<Wanted> {
 /// `retroarch32/pcsx_rearmed or retroarch/pcsx_rearmed` reads better as `pcsx_rearmed`.
 fn label(emulator: &str) -> String {
     let first = emulator.split(" or ").next().unwrap_or(emulator);
-    first.rsplit('/').next().unwrap_or(first).to_string()
+    file_name(first).to_string()
 }
 
 /// Gives a requirement to the file that meets it, or lists what is missing.
@@ -338,14 +339,14 @@ fn attach(wanted: Wanted, have: &[bios::Found], entries: &mut Vec<Entry>) {
 
 /// A few emulators declare a whole folder, which can't be checked.
 fn is_a_file(file: &bios::BiosFile) -> bool {
-    file.path.rsplit('/').next().is_some_and(|name| name.contains('.'))
+    file_name(&file.path).contains('.')
 }
 
 fn settings_and_support(vault: &Vault, all_games: &[Games]) -> Result<Vec<Entry>> {
     let entry = |file: StoredFile, group, owner, system: Option<String>, game: Option<i64>| Entry {
         id: format!("file:{}", file.id),
         group,
-        name: file.path.rsplit('/').next().unwrap_or_default().to_string(),
+        name: file_name(&file.path).to_string(),
         condition: match file.status {
             Status::Available => Condition::Verified,
             Status::Missing => Condition::Missing,

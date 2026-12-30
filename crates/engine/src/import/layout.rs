@@ -4,10 +4,10 @@ use super::source::{FoundGame, FoundMedia};
 use super::stage::Wanted;
 use crate::catalog::edits::Imported;
 use crate::catalog::releases::NewMedia;
-use crate::scan::stem;
 use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
 use formats::names;
+use formats::paths::stem;
 
 /// What the source says about a game, and what the app works out for the gaps.
 pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {

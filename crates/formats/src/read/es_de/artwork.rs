@@ -2,6 +2,7 @@
 
 use super::super::{children, files_in, folders_in, note};
 use crate::model::{MediaType, SourceEntry, SourceLibrary, SourceMedia, SourceSystem};
+use crate::paths::extension;
 use crate::rules;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -114,7 +115,7 @@ pub(super) fn attach_unlisted(
 
 /// `Voyage.cue` starts the game, `Voyage.bin` beside it doesn't.
 fn order(file: &str) -> usize {
-    let extension = file.rsplit('.').next().unwrap_or_default().to_lowercase();
+    let extension = extension(file);
     let starts = ["m3u", "cue", "gdi", "ccd", "mds"];
     starts.iter().position(|start| *start == extension).unwrap_or(starts.len())
 }

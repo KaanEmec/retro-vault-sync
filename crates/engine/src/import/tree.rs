@@ -5,8 +5,9 @@ use crate::Result;
 use crate::group::{self, Consoles, Game, Grouped};
 use crate::identify;
 use crate::progress::Progress;
-use crate::scan::{Scan, join, scan, slashed};
+use crate::scan::{Scan, scan};
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
+use formats::paths::{join, slashed};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
