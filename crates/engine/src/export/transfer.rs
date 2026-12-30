@@ -114,10 +114,13 @@ pub(super) fn remove_older(
     folder: &str,
     progress: &dyn Progress,
 ) -> Result<Option<String>> {
+    // Below the folder that nothing is ever deleted from: a person may have made the picture.
+    let run = folder.rsplit('/').next().unwrap_or_default();
+    let folder = format!("{KEPT_FIRST}/{run}");
     for copy in &file.old_copies {
         let place = within(root, copy)?;
         if place.is_file()
-            && let Some(to) = place_to_keep(root, folder, copy)?
+            && let Some(to) = place_to_keep(root, &folder, copy)?
         {
             create_folders(to.parent().unwrap_or(root))?;
             fs::rename(&place, to).at(place)?;
@@ -136,15 +139,15 @@ pub(super) fn remove_older(
 /// The file that the person gave up, or nothing.
 fn is_still_there(root: &Path, shown: &Shown, progress: &dyn Progress) -> Result<bool> {
     let place = within(root, &shown.path)?;
-    let mut now = match fs::metadata(&place) {
-        Ok(found) => Shown::new(&shown.path, &found),
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(true),
-        Err(e) => return Err(e).at(place),
-    };
-    if now.size == shown.size && !shown.sha256.is_empty() {
-        now.sha256 = hash::sha256(&place, progress)?;
+    match fs::metadata(&place) {
+        Ok(found) => {
+            // Nothing for one that still can't be read, as in the plan.
+            let sha256 = hash::sha256(&place, progress).unwrap_or_default();
+            Ok(found.len() == shown.size && sha256 == shown.sha256)
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(e).at(place),
     }
-    Ok(shown.is_same(&now))
 }
 
 /// Nothing is there, or bytes that the app wrote.
@@ -199,8 +202,7 @@ thread_local! {
     pub(super) static SETTLED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// Where to keep the file with this path: the first one for good, later ones in `folder` of the
-/// running export. `None` when this export has kept one before it was continued.
+/// Where to keep the file with this path: the first one in [`KEPT_FIRST`], later ones in `folder`. `None` when this export has kept one before it was continued.
 fn place_to_keep(root: &Path, folder: &str, path: &str) -> Result<Option<PathBuf>> {
     let first = within(root, &format!("{KEPT_FIRST}/{path}"))?;
     let place = if first.exists() { within(root, &format!("{folder}/{path}"))? } else { first };

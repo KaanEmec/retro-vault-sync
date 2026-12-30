@@ -613,8 +613,6 @@ export type ConflictAnswer = { path: string } & (
 export interface ShownFile {
   path: string
   size: number
-  /** Milliseconds since 1970. */
-  time: number
   sha256: string
 }
 

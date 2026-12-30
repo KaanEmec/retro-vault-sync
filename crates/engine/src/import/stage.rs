@@ -188,7 +188,7 @@ impl<'a> Stage<'a> {
 
     /// Whether the path is free and now belongs to the caller. `Straße` and `STRASSE` are one
     /// name on some drives and two on others, so the drive itself is asked, with an empty file.
-    fn reserve(&self, path: &str, is_folder: bool) -> Result<bool> {
+    fn reserve(&self, path: &str, is_folder: bool) -> std::result::Result<bool, Failure> {
         if self.reserved.contains(&file_names::key(path, ANY_DRIVE))
             || self.vault.root().join(path).symlink_metadata().is_ok()
             || self.vault.catalog.is_taken(path)?
@@ -205,7 +205,11 @@ impl<'a> Stage<'a> {
             Err(e) if matches!(e.kind(), ErrorKind::AlreadyExists | ErrorKind::NotADirectory) => {
                 Ok(false)
             }
-            Err(e) => Err(e).at(place),
+            Err(e) if is_bad_name(&e) => {
+                let text = format!("the vault's drive can't hold the name {path}");
+                Err(Failure::File(text))
+            }
+            Err(source) => Err(Failure::Stop(Error::Io { path: place, source })),
         }
     }
 
@@ -247,6 +251,13 @@ impl<'a> Stage<'a> {
         let list = self.folder.join(MOVES);
         fs::remove_file(&list).at(&list)
     }
+}
+
+/// macOS refuses characters that it doesn't know, and a card that came from elsewhere can have them.
+fn is_bad_name(error: &std::io::Error) -> bool {
+    const ILLEGAL_BYTE_SEQUENCE: i32 = if cfg!(target_os = "macos") { 92 } else { 84 };
+    error.kind() == ErrorKind::InvalidFilename
+        || cfg!(unix) && error.raw_os_error() == Some(ILLEGAL_BYTE_SEQUENCE)
 }
 
 /// Unfinished copies of an import with their sizes. `clean_up` removes exactly these.

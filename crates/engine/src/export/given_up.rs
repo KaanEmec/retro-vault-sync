@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 const KITE: &str = "Roms/GBA/Kite.gba";
+const DUMP: &str = "an old bad dump";
 
 /// Two games to export, and a card with someone's own version of the first.
 fn asked() -> (TempDir, Vault, PathBuf, Request) {
@@ -21,7 +22,7 @@ fn asked() -> (TempDir, Vault, PathBuf, Request) {
     let card = dir.path().join("card");
     single(&vault, "gba", "Kite", "gba");
     single(&vault, "gba", "Orbit", "gba");
-    unpack(&card, b"bad dump");
+    unpack(&card, DUMP.as_bytes());
     let mut request = whole("onion", &card, &["gba"]);
     replace(&vault, &mut request, KITE);
     (dir, vault, card, request)
@@ -50,7 +51,7 @@ impl Progress for UntilKite<'_> {
 #[test]
 fn export_given_up_another_file_at_that_path_stays_and_is_reported() {
     // Of another size, and of the same size and time.
-    for other in [&b"two hundred hours of work"[..], b"own hack"] {
+    for other in [&b"two hundred hours of work"[..], b"two years' work"] {
         let (_dir, vault, card, request) = asked();
         let plan = planned(&vault, &request);
         unpack(&card, other);
@@ -77,7 +78,7 @@ fn export_given_up_a_yes_counts_only_for_the_file_that_was_shown() {
 #[test]
 fn export_given_up_a_yes_is_used_up_when_an_export_continues() {
     // Also the replaced file itself, which someone must have put back.
-    for later in ["two hundred hours of work", "bad dump"] {
+    for later in ["two hundred hours of work", DUMP] {
         let (_dir, vault, card, request) = asked();
         let stopped = write(&vault, planned(&vault, &request), &UntilKite(&card));
         assert!(matches!(stopped, Err(Error::Cancelled)));

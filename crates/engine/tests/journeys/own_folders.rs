@@ -312,6 +312,15 @@ fn pictures_that_the_device_turned_into_qoi_files_are_not_copied_again() {
     let list = text(card.path(), "Roms/GBA/miyoogamelist.xml");
     assert!(list.contains("Imgs/Orbit.png") && !list.contains("Orbit.qoi"), "{list}");
     assert!(plan_export(&vault, &request).is_up_to_date());
+
+    // One at the same place later is kept as well, where nothing is ever deleted.
+    fixtures::write(card.path(), &copies[0], b"qoif made by the person");
+    let first = orbit.media.iter().find(|media| media.kind == MediaType::Cover).unwrap();
+    vault.catalog.choose_main_media(first.id, MediaType::Cover).unwrap();
+    export(&vault, &request);
+    let kept = fs::read_dir(card.path().join(".retro-vault-sync/kept/original")).unwrap();
+    let mut kept = kept.filter_map(|run| fs::read(run.unwrap().path().join(&copies[0])).ok());
+    assert_eq!(kept.next().unwrap(), b"qoif made by the person");
 }
 
 #[test]

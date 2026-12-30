@@ -51,10 +51,22 @@ fn without_home(text: &str, home: &Path) -> String {
     text.replace(&format!("\\{name}\\"), "\\(user)\\")
 }
 
+/// Takes out what stands before the `@` of a server, also a word with spaces in it.
+fn without_users(text: &str) -> String {
+    let mut parts = text.split("//");
+    let mut kept = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let server = part.split('/').next().unwrap_or_default();
+        let user = server.rfind('@').map_or(0, |at| at + 1);
+        kept = kept + "//" + &part[user..];
+    }
+    kept
+}
+
 /// Takes out logins that a message can hold: `smb://name:word@nas/games` and `password = word`.
 fn without_logins(text: &str) -> String {
     const SECRETS: [&str; 6] = ["password", "passwd", "pass", "token", "secret", "key"];
-    let text = text.replace(" =", "=");
+    let text = without_users(text).replace(" =", "=");
     let mut hide_next = false;
     let words = text.split(' ').map(|word| {
         if std::mem::take(&mut hide_next) {
@@ -113,6 +125,7 @@ mod tests {
             ("smb://mia:hush@nas/games: gone", "smb://nas/games: gone"),
             ("line 3: password=hush here", "line 3: password=(hidden) here"),
             ("//mia:hush@nas/games: gone", "//nas/games: gone"),
+            ("//mia:hush word@nas/games: gone", "//nas/games: gone"),
             ("mount \"//mia:hush@nas/games\"", "mount \"//nas/games\""),
             ("pass=hush here", "pass=(hidden) here"),
             ("password = hush here", "password=(hidden) (hidden) here"),

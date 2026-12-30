@@ -118,7 +118,7 @@ export function exportApi(world: World): ExportApi {
               const path = `ES-DE/downloaded_media/gba/covers/${game.base}.png`
               const answer = request.answers.find((answer) => answer.path === path)?.action ?? null
               const sizes = { vaultBytes: MB, destinationBytes: 420000, blocked: null }
-              const shown = { path, size: 420000, time: 1700000000000, sha256: '' }
+              const shown = { path, size: 420000, sha256: '' }
               return { path, title: titleOf(game), ...sizes, shown, answer }
             })
         : []

@@ -4,6 +4,7 @@
 use super::import_copy::on_disk;
 use super::*;
 use crate::hash::sha256;
+use crate::import::stage::{Failure, Stage, Wanted};
 use crate::testing::vault;
 use fixtures::{bytes, png, write};
 use std::fs;
@@ -93,4 +94,23 @@ fn the_vault_spells_accents_in_one_way_and_the_game_keeps_its_own_name() {
     let picture = dir.path().join("Mu\u{308}hle.png");
     crate::media::add(&vault, game, formats::model::MediaType::Logo, &picture, &()).unwrap();
     assert!(vault.catalog.file_at("media/gba/logos/M\u{fc}hle.png").unwrap().is_some());
+}
+
+/// Not made up of a whole import, because this drive can't hold such a source file either.
+#[test]
+fn a_name_that_the_drive_refuses_stops_only_its_own_game() {
+    let (_dir, vault) = vault();
+    let mut stage = Stage::new(&vault, 1).unwrap();
+    let mut choose = |name: &str| {
+        let files = vec![format!("roms/gba/{name}.gba")];
+        stage.choose(|_| Wanted { files: files.clone(), own_folder: None })
+    };
+    // No character has this number yet, so macOS refuses it.
+    match choose("Orbit \u{378}") {
+        Err(Failure::File(reason)) => assert!(reason.contains("Orbit"), "{reason}"),
+        Err(Failure::Stop(error)) => panic!("{error}"),
+        Ok(_) if cfg!(target_os = "macos") => panic!("macOS took the name"),
+        Ok(_) => {}
+    }
+    assert!(choose("Orbit").is_ok());
 }

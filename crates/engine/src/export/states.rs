@@ -117,7 +117,6 @@ impl<'a> Destination<'a> {
             return Ok(());
         };
         file.old_size = found.len();
-        file.shown = Some(Shown::new(&file.path, &found));
         file.state = if file.what == What::Marker {
             State::Identical
         } else if found.is_dir() {
@@ -132,10 +131,8 @@ impl<'a> Destination<'a> {
                 State::Updated
             }
         } else {
-            match self.same_bytes(file, &place, &found)? {
-                true => State::Identical,
-                false => State::Conflicting,
-            }
+            let shown = self.show(file.path.clone(), &place, &found, &mut file.shown)?;
+            if is_same(file, &shown) { State::Identical } else { State::Conflicting }
         };
         file.reason = (file.state == State::Conflicting).then(|| match found.is_dir() {
             true => Reason::FolderThere,
@@ -217,7 +214,7 @@ impl<'a> Destination<'a> {
                     file.replaces = Some(other.clone());
                     file.state = State::Conflicting;
                     file.reason = Some(Reason::ChangedThere);
-                    file.shown = Some(Shown::new(other, &found));
+                    self.show(other.clone(), &place, &found, &mut file.shown)?;
                 }
             }
             return Ok(());
@@ -225,21 +222,28 @@ impl<'a> Destination<'a> {
         Ok(())
     }
 
-    /// Whether someone else already put the very same bytes there.
-    fn same_bytes(&self, file: &mut PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
-        let ours = match &file.source {
-            // The size of a fitted picture isn't known, but the original may have been copied.
-            Source::Picture { sha256, .. } => sha256.clone(),
-            _ if file.size != found.len() => return Ok(false),
-            Source::Vault { sha256, .. } => sha256.clone(),
-            Source::Bytes(bytes) => sha256_of(bytes),
-        };
-        let theirs = hash::sha256(place, self.progress)?;
-        let is_same = theirs == ours;
-        if let Some(shown) = &mut file.shown {
-            shown.sha256 = theirs;
-        }
-        Ok(is_same)
+    /// Notes which file a yes is for. One that can't be read stays without a digest.
+    fn show(
+        &self,
+        path: String,
+        place: &Path,
+        found: &Metadata,
+        shown: &mut Option<Shown>,
+    ) -> Result<Shown> {
+        let shown = shown.insert(Shown { path, size: found.len(), sha256: String::new() });
+        shown.sha256 = hash::sha256(place, self.progress)?;
+        Ok(shown.clone())
+    }
+}
+
+/// Whether someone else already put the very same bytes there.
+fn is_same(file: &PlannedFile, shown: &Shown) -> bool {
+    let (size, theirs) = (shown.size, &shown.sha256);
+    match &file.source {
+        // The size of a fitted picture isn't known, but the original may have been copied.
+        Source::Picture { sha256, .. } => sha256 == theirs,
+        Source::Vault { sha256, .. } => file.size == size && sha256 == theirs,
+        Source::Bytes(bytes) => file.size == size && sha256_of(bytes) == *theirs,
     }
 }
 

@@ -8,6 +8,7 @@ use super::transfer::{SETTLED, keep_old};
 use super::write::resume;
 use super::{Answer, KEPT, Plan, PlannedFile, Reason, Request, Shown, State, What};
 use crate::catalog::files::FileKind;
+use crate::hash::sha256_of;
 use crate::progress::Progress;
 use crate::testing::{media, put, vault};
 use crate::vault::Vault;
@@ -64,7 +65,8 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
 }
 
 fn shown(card: &Path, path: &str) -> Shown {
-    Shown::new(path, &fs::metadata(card.join(path)).unwrap())
+    let bytes = fs::read(card.join(path)).unwrap();
+    Shown { path: path.into(), size: bytes.len() as u64, sha256: sha256_of(&bytes) }
 }
 
 fn yes(card: &Path, path: &str) -> Answer {
@@ -378,8 +380,8 @@ fn export_safety_a_folder_and_a_file_in_the_way_are_conflicts_in_plain_words() {
     let mut request = whole("onion", &card, &["gba"]);
     let paths = ["Roms/GBA/Kite.gba", "Roms/GBA/Imgs/Kite.png", "Roms/GBA/Imgs/Orbit.png"];
     // A yes can't help, because neither is replaced.
-    let there = Shown { size: 0, time: 0, sha256: String::new(), ..shown(&card, paths[0]) };
-    let yes = |path: &str| Answer::Replace { shown: Shown { path: path.into(), ..there.clone() } };
+    let there = |path: &str| Shown { path: path.into(), size: 0, sha256: String::new() };
+    let yes = |path: &str| Answer::Replace { shown: there(path) };
     request.answers = paths.map(|path| (path.to_string(), yes(path))).into();
     let plan = planned(&vault, &request);
     let in_folder = Reason::FileThere { name: "Roms/GBA/Imgs".into() };
