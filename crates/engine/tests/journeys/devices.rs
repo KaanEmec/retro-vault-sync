@@ -63,10 +63,21 @@ pub enum Is {
     Picture(u32, u32, Colour, &'static str),
     /// The very bytes of the source.
     Game(Vec<u8>),
-    /// A PNG whose opaque pixels all show this colour, for the picture of one game.
-    Shows(Colour),
+    /// A PNG whose opaque pixels all show this colour, for the picture of one game, in the size
+    /// that the target's card gives.
+    Shows(Colour, Fit),
 }
 use Is::{Game, Picture, Shows, Text};
+
+#[derive(Clone, Copy)]
+pub enum Fit {
+    /// The card gives no size.
+    Any,
+    /// At most this wide and high.
+    Within(u32, u32),
+    /// A canvas of exactly this size, with the picture on it at most this wide and high.
+    Canvas((u32, u32), (u32, u32)),
+}
 
 // The covers as each target gets them.
 const VOYAGE_60: Is =
@@ -135,11 +146,28 @@ pub fn assert_files(root: &Path, expected: Vec<(String, Is)>) {
                 let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
                 assert_eq!(digest, sha256, "{name} has other bytes than before");
             }
-            Shows(colour) => {
+            Shows(colour, fit) => {
+                assert!(bytes.starts_with(b"\x89PNG"), "{name} is no PNG");
                 let picture = image::load_from_memory(&bytes).unwrap().to_rgba8();
-                let mut opaque = picture.pixels().filter(|pixel| pixel.0[3] == 255).peekable();
-                assert!(opaque.peek().is_some(), "{name} shows nothing");
-                assert!(opaque.all(|pixel| pixel.0[..3] == colour), "{name}");
+                let mut shown: Option<[u32; 4]> = None;
+                for (x, y, pixel) in picture.enumerate_pixels().filter(|(_, _, p)| p.0[3] == 255) {
+                    assert_eq!(pixel.0[..3], colour, "{name}");
+                    let [left, top, right, bottom] = shown.unwrap_or([x, y, x, y]);
+                    shown = Some([left.min(x), top.min(y), right.max(x), bottom.max(y)]);
+                }
+                let [left, top, right, bottom] =
+                    shown.unwrap_or_else(|| panic!("{name} shows nothing"));
+                let (size, shown) = (picture.dimensions(), (right - left + 1, bottom - top + 1));
+                match fit {
+                    Fit::Any => {}
+                    Fit::Within(width, height) => {
+                        assert!(size.0 <= width && size.1 <= height, "{name}: {size:?}");
+                    }
+                    Fit::Canvas(canvas, (width, height)) => {
+                        assert_eq!(size, canvas, "{name}");
+                        assert!(shown.0 <= width && shown.1 <= height, "{name}: {shown:?}");
+                    }
+                }
             }
         }
     }
