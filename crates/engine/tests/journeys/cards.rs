@@ -284,7 +284,8 @@ fn expected(target: &str) -> Vec<(String, Is)> {
         // Its EmulationStation skips dot folders too (`SystemData.cpp` at e3846751).
         "amberelec" => beside_the_games("", BATOCERA_PSX, BATOCERA_GBA_ALL, true),
         // The card names only the root. Tags as Batocera's. Its EmulationStation hides listed
-        // discs by default (`RemoveMultiDiskContent` in `Settings.cpp` at 3de652c).
+        // discs by default (`RemoveMultiDiskContent` in `Settings.cpp` at 3de652c), and the
+        // `es_settings.cfg` that EmuELEC ships at 7051dda doesn't turn it off.
         "emuelec" => beside_the_games("", BATOCERA_PSX, BATOCERA_GBA_ALL, false),
         // arkos-family.md: `roms/`, and listed discs are hidden by default.
         "rocknix" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA_ALL, false),

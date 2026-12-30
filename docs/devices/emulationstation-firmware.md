@@ -142,7 +142,6 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v4.8. [R
 
 - Whether WebP pictures and videos other than MP4 are shown.
 - Where emulators other than RetroArch keep their saves.
-- Whether the discs beside a playlist are hidden in the list.
 - Which files show that a card without the name EEROMS belongs to EmuELEC.
 
 ## KNULLI
