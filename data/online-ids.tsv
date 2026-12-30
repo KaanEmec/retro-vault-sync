@@ -1,0 +1,181 @@
+system	screenscraper	libretro_thumbnails
+3do	29	The 3DO Company - 3DO
+adam	89	
+advision		Entex - Adventure Vision
+ags	138	
+amiga	64	Commodore - Amiga
+amiga1200	64	Commodore - Amiga
+amigacd32	130	Commodore - CD32
+amstradcpc	65	Amstrad - CPC
+apple2	86	
+apple2gs	217	
+arcade	75	MAME; FBNeo - Arcade Games
+arcadia	94	Emerson - Arcadia 2001
+archimedes	84	
+arduboy	263	Arduboy Inc - Arduboy
+astrocde	44	
+atari2600	26	Atari - 2600
+atari5200	40	Atari - 5200
+atari7800	41	Atari - 7800
+atari800	43	Atari - 8-bit Family
+atarijaguar	27	Atari - Jaguar
+atarijaguarcd	171	Atari - Jaguar CD
+atarilynx	28	Atari - Lynx
+atarist	42	Atari - ST
+atarixe	43	Atari - 8-bit Family
+atomiswave	53	Atomiswave
+bbcmicro	37	
+c64	66	Commodore - 64
+cave3rd		MAME; FBNeo - Arcade Games
+cdimono1	133	Philips - CD-i
+cdtv	129	Commodore - CDTV
+chailove		ChaiLove
+channelf	80	Fairchild - Channel F
+coco	144	
+colecovision	48	Coleco - ColecoVision
+cps1	75	FBNeo - Arcade Games; MAME
+cps2	75	FBNeo - Arcade Games; MAME
+cps3	75	FBNeo - Arcade Games; MAME
+crvision	241	VTech - CreatiVision
+daphne	49	
+doom	135	DOOM
+dos	135	DOS
+dragon32	91	
+dreamcast	23	Sega - Dreamcast
+easyrpg	231	RPG Maker
+electron	85	
+fbneo	75	FBNeo - Arcade Games
+fds	106	Nintendo - Family Computer Disk System
+fm7	97	
+fmtowns	253	Fujitsu - FM Towns
+fpinball	199	
+gaelco		MAME
+gamate	266	
+gameandwatch	52	Handheld Electronic Game
+gamecom	121	Tiger - Game.com
+gamegear	21	Sega - Game Gear
+gb	9	Nintendo - Game Boy
+gba	12	Nintendo - Game Boy Advance
+gbc	10	Nintendo - Game Boy Color
+gc	13	Nintendo - GameCube
+gmaster	103	Hartung - Game Master
+gp32		GamePark - GP32
+gx4000	87	Amstrad - GX4000
+hng64		MAME
+intellivision	115	Mattel - Intellivision
+j2me	302	
+lcdgames	75	Handheld Electronic Game
+loopy		Casio - Loopy
+lowresnx	244	LowRes NX
+lutro	206	Lutro
+macintosh	146	
+mame	75	MAME
+mastersystem	2	Sega - Master System - Mark III
+megadrive	1	Sega - Mega Drive - Genesis
+megaduck	90	
+model1		MAME
+model2	75	MAME
+model3	75	MAME
+moto	141	Thomson - MOTO
+msx	113	Microsoft - MSX
+msx2	116	Microsoft - MSX2
+msxturbor	118	Microsoft - MSX2
+multivision	109	
+n3ds	17	Nintendo - Nintendo 3DS
+n64	14	Nintendo - Nintendo 64
+n64dd	122	Nintendo - Nintendo 64DD
+namco10		MAME
+namco11		MAME
+namco12		MAME
+namco22		MAME
+naomi	56	Sega - Naomi
+naomi2	75	Sega - Naomi 2
+nds	15	Nintendo - Nintendo DS; Nintendo - Nintendo DSi
+neogeo	142	SNK - Neo Geo
+neogeocd	70	SNK - Neo Geo CD
+nes	3	Nintendo - Nintendo Entertainment System
+ngage	30	
+ngp	25	SNK - Neo Geo Pocket
+ngpc	82	SNK - Neo Geo Pocket Color
+odyssey2	104	Magnavox - Odyssey2
+openbor	214	
+oric	131	
+palm	219	
+pc88	221	NEC - PC-88
+pc98	208	NEC - PC-98
+pcarcade	75	
+pcengine	31	NEC - PC Engine - TurboGrafx 16
+pcenginecd	114	NEC - PC Engine CD - TurboGrafx-CD
+pcfx	72	NEC - PC-FX
+pet		Commodore - PET
+pgm		FBNeo - Arcade Games; MAME
+pgm2		FBNeo - Arcade Games; MAME
+pico8	234	
+plus4	99	Commodore - Plus-4
+pokemini	211	Nintendo - Pokemon Mini
+ps2	58	Sony - PlayStation 2
+ps3	59	Sony - PlayStation 3
+ps4	60	
+psp	61	Sony - PlayStation Portable
+psvita	62	Sony - PlayStation Vita
+psx	57	Sony - PlayStation
+psxarcade		MAME
+puzzlescript		PuzzleScript
+pv1000	74	Casio - PV-1000
+quake	135	Quake
+samcoupe	213	
+satellaview	107	Nintendo - Satellaview
+saturn	22	Sega - Saturn
+scummvm	123	ScummVM
+scv	67	Epoch - Super Cassette Vision
+sega32x	19	Sega - 32X
+segacd	20	Sega - Mega-CD - Sega CD
+segapico		Sega - PICO
+sg-1000	109	Sega - SG-1000
+sgb	127	Nintendo - Game Boy
+snes	4	Nintendo - Super Nintendo Entertainment System
+solarus	223	
+spectravideo	218	Spectravideo - SVI-318 - SVI-328
+studio2		RCA - Studio II
+stv	75	MAME
+sufami	108	Nintendo - Sufami Turbo
+supergrafx	105	NEC - PC Engine SuperGrafx
+supervision	207	Watara - Supervision
+supracan	100	Funtech - Super Acan
+switch	225	
+symbian	30	
+system32		MAME
+taitofx1		MAME
+taitognet		MAME
+tecmotps		MAME
+ti99	205	
+tic80	222	TIC-80
+triforce	75	
+trs-80	144	
+type-x	75	
+uzebox	216	
+vectrex	102	GCE - Vectrex
+vic20	73	Commodore - VIC-20
+videopacplus		Philips - Videopac+
+vircon32	272	Vircon32
+virtualboy	11	Nintendo - Virtual Boy
+vpinball	198	
+vsmile	120	VTech - V.Smile
+wasm4	262	WASM-4
+wii	16	Nintendo - Wii
+wiiu	18	Nintendo - Wii U
+windows	138	
+windows3x	136	
+windows9x	138	
+wonderswan	45	Bandai - WonderSwan
+wonderswancolor	46	Bandai - WonderSwan Color
+x1	220	Sharp - X1
+x68000	79	Sharp - X68000
+xbox	32	Microsoft - Xbox
+xbox360	33	Microsoft - Xbox 360
+xboxone	34	
+zmachine	215	
+zn1		MAME
+zn2		MAME
+zx81	77	Sinclair - ZX 81
+zxspectrum	76	Sinclair - ZX Spectrum

@@ -36,7 +36,7 @@ fn entry<'a>(library: &'a SourceLibrary, key: &str) -> &'a SourceEntry {
 }
 
 fn provided(by: &str, at: &str) -> Provided {
-    Provided { by: by.into(), at: Some(at.into()) }
+    Provided { by: by.into(), at: Some(at.into()), ..Provided::default() }
 }
 
 /// A platform folder with this `db.xml` and, if given, `priorities.xml`.
@@ -232,7 +232,10 @@ fn a_skyscraper_cache_value_is_read_only_as_far_as_it_is_clear() {
     let game = &library.unfiled[0];
     assert_eq!(game.path.file_name().unwrap(), "AC-DC Rocks", "the whole title");
     assert_eq!(game.sha1, None);
-    assert_eq!(game.provided[&Field::Developer], Provided { by: "a".into(), at: None });
+    assert_eq!(
+        game.provided[&Field::Developer],
+        Provided { by: "a".into(), ..Provided::default() }
+    );
     assert!(!game.fields.contains_key(&Field::ReleaseDate), "1994-3-1 could be March or January");
     for (raw, date) in [("1994", "1994"), ("1994-03", "1994-03"), ("19940301", "1994-03-01")] {
         assert_eq!(super::date(raw).as_deref(), Some(date));

@@ -28,6 +28,13 @@ pub enum Error {
     Refused(String),
     #[error("{0}")]
     Invalid(String),
+    /// A request online would have sent a path or a name that the person didn't agree to send.
+    /// Only the game it was for is left out.
+    #[error("{0}")]
+    Private(String),
+    /// A site online asked not to be asked again before `until`, in seconds since 1970.
+    #[error("{site} asked to wait until {}", formats::model::utc(.until * 1000))]
+    Wait { site: String, until: u64 },
 }
 
 impl From<rusqlite::Error> for Error {
