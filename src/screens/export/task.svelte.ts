@@ -42,7 +42,9 @@ class ExportTask {
    *  that isn't in here, because the person sees these. */
   folders = $state.raw<T.ExportFolder[] | null>(null)
   /** What the person picked. Before that the launcher's settings answer. */
-  private picked: T.LibraryFolders | null = null
+  private picked = $state.raw<T.LibraryFolders | null>(null)
+  /** The picks that `folders` answers. Others wait for the engine to look at them. */
+  private seen = $state.raw<T.LibraryFolders | null>(null)
 
   private ticks = $state.raw<Record<string, Ticks>>({})
   leftOut = $state.raw<T.MediaType[]>([])
@@ -81,6 +83,7 @@ class ExportTask {
   isSplit = $derived(this.apart.length > 0)
   chosen = $derived(
     Boolean(this.target && this.destination && !this.refusal) &&
+      this.picked === this.seen &&
       (this.folders?.every((folder) => !folder.problem) ?? false),
   )
   systems = $derived(app.summary?.systems ?? [])
@@ -190,7 +193,7 @@ class ExportTask {
 
   /** `null` puts a part back into its usual folder. */
   async chooseFolder(part: T.LibraryPart, path: string | null) {
-    const { [part]: _, ...others } = this.apartFolders()
+    const { [part]: _, ...others } = this.picked ?? this.apartFolders()
     this.picked = path ? { ...others, [part]: path } : others
     this.forgetAnswers()
     this.plan = this.sum = null
@@ -208,7 +211,10 @@ class ExportTask {
       const folders = await api.exportFolders(targetId, path, picked)
       const isCurrent = path === this.path && targetId === this.targetId && picked === this.picked
       // The review shows the folders of its plan, so a late answer waits for the way back.
-      if (isCurrent && this.step === 'destination') this.folders = folders
+      if (isCurrent && this.step === 'destination') {
+        this.folders = folders
+        this.seen = picked
+      }
     } catch (error) {
       app.fail(error)
     }

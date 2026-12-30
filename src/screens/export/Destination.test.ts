@@ -269,3 +269,37 @@ test('a folder that nobody knows is asked for and stops nothing', async () => {
   expect(folderRow('Game lists')).toHaveTextContent('The launcher keeps these in another folder.')
   expect(next()).toBeEnabled()
 })
+
+test('folders that are picked quickly are all kept, and the review waits for them', async () => {
+  const { user, api } = await openExport({
+    arrange: (world) => (world.picks = ['/Volumes/POCKET/media', '/Volumes/POCKET/lists']),
+  })
+  // The engine takes a while to look at a folder.
+  const look = api.exportFolders
+  const answers: (() => void)[] = []
+  api.exportFolders = async (...args) => {
+    if (args[2]) await new Promise<void>((done) => answers.push(done))
+    return look(...args)
+  }
+  const planned = vi.spyOn(api, 'planExport')
+  await user.click(row(/RETRO/))
+  await screen.findByText('Folders')
+  expect(next()).toBeEnabled()
+  for (const part of ['Media', 'Game lists']) {
+    await user.click(screen.getByRole('button', { name: `Change the folder: ${part}` }))
+    await waitFor(() => expect(next()).toBeDisabled())
+  }
+  answers[0]!()
+  await user.click(next())
+  expect(planned).not.toHaveBeenCalled()
+  answers[1]!()
+  await waitFor(() => expect(next()).toBeEnabled())
+  expect(folderRow('Media')).toHaveTextContent('/Volumes/POCKET/media')
+  expect(folderRow('Game lists')).toHaveTextContent('/Volumes/POCKET/lists')
+  await user.click(next())
+  await screen.findByRole('complementary')
+  expect(planned.mock.lastCall![0].folders).toEqual({
+    pictures: '/Volumes/POCKET/media',
+    lists: '/Volumes/POCKET/lists',
+  })
+})
