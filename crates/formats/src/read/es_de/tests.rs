@@ -123,7 +123,9 @@ mod es_de_read {
 
         let orbit = entry(&library, "psx/Orbit.m3u");
         assert!(orbit.path.is_dir());
-        assert_eq!(orbit.extra, [("shelf".to_string(), "B2".to_string())]);
+        // The second one is the choice for the whole console.
+        let extra = [("shelf", "B2"), ("alternativeEmulator", "SwanStation")];
+        assert_eq!(orbit.extra, extra.map(|(name, value)| (name.into(), value.into())));
         assert!(orbit.media[0].path.ends_with("covers/Orbit.m3u.png"));
 
         assert_eq!(library.collections.len(), 1);

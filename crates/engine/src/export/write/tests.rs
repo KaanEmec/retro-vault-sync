@@ -213,22 +213,33 @@ fn unsaved_edits_go_into_the_list_of(target: &str) {
             "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Mine.gba</path>\n\t\t<name>{name}</name>\n{favorite}\t</game>\n</gameList>\n"
         )
     };
-    let pending = "system/configs/emulationstation/recovery/gba/1.xml";
+    let recovery = "system/configs/emulationstation/recovery";
+    let [pending, outdated, other] =
+        ["gba/1.xml", "gba/2.xml", "snes/3.xml"].map(|name| format!("{recovery}/{name}"));
+    let (pending, outdated, other) = (&pending, &outdated, &other);
     let old = list("Mine", "");
     let root = format!("<gameList parentHash=\"{}\">", old.len());
     let edit = list("Renamed On The Device", "\t\t<favorite>true</favorite>\n")
         .replace("<gameList>", &root);
     fixtures::write(&card, "roms/gba/gamelist.xml", old.as_bytes());
     fixtures::write(&card, pending, edit.as_bytes());
+    // Of a list with another size. A new list could happen to have it.
+    let older = "<gameList parentHash=\"9\"><game><path>./Mine.gba</path><name>Old</name></game></gameList>";
+    fixtures::write(&card, outdated, older.as_bytes());
+    fixtures::write(&card, other, older.as_bytes());
     let request = whole(target, &card, &["gba"]);
     let plan = planned(&vault, &request);
     assert_eq!(plan.notices, [place::Notice::UnsavedEdits { files: 1 }]);
+    // After an import, the same card would take no export.
+    assert!(!plan.notices[0].text().contains("import"));
     write(&vault, plan, &()).unwrap();
     let merged = fs::read_to_string(card.join("roms/gba/gamelist.xml")).unwrap();
     assert!(merged.contains("Renamed On The Device") && merged.contains("<favorite>true"));
-    assert!(!card.join(pending).exists());
+    assert!(!card.join(pending).exists() && !card.join(outdated).exists());
+    assert!(card.join(other).exists(), "its list didn't change");
     let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read_to_string(kept.join(pending)).unwrap(), edit);
+    assert_eq!(fs::read_to_string(kept.join(outdated)).unwrap(), older);
 }
 
 #[test]

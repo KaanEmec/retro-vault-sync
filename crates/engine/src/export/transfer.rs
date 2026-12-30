@@ -87,6 +87,12 @@ pub(super) fn put(
             manifest.forget(other);
         }
     }
+    for copy in &file.old_copies {
+        let place = within(root, copy)?;
+        if place.is_file() {
+            fs::remove_file(&place).at(place)?;
+        }
+    }
     Ok(None)
 }
 

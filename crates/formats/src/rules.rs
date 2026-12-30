@@ -59,9 +59,17 @@ pub struct Target {
     /// would hide it. If none exists, the first is created.
     #[serde(default)]
     pub lists: Vec<String>,
+    /// The place for lists that the launcher looks at last, below the root of the device's
+    /// system. The export root is then a home folder two levels down, such as `/home/pi`.
+    #[serde(default)]
+    pub system_list: Option<String>,
     /// Folders of this file that the launcher's own settings can move, by the setting's name.
     #[serde(default)]
     pub moved_by: BTreeMap<String, String>,
+    /// Folders that the launcher makes itself. Where the games' folder is without one of them,
+    /// as on a memory card, the launcher uses the one in the home folder.
+    #[serde(default)]
+    pub kept_at_home: Vec<String>,
     /// File on the small partition the device starts from. The games are on another one.
     #[serde(default)]
     pub start_partition: Option<String>,
@@ -229,7 +237,8 @@ pub struct MediaSlot {
     /// Exact canvas in pixels. The picture is fitted and centred on it.
     #[serde(default)]
     pub canvas: Option<[u32; 2]>,
-    /// File types that the device turns our picture into. It then shows that file.
+    /// Files that the device makes out of our picture, which it then deletes. It shows the first
+    /// one, or a smaller one of the others, also when there is a new picture.
     #[serde(default)]
     pub turned_into: Vec<String>,
 }
@@ -332,6 +341,8 @@ impl Target {
     pub(crate) fn templates(&self) -> impl Iterator<Item = &str> {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
         let folders = self.moved_by.values().chain(&self.start_partition);
+        let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
+        let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)
             .chain(&self.bios)
@@ -340,6 +351,7 @@ impl Target {
             .chain(lists.into_iter().flatten())
             .chain(fields)
             .chain(folders)
+            .chain(copies)
             .map(String::as_str)
     }
 

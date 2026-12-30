@@ -8,7 +8,7 @@ use formats::model::{ExportGame, Field, Fields, Note};
 use formats::rules::Target;
 use formats::write::{self, WriteError};
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -36,11 +36,22 @@ pub(super) enum Rendered {
     Lists {
         lists: Vec<List>,
         notes: Vec<Note>,
-        /// Files with edits that the launcher hadn't put into its lists. They are in them now.
-        pending: Vec<String>,
+        pending: Pending,
+        /// Console folders whose new list hides one in another place, and that place.
+        hidden: Vec<(String, PathBuf)>,
     },
     /// The lists need to know where the device sees the root. Holds an example.
     DeviceRoot(&'static str),
+}
+
+/// Files with edits that the launcher hadn't put into its lists.
+#[derive(Default)]
+pub(super) struct Pending {
+    /// They are in the lists now.
+    pub merged: Vec<String>,
+    /// Edits of an even older list. The launcher ignores them, until a new list happens to have
+    /// the size of that one.
+    pub outdated: Vec<String>,
 }
 
 /// What the lists say about these games. Discs behind a playlist are entries of their own,
@@ -70,7 +81,11 @@ pub(super) fn render(
     let keep_first = |error: Error| {
         problem.borrow_mut().get_or_insert(error);
     };
-    let read = |path: &str| match read(root, path) {
+    let elsewhere = lists_elsewhere(target, root, games);
+    let read = |path: &str| match elsewhere
+        .get(path)
+        .map_or_else(|| read(root, path), |(_, list)| bytes(list))
+    {
         Err(error) if is_one_file(&error, root) => Some(DAMAGED.to_vec()),
         found => found.map_err(keep_first).ok().flatten(),
     };
@@ -83,19 +98,14 @@ pub(super) fn render(
     if let Some(error) = problem.take() {
         return Err(error);
     }
-    let pending = pending(target, root, games, &rendered.unreadable)?;
-    let instead = instead(target, root, games);
+    let pending = pending(target, root, games, &rendered)?;
     let mut lists = Vec::new();
     for (path, bytes) in rendered.files {
-        let path = match (link_out(root, &path), instead.get(&path)) {
-            (None, _) => path,
-            (Some(_), Some(other)) => other.clone(),
-            (Some(place), None) => {
-                let reason = Reason::Elsewhere { place: place.display().to_string() };
-                lists.push(List::left_alone(path, reason));
-                continue;
-            }
-        };
+        if let Some(place) = link_out(root, &path) {
+            let reason = Reason::Elsewhere { place: place.display().to_string() };
+            lists.push(List::left_alone(path, reason));
+            continue;
+        }
         let old = match self::read(root, &path) {
             // Of a list without any structure, `DAMAGED` was read like a line.
             Err(error) if is_one_file(&error, root) => {
@@ -114,32 +124,58 @@ pub(super) fn render(
     }
     let unreadable = rendered.unreadable.into_iter();
     lists.extend(unreadable.map(|path| List::left_alone(path, Reason::UnreadableList)));
-    Ok(Rendered::Lists { lists, notes: rendered.notes, pending })
+    let is_new = |path: &str| lists.iter().any(|l| l.path == path && l.state == State::New);
+    let hidden = elsewhere.into_iter().filter(|(path, _)| is_new(path));
+    let hidden = hidden.map(|(_, hidden)| hidden).collect();
+    Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden })
 }
 
-/// For a list behind a link that leads out of the destination: the place that the launcher
-/// looks at before it. RetroPie links its lists to `/opt`, and a list beside the games wins.
-fn instead(target: &Target, root: &Path, games: &[ExportGame]) -> HashMap<String, String> {
-    let mut instead = HashMap::new();
+/// Lists in use that can't be written, because they lie outside the destination. The new list
+/// goes where the launcher looks first, with everything from the old one. RetroPie links its
+/// lists to `/opt`. By the path of the new list: the console's folder and the old list.
+fn lists_elsewhere(
+    target: &Target,
+    root: &Path,
+    games: &[ExportGame],
+) -> BTreeMap<String, (String, PathBuf)> {
+    let mut found = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for game in games.iter().filter(|game| seen.insert(game.folder.as_str())) {
         let mut places = target.lists.iter().map(|list| write::place(target, list, game));
-        let Some(first) = places.next().filter(|first| within(root, first).is_ok()) else {
+        let Some(first) =
+            places.next().filter(|first| within(root, first).is_ok_and(|first| !first.exists()))
+        else {
             continue;
         };
-        instead.extend(places.map(|place| (place, first.clone())));
+        let in_use = places.find(|list| root.join(list).is_file());
+        let list = match in_use {
+            Some(list) if within(root, &list).is_ok() => continue,
+            Some(list) => root.join(list),
+            None => {
+                let system = root.parent().and_then(Path::parent);
+                let list = target.system_list.as_ref().map(|list| write::place(target, list, game));
+                let Some(list) = system.zip(list).map(|(system, list)| system.join(list)) else {
+                    continue;
+                };
+                list
+            }
+        };
+        if list.is_file() {
+            let list = list.canonicalize().unwrap_or(list);
+            found.insert(first, (game.folder.clone(), list));
+        }
     }
-    instead
+    found
 }
 
-/// Unsaved edits that the writer merged, which it does where there is a list to merge with.
+/// Unsaved edits. The writer merged those of the list that is in use.
 fn pending(
     target: &Target,
     root: &Path,
     games: &[ExportGame],
-    unreadable: &[String],
-) -> Result<Vec<String>> {
-    let mut found = Vec::new();
+    rendered: &formats::model::Rendered,
+) -> Result<Pending> {
+    let mut found = Pending::default();
     let mut seen = BTreeSet::new();
     if target.pending_edits.is_empty() {
         return Ok(found);
@@ -155,8 +191,12 @@ fn pending(
         }
         // Edits of a list that the export can't change have to stay.
         in_use = in_use.filter(|list| within(root, list).is_ok());
-        let Some(list) = in_use.filter(|list| !unreadable.contains(list)) else { continue };
-        let size = read(root, &list)?.map_or(0, |list| list.len());
+        let Some(list) = in_use.filter(|list| !rendered.unreadable.contains(list)) else {
+            continue;
+        };
+        let old = read(root, &list)?.unwrap_or_default();
+        let is_replaced = rendered.files.iter().any(|(path, new)| *path == list && *new != old);
+        let size = old.len();
         let for_this_list = format!("parentHash=\"{size}\"");
         for edits in &target.pending_edits {
             let folder = write::place(target, edits, game);
@@ -166,9 +206,11 @@ fn pending(
                     Err(error) if is_one_file(&error, root) => continue,
                     found => found?.unwrap_or_default(),
                 };
-                // Edits of an older list stay. The launcher ignores them as well.
-                if String::from_utf8_lossy(&edit).contains(&for_this_list) {
-                    found.push(path);
+                let edit = String::from_utf8_lossy(&edit);
+                if edit.contains(&for_this_list) {
+                    found.merged.push(path);
+                } else if is_replaced && edit.contains("parentHash=\"") {
+                    found.outdated.push(path);
                 }
             }
         }
@@ -182,8 +224,11 @@ fn readable(root: &Path, path: &str) -> Result<PathBuf> {
 }
 
 fn read(root: &Path, path: &str) -> Result<Option<Vec<u8>>> {
-    let place = readable(root, path)?;
-    match fs::read(&place) {
+    bytes(&readable(root, path)?)
+}
+
+fn bytes(place: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(place) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(e).at(place),

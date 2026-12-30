@@ -6,6 +6,7 @@ runs_on = ["card"]
 version = "4.7.0"
 sources = [
   "https://github.com/spruceUI/spruceOS/tree/0b785e136b81d9065521f2924d16f9e6f95c8fcf",
+  "https://github.com/spruceUI/spruceOS/blob/0b785e136b81d9065521f2924d16f9e6f95c8fcf/App/PyUI/main-ui/games/utils/box_art_resizer.py",
   "https://github.com/spruceUI/spruceOS/wiki",
 ]
 folders = "spruceos"
@@ -39,8 +40,13 @@ name = "image"
 from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
 path = "Roms/{folder}/Imgs/{dir}{stem}.png"
 formats = ["png"]
-# "Optimize Boxart" replaces each picture by a QOI file, which wins over every other type.
-turned_into = ["qoi"]
+# "Optimize Boxart" replaces each picture by QOI files, which win over every other type. It
+# makes no new ones while an old one is there.
+turned_into = [
+  "Roms/{folder}/Imgs/{dir}{stem}.qoi",
+  "Roms/{folder}/Imgs_med/{dir}{stem}.qoi",
+  "Roms/{folder}/Imgs_small/{dir}{stem}.qoi",
+]
 max = [640, 480]
 
 [fields]

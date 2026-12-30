@@ -6,12 +6,13 @@ use engine::export::place::{Notice, Part};
 use engine::export::{Blocker, Plan, Reason};
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree};
-use formats::model::Field;
+use formats::model::{Field, MediaType};
 use std::fs;
 use std::path::Path;
 use tempfile::{TempDir, tempdir};
 
 const RED: Colour = [200, 0, 0];
+const GREEN: Colour = [0, 200, 0];
 
 /// A cartridge game with a title and a cover, one deep in folders, and one for another console.
 fn vault() -> (TempDir, Vault) {
@@ -27,6 +28,7 @@ fn vault() -> (TempDir, Vault) {
             ("ES-DE/settings/es_settings.xml", b""),
             ("ES-DE/gamelists/gba/gamelist.xml", list),
             ("ES-DE/downloaded_media/gba/covers/Orbit.png", &png(300, 200, RED)),
+            ("ES-DE/downloaded_media/gba/screenshots/Orbit.png", &png(300, 200, GREEN)),
             ("ES-DE/downloaded_media/gba/covers/Hacks/Racing/Old/Drift.png", &png(300, 200, RED)),
         ],
     );
@@ -75,8 +77,13 @@ fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
     std::os::unix::fs::symlink(&opt, home.join(".emulationstation")).unwrap();
     let before = Snapshot::take(&opt);
 
-    let report = export(&vault, &request(&vault, "retropie", &home));
-    assert_eq!(report.failed, []);
+    let request = request(&vault, "retropie", &home);
+    let [notice] = &plan_export(&vault, &request).notices[..] else { panic!("one notice") };
+    assert!(notice.text().starts_with("The launcher takes the games of gba from a new list"));
+    let place = opt.canonicalize().unwrap().join("gamelists");
+    assert!(notice.text().contains(&format!("stays in {} and", place.display())));
+
+    export(&vault, &request);
     let list = text(&home, "RetroPie/roms/gba/gamelist.xml");
     for line in
         ["<name>Orbit &amp; Moon</name>", "<name>Someone</name>", "<playcount>4</playcount>"]
@@ -84,7 +91,35 @@ fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
         assert!(list.contains(line), "{line} isn't in {list}");
     }
     assert!(before.diff(&Snapshot::take(&opt)).is_empty());
-    assert!(plan_export(&vault, &request(&vault, "retropie", &home)).is_up_to_date());
+    let again = plan_export(&vault, &request);
+    assert!(again.is_up_to_date() && again.notices.is_empty());
+}
+
+#[test]
+fn the_list_of_the_device_itself_goes_into_the_new_one_beside_the_games() {
+    let (_dir, vault) = vault();
+    let device = tempdir().unwrap();
+    let theirs =
+        b"<gameList><game><path>./Someone.gba</path><name>Someone</name></game></gameList>";
+    let lists = "etc/emulationstation/gamelists";
+    tree(device.path(), &[(&format!("{lists}/gba/gamelist.xml"), theirs)]);
+    let home = device.path().join("home/pi");
+    folders(&home, &["RetroPie/roms/gba", "RetroPie/BIOS"]);
+    let request = request(&vault, "retropie", &home);
+    let place = device.path().canonicalize().unwrap().join(lists).display().to_string();
+    let notice = Notice::HiddenLists { folders: vec!["gba".into()], place };
+    assert_eq!(plan_export(&vault, &request).notices, [notice]);
+    export(&vault, &request);
+    assert!(text(&home, "RetroPie/roms/gba/gamelist.xml").contains("<name>Someone</name>"));
+
+    // A list in the home folder comes before it, and is the one that changes.
+    fs::remove_file(home.join("RetroPie/roms/gba/gamelist.xml")).unwrap();
+    let in_home = ".emulationstation/gamelists/gba/gamelist.xml";
+    tree(&home, &[(in_home, b"<gameList/>")]);
+    assert_eq!(plan_export(&vault, &request).notices, []);
+    export(&vault, &request);
+    assert!(text(&home, in_home).contains("Orbit"));
+    assert!(!home.join("RetroPie/roms/gba/gamelist.xml").exists());
 }
 
 #[cfg(unix)]
@@ -96,7 +131,8 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     let (card, home) = (top.path().join("card"), top.path().join("home"));
     let lists = home.join("ES-DE/gamelists");
     tree(&home, &[("ES-DE/gamelists/gba/gamelist.xml", b"<gameList/>")]);
-    folders(&card, &["Emulation/roms", "Emulation/storage/es-de"]);
+    let own = ["Emulation/roms", "Emulation/storage/es-de", "Emulation/tools", "Emulation/bios"];
+    folders(&card, &own);
     std::os::unix::fs::symlink(&lists, card.join("Emulation/storage/es-de/gamelists")).unwrap();
     let before = Snapshot::take(&home);
 
@@ -117,7 +153,7 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
 
     // The home folder holds both when EmuDeck's settings there lead to these games.
     let inner = home.join("Games");
-    folders(&inner, &["Emulation/roms", "Emulation/storage/es-de"]);
+    folders(&inner, &own);
     std::os::unix::fs::symlink(&lists, inner.join("Emulation/storage/es-de/gamelists")).unwrap();
     let roms = format!("romsPath=\"{}\"\n", inner.join("Emulation/roms").display());
     tree(&home, &[(".config/EmuDeck/settings.sh", roms.as_bytes())]);
@@ -159,6 +195,23 @@ fn a_console_folder_with_its_former_name_is_used_as_long_as_the_new_one_is_missi
     assert!(text(pc.path(), "roms/gw/gamelist.xml").contains("./Otter.mgw"));
     assert!(!pc.path().join("roms/gameandwatch").exists());
     assert!(pc.path().join("roms/gba/Orbit.gba").is_file());
+
+    // Where neither is there, the version says which one its launcher knows.
+    for (version, folder) in [("8.3.0.0-stable-win64", "gw"), ("8.4.1", "gameandwatch")] {
+        let pc = tempdir().unwrap();
+        tree(
+            pc.path(),
+            &[
+                ("retrobat.ini", b""),
+                ("RetroBat.exe", b""),
+                ("roms/snes/", b""),
+                ("system/version.info", version.as_bytes()),
+            ],
+        );
+        let plan = planned(&vault, "retrobat", pc.path());
+        let path = format!("roms/{folder}/Otter.mgw");
+        assert!(plan.files.iter().any(|file| file.path == path), "{version}");
+    }
 
     folders(pc.path(), &["roms/gameandwatch"]);
     let plan = plan_export(&vault, &request);
@@ -231,6 +284,21 @@ fn pictures_that_the_device_turned_into_qoi_files_are_not_copied_again() {
     let list = text(card.path(), "Roms/GBA/miyoogamelist.xml");
     assert!(list.contains("Imgs/Orbit.qoi") && !list.contains("Orbit.png"), "{list}");
     assert!(plan_export(&vault, &request).is_up_to_date());
+
+    // The device makes no new ones while these are there, and it would show them.
+    let copies = ["Imgs", "Imgs_med", "Imgs_small"].map(|f| format!("Roms/GBA/{f}/Orbit.qoi"));
+    copies.iter().for_each(|copy| fixtures::write(card.path(), copy, b"qoif of the old cover"));
+    fixtures::write(card.path(), "Roms/GBA/Imgs_small/Someone.qoi", b"qoif");
+    let orbit = game(&vault, "Orbit & Moon");
+    let other = orbit.media.iter().find(|media| media.kind == MediaType::Screenshot).unwrap();
+    vault.catalog.choose_main_media(other.id, MediaType::Cover).unwrap();
+    export(&vault, &request);
+    assert_eq!(colour(&picture.with_extension("png")), GREEN);
+    assert!(copies.iter().all(|copy| !card.path().join(copy).exists()));
+    assert!(card.path().join("Roms/GBA/Imgs_small/Someone.qoi").exists());
+    let list = text(card.path(), "Roms/GBA/miyoogamelist.xml");
+    assert!(list.contains("Imgs/Orbit.png") && !list.contains("Orbit.qoi"), "{list}");
+    assert!(plan_export(&vault, &request).is_up_to_date());
 }
 
 #[test]
@@ -298,7 +366,8 @@ fn games_that_the_settings_keep_outside_the_chosen_folder_stop_the_export() {
     let plan = planned(&vault, "emudeck", &home);
     let expected = format!(
         "EmuDeck on Linux and Steam Deck keeps its games in {}, outside the chosen folder. \
-         Choose {} instead.",
+         Choose {} instead. New games get no titles and no pictures there, because EmuDeck on \
+         Linux and Steam Deck keeps those in another place.",
         card.join("Emulation/roms").display(),
         card.display()
     );
@@ -314,6 +383,38 @@ fn games_that_the_settings_keep_outside_the_chosen_folder_stop_the_export() {
     let notice = Notice::Elsewhere { what: Part::Pictures, folders: vec![], place, choose: None };
     assert_eq!((plan.notices.as_slice(), other_folder(&plan)), (&[notice][..], None));
     assert!(plan.files.iter().all(|file| !file.path.ends_with(".png")));
+}
+
+#[test]
+fn games_of_retrodeck_on_a_memory_card_go_there_without_lists_and_pictures_nobody_reads() {
+    let (_dir, vault) = vault();
+    let (home, card) = (tempdir().unwrap(), tempdir().unwrap());
+    let roms = card.path().join("retrodeck/roms");
+    folders(card.path(), &["retrodeck/roms/gba"]);
+    let settings = serde_json::json!({ "paths": {
+        "rd_home_path": "/home/deck/retrodeck",
+        "roms_path": roms,
+        "bios_path": "/home/deck/retrodeck/bios",
+        "downloaded_media_path": "/home/deck/retrodeck/ES-DE/downloaded_media",
+    }});
+    let file = ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json";
+    tree(home.path(), &[(file, settings.to_string().as_bytes()), ("retrodeck/ES-DE/", b"")]);
+
+    let plan = planned(&vault, "retrodeck", home.path());
+    let text = other_folder(&plan).unwrap();
+    assert!(text.contains(&format!("Choose {} instead.", card.path().display())), "{text}");
+    assert!(text.contains("New games get no titles and no pictures there"), "{text}");
+
+    let request = request(&vault, "retrodeck", card.path());
+    let notices = plan_export(&vault, &request).notices;
+    let said: Vec<String> = notices.iter().map(Notice::text).collect();
+    assert!(said[0].starts_with("The game lists are kept in another place, usually the home"));
+    assert!(said[0].ends_with("new games show file names."), "{said:?}");
+    assert!(said[1].starts_with("The pictures and videos are kept in another place"));
+    assert_eq!(export(&vault, &request).games, 3);
+    assert!(roms.join("gba/Orbit.gba").is_file());
+    let there = fs::read_dir(card.path().join("retrodeck")).unwrap();
+    assert_eq!(there.count(), 1, "only the games");
 }
 
 #[test]

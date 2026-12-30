@@ -35,14 +35,25 @@ pub(super) fn follow(
         return Cow::Owned(target.with_folders(&[(above, Some(String::new()))]));
     }
     let mut places = Vec::new();
-    let mut outside: HashMap<&str, PathBuf> = HashMap::new();
+    // `None` where nothing here says which place it is.
+    let mut outside: HashMap<&str, Option<PathBuf>> = HashMap::new();
     for (name, place) in folder_settings(root, &target.product) {
         let Some(usual) = target.moved_by.get(&name) else { continue };
         let real = below(root, &place);
         if real.is_none() {
-            outside.insert(usual, place);
+            outside.insert(usual, Some(place));
         }
         places.push((usual.as_str(), real));
+    }
+    // A memory card has no settings.
+    let games = target.roms.path.trim_end_matches("/{folder}");
+    if places.is_empty() && root.join(games).is_dir() {
+        for usual in &target.kept_at_home {
+            if root.join(usual).symlink_metadata().is_err() {
+                outside.insert(usual, None);
+                places.push((usual.as_str(), None));
+            }
+        }
     }
     if places.iter().all(|(usual, real)| real.as_deref() == Some(*usual)) {
         return Cow::Borrowed(target);
@@ -50,33 +61,58 @@ pub(super) fn follow(
     let kept_outside = |path: &str| {
         let above = places.iter().filter(|(usual, _)| Path::new(path).starts_with(usual));
         let (usual, _) = above.max_by_key(|(usual, _)| usual.len())?;
-        Some((*usual, outside.get(usual)?))
+        Some((*usual, outside.get(usual)?.as_deref()))
     };
-    if let Some((usual, place)) = kept_outside(&target.roms.path) {
-        blockers.push(games_elsewhere(target, usual, place));
-    }
     let parts = [
         (Part::Lists, target.lists.first()),
         (Part::Pictures, target.media.first().map(|slot| &slot.path)),
         (Part::SystemFiles, target.bios.as_ref()),
     ];
-    for (what, path) in parts {
-        if let Some((_, place)) = path.and_then(|path| kept_outside(path)) {
-            let place = place.display().to_string();
-            notices.push(Notice::Elsewhere { what, folders: Vec::new(), place, choose: None });
-        }
+    let parts = parts.map(|(what, path)| (what, path.map(|path| kept_outside(path))));
+    if let Some((usual, Some(place))) = kept_outside(&target.roms.path) {
+        let library = library_of(place, usual);
+        let is_there = |place: Option<&Path>| {
+            library.as_ref().zip(place).is_some_and(|(library, place)| place.starts_with(library))
+        };
+        let stay = parts.iter().filter_map(|(what, place)| {
+            let place = (*place)?.and_then(|(_, place)| place);
+            (!is_there(place)).then_some(*what)
+        });
+        let stay: Vec<Part> = stay.collect();
+        blockers.push(games_elsewhere(target, place, library.as_deref(), &stay));
+    }
+    for (what, place) in parts {
+        let Some(Some((_, place))) = place else { continue };
+        let place = place.map_or(HOME.into(), |place| place.display().to_string());
+        notices.push(Notice::Elsewhere { what, folders: Vec::new(), place, choose: None });
     }
     Cow::Owned(target.with_folders(&places))
 }
 
-fn games_elsewhere(target: &Target, usual: &str, place: &Path) -> Blocker {
-    let what_to_do = match library_of(place, usual) {
-        Some(folder) => format!("Choose {} instead.", folder.display()),
-        None => "This export wouldn't reach them.".into(),
-    };
+const HOME: &str = "another place, usually the home folder of the device";
+
+/// `library` is the folder to choose instead, and `stay` what an export to it doesn't reach.
+fn games_elsewhere(
+    target: &Target,
+    place: &Path,
+    library: Option<&Path>,
+    stay: &[Part],
+) -> Blocker {
     let (name, place) = (&target.name, place.display());
-    let text =
-        format!("{name} keeps its games in {place}, outside the chosen folder. {what_to_do}");
+    let mut text = format!("{name} keeps its games in {place}, outside the chosen folder.");
+    text += &match library {
+        Some(folder) => format!(" Choose {} instead.", folder.display()),
+        None => " This export wouldn't reach them.".into(),
+    };
+    let lost = [(Part::Lists, "titles"), (Part::Pictures, "pictures")];
+    let lost = lost.iter().filter(|(part, _)| library.is_some() && stay.contains(part));
+    let lost: Vec<&str> = lost.map(|(_, name)| *name).collect();
+    if !lost.is_empty() {
+        text += &format!(
+            " New games get no {} there, because {name} keeps those in another place.",
+            lost.join(" and no ")
+        );
+    }
     Blocker::OtherFolder { text }
 }
 
@@ -154,6 +190,7 @@ pub(super) fn settle(
     drafts: &mut [Draft],
     root: &Path,
     target: &Target,
+    version: Option<&str>,
     rules: &[FileSystem],
     notices: &mut Vec<Notice>,
 ) {
@@ -166,8 +203,9 @@ pub(super) fn settle(
         let Some(usual) = draft.folder else { continue };
         let listed = &mut draft.game.listed;
         let console = known.entry(usual.name).or_insert_with(|| {
-            let other = other_name(target, usual, &there, rules);
-            listed.folder = other.unwrap_or(usual.name).into();
+            let there = name_there(target, usual, &there, rules);
+            let new_name = || usual.name_in(version.unwrap_or_default());
+            listed.folder = there.unwrap_or_else(new_name).into();
             let set_up = !lacks_console(root, target, &listed.folder);
             Console {
                 settings: settings(root, target, listed, rules, notices),
@@ -217,9 +255,9 @@ fn folders_in(folder: &Path) -> Vec<String> {
     names
 }
 
-/// The console's folder under another name that the launcher takes too, when only that one is
-/// there. A second one would split the console, or belong to a newer version.
-fn other_name<'a>(
+/// The console's folder that is there, perhaps under another name that the launcher takes too.
+/// A second one would split the console, or belong to a newer version.
+fn name_there<'a>(
     target: &Target,
     folder: &Folder,
     there: &'a [String],
@@ -227,7 +265,7 @@ fn other_name<'a>(
 ) -> Option<&'a str> {
     let find = |name: &str| there.iter().find(|there| key(there, rules) == key(name, rules));
     if find(folder.name).is_some() {
-        return None;
+        return Some(folder.name);
     }
     let same_tag = |there: &&String| {
         let tag = folder_tag(there).1;

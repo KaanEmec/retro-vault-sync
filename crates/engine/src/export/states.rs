@@ -114,18 +114,30 @@ impl<'a> Destination<'a> {
         Ok(())
     }
 
-    /// Finds the file that the device made out of our picture and shows instead of it.
+    /// Finds the files that the device made out of our picture and shows instead of it. `copies`
+    /// are their possible paths, the main one first.
     pub fn judge_copies(&mut self, file: &mut PlannedFile, copies: &[String]) -> Result<()> {
-        if file.state != State::New || !self.manifest.last_wrote(&file.path, &file.made_from) {
+        let is_ours = matches!(file.state, State::New | State::Identical | State::Updated);
+        let Some(newest) = self.manifest.newest(&file.path).filter(|_| is_ours) else {
             return Ok(());
-        }
+        };
+        let mut there = Vec::new();
         for copy in copies {
             if let Some((_, found)) = self.look(copy)? {
-                file.size = found.len();
-                file.state = State::Identical;
-                file.planned_as = Some(std::mem::replace(&mut file.path, copy.clone()));
-                break;
+                there.push((copy, found.len()));
             }
+        }
+        let main = there.first().filter(|(copy, _)| copies.first() == Some(*copy));
+        if let Some((copy, size)) = main
+            && file.state == State::New
+            && newest.made_from == file.made_from
+        {
+            file.size = *size;
+            file.state = State::Identical;
+            file.planned_as = Some(std::mem::replace(&mut file.path, copy.to_string()));
+        } else if !there.is_empty() {
+            file.state = State::Updated;
+            file.old_copies = there.into_iter().map(|(copy, _)| copy.clone()).collect();
         }
         Ok(())
     }

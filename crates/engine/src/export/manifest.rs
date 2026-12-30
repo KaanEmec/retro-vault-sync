@@ -95,10 +95,9 @@ impl Manifest {
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
-    /// Whether the newest file that the app put at this path was made from the same.
-    pub fn last_wrote(&self, path: &str, made_from: &str) -> bool {
-        let entries = self.entries.get(&key(path, &self.rules));
-        entries.and_then(|entries| entries.last()).is_some_and(|last| last.made_from == made_from)
+    /// The newest file that the app put at this path, whatever became of it.
+    pub fn newest(&self, path: &str) -> Option<&Entry> {
+        self.entries.get(&key(path, &self.rules))?.last()
     }
 
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
