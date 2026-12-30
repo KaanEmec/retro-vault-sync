@@ -490,7 +490,7 @@ fn undo_brings_back_every_detail_and_main_picture_and_takes_away_what_the_import
     vault.catalog.edit(&[orbit.id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
     assert_eq!(undo_preview(&vault).unwrap().unwrap().edited_since, ["My Orbit"]);
 
-    undo(&vault, preview.operation).unwrap();
+    undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
     assert_eq!(titles(&vault), ["Orbit"]);
     assert_eq!(looks(&release(&vault, "Orbit")), before);
     assert!(!vault.resolve(&new_cover).unwrap().exists(), "the new cover went to the bin");
@@ -513,7 +513,7 @@ fn an_import_can_no_longer_be_undone_once_the_next_one_starts() {
 
     let next = begin(&vault, &first.read(), &Choices::default()).unwrap();
     assert_eq!(undo_preview(&vault).unwrap(), None, "an import that runs can't be undone");
-    assert!(matches!(undo(&vault, preview.operation), Err(crate::Error::Refused(_))));
+    assert!(matches!(undo(&vault, &preview), Err(crate::Error::Refused(_))));
     run(&vault, &first.read(), &Choices::default(), &Reference::none(), next, &()).unwrap();
     assert_eq!(undo_preview(&vault).unwrap(), None, "the last import changed nothing");
     assert_eq!(titles(&vault), ["Comet", "Orbit Deluxe"]);
@@ -617,4 +617,112 @@ fn a_main_cover_that_the_person_added_stays_main_under_overwrite_all() {
     let orbit = release(&vault, "Orbit Deluxe");
     assert_eq!(main_file(&orbit, MediaType::Cover), Some(mine), "the person's choice stays");
     assert_eq!(orbit.media.len(), 2, "the new cover comes in beside it");
+}
+
+#[test]
+fn undo_is_refused_when_a_game_was_edited_after_the_preview_that_the_person_confirmed() {
+    let first = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&first);
+    start(&vault, &second_card().read(), &rule_for_all(Rule::Overwrite), &()).unwrap();
+    let shown = undo_preview(&vault).unwrap().unwrap();
+    let orbit = release(&vault, "Orbit Deluxe").id;
+    vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
+
+    assert!(matches!(undo(&vault, &shown), Err(crate::Error::Refused(_))));
+    assert_eq!(titles(&vault), ["Comet", "My Orbit"], "nothing was undone");
+    let again = undo_preview(&vault).unwrap().unwrap();
+    assert_eq!(again.edited_since, ["My Orbit"]);
+    undo(&vault, &again).unwrap();
+    assert_eq!(titles(&vault), ["Orbit"]);
+}
+
+#[test]
+fn an_import_of_an_earlier_version_that_kept_no_changes_cannot_be_undone() {
+    let first = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&first);
+    start(&vault, &second_card().read(), &rule_for_all(Rule::Overwrite), &()).unwrap();
+    assert!(undo_preview(&vault).unwrap().is_some());
+    // An earlier version kept nothing for Undo.
+    let db = rusqlite::Connection::open(vault.root().join("library.sqlite")).unwrap();
+    db.execute("DELETE FROM import_changes", []).unwrap();
+    drop(db);
+
+    assert_eq!(undo_preview(&vault).unwrap(), None);
+    let shown = ImportUndo {
+        operation: vault.catalog.operations().unwrap()[0].id,
+        games_added: 1,
+        games_changed: 1,
+        edited_since: Vec::new(),
+        system_files_stay: 0,
+    };
+    assert!(matches!(undo(&vault, &shown), Err(crate::Error::Refused(_))));
+    assert_eq!(titles(&vault), ["Comet", "Orbit Deluxe"]);
+}
+
+#[test]
+fn an_import_that_only_added_covers_beside_or_only_asked_can_be_undone() {
+    let first = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&first);
+    let before = release(&vault, "Orbit");
+    let second = Card::new();
+    second.rom("gb", "Orbit (World).gb", &rom::gb(1));
+    second.list("gb", &[("Orbit (World).gb", "<name>Orbit</name>")]);
+    second.media("gb", "covers", "Orbit (World).png", &cover(2));
+    let beside =
+        Overwrite { media: [(MediaType::Cover, Rule::AddBeside)].into(), ..Default::default() };
+    start(&vault, &second.read(), &with_rules(beside), &()).unwrap();
+    assert_eq!(release(&vault, "Orbit").media.len(), 2);
+
+    let preview = undo_preview(&vault).unwrap().expect("a link beside can be undone");
+    assert_eq!((preview.games_added, preview.games_changed), (0, 1));
+    undo(&vault, &preview).unwrap();
+    assert_eq!(release(&vault, "Orbit").media, before.media);
+
+    second.list("gb", &[("Orbit (World).gb", "<name>Orbit Again</name>")]);
+    assert_eq!(import_asking(&vault, &second.read()).questions, 2);
+    let preview = undo_preview(&vault).unwrap().expect("questions can be undone");
+    assert_eq!((preview.games_added, preview.games_changed), (0, 1));
+    undo(&vault, &preview).unwrap();
+    assert!(open_questions(&vault).is_empty());
+    assert_eq!(release(&vault, "Orbit").media, before.media);
+}
+
+#[test]
+fn undo_takes_away_open_questions_and_leaves_answered_ones_and_what_they_did() {
+    let first = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&first);
+    let second = second_card();
+    assert_eq!(import_asking(&vault, &second.read()).questions, 2);
+    let questions = open_questions(&vault);
+    let title = questions.iter().find(|q| q.group == "field:title").unwrap();
+    vault.catalog.answer(&[title.id], QuestionState::Accepted).unwrap();
+    assert_eq!(titles(&vault), ["Comet", "Orbit Deluxe"]);
+
+    let preview = undo_preview(&vault).unwrap().unwrap();
+    undo(&vault, &preview).unwrap();
+    assert_eq!(titles(&vault), ["Orbit Deluxe"], "the answer and what it did stay");
+    assert!(open_questions(&vault).is_empty(), "the open question about the cover went");
+    let accepted = vault.catalog.questions(QuestionState::Accepted).unwrap();
+    assert_eq!(accepted.iter().map(|q| q.id).collect::<Vec<_>>(), [title.id]);
+}
+
+#[test]
+fn undo_brings_back_what_the_source_remembered_before_the_import() {
+    let card = Card::new();
+    card.rom("gb", "Orbit (World).gb", &rom::gb(1)).rom("gb", "Comet (World).gb", &rom::gb(2));
+    card.list("gb", &[("Orbit (World).gb", "<name>Orbit</name>")]);
+    let source = card.read();
+    let key = |name: &str| source.games.iter().find(|g| g.name.contains(name)).unwrap().key();
+    let (_vault_dir, vault) = vault();
+    let only_orbit =
+        Choices { picked: Some([key("Orbit").to_string()].into()), ..Choices::default() };
+    start(&vault, &source, &only_orbit, &()).unwrap();
+    let left_out = remembered(&source, &vault).unwrap().left_out;
+    assert_eq!(left_out, [key("Comet").to_string()].into());
+
+    start(&vault, &source, &Choices::default(), &()).unwrap();
+    assert!(remembered(&source, &vault).unwrap().left_out.is_empty());
+    undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
+    assert_eq!(titles(&vault), ["Orbit"]);
+    assert_eq!(remembered(&source, &vault).unwrap().left_out, left_out);
 }

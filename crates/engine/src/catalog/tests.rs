@@ -406,7 +406,7 @@ mod import_enrich {
         let value = FieldValue { imported: Some("Comet!".into()), ..FieldValue::default() };
         catalog.take_field(id, Field::Title, value, &mut changes).unwrap();
         catalog.keep_import_changes(operation, &changes).unwrap();
-        assert_eq!(catalog.import_changes(operation).unwrap(), changes);
+        assert_eq!(catalog.import_changes(operation).unwrap(), Some(changes));
         catalog.undo_import_changes(operation).unwrap();
         assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "Comet");
         assert_eq!(count(&catalog, "import_changes"), 0);

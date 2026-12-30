@@ -89,7 +89,7 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
 /// Without a bin nothing changes.
 pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Result<()> {
     let _one = start(vault)?;
-    let changes = vault.catalog.import_changes(operation)?;
+    let changes = vault.catalog.import_changes(operation)?.unwrap_or_default();
     let files = vault.catalog.unused_after_undo(&changes, games)?;
     let folder = format!("Undone import {}", vault.catalog.time_for_name(0)?);
     let mut moves = Vec::new();

@@ -4,6 +4,7 @@ use super::edits::{FieldValue, MainMedia};
 use super::files::{StoredFile, stored_file};
 use super::questions::{NewQuestion, QuestionState};
 use super::releases::NewMedia;
+use super::sources::Remembered;
 use super::{Catalog, from_json, id_list, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
@@ -138,6 +139,8 @@ pub(crate) struct ImportChanges {
     pub asked: Vec<i64>,
     /// Files that the import put into the vault.
     pub added_files: Vec<i64>,
+    /// The source, with what it remembered from the import before this one.
+    pub choices: Option<(i64, Remembered)>,
 }
 
 impl ImportChanges {
@@ -151,6 +154,10 @@ impl ImportChanges {
         self.added_media.extend(other.added_media);
         self.asked.extend(other.asked);
         self.added_files.extend(other.added_files);
+        // What the source remembered before the import's first step.
+        if self.choices.is_none() {
+            self.choices = other.choices;
+        }
     }
 }
 
@@ -224,22 +231,76 @@ impl Catalog {
         Ok(())
     }
 
-    /// When the next import starts, the one before can no longer be undone.
-    pub(crate) fn forget_import_changes(&self) -> Result<()> {
+    /// When the next import starts, the one before can no longer be undone. The new one keeps
+    /// an empty first step, which tells it from an import of an earlier version, whose changes
+    /// nobody kept.
+    pub(crate) fn start_import_changes(&self, operation: i64) -> Result<()> {
         self.execute("DELETE FROM import_changes", [])?;
+        self.execute(
+            "INSERT INTO import_changes (operation_id, changes) VALUES (?1, ?2)",
+            (operation, to_json(&ImportChanges::default())?),
+        )?;
         Ok(())
     }
 
-    /// Everything that the steps of an import kept, in their order.
-    pub(crate) fn import_changes(&self, operation: i64) -> Result<ImportChanges> {
+    /// Everything that the steps of an import kept, in their order. `None` for an import that
+    /// kept nothing, such as one of an earlier version.
+    pub(crate) fn import_changes(&self, operation: i64) -> Result<Option<ImportChanges>> {
         let steps: Vec<ImportChanges> = self.rows(
             "SELECT changes FROM import_changes WHERE operation_id = ?1 ORDER BY id",
             [operation],
             |r| from_json(&r.get::<_, String>(0)?),
         )?;
+        if steps.is_empty() {
+            return Ok(None);
+        }
         let mut all = ImportChanges::default();
         steps.into_iter().for_each(|step| all.extend(step));
-        Ok(all)
+        Ok(Some(all))
+    }
+
+    /// Remembers the choices of an import's source, and for Undo what it remembered before.
+    pub(crate) fn remember_for_import(
+        &self,
+        operation: i64,
+        source: i64,
+        remembered: &Remembered,
+    ) -> Result<()> {
+        let before = self.remembered_choices(source)?;
+        let changes = ImportChanges { choices: Some((source, before)), ..ImportChanges::default() };
+        self.keep_import_changes(operation, &changes)?;
+        self.remember_choices(source, remembered)
+    }
+
+    /// The games that an import changed and that are still there: details, main pictures,
+    /// links beside the others and questions.
+    pub(crate) fn changed_by_import(&self, changes: &ImportChanges) -> Result<BTreeSet<i64>> {
+        let mut changed: BTreeSet<i64> = (changes.fields.iter().map(|(release, ..)| *release))
+            .chain(changes.main_media.iter().map(|(release, ..)| *release))
+            .collect();
+        changed.extend(self.rows(
+            "SELECT release_id FROM media WHERE id IN (SELECT value FROM json_each(?1))",
+            [id_list(&changes.added_media)],
+            |r| r.get::<_, i64>(0),
+        )?);
+        changed.extend(self.rows(
+            "SELECT release_id FROM questions WHERE release_id IS NOT NULL
+               AND id IN (SELECT value FROM json_each(?1))",
+            [id_list(&changes.asked)],
+            |r| r.get::<_, i64>(0),
+        )?);
+        let existing = self.systems_of(&Vec::from_iter(changed.iter().copied()))?;
+        changed.retain(|release| existing.contains_key(release));
+        Ok(changed)
+    }
+
+    /// Those of the questions that an import asked that nobody answered yet.
+    fn open_of(&self, asked: &[i64]) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM questions WHERE state = ?2 AND id IN (SELECT value FROM json_each(?1))",
+            (id_list(asked), QuestionState::Open.as_str()),
+            |r| r.get(0),
+        )
     }
 
     /// Games whose details or main pictures were changed since the import left them.
@@ -273,11 +334,12 @@ impl Catalog {
         )
     }
 
-    /// Brings back every detail and main picture from before an import, and takes away the
-    /// links and questions it added. Games that were removed since are left alone.
+    /// Brings back every detail and main picture from before an import, and what its source
+    /// remembered, and takes away the links and open questions it added. Games that were
+    /// removed since are left alone, and so are answers and what they did.
     pub(crate) fn undo_import_changes(&self, operation: i64) -> Result<()> {
         self.batch(|| {
-            let changes = self.import_changes(operation)?;
+            let Some(changes) = self.import_changes(operation)? else { return Ok(()) };
             let releases = changes.fields.iter().map(|(release, ..)| *release);
             let releases = releases.chain(changes.main_media.iter().map(|(release, ..)| *release));
             let existing = self.systems_of(&releases.collect::<Vec<_>>())?;
@@ -303,8 +365,11 @@ impl Catalog {
             )?;
             self.execute(
                 "DELETE FROM questions WHERE id IN (SELECT value FROM json_each(?1))",
-                [id_list(&changes.asked)],
+                [id_list(&self.open_of(&changes.asked)?)],
             )?;
+            if let Some((source, before)) = &changes.choices {
+                self.remember_choices(*source, before)?;
+            }
             self.execute("DELETE FROM import_changes WHERE operation_id = ?1", [operation])?;
             self.forget_undo()
         })
@@ -336,7 +401,8 @@ impl Catalog {
             (
                 id_list(&changes.added_files),
                 id_list(&changes.added_media),
-                id_list(&changes.asked),
+                // An answered question stays, with the file it is about.
+                id_list(&self.open_of(&changes.asked)?),
                 id_list(removed),
             ),
             stored_file,

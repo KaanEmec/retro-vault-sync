@@ -5,63 +5,77 @@ use crate::catalog::operations::{OperationKind, OperationState};
 use crate::manage;
 use crate::vault::Vault;
 use crate::{Error, Result};
-use serde::Serialize;
-use std::collections::BTreeSet;
+use serde::{Deserialize, Serialize};
 
 /// What Undo this import would do.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportUndo {
     pub operation: i64,
     /// Games that the import added. Undo removes them.
     pub games_added: usize,
-    /// Games of the vault whose details or main pictures it changed. Undo brings back what they
-    /// had before.
+    /// Games of the vault whose details, pictures or questions it changed. Undo brings back
+    /// what they had before.
     pub games_changed: usize,
     /// Titles of games that were edited since. Undo takes those edits back too, so the window
     /// names them and asks first.
     pub edited_since: Vec<String>,
+    /// BIOS files and settings that the import put or found in the vault. Undo leaves them,
+    /// because an emulator may use them by now.
+    pub system_files_stay: usize,
 }
 
-/// What undoing the last import would do. `None` when there is nothing to take back, or when
-/// the last import still runs or can continue.
+/// What undoing the last import would do. `None` when there is nothing to take back, when the
+/// last import still runs or can continue, or when an earlier version made it and kept
+/// nothing to undo it with.
 pub fn undo_preview(vault: &Vault) -> Result<Option<ImportUndo>> {
-    let Some((operation, added)) = last_import(vault)? else { return Ok(None) };
+    let Some(last) = last_import(vault)? else { return Ok(None) };
     let catalog = &vault.catalog;
     catalog.read(|| {
-        let changes = catalog.import_changes(operation)?;
-        let changed: BTreeSet<i64> = (changes.fields.iter().map(|(release, ..)| *release))
-            .chain(changes.main_media.iter().map(|(release, ..)| *release))
-            .collect();
-        let changed = catalog.systems_of(&Vec::from_iter(changed))?;
-        if added.is_empty() && changed.is_empty() {
+        let Some(changes) = catalog.import_changes(last.operation)? else { return Ok(None) };
+        let mut changed = catalog.changed_by_import(&changes)?;
+        changed.retain(|release| !last.added.contains(release));
+        if last.added.is_empty() && changed.is_empty() {
             return Ok(None);
         }
         let mut edited = catalog.changed_since(&changes)?;
-        edited.extend(catalog.edited(&added)?);
+        edited.extend(catalog.edited(&last.added)?);
         let edited_since = catalog.releases(&Vec::from_iter(edited))?;
         Ok(Some(ImportUndo {
-            operation,
-            games_added: added.len(),
+            operation: last.operation,
+            games_added: last.added.len(),
             games_changed: changed.len(),
             edited_since: edited_since.iter().map(|game| game.title().to_string()).collect(),
+            system_files_stay: last.system_files,
         }))
     })
 }
 
 /// Takes back the last import: the games it added go, with the files that nothing else uses,
 /// and every detail and main picture of the other games is as before. Pictures it replaced
-/// were never removed. `operation` is that of [`undo_preview`], so that an old button can't
-/// take back a newer import.
-pub fn undo(vault: &Vault, operation: i64) -> Result<()> {
-    match last_import(vault)? {
-        Some((last, added)) if last == operation => manage::undo_import(vault, operation, &added),
-        _ => Err(Error::Refused("this import can no longer be undone".into())),
+/// were never removed. `seen` is the [`undo_preview`] that the person confirmed: an old button
+/// can't take back a newer import, nor edits that the person wasn't shown.
+pub fn undo(vault: &Vault, seen: &ImportUndo) -> Result<()> {
+    let Some(now) = undo_preview(vault)?.filter(|now| now.operation == seen.operation) else {
+        return Err(Error::Refused("this import can no longer be undone".into()));
+    };
+    if now.edited_since.iter().any(|title| !seen.edited_since.contains(title)) {
+        let text = "games were edited since Undo was shown. Look at it again";
+        return Err(Error::Refused(text.into()));
     }
+    let added = last_import(vault)?.map(|last| last.added).unwrap_or_default();
+    manage::undo_import(vault, seen.operation, &added)
 }
 
-/// The last import, if it ended, with the games it added that are still in the vault.
-fn last_import(vault: &Vault) -> Result<Option<(i64, Vec<i64>)>> {
+/// The last import, if it ended.
+struct LastImport {
+    operation: i64,
+    /// The games it added that are still in the vault.
+    added: Vec<i64>,
+    system_files: usize,
+}
+
+fn last_import(vault: &Vault) -> Result<Option<LastImport>> {
     let operations = vault.catalog.operations()?;
     let Some(last) = operations.iter().find(|o| o.kind == OperationKind::Import) else {
         return Ok(None);
@@ -73,5 +87,5 @@ fn last_import(vault: &Vault) -> Result<Option<(i64, Vec<i64>)>> {
     let report = journal::report(vault, last.id, &ended)?;
     let added: Vec<i64> = report.releases.iter().flat_map(|&(first, last)| first..=last).collect();
     let added = vault.catalog.systems_of(&added)?.into_keys().collect();
-    Ok(Some((last.id, added)))
+    Ok(Some(LastImport { operation: last.id, added, system_files: report.system_files.len() }))
 }

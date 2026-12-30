@@ -226,7 +226,7 @@ impl<'a> Run<'a> {
             for collection in &self.source.library.collections {
                 catalog.keep_collection(self.source_id, collection)?;
             }
-            catalog.remember_choices(self.source_id, &self.remembered)?;
+            catalog.remember_for_import(self.operation, self.source_id, &self.remembered)?;
             catalog.link_arcade_sets()
         })
     }

@@ -76,8 +76,10 @@ pub fn begin(vault: &Vault, source: &Source, choices: &Choices) -> Result<i64> {
     let product = &source.library.product;
     // The import before can be undone until this one starts.
     vault.catalog.batch(|| {
-        vault.catalog.forget_import_changes()?;
-        vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
+        let operation =
+            vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)?;
+        vault.catalog.start_import_changes(operation)?;
+        Ok(operation)
     })
 }
 
