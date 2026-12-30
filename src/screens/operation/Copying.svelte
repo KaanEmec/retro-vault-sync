@@ -10,6 +10,7 @@
   import Info from '../../parts/Info.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Progress from '../../parts/Progress.svelte'
+  import SystemMark from '../../parts/SystemMark.svelte'
   import { percent } from './headline'
 
   /** A copy that runs, or was stopped and can go on. */
@@ -30,6 +31,8 @@
       ? text.operation.stopped[operation.stopped.reason](operation.stopped.detail)
       : text.operation.ended,
   )
+  /** The systems of an import light up when they are done. */
+  const doing = $derived(operation.system ? operation.systems.indexOf(operation.system) : -1)
   let waiting = $state(false)
   let discard = $state.raw<DiscardPreview | null>(null)
 
@@ -59,6 +62,13 @@
     {#if root}<br />{root}{/if}
   </p>
   <Progress label={title} value={operation.doneBytes} total={operation.totalBytes} />
+  {#if operation.systems.length > 1}
+    <div class="marks" aria-hidden="true">
+      {#each operation.systems as system, i (system)}
+        <span class={{ waiting: i >= doing }}><SystemMark {system} /></span>
+      {/each}
+    </div>
+  {/if}
   <div class="between">
     <b>{text.operation.percent(percent(operation))}</b>
     <small>{now}</small>
@@ -148,5 +158,14 @@
   }
   .between {
     margin-top: 8px;
+  }
+  .marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .waiting {
+    opacity: 0.3;
   }
 </style>
