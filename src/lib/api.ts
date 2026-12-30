@@ -77,15 +77,18 @@ export interface Api {
 
   // System files
   systemFiles(): Promise<T.SystemFileRow[]>
-  systemFileDetails(id: string): Promise<T.SystemFileDetails>
+  /** `exportTarget` is the target of an export that asks for the file. Without it the last
+   *  export decides what is missing. The same holds for locating files. */
+  systemFileDetails(id: string, exportTarget?: string): Promise<T.SystemFileDetails>
 
   // Locate a file
   /** Compares one file with what is missing. Changes nothing. */
-  checkFile(target: T.LocateTarget, path: string): Promise<T.LocateMatch>
-  /** Looks through a folder for everything that is missing. Changes nothing. */
-  findMissingFiles(folder: string): Promise<T.LocateMatch[]>
+  checkFile(target: T.LocateTarget, path: string, exportTarget?: string): Promise<T.LocateMatch>
+  /** Looks through a folder for everything that is missing, with `scan` progress. Changes
+   *  nothing. */
+  findMissingFiles(folder: string, exportTarget?: string): Promise<T.LocateMatch[]>
   /** Copies the files the person agreed to into the vault. */
-  acceptFiles(matches: T.LocateMatch[]): Promise<void>
+  acceptFiles(matches: T.LocateMatch[], exportTarget?: string): Promise<void>
 
   // Import
   /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
@@ -132,8 +135,9 @@ export interface Api {
   /** Questions answered together are undone together. */
   answerQuestions(questionIds: number[], answer: T.Answer): Promise<void>
   undoAnswers(): Promise<void>
-  /** Checks all files of the vault and reports `check` progress. */
-  checkFiles(): Promise<T.CheckResult>
+  /** Reads all files of the vault and reports `check` progress. `quick` compares only sizes
+   *  and times. */
+  checkFiles(quick: boolean): Promise<T.CheckResult>
 
   // Game database
   gameDatabase(): Promise<T.GameDatabase>
@@ -207,11 +211,12 @@ const tauri: Api = {
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
 
   systemFiles: () => invoke('system_files'),
-  systemFileDetails: (id) => invoke('system_file_details', { id }),
+  systemFileDetails: (id, exportTarget) => invoke('system_file_details', { id, exportTarget }),
 
-  checkFile: (target, path) => invoke('check_file', { target, path }),
-  findMissingFiles: (folder) => invoke('find_missing_files', { folder }),
-  acceptFiles: (matches) => invoke('accept_files', { matches }),
+  checkFile: (target, path, exportTarget) => invoke('check_file', { target, path, exportTarget }),
+  findMissingFiles: (folder, exportTarget) =>
+    invoke('find_missing_files', { folder, exportTarget }),
+  acceptFiles: (matches, exportTarget) => invoke('accept_files', { matches, exportTarget }),
 
   scanSource: (request) => invoke('scan_source', { request }),
   cancelTask: (task) => invoke('cancel_task', { task }),
@@ -240,7 +245,7 @@ const tauri: Api = {
   answerProblem: (problemId, answer) => invoke('answer_problem', { problemId, answer }),
   answerQuestions: (questionIds, answer) => invoke('answer_questions', { questionIds, answer }),
   undoAnswers: () => invoke('undo_answers'),
-  checkFiles: () => invoke('check_files'),
+  checkFiles: (quick) => invoke('check_files', { quick }),
 
   gameDatabase: () => invoke('game_database'),
   downloadGameDatabase: () => invoke('download_game_database'),

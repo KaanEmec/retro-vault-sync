@@ -309,11 +309,12 @@ function lossesFor(target: T.ExportTarget, games: MockGame[], media: T.ExportMed
       mediaKind: null,
       games: edited.length,
       example: { title: titleOf(first), vault: shown(first, 'title')!, destination: first.base },
+      detail: null,
     })
   }
   for (const item of media) {
     if (item.supported || !item.files) continue
-    const base = { kind: 'media', field: null, example: null } as const
+    const base = { kind: 'media', field: null, example: null, detail: null } as const
     losses.push({ ...base, mediaKind: item.kind, games: item.files })
   }
   return losses

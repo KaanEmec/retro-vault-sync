@@ -43,7 +43,7 @@ fn names(interface: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     (needed, optional)
 }
 
-fn check(interface: &str, value: &impl Serialize) {
+pub fn check(interface: &str, value: &impl Serialize) {
     let value = to_value(value).unwrap();
     let sent: BTreeSet<String> = value.as_object().expect(interface).keys().cloned().collect();
     let (needed, optional) = names(interface);
@@ -94,7 +94,7 @@ fn the_library_sends_the_shapes_of_the_border() {
     check("GameFile", &details.files[0]);
     check("MediaFile", &details.media[0]);
     check("RemovalPreview", &removal_preview(app, vec![orbit.id]).unwrap());
-    check("CheckResult", &check_files(app).unwrap());
+    check("CheckResult", &check_files(app, false).unwrap());
     check("Attention", &attention(app, false).unwrap());
     check("GameDatabase", &game_database(app).unwrap());
     check("Credit", &credits(app).unwrap()[0]);
@@ -123,12 +123,12 @@ fn an_export_sends_the_shapes_of_the_border() {
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.
     let rows = system_files(app).unwrap();
     check("SystemFileRow", &rows[0]);
-    let details = system_file_details(app, rows[0].id.clone()).unwrap();
+    let details = system_file_details(app, rows[0].id.clone(), None).unwrap();
     check("SystemFileDetails", &details);
     check("Requirement", &details.uses[0]);
 
     std::fs::remove_dir_all(desk.path("vault/roms/gba")).unwrap();
-    check_files(app).unwrap();
+    check_files(app, false).unwrap();
     let found = attention(app, false).unwrap();
     check("Problem", &found.problems[0]);
     check("FileFacts", found.problems[0].expected.as_ref().unwrap());

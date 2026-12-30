@@ -110,6 +110,7 @@ pub struct Loss {
     pub media_kind: Option<MediaType>,
     pub games: usize,
     pub example: Option<engine_export::report::Example>,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -356,13 +357,16 @@ pub fn losses(found: &[EngineLoss], renamed: usize) -> Vec<Loss> {
     let loss = |loss: &EngineLoss| Loss {
         kind: match loss.kind {
             LossKind::Edit => "edit",
-            LossKind::Field | LossKind::Changed => "field",
-            LossKind::Media | LossKind::Alternate => "media",
+            LossKind::Field => "field",
+            LossKind::Media => "media",
+            LossKind::Alternate => "alternate",
+            LossKind::Changed => "changed",
         },
         field: loss.field,
         media_kind: loss.media,
         games: loss.games,
         example: loss.example.clone(),
+        detail: loss.detail.clone(),
     };
     let renamed = (renamed > 0).then_some(Loss {
         kind: "renamed",
@@ -370,6 +374,7 @@ pub fn losses(found: &[EngineLoss], renamed: usize) -> Vec<Loss> {
         media_kind: None,
         games: renamed,
         example: None,
+        detail: None,
     });
     found.iter().map(loss).chain(renamed).collect()
 }

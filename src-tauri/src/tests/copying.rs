@@ -3,8 +3,10 @@ use crate::export::{ExportRequest, plan_export, start_export};
 use crate::import::plan_import;
 use crate::operations::{continue_operation, discard_operation, discard_preview, stop_operation};
 use crate::report::{report, save_report};
+use crate::system_files::{check_file, system_file_details};
 use crate::vault::open_vault;
 use engine::export::Scope;
+use engine::locate::{Certainty, Wanted};
 use fixtures::Snapshot;
 use formats::model::MediaType;
 use std::fs;
@@ -205,6 +207,27 @@ fn an_export_waits_for_answers_and_the_second_one_has_nothing_to_do() {
     let mut request = everything(&desk, "es-de-linux", "card");
     request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
     assert_eq!(plan_export(&desk.app, request).unwrap().outcome, "up_to_date");
+}
+
+#[test]
+fn a_file_is_located_for_the_export_that_asks_for_it() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    fs::create_dir(desk.path("card")).unwrap();
+    export(&desk, "folders", "card");
+    let plan = plan_export(app, everything(&desk, "es-de-linux", "card")).unwrap();
+    let id = plan.warnings.iter().find_map(|warning| match &warning.locate {
+        Some(Wanted::SystemFile { id }) => Some(id.clone()),
+        _ => None,
+    });
+    let id = id.unwrap();
+    let here = Some("es-de-linux".to_string());
+    assert!(system_file_details(app, id.clone(), here.clone()).is_ok());
+    // Looking at another export in between changes nothing.
+    plan_export(app, everything(&desk, "folders", "card")).unwrap();
+    fixtures::write(&desk.path("attic"), "some.bin", b"invented");
+    let (wanted, file) = (Wanted::SystemFile { id }, desk.path("attic/some.bin"));
+    assert_eq!(check_file(app, wanted, file, here).unwrap().certainty, Certainty::Different);
 }
 
 #[test]

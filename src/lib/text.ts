@@ -455,6 +455,7 @@ export const text = {
     verdict: { exact: 'Contents match', likely: 'Likely match', different: 'Different file' },
     completes: (games: number) =>
       `One copy serves ${count(games, 'game')}. The source stays intact.`,
+    searching: 'Looking for missing files',
     nothing: 'Nothing missing was found in this folder.',
     import: (files: number) => (files > 1 ? `Import ${number(files)} files` : 'Import file'),
   },
@@ -491,6 +492,7 @@ export const text = {
     inOrder: 'Everything is in order',
     inOrderText: 'No file problems and no open questions.',
     onlyIgnored: (items: number) => `Nothing left but ${count(items, 'ignored item')}`,
+    showMore: (rows: number, all: number) => `Show ${number(rows)} more of ${number(all)}`,
     more: (games: number) => `and ${number(games)} more`,
     ignore: 'Ignore',
     restore: 'Stop ignoring',
@@ -918,6 +920,8 @@ export const text = {
     noFiles: 'No files',
     more: 'Show more',
     renamedFiles: 'File names',
+    onlyMain: 'Several in the vault, only the main one shows',
+    mayDiffer: 'It arrives, and may look different',
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
     again: 'Export again',
@@ -1005,6 +1009,7 @@ export const text = {
     useFile: 'Use a downloaded file',
     notNow: 'Not now',
     installed: 'Installed',
+    newer: 'Newer version',
     version: (version: string, size: number) => `${version} · ${bytes(size)}`,
     remove: 'Remove',
     removeTitle: 'Remove the game database?',

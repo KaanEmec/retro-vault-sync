@@ -111,6 +111,18 @@ impl Catalog {
         self.rows(&format!("SELECT {COLUMNS} FROM operations ORDER BY id DESC"), [], operation)
     }
 
+    /// The target of the newest export. Its plan and report hold a line for every file, so they
+    /// are not read.
+    pub fn last_export_target(&self) -> Result<Option<String>> {
+        let found = self.rows(
+            "SELECT json_extract(plan, '$.request.target') FROM operations
+             WHERE kind = 'export' ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(found.into_iter().next().flatten())
+    }
+
     /// One import or export with its plan and, once there is one, its report.
     pub fn operation(&self, id: i64) -> Result<(Operation, Value, Option<Value>)> {
         let found = self.rows("SELECT * FROM operations WHERE id = ?1", [id], |r| {

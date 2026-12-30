@@ -365,11 +365,11 @@ pub fn undo_answers(app: &App) -> Result<()> {
     })
 }
 
-/// Reads every file, because the person asked for it.
-pub fn check_files(app: &App) -> Result<CheckResult> {
+/// Reads every file, or compares only sizes and times when it is `quick`.
+pub fn check_files(app: &App, quick: bool) -> Result<CheckResult> {
     let vault = app.vault()?;
-    let checked =
-        app.run_task("check", |progress| Ok(health::check(&vault, Depth::Full, progress)?));
+    let depth = if quick { Depth::Quick } else { Depth::Full };
+    let checked = app.run_task("check", |progress| Ok(health::check(&vault, depth, progress)?));
     // What was found before a stop counts.
     app.library_changed();
     checked?;

@@ -47,7 +47,7 @@ pub fn game_database(app: &App) -> Result<GameDatabase> {
         None
     });
     let offer = manifest
-        .filter(|manifest| installed.as_ref().is_none_or(|now| now.version != manifest.version))
+        .filter(|manifest| installed.as_ref().is_none_or(|now| now.version < manifest.version))
         .map(|manifest| Offer {
             source: host(&manifest.url).into(),
             version: manifest.version,

@@ -4,7 +4,6 @@ use crate::error::{Result, refused};
 use crate::state::{App, Open, lock};
 use crate::{import, log};
 use engine::export::destination;
-use engine::health::{self, Depth};
 use engine::vault::{self as engine_vault, Vault};
 use engine::{Error, backup, media};
 use serde::{Deserialize, Serialize};
@@ -104,11 +103,7 @@ pub fn recent_vaults(app: &App) -> Result<Vec<VaultInfo>> {
     Ok(remembered(app))
 }
 
-pub fn restore_backup(
-    app: &Arc<App>,
-    vault_path: PathBuf,
-    backup_id: String,
-) -> Result<VaultState> {
+pub fn restore_backup(app: &App, vault_path: PathBuf, backup_id: String) -> Result<VaultState> {
     let backup = backup::list(&vault_path)?.into_iter().find(|b| b.taken_at == backup_id);
     let backup = backup.ok_or_else(|| refused("This backup is no longer there."))?;
     app.refuse_while_copying()?;
@@ -130,22 +125,7 @@ pub fn restore_backup(
         }
         return Err(error.into());
     }
-    let state = show(app, &vault_path, result)?;
-    // Files may have come and gone since the backup.
-    let app = app.clone();
-    std::thread::spawn(move || {
-        if let Err(error) = check_quickly(&app) {
-            log::failure(&app, "check after restore", &error);
-        }
-    });
-    Ok(state)
-}
-
-fn check_quickly(app: &App) -> Result<()> {
-    let vault = app.vault()?;
-    app.run_task("check", |progress| Ok(health::check(&vault, Depth::Quick, progress)?))?;
-    app.library_changed();
-    Ok(())
+    show(app, &vault_path, result)
 }
 
 pub fn vault_storage(app: &App) -> Result<VaultStorage> {
@@ -188,11 +168,12 @@ fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultSt
             None => return Err(error.into()),
         },
     };
-    app.close_vault();
-    let waiting = matches!(state, VaultState::DriveOffline { .. }).then(|| path.to_path_buf());
+    // First, because it can fail, and then the vault from before stays open.
     if let VaultState::Open { vault } = &state {
         remember(app, vault)?;
     }
+    app.close_vault();
+    let waiting = matches!(state, VaultState::DriveOffline { .. }).then(|| path.to_path_buf());
     *lock(&app.open) = Open { vault, waiting, last_backup_check: None };
     Ok(state)
 }

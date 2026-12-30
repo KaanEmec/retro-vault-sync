@@ -199,7 +199,9 @@
   </div>
 </aside>
 
-{#if locating}<Locate target={locating} onclose={() => (locating = null)} />{/if}
+{#if locating}
+  <Locate target={locating} exportTarget={plan.target.id} onclose={() => (locating = null)} />
+{/if}
 {#if files}
   <Files
     {plan}

@@ -13,7 +13,7 @@
   import Row from '../../parts/Row.svelte'
   import Status from '../../parts/Status.svelte'
   import TagDialog from '../vault/TagDialog.svelte'
-  import EditDetails from './EditDetails.svelte'
+  import EditDetails, { hasDraft } from './EditDetails.svelte'
   import GameFiles from './GameFiles.svelte'
   import Gallery from './Gallery.svelte'
   import ManageMedia from './ManageMedia.svelte'
@@ -66,6 +66,7 @@
   function show(details: GameDetails) {
     if (details.id === gameId) game = details
     if (open && 'game' in open && open.game.id === details.id) open = { ...open, game: details }
+    if (!open && hasDraft(details.id)) open = { dialog: 'edit', game: details }
   }
 
   async function run(work: Promise<void>) {

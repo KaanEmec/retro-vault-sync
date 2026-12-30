@@ -617,13 +617,16 @@ export interface ExportMedia {
 
 export interface Loss {
   /** `edit`: a detail the person changed. `field` and `media`: the target has no place for it.
-   *  `renamed`: the file gets another name there. */
-  kind: 'edit' | 'field' | 'media' | 'renamed'
+   *  `changed`: it arrives, and may look different. `alternate`: only the main one of several
+   *  shows. `renamed`: the file gets another name there. */
+  kind: 'edit' | 'field' | 'media' | 'changed' | 'alternate' | 'renamed'
   field: Field | null
   mediaKind: MediaType | null
   games: number
   /** One game to show: the vault's value and what the destination will show. */
   example: { title: string; vault: string; destination: string } | null
+  /** What changes, for `changed`. */
+  detail: string | null
 }
 
 /** Games that may not start, grouped by one cause. */

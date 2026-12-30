@@ -24,6 +24,10 @@
   let locating = $state.raw<LocateTarget | null>(null)
   let comparing = $state.raw<Problem | null>(null)
   let reviewing = $state.raw<Question | null>(null)
+  /** How many rows of a list are drawn. Thousands of files can be missing at once. */
+  const PAGE = 100
+  let drawn = $state<Record<string, number>>({})
+  const first = <I,>(list: string, items: I[]) => items.slice(0, drawn[list] ?? PAGE)
   /** The place whose one item has been on screen, to go back once it is answered. */
   let seen: Place | null = null
   let asked = 0
@@ -92,6 +96,15 @@
   }
 </script>
 
+{#snippet more(list: string, total: number)}
+  {const now = $derived(drawn[list] ?? PAGE)}
+  {#if total > now}
+    <Button kind="link" onclick={() => (drawn[list] = now + PAGE)}>
+      {t.showMore(Math.min(PAGE, total - now), total)}
+    </Button>
+  {/if}
+{/snippet}
+
 <div class="page">
   <div class="heading">
     <div>
@@ -144,7 +157,7 @@
         <h3 class="kicker">{t.problems(problems.filter((item) => !item.ignored).length)}</h3>
         {#if problems.length}
           <ul>
-            {#each problems as item (item.id)}
+            {#each first('problems', problems) as item (item.id)}
               <ProblemRow
                 problem={item}
                 onfix={() => fix(item)}
@@ -152,6 +165,7 @@
               />
             {/each}
           </ul>
+          {@render more('problems', problems.length)}
         {:else}
           <p>{t.noProblems}</p>
         {/if}
@@ -164,7 +178,7 @@
           <section aria-label={words.title}>
             <h4>{words.title} · {group.questions.length}</h4>
             <ul>
-              {#each group.questions as item (item.id)}
+              {#each first(group.id, group.questions) as item (item.id)}
                 <QuestionRow
                   question={item}
                   onanswer={(choice) => answer([item], choice)}
@@ -172,6 +186,7 @@
                 />
               {/each}
             </ul>
+            {@render more(group.id, group.questions.length)}
             {#if open(group.questions).length > 1}
               <div class="actions">
                 <Button kind="link" onclick={() => answer(open(group.questions), 'reject')}>

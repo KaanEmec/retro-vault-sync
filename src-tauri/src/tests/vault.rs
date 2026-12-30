@@ -64,7 +64,6 @@ fn the_daily_backup_is_taken_and_can_be_restored() {
     assert!(matches!(state, VaultState::Open { .. }), "{state:?}");
     assert_eq!(crate::library::library_summary(&desk.app).unwrap().favorites, 1);
     assert!(restore_backup(&desk.app, desk.path("vault"), "none".into()).is_err());
-    desk.app.shut_down();
 }
 
 #[test]

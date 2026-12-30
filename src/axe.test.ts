@@ -306,7 +306,7 @@ describe('a copy', () => {
         const [report] = world.reports
         const item = { name: 'Sunward (USA).sfc', detail: 'The card was removed.' }
         const losses = [
-          { kind: 'field', field: 'genre', mediaKind: null, games: 3, example: null } as const,
+          { kind: 'field', field: 'genre', mediaKind: null, games: 3, example: null, detail: null } as const,
         ]
         world.reports.unshift({
           ...report!,

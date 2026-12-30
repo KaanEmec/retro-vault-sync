@@ -178,11 +178,12 @@ fn a_lost_file_is_found_again_and_its_problem_goes() {
     let place = desk.path("vault").join(&kite.files[0].path);
     fs::create_dir(desk.path("attic")).unwrap();
     fs::rename(&place, desk.path("attic/old name.gba")).unwrap();
-    assert_eq!(check_files(app).unwrap().missing, 1);
+    assert_eq!(check_files(app, false).unwrap().missing, 1);
     let found = attention(app, false).unwrap();
     let problem = &found.problems[0];
     assert!(problem.id.parse::<i64>().is_err(), "a bare number would name a question");
-    let one = check_file(app, problem.locate.clone(), desk.path("attic/old name.gba")).unwrap();
+    let one =
+        check_file(app, problem.locate.clone(), desk.path("attic/old name.gba"), None).unwrap();
     assert_eq!(serde_json::to_value(&one).unwrap()["match"], "exact");
 
     answer_problem(app, problem.id.clone(), Answer::Ignore).unwrap();
@@ -192,8 +193,9 @@ fn a_lost_file_is_found_again_and_its_problem_goes() {
     );
     answer_problem(app, problem.id.clone(), Answer::Restore).unwrap();
 
-    let matches = find_missing_files(app, desk.path("attic")).unwrap();
-    accept_files(app, matches).unwrap();
+    let matches = find_missing_files(app, desk.path("attic"), None).unwrap();
+    crate::tests::shapes::check("LocateMatch", &matches[0]);
+    accept_files(app, matches, None).unwrap();
     assert!(place.is_file() && attention(app, false).unwrap().problems.is_empty());
     assert_eq!(desk.event_names().last().unwrap(), "library-changed");
 }

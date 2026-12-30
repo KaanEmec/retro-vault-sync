@@ -46,7 +46,7 @@ test('lost edits come first in the report, with both values', async () => {
   const example = { title: 'Bitstream', vault: 'Bitstream Deluxe', destination: 'Bitstream (USA)' }
   await withReport({
     losses: [
-      { kind: 'media', field: null, mediaKind: 'video', games: 21, example: null },
+      { kind: 'media', field: null, mediaKind: 'video', games: 21, example: null, detail: null },
       { kind: 'edit', field: 'title', mediaKind: null, games: 23, example },
     ],
   })

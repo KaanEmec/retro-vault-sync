@@ -37,6 +37,8 @@
     // The summary is new after every change of the library.
     void summary
     const here = place
+    // What was typed for another list isn't searched here.
+    if (here !== list.place) clearTimeout(typing)
     untrack(() => void list.open(here))
   })
 
@@ -98,7 +100,9 @@
         <ViewSwitch />
       </div>
       <div class="search">
-        <SearchField label={text.vault.search} value={list.search} onsearch={search} />
+        {#key place}
+          <SearchField label={text.vault.search} value={list.search} onsearch={search} />
+        {/key}
         <Button
           icon="filter"
           aria-expanded={list.filtersOpen}
