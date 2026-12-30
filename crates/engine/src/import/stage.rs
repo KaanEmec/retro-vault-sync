@@ -5,6 +5,7 @@
 use super::known::Held;
 use super::source::SourceFile;
 use crate::catalog::files::{FileHash, FileKind, NewFile};
+use crate::copy::Present;
 use crate::drive::size_on_drive;
 use crate::durable;
 use crate::error::IoPath;
@@ -102,6 +103,8 @@ pub(super) struct Stage<'a> {
     /// Paths that files of the running batch will get, with one spelling for names that
     /// a drive takes for the same.
     reserved: HashSet<String>,
+    /// What the vault's folders held before, and every name given out since.
+    present: Present,
 }
 
 /// A file on its way to its final name, relative to the vault.
@@ -131,7 +134,8 @@ impl<'a> Stage<'a> {
         clean_up(vault, operation)?;
         let folder = folder_of(vault, operation)?;
         fs::create_dir_all(&folder).at(&folder)?;
-        Ok(Stage { vault, operation, folder, count: 0, reserved: HashSet::new() })
+        let (count, reserved, present) = (0, HashSet::new(), Present::default());
+        Ok(Stage { vault, operation, folder, count, reserved, present })
     }
 
     /// Copies one file and reads the copy again to compare it.
@@ -178,8 +182,10 @@ impl<'a> Stage<'a> {
                 is_free = is_free && self.reserve(path, false)?;
             }
             if is_free {
-                let used = names.paths.iter().chain(&own_folder);
-                self.reserved.extend(used.map(|path| file_names::key(path, ANY_DRIVE)));
+                for path in names.paths.iter().chain(&own_folder) {
+                    self.reserved.insert(file_names::key(path, ANY_DRIVE));
+                    self.present.add(path);
+                }
                 return Ok(names.paths);
             }
         }
@@ -188,10 +194,11 @@ impl<'a> Stage<'a> {
 
     /// Whether the path is free and now belongs to the caller. `Straße` and `STRASSE` are one
     /// name on some drives and two on others, so the drive itself is asked, with an empty file.
-    fn reserve(&self, path: &str, is_folder: bool) -> std::result::Result<bool, Failure> {
+    fn reserve(&mut self, path: &str, is_folder: bool) -> std::result::Result<bool, Failure> {
         if self.reserved.contains(&file_names::key(path, ANY_DRIVE))
             || self.vault.root().join(path).symlink_metadata().is_ok()
             || self.vault.catalog.is_taken(path)?
+            || self.present.has(self.vault, path)?
         {
             return Ok(false);
         }
