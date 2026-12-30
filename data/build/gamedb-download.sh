@@ -2,6 +2,8 @@
 # Downloads the lists the game database is built from. Usage: gamedb-download.sh <folder>
 # No-Intro blocks automated downloads: fetch its daily pack by hand in a browser
 # (datomatic.no-intro.org) and put the zip or the .dat files into <folder>/no-intro/.
+# Redump's robots.txt blocks /datfile/ since December 2026: fetch the lists named under
+# `redump` in ../gamedb/lists.tsv by hand from redump.info and put them into <folder>/redump/.
 set -eu
 
 out=${1:?usage: gamedb-download.sh <folder>}
@@ -15,7 +17,6 @@ printf '%s\n' "$mame_tag" >"$out/mame/version.txt"
 
 while IFS="$tab" read -r source list system download; do
   case $source in
-    redump) get "https://redump.info/datfile/$download" "$out/redump/$download.zip" ;;
     mame) get "https://raw.githubusercontent.com/mamedev/mame/$mame_tag/hash/$download.xml" "$out/mame/$download.xml" ;;
   esac || echo "not downloaded: $source $list" >&2
 done <"$table"

@@ -39,10 +39,8 @@
     background: currentColor;
     opacity: 0.68;
   }
-  @container list (max-width: 480px) {
-    span {
-      width: 51px;
-      font-size: 10.5px;
-    }
+  :global(:where(.w480)) span {
+    width: 51px;
+    font-size: 10.5px;
   }
 </style>

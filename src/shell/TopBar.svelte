@@ -82,7 +82,7 @@
     gap: 8px;
     margin-left: auto;
   }
-  @container stage (max-width: 880px) {
+  @media (max-width: 880px) {
     .toggle {
       display: inline-flex;
     }
@@ -90,7 +90,7 @@
       display: none;
     }
   }
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     header {
       gap: 8px;
     }

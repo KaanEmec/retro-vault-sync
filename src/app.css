@@ -62,9 +62,10 @@ body {
   letter-spacing: -0.005em;
   overflow-wrap: anywhere;
 }
-/* Breakpoints ask the size of this container, so page zoom counts too. */
+/* The window's breakpoints are media queries, so page zoom counts too: WebKitGTK checks container
+   queries against the size without zoom. Sizes in cqw still follow this container's width. */
 #app {
-  container: stage / inline-size;
+  container-type: inline-size;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -277,17 +278,17 @@ input[type='checkbox'] {
   margin-bottom: 11px;
 }
 
-@container stage (max-width: 1050px) {
+@media (max-width: 1050px) {
   .split {
     gap: 17px;
   }
 }
-@container stage (max-width: 880px) {
+@media (max-width: 880px) {
   .stage {
     --side: 18px;
   }
 }
-@container stage (max-width: 695px) {
+@media (max-width: 695px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
