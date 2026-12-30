@@ -2,7 +2,7 @@
 // dialogs with xdotool, as a person would. Shared by the scripts next to it.
 
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomFillSync } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -27,9 +27,18 @@ export async function withApp(app, steps) {
   })).sessionId
   try {
     await steps()
+  } catch (error) {
+    console.log(`--- the window showed:\n${await text().catch(() => '')}\n---`)
+    throw error
   } finally {
+    // Ending the session leaves the app running inside the AppImage, and it keeps the vault.
+    // Without a window manager there is no close button: this is what the window does once a
+    // person closed it.
+    await js(`window.__TAURI_INTERNALS__.invoke('plugin:window|destroy', { label: 'main' })`).catch(() => {})
     await wd('DELETE', `/session/${session}`).catch(() => {})
   }
+  const running = () => { try { return execFileSync('pgrep', ['-l', 'retro-vault'], { encoding: 'utf8' }) } catch { return '' } }
+  await until('the app to end', () => !running(), 10).catch(error => { console.log(running()); throw error })
 }
 
 // The first visible control whose name matches, as a person reads it.
@@ -121,3 +130,61 @@ export function check(what, ok) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
   if (!ok) process.exitCode = 1
 }
+
+// An invented library big enough to stop while it copies: 20 games of 32 MB of random bytes in
+// an ES-DE layout. A copy of it takes several seconds even on a fast disk.
+export const GAMES = 20
+export function bigLibrary(folder) {
+  const roms = path.join(folder, 'ROMs/gba')
+  if (fs.existsSync(roms)) return
+  fs.mkdirSync(roms, { recursive: true })
+  const bytes = Buffer.alloc(32 << 20)
+  for (let i = 1; i <= GAMES; i++) fs.writeFileSync(path.join(roms, `Game ${i}.gba`), randomFillSync(bytes))
+}
+
+// Whether folder `b` holds the games of folder `a`, each once and with the same bytes.
+export function sameGames(a, b) {
+  const games = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => !name.startsWith('.')).sort() : []
+  const [want, got] = [games(a), games(b)]
+  return want.join() === got.join() && want.every(name => sha256(path.join(a, name)) === sha256(path.join(b, name)))
+}
+
+// Temporary copies an export leaves until it goes on or is discarded.
+export function leftovers(folder) {
+  return fs.readdirSync(folder, { recursive: true }).filter(file => path.basename(file).startsWith('.rvs-'))
+}
+
+// First opening: import all of `library` into a new vault in `vault`.
+export async function importLibrary(library, vault) {
+  await see('Bring your games together')
+  await click('^Import my games')
+  await pick('^Local folder', library)
+  await click('^Scan source$', 60)
+  await see(`${GAMES} games ready to import`, 60)
+  await pick('^Choose vault folder', vault)
+  await click('^Start import$')
+}
+
+// Export the whole vault to ES-DE in `folder`, up to the review.
+export async function reviewExport(folder, way = 'Local folder') {
+  await click('^Export$', 300)
+  await pick(`^${way}`, folder)
+  await choose('^Format$', 'ES-DE')
+  await choose('^Target platform$', 'Linux')
+  await click('^Review export$')
+  await see('EXPORT SUMMARY')
+}
+
+// A restarted app reopens the vault where it was.
+export async function vaultOpens(name) {
+  await see(`${name} · 640 MB of games`, 60)
+  check(`${name} opens again with its ${GAMES} games`, (await text()).includes(`${GAMES} verified`))
+}
+
+// Waits until a running copy has checked `percent` of its bytes.
+export const reach = percent => until(`${percent}% copied`, async () => {
+  const shown = (await text()).match(/^(\d+)%$/m)
+  return shown && Number(shown[1]) >= percent
+}, 120)
+
+export const isOff = pattern => js(`${FIND}; return Boolean(hit?.disabled)`, pattern, 'button')
