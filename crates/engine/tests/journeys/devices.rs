@@ -157,7 +157,6 @@ const ES_DE_GBA: &str = r#"<?xml version="1.0"?>
 	<game>
 		<path>./Drift.gba</path>
 		<name>Drift</name>
-		<sortname>Drift</sortname>
 	</game>
 	<game>
 		<path>./Orbit (World) (Rev 1).gba</path>
@@ -289,7 +288,6 @@ const BATOCERA_GBA: &str = r#"<?xml version="1.0"?>
 	<game>
 		<path>./Drift.gba</path>
 		<name>Drift</name>
-		<sortname>Drift</sortname>
 	</game>
 	<game>
 		<path>./Orbit (World) (Rev 1).gba</path>

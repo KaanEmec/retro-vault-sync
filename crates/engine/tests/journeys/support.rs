@@ -73,7 +73,24 @@ pub fn plan_export(vault: &Vault, request: &export::Request) -> export::Plan {
 pub fn export(vault: &Vault, request: &export::Request) -> export::report::Report {
     let (_, report) = export::write::write(vault, plan_export(vault, request), &()).unwrap();
     assert_eq!(report.failed, [], "{}", request.target);
+    assert_no_path_of_this_computer(&request.root, &[&request.root, vault.root()]);
     report
+}
+
+/// Lists and playlists are for the device. A folder of the computer that wrote them breaks there.
+fn assert_no_path_of_this_computer(folder: &Path, roots: &[&Path]) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            // The app's own notes are for this computer.
+            if !path.ends_with(".retro-vault-sync") {
+                assert_no_path_of_this_computer(&path, roots);
+            }
+        } else if let Ok(text) = String::from_utf8(fs::read(&path).unwrap()) {
+            let found = roots.iter().find(|root| text.contains(root.to_str().unwrap()));
+            assert_eq!(found, None, "{}", path.display());
+        }
+    }
 }
 
 pub fn games(vault: &Vault) -> Vec<Release> {

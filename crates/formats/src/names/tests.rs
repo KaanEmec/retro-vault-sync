@@ -139,7 +139,8 @@ fn the_details_beside_title_and_region_are_kept() {
     let tower = parse("Glass Tower, The (19xx)(Loom)(GB)(M3)[aka Tower].tap", false);
     assert_eq!(tower.language_count, Some(3));
     assert_eq!(tower.alt_title.as_deref(), Some("Tower"));
-    assert_eq!(tower.sort_title, "Glass Tower, The");
+    assert_eq!(tower.fields()[&Field::SortTitle], "Glass Tower, The");
+    assert!(!tosec.fields().contains_key(&Field::SortTitle), "it is the title itself");
     assert!(!tower.fields().contains_key(&Field::ReleaseDate));
 
     let whdload = parse("StarHopper_v1.2_AGA_2Disk.lha", false);
