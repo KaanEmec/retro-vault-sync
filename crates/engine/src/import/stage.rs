@@ -182,6 +182,7 @@ impl<'a> Stage<'a> {
         let list = self.folder.join(MOVES);
         let text = serde_json::to_vec(&moves).map_err(|e| Error::Invalid(e.to_string()))?;
         let mut file = File::create(&list).at(&list)?;
+        // On macOS this also makes the drive keep the copies that `hand_over` gave it.
         file.write_all(&text).and_then(|()| file.sync_all()).at(&list)?;
         for Ready { temp, file } in files {
             let to = self.vault.resolve(&file.path)?;
@@ -240,6 +241,23 @@ pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
     }
 }
 
+/// Gets the bytes of a copy to the drive before the catalog may list them. The `sync_all` of
+/// macOS makes the drive empty its whole cache as well, which takes longer than copying a small
+/// file. [`Stage::place`] does that once for all copies of a batch.
+fn hand_over(copy: &File) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor belongs to a file that is open during the call.
+        match unsafe { libc::fsync(copy.as_raw_fd()) } {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    copy.sync_all()
+}
+
 fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<Staged, Failure> {
     let name = source.path.file_name().unwrap_or_default().to_string_lossy();
     let unreadable = |e: std::io::Error| Failure::File(format!("it can't be read: {e}"));
@@ -277,7 +295,7 @@ fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<
     }
     // The time travels along. It tells the next import that nothing changed.
     let _ = to.set_modified(source.modified);
-    to.sync_all().map_err(unwritable)?;
+    hand_over(&to).map_err(unwritable)?;
     drop(to);
     check_unchanged(fs::metadata(&source.path))?;
 
