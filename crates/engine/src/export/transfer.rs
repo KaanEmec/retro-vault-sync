@@ -1,19 +1,19 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
 use super::destination::within;
-use super::manifest::{Entry, Manifest, Owner, digest, digest_of, hex, temporary};
+use super::manifest::{Entry, Manifest, Owner, create, digest, digest_of, hex, temporary};
 use super::{PlannedFile, Reason, State, What};
 use crate::error::IoPath;
+use crate::import::hand_over;
 use crate::progress::Progress;
 use crate::{Error, Result};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Smaller files are left to the system's own pace. Waiting for each takes hours on a card.
-const WORTH_WAITING: u64 = 1 << 20;
 /// Below the app's own folder.
 pub(super) const OLD_LISTS: &str = ".retro-vault-sync/old-lists";
 const OLD_LISTS_KEPT: usize = 5;
@@ -42,10 +42,12 @@ pub(super) fn put(
     checking: &dyn Fn(),
 ) -> Result<Option<Reason>> {
     let place = within(root, &file.path)?;
-    // Only conflicts with a yes get here, and lists were merged with what is there.
-    let approved = file.state == State::Conflicting || file.what == What::List;
-    // Someone may have been there since the plan was made.
-    if !approved && !is_ours(manifest, &file.path, &place)? {
+    // Only conflicts with a yes get here. It is for the file that the person was shown.
+    let approved = file.state == State::Conflicting;
+    let is_shown = file.replaces.as_ref().is_none_or(|shown| *shown == file.path);
+    // Lists were merged with what is there. Anywhere else someone may have been since the plan.
+    if !(file.what == What::List || approved && is_shown) && !is_ours(manifest, &file.path, &place)?
+    {
         return Ok(Some(Reason::ChangedThere));
     }
     let folder = place.parent().unwrap_or(root);
@@ -65,8 +67,7 @@ pub(super) fn put(
         mtime: 0,
         made_from: file.made_from.clone(),
     })?;
-    let wait = size >= WORTH_WAITING || file.what == What::List;
-    let filled = fill(&copy, bytes, &sha256, wait, progress).and_then(|()| {
+    let filled = fill(&copy, bytes, &sha256, progress).and_then(|()| {
         checking();
         if digest(&copy)? != sha256 {
             return Err(Error::Invalid(format!("the copy of {} has other bytes", file.path)));
@@ -99,14 +100,8 @@ fn is_ours(manifest: &Manifest, path: &str, place: &Path) -> Result<bool> {
     }
 }
 
-fn fill(
-    copy: &Path,
-    bytes: &Bytes,
-    sha256: &str,
-    wait: bool,
-    progress: &dyn Progress,
-) -> Result<()> {
-    let mut to = File::create(copy).at(copy)?;
+fn fill(copy: &Path, bytes: &Bytes, sha256: &str, progress: &dyn Progress) -> Result<()> {
+    let mut to = create(copy)?;
     match bytes {
         Bytes::Text(bytes) => to.write_all(bytes).at(copy)?,
         Bytes::File { path, .. } => {
@@ -134,7 +129,29 @@ fn fill(
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     // Some shares refuse it. Then the file is read again to compare it.
     let _ = to.set_modified(UNIX_EPOCH + Duration::from_secs(now / 2 * 2));
-    if wait { to.sync_all().at(copy) } else { Ok(()) }
+    hand_over(&to).at(copy)
+}
+
+/// Makes the drive keep every file that was written, so that a card can be pulled out.
+/// `folders` hold the new names.
+pub(super) fn settle(folders: &BTreeSet<PathBuf>, manifest: &Manifest) -> Result<()> {
+    folders.iter().for_each(|folder| hand_over_names(folder));
+    manifest.sync()?;
+    #[cfg(test)]
+    SETTLED.set(SETTLED.get() + 1);
+    Ok(())
+}
+
+/// Not every system and share can do this for a folder. A drive that is gone shows with the
+/// next file.
+fn hand_over_names(folder: &Path) {
+    let _ = File::open(folder).and_then(|folder| hand_over(&folder));
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often this thread made the drive keep what was written.
+    pub(super) static SETTLED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// Copies a list aside before it changes. When an export continues, the first copy stays.
@@ -147,11 +164,16 @@ pub(super) fn keep_old(root: &Path, folder: &str, path: &str) -> Result<()> {
     let parent = to.parent().unwrap_or(root);
     fs::create_dir_all(parent).at(parent)?;
     let copy = temporary(&to, path);
-    fs::copy(&from, &copy).at(&copy)?;
+    let mut file = create(&copy)?;
+    io::copy(&mut File::open(&from).at(&from)?, &mut file).at(&copy)?;
     if digest(&copy)? != digest(&from)? {
         return Err(Error::Invalid(format!("the old {path} could not be kept")));
     }
-    fs::rename(&copy, &to).at(to)
+    fs::rename(&copy, &to).at(&to)?;
+    // The list is replaced next, so its copy has to last from here on.
+    let above = to.ancestors().skip(1).take_while(|folder| folder.starts_with(root));
+    above.for_each(hand_over_names);
+    file.sync_all().at(to)
 }
 
 /// Keeps the old lists of the last exports only.

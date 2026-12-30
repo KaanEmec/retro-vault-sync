@@ -1,6 +1,6 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
-use super::destination::within;
+use super::destination::{is_one_file, within};
 use super::{PlannedGame, Reason, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
@@ -12,6 +12,10 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+/// Stands for a list that is there and can't be read. It can't be understood either, so the
+/// writer leaves the list alone and makes no other one in its place.
+const DAMAGED: &[u8] = b"<gameList><game";
 
 pub(super) struct List {
     pub path: String,
@@ -59,10 +63,13 @@ pub(super) fn render(
     let keep_first = |error: Error| {
         problem.borrow_mut().get_or_insert(error);
     };
-    let read = |path: &str| read(root, path).map_err(keep_first).ok().flatten();
+    let read = |path: &str| match read(root, path) {
+        Err(error) if is_one_file(&error, root) => Some(DAMAGED.to_vec()),
+        found => found.map_err(keep_first).ok().flatten(),
+    };
     let files = |path: &str| names(root, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
-    let rendered = match write::render(target, root_on_device, games, &destination) {
+    let mut rendered = match write::render(target, root_on_device, games, &destination) {
         Ok(rendered) => rendered,
         Err(WriteError::DeviceRoot { example, .. }) => return Ok(Rendered::DeviceRoot(example)),
     };
@@ -72,7 +79,14 @@ pub(super) fn render(
     let pending = pending(target, root, games, &rendered.unreadable)?;
     let mut lists = Vec::new();
     for (path, bytes) in rendered.files {
-        let old = self::read(root, &path)?;
+        let old = match self::read(root, &path) {
+            // Of a list without any structure, `DAMAGED` was read like a line.
+            Err(error) if is_one_file(&error, root) => {
+                rendered.unreadable.push(path);
+                continue;
+            }
+            found => found?,
+        };
         let state = match &old {
             None => State::New,
             Some(old) if *old == bytes => State::Identical,
@@ -119,7 +133,10 @@ fn pending(
             let folder = write::place(target, edits, game);
             for name in names(root, &folder)? {
                 let path = format!("{folder}/{name}");
-                let edit = read(root, &path)?.unwrap_or_default();
+                let edit = match read(root, &path) {
+                    Err(error) if is_one_file(&error, root) => continue,
+                    found => found?.unwrap_or_default(),
+                };
                 // Edits of an older list stay. The launcher ignores them as well.
                 if String::from_utf8_lossy(&edit).contains(&for_this_list) {
                     found.push(path);

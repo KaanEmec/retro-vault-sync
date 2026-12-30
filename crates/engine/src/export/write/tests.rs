@@ -278,7 +278,7 @@ fn export_write_continues_only_on_the_same_drive() {
     let (_dir, vault, card) = library();
     let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));
     plan.identity.volume = "another card".into();
-    let stored = Stored { request: plan.request.clone(), identity: plan.identity.clone() };
+    let stored = Stored::new(&vault, &plan);
     let catalog = &vault.catalog;
     let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
     catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
