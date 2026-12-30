@@ -53,7 +53,9 @@ const LATER_LISTS: &str = "
     now_lists AS (SELECT id, name, rule FROM main.game_lists),
     old_lists AS (SELECT id, name, rule FROM backup.game_lists),
     now_games AS (SELECT list_id, release_id, position FROM main.list_games),
-    old_games AS (SELECT list_id, release_id, position FROM backup.list_games)
+    -- A game that was removed since counts as a game, not as a change of its lists.
+    old_games AS (SELECT list_id, release_id, position FROM backup.list_games
+      WHERE release_id IN (SELECT id FROM main.releases))
   SELECT count(*) FROM (
     SELECT id FROM (SELECT * FROM now_lists EXCEPT SELECT * FROM old_lists)
     UNION SELECT id FROM (SELECT * FROM old_lists EXCEPT SELECT * FROM now_lists)
