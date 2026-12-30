@@ -1,6 +1,6 @@
 use super::edits::Edit;
 use super::files::{FileHash, FileKind, HashState, NewFile, Status};
-use super::operations::{OperationKind, OperationState, Reached};
+use super::operations::{OperationKind, OperationState, Reached, StopReason, Stopped};
 use super::releases::{Match, NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
 use super::*;
@@ -265,9 +265,26 @@ fn how_far_a_copy_came_is_kept_with_it() {
     let catalog = Catalog::in_memory().unwrap();
     let id = catalog.start_operation(OperationKind::Import, "/cards/old", "es-de", &()).unwrap();
     assert_eq!(catalog.reached(id).unwrap(), None);
-    let reached = Reached { games: 3, done: 10, total: 40, last_file: Some("a.sfc".into()) };
+    let stopped = Stopped { reason: StopReason::DriveGone, detail: "/cards/old".into() };
+    let reached = Reached {
+        games: 3,
+        done: 10,
+        total: 40,
+        last_file: Some("a.sfc".into()),
+        stopped: Some(stopped),
+    };
     catalog.set_reached(id, &reached).unwrap();
     assert_eq!(catalog.reached(id).unwrap(), Some(reached));
+}
+
+#[test]
+fn a_chosen_arcade_list_is_remembered_until_it_is_taken_away() {
+    let catalog = Catalog::in_memory().unwrap();
+    assert_eq!(catalog.arcade_list().unwrap(), None);
+    catalog.set_arcade_list(Some("/lists/invented.dat".as_ref())).unwrap();
+    assert_eq!(catalog.arcade_list().unwrap(), Some("/lists/invented.dat".into()));
+    catalog.set_arcade_list(None).unwrap();
+    assert_eq!(catalog.arcade_list().unwrap(), None);
 }
 
 #[test]

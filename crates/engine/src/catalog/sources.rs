@@ -7,6 +7,8 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+const ARCADE_LIST: &str = "arcade_list";
+
 /// A library that was imported. The same root and product is the same source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Source {
@@ -42,6 +44,18 @@ impl Catalog {
                 imported_at: r.get("imported_at")?,
             })
         })
+    }
+
+    /// The DAT file of arcade sets that the person chose for this vault.
+    pub fn arcade_list(&self) -> Result<Option<PathBuf>> {
+        Ok(self.meta(ARCADE_LIST)?.map(PathBuf::from))
+    }
+
+    pub fn set_arcade_list(&self, list: Option<&Path>) -> Result<()> {
+        match list {
+            Some(list) => self.set_meta(ARCADE_LIST, &list.to_string_lossy()),
+            None => self.delete_meta(ARCADE_LIST),
+        }
     }
 
     /// The folders of games in all sources, as they were when they were imported.

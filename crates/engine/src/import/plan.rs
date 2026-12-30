@@ -321,9 +321,10 @@ pub(super) fn saves(source: &Source) -> Option<Saves> {
     Some(Saves { files: source.saves.len(), place: place.into() })
 }
 
-/// Notes that `saves` and `excluded` don't cover.
+/// Notes that `saves` and `excluded` don't cover, and those about logins: the vault goes on
+/// saying which settings it doesn't have.
 pub(super) fn other_notes(source: &Source) -> Vec<Note> {
-    let covered = ["save-beside-game", "unreadable", "key-file", "login"];
+    let covered = ["save-beside-game", "unreadable", "key-file"];
     all_notes(source).filter(|n| !covered.contains(&n.code.as_str())).cloned().collect()
 }
 

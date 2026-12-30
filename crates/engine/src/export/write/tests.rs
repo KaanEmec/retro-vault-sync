@@ -274,6 +274,22 @@ fn export_write_discard_takes_only_the_unfinished_copy() {
 }
 
 #[test]
+fn export_write_continues_without_an_arcade_list_that_is_gone() {
+    let (dir, vault, card) = library();
+    let list = dir.path().join("sets.dat");
+    fs::write(&list, "<datafile></datafile>").unwrap();
+    let request = Request { arcade_list: Some(list.clone()), ..whole("onion", &card, &["gba"]) };
+    let kill = Kill { after: 1, steps: AtomicU32::new(0) };
+    let plan = planned(&vault, &request);
+    assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill))).is_err());
+    fs::remove_file(list).unwrap();
+    let vault = restarted(vault);
+    let id = vault.catalog.operations().unwrap()[0].id;
+    resume(&vault, id, &()).unwrap();
+    assert!(card.join("Roms/GBA/Orbit.gba").is_file());
+}
+
+#[test]
 fn export_write_continues_only_on_the_same_drive() {
     let (_dir, vault, card) = library();
     let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));

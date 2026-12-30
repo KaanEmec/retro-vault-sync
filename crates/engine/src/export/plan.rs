@@ -13,17 +13,14 @@ use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
-use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
-use crate::{Error, Result};
-use formats::arcade::{self, SetList};
+use crate::{Error, Result, arcade_list};
+use formats::arcade;
 use formats::model::{ExportGame, Moved};
 use formats::rules::{self, Target};
 use formats::systems;
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::BufReader;
 
 /// Fails when the destination can't take an export at all. Everything that the person can
 /// change comes back as a [`Blocker`].
@@ -47,7 +44,7 @@ pub(super) fn build(
 ) -> Result<Plan> {
     let folders = systems::folders(&target.folders)
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
-    let arcade = arcade_list(&request)?;
+    let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
@@ -132,13 +129,6 @@ fn follow_settings(
         let find = || place::moved(&request.root, target, listed, rules, notices);
         listed.moved = known.entry(listed.folder.clone()).or_insert_with(find).clone();
     }
-}
-
-fn arcade_list(request: &Request) -> Result<Option<SetList>> {
-    let Some(path) = &request.arcade_list else { return Ok(None) };
-    let file = File::open(path).at(path)?;
-    let list = SetList::read(BufReader::new(file));
-    list.map(Some).map_err(|e| Error::Invalid(format!("{}: {e}", path.display())))
 }
 
 /// What is inside the arcade archives, when there is a list to compare them with.
