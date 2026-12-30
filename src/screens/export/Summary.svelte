@@ -23,7 +23,6 @@
   let files = $state<'all' | 'excluded' | null>(null)
 
   const over = $derived(plan.blockers.some((blocker) => blocker.cause === 'space'))
-  const away = $derived(plan.blockers.some((blocker) => blocker.cause === 'destination'))
   const lostEdits = $derived(plan.losses.filter((loss) => loss.kind === 'edit'))
   const warnings = $derived(plan.warnings.filter((warning) => warning.cause !== 'excluded'))
   const media = $derived(
@@ -59,17 +58,7 @@
 
 <!-- Nothing chosen says enough in the heading. Conflicts and risks have their own place below. -->
 {#snippet fix(blocker: ExportBlocker)}
-  {#if blocker.cause === 'destination'}
-    <Notice
-      icon="drive"
-      tone="bad"
-      title={text.export.problems[blocker.problem]}
-      text={blocker.problem === 'offline'
-        ? text.export.connectDrive
-        : text.export.problemText[blocker.problem]}
-      action={checkAgain}
-    />
-  {:else if blocker.cause === 'program_open'}
+  {#if blocker.cause === 'program_open'}
     <Notice
       icon="missing"
       tone="bad"
@@ -112,21 +101,19 @@
     <h3>{text.common.games(plan.games)}</h3>
     <b>{bytes(plan.bytes)}</b>
   </div>
-  {#if !away}
-    <div class="meter">
-      <Progress
-        label={text.export.space}
-        value={plan.bytes}
-        total={Math.max(1, plan.freeBytes)}
-        tone={over ? 'bad' : 'accent'}
-      />
-    </div>
-    <small class="free">
-      {text.export.free(plan.freeBytes)} · {over
-        ? text.export.noFit
-        : text.export.left(plan.freeBytes - plan.bytes)}
-    </small>
-  {/if}
+  <div class="meter">
+    <Progress
+      label={text.export.space}
+      value={plan.bytes}
+      total={Math.max(1, plan.freeBytes)}
+      tone={over ? 'bad' : 'accent'}
+    />
+  </div>
+  <small class="free">
+    {text.export.free(plan.freeBytes)} · {over
+      ? text.export.noFit
+      : text.export.left(plan.freeBytes - plan.bytes)}
+  </small>
 
   {#each inOrder(plan.blockers) as blocker (blocker)}{@render fix(blocker)}{/each}
 
@@ -203,7 +190,9 @@
   </div>
 </aside>
 
-{#if locating}<Locate target={locating} onclose={() => (locating = null)} />{/if}
+{#if locating}
+  <Locate target={locating} exportTarget={plan.target.id} onclose={() => (locating = null)} />
+{/if}
 {#if files}
   <Files
     {plan}

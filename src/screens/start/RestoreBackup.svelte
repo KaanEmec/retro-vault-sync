@@ -5,6 +5,7 @@
   import { text } from '../../lib/text'
   import type { Backup } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import { checkFiles } from '../../parts/check.svelte'
   import Dialog from '../../parts/Dialog.svelte'
 
   /** Asks before a backup replaces the catalog, and says what gets lost. */
@@ -16,6 +17,8 @@
     busy = true
     try {
       await app.setVault(await api.restoreBackup(vaultPath, backup.id))
+      // Files may have come and gone since the backup.
+      void checkFiles(true)
     } catch (error) {
       app.fail(error)
     }

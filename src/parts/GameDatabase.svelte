@@ -101,6 +101,12 @@
         name={words.installed}
         value={words.version(database.installed.version, database.installed.bytes)}
       />
+      {#if database.offer}
+        <Info
+          name={words.newer}
+          value={words.version(database.offer.version, database.offer.bytes)}
+        />
+      {/if}
     {:else}
       <p>{words.holds}</p>
       {#if database.offer}
@@ -123,13 +129,13 @@
             ? words.progress(task.progress.done, task.progress.total)
             : words.downloading}
         </small>
-        <Button onclick={() => api.cancelTask().catch((error) => app.fail(error))}>
+        <Button onclick={() => api.cancelTask('database').catch((error) => app.fail(error))}>
           {words.stop}
         </Button>
       </div>
     {:else}
       <div class="line buttons">
-        {#if !database.installed && database.offer}
+        {#if database.offer}
           <Button kind="primary" icon="import" onclick={download}>
             {task.stopped ? words.resume : words.download}
           </Button>

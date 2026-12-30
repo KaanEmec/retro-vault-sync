@@ -15,7 +15,11 @@
 
   onMount(() => {
     void load()
-    const listening = api.onOperation(() => void load())
+    const listening = api.onOperation((next) => {
+      const known = operations?.some((one) => one.id === next.id)
+      if (known) operations = operations!.map((one) => (one.id === next.id ? next : one))
+      else void load()
+    })
     return () => void listening.then((stop) => stop())
   })
 

@@ -15,6 +15,7 @@ mod export;
 mod import;
 mod library;
 mod log;
+mod names;
 mod operations;
 mod pictures;
 mod report;

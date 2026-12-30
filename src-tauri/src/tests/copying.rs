@@ -1,13 +1,17 @@
 use super::*;
-use crate::export::{ExportRequest, plan_export, start_export};
-use crate::import::plan_import;
+use crate::export::{ExportRequest, plan_export, planned_files, start_export};
+use crate::import::{cancel_task, plan_import};
 use crate::operations::{
-    continue_operation, discard_operation, discard_preview, stop_operation, why,
+    self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
 use crate::report::{report, save_report};
+use crate::system_files::{check_file, system_file_details};
 use crate::vault::open_vault;
 use engine::catalog::operations::StopReason;
-use engine::export::Scope;
+use engine::export::{Scope, State};
+use engine::locate::{Certainty, Wanted};
+use engine::progress::Progress;
+use engine::vault::Vault;
 use fixtures::Snapshot;
 use formats::model::MediaType;
 use std::fs;
@@ -135,7 +139,7 @@ fn a_copy_says_why_it_cannot_go_on() {
     assert_eq!(reason(engine::Error::Invalid("odd".into())), StopReason::Other);
 
     fs::rename(desk.path("source"), desk.path("elsewhere")).unwrap();
-    assert!(continue_operation(&desk.app, id).is_err());
+    assert_eq!(continue_operation(&desk.app, id).unwrap().state, OperationState::Running);
     let stopped = desk.finished(id).stopped.unwrap();
     assert_eq!(stopped.reason, StopReason::DriveGone);
     assert_eq!(Path::new(&stopped.detail), desk.path("source"));
@@ -143,6 +147,44 @@ fn a_copy_says_why_it_cannot_go_on() {
     fs::rename(desk.path("elsewhere"), desk.path("source")).unwrap();
     continue_operation(&desk.app, id).unwrap();
     is_done(&desk.finished(id));
+}
+
+#[test]
+fn a_copy_stops_also_before_its_first_file() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let id = export(&desk, "folders", "card").id;
+    let compares = |_: &Vault, copy: &Copy| {
+        while !copy.cancelled() {
+            sleep(Duration::from_millis(1));
+        }
+        Err(engine::Error::Cancelled.into())
+    };
+    let vault = desk.app.vault().unwrap();
+    vault.catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
+    let goes_on = operations::start(&desk.app, Some(id), compares).unwrap();
+    assert_eq!((goes_on.state, goes_on.stage), (OperationState::Running, None));
+    assert_eq!(desk.events("operation").pop().unwrap()["state"], "running");
+    stop_operation(&desk.app, id).unwrap();
+    assert_eq!(desk.finished(id).stopped.unwrap().reason, StopReason::Person);
+
+    // Once it copies again, a crash must not show why it was stopped before.
+    let copies = move |vault: &Vault, copy: &Copy| {
+        copy.report("copying", 1, 2, "a.gba");
+        assert_eq!(vault.catalog.reached(id)?.unwrap().stopped, None);
+        Ok(vault.catalog.set_operation(id, OperationState::Done, &())?)
+    };
+    operations::start(&desk.app, Some(id), copies).unwrap();
+    is_done(&desk.finished(id));
+
+    // A new one has no number yet.
+    let app = desk.app.clone();
+    let new = std::thread::spawn(move || operations::start(&app, None, compares));
+    while !desk.app.is_copying() {
+        sleep(Duration::from_millis(1));
+    }
+    cancel_task(&desk.app, "copy".into()).unwrap();
+    assert_eq!(new.join().unwrap().unwrap_err().kind, "cancelled");
 }
 
 #[test]
@@ -157,6 +199,24 @@ fn a_stopped_import_can_be_discarded() {
     discard_operation(&desk.app, started.id).unwrap();
     assert_eq!(desk.finished(started.id).state, OperationState::Discarded);
     assert!(continue_operation(&desk.app, started.id).is_err());
+}
+
+#[test]
+fn a_stopped_export_is_discarded_after_its_card_is_gone() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    desk.import("source", Some("vault"));
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
+    let started = start_export(&desk.app, plan.id).unwrap();
+    stop_operation(&desk.app, started.id).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Interrupted);
+    fs::rename(desk.path("card"), desk.path("gone")).unwrap();
+
+    let preview = discard_preview(&desk.app, started.id).unwrap();
+    assert!(preview.offline && preview.places == [desk.path("card")], "{preview:?}");
+    discard_operation(&desk.app, started.id).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Discarded);
 }
 
 #[test]
@@ -225,6 +285,46 @@ fn an_export_waits_for_answers_and_the_second_one_has_nothing_to_do() {
     let mut request = everything(&desk, "es-de-linux", "card");
     request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
     assert_eq!(plan_export(&desk.app, request).unwrap().outcome, "up_to_date");
+}
+
+#[test]
+fn an_updated_file_is_listed_with_its_size_before() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    export(&desk, "es-de-linux", "card");
+    let ids = crate::library::game_ids(&desk.app, every_game()).unwrap();
+    crate::library::set_favorite(&desk.app, ids, true).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
+    let files = |state| planned_files(&desk.app, plan.id.clone(), state, 0, 9).unwrap().rows;
+    let updated = files(State::Updated);
+    assert!(!updated.is_empty());
+    for file in updated {
+        let there = fs::metadata(desk.path("card").join(&file.path)).unwrap().len();
+        assert_eq!(file.bytes_before, Some(there));
+        assert_ne!(file.bytes, there);
+    }
+    assert!(files(State::Identical).iter().all(|file| file.bytes_before.is_none()));
+}
+
+#[test]
+fn a_file_is_located_for_the_export_that_asks_for_it() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    fs::create_dir(desk.path("card")).unwrap();
+    export(&desk, "folders", "card");
+    let plan = plan_export(app, everything(&desk, "es-de-linux", "card")).unwrap();
+    let id = plan.warnings.iter().find_map(|warning| match &warning.locate {
+        Some(Wanted::SystemFile { id }) => Some(id.clone()),
+        _ => None,
+    });
+    let id = id.unwrap();
+    let here = Some("es-de-linux".to_string());
+    assert!(system_file_details(app, id.clone(), here.clone()).is_ok());
+    // Looking at another export in between changes nothing.
+    plan_export(app, everything(&desk, "folders", "card")).unwrap();
+    fixtures::write(&desk.path("attic"), "some.bin", b"invented");
+    let (wanted, file) = (Wanted::SystemFile { id }, desk.path("attic/some.bin"));
+    assert_eq!(check_file(app, wanted, file, here).unwrap().certainty, Certainty::Different);
 }
 
 #[test]

@@ -312,7 +312,6 @@ describe('export', () => {
       ],
     },
     { blockers: [{ cause: 'program_open', name: 'ES-DE' }, { cause: 'busy' }] },
-    { blockers: [{ cause: 'destination', problem: 'read_only' }] },
     { blockers: [{ cause: 'other_folder', text: 'The games are on another partition.' }] },
     { notices: ['This handheld has a second card.'] },
     { arcadeList: { path: '/Games/sets.dat', readable: false } },
@@ -333,7 +332,14 @@ describe('a copy', () => {
         const [report] = world.reports
         const item = { name: 'Sunward (USA).sfc', detail: 'The card was removed.' }
         const losses = [
-          { kind: 'field', field: 'genre', mediaKind: null, games: 3, example: null } as const,
+          {
+            kind: 'field',
+            field: 'genre',
+            mediaKind: null,
+            games: 3,
+            example: null,
+            detail: null,
+          } as const,
         ]
         world.reports.unshift({
           ...report!,

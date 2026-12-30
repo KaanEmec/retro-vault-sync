@@ -34,6 +34,7 @@
   let choices = $state.raw(untrack(() => first.choices))
   let systems = $state.raw<System[]>([])
   let waiting = $state(false)
+  let starting = $state(false)
   let started = $state<number | null>(null)
 
   const blocked = (blocker: ImportBlocker) => plan.blockers.includes(blocker)
@@ -100,11 +101,12 @@
   }
 
   async function start() {
-    waiting = true
+    waiting = starting = true
     try {
       started = (await api.startImport(plan.scanId, choices)).id
     } catch (error) {
       app.fail(error)
+      starting = false
       // The engine checked again. The new plan says what is in the way.
       await change({})
     }
@@ -218,6 +220,11 @@
       {/if}
       <p role="status">{obstacle ?? text.import.promise}</p>
       <div class="actions">
+        {#if starting}
+          <Button icon="pause" onclick={() => api.cancelTask('copy').catch((e) => app.fail(e))}>
+            {text.progress.stop}
+          </Button>
+        {/if}
         <Button
           kind="primary"
           icon="import"

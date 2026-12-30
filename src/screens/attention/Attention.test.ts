@@ -196,3 +196,33 @@ test('a picture without a game is linked to the one that the person finds', asyn
   await waitFor(() => expect(within(questions()).queryByText('stray 0.png')).toBeNull())
   expect(within(questions()).getAllByText('stray 1.png')[0]).toBeVisible()
 })
+
+test('of thousands of missing files a hundred are drawn at first', async () => {
+  const { user } = await openAttention({
+    arrange: (_, api) => {
+      const ask = api.attention
+      api.attention = async (ignored) => {
+        const answer = await ask(ignored)
+        const [first] = answer.problems
+        const problems = Array.from({ length: 3000 }, (_, i) => ({ ...first!, id: `lost-${i}` }))
+        return { ...answer, problems }
+      }
+    },
+  })
+  const rows = () => problems().querySelectorAll('ul > li').length
+  expect(rows()).toBe(100)
+  expect(problems()).toHaveTextContent('3,000')
+  await user.click(button('Show 100 more of 3,000'))
+  expect(rows()).toBe(200)
+})
+
+test('a check goes on while another place is open', async () => {
+  const { user, world } = await openAttention()
+  world.tick = 60
+  await user.click(button('Check files'))
+  await user.click(railItem('Settings'))
+  await user.click(railItem('Needs attention'))
+  expect(screen.getByRole('progressbar', { name: 'Checking files' })).toBeVisible()
+  await user.click(button('Stop'))
+  expect(await screen.findByRole('button', { name: 'Check files' })).toBeVisible()
+})

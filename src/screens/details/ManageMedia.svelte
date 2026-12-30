@@ -70,7 +70,7 @@
   /** What the dialog of the system offers. The engine looks at the content. */
   const extensions = (kind: MediaType) => {
     if (kind === 'video') return ['mp4', 'm4v', 'mkv', 'webm', 'avi', 'mov']
-    if (kind === 'manual') return ['pdf', 'cbz', 'epub', 'txt']
+    if (kind === 'manual') return ['pdf', 'cbz']
     return ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']
   }
   const add = () =>

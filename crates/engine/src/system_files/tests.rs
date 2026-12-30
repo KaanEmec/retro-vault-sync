@@ -184,6 +184,29 @@ fn settings_are_linked_to_their_game_console_and_core() {
 }
 
 #[test]
+fn a_settings_file_that_two_cores_share_is_one_row() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "snes", "Orbit", "Europe");
+    add_game(&vault, "gba", "Kite", "Europe");
+    let file = put(&vault, FileKind::Settings, "configs/shared/keys.cfg", b"a = b");
+    for (core, system) in [("Snes9x", "snes"), ("bsnes", "snes"), ("mGBA", "gba")] {
+        let use_ = SettingsUse {
+            emulator: format!("retroarch/{core}"),
+            preset: "default".into(),
+            kind: "override".into(),
+            system: Some(system.into()),
+            release: None,
+        };
+        vault.catalog.add_settings_use(file, &use_).unwrap();
+    }
+    let rows = rows(&vault, None).unwrap();
+    let shared: Vec<_> = rows.iter().filter(|row| row.name == "keys.cfg").collect();
+    assert!(matches!(shared[..], [row] if row.games == 2), "{rows:#?}");
+    let owner = &shared[0].used_by;
+    assert!(owner.contains("Snes9x") && owner.contains("bsnes") && owner.contains("mGBA"));
+}
+
+#[test]
 fn a_password_is_found_nowhere_in_the_vault() {
     let (dir, vault) = vault();
     let hint = retroarch(&dir.path().join("card/RetroArch"));

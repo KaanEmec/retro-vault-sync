@@ -78,7 +78,7 @@ test('progress without a known total has no percentage', () => {
 
 test('fields that only the old library knows are named once', () => {
   const none = { field: null, mediaKind: null, example: null }
-  render(Losses, { losses: [{ ...none, kind: 'unknown', games: 3, names: 'x-shelf, x-lent' }] })
+  render(Losses, { losses: [{ ...none, kind: 'unknown', games: 3, detail: 'x-shelf, x-lent' }] })
   expect(screen.getByText('Fields that only the old library knows')).toBeVisible()
   expect(screen.getByText('x-shelf, x-lent')).toBeVisible()
 })

@@ -131,6 +131,7 @@ export function operationsApi(world: World): OperationsApi {
         files: 3,
         bytes: find(id).operation.doneBytes,
         places: [`${find(id).root}/.unfinished`],
+        offline: false,
       }
     },
     async discardOperation(id) {

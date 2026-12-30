@@ -177,3 +177,17 @@ test('a linked game is opened in the vault', async () => {
     expect(screen.getByRole('row', { name: new RegExp(`^${title},`) })).toHaveFocus(),
   )
 })
+
+test('closing the dialog ends a search through a folder, which shows how far it is', async () => {
+  const { user, world, api } = await openFiles()
+  world.tick = 5000
+  const cancel = vi.spyOn(api, 'cancelTask')
+  await user.click(screen.getByRole('button', { name: 'Look through a folder' }))
+  const dialog = screen.getByRole('dialog', { name: 'Look through a folder' })
+  await user.click(within(dialog).getByRole('button', { name: 'Look through a folder' }))
+  expect(await within(dialog).findByRole('progressbar')).toBeVisible()
+  expect(cancel).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(cancel).toHaveBeenCalledExactlyOnceWith('scan')
+  expect(world.tasks.size).toBe(0)
+})

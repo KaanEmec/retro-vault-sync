@@ -143,6 +143,7 @@ export function systemFilesApi(world: World): SystemFilesApi {
     },
     checkFile: async (target, path) => match(target, path),
     async findMissingFiles(folder) {
+      await world.work('scan', (step) => step({ done: 0, total: 0, current: 'BIOS' }))
       const targets: T.LocateTarget[] = [
         ...systemFileRows(world)
           .filter((file) => file.condition === 'missing')

@@ -103,7 +103,6 @@ test('an open launcher blocks until it is closed and checked again', async () =>
 })
 
 test.each<[ExportBlocker, string, string]>([
-  [{ cause: 'destination', problem: 'offline' }, 'Location unavailable', 'Connect the card'],
   [{ cause: 'busy' }, 'Another copy is still open', 'Finish or discard it'],
   [{ cause: 'file_too_large', name: 'Voyage.iso' }, 'A file is too large', 'Voyage.iso. Leave'],
   [
@@ -118,14 +117,6 @@ test.each<[ExportBlocker, string, string]>([
   expect(headline()).toHaveTextContent(title)
   expect(summary()).toHaveTextContent(fix)
   expect(startButton()).toBeDisabled()
-})
-
-test('an offline destination shows no free space', async () => {
-  await planned(() => ({
-    outcome: 'blocked',
-    blockers: [{ cause: 'destination', problem: 'offline' }],
-  }))
-  expect(summary()).not.toHaveTextContent('free')
 })
 
 test('lists with full paths ask where the device sees the folder', async () => {
@@ -179,6 +170,7 @@ test('files are listed by state with their paths', async () => {
   expect(dialog.getByText('scph5501.bin, scph5500.bin')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Updated/ }))
   expect(await dialog.findByText('ES-DE/gamelists/snes/gamelist.xml')).toBeVisible()
+  expect(dialog.getByText('Before 3 KB, after 4 KB')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Different/ }))
   expect(await dialog.findByText('A different file is already there.')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Identical/ }))
@@ -191,6 +183,36 @@ test('excluded games are listed with the reason', async () => {
   const dialog = within(screen.getByRole('dialog', { name: 'Games left out' }))
   expect(await dialog.findByText('Blue Meridian')).toBeVisible()
   expect(dialog.getAllByText('Its file is not verified.')).toHaveLength(6)
+})
+
+test('two files with one name are both listed as left out', async () => {
+  const { user } = await openReview('MinUI', undefined, {
+    arrange: (_, api) => {
+      const file = {
+        path: 'Roms/A/patch.bps',
+        state: 'excluded',
+        bytes: 1,
+        title: null,
+        bytesBefore: null,
+      } as const
+      const rows = ['first', 'second'].map((reason) => ({ ...file, reason }))
+      api.plannedFiles = async () => ({ total: 2, rows })
+    },
+  })
+  await user.click(button('6 games left out · Review'))
+  expect(await screen.findByText('first')).toBeVisible()
+  expect(screen.getByText('second')).toBeVisible()
+})
+
+test('a missing file is looked for with the target of the reviewed export', async () => {
+  const { user, api } = await openReview('ES-DE', 'Linux')
+  const details = vi.spyOn(api, 'systemFileDetails')
+  const check = vi.spyOn(api, 'checkFile')
+  await user.click(button('Locate file'))
+  await user.click(await screen.findByRole('button', { name: 'Choose file' }))
+  await waitFor(() => expect(check).toHaveBeenCalledOnce())
+  expect(check.mock.lastCall![2]).toBe('es-de-linux')
+  expect(details).toHaveBeenCalledWith('scph5502.bin', 'es-de-linux')
 })
 
 test('a warning names its cause, games and fix, and advice about the card is shown', async () => {

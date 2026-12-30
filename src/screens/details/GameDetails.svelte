@@ -12,8 +12,10 @@
   import Locate from '../../parts/Locate.svelte'
   import Row from '../../parts/Row.svelte'
   import Status from '../../parts/Status.svelte'
+  import RemoveDialog from '../vault/RemoveDialog.svelte'
+  import SystemDialog from '../vault/SystemDialog.svelte'
   import TagDialog from '../vault/TagDialog.svelte'
-  import EditDetails from './EditDetails.svelte'
+  import EditDetails, { hasDraft } from './EditDetails.svelte'
   import GameFiles from './GameFiles.svelte'
   import Gallery from './Gallery.svelte'
   import ManageMedia from './ManageMedia.svelte'
@@ -43,7 +45,10 @@
 
   // The dialogs keep the game they were opened for, so a draft survives changes in the list.
   type Open =
-    | { dialog: 'edit' | 'more' | 'tags' | 'picture' | 'manage'; game: GameDetails }
+    | {
+        dialog: 'edit' | 'more' | 'tags' | 'system' | 'remove' | 'picture' | 'manage'
+        game: GameDetails
+      }
     | { dialog: 'locate'; target: LocateTarget }
   let open = $state.raw<Open | null>(null)
   const close = () => (open = null)
@@ -57,7 +62,8 @@
       (error) => {
         if (!current) return
         game = null
-        app.fail(error)
+        // It was just removed, and the list goes on to another one.
+        if (error.kind !== 'invalid') app.fail(error)
       },
     )
     return () => (current = false)
@@ -66,6 +72,7 @@
   function show(details: GameDetails) {
     if (details.id === gameId) game = details
     if (open && 'game' in open && open.game.id === details.id) open = { ...open, game: details }
+    if (!open && hasDraft(details.id)) open = { dialog: 'edit', game: details }
   }
 
   async function run(work: Promise<void>) {
@@ -219,6 +226,10 @@
   <Locate target={open.target} onclose={close} />
 {:else if open?.dialog === 'tags'}
   <TagDialog gameIds={[open.game.id]} name={open.game.title} onclose={close} />
+{:else if open?.dialog === 'system'}
+  <SystemDialog gameIds={[open.game.id]} onclose={close} />
+{:else if open?.dialog === 'remove'}
+  <RemoveDialog gameIds={[open.game.id]} onclose={close} />
 {:else if open?.dialog === 'more'}
   {const { game } = $derived(open)}
   {const file = $derived(fileOnDisk(game))}
@@ -243,6 +254,18 @@
         icon="tag"
         title={text.details.editTags}
         onclick={() => (open = { dialog: 'tags', game })}
+      />
+      <Row
+        icon="folder"
+        title={text.vault.changeSystem}
+        text={text.vault.changeSystemText}
+        onclick={() => (open = { dialog: 'system', game })}
+      />
+      <Row
+        icon="remove"
+        title={text.vault.remove}
+        text={text.vault.removeText}
+        onclick={() => (open = { dialog: 'remove', game })}
       />
     </div>
   </Dialog>

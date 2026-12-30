@@ -314,3 +314,42 @@ describe('a tag', () => {
     await waitFor(() => expect(railItem('Travel')).toBeVisible())
   })
 })
+
+test('what was typed just before another list opens is not searched there', async () => {
+  await openApp()
+  await summary(/^42 games/)
+  await fireEvent.input(search(), { target: { value: 'tide' } })
+  await fireEvent.click(railItem('Super Nintendo'))
+  await summary(/^8 games/)
+  await new Promise((done) => setTimeout(done, 200))
+  expect(await summary(/^8 games/)).toBeVisible()
+  expect(search()).toHaveValue('')
+})
+
+test('Shift after sorting ticks no range from the order before', async () => {
+  const { user } = await openApp()
+  await summary(/^42 games/)
+  await user.click(screen.getByLabelText('Select Afterglow'))
+  await user.click(screen.getByRole('button', { name: 'Region' }))
+  await waitFor(() => expect(titles()[1]).not.toBe('Afterglow'))
+  await user.keyboard('{Shift>}')
+  await user.click(screen.getByLabelText(`Select ${titles()[8]}`))
+  await user.keyboard('{/Shift}')
+  expect(await screen.findByText('2 selected')).toBeVisible()
+})
+
+test('clearing a search draws the rows in view, also far from the focused game', async () => {
+  const { user } = await openApp({ games: manyGames(1_000) })
+  await summary(/^1,000 games/)
+  await user.keyboard('{End}')
+  await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-rowindex', '1001'))
+  const scroller = document.querySelector('.scroller')!
+  scroller.scrollTop = 0
+  await fireEvent.scroll(scroller)
+  await waitFor(() => expect(titles()[0]).toBe('Action Squad'))
+  await user.type(search(), 'tide')
+  await waitFor(() => expect(titles()[0]).toBe('Tidepool'))
+  await user.clear(search())
+  await summary(/^1,000 games/)
+  await waitFor(() => expect(titles()[0]).toBe('Action Squad'))
+})

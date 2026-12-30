@@ -46,12 +46,26 @@ test('lost edits come first in the report, with both values', async () => {
   const example = { title: 'Bitstream', vault: 'Bitstream Deluxe', destination: 'Bitstream (USA)' }
   await withReport({
     losses: [
-      { kind: 'media', field: null, mediaKind: 'video', games: 21, example: null },
-      { kind: 'edit', field: 'title', mediaKind: null, games: 23, example },
+      { kind: 'media', field: null, mediaKind: 'video', games: 21, example: null, detail: null },
+      { kind: 'edit', field: 'title', mediaKind: null, games: 23, example, detail: null },
     ],
   })
   expect(screen.getByText('Not shown at the destination · 2').parentElement).toHaveTextContent(
     /Your edit · Title 23 games Bitstream Deluxe → Bitstream \(USA\)\s*Video 21 games$/,
+  )
+})
+
+test('what only changes or is one of several is not called lost', async () => {
+  const loss = { field: null, mediaKind: null, games: 2, example: null, detail: null }
+  await withReport({
+    losses: [
+      { ...loss, kind: 'alternate', mediaKind: 'cover' },
+      { ...loss, kind: 'changed', field: 'rating', detail: 'Shown in five steps' },
+      { ...loss, kind: 'changed', field: 'players' },
+    ],
+  })
+  expect(screen.getByText(/^Not shown at the destination/).parentElement).toHaveTextContent(
+    /only the main one shows.*Shown in five steps.*may look different/,
   )
 })
 

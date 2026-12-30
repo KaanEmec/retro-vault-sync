@@ -2,6 +2,7 @@
 
 use crate::arcade::{self, ArcadeList};
 use crate::error::{ApiError, FolderQuestion, Result, refused};
+use crate::names::place_name;
 use crate::operations::{self, Copy, Operation};
 use crate::state::{App, TaskReporter, lock};
 use crate::{database, log, vault};
@@ -18,7 +19,7 @@ use formats::detect::{self, Found};
 use formats::read::{self, ReadError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -168,8 +169,12 @@ fn question(found: &Found, message: String) -> ApiError {
     error
 }
 
-pub fn cancel_task(app: &App) -> Result<()> {
-    app.task.cancel();
+/// `task` is a name from `TaskProgress`.
+pub fn cancel_task(app: &App, task: String) -> Result<()> {
+    match task.as_str() {
+        "copy" => app.cancel_copy(),
+        task => app.job(task).cancel(),
+    }
     Ok(())
 }
 
@@ -236,7 +241,7 @@ fn plan(
 ) -> Result<ImportPlan> {
     let plan = engine_plan(app, scan, &choices, progress)?;
     let found = &scan.source.request.found;
-    let names = |paths: Vec<PathBuf>| paths.iter().map(|path| name(path)).collect();
+    let names = |paths: Vec<PathBuf>| paths.iter().map(|path| place_name(path)).collect();
     let mut blockers: Vec<String> = plan.blockers.iter().map(ToString::to_string).collect();
     if app.is_copying() {
         blockers.push("busy".into());
@@ -286,10 +291,6 @@ fn plan(
     })
 }
 
-fn name(path: &Path) -> String {
-    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
-}
-
 pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> Result<Operation> {
     app.refuse_while_copying()?;
     let scan = scan(app, &scan_id)?;
@@ -327,13 +328,17 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
 }
 
 /// Reads new files for their fingerprints and looks up their games, in the background. It goes
-/// on where it stopped, so it is called at every start and after every import.
+/// on where it stopped, so it is called at every start and after every import. The end of a
+/// download calls it, too, and until then the database file must stay closed.
 pub fn recognise_games(app: &Arc<App>) {
     struct Quiet<'a>(&'a AtomicBool);
     impl Progress for Quiet<'_> {
         fn cancelled(&self) -> bool {
             self.0.load(Ordering::Relaxed)
         }
+    }
+    if app.download.is_running() {
+        return;
     }
     let app = app.clone();
     thread::spawn(move || {

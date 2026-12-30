@@ -31,8 +31,10 @@ pub struct App {
     pub folders: Folders,
     send: Box<Sender>,
     pub open: Mutex<Open>,
-    /// Scan, file check, rebuild or download: work that one screen waits for.
+    /// Scan, file check or rebuild: work that one screen waits for.
     pub task: Job,
+    /// The game database. It needs no vault, so it goes on beside everything else.
+    pub download: Job,
     /// Full fingerprints after an import. The person doesn't wait for it.
     pub hashing: Job,
     /// The import or export that runs.
@@ -66,6 +68,7 @@ impl App {
             send: Box::new(send),
             open: Mutex::default(),
             task: Job::default(),
+            download: Job::default(),
             hashing: Job::default(),
             copying: Mutex::default(),
             scan: Mutex::default(),
@@ -241,13 +244,18 @@ impl Progress for TaskReporter<'_> {
 }
 
 impl App {
+    /// The job that runs a task of this name.
+    pub fn job(&self, task: &str) -> &Job {
+        if task == "database" { &self.download } else { &self.task }
+    }
+
     /// Runs work that a screen waits for, with its progress as events.
     pub fn run_task<T>(
         &self,
         task: &'static str,
         work: impl FnOnce(&TaskReporter) -> Result<T>,
     ) -> Result<T> {
-        self.task.run(task, |stop| {
+        self.job(task).run(task, |stop| {
             work(&TaskReporter {
                 app: self,
                 task,

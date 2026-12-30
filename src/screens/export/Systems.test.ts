@@ -180,3 +180,14 @@ test('ticks made while a plan is worked out are planned together', async () => {
   expect(most).toBe(1)
   expect(scopes.at(-1)).toEqual(['psx', 'gba'])
 })
+
+test('a search asks once and not for every system', async () => {
+  const { user, api } = await openReview('ES-DE', 'Linux')
+  await user.type(search(), 'night')
+  await screen.findByRole('checkbox', { name: 'Night Ferry' })
+  const gameIds = vi.spyOn(api, 'gameIds')
+  await user.clear(search())
+  await user.type(search(), 'tide')
+  await screen.findByRole('checkbox', { name: 'Tidepool' })
+  expect(gameIds.mock.calls.length).toBeLessThan(3)
+})

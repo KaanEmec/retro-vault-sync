@@ -1,6 +1,17 @@
+<script lang="ts" module>
+  /** What was typed and neither saved nor discarded, by vault and game. When the drive drops out
+   *  for a moment the dialog goes away, and it comes back with these. */
+  export const drafts = new Map<string, Record<string, string>>()
+  const vault = () => (app.vault?.state === 'open' ? app.vault.vault.id : '')
+  const keyOf = (game: number) => `${vault()} ${game}`
+
+  export const hasDraft = (game: number) => drafts.has(keyOf(game))
+</script>
+
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
   import { genreNames } from '../../lib/genres'
   import { errorText, text } from '../../lib/text'
   import type { DetailChanges, Field, GameDetails } from '../../lib/types'
@@ -38,7 +49,10 @@
   const shown = (field: Field) => before.get(field)?.value ?? ''
   const original = (field: Field) => before.get(field)?.original ?? ''
 
-  let draft = $state(Object.fromEntries(fields.map((field) => [field, shown(field)])))
+  const key = untrack(() => keyOf(game.id))
+  let draft = $state(
+    drafts.get(key) ?? Object.fromEntries(fields.map((field) => [field, shown(field)])),
+  )
   let tried = $state(false)
   let saving = $state(false)
   let asking = $state(false)
@@ -97,22 +111,31 @@
       form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
       return
     }
-    if (!changed) return onclose()
+    if (!changed) return close()
     saving = true
     problem = null
     try {
       onsaved(await api.saveDetails(game.id, changes))
-      onclose()
+      close()
     } catch (error) {
       problem = errorText(error).text
       saving = false
     }
   }
 
+  $effect(() => {
+    if (changed) drafts.set(key, $state.snapshot(draft))
+    else drafts.delete(key)
+  })
+  function close() {
+    drafts.delete(key)
+    onclose()
+  }
+
   /** Every way out goes through here, so that a draft is never lost without a question. */
   function leave() {
     if (changed) asking = true
-    else onclose()
+    else close()
   }
 
   $effect(() => {
@@ -217,7 +240,7 @@
     <p>{text.editDetails.discardText}</p>
     {#snippet actions()}
       <Button kind="plain" onclick={() => (asking = false)}>{text.editDetails.keep}</Button>
-      <Button kind="primary" icon="remove" onclick={onclose}>{text.editDetails.discard}</Button>
+      <Button kind="primary" icon="remove" onclick={close}>{text.editDetails.discard}</Button>
     {/snippet}
   </Dialog>
 {/if}

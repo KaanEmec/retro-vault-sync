@@ -2,6 +2,7 @@
 
 mod arcade;
 mod copying;
+mod database;
 mod end_to_end;
 mod library;
 mod shapes;

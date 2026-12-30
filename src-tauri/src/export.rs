@@ -9,6 +9,7 @@ use crate::arcade::ArcadeList;
 use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
 use crate::library::system;
+use crate::names::file_name;
 use crate::operations::{self, Copy, DiscardPreview, Operation};
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
@@ -17,7 +18,7 @@ use engine::catalog::search::SystemTotal;
 use engine::export::place;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
-use engine::export::write;
+use engine::export::write::{self, Leftover};
 use engine::export::{
     self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, What,
 };
@@ -128,7 +129,7 @@ pub struct Loss {
     pub media_kind: Option<MediaType>,
     pub games: usize,
     pub example: Option<engine_export::report::Example>,
-    pub names: Option<String>,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -150,12 +151,15 @@ pub struct PlannedFiles {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlannedFile {
     pub path: String,
     pub state: State,
     pub bytes: u64,
     pub title: Option<String>,
     pub reason: Option<String>,
+    /// Of the file that an update replaces.
+    pub bytes_before: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -213,7 +217,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
             .files
             .iter()
             .filter(|file| file.what == What::SystemFile && file.state != State::Excluded)
-            .map(|file| name(&file.path))
+            .map(|file| file_name(&file.path).into())
             .collect(),
         losses: losses(
             &plan.losses,
@@ -292,24 +296,22 @@ fn is_written(plan: &Plan, file: &engine_export::PlannedFile) -> bool {
         || (file.state == State::Conflicting && replaces)
 }
 
-fn name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).into()
-}
-
 fn title(plan: &Plan, file: &engine_export::PlannedFile) -> Option<String> {
     Some(plan.games[file.game?].title.clone())
 }
 
+fn size_there(plan: &Plan, file: &engine_export::PlannedFile) -> Option<u64> {
+    let there = std::fs::metadata(plan.request.root.join(&file.path));
+    there.ok().map(|about| about.len())
+}
+
 fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
-    plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| {
-        let there = std::fs::metadata(plan.request.root.join(&file.path));
-        Conflict {
-            path: file.path.clone(),
-            title: title(plan, file),
-            vault_bytes: file.size,
-            destination_bytes: there.map_or(0, |about| about.len()),
-            answer: plan.request.answers.get(&file.path).copied(),
-        }
+    plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| Conflict {
+        path: file.path.clone(),
+        title: title(plan, file),
+        vault_bytes: file.size,
+        destination_bytes: size_there(plan, file).unwrap_or_default(),
+        answer: plan.request.answers.get(&file.path).copied(),
     })
 }
 
@@ -381,15 +383,17 @@ pub fn losses(found: &[EngineLoss], renamed: usize) -> Vec<Loss> {
     let loss = |loss: &EngineLoss| Loss {
         kind: match loss.kind {
             LossKind::Edit => "edit",
-            LossKind::Field | LossKind::Changed => "field",
-            LossKind::Media | LossKind::Alternate => "media",
+            LossKind::Field => "field",
+            LossKind::Media => "media",
+            LossKind::Alternate => "alternate",
+            LossKind::Changed => "changed",
             LossKind::Unknown => "unknown",
         },
         field: loss.field,
         media_kind: loss.media,
         games: loss.games,
         example: loss.example.clone(),
-        names: loss.detail.clone().filter(|_| loss.kind == LossKind::Unknown),
+        detail: loss.detail.clone(),
     };
     let renamed = (renamed > 0).then_some(Loss {
         kind: "renamed",
@@ -397,7 +401,7 @@ pub fn losses(found: &[EngineLoss], renamed: usize) -> Vec<Loss> {
         media_kind: None,
         games: renamed,
         example: None,
-        names: None,
+        detail: None,
     });
     found.iter().map(loss).chain(renamed).collect()
 }
@@ -456,6 +460,7 @@ pub fn planned_files(
         bytes: file.size,
         title: title(plan, file),
         reason: file.reason.as_ref().map(Reason::text),
+        bytes_before: (state == State::Updated).then(|| size_there(plan, file)).flatten(),
     };
     let files = plan.files.iter().filter(|file| file.state == state);
     Ok(PlannedFiles {
@@ -496,12 +501,14 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
 }
 
 pub fn unfinished(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
-    let found = write::unfinished(vault, operation)?;
-    let folder = |path: &Path| path.parent().map(Path::to_path_buf);
-    Ok(DiscardPreview {
-        files: found.iter().count(),
-        bytes: found.as_ref().map_or(0, |(_, bytes)| *bytes),
-        places: found.iter().filter_map(|(path, _)| folder(path)).collect(),
+    let nothing = DiscardPreview { files: 0, bytes: 0, places: Vec::new(), offline: false };
+    Ok(match write::unfinished(vault, operation)? {
+        Leftover::Nothing => nothing,
+        Leftover::Copy { path, size } => {
+            let places = path.parent().map(Path::to_path_buf).into_iter().collect();
+            DiscardPreview { files: 1, bytes: size, places, ..nothing }
+        }
+        Leftover::Away(root) => DiscardPreview { places: vec![root], offline: true, ..nothing },
     })
 }
 

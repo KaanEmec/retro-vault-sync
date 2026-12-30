@@ -362,11 +362,16 @@ fn settings_and_support(vault: &Vault, all_games: &[Games]) -> Result<Vec<Entry>
         systems: system.into_iter().collect(),
         game,
     };
-    let mut entries = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
     for (file, use_) in vault.catalog.settings_files()? {
         let SettingsUse { emulator, kind, system, release, .. } = use_;
         let owner = format!("{} · {}", emulator.replace("retroarch/", "RetroArch "), kind);
-        entries.push(entry(file, Group::Settings, owner, system, release));
+        let next = entry(file, Group::Settings, owner, system, release);
+        // Several cores can share one file.
+        match entries.iter_mut().find(|known| known.id == next.id) {
+            Some(known) => known.also(next),
+            None => entries.push(next),
+        }
     }
     for (file, game, system, is_patch) in vault.catalog.support_files()? {
         let owner = if is_patch { "Patch" } else { "Arcade set" };
@@ -473,6 +478,17 @@ impl Entry {
     fn must_install(&self) -> bool {
         let installs = |system: &String| players::install_step(system).is_some();
         self.group == Group::Firmware && self.systems.iter().any(installs)
+    }
+
+    /// Another use of the same file.
+    fn also(&mut self, other: Entry) {
+        if !self.owner.split(", ").any(|owner| owner == other.owner) {
+            self.owner = format!("{}, {}", self.owner, other.owner);
+        }
+        let new = other.systems.into_iter().filter(|system| !self.systems.contains(system));
+        self.systems.extend(new.collect::<Vec<_>>());
+        self.games.extend(other.games);
+        self.game = self.game.or(other.game);
     }
 
     fn meet(&mut self, wanted: &Wanted) {

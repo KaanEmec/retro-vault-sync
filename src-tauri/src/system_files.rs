@@ -1,15 +1,15 @@
 //! BIOS, firmware, settings, and files that the person points to.
 
 use crate::error::Result;
-use crate::state::{App, lock};
+use crate::state::App;
 use engine::catalog::files::Affected;
 use engine::catalog::operations::OperationKind;
 use engine::import::Report;
-use engine::locate::{self, Certainty, Match, Wanted};
+use engine::locate::{self, Match, Wanted};
 use engine::system_files::{self as engine_files, Condition, Group, Row};
 use engine::vault::Vault;
 use formats::rules::{self, Target};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -55,19 +55,6 @@ pub struct GameRef {
     pub system: String,
 }
 
-/// `LocateMatch` of `types.ts`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LocateMatch {
-    pub target: Wanted,
-    pub expected: String,
-    pub path: PathBuf,
-    pub bytes: u64,
-    #[serde(rename = "match")]
-    pub certainty: Certainty,
-    pub reason: String,
-    pub games: u64,
-}
-
 impl From<Row> for SystemFileRow {
     fn from(row: Row) -> SystemFileRow {
         SystemFileRow {
@@ -88,36 +75,15 @@ impl From<&Affected> for GameRef {
     }
 }
 
-impl From<Match> for LocateMatch {
-    fn from(found: Match) -> LocateMatch {
-        LocateMatch {
-            target: found.wanted,
-            expected: found.expected,
-            path: found.path,
-            bytes: found.size,
-            certainty: found.certainty,
-            reason: found.reason,
-            games: found.games,
-        }
-    }
-}
-
 /// Where the last export went. Its emulators decide which system files are missing. Before the
 /// first export nobody can say that.
 pub fn target(vault: &Vault) -> Result<Option<&'static Target>> {
-    let operations = vault.catalog.operations()?;
-    let Some(last) = operations.iter().find(|o| o.kind == OperationKind::Export) else {
-        return Ok(None);
-    };
-    let (_, plan, _) = vault.catalog.operation(last.id)?;
-    Ok(plan.pointer("/request/target").and_then(|id| rules::get(id.as_str()?)))
+    Ok(vault.catalog.last_export_target()?.and_then(|id| rules::get(&id)))
 }
 
-/// The same for locating a file: an export that is being reviewed comes first, because its
-/// warnings ask for files too.
-fn near_target(app: &App, vault: &Vault) -> Result<Option<&'static Target>> {
-    let planned = lock(&app.planned).as_ref().and_then(|p| rules::get(&p.plan.target.id));
-    planned.map_or_else(|| target(vault), |target| Ok(Some(target)))
+/// The target of an export that is under review and asks for the file, or else the last one.
+fn near_target(vault: &Vault, under_review: Option<String>) -> Result<Option<&'static Target>> {
+    under_review.map_or_else(|| target(vault), |id| Ok(rules::get(&id)))
 }
 
 pub fn of_system(vault: &Vault, system: &str) -> Result<Vec<SystemFileRow>> {
@@ -132,9 +98,13 @@ pub fn system_files(app: &App) -> Result<Vec<SystemFileRow>> {
     })
 }
 
-pub fn system_file_details(app: &App, id: String) -> Result<SystemFileDetails> {
+pub fn system_file_details(
+    app: &App,
+    id: String,
+    export_target: Option<String>,
+) -> Result<SystemFileDetails> {
     app.read(|vault| {
-        let details = engine_files::details(vault, target(vault)?, &id)?;
+        let details = engine_files::details(vault, near_target(vault, export_target)?, &id)?;
         let requirement = |need: engine_files::Requirement| Requirement {
             system: need.system,
             role: role(need.role).into(),
@@ -185,31 +155,28 @@ fn role(group: Group) -> &'static str {
     }
 }
 
-pub fn check_file(app: &App, target: Wanted, path: PathBuf) -> Result<LocateMatch> {
+pub fn check_file(
+    app: &App,
+    target: Wanted,
+    path: PathBuf,
+    export_target: Option<String>,
+) -> Result<Match> {
     let vault = app.vault()?;
-    Ok(locate::check(&vault, near_target(app, &vault)?, &target, &path, &())?.into())
+    Ok(locate::check(&vault, near_target(&vault, export_target)?, &target, &path, &())?)
 }
 
-pub fn find_missing_files(app: &App, folder: PathBuf) -> Result<Vec<LocateMatch>> {
+pub fn find_missing_files(
+    app: &App,
+    folder: PathBuf,
+    export_target: Option<String>,
+) -> Result<Vec<Match>> {
     let vault = app.vault()?;
-    app.run_task("scan", |progress| {
-        let found = locate::look_through(&vault, near_target(app, &vault)?, &folder, progress)?;
-        Ok(found.into_iter().map(LocateMatch::from).collect())
+    let target = near_target(&vault, export_target)?;
+    app.run_task("scan", |progress| Ok(locate::look_through(&vault, target, &folder, progress)?))
+}
+
+pub fn accept_files(app: &App, matches: Vec<Match>, export_target: Option<String>) -> Result<()> {
+    app.change_files(|vault| {
+        Ok(locate::accept(vault, near_target(vault, export_target)?, &matches, &())?)
     })
-}
-
-pub fn accept_files(app: &App, matches: Vec<LocateMatch>) -> Result<()> {
-    let matches: Vec<Match> = matches
-        .into_iter()
-        .map(|found| Match {
-            wanted: found.target,
-            expected: found.expected,
-            path: found.path,
-            size: found.bytes,
-            certainty: found.certainty,
-            reason: found.reason,
-            games: found.games,
-        })
-        .collect();
-    app.change_files(|vault| Ok(locate::accept(vault, near_target(app, vault)?, &matches, &())?))
 }

@@ -292,3 +292,49 @@ test('a recognised game names the list, and only a verified one is a known good 
   expect(serial).not.toContain('Known good copy')
   expect(await known('Crystal Wing')).toContain('Recognised by its content')
 })
+
+test('a draft survives a drive that drops out for a moment', async () => {
+  const { user, world } = await edit('Alpine Run')
+  await enter(user, 'Title', 'Alpine Run Deluxe')
+  const opened = world.vault
+  const place = { name: 'Retro Vault', path: '/Volumes/Archive/Retro Vault', volume: 'Archive' }
+  world.emit('vault', { state: 'drive_offline', ...place })
+  expect(await screen.findByText('Drive offline')).toBeVisible()
+  world.emit('vault', opened)
+  expect(await screen.findByLabelText('Title')).toHaveValue('Alpine Run Deluxe')
+  await user.click(button('Cancel'))
+  await user.click(button('Discard'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await user.click(button('Edit details', panel()))
+  expect(field('Title')).toHaveValue('Alpine Run')
+})
+
+test('the system of one game is changed from its own menu and taken back', async () => {
+  const { user, world } = await openGame('Alpine Run')
+  const system = () => world.games.find((game) => game.original.title === 'Alpine Run')!.system
+  const before = system()
+  await user.click(button('More for Alpine Run', panel()))
+  await user.click(screen.getByRole('button', { name: /^Change system/ }))
+  await screen.findByRole('option', { name: 'Dreamcast' })
+  await user.selectOptions(screen.getByLabelText('New system'), 'Dreamcast')
+  await user.click(button('Change system'))
+  await waitFor(() => expect(system()).toBe('dreamcast'))
+  await user.click(await screen.findByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(system()).toBe(before))
+})
+
+test('one game is removed from its own menu, and other ticks stay', async () => {
+  const { user, world } = await openGame('Alpine Run')
+  await user.click(screen.getByLabelText('Select Afterglow'))
+  await user.click(button('More for Alpine Run', panel()))
+  await user.click(screen.getByRole('button', { name: /^Remove from vault/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Remove 1 game?' })
+  await within(dialog).findByText('Files to the bin')
+  await user.click(within(dialog).getByRole('button', { name: 'Remove from vault' }))
+  await waitFor(() =>
+    expect(world.games.some((game) => game.original.title === 'Alpine Run')).toBe(false),
+  )
+  expect(await screen.findByText('1 selected')).toBeVisible()
+  await waitFor(() => expect(screen.queryByLabelText('Select Alpine Run')).toBeNull())
+  expect(screen.queryByRole('alert')).toBeNull()
+})

@@ -55,6 +55,7 @@ class ExportTask {
   private stale = false
   private searches = 0
   private watching = false
+  private games: { library: T.LibrarySummary | null; systems: Map<number, string> } | null = null
 
   target = $derived(this.targets.find((target) => target.id === this.targetId))
   /** Why nothing can go to this place. */
@@ -85,7 +86,7 @@ class ExportTask {
     if (place !== this.place) {
       this.reset(place)
       this.tickAll(!place.games)
-      if (place.games) void this.tickOnly({}, place.games)
+      if (place.games) void this.tickGames(async () => place.games!)
     }
     if (this.step === 'review') await this.replan()
     else await this.look()
@@ -202,9 +203,13 @@ class ExportTask {
   }
 
   /** Ticks the matching games and no others. */
-  async tickOnly(query: Partial<T.GameQuery>, only?: number[]) {
+  tickOnly(query: Partial<T.GameQuery>) {
+    return this.tickGames(() => api.gameIds({ ...everyGame, ...query }))
+  }
+
+  private async tickGames(which: () => Promise<number[]>) {
     try {
-      const games = Object.entries(await this.bySystem(query, only))
+      const games = Object.entries(await this.bySystem(await which()))
       this.setTicks(
         Object.fromEntries(games.map(([id, ids]) => [id, { ...none, except: new Set(ids) }])),
       )
@@ -217,7 +222,7 @@ class ExportTask {
   async leaveOut(warning: T.ExportWarning) {
     try {
       const affected = await api.warningGames(this.plan!.id, warning.id)
-      const games = Object.entries(await this.bySystem({}, affected))
+      const games = Object.entries(await this.bySystem(affected))
       this.setTicks(
         Object.fromEntries(games.map(([id, ids]) => [id, this.changed(id, ids, false)])),
       )
@@ -241,21 +246,36 @@ class ExportTask {
     this.changedChoice()
   }
 
-  /** Ids of the matching games for each system, limited to `only`. */
-  private async bySystem(query: Partial<T.GameQuery>, only?: number[]) {
-    const wanted = only && new Set(only)
-    const lists = this.systems.map(async ({ id }) => {
-      const ids = await api.gameIds({ ...everyGame, ...query, system: id })
-      return [id, wanted ? ids.filter((game) => wanted.has(game)) : ids] as const
-    })
-    return Object.fromEntries(await Promise.all(lists))
+  /** Ids of the matching games for each system. */
+  private async bySystem(games: number[]) {
+    const systems = await this.systemsOfGames()
+    const found: Record<string, number[]> = Object.fromEntries(
+      this.systems.map(({ id }) => [id, []]),
+    )
+    for (const game of games) found[systems.get(game) ?? '']?.push(game)
+    return found
+  }
+
+  /** The system of every game. Asked for once until the library changes, not for each search. */
+  private async systemsOfGames() {
+    const library = app.summary
+    if (this.games?.library !== library) {
+      const lists = await Promise.all(
+        this.systems.map(async ({ id }) => {
+          const ids = await api.gameIds({ ...everyGame, system: id })
+          return ids.map((game) => [game, id] as const)
+        }),
+      )
+      this.games = { library, systems: new Map(lists.flat()) }
+    }
+    return this.games!.systems
   }
 
   async search(typed: string) {
     const search = ++this.searches
     const text = typed.trim()
     try {
-      const ids = text ? await this.bySystem({ text }) : {}
+      const ids = text ? await this.bySystem(await api.gameIds({ ...everyGame, text })) : {}
       if (search === this.searches) this.found = text ? { text, ids } : null
     } catch (error) {
       app.fail(error)
@@ -368,10 +388,7 @@ class ExportTask {
   private async tickScope({ systems, added, removed }: T.ExportScope) {
     try {
       // Games may have left the vault or changed their system since.
-      const [some, others] = await Promise.all([
-        this.bySystem({}, added),
-        this.bySystem({}, removed),
-      ])
+      const [some, others] = await Promise.all([this.bySystem(added), this.bySystem(removed)])
       const ticks = this.systems.map(({ id }) => {
         const whole = systems.includes(id)
         return [id, { whole, except: new Set((whole ? others : some)[id]) }]

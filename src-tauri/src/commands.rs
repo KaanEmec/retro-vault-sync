@@ -17,10 +17,10 @@ use crate::log;
 use crate::operations::{DiscardPreview, Operation};
 use crate::report::Report;
 use crate::state::App;
-use crate::system_files::{LocateMatch, SystemFileDetails, SystemFileRow};
+use crate::system_files::{SystemFileDetails, SystemFileRow};
 use crate::vault::{VaultInfo, VaultState, VaultStorage};
 use engine::export::State as PlannedFileState;
-use engine::locate::Wanted;
+use engine::locate::{Match, Wanted};
 use formats::model::MediaType;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -121,14 +121,14 @@ commands! {
     }
     system_files {
         system_files() -> Vec<SystemFileRow>;
-        system_file_details(id: String) -> SystemFileDetails;
-        check_file(target: Wanted, path: PathBuf) -> LocateMatch;
-        find_missing_files(folder: PathBuf) -> Vec<LocateMatch>;
-        accept_files(matches: Vec<LocateMatch>) -> ();
+        system_file_details(id: String, export_target: Option<String>) -> SystemFileDetails;
+        check_file(target: Wanted, path: PathBuf, export_target: Option<String>) -> Match;
+        find_missing_files(folder: PathBuf, export_target: Option<String>) -> Vec<Match>;
+        accept_files(matches: Vec<Match>, export_target: Option<String>) -> ();
     }
     import {
         scan_source(request: ScanRequest) -> ImportPlan;
-        cancel_task() -> ();
+        cancel_task(task: String) -> ();
         plan_import(scan_id: String, choices: ImportChoices) -> ImportPlan;
         start_import(scan_id: String, choices: ImportChoices) -> Operation;
     }
@@ -160,7 +160,7 @@ commands! {
         answer_problem(problem_id: String, answer: Answer) -> ();
         answer_questions(question_ids: Vec<i64>, answer: Answer, game_id: Option<i64>) -> ();
         undo_answers() -> ();
-        check_files() -> CheckResult;
+        check_files(quick: bool) -> CheckResult;
     }
     database {
         game_database() -> GameDatabase;

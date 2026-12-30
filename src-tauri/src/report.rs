@@ -54,6 +54,26 @@ pub fn report(app: &App, operation_id: i64) -> Result<Report> {
     }
 }
 
+/// Of a copy that did nothing yet.
+fn empty(operation: Operation, root: PathBuf) -> Report {
+    Report {
+        operation,
+        root,
+        games_added: 0,
+        files_written: 0,
+        files_identical: 0,
+        files_updated: 0,
+        skipped: Vec::new(),
+        renamed: Vec::new(),
+        failed: Vec::new(),
+        losses: Vec::new(),
+        saves: None,
+        steps: Vec::new(),
+        help: Vec::new(),
+        request: None,
+    }
+}
+
 fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
     let (stored, _, report) = vault.catalog.operation(operation.id)?;
     // There is none before the first game came in.
@@ -69,22 +89,17 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
     let restored = done.restored.into_iter().map(|one| {
         item(one.name, format!("This file was missing or changed. It is back at {}.", one.detail))
     });
+    let root =
+        import::journal(vault, stored.id).map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen);
     Ok(Report {
-        operation,
-        root: import::journal(vault, stored.id)
-            .map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen),
         games_added: done.games_added,
         files_written: done.files_written,
         files_identical: done.files_identical,
-        files_updated: 0,
         skipped: restored.chain(notes).collect(),
         renamed: items(done.renamed),
         failed: items(done.failed),
-        losses: Vec::new(),
         saves: done.saves,
-        steps: Vec::new(),
-        help: Vec::new(),
-        request: None,
+        ..empty(operation, root)
     })
 }
 
@@ -95,22 +110,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
     let request = request.map(choices);
     let root = request.as_ref().map_or(PathBuf::from(&stored.place), |one| one.path.clone());
     let Some(done) = ExportReport::open(&vault.catalog, operation.id)? else {
-        return Ok(Report {
-            operation,
-            root,
-            games_added: 0,
-            files_written: 0,
-            files_identical: 0,
-            files_updated: 0,
-            skipped: Vec::new(),
-            renamed: Vec::new(),
-            failed: Vec::new(),
-            losses: Vec::new(),
-            saves: None,
-            steps: Vec::new(),
-            help: Vec::new(),
-            request,
-        });
+        return Ok(Report { request, ..empty(operation, root) });
     };
     let items = |items: Vec<Item>| {
         let one = |one: Item| item(one.title.or(one.path).unwrap_or_default(), one.reason.text());

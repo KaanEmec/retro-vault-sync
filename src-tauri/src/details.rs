@@ -1,11 +1,12 @@
 //! One game with everything that belongs to it.
 
-use crate::error::{Result, refused};
+use crate::error::{ApiError, Result};
 use crate::library::{self, FileStatus, Tag};
+use crate::names::file_name;
 use crate::state::App;
 use crate::system_files::{self, SystemFileRow};
 use engine::catalog::edits::Edit;
-use engine::catalog::files::{Status, StoredFile};
+use engine::catalog::files::Status;
 use engine::catalog::questions::QuestionState;
 use engine::catalog::releases::{Media, Part, Release, Role};
 use engine::catalog::sources::Source;
@@ -151,7 +152,8 @@ fn details(vault: &Vault, id: i64) -> Result<GameDetails> {
 fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
     let catalog = &vault.catalog;
     let game = catalog.releases(&[id])?.pop();
-    let game = game.ok_or_else(|| refused("This game is no longer in the vault."))?;
+    let gone = || ApiError::new("invalid", "This game is no longer in the vault.");
+    let game = game.ok_or_else(gone)?;
     let sources: HashMap<i64, String> =
         catalog.sources()?.iter().map(|source| (source.id, source_name(source))).collect();
     let name_of = |source: Option<i64>| sources.get(&source?).cloned();
@@ -260,7 +262,7 @@ fn media_file(media: &Media, source: Option<String>) -> MediaFile {
         id: media.id,
         file_id: media.file.id,
         kind: media.kind,
-        name: file_name(&media.file).into(),
+        name: file_name(&media.file.path).into(),
         bytes: media.file.size,
         main: media.is_main,
         status: media.file.status.into(),
@@ -269,10 +271,6 @@ fn media_file(media: &Media, source: Option<String>) -> MediaFile {
         disc: media.disc,
         source,
     }
-}
-
-fn file_name(file: &StoredFile) -> &str {
-    file.path.rsplit('/').next().unwrap_or(&file.path)
 }
 
 /// Such as `OLD CARD · ES-DE`.

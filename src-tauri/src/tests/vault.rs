@@ -22,6 +22,15 @@ fn the_last_vault_opens_at_the_next_start() {
 }
 
 #[test]
+fn a_vault_that_cannot_be_remembered_leaves_the_open_one() {
+    let desk = Desk::with_games();
+    fs::remove_dir_all(desk.path("app/config")).unwrap();
+    fs::write(desk.path("app/config"), "a file is in the way").unwrap();
+    assert_eq!(create_vault(&desk.app, desk.path("other")).unwrap_err().kind, "io");
+    assert_eq!(desk.app.vault().unwrap().root(), desk.path("vault"));
+}
+
+#[test]
 fn a_folder_without_a_vault_leaves_the_open_one_alone() {
     let desk = Desk::with_games();
     let error = open_vault(&desk.app, desk.path("source")).unwrap_err();
@@ -64,7 +73,6 @@ fn the_daily_backup_is_taken_and_can_be_restored() {
     assert!(matches!(state, VaultState::Open { .. }), "{state:?}");
     assert_eq!(crate::library::library_summary(&desk.app).unwrap().favorites, 1);
     assert!(restore_backup(&desk.app, desk.path("vault"), "none".into()).is_err());
-    desk.app.shut_down();
 }
 
 #[test]

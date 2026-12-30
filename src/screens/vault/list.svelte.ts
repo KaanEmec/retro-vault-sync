@@ -59,8 +59,8 @@ class GameList {
 
   /** Where the person was before searching and filtering. */
   private before: Position | null = null
-  /** Position of the last tick, where a range starts. */
-  private lastTick = 0
+  /** Position of the last tick, where a range starts. Another order or search has none yet. */
+  private lastTick: number | null = null
   /** Answers to an older question are thrown away. */
   private question = 0
   private view: [first: number, last: number] = [0, 0]
@@ -133,7 +133,9 @@ class GameList {
   private async restore() {
     const position = this.before ?? start()
     this.before = null
-    await this.load([Math.floor(position.focused / PAGE)], position)
+    // The rows in view can stay the same, and then nothing else asks for them.
+    const pages = new Set([Math.floor(position.focused / PAGE), ...this.pagesInView()])
+    await this.load([...pages], position)
   }
 
   /** Loads again after a change in the library, and finds the focused game if it moved. */
@@ -155,6 +157,7 @@ class GameList {
   /** Replaces all rows by those of the current query, and with them the position. */
   private async load(pages: number[], position?: Position) {
     const question = ++this.question
+    if (position) this.lastTick = null
     try {
       const answers = await Promise.all(
         pages.map((page) => api.listGames(this.query, page * PAGE, PAGE)),
@@ -215,7 +218,7 @@ class GameList {
 
   /** Ticks one game, or every game since the last tick. */
   async tick(index: number, ticked: boolean, range: boolean) {
-    if (range) {
+    if (range && this.lastTick !== null) {
       const [from, to] = [this.lastTick, index].sort((a, b) => a - b) as [number, number]
       const ids = await api.gameIds(this.query)
       this.set(ids.slice(from, to + 1), ticked)
@@ -256,6 +259,11 @@ class GameList {
     } catch (error) {
       app.fail(error)
     }
+  }
+
+  /** Games that are gone. */
+  untick(ids: number[]) {
+    for (const id of ids) app.selected.delete(id)
   }
 
   untickAll() {

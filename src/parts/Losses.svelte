@@ -21,10 +21,15 @@
 {#each sorted as loss, i (i)}
   <Info name={name(loss)}>
     {text.common.games(loss.games)}
-    {#if loss.names}
-      <br /><small>{loss.names}</small>
+    {#if loss.kind === 'unknown'}
+      <br /><small>{loss.detail}</small>
+    {:else if loss.kind === 'alternate'}
+      <br /><small>{text.export.onlyMain}</small>
+    {:else if loss.kind === 'changed' && !loss.example?.destination}
+      <br /><small>{loss.detail ?? text.export.mayDiffer}</small>
     {:else if loss.example}
       <br /><small>{text.export.example(loss.example.vault, loss.example.destination)}</small>
+      {#if loss.detail}<br /><small>{loss.detail}</small>{/if}
     {/if}
   </Info>
 {/each}

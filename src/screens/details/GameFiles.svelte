@@ -46,7 +46,7 @@
         {/if}
       </div>
     </div>
-    {#each game.files as file (file.path)}
+    {#each game.files as file}
       <div class="file">
         <Icon name={icon} />
         <div>

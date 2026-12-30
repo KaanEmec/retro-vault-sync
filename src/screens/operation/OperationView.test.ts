@@ -92,6 +92,14 @@ test('the message about saved games comes again at the end', async () => {
   expect(await screen.findByText('2 saved games stay on OLD CARD. Keep that card.')).toBeVisible()
 })
 
+test('a copy that still compares files can be stopped', async () => {
+  const { api } = await withReport({ state: 'running', stage: null })
+  const stop = vi.spyOn(api, 'stopOperation')
+  expect(await screen.findByText('Comparing files')).toBeVisible()
+  button('Stop').click()
+  await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+})
+
 test('a copy can be stopped and finished later', async () => {
   const { user } = await importing(40)
   await user.click(await screen.findByRole('button', { name: 'Stop' }))
@@ -134,6 +142,19 @@ test('discarding first says which temporary copies go', async () => {
   await user.click(await screen.findByRole('button', { name: 'Discard' }))
   await heading('Unfinished work discarded')
   expect(screen.queryByText(/imported and checked/)).toBeNull()
+})
+
+test('a stopped export can be discarded without its card', async () => {
+  const { user } = await withReport({ ...interrupted, kind: 'export' }, {}, (_, api) => {
+    const places = ['/Volumes/LOST CARD']
+    api.discardPreview = async () => ({ files: 0, bytes: 0, places, offline: true })
+  })
+  await user.click(await screen.findByRole('button', { name: 'Discard unfinished work' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Discard unfinished work?' })
+  expect(dialog).toHaveTextContent('The destination is not connected')
+  expect(dialog).toHaveTextContent('/Volumes/LOST CARD')
+  await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+  await heading('Unfinished work discarded')
 })
 
 test.each<[string, Partial<Operation>]>([

@@ -1,7 +1,7 @@
 //! Which covers an export takes where a game has several.
 
-use super::name;
 use crate::error::Result;
+use crate::names::file_name;
 use engine::catalog::releases::Media;
 use engine::export::Plan;
 use engine::vault::Vault;
@@ -47,7 +47,7 @@ pub fn covers(vault: &Vault, plan: &Plan) -> Result<Covers> {
         if covers.rows.len() < COVERS {
             covers.rows.push(ChosenCover {
                 game: used.title.clone(),
-                cover: name(&used.cover),
+                cover: file_name(&used.cover).into(),
                 chosen: is_main.is_some(),
             });
         }

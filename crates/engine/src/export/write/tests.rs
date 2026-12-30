@@ -270,7 +270,7 @@ fn export_write_discard_takes_only_the_unfinished_copy() {
     assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill))).is_err());
     let vault = restarted(vault);
     let id = vault.catalog.operations().unwrap()[0].id;
-    let (copy, size) = unfinished(&vault, id).unwrap().unwrap();
+    let Leftover::Copy { path: copy, size } = unfinished(&vault, id).unwrap() else { panic!() };
     assert!(copy.is_file() && size > 0);
     discard(&vault, id).unwrap();
     assert!(!copy.exists());
@@ -305,9 +305,29 @@ fn export_write_continues_only_on_the_same_drive() {
     let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
     catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
     assert!(matches!(resume(&vault, id, &()), Err(Error::Refused(_))));
-    assert!(matches!(discard(&vault, id), Err(Error::Refused(_))));
     assert!(matches!(write(&vault, plan, &()), Err(Error::Refused(_))));
     assert!(!card.join("Roms").exists());
+}
+
+#[test]
+fn export_write_is_discarded_without_its_destination_and_leaves_another_one_alone() {
+    let (_dir, vault, card) = library();
+    let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    plan.identity.volume = "another card".into();
+    let kill = Kill { after: 1, steps: AtomicU32::new(0) };
+    let theirs = planned(&vault, &whole("onion", &card, &["gba"]));
+    assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, theirs, &kill))).is_err());
+    let before = Snapshot::take(&card);
+
+    let vault = restarted(vault);
+    let stored = Stored::new(&vault, &plan);
+    let catalog = &vault.catalog;
+    let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
+    catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
+    assert_eq!(unfinished(&vault, id).unwrap(), Leftover::Away(card.clone()));
+    discard(&vault, id).unwrap();
+    assert_eq!(catalog.operation(id).unwrap().0.state, OperationState::Discarded);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty());
 }
 
 #[test]

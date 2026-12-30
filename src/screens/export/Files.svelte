@@ -86,11 +86,15 @@
     </div>
   {/if}
   <ul>
-    {#each rows as file (file.path)}
+    {#each rows as file, i (i)}
       <li>
         <div class="between">
           <b>{file.title ?? ''}</b>
-          <small>{bytes(file.bytes)}</small>
+          <small>
+            {file.bytesBefore === null
+              ? bytes(file.bytes)
+              : text.export.change(file.bytesBefore, file.bytes)}
+          </small>
         </div>
         <span class="mono">{file.path}</span>
         {#if file.reason}<small>{file.reason}</small>{/if}

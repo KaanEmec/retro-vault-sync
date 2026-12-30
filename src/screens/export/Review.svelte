@@ -21,8 +21,6 @@
       case undefined:
         if (plan.outcome === 'up_to_date') return text.export.upToDate
         return plan.outcome === 'warnings' ? text.export.warnings : text.export.ready
-      case 'destination':
-        return text.export.problems[blocker.problem]
       case 'program_open':
         return text.export.closeProgram(blocker.name)
       case 'busy':

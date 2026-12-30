@@ -20,7 +20,8 @@
   const now = $derived.by(() => {
     if (!running) return text.operation.safe
     const { stage, secondsLeft } = operation
-    return [stage && text.progress[stage], secondsLeft !== null && text.operation.left(secondsLeft)]
+    const step = stage ? text.progress[stage] : text.operation.comparing
+    return [step, secondsLeft !== null && text.operation.left(secondsLeft)]
       .filter(Boolean)
       .join(' · ')
   })
@@ -110,7 +111,19 @@
 {#if discard}
   <Dialog title={text.operation.discardTitle} onclose={() => (discard = null)}>
     <p>{text.operation.discardText}</p>
-    <Info name={text.operation.discardFiles(discard.files, discard.bytes)}>
+    {#if discard.offline}
+      <Notice
+        icon="drive"
+        tone="warn"
+        title={text.operation.discardOffline}
+        text={text.operation.discardOfflineText}
+      />
+    {/if}
+    <Info
+      name={discard.offline
+        ? text.operation.discardPlace
+        : text.operation.discardFiles(discard.files, discard.bytes)}
+    >
       {#each discard.places as place (place)}<span class="mono">{place}</span><br />{/each}
     </Info>
     {#snippet actions()}

@@ -41,9 +41,12 @@ export interface FolderQuestion {
   suggestion: string | null
 }
 
+/** One of them runs at a time. Only the download goes on beside the others. */
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database'
+
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
-  task: 'scan' | 'check' | 'rebuild' | 'database'
+  task: TaskName
   done: number
   /** 0 while the total isn't known yet. */
   total: number
@@ -633,7 +636,6 @@ export type ExportBlocker =
   | { cause: 'conflicts'; files: number }
   /** A warning with `needsAnswer` isn't answered yet. */
   | { cause: 'risk'; id: string }
-  | { cause: 'destination'; problem: DestinationProblem }
   /** The lists hold absolute paths, so the export needs `deviceRoot`. */
   | { cause: 'device_root'; example: string }
   /** The games belong in another folder, and `text` names it. */
@@ -661,16 +663,17 @@ export interface ExportMedia {
 
 export interface Loss {
   /** `edit`: a detail the person changed. `field` and `media`: the target has no place for it.
-   *  `renamed`: the file gets another name there. `unknown`: fields that only the old
+   *  `changed`: it arrives, and may look different. `alternate`: only the main one of several
+   *  shows. `renamed`: the file gets another name there. `unknown`: fields that only the old
    *  library knows. */
-  kind: 'edit' | 'field' | 'media' | 'renamed' | 'unknown'
+  kind: 'edit' | 'field' | 'media' | 'changed' | 'alternate' | 'renamed' | 'unknown'
   field: Field | null
   mediaKind: MediaType | null
   games: number
   /** One game to show: the vault's value and what the destination will show. */
   example: { title: string; vault: string; destination: string } | null
-  /** Names of the unknown fields. */
-  names?: string | null
+  /** What changes, for `changed`, and the names of the fields, for `unknown`. */
+  detail: string | null
 }
 
 /** Games that may not start, grouped by one cause. */
@@ -696,6 +699,8 @@ export interface PlannedFile {
   title: string | null
   /** Why it is excluded or conflicting. */
   reason: string | null
+  /** Size of the file that an update replaces. */
+  bytesBefore: number | null
 }
 
 export interface Conflict {
@@ -722,7 +727,7 @@ export interface Operation {
   games: number
   doneBytes: number
   totalBytes: number
-  /** Only while running, like `system`. */
+  /** Only while running, like `system`. `null` before the first file, while all is compared. */
   stage: 'copying' | 'checking' | 'lists' | null
   system: string | null
   /** The last file whose copy was checked. */
@@ -744,6 +749,8 @@ export interface DiscardPreview {
   bytes: number
   /** Folders with the unfinished copies. */
   places: string[]
+  /** The destination isn't connected. A copy may still be in `places`. */
+  offline: boolean
 }
 
 export interface Report {

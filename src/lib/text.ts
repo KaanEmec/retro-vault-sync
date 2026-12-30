@@ -485,6 +485,7 @@ export const text = {
     verdict: { exact: 'Contents match', likely: 'Likely match', different: 'Different file' },
     completes: (games: number) =>
       `One copy serves ${count(games, 'game')}. The source stays intact.`,
+    searching: 'Looking for missing files',
     nothing: 'Nothing missing was found in this folder.',
     import: (files: number) => (files > 1 ? `Import ${number(files)} files` : 'Import file'),
   },
@@ -521,6 +522,7 @@ export const text = {
     inOrder: 'Everything is in order',
     inOrderText: 'No file problems and no open questions.',
     onlyIgnored: (items: number) => `Nothing left but ${count(items, 'ignored item')}`,
+    showMore: (rows: number, all: number) => `Show ${number(rows)} more of ${number(all)}`,
     more: (games: number) => `and ${number(games)} more`,
     ignore: 'Ignore',
     restore: 'Stop ignoring',
@@ -717,6 +719,7 @@ export const text = {
     of: (done: number, total: number) => `${bytes(done)} of ${bytes(total)}`,
     lastFile: 'Last checked file',
     remaining: 'Still to copy',
+    comparing: 'Comparing files',
     safe: 'Checked files are safe',
     /** Why a copy ended early, and what to do next. `short` is for the list of all copies. */
     stopped: {
@@ -757,6 +760,10 @@ export const text = {
     discard: 'Discard unfinished work',
     discardTitle: 'Discard unfinished work?',
     discardText: 'Temporary copies will be removed. Completed files stay where they are.',
+    discardPlace: 'Destination',
+    discardOffline: 'The destination is not connected',
+    discardOfflineText:
+      'A temporary copy may still be there. The next export to it removes the copy.',
     discardFiles: (files: number, size: number) =>
       `${count(files, 'temporary copy', 'temporary copies')} · ${bytes(size)}`,
     discardYes: 'Discard',
@@ -981,9 +988,12 @@ export const text = {
       excluded: 'Left out',
       conflicting: 'Different',
     } satisfies Record<PlannedFileState, string>,
+    change: (before: number, after: number) => `Before ${bytes(before)}, after ${bytes(after)}`,
     noFiles: 'No files',
     more: 'Show more',
     renamedFiles: 'File names',
+    onlyMain: 'Several in the vault, only the main one shows',
+    mayDiffer: 'It arrives, and may look different',
     unknownFields: 'Fields that only the old library knows',
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
@@ -1087,6 +1097,7 @@ export const text = {
     useFile: 'Use a downloaded file',
     notNow: 'Not now',
     installed: 'Installed',
+    newer: 'Newer version',
     version: (version: string, size: number) => `${version} · ${bytes(size)}`,
     remove: 'Remove',
     removeTitle: 'Remove the game database?',

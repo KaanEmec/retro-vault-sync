@@ -2,12 +2,9 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { extensions, MB, type MockGame } from './games'
 import { startOperation } from './operations'
-import { fail, mediaBytes, total, VAULT_PATH, vaultAt, wait, type World } from './world'
+import { fail, mediaBytes, total, VAULT_PATH, vaultAt, type World } from './world'
 
-type ImportApi = Pick<
-  Api,
-  'scanSource' | 'cancelTask' | 'planImport' | 'startImport' | 'chooseArcadeList'
->
+type ImportApi = Pick<Api, 'scanSource' | 'planImport' | 'startImport' | 'chooseArcadeList'>
 
 /** Sources of the preview. The path's last part chooses one. */
 const samples = ['Sunward', 'Golden Vista', 'Quiet Planet']
@@ -41,7 +38,6 @@ const folders: Omit<T.ImportSource, 'path'> = {
 
 export function importApi(world: World): ImportApi {
   let request: T.ScanRequest = { path: '', mediaPath: null }
-  let cancelled = false
 
   const incoming = (choices: T.ImportChoices): MockGame[] => {
     const [group] = choices.groups
@@ -139,13 +135,12 @@ export function importApi(world: World): ImportApi {
         const folder = { holds: 'artwork', configured: '/card/media', suggestion: null } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
-      cancelled = false
-      for (let games = 0; games <= 3; games++) {
-        const progress = { done: games, total: 0, current: `snes/${samples[games] ?? ''}` }
-        world.emit('task', { task: 'scan', systems: Math.min(games, 1), games, ...progress })
-        await wait(world.tick)
-        if (cancelled) fail('cancelled', 'stopped')
-      }
+      await world.work('scan', async (step) => {
+        for (let games = 0; games <= 3; games++) {
+          const current = `snes/${samples[games] ?? ''}`
+          await step({ done: games, total: 0, current, systems: Math.min(games, 1), games })
+        }
+      })
       if (name.startsWith('Empty')) fail('source_empty', `${next.path} has no games.`)
       request = next
       const system = name === 'Cabinet' ? 'arcade' : 'snes'
@@ -161,9 +156,6 @@ export function importApi(world: World): ImportApi {
         includeVideos: true,
         newVaultPath: null,
       })
-    },
-    async cancelTask() {
-      cancelled = true
     },
     planImport: async (_scanId, choices) => plan(choices),
     async startImport(_scanId, choices) {

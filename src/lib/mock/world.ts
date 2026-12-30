@@ -10,6 +10,8 @@ type Events = {
   vault: T.VaultState
   drop: string[]
 }
+type Task = { name: T.TaskName }
+type Step = (progress: { done: number; total: number } & Partial<T.TaskProgress>) => Promise<void>
 type Handlers = { [E in keyof Events]: Set<(payload: Events[E]) => void> }
 
 export const VAULT_PATH = '/Volumes/Archive/Retro Vault'
@@ -53,6 +55,8 @@ export class World {
   undo: { change: T.Change; games: MockGame[]; tags: World['tags'] } | null = null
   /** System files the person added. */
   located = new Set<string>()
+  /** The work that runs, and a download beside it. `cancelTask` takes it out. */
+  tasks = new Set<Task>()
   answers = new Map<string, T.Answer>()
   /** Incoming changes a test or the preview asks about, beside the unknown games. */
   questions: T.Question[] = []
@@ -83,6 +87,28 @@ export class World {
 
   emit<E extends keyof Events>(event: E, payload: Events[E]) {
     for (const handler of this.handlers[event]) handler(payload)
+  }
+
+  /** Long work in steps. As in the engine, the same work again replaces what runs, and other
+   *  work is refused. */
+  async work<A>(name: T.TaskName, work: (step: Step) => Promise<A>): Promise<A> {
+    const isDownload = name === 'database'
+    for (const other of this.tasks) {
+      if ((other.name === 'database') !== isDownload) continue
+      if (other.name !== name) fail('refused', 'Something else is running.')
+      this.tasks.delete(other)
+    }
+    const task: Task = { name }
+    this.tasks.add(task)
+    try {
+      return await work(async (progress) => {
+        this.emit('task', { task: name, current: '', systems: 0, games: 0, ...progress })
+        await wait(this.tick)
+        if (!this.tasks.has(task)) fail('cancelled', 'stopped')
+      })
+    } finally {
+      this.tasks.delete(task)
+    }
   }
 
   changed() {

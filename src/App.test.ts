@@ -74,6 +74,46 @@ test('without a vault the first opening is shown', async () => {
   expect(await screen.findByText(/^Version \d/)).toBeVisible()
 })
 
+test('a last vault that fails to open leaves a way to another one', async () => {
+  const { user, world } = await openApp({
+    arrange: (world, api) => {
+      world.vault = { state: 'none' }
+      api.openLastVault = () => Promise.reject({ kind: 'io', message: 'library.sqlite: read-only' })
+    },
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent('library.sqlite: read-only')
+  world.picks = ['/Volumes/External/Second Vault']
+  await user.click(await screen.findByRole('button', { name: /^Open a vault/ }))
+  expect(await screen.findByText(/^42 games/)).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a stopped copy stays with its vault', async () => {
+  const { user, api, world } = await openApp()
+  world.tick = 40
+  const plan = await api.scanSource({ path: '/Volumes/OLD CARD', mediaPath: null })
+  await api.startImport(plan.scanId, plan.choices)
+  await user.click(await screen.findByRole('button', { name: 'Stop' }))
+  expect(await screen.findByText('Copy stopped · OLD CARD')).toBeVisible()
+  world.reports = []
+  const path = '/Games/Other'
+  world.vault = { state: 'open', vault: { id: 'other', name: 'Other', path, volume: '' } }
+  world.emit('vault', world.vault)
+  await waitFor(() => expect(screen.queryByText('Copy stopped · OLD CARD')).toBeNull())
+  expect(screen.getByRole('button', { name: 'Import' })).toBeVisible()
+})
+
+test('a vault that comes back and cannot be read says why', async () => {
+  const { api, world } = await openApp()
+  const opened = world.vault
+  const place = { name: 'Retro Vault', path: '/Volumes/Archive/Retro Vault', volume: 'Archive' }
+  world.emit('vault', { state: 'drive_offline', ...place })
+  await screen.findByText('Drive offline')
+  api.librarySummary = () => Promise.reject({ kind: 'catalog', message: 'the catalog is busy' })
+  world.emit('vault', opened)
+  expect(await screen.findByText('the catalog is busy')).toBeVisible()
+})
+
 test('a failing command is shown with its reason and can be closed', async () => {
   const { user } = await openApp({
     arrange: (_, api) => {

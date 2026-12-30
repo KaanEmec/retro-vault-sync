@@ -1,27 +1,33 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { api } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { bytes } from '../lib/format'
   import { text } from '../lib/text'
-  import type { LocateMatch, LocateTarget } from '../lib/types'
+  import type { LocateMatch, LocateTarget, TaskProgress } from '../lib/types'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
   import Icon from './Icon.svelte'
   import Notice from './Notice.svelte'
+  import Progress from './Progress.svelte'
   import Tick from './Tick.svelte'
 
   /** Finds missing files. Nothing is copied before the person agrees to what is shown. */
   interface Props {
     /** What is missing. Without it a folder is searched for everything that is. */
     target?: LocateTarget
+    /** The target of an export that asks for the file. */
+    exportTarget?: string
     onclose: () => void
   }
-  let { target, onclose }: Props = $props()
+  let { target, exportTarget, onclose }: Props = $props()
 
   /** `null` until the person has chosen a file or folder. */
   let found = $state.raw<LocateMatch[] | null>(null)
   let left = $state<string[]>([])
   let busy = $state(false)
+  let searching = $state(false)
+  let progress = $state.raw<TaskProgress | null>(null)
   let systemFile = $state('')
 
   const name = $derived(target?.kind === 'game_file' ? target.name : systemFile)
@@ -34,7 +40,21 @@
 
   $effect(() => {
     if (target?.kind !== 'system_file') return
-    api.systemFileDetails(target.id).then((file) => (systemFile = file.name), app.fail.bind(app))
+    api
+      .systemFileDetails(target.id, exportTarget)
+      .then((file) => (systemFile = file.name), app.fail.bind(app))
+  })
+
+  let closed = false
+  onMount(() => {
+    const listening = api.onTaskProgress((now) => {
+      if (now.task === 'scan') progress = now
+    })
+    return () => {
+      closed = true
+      if (searching) api.cancelTask('scan').catch((error) => app.fail(error))
+      void listening.then((stop) => stop())
+    }
   })
 
   async function work(task: () => Promise<void>) {
@@ -43,7 +63,7 @@
       await task()
     } catch (error) {
       app.fail(error)
-      onclose()
+      if (!closed) onclose()
     }
     busy = false
   }
@@ -52,7 +72,7 @@
     work(async () => {
       const path = await api.pickFile(text.locate.title(name), [])
       if (!path || !target) return
-      found = [await api.checkFile(target, path)]
+      found = [await api.checkFile(target, path, exportTarget)]
       single = true
       left = []
     })
@@ -61,14 +81,21 @@
     work(async () => {
       const folder = await api.pickFolder(text.locate.folder)
       if (!folder) return
-      found = await api.findMissingFiles(folder)
+      found = null
+      progress = null
+      searching = true
+      try {
+        found = await api.findMissingFiles(folder, exportTarget)
+      } finally {
+        searching = false
+      }
       single = false
       left = []
     })
 
   const accept = () =>
     work(async () => {
-      await api.acceptFiles(chosen)
+      await api.acceptFiles(chosen, exportTarget)
       onclose()
     })
 </script>
@@ -94,7 +121,14 @@
     <Button icon="folder" disabled={busy} onclick={chooseFolder}>{text.locate.lookThrough}</Button>
   </div>
 
-  {#if found && single}
+  {#if searching}
+    <Progress
+      label={text.locate.searching}
+      value={progress?.done ?? 0}
+      total={progress?.total ?? 0}
+    />
+    <small class="mono">{progress?.current || text.locate.searching}</small>
+  {:else if found && single}
     {#each found as match (key(match))}
       <p class="mono">{match.path} · {bytes(match.bytes)}</p>
       {@render verdict(match)}

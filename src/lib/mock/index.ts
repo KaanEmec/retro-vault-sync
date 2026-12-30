@@ -9,7 +9,7 @@ import { importApi } from './import'
 import { libraryApi } from './library'
 import { earlierReport, operationsApi } from './operations'
 import { systemFilesApi } from './system-files'
-import { fail, total, VAULT_PATH, vaultAt, wait, World } from './world'
+import { fail, total, VAULT_PATH, vaultAt, World } from './world'
 
 export { World } from './world'
 export { inventedGames, manyGames } from './games'
@@ -18,17 +18,19 @@ export { inventedGames, manyGames } from './games'
 export function createMock(games?: MockGame[]): { api: Api; world: World } {
   const world = new World(games)
   world.reports = [earlierReport()]
-  const imports = importApi(world)
   const api: Api = {
     ...computerApi(world),
     ...vaultApi(world),
     ...libraryApi(world),
     ...systemFilesApi(world),
-    ...imports,
+    ...importApi(world),
     ...exportApi(world),
     ...operationsApi(world),
     ...attentionApi(world),
-    ...databaseApi(world, imports.cancelTask),
+    ...databaseApi(world),
+    async cancelTask(name) {
+      for (const task of world.tasks) if (task.name === name) world.tasks.delete(task)
+    },
     onTaskProgress: (handler) => world.on('task', handler),
     onOperation: (handler) => world.on('operation', handler),
     onLibraryChanged: (handler) => world.on('library', handler),
@@ -92,21 +94,17 @@ function vaultApi(world: World) {
       backups,
     }),
     async rebuildSearch() {
-      for (let done = 0; done <= 2; done++) {
-        const found = { current: '', systems: 0, games: 0 }
-        world.emit('task', { task: 'rebuild', done, total: 2, ...found })
-        await wait(world.tick)
-      }
+      await world.work('rebuild', async (step) => {
+        for (let done = 0; done <= 2; done++) await step({ done, total: 2 })
+      })
     },
     exportJson: async () => {},
   }
 }
 
-/** `cancelScan` is the other work that `cancelTask` ends. */
-function databaseApi(world: World, cancelScan: () => Promise<void>) {
+function databaseApi(world: World) {
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
   const source = 'https://example.org/games.sqlite.gz'
-  let stopped = false
   const set = async (value: boolean) => {
     world.gameDatabase = value
     world.changed()
@@ -116,18 +114,12 @@ function databaseApi(world: World, cancelScan: () => Promise<void>) {
       installed: world.gameDatabase ? release : null,
       offer: world.gameDatabase ? null : { ...release, source },
     }),
-    async cancelTask() {
-      stopped = true
-      await cancelScan()
-    },
     async downloadGameDatabase() {
-      stopped = false
-      for (let part = 1; part <= 4; part++) {
-        const progress = { done: (release.bytes / 4) * part, total: release.bytes }
-        world.emit('task', { task: 'database', current: '', systems: 0, games: 0, ...progress })
-        await wait(world.tick)
-        if (stopped) fail('cancelled', 'stopped')
-      }
+      await world.work('database', async (step) => {
+        for (let part = 1; part <= 4; part++) {
+          await step({ done: (release.bytes / 4) * part, total: release.bytes })
+        }
+      })
       await set(true)
     },
     useGameDatabaseFile: () => set(true),
