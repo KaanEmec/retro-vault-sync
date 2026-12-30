@@ -13,6 +13,9 @@ export type Step = 'source' | 'what' | 'games' | 'matches' | 'compare' | 'summar
 export const acceptable = (verdict: T.MatchVerdict) =>
   verdict === 'another_edition' || verdict === 'same_full_name' || verdict === 'title_only'
 
+/** Lines whose games may be accepted all at once: another edition, and the same full name. */
+export const together = (line: MatchLine) => line.kind === 'edition' || line.kind === 'name'
+
 /** One line of Check matches: the matches of one verdict, per system where they can be accepted
  *  together. */
 export interface MatchLine {
@@ -62,6 +65,9 @@ class Wizard {
   private ticked = new Set<string>()
   private version = $state(0)
   private turn = 0
+  /** The last choices the engine answered. A failed answer goes back to them. */
+  private settled: T.ImportChoices | null = null
+  private asking = 0
   private ending: Promise<unknown> = Promise.resolve()
 
   /** Games by their folder, and every game by its id. */
@@ -198,7 +204,8 @@ class Wizard {
   }
 
   private forget() {
-    this.plan = this.choices = this.collection = null
+    this.plan = this.choices = this.settled = this.collection = null
+    this.asking++
     this.matches = this.questions = []
     this.checking = this.line = null
     this.ticked = new Set()
@@ -234,13 +241,24 @@ class Wizard {
       this.matches = matches
       this.systems = systems
       this.plan = plan
-      this.choices = plan.choices
+      // A system or selected games, or a collection without new games, start on another route.
+      // That plan is part of the reading, so its failure is a problem with the source.
+      const route = this.usualRoute()
+      const ready =
+        route !== plan.choices.route || this.limit
+          ? await api.planImport(plan.scanId, {
+              ...plan.choices,
+              route,
+              limit: this.limit,
+              picked: null,
+            })
+          : plan
+      if (mine !== this.turn) return
+      this.plan = ready
+      this.choices = this.settled = ready.choices
       this.asked = plan.groups.filter((group) => group.system === null).map((group) => group.id)
       this.reading = 'idle'
       this.step = 'what'
-      const route = this.usualRoute()
-      if (route !== plan.choices.route || this.limit)
-        await this.update({ route, limit: this.limit })
     } catch (error) {
       if (mine !== this.turn) return
       this.problem = error
@@ -252,6 +270,16 @@ class Wizard {
   locate(configured: string, folder: string) {
     this.folders = { ...this.folders, [configured]: folder }
     void this.scan()
+  }
+
+  /** A reading with another media folder or the game database is another reading. */
+  reread() {
+    if (this.path && (this.plan || this.reading === 'problem')) void this.scan()
+  }
+
+  setMediaPath(path: string | null) {
+    this.mediaPath = path
+    this.reread()
   }
 
   /** Another source has its own folders. */
@@ -299,16 +327,24 @@ class Wizard {
       next = { ...next, picked: next.route === 'part' ? [...this.ticked] : null }
     }
     const asked = (this.choices = { ...this.choices, ...next })
+    const mine = ++this.asking
     this.waiting = true
     try {
       const answer = await api.planImport(this.plan.scanId, asked)
-      if (asked === this.choices) this.plan = answer
+      if (mine !== this.asking) return
+      this.plan = answer
+      this.settled = asked
     } catch (error) {
-      if (asked !== this.choices) return
-      this.choices = this.plan.choices
+      if (mine !== this.asking) return
+      const settled = this.settled!
+      this.choices = settled
+      if (settled.picked) {
+        this.ticked = new Set(settled.picked)
+        this.version++
+      }
       app.fail(error)
     } finally {
-      if (asked === this.choices) this.waiting = false
+      if (mine === this.asking) this.waiting = false
     }
   }
 

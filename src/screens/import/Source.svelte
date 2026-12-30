@@ -33,7 +33,8 @@
     if (chosen) wizard.choose(chosen)
   }
   async function pickMedia() {
-    wizard.mediaPath = (await api.pickFolder(text.import.mediaFolder)) ?? wizard.mediaPath
+    const path = await api.pickFolder(text.import.mediaFolder)
+    if (path) wizard.setMediaPath(path)
   }
 </script>
 
@@ -79,7 +80,7 @@
         kind="icon"
         icon="close"
         label={text.import.removeMediaFolder}
-        onclick={() => (wizard.mediaPath = null)}
+        onclick={() => wizard.setMediaPath(null)}
       />
     </p>
   {:else}
@@ -94,7 +95,11 @@
     </div>
   {/if}
   {#if !wizard.databaseLater}
-    <GameDatabase offer onlater={() => (wizard.databaseLater = true)} />
+    <GameDatabase
+      offer
+      onlater={() => (wizard.databaseLater = true)}
+      oninstalled={() => wizard.reread()}
+    />
   {/if}
 </section>
 <Dock>

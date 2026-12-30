@@ -18,8 +18,13 @@
   import Progress from './Progress.svelte'
 
   /** `offer` is one line on the first page of Import while no database is installed (D-42).
-   *  `onlater` hides it for that import. Settings shows everything. */
-  let { offer = false, onlater }: { offer?: boolean; onlater?: () => void } = $props()
+   *  `onlater` hides it for that import, `oninstalled` follows a download or a chosen file.
+   *  Settings shows everything. */
+  let {
+    offer = false,
+    onlater,
+    oninstalled,
+  }: { offer?: boolean; onlater?: () => void; oninstalled?: () => void } = $props()
 
   const words = text.gameDatabase
   let database = $state.raw<GameDatabase | null>(null)
@@ -54,6 +59,7 @@
         if (progress.task === 'database') task.progress = progress
       })
       await api.downloadGameDatabase()
+      oninstalled?.()
     } catch (error) {
       task.stopped = true
       app.fail(error)
@@ -71,6 +77,7 @@
       installedHere = offer
       task.stopped = false
       await load()
+      oninstalled?.()
     } catch (error) {
       app.fail(error)
     }
