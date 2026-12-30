@@ -21,6 +21,8 @@ const MAX_SIZE: u64 = 1 << 20;
 pub struct FoundSettings {
     pub path: PathBuf,
     pub sha256: String,
+    /// Of the bytes that were looked at, so that a plan needn't read the file again.
+    pub size: u64,
     /// `retroarch`, or `retroarch/Snes9x` for what only one core uses.
     pub emulator: String,
     /// `settings`, `core-options`, `override`, `remap` or `shader`. RetroArch stacks overrides
@@ -47,6 +49,7 @@ pub(super) fn collect(
         let settings = FoundSettings {
             path: hint.path.clone(),
             sha256: String::new(),
+            size: 0,
             emulator: hint.emulator.clone(),
             kind: hint.kind.clone(),
             place,
@@ -116,6 +119,7 @@ fn of_retroarch(path: PathBuf, place: &str) -> Option<FoundSettings> {
     Some(FoundSettings {
         path,
         sha256: String::new(),
+        size: 0,
         emulator: core.map_or("retroarch".into(), |core| format!("retroarch/{core}")),
         kind: kind.into(),
         place: place.into(),
@@ -141,6 +145,7 @@ fn keep_if_safe(mut settings: FoundSettings, found: &mut Found, personal: &mut V
             }
             // Of the bytes that were looked at, so that a later login is never copied.
             settings.sha256 = hash::sha256_of(&bytes);
+            settings.size = bytes.len() as u64;
             found.settings.push(settings);
         }
     }
