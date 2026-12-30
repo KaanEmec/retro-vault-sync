@@ -94,16 +94,17 @@ pub fn files(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in entries {
         let path = entry.at(folder)?.path();
-        if is_id(stem(&path.to_string_lossy())) && extension(&path.to_string_lossy()) == "sqlite" {
-            found.push(path);
+        let name = path.to_string_lossy();
+        // Only names that the app gave, which are numbers.
+        if let Ok(number) = stem(&name).parse::<u64>()
+            && is_id(stem(&name))
+            && extension(&name) == "sqlite"
+        {
+            found.push((number, path));
         }
     }
-    found.sort_by_key(|path| number(path));
-    Ok(found)
-}
-
-fn number(path: &Path) -> u64 {
-    stem(&path.to_string_lossy()).parse().unwrap_or(u64::MAX)
+    found.sort();
+    Ok(found.into_iter().map(|(_, path)| path).collect())
 }
 
 /// Added files are numbered in the order they came.
@@ -182,8 +183,8 @@ const DETAILS: &str = "
     );
     CREATE INDEX details_name ON details(name);";
 
-/// Real lists pack to between a tenth and a thirtieth: MAME's 0.289 list 1:17, the TOSEC pack
-/// at most 1:27. A member that unpacks to far more is a bomb.
+/// Real lists unpack to a few times their packed size: MAME's 0.289 list 17 times, the lists of
+/// the TOSEC pack at most 6.7 times. A member that unpacks to far more is a bomb.
 const MAX_RATIO: u64 = 40;
 /// A list is kept in memory while it is written, about a kilobyte a game. MAME's list has
 /// 48,000 machines, the largest TOSEC list 61,454 games.
@@ -405,8 +406,11 @@ pub fn add(
     };
     change().map_err(failed)?;
     db.close().map_err(|(_, e)| failed(e))?;
-    let last = files(folder)?.last().map_or(0, |path| number(path));
-    let id = format!("{:04}", last + 1);
+    let last =
+        files(folder)?.last().map_or(Some(0), |path| stem(&path.to_string_lossy()).parse().ok());
+    let next = last.and_then(|last: u64| last.checked_add(1));
+    let next = next.ok_or_else(|| Error::Invalid("no number is left for an added file".into()))?;
+    let id = format!("{next:04}");
     let path = folder.join(format!("{id}.sqlite"));
     prepared.staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
     Ok(id)

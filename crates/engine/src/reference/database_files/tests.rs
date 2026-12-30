@@ -437,6 +437,10 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
     assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
     vault.catalog.answer(&[asked[0].id], QuestionState::Accepted).unwrap();
     assert_eq!(title(&vault), "Hopper Deluxe");
+    let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
+    let found = found.into_values().next().unwrap();
+    assert_eq!((found.database.as_str(), found.entry.as_str()), ("b.dat", "Hopper Deluxe (USA)"));
+    assert!(found.verified);
 }
 
 #[test]
@@ -505,6 +509,8 @@ fn added_files_keep_their_order_past_9999() {
     let copy = |id: &str| fs::write(databases.join(format!("{id}.sqlite")), b"").unwrap();
     copy("9999");
     copy("0002");
+    // Too large for a number: not one that the app gave.
+    copy("99999999999999999999999");
     let id =
         add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new());
     assert_eq!(id.unwrap(), "10000");
@@ -562,4 +568,14 @@ fn a_deflate_bomb_stays_small_and_quick() {
     println!("{read:?} in {:.1?}", start.elapsed());
     let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
     println!("{}", status.lines().find(|l| l.starts_with("VmHWM")).unwrap_or(""));
+}
+
+#[test]
+fn no_number_is_left_after_the_largest_one() {
+    let dir = tempdir().unwrap();
+    let databases = dir.path().join("databases");
+    fs::create_dir_all(&databases).unwrap();
+    fs::write(databases.join(format!("{}.sqlite", u64::MAX)), b"").unwrap();
+    let prepared = prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes());
+    assert!(add(prepared, &databases, &BTreeMap::new()).is_err());
 }
