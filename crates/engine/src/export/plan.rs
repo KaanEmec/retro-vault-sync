@@ -275,13 +275,16 @@ fn add_lists(
         }
         lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
             let mut destination = Destination::new(&plan.places, rules, records, progress);
+            let media =
+                plan.files.iter().enumerate().filter(|(_, f)| matches!(f.what, What::Media(_)));
+            let by_path: HashMap<String, usize> = media
+                .map(|(index, file)| {
+                    (file.planned_as.as_ref().unwrap_or(&file.path).clone(), index)
+                })
+                .collect();
             for (ours, theirs) in replaced {
-                let named = |file: &&mut PlannedFile| {
-                    matches!(file.what, What::Media(_))
-                        && file.planned_as.as_ref().unwrap_or(&file.path) == &ours
-                };
-                if let Some(file) = plan.files.iter_mut().find(named) {
-                    destination.judge_named(file, &theirs)?;
+                if let Some(index) = by_path.get(&ours) {
+                    destination.judge_named(&mut plan.files[*index], &theirs)?;
                 }
             }
             if !pending.merged.is_empty() {
