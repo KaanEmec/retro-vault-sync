@@ -224,7 +224,7 @@ impl<'a> Matcher<'a> {
     }
 
     fn judge(&self, game: &Release, theirs: &Side) -> Result<Suggestion> {
-        let ours = self.side_of(game)?;
+        let ours = side_of(self.catalog, game)?;
         let (a, b) = (names::parse(&ours.name, false), names::parse(&theirs.name, false));
         let is_same_name = whole(&ours.name) == whole(&theirs.name);
         // The parser knows `(Japan)`, not `(japan)`, so one region is enough in one name.
@@ -274,21 +274,31 @@ impl<'a> Matcher<'a> {
         (suggestion.ours, suggestion.theirs) = (known, other);
         Ok(suggestion)
     }
+}
 
-    /// A game of the vault as a comparison sees it, with the checksums that the background
-    /// reading stored. Until then it has none.
-    fn side_of(&self, game: &Release) -> Result<Side> {
-        let entry = game.entry().or(game.parts.first());
-        let name = entry.map(|part| file_name(&part.name).to_string()).unwrap_or_default();
-        let files = game.parts.iter().filter(|part| is_content(part.role));
-        let file = files.filter_map(|part| part.file.as_ref()).max_by_key(|file| file.size);
-        let hashes = match file {
-            Some(file) => self.catalog.hashes(&[file.id])?.remove(&file.id),
-            None => None,
-        };
-        let prints = hashes.map(|hashes| prints(&hashes)).unwrap_or_default();
-        Ok(Side { system: game.system.clone(), name, prints })
+/// A game of the vault as a comparison sees it, with the checksums that the background reading
+/// stored. Until then it has none.
+fn side_of(catalog: &Catalog, game: &Release) -> Result<Side> {
+    let entry = game.entry().or(game.parts.first());
+    let name = entry.map(|part| file_name(&part.name).to_string()).unwrap_or_default();
+    let files = game.parts.iter().filter(|part| is_content(part.role));
+    let file = files.filter_map(|part| part.file.as_ref()).max_by_key(|file| file.size);
+    let hashes = match file {
+        Some(file) => catalog.hashes(&[file.id])?.remove(&file.id),
+        None => None,
+    };
+    let prints = hashes.map(|hashes| prints(&hashes)).unwrap_or_default();
+    Ok(Side { system: game.system.clone(), name, prints })
+}
+
+/// Whether a list entry without its file holds the checksums of the vault game's file: then it
+/// describes that very file, and all of its details may come (D-52).
+pub(super) fn is_listed_as(catalog: &Catalog, game: &Release, found: &FoundGame) -> Result<bool> {
+    if found.files().next().is_some() {
+        return Ok(false);
     }
+    let (ours, theirs) = (side_of(catalog, game)?.prints, listed(&found.entries));
+    Ok(ours.iter().any(|a| theirs.iter().any(|b| is_same(a, b))))
 }
 
 impl Side {

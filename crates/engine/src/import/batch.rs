@@ -42,6 +42,9 @@ pub(super) struct GameWork<'a> {
     pub existing: Option<Release>,
     /// The person accepted `existing` as this game, whose file is another one.
     pub is_match: bool,
+    /// An accepted match that the checksums don't show to be the same file: it brings only
+    /// what another edition may give (D-52).
+    pub is_other_edition: bool,
     pub parts: Vec<Slot>,
     pub media: Vec<(NewMedia, Slot)>,
     pub new: Vec<Ready>,
@@ -241,10 +244,10 @@ impl Run<'_> {
                 };
                 details.values.retain(|field, value| !is_echo(*field, value));
             }
-            if work.is_match {
+            let is_other_edition = work.is_other_edition;
+            if is_other_edition {
                 details.values.retain(|field, _| takes_from_another_edition(*field));
             }
-            let is_other_edition = work.is_match;
             let incoming = Incoming { details, is_other_edition, parts, media };
             let settle = Settle {
                 overwrite: &self.choices.overwrite,

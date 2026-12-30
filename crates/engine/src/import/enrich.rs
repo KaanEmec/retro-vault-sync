@@ -3,9 +3,9 @@
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
 //! rule, only by an answer for its own game, and a replaced picture stays in the vault.
 
-use super::again::{Compared, ask_media, same_source};
+use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
-use super::match_certainty::takes_from_another_edition;
+use super::match_certainty::{is_listed_as, takes_from_another_edition};
 use super::plan::Choices;
 use super::selection;
 use super::source::Source;
@@ -188,9 +188,8 @@ pub fn differences(
     for (index, game) in source.games.iter().enumerate().filter(|(i, _)| taken[*i].is_taken()) {
         let system = choices.of(&source.groups[game.group]).1;
         let known = &compared.games[index];
-        let by_files = known.release(system);
         if let Some(release) = selection::in_vault(game, system, choices, Some(known)) {
-            pairs.push((game, release, by_files.is_none()));
+            pairs.push((game, release, known.release(system).is_none()));
         }
     }
     let ids: Vec<i64> = pairs.iter().map(|(_, release, _)| *release).collect();
@@ -198,8 +197,9 @@ pub fn differences(
         vault.catalog.releases(&ids)?.into_iter().map(|release| (release.id, release)).collect();
     // A source that wasn't imported before has no id yet, and no source has 0.
     let source_id = same_source(source, vault)?.unwrap_or(0);
+    let own = own_card(source)?;
     let mut found = Vec::new();
-    for (game, release, is_other_edition) in pairs {
+    for (game, release, is_match) in pairs {
         let Some(release) = releases.get(&release) else { continue };
         let difference = |kind, old: Option<&str>, new: String, edited| Difference {
             kind,
@@ -211,13 +211,19 @@ pub fn differences(
             edited,
         };
         let (mut details, _) = details(game, source_id);
-        if is_other_edition {
+        // What the app wrote to its own card is no difference, as in the import itself.
+        if let Some(own) = &own {
+            let is_echo = |field, value: &str| {
+                game.entries.iter().any(|entry| own.is_echo(entry, release, field, value))
+            };
+            details.values.retain(|field, value| !is_echo(*field, value));
+        }
+        if is_match && !is_listed_as(&vault.catalog, release, game)? {
             details.values.retain(|field, _| takes_from_another_edition(*field));
         }
         for (&field, value) in &details.values {
             let current = release.fields.get(&field).cloned().unwrap_or_default();
-            if let Look::Differs { personal } =
-                look(&current, value)
+            if let Look::Differs { personal } = look(&current, value)
                 && !is_counter(field)
             {
                 found.push(difference(

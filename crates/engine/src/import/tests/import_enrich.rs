@@ -518,3 +518,44 @@ fn an_import_can_no_longer_be_undone_once_the_next_one_starts() {
     assert_eq!(undo_preview(&vault).unwrap(), None, "the last import changed nothing");
     assert_eq!(titles(&vault), ["Comet", "Orbit Deluxe"]);
 }
+
+#[test]
+fn an_accepted_entry_listed_with_the_checksum_of_the_vault_file_brings_all_its_details() {
+    let first = Card::new();
+    first.rom("snes", "Star Hopper (USA).sfc", &rom::snes(1, false));
+    first.rom("snes", "Lamp Quest (Europe).sfc", &rom::snes(5, false));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &first.read());
+    // The background reading stores the checksums that a list is compared with.
+    recognise(&vault, &Reference::none(), &()).unwrap();
+    let (hopper, lamp) = (release(&vault, "Star Hopper").id, release(&vault, "Lamp Quest").id);
+
+    let second = Card::new();
+    second.rom("snes", "Moon Racer (Europe).sfc", &rom::snes(3, false));
+    let entry = |seed: u64| {
+        let crc32 = crc32fast::hash(&rom::snes(seed, false));
+        let details = "<name>Plus</name><desc>Hop.</desc><developer>Hop Soft</developer>";
+        format!("{details}<crc32>{crc32:08X}</crc32>")
+    };
+    // The same file as the vault's, and another edition whose checksum is another.
+    let (same, other) = (entry(1), entry(9));
+    second.list("snes", &[("Star Hopper (USA).sfc", &same), ("Lamp Quest (Europe).sfc", &other)]);
+    let source = second.read();
+    let key = |name: &str| source.games.iter().find(|g| g.name.contains(name)).unwrap().key();
+    let matched = [(key("Hopper").to_string(), hopper), (key("Lamp").to_string(), lamp)].into();
+    let choices = Choices { matched, no_new_games: true, ..Choices::default() };
+    let compared = compare(&source, &vault, &()).unwrap();
+    let asked = differences(&vault, &source, &compared, &choices).unwrap();
+    let titles_asked: Vec<i64> =
+        asked.iter().filter(|d| d.kind == Kind::Detail(Field::Title)).map(|d| d.release).collect();
+    assert_eq!(titles_asked, [hopper], "only the same file's title differs");
+    let report = start(&vault, &source, &choices, &()).unwrap();
+    assert_eq!((report.games_added, report.games_existing), (0, 2));
+
+    let game = |id| vault.catalog.releases(&[id]).unwrap().remove(0);
+    let (hopper, lamp) = (game(hopper), game(lamp));
+    assert_eq!(hopper.shown(Field::Developer), Some("Hop Soft"), "a gap of the same file");
+    assert_eq!(hopper.title(), "Star Hopper", "Fill gaps keeps the title");
+    assert_eq!(lamp.shown(Field::Description), Some("Hop."));
+    assert_eq!(lamp.shown(Field::Developer), None, "it belongs to the other edition");
+}

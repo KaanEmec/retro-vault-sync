@@ -326,8 +326,12 @@ impl<'a> Run<'a> {
         }
 
         let is_match = existing.is_none() && self.choices.matched.contains_key(game.key());
+        let mut is_other_edition = false;
         if is_match {
-            existing = Some(self.matched(game, system)?);
+            let (release, verdict) = self.matched(game, system)?;
+            // Such as a list entry whose listed checksums are those of the vault's file.
+            is_other_edition = verdict != Verdict::SameFile;
+            existing = Some(release);
         }
         // The plan judged by samples; the route and the limit go by the game found now.
         let release = existing.as_ref().map(|release| release.id);
@@ -345,14 +349,20 @@ impl<'a> Run<'a> {
         let media = self.media(game, system, existing.as_ref(), &mut new)?;
         self.make_room(&new)?;
         let system = system.into();
-        self.batch.games.push(GameWork { game, system, existing, is_match, parts, media, new });
+        let work =
+            GameWork { game, system, existing, is_match, is_other_edition, parts, media, new };
+        self.batch.games.push(work);
         Ok(())
     }
 
     /// The game of the vault that the person accepted this one as, checked once more. Never one
     /// of another system, a system file or an arcade set, or one that the game database knows
-    /// as another game.
-    fn matched(&mut self, game: &FoundGame, system: &str) -> std::result::Result<Release, Failure> {
+    /// as another game. Its verdict tells the same file from another edition.
+    fn matched(
+        &mut self,
+        game: &FoundGame,
+        system: &str,
+    ) -> std::result::Result<(Release, Verdict), Failure> {
         let refuse = |reason: &str| Err(Failure::File(format!("it can't be matched: {reason}")));
         let id = self.choices.matched.get(game.key()).copied().unwrap_or_default();
         let vault: &'a Vault = self.vault;
@@ -377,7 +387,7 @@ impl<'a> Run<'a> {
         self.matcher = Some(matcher);
         match suggestions.into_iter().find(|found| found.release == id).map(|found| found.verdict) {
             Some(verdict) if verdict == Verdict::SameFile || verdict.may_be_accepted() => {
-                Ok(release)
+                Ok((release, verdict))
             }
             Some(_) => refuse("the game database knows them as two games"),
             None => refuse("the other game isn't suggested for it"),

@@ -177,16 +177,16 @@ pub(super) fn may_take(
     in_limit && (release.is_some() || game.files().next().is_some() && !choices.no_new_games)
 }
 
-/// The game of the vault that a game of the source is, as far as a plan can tell: the one
-/// that the person accepted it as, or the one with its files or entry.
+/// The game of the vault that a game of the source is, as far as a plan can tell: the one with
+/// its files or entry, or else the one that the person accepted it as, as the copy decides.
 pub(super) fn in_vault(
     game: &FoundGame,
     system: Option<&str>,
     choices: &Choices,
     known: Option<&ComparedGame>,
 ) -> Option<i64> {
-    let matched = choices.matched.get(game.key()).copied();
-    matched.or_else(|| known?.release(system))
+    let by_files = known.and_then(|known| known.release(system));
+    by_files.or_else(|| choices.matched.get(game.key()).copied())
 }
 
 /// How a game stands to the vault, with the console it gets. A game that the person accepted
