@@ -7,6 +7,7 @@
 pub mod compare;
 pub mod edits;
 pub mod files;
+pub mod game_lists;
 pub(crate) mod manage;
 pub mod matches;
 pub mod operations;
@@ -59,6 +60,24 @@ const MIGRATIONS: &[&str] = &[
     // A main picture without a source was added by the person, before `add_own_media` marked
     // it as their choice (D-60).
     "UPDATE media SET chosen = 1 WHERE is_main AND source_id IS NULL;",
+    // The person's game lists. One by hand has its games in `list_games`, one by rule has
+    // `rule`, JSON of `search::Filter`, and finds its games when asked. `name_key` is the name
+    // as drives compare it, so that two lists never become one file in an export.
+    // `answer` says whether the person made a list of a source's collection.
+    "CREATE TABLE game_lists (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       name TEXT NOT NULL,
+       name_key TEXT NOT NULL UNIQUE,
+       rule TEXT
+     );
+     CREATE TABLE list_games (
+       list_id INTEGER NOT NULL REFERENCES game_lists(id) ON DELETE CASCADE,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       position INTEGER NOT NULL,
+       PRIMARY KEY (list_id, release_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX list_games_release ON list_games(release_id);
+     ALTER TABLE source_collections ADD COLUMN answer TEXT;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

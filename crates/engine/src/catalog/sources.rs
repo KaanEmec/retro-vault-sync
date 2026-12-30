@@ -262,10 +262,13 @@ impl Catalog {
         )
     }
 
+    /// Keeps a collection of a source. One with other games than before is offered again as a
+    /// game list.
     pub fn keep_collection(&self, source: i64, collection: &SourceCollection) -> Result<()> {
         self.execute(
-            "INSERT OR REPLACE INTO source_collections (source_id, name, record)
-             VALUES (?1, ?2, ?3)",
+            "INSERT INTO source_collections (source_id, name, record) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO UPDATE SET record = excluded.record,
+               answer = iif(record = excluded.record, answer, NULL)",
             (source, &collection.name, to_json(collection)?),
         )?;
         Ok(())

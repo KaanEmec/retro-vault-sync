@@ -7,11 +7,14 @@ use crate::Result;
 use crate::export::Scope;
 use formats::model::{Field, MediaType};
 use rusqlite::{ToSql, named_params};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-/// Which games to list. Everything that is set must hold.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// Which games to list. Everything that is set must hold. A game list by rule keeps one as
+/// JSON, without `among`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Filter {
     /// Beginnings of words in titles, file names, genres, tags, system ids and system names.
     pub text: String,
@@ -25,6 +28,7 @@ pub struct Filter {
     /// Games with a detail the person changed. A favourite mark alone doesn't count.
     pub edited: bool,
     /// Only these, such as the games of the last import or the ticked ones.
+    #[serde(skip)]
     pub among: Option<Vec<i64>>,
 }
 
