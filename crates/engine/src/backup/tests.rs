@@ -117,6 +117,85 @@ fn a_snapshot_is_due_once_a_day() {
 }
 
 #[test]
+fn a_snapshot_from_a_wrong_clock_stops_no_backup() {
+    let (_dir, vault) = vault();
+    let future: Vec<String> =
+        (0..KEEP).map(|i| format!("2999-01-{:02}T00-00-00.000Z", i + 1)).collect();
+    future.iter().for_each(|day| pretend_backup(vault.root(), day));
+    let taken = take_if_due(&vault).unwrap().expect("a snapshot is due");
+    assert_eq!(names(vault.root()).len(), KEEP + 1);
+    assert!(taken.path.is_file());
+    assert_eq!(take_if_due(&vault).unwrap(), None);
+}
+
+#[test]
+fn snapshots_taken_at_once_leave_each_other_alone() {
+    let (_dir, vault) = vault();
+    voyage(&vault);
+    let handles: Vec<Vault> = (0..4).map(|_| vault.handle().unwrap()).collect();
+    std::thread::scope(|scope| {
+        for handle in handles {
+            scope.spawn(move || {
+                for _ in 0..3 {
+                    let taken = take(&handle).unwrap();
+                    assert_eq!(Catalog::count_games(&taken.path).unwrap(), 1);
+                }
+            });
+        }
+    });
+    assert!(!vault.root().join(FOLDER).join("unfinished").exists());
+}
+
+/// The files of a vault whose app crashed: the last edit is only in `library.sqlite-wal`.
+fn crashed(vault: &Vault, root: &Path) {
+    fs::create_dir(root).unwrap();
+    for name in [FILE_NAME, "library.sqlite-wal"] {
+        fs::copy(vault.root().join(name), root.join(name)).unwrap();
+    }
+}
+
+#[test]
+fn a_restore_keeps_the_latest_edits_of_the_old_catalog() {
+    let (dir, vault) = vault();
+    let id = voyage(&vault);
+    let backup = take(&vault).unwrap();
+    vault.catalog.edit(&[id], Field::Title, &Edit::Set("My Voyage".into())).unwrap();
+    let root = dir.path().join("crashed");
+    crashed(&vault, &root);
+
+    let restored = restore(&root, &backup).unwrap();
+    assert_eq!(restored.catalog.releases(&[id]).unwrap()[0].title(), "Voyage & Tide");
+    let title = |path: &Path| {
+        let old = Catalog::connect(path).unwrap();
+        old.releases(&[id]).unwrap()[0].title().to_string()
+    };
+    let replaced = || {
+        let files = fs::read_dir(root.join(FOLDER)).unwrap().map(|entry| entry.unwrap().path());
+        files.filter(|path| path.extension().is_some_and(|kind| kind == "sqlite")).last()
+    };
+    assert_eq!(title(&replaced().unwrap()), "My Voyage");
+}
+
+#[test]
+fn a_restore_that_was_cut_short_never_opens_half_a_catalog() {
+    let (dir, vault) = vault();
+    let id = voyage(&vault);
+    let backup = take(&vault).unwrap();
+    vault.catalog.edit(&[id], Field::Title, &Edit::Set("My Voyage".into())).unwrap();
+    let root = dir.path().join("crashed");
+    crashed(&vault, &root);
+    // A folder with the name of the second companion can't be removed as a file.
+    let stop = root.join("library.sqlite-shm");
+    fs::create_dir(&stop).unwrap();
+    assert!(restore(&root, &backup).is_err());
+    assert!(matches!(Vault::open(&root), Err(Error::VaultMissing(_) | Error::CatalogDamaged(_))));
+
+    fs::remove_dir(&stop).unwrap();
+    let vault = restore(&root, &backup).unwrap();
+    assert_eq!(vault.catalog.releases(&[id]).unwrap()[0].title(), "Voyage & Tide");
+}
+
+#[test]
 fn the_json_lists_every_game_edit_and_file() {
     let (dir, vault) = vault();
     let id = voyage(&vault);

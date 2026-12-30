@@ -153,6 +153,9 @@ pub struct SourceEntry {
     /// The launched file or folder.
     pub path: PathBuf,
     pub fields: Fields,
+    /// The source's own text of `fields` that were converted, such as a rating.
+    #[serde(default, skip_serializing_if = "Fields::is_empty")]
+    pub raw: Fields,
     pub media: Vec<SourceMedia>,
     /// Fields without a place in [`Field`], as `(name, raw value)` in source order.
     pub extra: Vec<(String, String)>,

@@ -135,9 +135,7 @@ fn import_orbit(vault: &Vault) -> (i64, i64) {
         key: "snes/Orbit.sfc".into(),
         folder: "snes".into(),
         path: "/cards/old/snes/Orbit.sfc".into(),
-        fields: Fields::new(),
-        media: Vec::new(),
-        extra: Vec::new(),
+        ..SourceEntry::default()
     };
     let values = fields(Some(source), &[(Field::Title, "Orbit")]);
     let new = NewRelease { details: values, record: Some(record), ..game("snes", "") };

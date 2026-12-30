@@ -1,25 +1,35 @@
 use super::*;
 use crate::catalog::questions::{Proposal, QuestionState};
+use crate::reference::database_download;
 use crate::testing::vault;
-use fixtures::{disc, rom, tree, write};
+use fixtures::{disc, rom, tree, write, zip};
 use formats::model::Field;
 use sha1::{Digest, Sha1};
+use std::collections::BTreeMap;
 use tempfile::tempdir;
 
 /// A database with one entry per `(file in a list, entry, serial, content)`.
 fn database(folder: &Path, games: &[(&str, &str, &str, &[u8])]) -> Reference {
+    let mut lists: BTreeMap<&str, String> = BTreeMap::new();
     for (list, name, serial, content) in games {
         let sha1: String = Sha1::digest(content).iter().map(|b| format!("{b:02x}")).collect();
         let crc = crc32fast::hash(content);
-        let system = match *list {
+        *lists.entry(list).or_default() += &format!(
+            r#"<game name="{name}"><serial>{serial}</serial>
+            <rom name="x (Track 1).bin" size="{}" crc="{crc:08x}" sha1="{sha1}"/></game>"#,
+            content.len()
+        );
+    }
+    for (list, games) in lists {
+        let system = match list {
             "redump/psx.dat" => "Sony - PlayStation",
             _ => "Nintendo - Super Nintendo Entertainment System",
         };
+        // A longer list is another version.
         let text = format!(
-            r#"<datafile><header><name>{system}</name><version>v1</version></header>
-            <game name="{name}"><serial>{serial}</serial>
-            <rom name="x (Track 1).bin" size="{}" crc="{crc:08x}" sha1="{sha1}"/></game></datafile>"#,
-            content.len()
+            "<datafile><header><name>{system}</name><version>v{}</version></header>{games}\
+             </datafile>",
+            games.len()
         );
         write(&folder.join("lists"), list, text.as_bytes());
     }
@@ -110,4 +120,100 @@ fn it_goes_on_where_it_stopped_and_reads_nothing_twice() {
     assert_eq!(open(), 2);
     recognise(&vault, &none, &()).unwrap();
     assert_eq!(open(), 0);
+}
+
+#[test]
+fn an_archive_is_recognised_only_when_all_its_games_are_one() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    let (hopper, tide) = (rom::snes(1, false), rom::snes(2, false));
+    tree(
+        dir.path(),
+        &[
+            ("snes/one.zip", &zip(&[("a.sfc", &hopper), ("notes.txt", b"notes")])),
+            ("snes/two.zip", &zip(&[("a.sfc", &hopper), ("b.sfc", &tide)])),
+            ("snes/half.zip", &zip(&[("a.sfc", &hopper), ("b.sfc", &rom::snes(3, false))])),
+        ],
+    );
+    let games = [
+        ("no-intro/snes.dat", "Star Hopper (Europe)", "", &hopper[..]),
+        ("no-intro/snes.dat", "High Tide (Europe)", "", &tide[..]),
+    ];
+    let reference = database(lists.path(), &games);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &reference, &()).unwrap();
+    assert_eq!(titles(&vault), ["Star Hopper", "half", "two"]);
+    let ids = vault.catalog.all_releases().unwrap();
+    let matches = vault.catalog.matches(&ids).unwrap();
+    assert_eq!(matches.len(), 1);
+    assert!(matches.values().all(|found| found.verified));
+}
+
+#[test]
+fn a_game_is_looked_up_once_in_each_database() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    write(dir.path(), "snes/Star Hoper.sfc", &rom::snes(1, false));
+    let games = [("no-intro/snes.dat", "High Tide (Europe)", "", &b"another dump"[..])];
+    let reference = database(lists.path(), &games);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    let open = |reference: &Reference| {
+        let id = reference.id().unwrap().unwrap();
+        vault.catalog.releases_to_look_up(&id).unwrap()
+    };
+    assert_eq!(open(&reference).len(), 1);
+    recognise(&vault, &reference, &()).unwrap();
+    assert!(open(&reference).is_empty());
+
+    // Another file or another console makes it another question.
+    let game = &releases(&vault)[0];
+    let file = game.parts[0].file.as_ref().unwrap().id;
+    vault.catalog.set_part_file(game.id, &game.parts[0].name, file).unwrap();
+    assert_eq!(open(&reference), [game.id]);
+    recognise(&vault, &reference, &()).unwrap();
+    crate::manage::change_system(&vault, &[game.id], "satellaview").unwrap();
+    assert_eq!(open(&reference), [game.id]);
+    crate::manage::change_system(&vault, &[game.id], "snes").unwrap();
+    recognise(&vault, &reference, &()).unwrap();
+
+    // A newer database knows it.
+    let newer = tempdir().unwrap();
+    let games = [
+        ("no-intro/snes.dat", "High Tide (Europe)", "", &b"another dump"[..]),
+        ("no-intro/snes.dat", "Star Hopper (Europe)", "", &rom::snes(1, false)[..]),
+    ];
+    let newer = database(newer.path(), &games);
+    assert_eq!(open(&newer), [game.id]);
+    recognise(&vault, &newer, &()).unwrap();
+    assert_eq!(titles(&vault), ["Star Hopper"]);
+}
+
+#[test]
+fn without_its_game_database_a_vault_keeps_every_title_and_match() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    let hopper = rom::snes(1, false);
+    write(dir.path(), "snes/bad name.sfc", &hopper);
+    write(dir.path(), "snes/High Tide (Europe).sfc", &rom::snes(2, false));
+    let games = [
+        ("no-intro/snes.dat", "Star Hopper (Europe)", "", &hopper[..]),
+        ("no-intro/snes.dat", "High Tide (Europe)", "", &b"another dump"[..]),
+    ];
+    drop(database(lists.path(), &games));
+    let path = lists.path().join("games.sqlite");
+    let (vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &Reference::open(&path).unwrap(), &()).unwrap();
+    let ids = vault.catalog.all_releases().unwrap();
+    let (games, matches) = (releases(&vault), vault.catalog.matches(&ids).unwrap());
+    assert_eq!(titles(&vault), ["High Tide", "Star Hopper"]);
+    assert_eq!(matches.len(), 2);
+
+    database_download::remove(&path).unwrap();
+    assert!(!path.exists());
+    recognise(&vault, &Reference::open(&path).unwrap(), &()).unwrap();
+    drop(vault);
+    let vault = Vault::open(&vault_dir.path().join("vault")).unwrap();
+    import(&vault, &read(dir.path()));
+    assert_eq!(releases(&vault), games);
+    assert_eq!(vault.catalog.matches(&ids).unwrap(), matches);
 }

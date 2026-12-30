@@ -53,7 +53,10 @@ impl Games {
         match self.0.get_mut(&new.key) {
             Some(old) => {
                 for (field, value) in new.fields {
-                    old.fields.entry(field).or_insert(value);
+                    if !old.fields.contains_key(&field) {
+                        old.raw.extend(new.raw.get(&field).map(|raw| (field, raw.clone())));
+                        old.fields.insert(field, value);
+                    }
                 }
             }
             None => {

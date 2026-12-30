@@ -9,12 +9,11 @@ use super::layout::details;
 use super::plan;
 use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
-use crate::catalog::edits::Imported;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
 use crate::scan::file_name;
 use crate::{Error, Result};
-use formats::model::{Fields, MediaType};
+use formats::model::MediaType;
 use std::path::PathBuf;
 
 /// A transaction holds this many games or bytes, whichever comes first.
@@ -209,15 +208,13 @@ impl Run<'_> {
         };
         let media: Vec<NewMedia> = work.media.iter().filter_map(with_file).collect();
 
-        let (fields, guesses) = details(game);
+        let (details, guesses) = details(game, self.source_id);
         let mut questions = 0;
         let release = if let Some(existing) = &work.existing {
-            let incoming = Incoming { source: self.source_id, fields, parts, media };
+            let incoming = Incoming { details, parts, media };
             questions = bring_up_to_date(catalog, existing, &incoming)?;
             existing.id
         } else {
-            let details =
-                Imported { source: Some(self.source_id), values: fields, raw: Fields::new() };
             let release = catalog.add_release(&NewRelease {
                 system: work.system.clone(),
                 kind: game.kind,
@@ -227,7 +224,6 @@ impl Run<'_> {
                 media,
                 record: None,
             })?;
-            let guesses = Imported { source: None, values: guesses, raw: Fields::new() };
             catalog.merge_fields(release, &guesses)?;
             if let Some(found) = &game.arcade {
                 catalog.set_match(release, found)?;

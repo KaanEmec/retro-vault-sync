@@ -34,7 +34,7 @@ pub fn small(vault: &Vault, file: &StoredFile) -> Result<PathBuf> {
         Some(sha256) => sha256.clone(),
         None => format!("{} {} {}", file.id, file.size, file.mtime),
     };
-    let cache = vault.root().join("cache");
+    let cache = vault.resolve("cache")?;
     match artwork::fit(&original, &content, MediaType::Cover, &slot, &cache)? {
         Fitted::Original { .. } => Ok(original),
         Fitted::Converted { path, .. } => Ok(path),
@@ -43,7 +43,7 @@ pub fn small(vault: &Vault, file: &StoredFile) -> Result<PathBuf> {
 
 /// Removes all small and converted pictures. They are made again when they are needed.
 pub fn clear_cache(vault: &Vault) -> Result<()> {
-    let folder = vault.root().join("cache/artwork");
+    let folder = vault.resolve("cache/artwork")?;
     if folder.exists() { fs::remove_dir_all(&folder).at(&folder) } else { Ok(()) }
 }
 

@@ -116,15 +116,15 @@ pub(super) struct Wanted {
     pub own_folder: Option<usize>,
 }
 
-fn folder_of(vault: &Vault, operation: i64) -> PathBuf {
-    vault.root().join("cache").join(format!("import-{operation}"))
+fn folder_of(vault: &Vault, operation: i64) -> Result<PathBuf> {
+    vault.resolve(&format!("cache/import-{operation}"))
 }
 
 impl<'a> Stage<'a> {
     /// Starts with an empty folder. What a crash left behind is removed.
     pub fn new(vault: &'a Vault, operation: i64) -> Result<Stage<'a>> {
         clean_up(vault, operation)?;
-        let folder = folder_of(vault, operation);
+        let folder = folder_of(vault, operation)?;
         fs::create_dir_all(&folder).at(&folder)?;
         Ok(Stage { vault, operation, folder, count: 0, reserved: HashSet::new() })
     }
@@ -221,7 +221,7 @@ impl<'a> Stage<'a> {
 
 /// Unfinished copies of an import with their sizes. `clean_up` removes exactly these.
 pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u64)>> {
-    let folder = folder_of(vault, operation);
+    let folder = folder_of(vault, operation)?;
     let mut found = Vec::new();
     for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
         if entry.path().extension().is_some_and(|kind| kind == "part") {
@@ -243,7 +243,7 @@ pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u
 /// Removes the unfinished copies of an import. Finished games stay.
 pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
     remove_leftovers(vault, operation)?;
-    let folder = folder_of(vault, operation);
+    let folder = folder_of(vault, operation)?;
     match fs::remove_dir_all(&folder) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(folder),
         _ => Ok(()),

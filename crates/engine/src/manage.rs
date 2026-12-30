@@ -78,7 +78,7 @@ fn remove_with(vault: &Vault, games: &[i64], bin: &dyn Fn(&Path) -> Result<()>) 
             moves.push((used.file.path, to));
         }
     }
-    let staged = vault.root().join(&folder);
+    let staged = vault.resolve(&folder)?;
     let has_files = !moves.is_empty();
     let removal = Some(Removing { games: games.to_vec(), folder });
     carry_out(vault, &Journal { moves, removal }, || {

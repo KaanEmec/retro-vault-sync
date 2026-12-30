@@ -8,8 +8,9 @@ use std::path::Path;
 use formats::dat::name_key;
 use formats::names::{self, title_key};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
+use sha2::{Digest, Sha256};
 
-use crate::{Error, Result};
+use crate::{Error, Result, hash};
 
 pub mod database_download;
 #[cfg(test)]
@@ -151,6 +152,14 @@ impl Reference {
 
     pub fn is_available(&self) -> bool {
         self.db.is_some()
+    }
+
+    /// Changes with every list or version in it. `None` without a database.
+    pub(crate) fn id(&self) -> Result<Option<String>> {
+        let lists = self.lists()?.into_iter();
+        let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
+        let digest = Sha256::digest(format!("{names:?}"));
+        Ok(self.is_available().then(|| hash::hex(&digest)))
     }
 
     pub fn lists(&self) -> Result<Vec<List>> {

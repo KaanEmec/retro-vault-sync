@@ -13,7 +13,7 @@ const MAX_DEPTH: usize = 8;
 /// Far above any real playlist or sheet.
 pub(crate) const MAX_SHEET: u64 = 4 << 20;
 
-pub(super) fn is_descriptor(path: &str) -> bool {
+pub(crate) fn is_descriptor(path: &str) -> bool {
     descriptors::kind_of(file_name(path)).is_some()
 }
 

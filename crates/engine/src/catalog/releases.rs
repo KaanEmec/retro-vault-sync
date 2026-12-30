@@ -370,6 +370,22 @@ impl Catalog {
         Ok(None)
     }
 
+    /// Releases that weren't looked up in this game database yet.
+    pub(crate) fn releases_to_look_up(&self, database: &str) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM releases WHERE NOT EXISTS
+               (SELECT 1 FROM lookups WHERE release_id = id AND database = ?1) ORDER BY id",
+            [database],
+            |r| r.get(0),
+        )
+    }
+
+    pub(crate) fn set_looked_up(&self, release: i64, database: &str) -> Result<()> {
+        let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
+        self.execute(sql, (release, database))?;
+        Ok(())
+    }
+
     /// Every release of the vault, in the order they were added.
     pub fn all_releases(&self) -> Result<Vec<i64>> {
         self.rows("SELECT id FROM releases ORDER BY id", [], |r| r.get(0))

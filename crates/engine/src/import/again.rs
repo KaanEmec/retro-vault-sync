@@ -14,7 +14,7 @@ use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
-use formats::model::{Field, Fields, MediaType};
+use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -384,8 +384,7 @@ fn sample(path: &Path, size: u64) -> std::io::Result<Sample> {
 
 /// A game of the source with its files in the vault.
 pub(super) struct Incoming {
-    pub source: i64,
-    pub fields: Fields,
+    pub details: Imported,
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
 }
@@ -414,10 +413,9 @@ pub(super) fn bring_up_to_date(
         catalog.add_parts(release.id, &added)?;
     }
 
-    let source = Some(incoming.source);
+    let source = incoming.details.source;
     let mut asked = 0;
-    let details = Imported { source, values: incoming.fields.clone(), raw: Fields::new() };
-    for conflict in catalog.merge_fields(release.id, &details)? {
+    for conflict in catalog.merge_fields(release.id, &incoming.details)? {
         if is_counter(conflict.field) {
             continue;
         }
@@ -428,7 +426,7 @@ pub(super) fn bring_up_to_date(
             proposal: Proposal::Field {
                 field: conflict.field,
                 value: conflict.incoming,
-                raw: None,
+                raw: incoming.details.raw.get(&conflict.field).cloned(),
                 source,
             },
         })?);

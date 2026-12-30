@@ -48,7 +48,7 @@ impl Catalog {
                 let name = tag_name(name)?;
                 let changed = self.put_tag(releases, name, on)?;
                 if !changed.is_empty() {
-                    before.tags.push((name.to_string(), !on, changed));
+                    before.tags.push((self.spelling(name)?, !on, changed));
                 }
             }
             self.remember("tags", &before)
@@ -67,15 +67,26 @@ impl Catalog {
     fn remember_tag(&self, action: &str, name: &str, had: bool, changed: Vec<i64>) -> Result<()> {
         let mut before = Before::default();
         if !changed.is_empty() {
-            before.tags.push((name.to_string(), had, changed));
+            before.tags.push((self.spelling(name)?, had, changed));
         }
         self.remember(action, &before)
+    }
+
+    /// The name as it is stored, for Undo.
+    fn spelling(&self, name: &str) -> Result<String> {
+        let found = self.rows("SELECT name FROM tags WHERE name = ?1", [name], |r| r.get(0))?;
+        Ok(found.into_iter().next().unwrap_or_else(|| name.to_string()))
     }
 
     /// Returns the releases that changed.
     pub(super) fn put_tag(&self, releases: &[i64], name: &str, on: bool) -> Result<Vec<i64>> {
         let sql = if on {
-            self.execute("INSERT INTO tags (name) VALUES (?1) ON CONFLICT DO NOTHING", [name])?;
+            // A tag that no game has is gone for the person, so a new one is spelled anew.
+            self.execute(
+                "INSERT INTO tags (name) VALUES (?1) ON CONFLICT DO UPDATE SET name = ?1
+                 WHERE NOT EXISTS (SELECT 1 FROM release_tags WHERE tag_id = tags.id)",
+                [name],
+            )?;
             "INSERT INTO release_tags (release_id, tag_id)
              SELECT value, (SELECT id FROM tags WHERE name = ?2) FROM json_each(?1) WHERE true
              ON CONFLICT DO NOTHING RETURNING release_id"
@@ -259,6 +270,20 @@ mod tests {
         undo_last(&catalog);
         assert_eq!(all_tags(&catalog), [tag("Party", 1)]);
         assert_eq!(catalog.tags_among(&ids[1..]).unwrap(), []);
+    }
+
+    #[test]
+    fn a_deleted_tag_comes_back_as_it_is_written_now() {
+        let (catalog, ids) = games(2);
+        catalog.tag(&ids, "party", true).unwrap();
+        catalog.delete_tag("PARTY").unwrap();
+        undo_last(&catalog);
+        assert_eq!(all_tags(&catalog), [tag("party", 2)], "undo knows the old spelling");
+        catalog.delete_tag("party").unwrap();
+        catalog.tag(&ids[..1], "Party", true).unwrap();
+        assert_eq!(all_tags(&catalog), [tag("Party", 1)]);
+        catalog.tag(&ids[1..], "PARTY", true).unwrap();
+        assert_eq!(all_tags(&catalog), [tag("Party", 2)], "a tag in use keeps its spelling");
     }
 
     #[test]

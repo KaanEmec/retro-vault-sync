@@ -68,7 +68,7 @@ fn copy(
     progress: &dyn Progress,
 ) -> Result<()> {
     vault.check_present()?;
-    let cache = vault.root().join("cache");
+    let cache = vault.resolve("cache")?;
     fs::create_dir_all(&cache).at(&cache)?;
     // Deletes the copy when anything below fails.
     let part = cache.join(format!("{}.part", uuid::Uuid::new_v4()));
