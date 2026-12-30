@@ -9,7 +9,7 @@ use crate::export::destination::{Drive, Space, check_apart, size_on_drive};
 use formats::model::{MediaType, Note};
 use formats::systems;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 const EXAMPLES: usize = 3;
@@ -88,6 +88,8 @@ pub struct ImportPlan {
     /// Those of the existing games that the source describes differently than last time.
     pub changed_games: usize,
     pub left_out_games: usize,
+    /// Files whose copy in the vault is missing or changed. They are put back.
+    pub restored: Vec<PathBuf>,
     pub media: Vec<MediaTotal>,
     pub system_files: Vec<PathBuf>,
     pub settings: Vec<PathBuf>,
@@ -177,6 +179,13 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     };
     let mut seen_media = HashSet::new();
+    let is_lost = |path: &PathBuf| goal.compared.is_some_and(|known| known.lost.contains_key(path));
+    let mut restored = BTreeSet::new();
+    let mut note_lost = |path: &PathBuf| {
+        if is_lost(path) {
+            restored.insert(path.clone());
+        }
+    };
 
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
@@ -204,6 +213,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         plan.existing_games += counts * usize::from(is_known);
         plan.new_games += counts * usize::from(!is_known);
         plan.changed_games += counts * usize::from(known.is_some_and(|known| known.is_changed));
+        game.files().for_each(|(_, file)| note_lost(&file.path));
+        for picture in game.media.iter().filter(|picture| choices.takes(picture.kind)) {
+            note_lost(&picture.file.path);
+        }
         for picture in &game.media {
             if seen_media.insert(&picture.file.path) {
                 add_media(&picture.file, picture.kind);
@@ -211,6 +224,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
     for loose in &source.loose {
+        if choices.takes(loose.kind) && is_wanted(source, choices, loose.game) {
+            note_lost(&loose.file.path);
+        }
         if is_wanted(source, choices, loose.game) && seen_media.insert(&loose.file.path) {
             add_media(&loose.file, loose.kind);
         }
@@ -223,11 +239,13 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         .map(|one| (&one.path, std::fs::metadata(&one.path).map_or(0, |about| about.len())));
     let mut system_bytes = 0;
     for (path, size) in system.files.iter().map(|file| (&file.path, file.size)).chain(settings) {
+        note_lost(path);
         if !goal.compared.is_some_and(|known| known.files.contains(path)) {
             system_bytes += size_on_drive(size, block);
         }
     }
 
+    plan.restored = restored.into_iter().collect();
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);
     let games = plan.groups.iter().filter(|group| group.included).map(|group| group.bytes);
@@ -237,8 +255,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     plan.missing_bytes = plan.needed_bytes.saturating_sub(plan.free_bytes.unwrap_or(u64::MAX));
     // Such as a folder whose files were all BIOS files.
     plan.groups.retain(|group| group.games > 0 || group.bytes > 0);
-    let has_news =
-        plan.new_games + plan.changed_games > 0 || pictures.count() > 0 || system_bytes > 0;
+    let has_news = plan.new_games + plan.changed_games + plan.restored.len() > 0
+        || pictures.count() > 0
+        || system_bytes > 0;
     let is_open = |group: &PlannedGroup| group.included && group.system.is_none();
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
@@ -298,6 +317,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         existing_games: 0,
         changed_games: 0,
         left_out_games: 0,
+        restored: Vec::new(),
         media: Vec::new(),
         system_files: source.system.files.iter().map(|file| file.path.clone()).collect(),
         settings: source.system.settings.iter().map(|one| one.path.clone()).collect(),

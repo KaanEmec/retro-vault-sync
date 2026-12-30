@@ -190,3 +190,35 @@ fn a_removable_drive_has_a_name_and_the_own_disk_has_none() {
         assert_eq!(name("/home/me/Vault"), None);
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn a_link_takes_nothing_out_of_the_vault() {
+    use crate::catalog::files::FileKind;
+    use crate::{copy, hash};
+    let (dir, vault) = vault();
+    let outside = dir.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let source = dir.path().join("a.nes");
+    fs::write(&source, "invented").unwrap();
+    let sha256 = hash::sha256(&source, &()).unwrap();
+    let add = || copy::add(&vault, &source, &sha256, FileKind::Rom, "roms/nes/a.nes", &());
+    let refuses = |linked: &str| {
+        let folder = vault.root().join(linked);
+        let _ = fs::remove_dir(&folder);
+        std::os::unix::fs::symlink(&outside, &folder).unwrap();
+        assert!(matches!(add(), Err(Error::Refused(_))), "{linked}");
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "{linked}");
+        fs::remove_file(&folder).unwrap();
+    };
+    refuses("cache");
+    refuses("roms");
+    std::os::unix::fs::symlink(&outside, vault.root().join("backups")).unwrap();
+    assert!(matches!(backup::take(&vault), Err(Error::Refused(_))));
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    // A link inside the vault does no harm.
+    fs::create_dir_all(vault.root().join("roms/famicom")).unwrap();
+    std::os::unix::fs::symlink("famicom", vault.root().join("roms/nes")).unwrap();
+    add().unwrap();
+    assert!(vault.root().join("roms/famicom/a.nes").is_file());
+}

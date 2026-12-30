@@ -130,10 +130,12 @@ impl Manifest {
 
     /// Whether the app itself put a file at this place, whatever became of it.
     pub fn has(&self, place: &Path) -> bool {
-        let path = place.strip_prefix(&self.root).ok().and_then(Path::to_str);
-        path.is_some_and(|path| {
-            self.entries.contains_key(&key(&path.replace('\\', "/"), &self.rules))
-        })
+        self.relative(place).is_some_and(|path| self.entries.contains_key(&key(&path, &self.rules)))
+    }
+
+    /// The path of a file below the destination, as the record has it.
+    pub fn relative(&self, place: &Path) -> Option<String> {
+        Some(place.strip_prefix(&self.root).ok()?.to_str()?.replace('\\', "/"))
     }
 
     pub fn forget(&mut self, path: &str) {

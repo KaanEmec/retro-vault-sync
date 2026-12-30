@@ -29,7 +29,10 @@ use std::time::Duration;
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[concat!(include_str!("schema.sql"), include_str!("search.sql"))];
+const MIGRATIONS: &[&str] = &[
+    concat!(include_str!("schema.sql"), include_str!("search.sql")),
+    include_str!("schema_2.sql"),
+];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
 const CHUNK: usize = 500;
@@ -67,11 +70,15 @@ impl Catalog {
         }
     }
 
+    /// Every change is on the drive when its transaction ends, because files are renamed and
+    /// removed on the strength of it, and because an edit must survive a power cut. macOS
+    /// needs `fullfsync` for that.
     fn prepare(db: Connection) -> Result<Catalog> {
         db.busy_timeout(Duration::from_secs(30))?;
         db.set_prepared_statement_cache_capacity(64);
         db.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
+             PRAGMA fullfsync = ON;",
         )?;
         Ok(Catalog { db, touched: RefCell::new(None) })
     }
@@ -112,6 +119,15 @@ impl Catalog {
         self.refresh_listing(&Vec::from_iter(touched))?;
         tx.commit()?;
         Ok(value)
+    }
+
+    /// Runs `work` inside a batch so that an error takes back only what `work` did.
+    pub(crate) fn attempt<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.db.execute_batch("SAVEPOINT attempt")?;
+        let result = work();
+        let end = if result.is_ok() { "" } else { "ROLLBACK TO attempt;" };
+        self.db.execute_batch(&format!("{end} RELEASE attempt"))?;
+        result
     }
 
     /// Runs several reads against one unchanging view, while others may write.

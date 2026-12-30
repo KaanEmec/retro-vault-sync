@@ -374,6 +374,7 @@ pub fn losses(found: &[EngineLoss], renamed: usize) -> Vec<Loss> {
             LossKind::Media => "media",
             LossKind::Alternate => "alternate",
             LossKind::Changed => "changed",
+            LossKind::Unknown => "unknown",
         },
         field: loss.field,
         media_kind: loss.media,

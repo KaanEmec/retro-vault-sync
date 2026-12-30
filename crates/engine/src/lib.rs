@@ -5,6 +5,7 @@ pub mod arcade_list;
 pub mod backup;
 pub mod catalog;
 pub mod copy;
+mod durable;
 pub mod error;
 pub mod export;
 pub mod group;

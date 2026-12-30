@@ -448,6 +448,8 @@ export interface ImportPlan {
   newGames: number
   existingGames: number
   leftOutGames: number
+  /** Missing or changed files of the vault that the source has. The import puts them back. */
+  restoredFiles: number
   media: MediaTotal[]
   systemFiles: string[]
   settings: string[]
@@ -660,14 +662,15 @@ export interface ExportMedia {
 export interface Loss {
   /** `edit`: a detail the person changed. `field` and `media`: the target has no place for it.
    *  `changed`: it arrives, and may look different. `alternate`: only the main one of several
-   *  shows. `renamed`: the file gets another name there. */
-  kind: 'edit' | 'field' | 'media' | 'changed' | 'alternate' | 'renamed'
+   *  shows. `renamed`: the file gets another name there. `unknown`: fields that only the old
+   *  library knows. */
+  kind: 'edit' | 'field' | 'media' | 'changed' | 'alternate' | 'renamed' | 'unknown'
   field: Field | null
   mediaKind: MediaType | null
   games: number
   /** One game to show: the vault's value and what the destination will show. */
   example: { title: string; vault: string; destination: string } | null
-  /** What changes, for `changed`. */
+  /** What changes, for `changed`, and the names of the fields, for `unknown`. */
   detail: string | null
 }
 

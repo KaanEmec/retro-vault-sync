@@ -34,6 +34,9 @@ media_not_kept = [
 [roms]
 path = "ROMS/{folder}"
 discs = "own-folder"
+# Games run from any depth. Which name file and core a folder inside a console folder gets isn't
+# known, so games lie flat.
+subfolders = false
 
 [[media]]
 name = "box"

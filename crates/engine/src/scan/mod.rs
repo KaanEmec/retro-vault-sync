@@ -12,6 +12,7 @@ use crate::{Error, Result};
 use formats::model::Note;
 use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -148,7 +149,7 @@ impl Walk<'_> {
         }
         let path = join(folder, name);
         if is_key_file(name) {
-            self.note("key-file", &path, "Key files are never copied.");
+            self.note_keys(&path);
             return Ok(());
         }
         self.progress.report("scan", self.scan.files.len() as u64, 0, &path);
@@ -193,8 +194,12 @@ impl Walk<'_> {
         if !meta.is_file() {
             return self.note("unreadable", &path, "This is not an ordinary file.");
         }
-        if let Err(e) = File::open(real) {
-            return self.note("unreadable", &path, &e.to_string());
+        let content = match File::open(real) {
+            Ok(content) => content,
+            Err(e) => return self.note("unreadable", &path, &e.to_string()),
+        };
+        if file_name(&path).eq_ignore_ascii_case("keys.txt") && holds_keys(content) {
+            return self.note_keys(&path);
         }
         let members = archive::is_archive(&path).then(|| archive::list(real));
         if let Some(Err(e)) = &members {
@@ -208,6 +213,10 @@ impl Walk<'_> {
             members: members.and_then(std::io::Result::ok),
             path,
         });
+    }
+
+    fn note_keys(&mut self, path: &str) {
+        self.note("key-file", path, "Key files are never copied.");
     }
 
     fn note(&mut self, code: &str, path: &str, text: &str) {
@@ -284,6 +293,19 @@ fn is_key_file(name: &str) -> bool {
     let name = name.to_lowercase();
     let starts = ["prod.keys", "title.keys", "dev.keys", "console.keys", "aes_keys.txt"];
     starts.iter().any(|start| name.starts_with(start)) || name.ends_with(".dkey")
+}
+
+/// Cemu keeps its keys in `keys.txt`: 32 hex digits at the start of a line, then a comment.
+/// Other games come with a text of this name, so the content decides. One that can't be read
+/// is taken for keys.
+fn holds_keys(file: File) -> bool {
+    let mut text = Vec::new();
+    let read = file.take(1 << 20).read_to_end(&mut text);
+    let is_key = |line: &[u8]| {
+        let digits = line.trim_ascii_start().iter().take_while(|byte| byte.is_ascii_hexdigit());
+        digits.count() == 32
+    };
+    read.is_err() || text.split(|byte| *byte == b'\n').any(is_key)
 }
 
 pub(crate) fn join(folder: &str, name: &str) -> String {

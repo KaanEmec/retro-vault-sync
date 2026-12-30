@@ -1,6 +1,6 @@
 //! Imported libraries and what they said, word for word.
 
-use super::{Catalog, from_json, to_json};
+use super::{Catalog, from_json, id_list, to_json};
 use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
 use serde::{Deserialize, Serialize};
@@ -45,7 +45,43 @@ struct MediaPlace {
     path: PathBuf,
 }
 
+/// What the source said about a game besides its details.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Origin {
+    /// Folders between the console folder and the game, such as `Sea`.
+    pub folder: String,
+    /// Names of the fields that the vault has no place for.
+    pub unknown: Vec<String>,
+}
+
 impl Catalog {
+    /// Where these games lay in the source that brought them first, and the unknown fields of
+    /// all their sources.
+    pub(crate) fn origins(&self, releases: &[i64]) -> Result<HashMap<i64, Origin>> {
+        let rows: Vec<(i64, String, String, String)> = self.rows(
+            "SELECT release_id, key, json_extract(record, '$.folder'),
+                    json_extract(record, '$.extra')
+             FROM source_records WHERE release_id IN (SELECT value FROM json_each(?1))
+             ORDER BY source_id, length(key), key",
+            [id_list(releases)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        let mut origins: HashMap<i64, Origin> = HashMap::new();
+        for (release, key, console, extra) in rows {
+            let origin = origins.entry(release).or_insert_with(|| {
+                let below = key.strip_prefix(&console).unwrap_or(&key).trim_start_matches('/');
+                let folder = below.rsplit_once('/').map_or("", |(folder, _)| folder);
+                Origin { folder: folder.into(), unknown: Vec::new() }
+            });
+            if extra != "[]" {
+                let extra: Vec<(String, String)> = from_json(&extra)?;
+                let filled = extra.into_iter().filter(|(_, value)| !value.trim().is_empty());
+                origin.unknown.extend(filled.map(|(name, _)| name));
+            }
+        }
+        Ok(origins)
+    }
+
     /// Finds or adds a source and notes that it is imported now.
     pub fn add_source(&self, product: &str, version: Option<&str>, root: &str) -> Result<i64> {
         let id = self.rows(

@@ -325,6 +325,15 @@ test('an import can be stopped while it still compares files', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('a library that brings back lost files says how many', async () => {
+  await scan('/Volumes/OLD CARD', (_, api) =>
+    changePlans(api, () => ({ newGames: 0, existingGames: 3, restoredFiles: 2, blockers: [] })),
+  )
+  expect(await heading('2 files to put back')).toHaveFocus()
+  expect(value('Files put back')).toHaveTextContent('2')
+  expect(start()).toBeEnabled()
+})
+
 test('a refused start says why and stays on the review', async () => {
   const { user } = await scan('/Volumes/OLD CARD', (_, api) => {
     api.startImport = () => Promise.reject({ kind: 'refused', message: 'The card was changed.' })

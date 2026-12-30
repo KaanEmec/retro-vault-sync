@@ -1,10 +1,8 @@
 //! Whole games: which evidence settles the console.
 
-use crate::group::{Consoles, group};
-use crate::identify::{
-    Evidence, Identity, console_folders, identify, same_content, suggest_folder, types,
-};
-use crate::scan::{Scan, scan};
+use crate::group::group;
+use crate::identify::{Evidence, Identity, console_folders, identify, suggest_folder, types};
+use crate::scan::scan;
 use fixtures::{bytes, disc, layout_b, rom, tree, zip};
 use formats::systems;
 use std::path::Path;
@@ -178,28 +176,6 @@ fn names_below_a_console_folder_are_no_consoles() {
         ("dos/Doom", Some("dos")),
     ];
     assert_eq!(found, expected);
-}
-
-fn games_of(dir: &Path) -> (Scan, Vec<crate::group::Game>) {
-    let scan = scan(dir, &()).unwrap();
-    let games = group(&scan, &Consoles::new(), &()).unwrap().games;
-    (scan, games)
-}
-
-#[test]
-fn one_game_in_two_differently_packed_zips_is_recognised() {
-    let dir = tempfile::tempdir().unwrap();
-    let (game, notes) = (rom::nes(1), b"notes");
-    tree(
-        dir.path(),
-        &[
-            ("a/Orbit.zip", &zip(&[("Orbit.nes", &game), ("notes.txt", notes)])),
-            ("b/xk-0042.zip", &zip(&[("NOTES.TXT", notes), ("xk-0042.nes", &game)])),
-            ("c/Orbit.zip", &zip(&[("Orbit.nes", &rom::nes(2)), ("notes.txt", notes)])),
-        ],
-    );
-    let (scan, games) = games_of(dir.path());
-    assert_eq!(same_content(&scan, &games), [[0, 1]]);
 }
 
 #[test]

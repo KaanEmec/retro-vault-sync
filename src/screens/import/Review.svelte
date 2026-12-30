@@ -47,6 +47,7 @@
     if (openQuestions) return text.import.question(openQuestions)
     if (blocked('space')) return text.import.moreSpace(missingBytes)
     if (plan.newGames) return text.import.ready(plan.newGames)
+    if (plan.restoredFiles) return text.import.repair(plan.restoredFiles)
     return plan.existingGames ? text.import.known : text.import.nothing
   })
   const obstacle = $derived(
@@ -197,6 +198,9 @@
         <Info name={text.import.existing} value={number(plan.existingGames)} />
         {#if plan.leftOutGames}
           <Info name={text.import.leftOut} value={number(plan.leftOutGames)} />
+        {/if}
+        {#if plan.restoredFiles}
+          <Info name={text.import.restored} value={number(plan.restoredFiles)} />
         {/if}
         <Info
           name={text.import.space}

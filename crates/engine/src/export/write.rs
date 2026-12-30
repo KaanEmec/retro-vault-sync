@@ -3,7 +3,7 @@
 
 use super::artwork::{self, Fitted};
 use super::destination::{Identity, check_closed, check_same, within};
-use super::layout::split_type;
+use super::layout::{base_name, split_type};
 use super::manifest::{Manifest, digest};
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
@@ -262,6 +262,8 @@ impl<'a> Writer<'a> {
         }
         self.progress.report("copying", self.done, self.total, &file.path);
         let root = &self.plan.request.root;
+        let is_there = |other: &&String| **other != file.path && root.join(other).is_file();
+        let older = file.replaces.as_ref().filter(is_there);
         let sent = bytes.and_then(|bytes| {
             let checking = || self.progress.report("checking", self.done, self.total, &file.path);
             put(root, &mut self.manifest, file, &bytes, self.progress, &checking)
@@ -272,6 +274,10 @@ impl<'a> Writer<'a> {
                 match file.state {
                     State::New => report.files_written += 1,
                     _ => report.files_updated += 1,
+                }
+                if let Some(older) = older.filter(|older| !root.join(older).exists()) {
+                    let text = format!("Replaced by {}.", base_name(&file.path));
+                    report.notes.push((older.clone(), text));
                 }
                 return Ok(true);
             }

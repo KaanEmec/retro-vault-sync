@@ -366,3 +366,20 @@ fn a_saved_report_can_leave_out_every_name() {
         }
     }
 }
+
+#[test]
+fn an_import_that_brings_back_a_lost_file_says_so() {
+    let desk = Desk::with_games();
+    let place = "roms/gba/Orbit (USA).gba";
+    let lost = desk.path("vault").join(place);
+    std::fs::remove_file(&lost).unwrap();
+
+    let plan = desk.scan("source");
+    assert_eq!((plan.new_games, plan.restored_files), (0, 1));
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let done = desk.import("source", None);
+    is_done(&done);
+    assert!(lost.is_file());
+    let report = report(&desk.app, done.id).unwrap();
+    assert!(report.skipped.iter().any(|item| item.detail.contains(place)), "{report:?}");
+}

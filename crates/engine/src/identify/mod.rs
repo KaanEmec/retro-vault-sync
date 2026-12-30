@@ -182,26 +182,6 @@ pub fn suggest_folder(games: &[Identity]) -> Option<(String, String)> {
     Some((system.to_string(), format!("{} of {} games: {shown}", reasons.len(), games.len())))
 }
 
-/// Games whose archives hold the same files, however they were packed, as positions in `games`.
-pub fn same_content(scan: &Scan, games: &[Game]) -> Vec<Vec<usize>> {
-    let mut sets: BTreeMap<Vec<(u32, u64)>, Vec<usize>> = BTreeMap::new();
-    for (index, game) in games.iter().enumerate() {
-        let members = scan.find(&game.entry).and_then(|file| file.members.as_ref());
-        let sums = members.and_then(|members| {
-            let mut sums: Vec<_> = members
-                .iter()
-                .map(|member| Some((member.crc32?, member.size)))
-                .collect::<Option<_>>()?;
-            sums.sort_unstable();
-            Some(sums)
-        });
-        if let Some(sums) = sums.filter(|sums: &Vec<_>| !sums.is_empty()) {
-            sets.entry(sums).or_default().push(index);
-        }
-    }
-    sets.into_values().filter(|games| games.len() > 1).collect()
-}
-
 /// The folders above a file or folder, the nearest first and the root last.
 fn above(path: &str) -> impl Iterator<Item = &str> {
     std::iter::successors(Some(path), |path| (!path.is_empty()).then(|| parent(path))).skip(1)

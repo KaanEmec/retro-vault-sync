@@ -80,9 +80,10 @@ fn discs(folder: &str) -> Vec<(String, Is)> {
     files.into_iter().map(|(name, is)| (format!("{folder}/{name}"), is)).collect()
 }
 
-fn cartridges(folder: &str) -> Vec<(String, Is)> {
+/// `hacks` is where the target gets the game that was in the folder `Hacks`.
+fn cartridges(folder: &str, hacks: &str) -> Vec<(String, Is)> {
     let game = |name: &str, seed| (format!("{folder}/{name}"), Game(rom::gba(seed)));
-    vec![game("Orbit (World) (Rev 1).gba", 21), game("Drift.gba", 22)]
+    vec![game("Orbit (World) (Rev 1).gba", 21), game(&format!("{hacks}Drift.gba"), 22)]
 }
 
 /// Checks that exactly these files are in the folder, besides the app's own.
@@ -132,6 +133,9 @@ fn sent(target: &str, prepare: impl Fn(&Path)) -> (TempDir, Report) {
         request.root_on_device = Some(r"R:\Games".into());
     }
     let report = export(&vault, &request);
+    let unknown = "1 game has fields that only the old library knows. They stay in the vault: \
+                   x-fixture.";
+    assert!(names(&report, unknown), "{target}: {:?}", report.losses);
     (card, report)
 }
 
@@ -142,7 +146,7 @@ fn names(report: &Report, text: &str) -> bool {
 const ES_DE_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Voyage.m3u</path>
+		<path>./Sea/Voyage.m3u</path>
 		<name>Voyage &amp; Tide</name>
 		<sortname>Voyage</sortname>
 		<releasedate>19981003T000000</releasedate>
@@ -155,7 +159,7 @@ const ES_DE_PSX: &str = r#"<?xml version="1.0"?>
 const ES_DE_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Drift.gba</path>
+		<path>./Hacks/Drift.gba</path>
 		<name>Drift</name>
 	</game>
 	<game>
@@ -171,13 +175,13 @@ const ES_DE_GBA: &str = r#"<?xml version="1.0"?>
 /// A folder with the name of the playlist is one entry, and its picture keeps the `.m3u`.
 fn es_de() -> Vec<(String, Is)> {
     let art = "ES-DE/downloaded_media";
-    let mut files = discs("ROMs/psx/Voyage.m3u");
-    files.extend(cartridges("ROMs/gba"));
+    let mut files = discs("ROMs/psx/Sea/Voyage.m3u");
+    files.extend(cartridges("ROMs/gba", "Hacks/"));
     files.extend(named([
-        ("ROMs/psx/Voyage.m3u/Voyage.m3u", Text("D1/Day.cue\nD2/Night.cue\n")),
+        ("ROMs/psx/Sea/Voyage.m3u/Voyage.m3u", Text("D1/Day.cue\nD2/Night.cue\n")),
         ("ES-DE/gamelists/psx/gamelist.xml", Text(ES_DE_PSX)),
         ("ES-DE/gamelists/gba/gamelist.xml", Text(ES_DE_GBA)),
-        (&format!("{art}/psx/covers/Voyage.m3u.png"), Picture(60, 90, ALTERNATE)),
+        (&format!("{art}/psx/covers/Sea/Voyage.m3u.png"), Picture(60, 90, ALTERNATE)),
         (&format!("{art}/gba/covers/Orbit (World) (Rev 1).png"), Picture(900, 600, BLUE)),
     ]));
     files
@@ -233,12 +237,13 @@ fn lpl(name: &str, items: [(&str, &str); 2]) -> String {
 fn first_conversion_to_retroarch_lists_only_the_playlist_of_a_game_on_two_discs() {
     let (card, report) = sent("retroarch-windows", |_| {});
     let playlist = "Sony - PlayStation";
-    let psx = lpl(playlist, [(r"R:\\Games\\ROMs\\psx\\Voyage.m3u", "Voyage & Tide"), ("", "")]);
+    let psx =
+        lpl(playlist, [(r"R:\\Games\\ROMs\\psx\\Sea\\Voyage.m3u", "Voyage & Tide"), ("", "")]);
     let advance = "Nintendo - Game Boy Advance";
     let gba = lpl(
         advance,
         [
-            (r"R:\\Games\\ROMs\\gba\\Drift.gba", "Drift"),
+            (r"R:\\Games\\ROMs\\gba\\Hacks\\Drift.gba", "Drift"),
             (r"R:\\Games\\ROMs\\gba\\Orbit (World) (Rev 1).gba", "Orbit & Moon"),
         ],
     );
@@ -247,10 +252,10 @@ fn first_conversion_to_retroarch_lists_only_the_playlist_of_a_game_on_two_discs(
     assert_eq!(read("playlists/Nintendo - Game Boy Advance.lpl"), gba);
     fs::remove_dir_all(card.path().join("playlists")).unwrap();
 
-    let mut files = discs("ROMs/psx/Voyage");
-    files.extend(cartridges("ROMs/gba"));
+    let mut files = discs("ROMs/psx/Sea/Voyage");
+    files.extend(cartridges("ROMs/gba", "Hacks/"));
     files.extend(named([
-        ("ROMs/psx/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
+        ("ROMs/psx/Sea/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
         (
             &format!("thumbnails/{playlist}/Named_Boxarts/Voyage _ Tide.png"),
             Picture(60, 90, ALTERNATE),
@@ -272,13 +277,13 @@ fn first_conversion_to_retroarch_lists_only_the_playlist_of_a_game_on_two_discs(
 const BATOCERA_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Voyage.m3u</path>
+		<path>./Sea/Voyage.m3u</path>
 		<name>Voyage &amp; Tide</name>
 		<sortname>Voyage</sortname>
 		<releasedate>19981003T000000</releasedate>
 		<rating>0.8</rating>
 		<favorite>true</favorite>
-		<thumbnail>./images/Voyage-thumb.png</thumbnail>
+		<thumbnail>./images/Sea/Voyage-thumb.png</thumbnail>
 	</game>
 </gameList>
 "#;
@@ -286,7 +291,7 @@ const BATOCERA_PSX: &str = r#"<?xml version="1.0"?>
 const BATOCERA_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Drift.gba</path>
+		<path>./Hacks/Drift.gba</path>
 		<name>Drift</name>
 	</game>
 	<game>
@@ -306,13 +311,13 @@ const BATOCERA_GBA: &str = r#"<?xml version="1.0"?>
 #[test]
 fn batocera_gets_its_lists_and_pictures_beside_the_games() {
     let (card, _) = sent("batocera", |_| {});
-    let mut files = discs("roms/psx/Voyage");
-    files.extend(cartridges("roms/gba"));
+    let mut files = discs("roms/psx/Sea/Voyage");
+    files.extend(cartridges("roms/gba", "Hacks/"));
     files.extend(named([
-        ("roms/psx/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
+        ("roms/psx/Sea/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
         ("roms/psx/gamelist.xml", Text(BATOCERA_PSX)),
         ("roms/gba/gamelist.xml", Text(BATOCERA_GBA)),
-        ("roms/psx/images/Voyage-thumb.png", Picture(60, 90, ALTERNATE)),
+        ("roms/psx/images/Sea/Voyage-thumb.png", Picture(60, 90, ALTERNATE)),
         ("roms/gba/images/Orbit (World) (Rev 1)-thumb.png", Picture(900, 600, BLUE)),
     ]));
     assert_files(card.path(), files);
@@ -351,7 +356,7 @@ fn first_conversion_to_onion_makes_one_small_picture_and_clears_the_caches() {
         fixtures::write(card, "Roms/PS/PS_cache2.db", b"older");
     });
     let mut files = discs("Roms/PS/.multi-disc/Voyage");
-    files.extend(cartridges("Roms/GBA"));
+    files.extend(cartridges("Roms/GBA", ""));
     let playlist = ".multi-disc/Voyage/D1/Day.cue\n.multi-disc/Voyage/D2/Night.cue\n";
     files.extend(named([
         ("Roms/PS/Voyage.m3u", Text(playlist)),
@@ -369,11 +374,11 @@ fn first_conversion_to_onion_makes_one_small_picture_and_clears_the_caches() {
 fn minui_gets_tagged_folders_and_a_map_and_says_that_it_shows_no_covers() {
     let (card, report) = sent("minui", |_| {});
     let (ps, gba) = ("Roms/Sony PlayStation (PS)", "Roms/Game Boy Advance (GBA)");
-    let mut files = discs(&format!("{ps}/Voyage"));
-    files.extend(cartridges(gba));
+    let mut files = discs(&format!("{ps}/Sea/Voyage"));
+    files.extend(cartridges(gba, "Hacks/"));
     files.extend(named([
-        (&format!("{ps}/Voyage/Voyage.m3u"), Text("D1/Day.cue\nD2/Night.cue\n")),
-        (&format!("{ps}/map.txt"), Text("Voyage\tVoyage & Tide\n")),
+        (&format!("{ps}/Sea/Voyage/Voyage.m3u"), Text("D1/Day.cue\nD2/Night.cue\n")),
+        (&format!("{ps}/Sea/map.txt"), Text("Voyage\tVoyage & Tide\n")),
         (&format!("{gba}/map.txt"), Text("Orbit (World) (Rev 1).gba\tOrbit & Moon\n")),
     ]));
     assert_files(card.path(), files);
@@ -388,7 +393,7 @@ fn muos_gets_names_in_its_own_files_and_art_in_the_catalogue() {
     let (ps, gba) = ("Sony PlayStation", "Nintendo Game Boy Advance");
     let art = "MUOS/info/catalogue";
     let mut files = discs("ROMS/psx/Voyage");
-    files.extend(cartridges("ROMS/gba"));
+    files.extend(cartridges("ROMS/gba", ""));
     files.extend(named([
         ("ROMS/psx/Voyage/Voyage.m3u", Text("D1/Day.cue\nD2/Night.cue\n")),
         ("MUOS/info/name/psx.json", Text("{\n  \"voyage\": \"Voyage & Tide\"\n}\n")),

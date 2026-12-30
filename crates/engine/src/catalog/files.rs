@@ -170,7 +170,7 @@ impl Catalog {
     /// Releases that have any of these files as a part, as `(file, release)`.
     pub fn releases_with_files(&self, files: &[i64]) -> Result<Vec<(i64, i64)>> {
         self.rows(
-            "SELECT file_id, release_id FROM release_files
+            "SELECT DISTINCT file_id, release_id FROM release_files
              WHERE file_id IN (SELECT value FROM json_each(?1)) ORDER BY file_id, release_id",
             [id_list(files)],
             |r| Ok((r.get(0)?, r.get(1)?)),
@@ -186,6 +186,12 @@ impl Catalog {
                     (file, &hash.scope, &hash.algo, hash.state.as_str(), &hash.value, hash.size),
                 )?;
             }
+            // The game database may know the game by them.
+            self.execute(
+                "DELETE FROM lookups WHERE release_id IN
+                   (SELECT release_id FROM release_files WHERE file_id = ?1)",
+                [file],
+            )?;
             Ok(())
         })
     }

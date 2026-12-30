@@ -3,6 +3,7 @@
 use crate::support::*;
 use crate::there_and_back::library;
 use engine::catalog::edits::Edit;
+use engine::catalog::questions::{Proposal, QuestionState};
 use engine::export::report::Renamed;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree, write};
@@ -48,7 +49,8 @@ fn a_second_export_writes_nothing_and_a_second_import_adds_nothing() {
 fn a_card_that_the_app_wrote_brings_no_game_twice_into_the_same_vault() {
     let (_dir, vault) = filled();
     let known = games(&vault).len();
-    for target in ["es-de-linux", "batocera", "onion", "minui", "muos"] {
+    let had: Vec<_> = games(&vault).iter().map(shown).collect();
+    for target in TARGETS {
         let card = tempdir().unwrap();
         match target {
             "onion" => write(card.path(), ".tmp_update/onionVersion/version.txt", b"4.3"),
@@ -59,7 +61,49 @@ fn a_card_that_the_app_wrote_brings_no_game_twice_into_the_same_vault() {
         let report = import(&vault, &read(card.path(), None));
         assert_eq!(report.games_added, 0, "{target}");
         assert_eq!(games(&vault).len(), known, "{target}");
+        let open = vault.catalog.questions(QuestionState::Open).unwrap();
+        assert_eq!(open, [], "{target}");
+        let now: Vec<_> = games(&vault).iter().map(shown).collect();
+        assert_eq!(now, had, "{target}");
     }
+}
+
+/// The card shows a rounded rating, a whole date and a smaller cover, and the vault has moved on.
+/// Only what a person changed on the card is news.
+#[test]
+fn a_card_of_the_app_asks_only_about_what_was_changed_on_it() {
+    let (_dir, vault) = filled();
+    let orbit = game(&vault, "Orbit").id;
+    let rate = |rating: &str| {
+        vault.catalog.edit(&[orbit], Field::Rating, &Edit::Set(rating.into())).unwrap();
+    };
+    rate("0.73");
+    let card = tempdir().unwrap();
+    export(&vault, &request(&vault, "es-de-linux", card.path()));
+    let ask = || {
+        import(&vault, &read(card.path(), None));
+        let open = vault.catalog.questions(QuestionState::Open).unwrap();
+        open.into_iter().map(|question| (question.release, question.proposal)).collect::<Vec<_>>()
+    };
+    assert_eq!(ask(), []);
+    let rating = game(&vault, "Orbit").fields[&Field::Rating].clone();
+    assert!(rating.is_personal() && rating.edited.as_deref() == Some("0.73"), "{rating:?}");
+
+    let list = card.path().join("ES-DE/gamelists/gba/gamelist.xml");
+    let text = fs::read_to_string(&list).unwrap();
+    let changed = text.replace("<name>Orbit</name>", "<name>Orbit Gold</name>");
+    assert_ne!(changed, text);
+    fs::write(&list, changed).unwrap();
+    let covers = card.path().join("ES-DE/downloaded_media/gba/covers");
+    let cover = fs::read_dir(covers).unwrap().next().unwrap().unwrap().path();
+    fs::write(&cover, png(120, 120, [9, 9, 9])).unwrap();
+    let asked = ask();
+    let [(Some(a), title), (Some(b), picture)] = &asked[..] else { panic!("{asked:?}") };
+    assert_eq!((*a, *b), (orbit, orbit));
+    assert!(
+        matches!(title, Proposal::Field { field: Field::Title, value, .. } if value == "Orbit Gold")
+    );
+    assert!(matches!(picture, Proposal::Media { media: MediaType::Cover, .. }));
 }
 
 type Files = &'static [(&'static str, &'static [u8])];
@@ -117,6 +161,48 @@ fn an_export_never_touches_a_file_that_it_didnt_write() {
         let changed = before.diff(&Snapshot::take(card.path()));
         let touched = (&changed.removed, &changed.changed, &changed.touched);
         assert_eq!(touched, (&vec![], &vec![], &vec![]), "{target}");
+    }
+}
+
+/// A game leaves the vault, a console isn't chosen, a title changes and a cover has another file
+/// type now. What the first export wrote stays, unless the report says what took its place.
+#[test]
+fn files_that_are_no_longer_wanted_stay_or_the_report_names_them() {
+    let (dir, vault) = filled();
+    let cards: Vec<_> = TARGETS
+        .into_iter()
+        .map(|target| {
+            let card = tempdir().unwrap();
+            let request = request(&vault, target, card.path());
+            export(&vault, &request);
+            (target, request, Snapshot::take(card.path()), card)
+        })
+        .collect();
+
+    engine::manage::remove(&vault, &[game(&vault, "Océan 海").id]).unwrap();
+    let orbit = game(&vault, "Orbit").id;
+    vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("Orbit Two".into())).unwrap();
+    let cover = dir.path().join("cover.jpg");
+    fs::write(&cover, fixtures::jpeg(300, 300, [0, 90, 200])).unwrap();
+    engine::media::add(&vault, orbit, MediaType::Cover, &cover, &()).unwrap();
+    let mut cover =
+        game(&vault, "Orbit Two").media.into_iter().filter(|m| m.kind == MediaType::Cover);
+    vault.catalog.choose_main_media(cover.next_back().unwrap().id, MediaType::Cover).unwrap();
+
+    for (target, mut request, before, card) in cards {
+        request.scope.systems = vec!["gba".into()];
+        let report = export(&vault, &request);
+        let mut gone = before.diff(&Snapshot::take(card.path())).removed;
+        gone.retain(|path| !path.starts_with(".retro-vault-sync/"));
+        let named: Vec<_> = report.notes.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(gone, named, "{target}");
+        let texts: Vec<_> = report.notes.iter().map(|(_, text)| text.as_str()).collect();
+        // The others only take one file type, or have pictures under the new title.
+        match target {
+            "es-de-linux" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1).jpg."]),
+            "batocera" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1)-thumb.jpg."]),
+            _ => assert_eq!(texts, [] as [&str; 0], "{target}"),
+        }
     }
 }
 
@@ -185,11 +271,19 @@ fn games_with_one_file_name_arrive_side_by_side_with_their_own_titles_and_covers
     let (_dir, vault) = new_vault();
     import(&vault, &read(home.path(), None));
     let renamed = [Renamed { from: "Flight.gba".into(), to: "Flight (2).gba".into() }];
-    for target in TARGETS {
+    // TrimUI looks into folders, and has one folder for the pictures of a console all the same.
+    for target in TARGETS.into_iter().chain(["knulli", "trimui"]) {
         let card = tempdir().unwrap();
+        match target {
+            "knulli" => write(card.path(), "system/knulli.conf", b""),
+            "trimui" => write(card.path(), "Emus/note.txt", b""),
+            _ => {}
+        }
         let report = export(&vault, &request(&vault, target, card.path()));
         assert_eq!((report.games, &report.skipped[..]), (2, &[][..]), "{target}");
         assert_eq!(report.renamed, renamed, "{target}");
+        let names = files(card.path());
+        assert!(names.contains(&"Flight.gba".into()) && names.contains(&"Flight (2).gba".into()));
         if ["retroarch-linux", "minui"].contains(&target) {
             continue;
         }
@@ -199,10 +293,12 @@ fn games_with_one_file_name_arrive_side_by_side_with_their_own_titles_and_covers
         let (_dir, back) = new_vault();
         import(&back, &read(card.path(), None));
         for (title, shows) in [("Sea Flight", [0, 0, 200]), ("Land Flight", [0, 200, 0])] {
-            let game = game(&back, title);
+            let bytes = content(&game(&vault, title));
+            let game = games(&back).into_iter().find(|game| content(game) == bytes).unwrap();
             assert_eq!(pictures(&back, &game)[&MediaType::Cover], [shows], "{target}: {title}");
-            let original = crate::support::game(&vault, title);
-            assert_eq!(content(&game), content(&original), "{target}: {title}");
+            if target != "trimui" {
+                assert_eq!(game.title(), title, "{target}");
+            }
         }
     }
 }

@@ -631,6 +631,7 @@ export const text = {
     moreSpace: (missing: number) => `You need ${bytes(missing)} more space`,
     ready: (games: number) => `${count(games, 'game')} ready to import`,
     known: 'Already in your vault',
+    repair: (files: number) => `${count(files, 'file')} to put back`,
     nothing: 'No games to import',
     change: 'Change source',
     gamesOnly: 'Game files only',
@@ -685,6 +686,7 @@ export const text = {
     newGames: 'New games',
     existing: 'Already here',
     leftOut: 'Left out',
+    restored: 'Files put back',
     space: 'Space needed',
     free: 'Free space',
     noSpace: 'Not enough space',
@@ -991,6 +993,7 @@ export const text = {
     renamedFiles: 'File names',
     onlyMain: 'Several in the vault, only the main one shows',
     mayDiffer: 'It arrives, and may look different',
+    unknownFields: 'Fields that only the old library knows',
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
     again: 'Export again',

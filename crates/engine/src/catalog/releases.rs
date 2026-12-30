@@ -1,12 +1,13 @@
 //! Releases with everything that belongs to them.
 
 use super::edits::{FieldValue, Imported};
-use super::files::{Status, StoredFile, check_relative, stored_file};
+use super::files::{FileHash, Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
 use formats::model::{Field, MediaType, SourceEntry};
+use formats::names::sort_title;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 formats::named_enum! {
     ReleaseKind {
@@ -127,6 +128,21 @@ pub struct Match {
 }
 
 impl Release {
+    /// A sort title that the app worked out itself belongs to the title of that time. It changes
+    /// with the title, and one that says the same as the title is none.
+    fn follow_title(&mut self) {
+        let title = self.shown(Field::Title).unwrap_or_default();
+        let new = Some(sort_title(title)).filter(|new| new != title);
+        let Some(sort) = self.fields.get_mut(&Field::SortTitle) else { return };
+        if sort.source.is_some() || sort.is_personal() {
+            return;
+        }
+        match new {
+            Some(new) => sort.imported = Some(new),
+            None => _ = self.fields.remove(&Field::SortTitle),
+        }
+    }
+
     /// The value to show and export, or `None` when there is none or it was cleared.
     pub fn shown(&self, field: Field) -> Option<&str> {
         self.fields.get(&field)?.shown()
@@ -337,6 +353,55 @@ impl Catalog {
         Ok(rows.into_iter().collect())
     }
 
+    /// The game of an archive of this console with these files inside, given by their listed
+    /// CRC32 and size. Names and order don't matter.
+    pub(crate) fn game_with_members(
+        &self,
+        system: &str,
+        members: &[FileHash],
+    ) -> Result<Option<i64>> {
+        let sums = |hashes: &[FileHash]| -> BTreeSet<(Option<String>, Option<u64>)> {
+            let is_member = |h: &&FileHash| h.algo == "crc32" && h.scope.starts_with("member:");
+            hashes.iter().filter(is_member).map(|h| (h.value.clone(), h.size)).collect()
+        };
+        let wanted = sums(members);
+        // The largest one is the least likely to be a note that many archives share.
+        let Some(largest) = wanted.iter().max_by_key(|(_, size)| *size) else { return Ok(None) };
+        let candidates: Vec<(i64, i64)> = self.rows(
+            "SELECT DISTINCT p.file_id, r.game_id FROM file_hashes h
+             JOIN release_files p ON p.file_id = h.file_id
+             JOIN releases r ON r.id = p.release_id
+             WHERE h.algo = 'crc32' AND h.value = ?1 AND h.size = ?2 AND r.system = ?3
+               AND h.scope LIKE 'member:%' AND p.is_entry
+             ORDER BY r.id",
+            (&largest.0, largest.1, system),
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        for (file, game) in candidates {
+            let hashes = self.hashes(&[file])?;
+            if hashes.get(&file).is_some_and(|hashes| sums(hashes) == wanted) {
+                return Ok(Some(game));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Releases that weren't looked up in this game database yet.
+    pub(crate) fn releases_to_look_up(&self, database: &str) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM releases WHERE NOT EXISTS
+               (SELECT 1 FROM lookups WHERE release_id = id AND database = ?1) ORDER BY id",
+            [database],
+            |r| r.get(0),
+        )
+    }
+
+    pub(crate) fn set_looked_up(&self, release: i64, database: &str) -> Result<()> {
+        let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
+        self.execute(sql, (release, database))?;
+        Ok(())
+    }
+
     /// Every release of the vault, in the order they were added.
     pub fn all_releases(&self) -> Result<Vec<i64>> {
         self.rows("SELECT id FROM releases ORDER BY id", [], |r| r.get(0))
@@ -390,6 +455,7 @@ impl Catalog {
                 release.fields.insert(field, value);
             }
         }
+        releases.values_mut().for_each(Release::follow_title);
         for (id, part) in self.parts(&list)? {
             if let Some(release) = releases.get_mut(&id) {
                 release.parts.push(part);

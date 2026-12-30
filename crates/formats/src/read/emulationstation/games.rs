@@ -54,6 +54,7 @@ pub(super) fn read(
                 folder: system.folder.clone(),
                 path,
                 fields: entry.fields,
+                raw: entry.raw,
                 media: Vec::new(),
                 extra: entry.extra,
             };

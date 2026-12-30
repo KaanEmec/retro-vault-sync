@@ -55,6 +55,8 @@ pub struct Entry {
     /// A later entry has the same file, and that one counts.
     pub superseded: bool,
     pub fields: Fields,
+    /// The text in the list, for `fields` that were converted.
+    pub raw: Fields,
     /// Tag and path, in the same form as `file`. A path may start with `~/`.
     pub media: Vec<(String, String)>,
     /// Everything else in source order. Attributes of the entry start with `@`. An element
@@ -145,6 +147,9 @@ fn entry(text: &str, element: &Element, dialect: &Dialect) -> Option<Entry> {
                 let value = dialect.decode(field, &raw);
                 kept = value != Value::Odd;
                 if let Value::Known(value) = value {
+                    if raw.trim() != value {
+                        entry.raw.insert(field, raw.clone());
+                    }
                     entry.fields.insert(field, value);
                 }
             } else if dialect.media.contains(&tag) {

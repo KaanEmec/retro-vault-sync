@@ -66,6 +66,18 @@ fn key_files_are_named_but_their_content_appears_nowhere() {
 }
 
 #[test]
+fn the_keys_of_cemu_stay_and_a_text_about_keys_comes_along() {
+    let dir = tempfile::tempdir().unwrap();
+    let invented = b"# invented\r\n  00112233445566778899AABBCCDDEEFF # Orbit [EU]\r\n";
+    write(dir.path(), "cemu/Keys.txt", invented);
+    write(dir.path(), "dos/Orbit/KEYS.TXT", b"F1 opens the help.\nabc turns left.\n");
+    let scan = scan(dir.path(), &()).unwrap();
+    assert_eq!(paths(&scan), ["dos/Orbit/KEYS.TXT"]);
+    assert_eq!(notes(&scan), [("key-file", "cemu/Keys.txt")]);
+    assert!(!format!("{scan:?}").contains("00112233"));
+}
+
+#[test]
 fn paths_with_extra_dots_and_slashes_are_the_same_path() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "a/b/Orbit.nes", b"x");

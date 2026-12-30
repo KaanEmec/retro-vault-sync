@@ -10,6 +10,7 @@
 use crate::catalog::files::check_relative;
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::error::IoPath;
+use crate::export::destination::within;
 use crate::{Error, Result, backup, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
@@ -87,10 +88,17 @@ impl Vault {
         &self.id
     }
 
-    /// Where a file of the catalog is now.
+    /// Where a file of the catalog, or one of the vault's own folders, is now. Refuses a path
+    /// that a link takes out of the vault.
     pub fn resolve(&self, path: &str) -> Result<PathBuf> {
         check_relative(path)?;
-        Ok(self.root.join(path))
+        within(&self.root, path).map_err(|error| match error {
+            Error::Refused(_) => {
+                let place = self.root.join(path);
+                Error::Refused(format!("a link leads out of the vault at {}", place.display()))
+            }
+            error => error,
+        })
     }
 
     /// Bytes of all managed files, the catalog, its backups and the cache.

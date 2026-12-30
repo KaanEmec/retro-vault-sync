@@ -73,8 +73,9 @@ fn file_names_other_titles_genres_tags_and_systems_are_searched() {
         (Field::AltTitles, "Hikou"),
         (Field::Genre, "Racing"),
     ];
+    let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
     let new = NewRelease {
-        details: details(None, &values),
+        details: details(Some(source), &values),
         parts: vec![part("Night Sky.bin", file, Role::Entry)],
         ..game("psx", "")
     };
@@ -186,6 +187,34 @@ fn games_sort_by_their_sort_title_without_case_and_accents() {
     catalog.add_release(&new).unwrap();
     let sorted = titles(&catalog, &Filter::default());
     assert_eq!(sorted, ["The Comet", "eagle", "Élan", "Fable", "Zoom"]);
+}
+
+#[test]
+fn a_new_title_takes_the_sort_title_along_that_the_app_worked_out() {
+    let catalog = Catalog::in_memory().unwrap();
+    let guess = [(Field::Title, "The Comet"), (Field::SortTitle, "Comet, The")];
+    let guess = NewRelease { details: details(None, &guess), ..game("nes", "") };
+    let guess = catalog.add_release(&guess).unwrap();
+    let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let said = [(Field::Title, "Zoom"), (Field::SortTitle, "Fable")];
+    let said = NewRelease { details: details(Some(source), &said), ..game("nes", "") };
+    let said = catalog.add_release(&said).unwrap();
+    let sort_title = |id| {
+        let release = catalog.releases(&[id]).unwrap().remove(0);
+        release.shown(Field::SortTitle).map(String::from)
+    };
+    assert_eq!(sort_title(guess).as_deref(), Some("Comet, The"));
+
+    for (id, title) in [(guess, "The Xenon"), (said, "Alpha")] {
+        catalog.edit(&[id], Field::Title, &Edit::Set(title.into())).unwrap();
+    }
+    assert_eq!(sort_title(guess).as_deref(), Some("Xenon, The"));
+    assert_eq!(sort_title(said).as_deref(), Some("Fable"), "the source said so");
+    assert_eq!(titles(&catalog, &Filter::default()), ["Alpha", "The Xenon"]);
+
+    catalog.edit(&[guess], Field::Title, &Edit::Set("Aviator".into())).unwrap();
+    assert_eq!(sort_title(guess), None);
+    assert_eq!(titles(&catalog, &Filter::default()), ["Aviator", "Alpha"]);
 }
 
 #[test]

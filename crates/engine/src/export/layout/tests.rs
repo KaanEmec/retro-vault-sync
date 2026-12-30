@@ -193,3 +193,33 @@ fn relative_paths_climb_only_as_far_as_they_must() {
     assert_eq!(resolve("a/c", "../b.cue").as_deref(), Some("a/b.cue"));
     assert_eq!(resolve("a", "../../b.cue"), None);
 }
+
+#[test]
+fn a_game_keeps_the_folders_above_it_as_far_as_the_target_looks() {
+    let target = |id: &str| formats::rules::get(id).unwrap();
+    let voyage = release("", &[("Voyage (Europe).chd", Entry, 0)]);
+    for (id, had, expected) in [
+        ("es-de-linux", "Sea/Old", "Sea/Old"),
+        ("knulli", "Sea/Old", "Sea"),
+        ("onion", "Sea/Old", ""),
+        ("muos", "Sea/Old", ""),
+        // The game's own folder, which each target places by itself.
+        ("batocera", "Sea/Voyage", "Sea"),
+        ("batocera", "Voyage (Europe)", ""),
+        ("batocera", "Sea/.multi-disc", ""),
+        ("batocera", "", ""),
+    ] {
+        assert_eq!(subfolder(target(id), &voyage, had), expected, "{id}: {had}");
+    }
+    let mut set = release("", &[("orbitk.zip", Entry, 0)]);
+    set.system = "arcade".into();
+    assert_eq!(subfolder(target("batocera"), &set, "Shooters"), "", "sets find each other");
+
+    let discs = [("Voyage.m3u", Playlist, 0), ("Voyage (Disc 1).chd", Disc, 1)];
+    let mut placed = place(&release("Voyage", &discs), DiscLayout::FolderAsFile, true);
+    placed.move_into("Sea");
+    assert_eq!(placed.entry, "Sea/Voyage.m3u/Voyage.m3u");
+    let expected = ["Sea/Voyage.m3u/Voyage.m3u", "Sea/Voyage.m3u/Voyage (Disc 1).chd"];
+    assert_eq!(paths(&placed), expected);
+    assert_eq!(placed.discs, ["Sea/Voyage.m3u/Voyage (Disc 1).chd"]);
+}

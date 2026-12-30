@@ -86,13 +86,16 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         let name = note.path.as_deref().unwrap_or(stored.place.as_ref()).to_string_lossy();
         item(name, note.text)
     });
+    let restored = done.restored.into_iter().map(|one| {
+        item(one.name, format!("This file was missing or changed. It is back at {}.", one.detail))
+    });
     let root =
         import::journal(vault, stored.id).map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen);
     Ok(Report {
         games_added: done.games_added,
         files_written: done.files_written,
         files_identical: done.files_identical,
-        skipped: notes.collect(),
+        skipped: restored.chain(notes).collect(),
         renamed: items(done.renamed),
         failed: items(done.failed),
         saves: done.saves,

@@ -5,6 +5,7 @@ use crate::{Error, Result};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
 formats::named_enum! {
     OperationKind { Import = "import", Export = "export" }
@@ -96,6 +97,21 @@ impl Catalog {
         )
     }
 
+    /// Notes which steps of an import are done, in the transaction that stores what they did.
+    pub(crate) fn finish_steps(&self, id: i64, keys: &[String]) -> Result<()> {
+        self.execute(
+            "INSERT OR IGNORE INTO finished_steps (operation_id, key)
+             SELECT ?1, value FROM json_each(?2)",
+            (id, to_json(&keys)?),
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn finished_steps(&self, id: i64) -> Result<HashSet<String>> {
+        let sql = "SELECT key FROM finished_steps WHERE operation_id = ?1";
+        Ok(self.rows(sql, [id], |r| r.get(0))?.into_iter().collect())
+    }
+
     /// Stores how work went on or ended. `report` replaces the earlier one.
     pub fn set_operation(
         &self,
@@ -109,6 +125,10 @@ impl Catalog {
              WHERE id = ?1",
             (id, state.as_str(), to_json(report)?),
         )?;
+        // Only an import that can continue needs them.
+        if !matches!(state, OperationState::Running | OperationState::Interrupted) {
+            self.execute("DELETE FROM finished_steps WHERE operation_id = ?1", [id])?;
+        }
         Ok(())
     }
 
