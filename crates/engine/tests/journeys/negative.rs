@@ -119,10 +119,10 @@ fn a_folder_that_becomes_a_link_after_the_preview_leads_no_file_outside() {
     fs::create_dir(card.join("ROMs")).unwrap();
     std::os::unix::fs::symlink(&outside, card.join("ROMs/gba")).unwrap();
 
-    let written = export::write::write(&vault, plan, &());
+    let written = write(&vault, plan, &());
     let names: Vec<_> = fs::read_dir(&outside).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, ["diary.txt"]);
-    let (_, report) = written.unwrap();
+    let report = written.unwrap();
     let failed: Vec<_> = report.failed.iter().filter_map(|item| item.path.as_deref()).collect();
     assert_eq!(failed, ["ROMs/gba/Orbit.gba"]);
     assert!(card.join("ROMs/psx/Sea/Voyage.m3u/Voyage.m3u").is_file(), "the others arrive");
