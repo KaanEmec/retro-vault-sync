@@ -120,6 +120,47 @@ fn an_export_never_touches_a_file_that_it_didnt_write() {
     }
 }
 
+/// A game leaves the vault, a console isn't chosen, a title changes and a cover has another file
+/// type now. What the first export wrote stays, unless the report says what took its place.
+#[test]
+fn files_that_are_no_longer_wanted_stay_or_the_report_names_them() {
+    let (dir, vault) = filled();
+    let cards: Vec<_> = TARGETS
+        .into_iter()
+        .map(|target| {
+            let card = tempdir().unwrap();
+            let request = request(&vault, target, card.path());
+            export(&vault, &request);
+            (target, request, Snapshot::take(card.path()), card)
+        })
+        .collect();
+
+    engine::manage::remove(&vault, &[game(&vault, "Océan 海").id]).unwrap();
+    let orbit = game(&vault, "Orbit").id;
+    vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("Orbit Two".into())).unwrap();
+    let cover = dir.path().join("cover.jpg");
+    fs::write(&cover, fixtures::jpeg(300, 300, [0, 90, 200])).unwrap();
+    engine::media::add(&vault, orbit, MediaType::Cover, &cover, &()).unwrap();
+    let cover = game(&vault, "Orbit Two").media.into_iter().filter(|m| m.kind == MediaType::Cover);
+    vault.catalog.choose_main_media(cover.last().unwrap().id, MediaType::Cover).unwrap();
+
+    for (target, mut request, before, card) in cards {
+        request.scope.systems = vec!["gba".into()];
+        let report = export(&vault, &request);
+        let mut gone = before.diff(&Snapshot::take(card.path())).removed;
+        gone.retain(|path| !path.starts_with(".retro-vault-sync/"));
+        let named: Vec<_> = report.notes.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(gone, named, "{target}");
+        let texts: Vec<_> = report.notes.iter().map(|(_, text)| text.as_str()).collect();
+        // The others only take one file type, or have pictures under the new title.
+        match target {
+            "es-de-linux" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1).jpg."]),
+            "batocera" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1)-thumb.jpg."]),
+            _ => assert_eq!(texts, [] as [&str; 0], "{target}"),
+        }
+    }
+}
+
 const PLAYED: &[u8] = br#"<?xml version="1.0"?>
 <!-- mine -->
 <gameList>

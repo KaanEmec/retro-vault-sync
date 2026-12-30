@@ -105,7 +105,8 @@ pub struct Report {
     pub left_out: Vec<LeftOut>,
     pub renamed: Vec<Renamed>,
     pub failed: Vec<Item>,
-    /// What the lists couldn't take as it is: a path and a text.
+    /// What the lists couldn't take as it is, and older files that a new one took the place of:
+    /// a path and a text.
     pub notes: Vec<(String, String)>,
     pub checks: Checks,
     pub notices: Vec<Notice>,
@@ -386,7 +387,7 @@ impl Report {
             lines.extend(reasons.iter().map(|(name, count)| format!("{what}: {count} {name}")));
         }
         lines.push(format!("Renamed: {}", self.renamed.len()));
-        lines.push(format!("Notes about lists: {}", self.notes.len()));
+        lines.push(format!("Notes about files: {}", self.notes.len()));
         for warning in &self.checks.warnings {
             // The name of an arcade set is the name of a game.
             let has_name = matches!(warning.cause, Cause::ArcadeSet | Cause::Playlist);
