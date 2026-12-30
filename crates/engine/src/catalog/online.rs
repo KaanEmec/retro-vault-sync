@@ -46,7 +46,6 @@ impl Catalog {
 
     /// Whether a site found nothing for `asked` not long ago.
     pub fn is_miss(&self, site: &str, asked: &str) -> Result<bool> {
-        self.forget_old_misses()?;
         let found: Vec<i64> = self.rows(
             "SELECT 1 FROM online_misses WHERE site = ?1 AND asked = ?2
                AND until > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
