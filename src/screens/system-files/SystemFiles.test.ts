@@ -19,7 +19,7 @@ const row = (id: string, more: Partial<SystemFileRow> = {}): SystemFileRow => ({
   id,
   group: 'bios',
   name: `${id}.bin`,
-  system: 'psx',
+  systems: ['psx'],
   usedBy: 'Core · Europe',
   condition: 'verified',
   games: 1,
@@ -68,6 +68,25 @@ test('the list is filtered by console and by file type', async () => {
   expect(screen.getByText('2 entries')).toBeVisible()
 })
 
+test('a file of several systems is listed under each of them and stays one file', async () => {
+  const { user } = await openFiles({
+    arrange: (_, api) => {
+      api.systemFiles = async () => [
+        row('shared', { systems: ['gb', 'gba'], usedBy: 'Core' }),
+        row('stored', { systems: ['snes'], usedBy: 'Super Nintendo' }),
+      ]
+    },
+  })
+  expect(screen.getByText('2 entries')).toBeVisible()
+  expect(file('shared.bin')).toHaveTextContent('Game Boy, Game Boy Advance · Core')
+  expect(screen.getAllByText('Super Nintendo', { selector: 'small' })).toHaveLength(1)
+  for (const system of ['Game Boy', 'Game Boy Advance']) {
+    await user.selectOptions(screen.getByLabelText('System'), system)
+    expect(screen.getByText('1 entry')).toBeVisible()
+    expect(file('shared.bin')).not.toBeNull()
+  }
+})
+
 test('two files with the same name are both listed', async () => {
   await openFiles({
     arrange: (_, api) => {
@@ -87,7 +106,8 @@ test('one file with two uses is one file with two requirements', async () => {
       api.systemFileDetails = async (id) => {
         const answer = await real(id)
         const use = answer.uses[0]!
-        return { ...answer, uses: [use, { ...use, emulator: 'Another core', required: false }] }
+        const other = { ...use, emulator: 'Another core', names: ['scph5502.bin', 'boot.bin'] }
+        return { ...answer, uses: [use, other] }
       }
     },
   })
@@ -96,6 +116,9 @@ test('one file with two uses is one file with two requirements', async () => {
     expect(within(panel).getAllByRole('heading', { name: 'Requirement' })).toHaveLength(2),
   )
   expect(screen.getAllByRole('button', { name: /^scph5502\.bin/ })).toHaveLength(1)
+  // Only where there is a choice.
+  expect(within(panel).getAllByText('Accepted files')).toHaveLength(1)
+  expect(within(panel).getByText('scph5502.bin, boot.bin')).toBeVisible()
 })
 
 test('a missing optional boot ROM is not counted as a problem', async () => {

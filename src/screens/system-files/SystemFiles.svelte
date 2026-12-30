@@ -51,7 +51,7 @@
   })
 
   const systems = $derived(
-    [...new Set((files ?? []).flatMap((file) => file.system ?? []))]
+    [...new Set((files ?? []).flatMap((file) => file.systems))]
       .concat(system ?? [])
       .filter((id, i, all) => all.indexOf(id) === i)
       .map((id) => ({ value: id, label: app.systemName(id) }))
@@ -60,13 +60,18 @@
   const shown = $derived(
     (files ?? []).filter(
       (file) =>
-        (system === null || file.system === system) &&
+        (system === null || file.systems.includes(system)) &&
         (group === null || file.group === group) &&
         (condition === null || file.condition === condition),
     ),
   )
   const focused = $derived(shown.find((file) => file.id === chosen) ?? shown[0])
 
+  /** What a file belongs to is often no more than its systems. */
+  function subtitle(file: SystemFileRow): string {
+    const names = file.systems.map((id) => app.systemName(id)).join(', ')
+    return [...new Set([names, file.usedBy])].filter(Boolean).join(' · ')
+  }
   function reset() {
     system = group = condition = null
   }
@@ -137,9 +142,7 @@
                 <Row
                   icon={icons[name]}
                   title={file.name}
-                  text={[file.system && app.systemName(file.system), file.usedBy]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  text={subtitle(file)}
                   chosen={file.id === focused?.id}
                   onclick={() => (chosen = file.id)}
                 >

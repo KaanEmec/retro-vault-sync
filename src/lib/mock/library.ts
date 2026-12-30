@@ -100,7 +100,7 @@ export function libraryApi(world: World): LibraryApi {
       ],
       media: mediaFiles(game),
       files: files(game),
-      systemFiles: systemFileRows(world).filter((file) => file.system === game.system),
+      systemFiles: systemFileRows(world).filter((file) => file.systems.includes(game.system)),
     }
   }
 

@@ -254,7 +254,7 @@ async function closing() {
 
 test('the window closes without a question when nothing is copied', async () => {
   const { close } = await closing()
-  expect(close()).toBe(true)
+  expect(await close()).toBe(true)
 })
 
 test('closing during a copy asks first, and stops the copy only after a yes', async () => {

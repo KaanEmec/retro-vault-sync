@@ -10,7 +10,6 @@ interface Entry {
   usedBy: string
   condition: T.SystemFileCondition
   bytes: number
-  role: string
   required: boolean | null
   consequence: string
   needs: (game: MockGame) => boolean
@@ -21,7 +20,6 @@ const entry = (
   group: T.SystemFileGroup,
   system: string,
   usedBy: string,
-  role: string,
   bytes: number,
   more: Partial<Entry> = {},
 ): Entry => ({
@@ -29,7 +27,6 @@ const entry = (
   group,
   system,
   usedBy,
-  role,
   bytes,
   condition: 'verified',
   required: group === 'bios',
@@ -42,36 +39,28 @@ const boot = (region: string): Partial<Entry> => ({
 })
 
 const entries: Entry[] = [
-  entry('scph5502.bin', 'bios', 'psx', 'Beetle PSX · Europe', 'EU boot image', 524288, {
+  entry('scph5502.bin', 'bios', 'psx', 'Beetle PSX · Europe', 524288, {
     ...boot('Europe'),
     condition: 'missing',
   }),
-  entry('scph5501.bin', 'bios', 'psx', 'Beetle PSX · USA', 'US boot image', 524288, boot('USA')),
-  entry(
-    'scph5500.bin',
-    'bios',
-    'psx',
-    'Beetle PSX · Japan',
-    'JP boot image',
-    524288,
-    boot('Japan'),
-  ),
-  entry('gba_bios.bin', 'firmware', 'gba', 'mGBA · Boot animation', 'Boot ROM', 16384, {
+  entry('scph5501.bin', 'bios', 'psx', 'Beetle PSX · USA', 524288, boot('USA')),
+  entry('scph5500.bin', 'bios', 'psx', 'Beetle PSX · Japan', 524288, boot('Japan')),
+  entry('gba_bios.bin', 'firmware', 'gba', 'mGBA · Boot animation', 16384, {
     condition: 'optional',
     required: false,
     consequence: 'Games start without the boot animation.',
   }),
-  entry('gb_bios.bin', 'firmware', 'gb', 'mGBA · Boot animation', 'Boot ROM', 256, {
+  entry('gb_bios.bin', 'firmware', 'gb', 'mGBA · Boot animation', 256, {
     required: false,
   }),
-  entry('Blue Meridian.m3u', 'support', 'psx', 'Disc playlist · 2 entries', 'Disc order', 98, {
+  entry('Blue Meridian.m3u', 'support', 'psx', 'Disc playlist · 2 entries', 98, {
     needs: (game) => game.id === 2,
   }),
-  entry('Blade Rush.ips', 'support', 'snes', 'Patch · 1 game', 'Translation patch', 104858, {
+  entry('Blade Rush.ips', 'support', 'snes', 'Patch · 1 game', 104858, {
     needs: (game) => game.id === 22,
   }),
-  entry('Mega Drive.rmp', 'settings', 'megadrive', 'RetroArch · Remap', 'Controller', 912),
-  entry('snes9x.opt', 'settings', 'snes', 'RetroArch · Core options', 'Preset', 1204, {
+  entry('Mega Drive.rmp', 'settings', 'megadrive', 'RetroArch · Remap', 912),
+  entry('snes9x.opt', 'settings', 'snes', 'RetroArch · Core options', 1204, {
     condition: 'unknown',
     required: null,
   }),
@@ -85,7 +74,7 @@ export function systemFileRows(world: World): T.SystemFileRow[] {
     id: file.name,
     group: file.group,
     name: file.name,
-    system: file.system,
+    systems: [file.system],
     usedBy: file.usedBy,
     condition: condition(world, file),
     games: world.games.filter(file.needs).length,
@@ -130,9 +119,9 @@ export function systemFilesApi(world: World): SystemFilesApi {
         uses: [
           {
             system: file.system,
-            role: file.role,
             emulator: file.usedBy.split(' · ')[0]!,
             region: file.group === 'bios' ? file.usedBy.split(' · ')[1]! : null,
+            names: [file.name],
             required: file.required,
             consequence: file.consequence,
           },

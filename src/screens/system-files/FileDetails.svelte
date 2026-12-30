@@ -38,10 +38,10 @@
     {#each details.uses as use, i (i)}
       <section class="part">
         <h4 class="kicker">{t.requirement}</h4>
-        <Info name={t.role} value={use.role} />
         <Info name={t.system} value={app.systemName(use.system)} />
         <Info name={t.emulator} value={use.emulator ?? text.common.unknown} />
         {#if use.region}<Info name={t.region} value={use.region} />{/if}
+        {#if use.names.length > 1}<Info name={t.names} value={use.names.join(', ')} />{/if}
         <Info
           name={t.needed}
           value={use.required === null ? text.common.unknown : t.required[String(use.required)]}

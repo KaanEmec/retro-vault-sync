@@ -132,20 +132,12 @@
     onclose()
   }
 
-  /** Every way out goes through here, so that a draft is never lost without a question. */
+  /** Every way out of the dialog goes through here, so that a draft is never lost without a
+   *  question. `CloseQuestion` asks when the window closes. */
   function leave() {
     if (changed) asking = true
     else close()
   }
-
-  $effect(() => {
-    if (!changed) return
-    const stop = api.onClose(() => {
-      asking = true
-      return false
-    })
-    return () => void stop.then((stop) => stop())
-  })
 </script>
 
 {#snippet back(field: Field)}

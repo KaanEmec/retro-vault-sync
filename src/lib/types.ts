@@ -349,7 +349,8 @@ export interface SystemFileRow {
   id: string
   group: SystemFileGroup
   name: string
-  system: string | null
+  /** The systems it serves, the likeliest first. */
+  systems: string[]
   /** Such as `Beetle PSX · Europe`. */
   usedBy: string
   condition: SystemFileCondition
@@ -371,9 +372,10 @@ export interface SystemFileDetails extends SystemFileRow {
 
 export interface Requirement {
   system: string
-  role: string
   emulator: string | null
   region: string | null
+  /** The files that meet it. One is enough. */
+  names: string[]
   /** `null` when nothing says whether it is needed. */
   required: boolean | null
   /** What happens without it. */

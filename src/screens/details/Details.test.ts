@@ -132,23 +132,43 @@ test.each(['Cancel', 'Close', '{Escape}'])(
   },
 )
 
-test('closing the window with a draft asks first', async () => {
-  const guards = new Set<() => boolean | Promise<boolean>>()
-  const onClose: Api['onClose'] = async (guard) => {
-    guards.add(guard)
-    return () => void guards.delete(guard)
-  }
-  const mayClose = async () =>
-    (await Promise.all([...guards].map((guard) => guard()))).every(Boolean)
-
-  const { user } = await edit('Alpine Run', {
-    arrange: (_, api) => Object.assign(api, { onClose }),
+/** Edits a game and gives what the window asks before it closes. */
+async function editAndClose() {
+  let mayClose: Parameters<Api['onClose']>[0] = () => true
+  const opened = await edit('Alpine Run', {
+    arrange: (_, api) => {
+      api.onClose = async (guard) => {
+        mayClose = guard
+        return () => {}
+      }
+    },
   })
-  expect(await mayClose()).toBe(true)
+  return { ...opened, close: () => mayClose() }
+}
+
+test('closing the window with a draft asks first', async () => {
+  const { user, close } = await editAndClose()
+  expect(await close()).toBe(true)
   await enter(user, 'Genre', 'Snow')
-  expect(await mayClose()).toBe(false)
-  await user.click(await screen.findByRole('button', { name: 'Discard' }))
-  await waitFor(async () => expect(await mayClose()).toBe(true))
+  const first = close()
+  await user.click(await screen.findByRole('button', { name: 'Keep editing' }))
+  expect(await first).toBe(false)
+  expect(field('Genre')).toHaveValue('Snow')
+  const second = close()
+  await user.click(await screen.findByRole('button', { name: 'Discard and close' }))
+  expect(await second).toBe(true)
+})
+
+test('closing the window asks about a draft whose drive went offline', async () => {
+  const { user, world, close } = await editAndClose()
+  await enter(user, 'Genre', 'Snow')
+  const place = { name: 'Retro Vault', path: '/Volumes/Archive/Retro Vault', volume: 'Archive' }
+  world.emit('vault', { state: 'drive_offline', ...place })
+  await screen.findByText('Drive offline')
+  const closing = close()
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Alpine Run')
+  await user.click(button('Keep editing'))
+  expect(await closing).toBe(false)
 })
 
 test('each field shows the value of the source and goes back to it', async () => {
