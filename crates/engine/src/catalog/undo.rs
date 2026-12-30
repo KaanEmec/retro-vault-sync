@@ -2,6 +2,7 @@
 
 use super::edits::{FieldValue, MainMedia};
 use super::files::{StoredFile, stored_file};
+use super::matches::Match;
 use super::questions::{NewQuestion, QuestionState};
 use super::releases::NewMedia;
 use super::sources::Remembered;
@@ -25,6 +26,8 @@ pub(super) struct Before {
     pub questions: Vec<(i64, QuestionState)>,
     /// The system each release had.
     pub systems: BTreeMap<i64, String>,
+    /// The match of a game database that each release had.
+    pub matches: Vec<(i64, Option<Match>)>,
 }
 
 impl Before {
@@ -111,6 +114,12 @@ impl Catalog {
             self.touch(&[*release]);
         }
         self.put_systems(before.systems.iter().map(|(&id, system)| (id, system.as_str())))?;
+        for (release, found) in before.matches.iter().rev() {
+            match found {
+                Some(found) => self.set_match(*release, found)?,
+                None => drop(self.execute("DELETE FROM matches WHERE release_id = ?1", [release])?),
+            }
+        }
         for state in QuestionState::ALL {
             let ids: Vec<i64> =
                 before.questions.iter().filter(|(_, s)| s == state).map(|(id, _)| *id).collect();

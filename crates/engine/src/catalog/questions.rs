@@ -157,6 +157,7 @@ impl Catalog {
         match &question.proposal {
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
+                    before.matches.push((release, self.matches(&[release])?.remove(&release)));
                     self.set_match(release, matched)?;
                 }
                 let value = FieldValue {

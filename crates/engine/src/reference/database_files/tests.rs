@@ -435,12 +435,20 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
     assert_eq!(title(&vault), "Star Hopper", "the person's yes stays");
     let asked = open(&vault);
     assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
+    let matched = || {
+        let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
+        found.into_values().next().map(|found| (found.database, found.entry, found.verified))
+    };
+    let before = matched();
     vault.catalog.answer(&[asked[0].id], QuestionState::Accepted).unwrap();
     assert_eq!(title(&vault), "Hopper Deluxe");
-    let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
-    let found = found.into_values().next().unwrap();
-    assert_eq!((found.database.as_str(), found.entry.as_str()), ("b.dat", "Hopper Deluxe (USA)"));
-    assert!(found.verified);
+    let deluxe = ("b.dat".to_string(), "Hopper Deluxe (USA)".to_string(), true);
+    assert_eq!(matched(), Some(deluxe));
+
+    // Undo takes back the title and the match together.
+    let change = vault.catalog.last_change().unwrap().unwrap();
+    vault.catalog.undo(change.id).unwrap();
+    assert_eq!((title(&vault), matched()), ("Star Hopper".to_string(), before));
 }
 
 #[test]
