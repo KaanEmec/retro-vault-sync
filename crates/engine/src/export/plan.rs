@@ -101,6 +101,11 @@ pub(super) fn build(
     if drafts.iter().any(|draft| draft.game.excluded.is_none()) {
         files.extend(target.create.iter().map(|path| PlannedFile::new(path, What::Marker)));
     }
+    // The pictures are named after the titles, so these have to be final first.
+    let included = drafts.iter_mut().filter(|draft| draft.game.excluded.is_none());
+    let mut listed: Vec<&mut ExportGame> =
+        included.filter(|draft| !draft.game.needed).map(|draft| &mut draft.game.listed).collect();
+    let titles = lists::settle_titles(target, &places, &request, &mut listed);
     let rivals = assigner.media(&mut drafts, &mut files);
     drop(assigner);
     files.extend(apart(&drafts));
@@ -133,6 +138,15 @@ pub(super) fn build(
         blockers,
         request,
     };
+    let titles = titles.into_iter().map(|note| {
+        let path = note.path.unwrap_or_default();
+        (plan.places.shown(&path.to_string_lossy()), note.text)
+    });
+    plan.notes.extend(titles);
+    let chosen = plan.included().count();
+    if let Some(most) = plan.target.most_games.filter(|most| chosen > *most) {
+        plan.notices.push(Notice::ManyGames { games: chosen, most });
+    }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
     plan.notices.extend(consoles::elsewhere(&plan));
@@ -268,10 +282,12 @@ fn add_lists(
     progress: &dyn Progress,
 ) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
-    let device = plan.request.root_on_device.as_deref();
-    match lists::render(&plan.target, &plan.places, device, &games)? {
-        lists::Rendered::DeviceRoot(example) => {
-            plan.blockers.push(Blocker::DeviceRoot { example });
+    match lists::render(&plan.target, &plan.places, &plan.request, &games)? {
+        lists::Rendered::DeviceRoot(example, why) => {
+            plan.blockers.push(Blocker::DeviceRoot { example, why });
+        }
+        lists::Rendered::LaunchCommand(example, why) => {
+            plan.blockers.push(Blocker::LaunchCommand { example, why });
         }
         lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
             let mut destination = Destination::new(&plan.places, rules, records, progress);

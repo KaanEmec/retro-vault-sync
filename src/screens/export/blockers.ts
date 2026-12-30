@@ -6,6 +6,7 @@ const order: ExportBlocker['cause'][] = [
   'busy',
   'other_folder',
   'device_root',
+  'launch_command',
   'nothing_chosen',
   'file_too_large',
   'space',

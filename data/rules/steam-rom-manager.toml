@@ -1,0 +1,69 @@
+# The export root is the folder or card that holds `Emulation`, as with EmuDeck, on the computer with Steam.
+# Steam's own files are never written. Steam ROM Manager makes the shortcuts out of one list, with its Manual parser.
+# Its parser finds the pictures by the title in the list, so the pictures are named after the titles.
+# The list holds whole paths and a command per game. EmuDeck's RetroArch starts the games when the destination has it.
+id = "steam-rom-manager"
+name = "Steam with Steam ROM Manager"
+product = "steam-rom-manager"
+writer = "steam-rom-manager"
+runs_on = ["linux", "windows", "macos"]
+version = "2.6.3"
+sources = [
+  "https://github.com/SteamGridDB/steam-rom-manager/blob/a02608984941eea9361afbc4a7b1fe2a162845e8/src/lib/parsers/manual.parser.ts",
+  "https://github.com/SteamGridDB/steam-rom-manager/blob/a02608984941eea9361afbc4a7b1fe2a162845e8/src/lib/file-parser.ts",
+  "https://github.com/SteamGridDB/steam-rom-manager/blob/a02608984941eea9361afbc4a7b1fe2a162845e8/src/core/preview-builder.ts",
+  "https://github.com/SteamGridDB/steam-rom-manager/blob/a02608984941eea9361afbc4a7b1fe2a162845e8/src/lib/launch-wrapper/index.ts",
+  "https://github.com/SteamGridDB/steam-rom-manager/blob/a02608984941eea9361afbc4a7b1fe2a162845e8/src/lib/artwork-types/available-artwork-types.ts",
+  "https://github.com/dragoonDorise/EmuDeck/blob/ad84bdb803a4b02a1804da86aebae2b28a22bca3/tools/launchers/retroarch.sh",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c",
+]
+folders = "emudeck"
+lists = ["Emulation/steam-rom-manager/manifests/retro-vault-sync.json"]
+never_inside = ["config/loginusers.vdf"]
+most_games = 500
+steps = [
+  "In Steam ROM Manager, add a parser of the type Manual for the folder Emulation/steam-rom-manager/manifests.",
+  "Set its local artwork as in Games not showing up, then press Preview and Save to Steam.",
+  "Start Steam again.",
+]
+help = [
+  "The parser's local artwork: Emulation/steam-rom-manager/tall/${title}.@(png|jpg), and the same with long, hero and logo, each in its own field. Use the whole path.",
+  "Set the parser's title modifier to ${title}, or Steam shows other titles than the vault.",
+  "Steam ROM Manager removes a game from Steam when it is no longer in the list.",
+  "Steam starts each game with the command in the list: EmuDeck's RetroArch, or the one you entered. A command you change in the list stays at the next export.",
+]
+not_established = [
+  "How many shortcuts make Steam slow. The app warns above 500.",
+  "Whether Steam on macOS runs the command through sh, as Steam ROM Manager assumes.",
+  "Whether a Steam library folder on a memory card counts as Steam's folder. Only the folder with config/loginusers.vdf is refused.",
+]
+
+media = [
+  { name = "tall", from = ["cover"], path = "Emulation/steam-rom-manager/tall/{title}.{ext}", formats = ["png", "jpg"], canvas = [600, 900] },
+  { name = "long", from = ["screenshot", "title_screen"], path = "Emulation/steam-rom-manager/long/{title}.{ext}", formats = ["png", "jpg"], canvas = [920, 430] },
+  { name = "hero", from = ["fanart"], path = "Emulation/steam-rom-manager/hero/{title}.{ext}", formats = ["png", "jpg"], canvas = [1920, 620] },
+  { name = "logo", from = ["logo"], path = "Emulation/steam-rom-manager/logo/{title}.{ext}", formats = ["png"] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "marquee",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[options]
+launcher = "Emulation/tools/launchers/retroarch.sh"
+launcher-options = "-L {core} {file}"
+
+[roms]
+path = "Emulation/roms/{folder}"
+
+[fields]
+# The title is also the name of the pictures. The report names each title that changed.
+title = { name = "title", changed = "characters a file name can't hold are replaced, such as : by -, and a long title is cut" }

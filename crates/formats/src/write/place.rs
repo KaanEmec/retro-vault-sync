@@ -124,6 +124,7 @@ fn picture_title(target: &Target, game: &ExportGame) -> String {
     match target.product.as_str() {
         // Ludo keeps `"` in the name.
         "ludo" => title.split('"').map(thumbnail_name).collect::<Vec<_>>().join("\""),
+        "steam-rom-manager" => crate::steam_srm::title_of(game),
         _ => thumbnail_name(title),
     }
 }

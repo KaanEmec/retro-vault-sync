@@ -16,5 +16,6 @@ pub mod players;
 pub mod playlist;
 pub mod read;
 pub mod rules;
+pub mod steam_srm;
 pub mod systems;
 pub mod write;

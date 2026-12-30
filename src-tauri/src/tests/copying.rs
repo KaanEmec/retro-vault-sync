@@ -26,6 +26,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
         target_id: target.into(),
         folders: Default::default(),
         device_root: None,
+        launch_command: None,
         scope: Scope {
             systems: summary.systems.into_iter().map(|count| count.system.id).collect(),
             ..Scope::default()

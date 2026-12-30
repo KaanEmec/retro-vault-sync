@@ -63,6 +63,48 @@ const ARKOS_GBA: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
+/// The five keys that the Manual parser reads, and `romFile` and `written` for the next export
+/// (steam-srm.md).
+const STEAM_LIST: &str = r#"[
+  {
+    "title": "Drift",
+    "target": "/usr/bin/retroarch",
+    "startIn": "",
+    "launchOptions": "-L mgba '/home/ada/Emulation/roms/gba/Hacks/Drift.gba'",
+    "appendArgsToExecutable": false,
+    "romFile": "/home/ada/Emulation/roms/gba/Hacks/Drift.gba",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mgba '/home/ada/Emulation/roms/gba/Hacks/Drift.gba'"
+    ]
+  },
+  {
+    "title": "Orbit & Moon",
+    "target": "/usr/bin/retroarch",
+    "startIn": "",
+    "launchOptions": "-L mgba '/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba'",
+    "appendArgsToExecutable": false,
+    "romFile": "/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mgba '/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba'"
+    ]
+  },
+  {
+    "title": "Voyage & Tide",
+    "target": "/usr/bin/retroarch",
+    "startIn": "",
+    "launchOptions": "-L mednafen_psx '/home/ada/Emulation/roms/psx/Sea/Voyage.m3u'",
+    "appendArgsToExecutable": false,
+    "romFile": "/home/ada/Emulation/roms/psx/Sea/Voyage.m3u",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mednafen_psx '/home/ada/Emulation/roms/psx/Sea/Voyage.m3u'"
+    ]
+  }
+]
+"#;
+
 /// Batocera's tags with region, languages and play time (batocera.md:122-133, knulli.md:87-90).
 const BATOCERA_GBA_ALL: &str = r#"<?xml version="1.0"?>
 <gameList>
@@ -441,6 +483,27 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // steam-srm.md: one list for the Manual parser in EmuDeck's folders, and the pictures
+        // named after the titles in it, in Steam's sizes. RetroArch opens the playlist, so
+        // the discs are beside it.
+        "steam-rom-manager" => {
+            let mut files = discs("Emulation/roms/psx/Sea/Voyage");
+            files.extend(cartridges("Emulation/roms/gba", "Hacks/"));
+            let art = "Emulation/steam-rom-manager";
+            let tall = Canvas((600, 900), (600, 900));
+            files.extend(named([
+                ("Emulation/roms/psx/Sea/Voyage.m3u", Text(BESIDE)),
+                (&format!("{art}/manifests/retro-vault-sync.json"), Text(STEAM_LIST)),
+                (&format!("{art}/tall/Voyage & Tide.png"), Shows(ALTERNATE, tall)),
+                (&format!("{art}/tall/Orbit & Moon.png"), Shows(BLUE, tall)),
+                (
+                    &format!("{art}/long/Orbit & Moon.png"),
+                    Shows(SCREEN, Canvas((920, 430), (920, 430))),
+                ),
+                (&format!("{art}/logo/Orbit & Moon.png"), Shows(LOGO, Any)),
+            ]));
+            files
+        }
         other => panic!("{other} has no tree from its card"),
     }
 }
@@ -472,7 +535,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 39, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 40, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {

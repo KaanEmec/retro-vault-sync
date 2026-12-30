@@ -316,3 +316,155 @@ fn export_plan_and_the_quick_total_agree_about_an_empty_card() {
     request.scope.removed = releases;
     assert_eq!((all.0 - total(&request).0, total(&whole("onion", &card(&dir), &[])).0), (2, 0));
 }
+
+/// A game with a cover, for Steam ROM Manager.
+fn with_cover(vault: &Vault, system: &str, title: &str, file: &str) {
+    let kind = if system == "gba" { "gba" } else { "sfc" };
+    let mut release = one_file(vault, system, file, kind);
+    release.details = game(system, title).details;
+    let path = format!("media/{system}/covers/{file}.png");
+    release
+        .media
+        .push(media(put(vault, FileKind::Media, &path, file.as_bytes()), MediaType::Cover));
+    vault.catalog.add_release(&release).unwrap();
+}
+
+fn steam(card: &std::path::Path, systems: &[&str]) -> Request {
+    let mut request = whole("steam-rom-manager", card, systems);
+    request.root_on_device = Some("/home/deck".into());
+    request.launch_command = Some("/usr/bin/retroarch -L {core} {file}".into());
+    request
+}
+
+#[test]
+fn export_plan_for_steam_names_the_pictures_after_titles_of_their_own() {
+    let (dir, vault) = vault();
+    with_cover(&vault, "snes", "Star Otter", "Otter USA");
+    with_cover(&vault, "gba", "Star Otter", "Otter");
+    let plan = planned(&vault, &steam(&card(&dir), &["snes", "gba"]));
+    assert_eq!(plan.blockers, []);
+    let pictures = plan.files.iter().filter(|file| matches!(file.what, What::Media(_)));
+    let pictures: Vec<&str> = pictures.map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        pictures,
+        [
+            "Emulation/steam-rom-manager/tall/Star Otter (GBA).png",
+            "Emulation/steam-rom-manager/tall/Star Otter (SNES).png",
+        ]
+    );
+    let list = file(&plan, "Emulation/steam-rom-manager/manifests/retro-vault-sync.json");
+    let Source::Bytes(bytes) = &list.source else { panic!("a list is made of bytes") };
+    let titles: Vec<String> = formats::steam_srm::read(bytes)
+        .unwrap()
+        .iter()
+        .map(|item| item["title"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(titles, ["Star Otter (GBA)", "Star Otter (SNES)"]);
+    let notes: Vec<&str> = plan.notes.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        notes,
+        [
+            "Another game has or had the same title, so Steam shows Star Otter (GBA).",
+            "Another game has or had the same title, so Steam shows Star Otter (SNES).",
+        ]
+    );
+}
+
+#[test]
+fn export_plan_for_steam_keeps_the_titles_in_its_list() {
+    let (dir, vault) = vault();
+    with_cover(&vault, "snes", "Star Otter", "Otter USA");
+    with_cover(&vault, "gba", "Star Otter", "Otter");
+    let card = card(&dir);
+    // An earlier export had only the game for the SNES.
+    let file = "/home/deck/Emulation/roms/snes/Otter USA.sfc";
+    let list = serde_json::json!([{"title": "Star Otter", "romFile": file}]).to_string();
+    fixtures::write(
+        &card,
+        "Emulation/steam-rom-manager/manifests/retro-vault-sync.json",
+        list.as_bytes(),
+    );
+    let plan = planned(&vault, &steam(&card, &["snes", "gba"]));
+    let pictures = plan.files.iter().filter(|file| matches!(file.what, What::Media(_)));
+    let pictures: Vec<&str> = pictures.map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        pictures,
+        [
+            "Emulation/steam-rom-manager/tall/Star Otter (GBA).png",
+            "Emulation/steam-rom-manager/tall/Star Otter.png",
+        ]
+    );
+}
+
+#[test]
+fn export_plan_for_steam_asks_for_a_command_unless_emudeck_starts_the_games() {
+    let (dir, vault) = vault();
+    single(&vault, "snes", "Otter", "sfc");
+    let card = card(&dir);
+    let mut request = steam(&card, &["snes"]);
+    request.launch_command = None;
+    let example = "/usr/bin/retroarch -L {core} {file}";
+    let asks = |why| [Blocker::LaunchCommand { example, why }];
+    assert_eq!(planned(&vault, &request).blockers, asks(None));
+    // The question comes back and says why.
+    request.launch_command = Some(r#"/usr/bin/x "--rom={file}""#.into());
+    let blockers = planned(&vault, &request).blockers;
+    assert!(matches!(blockers[..], [Blocker::LaunchCommand { why: Some(_), .. }]), "{blockers:?}");
+    request.launch_command = None;
+    fixtures::write(&card, "Emulation/tools/launchers/retroarch.sh", b"#!/bin/sh\n");
+    assert_eq!(planned(&vault, &request).blockers, []);
+}
+
+#[test]
+fn export_plan_says_when_there_are_more_games_than_the_launcher_handles_well() {
+    let (dir, vault) = vault();
+    for title in ["Otter", "Lamp", "Moss"] {
+        single(&vault, "snes", title, "sfc");
+    }
+    let request = steam(&card(&dir), &["snes"]);
+    let notice = |most| {
+        let mut look = crate::export::testing::look(&request, "msdos");
+        look.target.to_mut().most_games = Some(most);
+        let plan = build(&vault, request.clone(), look, &()).unwrap();
+        plan.notices.iter().find(|notice| matches!(notice, Notice::ManyGames { .. })).cloned()
+    };
+    assert_eq!(notice(3), None);
+    let many = notice(2).unwrap();
+    assert_eq!(
+        many.text(),
+        "You chose 3 games. This launcher gets slow with more than 2, so choose your favourites \
+         or a few consoles."
+    );
+}
+
+#[test]
+fn export_plan_never_reaches_into_steams_own_folder() {
+    let (dir, vault) = vault();
+    single(&vault, "snes", "Otter", "sfc");
+    let steam_folder = dir.path().join("Steam");
+    fixtures::write(&steam_folder, "config/loginusers.vdf", b"\"users\"\n{\n}\n");
+    let grid = steam_folder.join("userdata/1/config/grid");
+    fs::create_dir_all(&grid).unwrap();
+    let link = dir.path().join("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&grid, &link).unwrap();
+    #[cfg(not(unix))]
+    fs::create_dir_all(&link).unwrap();
+    let before = Snapshot::take(&steam_folder);
+    let mut inside = vec![steam_folder.clone(), grid];
+    inside.extend(cfg!(unix).then_some(link));
+    for root in inside {
+        match plan(&vault, steam(&root, &["snes"]), &()) {
+            Err(Error::Refused(text)) => assert!(text.contains("another program"), "{text}"),
+            other => panic!("{} was planned: {:?}", root.display(), other.map(|plan| plan.files)),
+        }
+    }
+    // Beside it, nothing that is planned lies in it.
+    let plan = plan(&vault, steam(&card(&dir), &["snes"]), &()).unwrap();
+    assert!(!plan.files.is_empty());
+    for file in &plan.files {
+        let real = plan.places.join(&file.path);
+        assert!(!real.starts_with(&steam_folder), "{}", real.display());
+    }
+    assert!(before.diff(&Snapshot::take(&steam_folder)).is_empty());
+}

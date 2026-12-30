@@ -43,7 +43,23 @@ fn listed(folder: &Path) -> Vec<PathBuf> {
             let text = fs::read_to_string(&path).unwrap();
             let named = text.split(">./").skip(1).filter_map(|rest| rest.split('<').next());
             found.extend(named.map(|name| folder.join(name)));
+        } else if path.ends_with("manifests/retro-vault-sync.json") {
+            found.extend(steam_listed(&path));
         }
+    }
+    found
+}
+
+/// Steam ROM Manager's list names the games, and its parser finds a picture by the title.
+fn steam_listed(list: &Path) -> Vec<PathBuf> {
+    let card = list.ancestors().nth(4).unwrap();
+    let mut found = Vec::new();
+    for item in formats::steam_srm::read(&fs::read(list).unwrap()).unwrap() {
+        let file = item["romFile"].as_str().unwrap().strip_prefix("/home/ada/").unwrap();
+        found.push(card.join(file));
+        let title = item["title"].as_str().unwrap();
+        let picture = |kind| card.join(format!("Emulation/steam-rom-manager/tall/{title}.{kind}"));
+        found.push(Some(picture("jpg")).filter(|jpg| jpg.exists()).unwrap_or(picture("png")));
     }
     found
 }
@@ -111,6 +127,11 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
         export(&vault, &request(&vault, target, first.path()));
         assert!(listed(first.path()).iter().all(|file| file.is_file()));
     }
+    if target == "steam-rom-manager" {
+        // The pictures get the canvas of Steam's library, as PNG, and a JPEG beside one would be
+        // found too.
+        types = ("jpg", "png");
+    }
     let (old, new) = types;
     change_covers(&vault, dir.path());
 
@@ -143,6 +164,10 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
         assert_eq!(named.iter().filter(is_new).count(), 2 * pictures, "step {at}");
         let left = named.iter().map(|file| file.with_extension(old)).find(|file| file.exists());
         assert_eq!(left, None, "step {at}: it would be shown instead of the new one");
+        for picture in named.iter().filter(is_new) {
+            let before = first.path().join(picture.strip_prefix(&card).unwrap());
+            assert_ne!(fs::read(picture).ok(), fs::read(before).ok(), "step {at}: the old picture");
+        }
         assert!(plan_export(&vault, &request).is_up_to_date(), "step {at}");
         at += every;
     }
@@ -163,6 +188,11 @@ fn an_export_to_knulli_that_crashes_leaves_no_list_with_an_absent_file() {
 fn a_new_export_to_retropie_ends_what_a_crash_left_and_no_list_names_an_absent_file() {
     // Looking for a running EmulationStation takes its time.
     stops_anywhere("retropie", 6, true, false);
+}
+
+#[test]
+fn an_export_to_steam_rom_manager_that_the_person_stops_leaves_no_list_with_an_absent_file() {
+    stops_anywhere("steam-rom-manager", 1, false, true);
 }
 
 #[test]

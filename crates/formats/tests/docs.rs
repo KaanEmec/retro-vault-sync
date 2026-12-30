@@ -25,6 +25,7 @@ fn family(target: &Target) -> (&'static str, &'static str) {
         Writer::Minui => ("minui", "MinUI and its relatives"),
         Writer::Muos => ("muos", "muOS"),
         Writer::Folders => ("folders", "Plain folders"),
+        Writer::SteamRomManager => ("steam", "Steam"),
     }
 }
 

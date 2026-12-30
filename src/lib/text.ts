@@ -1138,6 +1138,7 @@ export const text = {
       in_vault: 'This folder overlaps your vault',
       in_source: 'Games were imported from this folder',
       overlap: 'This folder is already in use',
+      other_program: 'This folder belongs to another program',
       not_prepared: 'This card is not set up yet',
       unsupported: 'This library cannot be written yet',
     } satisfies Record<DestinationProblem, string>,
@@ -1146,6 +1147,8 @@ export const text = {
       in_vault: 'Choose a folder outside the vault.',
       in_source: 'The original files stay as they are. Choose another folder.',
       overlap: 'Another part of this export goes there. Choose a folder of its own.',
+      other_program:
+        'Steam and similar programs change their own folders alone. Choose a folder outside.',
       not_prepared:
         'Start the handheld once with this card, so that it creates its folders. Then connect the card again.',
       unsupported: 'Choose another location. Nothing here was changed.',
@@ -1249,8 +1252,13 @@ export const text = {
     videoSaves: (size: number) => `Removing video saves ${bytes(size)}.`,
     deviceRoot: 'Where does the device see this folder?',
     deviceRootText: 'The game lists need the full path on the device.',
-    deviceRootExample: (example: string) => `For example ${example}`,
+    forExample: (example: string, why?: string) =>
+      why ? `${why} For example ${example}` : `For example ${example}`,
     use: 'Use this path',
+    launchCommand: 'How does Steam start a game?',
+    launchCommandText:
+      'The program and its options. {file} stands for the game, {core} for the RetroArch core of its console.',
+    useCommand: 'Use this command',
 
     editedTitles: 'Edited titles stay in the vault',
     edits: (field: Field) => `Edits stay in the vault: ${fields[field]}`,

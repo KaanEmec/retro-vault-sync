@@ -61,10 +61,16 @@ pub fn replace(vault: &Vault, request: &mut Request, path: &str) {
     request.answers.insert(path.into(), Answer::Replace { shown });
 }
 
-/// The same request with a root that the target's devices have, for lists with whole paths.
+/// The same request with a root that the target's devices have, for lists with whole paths, and
+/// a command for a target that starts the games itself.
 pub fn on_device(vault: &Vault, request: Request) -> Request {
     let roots = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"];
-    let with = |root: &str| Request { root_on_device: Some(root.into()), ..request.clone() };
+    let command = Some("/usr/bin/retroarch -L {core} {file}".to_string());
+    let with = |root: &str| Request {
+        root_on_device: Some(root.into()),
+        launch_command: command.clone(),
+        ..request.clone()
+    };
     let mut requests = roots.into_iter().map(with);
     requests.find(|request| planned(vault, request).blockers.is_empty()).unwrap_or(request.clone())
 }

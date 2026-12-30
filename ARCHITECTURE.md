@@ -45,9 +45,10 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |
 | `playlist` | RetroArch `.lpl` and Ludo `.csv` |
 | `minui`, `muos`, `imgs` | Their small list formats |
+| `steam_srm` | The list for Steam ROM Manager's Manual parser: titles, commands quoted for the computer with Steam |
 | `detect` | Which product a folder holds, from the signs in the rule files and `data/products.toml` |
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`, and `skyscraper_cache`, which holds no game file: its entries carry the SHA-1 that finds a file of the vault, and the site and time of each value. Each is `fn read(&Found)`, chosen by `read::read` |
-| `write` | `fn render(target, root_on_device, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file |
+| `write` | `fn render(target, root_on_device, launch_command, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file. `settle_titles` gives games titles of their own where the target tells them apart by title, keeping those its list has, before the pictures get their names |
 | `bios`, `players`, `arcade` | Lookups: which system files an emulator needs, which file types it opens, which files an arcade set needs |
 | `paths` | Paths as text with `/`, as lists and the catalog hold them |
 | `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |

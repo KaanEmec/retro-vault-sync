@@ -1,7 +1,7 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
 use super::places::Places;
-use super::{PlannedGame, Reason, State};
+use super::{PlannedGame, Reason, Request, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
@@ -44,8 +44,12 @@ pub(super) enum Rendered {
         /// Pictures that a list named and that ours take the place of there: ours and theirs.
         replaced: Vec<(String, Named)>,
     },
-    /// The lists need to know where the device sees the root. Holds an example.
-    DeviceRoot(&'static str),
+    /// The lists need to know where the device sees the root. Holds an example, and what was
+    /// wrong with the answer.
+    DeviceRoot(&'static str, Option<&'static str>),
+    /// The list needs a command that starts the games. Holds an example, and what was wrong with
+    /// the answer.
+    LaunchCommand(&'static str, Option<&'static str>),
 }
 
 /// Files with edits that the launcher hadn't put into its lists.
@@ -77,7 +81,7 @@ pub(super) fn entries<'a>(games: impl Iterator<Item = &'a PlannedGame>) -> Vec<E
 pub(super) fn render(
     target: &Target,
     places: &Places,
-    root_on_device: Option<&str>,
+    request: &Request,
     games: &[ExportGame],
 ) -> Result<Rendered> {
     // The writer can't carry an error, and a list made without an old one would lose its games.
@@ -95,9 +99,15 @@ pub(super) fn render(
     };
     let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
-    let mut rendered = match write::render(target, root_on_device, games, &destination) {
+    let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
+    let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
-        Err(WriteError::DeviceRoot { example, .. }) => return Ok(Rendered::DeviceRoot(example)),
+        Err(WriteError::DeviceRoot { example, why, .. }) => {
+            return Ok(Rendered::DeviceRoot(example, why));
+        }
+        Err(WriteError::LaunchCommand { example, why, .. }) => {
+            return Ok(Rendered::LaunchCommand(example, why));
+        }
     };
     if let Some(error) = problem.take() {
         return Err(error);
@@ -142,6 +152,20 @@ pub(super) fn render(
     let hidden = elsewhere.into_iter().filter(|(path, _)| is_new(path));
     let hidden = hidden.map(|(_, hidden)| hidden).collect();
     Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden, replaced })
+}
+
+/// Titles of their own for the games where the target needs them, which keep those in its list.
+/// A list that can't be read has no titles to keep, and stays as it is.
+pub(super) fn settle_titles(
+    target: &Target,
+    places: &Places,
+    request: &Request,
+    games: &mut [&mut ExportGame],
+) -> Vec<Note> {
+    let read = |path: &str| read(places, path).ok().flatten();
+    let files = |folder: &str| names(places, folder).unwrap_or_default();
+    let destination = write::Destination { read: &read, files: &files };
+    write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
 }
 
 /// The console folder that the paths in each game list start from, by the path of the list.

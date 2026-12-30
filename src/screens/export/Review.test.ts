@@ -149,6 +149,28 @@ test('lists with full paths ask where the device sees the folder', async () => {
   expect(roots.at(-1)).toBe('/storage/1A2B-3C4D')
 })
 
+test('a list for Steam asks for the command that starts a game when none is known', async () => {
+  const example = '/usr/bin/retroarch -L {core} {file}'
+  const commands: (string | undefined)[] = []
+  const { user } = await planned(({ request }) => {
+    commands.push(request.launchCommand)
+    if (request.launchCommand === '/usr/bin/mednafen') return {}
+    const why = request.launchCommand ? 'The program can\'t hold a quote.' : undefined
+    return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example, why }] }
+  })
+  expect(summary()).toHaveTextContent('How does Steam start a game?')
+  expect(summary()).toHaveTextContent(`For example ${example}`)
+  expect(startButton()).toBeDisabled()
+  await user.type(screen.getByRole('textbox'), '/usr/bin/"x')
+  await user.click(button('Use this command'))
+  await waitFor(() => expect(summary()).toHaveTextContent("The program can't hold a quote."))
+  await user.clear(screen.getByRole('textbox'))
+  await user.type(screen.getByRole('textbox'), '/usr/bin/mednafen')
+  await user.click(button('Use this command'))
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  expect(commands.at(-1)).toBe('/usr/bin/mednafen')
+})
+
 test('a file someone else put there is kept or replaced by choice', async () => {
   const { user } = await openReview('ES-DE', 'Linux')
   await user.click(tick('Continue without this file'))

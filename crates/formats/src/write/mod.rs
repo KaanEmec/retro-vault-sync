@@ -7,6 +7,7 @@ mod emulator;
 mod handheld;
 mod kept;
 mod place;
+mod steam;
 #[cfg(test)]
 mod tests;
 
@@ -33,7 +34,11 @@ pub struct Destination<'a> {
 pub enum WriteError {
     /// Only lists with absolute paths need it.
     #[error("{target} needs to know what the device calls the exported folder, such as {example}")]
-    DeviceRoot { target: String, example: &'static str },
+    DeviceRoot { target: String, example: &'static str, why: Option<&'static str> },
+    /// The games need a program that starts them, and none is known.
+    #[error("{target} needs the command that starts a game, such as {example}")]
+    /// `why` says what was wrong with the command given.
+    LaunchCommand { target: String, example: &'static str, why: Option<&'static str> },
 }
 
 /// Every list file of the target with these games in it, merged with what is there.
@@ -44,12 +49,14 @@ pub enum WriteError {
 ///
 /// `root_on_device` is the export root as the device names it, such as `/storage/1A2B-3C4D`.
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
+/// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `settings-file-missing`, `shared-picture`,
-/// `shared-title`, `title-shortened`.
+/// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
+/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
+    launch_command: Option<&str>,
     games: &[ExportGame],
     destination: &Destination,
 ) -> Result<Rendered, WriteError> {
@@ -57,6 +64,10 @@ pub fn render(
     let mut games = games.to_vec();
     games.sort_by(|a, b| (&a.folder, &a.system, &a.entry).cmp(&(&b.folder, &b.system, &b.entry)));
     let mut out = Output::new(target, destination);
+    let command = match target.writer {
+        Writer::SteamRomManager => Some(steam::launch(target, &root, launch_command, &out)?),
+        _ => None,
+    };
     for game in &mut games {
         if let Some(problem) = emulator::check(target, game) {
             out.note("emulator-left-out", &place(target, &target.roms.path, game), game, problem);
@@ -74,6 +85,10 @@ pub fn render(
         Writer::ImgsFolder => folders.for_each(|games| handheld::imgs_folder(&mut out, games)),
         Writer::Minui => folders.for_each(|games| handheld::minui(&mut out, games)),
         Writer::Muos => folders.for_each(|games| handheld::muos(&mut out, games)),
+        Writer::SteamRomManager => {
+            let command = command.expect("made above for this writer");
+            steam::list(&mut out, &root, &command, &games);
+        }
         Writer::Folders => {}
     }
     out.settings(&games);
@@ -81,26 +96,55 @@ pub fn render(
     Ok(Rendered { files: files.into_iter().collect(), unreadable, notes })
 }
 
+/// Gives games their own titles where the target tells games apart by the title alone, and
+/// keeps the titles that its list has. The engine calls it before the pictures get their names,
+/// which follow the titles. Says which games changed.
+pub fn settle_titles(
+    target: &Target,
+    root_on_device: Option<&str>,
+    destination: &Destination,
+    games: &mut [&mut ExportGame],
+) -> Vec<Note> {
+    match (target.writer, device_root(target, root_on_device)) {
+        (Writer::SteamRomManager, Ok(root)) => {
+            steam::settle_titles(target, &root, destination, games)
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
-    if target.writer != Writer::Playlist {
+    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager) {
         return Ok(String::new());
     }
     if let Some(root) = target.options.get("device-root") {
         return Ok(root.clone());
     }
-    let runs_on = |host: &str| target.runs_on.iter().any(|name| name == host);
     // The path of a card in this computer looks right, but means nothing on the device.
-    let (fits, example): (fn(&str) -> bool, _) = if runs_on("windows") {
-        (is_windows, r"D:\Games")
-    } else if runs_on("android") {
+    let runs_on = |host: &str| target.runs_on.iter().any(|name| name == host);
+    let (fits, example): (fn(&str) -> bool, _) = if runs_on("android") {
         (|root| root.starts_with("/storage/"), "/storage/1A2B-3C4D")
+    } else if runs_on("windows") && target.runs_on.len() == 1 {
+        (is_windows, r"D:\Games")
+    } else if runs_on("windows") {
+        // Steam on any computer.
+        (|root| is_windows(root) || root.starts_with('/'), "/home/ada")
     } else {
         (|root| root.starts_with('/'), "/home/ada")
     };
-    match given.filter(|root| fits(root)) {
-        Some(root) => Ok(root.to_string()),
-        None => Err(WriteError::DeviceRoot { target: target.name.clone(), example }),
+    let error = |why| WriteError::DeviceRoot { target: target.name.clone(), example, why };
+    let root = given.filter(|root| fits(root)).ok_or(error(None))?;
+    // Steam ROM Manager puts the program, which is below the root, in `"…"` for `sh`.
+    let breaks: &[char] = match is_windows(root) {
+        true => &['"'],
+        false => &['"', '$', '`', '\\'],
+    };
+    if target.writer == Writer::SteamRomManager && root.contains(breaks) {
+        return Err(error(Some(
+            "Steam's command can't hold the characters \" $ ` \\ of this path.",
+        )));
     }
+    Ok(root.to_string())
 }
 
 /// The files made so far. Two consoles can share a list, so later ones read what earlier ones

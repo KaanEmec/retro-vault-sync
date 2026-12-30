@@ -49,6 +49,8 @@ pub enum Notice {
     HiddenLists { folders: Vec<String>, place: String },
     /// The launcher doesn't look so deep into folders, so these games lie higher up.
     Flattened { games: usize, depth: u32 },
+    /// More games than the launcher handles well.
+    ManyGames { games: usize, most: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -123,6 +125,10 @@ impl Notice {
                 };
                 format!("The device finds games only {depth} {folders} deep. {moved} higher up.")
             }
+            Notice::ManyGames { games, most } => format!(
+                "You chose {games} games. This launcher gets slow with more than {most}, so \
+                 choose your favourites or a few consoles."
+            ),
         }
     }
 }

@@ -331,10 +331,9 @@ impl<'a> Writer<'a> {
     fn lists(&mut self, report: &mut Report) -> Result<BTreeSet<String>> {
         let places = self.plan.places.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
-        let device = self.plan.request.root_on_device.as_deref();
-        let rendered = lists::render(&self.plan.target, &places, device, &games)?;
+        let rendered = lists::render(&self.plan.target, &places, &self.plan.request, &games)?;
         let lists::Rendered::Lists { lists, pending, .. } = rendered else {
-            return Err(Error::Refused("the lists need the path that the device uses".into()));
+            return Err(Error::Refused("the lists need an answer that the plan asked for".into()));
         };
         let shown: BTreeSet<_> = lists.iter().map(|list| Some(places.shown(&list.path))).collect();
         report.skipped.retain(|item| !shown.contains(&item.path));
