@@ -113,10 +113,16 @@ describe('the vault', () => {
   })
 })
 
-test('the details of a game and their dialogs', async () => {
+/** The vault with this game's details open. */
+async function openGame(title: string) {
   const { user } = await openVault()
-  await user.click(screen.getByRole('row', { name: /^Alpine Run,/ }))
-  await heading('Alpine Run')
+  await user.click(screen.getByRole('row', { name: new RegExp(`^${title},`) }))
+  await heading(title)
+  return user
+}
+
+test('the details of a game, and editing them', async () => {
+  const user = await openGame('Alpine Run')
   for (const more of [/^More details/, /^ROM files/]) await click(user, more)
   await expectClean('open parts')
 
@@ -129,8 +135,10 @@ test('the details of a game and their dialogs', async () => {
   await user.keyboard('{Escape}')
   await screen.findByText('Discard changes?')
   await expectClean('discard')
-  await click(user, 'Discard')
+})
 
+test('the media of a game and their dialogs', async () => {
+  const user = await openGame('Alpine Run')
   await click(user, 'Open cover')
   await dialog()
   await expectClean('picture')
@@ -142,10 +150,10 @@ test('the details of a game and their dialogs', async () => {
   await closeDialog(user)
   await click(user, /^More for/)
   await expectClean('more')
-  await closeDialog(user)
+})
 
-  await user.click(screen.getByRole('row', { name: /^Blue Meridian,/ }))
-  await heading('Blue Meridian')
+test('the video of a game', async () => {
+  const user = await openGame('Blue Meridian')
   await click(user, 'Preview video')
   await expectClean('video')
   await click(user, /^Related system files/)
