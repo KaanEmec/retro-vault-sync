@@ -829,6 +829,10 @@ export interface ExportRequest {
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
+  /** Ids of the game lists that go along. */
+  gameLists?: number[]
+  /** A yes to switching the lists on in the launcher's settings, which changes them. */
+  switchOnLists?: boolean
 }
 
 export interface ExportTotal {
@@ -879,6 +883,38 @@ export interface ExportPlan {
   notKnown: NotKnown[]
   /** `null` when no arcade game is chosen. */
   arcadeList: ArcadeList | null
+  /** Every game list of the vault, and what the chosen ones will be at the destination. */
+  gameLists: ExportList[]
+  /** The launcher's settings file, when it doesn't show some of the chosen lists yet. */
+  switch: ExportSwitch | null
+}
+
+export interface ExportList {
+  id: number
+  name: string
+  chosen: boolean
+  /** Where its file goes. */
+  place: string | null
+  /** Why it can't go along. */
+  why: string | null
+  /** How many games its file names. */
+  entries: number
+  missing: MissingGame[]
+}
+
+/** A game of a list that won't be at the destination. Without a reason the export can take it. */
+export interface MissingGame {
+  id: number
+  title: string
+  reason: string | null
+}
+
+export interface ExportSwitch {
+  place: string
+  /** The chosen lists that it doesn't show yet. */
+  names: string[]
+  /** Before the launcher's first start it isn't there, and nothing can be switched on. */
+  isThere: boolean
 }
 
 export interface ExportDrive {
