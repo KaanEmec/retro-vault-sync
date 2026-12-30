@@ -14,7 +14,7 @@ folders = "muos"
 file_systems = ["exFAT", "FAT32", "ext4"]
 bios = "MUOS/bios"
 saves = ["MUOS/save", "MUOS/pickles"]
-steps = [
+list_steps = [
   "Restart the device to see changed titles.",
 ]
 help = [

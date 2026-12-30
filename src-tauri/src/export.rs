@@ -98,6 +98,7 @@ pub enum Blocker {
     Conflicts { files: usize },
     Risk { id: String },
     DeviceRoot { example: String },
+    OtherFolder { text: String },
     Busy,
 }
 
@@ -183,7 +184,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     let (plan, arcade_list) = request::make_plan(app, &vault, &request)?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
     let blockers = blockers(app, &plan, &request.accepted_risks);
-    let rows = system_files::rows(&vault, Some(plan.target))?;
+    let rows = system_files::rows(&vault, Some(&plan.target))?;
     let warnings: Vec<ExportWarning> =
         plan.checks.warnings.iter().map(|found| warning(&plan, found, &rows)).collect();
     let conflicts: Vec<Conflict> = conflicts(&plan).collect();
@@ -200,7 +201,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         },
         blockers: blockers.clone(),
         notices: notices(&plan),
-        target: target(plan.target),
+        target: target(&plan.target),
         games: plan.included().count(),
         new_games: plan.included().filter(|game| game.is_new).count(),
         excluded_games: plan.games.iter().filter(|game| game.excluded.is_some()).count(),
@@ -247,6 +248,9 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
             }
             engine_export::Blocker::DeviceRoot { example } => {
                 Blocker::DeviceRoot { example: example.to_string() }
+            }
+            engine_export::Blocker::OtherFolder { text } => {
+                Blocker::OtherFolder { text: text.clone() }
             }
         })
         .collect();
@@ -312,8 +316,11 @@ fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
 /// Every console of the vault, because the person ticks them here.
 fn systems(plan: &Plan, totals: Vec<SystemTotal>) -> Vec<ExportSystem> {
     let mut chosen: HashMap<&str, (usize, u64)> = HashMap::new();
+    // One planned game says which folder its console has at the destination.
+    let mut planned: HashMap<&str, &PlannedGame> = HashMap::new();
     for game in plan.games.iter().filter(|game| !game.needed) {
         chosen.entry(&game.system).or_default().0 += 1;
+        planned.entry(&game.system).or_insert(game);
     }
     for file in plan.files.iter().filter(|file| file.state != State::Excluded) {
         if let Some(game) = file.game {
@@ -326,12 +333,18 @@ fn systems(plan: &Plan, totals: Vec<SystemTotal>) -> Vec<ExportSystem> {
         .map(|total| {
             let folder = folders.and_then(|folders| folders.for_system(&total.system));
             let (chosen, bytes) = chosen.get(total.system.as_str()).copied().unwrap_or_default();
+            let planned = planned.get(total.system.as_str());
+            let there = planned.and_then(|game| game.folder.clone());
+            let not_set_up = planned.is_some_and(|game| game.excluded == Some(Reason::NotSetUp));
             ExportSystem {
-                folder: folder.map(|folder| folder.name.to_string()),
+                folder: there.or_else(|| folder.map(|folder| folder.name.to_string())),
                 chosen,
                 total: total.games,
                 bytes,
-                unsupported: folder.is_none().then(|| Reason::NoConsole.text()),
+                unsupported: match folder {
+                    None => Some(Reason::NoConsole.text()),
+                    Some(_) => not_set_up.then(|| Reason::NotSetUp.text()),
+                },
                 system: total.system,
             }
         })

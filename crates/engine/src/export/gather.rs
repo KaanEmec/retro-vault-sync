@@ -25,6 +25,8 @@ pub(super) struct Draft {
     pub folder: Option<&'static Folder>,
     pub region: String,
     pub placed: Placed,
+    /// It lay deeper in folders than the target looks.
+    pub is_flattened: bool,
     /// Names are part of how the game works.
     pub locked: bool,
     /// Name and file of every part, as in `Release::parts`.
@@ -101,7 +103,10 @@ fn draft(
     let folder = folders.for_system(&release.system);
     let with_playlists = folder.is_some_and(|folder| shows_playlists(target, folder, release));
     let mut placed = layout::place(release, target.roms.discs, with_playlists);
-    placed.move_into(&layout::subfolder(target, release, &origin.folder));
+    let had = layout::subfolder(target, release, &origin.folder);
+    let kept = layout::reachable(target, &had, &placed.entry);
+    placed.move_into(kept);
+    let is_flattened = kept != had;
     let excluded = match folder {
         None => Some(Reason::NoConsole),
         Some(_) => missing_part(release),
@@ -138,6 +143,7 @@ fn draft(
         region: release.shown(Field::Region).unwrap_or_default().into(),
         locked: placed.locked || has_fixed_names(release),
         placed,
+        is_flattened,
         apart: apart.filter_map(|part| part.file.clone()).collect(),
         parts: release.parts.iter().map(|part| (part.name.clone(), part.file.clone())).collect(),
         choices,

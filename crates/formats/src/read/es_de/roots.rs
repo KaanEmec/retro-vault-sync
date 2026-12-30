@@ -24,6 +24,10 @@ pub(super) struct Roots {
     pub lists_beside_games: bool,
 }
 
+/// The folders of ES-DE that EmuDeck uses, on Linux and on Windows.
+const EMUDECK_DATA: [&str; 2] = ["ES-DE", "AppData/Roaming/EmuDeck/EmulationStation-DE/ES-DE"];
+const RETRODECK: &str = ".var/app/net.retrodeck.retrodeck/config";
+
 /// Names and values from a settings file.
 type Values = BTreeMap<String, String>;
 
@@ -58,15 +62,46 @@ fn es_de(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
     })
 }
 
-fn emudeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
-    let home = &found.root;
+/// Where the settings in a home folder put a launcher's folders, by the names of the settings.
+/// Empty for a launcher whose folders don't move, and for a folder without such settings.
+pub fn folder_settings(home: &Path, product: &str) -> BTreeMap<String, PathBuf> {
+    let mut values = match product {
+        "emudeck" => emudeck_settings(home),
+        "retrodeck" => retrodeck_settings(&home.join(RETRODECK).join("retrodeck")),
+        _ => return BTreeMap::new(),
+    };
+    if product == "emudeck"
+        && let Some(app_data) = first_folder(EMUDECK_DATA.map(|folder| home.join(folder)))
+    {
+        let mut of_es_de = es_settings(&app_data, &mut Vec::new());
+        values.extend(of_es_de.remove_entry("MediaDirectory"));
+    }
+    values.into_iter().map(|(name, value)| (name, on_this_computer(home, &value))).collect()
+}
+
+/// The settings lie in the home folder, so a `/home/deck` that isn't on this computer is it.
+fn on_this_computer(home: &Path, configured: &str) -> PathBuf {
+    let path = expand(home, configured);
+    let device_home: PathBuf = path.components().take(3).collect();
+    match path.strip_prefix(&device_home) {
+        Ok(rest) if device_home.starts_with("/home") && !device_home.exists() => home.join(rest),
+        _ => path,
+    }
+}
+
+fn emudeck_settings(home: &Path) -> Values {
     let files = [
         ".config/EmuDeck/settings.sh",
         "emudeck/settings.sh",
         "AppData/Roaming/EmuDeck/settings.ps1",
     ];
     let settings = files.iter().find_map(|file| read_file(&home.join(file)).ok());
-    let settings = settings.map(|bytes| assignments(&bytes)).unwrap_or_default();
+    settings.map(|bytes| assignments(&bytes)).unwrap_or_default()
+}
+
+fn emudeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
+    let home = &found.root;
+    let settings = emudeck_settings(home);
     let places = Places { found, home };
     let usual = first_folder([home.join("Emulation")]).unwrap_or_else(|| home.clone());
     let games = match settings.get("romsPath") {
@@ -81,11 +116,8 @@ fn emudeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
     let lists = tree.join("storage/es-de/gamelists");
     // On Linux this is a link to ES-DE in the home folder, on Windows a real folder.
     let behind_link = lists.canonicalize().ok().and_then(|p| Some(p.parent()?.to_path_buf()));
-    let app_data = first_folder([
-        home.join("ES-DE"),
-        home.join("AppData/Roaming/EmuDeck/EmulationStation-DE/ES-DE"),
-    ])
-    .or(behind_link.filter(|folder| folder.join("settings").is_dir()));
+    let app_data = first_folder(EMUDECK_DATA.map(|folder| home.join(folder)))
+        .or(behind_link.filter(|folder| folder.join("settings").is_dir()));
     if app_data.is_none() && !lists.is_dir() {
         let text = "EmuDeck keeps its game lists in the home folder of the device, which isn't \
                     here. Titles and other details stay behind. Choose the home folder to get them.";
@@ -115,7 +147,7 @@ fn emudeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
 
 fn retrodeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
     let home = &found.root;
-    let config = home.join(".var/app/net.retrodeck.retrodeck/config");
+    let config = home.join(RETRODECK);
     let settings = retrodeck_settings(&config.join("retrodeck"));
     let places = Places { found, home };
     let usual = first_folder([home.join("retrodeck")]).unwrap_or_else(|| home.clone());
@@ -180,17 +212,8 @@ impl Places<'_> {
         let moved = &self.found.moved;
         let answers = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
         first_folder(moved.get(configured).cloned())
-            .or_else(|| first_folder([self.expand(configured)]))
+            .or_else(|| first_folder([expand(self.home, configured)]))
             .or_else(|| first_folder(answers))
-    }
-
-    fn expand(&self, configured: &str) -> PathBuf {
-        // `%ESPATH%` is the program's folder, which holds the data folder in a portable setup.
-        let start = ["~", "$HOME", "%ESPATH%"].iter().find_map(|s| configured.strip_prefix(s));
-        match start {
-            Some(rest) => self.home.join(rest.replace('\\', "/").trim_start_matches('/')),
-            None => PathBuf::from(configured),
-        }
     }
 
     /// The longest end of the path that leads to a folder near the library.
@@ -201,6 +224,15 @@ impl Places<'_> {
             let end: PathBuf = parts[start..].iter().collect();
             first_folder(bases.into_iter().flatten().map(|base| base.join(&end)))
         })
+    }
+}
+
+fn expand(home: &Path, configured: &str) -> PathBuf {
+    // `%ESPATH%` is the program's folder, which holds the data folder in a portable setup.
+    let start = ["~", "$HOME", "%ESPATH%"].iter().find_map(|s| configured.strip_prefix(s));
+    match start {
+        Some(rest) => home.join(rest.replace('\\', "/").trim_start_matches('/')),
+        None => PathBuf::from(configured),
     }
 }
 
@@ -271,7 +303,7 @@ fn beside_games(settings: &Values) -> bool {
 fn assignments(bytes: &[u8]) -> Values {
     let text = String::from_utf8_lossy(bytes);
     let lines = text.lines().filter_map(|line| line.split_once('='));
-    let wanted = ["romsPath", "biosPath", "savesPath"];
+    let wanted = ["emulationPath", "romsPath", "biosPath", "savesPath", "toolsPath", "storagePath"];
     lines
         .map(|(name, value)| {
             let name = name.trim().trim_start_matches("export ").trim_start_matches('$').trim();
@@ -287,6 +319,8 @@ fn retrodeck_settings(folder: &Path) -> Values {
         ("rd_home_path", "rdhome"),
         ("roms_path", "roms_folder"),
         ("bios_path", "bios_folder"),
+        ("saves_path", "saves_folder"),
+        ("states_path", "states_folder"),
         ("downloaded_media_path", "media_folder"),
     ];
     let mut values = Values::new();

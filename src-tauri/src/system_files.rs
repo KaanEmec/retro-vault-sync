@@ -116,7 +116,7 @@ pub fn target(vault: &Vault) -> Result<Option<&'static Target>> {
 /// The same for locating a file: an export that is being reviewed comes first, because its
 /// warnings ask for files too.
 fn near_target(app: &App, vault: &Vault) -> Result<Option<&'static Target>> {
-    let planned = lock(&app.planned).as_ref().map(|planned| planned.plan.target);
+    let planned = lock(&app.planned).as_ref().and_then(|p| rules::get(&p.plan.target.id));
     planned.map_or_else(|| target(vault), |target| Ok(Some(target)))
 }
 

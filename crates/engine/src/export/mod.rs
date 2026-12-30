@@ -4,6 +4,7 @@
 //! [`report::Report`] says what the destination won't show, before and after.
 pub mod artwork;
 mod assign;
+mod consoles;
 pub mod destination;
 pub mod file_names;
 mod gather;
@@ -28,6 +29,7 @@ use destination::{Identity, Space, size_on_drive};
 use formats::model::{ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -72,7 +74,8 @@ pub enum Answer {
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub request: Request,
-    pub target: &'static Target,
+    /// With the folders as the launcher's settings at the destination have them.
+    pub target: Cow<'static, Target>,
     pub identity: Identity,
     /// As the operating system names it.
     pub file_system: String,
@@ -111,7 +114,7 @@ pub struct PlannedGame {
     pub needed: bool,
     /// What the lists say about it.
     pub(crate) listed: ExportGame,
-    /// Discs that the launcher would list beside their playlist.
+    /// Discs and tracks that the launcher would list beside the game.
     pub(crate) hidden: Vec<String>,
     /// Paths of files that an earlier game already brings.
     pub(crate) shared: Vec<String>,
@@ -188,6 +191,12 @@ pub(crate) enum Source {
 pub enum Reason {
     LeftOut,
     NoConsole,
+    /// The card's launcher knows only the consoles that the card has settings for.
+    NotSetUp,
+    /// A link there leads out of the chosen folder.
+    Elsewhere {
+        place: String,
+    },
     MissingFile {
         name: String,
     },
@@ -212,6 +221,12 @@ impl Reason {
         match self {
             Reason::LeftOut => "You left it out.".into(),
             Reason::NoConsole => "The destination has no folder for this console.".into(),
+            Reason::NotSetUp => {
+                "The device isn't set up for this console, so it wouldn't show the games.".into()
+            }
+            Reason::Elsewhere { place } => {
+                format!("Its folder is a link to {place}, outside the chosen folder.")
+            }
             Reason::MissingFile { name } => format!("{name} is missing in the vault."),
             Reason::TooLarge => "The drive can't hold a file of this size.".into(),
             Reason::NameRefused => "The drive can't hold this name, and it must not change.".into(),
@@ -231,6 +246,8 @@ impl Reason {
         match self {
             Reason::LeftOut => "left out",
             Reason::NoConsole => "no console folder",
+            Reason::NotSetUp => "console not set up on the device",
+            Reason::Elsewhere { .. } => "outside the chosen folder",
             Reason::MissingFile { .. } => "missing in the vault",
             Reason::TooLarge => "too large for the drive",
             Reason::NameRefused => "name not possible",
@@ -257,6 +274,10 @@ pub enum Blocker {
     /// The lists hold absolute paths. The person has to say where the device sees the root.
     DeviceRoot {
         example: &'static str,
+    },
+    /// The games belong in another folder, and `text` names it.
+    OtherFolder {
+        text: String,
     },
 }
 

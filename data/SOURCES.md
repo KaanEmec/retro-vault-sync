@@ -59,6 +59,7 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | retrobat | https://github.com/RetroBat-Official/retrobat | fa66f6874a67acdb6f3674cbf60c4496d7f9fe26 | LGPL-3.0, the project as a whole CC BY-NC-SA 4.0 |
 | retropie | https://github.com/RetroPie/RetroPie-Setup | 506a49909ffcf5b10219b6abfd7f279740035785 | GPL-3.0 |
 | darkos | https://github.com/christianhaitian/dArkOS | 03847ff9bfdec0b9224e1f0428a48fff0bd9f047 | per component, no single licence |
+| darkosre | https://github.com/southoz/dArkOSRE-R36 | 3f372c85aa53a26b265c3dc0c2661ec0fae5faf0 | none stated |
 | rocknix | https://github.com/ROCKNIX/distribution | 434bb0281d03eecbca42fcb17e7d8da65f0d2fbe | GPL-2.0 |
 | amberelec | https://github.com/AmberELEC/AmberELEC | 66feb7579b600ed1bd38802b98d5b2521008d8b7 | GPL-2.0-or-later |
 | emuelec | https://github.com/EmuELEC/EmuELEC | 7051dda96e3e0fe2d205efb9f68aa9f9eef277c8 | GPL-2.0-or-later |

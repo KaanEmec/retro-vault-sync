@@ -63,7 +63,7 @@ Only `system` (an id from `systems.tsv`), `folder` and one of `default_emulator`
 | `arcade_set` | The arcade set the emulator needs, such as `fbneo` |
 | `artwork`, `catalogue` | Artwork folder if it has another name, and the muOS catalogue name |
 | `emulator_note` | Needed when `default_emulator` is empty: why, or that it isn't known |
-| `former` | Names of the folder in older versions, such as `gw before 8.4.1`. Imports read them |
+| `former` | Names of the folder in older versions, such as `gw before 8.4.1`. Imports read them, and an export uses such a folder when the new one isn't there |
 | `note` | Needed when two consoles share a folder: all but one of them say why |
 
 A table has more than ten consoles. The larger tables here are built by `build/systems.py`; a table you write by hand stays as you wrote it.
@@ -90,7 +90,9 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 | `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
-| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows |
+| `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |
+| `start_partition` | A file on the partition the device starts from, where no games belong |
+| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows. `turned_into` names file types the device makes out of our picture |
 | `media_not_kept` | The vault's kinds without a slot. Each kind is either here or in `media` |
 | `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes instead of the list |
 | `saves` | Folders with saved games, which the app never changes. Name the games' folder too if saves lie beside the games |
@@ -98,7 +100,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 | `pending_edits` | Folders with edits the launcher hasn't put into its list yet |
 | `delete`, `create` | Caches to delete, and empty files the target needs |
 | `close`, `before` | Programs the app checks for, and what only the person can do first |
-| `steps`, `help` | What is left to do on the device, three at most, and tips for games that don't show up |
+| `steps`, `list_steps`, `help` | What is left to do on the device, what is left only after a list changed, three at most together, and tips for games that don't show up |
 | `file_systems` | What the card may have: `FAT32`, `exFAT`, `NTFS`, `ext4`, `btrfs`. Leave out for any |
 | `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version |
 

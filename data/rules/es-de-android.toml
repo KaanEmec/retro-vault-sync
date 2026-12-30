@@ -30,8 +30,14 @@ help = [
   "Keep the console folders in lower case. Some emulators don't start games otherwise.",
   "ES-DE reads its lists only when it starts.",
   "ES-DE has no BIOS folder. Each emulator looks in its own.",
+  "Cocoon shows these games too: choose the ES-DE folder in Settings, Library & Data, ES-DE Integration.",
+  "Nori shows them too: choose the whole ES-DE folder as its metadata folder.",
+  "iiSU can use the artwork: link the ES-DE folder. Its titles may still be file names.",
+  "DuoLauncher finds the folders by itself, on Android 11 or later.",
 ]
 not_established = [
+  "Whether iiSU reads titles from the lists of ES-DE.",
+  "Whether Cocoon takes every console folder. It has its own names for a few consoles.",
   "Where saves are. Each emulator uses its own folder.",
   "Whether the artwork may lie on another drive than the games.",
 ]

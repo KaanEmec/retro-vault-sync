@@ -29,6 +29,7 @@ pub fn small(vault: &Vault, file: &StoredFile) -> Result<PathBuf> {
         formats: ["jpg", "png", "webp", "gif", "bmp"].map(String::from).to_vec(),
         max: Some([SMALL, SMALL]),
         canvas: None,
+        turned_into: Vec::new(),
     };
     let content = match &file.sha256 {
         Some(sha256) => sha256.clone(),

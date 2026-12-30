@@ -636,6 +636,8 @@ export type ExportBlocker =
   | { cause: 'destination'; problem: DestinationProblem }
   /** The lists hold absolute paths, so the export needs `deviceRoot`. */
   | { cause: 'device_root'; example: string }
+  /** The games belong in another folder, and `text` names it. */
+  | { cause: 'other_folder'; text: string }
   | { cause: 'busy' }
 
 export interface ExportSystem {
