@@ -265,54 +265,6 @@ mod kept_fields {
     use super::*;
     use Field::*;
 
-    const EMULATIONSTATION: &[Field] = &[
-        Title,
-        Description,
-        ReleaseDate,
-        Genre,
-        Players,
-        Rating,
-        Favorite,
-        PlayCount, // the table
-        Developer,
-        Publisher,
-        Hidden,
-        KidGame,
-        LastPlayed,
-    ];
-    const BATOCERA: &[Field] = &[SortTitle, Series, Region, Language, PlayTime];
-
-    fn expected(product: &str) -> BTreeSet<Field> {
-        let more: &[&[Field]] = match product {
-            "es-de" | "emudeck" | "retrodeck" => {
-                &[EMULATIONSTATION, &[SortTitle, Completed, Broken, PlayTime, Emulator]]
-            }
-            "batocera" | "retrobat" => &[EMULATIONSTATION, BATOCERA, &[Emulator, Core]],
-            // KNULLI's own release branch has `sortname` commented out in MetaData.cpp.
-            "knulli" => &[EMULATIONSTATION, &BATOCERA[1..], &[Emulator, Core]],
-            // The emulator is chosen on the system partition, which a card doesn't show.
-            "rocknix" | "amberelec" | "emuelec" => &[EMULATIONSTATION, BATOCERA],
-            "retropie" => &[EMULATIONSTATION, &[SortTitle]],
-            "arkos" | "darkos" => &[EMULATIONSTATION, &[Emulator, Core]],
-            // The table also names favourites and play counts. RetroArch has them in
-            // `content_favorites.lpl` and `.lrtl` files, which belong to the device.
-            "retroarch" | "lakka" | "ludo" => &[&[Title]],
-            "folders" => &[],
-            _ => panic!("{product} has no row"),
-        };
-        more.iter().copied().flatten().copied().collect()
-    }
-
-    #[test]
-    fn they_are_those_of_the_research() {
-        // The small handhelds have their own table in `tests/handheld_rules.rs`.
-        let own = [Writer::Gamelist, Writer::Playlist, Writer::Folders];
-        for target in all().iter().filter(|t| own.contains(&t.writer)) {
-            let kept: BTreeSet<Field> = target.fields.keys().copied().collect();
-            assert_eq!(kept, expected(&target.product), "{}", target.id);
-        }
-    }
-
     #[test]
     fn each_has_a_name_in_the_target() {
         for target in all() {

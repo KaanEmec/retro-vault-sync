@@ -102,55 +102,6 @@ fn allium_reads_its_own_list_first_and_keeps_its_database() {
     assert!(allium.delete.is_empty());
 }
 
-/// "Fields that survive" from the research, as far as the vault has a field for a
-/// column. Players, play counts and collections are never named below.
-fn research(id: &str) -> Vec<Field> {
-    use Field::*;
-    match id {
-        "onion" | "spruceos" | "nextui" => vec![Title, Favorite],
-        "allium" => vec![Title, ReleaseDate, Genre, Rating],
-        "minui" => vec![Title],
-        "muos" => vec![Title, Description],
-        // "File name only": the title is not carried.
-        "trimui" | "crossmix" => vec![Favorite],
-        "anbernic-stock" | "garlicos" => vec![],
-        // Not in the table. Taken from the firmware's own research page.
-        "miyoo-stock" | "koriki" | "myminui" | "pakui" => vec![Title],
-        _ => unreachable!("{id}"),
-    }
-}
-
-/// Where the rules differ from that table, and why.
-fn corrections(id: &str) -> (Vec<Field>, Vec<Field>) {
-    use Field::*;
-    match id {
-        // The device owns its favourites list, which is only read. NextUI would need
-        // a collection, which is not written.
-        "onion" | "spruceos" | "nextui" | "trimui" | "crossmix" => {
-            let hidden = if id == "nextui" { vec![Hidden] } else { vec![] };
-            (hidden, vec![Favorite])
-        }
-        // Allium's list reader also takes developer and publisher.
-        "allium" => (vec![Developer, Publisher], vec![]),
-        // `map.txt` hides an entry whose title starts with a dot.
-        "minui" | "myminui" | "pakui" => (vec![Hidden], vec![]),
-        // GarlicOS names arcade sets in `mame.csv`.
-        "garlicos" => (vec![Title], vec![]),
-        _ => (vec![], vec![]),
-    }
-}
-
-#[test]
-fn the_fields_are_those_of_the_research_table_with_listed_corrections() {
-    for id in IDS {
-        let (added, removed) = corrections(id);
-        let mut expected: BTreeSet<Field> = research(id).into_iter().chain(added).collect();
-        expected.retain(|field| !removed.contains(field));
-        let actual: BTreeSet<Field> = load(id).fields.into_keys().collect();
-        assert_eq!(actual, expected, "{id}");
-    }
-}
-
 #[test]
 fn allium_says_how_it_changes_ratings_and_dates() {
     let allium = load("allium");

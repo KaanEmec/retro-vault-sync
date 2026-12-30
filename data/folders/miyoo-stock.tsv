@@ -1,59 +1,59 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-amiga	AMIGA								
-amiga1200	AMIGA							One folder for all Amiga models.	
-amstradcpc	CPC								
-arcade	ARCADE								
-atari2600	ATARI								
-atari5200	FIFTYTWOHUNDRED								
-atari7800	SEVENTYEIGHTHUNDRED								
-atarilynx	LYNX								
-c64	COMMODORE								
-channelf	FAIRCHILD								
-colecovision	COLECO								
-cps1	CPS1								
-cps2	CPS2								
-cps3	CPS3								
-dos	DOS								
-fbneo	ARCADE							FinalBurn Neo sets go into the general arcade folder.	
-fds	FDS								
-gameandwatch	GW								
-gamegear	GG								
-gb	GB								
-gba	GBA								
-gbc	GBC								
-intellivision	INTELLIVISION								
-mame	ARCADE							MAME sets go into the general arcade folder.	
-mastersystem	MS								
-megadrive	MD								
-megaduck	MEGADUCK								
-msx	MSX								
-msx2	MSX							One folder for MSX and MSX2. The emulator plays both.	
-nds	NDS								
-neogeo	NEOGEO								
-neogeocd	NEOCD								
-nes	FC								
-ngp	NGP								
-ngpc	NGP							One folder for Neo Geo Pocket and Color. The emulator plays both.	
-odyssey2	ODYSSEY	VIDEOPAC							
-pcengine	PCE								
-pcenginecd	PCECD								
-pgm	ARCADE							FinalBurn Neo plays this board, so its games go there.	
-pico8	PICO								
-pokemini	POKE								
-psx	PS								
-satellaview	SATELLAVIEW								
-sega32x	THIRTYTWOX								
-segacd	SEGACD								
-sg-1000	SEGASGONE								
-sgb	SGB								
-snes	SFC								
-sufami	SUFAMI								
-supergrafx	SGFX								
-supervision	SUPERVISION								
-tic80	TIC								
-vectrex	VECTREX								
-vic20	VIC20								
-virtualboy	VB								
-wonderswan	WS								
-wonderswancolor	WS							One folder for WonderSwan and Color. The emulator plays both.	
-zxspectrum	ZXS								
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+amiga	AMIGA									Not known. Miyoo publishes no list.	
+amiga1200	AMIGA							One folder for all Amiga models.		Not known. Miyoo publishes no list.	
+amstradcpc	CPC									Not known. Miyoo publishes no list.	
+arcade	ARCADE									Not known. Miyoo publishes no list.	
+atari2600	ATARI									Not known. Miyoo publishes no list.	
+atari5200	FIFTYTWOHUNDRED									Not known. Miyoo publishes no list.	
+atari7800	SEVENTYEIGHTHUNDRED									Not known. Miyoo publishes no list.	
+atarilynx	LYNX									Not known. Miyoo publishes no list.	
+c64	COMMODORE									Not known. Miyoo publishes no list.	
+channelf	FAIRCHILD									Not known. Miyoo publishes no list.	
+colecovision	COLECO									Not known. Miyoo publishes no list.	
+cps1	CPS1									Not known. Miyoo publishes no list.	
+cps2	CPS2									Not known. Miyoo publishes no list.	
+cps3	CPS3									Not known. Miyoo publishes no list.	
+dos	DOS									Not known. Miyoo publishes no list.	
+fbneo	ARCADE							FinalBurn Neo sets go into the general arcade folder.		Not known. Miyoo publishes no list.	
+fds	FDS									Not known. Miyoo publishes no list.	
+gameandwatch	GW									Not known. Miyoo publishes no list.	
+gamegear	GG									Not known. Miyoo publishes no list.	
+gb	GB									Not known. Miyoo publishes no list.	
+gba	GBA									Not known. Miyoo publishes no list.	
+gbc	GBC									Not known. Miyoo publishes no list.	
+intellivision	INTELLIVISION									Not known. Miyoo publishes no list.	
+mame	ARCADE							MAME sets go into the general arcade folder.		Not known. Miyoo publishes no list.	
+mastersystem	MS									Not known. Miyoo publishes no list.	
+megadrive	MD									Not known. Miyoo publishes no list.	
+megaduck	MEGADUCK									Not known. Miyoo publishes no list.	
+msx	MSX									Not known. Miyoo publishes no list.	
+msx2	MSX							One folder for MSX and MSX2. The emulator plays both.		Not known. Miyoo publishes no list.	
+nds	NDS									Not known. Miyoo publishes no list.	
+neogeo	NEOGEO									Not known. Miyoo publishes no list.	
+neogeocd	NEOCD									Not known. Miyoo publishes no list.	
+nes	FC									Not known. Miyoo publishes no list.	
+ngp	NGP									Not known. Miyoo publishes no list.	
+ngpc	NGP							One folder for Neo Geo Pocket and Color. The emulator plays both.		Not known. Miyoo publishes no list.	
+odyssey2	ODYSSEY	VIDEOPAC								Not known. Miyoo publishes no list.	
+pcengine	PCE									Not known. Miyoo publishes no list.	
+pcenginecd	PCECD									Not known. Miyoo publishes no list.	
+pgm	ARCADE							FinalBurn Neo plays this board, so its games go there.		Not known. Miyoo publishes no list.	
+pico8	PICO									Not known. Miyoo publishes no list.	
+pokemini	POKE									Not known. Miyoo publishes no list.	
+psx	PS									Not known. Miyoo publishes no list.	
+satellaview	SATELLAVIEW									Not known. Miyoo publishes no list.	
+sega32x	THIRTYTWOX									Not known. Miyoo publishes no list.	
+segacd	SEGACD									Not known. Miyoo publishes no list.	
+sg-1000	SEGASGONE									Not known. Miyoo publishes no list.	
+sgb	SGB									Not known. Miyoo publishes no list.	
+snes	SFC									Not known. Miyoo publishes no list.	
+sufami	SUFAMI									Not known. Miyoo publishes no list.	
+supergrafx	SGFX									Not known. Miyoo publishes no list.	
+supervision	SUPERVISION									Not known. Miyoo publishes no list.	
+tic80	TIC									Not known. Miyoo publishes no list.	
+vectrex	VECTREX									Not known. Miyoo publishes no list.	
+vic20	VIC20									Not known. Miyoo publishes no list.	
+virtualboy	VB									Not known. Miyoo publishes no list.	
+wonderswan	WS									Not known. Miyoo publishes no list.	
+wonderswancolor	WS							One folder for WonderSwan and Color. The emulator plays both.		Not known. Miyoo publishes no list.	
+zxspectrum	ZXS									Not known. Miyoo publishes no list.	

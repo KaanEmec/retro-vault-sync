@@ -66,6 +66,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v43 to v
 ### Games not showing up?
 
 - Batocera shows only consoles that the device can run.
+- Batocera 42 calls three folders otherwise: odyssey2 is o2em, bbcmicro is bbc and astrocade is astrocde.
 - If the device takes its games from another drive, export to that drive.
 
 ### Not established

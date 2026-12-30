@@ -1,59 +1,59 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-amiga	AMIGA								
-amiga1200	AMIGA							One folder for all Amiga models.	
-amstradcpc	CPC								
-arcade	ARCADE			Mame 2003+	mame2003_plus				
-atari2600	ATARI								
-atari5200	FIFTYTWOHUNDRED								
-atari7800	SEVENTYEIGHTHUNDRED								
-atarilynx	LYNX								
-c64	COMMODORE								
-channelf	FAIRCHILD								
-colecovision	COLECO								
-cps1	CPS1								
-cps2	CPS2								
-cps3	CPS3								
-dos	DOS								
-fbneo	FBNEO	FBA2012		FinalBurn Neo	fbneo				
-fds	FDS								
-gameandwatch	GW								
-gamegear	GG								
-gb	GB								
-gba	GBA								
-gbc	GBC								
-intellivision	INTELLIVISION								
-mame	ARCADE	MAME2000		Mame 2003+	mame2003_plus			MAME sets go into the general arcade folder.	
-mastersystem	MS								
-megadrive	MD								
-megaduck	MEGADUCK								
-msx	MSX								
-msx2	MSX							One folder for MSX and MSX2. The emulator plays both.	
-nds	NDS								
-neogeo	NEOGEO								
-neogeocd	NEOCD								
-nes	FC								
-ngp	NGP								
-ngpc	NGP							One folder for Neo Geo Pocket and Color. The emulator plays both.	
-odyssey2	ODYSSEY	VIDEOPAC							
-pcengine	PCE								
-pcenginecd	PCECD								
-pgm	FBNEO			FinalBurn Neo	fbneo			FinalBurn Neo plays this board, so its games go there.	
-pico8	PICO								
-pokemini	POKE								
-psx	PS								
-satellaview	SATELLAVIEW								
-scummvm	SCUMMVM								
-sega32x	THIRTYTWOX								
-segacd	SEGACD								
-sg-1000	SEGASGONE								
-sgb	SGB								
-snes	SFC								
-sufami	SUFAMI								
-supergrafx	SGFX								
-supervision	SUPERVISION								
-tic80	TIC								
-vectrex	VECTREX								
-virtualboy	VB								
-wonderswan	WS								
-wonderswancolor	WS							One folder for WonderSwan and Color. The emulator plays both.	
-zxspectrum	ZXS								
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+amiga	AMIGA									Not known. The card says it in CFW/config/coremapping.json.	
+amiga1200	AMIGA							One folder for all Amiga models.		Not known. The card says it in CFW/config/coremapping.json.	
+amstradcpc	CPC									Not known. The card says it in CFW/config/coremapping.json.	
+arcade	ARCADE			Mame 2003+	mame2003_plus						
+atari2600	ATARI									Not known. The card says it in CFW/config/coremapping.json.	
+atari5200	FIFTYTWOHUNDRED									Not known. The card says it in CFW/config/coremapping.json.	
+atari7800	SEVENTYEIGHTHUNDRED									Not known. The card says it in CFW/config/coremapping.json.	
+atarilynx	LYNX									Not known. The card says it in CFW/config/coremapping.json.	
+c64	COMMODORE									Not known. The card says it in CFW/config/coremapping.json.	
+channelf	FAIRCHILD									Not known. The card says it in CFW/config/coremapping.json.	
+colecovision	COLECO									Not known. The card says it in CFW/config/coremapping.json.	
+cps1	CPS1									Not known. The card says it in CFW/config/coremapping.json.	
+cps2	CPS2									Not known. The card says it in CFW/config/coremapping.json.	
+cps3	CPS3									Not known. The card says it in CFW/config/coremapping.json.	
+dos	DOS									Not known. The card says it in CFW/config/coremapping.json.	
+fbneo	FBNEO	FBA2012		FinalBurn Neo	fbneo						
+fds	FDS									Not known. The card says it in CFW/config/coremapping.json.	
+gameandwatch	GW									Not known. The card says it in CFW/config/coremapping.json.	
+gamegear	GG									Not known. The card says it in CFW/config/coremapping.json.	
+gb	GB									Not known. The card says it in CFW/config/coremapping.json.	
+gba	GBA									Not known. The card says it in CFW/config/coremapping.json.	
+gbc	GBC									Not known. The card says it in CFW/config/coremapping.json.	
+intellivision	INTELLIVISION									Not known. The card says it in CFW/config/coremapping.json.	
+mame	ARCADE	MAME2000		Mame 2003+	mame2003_plus			MAME sets go into the general arcade folder.			
+mastersystem	MS									Not known. The card says it in CFW/config/coremapping.json.	
+megadrive	MD									Not known. The card says it in CFW/config/coremapping.json.	
+megaduck	MEGADUCK									Not known. The card says it in CFW/config/coremapping.json.	
+msx	MSX									Not known. The card says it in CFW/config/coremapping.json.	
+msx2	MSX							One folder for MSX and MSX2. The emulator plays both.		Not known. The card says it in CFW/config/coremapping.json.	
+nds	NDS									Not known. The card says it in CFW/config/coremapping.json.	
+neogeo	NEOGEO									Not known. The card says it in CFW/config/coremapping.json.	
+neogeocd	NEOCD									Not known. The card says it in CFW/config/coremapping.json.	
+nes	FC									Not known. The card says it in CFW/config/coremapping.json.	
+ngp	NGP									Not known. The card says it in CFW/config/coremapping.json.	
+ngpc	NGP							One folder for Neo Geo Pocket and Color. The emulator plays both.		Not known. The card says it in CFW/config/coremapping.json.	
+odyssey2	ODYSSEY	VIDEOPAC								Not known. The card says it in CFW/config/coremapping.json.	
+pcengine	PCE									Not known. The card says it in CFW/config/coremapping.json.	
+pcenginecd	PCECD									Not known. The card says it in CFW/config/coremapping.json.	
+pgm	FBNEO			FinalBurn Neo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+pico8	PICO									Not known. The card says it in CFW/config/coremapping.json.	
+pokemini	POKE									Not known. The card says it in CFW/config/coremapping.json.	
+psx	PS									Not known. The card says it in CFW/config/coremapping.json.	
+satellaview	SATELLAVIEW									Not known. The card says it in CFW/config/coremapping.json.	
+scummvm	SCUMMVM									Not known. The card says it in CFW/config/coremapping.json.	
+sega32x	THIRTYTWOX									Not known. The card says it in CFW/config/coremapping.json.	
+segacd	SEGACD									Not known. The card says it in CFW/config/coremapping.json.	
+sg-1000	SEGASGONE									Not known. The card says it in CFW/config/coremapping.json.	
+sgb	SGB									Not known. The card says it in CFW/config/coremapping.json.	
+snes	SFC									Not known. The card says it in CFW/config/coremapping.json.	
+sufami	SUFAMI									Not known. The card says it in CFW/config/coremapping.json.	
+supergrafx	SGFX									Not known. The card says it in CFW/config/coremapping.json.	
+supervision	SUPERVISION									Not known. The card says it in CFW/config/coremapping.json.	
+tic80	TIC									Not known. The card says it in CFW/config/coremapping.json.	
+vectrex	VECTREX									Not known. The card says it in CFW/config/coremapping.json.	
+virtualboy	VB									Not known. The card says it in CFW/config/coremapping.json.	
+wonderswan	WS									Not known. The card says it in CFW/config/coremapping.json.	
+wonderswancolor	WS							One folder for WonderSwan and Color. The emulator plays both.		Not known. The card says it in CFW/config/coremapping.json.	
+zxspectrum	ZXS									Not known. The card says it in CFW/config/coremapping.json.	

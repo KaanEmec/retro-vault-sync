@@ -1,20 +1,20 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-fds	Nintendo Entertainment System (FC)			fceumm				The NES emulator plays disk games in the same folder.	
-gamegear	Sega Game Gear (GG)			picodrive					
-gb	Game Boy (GB)			gambatte					
-gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		gpsp					
-gbc	Game Boy Color (GBC)			gambatte					
-mastersystem	Sega Master System (SMS)			picodrive					
-megadrive	Sega Genesis (MD)			picodrive					
-nes	Nintendo Entertainment System (FC)			fceumm					
-ngp	Neo Geo Pocket (NGP)			race					
-ngpc	Neo Geo Pocket Color (NGPC)			race					
-pcengine	TurboGrafx-16 (PCE)			mednafen_pce_fast					
-pcenginecd	TurboGrafx-16 (PCE)			mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.	
-pico8	Pico-8 (P8)	PICO-8 (P8-NATIVE)		fake08					
-pokemini	Pokémon mini (PKM)			pokemini					
-psx	Sony PlayStation (PS)			pcsx_rearmed					
-segacd	Sega Genesis (MD)			picodrive				The Mega Drive emulator plays Sega CD discs in the same folder.	
-sgb	Super Game Boy (SGB)			mgba					
-snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		snes9x2005_plus					
-virtualboy	Virtual Boy (VB)			mednafen_vb					
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+fds	Nintendo Entertainment System (FC)			libretro/fceumm				The NES emulator plays disk games in the same folder.			
+gamegear	Sega Game Gear (GG)			libretro/picodrive							
+gb	Game Boy (GB)			libretro/gambatte							
+gba	Game Boy Advance (GBA)	Game Boy Advance (MGBA)		libretro/gpsp							
+gbc	Game Boy Color (GBC)			libretro/gambatte							
+mastersystem	Sega Master System (SMS)			libretro/picodrive							
+megadrive	Sega Genesis (MD)			libretro/picodrive							
+nes	Nintendo Entertainment System (FC)			libretro/fceumm							
+ngp	Neo Geo Pocket (NGP)			libretro/race							
+ngpc	Neo Geo Pocket Color (NGPC)			libretro/race							
+pcengine	TurboGrafx-16 (PCE)			libretro/mednafen_pce_fast							
+pcenginecd	TurboGrafx-16 (PCE)			libretro/mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.			
+pico8	Pico-8 (P8)	PICO-8 (P8-NATIVE)		libretro/fake08							
+pokemini	Pokémon mini (PKM)			libretro/pokemini							
+psx	Sony PlayStation (PS)			libretro/pcsx_rearmed							
+segacd	Sega Genesis (MD)			libretro/picodrive				The Mega Drive emulator plays Sega CD discs in the same folder.			
+sgb	Super Game Boy (SGB)			libretro/mgba							
+snes	Super Nintendo Entertainment System (SFC)	Super Nintendo Entertainment System (SUPA)		libretro/snes9x2005_plus							
+virtualboy	Virtual Boy (VB)			libretro/mednafen_vb							

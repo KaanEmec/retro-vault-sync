@@ -25,7 +25,10 @@ retroarch = "emulators/retroarch"
 close = ["RetroBat.exe", "emulationstation.exe"]
 pending_edits = ["emulationstation/.emulationstation/recovery/{folder}"]
 steps = ["Start RetroBat again."]
-help = ["If RetroBat was open during the export, choose Update gamelists in its game settings."]
+help = [
+  "If RetroBat was open during the export, choose Update gamelists in its game settings.",
+  "RetroBat before 8.4.1 calls the folder gameandwatch gw. Rename the folder there.",
+]
 not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
 
 media = [

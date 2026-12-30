@@ -6,19 +6,26 @@ Usage, from the repository root: python3 -I data/build/systems.py <cache folder>
 The pinned files are fetched with git into the cache folder on the first run. Nothing from them is
 executed. Needs Python 3.9, git, and Ruby to read YAML. The tables beside this script are kept by hand:
 systems-sources.tsv (pinned files), systems.tsv (names), shared.tsv (consoles that use another console's
-folder) and left-out.tsv (folders that are not consoles). The script stops when a launcher lists a folder
-that none of them explains.
+folder), left-out.tsv (folders that are not consoles), defaults.tsv (default emulators that the sources state in
+another way, or not at all) and renamed.tsv (folders that had another name). The script stops when a launcher
+lists a folder that none of them explains, or a console has neither a default emulator nor a note.
 """
 import ast, collections, csv, glob, json, os, re, subprocess, sys
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+import retropie as retropie_scripts
+
 DATA = os.path.dirname(HERE)
 CACHE = os.path.abspath(sys.argv[1])
 
 # One folder a launcher knows. `names` are all folder names it accepts for it; an empty `folder` means
 # that the launcher prefers none of them. `emulators` are all choices a person has, where a game can have its own.
-Entry = collections.namedtuple("Entry", "folder names extensions emulator artwork catalogue emulators", defaults=["", "", "", "", []])
+# `emulator_note` says why there is no default, or when it differs. `unsupported` says why no game would start.
+Entry = collections.namedtuple("Entry", "folder names extensions emulator artwork catalogue emulators emulator_note unsupported",
+                               defaults=["", "", "", "", [], "", ""])
 problems = []
 unclear = set()   # names of an entry for several consoles, where the source doesn't say which one is meant
 
@@ -75,7 +82,7 @@ def core_in(script):
     """The emulator a launch script starts: a libretro core, or EMU_EXE in the MinUI family."""
     lines = [l for l in read(script).splitlines() if not l.lstrip().startswith("#")] if os.path.isfile(script) else []
     found = re.search(r"(\w+)_libretro\.so|^EMU_EXE=(\w+)", "\n".join(lines), re.M)
-    return (found[1] or found[2]) if found else ""
+    return f"libretro/{found[1] or found[2]}" if found else ""
 
 
 # --- One reader per launcher family. Each returns a list of entries.
@@ -86,8 +93,9 @@ def es_de(source, file):
         name = s.findtext("name")
         folder = re.sub(r"%ROMPATH%[/\\]", "", s.findtext("path")).replace("\\", "/")
         labels = [c.get("label") or "" for c in s.findall("command")]
+        note = "None. ES-DE has only a placeholder." if (s.findtext("command") or "").startswith("PLACEHOLDER") else ""
         entries.append(Entry(folder, [folder], extensions((s.findtext("extension") or "").split(), exact=True),
-                             labels[0] if labels else "", name if folder != name else "", emulators=labels))
+                             labels[0] if labels else "", name if folder != name else "", emulators=labels, emulator_note=note))
     return entries
 
 def emudeck(source, base):
@@ -103,13 +111,19 @@ def es_systems(source, file, exact=False):
         path = re.sub(r"^(~\\\.\.\\roms\\|/storage/roms/|/roms/)", "", (s.findtext("path") or "").strip())
         choices = [(e.get("name"), c.text.strip(), c.get("default")) for e in s.iter("emulator") for c in e.iter("core")]
         choices += [(e.get("name"), "", e.get("default")) for e in s.iter("emulator") if e.find(".//core") is None]
-        started = re.search(r"(\w+)_libretro\.so", s.findtext("command") or "")
+        command = s.findtext("command") or ""
+        started = re.search(r"(\w+)_libretro\.so", command) or re.search(r"(\w+)\.sh(?: \w+)? %ROM%", command)
         default = next((c for c in choices if c[2] == "true"), choices[0] if choices else ("", started[1] if started else ""))
         folder = path.replace("\\", "/").strip("/")
         entries.append(Entry(folder, [folder], extensions((s.findtext("extension") or "").split(), exact),
                              emulator(default[0], default[1]) if default[0] else default[1],
                              emulators=[emulator(name, core) for name, core, _ in choices]))
     return entries
+
+def first_choice(chosen, choices):
+    """What Batocera's and KNULLI's launcher takes: the emulator marked as default, else the first by name."""
+    if chosen or not choices: return chosen, ""
+    return min(choices), "The first by name, as none is marked as default." if len(set(choices)) > 1 else ""
 
 def batocera():
     """es_systems.yml names the consoles; *.emulator.yml and *.core.yml add emulators and file types."""
@@ -156,9 +170,14 @@ def batocera():
     default = {}
     for f in defaults:
         for name, d in docs[f].items(): default.setdefault(name, {}).update(d)
-    return [Entry(s.get("path") or n, [s.get("path") or n], extensions(types.get(n) or s.get("file_extensions") or []),
-                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")), emulators=choices[n])
-            for n, s in docs[catalog].items() if n in types or s.get("force")]
+    entries = []
+    for n, s in docs[catalog].items():
+        folder = s.get("path") or n
+        chosen, note = first_choice(emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")), choices[n])
+        entries.append(Entry(folder, [folder], extensions(types.get(n) or s.get("file_extensions") or []), chosen,
+                             emulators=choices[n], emulator_note=note,
+                             unsupported="" if n in types or s.get("force") else "Batocera lists it, but no emulator there plays it."))
+    return entries
 
 def knulli():
     """KNULLI keeps Batocera's older format with everything in one file."""
@@ -166,24 +185,23 @@ def knulli():
     defaults = paths("knulli", "package/system/knulli-configgen/configs/configgen-defaults.yml")[0]
     docs = yaml_files([catalog, defaults])
     default = docs[defaults]
-    return [Entry(s.get("path") or n, [s.get("path") or n], extensions(s.get("extensions") or []),
-                  emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")),
-                  emulators=[emulator(name, core) for name, cores in (s.get("emulators") or {}).items() for core in cores or [""]])
-            for n, s in docs[catalog].items() if any((s.get("emulators") or {}).values()) or s.get("force")]
+    entries = []
+    for n, s in docs[catalog].items():
+        folder = s.get("path") or n
+        choices = [emulator(name, core) for name, cores in (s.get("emulators") or {}).items() for core in cores or [""]]
+        chosen, note = first_choice(emulator(default.get(n, {}).get("emulator"), default.get(n, {}).get("core")), choices)
+        entries.append(Entry(folder, [folder], extensions(s.get("extensions") or []), chosen, emulators=choices, emulator_note=note))
+    return entries
 
 def retropie():
     config = dict(re.findall(r'^(\w[\w-]*)="(.*)"', read(paths("retropie", "platforms.cfg")[0]), re.M))
-    default = {}   # from the packages of the basic install
-    for module in paths("retropie", "scriptmodules/*/*.sh"):
-        text = read(module)
-        if 'rp_module_section="main"' not in text: continue
-        core = re.search(r'rp_module_id="(.+?)"', text)[1]
-        for system in re.findall(r'addEmulator "?(?:1|\$def)"? "\$md_id" "([\w-]+)"', text): default.setdefault(system, core)
+    defaults = retropie_scripts.defaults(fetch("retropie"))
     entries = []
     for name in sorted(k[:-len("_fullname")] for k in config if k.endswith("_fullname")):
         types = config.get(name + "_exts", "").split()
         both = extensions([x for t in types for x in (t, t.upper())], exact=True)
-        entries.append(Entry(name, [name], both, default.get(name, "")))
+        default, note = defaults.get(name, ("", "None. No package of RetroPie plays it."))
+        entries.append(Entry(name, [name], both, default, emulator_note=note))
     return entries
 
 def rocknix():
@@ -196,8 +214,9 @@ def rocknix():
         s = dict(re.findall(r'^(\w+)="(.*)"', read(f), re.M))
         folder = s["SYSTEM_PATH"].replace("/storage/roms/", "") if "SYSTEM_PATH" in s else ""
         if folder and "SYSTEM_NAME" in s:
-            entries.append(Entry(folder, [folder], extensions(s.get("SYSTEM_EXTENSION", "").split()),
-                                 " or ".join(default[s["SYSTEM_NAME"]])))
+            choices = default[s["SYSTEM_NAME"]]
+            entries.append(Entry(folder, [folder], extensions(s.get("SYSTEM_EXTENSION", "").split()), " or ".join(choices),
+                                 emulator_note="Differs by device." if len(choices) > 1 else ""))
     return entries
 
 def emuelec():
@@ -281,9 +300,20 @@ def minui(source):
         entries.append(Entry(folder, [folder], "", core_in(scripts.get(tag, ""))))
     return entries
 
+def pakui():
+    """Its launch scripts read the core from a shared list."""
+    cores = {}
+    for block in read(paths("pakui", "Emus/tg5040/core.txt")[0]).split("\n[")[1:]:
+        if core := re.search(r"^core1=(\w+?)_libretro", block, re.M): cores[block.split("]")[0]] = f"libretro/{core[1]}"
+    cores["THIRTYTWOX"] = cores.pop("THIRTYWOX")   # misspelt in the list
+    return [e._replace(emulator=e.emulator or cores.get(e.folder[e.folder.rindex("(") + 1:-1], "")) for e in minui("pakui")]
+
 def muos():
     """Any alias works as a folder name. The artwork folder has its own name."""
-    return [Entry("", [n.lower() for n in m["friendly"]], "", m["default"], "", m["catalogue"])
+    def default(m):
+        core = m.get("libretro", {}).get(m["default"], {}).get("core", "")
+        return f"libretro/{core[:-len('_libretro.so')]}" if core.endswith("_libretro.so") else m["default"]
+    return [Entry("", [n.lower() for n in m["friendly"]], "", default(m), "", m["catalogue"])
             for m in json.loads(read(paths("muos", "_data/core_manifest/core.json")[0])).values()]
 
 def anbernic():
@@ -311,6 +341,8 @@ SOURCES = {row["name"]: row for row in table("systems-sources.tsv")}
 NAMES = {row["id"]: row for row in table("systems.tsv")}
 LEFT_OUT = {n.strip().lower(): row["reason"] for row in table("left-out.tsv") for n in row["folders"].split(",")}
 SHARED = table("shared.tsv")
+DEFAULTS = table("defaults.tsv")
+RENAMED = table("renamed.tsv")
 OWNER = collections.defaultdict(list)   # folder name: consoles
 for row in NAMES.values():
     for n in [row["id"], *filter(None, row["aliases"].split(","))]: OWNER[n].append(row["id"])
@@ -330,6 +362,15 @@ def preference(entry, name, console):
     """The launcher's own choice first, then the console's id, then its aliases in the order of systems.tsv."""
     order = [console, *NAMES[console]["aliases"].split(",")]
     return (name != entry.folder, order.index(tag(name)) if tag(name) in order else len(order), entry.names.index(name))
+
+def complete_default(target, console, row):
+    """Adds what defaults.tsv says. A console without a default emulator has to say why."""
+    for rule in DEFAULTS:
+        if row["default_emulator"] or row["emulator_note"]: return
+        if rule["system"] in ("*", console) and target in rule["sets"].split():
+            row.update(default_emulator=rule["default_emulator"], emulator_note=rule["note"])
+    if row["folder"] and not row["default_emulator"] and not row["emulator_note"]:
+        problems.append(f"defaults.tsv: {target}: {console} has no default emulator and no note")
 
 ARCADE_SETS = [   # as the libretro cores are called
     (r"mame.?2000|mame4all", "mame2000"), (r"mame.?2003.?(\+|plus)|mame078.?plus", "mame2003_plus"), (r"mame.?2003", "mame2003"),
@@ -362,7 +403,9 @@ def folder_table(target, entries):
     for console, choices in found.items():
         _, name, entry = min(choices, key=lambda c: c[0])
         rows[console] = dict(folder=name, extensions=entry.extensions, default_emulator=entry.emulator, artwork=entry.artwork,
-                             catalogue=entry.catalogue, emulators=" | ".join(dict.fromkeys(e for e in entry.emulators if e)), note="")
+                             catalogue=entry.catalogue, emulators=" | ".join(dict.fromkeys(e for e in entry.emulators if e)), note="",
+                             emulator_note=entry.emulator_note)
+        if entry.unsupported: rows[console].update(folder="", extensions="", default_emulator="", emulator_note="", note=entry.unsupported)
     for rule in SHARED:
         named = target in rule["sets"].split()
         if rule["system"] in rows and not named or rule["sets"] != "*" and not named: continue
@@ -370,6 +413,8 @@ def folder_table(target, entries):
         if host: rows[rule["system"]] = {**rows[host], "note": rule["note"]}
     for console, row in rows.items():
         row["also"] = ",".join(dict.fromkeys(n for n in also[console] if n.lower() != row["folder"].lower()))
+        row["former"] = ",".join(f"{r['folder']} before {r['before']}" for r in RENAMED if (r["set"], r["system"]) == (target, console))
+        complete_default(target, console, row)
         row["arcade_set"] = arcade_set(console, row["default_emulator"])
     return rows
 
@@ -400,7 +445,7 @@ FOLDER_SETS = {
     "minui": lambda: minui("minui"),
     "nextui": lambda: minui("nextui"),
     "myminui": lambda: minui("myminui"),
-    "pakui": lambda: minui("pakui"),
+    "pakui": pakui,
     "spruceos": spruceos,
     "allium": allium,
     "koriki": koriki,
@@ -408,7 +453,8 @@ FOLDER_SETS = {
     "garlicos": garlicos,
     "muos": muos,
 }
-COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators"]
+COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators",
+           "emulator_note", "former"]
 
 def write(path, header, rows):
     with open(os.path.join(DATA, path), "w", encoding="utf-8", newline="") as f:
@@ -427,6 +473,8 @@ def write_sources():
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
+
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |
 {rows}""")
@@ -443,14 +491,15 @@ def main():
         rows = tables[target] = folder_table(target, entries)
         print(f"{target:16} {len(entries):4} in the original list {len(rows):4} consoles")
         for console, row in rows.items():
-            supported.add(console)
-            if not row["note"]:
+            if row["folder"]: supported.add(console)
+            if row["folder"] and not row["note"]:
                 for name in [row["folder"], *row["also"].split(",")]: aliases[tag(name)].add(console)
     problems.extend(f"systems.tsv: no target supports {i}" for i in NAMES if i not in supported)
     if problems: sys.exit("\n".join(problems))
 
     # RetroArch and plain folders have no names of their own, so they get the ids.
     tables["vault"] = {i: {**dict.fromkeys(COLUMNS, ""), "folder": i} for i in NAMES}
+    for console, row in tables["vault"].items(): complete_default("vault", console, row)
     for target, rows in tables.items():
         write(f"folders/{target}.tsv", COLUMNS, [[{**row, "system": i}[c] for c in COLUMNS] for i, row in sorted(rows.items())])
     rows = []

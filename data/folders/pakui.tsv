@@ -1,57 +1,57 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-amiga	Amiga (AMIGA)								
-amiga1200	Amiga (AMIGA)							One folder for all Amiga models.	
-amstradcpc	Armstrad CPC (CPC)								
-arcade	Arcade (FBN)							This target has no general arcade folder.	
-atari2600	Atari 2600 (ATARI)								
-atari5200	Atari 5200 (FIFTYTWOHUNDRED)								
-atarilynx	Atari Lynx (LYNX)								
-c64	Commodore 64 (COMMODORE)								
-colecovision	Colecovision (COLECO)								
-cps1	Arcade (FBN)							FinalBurn Neo plays this board, so its games go there.	
-cps2	Arcade (FBN)							FinalBurn Neo plays this board, so its games go there.	
-cps3	Arcade (FBN)							FinalBurn Neo plays this board, so its games go there.	
-doom	Doom (DOOM)								
-dos	DOS (DOS)								
-fbneo	Arcade (FBN)								
-fds	Famicom Disk System (FDS)								
-gameandwatch	Game & Watch (GW)								
-gamegear	Sega Game Gear (GG)								
-gb	Game Boy (GB)								
-gba	Game Boy Advance (GBA)								
-gbc	Game Boy Color (GBC)								
-intellivision	Intellivision (INTELLIVISION)								
-mastersystem	Sega Master System (SMS)								
-megadrive	Sega Genesis (MD)								
-megaduck	Mega Duck (MEGADUCK)								
-msx	Microsoft MSX (MSX)								
-msx2	Microsoft MSX (MSX)							One folder for MSX and MSX2. The emulator plays both.	
-nds	Nintendo DS (NDS)								
-neogeo	Neo-Geo (NEOGEO)								
-neogeocd	Neo Geo CD (NEOCD)								
-nes	Nintendo Entertainment System (FC)								
-ngp	Neo Geo Pocket Color (NGPC)							One folder for Neo Geo Pocket and Color. The emulator plays both.	
-ngpc	Neo Geo Pocket Color (NGPC)								
-odyssey2	Odyssey 2 (ODYSSEY)								
-openbor	OpenBOR (OPENBOR)								
-pcengine	TurboGrafx-16 (PCE)								
-pcenginecd	TurboGrafx-CD (PCECD)								
-pgm	Arcade (FBN)							FinalBurn Neo plays this board, so its games go there.	
-pico8	Pico-8 (PICO-8)								
-pokemini	Pokemon mini (PKM)								
-psp	Sony PlayStation Portable (PSP)								
-psx	Sony PlayStation (PS)								
-quake	Quake (QUAKE)								
-scummvm	ScummVM (SCUMMVM)								
-sega32x	Sega 32X (THIRTYTWOX)								
-segacd	Sega CD (SEGACD)								
-sgb	Super Game Boy (SGB)								
-snes	Super Nintendo Entertainment System (SFC)								
-supergrafx	Super Grafx (SGFX)								
-supervision	Watara Supervision (SUPERVISION)								
-tic80	TIC-80 (TIC)								
-vic20	Vic20 (VIC20)								
-virtualboy	Virtual Boy (VB)								
-wonderswan	Wonder Swan Color (WSC)							One folder for WonderSwan and Color. The emulator plays both.	
-wonderswancolor	Wonder Swan Color (WSC)								
-x68000	X68000 (X68000)								
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+amiga	Amiga (AMIGA)			libretro/puae							
+amiga1200	Amiga (AMIGA)			libretro/puae				One folder for all Amiga models.			
+amstradcpc	Armstrad CPC (CPC)			libretro/cap32							
+arcade	Arcade (FBN)			libretro/fbn_minui				This target has no general arcade folder.			
+atari2600	Atari 2600 (ATARI)			libretro/stella2014							
+atari5200	Atari 5200 (FIFTYTWOHUNDRED)			libretro/a5200							
+atarilynx	Atari Lynx (LYNX)			libretro/handy							
+c64	Commodore 64 (COMMODORE)			libretro/vice_x64							
+colecovision	Colecovision (COLECO)			libretro/gearcoleco							
+cps1	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+cps2	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+cps3	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+doom	Doom (DOOM)			libretro/prboom							
+dos	DOS (DOS)			libretro/dosbox_pure							
+fbneo	Arcade (FBN)			libretro/fbn_minui							
+fds	Famicom Disk System (FDS)			libretro/fceumm							
+gameandwatch	Game & Watch (GW)			libretro/gw							
+gamegear	Sega Game Gear (GG)			libretro/picodrive							
+gb	Game Boy (GB)			libretro/gambatte							
+gba	Game Boy Advance (GBA)			libretro/gpsp							
+gbc	Game Boy Color (GBC)			libretro/gambatte							
+intellivision	Intellivision (INTELLIVISION)			libretro/freeintv							
+mastersystem	Sega Master System (SMS)			libretro/picodrive							
+megadrive	Sega Genesis (MD)			libretro/picodrive							
+megaduck	Mega Duck (MEGADUCK)			libretro/sameduck							
+msx	Microsoft MSX (MSX)			libretro/bluemsx							
+msx2	Microsoft MSX (MSX)			libretro/bluemsx				One folder for MSX and MSX2. The emulator plays both.			
+nds	Nintendo DS (NDS)			drastic							
+neogeo	Neo-Geo (NEOGEO)			libretro/fbneo							
+neogeocd	Neo Geo CD (NEOCD)			libretro/neocd							
+nes	Nintendo Entertainment System (FC)			libretro/fceumm							
+ngp	Neo Geo Pocket Color (NGPC)			libretro/race				One folder for Neo Geo Pocket and Color. The emulator plays both.			
+ngpc	Neo Geo Pocket Color (NGPC)			libretro/race							
+odyssey2	Odyssey 2 (ODYSSEY)			libretro/o2em							
+openbor	OpenBOR (OPENBOR)			OpenBOR							
+pcengine	TurboGrafx-16 (PCE)			libretro/mednafen_pce_fast							
+pcenginecd	TurboGrafx-CD (PCECD)			libretro/mednafen_pce_fast							
+pgm	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+pico8	Pico-8 (PICO-8)			PICO-8							
+pokemini	Pokemon mini (PKM)			libretro/pokemini							
+psp	Sony PlayStation Portable (PSP)			ppsspp							
+psx	Sony PlayStation (PS)			libretro/pcsx_rearmed							
+quake	Quake (QUAKE)			libretro/tyrquake							
+scummvm	ScummVM (SCUMMVM)			libretro/scummvm							
+sega32x	Sega 32X (THIRTYTWOX)			libretro/picodrive							
+segacd	Sega CD (SEGACD)			libretro/picodrive							
+sgb	Super Game Boy (SGB)			libretro/mgba							
+snes	Super Nintendo Entertainment System (SFC)			libretro/snes9x2005_plus							
+supergrafx	Super Grafx (SGFX)			libretro/mednafen_supergrafx							
+supervision	Watara Supervision (SUPERVISION)			libretro/potator							
+tic80	TIC-80 (TIC)			libretro/tic80							
+vic20	Vic20 (VIC20)			libretro/vice_xvic							
+virtualboy	Virtual Boy (VB)			libretro/mednafen_vb							
+wonderswan	Wonder Swan Color (WSC)			libretro/mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.			
+wonderswancolor	Wonder Swan Color (WSC)			libretro/mednafen_wswan							
+x68000	X68000 (X68000)			libretro/px68k							

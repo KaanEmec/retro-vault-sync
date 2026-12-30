@@ -133,6 +133,7 @@ Not tried. Runs on: Windows. Rules taken from version: 8.4.1. [Rule file](../../
 ### Games not showing up?
 
 - If RetroBat was open during the export, choose Update gamelists in its game settings.
+- RetroBat before 8.4.1 calls the folder gameandwatch gw. Rename the folder there.
 
 ### Not established
 
