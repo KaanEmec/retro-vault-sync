@@ -120,7 +120,7 @@ commands! {
         add_media(game_id: i64, kind: MediaType, path: PathBuf) -> GameDetails;
     }
     system_files {
-        system_files() -> Vec<SystemFileRow>;
+        system_files(export_target: Option<String>) -> Vec<SystemFileRow>;
         system_file_details(id: String, export_target: Option<String>) -> SystemFileDetails;
         check_file(target: Wanted, path: PathBuf, export_target: Option<String>) -> Match;
         find_missing_files(folder: PathBuf, export_target: Option<String>) -> Vec<Match>;

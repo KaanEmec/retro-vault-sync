@@ -17,8 +17,9 @@ export type Games =
 export type Place =
   /** `game` is found in the list and opened. */
   | { name: 'vault'; games: Games; game?: number }
-  /** `system` opens the list filtered, `file` opens one entry. */
-  | { name: 'system-files'; system?: string; file?: string }
+  /** `system` opens the list filtered, `file` opens one entry. `exportTarget` is the target of
+   *  the export under review that asks for the file and waits for the way back. */
+  | { name: 'system-files'; system?: string; file?: string; exportTarget?: string }
   /** `item` is the id of a problem or question to show first. */
   | { name: 'attention'; item?: string }
   /** `path` is scanned at once. */

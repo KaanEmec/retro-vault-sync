@@ -441,6 +441,7 @@ export const text = {
   systemFiles: {
     title: 'System files',
     intro: 'BIOS, firmware, support files and emulator settings.',
+    backToExport: 'Back to the export',
     kind: 'File type',
     condition: 'Condition',
     allKinds: 'All types',
@@ -959,6 +960,7 @@ export const text = {
     affected: (titles: string, more: number) =>
       titles + (more > 0 ? ` and ${number(more)} more` : ''),
     locate: 'Locate file',
+    showSystemFiles: 'Show in System files',
     continueWithout: 'Continue without this file',
     continueAnyway: 'Continue anyway',
     leaveOut: 'Leave games out',

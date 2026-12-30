@@ -126,7 +126,7 @@ fn an_export_sends_the_shapes_of_the_border() {
     check("ExportRequest", done.request.as_ref().unwrap());
 
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.
-    let rows = system_files(app).unwrap();
+    let rows = system_files(app, None).unwrap();
     check("SystemFileRow", &rows[0]);
     let details = system_file_details(app, rows[0].id.clone(), None).unwrap();
     check("SystemFileDetails", &details);

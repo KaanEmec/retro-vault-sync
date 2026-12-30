@@ -47,7 +47,8 @@
   $effect(() => {
     // The summary is new after every change of the library.
     void app.summary
-    untrack(() => api.systemFiles().then((all) => (files = all), app.fail.bind(app)))
+    const target = place.exportTarget
+    untrack(() => api.systemFiles(target).then((all) => (files = all), app.fail.bind(app)))
   })
 
   const systems = $derived(
@@ -84,6 +85,11 @@
       <p>{text.systemFiles.intro}</p>
     </div>
     <div class="line">
+      {#if place.exportTarget}
+        <Button kind="plain" icon="prev" onclick={() => app.back()}>
+          {text.systemFiles.backToExport}
+        </Button>
+      {/if}
       <Button icon="folder" onclick={() => (locating = 'folder')}>{text.locate.lookThrough}</Button>
       <CheckFiles ondone={(result) => (checked = result)} />
     </div>
@@ -163,7 +169,11 @@
         {/if}
       </div>
       {#if focused}
-        <FileDetails file={focused} onlocate={() => (locating = focused!)} />
+        <FileDetails
+          file={focused}
+          exportTarget={place.exportTarget}
+          onlocate={() => (locating = focused!)}
+        />
       {/if}
     </div>
   {/if}
@@ -172,6 +182,7 @@
 {#if locating}
   <Locate
     target={locating === 'folder' ? undefined : { kind: 'system_file', id: locating.id }}
+    exportTarget={place.exportTarget}
     onclose={() => (locating = null)}
   />
 {/if}

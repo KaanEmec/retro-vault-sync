@@ -76,9 +76,9 @@ export interface Api {
   removeGames(gameIds: number[]): Promise<void>
 
   // System files
-  systemFiles(): Promise<T.SystemFileRow[]>
   /** `exportTarget` is the target of an export that asks for the file. Without it the last
-   *  export decides what is missing. The same holds for locating files. */
+   *  export decides what is missing. The same holds for the details and for locating files. */
+  systemFiles(exportTarget?: string): Promise<T.SystemFileRow[]>
   systemFileDetails(id: string, exportTarget?: string): Promise<T.SystemFileDetails>
 
   // Locate a file
@@ -215,7 +215,7 @@ const tauri: Api = {
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
 
-  systemFiles: () => invoke('system_files'),
+  systemFiles: (exportTarget) => invoke('system_files', { exportTarget }),
   systemFileDetails: (id, exportTarget) => invoke('system_file_details', { id, exportTarget }),
 
   checkFile: (target, path, exportTarget) => invoke('check_file', { target, path, exportTarget }),

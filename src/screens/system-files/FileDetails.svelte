@@ -10,7 +10,13 @@
   import Condition from './Condition.svelte'
 
   /** What needs a file, and separately which file meets it. */
-  let { file, onlocate }: { file: SystemFileRow; onlocate: () => void } = $props()
+  interface Props {
+    file: SystemFileRow
+    /** Of the export that asks for the file. */
+    exportTarget?: string
+    onlocate: () => void
+  }
+  let { file, exportTarget, onlocate }: Props = $props()
   let details = $state.raw<SystemFileDetails | null>(null)
 
   $effect(() => {
@@ -18,7 +24,7 @@
     const id = file.id
     // Also runs after every change of the library.
     void app.summary
-    api.systemFileDetails(id).then(
+    api.systemFileDetails(id, exportTarget).then(
       (answer) => current && (details = answer),
       (error) => current && app.fail(error),
     )

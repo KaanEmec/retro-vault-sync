@@ -39,6 +39,12 @@
 
   const names = ({ examples, games }: ExportWarning) =>
     text.export.affected(examples.map((game) => game.title).join(', '), games - examples.length)
+
+  function showSystemFiles({ examples, locate }: ExportWarning) {
+    const file = locate?.kind === 'system_file' ? locate.id : undefined
+    const system = examples[0]?.system
+    app.go({ name: 'system-files', system, file, exportTarget: plan.target.id })
+  }
 </script>
 
 {#snippet checkAgain()}
@@ -137,6 +143,11 @@
       text={warning.text}
     >
       <p>{names(warning)}</p>
+      {#if warning.cause === 'system_file'}
+        <Button kind="link" icon="chip" onclick={() => showSystemFiles(warning)}>
+          {text.export.showSystemFiles}
+        </Button>
+      {/if}
       {#snippet action()}
         {#if warning.locate}
           <Button kind="link" onclick={() => (locating = warning.locate)}>

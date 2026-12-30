@@ -307,7 +307,7 @@ fn settings_name_the_files_that_no_import_took() {
     ];
     tree(&desk.path("source"), &files);
     desk.import("source", Some("vault"));
-    let row = system_files(&desk.app).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
+    let row = system_files(&desk.app, None).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
     let details = system_file_details(&desk.app, row.unwrap().id, None).unwrap();
     assert_eq!(details.left_out, ["retroarch.cfg"]);
 }

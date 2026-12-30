@@ -92,9 +92,9 @@ pub fn of_system(vault: &Vault, system: &str) -> Result<Vec<SystemFileRow>> {
     Ok(rows.filter(serves).map(SystemFileRow::from).collect())
 }
 
-pub fn system_files(app: &App) -> Result<Vec<SystemFileRow>> {
+pub fn system_files(app: &App, export_target: Option<String>) -> Result<Vec<SystemFileRow>> {
     app.read(|vault| {
-        let rows = engine_files::rows(vault, target(vault)?)?;
+        let rows = engine_files::rows(vault, near_target(vault, export_target)?)?;
         Ok(rows.into_iter().map(SystemFileRow::from).collect())
     })
 }
