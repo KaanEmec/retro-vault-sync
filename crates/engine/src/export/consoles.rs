@@ -13,7 +13,7 @@ use formats::read::es_de::folder_settings;
 use formats::read::handheld::{console_folders, lacks_console};
 use formats::rules::{Target, Writer};
 use formats::systems::{self, Folder};
-use formats::write::place;
+use formats::write;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -133,7 +133,7 @@ fn settings(
     let no_titles = !target.lists.is_empty() && settings.list.is_none();
     let moved = Moved { games: Some(settings.games), pictures: settings.pictures };
     let game = ExportGame { moved: moved.clone(), ..listed.clone() };
-    let lists: Vec<_> = target.lists.iter().map(|list| place(target, list, &game)).collect();
+    let lists: Vec<_> = target.lists.iter().map(|list| write::place(target, list, &game)).collect();
     let is_ours = |list: &String| lists.iter().any(|ours| ours.eq_ignore_ascii_case(list));
     if let Some(list) = settings.list.filter(|list| !lists.is_empty() && !is_ours(list)) {
         notices.push(Notice::MovedList { folder, list });
@@ -179,7 +179,7 @@ pub(super) fn settle(
         listed.moved = console.settings.moved.clone();
         draft.game.folder = Some(console.folder.clone());
         draft.game.excluded.clone_from(&console.excluded);
-        let games = place(target, &target.roms.path, listed);
+        let games = write::place(target, &target.roms.path, listed);
         let folder = match listed.entry.rsplit_once('/') {
             Some((folder, _)) => format!("{games}/{folder}"),
             None => games,
@@ -249,7 +249,7 @@ pub(super) fn elsewhere(plan: &Plan) -> Vec<Notice> {
     }
     let of_list = |file: &PlannedFile| {
         let is_it = |game: &ExportGame| {
-            plan.target.lists.iter().any(|list| place(&plan.target, list, game) == file.path)
+            plan.target.lists.iter().any(|list| write::place(&plan.target, list, game) == file.path)
         };
         consoles.iter().find(|(_, game)| is_it(game)).map(|(folder, _)| *folder)
     };
@@ -269,7 +269,7 @@ pub(super) fn elsewhere(plan: &Plan) -> Vec<Notice> {
         let first = folders.first().and_then(|folder| consoles.get(folder));
         let choose = match (what, first) {
             (Part::Games, Some(game)) => {
-                let usual = super::consoles::place(&plan.target, &plan.target.roms.path, game);
+                let usual = write::place(&plan.target, &plan.target.roms.path, game);
                 library_of(Path::new(place), &usual)
             }
             (Part::Lists, _) => folder_with_both(plan, Path::new(place)),

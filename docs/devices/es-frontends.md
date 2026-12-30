@@ -65,11 +65,12 @@ Not tried. Runs on: Android. Rules taken from version: 3.4.0 to 3.5.0. [Rule fil
 - Cocoon shows these games too: choose the ES-DE folder in Settings, Library & Data, ES-DE Integration.
 - Nori shows them too: choose the whole ES-DE folder as its metadata folder.
 - iiSU can use the artwork: link the ES-DE folder. Its titles may still be file names.
-- DuoLauncher finds the folders by itself, on Android 11 or later.
+- DuoLauncher looks for the games by itself and reads these lists and artwork. It needs Android 11 or later.
 
 ### Not established
 
 - Whether iiSU reads titles from the lists of ES-DE.
+- Whether DuoLauncher, which looks for a folder `Roms`, also finds `ROMs`.
 - Whether Cocoon takes every console folder. It has its own names for a few consoles.
 - Where saves are. Each emulator uses its own folder.
 - Whether the artwork may lie on another drive than the games.

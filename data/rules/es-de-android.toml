@@ -14,6 +14,10 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/MetaData.cpp",
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
   "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+  "https://cocoon-shell.com/wiki/es-de-migration",
+  "https://github.com/iisu-network/iiSU/issues/372",
+  "https://github.com/nori-launcher/Nori/blob/f1c62e28ef2bf5094bbed5f67ee700b929916f5a/README.md",
+  "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/README.md",
 ]
 folders = "es-de-android"
 file_systems = ["exFAT", "FAT32"]
@@ -33,10 +37,11 @@ help = [
   "Cocoon shows these games too: choose the ES-DE folder in Settings, Library & Data, ES-DE Integration.",
   "Nori shows them too: choose the whole ES-DE folder as its metadata folder.",
   "iiSU can use the artwork: link the ES-DE folder. Its titles may still be file names.",
-  "DuoLauncher finds the folders by itself, on Android 11 or later.",
+  "DuoLauncher looks for the games by itself and reads these lists and artwork. It needs Android 11 or later.",
 ]
 not_established = [
   "Whether iiSU reads titles from the lists of ES-DE.",
+  "Whether DuoLauncher, which looks for a folder `Roms`, also finds `ROMs`.",
   "Whether Cocoon takes every console folder. It has its own names for a few consoles.",
   "Where saves are. Each emulator uses its own folder.",
   "Whether the artwork may lie on another drive than the games.",

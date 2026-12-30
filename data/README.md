@@ -88,7 +88,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 | Key | Meaning |
 | --- | --- |
 | `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos` or `folders` |
-| `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed |
+| `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |
 | `start_partition` | A file on the partition the device starts from, where no games belong |
