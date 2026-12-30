@@ -19,7 +19,7 @@
   /** The button goes with the question, so the focus goes to the answer. */
   async function use(event: MouseEvent, system: string) {
     const row = (event.currentTarget as Element).closest('.line-row')
-    wizard.setSystem(group.id, system)
+    void wizard.setSystem(group.id, system)
     await tick()
     row?.querySelector('select')?.focus()
   }

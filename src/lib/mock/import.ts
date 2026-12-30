@@ -72,6 +72,8 @@ export function importApi(world: World): ImportApi {
   let collection: Collection = collectionAt('', false)
   /** The vault before each import, for undo. */
   const before = new Map<number, MockGame[]>()
+  /** System files and settings that an import added, which Undo leaves. */
+  const stays = new Map<number, number>()
 
   const gameBytes = (game: SourceGame, system: string) => game.bytes ?? (sizes[system] ?? 4) * MB
   const systemOf = (choices: T.ImportChoices, game: SourceGame): string | null => {
@@ -362,13 +364,14 @@ export function importApi(world: World): ImportApi {
       )
     },
     planImport: async (_scanId, choices) => plan(choices),
-    async importGames() {
+    async importGames(_scanId, groups) {
       const files = vaultFiles()
       const byId = new Map(collection.games.map((game) => [game.id, game]))
       return {
         games: collection.games.map((game) => {
           const group = collection.groups.find((one) => one.id === game.group)!
-          const found = look(game, group.system, files)
+          const system = groups.find((one) => one.id === game.group)?.system ?? null
+          const found = look(game, system, files)
           return {
             id: keyOf(game),
             group: game.group,
@@ -387,11 +390,13 @@ export function importApi(world: World): ImportApi {
         noGameFiles: collection.noGameFiles,
       }
     },
-    async importMatches() {
+    async importMatches(_scanId, groups) {
       const files = vaultFiles()
       const matches: T.ImportMatch[] = []
       for (const game of collection.games) {
-        const found = look(game, game.group, files)
+        const system = groups.find((one) => one.id === game.group)?.system
+        if (!system) continue
+        const found = look(game, system, files)
         if (!found.verdict || !found.vault) continue
         const vault = found.vault
         const known = world.gameDatabase ? game.match!.known : undefined
@@ -543,6 +548,8 @@ export function importApi(world: World): ImportApi {
         },
       )
       before.set(operation.id, previous)
+      const bringsSystemFiles = choices.route !== 'media' && !choices.limit
+      stays.set(operation.id, bringsSystemFiles ? ready.settings.length : 0)
       // Only the last import can be undone.
       for (const report of world.reports.slice(1)) {
         if (report.operation.kind === 'import' && report.undo === 'possible') report.undo = null
@@ -561,7 +568,7 @@ export function importApi(world: World): ImportApi {
         gamesChanged: report.gamesUpdated,
         editedSince: edited.map((game) => reference(game).title),
         editedGames: edited.map((game) => game.id),
-        systemFilesStay: 0,
+        systemFilesStay: stays.get(operationId) ?? 0,
       }
     },
     async undoImport(preview) {

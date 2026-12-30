@@ -26,7 +26,7 @@
   value={choice?.included === false ? '' : (choice?.system ?? null)}
   {options}
   onchoose={(system) => {
-    wizard.setSystem(group.id, system)
+    void wizard.setSystem(group.id, system)
     onchosen?.()
   }}
 />

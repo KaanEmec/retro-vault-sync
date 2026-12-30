@@ -67,7 +67,7 @@ function leaveOutFirst(api: Api) {
   const { scanSource } = api
   api.scanSource = async (request) => {
     const plan = await scanSource(request)
-    const { games } = await api.importGames(plan.scanId)
+    const { games } = await api.importGames(plan.scanId, plan.choices.groups)
     return { ...plan, choices: { ...plan.choices, leftOut: [games[0]!.id] } }
   }
 }
@@ -605,7 +605,8 @@ describe('only a part', () => {
   })
 
   test('a system that was guessed wrong can be changed before copying', async () => {
-    const { user } = await arrive('/Volumes/BIG CARD')
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    const [games, matches] = [vi.spyOn(api, 'importGames'), vi.spyOn(api, 'importMatches')]
     await choose(user)
     await user.click(button('Change system of snes'))
     await user.click(button('Change system of gb'))
@@ -618,6 +619,10 @@ describe('only a part', () => {
     )
     expect(screen.queryByLabelText('System of snes')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: 'Select Super Nintendo' })).toBeNull()
+    // Its games and matches are looked at again with the new system.
+    const moved = expect.arrayContaining([expect.objectContaining({ id: 'snes', system: 'gb' })])
+    expect(games).toHaveBeenLastCalledWith(expect.any(String), moved)
+    expect(matches).toHaveBeenLastCalledWith(expect.any(String), moved)
   })
 
   test('games that a chosen game needs come along', async () => {

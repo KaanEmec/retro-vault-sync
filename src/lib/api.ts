@@ -101,12 +101,14 @@ export interface Api {
   /** Answers at once, before any file is compared. A chosen `newVaultPath` is created first, and
    *  `onVaultChanged` tells before the answer. */
   startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
-  /** The games and lists of a scan, all at once, for choosing and searching in the window. */
-  importGames(scanId: string): Promise<T.ImportCollection>
+  /** The games and lists of a scan, all at once, for choosing and searching in the window.
+   *  `groups` are the folders with the systems the window shows now. */
+  importGames(scanId: string, groups: T.ImportGroupChoice[]): Promise<T.ImportCollection>
   /** Games of the collection with the name of a game of the vault but another file, with how
    *  sure the app is: the surest game of their own system, or one of another system to say why
-   *  it isn't one. Reads their files with `scan` progress. */
-  importMatches(scanId: string): Promise<T.ImportMatch[]>
+   *  it isn't one, for the systems of `groups`. Reads their files with `scan` progress. The
+   *  summary and the import go by the matches it showed last. */
+  importMatches(scanId: string, groups: T.ImportGroupChoice[]): Promise<T.ImportMatch[]>
   /** Old and new side by side for every kind with the rule `ask`, under these choices. */
   importQuestions(scanId: string, choices: T.ImportChoices): Promise<T.ImportQuestion[]>
   /** Address of a picture of the collection, as `MatchSide.cover` and `CompareSide.picture`
@@ -258,8 +260,8 @@ const tauri: Api = {
   cancelTask: (task) => invoke('cancel_task', { task }),
   planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
   startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
-  importGames: (scanId) => invoke('import_games', { scanId }),
-  importMatches: (scanId) => invoke('import_matches', { scanId }),
+  importGames: (scanId, groups) => invoke('import_games', { scanId, groups }),
+  importMatches: (scanId, groups) => invoke('import_matches', { scanId, groups }),
   importQuestions: (scanId, choices) => invoke('import_questions', { scanId, choices }),
   // Rust serves `source-<scan id>-<picture id>` from the collection, read where it lies.
   sourcePictureUrl: (scanId, pictureId) =>

@@ -71,6 +71,7 @@ class Wizard {
   /** The last choices the engine answered. A failed answer goes back to them. */
   private settled: T.ImportChoices | null = null
   private asking = 0
+  private looking = 0
   private ending: Promise<unknown> = Promise.resolve()
 
   /** Games by their folder, and every game by its id. */
@@ -84,12 +85,32 @@ class Wizard {
     return groups
   })
 
-  /** Changes the system of a folder, or leaves it out with `''`. */
-  setSystem(group: string, system: string | null) {
+  /** Changes the system of a folder, or leaves it out with `''`. Its games and matches are
+   *  looked at again with it, and answers for matches that are gone don't count. */
+  async setSystem(group: string, system: string | null) {
     const groups = this.choices!.groups.map((one) =>
       one.id === group ? { ...one, included: system !== '', system: system || null } : one,
     )
-    void this.update({ groups })
+    const scanId = this.plan!.scanId
+    const mine = ++this.looking
+    try {
+      const [collection, matches] = await Promise.all([
+        api.importGames(scanId, groups),
+        api.importMatches(scanId, groups),
+      ])
+      if (mine !== this.looking) return
+      this.collection = collection
+      this.matches = matches
+      const shown = new Set(matches.map((match) => `${match.game} ${match.vaultGame.id}`))
+      const kept = (answers: Record<string, number>) =>
+        Object.fromEntries(
+          Object.entries(answers).filter(([game, id]) => shown.has(`${game} ${id}`)),
+        )
+      const { matched, notSame } = this.choices!
+      await this.update({ groups, matched: kept(matched), notSame: kept(notSame) })
+    } catch (error) {
+      app.fail(error)
+    }
   }
 
   /** Folders of the collection within the limit. */
@@ -253,8 +274,8 @@ class Wizard {
     try {
       const plan = await result
       const [collection, matches, systems] = await Promise.all([
-        api.importGames(plan.scanId),
-        api.importMatches(plan.scanId),
+        api.importGames(plan.scanId, plan.choices.groups),
+        api.importMatches(plan.scanId, plan.choices.groups),
         api.allSystems(),
       ])
       if (mine !== this.turn) return
