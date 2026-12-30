@@ -9,10 +9,10 @@
 //! `sync_all` also empties that cache, and takes longer than copying a small file. So every
 //! file and folder is handed over by itself, and one `sync_all` is enough for all of them.
 
-use crate::Result;
 use crate::error::IoPath;
+use crate::{Error, Result};
 use std::collections::BTreeSet;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
@@ -29,6 +29,15 @@ pub(crate) fn hand_over(file: &File) -> io::Result<()> {
     }
     #[cfg(not(target_os = "macos"))]
     file.sync_all()
+}
+
+/// Renames a file or folder, and refuses when something has the new name. A plain rename would
+/// replace it without a word, also when only the drive takes the two names for one.
+pub(crate) fn rename(from: &Path, to: &Path) -> Result<()> {
+    if to.symlink_metadata().is_ok() {
+        return Err(Error::Refused(format!("{} already exists", to.display())));
+    }
+    fs::rename(from, to).at(from)
 }
 
 /// Makes the names of files that were created, renamed or removed safe, together with

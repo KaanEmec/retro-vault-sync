@@ -24,6 +24,10 @@ use std::path::{Path, PathBuf};
 const CHUNK: usize = 1 << 20;
 /// The files that are about to get their final name.
 const MOVES: &str = "moves.json";
+/// Holds an empty file for every name that the running batch will use.
+const NAMES: &str = "names";
+/// Far more games of one name than anyone has.
+const TRIES: u32 = 1000;
 
 /// Why a file was not copied.
 #[derive(Debug)]
@@ -105,6 +109,8 @@ pub(super) struct Stage<'a> {
 struct Move {
     path: String,
     size: u64,
+    /// Its name in the temporary folder.
+    temp: String,
 }
 
 /// The names a game or picture would like to have. Paths are relative to the vault.
@@ -150,8 +156,7 @@ impl<'a> Stage<'a> {
         &mut self,
         candidate: impl Fn(u32) -> Wanted,
     ) -> std::result::Result<Vec<String>, Failure> {
-        let mut number = 1;
-        loop {
+        for number in 1..=TRIES {
             let wanted = candidate(number);
             let files = wanted.files.iter();
             let planned: Vec<Planned> =
@@ -165,29 +170,53 @@ impl<'a> Stage<'a> {
                 .own_folder
                 .zip(names.paths.first())
                 .map(|(depth, path)| path.split('/').take(depth).collect::<Vec<_>>().join("/"));
-            let mut is_free = true;
-            for path in names.paths.iter().chain(&own_folder) {
-                is_free &= !self.is_taken(path)?;
+            let mut is_free = match &own_folder {
+                Some(folder) => self.reserve(folder, true)?,
+                None => true,
+            };
+            for path in &names.paths {
+                is_free = is_free && self.reserve(path, false)?;
             }
             if is_free {
                 let used = names.paths.iter().chain(&own_folder);
                 self.reserved.extend(used.map(|path| file_names::key(path, ANY_DRIVE)));
                 return Ok(names.paths);
             }
-            number += 1;
         }
+        Err(Failure::File("the vault's drive has no free name for its files".into()))
     }
 
-    fn is_taken(&self, path: &str) -> Result<bool> {
-        Ok(self.reserved.contains(&file_names::key(path, ANY_DRIVE))
+    /// Whether the path is free and now belongs to the caller. `Straße` and `STRASSE` are one
+    /// name on some drives and two on others, so the drive itself is asked, with an empty file.
+    fn reserve(&self, path: &str, is_folder: bool) -> Result<bool> {
+        if self.reserved.contains(&file_names::key(path, ANY_DRIVE))
             || self.vault.root().join(path).symlink_metadata().is_ok()
-            || self.vault.catalog.is_taken(path)?)
+            || self.vault.catalog.is_taken(path)?
+        {
+            return Ok(false);
+        }
+        let place = self.folder.join(NAMES).join(path);
+        let made = fs::create_dir_all(place.parent().unwrap_or(&place)).and_then(|()| {
+            if is_folder { fs::create_dir(&place) } else { File::create_new(&place).map(drop) }
+        });
+        match made {
+            Ok(()) => Ok(true),
+            // The second one: a game's folder has the name of another game's file.
+            Err(e) if matches!(e.kind(), ErrorKind::AlreadyExists | ErrorKind::NotADirectory) => {
+                Ok(false)
+            }
+            Err(e) => Err(e).at(place),
+        }
     }
 
     /// Gives the copies their final names. Until [`Stage::committed`] a crash can still
     /// find them.
     pub fn place<'r>(&self, files: impl Iterator<Item = &'r Ready> + Clone) -> Result<()> {
-        let to_move = |ready: &Ready| Move { path: ready.file.path.clone(), size: ready.file.size };
+        let to_move = |ready: &Ready| Move {
+            path: ready.file.path.clone(),
+            size: ready.file.size,
+            temp: ready.temp.file_name().unwrap_or_default().to_string_lossy().into(),
+        };
         let moves: Vec<Move> = files.clone().map(to_move).collect();
         let list = self.folder.join(MOVES);
         let text = serde_json::to_vec(&moves).map_err(|e| Error::Invalid(e.to_string()))?;
@@ -200,7 +229,7 @@ impl<'a> Stage<'a> {
             let to = self.vault.resolve(&file.path)?;
             let folder = to.parent().unwrap_or(self.vault.root());
             fs::create_dir_all(folder).at(folder)?;
-            fs::rename(temp, &to).at(&to)?;
+            durable::rename(temp, &to)?;
             moved.extend([temp.clone(), to]);
         }
         // The new names, before the catalog lists them.
@@ -210,6 +239,8 @@ impl<'a> Stage<'a> {
     /// The catalog lists the files now, except those of games it `refused`. These go again.
     pub fn committed(&mut self, refused: bool) -> Result<()> {
         self.reserved.clear();
+        // What stays only makes a few names unavailable.
+        let _ = fs::remove_dir_all(self.folder.join(NAMES));
         if refused {
             remove_leftovers(self.vault, self.operation)?;
         }
@@ -231,7 +262,9 @@ pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u
     let moves = fs::read(folder.join(MOVES)).unwrap_or_default();
     for planned in serde_json::from_slice::<Vec<Move>>(&moves).unwrap_or_default() {
         let path = vault.resolve(&planned.path)?;
-        let is_ours = fs::symlink_metadata(&path).is_ok_and(|about| about.len() == planned.size);
+        // While the copy waits in the temporary folder, a file at its place is someone else's.
+        let is_ours = !folder.join(&planned.temp).exists()
+            && fs::symlink_metadata(&path).is_ok_and(|about| about.len() == planned.size);
         if is_ours && vault.catalog.file_at(&planned.path)?.is_none() {
             found.push((path, planned.size));
         }

@@ -1,0 +1,72 @@
+//! Names that a drive takes for one. Which ones it does is up to the drive, so these tests only
+//! ask that every game keeps its own bytes.
+
+use super::import_copy::on_disk;
+use super::*;
+use crate::hash::sha256;
+use crate::testing::vault;
+use fixtures::{bytes, png, write};
+use std::fs;
+use tempfile::tempdir;
+
+/// Every listed file has its own bytes, and there is no other.
+fn check_files(vault: &Vault, count: usize) {
+    let files = vault.catalog.files_after(0, 1000).unwrap();
+    assert_eq!((files.len(), on_disk(vault).len()), (count, count), "{:?}", on_disk(vault));
+    for file in files {
+        let found = sha256(&vault.resolve(&file.path).unwrap(), &()).unwrap();
+        assert_eq!(file.sha256, Some(found), "{}", file.path);
+    }
+}
+
+/// Two games with these names, each with a cover, from folders of their own.
+fn library(root: &Path, names: [&str; 2]) {
+    for (number, name) in (1..).zip(names) {
+        write(root, &format!("ROMs/gba/{number}/{name}.gba"), &bytes(number, 5000));
+        let cover = format!("ES-DE/downloaded_media/gba/covers/{number}/{name}.png");
+        write(root, &cover, &png(8, 8, [number as u8, 9, 9]));
+    }
+    write(root, "ES-DE/gamelists/gba/gamelist.xml", b"<gameList />");
+}
+
+#[test]
+fn games_whose_names_a_drive_takes_for_one_keep_their_own_files() {
+    for names in [
+        ["Straße", "STRASSE"],
+        ["\u{b5}Tron", "\u{3bc}Tron"],
+        ["Poke\u{301}mon", "Pok\u{e9}mon"],
+        ["Orbit", "ORBIT"],
+    ] {
+        let dir = tempdir().unwrap();
+        library(dir.path(), names);
+        let (_vault_dir, vault) = vault();
+        let report = import(&vault, &read(dir.path()));
+        assert_eq!((report.games_added, report.failed), (2, vec![]), "{names:?}");
+        check_files(&vault, 4);
+    }
+}
+
+#[test]
+fn a_file_that_shows_up_at_the_last_moment_is_neither_replaced_nor_removed() {
+    struct Between<'a>(&'a Path);
+    impl Progress for Between<'_> {
+        fn report(&self, stage: &str, _: u64, _: u64, _: &str) {
+            if stage == "saving" && !self.0.exists() {
+                fs::create_dir_all(self.0.parent().unwrap()).unwrap();
+                // As large as the game, which is all that a cleanup could go by.
+                fs::write(self.0, bytes(7, 5000)).unwrap();
+            }
+        }
+    }
+    let dir = tempdir().unwrap();
+    write(dir.path(), "gba/Orbit.gba", &bytes(1, 5000));
+    let (_vault_dir, vault) = vault();
+    let place = vault.root().join("roms/gba/Orbit.gba");
+    let source = read(dir.path());
+    start(&vault, &source, &Choices::default(), &Between(&place)).unwrap_err();
+    assert_eq!(fs::read(&place).unwrap(), bytes(7, 5000));
+
+    assert_eq!(import(&vault, &source).games_added, 1);
+    assert_eq!(fs::read(&place).unwrap(), bytes(7, 5000));
+    assert_eq!(on_disk(&vault), ["roms/gba/Orbit (2).gba", "roms/gba/Orbit.gba"]);
+}

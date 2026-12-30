@@ -93,7 +93,7 @@ fn copy(
     // The bytes come first: this may replace a file that the catalog lists.
     durable::names(vault.root(), [&*part])?;
     bin::make_room(vault, path)?;
-    fs::rename(&part, &place).at(&place)?;
+    durable::rename(&part, &place)?;
     durable::names(vault.root(), [&*part, &place])
 }
 

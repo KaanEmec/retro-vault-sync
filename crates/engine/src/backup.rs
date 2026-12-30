@@ -78,7 +78,7 @@ pub fn take(vault: &Vault) -> Result<Backup> {
     durable::names(vault.root(), [unfinished.as_path()])?;
     let taken_at = vault.catalog.time_for_name(0)?;
     let path = folder.join(format!("library-{taken_at}.sqlite"));
-    fs::rename(&unfinished, &path).at(&path)?;
+    durable::rename(&unfinished, &path)?;
     durable::names(vault.root(), [path.as_path()])?;
     for old in list_until(vault.root(), &taken_at)?.into_iter().skip(KEEP) {
         fs::remove_file(&old.path).at(&old.path)?;
@@ -139,12 +139,12 @@ pub fn restore(root: &Path, backup: &Backup) -> Result<Vault> {
             sync(&copy)?;
         }
         durable::names(root, [replaced.as_path(), new.as_path()])?;
-        fs::rename(&catalog, &replaced).at(&catalog)?;
+        durable::rename(&catalog, &replaced)?;
     }
     durable::names(root, [replaced.as_path(), new.as_path()])?;
     remove_companions(&catalog)?;
     durable::names(root, [catalog.as_path()])?;
-    fs::rename(&new, &catalog).at(new)?;
+    durable::rename(&new, &catalog)?;
     durable::names(root, [catalog.as_path()])?;
     Vault::open_locked(root, lock)
 }

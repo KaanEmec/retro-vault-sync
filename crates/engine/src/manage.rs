@@ -216,13 +216,10 @@ fn carry_out(
 fn move_files(vault: &Vault, moves: &[(String, String)]) -> Result<()> {
     for (from, to) in moves {
         let (from, to) = (vault.resolve(from)?, vault.resolve(to)?);
-        if to.exists() {
-            return Err(Error::Refused(format!("{} already exists", to.display())));
-        }
         if let Some(folder) = to.parent() {
             fs::create_dir_all(folder).at(folder)?;
         }
-        fs::rename(&from, &to).at(&from)?;
+        durable::rename(&from, &to)?;
     }
     sync_places(vault, moves)
 }
@@ -258,7 +255,7 @@ pub(crate) fn recover(vault: &Vault) -> Result<()> {
             if let Some(folder) = from.parent() {
                 fs::create_dir_all(folder).at(folder)?;
             }
-            fs::rename(&to, &from).at(&to)?;
+            durable::rename(&to, &from)?;
         }
         remove_empty_folders(vault, to);
     }
