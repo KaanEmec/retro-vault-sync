@@ -85,7 +85,7 @@ pub(crate) fn agent(url: &str) -> Result<ureq::Agent> {
     Ok(ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(secure)
-        .user_agent("RetroVaultSync")
+        .user_agent(format!("RetroVaultSync/{}", crate::VERSION))
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
