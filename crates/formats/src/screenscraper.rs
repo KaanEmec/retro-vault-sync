@@ -44,10 +44,10 @@ impl Media {
     }
 }
 
-/// The person's limits at ScreenScraper, as its answers say. Each is `None` when not said.
+/// The person's limits at ScreenScraper, as its answers say. Each is `None` when not said. The
+/// app asks one request after another, which every account's number of threads allows.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Account {
-    pub threads: Option<u32>,
     pub per_minute: Option<u32>,
     pub per_day: Option<u32>,
     pub today: Option<u32>,
@@ -194,7 +194,6 @@ pub fn account(body: &[u8]) -> Option<Account> {
     let user = answer["response"].get("ssuser")?;
     let number = |name: &str| text(&user[name]).and_then(|n| n.parse().ok());
     Some(Account {
-        threads: number("maxthreads"),
         per_minute: number("maxrequestspermin"),
         per_day: number("maxrequestsperday"),
         today: number("requeststoday"),

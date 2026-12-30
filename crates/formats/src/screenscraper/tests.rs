@@ -100,7 +100,6 @@ fn screenscraper_answers_with_stray_backslashes_are_repaired() {
 fn screenscraper_answers_say_the_persons_limits() {
     let account = account(GAME.as_bytes()).unwrap();
     let expected = Account {
-        threads: Some(1),
         per_minute: Some(240),
         per_day: Some(20000),
         today: Some(120),
