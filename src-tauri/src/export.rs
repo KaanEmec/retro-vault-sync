@@ -24,10 +24,11 @@ use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
+use engine::export::update;
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write;
 use engine::export::{
-    self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, What,
+    self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, Update, What,
 };
 use engine::locate::Wanted;
 use engine::system_files::{self, Condition, Row};
@@ -60,6 +61,9 @@ pub struct ExportRequest {
     pub media: Vec<MediaType>,
     pub answers: Vec<ConflictAnswer>,
     pub accepted_risks: Vec<String>,
+    /// When the export updates a remembered destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<Update>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,6 +99,34 @@ pub struct ExportPlan {
     pub not_known: Vec<NotKnown>,
     /// `None` when no arcade game is chosen.
     pub arcade_list: Option<ArcadeList>,
+    /// What changed since the last export to a remembered destination.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<ExportUpdate>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportUpdate {
+    /// The remembered destination's name.
+    pub destination: String,
+    /// Games that are there already and get a new or changed file.
+    pub changed_games: usize,
+    /// Games that the card's record lists and that are no longer chosen. They stay until the
+    /// person says yes.
+    pub no_longer_chosen: Vec<GoneGame>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoneGame {
+    pub id: i64,
+    pub title: String,
+    pub system: String,
+    /// Files that go with a yes.
+    pub files: usize,
+    /// Files that someone changed there. They stay.
+    pub changed: Vec<String>,
+    pub remove: bool,
 }
 
 /// Folders on one drive count together.
@@ -273,10 +305,39 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         arcade_list: plan.games.iter().any(|game| has_sets(&game.system)).then_some(arcade_list),
         files: State::ALL.iter().map(|state| (state.as_str(), plan.count(*state))).collect(),
         conflicts,
+        update: request
+            .update
+            .as_ref()
+            .map(|update| update_of(&vault, &plan, update))
+            .transpose()?,
         request,
     };
     *lock(&app.planned) = Some(Arc::new(Planned { id, plan, blockers, changes }));
     Ok(answer)
+}
+
+/// Reviews the update of a remembered destination like any export. Refused when the card at its
+/// place isn't the one that it was written to last.
+pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
+    let request = app.read(|vault| Ok(update::request(vault, destination_id)?))?;
+    let update = request.update.clone();
+    plan_export(app, ExportRequest { update, ..request::choices(request) })
+}
+
+fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate> {
+    let gone = plan.gone.iter().map(|game| GoneGame {
+        id: game.release,
+        title: game.title.clone(),
+        system: game.system.clone(),
+        files: game.files.len(),
+        changed: game.changed.iter().map(|path| plan.places.shown(path)).collect(),
+        remove: game.remove,
+    });
+    Ok(ExportUpdate {
+        destination: vault.catalog.destination(update.destination)?.name,
+        changed_games: plan.changed().len(),
+        no_longer_chosen: gone.collect(),
+    })
 }
 
 fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {

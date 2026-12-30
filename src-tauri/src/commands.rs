@@ -158,6 +158,7 @@ commands! {
             -> Vec<ExportFolder>;
         export_total(request: ExportRequest) -> ExportTotal;
         plan_export(request: ExportRequest) -> ExportPlan;
+        plan_update(destination_id: i64) -> ExportPlan;
         planned_files(plan_id: String, state: PlannedFileState, offset: usize, limit: usize)
             -> PlannedFiles;
         warning_games(plan_id: String, warning_id: String) -> Vec<i64>;

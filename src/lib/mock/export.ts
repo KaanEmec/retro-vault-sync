@@ -13,6 +13,7 @@ type ExportApi = Pick<
   | 'exportFolders'
   | 'exportTotal'
   | 'planExport'
+  | 'planUpdate'
   | 'plannedFiles'
   | 'warningGames'
   | 'startExport'
@@ -265,6 +266,8 @@ export function exportApi(world: World): ExportApi {
       return { games: ready.length, bytes }
     },
     planExport: async (request) => plan(request),
+    // The mock remembers no destination.
+    planUpdate: async () => fail('refused', 'This destination is no longer remembered.'),
     async plannedFiles(id, state, offset, limit) {
       const { plan, added, kept } = find(id)
       const file = (game: MockGame, reason: string | null = null): T.PlannedFile => ({

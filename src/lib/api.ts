@@ -148,6 +148,9 @@ export interface Api {
   exportTotal(request: T.ExportRequest): Promise<T.ExportTotal>
   /** Writes nothing. Call it again after every change of the request. */
   planExport(request: T.ExportRequest): Promise<T.ExportPlan>
+  /** The update of a remembered destination, reviewed like any export: call `planExport` with
+   *  its request after every change. Refused when the card there isn't the one written last. */
+  planUpdate(destinationId: number): Promise<T.ExportPlan>
   plannedFiles(
     planId: string,
     state: T.PlannedFileState,
@@ -292,6 +295,7 @@ const tauri: Api = {
   exportFolders: (targetId, path, chosen) => invoke('export_folders', { targetId, path, chosen }),
   exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),
+  planUpdate: (destinationId) => invoke('plan_update', { destinationId }),
   plannedFiles: (planId, state, offset, limit) =>
     invoke('planned_files', { planId, state, offset, limit }),
   warningGames: (planId, warningId) => invoke('warning_games', { planId, warningId }),

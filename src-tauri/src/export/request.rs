@@ -47,6 +47,7 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
         answers: request.answers.iter().map(|a| (a.path.clone(), a.answer.clone())).collect(),
         arcade_list,
+        update: request.update.clone(),
     }
 }
 
@@ -64,5 +65,7 @@ pub fn choices(request: Request) -> ExportRequest {
         scope: request.scope,
         answers: Vec::new(),
         accepted_risks: Vec::new(),
+        // Doing it again is a one-time export, and a yes to remove games counts once.
+        update: None,
     }
 }

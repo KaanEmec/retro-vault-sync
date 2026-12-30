@@ -829,6 +829,14 @@ export interface ExportRequest {
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
+  /** When the export updates a remembered destination. */
+  update?: UpdateRequest
+}
+
+export interface UpdateRequest {
+  destination: number
+  /** Games no longer chosen whose files the person agreed to remove. */
+  remove: number[]
 }
 
 export interface ExportTotal {
@@ -879,6 +887,29 @@ export interface ExportPlan {
   notKnown: NotKnown[]
   /** `null` when no arcade game is chosen. */
   arcadeList: ArcadeList | null
+  /** What changed since the last export to a remembered destination. */
+  update?: ExportUpdate
+}
+
+export interface ExportUpdate {
+  /** The remembered destination's name. */
+  destination: string
+  /** Games that are there already and get a new or changed file. */
+  changedGames: number
+  /** Games that the card's record lists and that are no longer chosen. They stay until the
+   *  person says yes. */
+  noLongerChosen: GoneGame[]
+}
+
+export interface GoneGame {
+  id: number
+  title: string
+  system: string
+  /** Files that go with a yes. */
+  files: number
+  /** Files that someone changed there. They stay. */
+  changed: string[]
+  remove: boolean
 }
 
 export interface ExportDrive {
