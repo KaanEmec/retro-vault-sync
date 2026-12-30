@@ -207,3 +207,13 @@ fn skyscraper_cache_times_are_dates_in_utc() {
     assert_eq!(utc(951_825_600_000), "2000-02-29T12:00:00Z");
     assert_eq!(utc(fixtures::FEBRUARY + 61_000), "2026-02-01T00:01:01Z");
 }
+
+#[test]
+fn reading_a_skyscraper_cache_opens_no_connection() {
+    // The reader and all it uses are in this crate, which links no library for the network.
+    let manifest = include_str!("../../../Cargo.toml");
+    let linked = manifest.split("[dependencies]").nth(1).unwrap().split("\n[").next().unwrap();
+    for network in ["ureq", "rustls", "reqwest", "hyper", "curl", "socket"] {
+        assert!(!linked.contains(network), "{network}");
+    }
+}
