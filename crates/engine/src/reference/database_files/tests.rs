@@ -377,3 +377,18 @@ fn a_real_pack_loads_with_its_time_and_size() {
     let peak = status.lines().find(|line| line.starts_with("VmHWM"));
     println!("peak memory: {}", peak.unwrap_or("unknown"));
 }
+
+#[test]
+fn a_console_named_with_its_maker_or_several_names_is_suggested() {
+    let cases = [
+        ("Nintendo Famicom & Entertainment System", Some("nes")),
+        ("Nintendo Super Famicom & Super Entertainment System", Some("snes")),
+        ("Sega Mark III & Master System", Some("mastersystem")),
+        ("MSX MSX2", Some("msx2")),
+        ("Kaypro II", None),
+        ("Invented Gizmo", None),
+    ];
+    for (name, system) in cases {
+        assert_eq!(suggest(name), system, "{name}");
+    }
+}

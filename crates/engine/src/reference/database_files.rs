@@ -219,7 +219,7 @@ impl<'a> Reading<'a> {
         let header = &list.header;
         let name = if header.name.is_empty() { stem(file) } else { header.name.as_str() };
         let console = console_name(name, header);
-        let system = write::system_of(None, name).or_else(|| systems::find(&console).map(|s| s.id));
+        let system = write::system_of(None, name).or_else(|| suggest(&console));
         let id = self.add_list(name, header, system)?;
         // MAME and FBNeo name a set by a short code and describe it by its title. Other lists
         // describe a game by its name.
@@ -278,6 +278,25 @@ fn console_name(list: &str, header: &Header) -> String {
         name = name.split(" - ").next().unwrap_or(name);
     }
     name.to_string()
+}
+
+/// The vault's console for a console name. TOSEC joins names of one console with `&` and puts
+/// the maker first: `Nintendo Famicom & Entertainment System`, `MSX MSX2`.
+fn suggest(console: &str) -> Option<&'static str> {
+    let maker = console.split(' ').next().unwrap_or_default();
+    let parts = console.split(" & ").enumerate().map(|(at, part)| match at {
+        0 => part.to_string(),
+        _ => format!("{maker} {part}"),
+    });
+    let names = parts.flat_map(|part| {
+        // A short rest such as `II` names too many things.
+        let rest = part.split_once(' ').map(|(_, rest)| rest.to_string());
+        [Some(part), rest.filter(|rest| rest.len() > 3)]
+    });
+    std::iter::once(console.to_string())
+        .chain(names.flatten())
+        .find_map(|name| systems::find(&name))
+        .map(|system| system.id)
 }
 
 /// Keeps a file that [`read`] read. `systems` gives the person's console for a console name,
