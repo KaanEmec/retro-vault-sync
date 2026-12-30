@@ -29,9 +29,23 @@ fn exported() -> (TempDir, Vault, PathBuf, i64) {
 fn mounted(vault: &Vault, card: &Path, id: &str) -> Volume {
     let volume = Volume { id: id.into(), mount: card.parent().unwrap().into() };
     if let Some(found) = vault.catalog.destinations().unwrap().first() {
-        vault.catalog.move_destination(found.id, &volume, card).unwrap();
+        let token = found.token.as_deref();
+        vault.catalog.move_destination(found.id, &volume, card, token).unwrap();
     }
     volume
+}
+
+/// Exports the Game Boy Advance again, with a new game so that there is something to write.
+fn export_again(vault: &Vault, card: &Path, title: &str) {
+    single(vault, "gba", title, "gba");
+    write(vault, planned(vault, &whole("es-de-linux", card, &["gba"])), &()).unwrap();
+}
+
+fn token(card: &Path) -> Option<String> {
+    match header(card) {
+        Header::Written { token, .. } => token,
+        other => panic!("{other:?}"),
+    }
 }
 
 fn real_id(card: &Path) -> String {
@@ -62,9 +76,9 @@ fn titles(vault: &Vault, id: i64) -> Vec<String> {
 }
 
 #[test]
-fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered() {
+fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered_and_asks_once() {
     let (_dir, vault, card, operation) = exported();
-    // The vault and the card as an earlier version left them.
+    // The vault, its export and the card as an earlier version left them.
     let header = format!("retro-vault-sync manifest 2\t{}", vault.id());
     let record = card.join(".retro-vault-sync/manifest.tsv");
     let text = fs::read_to_string(&record).unwrap();
@@ -74,7 +88,10 @@ fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered() 
     drop(vault);
     let old = Connection::open(root.join("library.sqlite")).unwrap();
     let steps: i64 = old.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    old.execute_batch("DROP TABLE destinations;").unwrap();
+    old.execute_batch(
+        "DROP TABLE destinations; UPDATE operations SET plan = json_remove(plan, '$.token');",
+    )
+    .unwrap();
     old.pragma_update(None, "user_version", steps - 1).unwrap();
     drop(old);
 
@@ -83,15 +100,23 @@ fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered() 
     let id = remember_export(&vault, operation, " Handheld ").unwrap();
     let destination = vault.catalog.destination(id).unwrap();
     assert_eq!((destination.name.as_str(), destination.root.as_path()), ("Handheld", &*card));
-    assert_eq!(destination.apps[0].target, "es-de-linux");
+    assert_eq!((destination.apps[0].target.as_str(), destination.token), ("es-de-linux", None));
     assert_eq!(destination.choice.rules, [Rule::System { system: "gba".into() }]);
-    assert_eq!(recognise(&vault, &card).unwrap(), Found::Remembered(id));
     assert_eq!(titles(&vault, id), ["Kite", "Orbit"]);
-    // Remembering and knowing it again wrote nothing there.
+    // Nothing proves which card it is, so the person is asked.
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::Copy { of: id });
+    assert_eq!(move_here(&vault, id, &card).unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::Copy { of: id });
+    // Remembering, knowing it again and the answer wrote nothing there.
     assert!(before.diff(&Snapshot::take(&card)).is_empty());
-
     let again = remember_export(&vault, operation, "Again");
     assert!(matches!(again, Err(Error::Refused(_))), "{again:?}");
+
+    // The next export gives the card a token, and one more yes makes it known.
+    export_again(&vault, &card, "Lantern");
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::Copy { of: id });
+    move_here(&vault, id, &card).unwrap();
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::Remembered(id));
 }
 
 #[test]
@@ -111,19 +136,58 @@ fn a_new_favourite_belongs_to_a_destination_of_favourites_only() {
 }
 
 #[test]
+fn a_clone_with_the_same_drive_id_asks_once_either_card_has_had_an_export() {
+    for export_to_clone in [true, false] {
+        let (dir, vault, card, operation) = exported();
+        let id = remember_export(&vault, operation, "Handheld").unwrap();
+        let here = mounted(&vault, &card, &real_id(&card));
+        // A clone made with dd, or a card flashed from one image: the same id, another mount.
+        let clone = dir.path().join("two/card");
+        copy_tree(&card, &clone);
+        let twin = Volume { id: here.id.clone(), mount: dir.path().join("two") };
+        let found = |folder: &Path, on: &Volume| recognise_on(&vault, folder, on).unwrap();
+        // A clone made after the last export can't be told apart, and that is all.
+        assert_eq!(found(&clone, &twin), Found::Remembered(id));
+
+        let (exported_to, other) = if export_to_clone { (&clone, &card) } else { (&card, &clone) };
+        export_again(&vault, exported_to, "Lantern");
+        let volume = |folder: &Path| if folder == card { here.clone() } else { twin.clone() };
+        assert_eq!(found(exported_to, &volume(exported_to)), Found::Remembered(id));
+        assert_eq!(found(other, &volume(other)), Found::Copy { of: id });
+        // The other card stays a copy after an export to it, until the person says otherwise.
+        export_again(&vault, other, "Pebble");
+        assert_eq!(found(other, &volume(other)), Found::Copy { of: id });
+        assert_eq!(found(exported_to, &volume(exported_to)), Found::Remembered(id));
+        // Knowing a card again moves nothing.
+        assert_eq!(vault.catalog.destination(id).unwrap().root, card);
+    }
+}
+
+#[test]
+fn the_same_card_on_another_computer_is_known_by_its_token() {
+    let (_dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let here = mounted(&vault, &card, &real_id(&card));
+    // macOS gives a FAT card a UUID, Windows and Linux its serial number.
+    let other = Volume { id: "1A2B-3C4D".into(), mount: here.mount };
+    assert_eq!(recognise_on(&vault, &card, &other).unwrap(), Found::Remembered(id));
+}
+
+#[test]
 fn a_copied_card_is_known_as_a_copy_and_the_person_says_which_it_is() {
     let (dir, vault, card, operation) = exported();
     let id = remember_export(&vault, operation, "Handheld").unwrap();
     let here = mounted(&vault, &card, &real_id(&card));
     let copy = dir.path().join("two/card");
     copy_tree(&card, &copy);
+    export_again(&vault, &card, "Lantern");
     let other = Volume { id: "another card".into(), mount: dir.path().join("two") };
-    assert_eq!(recognise_on(&vault.catalog, &card, &here).unwrap(), Found::Remembered(id));
-    assert_eq!(recognise_on(&vault.catalog, &copy, &other).unwrap(), Found::Copy { of: id });
+    assert_eq!(recognise_on(&vault, &card, &here).unwrap(), Found::Remembered(id));
+    assert_eq!(recognise_on(&vault, &copy, &other).unwrap(), Found::Copy { of: id });
 
     // "It's a copy": a destination of its own, with the same apps and games.
     let before = Snapshot::take(&copy);
-    let new = remember_copy(&vault, id, &copy, "Second card").unwrap();
+    let (new, left) = remember_copy(&vault, id, &copy, "Second card").unwrap();
     let (original, second) =
         (vault.catalog.destination(id).unwrap(), vault.catalog.destination(new).unwrap());
     assert_eq!((second.root.as_path(), second.apps[0].root.as_path()), (&*copy, &*copy));
@@ -131,7 +195,7 @@ fn a_copied_card_is_known_as_a_copy_and_the_person_says_which_it_is() {
         (&second.choice, &second.apps[0].target),
         (&original.choice, &original.apps[0].target)
     );
-    assert_eq!(original.root, card);
+    assert_eq!((original.root, left), (card, vec![]));
     assert!(before.diff(&Snapshot::take(&copy)).is_empty());
 }
 
@@ -146,36 +210,58 @@ fn a_card_that_was_set_up_again_or_moved_to_a_new_one_is_the_same_destination_on
     move_here(&vault, id, &copy).unwrap();
     assert_eq!(vault.catalog.destination(id).unwrap().apps[0].root, copy);
     assert_eq!(recognise(&vault, &copy).unwrap(), Found::Remembered(id));
-
-    // The firmware was put on again and took the app's record along.
     move_here(&vault, id, &card).unwrap();
     mounted(&vault, &card, &here.id);
+    let found = |on: &Volume| recognise_on(&vault, &card, on).unwrap();
+
+    // Another vault wrote there last, or the record can't be read: ask.
+    let record = card.join(".retro-vault-sync/manifest.tsv");
+    let text = fs::read_to_string(&record).unwrap();
+    fs::write(&record, text.replacen(vault.id(), "another vault", 1)).unwrap();
+    assert_eq!(found(&here), Found::Copy { of: id });
+    fs::write(&record, b"\xff\xfe\n").unwrap();
+    assert_eq!(found(&here), Found::Copy { of: id });
+    // The firmware was put on again and took the app's record along.
     fs::remove_dir_all(card.join(".retro-vault-sync")).unwrap();
-    assert_eq!(recognise_on(&vault.catalog, &card, &here).unwrap(), Found::SetUpAgain { of: id });
+    assert_eq!(found(&here), Found::SetUpAgain { of: id });
     // A card that was formatted has another id and no record. The person picks the destination.
-    let formatted = Volume { id: "formatted".into(), ..here };
-    assert_eq!(recognise_on(&vault.catalog, &card, &formatted).unwrap(), Found::New);
+    assert_eq!(found(&Volume { id: "formatted".into(), ..here }), Found::New);
 }
 
 #[test]
-fn a_renamed_card_is_known_again_and_its_folders_on_it_move_along() {
+fn a_renamed_card_is_known_again_and_only_folders_on_the_same_drive_move_along() {
     let (dir, vault, card, _) = exported();
     let catalog = &vault.catalog;
     let here = Volume { id: real_id(&card), mount: dir.path().join("one") };
     let mut app = whole("es-de-linux", &card, &[]);
+    let lists = dir.path().join("computer/lists");
     app.folders.insert(Part::Pictures, here.mount.join("pictures"));
-    app.folders.insert(Part::Lists, dir.path().join("computer/lists"));
-    let id = catalog.add_destination("Handheld", &here, &card, &[app], &Choice::default()).unwrap();
+    app.folders.insert(Part::Lists, lists.clone());
+    let token = token(&card);
+    let choice = Choice::default();
+    let id = catalog.add_destination("Handheld", &here, &card, token.as_deref(), &[app], &choice);
+    let id = id.unwrap();
 
     fs::rename(&here.mount, dir.path().join("renamed")).unwrap();
-    let renamed = Volume { mount: dir.path().join("renamed"), ..here };
+    let renamed = Volume { mount: dir.path().join("renamed"), ..here.clone() };
     let now = renamed.mount.join("card");
-    assert_eq!(recognise_on(catalog, &now, &renamed).unwrap(), Found::Remembered(id));
+    assert_eq!(recognise_on(&vault, &now, &renamed).unwrap(), Found::Remembered(id));
+    assert_eq!(catalog.destination(id).unwrap().root, card, "only on a yes");
+    let left = catalog.move_destination(id, &renamed, &now, token.as_deref()).unwrap();
     let found = catalog.destination(id).unwrap();
     assert_eq!((&found.root, &found.volume, &found.apps[0].root), (&now, &renamed, &now));
     let folders = &found.apps[0].folders;
+    assert_eq!(
+        (&folders[&Part::Pictures], &folders[&Part::Lists], left),
+        (&renamed.mount.join("pictures"), &lists, vec![])
+    );
+
+    // On another drive only what is below the root comes along. The rest is for the person.
+    let ssd = Volume { id: "ssd".into(), mount: dir.path().join("ssd") };
+    let left = catalog.move_destination(id, &ssd, &ssd.mount.join("card"), None).unwrap();
+    let folders = &catalog.destination(id).unwrap().apps[0].folders;
     assert_eq!(folders[&Part::Pictures], renamed.mount.join("pictures"));
-    assert_eq!(folders[&Part::Lists], dir.path().join("computer/lists"), "not on the card");
+    assert_eq!(left, [renamed.mount.join("pictures"), lists]);
 }
 
 #[test]

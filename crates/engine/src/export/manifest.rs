@@ -4,8 +4,8 @@
 //! stop at any moment leaves at most one unfinished copy, and the last line names it. Later
 //! lines for the same path count as well, because the stop may have come before the rename.
 //!
-//! Its first line names the vault that wrote last and the drive it wrote on, so a copy of the
-//! card on another drive is known as one.
+//! Its first line names the vault that wrote last and the token of that export, so a card that
+//! was copied before a later export is told apart.
 
 use super::Reason;
 use crate::Result;
@@ -16,7 +16,7 @@ use crate::hash::{self, sha256_of};
 use crate::progress::Progress;
 use std::collections::HashMap;
 use std::fs::{self, File, Metadata};
-use std::io::{ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -57,8 +57,41 @@ pub(super) struct Manifest {
     entries: HashMap<String, Vec<Entry>>,
     last: Option<String>,
     log: Option<File>,
-    /// The id of the drive it was written on. Records of earlier versions don't say.
-    written_on: Option<String>,
+    /// Of the export that wrote last. Records of earlier versions have none.
+    token: Option<String>,
+}
+
+/// The first line of the app's record at a destination.
+#[derive(Debug, PartialEq)]
+pub(super) enum Header {
+    Missing,
+    Unreadable,
+    Written { vault: String, token: Option<String> },
+}
+
+/// Reads only the first line, because a record can have a million.
+pub(super) fn header(root: &Path) -> Header {
+    let Ok(path) = within(root, FOLDER).map(|folder| folder.join(NAME)) else {
+        return Header::Unreadable;
+    };
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Header::Missing,
+        Err(_) => return Header::Unreadable,
+    };
+    let mut line = String::new();
+    match BufReader::new(file.take(4096)).read_line(&mut line) {
+        Ok(_) if line.ends_with('\n') => parse_header(line.trim_end_matches('\n')),
+        _ => Header::Unreadable,
+    }
+}
+
+fn parse_header(line: &str) -> Header {
+    let rest = line.strip_prefix(&format!("{HEADER}\t")).or_else(|| line.strip_prefix(OLD_HEADER));
+    let Some(rest) = rest else { return Header::Unreadable };
+    let mut fields = rest.split('\t').map(String::from);
+    let vault = fields.next().unwrap_or_default();
+    Header::Written { vault, token: fields.next().filter(|token| !token.is_empty()) }
 }
 
 #[derive(Debug, PartialEq)]
@@ -94,13 +127,14 @@ impl Manifest {
             entries: HashMap::new(),
             last: None,
             log: None,
-            written_on: None,
+            token: None,
         };
         // A line without its end was cut by a stop, and its file was never started.
         let complete = text.rfind('\n').map_or("", |end| &text[..end]);
         let is_old = complete.starts_with(OLD_HEADER);
-        let header = complete.lines().next().and_then(|line| line.strip_prefix(HEADER));
-        manifest.written_on = header.and_then(|header| header.split('\t').nth(2)).map(String::from);
+        if let Some(Header::Written { token, .. }) = complete.lines().next().map(parse_header) {
+            manifest.token = token;
+        }
         for entry in complete.lines().skip(1).filter_map(|line| parse(line, is_old)) {
             manifest.add(entry);
         }
@@ -142,10 +176,10 @@ impl Manifest {
     }
 
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
-    /// `volume` is the id of the drive.
-    pub fn open(&mut self, vault: &str, volume: &str) -> Result<()> {
+    /// `token` is that of this export.
+    pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {
         self.remove_unfinished()?;
-        self.written_on = Some(volume.into());
+        self.token = token.filter(|token| !token.is_empty()).map(String::from);
         let folder = within(&self.root, FOLDER)?;
         create_folders(&folder)?;
         // Without half a line at the end, and with this vault's name.
@@ -196,8 +230,8 @@ impl Manifest {
         Some(place.strip_prefix(&self.root).ok()?.to_str()?.replace('\\', "/"))
     }
 
-    pub fn written_on(&self) -> Option<&str> {
-        self.written_on.as_deref()
+    pub fn token(&self) -> Option<&str> {
+        self.token.as_deref()
     }
 
     pub fn forget(&mut self, path: &str) {
@@ -211,9 +245,8 @@ impl Manifest {
         let lines: String = entries.into_iter().map(line).collect();
         let new = self.path.with_extension("new");
         let mut file = create(&new)?;
-        let drive =
-            self.written_on.as_ref().map(|volume| format!("\t{volume}")).unwrap_or_default();
-        file.write_all(format!("{HEADER}\t{vault}{drive}\n{lines}").as_bytes()).at(&new)?;
+        let token = self.token.as_ref().map(|token| format!("\t{token}")).unwrap_or_default();
+        file.write_all(format!("{HEADER}\t{vault}{token}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
         remove_companion(&new);
         fs::rename(&new, &self.path).at(&self.path)
@@ -329,8 +362,22 @@ mod tests {
             let mut manifest = Manifest::load(card.path(), &[]).unwrap();
             let entry = manifest.newest("ROMs/gba/Orbit.gba").unwrap();
             assert_eq!((entry.size, &*entry.made_from, &*entry.games), (5, "bb", ""));
-            manifest.open("vault", "card").unwrap();
+            manifest.open("vault", Some("token")).unwrap();
         }
-        assert_eq!(Manifest::load(card.path(), &[]).unwrap().written_on(), Some("card"));
+        assert_eq!(Manifest::load(card.path(), &[]).unwrap().token(), Some("token"));
+        let written = Header::Written { vault: "vault".into(), token: Some("token".into()) };
+        assert_eq!(header(card.path()), written);
+    }
+
+    #[test]
+    fn a_header_is_read_only_as_the_app_writes_it() {
+        let old = Header::Written { vault: "vault".into(), token: None };
+        assert_eq!(parse_header("retro-vault-sync manifest 1\tvault"), old);
+        assert_eq!(parse_header("retro-vault-sync manifest 2\tvault\t"), old);
+        assert_eq!(parse_header("retro-vault-sync manifest 20\tvault\tx"), Header::Unreadable);
+        let card = tempfile::tempdir().unwrap();
+        assert_eq!(header(card.path()), Header::Missing);
+        fixtures::write(card.path(), ".retro-vault-sync/manifest.tsv", b"\xff\xfe\n");
+        assert_eq!(header(card.path()), Header::Unreadable);
     }
 }

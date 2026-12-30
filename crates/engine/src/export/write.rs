@@ -62,12 +62,11 @@ fn work(
         return Ok(report);
     }
     let mut replaced = BTreeSet::new();
-    let result =
-        Writer::new(vault, plan, stored.kept_in.clone(), again, progress).and_then(|mut writer| {
-            let result = writer.run(&mut report);
-            replaced = writer.given_up;
-            result
-        });
+    let result = Writer::new(vault, plan, &stored, again, progress).and_then(|mut writer| {
+        let result = writer.run(&mut report);
+        replaced = writer.given_up;
+        result
+    });
     if !replaced.is_empty() {
         // A yes counts once, whatever the person puts there before the export continues.
         stored.request.answers.retain(|_, answer| match answer {
@@ -109,14 +108,20 @@ impl<'a> Writer<'a> {
     fn new(
         vault: &'a Vault,
         plan: Plan,
-        kept_in: String,
+        stored: &Stored,
         again: bool,
         progress: &'a dyn Progress,
     ) -> Result<Self> {
         let rules = plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target));
         let rules: Vec<_> = rules.collect();
         let mut records = Records::load(&plan.places, &plan.target, &rules)?;
-        records.open(vault.id(), &plan.drives)?;
+        let before = records.token().map(String::from);
+        let token = stored.token.as_deref();
+        records.open(vault.id(), token)?;
+        // A remembered destination goes on being the card that was exported to.
+        if let (Some(before), Some(token)) = (before, token) {
+            vault.catalog.pass_token(&before, token)?;
+        }
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.
@@ -139,7 +144,7 @@ impl<'a> Writer<'a> {
             above.map(Path::to_path_buf).find(|folder| !folders.insert(folder.clone()));
         }
         Ok(Writer {
-            kept_in,
+            kept_in: stored.kept_in.clone(),
             there: plan.files.iter().map(is_there).collect(),
             replaced: Vec::new(),
             given_up: BTreeSet::new(),

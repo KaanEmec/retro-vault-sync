@@ -91,6 +91,7 @@ const MIGRATIONS: &[&str] = &[
        root TEXT NOT NULL,
        apps TEXT NOT NULL,
        choice TEXT NOT NULL,
+       token TEXT,
        remembered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
      );",
 ];

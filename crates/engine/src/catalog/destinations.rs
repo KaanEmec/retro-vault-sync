@@ -24,6 +24,9 @@ pub struct Destination {
     /// left out. Without games and answers.
     pub apps: Vec<Request>,
     pub choice: Choice,
+    /// Of the last export to it, as the app's record there has it. A card copied before that
+    /// export has an older one. `None` when the export came from an earlier version.
+    pub token: Option<String>,
     pub remembered_at: String,
 }
 
@@ -63,6 +66,7 @@ fn destination(r: &Row) -> rusqlite::Result<Destination> {
         root: r.get::<_, String>("root")?.into(),
         apps: from_json(&r.get::<_, String>("apps")?)?,
         choice: from_json(&r.get::<_, String>("choice")?)?,
+        token: r.get("token")?,
         remembered_at: r.get("remembered_at")?,
     })
 }
@@ -74,6 +78,7 @@ impl Catalog {
         name: &str,
         volume: &Volume,
         root: &Path,
+        token: Option<&str>,
         apps: &[Request],
         choice: &Choice,
     ) -> Result<i64> {
@@ -82,13 +87,14 @@ impl Catalog {
             name => name,
         };
         self.insert(
-            "INSERT INTO destinations (name, volume, mount, root, apps, choice)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO destinations (name, volume, mount, root, token, apps, choice)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             (
                 name,
                 &volume.id,
                 volume.mount.to_string_lossy(),
                 root.to_string_lossy(),
+                token,
                 to_json(&apps)?,
                 to_json(choice)?,
             ),
@@ -113,36 +119,56 @@ impl Catalog {
         Ok(())
     }
 
-    /// Notes where a destination is now. The folders of its apps on the same drive move along.
-    pub fn move_destination(&self, id: i64, volume: &Volume, root: &Path) -> Result<()> {
+    /// Notes where a destination is now, and the token of the app's record there. On the same
+    /// drive the folders of its apps on it move along. On another drive only those below the root
+    /// do, and the others are returned for the person to check.
+    pub fn move_destination(
+        &self,
+        id: i64,
+        volume: &Volume,
+        root: &Path,
+        token: Option<&str>,
+    ) -> Result<Vec<PathBuf>> {
         self.batch(|| {
             let old = self.destination(id)?;
             // A mount without a parent is unknown, or the computer's own drive that holds all.
             let mount = &old.volume.mount;
-            let moved = |path: &Path| match (path.strip_prefix(&old.root), path.strip_prefix(mount))
-            {
-                (Ok(below), _) => root.join(below),
-                (_, Ok(below)) if mount.parent().is_some() => volume.mount.join(below),
-                _ => path.to_path_buf(),
+            let same_drive = old.volume.id == volume.id && mount.parent().is_some();
+            let mut left = Vec::new();
+            let mut moved = |path: &mut PathBuf| {
+                if let Ok(below) = path.strip_prefix(&old.root) {
+                    *path = root.join(below);
+                } else if let Some(below) = path.strip_prefix(mount).ok().filter(|_| same_drive) {
+                    *path = volume.mount.join(below);
+                } else if old.volume.id != volume.id {
+                    left.push(path.clone());
+                }
             };
             let mut apps = old.apps;
             for app in &mut apps {
-                app.root = moved(&app.root);
-                app.folders.values_mut().for_each(|folder| *folder = moved(folder));
+                moved(&mut app.root);
+                app.folders.values_mut().for_each(&mut moved);
             }
             self.execute(
-                "UPDATE destinations SET volume = ?2, mount = ?3, root = ?4, apps = ?5
+                "UPDATE destinations SET volume = ?2, mount = ?3, root = ?4, token = ?5, apps = ?6
                  WHERE id = ?1",
                 (
                     id,
                     &volume.id,
                     volume.mount.to_string_lossy(),
                     root.to_string_lossy(),
+                    token,
                     to_json(&apps)?,
                 ),
             )?;
-            Ok(())
+            Ok(left)
         })
+    }
+
+    /// An export replaced the token of a card: the destination that had it has the new one.
+    pub(crate) fn pass_token(&self, before: &str, token: &str) -> Result<()> {
+        self.execute("UPDATE destinations SET token = ?2 WHERE token = ?1", [before, token])?;
+        Ok(())
     }
 
     /// The games of a choice as one export takes them: whole consoles, and the games of the other

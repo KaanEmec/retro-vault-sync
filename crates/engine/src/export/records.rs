@@ -6,7 +6,7 @@
 //! above and below are read as well, and never changed.
 
 use super::manifest::{Entry, FOLDER, Manifest, Owner};
-use super::places::{OnDrive, Places, above};
+use super::places::{Places, above};
 use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
@@ -95,11 +95,13 @@ impl Records {
         self.own[at].newest(below)
     }
 
-    /// `drives` are those of the places, in their order.
-    pub fn open(&mut self, vault: &str, drives: &[OnDrive]) -> Result<()> {
-        let volume = |at| drives.get(at).map_or("", |on: &OnDrive| on.identity.volume.as_str());
-        let mut own = self.own.iter_mut().enumerate();
-        own.try_for_each(|(at, manifest)| manifest.open(vault, volume(at)))
+    pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {
+        self.own.iter_mut().try_for_each(|manifest| manifest.open(vault, token))
+    }
+
+    /// The token that the root's record had from the export before.
+    pub fn token(&self) -> Option<&str> {
+        self.own.first().and_then(Manifest::token)
     }
 
     /// `entry` has the path of the plan.
@@ -140,7 +142,7 @@ pub(super) fn records_around(folders: &BTreeSet<&Path>) -> impl Iterator<Item = 
     all.into_iter().filter(|folder| has_record(folder)).map(|folder| Manifest::load(folder, &[]))
 }
 
-pub(super) fn has_record(folder: &Path) -> bool {
+fn has_record(folder: &Path) -> bool {
     folder.join(FOLDER).is_dir()
 }
 
