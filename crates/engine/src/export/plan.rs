@@ -16,6 +16,7 @@ use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, St
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
 use crate::drive::{drive_of, usual_block};
+use crate::file_names::FileSystem;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
@@ -109,6 +110,7 @@ pub(super) fn build(
     let records = Records::load(&places, target, &rules)?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
+    drop(destination);
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {
             games[game].is_new = true;
@@ -132,7 +134,7 @@ pub(super) fn build(
         request,
     };
     progress.check()?;
-    add_lists(&mut plan)?;
+    add_lists(&mut plan, &records, &rules, progress)?;
     plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);
@@ -259,14 +261,29 @@ fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
 }
 
 /// Renders the lists as they will be. The writer does it again with what it really wrote.
-fn add_lists(plan: &mut Plan) -> Result<()> {
+fn add_lists(
+    plan: &mut Plan,
+    records: &Records,
+    rules: &[Vec<FileSystem>],
+    progress: &dyn Progress,
+) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
     let device = plan.request.root_on_device.as_deref();
     match lists::render(&plan.target, &plan.places, device, &games)? {
         lists::Rendered::DeviceRoot(example) => {
             plan.blockers.push(Blocker::DeviceRoot { example });
         }
-        lists::Rendered::Lists { lists, notes, pending, hidden } => {
+        lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
+            let mut destination = Destination::new(&plan.places, rules, records, progress);
+            for (ours, theirs) in replaced {
+                let named = |file: &&mut PlannedFile| {
+                    matches!(file.what, What::Media(_))
+                        && file.planned_as.as_ref().unwrap_or(&file.path) == &ours
+                };
+                if let Some(file) = plan.files.iter_mut().find(named) {
+                    destination.judge_named(file, &theirs)?;
+                }
+            }
             if !pending.merged.is_empty() {
                 plan.notices.push(Notice::UnsavedEdits { files: pending.merged.len() });
             }

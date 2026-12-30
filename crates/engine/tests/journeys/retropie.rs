@@ -74,6 +74,66 @@ fn retropie_replaces_no_picture_or_playlist_of_the_person_without_a_yes() {
     assert_eq!(colour(&gba.join(picture)), BLUE);
 }
 
+/// The person's list names a picture of their own for a game that has only a cover in the vault.
+#[test]
+fn retropie_points_the_image_of_the_person_at_ours_only_with_a_yes() {
+    let (_dir, vault) = vault();
+    let card = tempdir().unwrap();
+    let psx = card.path().join("RetroPie/roms/psx");
+    let list = "<gameList><game><path>./Sea/Voyage.m3u</path><name>Voyage</name>\
+                <image>./images/mine.png</image></game></gameList>";
+    fixtures::write(&psx, "images/mine.png", &png(40, 40, [1, 2, 3]));
+    fixtures::write(&psx, "gamelist.xml", list.as_bytes());
+    let before = Snapshot::take(card.path());
+    let mut request = request(&vault, "retropie", card.path());
+    let plan = plan_export(&vault, &request);
+    let ours = "RetroPie/roms/psx/images/Sea/Voyage-image.png";
+    let file = plan.files.iter().find(|file| file.path == ours).unwrap();
+    assert_eq!(file.state, State::Conflicting);
+    let shown = file.shown.clone().unwrap();
+    assert_eq!(shown.path, "RetroPie/roms/psx/images/mine.png");
+
+    export(&vault, &request);
+    let changed = before.diff(&Snapshot::take(card.path()));
+    let mut theirs = changed.changed.iter().chain(&changed.removed);
+    assert!(theirs.all(|path| path.ends_with("gamelist.xml")), "{changed:?}");
+    let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+    assert!(list.contains("<image>./images/mine.png</image>"), "{list}");
+    assert!(!psx.join("images/Sea/Voyage-image.png").exists());
+
+    // With a yes, the list names ours, and their picture stays where it is.
+    request.answers.insert(ours.into(), Answer::Replace { shown });
+    export(&vault, &request);
+    let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+    assert!(list.contains("<image>./images/Sea/Voyage-image.png</image>"), "{list}");
+    assert_eq!(colour(&psx.join("images/Sea/Voyage-image.png")), ALTERNATE);
+    assert_eq!(colour(&psx.join("images/mine.png")), [1, 2, 3]);
+}
+
+/// After an export, the person points the list at a picture of their own.
+#[test]
+fn retropie_keeps_an_image_that_the_person_chose_after_an_export() {
+    let (_dir, vault) = vault();
+    let card = tempdir().unwrap();
+    let request = request(&vault, "retropie", card.path());
+    export(&vault, &request);
+    let psx = card.path().join("RetroPie/roms/psx");
+    fixtures::write(&psx, "images/mine.png", &png(40, 40, [1, 2, 3]));
+    let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+    let ours = "<image>./images/Sea/Voyage-image.png</image>";
+    assert!(list.contains(ours), "{list}");
+    let mine = "<image>./images/mine.png</image>";
+    fs::write(psx.join("gamelist.xml"), list.replace(ours, mine)).unwrap();
+
+    let plan = plan_export(&vault, &request);
+    let path = "RetroPie/roms/psx/images/Sea/Voyage-image.png";
+    let file = plan.files.iter().find(|file| file.path == path).unwrap();
+    assert_eq!(file.state, State::Conflicting);
+    export(&vault, &request);
+    let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+    assert!(list.contains(mine), "{list}");
+}
+
 /// A card that a build before 1.0 wrote: discs beside the playlist, with `hidden` entries that
 /// RetroPie honours only in kiosk mode. The playlist moves to the new discs, and nothing of the
 /// old layout goes: the old discs stay until the person deletes them (a known limit).

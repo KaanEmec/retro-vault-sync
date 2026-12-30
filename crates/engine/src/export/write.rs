@@ -118,8 +118,12 @@ impl<'a> Writer<'a> {
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.
-            // Or a folder has the name.
-            State::Conflicting => plan.places.join(&file.path).is_file(),
+            // Or a folder has the name. When the person was shown a file in another place,
+            // the lists go on naming that one.
+            State::Conflicting => {
+                file.shown.as_ref().is_none_or(|shown| shown.path == file.path)
+                    && plan.places.join(&file.path).is_file()
+            }
             _ => true,
         };
         // The stop may have come before the drive kept the names of the files that arrived.

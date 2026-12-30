@@ -232,6 +232,31 @@ impl<'a> Destination<'a> {
         Ok(())
     }
 
+    /// Finds whether the picture that a list names now, where it will name ours, is someone's.
+    /// It stays named until the person says otherwise. `theirs` is its path.
+    pub fn judge_named(&mut self, file: &mut PlannedFile, theirs: &str) -> Result<()> {
+        let compared = self.compare_named(file, theirs);
+        self.or_unreadable(file, compared)
+    }
+
+    fn compare_named(&mut self, file: &mut PlannedFile, theirs: &str) -> Result<()> {
+        // Copies that the device made, and older pictures, go once the lists name ours.
+        let known = file.old_copies.iter().chain(&file.replaces).any(|path| path == theirs);
+        if known || !matches!(file.state, State::New | State::Identical | State::Updated) {
+            return Ok(());
+        }
+        let Some((place, found)) = self.look(theirs)?.filter(|(_, found)| found.is_file()) else {
+            return Ok(());
+        };
+        let owner = self.records.owner(theirs, &place, &found, self.progress)?;
+        if owner == Owner::Someone {
+            file.state = State::Conflicting;
+            file.reason = Some(owner.reason());
+            self.show(theirs.to_string(), &place, &found, &mut file.shown)?;
+        }
+        Ok(())
+    }
+
     /// Notes which file a yes is for. One that can't be read stays without a digest.
     fn show(
         &self,

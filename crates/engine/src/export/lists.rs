@@ -4,11 +4,13 @@ use super::places::Places;
 use super::{PlannedGame, Reason, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
+use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Fields, Note};
+use formats::paths::resolve;
 use formats::rules::Target;
 use formats::write::{self, WriteError};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -39,6 +41,8 @@ pub(super) enum Rendered {
         pending: Pending,
         /// Console folders whose new list hides one in another place, and that place.
         hidden: Vec<(String, PathBuf)>,
+        /// Pictures that a list named and that ours take the place of there: ours and theirs.
+        replaced: Vec<(String, String)>,
     },
     /// The lists need to know where the device sees the root. Holds an example.
     DeviceRoot(&'static str),
@@ -99,6 +103,8 @@ pub(super) fn render(
         return Err(error);
     }
     let pending = pending(target, places, games, &rendered)?;
+    let systems = system_folders(target, games);
+    let mut replaced = Vec::new();
     let mut lists = Vec::new();
     for (path, bytes) in rendered.files {
         if let Some(place) = places.link_out(&path) {
@@ -119,6 +125,11 @@ pub(super) fn render(
             Some(old) if *old == bytes => State::Identical,
             Some(_) => State::Updated,
         };
+        if let (Some(old), Some(system)) =
+            (old.as_ref().filter(|old| **old != bytes), systems.get(&path))
+        {
+            replaced.extend(replaced_pictures(target, system, old, &bytes));
+        }
         let old_size = old.map_or(0, |old| old.len() as u64);
         lists.push(List { path, bytes, state, reason: None, old_size });
     }
@@ -130,7 +141,66 @@ pub(super) fn render(
     let is_new = |path: &str| lists.iter().any(|l| l.path == path && l.state == State::New);
     let hidden = elsewhere.into_iter().filter(|(path, _)| is_new(path));
     let hidden = hidden.map(|(_, hidden)| hidden).collect();
-    Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden })
+    Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden, replaced })
+}
+
+/// The console folder that the paths in each game list start from, by the path of the list.
+fn system_folders(target: &Target, games: &[ExportGame]) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    for game in games {
+        let system = game.moved.games.clone();
+        let system = system.unwrap_or_else(|| target.roms.path.replace("{folder}", &game.folder));
+        for list in target.lists.iter().filter(|list| list.ends_with(".xml")) {
+            found.entry(write::place(target, list, game)).or_insert_with(|| system.clone());
+        }
+    }
+    found
+}
+
+/// Pictures that the old list names and the new one names ours instead of. The paths are
+/// relative to the export root.
+fn replaced_pictures(
+    target: &Target,
+    system: &str,
+    old: &[u8],
+    new: &[u8],
+) -> Vec<(String, String)> {
+    let dialect = Dialect::of(&target.product);
+    let (Ok(old), Ok(new)) = (gamelist::read(old, dialect), gamelist::read(new, dialect)) else {
+        return Vec::new();
+    };
+    let counting = |list: gamelist::List| {
+        let entries = list.entries.into_iter().filter(|entry| !entry.superseded && !entry.folder);
+        entries.map(|entry| (entry.file, entry.media)).collect::<HashMap<_, _>>()
+    };
+    let old = counting(old);
+    let mut found = Vec::new();
+    for (file, media) in counting(new) {
+        let Some(before) = old.get(&file) else { continue };
+        for (tag, ours) in media {
+            let theirs = before.iter().find(|(name, _)| *name == tag).map(|(_, path)| path);
+            let Some(theirs) = theirs.filter(|theirs| **theirs != ours) else { continue };
+            if let (Some(ours), Some(theirs)) =
+                (in_export(system, &ours), in_export(system, theirs))
+            {
+                found.push((ours, theirs));
+            }
+        }
+    }
+    found
+}
+
+/// A path in a list, relative to the export root. `None` when it leads elsewhere.
+fn in_export(system: &str, written: &str) -> Option<String> {
+    let absolute =
+        written.starts_with(['/', '\\', '~']) || written.as_bytes().get(1) == Some(&b':');
+    if !absolute {
+        return resolve(system, written);
+    }
+    // The device's own root isn't known here, but the console folder is.
+    let marker = format!("/{system}/");
+    let at = written.rfind(&marker)?;
+    Some(format!("{system}/{}", &written[at + marker.len()..]))
 }
 
 /// Lists in use that can't be written, because they lie outside the destination. The new list
