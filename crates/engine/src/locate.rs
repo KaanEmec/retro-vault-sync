@@ -6,12 +6,13 @@ use crate::catalog::releases::Release;
 use crate::error::IoPath;
 use crate::identify::content::sniff;
 use crate::progress::Progress;
-use crate::scan::{self, FoundFile, extension, file_name};
-use crate::system_files::sources::{add_system_file, facts, raw, safe_name, uses_with};
+use crate::scan::{self, FoundFile};
+use crate::system_files::sources::{add_file, facts, raw, safe_name, uses_with};
 use crate::system_files::{self, Entry, FoundSystemFile, Games};
 use crate::vault::Vault;
 use crate::{Error, Result, copy, hash};
 use formats::bios::{self, Need, State};
+use formats::paths::{extension, file_name};
 use formats::rules::Target;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -107,7 +108,6 @@ pub fn look_through(
     progress: &dyn Progress,
 ) -> Result<Vec<Match>> {
     let scan = scan::scan(folder, progress)?;
-    progress.check()?;
     let wanted = AllMissing::list(vault, target)?;
     let mut best: HashMap<usize, Match> = HashMap::new();
     for (i, file) in scan.files.iter().enumerate() {
@@ -340,7 +340,7 @@ impl Missing {
                 };
                 let uses = uses_with(&system, &need.files[which].path, &hashes);
                 let found = FoundSystemFile { path, size: file.size, sha256, hashes, uses };
-                add_system_file(vault, &found, progress).map(drop)
+                add_file(vault, &found, progress).map(drop)
             }
         }
     }

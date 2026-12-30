@@ -10,7 +10,8 @@ pub(crate) mod sources;
 mod tests;
 
 pub use settings::FoundSettings;
-pub use sources::{Found, FoundSystemFile, Kept, add, find};
+pub use sources::{Found, FoundSystemFile, Kept, find};
+pub(crate) use sources::{add_file, add_settings};
 
 use crate::catalog::files::{Affected, Problem, Status, StoredFile};
 use crate::catalog::system::{SettingsUse, SystemGroup};
@@ -18,6 +19,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
 use formats::bios::{self, Level, Need, Query, State};
+use formats::paths::file_name;
 use formats::rules::Target;
 use formats::{players, systems};
 use serde::{Deserialize, Serialize};
@@ -46,7 +48,7 @@ formats::named_enum! {
 }
 
 /// One file of the vault, or one that is expected and not there.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     /// Stable while the file is there or the requirement exists. For [`details`],
     /// `Catalog::ignore` and `locate`.
@@ -62,7 +64,7 @@ pub struct Row {
     pub games: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Details {
     pub row: Row,
     /// In the vault. `None` for a file that isn't there.
@@ -73,7 +75,7 @@ pub struct Details {
     pub examples: Vec<Affected>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Requirement {
     pub system: String,
     pub emulator: Option<String>,
@@ -232,7 +234,6 @@ fn stored(vault: &Vault, games: Option<&[Games]>) -> Result<Vec<Entry>> {
             group: match use_.group {
                 SystemGroup::Bios => Group::Bios,
                 SystemGroup::Firmware => Group::Firmware,
-                SystemGroup::Support => Group::Support,
             },
             name: use_.name,
             systems: vec![use_.system],
@@ -288,7 +289,7 @@ fn wanted(target: &Target, games: &[Games]) -> Vec<Wanted> {
 /// `retroarch32/pcsx_rearmed or retroarch/pcsx_rearmed` reads better as `pcsx_rearmed`.
 fn label(emulator: &str) -> String {
     let first = emulator.split(" or ").next().unwrap_or(emulator);
-    first.rsplit('/').next().unwrap_or(first).to_string()
+    file_name(first).to_string()
 }
 
 /// Gives a requirement to the file that meets it, or lists what is missing.
@@ -347,14 +348,14 @@ fn attach(wanted: Wanted, have: &[bios::Found], entries: &mut Vec<Entry>) {
 
 /// A few emulators declare a whole folder, which can't be checked.
 fn is_a_file(file: &bios::BiosFile) -> bool {
-    file.path.rsplit('/').next().is_some_and(|name| name.contains('.'))
+    file_name(&file.path).contains('.')
 }
 
 fn settings_and_support(vault: &Vault, all_games: &[Games]) -> Result<Vec<Entry>> {
     let entry = |file: StoredFile, group, owner, system: Option<String>, game: Option<i64>| Entry {
         id: format!("file:{}", file.id),
         group,
-        name: file.path.rsplit('/').next().unwrap_or_default().to_string(),
+        name: file_name(&file.path).to_string(),
         condition: match file.status {
             Status::Available => Condition::Verified,
             Status::Missing => Condition::Missing,

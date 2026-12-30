@@ -21,10 +21,6 @@ formats::named_enum! {
     }
 }
 
-formats::named_enum! {
-    HashState { Queued = "queued", Done = "done", Failed = "failed" }
-}
-
 /// A file that was just copied into the vault and compared with its source.
 #[derive(Debug, Clone)]
 pub struct NewFile {
@@ -50,20 +46,19 @@ pub struct StoredFile {
 }
 
 /// One digest of a file or of a part of it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FileHash {
     /// `raw`, `headerless`, `member:<name>` or `track:<n>`.
     pub scope: String,
     /// `crc32`, `md5`, `sha1`.
     pub algo: String,
-    pub state: HashState,
-    pub value: Option<String>,
+    pub value: String,
     /// Bytes the digest covers.
     pub size: Option<u64>,
 }
 
 /// Something wrong with one file, however many games it touches.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     /// Stays the same as long as the problem does.
     pub id: String,
@@ -77,7 +72,7 @@ pub struct Problem {
     pub releases: Vec<Affected>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Affected {
     pub release: i64,
     pub title: String,
@@ -181,9 +176,9 @@ impl Catalog {
         self.batch(|| {
             for hash in hashes {
                 self.execute(
-                    "INSERT OR REPLACE INTO file_hashes (file_id, scope, algo, state, value, size)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    (file, &hash.scope, &hash.algo, hash.state.as_str(), &hash.value, hash.size),
+                    "INSERT OR REPLACE INTO file_hashes (file_id, scope, algo, value, size)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    (file, &hash.scope, &hash.algo, &hash.value, hash.size),
                 )?;
             }
             // The game database may know the game by them.
@@ -206,7 +201,6 @@ impl Catalog {
                 let hash = FileHash {
                     scope: r.get("scope")?,
                     algo: r.get("algo")?,
-                    state: named(r, "state", HashState::parse)?,
                     value: r.get("value")?,
                     size: r.get("size")?,
                 };

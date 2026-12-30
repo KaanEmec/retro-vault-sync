@@ -6,12 +6,13 @@
 #[cfg(test)]
 mod tests;
 
-use crate::catalog::files::{FileHash, HashState};
+use crate::catalog::files::FileHash;
 use crate::error::IoPath;
 use crate::identify::chd;
 use crate::progress::Progress;
-use crate::scan::{FoundFile, Member, extension};
+use crate::scan::{FoundFile, Member};
 use crate::{Error, Result};
+use formats::paths::extension;
 use md5::Md5;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -110,7 +111,7 @@ fn of_member(hash: FileHash, name: &str) -> FileHash {
 }
 
 fn done(scope: String, algo: &str, value: String, size: Option<u64>) -> FileHash {
-    FileHash { scope, algo: algo.into(), state: HashState::Done, value: Some(value), size }
+    FileHash { scope, algo: algo.into(), value, size }
 }
 
 enum Failure {
@@ -199,6 +200,11 @@ impl Digests {
             hash("sha256", hex(&self.sha256.finalize())),
         ]
     }
+}
+
+/// SHA-256 of bytes in memory.
+pub(crate) fn sha256_of(bytes: impl AsRef<[u8]>) -> String {
+    hex(&Sha256::digest(bytes))
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {

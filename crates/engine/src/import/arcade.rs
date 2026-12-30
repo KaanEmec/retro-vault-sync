@@ -3,22 +3,9 @@
 use super::source::Lists;
 use crate::catalog::releases::{Match, ReleaseKind};
 use crate::group::Game;
-use crate::scan::{Scan, extension, file_name, stem};
+use crate::scan::Scan;
 use formats::arcade::{self, Entry, Kind, Style};
-
-/// Consoles whose games are sets of chip dumps, known by their short file name.
-#[rustfmt::skip]
-const SYSTEMS: &[&str] = &[
-    "arcade", "atomiswave", "cave3rd", "cps1", "cps2", "cps3", "fbneo", "gaelco", "hbmame",
-    "hng64", "mame", "model1", "model2", "model3", "namco10", "namco11", "namco12", "namco22",
-    "naomi", "naomi2", "naomigd", "neogeo", "pgm", "pgm2", "psxarcade", "stv", "system32",
-    "systemsp",
-];
-
-/// Whether the file names of this console's games must stay as they are.
-pub fn is_arcade(system: &str) -> bool {
-    SYSTEMS.contains(&system)
-}
+use formats::paths::{extension, file_name, stem};
 
 pub(super) struct Inspected {
     pub kind: ReleaseKind,

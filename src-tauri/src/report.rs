@@ -87,7 +87,9 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         item(name, note.text)
     });
     let restored = done.restored.into_iter().map(|one| {
-        item(one.name, format!("This file was missing or changed. It is back at {}.", one.detail))
+        let place = one.detail;
+        let bin = "If it was changed, that version is in the bin.";
+        item(one.name, format!("This file was missing or changed. It is back at {place}. {bin}"))
     });
     let root =
         import::journal(vault, stored.id).map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen);

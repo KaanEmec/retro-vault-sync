@@ -1,19 +1,20 @@
 //! The end of each step of an import: finished copies get their names, and the catalog lists
 //! them with their games in one transaction.
 
-use super::again::{self, Incoming, ask_media, bring_up_to_date};
-use super::arcade::is_arcade;
+use super::again::{Incoming, ask_media, bring_up_to_date};
 use super::copy::Run;
 use super::journal::{Report, ReportItem};
+use super::known::is_among;
 use super::layout::details;
 use super::plan;
 use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
-use crate::scan::file_name;
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::MediaType;
+use formats::paths::file_name;
 use std::path::PathBuf;
 
 /// A transaction holds this many games or bytes, whichever comes first.
@@ -99,7 +100,7 @@ impl Run<'_> {
         files: impl IntoIterator<Item = &'f SourceFile>,
     ) -> Result<()> {
         let pending: Vec<&Ready> = self.batch.files().collect();
-        let is_pending = files.into_iter().any(|file| again::is_among(file, &pending));
+        let is_pending = files.into_iter().any(|file| is_among(file, &pending));
         if is_pending { self.commit() } else { Ok(()) }
     }
 
@@ -148,7 +149,7 @@ impl Run<'_> {
             catalog.finish_steps(self.operation, &batch.steps)?;
             catalog.set_operation(self.operation, OperationState::Running, &report)
         })?;
-        self.report = report;
+        *self.report = report;
         self.entries.extend(entries);
         self.report_saving();
         self.stage.committed(!refused.is_empty())?;
@@ -184,8 +185,9 @@ impl Run<'_> {
         let files = self.store_files(&work.new)?;
         let mut questions = 0;
         if let Some(file) = work.file.id(&files) {
-            let source = Some(self.source_id);
-            let is_new = ask_media(&self.vault.catalog, file, work.kind, work.release, source)?;
+            let name = work.path.file_name().unwrap_or_default().to_string_lossy();
+            let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
+            let is_new = ask_media(&self.vault.catalog, media, work.release)?;
             questions = usize::from(is_new);
         }
         Ok(Stored { release: work.release.unwrap_or_default(), files, questions })
@@ -228,7 +230,6 @@ impl Run<'_> {
                 details,
                 parts,
                 media,
-                record: None,
             })?;
             catalog.merge_fields(release, &guesses)?;
             if let Some(found) = &game.arcade {
@@ -246,7 +247,7 @@ impl Run<'_> {
     /// sets go by their names instead.
     fn same_game(&self, work: &GameWork) -> Result<Option<i64>> {
         match (&work.parts[..], &work.new[..]) {
-            ([Slot::New(_)], [archive, ..]) if !is_arcade(&work.system) => {
+            ([Slot::New(_)], [archive, ..]) if !has_sets(&work.system) => {
                 self.vault.catalog.game_with_members(&work.system, &archive.hashes)
             }
             _ => Ok(None),

@@ -442,5 +442,4 @@ pub fn name_key(name: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "dat_tests.rs"]
 mod tests;

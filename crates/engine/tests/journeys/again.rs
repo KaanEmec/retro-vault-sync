@@ -4,6 +4,7 @@ use crate::support::*;
 use crate::there_and_back::library;
 use engine::catalog::edits::Edit;
 use engine::catalog::questions::{Proposal, QuestionState};
+use engine::catalog::releases::NewMedia;
 use engine::export::report::Renamed;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree, write};
@@ -103,7 +104,7 @@ fn a_card_of_the_app_asks_only_about_what_was_changed_on_it() {
     assert!(
         matches!(title, Proposal::Field { field: Field::Title, value, .. } if value == "Orbit Gold")
     );
-    assert!(matches!(picture, Proposal::Media { media: MediaType::Cover, .. }));
+    assert!(matches!(picture, Proposal::Media(NewMedia { kind: MediaType::Cover, .. })));
 }
 
 type Files = &'static [(&'static str, &'static [u8])];

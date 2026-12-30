@@ -1,14 +1,16 @@
 //! Copies what the plan names into the vault, a few games at a time. Whenever the app ends,
 //! the vault holds only finished games, and the import can go on from there.
 
-use super::again::{self, Held, KnownFiles, compare_with, continues, file_of, releases_with};
+use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
-use super::journal::{Plan, Report, ReportItem, check_drive, drive_id, stopped};
+use super::journal::{self, Plan, Report, ReportItem, check_drive, drive_id};
+use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
+use crate::bin;
 use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::catalog::releases::{NewMedia, Release};
@@ -17,37 +19,77 @@ use crate::export::destination::drive_of;
 use crate::export::own::OwnCard;
 use crate::hash;
 use crate::progress::Progress;
-use crate::scan::{extension, stem};
-use crate::system_files::{self, Found};
+use crate::system_files::{self, Kept};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
 use formats::model::MediaType;
+use formats::paths::{extension, stem};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Folder in `media/` for artwork that waits for its game.
 const UNMATCHED: &str = "unmatched";
 
-/// Imports a source, or goes on with the import `continued`. An error means that it stopped,
-/// and that it can continue.
+/// Notes a new import, so that it has a number at once. [`run`] does the work.
+pub fn begin(vault: &Vault, source: &Source, choices: &Choices) -> Result<i64> {
+    vault.check_present()?;
+    check_source(&source.request, vault.root())?;
+    refuse_beside(vault, None)?;
+    let request = source.request.clone();
+    let drive = drive_id(&request)?;
+    let place = source.request.chosen.to_string_lossy();
+    let plan = Plan { request, choices: choices.clone(), drive };
+    let product = &source.library.product;
+    vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
+}
+
+/// Does the work of an import that began, or goes on with one that stopped. An error means that
+/// it stopped, and that it can continue.
 pub fn run(
     vault: &Vault,
     source: &Source,
     choices: &Choices,
-    continued: Option<i64>,
+    operation: i64,
     progress: &dyn Progress,
 ) -> Result<Report> {
+    let open = [OperationState::Running, OperationState::Interrupted];
+    let mut report = journal::report(vault, operation, &open)?;
+    let result = work(vault, source, choices, operation, &mut report, progress);
+    let state = match &result {
+        Err(_) => OperationState::Interrupted,
+        Ok(()) if report.failed.is_empty() => OperationState::Done,
+        Ok(()) => OperationState::Partial,
+    };
+    // On a full disk this can fail too. Opening the vault again corrects the state.
+    let stored = vault.catalog.set_operation(operation, state, &report);
+    result?;
+    stored?;
+    Ok(report)
+}
+
+fn refuse_beside(vault: &Vault, this: Option<i64>) -> Result<()> {
+    let operations = vault.catalog.operations()?;
+    let mut others = operations.iter().filter(|other| Some(other.id) != this);
+    match others.any(|other| other.state == OperationState::Running) {
+        true => Err(Error::Refused("another import or export is still running".into())),
+        false => Ok(()),
+    }
+}
+
+fn work(
+    vault: &Vault,
+    source: &Source,
+    choices: &Choices,
+    operation: i64,
+    report: &mut Report,
+    progress: &dyn Progress,
+) -> Result<()> {
     vault.check_present()?;
     check_source(&source.request, vault.root())?;
+    refuse_beside(vault, Some(operation))?;
+    check_drive(vault, operation, &drive_id(&source.request)?)?;
     let catalog = &vault.catalog;
-    if catalog.operations()?.iter().any(|other| other.state == OperationState::Running) {
-        return Err(Error::Refused("another import or export is still running".into()));
-    }
-    let report = continued.map(|id| stopped(vault, id)).transpose()?.unwrap_or_default();
-    let drive = drive_id(&source.request)?;
-    if let Some(id) = continued {
-        check_drive(vault, id, &drive)?;
-    }
+    catalog.set_operation(operation, OperationState::Running, report)?;
 
     let mut known = KnownFiles::new(source, vault)?;
     let own = again::own_card(source)?;
@@ -69,30 +111,7 @@ pub fn run(
         &source.root(),
     )?;
     let entries = again::known_entries(source, vault)?;
-    let operation = match continued {
-        Some(id) => {
-            catalog.set_operation(id, OperationState::Running, &report)?;
-            id
-        }
-        None => {
-            let place = source.request.chosen.to_string_lossy();
-            let plan = Plan { request: source.request.clone(), choices: choices.clone(), drive };
-            catalog.start_operation(
-                OperationKind::Import,
-                &place,
-                &source.library.product,
-                &plan,
-            )?
-        }
-    };
-    // From here on every way out must end the operation, or nothing else could start.
-    let stage = match Stage::new(vault, operation) {
-        Ok(stage) => stage,
-        Err(error) => {
-            catalog.set_operation(operation, OperationState::Interrupted, &report)?;
-            return Err(error);
-        }
-    };
+    let stage = Stage::new(vault, operation)?;
     let meter = Meter {
         progress,
         done: 0,
@@ -120,16 +139,7 @@ pub fn run(
         let _ = run.commit();
     }
     let _ = stage::clean_up(vault, operation);
-    let state = match &result {
-        Err(_) => OperationState::Interrupted,
-        Ok(()) if run.report.failed.is_empty() => OperationState::Done,
-        Ok(()) => OperationState::Partial,
-    };
-    // On a full disk this can fail too. Opening the vault again corrects the state.
-    let stored = catalog.set_operation(operation, state, &run.report);
-    result?;
-    stored?;
-    Ok(run.report)
+    result
 }
 
 pub(super) struct Run<'a> {
@@ -148,7 +158,7 @@ pub(super) struct Run<'a> {
     pub stage: Stage<'a>,
     pub meter: Meter<'a>,
     pub batch: Batch<'a>,
-    pub report: Report,
+    pub report: &'a mut Report,
 }
 
 /// Counts files where the import counts bytes, so only its stop is passed on.
@@ -196,7 +206,7 @@ impl<'a> Run<'a> {
                     self.check_connected()?;
                     let name = match step {
                         Step::Game(game) => plan::title(game),
-                        Step::Loose(loose) => name_of(&loose.file),
+                        Step::Loose(loose) => loose.file.name(),
                     };
                     self.batch.failed.push(ReportItem { name, detail: reason });
                 }
@@ -222,46 +232,48 @@ impl<'a> Run<'a> {
 
     /// The games are in the catalog now, and settings can be linked to them.
     fn system_files(&mut self) -> Result<()> {
-        let found = &self.source.system;
+        let games = again::known_entries(self.source, self.vault)?;
         let quiet = Quiet(self.meter.progress);
-        let mut kept = Vec::new();
-        let mut failed = Vec::new();
-        for file in &found.files {
-            let one = Found { files: vec![file.clone()], ..Found::default() };
-            match system_files::add(self.vault, &one, None, &quiet) {
-                Ok(added) => kept.extend(added),
-                Err(error) => failed.push((file.path.display().to_string(), error)),
-            }
+        let source = self.source;
+        self.report.system_files.clear();
+        for file in &source.system.files {
+            self.note_kept(&file.path, system_files::add_file(self.vault, file, &quiet))?;
         }
-        let settings = Found { settings: found.settings.clone(), ..Found::default() };
-        match system_files::add(self.vault, &settings, Some(self.source_id), &quiet) {
-            Ok(added) => kept.extend(added),
-            Err(error) => failed.push(("settings".into(), error)),
-        }
-        for (name, error) in failed {
-            let is_file = match &error {
-                Error::Io { path, .. } => !path.starts_with(self.vault.root()),
-                Error::Refused(_) => true,
-                _ => false,
-            };
-            if !is_file {
-                return Err(error);
-            }
-            self.check_connected()?;
-            self.report.failed.push(ReportItem { name, detail: error.to_string() });
-        }
-        self.report.system_files = kept;
-        let settings = found.settings.iter().map(|one| &one.path);
-        for path in found.files.iter().map(|file| &file.path).chain(settings) {
-            if let Some(place) = self.lost.get(path)
-                && self.vault.resolve(place).is_ok_and(|path| path.is_file())
-            {
-                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                self.report.restored.push(ReportItem { name, detail: place.clone() });
-            }
+        for settings in &source.system.settings {
+            let kept = system_files::add_settings(self.vault, settings, &games, &quiet);
+            self.note_kept(&settings.path, kept)?;
         }
         self.meter.done = self.meter.done.max(self.meter.total);
         self.report_saving();
+        Ok(())
+    }
+
+    /// Puts a system file into the report. An error that is only its own doesn't end the import.
+    fn note_kept(&mut self, path: &Path, kept: Result<Kept>) -> Result<()> {
+        let error = match kept {
+            Ok(kept) => {
+                if let Some(place) = self.lost.get(path)
+                    && self.vault.resolve(place).is_ok_and(|path| path.is_file())
+                {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy().into();
+                    self.report.restored.push(ReportItem { name, detail: place.clone() });
+                }
+                self.report.system_files.push(kept);
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        let is_its_own = match &error {
+            Error::Io { path, .. } => !path.starts_with(self.vault.root()),
+            Error::Refused(_) => true,
+            _ => false,
+        };
+        if !is_its_own {
+            return Err(error);
+        }
+        self.check_connected()?;
+        let name = path.display().to_string();
+        self.report.failed.push(ReportItem { name, detail: error.to_string() });
         Ok(())
     }
 
@@ -310,6 +322,7 @@ impl<'a> Run<'a> {
         let mut new = Vec::new();
         let parts = self.parts(game, system, existing.as_ref(), stored, &mut new)?;
         let media = self.media(game, system, existing.as_ref(), &mut new)?;
+        self.make_room(&new)?;
         let system = system.into();
         self.batch.games.push(GameWork { game, system, existing, parts, media, new });
         Ok(())
@@ -390,6 +403,17 @@ impl<'a> Run<'a> {
         Ok(Slot::New(new.len() - 1))
     }
 
+    /// Only once everything is copied, or a stop would leave a game without its file.
+    fn make_room(&self, new: &[Ready]) -> std::result::Result<(), Failure> {
+        for ready in new.iter().filter(|ready| ready.lost.is_some()) {
+            bin::make_room(self.vault, &ready.file.path).map_err(|error| match error {
+                Error::Refused(reason) => Failure::File(reason),
+                error => Failure::Stop(error),
+            })?;
+        }
+        Ok(())
+    }
+
     fn media(
         &mut self,
         game: &FoundGame,
@@ -409,20 +433,14 @@ impl<'a> Run<'a> {
                 // The game is worth more than its cover.
                 Err(Failure::File(reason)) => {
                     self.check_connected()?;
-                    let name = name_of(&picture.file);
+                    let name = picture.file.name();
                     self.batch.failed.push(ReportItem { name, detail: reason });
                     continue;
                 }
                 Err(stop) => return Err(stop),
             };
-            let media = NewMedia {
-                file: 0,
-                kind: picture.kind,
-                region: picture.region.clone(),
-                language: None,
-                disc: None,
-                source: Some(self.source_id),
-            };
+            let source = Some(self.source_id);
+            let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
             found.push((media, slot));
         }
         Ok(found)
@@ -448,7 +466,7 @@ impl<'a> Run<'a> {
             && new[index].lost.is_none()
         {
             let folder = media_folder(system, kind);
-            let kind = extension(&name_of(file));
+            let kind = extension(&file.name());
             let mut paths = self.stage.choose(|number| Wanted {
                 files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
                 own_folder: None,
@@ -479,9 +497,10 @@ impl<'a> Run<'a> {
         }
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
         let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);
-        let name = name_of(&loose.file);
+        let name = loose.file.name();
         let mut new = Vec::new();
         let file = self.picture(&loose.file, loose.kind, system, stem(&name), &mut new)?;
+        self.make_room(&new)?;
         self.batch.loose.push(LooseWork {
             path: loose.file.path.clone(),
             kind: loose.kind,
@@ -491,8 +510,4 @@ impl<'a> Run<'a> {
         });
         Ok(())
     }
-}
-
-fn name_of(file: &SourceFile) -> String {
-    file.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }

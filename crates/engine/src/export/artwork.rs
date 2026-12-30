@@ -2,13 +2,13 @@
 //! pictures live in the vault's cache and can be rebuilt.
 
 use crate::error::IoPath;
+use crate::hash::sha256_of;
 use crate::{Error, Result};
 use formats::model::MediaType;
 use formats::rules::MediaSlot;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Rgba, RgbaImage};
-use sha2::{Digest, Sha256};
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -164,9 +164,10 @@ fn trims(kind: MediaType) -> bool {
 /// The same text as long as [`fit`] gives the same bytes.
 pub(super) fn recipe(sha256: &str, kind: MediaType, slot: &MediaSlot) -> String {
     let trim = trims(kind);
-    let recipe =
-        format!("{VERSION} {sha256} {trim} {:?} {:?} {:?}", slot.formats, slot.max, slot.canvas);
-    Sha256::digest(recipe).iter().map(|b| format!("{b:02x}")).collect()
+    sha256_of(format!(
+        "{VERSION} {sha256} {trim} {:?} {:?} {:?}",
+        slot.formats, slot.max, slot.canvas
+    ))
 }
 
 /// The upright picture, its real type, and whether the file said to turn it.

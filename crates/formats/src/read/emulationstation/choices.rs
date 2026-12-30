@@ -2,6 +2,7 @@
 //! passwords and Wi-Fi keys, so only the keys named here are ever kept.
 
 use super::super::read_file;
+use crate::paths::{file_name, file_stem};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::collections::HashMap;
@@ -96,7 +97,7 @@ impl Settings {
 
     /// The game is named by its file, without folder, `=` and `#`.
     pub fn game(&self, system: &str, file: &str) -> &[(&'static str, String)] {
-        let name = file.rsplit('/').next().unwrap_or(file).replace(['=', '#'], "");
+        let name = file_name(file).replace(['=', '#'], "");
         self.games.get(&(system.into(), name)).map_or(&[], Vec::as_slice)
     }
 }
@@ -113,8 +114,7 @@ pub(super) fn emulators_cfg(path: &Path) -> HashMap<String, String> {
 
 /// RetroPie's key for one game: everything outside `[A-Za-z0-9_-]` is removed.
 pub(super) fn retropie_key(system: &str, file: &str) -> String {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let stem = file_stem(file);
     let kept = |c: &char| c.is_ascii_alphanumeric() || *c == '_' || *c == '-';
     format!("{system}_{stem}").replace('/', "_").chars().filter(kept).collect()
 }

@@ -7,13 +7,11 @@ use crate::Result;
 use crate::export::Scope;
 use formats::model::{Field, MediaType};
 use rusqlite::{ToSql, named_params};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Which games to list. Everything that is set must hold.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Filter {
     /// Beginnings of words in titles, file names, genres, tags, system ids and system names.
     pub text: String,
@@ -30,8 +28,7 @@ pub struct Filter {
     pub among: Option<Vec<i64>>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Sort {
     #[default]
     Title,
@@ -42,7 +39,7 @@ pub enum Sort {
 }
 
 /// What a row of the list shows.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub id: i64,
     pub system: String,
@@ -60,7 +57,7 @@ pub struct Row {
     pub tags: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Page {
     pub rows: Vec<Row>,
     /// Games on all pages.
@@ -72,7 +69,7 @@ pub struct Page {
 }
 
 /// The games of one system.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SystemTotal {
     pub system: String,
     pub games: u64,

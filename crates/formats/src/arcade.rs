@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::sync::OnceLock;
 
-const VERSIONS: &str = include_str!("../../../data/arcade.tsv");
 const DEPENDENCIES: &str = include_str!("../../../data/arcade-dependencies.tsv");
 
 /// Longest chain of parents followed, so that a DAT with a loop ends.
@@ -119,46 +118,6 @@ pub fn known_dependency(name: &str) -> Option<Kind> {
             .collect()
     });
     known.get(name).copied()
-}
-
-/// What one emulator expects. No DAT is shipped, `dat` only says where its project has it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SetVersion {
-    pub version: &'static str,
-    /// `mame`, `fbneo`, `fba` or `hbmame`. Sets of different families are not interchangeable.
-    pub family: &'static str,
-    /// The set version follows the emulator's builds.
-    pub moving: bool,
-    pub dat: &'static str,
-}
-
-/// `product` is the target's product, `emulator` is `libretro/<core>` or a program.
-/// `None` means that the version is not known.
-pub fn set_version(product: &str, emulator: &str) -> Option<SetVersion> {
-    // Other names that RetroBat, Batocera and KNULLI use for two cores.
-    let emulator = match emulator {
-        "libretro/mame078plus" => "libretro/mame2003_plus",
-        "libretro/mame0139" => "libretro/mame2010",
-        other => other,
-    };
-    let row = |list: &str| {
-        VERSIONS.lines().skip(1).find_map(|line| {
-            let mut cells = line.split('\t');
-            let found = cells.next()? == list && cells.next()? == emulator;
-            let cells: Vec<&str> = cells.collect();
-            found.then(|| SetVersion {
-                version: cells.first().copied().unwrap_or_default(),
-                family: cells.get(1).copied().unwrap_or_default(),
-                moving: cells.get(2) == Some(&"moving"),
-                dat: cells.get(3).copied().unwrap_or_default(),
-            })
-        })
-    };
-    let general = row("any");
-    match row(product) {
-        Some(shipped) => Some(SetVersion { dat: general.map_or("", |g| g.dat), ..shipped }),
-        None => general,
-    }
 }
 
 /// Set names become file names, so a DAT must not be able to name another folder.
@@ -425,5 +384,4 @@ pub fn identify(lists: &[SetList], short_name: &str, entries: &[Entry]) -> Vec<M
 }
 
 #[cfg(test)]
-#[path = "arcade_tests.rs"]
 mod tests;

@@ -103,7 +103,7 @@ pub(super) fn build(
 
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     let manifest = Manifest::load(&request.root, &look.rules)?;
-    let mut destination = Destination::new(&request.root, &look.rules, &manifest);
+    let mut destination = Destination::new(&request.root, &look.rules, &manifest, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {

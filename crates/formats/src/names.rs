@@ -52,17 +52,10 @@ pub enum Flag {
     Trainer,
     Cracked,
     Translation,
-    /// Switch update of the game in `base_id`.
+    /// Of a Switch game.
     Update,
-    /// Switch add-on of the game in `base_id`.
+    /// Of a Switch game.
     AddOn,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Warning {
-    UnmatchedBracket,
-    /// Two revision tags. Both are kept.
-    RevisionConflict,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,8 +70,6 @@ pub struct FileName {
     pub regions: Vec<&'static str>,
     /// Language codes as No-Intro spells them, only those the name states.
     pub languages: Vec<String>,
-    /// `(M3)`: the number of languages, without saying which.
-    pub language_count: Option<u32>,
     /// As written, such as `Rev 1` or `v1.1`. Two are joined with `; `.
     pub revision: Option<String>,
     pub disc: Option<u32>,
@@ -93,29 +84,13 @@ pub struct FileName {
     pub date: Option<String>,
     pub publisher: Option<String>,
     pub alt_title: Option<String>,
-    /// The title without a leading list number, to offer to the person.
-    pub title_without_number: Option<String>,
-    /// Switch title id, and the id of the game it belongs to.
+    /// Of a Switch package.
     pub title_id: Option<String>,
-    pub base_id: Option<String>,
     /// Tags and loose text that mean nothing to us, as written.
     pub unknown_tags: Vec<String>,
-    pub warnings: Vec<Warning>,
 }
 
 impl FileName {
-    pub fn has(&self, flag: Flag) -> bool {
-        self.flags.iter().any(|(f, _)| *f == flag)
-    }
-
-    /// The region's usual language, for a name that states none.
-    pub fn implied_language(&self) -> Option<&'static str> {
-        match self.regions[..] {
-            [region] if self.languages.is_empty() => codes::usual_language(region),
-            _ => None,
-        }
-    }
-
     /// The details worth storing. An arcade set name gives none, so that it
     /// never competes with a title from a database.
     pub fn fields(&self) -> Fields {
@@ -153,12 +128,8 @@ impl FileName {
                 }
             }
             Tag::Languages(languages) => self.languages.extend(languages),
-            Tag::LanguageCount(count) => self.language_count = Some(count),
             Tag::Revision(revision) => match &mut self.revision {
-                Some(first) => {
-                    *first = format!("{first}; {revision}");
-                    self.warnings.push(Warning::RevisionConflict);
-                }
+                Some(first) => *first = format!("{first}; {revision}"),
                 none => *none = Some(revision),
             },
             Tag::Disc(disc) => {
@@ -177,23 +148,13 @@ impl FileName {
     }
 
     fn set_title_id(&mut self, id: String) {
-        // Updates end in 800. Add-ons have the fourth digit from the end raised by one.
-        let (head, tail) = id.split_at(13);
-        let fourth = u64::from_str_radix(&head[12..], 16).unwrap_or(0);
-        let fourth = if tail == "000" { fourth } else { fourth & !1 };
-        self.base_id = Some(format!("{}{fourth:X}000", &head[..12]));
-        match tail {
+        match &id[13..] {
             "000" => {}
             "800" => self.flags.push((Flag::Update, None)),
             _ => self.flags.push((Flag::AddOn, None)),
         }
         self.title_id = Some(id);
     }
-}
-
-/// macOS metadata (`._name`) and other hidden files are not games.
-pub fn is_hidden(file_name: &str) -> bool {
-    file_name.starts_with('.')
 }
 
 /// Reads a file or folder name. `arcade` says that the name is an arcade set
@@ -213,10 +174,7 @@ pub fn parse(file_name: &str, arcade: bool) -> FileName {
         return name;
     }
 
-    let (segments, unmatched) = tags::segments(stem);
-    if unmatched {
-        name.warnings.push(Warning::UnmatchedBracket);
-    }
+    let segments = tags::segments(stem);
     name.style = tags::detect(&segments, &extension);
     let title = read_segments(&mut name, stem, &segments);
     set_title(&mut name, title);
@@ -277,9 +235,6 @@ fn set_title(name: &mut FileName, title: &str) {
             name.apply(Tag::Revision(version.to_string()));
             title = rest.to_string();
         }
-    }
-    if name.style == Style::Free {
-        name.title_without_number = title::without_number(&title).map(str::to_string);
     }
     name.title = title::display(&title);
     name.sort_title = title::sort(&title);
@@ -346,7 +301,7 @@ pub struct DiscName {
 /// distinct disc numbers, which the caller checks.
 pub fn disc_name(file_name: &str) -> Option<DiscName> {
     let (stem, extension) = split_extension(file_name);
-    let (segments, _) = tags::segments(stem);
+    let segments = tags::segments(stem);
     let style = tags::detect(&segments, &extension);
     let mut rest = String::new();
     let mut found = None;

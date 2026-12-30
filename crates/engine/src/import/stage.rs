@@ -2,7 +2,7 @@
 //! source, and only then under their final names. `crate::copy` does the same for one file
 //! whose hash is known already.
 
-use super::again::Held;
+use super::known::Held;
 use super::source::SourceFile;
 use crate::catalog::files::{FileHash, FileKind, NewFile};
 use crate::durable;

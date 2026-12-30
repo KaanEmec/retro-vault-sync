@@ -1,5 +1,6 @@
 //! What a zip or 7z file holds, read from its table of contents. Nothing is unpacked.
 
+use formats::paths::extension;
 use sevenz_rust2::Archive;
 use std::collections::HashSet;
 use std::fs::File;
@@ -24,7 +25,7 @@ pub struct Member {
 }
 
 pub fn is_archive(name: &str) -> bool {
-    matches!(super::extension(name).as_str(), "zip" | "7z" | "dosz")
+    matches!(extension(name).as_str(), "zip" | "7z" | "dosz")
 }
 
 /// The files in an archive, or an error that says why it isn't safe or can't be read.

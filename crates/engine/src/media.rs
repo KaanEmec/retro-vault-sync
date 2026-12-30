@@ -74,7 +74,7 @@ pub fn add(
     let wanted = format!("{}/{stem}.{extension}", media_folder(&game.system, kind));
     let sha256 = hash::sha256(path, progress)?;
     let file = copy::add(vault, path, &sha256, FileKind::Media, &wanted, progress)?;
-    let media = NewMedia { file, kind, region: None, language: None, disc: None, source: None };
+    let media = NewMedia::named(file, kind, &name, None);
     vault.catalog.add_media(release, &media)?;
     Ok(())
 }

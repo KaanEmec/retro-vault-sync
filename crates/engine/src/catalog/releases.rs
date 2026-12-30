@@ -4,8 +4,9 @@ use super::edits::{FieldValue, Imported};
 use super::files::{FileHash, Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
-use formats::model::{Field, MediaType, SourceEntry};
-use formats::names::sort_title;
+use formats::model::{Field, MediaType};
+use formats::names::{self, sort_title};
+use formats::paths::file_stem;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -52,8 +53,6 @@ pub struct NewRelease {
     /// In order: a playlist, then its discs, each followed by its tracks.
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
-    /// The entry of `details.source` this release came from.
-    pub record: Option<SourceEntry>,
 }
 
 #[derive(Debug, Clone)]
@@ -68,7 +67,7 @@ pub struct NewPart {
     pub disc: Option<u32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NewMedia {
     pub file: i64,
     pub kind: MediaType,
@@ -76,6 +75,17 @@ pub struct NewMedia {
     pub language: Option<String>,
     pub disc: Option<u32>,
     pub source: Option<i64>,
+}
+
+impl NewMedia {
+    /// A file whose own name may say which edition or disc it shows, such as
+    /// `Voyage (Japan) (Disc 2).png`.
+    pub fn named(file: i64, kind: MediaType, name: &str, source: Option<i64>) -> NewMedia {
+        let name = names::parse(name, false);
+        let mut said = name.fields();
+        let (region, language) = (said.remove(&Field::Region), said.remove(&Field::Language));
+        NewMedia { file, kind, region, language, disc: name.disc, source }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -116,7 +126,7 @@ pub struct Media {
 }
 
 /// The entry of a game database that a release was recognised as.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Match {
     pub database: String,
     pub list: String,
@@ -165,11 +175,7 @@ impl Release {
     /// The title, or the file name of a game without one.
     pub fn title(&self) -> &str {
         self.shown(Field::Title)
-            .or_else(|| {
-                let name = &self.entry()?.name;
-                let name = name.rsplit('/').next()?;
-                Some(name.rsplit_once('.').map_or(name, |(stem, _)| stem))
-            })
+            .or_else(|| Some(file_stem(&self.entry()?.name)))
             .unwrap_or_default()
     }
 }
@@ -196,9 +202,6 @@ impl Catalog {
             for &field in new.details.values.keys() {
                 let value = new.details.value(field, FieldValue::default());
                 self.put_field(release, field, &value)?;
-            }
-            if let (Some(source), Some(record)) = (new.details.source, &new.record) {
-                self.keep_record(source, Some(release), record)?;
             }
             Ok(release)
         })
@@ -360,7 +363,7 @@ impl Catalog {
         system: &str,
         members: &[FileHash],
     ) -> Result<Option<i64>> {
-        let sums = |hashes: &[FileHash]| -> BTreeSet<(Option<String>, Option<u64>)> {
+        let sums = |hashes: &[FileHash]| -> BTreeSet<(String, Option<u64>)> {
             let is_member = |h: &&FileHash| h.algo == "crc32" && h.scope.starts_with("member:");
             hashes.iter().filter(is_member).map(|h| (h.value.clone(), h.size)).collect()
         };

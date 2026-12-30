@@ -2,10 +2,13 @@
 
 use super::destination::{is_one_file, link_out, within};
 use super::file_names::{FileSystem, key};
-use super::manifest::{Manifest, Owner, digest, digest_of};
+use super::manifest::{Manifest, Owner};
 use super::{PlannedFile, Reason, Source, State, What};
 use crate::Result;
 use crate::error::IoPath;
+use crate::hash::{self, sha256_of};
+use crate::progress::Progress;
+use formats::paths::{file_name, parent};
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io::ErrorKind;
@@ -29,12 +32,18 @@ pub(super) struct Destination<'a> {
     pub root: &'a Path,
     pub rules: &'a [FileSystem],
     pub manifest: &'a Manifest,
+    progress: &'a dyn Progress,
     folders: HashMap<String, Folder>,
 }
 
 impl<'a> Destination<'a> {
-    pub fn new(root: &'a Path, rules: &'a [FileSystem], manifest: &'a Manifest) -> Self {
-        Destination { root, rules, manifest, folders: HashMap::new() }
+    pub fn new(
+        root: &'a Path,
+        rules: &'a [FileSystem],
+        manifest: &'a Manifest,
+        progress: &'a dyn Progress,
+    ) -> Self {
+        Destination { root, rules, manifest, progress, folders: HashMap::new() }
     }
 
     /// Fails for a folder that leads out of the destination.
@@ -66,7 +75,7 @@ impl<'a> Destination<'a> {
     }
 
     fn look(&mut self, path: &str) -> Result<Option<(PathBuf, Metadata)>> {
-        let (folder, name) = split(path);
+        let (folder, name) = (parent(path), file_name(path));
         let wanted = key(name, self.rules);
         let Folder { place, files, .. } = self.folder(folder)?;
         Ok(files.get(&wanted).map(|there| (place.join(&there.name), there.found.clone())))
@@ -98,7 +107,7 @@ impl<'a> Destination<'a> {
 
     fn compare(&mut self, file: &mut PlannedFile) -> Result<()> {
         let manifest = self.manifest;
-        if let Some(name) = self.folder(split(&file.path).0)?.file_instead.clone() {
+        if let Some(name) = self.folder(parent(&file.path))?.file_instead.clone() {
             file.state = State::Conflicting;
             file.reason = Some(Reason::FileThere { name });
             return Ok(());
@@ -112,14 +121,16 @@ impl<'a> Destination<'a> {
             State::Identical
         } else if found.is_dir() {
             State::Conflicting
-        } else if let Owner::App(entry) = manifest.owner(&file.path, &place, &found)? {
+        } else if let Owner::App(entry) =
+            manifest.owner(&file.path, &place, &found, self.progress)?
+        {
             if entry.made_from == file.made_from {
                 file.size = entry.size;
                 State::Identical
             } else {
                 State::Updated
             }
-        } else if same_bytes(file, &place, &found)? {
+        } else if self.same_bytes(file, &place, &found)? {
             State::Identical
         } else {
             State::Conflicting
@@ -179,7 +190,7 @@ impl<'a> Destination<'a> {
             if found.is_dir() {
                 continue;
             }
-            let owner = manifest.owner(other, &place, &found)?;
+            let owner = manifest.owner(other, &place, &found, self.progress)?;
             match owner {
                 // An export stopped before it could remove the older one.
                 Owner::App(_) if file.state == State::Identical => {
@@ -210,11 +221,18 @@ impl<'a> Destination<'a> {
         }
         Ok(())
     }
-}
 
-/// The folder and the name.
-fn split(path: &str) -> (&str, &str) {
-    path.rsplit_once('/').unwrap_or(("", path))
+    /// Whether someone else already put the very same bytes there.
+    fn same_bytes(&self, file: &PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
+        let ours = match &file.source {
+            // The size of a fitted picture isn't known, but the original may have been copied.
+            Source::Picture { sha256, .. } => sha256.clone(),
+            _ if file.size != found.len() => return Ok(false),
+            Source::Vault { sha256, .. } => sha256.clone(),
+            Source::Bytes(bytes) => sha256_of(bytes),
+        };
+        Ok(hash::sha256(place, self.progress)? == ours)
+    }
 }
 
 /// A file that has the name of `folder`, or of one above it.
@@ -225,18 +243,8 @@ pub(super) fn file_instead(root: &Path, folder: &str) -> Option<String> {
 
 /// What the app can't replace: a file where a folder is needed, or the other way round.
 pub(super) fn in_the_way(root: &Path, path: &str) -> Option<Reason> {
-    match file_instead(root, split(path).0) {
+    match file_instead(root, parent(path)) {
         Some(name) => Some(Reason::FileThere { name }),
         None => root.join(path).is_dir().then_some(Reason::FolderThere),
     }
-}
-
-/// Whether someone else already put the very same bytes there.
-fn same_bytes(file: &PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
-    Ok(match &file.source {
-        // The size of a fitted picture isn't known, but the original may have been copied.
-        Source::Picture { sha256, .. } => digest(place)? == *sha256,
-        Source::Vault { sha256, .. } => file.size == found.len() && digest(place)? == *sha256,
-        Source::Bytes(bytes) => file.size == found.len() && digest(place)? == digest_of(bytes),
-    })
 }

@@ -4,17 +4,18 @@ use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileKind, NewFile};
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, ReleaseKind, Role};
+use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::model::{Field, Fields, MediaType, SourceEntry};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::time::UNIX_EPOCH;
 use tempfile::TempDir;
 
-/// An empty vault in the folder `vault` of a temporary folder.
+/// An empty vault in the folder `vault` of a temporary folder. Its bin is the folder `bin` beside it.
 pub fn vault() -> (TempDir, Vault) {
     let dir = tempfile::tempdir().unwrap();
-    let vault = Vault::create(&dir.path().join("vault")).unwrap();
+    let mut vault = Vault::create(&dir.path().join("vault")).unwrap();
+    vault.bin = fixtures::bin;
     (dir, vault)
 }
 
@@ -29,7 +30,7 @@ pub fn put(vault: &Vault, kind: FileKind, path: &str, bytes: &[u8]) -> i64 {
         kind,
         size: bytes.len() as u64,
         mtime: time.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64,
-        sha256: Some(format!("{:x}", Sha256::digest(bytes))),
+        sha256: Some(sha256_of(bytes)),
     };
     vault.catalog.add_file(&file).unwrap()
 }
@@ -54,7 +55,6 @@ pub fn game(system: &str, title: &str) -> NewRelease {
         details: details(None, &[(Field::Title, title)]),
         parts: Vec::new(),
         media: Vec::new(),
-        record: None,
     }
 }
 
@@ -104,12 +104,8 @@ pub fn voyage(vault: &Vault) -> i64 {
         extra: vec![("x-fixture".into(), "keep this field".into())],
         ..SourceEntry::default()
     };
-    let release = NewRelease {
-        details,
-        parts,
-        media: covers.to_vec(),
-        record: Some(record),
-        ..game("psx", "")
-    };
-    catalog.add_release(&release).unwrap()
+    let release = NewRelease { details, parts, media: covers.to_vec(), ..game("psx", "") };
+    let id = catalog.add_release(&release).unwrap();
+    catalog.keep_record(source, Some(id), &record).unwrap();
+    id
 }

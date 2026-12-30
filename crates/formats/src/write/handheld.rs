@@ -1,11 +1,12 @@
 //! Lists of the small handheld firmwares. Most of them exist only to change a title.
 
-use super::{Output, file_stem, place, shown};
+use super::{Output, place, shown};
 use crate::gamelist::{self, Dialect};
 use crate::imgs::{append_mame_csv, parse_alias, render_alias};
 use crate::minui::{self, MapEntry, display_name};
 use crate::model::{ExportGame, Field, MediaType};
 use crate::muos;
+use crate::paths::{extension, file_stem, parent};
 use crate::rules::Target;
 use crate::systems;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -84,11 +85,10 @@ fn dialect(target: &Target) -> &'static Dialect {
 /// Files in the console folder that the firmware shows.
 fn games_on_card(out: &Output, games: &[ExportGame], list: &str) -> Vec<String> {
     let types = shown_types(out, &games[0]);
-    let folder = list.rsplit_once('/').map_or("", |(folder, _)| folder);
-    let mut names = (out.destination.files)(folder);
+    let mut names = (out.destination.files)(parent(list));
     names.sort();
     names.retain(|name| {
-        let kind = name.rsplit_once('.').map_or("", |(_, kind)| kind).to_ascii_lowercase();
+        let kind = extension(name);
         let accepted = match types.is_empty() {
             true => !["xml", "db", "bak", "txt", "png"].contains(&kind.as_str()),
             false => types.contains(&kind),

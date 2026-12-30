@@ -57,17 +57,6 @@ pub fn split_version(title: &str) -> Option<(&str, &str)> {
     (last.len() <= 2).then(|| (&title[..start], &title[start + 1..]))
 }
 
-/// `03 - Star Hopper` gives `Star Hopper`. `1942 Squadron` is all title.
-pub fn without_number(title: &str) -> Option<&str> {
-    let digits = title.len() - title.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    if !(1..=3).contains(&digits) {
-        return None;
-    }
-    let rest = title[digits..].trim_start();
-    let rest = rest.strip_prefix("- ").or_else(|| rest.strip_prefix(". "))?;
-    (!rest.trim().is_empty()).then(|| rest.trim())
-}
-
 /// `StarHopper` gives `Star Hopper`.
 pub fn split_at_capitals(text: &str) -> String {
     let mut spaced = String::new();

@@ -50,7 +50,7 @@ There is no public place for questions yet; it comes with the first release. Unt
 
 ## Contribute
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) says where code belongs.
+- [ARCHITECTURE.md](ARCHITECTURE.md) says where code belongs, and [How a game travels](docs/how-a-game-travels.md) follows one through it.
 - [data/README.md](data/README.md) explains how to add a target. Often it needs no code.
 - Before a change is merged, these must pass:
 

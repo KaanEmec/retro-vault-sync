@@ -2,6 +2,7 @@
 
 use crate::minui::folder_tag;
 use crate::model::{ExportGame, Field, Moved};
+use crate::paths::{file_name, file_stem};
 use crate::playlist::thumbnail_name;
 use crate::rules::{DiscLayout, MediaSlot, Target, Writer};
 use crate::systems;
@@ -38,11 +39,6 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
     Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem }
 }
 
-pub(crate) fn file_stem(name: &str) -> &str {
-    let name = name.rsplit('/').next().unwrap_or(name);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
-}
-
 /// Where a list or another file for a game's console belongs, relative to the export root.
 pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
     let stem = shown(target, &game.entry).stem;
@@ -50,7 +46,7 @@ pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
         Some(rest) => match &game.moved.games {
             // The files of a firmware in there are named after the folder itself.
             Some(moved) => {
-                let name = moved.rsplit('/').next().unwrap_or(moved);
+                let name = file_name(moved);
                 moved.clone() + &fill(target, rest, game, name, stem, "")
             }
             None => fill(target, path, game, &game.folder, stem, ""),

@@ -1,6 +1,6 @@
 //! What a file type says by itself. This is the weakest evidence.
 
-use crate::scan::{extension, file_name};
+use formats::paths::{extension, file_name};
 use formats::systems;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;

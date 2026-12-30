@@ -2,7 +2,6 @@
 
 use crate::error::{ApiError, Result};
 use crate::library::{self, FileStatus, Tag};
-use crate::names::file_name;
 use crate::state::App;
 use crate::system_files::{self, SystemFileRow};
 use engine::catalog::edits::Edit;
@@ -16,6 +15,7 @@ use engine::vault::Vault;
 use formats::detect;
 use formats::model::{Field, MediaType};
 use formats::names;
+use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};

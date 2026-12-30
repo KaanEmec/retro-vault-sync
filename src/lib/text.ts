@@ -652,6 +652,7 @@ export const text = {
     changeSystem: 'Change system',
     changeSystemOf: (folder: string) => `Change system of ${folder}`,
     chooseSystem: 'Choose system',
+    foundBy: (reason: string) => `Found: ${reason}`,
     suggested: 'Suggested',
     allSystems: 'All systems',
     use: (system: string) => `Use ${system}`,

@@ -107,17 +107,6 @@ fn an_arcade_set_name_is_not_split_into_words() {
 }
 
 #[test]
-fn a_usual_language_is_implied_only_for_one_region_without_languages() {
-    let implied = |name| parse(name, false).implied_language();
-    assert_eq!(implied("Star Hopper (USA).sfc"), Some("En"));
-    assert_eq!(implied("Moon Farm (Japan) (Proto).gb"), Some("Ja"));
-    assert_eq!(implied("\u{c9}toile (France).sfc"), Some("Fr"));
-    assert_eq!(implied("Metro Runner (Japan, USA).md"), None);
-    assert_eq!(implied("Tiny Kart (World).nes"), None);
-    assert_eq!(implied("Tiny Kart (UK) (Uk,Ru).gba"), None);
-}
-
-#[test]
 fn the_details_beside_title_and_region_are_kept() {
     let beta = parse("Moon Farm (USA) (Beta 2) (1994-03-11).sfc", false);
     assert_eq!(beta.date.as_deref(), Some("1994-03-11"));
@@ -137,21 +126,17 @@ fn the_details_beside_title_and_region_are_kept() {
     assert_eq!(unknown_publisher.fields()[&Field::ReleaseDate], "1988-05");
 
     let tower = parse("Glass Tower, The (19xx)(Loom)(GB)(M3)[aka Tower].tap", false);
-    assert_eq!(tower.language_count, Some(3));
+    assert!(tower.unknown_tags.is_empty());
     assert_eq!(tower.alt_title.as_deref(), Some("Tower"));
     assert_eq!(tower.sort_title, "Glass Tower, The");
     assert!(!tower.fields().contains_key(&Field::ReleaseDate));
 
     let whdload = parse("StarHopper_v1.2_AGA_2Disk.lha", false);
     assert_eq!(whdload.unknown_tags, ["AGA"]);
-
-    let numbered = parse("03 - Star Hopper.zip", false);
-    assert_eq!(numbered.title_without_number.as_deref(), Some("Star Hopper"));
-    assert_eq!(parse("1942 Squadron.nes", false).title_without_number, None);
 }
 
 #[test]
-fn switch_updates_and_add_ons_point_to_their_base_game() {
+fn switch_updates_and_add_ons_have_an_id_and_a_version() {
     for (file, id, revision) in [
         ("Cloud Diver [0100ABCDEF012000][v0].nsp", "0100ABCDEF012000", "v0"),
         ("Cloud Diver [UPD] [0100ABCDEF012800][v131072].nsp", "0100ABCDEF012800", "v131072"),
@@ -159,7 +144,6 @@ fn switch_updates_and_add_ons_point_to_their_base_game() {
     ] {
         let name = parse(file, false);
         assert_eq!(name.title_id.as_deref(), Some(id));
-        assert_eq!(name.base_id.as_deref(), Some("0100ABCDEF012000"), "{file}");
         assert_eq!(name.revision.as_deref(), Some(revision));
     }
 }
@@ -197,11 +181,6 @@ fn a_copy_number_is_not_a_sega_region() {
 
 #[test]
 fn odd_names_are_read_without_panicking() {
-    assert_eq!(parse("Star Hopper (USA.sfc", false).warnings, [Warning::UnmatchedBracket]);
-    assert_eq!(
-        parse("Star Hopper (USA) (Rev A) (Rev 1).sfc", false).warnings,
-        [Warning::RevisionConflict]
-    );
     assert_eq!(parse("Star Hopper v1.2", false).title, "Star Hopper v1.2");
     assert_eq!(parse("Star Hopper (USA).sfc . ", false).title, "Star Hopper");
     assert_eq!(parse("(USA).sfc", false).regions, ["USA"]);
@@ -213,12 +192,6 @@ fn odd_names_are_read_without_panicking() {
         title_key(garbage);
     }
     parse(&"(".repeat(100_000), false);
-}
-
-#[test]
-fn metadata_files_from_macos_are_hidden() {
-    assert!(is_hidden("._Star Hopper (USA).sfc"));
-    assert!(!is_hidden("Star Hopper (USA).sfc"));
 }
 
 #[test]

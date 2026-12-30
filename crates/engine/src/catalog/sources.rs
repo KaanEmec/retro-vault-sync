@@ -3,14 +3,15 @@
 use super::{Catalog, from_json, id_list, to_json};
 use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
-use serde::{Deserialize, Serialize};
+use formats::paths::parent;
+use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 const ARCADE_LIST: &str = "arcade_list";
 
 /// A library that was imported. The same root and product is the same source.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
     pub id: i64,
     pub product: String,
@@ -70,8 +71,7 @@ impl Catalog {
         for (release, key, console, extra) in rows {
             let origin = origins.entry(release).or_insert_with(|| {
                 let below = key.strip_prefix(&console).unwrap_or(&key).trim_start_matches('/');
-                let folder = below.rsplit_once('/').map_or("", |(folder, _)| folder);
-                Origin { folder: folder.into(), unknown: Vec::new() }
+                Origin { folder: parent(below).into(), unknown: Vec::new() }
             });
             if extra != "[]" {
                 let extra: Vec<(String, String)> = from_json(&extra)?;

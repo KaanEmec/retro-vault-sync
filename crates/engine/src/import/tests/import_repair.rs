@@ -27,10 +27,11 @@ fn check_repair(damage: impl Fn(&Vault, &StoredFile, &Path)) {
     // Larger than what the samples cover.
     let content = bytes(1, 200_000);
     write(dir.path(), "nes/Orbit.nes", &content);
-    let (_vault_dir, vault) = vault();
+    let (vault_dir, vault) = vault();
     import(&vault, &read(dir.path()));
     let before = only_file(&vault);
     damage(&vault, &before, &dir.path().join("nes/Orbit.nes"));
+    let changed = fs::read(place(&vault, &before)).ok();
 
     let source = read(dir.path());
     let plan = planned(&source, &Choices::default(), Some(&vault));
@@ -48,6 +49,8 @@ fn check_repair(damage: impl Fn(&Vault, &StoredFile, &Path)) {
     assert_eq!((after.id, after.path, after.status), (before.id, before.path, Status::Available));
     assert_eq!(fs::read(vault.root().join("roms/nes/Orbit.nes")).unwrap(), content);
     assert_eq!(on_disk(&vault), ["roms/nes/Orbit.nes"]);
+    // Somebody may have changed it on purpose.
+    assert_eq!(fs::read(vault_dir.path().join("bin/Orbit.nes")).ok(), changed);
 }
 
 fn place(vault: &Vault, file: &StoredFile) -> std::path::PathBuf {
@@ -90,6 +93,26 @@ fn a_file_that_was_damaged_in_silence_comes_back() {
         fs::write(&place, bytes(9, 200_000)).unwrap();
         set_time(&place, &fs::metadata(source).unwrap());
     });
+}
+
+#[test]
+fn a_changed_file_stays_when_there_is_no_bin() {
+    let dir = tempdir().unwrap();
+    tree(dir.path(), &[("nes/Orbit.nes", &rom::nes(1)), ("nes/Tide.nes", &rom::nes(2))]);
+    let (_vault_dir, mut vault) = vault();
+    import(&vault, &read(dir.path()));
+    let place = vault.root().join("roms/nes/Orbit.nes");
+    fs::write(&place, b"a translation").unwrap();
+    fs::remove_file(vault.root().join("roms/nes/Tide.nes")).unwrap();
+    vault.bin = |_| Err(std::io::Error::other("no bin"));
+
+    let report = import(&vault, &read(dir.path()));
+    assert_eq!(fs::read(&place).unwrap(), b"a translation");
+    let [failed] = &report.failed[..] else { panic!("{:?}", report.failed) };
+    assert_eq!(failed.name, "Orbit");
+    assert!(failed.detail.contains("was changed and stays"), "{}", failed.detail);
+    assert_eq!(report.restored.len(), 1, "the missing one needs no bin");
+    assert_eq!(on_disk(&vault), ["roms/nes/Orbit.nes", "roms/nes/Tide.nes"]);
 }
 
 #[test]

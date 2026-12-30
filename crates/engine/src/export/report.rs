@@ -1,6 +1,6 @@
 //! What the destination won't show, and what is left to do, before and after an export.
 
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use super::media::Choice;
 use super::place::Notice;
 use super::warnings::{Cause, Checks};
@@ -9,6 +9,7 @@ use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::releases::Release;
 use formats::model::{ExportGame, Field, MediaType};
+use formats::paths::file_name;
 use formats::players;
 use formats::rules::Target;
 use formats::write::{Kept, kept};
@@ -211,7 +212,7 @@ impl Losses {
                 continue;
             };
             // Without them, launchers show the file's name and sort by the title.
-            let name = split_type(base_name(&listed.entry)).0;
+            let name = split_type(file_name(&listed.entry)).0;
             let is_same = match field {
                 Field::Title => shown == name,
                 Field::SortTitle => shown == release.title(),
@@ -329,7 +330,7 @@ impl Report {
             }
         }
         let renamed = plan.files.iter().filter_map(|file| {
-            let to = base_name(&file.path).to_string();
+            let to = file_name(&file.path).to_string();
             Some(Renamed { from: file.renamed_from.clone()?, to })
         });
         let (steps, help) = steps(plan);

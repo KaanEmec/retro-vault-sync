@@ -10,6 +10,7 @@ use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
 use crate::model::{Field, SourceEntry, SourceLibrary, SourceMedia};
+use crate::paths::file_stem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -66,10 +67,9 @@ pub(super) fn read(
                     continue;
                 };
                 let (kind, guessed) = kind_of_tag(tag);
-                game.media.push(SourceMedia { kind, path, guessed, region: None });
+                game.media.push(SourceMedia { kind, path, guessed });
             }
-            let file = relative.rsplit('/').next().unwrap_or(&relative);
-            let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+            let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
             by_name.add(&[stem, &title], &mut game.media);
             games.push(game);

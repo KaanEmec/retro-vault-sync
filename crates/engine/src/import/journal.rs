@@ -83,7 +83,7 @@ pub(super) fn check_drive(vault: &Vault, operation: i64, now: &Identity) -> Resu
     Err(Error::Refused(format!("{place} is not the drive that this import started with")))
 }
 
-/// What a stopped import was about: the plan that [`super::run`] stored. Read the source with
+/// What a stopped import was about: the plan that [`super::begin`] stored. Read the source with
 /// it again, then call `run` with the same operation.
 pub fn journal(vault: &Vault, operation: i64) -> Result<(Request, Choices)> {
     let plan: Plan = from_json(vault.catalog.operation(operation)?.1)?;
@@ -96,7 +96,7 @@ fn from_json<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result
 }
 
 /// Unfinished copies that [`discard`] removes.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DiscardPreview {
     pub files: usize,
     pub bytes: u64,
@@ -115,17 +115,17 @@ pub fn discard_preview(vault: &Vault, operation: i64) -> Result<DiscardPreview> 
 
 /// Gives up the rest of a stopped import. Games that are in the vault stay.
 pub fn discard(vault: &Vault, operation: i64) -> Result<Report> {
-    let report = stopped(vault, operation)?;
+    let report = report(vault, operation, &[OperationState::Interrupted])?;
     stage::clean_up(vault, operation)?;
     vault.catalog.set_operation(operation, OperationState::Discarded, &report)?;
     Ok(report)
 }
 
-/// The report of an import that can continue.
-pub(super) fn stopped(vault: &Vault, operation: i64) -> Result<Report> {
+/// The report of an import that is in one of these states.
+pub(super) fn report(vault: &Vault, operation: i64, states: &[OperationState]) -> Result<Report> {
     let (about, _, report) = vault.catalog.operation(operation)?;
-    if about.kind != OperationKind::Import || about.state != OperationState::Interrupted {
-        return Err(Error::Refused("this is not an import that was stopped".into()));
+    if about.kind != OperationKind::Import || !states.contains(&about.state) {
+        return Err(Error::Refused("this is not an import that can continue".into()));
     }
     report.map_or(Ok(Report::default()), from_json)
 }

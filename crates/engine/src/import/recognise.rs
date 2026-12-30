@@ -1,7 +1,6 @@
 //! Recognises games by their bytes. That reads every file once, so it runs after the import,
 //! in the background, and goes on where it stopped.
 
-use super::arcade::is_arcade;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
@@ -13,11 +12,13 @@ use crate::identify::content::sniff;
 use crate::identify::types;
 use crate::progress::Progress;
 use crate::reference::{self, Evidence, Fingerprint, Reference};
-use crate::scan::{FoundFile, archive, file_name, stem};
+use crate::scan::{FoundFile, archive};
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
 use formats::names::title_key;
+use formats::paths::file_stem;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -125,7 +126,7 @@ fn look_up(
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
-        if is_known || is_arcade(&release.system) {
+        if is_known || has_sets(&release.system) {
             catalog.set_looked_up(release.id, database)?;
             continue;
         }
@@ -136,7 +137,7 @@ fn look_up(
         if files.is_empty() || !files.iter().all(|file| is_read(hashes.get(file))) {
             continue;
         }
-        let name = stem(file_name(&release.entry().unwrap_or(&release.parts[0]).name));
+        let name = file_stem(&release.entry().unwrap_or(&release.parts[0]).name);
         let found = match by_content(vault, reference, &release, &hashes)? {
             Some(found) => Some(found),
             None => reference.name(&release.system, name)?,
@@ -218,9 +219,9 @@ fn forms(hashes: &[FileHash]) -> BTreeMap<&str, Fingerprint> {
         let form = forms.entry(&hash.scope).or_default();
         form.size = hash.size;
         match hash.algo.as_str() {
-            "crc32" => form.crc32 = hash.value.clone(),
-            "md5" => form.md5 = hash.value.clone(),
-            "sha1" => form.sha1 = hash.value.clone(),
+            "crc32" => form.crc32 = Some(hash.value.clone()),
+            "md5" => form.md5 = Some(hash.value.clone()),
+            "sha1" => form.sha1 = Some(hash.value.clone()),
             _ => {}
         }
     }

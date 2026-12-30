@@ -25,7 +25,6 @@ fn a_scan_leaves_the_source_as_it_was() {
     write(dir.path(), "ROMs/nes/Orbit.zip", &zip(&[("Orbit.nes", b"orbit")]));
     let before = Snapshot::take(dir.path());
     let scan = scan(dir.path(), &()).unwrap();
-    assert!(scan.complete);
     assert_eq!(scan.files.len(), 10);
     assert!(scan.notes.is_empty());
     assert!(before.diff(&Snapshot::take(dir.path())).is_empty());
@@ -84,11 +83,6 @@ fn paths_with_extra_dots_and_slashes_are_the_same_path() {
     let odd = dir.path().join(".").join("a").join(".").join("b");
     let odd = PathBuf::from(format!("{}//", odd.display()));
     assert_eq!(scan(&odd, &()).unwrap().root, dir.path().join("a").join("b"));
-
-    assert_eq!(resolve("", "./a//b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a", "./b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a/c", "../b").as_deref(), Some("a/b"));
-    assert_eq!(resolve("a", "../../b"), None);
 }
 
 #[test]
@@ -254,7 +248,7 @@ mod links {
     }
 
     #[test]
-    fn stopping_a_scan_of_50_000_files_returns_what_was_found() {
+    fn a_scan_of_50_000_files_can_be_stopped() {
         let dir = tempfile::tempdir().unwrap();
         // 500 real files, seen through 100 folders.
         for n in 0..500 {
@@ -263,13 +257,12 @@ mod links {
         for n in 1..100 {
             symlink("000", dir.path().join(format!("{n:03}"))).unwrap();
         }
-        let stopped = scan(dir.path(), &StopAfter(20_000, AtomicUsize::new(0))).unwrap();
-        assert!(!stopped.complete);
-        assert!((19_000..20_000).contains(&stopped.files.len()), "{}", stopped.files.len());
-        assert!(stopped.files.is_sorted_by(|a, b| a.path < b.path));
+        let stop = StopAfter(20_000, AtomicUsize::new(0));
+        assert!(matches!(scan(dir.path(), &stop), Err(Error::Cancelled)));
+        assert!(stop.1.into_inner() < 20_100, "it went on after the stop");
 
         let whole = scan(dir.path(), &()).unwrap();
-        assert!(whole.complete);
+        assert!(whole.files.is_sorted_by(|a, b| a.path < b.path));
         assert_eq!(whole.files.len(), 50_000);
         assert_eq!(whole.below("042").len(), 500);
     }

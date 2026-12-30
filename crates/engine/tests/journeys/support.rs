@@ -13,7 +13,8 @@ use tempfile::{TempDir, tempdir};
 
 pub fn new_vault() -> (TempDir, Vault) {
     let dir = tempdir().unwrap();
-    let vault = Vault::create(&dir.path().join("vault")).unwrap();
+    let mut vault = Vault::create(&dir.path().join("vault")).unwrap();
+    vault.bin = fixtures::bin;
     (dir, vault)
 }
 
@@ -35,7 +36,9 @@ pub fn plan_import(vault: &Vault, source: &Source, choices: &Choices) -> ImportP
 }
 
 pub fn import(vault: &Vault, source: &Source) -> import::Report {
-    let report = import::run(vault, source, &Choices::default(), None, &()).unwrap();
+    let choices = Choices::default();
+    let id = import::begin(vault, source, &choices).unwrap();
+    let report = import::run(vault, source, &choices, id, &()).unwrap();
     assert_eq!(report.failed, []);
     report
 }

@@ -66,7 +66,7 @@ pub(super) fn go_on(vault: &Vault) -> Report {
     let (request, choices) = journal(vault, id).unwrap();
     let reference = Reference::none();
     let source = Source::read(request, Lists { reference: &reference, arcade: &[] }, &()).unwrap();
-    run(vault, &source, &choices, Some(id), &()).unwrap()
+    run(vault, &source, &choices, id, &()).unwrap()
 }
 
 #[test]
@@ -137,9 +137,8 @@ fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {
         let crash = StopAt::new(at, true);
         let root = vault.root().to_path_buf();
         let choices = Choices::default();
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            run(&vault, &source, &choices, None, &crash).unwrap()
-        }));
+        let result =
+            catch_unwind(AssertUnwindSafe(|| start(&vault, &source, &choices, &crash).unwrap()));
         if result.is_ok() {
             break;
         }
@@ -147,9 +146,6 @@ fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {
         let vault = Vault::open(&root).unwrap();
         let (_, games) = contents(&vault);
         assert!(games.iter().all(|game| expected.1.contains(game)), "crash {at}: {games:?}");
-        if vault.catalog.operations().unwrap().is_empty() {
-            continue; // It hadn't started to copy.
-        }
         stopped += 1;
         let report = go_on(&vault);
         assert_eq!(contents(&vault), expected, "crash {at}");
@@ -166,12 +162,28 @@ fn a_stopped_import_keeps_whole_games_and_cleans_up() {
     let dir = tempdir().unwrap();
     let source = library(dir.path());
     let (_vault_dir, vault) = vault();
-    let result = run(&vault, &source, &Choices::default(), None, &StopAt::new(12, false));
+    let result = start(&vault, &source, &Choices::default(), &StopAt::new(12, false));
     assert!(matches!(result, Err(crate::Error::Cancelled)));
     assert_eq!(last_operation(&vault).1, OperationState::Interrupted);
     let (files, _) = contents(&vault);
     assert_eq!(Vec::from_iter(files.into_keys()), on_disk(&vault));
     assert_eq!(fs::read_dir(vault.root().join("cache")).unwrap().count(), 0);
+}
+
+#[test]
+fn an_import_that_stops_while_comparing_can_continue() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_vault_dir, vault) = vault();
+    let choices = Choices::default();
+    let id = begin(&vault, &source, &choices).unwrap();
+    assert_eq!(last_operation(&vault), (id, OperationState::Running));
+    assert!(begin(&vault, &source, &choices).is_err(), "one at a time");
+    let result = run(&vault, &source, &choices, id, &StopAt::new(0, false));
+    assert!(matches!(result, Err(crate::Error::Cancelled)));
+    assert_eq!(last_operation(&vault), (id, OperationState::Interrupted));
+    assert!(on_disk(&vault).is_empty());
+    assert_eq!(go_on(&vault).games_added, 2);
 }
 
 #[test]
@@ -182,7 +194,7 @@ fn a_discarded_import_removes_only_unfinished_copies() {
     let root = vault.root().to_path_buf();
     // The crash comes after the files got their names and before the catalog knows them.
     let crash = CrashAtStage { stage: "saving", left: Mutex::new(2) };
-    let run = || run(&vault, &source, &Choices::default(), None, &crash);
+    let run = || start(&vault, &source, &Choices::default(), &crash);
     assert!(catch_unwind(AssertUnwindSafe(run)).is_err());
     drop(vault);
 
@@ -241,7 +253,7 @@ fn import_while(
     action: impl Fn() + Sync,
 ) -> crate::Result<Report> {
     let meanwhile = Meanwhile { stage, file, action, done: Mutex::new(false) };
-    run(vault, source, &Choices::default(), None, &meanwhile)
+    start(vault, source, &Choices::default(), &meanwhile)
 }
 
 #[test]
@@ -325,7 +337,7 @@ fn an_import_that_cannot_begin_does_not_block_the_next_one() {
     fs::create_dir_all(&cache).unwrap();
     let allow = |mode| fs::set_permissions(&cache, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o555);
-    let result = run(&vault, &source, &Choices::default(), None, &());
+    let result = start(&vault, &source, &Choices::default(), &());
     allow(0o755);
     assert!(result.is_err());
     assert_eq!(last_operation(&vault).1, OperationState::Interrupted);
@@ -427,7 +439,7 @@ fn progress_never_goes_back_and_ends_at_the_total() {
     let source = library(dir.path());
     let (_vault_dir, vault) = vault();
     let log = Log(Mutex::default());
-    run(&vault, &source, &Choices::default(), None, &log).unwrap();
+    start(&vault, &source, &Choices::default(), &log).unwrap();
     let log = log.0.into_inner().unwrap().into_inner();
     assert!(log.is_sorted_by_key(|(done, _)| *done));
     let (done, total) = *log.last().unwrap();
@@ -444,7 +456,7 @@ fn layout_b_with_answers_gives_the_same_game_as_layout_a() {
     let (_dir_b, vault_b) = vault();
     let group = &planned(&source, &Choices::default(), None).groups[0];
     let choices = as_console(&group.id, "psx");
-    run(&vault_b, &source, &choices, None, &()).unwrap();
+    start(&vault_b, &source, &choices, &()).unwrap();
 
     let (from_a, from_b) = (&releases(&vault_a)[0], &releases(&vault_b)[0]);
     let parts = |vault: &Vault, game: &Release| -> Vec<_> {
@@ -466,13 +478,31 @@ fn layout_b_with_answers_gives_the_same_game_as_layout_a() {
 }
 
 #[test]
+fn a_picture_keeps_the_edition_and_disc_that_its_name_says() {
+    let dir = tempdir().unwrap();
+    let cover = fixtures::png(8, 8, [1, 2, 3]);
+    tree(
+        dir.path(),
+        &[
+            ("snes/Orbit (Japan) (En,Ja) (Disc 2).sfc", &rom::snes(1, false)),
+            ("snes/covers/Orbit (Japan) (En,Ja) (Disc 2).png", &cover),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    let picture = &releases(&vault)[0].media[0];
+    let said = (picture.region.as_deref(), picture.language.as_deref(), picture.disc);
+    assert_eq!(said, (Some("Japan"), Some("En; Ja"), Some(2)));
+}
+
+#[test]
 fn two_pictures_that_fit_equally_well_become_a_question() {
     let dir = tempdir().unwrap();
     fixtures::layout_b(dir.path());
     let source = read(dir.path());
     let group = &planned(&source, &Choices::default(), None).groups[0];
     let (_vault_dir, vault) = vault();
-    let report = run(&vault, &source, &as_console(&group.id, "psx"), None, &()).unwrap();
+    let report = start(&vault, &source, &as_console(&group.id, "psx"), &()).unwrap();
     assert_eq!(report.questions, 2);
     let game = &releases(&vault)[0];
     assert!(game.media.is_empty());

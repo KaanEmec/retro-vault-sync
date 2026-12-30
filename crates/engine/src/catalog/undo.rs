@@ -35,7 +35,7 @@ impl Before {
 }
 
 /// The change that Undo would take back.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     pub id: i64,
     /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers` or

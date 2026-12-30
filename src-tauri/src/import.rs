@@ -9,12 +9,11 @@ use crate::{database, log, vault};
 use engine::Error;
 use engine::export::destination::{check_apart, drive_of};
 use engine::import::again::Compared;
-use engine::import::arcade::is_arcade;
 use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
 use engine::progress::Progress;
 use engine::reference::Reference;
 use engine::vault::Vault;
-use formats::arcade::SetList;
+use formats::arcade::{SetList, has_sets};
 use formats::detect::{self, Found};
 use formats::read::{self, ReadError};
 use serde::{Deserialize, Serialize};
@@ -258,7 +257,7 @@ fn plan(
     };
     // An answer on the review screen comes too late for a comparison with the list.
     let is_compared = |group: &engine_import::plan::PlannedGroup| {
-        group.suggestion.is_none() && group.system.as_deref().is_some_and(is_arcade)
+        group.suggestion.is_none() && group.system.as_deref().is_some_and(has_sets)
     };
     let has_arcade = plan.groups.iter().any(is_compared);
     Ok(ImportPlan {
@@ -309,7 +308,8 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     let games = plan.new_games as u64;
     operations::start(app, None, move |vault, copy: &Copy| {
         copy.expect_games(games);
-        engine_import::run(vault, &scan.source, &choices.choices, None, copy)?;
+        let id = engine_import::begin(vault, &scan.source, &choices.choices)?;
+        engine_import::run(vault, &scan.source, &choices.choices, id, copy)?;
         Ok(())
     })
 }
@@ -322,7 +322,7 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
         let (_, list) = arcade::open(&for_reading)?;
         let lists = Lists { reference: &lists(&for_reading), arcade: one(&list) };
         let source = read_source(request, lists, copy)?;
-        engine_import::run(vault, &source, &choices, Some(operation), copy)?;
+        engine_import::run(vault, &source, &choices, operation, copy)?;
         Ok(())
     })
 }

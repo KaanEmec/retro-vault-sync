@@ -1,5 +1,4 @@
 use super::*;
-use crate::catalog::files::HashState;
 use crate::catalog::releases::{NewPart, NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::testing::{details, game, part, put, vault, voyage};
@@ -110,8 +109,7 @@ fn one_bios_that_14_games_need_clears_one_problem_and_all_warnings() {
     let mut candidate = Candidate::read(&path, scan::single(&path).unwrap(), &()).unwrap();
     // The digest of the real file, which these bytes don't have.
     for hash in candidate.hashes.iter_mut().filter(|hash| hash.algo == "md5") {
-        assert_eq!(hash.state, HashState::Done);
-        hash.value = Some(EU_BIOS.into());
+        hash.value = EU_BIOS.into();
     }
     let missing = missing(&vault, es_de(), &system_file(&problems()[0].id)).unwrap();
     let found = missing.compare(&candidate).unwrap();
@@ -235,6 +233,7 @@ fn a_changed_file_can_get_its_old_content_back() {
     let found = check(&vault, None, &wanted, &dir.path().join("copy.nes"), &()).unwrap();
     accept(&vault, None, &[found], &()).unwrap();
     assert_eq!(fs::read(vault.root().join("roms/nes/Orbit.nes")).unwrap(), b"original");
+    assert_eq!(fs::read(dir.path().join("bin/Orbit.nes")).unwrap(), b"damaged");
     assert_eq!(vault.catalog.problems().unwrap(), []);
     let again = check(&vault, None, &wanted, &dir.path().join("copy.nes"), &());
     assert!(matches!(again, Err(Error::Refused(_))), "nothing is missing any more");

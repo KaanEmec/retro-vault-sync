@@ -49,7 +49,16 @@ fn planned(source: &Source, choices: &Choices, vault: Option<&Vault>) -> ImportP
 }
 
 fn import(vault: &Vault, source: &Source) -> Report {
-    run(vault, source, &Choices::default(), None, &()).unwrap()
+    start(vault, source, &Choices::default(), &()).unwrap()
+}
+
+fn start(
+    vault: &Vault,
+    source: &Source,
+    choices: &Choices,
+    progress: &dyn Progress,
+) -> crate::Result<Report> {
+    run(vault, source, choices, begin(vault, source, choices)?, progress)
 }
 
 /// Puts a folder that wasn't recognised under a console.

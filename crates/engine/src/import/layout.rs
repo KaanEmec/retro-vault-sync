@@ -1,11 +1,11 @@
 //! What a game looks like in the vault: where its files go, and the details it starts with.
 
-use super::arcade::is_arcade;
 use super::source::FoundGame;
 use super::stage::Wanted;
 use crate::catalog::edits::Imported;
-use crate::scan::stem;
+use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
+use formats::paths::stem;
 
 /// What the source says about a game, and what the app works out for the gaps.
 pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
@@ -44,7 +44,7 @@ pub(super) fn part_paths(
     let own = format!("{console}/{}{}", stem(&game.name), numbered(number));
     let in_folder = |folder: &str| names.iter().map(|name| format!("{folder}/{name}")).collect();
     // The names of arcade sets and of folders that are games must stay.
-    if is_arcade(system) || game.is_folder {
+    if has_sets(system) || game.is_folder {
         let folder = if number == 1 { &console } else { &own };
         let own_folder = (game.is_folder && !is_addition).then_some(3);
         return Wanted { files: in_folder(folder), own_folder };

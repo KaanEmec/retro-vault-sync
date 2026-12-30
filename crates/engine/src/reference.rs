@@ -9,7 +9,6 @@ use std::path::Path;
 use formats::dat::name_key;
 use formats::names::{self, title_key};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
-use sha2::{Digest, Sha256};
 
 use crate::{Error, Result, hash};
 
@@ -178,8 +177,7 @@ impl Reference {
     pub(crate) fn id(&self) -> Result<Option<String>> {
         let lists = self.lists()?.into_iter();
         let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
-        let digest = Sha256::digest(format!("{names:?}"));
-        Ok(self.is_available().then(|| hash::hex(&digest)))
+        Ok(self.is_available().then(|| hash::sha256_of(format!("{names:?}"))))
     }
 
     pub fn lists(&self) -> Result<Vec<List>> {

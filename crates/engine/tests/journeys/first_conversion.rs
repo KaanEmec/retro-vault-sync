@@ -51,7 +51,8 @@ fn from_own_folders() -> (TempDir, Vault) {
     let group = &plan_import(&vault, &source, &Choices::default()).groups[0];
     let shelf = GroupChoice { id: group.id.clone(), system: Some("psx".into()), included: true };
     let choices = Choices { groups: vec![shelf], ..Choices::default() };
-    let report = import::run(&vault, &source, &choices, None, &()).unwrap();
+    let id = import::begin(&vault, &source, &choices).unwrap();
+    let report = import::run(&vault, &source, &choices, id, &()).unwrap();
     assert_eq!((report.games_added, report.questions), (1, 2));
     let asked = vault.catalog.questions(QuestionState::Open).unwrap();
     let ids: Vec<i64> = asked.iter().map(|question| question.id).collect();

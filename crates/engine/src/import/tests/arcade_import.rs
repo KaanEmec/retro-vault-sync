@@ -179,14 +179,17 @@ fn every_version_that_fits_is_stored_and_strangers_stay_unverified() {
 
 #[test]
 fn a_set_of_another_version_with_the_same_name_keeps_its_name_in_a_folder() {
-    let (first, second) = (tempdir().unwrap(), tempdir().unwrap());
-    tree(first.path(), &[("arcade/orbitk.zip", &set(&["shared1"]))]);
-    tree(second.path(), &[("arcade/orbitk.zip", &set(&["shared1", "newer"]))]);
-    let (_vault_dir, vault) = vault();
-    import(&vault, &read(first.path()));
-    import(&vault, &read(second.path()));
-    let path = vault.root().join("roms/arcade/orbitk (2)/orbitk.zip");
-    assert_eq!(fs::read(path).unwrap(), set(&["shared1", "newer"]));
+    for system in ["arcade", "taitofx1"] {
+        let (first, second) = (tempdir().unwrap(), tempdir().unwrap());
+        let file = format!("{system}/orbitk.zip");
+        tree(first.path(), &[(&file, &set(&["shared1"]))]);
+        tree(second.path(), &[(&file, &set(&["shared1", "newer"]))]);
+        let (_vault_dir, vault) = vault();
+        import(&vault, &read(first.path()));
+        import(&vault, &read(second.path()));
+        let path = vault.root().join(format!("roms/{system}/orbitk (2)/orbitk.zip"));
+        assert_eq!(fs::read(path).unwrap(), set(&["shared1", "newer"]), "{system}");
+    }
 }
 
 /// EmulationStation shows the short name of a set that nobody scraped.
@@ -203,7 +206,7 @@ fn a_short_name_in_a_game_list_is_no_title() {
     let (_vault_dir, vault) = vault();
     let source = read_with(dir.path(), None, &[sets("2")]);
     let systems: Vec<_> = source.groups.iter().map(|group| group.system.as_deref()).collect();
-    assert!(systems.iter().all(|system| system.is_some_and(crate::import::arcade::is_arcade)));
+    assert!(systems.iter().all(|system| system.is_some_and(formats::arcade::has_sets)));
     import(&vault, &source);
     assert_eq!(by_file(&vault, "orbitk.zip").title(), "Orbit Kite (World)");
     assert_eq!(by_file(&vault, "orbitkj.zip").title(), "My Kite");

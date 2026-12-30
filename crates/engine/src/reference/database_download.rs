@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 
 use super::Reference;
 use crate::error::IoPath;
 use crate::progress::Progress;
-use crate::{Error, Result};
+use crate::{Error, Result, hash};
 
 #[cfg(test)]
 mod tests;
@@ -127,7 +126,7 @@ pub fn download(manifest: &Manifest, database: &Path, progress: &dyn Progress) -
     let part = part_of(database, &sha256);
     remove_parts(database, Some(&part))?;
     fetch(manifest, &part, progress)?;
-    if digest(&part)? != sha256 {
+    if hash::sha256(&part, progress)? != sha256 {
         fs::remove_file(&part).at(&part)?;
         return Err(failed(&manifest.url, "the file is damaged and was thrown away, try again"));
     }
@@ -187,12 +186,6 @@ fn fetch(manifest: &Manifest, part: &Path, progress: &dyn Progress) -> Result<()
         return Err(failed(url, "the download stopped halfway, try again to continue"));
     }
     file.sync_all().at(part)
-}
-
-fn digest(path: &Path) -> Result<String> {
-    let mut hasher = Sha256::new();
-    io::copy(&mut File::open(path).at(path)?, &mut hasher).at(path)?;
-    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Puts a database file, gzip compressed or plain, in place. This is also how a

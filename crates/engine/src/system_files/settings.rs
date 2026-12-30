@@ -9,9 +9,9 @@ use super::sources::Found;
 use crate::Result;
 use crate::hash;
 use crate::progress::Progress;
-use crate::scan::{extension, file_name, note, scan, stem};
+use crate::scan::{note, scan};
 use formats::model::SettingsFile;
-use sha2::{Digest, Sha256};
+use formats::paths::{extension, file_name, file_stem};
 use std::path::{Path, PathBuf};
 
 /// Real settings files have a few kilobytes.
@@ -65,7 +65,6 @@ pub(super) fn collect(
         return Ok(());
     }
     let scan = scan(&hint.path, progress)?;
-    progress.check()?;
     for file in &scan.files {
         let path = scan.full_path(&file.path);
         if is_main_file(&file.path) {
@@ -113,7 +112,7 @@ fn of_retroarch(path: PathBuf, place: &str) -> Option<FoundSettings> {
         (["config", core, _], _) if kind != "remap" => Some(*core),
         _ => return None,
     };
-    let name = stem(file_name(place));
+    let name = file_stem(place);
     Some(FoundSettings {
         path,
         sha256: String::new(),
@@ -141,7 +140,7 @@ fn keep_if_safe(mut settings: FoundSettings, found: &mut Found, personal: &mut V
                 personal.push(path.clone());
             }
             // Of the bytes that were looked at, so that a later login is never copied.
-            settings.sha256 = hash::hex(&Sha256::digest(&bytes));
+            settings.sha256 = hash::sha256_of(&bytes);
             found.settings.push(settings);
         }
     }

@@ -3,8 +3,8 @@
 
 use super::{Game, Grouping, ReleaseKind, Role};
 use crate::identify::content::{array, read_at};
-use crate::scan::{extension, file_name};
 use formats::names;
+use formats::paths::{extension, file_name};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;

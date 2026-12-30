@@ -7,6 +7,7 @@ mod tests;
 use super::{ReadError, files_in, folders_in, holds_games, system_of};
 use crate::detect::Found;
 use crate::model::{SourceLibrary, SourceSystem};
+use crate::paths::file_name;
 use crate::systems;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -64,7 +65,7 @@ impl Walk<'_> {
         if !path.canonicalize().is_ok_and(|real| self.seen.insert(real)) {
             return true;
         }
-        if systems::is_known(last(name)) {
+        if systems::is_known(file_name(name)) {
             self.add(name.into(), path, true);
             return true;
         }
@@ -90,7 +91,7 @@ impl Walk<'_> {
         if !holds_games(path) {
             return;
         }
-        let name = last(&folder);
+        let name = file_name(&folder);
         // A name that means one console everywhere needs no table of a launcher.
         let system = match systems::find(name) {
             _ if !is_known => None,
@@ -99,8 +100,4 @@ impl Walk<'_> {
         };
         self.library.systems.push(SourceSystem { folder, path: path.to_path_buf(), system });
     }
-}
-
-fn last(name: &str) -> &str {
-    name.rsplit('/').next().unwrap_or(name)
 }
