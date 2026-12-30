@@ -16,6 +16,9 @@ pub struct Match {
     pub verified: bool,
 }
 
+/// How many databases a game remembers being looked up in.
+const KEPT_LOOKUPS: usize = 8;
+
 impl Catalog {
     pub fn set_match(&self, release: i64, found: &Match) -> Result<()> {
         self.execute(
@@ -66,9 +69,23 @@ impl Catalog {
         )
     }
 
+    /// Keeps the databases that the game was looked up in before, too, so that a vault used on
+    /// two computers with different files isn't looked up again at each change. Old versions
+    /// of the project's database drop out after a few.
     pub(crate) fn set_looked_up(&self, release: i64, databases: &[String]) -> Result<()> {
+        let before: Vec<String> =
+            self.rows("SELECT database FROM lookups WHERE release_id = ?1", [release], |r| {
+                r.get(0)
+            })?;
+        let mut all = databases.to_vec();
+        for id in before.iter().flat_map(|ids| ids.split(' ')) {
+            if !id.is_empty() && !all.iter().any(|known| known == id) {
+                all.push(id.to_string());
+            }
+        }
+        all.truncate(databases.len().max(KEPT_LOOKUPS));
         let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
-        self.execute(sql, (release, databases.join(" ")))?;
+        self.execute(sql, (release, all.join(" ")))?;
         Ok(())
     }
 
