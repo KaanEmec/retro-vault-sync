@@ -20,6 +20,7 @@ import { fail, mediaBytes, reference, systemName, VAULT_PATH, vaultAt, type Worl
 type ImportApi = Pick<
   Api,
   | 'scanSource'
+  | 'skyscraperCache'
   | 'planImport'
   | 'startImport'
   | 'chooseArcadeList'
@@ -363,6 +364,7 @@ export function importApi(world: World): ImportApi {
         ),
       )
     },
+    skyscraperCache: async () => world.skyscraperCache,
     planImport: async (_scanId, choices) => plan(choices),
     async importGames(_scanId, groups) {
       const files = vaultFiles()

@@ -139,6 +139,7 @@ commands! {
         cancel_task(task: String) -> ();
         plan_import(scan_id: String, choices: ImportChoices) -> ImportPlan;
         start_import(scan_id: String, choices: ImportChoices) -> Operation;
+        skyscraper_cache() -> Option<PathBuf>;
     }
     review {
         import_games(scan_id: String, groups: Vec<GroupChoice>) -> ImportCollection;

@@ -60,8 +60,8 @@ pub(super) fn read(
                 path,
                 fields: entry.fields,
                 raw: entry.raw,
-                media: Vec::new(),
                 extra: entry.extra,
+                ..SourceEntry::default()
             };
             choices.apply(&system.name, &relative, &mut game);
             for (tag, written) in &entry.media {
@@ -71,7 +71,13 @@ pub(super) fn read(
                     continue;
                 };
                 let (kind, guessed) = kind_of_tag(tag);
-                game.media.push(SourceMedia { kind, path, guessed });
+                game.media.push(SourceMedia {
+                    kind,
+                    path,
+                    guessed,
+                    smaller: false,
+                    provided: None,
+                });
             }
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();

@@ -101,6 +101,9 @@ export interface Api {
   /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
   scanSource(request: T.ScanRequest): Promise<T.ImportPlan>
   cancelTask(task: T.TaskName): Promise<void>
+  /** Skyscraper's cache on this computer, offered as a source of media and details. `null`
+   *  without one. */
+  skyscraperCache(): Promise<string | null>
   /** The same scan with other choices. */
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
   /** Answers at once, before any file is compared. A chosen `newVaultPath` is created first, and
@@ -265,6 +268,7 @@ const tauri: Api = {
 
   scanSource: (request) => invoke('scan_source', { request }),
   cancelTask: (task) => invoke('cancel_task', { task }),
+  skyscraperCache: () => invoke('skyscraper_cache'),
   planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
   startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
   importGames: (scanId, groups) => invoke('import_games', { scanId, groups }),

@@ -267,5 +267,11 @@ impl Art {
 
 /// A picture the source says nothing about, so its kind is a guess.
 pub(super) fn picture(entry: &mut SourceEntry, kind: MediaType, path: &Path) {
-    entry.media.push(SourceMedia { kind, path: path.to_path_buf(), guessed: true });
+    entry.media.push(SourceMedia {
+        kind,
+        path: path.to_path_buf(),
+        guessed: true,
+        smaller: false,
+        provided: None,
+    });
 }

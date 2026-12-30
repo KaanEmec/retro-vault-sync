@@ -57,6 +57,9 @@
     {#if !wizard.plan!.gameDatabase}
       <p class="note"><Icon name="doc" />{text.import.noDatabase}</p>
     {/if}
+    {#if wizard.plan!.source.product === 'skyscraper-cache'}
+      <p class="note"><Icon name="doc" />{text.import.skyscraperMatches}</p>
+    {/if}
     {#each sections as [verdict, kinds, icon, tone] (verdict)}
       {const shown = $derived(
         lines.filter((one) => (kinds as readonly string[]).includes(one.kind)),

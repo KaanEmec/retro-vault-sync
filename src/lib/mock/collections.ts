@@ -113,6 +113,15 @@ const launchbox: Omit<T.ImportSource, 'path'> = {
   staysBehind: ['Titles and other edits', 'Favourites', 'Artwork'],
 }
 
+const skyscraper: Omit<T.ImportSource, 'path'> = {
+  product: 'skyscraper-cache',
+  productName: 'Skyscraper cache',
+  version: null,
+  evidence: ['snes/db.xml', 'snes/quickid.xml'],
+  support: 'full',
+  staysBehind: [],
+}
+
 const empty = { lists: [], noGameFiles: false, saves: 0, settings: [], excluded: [] }
 const samples = ['Sunward', 'Golden Vista', 'Quiet Planet']
 const smallDetails = bit('title') | bit('genre') | bit('release_date') | bit('players')
@@ -387,7 +396,9 @@ export function collectionAt(path: string, withMedia: boolean): Collection {
         ? attic()
         : name === 'Media collection'
           ? mediaOnly()
-          : small(name, withMedia || name === 'OLD CARD')
+          : name === 'cache'
+            ? { ...mediaOnly(), source: skyscraper }
+            : small(name, withMedia || name === 'OLD CARD')
   // One folder can't hold two files of one name.
   const taken = new Set<string>()
   for (const game of found.games) {

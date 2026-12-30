@@ -368,7 +368,7 @@ fn rating(raw: &str) -> Value {
 }
 
 /// `1`, `1-4`. An open range such as `2+` has no form in the vault.
-fn players(raw: &str) -> Option<String> {
+pub(crate) fn players(raw: &str) -> Option<String> {
     let (low, high) = raw.split_once('-').unwrap_or((raw, raw));
     let (low, high): (u32, u32) = (low.trim().parse().ok()?, high.trim().parse().ok()?);
     match (low, high) {
@@ -381,7 +381,7 @@ fn players(raw: &str) -> Option<String> {
 
 /// Year, month and day of `YYYYMMDD` with an optional time. A shorter date, or zeros for the
 /// month or day, means that the rest isn't known.
-fn release_date(raw: &str) -> Option<String> {
+pub(crate) fn release_date(raw: &str) -> Option<String> {
     let date = raw.split('T').next()?;
     if !matches!(date.len(), 4 | 6 | 8) || !date.bytes().all(|b| b.is_ascii_digit()) {
         return None;

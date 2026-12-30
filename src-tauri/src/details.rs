@@ -14,7 +14,7 @@ use engine::locate::Wanted;
 use engine::media;
 use engine::vault::Vault;
 use formats::detect;
-use formats::model::{Field, MediaType};
+use formats::model::{Field, MediaType, Provided, SourceEntry};
 use formats::names;
 use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,9 @@ pub struct FieldValue {
     pub original: Option<String>,
     pub edited: bool,
     pub source: Option<String>,
+    /// The site that gave the original to the source, and when, for a scraper's cache.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provided: Option<Provided>,
 }
 
 #[derive(Debug, Serialize)]
@@ -193,7 +196,7 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
             by: found.algo,
             verified: found.verified,
         }),
-        fields: fields(&game, &name_of),
+        fields: fields(&game, &name_of, &records),
         other_fields: records
             .iter()
             .flat_map(|(source, record)| record.extra.iter().map(move |extra| (source, extra)))
@@ -248,12 +251,19 @@ fn issue(vault: &Vault, game: &Release, status: Status) -> Result<Option<GameIss
     })
 }
 
-fn fields(game: &Release, name_of: &dyn Fn(Option<i64>) -> Option<String>) -> Vec<FieldValue> {
+fn fields(
+    game: &Release,
+    name_of: &dyn Fn(Option<i64>) -> Option<String>,
+    records: &[(i64, SourceEntry)],
+) -> Vec<FieldValue> {
     let mut names: Vec<Field> = CORE_FIELDS.to_vec();
     names.extend(game.fields.keys().filter(|field| !CORE_FIELDS.contains(field)));
     let value = |field: Field| {
         let value = game.fields.get(&field).cloned().unwrap_or_default();
+        let mut of_source = records.iter().filter(|(source, _)| Some(*source) == value.source);
+        let provided = of_source.find_map(|(_, record)| record.provided.get(&field));
         FieldValue {
+            provided: provided.cloned().filter(|_| value.imported.is_some()),
             field,
             value: value.shown().map(String::from),
             edited: value.is_personal(),

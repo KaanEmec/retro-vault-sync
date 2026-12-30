@@ -204,6 +204,7 @@ impl Catalog {
                         language: r.get("language")?,
                         disc: r.get("disc")?,
                         source: r.get("source_id")?,
+                        smaller: false,
                     };
                     Ok((r.get("release_id")?, new))
                 },

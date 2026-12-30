@@ -166,6 +166,21 @@ pub struct SourceEntry {
     pub media: Vec<SourceMedia>,
     /// Fields without a place in [`Field`], as `(name, raw value)` in source order.
     pub extra: Vec<(String, String)>,
+    /// Who gave each of `fields` and when, for a source that keeps it, such as a scraper's cache.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub provided: BTreeMap<Field, Provided>,
+    /// SHA-1 of the launched file as the source recorded it, for an entry without its file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
+}
+
+/// Where a value came from: the site or tool that gave it, and when, as
+/// `2026-11-03T12:00:00Z` if the source says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Provided {
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -175,6 +190,12 @@ pub struct SourceMedia {
     /// The source doesn't say what the picture shows, so the kind is a guess.
     #[serde(default)]
     pub guessed: bool,
+    /// The source may have made the picture smaller than the original. It is no original, and
+    /// never takes the place of a picture that a game has.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub smaller: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provided: Option<Provided>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

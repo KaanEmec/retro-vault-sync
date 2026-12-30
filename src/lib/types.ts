@@ -308,6 +308,14 @@ export interface FieldValue {
   edited: boolean
   /** Library the original came from. */
   source: string | null
+  /** The site that gave the original to a scraper's cache, and when. */
+  provided?: Provided
+}
+
+export interface Provided {
+  by: string
+  /** UTC, such as `2026-01-01T00:00:00Z`. */
+  at?: string
 }
 
 export interface SourceField {

@@ -1,7 +1,8 @@
 //! Media and details for games that the vault has. The rules settle before the copy what an
 //! import may replace, on every route. The rule "Ask me" shows the differences side by side,
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
-//! rule, only by an answer for its own game, and a replaced picture stays in the vault.
+//! rule, only by an answer for its own game, and a replaced picture stays in the vault. A picture
+//! that the source may have made smaller never takes the place of one that the game has.
 
 use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
@@ -244,7 +245,8 @@ pub fn differences(
             let is_linked =
                 release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
             let had = had.get(&picture.kind).copied().unwrap_or_default();
-            if is_linked || !had.any || !seen.insert(picture.kind) {
+            // A picture that may have been made smaller only comes beside, so nothing is asked.
+            if is_linked || !had.any || picture.smaller || !seen.insert(picture.kind) {
                 continue;
             }
             let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
@@ -470,11 +472,10 @@ impl Settle<'_> {
             if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
                 continue;
             }
-            let kind = Kind::Media(new.kind);
             let had = had.get(&new.kind).copied().unwrap_or_default();
-            let rule = self.overwrite.rule(kind);
+            let rule = self.overwrite.rule(Kind::Media(new.kind));
             let is_first = seen.insert(new.kind);
-            match placing(rule, had, self.answers.of(kind, self.game, had.chosen), is_first) {
+            match self.place(new.kind, had, is_first, new.smaller) {
                 Placing::Leave => {}
                 Placing::Link => {
                     brought.kept += usize::from(rule == Rule::Overwrite && had.chosen && is_first);
@@ -533,12 +534,26 @@ impl Settle<'_> {
         brings
     }
 
-    /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
-    pub fn count_media(&self, kind: MediaType, had: Had, effects: &mut Effects) {
+    /// Where a new picture goes. One that may have been made smaller never takes the place of
+    /// the main one, and isn't asked about. It comes beside it, where the person can choose it.
+    fn place(&self, kind: MediaType, had: Had, is_first: bool, smaller: bool) -> Placing {
         let rule = self.overwrite.rule(Kind::Media(kind));
-        let answer = self.answers.of(Kind::Media(kind), self.game, had.chosen);
-        effects.questions += usize::from(rule == Rule::Ask);
-        match placing(rule, had, answer, true) {
+        match placing(
+            rule,
+            had,
+            self.answers.of(Kind::Media(kind), self.game, had.chosen),
+            is_first,
+        ) {
+            Placing::Main { .. } | Placing::Ask if smaller => Placing::Link,
+            placing => placing,
+        }
+    }
+
+    /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
+    pub fn count_media(&self, kind: MediaType, had: Had, smaller: bool, effects: &mut Effects) {
+        let rule = self.overwrite.rule(Kind::Media(kind));
+        effects.questions += usize::from(rule == Rule::Ask && !smaller);
+        match self.place(kind, had, true, smaller) {
             Placing::Main { .. } => effects.replaced += 1,
             Placing::Ask => effects.unanswered += 1,
             Placing::Link => {

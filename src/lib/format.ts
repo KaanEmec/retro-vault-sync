@@ -21,3 +21,7 @@ export const count = (value: number, one: string, many = `${one}s`) =>
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 /** `30 Dec 2026, 10:12` in the person's time zone. */
 export const dateTime = (utc: string) => dates.format(new Date(utc))
+
+const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
+/** `30 Dec 2026` in the person's time zone. */
+export const date = (utc: string) => days.format(new Date(utc))

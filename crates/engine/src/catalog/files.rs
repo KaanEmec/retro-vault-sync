@@ -142,6 +142,16 @@ impl Catalog {
         Ok(found)
     }
 
+    /// Files whose whole bytes have one of these SHA-1 checksums, in lower-case hex.
+    pub fn files_with_sha1(&self, values: &[String]) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT DISTINCT file_id FROM file_hashes WHERE algo = 'sha1' AND scope = 'raw'
+               AND value IN (SELECT value FROM json_each(?1)) ORDER BY file_id",
+            [super::to_json(&values)?],
+            |r| r.get(0),
+        )
+    }
+
     /// Files that could be a copy of one with such a size.
     pub fn files_with_sizes(&self, sizes: &[u64]) -> Result<Vec<StoredFile>> {
         self.rows(

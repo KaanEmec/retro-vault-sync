@@ -7,10 +7,12 @@ pub mod disc;
 mod layouts;
 mod media;
 pub mod rom;
+mod skyscraper;
 mod snapshot;
 
 pub use layouts::{alternate_cover, cover, layout_a, layout_b};
 pub use media::{jpeg, png, zip};
+pub use skyscraper::{CachedGame, FEBRUARY, JANUARY, skyscraper_cache};
 pub use snapshot::{Diff, Snapshot};
 
 use std::fs;

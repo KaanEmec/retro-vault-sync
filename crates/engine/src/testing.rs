@@ -64,7 +64,7 @@ pub fn part(name: &str, file: i64, role: Role) -> NewPart {
 }
 
 pub fn media(file: i64, kind: MediaType) -> NewMedia {
-    NewMedia { file, kind, region: None, language: None, disc: None, source: None }
+    NewMedia { file, kind, region: None, language: None, disc: None, source: None, smaller: false }
 }
 
 /// A two-disc game from an ES-DE library, with two covers and a field nobody knows.

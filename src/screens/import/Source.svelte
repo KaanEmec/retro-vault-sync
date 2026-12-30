@@ -15,11 +15,17 @@
 
   /** 1. Where are your games? A click starts reading. */
   let cards = $state.raw<Drive[]>([])
-  const fromCard = $derived(cards.some((card) => card.path === wizard.path))
+  /** Skyscraper's cache: media and details for games of the vault. */
+  let cache = $state<string | null>(null)
+  const fromList = $derived(
+    cards.some((card) => card.path === wizard.path) || (cache !== null && cache === wizard.path),
+  )
 
   onMount(async () => {
     try {
-      cards = (await api.drives()).filter((drive) => drive.kind === 'card' && drive.online)
+      const [drives, found] = await Promise.all([api.drives(), api.skyscraperCache()])
+      cards = drives.filter((drive) => drive.kind === 'card' && drive.online)
+      cache = found
     } catch (error) {
       app.fail(error)
     }
@@ -40,7 +46,7 @@
 
 {#snippet own(kind: 'folder' | 'file')}
   {const chosen = $derived(
-    wizard.path !== null && !fromCard && /\.\w{1,4}$/.test(wizard.path) === (kind === 'file'),
+    wizard.path !== null && !fromList && /\.\w{1,4}$/.test(wizard.path) === (kind === 'file'),
   )}
   <Row
     icon={kind}
@@ -68,6 +74,15 @@
         onclick={() => wizard.choose(card.path)}
       />
     {/each}
+    {#if cache}
+      <Row
+        icon="stack"
+        title={text.import.skyscraper}
+        text={text.import.skyscraperText}
+        chosen={cache === wizard.path}
+        onclick={() => wizard.choose(cache!)}
+      />
+    {/if}
     {@render own('folder')}
     {@render own('file')}
   </div>
