@@ -3,7 +3,7 @@
 use super::{Catalog, from_json, to_json};
 use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -26,8 +26,21 @@ pub(crate) struct SourcePlace {
     pub games: BTreeMap<String, PathBuf>,
     /// Every launched file.
     pub files: Vec<PathBuf>,
-    /// Some of the pictures and videos.
+    /// One picture or video of every folder that has some.
     pub media: Vec<PathBuf>,
+}
+
+/// The part of a [`SourceEntry`] that says where its files lay.
+#[derive(Deserialize)]
+struct Place {
+    folder: String,
+    path: PathBuf,
+    media: Vec<MediaPlace>,
+}
+
+#[derive(Deserialize)]
+struct MediaPlace {
+    path: PathBuf,
 }
 
 impl Catalog {
@@ -60,36 +73,33 @@ impl Catalog {
     pub(crate) fn source_places(&self) -> Result<Vec<SourcePlace>> {
         let mut places: Vec<SourcePlace> = Vec::new();
         for Source { id, product, root, .. } in self.sources()? {
-            let entries: Vec<(String, String, String)> = self.rows(
-                "SELECT key, json_extract(record, '$.folder'), json_extract(record, '$.path')
-                 FROM source_records WHERE source_id = ?1 ORDER BY key",
+            let entries: Vec<(String, Place)> = self.rows(
+                "SELECT key, record FROM source_records WHERE source_id = ?1 ORDER BY key",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, from_json(r.get_ref(1)?.as_str()?)?)),
             )?;
             let mut games = BTreeMap::new();
             let mut files = Vec::with_capacity(entries.len());
-            for (key, folder, path) in entries {
-                let path = PathBuf::from(path);
+            let mut media = BTreeMap::new();
+            for (key, entry) in entries {
                 // `<folder>/<path below it>` is the end of the path.
-                if !games.contains_key(&folder)
-                    && let Some(below) = key.strip_prefix(&folder)
+                if !games.contains_key(&entry.folder)
+                    && let Some(below) = key.strip_prefix(&entry.folder)
                 {
                     let depth = Path::new(below.trim_start_matches('/')).components().count();
-                    if let Some(place) = path.ancestors().nth(depth) {
-                        games.insert(folder, place.to_path_buf());
+                    if let Some(place) = entry.path.ancestors().nth(depth) {
+                        games.insert(entry.folder, place.to_path_buf());
                     }
                 }
-                files.push(path);
+                files.push(entry.path);
+                for file in entry.media {
+                    let Some(folder) = file.path.parent() else { continue };
+                    if !media.contains_key(folder) {
+                        media.insert(folder.to_path_buf(), file.path);
+                    }
+                }
             }
-            // Two of each kind and console say where the others are.
-            let media: Vec<[String; 2]> = self.rows(
-                "SELECT min(json_extract(m.value, '$.path')), max(json_extract(m.value, '$.path'))
-                 FROM source_records, json_each(record, '$.media') m WHERE source_id = ?1
-                 GROUP BY json_extract(record, '$.folder'), json_extract(m.value, '$.kind')",
-                [id],
-                |r| Ok([r.get(0)?, r.get(1)?]),
-            )?;
-            let media = media.into_iter().flatten().map(PathBuf::from).collect();
+            let media = media.into_values().collect();
             places.push(SourcePlace { product, root: root.into(), games, files, media });
         }
         Ok(places)
