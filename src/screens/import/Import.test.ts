@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/svelte'
 import type { Api } from '../../lib/api'
 import type { World } from '../../lib/mock'
 import type { ImportPlan } from '../../lib/types'
+import { app } from '../../lib/app.svelte'
 import { openApp, railItem } from '../../open-app'
 import { wizard } from './wizard.svelte'
 
@@ -813,6 +814,26 @@ describe('media and details for games I have', () => {
     expect(await within(again()).findByText('1 accepted')).toBeVisible()
     expect(Object.keys(wizard.choices!.notSame)).toHaveLength(1)
     expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
+  })
+
+  test('a new vault takes no answers about the games of the open one', async () => {
+    const { user, world } = await matches()
+    const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+    await user.click(within(cantTell).getAllByRole('button', { name: 'Review' })[0]!)
+    await heading('Is this the same game?')
+    await user.keyboard('1')
+    await user.keyboard('2')
+    await heading('Are these the same games?')
+    expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
+    expect(Object.keys(wizard.choices!.notSame)).toHaveLength(1)
+    // The vault went away meanwhile, and What to import asks for the folder of a new one.
+    app.vault = { state: 'none' }
+    wizard.go('what')
+    world.picks = ['/Volumes/External/New Vault']
+    await user.click(await screen.findByRole('button', { name: 'Choose vault folder' }))
+    await waitFor(() => expect(wizard.choices!.newVaultPath).toBe('/Volumes/External/New Vault'))
+    expect(wizard.choices!.matched).toEqual({})
+    expect(wizard.choices!.notSame).toEqual({})
   })
 
   test('different games say why they stay out and cannot be accepted', async () => {
