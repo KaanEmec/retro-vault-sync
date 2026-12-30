@@ -187,7 +187,7 @@ fn a_folder_that_is_left_out_loses_only_its_games() {
     assert_eq!(left_out.examples, ["Tide.nes"]);
 
     let (_vault_dir, vault) = vault();
-    run(&vault, &source, &choices, None, &()).unwrap();
+    start(&vault, &source, &choices, &()).unwrap();
     assert_eq!(titles(&vault), ["Orbit"]);
 }
 

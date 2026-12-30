@@ -149,7 +149,7 @@ impl Run<'_> {
             catalog.finish_steps(self.operation, &batch.steps)?;
             catalog.set_operation(self.operation, OperationState::Running, &report)
         })?;
-        self.report = report;
+        *self.report = report;
         self.entries.extend(entries);
         self.report_saving();
         self.stage.committed(!refused.is_empty())?;

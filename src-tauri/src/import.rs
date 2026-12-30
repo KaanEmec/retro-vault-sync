@@ -308,7 +308,8 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     let games = plan.new_games as u64;
     operations::start(app, None, move |vault, copy: &Copy| {
         copy.expect_games(games);
-        engine_import::run(vault, &scan.source, &choices.choices, None, copy)?;
+        let id = engine_import::begin(vault, &scan.source, &choices.choices)?;
+        engine_import::run(vault, &scan.source, &choices.choices, id, copy)?;
         Ok(())
     })
 }
@@ -321,7 +322,7 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
         let (_, list) = arcade::open(&for_reading)?;
         let lists = Lists { reference: &lists(&for_reading), arcade: one(&list) };
         let source = read_source(request, lists, copy)?;
-        engine_import::run(vault, &source, &choices, Some(operation), copy)?;
+        engine_import::run(vault, &source, &choices, operation, copy)?;
         Ok(())
     })
 }

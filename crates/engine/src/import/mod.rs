@@ -1,7 +1,7 @@
 //! From a source into the vault.
 //!
 //! [`source::Source`] reads the source once and needs no vault. [`plan::plan`] compares it with
-//! the vault and the person's choices, as often as they change. [`copy::run`] does the work,
+//! the vault and the person's choices, as often as they change. [`begin`] gives it a number and [`run`] does the work,
 //! `batch` lists it in the catalog, and [`again`] handles games that the vault has already, with
 //! `known` for their files. [`recognise::recognise`] then reads all new files for their hashes, in
 //! the background.
@@ -25,7 +25,7 @@ mod titles;
 mod tree;
 
 pub use again::compare;
-pub use copy::run;
+pub use copy::{begin, run};
 pub use journal::{DiscardPreview, Report, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
