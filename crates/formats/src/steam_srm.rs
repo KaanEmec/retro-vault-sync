@@ -299,6 +299,7 @@ pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<List, ListEr
             Some(&at) => at,
             None => {
                 items.push(Map::from_iter([
+                    ("title".into(), json!(entry.title)),
                     ("target".into(), json!(entry.program)),
                     ("startIn".into(), json!("")),
                     ("launchOptions".into(), json!(entry.options)),
