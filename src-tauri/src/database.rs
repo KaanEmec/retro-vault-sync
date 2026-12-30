@@ -183,8 +183,13 @@ pub fn open_database_page(_: &App, source: String) -> Result<()> {
 /// to leave it out.
 pub fn add_database_file(app: &Arc<App>, systems: BTreeMap<String, Option<String>>) -> Result<()> {
     let prepared = lock(&app.database_file).take();
-    let prepared = prepared.ok_or_else(|| refused("Choose the database file again."))?;
+    let mut prepared = prepared.ok_or_else(|| refused("Choose the database file again."))?;
+    let downloaded = prepared.take_downloaded();
     database_files::add(prepared, &added(app), &systems)?;
+    // The database is in: without this the app only can't say when its lists change.
+    if let Some(Err(error)) = downloaded.map(|downloaded| downloaded.remember(&added(app))) {
+        log::failure(app, "remembering a downloaded database", &error.into());
+    }
     // The games are looked up again, now also in this file.
     app.hashing.stop();
     crate::import::recognise_games(app);

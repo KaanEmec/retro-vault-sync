@@ -24,11 +24,11 @@
 
   $effect(() => {
     api.databaseSources().then(
-      (all) => {
+      async (all) => {
         sources = all
+        // One site at a time. Without a connection nothing is said.
         for (const { id } of all.filter((one) => one.how !== 'person')) {
-          // Without a connection nothing is said.
-          api.checkDatabase(id).then((answer) => (changed[id] = answer), () => {})
+          changed[id] = await api.checkDatabase(id).catch(() => null)
         }
       },
       (error) => {

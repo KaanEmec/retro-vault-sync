@@ -348,10 +348,11 @@ test('a dropped list file opens in Settings, and cancelling adds nothing', async
 
 test('a database is downloaded only after a yes and added like a file', async () => {
   let answer = () => {}
+  const sites = new Promise<void>((done) => (answer = done))
   const { user, world } = await openSettings((_, api) => {
     const check = api.checkDatabase
     api.checkDatabase = async (source) => {
-      await new Promise<void>((done) => (answer = done))
+      await sites
       return check(source)
     }
   })
