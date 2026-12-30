@@ -20,6 +20,8 @@ pub struct ImportUndo {
     /// Titles of games that were edited since. Undo takes those edits back too, so the window
     /// names them and asks first.
     pub edited_since: Vec<String>,
+    /// Those games, in the same order. Two games can share a title.
+    pub edited_games: Vec<i64>,
     /// BIOS files and settings that the import put or found in the vault. Undo leaves them,
     /// because an emulator may use them by now.
     pub system_files_stay: usize,
@@ -46,6 +48,7 @@ pub fn undo_preview(vault: &Vault) -> Result<Option<ImportUndo>> {
             games_added: last.added.len(),
             games_changed: changed.len(),
             edited_since: edited_since.iter().map(|game| game.title().to_string()).collect(),
+            edited_games: edited_since.iter().map(|game| game.id).collect(),
             system_files_stay: last.system_files,
         }))
     })
@@ -59,7 +62,7 @@ pub fn undo(vault: &Vault, seen: &ImportUndo) -> Result<()> {
     let Some(now) = undo_preview(vault)?.filter(|now| now.operation == seen.operation) else {
         return Err(Error::Refused("this import can no longer be undone".into()));
     };
-    if now.edited_since.iter().any(|title| !seen.edited_since.contains(title)) {
+    if now.edited_games.iter().any(|game| !seen.edited_games.contains(game)) {
         let text = "games were edited since Undo was shown. Look at it again";
         return Err(Error::Refused(text.into()));
     }

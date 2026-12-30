@@ -658,6 +658,7 @@ fn an_import_of_an_earlier_version_that_kept_no_changes_cannot_be_undone() {
         games_added: 1,
         games_changed: 1,
         edited_since: Vec::new(),
+        edited_games: Vec::new(),
         system_files_stay: 0,
     };
     assert!(matches!(undo(&vault, &shown), Err(crate::Error::Refused(_))));
@@ -846,4 +847,38 @@ fn media_and_details_alone_or_a_limited_import_keep_what_only_a_part_left_out() 
         assert_eq!(remembered(&source, &vault).unwrap().left_out, left_out, "{choices:?}");
     }
     assert_eq!(titles(&vault), ["Orbit"]);
+}
+
+#[test]
+fn undo_tells_two_edited_games_with_one_title_apart() {
+    let first = Card::new();
+    first.rom("gb", "Tetris (World).gb", &rom::gb(1)).rom(
+        "nes",
+        "Tetris (World).nes",
+        &rom::nes(2),
+    );
+    for (system, file) in [("gb", "Tetris (World).gb"), ("nes", "Tetris (World).nes")] {
+        first.list(system, &[(file, "<name>Tetris</name>")]);
+    }
+    let (_vault_dir, vault) = vault();
+    import(&vault, &first.read());
+    for (system, file) in [("gb", "Tetris (World).gb"), ("nes", "Tetris (World).nes")] {
+        first.list(system, &[(file, "<name>Tetris</name><desc>Falling blocks.</desc>")]);
+    }
+    start(&vault, &first.read(), &Choices::default(), &()).unwrap();
+    let games = releases(&vault);
+    let edit = |system: &str| {
+        let game = games.iter().find(|game| game.system == system).unwrap();
+        let text = Edit::Set(format!("Blocks on the {system}."));
+        vault.catalog.edit(&[game.id], Field::Description, &text).unwrap();
+    };
+    edit("gb");
+    let shown = undo_preview(&vault).unwrap().unwrap();
+    assert_eq!(shown.edited_since, ["Tetris"]);
+    edit("nes");
+    assert_eq!(undo_preview(&vault).unwrap().unwrap().edited_since, ["Tetris", "Tetris"]);
+
+    assert!(matches!(undo(&vault, &shown), Err(crate::Error::Refused(_))), "not shown");
+    undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
+    assert!(releases(&vault).iter().all(|game| game.shown(Field::Description).is_none()));
 }
