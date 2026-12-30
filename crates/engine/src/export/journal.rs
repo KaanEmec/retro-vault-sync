@@ -70,6 +70,8 @@ pub(super) fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
     }
     check(vault, &plan.places, &plan.target)?;
     plan.check_same()?;
+    // Time has passed, and another card may be at the place now.
+    super::update::check_card(vault, &plan.request)?;
     check_closed(&plan.target.close)
 }
 

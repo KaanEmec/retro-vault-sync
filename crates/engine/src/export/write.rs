@@ -4,7 +4,7 @@
 use super::artwork::{self, Fitted};
 use super::journal::{self, Stored, ready};
 use super::layout::split_type;
-use super::manifest::{Header, header};
+use super::manifest::{Header, Owner, header};
 use super::plan::{incomplete, plan, present_games};
 use super::records::Records;
 use super::report::{Item, Report};
@@ -18,7 +18,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list, hash};
 use formats::paths::{file_name, parent};
 use formats::write;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -195,6 +195,7 @@ impl<'a> Writer<'a> {
             self.remove_replaced(&stale, report)?;
             settle(&self.folders, &self.records)?;
         }
+        self.remove_gone(report)?;
 
         let absent = incomplete(&self.plan, |index| self.there[index]);
         let games = self.plan.games.iter().enumerate().filter(|(index, game)| {
@@ -422,6 +423,73 @@ impl<'a> Writer<'a> {
         let text = format!("Moved to {KEPT}. The device would show it instead of new pictures.");
         report.notes.extend(first_of(&moved.iter().collect::<Vec<_>>()).map(|name| (name, text)));
         Ok(())
+    }
+
+    /// Removes the files of games that are no longer chosen, after the person said yes. A file
+    /// that someone changed since the plan stays.
+    fn remove_gone(&mut self, report: &mut Report) -> Result<()> {
+        let removed: Vec<String> = self.plan.removed().into_iter().map(String::from).collect();
+        let title = |plan: &Plan, path: &str| {
+            let game = plan.gone.iter().find(|game| game.files.iter().any(|file| file == path));
+            game.map(|game| game.title.clone())
+        };
+        let mut done = HashSet::new();
+        for path in removed {
+            self.progress.check()?;
+            let shown = Some(self.plan.places.shown(&path));
+            match self.remove_ours(&path) {
+                Ok(true) => _ = done.insert(path),
+                Ok(false) => {
+                    let reason = Reason::ChangedThere;
+                    report.skipped.push(Item {
+                        title: title(&self.plan, &path),
+                        path: shown,
+                        reason,
+                    });
+                }
+                Err(error) => {
+                    let reason = self.only_here(error)?;
+                    report.failed.push(Item {
+                        title: title(&self.plan, &path),
+                        path: shown,
+                        reason,
+                    });
+                }
+            }
+        }
+        for game in self.plan.gone.iter().filter(|game| game.remove) {
+            if let Some(path) = game.files.iter().find(|path| done.contains(*path)) {
+                let text =
+                    format!("{} is no longer chosen, so its files were removed.", game.title);
+                report.notes.push((self.plan.places.shown(path), text));
+            }
+            for path in &game.changed {
+                let (title, path) = (Some(game.title.clone()), Some(self.plan.places.shown(path)));
+                report.skipped.push(Item { title, path, reason: Reason::ChangedThere });
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the app's file is gone now. One that someone changed stays.
+    fn remove_ours(&mut self, path: &str) -> Result<bool> {
+        let (at, below) = self.plan.places.split(path);
+        let place = self.plan.places.within(path)?;
+        match fs::metadata(&place) {
+            Ok(found) if found.is_file() => {
+                let manifest = &self.records.own()[at];
+                if manifest.owner(below, &place, &found, self.progress)? == Owner::Someone {
+                    return Ok(false);
+                }
+                fs::remove_file(&place).at(&place)?;
+            }
+            Ok(_) => return Ok(false),
+            // A stop came after it went.
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(e).at(place),
+        }
+        self.records.forget(path);
+        Ok(true)
     }
 
     /// Launchers make these again. Until then they would hide the new games.

@@ -11,6 +11,7 @@ use super::place::{self, Look, Notice, name_rules};
 use super::places::common_rules;
 use super::records::Records;
 use super::states::Destination;
+use super::update;
 use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
 use crate::catalog::Catalog;
@@ -64,6 +65,7 @@ pub(super) fn build(
     look: Look,
     progress: &dyn Progress,
 ) -> Result<Plan> {
+    update::check_card(vault, &request)?;
     let Look { target: followed, places, drives, .. } = look;
     let target: &Target = &followed;
     let folders = systems::folders(&target.folders)
@@ -137,6 +139,7 @@ pub(super) fn build(
         notes: Vec::new(),
         blockers,
         request,
+        gone: Vec::new(),
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();
@@ -149,6 +152,8 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
+    plan.gone = update::gone(vault, &plan, &records, progress)?;
+    plan.notices.extend(update::notice(&plan));
     plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);

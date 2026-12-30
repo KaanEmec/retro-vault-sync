@@ -170,6 +170,11 @@ impl Manifest {
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
+    /// The newest line of every file that the app put here.
+    pub fn entries(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.values().filter_map(|entries| entries.last())
+    }
+
     /// The newest file that the app put at this path, whatever became of it.
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         self.entries.get(&key(path, &self.rules))?.last()

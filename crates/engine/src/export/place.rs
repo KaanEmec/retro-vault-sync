@@ -51,6 +51,9 @@ pub enum Notice {
     Flattened { games: usize, depth: u32 },
     /// More games than the launcher handles well.
     ManyGames { games: usize, most: usize },
+    /// Games that are no longer chosen stay, because the launcher's lists are its menu and would
+    /// still show them without their files.
+    StayListed { games: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -128,6 +131,11 @@ impl Notice {
             Notice::ManyGames { games, most } => format!(
                 "You chose {games} games. This launcher gets slow with more than {most}, so \
                  choose your favourites or a few consoles."
+            ),
+            Notice::StayListed { games } => format!(
+                "{} no longer chosen. The app can't take them off this launcher's lists yet, so \
+                 their files stay.",
+                if *games == 1 { "1 game is".into() } else { format!("{games} games are") }
             ),
         }
     }
