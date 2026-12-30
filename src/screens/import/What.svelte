@@ -85,9 +85,12 @@
         {text.import.only(limitName(limit))}
         <Button kind="link" onclick={() => wizard.unlimit()}>{text.import.wholeVault}</Button>
       {:else}
-        <span title={text.import.evidence(...plan.source.evidence)}>{lead}</span>
+        {lead}
       {/if}
     </p>
+    {#if plan.source.evidence.length}
+      <p class="muted">{text.import.evidence(...plan.source.evidence)}</p>
+    {/if}
   </div>
   <CollectionBar
     parts={[
@@ -173,12 +176,14 @@
     {#if route === 'everything' && counts.familiar}
       <Line
         icon="changed"
-        title={plan.familiar ? text.import.familiar(plan.familiar) : text.import.sortedOut}
+        title={plan.familiarGames
+          ? text.import.familiar(plan.familiarGames)
+          : text.import.sortedOut}
         text={text.import.familiarText}
       >
         {#snippet end()}
           <Button onclick={() => wizard.check()}>
-            {plan.familiar ? text.import.checkThem : text.import.lookAgain}
+            {plan.familiarGames ? text.import.checkThem : text.import.lookAgain}
           </Button>
         {/snippet}
       </Line>

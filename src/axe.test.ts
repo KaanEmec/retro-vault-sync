@@ -344,6 +344,8 @@ describe('import', () => {
     await click(user, 'Continue')
     await heading('Choose games')
     await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await click(user, 'Change system of gb')
+    await screen.findByLabelText('System of gb')
     await expectClean('systems')
     await user.click(screen.getByRole('tab', { name: 'Lists' }))
     await expectClean('lists')

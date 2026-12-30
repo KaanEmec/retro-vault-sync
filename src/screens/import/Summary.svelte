@@ -2,11 +2,13 @@
   import { app } from '../../lib/app.svelte'
   import { arrive } from '../../lib/focus'
   import { text } from '../../lib/text'
+  import { bytes } from '../../lib/format'
   import Button from '../../parts/Button.svelte'
+  import Info from '../../parts/Info.svelte'
   import CollectionBar from './CollectionBar.svelte'
   import Dock from './Dock.svelte'
   import Line from './Line.svelte'
-  import RulesDialog, { ruleName } from './RulesDialog.svelte'
+  import RulesDialog, { kindName, ruleName } from './RulesDialog.svelte'
   import { wizard } from './wizard.svelte'
 
   /** 6. Every choice once more before anything is copied, each with a way to change it. */
@@ -22,8 +24,7 @@
     new Set(wizard.games.filter((game) => wizard.isTicked(game.id)).map((game) => game.group)).size,
   )
   const confirmed = $derived(Object.keys(choices.matched).length)
-  const later = $derived(plan.unanswered + (route === 'media' ? plan.familiar : 0))
-  const along = $derived(text.import.alongText(plan.companions))
+  const later = $derived(plan.unanswered + (route === 'media' ? plan.familiarGames : 0))
   const stay = $derived(Math.max(0, wizard.games.length - plan.newGames - plan.existingGames))
   const blocked = $derived(
     plan.blockers.includes('space')
@@ -72,9 +73,24 @@
       icon="image"
       title={text.import.files(files)}
       text={plan.filledDetails ? text.import.filled(plan.filledDetails) : undefined}
-    />
-    {#if along}
-      <Line icon="disc" title={text.import.along} text={along} />
+    >
+      {#if plan.media.length}
+        <div class="kinds">
+          {#each plan.media as item (item.kind)}
+            <Info
+              name={kindName(item.kind)}
+              value={text.import.kindFiles(item.files, bytes(item.bytes))}
+            />
+          {/each}
+        </div>
+      {/if}
+    </Line>
+    {#if plan.along.length}
+      <Line
+        icon="link"
+        title={text.import.alongCount(plan.along.length)}
+        text={text.import.alongNames(...plan.along)}
+      />
     {/if}
     {#if plan.existingGames}
       <Line
@@ -98,10 +114,10 @@
           )}{/snippet}
       </Line>
     {/if}
-    {#if route !== 'media' && plan.familiar}
+    {#if route !== 'media' && plan.familiarGames}
       <Line
         icon="changed"
-        title={text.import.familiar(plan.familiar)}
+        title={text.import.familiar(plan.familiarGames)}
         text={text.import.familiarText}
       >
         {#snippet end()}
@@ -146,3 +162,10 @@
 </Dock>
 
 {#if rules}<RulesDialog onclose={() => (rules = false)} />{/if}
+
+<style>
+  .kinds {
+    max-width: 360px;
+    margin-top: 6px;
+  }
+</style>

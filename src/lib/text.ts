@@ -20,7 +20,6 @@ import type {
   Field,
   FileStatus,
   ImportBlocker,
-  ImportPlan,
   ImportRule,
   KindRule,
   KnownValue,
@@ -831,6 +830,8 @@ export const text = {
     nothingSelected: 'Nothing selected',
     selectEverything: 'Select everything',
     select: (name: string) => `Select ${name}`,
+    favourites: 'Favourites',
+    changeSystem: (folder: string) => `Change system of ${folder}`,
 
     // 4. Check matches
     matches: 'Are these the same games?',
@@ -953,15 +954,12 @@ export const text = {
     questionsText: 'They wait in Needs attention.',
     savesStay: (place: string) => `Saved games stay on ${place}`,
     keepCard: 'Keep the card.',
-    along: 'Brought along',
-    alongText: ({ discs, parents, systemFiles }: ImportPlan['companions']) =>
-      list(
-        [
-          discs && count(discs, 'other disc'),
-          parents && count(parents, 'arcade parent'),
-          systemFiles && count(systemFiles, 'system file'),
-        ].filter((part): part is string => Boolean(part)),
-      ),
+    alongCount: (games: number) =>
+      `${count(games, 'game')} ${games === 1 ? 'comes' : 'come'} along, because a chosen game needs ${games === 1 ? 'it' : 'them'}`,
+    alongNames: (...titles: string[]) =>
+      titles.slice(0, 3).join(', ') +
+      (titles.length > 3 ? ` and ${number(titles.length - 3)} more` : ''),
+    kindFiles: (files: number, size: string) => `${count(files, 'file')} · ${size}`,
   },
   operation: {
     title: {

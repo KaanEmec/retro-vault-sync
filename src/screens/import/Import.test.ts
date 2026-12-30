@@ -233,11 +233,10 @@ describe('what to import', () => {
     expect(await screen.findByText(/^3 games ·/)).toBeVisible()
   })
 
-  test('a known layout shows its format and evidence', async () => {
+  test('a known layout shows its format, and what it was recognised by', async () => {
     await arrive('/Volumes/OLD CARD')
-    const format = screen.getByText(/ES-DE 3\.4\.0/)
-    expect(format).toHaveAttribute('title', 'Recognised by ES-DE/gamelists, ES-DE/downloaded_media')
-    expect(format).toHaveTextContent('1 system, 3 games')
+    expect(screen.getByText(/ES-DE 3\.4\.0/)).toHaveTextContent('1 system, 3 games')
+    expect(screen.getByText('Recognised by ES-DE/gamelists, ES-DE/downloaded_media')).toBeVisible()
   })
 
   test('the collection bar says what is new, in the vault and familiar', async () => {
@@ -460,6 +459,41 @@ describe('only a part', () => {
     expect(scanSource).not.toHaveBeenCalled()
   })
 
+  test('a system that was guessed wrong can be changed before copying', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(button('Change system of snes'))
+    await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
+    await waitFor(() =>
+      expect(screen.getAllByRole('checkbox', { name: 'Select Game Boy' })).toHaveLength(2),
+    )
+    expect(screen.queryByLabelText('System of snes')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select Super Nintendo' })).toBeNull()
+  })
+
+  test('games that a chosen game needs come along', async () => {
+    const { user } = await arrive('/Games/Cabinet')
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Arcade' }))
+    await waitFor(() => expect(dock()).toHaveTextContent(/come along, because a chosen game/))
+    await user.click(next())
+    await heading('3 games ready to import')
+    expect(screen.getByText(/^Arcade BIOS/)).toBeVisible()
+  })
+
+  test('Only a part starts without what the last import left out', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_, api) => {
+      const { scanSource } = api
+      api.scanSource = async (request) => {
+        const plan = await scanSource(request)
+        const { games } = await api.importGames(plan.scanId)
+        return { ...plan, choices: { ...plan.choices, leftOut: [games[0]!.id] } }
+      }
+    })
+    await choose(user)
+    expect(dock()).toHaveTextContent('2 games selected')
+  })
+
   test('20,000 games are one list that draws only the rows in view', async () => {
     const { user } = await arrive('/Volumes/BIG CARD')
     await choose(user)
@@ -605,6 +639,17 @@ describe('media and details for games I have', () => {
     expect(screen.getByRole('region', { name: 'Another edition' })).toHaveTextContent('Accepted')
   })
 
+  test('the summary lists media per kind, the second page one total', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    expect(screen.queryByText('Cover')).toBeNull()
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await user.click(next())
+    await heading(/ready to import$/)
+    expect(screen.getByText('Cover').nextElementSibling).toHaveTextContent(/^[\d,]+ files · /)
+    expect(screen.getByText('Video').nextElementSibling).toHaveTextContent(/ files · [\d.]+ [MG]B$/)
+  })
+
   test('games that are not in the vault can still be chosen', async () => {
     const { user } = await matches()
     await user.click(next())
@@ -722,7 +767,7 @@ describe('moving between steps', () => {
     await user.click(start())
     expect(startImport).toHaveBeenCalledOnce()
     expect(startImport.mock.calls[0]![1]).toMatchObject({ route: 'part' })
-    expect(startImport.mock.calls[0]![1].games).toHaveLength(720)
+    expect(startImport.mock.calls[0]![1].picked).toHaveLength(720)
   })
 
   test('the whole import works with the keyboard', async () => {
