@@ -477,7 +477,7 @@ export const text = {
     locate: 'Locate file',
     leftOut: 'Left out of imports, because it can hold a login',
     linked: (games: number) => count(games, 'linked game'),
-    more: (games: number) => `and ${number(games)} more`,
+    showAll: (games: number) => `Show all ${number(games)} games`,
   },
   locate: {
     title: (name: string) => `Locate ${name}`,

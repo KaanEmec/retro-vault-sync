@@ -145,6 +145,11 @@ pub fn details(vault: &Vault, target: Option<&Target>, id: &str) -> Result<Detai
     })
 }
 
+/// Every game that depends on it, in list order. [`details`] has only the first of them.
+pub fn games(vault: &Vault, target: Option<&Target>, id: &str) -> Result<Vec<Affected>> {
+    vault.catalog.read(|| entry(vault, target, id)?.affected(vault))
+}
+
 /// Files that an emulator of the target needs and the vault never had. The ones that were
 /// there and are gone are in `Catalog::problems`.
 pub fn problems(vault: &Vault, target: &Target) -> Result<Vec<Problem>> {

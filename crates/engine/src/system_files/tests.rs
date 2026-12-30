@@ -253,6 +253,7 @@ fn one_missing_bios_is_one_row_with_all_its_games() {
 
     let details = details(&vault, Some(es_de()), &missing.id).unwrap();
     assert_eq!((details.path, details.examples.len()), (None, EXAMPLES));
+    assert_eq!(games(&vault, Some(es_de()), &missing.id).unwrap().len(), 14);
     assert_eq!(details.uses[0].required, Some(true));
 }
 

@@ -129,6 +129,17 @@ pub fn system_file_details(
     })
 }
 
+pub fn system_file_games(
+    app: &App,
+    id: String,
+    export_target: Option<String>,
+) -> Result<Vec<GameRef>> {
+    app.read(|vault| {
+        let games = engine_files::games(vault, near_target(vault, export_target)?, &id)?;
+        Ok(games.iter().map(GameRef::from).collect())
+    })
+}
+
 /// Settings that stayed at their sources, from the reports of all imports.
 fn logins(vault: &Vault) -> Result<Vec<String>> {
     let mut names = BTreeSet::new();

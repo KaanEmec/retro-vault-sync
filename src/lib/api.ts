@@ -80,6 +80,8 @@ export interface Api {
    *  export decides what is missing. The same holds for the details and for locating files. */
   systemFiles(exportTarget?: string): Promise<T.SystemFileRow[]>
   systemFileDetails(id: string, exportTarget?: string): Promise<T.SystemFileDetails>
+  /** Every game that depends on it. The details have only the first of them. */
+  systemFileGames(id: string, exportTarget?: string): Promise<T.GameRef[]>
 
   // Locate a file
   /** Compares one file with what is missing. Changes nothing. */
@@ -217,6 +219,7 @@ const tauri: Api = {
 
   systemFiles: (exportTarget) => invoke('system_files', { exportTarget }),
   systemFileDetails: (id, exportTarget) => invoke('system_file_details', { id, exportTarget }),
+  systemFileGames: (id, exportTarget) => invoke('system_file_games', { id, exportTarget }),
 
   checkFile: (target, path, exportTarget) => invoke('check_file', { target, path, exportTarget }),
   findMissingFiles: (folder, exportTarget) =>

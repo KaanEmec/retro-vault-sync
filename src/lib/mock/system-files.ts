@@ -88,7 +88,12 @@ export function gamesNeeding(world: World, id: string): MockGame[] {
 
 type SystemFilesApi = Pick<
   Api,
-  'systemFiles' | 'systemFileDetails' | 'checkFile' | 'findMissingFiles' | 'acceptFiles'
+  | 'systemFiles'
+  | 'systemFileDetails'
+  | 'systemFileGames'
+  | 'checkFile'
+  | 'findMissingFiles'
+  | 'acceptFiles'
 >
 
 export function systemFilesApi(world: World): SystemFilesApi {
@@ -130,6 +135,7 @@ export function systemFilesApi(world: World): SystemFilesApi {
         leftOut: file.group === 'settings' ? ['retroarch.cfg'] : [],
       }
     },
+    systemFileGames: async (id) => gamesNeeding(world, id).map(reference),
     checkFile: async (target, path) => match(target, path),
     async findMissingFiles(folder) {
       await world.work('scan', (step) => step({ done: 0, total: 0, current: 'BIOS' }))
