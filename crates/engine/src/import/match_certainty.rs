@@ -278,7 +278,7 @@ fn whole(name: &str) -> String {
 }
 
 /// The key that finds games with the same title.
-fn title_of(name: &str) -> String {
+pub(super) fn title_of(name: &str) -> String {
     title_key(&names::parse(file_name(name), false).title)
 }
 
