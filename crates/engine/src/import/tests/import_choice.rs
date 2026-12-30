@@ -4,7 +4,7 @@ use super::arcade_import::{library, sets};
 use super::*;
 use crate::import::match_certainty::Matcher;
 use crate::import::plan::Blocker;
-use crate::import::selection::{GameFilter, Pick, Status, Take};
+use crate::import::selection::{Pick, Status, Take};
 use crate::reference::Reference;
 use crate::testing::vault;
 use fixtures::{Snapshot, bytes, disc, rom, tree, zip};
@@ -70,15 +70,10 @@ fn list<'a>(plan: &'a ImportPlan, id: &str) -> &'a plan::PlannedList {
     plan.lists.iter().find(|list| list.id == id).unwrap()
 }
 
-fn shown(
-    source: &Source,
-    choices: &Choices,
-    vault: Option<&Vault>,
-    filter: GameFilter,
-) -> Vec<String> {
-    let compared = vault.map(|vault| compare(source, vault, &()).unwrap());
-    let rows = games(source, choices, compared.as_ref(), &filter);
-    rows.into_iter().map(|row| row.title).collect()
+/// Whether the plan takes the game with this title, and why.
+fn take(source: &Source, plan: &ImportPlan, title: &str) -> Take {
+    let at = source.games.iter().position(|game| plan::title(game) == title);
+    plan.taken[at.unwrap_or_else(|| panic!("no {title}"))]
 }
 
 #[test]
@@ -146,8 +141,7 @@ fn an_arcade_game_brings_the_sets_it_needs_also_when_they_werent_ticked() {
     along.sort();
     assert_eq!(along, ["Orbit BIOS", "Orbit Kite (World)", "Orbit Sound"]);
     assert_eq!((plan.new_games, group(&plan, "arcade").chosen), (2, 2), "the BIOS isn't counted");
-    let rows = games(&source, &choices, None, &GameFilter::default());
-    let take = |title: &str| rows.iter().find(|row| row.title == title).unwrap().take;
+    let take = |title: &str| take(&source, &plan, title);
     assert_eq!(take("Orbit Kite (Japan)"), Take::Chosen);
     assert_eq!(take("Orbit Kite (World)"), Take::Along);
     assert_eq!(take("mystery.zip"), Take::Out);
@@ -181,9 +175,8 @@ fn a_game_that_stays_in_the_source_brings_nothing_along() {
 
     let clone = [key(&source, "orbitkj.zip")];
     let choices = Choices { no_new_games: true, ..only(&source, &[Pick::Games(&clone)]) };
-    let compared = compare(&source, &vault, &()).unwrap();
-    let rows = games(&source, &choices, Some(&compared), &GameFilter::default());
-    let take = |title: &str| rows.iter().find(|row| row.title == title).unwrap().take;
+    let plan = planned(&source, &choices, Some(&vault));
+    let take = |title: &str| take(&source, &plan, title);
     assert_eq!((take("Orbit Kite (Japan)"), take("Orbit Kite (World)")), (Take::Stays, Take::Out));
 }
 
@@ -204,8 +197,7 @@ fn taking_a_game_out_in_one_view_takes_it_out_of_the_others_with_partial_ticks()
     let trip = list(&plan, "collection/Trip");
     assert_eq!((trip.chosen, trip.games), (1, 2));
     assert_eq!(list(&plan, "favourites").chosen, 1);
-    let rows = games(&source, &choices, None, &GameFilter::default());
-    assert!(rows.iter().any(|row| row.title == "Orbit" && row.take == Take::Out));
+    assert_eq!(take(&source, &plan, "Orbit"), Take::Out);
 
     choices.pick(&source, Pick::System("gb"), false);
     let plan = planned(&source, &choices, None);
@@ -213,31 +205,35 @@ fn taking_a_game_out_in_one_view_takes_it_out_of_the_others_with_partial_ticks()
 }
 
 #[test]
-fn games_are_searched_and_filtered_by_system_list_and_new_only_and_all_shown_selected() {
+fn every_game_is_listed_with_its_file_and_the_vault_game_it_is_and_all_new_ones_can_be_ticked() {
     let dir = tempdir().unwrap();
     let source = card(dir.path());
     let (_vault_dir, vault) = vault();
     start(&vault, &source, &only(&source, &[Pick::Games(&[key(&source, "Comet.sfc")])]), &())
         .unwrap();
     let choices = only(&source, &[]);
-    let filter = |text: &str, group: Option<&str>, list: Option<&str>, new_only| GameFilter {
-        text: text.into(),
-        group: group.map(str::to_string),
-        list: list.map(str::to_string),
-        new_only,
-    };
-    let find = |filter| shown(&source, &choices, Some(&vault), filter);
-    assert_eq!(find(filter("", Some("snes"), None, false)), ["Orbit", "Comet"]);
-    assert_eq!(find(filter("", Some("snes"), None, true)), ["Orbit"]);
-    assert_eq!(find(filter("", None, Some("collection/Trip"), false)), ["Pebble", "Orbit"]);
-    assert_eq!(find(filter("RBI", None, None, false)), ["Orbit"]);
-    assert_eq!(find(filter("drift gb", None, None, false)), ["Drift"]);
-    assert!(find(filter("", Some("gb"), Some("favourites"), false)).is_empty());
-
-    // The favourites of one system: filter by system and list, then tick the box in the heading.
     let compared = compare(&source, &vault, &()).unwrap();
-    let rows = games(&source, &choices, Some(&compared), &filter("", None, None, true));
-    let keys: Vec<String> = rows.into_iter().map(|row| row.key).collect();
+    let rows = games(&source, &choices, Some(&compared));
+    let comet = releases(&vault)[0].id;
+    let listed: Vec<_> = rows
+        .iter()
+        .map(|row| (row.group.as_str(), row.file.as_str(), row.status, row.vault_game))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("gb", "Pebble.gb", Status::New, None),
+            ("gb", "Drift.gb", Status::New, None),
+            ("psx", "Voyage.chd", Status::New, None),
+            ("snes", "Orbit.sfc", Status::New, None),
+            ("snes", "Comet.sfc", Status::InVault, Some(comet)),
+        ]
+    );
+    assert_eq!(rows[0].id, key(&source, "Pebble.gb"), "the key that `picked` holds");
+
+    // The window searches and filters the list itself, and ticks all that it shows.
+    let keys: Vec<String> =
+        rows.into_iter().filter(|row| row.status == Status::New).map(|row| row.id).collect();
     let mut all_new = choices.clone();
     all_new.pick(&source, Pick::Games(&keys), true);
     let plan = planned(&source, &all_new, Some(&vault));
@@ -256,7 +252,7 @@ fn each_game_says_whether_it_is_new_in_the_vault_or_familiar_and_each_system_how
     import(&vault, &read(other.path()));
 
     let compared = compare(&source, &vault, &()).unwrap();
-    let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
+    let rows = games(&source, &Choices::default(), Some(&compared));
     let status = |title: &str| rows.iter().find(|row| row.title == title).unwrap().status;
     assert_eq!(status("Comet"), Status::InVault);
     assert_eq!(status("Drift"), Status::Familiar);
@@ -283,7 +279,7 @@ fn a_game_called_not_the_same_no_longer_looks_familiar() {
     matcher.not_the_same(theirs.id, &side).unwrap();
 
     let compared = compare(&source, &vault, &()).unwrap();
-    let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
+    let rows = games(&source, &Choices::default(), Some(&compared));
     let row = rows.iter().find(|row| row.title == "Drift").unwrap();
     assert_eq!(row.status, Status::New);
 }
@@ -457,8 +453,7 @@ fn a_second_import_remembers_what_was_left_out_and_the_answers_for_unknown_folde
     let plan = planned(&again, &part, Some(&vault));
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     assert_eq!((plan.new_games, plan.existing_games), (1, 2));
-    let rows = games(&again, &part, None, &GameFilter::default());
-    let take = |title: &str| rows.iter().find(|row| row.title == title).unwrap().take;
+    let take = |title: &str| take(&again, &plan, title);
     assert_eq!((take("Tide"), take("Wave"), take("Bee")), (Take::Out, Take::Chosen, Take::Out));
     // Taking one out starts there too, and doesn't take out everything else.
     let mut fewer = next.clone();
@@ -541,7 +536,7 @@ fn with_20000_games_a_change_shows_its_new_numbers_within_half_a_second() {
         let started = Instant::now();
         choices.pick(&source, Pick::System("gb42"), round % 2 == 0);
         let plan = plan(&source, &choices, &goal).unwrap();
-        let shown = games(&source, &choices, Some(&compared), &GameFilter::default());
+        let shown = games(&source, &choices, Some(&compared));
         fastest = fastest.min(started.elapsed());
         assert_eq!(shown.len(), 20_000);
         let (chosen, expected) =

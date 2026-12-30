@@ -840,7 +840,7 @@ fn an_entry_without_its_file_is_in_no_list_no_familiar_count_and_raises_no_syste
     assert_eq!((favourites.games, favourites.chosen), (1, 1));
     assert_eq!((plan.new_games, plan.familiar_games), (1, 0));
     assert!(!plan.blockers.contains(&Blocker::Question), "{:?}", plan.blockers);
-    let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
+    let rows = games(&source, &Choices::default(), Some(&compared));
     assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["Orbit"]);
 }
 

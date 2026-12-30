@@ -214,7 +214,7 @@ pub struct KindCount {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedList {
-    /// For [`selection::Pick::List`] and [`selection::GameFilter`].
+    /// For [`selection::Pick::List`].
     pub id: String,
     /// The collection's name. Empty for the favourites.
     pub name: String,

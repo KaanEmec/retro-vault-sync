@@ -12,7 +12,6 @@ use crate::catalog::sources::Remembered;
 use crate::vault::Vault;
 use formats::model::Field;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 
 /// What a change of the selection is about.
 #[derive(Debug, Clone, Copy)]
@@ -57,34 +56,24 @@ formats::named_enum! {
     }
 }
 
-/// What the Games view shows. Everything narrows, nothing selects.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct GameFilter {
-    /// Words that the title or the file name holds, in any case.
-    pub text: String,
-    /// The id of a group.
-    pub group: Option<String>,
-    /// The id of a list.
-    pub list: Option<String>,
-    pub new_only: bool,
-}
-
-/// One line of the Games view.
+/// One game of the source, as the window lists, searches and ticks it. What an import takes
+/// follows from [`Choices::picked`] in the plan.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameRow {
-    /// Its entry key, for [`Pick::Games`].
-    pub key: String,
-    pub title: String,
+    /// Its entry key, for [`Choices::picked`].
+    pub id: String,
     /// The id of its group.
     pub group: String,
-    pub system: Option<String>,
+    pub title: String,
     pub region: Option<String>,
+    /// The name of the file that is started.
+    pub file: String,
     /// Of all its files.
     pub bytes: u64,
     pub status: Status,
-    pub take: Take,
+    /// The game of the vault that it is.
+    pub vault_game: Option<i64>,
 }
 
 impl Choices {
@@ -210,56 +199,31 @@ pub(super) fn status(
     }
 }
 
-/// The games that the filter shows, in the order of the source. BIOS and device sets of arcade
-/// machines aren't shown: they come along with the games that need them.
-pub fn games(
-    source: &Source,
-    choices: &Choices,
-    compared: Option<&Compared>,
-    filter: &GameFilter,
-) -> Vec<GameRow> {
-    let taken = taken(source, choices, compared);
+/// The games of the source, in its order, for choosing them. BIOS and device sets of arcade
+/// machines aren't listed: they come along with the games that need them. Nor are list entries
+/// without their file that the vault doesn't have: Check matches offers them.
+pub fn games(source: &Source, choices: &Choices, compared: Option<&Compared>) -> Vec<GameRow> {
     let of: Vec<_> = source.groups.iter().map(|group| choices.of(group)).collect();
-    let list: Option<HashSet<usize>> = filter.list.as_ref().map(|id| {
-        let list = source.lists.iter().find(|list| list.id == *id);
-        list.map(|list| list.games.iter().copied().collect()).unwrap_or_default()
-    });
-    let text = filter.text.to_lowercase();
-    let words: Vec<&str> = text.split_whitespace().collect();
     let mut rows = Vec::new();
     for (index, game) in source.games.iter().enumerate() {
-        let group = &source.groups[game.group];
-        if game.kind == ReleaseKind::Needed
-            || filter.group.as_ref().is_some_and(|id| *id != group.id)
-            || list.as_ref().is_some_and(|list| !list.contains(&index))
-        {
-            continue;
-        }
         let system = of[game.group].1;
-        let status = status(game, system, choices, compared.map(|c| &c.games[index]));
-        // An entry without its file is matched in Check matches, not chosen here.
+        let known = compared.map(|c| &c.games[index]);
+        let status = status(game, system, choices, known);
         let is_unfiled = game.files().next().is_none();
-        if filter.new_only && status != Status::New || is_unfiled && status != Status::InVault {
+        if game.kind == ReleaseKind::Needed || is_unfiled && status != Status::InVault {
             continue;
-        }
-        let title = title(game);
-        if !words.is_empty() {
-            let known = format!("{} {}", title.to_lowercase(), game.name.to_lowercase());
-            if !words.iter().all(|word| known.contains(word)) {
-                continue;
-            }
         }
         let region =
             game.entries[0].fields.get(&Field::Region).or(game.guesses.get(&Field::Region));
         rows.push(GameRow {
-            key: game.key().to_string(),
-            title,
-            group: group.id.clone(),
-            system: system.map(str::to_string),
+            id: game.key().to_string(),
+            group: source.groups[game.group].id.clone(),
+            title: title(game),
             region: region.cloned(),
+            file: game.name.clone(),
             bytes: game.files().map(|(_, file)| file.size).sum(),
             status,
-            take: taken[index],
+            vault_game: in_vault(game, system, choices, known),
         });
     }
     rows
