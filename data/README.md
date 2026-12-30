@@ -50,10 +50,10 @@ The test `every_target_starts_untried` in `crates/formats/src/rules/tests.rs` fa
 A table is a file `folders/<name>.tsv` with tabs between the cells. The first line is this header, then one line for each console:
 
 ```text
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
 ```
 
-Only `system` (an id from `systems.tsv`) and `folder` must be filled. Keep the other tabs.
+Only `system` (an id from `systems.tsv`), `folder` and one of `default_emulator` and `emulator_note` must be filled. Keep the other tabs. A console with an empty `folder` is in the launcher's list, but no game of it starts there; `note` says why.
 
 | Column | Meaning |
 | --- | --- |
@@ -62,9 +62,13 @@ Only `system` (an id from `systems.tsv`) and `folder` must be filled. Keep the o
 | `default_emulator`, `emulators` | As the launcher calls them. `emulators` with ` \| ` between them |
 | `arcade_set` | The arcade set the emulator needs, such as `fbneo` |
 | `artwork`, `catalogue` | Artwork folder if it has another name, and the muOS catalogue name |
+| `emulator_note` | Needed when `default_emulator` is empty: why, or that it isn't known |
+| `former` | Names of the folder in older versions, such as `gw before 8.4.1`. Imports read them |
 | `note` | Needed when two consoles share a folder: all but one of them say why |
 
 A table has more than ten consoles. The larger tables here are built by `build/systems.py`; a table you write by hand stays as you wrote it.
+
+`build/crosswalk-differences.tsv` lists where the tables differ from an earlier hand-made list of launcher names, with a reason for each row. `build/crosswalk.py` writes it.
 
 Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise the count beside `TABLES`. The `true` or `false` says whether file types must match in upper and lower case.
 
@@ -73,7 +77,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 `product` names the software. A new one exports without code, except for these:
 
 - A `gamelist` target reads and writes the tags of RetroPie unless its product has a line in `Dialect::of` in `crates/formats/src/gamelist/dialect.rs`.
-- For the writers `gamelist`, `playlist` and `folders`, add the fields it keeps to `expected` in `crates/formats/src/rules/tests.rs`.
+- Add a row with the fields it keeps to `crates/formats/tests/data/kept-fields.tsv`. Other fields go into `CORRECTIONS` in `crates/formats/tests/kept_fields.rs`, with a source.
 - With `roms.hide_discs`, add the id to `a_launcher_that_lists_every_disc_is_told_to_hide_them` in the same file.
 - The app can recognise it from `detect`, but can't import from it until `reader` in `crates/formats/src/read/mod.rs` names it.
 

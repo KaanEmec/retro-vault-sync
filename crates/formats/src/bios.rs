@@ -1,6 +1,7 @@
 //! Which system files a game needs on a target, and whether a file is one of them.
 //! The data holds names, sizes and hashes only.
 
+use crate::arcade::SetList;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -48,7 +49,7 @@ pub struct BiosFile {
     pub crc32: Option<u32>,
     pub size: Option<u64>,
     /// For an arcade BIOS archive. All of them must be inside, the archive itself may
-    /// be packed in any way. Fill from a DAT when the data has none.
+    /// be packed in any way. [`add_members`] fills them where the data has none.
     pub members: Vec<Member>,
 }
 
@@ -123,6 +124,11 @@ struct Row {
 fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| DATA.lines().skip(1).filter_map(row).collect())
+}
+
+/// Every emulator the lists name.
+pub(crate) fn emulators() -> impl Iterator<Item = &'static str> {
+    rows().iter().flat_map(|row| row.emulators.split_whitespace())
 }
 
 fn row(line: &'static str) -> Option<Row> {
@@ -252,6 +258,19 @@ pub fn needs(query: &Query) -> Vec<Need> {
         needs.iter_mut().for_each(|need| need.level = Level::Unstated);
     }
     needs
+}
+
+/// Adds what the arcade BIOS archives hold, from the arcade list the person chose. No list may be
+/// shipped with the app. Without it a repacked archive is only [`State::Unverified`].
+pub fn add_members(needs: &mut [Need], list: &SetList) {
+    let files = needs.iter_mut().flat_map(|need| &mut need.files);
+    for file in files.filter(|file| file.members.is_empty()) {
+        let Some(set) = name_of(&file.path).strip_suffix(".zip") else { continue };
+        let members = list.roms(set).filter(|rom| rom.crc32.is_some());
+        file.members = members
+            .map(|rom| Member { name: rom.name.clone(), crc32: rom.crc32, md5: rom.md5.clone() })
+            .collect();
+    }
 }
 
 fn group(listed: Vec<(&Row, BiosFile)>, wanted: &[&str]) -> Vec<Need> {

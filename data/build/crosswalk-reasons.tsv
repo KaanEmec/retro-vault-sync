@@ -1,0 +1,9 @@
+system	target	reason
+ggh	rocknix	Hacks of Game Gear games. They go into the Game Gear folder.
+idtech	rocknix	The folder is outside the games folder and belongs to a program.
+scummvm	rocknix	The folder is outside the games folder. The launcher fills it itself.
+library	batocera knulli retrobat	A viewer for books and pictures outside the games folder.
+recordings	batocera knulli	Recorded videos outside the games folder.
+retrobat	retrobat	RetroBat's own menu outside the games folder.
+powerbomberman	retrobat	Content of one program.
+loopy	retrobat	The launcher still calls the console casloopy, but its folder was renamed.

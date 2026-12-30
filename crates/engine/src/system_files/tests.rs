@@ -143,6 +143,19 @@ fn import_orbit(vault: &Vault) -> (i64, i64) {
 }
 
 #[test]
+fn settings_with_a_personal_folder_are_kept_as_they_are_and_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let hint = retroarch(dir.path());
+    let text = b"savefile_directory = \"/Users/ada/Saves\"";
+    write(dir.path(), "config/Snes9x/Orbit.cfg", text);
+    let found = find(&[], &[hint], &[], &()).unwrap();
+    assert!(found.settings.iter().any(|kept| kept.path.ends_with("Orbit.cfg")));
+    let notes = found.left_out.iter().filter(|note| note.code == "personal-path");
+    let notes: Vec<_> = notes.map(|note| note.text.as_str()).collect();
+    assert!(matches!(notes[..], [text] if text.contains("such as Orbit.cfg")), "{notes:?}");
+}
+
+#[test]
 fn settings_are_linked_to_their_game_console_and_core() {
     let (dir, vault) = vault();
     let (source, orbit) = import_orbit(&vault);

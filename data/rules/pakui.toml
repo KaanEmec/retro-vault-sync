@@ -6,6 +6,7 @@ writer = "minui"
 runs_on = ["card"]
 version = "52dc699"
 sources = [
+  "https://github.com/shauninman/MinUI/tree/dbf89435a5179788418ff3573042cf9c7e75d9e0",
   "https://github.com/tenlevels/PakUI/tree/52dc699f28fefa1489ddf9c9a7addd2163633271",
 ]
 folders = "pakui"

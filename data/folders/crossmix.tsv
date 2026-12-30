@@ -1,98 +1,98 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-3do	PANASONIC			opera					
-amiga	AMIGA			puae2021					
-amiga1200	AMIGA			puae2021				One folder for all Amiga models.	
-amigacd32	AMIGACD			puae					
-amstradcpc	CPC			cap32					
-arcade	FBNEO		.zip	fbneo	fbneo			This target has no general arcade folder.	
-arduboy	ARDUBOY			ardens					
-atari2600	ATARI2600		.7z .a26 .bin .zip	stella2014					
-atari5200	ATARI5200			a5200					
-atari7800	ATARI7800			prosystem					
-atari800	ATARI800			atari800					
-atarilynx	LYNX			handy					
-atarist	ATARIST			hatari					
-atarixe	ATARI800			atari800				The Atari XE runs Atari 800 programs, with the same emulator.	
-atomiswave	ATOMISWAVE			flycast					
-c64	C64			vice_x64					
-cdtv	AMIGACDTV			puae					
-chailove	CHAILOVE			chailove					
-channelf	CHANNELF			freechaf					
-colecovision	COLECO	COLSGM		bluemsx					
-cps1	CPS1		.zip	fbalpha2012	fbalpha2012				
-cps2	CPS2		.zip	fbalpha2012	fbalpha2012				
-cps3	CPS3		.zip	fbalpha2012	fbalpha2012				
-daphne	DAPHNE/roms		.daphne	km_daphne_xtreme		DAPHNE			
-doom	DOOM		.7z .ipk3 .iwad .pk3 .pwad .wad .zip	prboom					
-dos	DOS			dosbox_pure					
-dreamcast	DC			flycast					
-easyrpg	EASYRPG		.easyrpg .ldb .zip	easyrpg					
-enterprise	ENTERPRISE			ep128emu_core					
-fbneo	FBNEO		.zip	fbneo	fbneo				
-fds	FDS		.7z .fds .nes .unf .unif .zip	fceumm					
-gameandwatch	GW			gw					
-gamegear	GG		.7z .bin .gg .sms .zip	picodrive					
-gb	GB		.7z .bin .dmg .gb .gbc .zip	gambatte					
-gba	GBA		.7z .agb .bin .gba .gbz .zip	mgba					
-gbc	GBC		.7z .bin .dmg .gb .gbc .zip	gambatte					
-intellivision	INTELLIVISION			freeintv					
-j2me	JAVA		.jar	Launch freej2me					
-lowresnx	LOWRESNX		.nx	lowresnx					
-lutro	LUTRO			lutro					
-macintosh	VMAC			minivmac					
-mame	MAME	ADVMAME,MAME2003PLUS,MAME2010		mame	mame				
-mastersystem	MS		.7z .gg .rom .sg .sms .zip	picodrive					
-megadrive	MD	MDMSU	.32x .68k .7z .bin .chd .gen .iso .md .smd .sms .zip	picodrive					
-megaduck	MEGADUCK		.7z .bin .zip	sameduck					
-moto	THOMSON			theodore					
-msx	MSX			bluemsx					
-msx2	MSX2			bluemsx					
-n64	N64		.7z .n64 .v64 .z64 .zip	parallel_n64					
-n64dd	N64DD		.7z .n64 .ndd .v64 .z64 .zip						
-naomi	NAOMI			flycast					
-nds	NDS		.7z .nds .rar .zip	Drastic Advanced					
-neogeo	NEOGEO		.7z .neo .zip	fbneo					
-neogeocd	NEOCD			neocd					
-nes	FC		.7z .fds .nes .unf .unif .zip	fceumm					
-ngp	NGP		.7z .ngc .ngp .zip	mednafen_ngp					
-ngpc	NGC		.7z .ngc .ngp .zip	mednafen_ngp					
-odyssey2	VIDEOPAC			o2em					
-openbor	OPENBOR		.pak						
-palm	PALMOS			mu					
-pc88	PC88		.d88 .zip	quasi88					
-pc98	PC98		.hdi .zip	nekop2					
-pcengine	PCE		.7z .ccd .chd .cue .img .iso .pce .zip	mednafen_pce_fast					
-pcenginecd	PCECD		.chd .cue .pce	mednafen_pce_fast					
-pcfx	PCFX			mednafen_pcfx					
-pet	CPET			vice_xpet					
-pgm	PGM		.zip	fbalpha2012	fbalpha2012				
-pico8	PICO		.launch .p8 .png	fake08					
-plus4	CPLUS4			vice_xplus4					
-pokemini	POKEMINI			pokemini					
-psp	PSP	PSPMINIS		PPSSPP 1.17.1 - OpenGL					
-psx	PS		.cbn .ccd .chd .cue .img .iso .m3u .mdf .pbp .toc	pcsx_rearmed					
-quake	TYRQUAKE			tyrquake					
-satellaview	SATELLAVIEW		.bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	snes9x					
-saturn	SATURN		.ccd .chd .cue .iso .m3u .mds .zip	yabasanshiro					
-scummvm	SCUMMVM		.launch .scummvm .squashfs	scummvm					
-sega32x	SEGA32X		.32x .68k .7z .bin .chd .gen .iso .md .smd .sms .zip	picodrive					
-segacd	SEGACD		.7z .bin .ccd .chd .cue .iso .sub .wav .zip	picodrive					
-sg-1000	SG1000		.7z .bin .gg .mv .rom .sg .sms .zip	picodrive					
-sgb	SGB			mgba					
-singe	DAPHNE/roms		.daphne	km_daphne_xtreme		DAPHNE		The LaserDisc emulator plays both.	
-snes	SFC	SFCMSU	.7z .bs .fig .sfc .smc .st .zip	snes9x					
-sufami	SUFAMI		.7z .bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	snes9x					
-supergrafx	SFX			mednafen_supergrafx					
-supervision	SUPERVISION		.7z .bin .sv .zip	potator					
-ti83	TI83		.83p .zip	numero					
-tic80	TIC			tic80					
-tvc	VIDEOTON			ep128emu_core					
-uzebox	UZEBOX			uzem					
-vectrex	VECTREX			vecx					
-vic20	VIC20			vice_xvic					
-virtualboy	VB		.7z .bin .vb .vboy .zip	mednafen_vb					
-wonderswan	WS		.7z .pc2 .ws .wsc .zip	mednafen_wswan					
-wonderswancolor	WSC		.7z .pc2 .ws .wsc .zip	mednafen_wswan					
-x1	X1			x1					
-x68000	X68000			px68k					
-zxspectrum	ZXS			fuse					
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+3do	PANASONIC			libretro/opera							
+amiga	AMIGA			libretro/puae2021							
+amiga1200	AMIGA			libretro/puae2021				One folder for all Amiga models.			
+amigacd32	AMIGACD			libretro/puae							
+amstradcpc	CPC			libretro/cap32							
+arcade	FBNEO		.zip	libretro/fbneo	fbneo			This target has no general arcade folder.			
+arduboy	ARDUBOY			libretro/ardens							
+atari2600	ATARI2600		.7z .a26 .bin .zip	libretro/stella2014							
+atari5200	ATARI5200			libretro/a5200							
+atari7800	ATARI7800			libretro/prosystem							
+atari800	ATARI800			libretro/atari800							
+atarilynx	LYNX			libretro/handy							
+atarist	ATARIST			libretro/hatari							
+atarixe	ATARI800			libretro/atari800				The Atari XE runs Atari 800 programs, with the same emulator.			
+atomiswave	ATOMISWAVE			libretro/flycast							
+c64	C64			libretro/vice_x64							
+cdtv	AMIGACDTV			libretro/puae							
+chailove	CHAILOVE			libretro/chailove							
+channelf	CHANNELF			libretro/freechaf							
+colecovision	COLECO	COLSGM		libretro/bluemsx							
+cps1	CPS1		.zip	libretro/fbalpha2012	fbalpha2012						
+cps2	CPS2		.zip	libretro/fbalpha2012	fbalpha2012						
+cps3	CPS3		.zip	libretro/fbalpha2012	fbalpha2012						
+daphne	DAPHNE/roms		.daphne	libretro/km_daphne_xtreme		DAPHNE					
+doom	DOOM		.7z .ipk3 .iwad .pk3 .pwad .wad .zip	libretro/prboom							
+dos	DOS			libretro/dosbox_pure							
+dreamcast	DC			libretro/flycast							
+easyrpg	EASYRPG		.easyrpg .ldb .zip	libretro/easyrpg							
+enterprise	ENTERPRISE			libretro/ep128emu_core							
+fbneo	FBNEO		.zip	libretro/fbneo	fbneo						
+fds	FDS		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
+gameandwatch	GW			libretro/gw							
+gamegear	GG		.7z .bin .gg .sms .zip	libretro/picodrive							
+gb	GB		.7z .bin .dmg .gb .gbc .zip	libretro/gambatte							
+gba	GBA		.7z .agb .bin .gba .gbz .zip	libretro/mgba							
+gbc	GBC		.7z .bin .dmg .gb .gbc .zip	libretro/gambatte							
+intellivision	INTELLIVISION			libretro/freeintv							
+j2me	JAVA		.jar	Launch freej2me							
+lowresnx	LOWRESNX		.nx	libretro/lowresnx							
+lutro	LUTRO			libretro/lutro							
+macintosh	VMAC			libretro/minivmac							
+mame	MAME	ADVMAME,MAME2003PLUS,MAME2010		libretro/mame	mame						
+mastersystem	MS		.7z .gg .rom .sg .sms .zip	libretro/picodrive							
+megadrive	MD	MDMSU	.32x .68k .7z .bin .chd .gen .iso .md .smd .sms .zip	libretro/picodrive							
+megaduck	MEGADUCK		.7z .bin .zip	libretro/sameduck							
+moto	THOMSON			libretro/theodore							
+msx	MSX			libretro/bluemsx							
+msx2	MSX2			libretro/bluemsx							
+n64	N64		.7z .n64 .v64 .z64 .zip	libretro/parallel_n64							
+n64dd	N64DD		.7z .n64 .ndd .v64 .z64 .zip	mupen64plus							
+naomi	NAOMI			libretro/flycast							
+nds	NDS		.7z .nds .rar .zip	Drastic Advanced							
+neogeo	NEOGEO		.7z .neo .zip	libretro/fbneo							
+neogeocd	NEOCD			libretro/neocd							
+nes	FC		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
+ngp	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp							
+ngpc	NGC		.7z .ngc .ngp .zip	libretro/mednafen_ngp							
+odyssey2	VIDEOPAC			libretro/o2em							
+openbor	OPENBOR		.pak	OpenBOR							
+palm	PALMOS			libretro/mu							
+pc88	PC88		.d88 .zip	libretro/quasi88							
+pc98	PC98		.hdi .zip	libretro/nekop2							
+pcengine	PCE		.7z .ccd .chd .cue .img .iso .pce .zip	libretro/mednafen_pce_fast							
+pcenginecd	PCECD		.chd .cue .pce	libretro/mednafen_pce_fast							
+pcfx	PCFX			libretro/mednafen_pcfx							
+pet	CPET			libretro/vice_xpet							
+pgm	PGM		.zip	libretro/fbalpha2012	fbalpha2012						
+pico8	PICO		.launch .p8 .png	libretro/fake08							
+plus4	CPLUS4			libretro/vice_xplus4							
+pokemini	POKEMINI			libretro/pokemini							
+psp	PSP	PSPMINIS		PPSSPP 1.17.1 - OpenGL							
+psx	PS		.cbn .ccd .chd .cue .img .iso .m3u .mdf .pbp .toc	libretro/pcsx_rearmed							
+quake	TYRQUAKE			libretro/tyrquake							
+satellaview	SATELLAVIEW		.bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	libretro/snes9x							
+saturn	SATURN		.ccd .chd .cue .iso .m3u .mds .zip	libretro/yabasanshiro							
+scummvm	SCUMMVM		.launch .scummvm .squashfs	libretro/scummvm							
+sega32x	SEGA32X		.32x .68k .7z .bin .chd .gen .iso .md .smd .sms .zip	libretro/picodrive							
+segacd	SEGACD		.7z .bin .ccd .chd .cue .iso .sub .wav .zip	libretro/picodrive							
+sg-1000	SG1000		.7z .bin .gg .mv .rom .sg .sms .zip	libretro/picodrive							
+sgb	SGB			libretro/mgba							
+singe	DAPHNE/roms		.daphne	libretro/km_daphne_xtreme		DAPHNE		The LaserDisc emulator plays both.			
+snes	SFC	SFCMSU	.7z .bs .fig .sfc .smc .st .zip	libretro/snes9x							
+sufami	SUFAMI		.7z .bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	libretro/snes9x							
+supergrafx	SFX			libretro/mednafen_supergrafx							
+supervision	SUPERVISION		.7z .bin .sv .zip	libretro/potator							
+ti83	TI83		.83p .zip	libretro/numero							
+tic80	TIC			libretro/tic80							
+tvc	VIDEOTON			libretro/ep128emu_core							
+uzebox	UZEBOX			libretro/uzem							
+vectrex	VECTREX			libretro/vecx							
+vic20	VIC20			libretro/vice_xvic							
+virtualboy	VB		.7z .bin .vb .vboy .zip	libretro/mednafen_vb							
+wonderswan	WS		.7z .pc2 .ws .wsc .zip	libretro/mednafen_wswan							
+wonderswancolor	WSC		.7z .pc2 .ws .wsc .zip	libretro/mednafen_wswan							
+x1	X1			libretro/x1							
+x68000	X68000			libretro/px68k							
+zxspectrum	ZXS			libretro/fuse							

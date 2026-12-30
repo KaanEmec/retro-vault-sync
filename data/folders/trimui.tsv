@@ -1,41 +1,41 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-arcade	ARCADE		.7z .zip	fbalpha2012	fbalpha2012				
-atari2600	ATARI2600			stella					
-atari7800	ATARI7800			prosystem					
-atarilynx	LYNX			handy					
-cps1	CPS1		.7z .zip	fbalpha2012_cps1	fbalpha2012				
-cps2	CPS2		.7z .zip	fbalpha2012_cps2	fbalpha2012				
-cps3	CPS3		.zip	fbneo	fbneo				
-dreamcast	DC			flycast					
-easyrpg	EASYRPG		.7z .easyrpg .ldb .zip	easyrpg					
-fbneo	FBNEO		.zip	fbneo	fbneo				
-fds	FDS		.7z .fds .nes .unf .unif .zip	fceumm					
-gameandwatch	GW			gw					
-gamegear	GG			genesis_plus_gx					
-gb	GB		.7z .gb .gbc .zip	gambatte_gb					
-gba	GBA		.7z .agb .gba .gbz .zip	mgba					
-gbc	GBC		.7z .gb .gbc .zip	gambatte					
-mame	MAME	MAME2003PLUS,MAME2010	.7z .zip	mamearcade	mame				
-mastersystem	MS		.7z .gg .rom .sg .sms .zip	picodrive					
-megadrive	MD		.32x .7z .bin .gen .md .smd .zip	picodrive					
-n64	N64			mupen64plus					
-nds	NDS			Drastic SDL2 MOD(凯)					
-neogeo	NEOGEO		.7z .zip	fbneo					
-nes	FC		.7z .fds .nes .unf .unif .zip	fceumm					
-ngp	NGP		.7z .ngc .ngp .zip	mednafen_ngp					
-ngpc	NGP		.7z .ngc .ngp .zip	mednafen_ngp				One folder for Neo Geo Pocket and Color. The emulator plays both.	
-openbor	OPENBOR		.pak						
-pcengine	PCE		.7z .cue .pce .zip	mednafen_supergrafx					
-pcenginecd	PCECD		.7z .chd .cue .pce .zip	mednafen_supergrafx					
-pgm	PGM		.7z .zip	fbneo	fbneo	FBNEO			
-pico8	PICO8			retro8					
-psp	PSP			PPSSPP					
-psx	PS		.bin .cbn .chd .cue .img .m3u .mdf .pbp .toc	pcsx_rearmed					
-saturn	SS			yabasanshiro					
-sega32x	MD32X		.32x .7z .bin .gen .md .smd .zip	picodrive					
-segacd	MDCD		.32x .7z .bin .chd .gen .m3u .md .smd .zip	picodrive					
-sg-1000	SG1000		.7z .gg .rom .sg .sms .zip	picodrive					
-sgb	SGB		.7z .gb .gbc .zip	mgba					
-snes	SFC		.7z .bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	snes9x2005					
-wonderswan	WS		.7z .ws .wsc .zip	mednafen_wswan					
-wonderswancolor	WS		.7z .ws .wsc .zip	mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.	
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+arcade	ARCADE		.7z .zip	libretro/fbalpha2012	fbalpha2012						
+atari2600	ATARI2600			libretro/stella							
+atari7800	ATARI7800			libretro/prosystem							
+atarilynx	LYNX			libretro/handy							
+cps1	CPS1		.7z .zip	libretro/fbalpha2012_cps1	fbalpha2012						
+cps2	CPS2		.7z .zip	libretro/fbalpha2012_cps2	fbalpha2012						
+cps3	CPS3		.zip	libretro/fbneo	fbneo						
+dreamcast	DC			libretro/flycast							
+easyrpg	EASYRPG		.7z .easyrpg .ldb .zip	libretro/easyrpg							
+fbneo	FBNEO		.zip	libretro/fbneo	fbneo						
+fds	FDS		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
+gameandwatch	GW			libretro/gw							
+gamegear	GG			libretro/genesis_plus_gx							
+gb	GB		.7z .gb .gbc .zip	libretro/gambatte_gb							
+gba	GBA		.7z .agb .gba .gbz .zip	libretro/mgba							
+gbc	GBC		.7z .gb .gbc .zip	libretro/gambatte							
+mame	MAME	MAME2003PLUS,MAME2010	.7z .zip	libretro/mamearcade	mame						
+mastersystem	MS		.7z .gg .rom .sg .sms .zip	libretro/picodrive							
+megadrive	MD		.32x .7z .bin .gen .md .smd .zip	libretro/picodrive							
+n64	N64			libretro/mupen64plus							
+nds	NDS			Drastic SDL2 MOD(凯)							
+neogeo	NEOGEO		.7z .zip	libretro/fbneo							
+nes	FC		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
+ngp	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp							
+ngpc	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp				One folder for Neo Geo Pocket and Color. The emulator plays both.			
+openbor	OPENBOR		.pak	OpenBOR							
+pcengine	PCE		.7z .cue .pce .zip	libretro/mednafen_supergrafx							
+pcenginecd	PCECD		.7z .chd .cue .pce .zip	libretro/mednafen_supergrafx							
+pgm	PGM		.7z .zip	libretro/fbneo	fbneo	FBNEO					
+pico8	PICO8			libretro/retro8							
+psp	PSP			PPSSPP							
+psx	PS		.bin .cbn .chd .cue .img .m3u .mdf .pbp .toc	libretro/pcsx_rearmed							
+saturn	SS			libretro/yabasanshiro							
+sega32x	MD32X		.32x .7z .bin .gen .md .smd .zip	libretro/picodrive							
+segacd	MDCD		.32x .7z .bin .chd .gen .m3u .md .smd .zip	libretro/picodrive							
+sg-1000	SG1000		.7z .gg .rom .sg .sms .zip	libretro/picodrive							
+sgb	SGB		.7z .gb .gbc .zip	libretro/mgba							
+snes	SFC		.7z .bsx .dx2 .fig .gd3 .gd7 .sfc .smc .swc .zip	libretro/snes9x2005							
+wonderswan	WS		.7z .ws .wsc .zip	libretro/mednafen_wswan							
+wonderswancolor	WS		.7z .ws .wsc .zip	libretro/mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.			

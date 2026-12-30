@@ -123,6 +123,19 @@ impl Manifest {
         }
     }
 
+    /// Makes the drive keep everything it was given, this record with the rest.
+    pub fn sync(&self) -> Result<()> {
+        self.log.as_ref().map_or(Ok(()), |log| log.sync_all().at(&self.path))
+    }
+
+    /// Whether the app itself put a file at this place, whatever became of it.
+    pub fn has(&self, place: &Path) -> bool {
+        let path = place.strip_prefix(&self.root).ok().and_then(Path::to_str);
+        path.is_some_and(|path| {
+            self.entries.contains_key(&key(&path.replace('\\', "/"), &self.rules))
+        })
+    }
+
     pub fn forget(&mut self, path: &str) {
         self.entries.remove(&key(path, &self.rules));
     }
@@ -133,7 +146,7 @@ impl Manifest {
         entries.sort_by(|a, b| a.path.cmp(&b.path));
         let lines: String = entries.into_iter().map(line).collect();
         let new = self.path.with_extension("new");
-        let mut file = File::create(&new).at(&new)?;
+        let mut file = create(&new)?;
         file.write_all(format!("{HEADER}\t{vault}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
         fs::rename(&new, &self.path).at(&self.path)
@@ -159,6 +172,15 @@ impl Manifest {
 pub(super) fn temporary(place: &Path, path: &str) -> PathBuf {
     let name = hex(&Sha256::digest(path)[..8]);
     place.with_file_name(format!(".rvs-{name}.part"))
+}
+
+/// Opens an empty file under a name that only the app uses. What a stop left there goes first.
+/// A link that someone put there would lead the bytes to another file.
+pub(super) fn create(path: &Path) -> Result<File> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(path),
+        _ => File::create_new(path).at(path),
+    }
 }
 
 pub(super) fn mtime(found: &Metadata) -> u128 {

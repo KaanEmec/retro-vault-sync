@@ -1,10 +1,12 @@
 //! Works out every file of an export. It reads the vault and the destination and writes to
 //! neither.
 
+use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::destination::size_on_drive;
 use super::file_names::FileSystem;
 use super::gather::{Draft, gather};
+use super::layout::split_type;
 use super::lists::{self, List};
 use super::manifest::Manifest;
 use super::place::{self, Look, Notice};
@@ -80,7 +82,7 @@ pub(super) fn build(
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     let manifest = Manifest::load(&request.root, &look.rules)?;
     let mut destination = Destination::new(&request.root, &look.rules, &manifest);
-    judge(&mut destination, &mut files, rivals, progress)?;
+    judge(vault, &mut destination, &mut files, rivals, progress)?;
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {
             games[game].is_new = true;
@@ -200,6 +202,7 @@ fn apart(drafts: &[Draft]) -> Vec<PlannedFile> {
 }
 
 fn judge(
+    vault: &Vault,
     destination: &mut Destination,
     files: &mut [PlannedFile],
     rivals: Vec<Rivals>,
@@ -215,10 +218,28 @@ fn judge(
             destination.judge(file)?;
         }
     }
-    for Rivals { file, paths } in rivals {
-        destination.judge_rivals(&mut files[file], &paths)?;
+    for Rivals { file, mut paths } in rivals {
+        let file = &mut files[file];
+        // The person has to be asked about the picture that will really be replaced. To look
+        // into every picture would take too long.
+        if file.state == State::Conflicting
+            && let Some(real) = real_path(vault, file)?.filter(|real| paths.contains(real))
+        {
+            let planned = std::mem::replace(&mut file.path, real);
+            paths.push(planned.clone());
+            file.planned_as = Some(planned);
+            destination.judge(file)?;
+        }
+        destination.judge_rivals(file, &paths)?;
     }
     Ok(())
+}
+
+/// The path with the file type that the picture has inside.
+fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
+    let Source::Picture { path, .. } = &file.source else { return Ok(None) };
+    let kind = artwork::type_inside(&vault.resolve(path)?);
+    Ok(kind.map(|kind| format!("{}.{kind}", split_type(&file.path).0)))
 }
 
 /// Renders the lists as they will be. The writer does it again with what it really wrote.

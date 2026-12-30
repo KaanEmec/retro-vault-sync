@@ -1,61 +1,61 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-amiga	AMIGA		.7z .adf .adz .ccd .chd .cue .dms .fdi .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	puae					
-amiga1200	AMIGA		.7z .adf .adz .ccd .chd .cue .dms .fdi .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	puae				One folder for all Amiga models.	
-amstradcpc	CPC		.7z .cdt .cpr .dsk .m3u .sna .tap .voc .zip	crocods					
-arcade	ARCADE		.zip	mame2003_plus	mame2003_plus				
-arduboy	ARDUBOY		.arduboy .hex	ardens					
-atari2600	ATARI		.7z .a26 .bin .zip	stella2014					
-atari5200	FIFTYTWOHUNDRED		.7z .a52 .bin .zip	a5200					
-atari7800	SEVENTYEIGHTHUNDRED		.7z .a78 .bin .zip	prosystem					
-atarilynx	LYNX		.7z .lnx .zip	handy					
-atarist	ATARIST		.7z .a78 .rom .zip	hatari					
-c64	C64		.7z .bin .crt .d64 .g64 .t64 .zip	vice_x64					
-cps1	CPS1		.zip	fbalpha2012_cps1	fbalpha2012				
-cps2	CPS2		.zip	fbalpha2012_cps2	fbalpha2012				
-cps3	CPS3		.zip	fbalpha2012_cps3	fbalpha2012				
-daphne	DAPHNE		.zip	daphne					
-doom	DOOM/DOOM	DOOM/DOOM2	.7z .wad .zip	prboom					
-dos	DOS		.7z .bat .com .cue .dosz .exe .iso .m3u .vhd .zip	dosbox_pure					
-fbneo	FBNEO	FBA	.zip	fbneo	fbneo				
-fds	FDS		.7z .fds .zip	fceumm					
-gameandwatch	GW		.7z .mgw .zip	gw					
-gamegear	GG		.7z .gg .zip	picodrive					
-gb	GB		.7z .gb .gz .zip	gambatte_plus					
-gba	GBA		.7z .gba .zip	gpsp_plus					
-gbc	GBC		.7z .gbc .zip	gambatte_plus					
-intellivision	INTELLI		.bin .int	freeintv					
-mame	ARCADE		.zip	mame2003_plus	mame2003_plus			MAME sets go into the general arcade folder.	
-mastersystem	MS		.7z .sms .zip	picodrive					
-megadrive	MD	MSUMD	.7z .bin .gen .md .mdx .smd .zip	picodrive					
-msx	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx					
-msx2	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx				One folder for MSX and MSX2. The emulator plays both.	
-nds	NDS		.7z .nds .rar .zip	drastic_standalone					
-neogeo	NEOGEO		.7z .zip	fbalpha2012_neogeo					
-neogeocd	NEOCD		.chd .zip	neocd					
-nes	FC		.7z .nes .zip	fceumm					
-ngp	NGP		.7z .ngc .ngp .ngpc .npc .zip	race					
-ngpc	NGP		.7z .ngc .ngp .ngpc .npc .zip	race				One folder for Neo Geo Pocket and Color. The emulator plays both.	
-odyssey2	ODYSSEY2		.bin .zip	o2em					
-openbor	OPENBOR		.pak	openbor_standalone_plus					
-pc98	PC98		.fdi .hdi	nekop2					
-pcengine	PCE		.7z .cue .pce .tg16 .zip	mednafen_pce_fast					
-pcenginecd	PCECD		.7z .chd .cue .pce .tg16 .zip	mednafen_pce_fast					
-pgm	FBNEO		.zip	fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	
-pico8	PICO		.p8 .p8.png .png	pico_standalone					
-pokemini	POKE		.7z .min .zip	pokemini					
-psx	PS		.chd .cue .img .iso .m3u .mdf .pbp .zip	pcsx_standalone					
-quake	QUAKE/id1	QUAKE/hipnotic,QUAKE/rogue,QUAKE/dopa	.fbl	tyrquake					
-scummvm	SCUMMVM		.scummvm	scummvm					
-sega32x	THIRTYTWOX		.32x .7z .zip	picodrive					
-segacd	SEGACD		.bin .chd .cue	picodrive					
-sg-1000	SEGASGONE		.7z .sg .zip	gearsystem					
-sgb	SGB		.7z .gb .gbc .zip	msgb					
-singe	DAPHNE		.zip	daphne				The LaserDisc emulator plays both.	
-snes	SFC	MSU1	.7z .sfc .smc .zip	snes9x2005_plus					
-supervision	SUPERVISION		.7z .bin .sv .zip	potator					
-tic80	TIC		.7z .tic	tic80					
-virtualboy	VB		.7z .bin .vb .vboy .zip	mednafen_vb					
-wonderswan	WS		.7z .pc2 .ws .wsc .zip	mednafen_wswan					
-wonderswancolor	WS		.7z .pc2 .ws .wsc .zip	mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.	
-x68000	X68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	px68k					
-zxspectrum	ZXS		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	fuse					
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+amiga	AMIGA		.7z .adf .adz .ccd .chd .cue .dms .fdi .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	puae							
+amiga1200	AMIGA		.7z .adf .adz .ccd .chd .cue .dms .fdi .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	puae				One folder for all Amiga models.			
+amstradcpc	CPC		.7z .cdt .cpr .dsk .m3u .sna .tap .voc .zip	crocods							
+arcade	ARCADE		.zip	mame2003_plus	mame2003_plus						
+arduboy	ARDUBOY		.arduboy .hex	ardens							
+atari2600	ATARI		.7z .a26 .bin .zip	stella2014							
+atari5200	FIFTYTWOHUNDRED		.7z .a52 .bin .zip	a5200							
+atari7800	SEVENTYEIGHTHUNDRED		.7z .a78 .bin .zip	prosystem							
+atarilynx	LYNX		.7z .lnx .zip	handy							
+atarist	ATARIST		.7z .a78 .rom .zip	hatari							
+c64	C64		.7z .bin .crt .d64 .g64 .t64 .zip	vice_x64							
+cps1	CPS1		.zip	fbalpha2012_cps1	fbalpha2012						
+cps2	CPS2		.zip	fbalpha2012_cps2	fbalpha2012						
+cps3	CPS3		.zip	fbalpha2012_cps3	fbalpha2012						
+daphne	DAPHNE		.zip	daphne							
+doom	DOOM/DOOM	DOOM/DOOM2	.7z .wad .zip	prboom							
+dos	DOS		.7z .bat .com .cue .dosz .exe .iso .m3u .vhd .zip	dosbox_pure							
+fbneo	FBNEO	FBA	.zip	fbneo	fbneo						
+fds	FDS		.7z .fds .zip	fceumm							
+gameandwatch	GW		.7z .mgw .zip	gw							
+gamegear	GG		.7z .gg .zip	picodrive							
+gb	GB		.7z .gb .gz .zip	gambatte_plus							
+gba	GBA		.7z .gba .zip	gpsp_plus							
+gbc	GBC		.7z .gbc .zip	gambatte_plus							
+intellivision	INTELLI		.bin .int	freeintv							
+mame	ARCADE		.zip	mame2003_plus	mame2003_plus			MAME sets go into the general arcade folder.			
+mastersystem	MS		.7z .sms .zip	picodrive							
+megadrive	MD	MSUMD	.7z .bin .gen .md .mdx .smd .zip	picodrive							
+msx	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx							
+msx2	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx				One folder for MSX and MSX2. The emulator plays both.			
+nds	NDS		.7z .nds .rar .zip	drastic_standalone							
+neogeo	NEOGEO		.7z .zip	fbalpha2012_neogeo							
+neogeocd	NEOCD		.chd .zip	neocd							
+nes	FC		.7z .nes .zip	fceumm							
+ngp	NGP		.7z .ngc .ngp .ngpc .npc .zip	race							
+ngpc	NGP		.7z .ngc .ngp .ngpc .npc .zip	race				One folder for Neo Geo Pocket and Color. The emulator plays both.			
+odyssey2	ODYSSEY2		.bin .zip	o2em							
+openbor	OPENBOR		.pak	openbor_standalone_plus							
+pc98	PC98		.fdi .hdi	nekop2							
+pcengine	PCE		.7z .cue .pce .tg16 .zip	mednafen_pce_fast							
+pcenginecd	PCECD		.7z .chd .cue .pce .tg16 .zip	mednafen_pce_fast							
+pgm	FBNEO		.zip	fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+pico8	PICO		.p8 .p8.png .png	pico_standalone							
+pokemini	POKE		.7z .min .zip	pokemini							
+psx	PS		.chd .cue .img .iso .m3u .mdf .pbp .zip	pcsx_standalone							
+quake	QUAKE/id1	QUAKE/hipnotic,QUAKE/rogue,QUAKE/dopa	.fbl	tyrquake							
+scummvm	SCUMMVM		.scummvm	scummvm							
+sega32x	THIRTYTWOX		.32x .7z .zip	picodrive							
+segacd	SEGACD		.bin .chd .cue	picodrive							
+sg-1000	SEGASGONE		.7z .sg .zip	gearsystem							
+sgb	SGB		.7z .gb .gbc .zip	msgb							
+singe	DAPHNE		.zip	daphne				The LaserDisc emulator plays both.			
+snes	SFC	MSU1	.7z .sfc .smc .zip	snes9x2005_plus							
+supervision	SUPERVISION		.7z .bin .sv .zip	potator							
+tic80	TIC		.7z .tic	tic80							
+virtualboy	VB		.7z .bin .vb .vboy .zip	mednafen_vb							
+wonderswan	WS		.7z .pc2 .ws .wsc .zip	mednafen_wswan							
+wonderswancolor	WS		.7z .pc2 .ws .wsc .zip	mednafen_wswan				One folder for WonderSwan and Color. The emulator plays both.			
+x68000	X68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	px68k							
+zxspectrum	ZXS		.7z .dsk .rzx .scl .tap .trd .tzx .z80 .zip	fuse							
