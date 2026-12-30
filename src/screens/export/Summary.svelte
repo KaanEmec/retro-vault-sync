@@ -11,8 +11,8 @@
   import Tick from '../../parts/Tick.svelte'
   import { inOrder } from './blockers'
   import Conflicts from './Conflicts.svelte'
-  import DeviceRoot from './DeviceRoot.svelte'
   import Files from './Files.svelte'
+  import Question from './Question.svelte'
   import Room from './Room.svelte'
   import { task } from './task.svelte'
 
@@ -90,7 +90,23 @@
   {:else if blocker.cause === 'other_folder'}
     <Notice icon="drive" tone="bad" title={text.export.otherFolder} text={blocker.text} />
   {:else if blocker.cause === 'device_root'}
-    <DeviceRoot example={blocker.example} />
+    <Question
+      icon="sd"
+      title={text.export.deviceRoot}
+      label={text.export.deviceRootText}
+      hint={text.export.forExample(blocker.example)}
+      button={text.export.use}
+      answer={(path) => task.setDeviceRoot(path)}
+    />
+  {:else if blocker.cause === 'launch_command'}
+    <Question
+      icon="play"
+      title={text.export.launchCommand}
+      label={text.export.launchCommandText}
+      hint={text.export.forExample(blocker.example)}
+      button={text.export.useCommand}
+      answer={(command) => task.setLaunchCommand(command)}
+    />
   {:else if blocker.cause === 'file_too_large'}
     <Notice
       icon="missing"

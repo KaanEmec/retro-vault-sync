@@ -51,6 +51,7 @@ class ExportTask {
   private answers = $state.raw<T.ConflictAnswer[]>([])
   acceptedRisks = $state.raw<string[]>([])
   private deviceRoot = $state<string>()
+  private launchCommand = $state<string>()
   /** Games that match the search, by system. It only changes what is shown. */
   found = $state.raw<{ text: string; ids: Record<string, number[]> } | null>(null)
 
@@ -136,6 +137,7 @@ class ExportTask {
     this.answers = []
     this.acceptedRisks = []
     this.deviceRoot = undefined
+    this.launchCommand = undefined
   }
 
   // -------------------------------------------------------------- Destination
@@ -374,6 +376,11 @@ class ExportTask {
     this.changedChoice()
   }
 
+  setLaunchCommand(command: string) {
+    this.launchCommand = command
+    this.changedChoice()
+  }
+
   private request(): T.ExportRequest {
     const all = Object.entries(this.ticks)
     const whole = all.filter(([, ticks]) => ticks.whole)
@@ -383,6 +390,7 @@ class ExportTask {
       targetId: this.targetId!,
       folders: this.apartFolders(),
       deviceRoot: this.deviceRoot,
+      launchCommand: this.launchCommand,
       scope: {
         systems: whole.map(([system]) => system),
         added: parts.flatMap(([, ticks]) => [...ticks.except]),
@@ -458,6 +466,7 @@ class ExportTask {
     this.picked = request.folders ?? {}
     await this.findFolders()
     this.deviceRoot = request.deviceRoot
+    this.launchCommand = request.launchCommand
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
     await this.tickScope(request.scope)
     if (this.chosen) await this.review()

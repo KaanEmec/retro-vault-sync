@@ -1238,8 +1238,12 @@ export const text = {
     videoSaves: (size: number) => `Removing video saves ${bytes(size)}.`,
     deviceRoot: 'Where does the device see this folder?',
     deviceRootText: 'The game lists need the full path on the device.',
-    deviceRootExample: (example: string) => `For example ${example}`,
+    forExample: (example: string) => `For example ${example}`,
     use: 'Use this path',
+    launchCommand: 'How does Steam start a game?',
+    launchCommandText:
+      'The program and its options. {file} stands for the game, {core} for the RetroArch core of its console.',
+    useCommand: 'Use this command',
 
     editedTitles: 'Edited titles stay in the vault',
     edits: (field: Field) => `Edits stay in the vault: ${fields[field]}`,
