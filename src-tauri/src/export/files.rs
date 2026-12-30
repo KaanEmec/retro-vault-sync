@@ -3,7 +3,7 @@
 use super::planned;
 use crate::error::Result;
 use crate::state::App;
-use engine::export::{Answer, Plan, PlannedFile as EnginePlannedFile, Reason, State};
+use engine::export::{Answer, Plan, PlannedFile as EnginePlannedFile, Reason, Shown, State};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -19,6 +19,7 @@ pub struct PlannedFile {
     pub state: State,
     pub bytes: u64,
     pub title: Option<String>,
+    /// Why it isn't written, or which files have to make room for it.
     pub reason: Option<String>,
     /// Of the file that an update replaces.
     pub bytes_before: Option<u64>,
@@ -33,7 +34,9 @@ pub struct Conflict {
     pub destination_bytes: u64,
     /// Why it can't be replaced.
     pub blocked: Option<String>,
-    pub answer: Option<Answer>,
+    /// The file there, which a yes to replacing it has to name.
+    pub shown: Option<Shown>,
+    pub answer: Option<&'static str>,
 }
 
 pub fn planned_files(
@@ -50,7 +53,7 @@ pub fn planned_files(
         state,
         bytes: file.size,
         title: title(plan, file),
-        reason: file.reason.as_ref().map(Reason::text),
+        reason: file.reason.as_ref().map(Reason::text).or_else(|| file.moved()),
         bytes_before: (state == State::Updated).then(|| size_there(plan, file)).flatten(),
     };
     let files = plan.files.iter().filter(|file| file.state == state);
@@ -74,8 +77,14 @@ pub fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
         path: file.path.clone(),
         title: title(plan, file),
         vault_bytes: file.size,
-        destination_bytes: size_there(plan, file).unwrap_or_default(),
+        destination_bytes: file.shown.as_ref().map_or(0, |shown| shown.size),
         blocked: file.reason.as_ref().filter(|_| file.is_blocked()).map(Reason::text),
-        answer: plan.request.answers.get(&file.path).copied(),
+        shown: file.shown.clone().filter(|_| !file.is_blocked()),
+        answer: match plan.request.answers.get(&file.path) {
+            Some(Answer::Keep) => Some("keep"),
+            // A yes for another file doesn't count, and the person is asked again.
+            Some(Answer::Replace { .. }) => plan.is_written(file).then_some("replace"),
+            None => None,
+        },
     })
 }

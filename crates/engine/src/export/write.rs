@@ -2,14 +2,14 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
-use super::journal::{self, ready};
+use super::journal::{self, Stored, ready};
 use super::layout::split_type;
 use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
 use super::states::in_the_way;
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
-use super::{Plan, PlannedFile, Reason, Source, State, What, lists, place};
+use super::{Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, first_of, lists, place};
 use crate::catalog::operations::OperationState;
 use crate::drive::{check_same, within};
 use crate::error::IoPath;
@@ -35,7 +35,7 @@ const AT_ONCE: usize = 64;
 /// [`discard`]: super::journal::discard
 pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let stored = journal::open(vault, operation, &[OperationState::Running])?;
-    work(vault, plan, (operation, stored.old_lists), false, progress)
+    work(vault, plan, (operation, stored), false, progress)
 }
 
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
@@ -44,15 +44,15 @@ pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<
     check_same(&stored.identity)?;
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
-    let plan = plan(vault, stored.request, progress)?;
+    let plan = plan(vault, stored.request.clone(), progress)?;
     ready(vault, &plan)?;
-    work(vault, plan, (operation, stored.old_lists), true, progress)
+    work(vault, plan, (operation, stored), true, progress)
 }
 
 fn work(
     vault: &Vault,
     plan: Plan,
-    (operation, old_lists): (i64, String),
+    (operation, mut stored): (i64, Stored),
     again: bool,
     progress: &dyn Progress,
 ) -> Result<Report> {
@@ -62,8 +62,21 @@ fn work(
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
         return Ok(report);
     }
-    let result = Writer::new(vault, plan, old_lists, again, progress)
-        .and_then(|mut writer| writer.run(&mut report));
+    let mut replaced = BTreeSet::new();
+    let result =
+        Writer::new(vault, plan, stored.kept_in.clone(), again, progress).and_then(|mut writer| {
+            let result = writer.run(&mut report);
+            replaced = writer.given_up;
+            result
+        });
+    if !replaced.is_empty() {
+        // A yes counts once, whatever the person puts there before the export continues.
+        stored.request.answers.retain(|_, answer| match answer {
+            Answer::Replace { shown } => !replaced.contains(&shown.path),
+            Answer::Keep => true,
+        });
+        vault.catalog.set_plan(operation, &stored)?;
+    }
     let state = match &result {
         Ok(()) if report.failed.is_empty() => OperationState::Done,
         Ok(()) => OperationState::Partial,
@@ -78,11 +91,13 @@ struct Writer<'a> {
     plan: Plan,
     progress: &'a dyn Progress,
     manifest: Manifest,
-    old_lists: String,
+    kept_in: String,
     /// By position in the plan.
     there: Vec<bool>,
     /// New pictures whose older version still has to go.
     replaced: Vec<PlannedFile>,
+    /// Paths of the files that someone else had put there and that a yes replaced.
+    given_up: BTreeSet<String>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
     done: u64,
@@ -93,7 +108,7 @@ impl<'a> Writer<'a> {
     fn new(
         vault: &'a Vault,
         plan: Plan,
-        old_lists: String,
+        kept_in: String,
         again: bool,
         progress: &'a dyn Progress,
     ) -> Result<Self> {
@@ -118,9 +133,10 @@ impl<'a> Writer<'a> {
             above.map(Path::to_path_buf).find(|folder| !folders.insert(folder.clone()));
         }
         Ok(Writer {
-            old_lists,
+            kept_in,
             there: plan.files.iter().map(is_there).collect(),
             replaced: Vec::new(),
+            given_up: BTreeSet::new(),
             folders,
             total: plan.size(|file| plan.is_written(file)),
             done: 0,
@@ -205,6 +221,9 @@ impl<'a> Writer<'a> {
                 match file.state {
                     State::New => report.files_written += 1,
                     _ => report.files_updated += 1,
+                }
+                if let (State::Conflicting, Some(shown)) = (file.state, &file.shown) {
+                    self.given_up.insert(shown.path.clone());
                 }
                 if file.older().is_some() || !file.old_copies.is_empty() {
                     self.replaced.push(file.clone());
@@ -316,9 +335,7 @@ impl<'a> Writer<'a> {
                 }
                 State::New | State::Updated => {
                     let kept = match list.state {
-                        State::Updated => {
-                            keep_old(&root, &self.old_lists, &list.path, self.progress)
-                        }
+                        State::Updated => keep_old(&root, &self.kept_in, &list.path, self.progress),
                         _ => Ok(()),
                     };
                     let bytes = kept.map(|()| Bytes::Text(list.bytes));
@@ -332,16 +349,17 @@ impl<'a> Writer<'a> {
         }
         // The launcher would put these older edits on top of the new list.
         for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
-            let kept = keep_old(&root, &self.old_lists, path, self.progress);
+            let kept = keep_old(&root, &self.kept_in, path, self.progress);
             self.remove(path, kept, report)?;
         }
-        forget_oldest(&root)?;
+        forget_oldest(&root, &self.kept_in)?;
         Ok(stale)
     }
 
     /// Removes the pictures that no list names any more. A stop before this is no harm: the next
     /// export finds them.
     fn remove_replaced(&mut self, stale: &BTreeSet<String>, report: &mut Report) -> Result<()> {
+        let mut moved = Vec::new();
         for file in std::mem::take(&mut self.replaced) {
             self.progress.check()?;
             let target = &self.plan.target;
@@ -352,16 +370,21 @@ impl<'a> Writer<'a> {
             if file.game.is_some_and(is_stale) {
                 continue;
             }
-            match remove_older(&self.plan.request.root, &mut self.manifest, &file, self.progress) {
-                Ok(older) => report.notes.extend(
-                    older.map(|older| (older, format!("Replaced by {}.", file_name(&file.path)))),
-                ),
+            let (root, kept_in) = (&self.plan.request.root, &self.kept_in);
+            match remove_older(root, &mut self.manifest, &file, kept_in, self.progress) {
+                Ok(older) => {
+                    let text = format!("Replaced by {}.", file_name(&file.path));
+                    report.notes.extend(older.map(|older| (older, text)));
+                    moved.extend(file.old_copies);
+                }
                 Err(error) => {
                     let reason = self.only_here(error)?;
                     report.failed.push(Item { title: None, path: Some(file.path), reason });
                 }
             }
         }
+        let text = format!("Moved to {KEPT}. The device would show it instead of new pictures.");
+        report.notes.extend(first_of(&moved.iter().collect::<Vec<_>>()).map(|name| (name, text)));
         Ok(())
     }
 
@@ -378,11 +401,7 @@ impl<'a> Writer<'a> {
                 removed.push(path);
             }
         }
-        if let Some(first) = removed.first() {
-            let name = match removed.len() {
-                1 => first.clone(),
-                count => format!("{first} and {} more", count - 1),
-            };
+        if let Some(name) = first_of(&removed.iter().collect::<Vec<_>>()) {
             let text = "Removed, or the menu would hide new games. The launcher makes it again.";
             report.notes.push((name, text.into()));
         }

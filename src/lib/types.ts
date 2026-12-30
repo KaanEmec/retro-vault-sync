@@ -605,9 +605,17 @@ export interface ExportTotal {
   bytes: number
 }
 
-export interface ConflictAnswer {
+export type ConflictAnswer = { path: string } & (
+  { action: 'keep' } | { action: 'replace'; shown: ShownFile }
+)
+
+/** A file at the destination as the plan found it. A yes counts for this file only. */
+export interface ShownFile {
   path: string
-  action: 'keep' | 'replace'
+  size: number
+  /** Milliseconds since 1970. */
+  time: number
+  sha256: string
 }
 
 export interface ExportPlan {
@@ -724,7 +732,7 @@ export interface PlannedFile {
   state: PlannedFileState
   bytes: number
   title: string | null
-  /** Why it is excluded or conflicting. */
+  /** Why it is excluded or conflicting, or which files have to make room for it. */
   reason: string | null
   /** Size of the file that an update replaces. */
   bytesBefore: number | null
@@ -737,6 +745,8 @@ export interface Conflict {
   destinationBytes: number
   /** Why it can't be replaced, such as a folder with the name of the file. */
   blocked: string | null
+  /** `null` when it can't be replaced. */
+  shown: ShownFile | null
   answer: 'keep' | 'replace' | null
 }
 

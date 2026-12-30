@@ -16,6 +16,7 @@ use engine::progress::Progress;
 use engine::vault::Vault;
 use fixtures::Snapshot;
 use formats::model::MediaType;
+use serde_json::json;
 use std::fs;
 
 pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
@@ -336,12 +337,31 @@ fn an_export_can_start_only_after_a_choice_about_a_cover_of_someone_else() {
     assert_eq!(fs::read(desk.path("card").join(place)).unwrap(), b"theirs");
     assert_eq!(fs::read_dir(desk.path("card")).unwrap().count(), 1, "nothing was written");
 
-    request.answers.push(ConflictAnswer { path: place.into(), action: Answer::Keep });
+    request.answers.push(ConflictAnswer { path: place.into(), answer: Answer::Keep });
     let plan = plan_export(&desk.app, request).unwrap();
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     let id = start_export(&desk.app, plan.id).unwrap().id;
     is_done(&desk.finished(id));
     assert_eq!(fs::read(desk.path("card").join(place)).unwrap(), b"theirs");
+}
+
+#[test]
+fn a_yes_to_replacing_a_file_is_asked_again_when_another_file_is_there() {
+    let desk = Desk::with_games();
+    let place = "ROMs/gba/Orbit (USA).gba";
+    fixtures::write(&desk.path("card"), place, b"theirs");
+    let mut request = everything(&desk, "es-de-linux", "card");
+    let conflict = &plan_export(&desk.app, request.clone()).unwrap().conflicts[0];
+    shapes::check("Conflict", conflict);
+    shapes::check("ShownFile", &conflict.shown);
+    let answer = json!({"path": place, "action": "replace", "shown": conflict.shown});
+    request.answers = vec![serde_json::from_value(answer).unwrap()];
+    let answer = |request: &ExportRequest| {
+        plan_export(&desk.app, request.clone()).unwrap().conflicts[0].answer
+    };
+    assert_eq!(answer(&request), Some("replace"));
+    fixtures::write(&desk.path("card"), place, b"another one of theirs");
+    assert_eq!(answer(&request), None);
 }
 
 #[test]
@@ -412,7 +432,7 @@ fn a_folder_with_the_name_of_a_game_is_told_and_can_only_be_kept() {
     let plan = plan_export(&desk.app, request.clone()).unwrap();
     let [conflict] = &plan.conflicts[..] else { panic!("{:?}", plan.conflicts) };
     assert!(conflict.blocked.as_ref().unwrap().starts_with("A folder with this name is there."));
-    request.answers = vec![ConflictAnswer { path: path.into(), action: Answer::Keep }];
+    request.answers = vec![ConflictAnswer { path: path.into(), answer: Answer::Keep }];
     let kept = plan_export(&desk.app, request).unwrap();
     assert_eq!((kept.games, kept.bytes), (plan.games, plan.bytes));
     assert!(!kept.blockers.iter().any(|blocker| matches!(blocker, Blocker::Conflicts { .. })));

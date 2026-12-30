@@ -284,12 +284,14 @@ pub(super) fn rewrite(
                 moved.iter().filter(|(name, _)| same_name(file_name(name), file_name(file)));
             named.next().filter(|_| named.next().is_none())
         };
-        let found = place.as_deref().and_then(by_path).or_else(by_name);
-        let Some((_, target)) = found else {
-            unknown.push(written);
-            return None;
+        let name = match place.as_deref().and_then(by_path).or_else(by_name) {
+            Some((_, target)) => relative(parent(new), target),
+            None => {
+                unknown.push(written.clone());
+                // The folders above it lead nowhere on another device, and can hold private names.
+                reference.is_absolute().then(|| file_name(file).to_string())?
+            }
         };
-        let name = relative(parent(new), target);
         Some(inside.map_or(name.clone(), |inside| format!("{name}#{inside}")))
     })?;
     Ok((text, unknown))

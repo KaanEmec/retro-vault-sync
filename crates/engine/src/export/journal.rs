@@ -2,8 +2,7 @@
 
 use super::manifest::Manifest;
 use super::report::Report;
-use super::transfer::OLD_LISTS;
-use super::{Plan, Request, place};
+use super::{KEPT, Plan, Request, place};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::drive::{Identity, check_closed, check_same};
 use crate::vault::Vault;
@@ -21,9 +20,9 @@ pub(super) const UNFINISHED: [OperationState; 2] =
 pub(super) struct Stored {
     pub request: Request,
     pub identity: Identity,
-    /// Where this export keeps the lists it replaces. Not named after the operation alone: a
+    /// Where this export keeps what it replaces or removes. Not named after the operation alone: a
     /// catalog from a backup gives its number again.
-    pub old_lists: String,
+    pub kept_in: String,
 }
 
 impl Stored {
@@ -32,7 +31,7 @@ impl Stored {
         Stored {
             request: plan.request.clone(),
             identity: plan.identity.clone(),
-            old_lists: format!("{OLD_LISTS}/{vault}-{}", Uuid::new_v4().simple()),
+            kept_in: format!("{KEPT}/{vault}-{}", Uuid::new_v4().simple()),
         }
     }
 }

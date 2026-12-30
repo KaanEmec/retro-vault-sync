@@ -97,6 +97,12 @@ impl Catalog {
         )
     }
 
+    /// Replaces what the operation needs to continue.
+    pub(crate) fn set_plan(&self, id: i64, plan: &impl Serialize) -> Result<()> {
+        self.execute("UPDATE operations SET plan = ?2 WHERE id = ?1", (id, to_json(plan)?))?;
+        Ok(())
+    }
+
     /// Notes which steps of an import are done, in the transaction that stores what they did.
     pub(crate) fn finish_steps(&self, id: i64, keys: &[String]) -> Result<()> {
         self.execute(

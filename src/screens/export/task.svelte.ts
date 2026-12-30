@@ -303,10 +303,14 @@ class ExportTask {
 
   // -------------------------------------------------------------- Plan
 
-  answer(paths: string[], action: T.ConflictAnswer['action'] | null) {
-    const answered = new Set(paths)
+  answer(conflicts: T.Conflict[], action: T.ConflictAnswer['action'] | null) {
+    const answered = new Set(conflicts.map((conflict) => conflict.path))
     const others = this.answers.filter((answer) => !answered.has(answer.path))
-    this.answers = [...others, ...(action ? paths.map((path) => ({ path, action })) : [])]
+    const answers = conflicts.flatMap(({ path, shown }): T.ConflictAnswer[] => {
+      if (action === 'replace') return shown ? [{ path, action, shown }] : []
+      return action ? [{ path, action }] : []
+    })
+    this.answers = [...others, ...answers]
     this.changedChoice()
   }
 

@@ -43,7 +43,7 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         root_on_device: request.device_root.clone(),
         scope: request.scope.clone(),
         without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
-        answers: request.answers.iter().map(|a| (a.path.clone(), a.action)).collect(),
+        answers: request.answers.iter().map(|a| (a.path.clone(), a.answer.clone())).collect(),
         arcade_list,
     }
 }

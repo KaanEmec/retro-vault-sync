@@ -186,6 +186,22 @@ fn a_playlist_names_its_discs_where_they_are_now() {
 }
 
 #[test]
+fn a_disc_that_is_not_there_keeps_its_name_and_not_the_folders_of_another_computer() {
+    let list = ["/Users/ada/Secret Folder/Voyage (Disc 3).chd", r"C:\Users\ada\disks.zip#four.adf"];
+    let moved = [("Voyage.m3u", "Voyage.m3u"), ("Voyage (Disc 1).chd", "Voyage (Disc 1).chd")];
+    let old = format!("Voyage (Disc 1).chd\n{}\n{}\n", list[0], list[1]);
+    let (text, unknown) = rewrite(old.as_bytes(), 0, &moved).unwrap();
+    let text = String::from_utf8(text).unwrap();
+    assert_eq!(text, "Voyage (Disc 1).chd\nVoyage (Disc 3).chd\ndisks.zip#four.adf\n");
+    assert_eq!(unknown.len(), 2, "both are still reported");
+
+    let cue =
+        b"FILE \"/Users/ada/Night.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
+    let (text, _) = rewrite(cue, 0, &[("Night.cue", "Night.cue")]).unwrap();
+    assert!(text.starts_with(b"FILE \"Night.bin\" BINARY"));
+}
+
+#[test]
 fn relative_paths_climb_only_as_far_as_they_must() {
     assert_eq!(relative("", "a/b.cue"), "a/b.cue");
     assert_eq!(relative("a", "a/b.cue"), "b.cue");

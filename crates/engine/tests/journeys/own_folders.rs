@@ -292,9 +292,22 @@ fn pictures_that_the_device_turned_into_qoi_files_are_not_copied_again() {
     let orbit = game(&vault, "Orbit & Moon");
     let other = orbit.media.iter().find(|media| media.kind == MediaType::Screenshot).unwrap();
     vault.catalog.choose_main_media(other.id, MediaType::Cover).unwrap();
-    export(&vault, &request);
+    let plan = plan_export(&vault, &request);
+    let named = plan.files.iter().find_map(|file| file.moved()).unwrap();
+    assert!(copies.iter().all(|copy| named.contains(copy)), "{named}");
+    let all = plan.moved().unwrap();
+    assert!(all.starts_with("Roms/GBA/Imgs/Orbit.qoi and 2 more will move to"), "{all}");
+    let report = export(&vault, &request);
     assert_eq!(colour(&picture.with_extension("png")), GREEN);
-    assert!(copies.iter().all(|copy| !card.path().join(copy).exists()));
+    // Nobody can tell them from pictures that the person made, so none is deleted.
+    for copy in &copies {
+        assert!(!card.path().join(copy).exists());
+        let kept = card.path().join(".retro-vault-sync/kept/original").join(copy);
+        assert_eq!(fs::read(kept).unwrap(), b"qoif of the old cover");
+    }
+    let (moved, note) = report.notes.last().unwrap();
+    assert_eq!(moved, "Roms/GBA/Imgs/Orbit.qoi and 2 more");
+    assert!(note.contains(".retro-vault-sync/kept"), "{note}");
     assert!(card.path().join("Roms/GBA/Imgs_small/Someone.qoi").exists());
     let list = text(card.path(), "Roms/GBA/miyoogamelist.xml");
     assert!(list.contains("Imgs/Orbit.png") && !list.contains("Orbit.qoi"), "{list}");

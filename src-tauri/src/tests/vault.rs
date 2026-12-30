@@ -1,4 +1,5 @@
 use super::*;
+use crate::error::ApiError;
 use crate::export::plan_export;
 use crate::log;
 use crate::report::{report, save_report};
@@ -104,13 +105,16 @@ fn the_search_is_rebuilt_and_the_library_written_as_json() {
 }
 
 #[test]
-fn the_log_keeps_the_reason_and_no_login() {
+fn the_log_keeps_the_reason_and_no_login_or_home_folder() {
     let desk = Desk::new();
-    let error = crate::error::ApiError::new("io", "smb://mia:hush@nas/x: gone\npassword = hush");
+    let error = ApiError::new("io", "smb://mia:hush@nas/x: gone\npassword = hush");
     log::failure(&desk.app, "scan_source", &error);
+    let home = std::env::home_dir().unwrap();
+    let error = ApiError::new("io", format!("{}: gone", home.join("Games").display()));
+    log::failure(&desk.app, "plan_export", &error);
     let text = fs::read_to_string(desk.path("app/logs/retro-vault-sync.log")).unwrap();
     assert!(text.contains("scan_source failed: io: smb://nas/x: gone"), "{text}");
-    assert!(!text.contains("hush"));
+    assert!(!text.contains("hush") && !text.contains(&*home.to_string_lossy()), "{text}");
 }
 
 /// Every way a settings file of a launcher comes by: read, broken, and on the card.
