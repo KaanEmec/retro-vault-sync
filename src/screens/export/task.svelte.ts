@@ -2,7 +2,7 @@
 // says about it. It outlives the screen, so that going back and coming again keeps every choice.
 
 import { api } from '../../lib/api'
-import { app, type Place } from '../../lib/app.svelte'
+import { app, everyGame, type Place } from '../../lib/app.svelte'
 import { errorText, text } from '../../lib/text'
 import type * as T from '../../lib/types'
 
@@ -29,21 +29,8 @@ interface Choices {
 }
 
 const kinds = Object.keys(text.media) as T.MediaType[]
-const everything: T.GameQuery = {
-  text: '',
-  system: null,
-  tag: null,
-  favorites: false,
-  region: null,
-  status: null,
-  missingMedia: null,
-  edited: false,
-  importId: null,
-  sort: 'title',
-  descending: false,
-}
 export const gamesOf = (system: string, text: string): T.GameQuery => ({
-  ...everything,
+  ...everyGame,
   system,
   text,
 })
@@ -268,7 +255,7 @@ class ExportTask {
   private async bySystem(query: Partial<T.GameQuery>, only?: number[]) {
     const wanted = only && new Set(only)
     const lists = this.systems.map(async ({ id }) => {
-      const ids = await api.gameIds({ ...everything, ...query, system: id })
+      const ids = await api.gameIds({ ...everyGame, ...query, system: id })
       return [id, wanted ? ids.filter((game) => wanted.has(game)) : ids] as const
     })
     return Object.fromEntries(await Promise.all(lists))

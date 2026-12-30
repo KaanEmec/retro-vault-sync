@@ -167,15 +167,16 @@ fn alias_path(ini: &str, console: &str) -> Option<String> {
     })
 }
 
+pub(super) fn has_arcade_names(game: &ExportGame) -> bool {
+    let lists = systems::get(&game.system).map_or(&[][..], |system| &system.libretro_db);
+    lists.iter().any(|name| *name == "MAME" || name.starts_with("FBNeo"))
+}
+
 /// GarlicOS: titles of arcade sets. The person may have changed the lines that are there.
 fn arcade_titles(out: &mut Output, path: &str, games: &[&ExportGame]) {
-    let arcade = |game: &&&ExportGame| {
-        let lists = systems::get(&game.system).map_or(&[][..], |system| &system.libretro_db);
-        lists.iter().any(|name| *name == "MAME" || name.starts_with("FBNeo"))
-    };
     let titles: BTreeMap<String, String> = games
         .iter()
-        .filter(arcade)
+        .filter(|game| has_arcade_names(game))
         .filter_map(|game| Some((file_stem(&game.entry), title(out.target, game)?)))
         .filter(|(stem, title)| stem != title)
         .map(|(stem, title)| (stem.to_string(), title.to_string()))

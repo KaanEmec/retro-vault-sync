@@ -110,7 +110,11 @@ fn hidden_lines_favourites_and_renamed_collections_are_read() {
     let dir = card(&[
         ("Roms/Game Boy (GB)/Orbit.gb", "1"),
         ("Roms/Game Boy (GB)/Old.gb.disabled", "1"),
-        ("Roms/Game Boy (GB)/map.txt", "Orbit.gb\t.hidden\nGone.gb\tGone\n"),
+        (
+            "Roms/Game Boy (GB)/map.txt",
+            "Orbit.gb\t.hidden\nDrift.gb\t.Drift & Run\nGone.gb\tGone\n",
+        ),
+        ("Roms/Game Boy (GB)/Drift.gb", "2"),
         ("Collections/a.txt", "/Roms/Game Boy (GB)/Orbit.gb\r\n/Roms/../../x\r\n"),
         ("Collections/map.txt", "a.txt\tShort Ones\n"),
         (".userdata/shared/.minui/favorite.txt", "/Roms/Game Boy (GB)/Orbit.gb\tAlias\n"),
@@ -120,7 +124,10 @@ fn hidden_lines_favourites_and_renamed_collections_are_read() {
     assert_eq!(orbit.fields.get(&Field::Hidden).map(String::as_str), Some("true"));
     assert_eq!(orbit.fields.get(&Field::Favorite).map(String::as_str), Some("true"));
     assert_eq!(orbit.fields.get(&Field::Title), None);
-    assert_eq!(library.entries.len(), 1);
+    let drift = entry(&library, "Game Boy (GB)/Drift.gb");
+    assert_eq!(drift.fields.get(&Field::Hidden).map(String::as_str), Some("true"));
+    assert_eq!(drift.fields.get(&Field::Title).map(String::as_str), Some("Drift & Run"));
+    assert_eq!(library.entries.len(), 2);
     assert_eq!(library.collections[0].name, "Short Ones");
     assert_eq!(library.collections[0].missing, ["/Roms/../../x"]);
 }

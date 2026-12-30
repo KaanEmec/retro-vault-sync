@@ -41,7 +41,21 @@ fn export_report_starts_with_edited_titles_that_will_not_show() {
 #[test]
 fn export_report_accounts_for_every_detail_and_picture() {
     let (dir, vault) = vault();
-    let values: Vec<(Field, &str)> = Field::ALL.iter().map(|field| (*field, "1")).collect();
+    // Each is of the kind that a target changes if it changes any.
+    let long = "Orbit ".repeat(50);
+    let value = |field| match field {
+        Field::Title => long.trim(),
+        Field::Rating => "0.86",
+        Field::ReleaseDate => "1998",
+        Field::LastPlayed => "2024-05-06T07:08:09",
+        Field::Players => "1-4",
+        Field::Hidden | Field::Favorite | Field::KidGame | Field::Completed | Field::Broken => {
+            "true"
+        }
+        _ => "1",
+    };
+    let values: Vec<(Field, &str)> =
+        Field::ALL.iter().map(|field| (*field, value(*field))).collect();
     let mut release = one_file(&vault, "gba", "orbit", "gba");
     release.details = details(None, &values);
     for kind in MediaType::ALL {
@@ -75,6 +89,50 @@ fn export_report_accounts_for_every_detail_and_picture() {
             assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{}: {kind}", target.id);
         }
     }
+}
+
+#[test]
+fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
+    let (dir, vault) = vault();
+    let mut exact = one_file(&vault, "gba", "Orbit", "gba");
+    exact.details = details(
+        None,
+        &[
+            (Field::ReleaseDate, "1998-10-03"),
+            (Field::Rating, "0.8"),
+            (Field::Players, "2"),
+            (Field::SortTitle, "Orbit"),
+        ],
+    );
+    vault.catalog.add_release(&exact).unwrap();
+    let card = dir.path().join("card");
+    for target in ["es-de-linux", "batocera", "retropie", "allium"] {
+        let losses = report(&vault, target, &card, &["gba"]).losses;
+        let changed = losses.iter().find(|loss| loss.kind == LossKind::Changed);
+        assert_eq!(changed, None, "{target}");
+        assert!(losses.iter().all(|loss| loss.field != Some(Field::SortTitle)), "{target}");
+    }
+
+    let mut other = one_file(&vault, "gba", "Drift", "gba");
+    other.details = details(None, &[(Field::ReleaseDate, "1998"), (Field::Rating, "0.86")]);
+    vault.catalog.add_release(&other).unwrap();
+    let losses = report(&vault, "es-de-linux", &card, &["gba"]).losses;
+    let shown: Vec<_> = losses.iter().map(|l| l.example.clone().unwrap().destination).collect();
+    assert_eq!(shown, ["1998-01-01", "0.9"]);
+    assert_eq!(
+        losses[0].text(),
+        "1 release date changes: a missing month or day becomes the first."
+    );
+}
+
+#[test]
+fn export_report_calls_a_title_lost_where_only_arcade_games_get_one() {
+    let (dir, vault) = vault();
+    let id = single(&vault, "gba", "orbit", "gba");
+    vault.catalog.edit(&[id], Field::Title, &Edit::Set("Orbit & Moon".into())).unwrap();
+    let losses = report(&vault, "garlicos", &dir.path().join("card"), &["gba"]).losses;
+    assert_eq!(losses[0].text(), "1 edited title won't show.");
+    assert_eq!(losses[0].example.as_ref().unwrap().destination, "orbit");
 }
 
 #[test]

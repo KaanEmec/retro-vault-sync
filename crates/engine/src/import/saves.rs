@@ -81,7 +81,10 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
         if !scan.complete {
             return Err(Error::Cancelled);
         }
-        saves.extend(scan.files.iter().map(|file| scan.full_path(&file.path)));
+        // The MinUI family keeps its states among its own lists and logs.
+        let is_mixed = folder.ends_with(".userdata");
+        let files = scan.files.iter().filter(|file| !is_mixed || is_save(&file.path, file.size));
+        saves.extend(files.map(|file| scan.full_path(&file.path)));
     }
     Ok(saves)
 }

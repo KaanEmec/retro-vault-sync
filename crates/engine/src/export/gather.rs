@@ -10,7 +10,7 @@ use crate::catalog::files::{Status, StoredFile};
 use crate::catalog::releases::{Part, Release, ReleaseKind, Role};
 use crate::progress::Progress;
 use formats::arcade;
-use formats::model::{ExportGame, Field, Fields, Moved};
+use formats::model::{ExportGame, Field, Fields};
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{Folder, FolderSet};
@@ -104,8 +104,15 @@ fn draft(
     let choices = choose(target, release, &request.without);
     let mut left_out = choose(target, release, &[]);
     left_out.retain(|choice| request.without.contains(&choice.kind));
+    let listed = ExportGame {
+        system: release.system.clone(),
+        folder: folder.map_or("", |folder| folder.name).into(),
+        entry: placed.entry.clone(),
+        fields: fields(release),
+        ..ExportGame::default()
+    };
     if excluded.is_none() && release.kind != ReleaseKind::Needed {
-        losses.add(target, release, &placed.entry, &choices, &request.without);
+        losses.add(target, release, &listed, &choices, &request.without);
     }
     let apart = release.parts.iter().filter(|part| !is_exported(part));
     Draft {
@@ -117,14 +124,7 @@ fn draft(
             excluded,
             is_new: false,
             needed: release.kind == ReleaseKind::Needed,
-            listed: ExportGame {
-                system: release.system.clone(),
-                folder: folder.map_or("", |folder| folder.name).into(),
-                entry: placed.entry.clone(),
-                fields: fields(release),
-                media: Vec::new(),
-                moved: Moved::default(),
-            },
+            listed,
             hidden: Vec::new(),
             shared: Vec::new(),
         },

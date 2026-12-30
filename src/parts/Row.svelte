@@ -48,6 +48,8 @@
   button[aria-pressed='true'] {
     background: var(--tint);
     border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+    /* The chosen one is known by a bar too, not only by its colour. */
+    box-shadow: inset 3px 0 var(--accent);
   }
   button > :global(svg) {
     color: var(--muted);

@@ -244,7 +244,7 @@ fn values_are_written_in_the_programs_form() {
     assert_eq!(written("batocera"), common("Racing;Arcade", "1-4", "0.86"));
     assert_eq!(written("retropie"), common("Racing;Arcade", "4", "0.86"));
     assert_eq!(written("arkos"), common("Racing;Arcade", "4", "0.86"));
-    assert_eq!(written("allium"), common("Racing,Arcade", "1-4", "0.86"));
+    assert_eq!(written("allium"), common("Racing,Arcade", "1-4", "0.9"));
 }
 
 #[test]

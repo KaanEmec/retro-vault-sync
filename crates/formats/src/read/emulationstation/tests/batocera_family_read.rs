@@ -52,8 +52,8 @@ fn a_game_keeps_its_details_media_choice_and_collection() {
     let [game] = &found.entries[..] else { panic!("{:?}", found.entries) };
     assert_eq!(game.key, "psx/Sea/Voyage (EU).cue");
     assert_eq!(field(game, Field::Title), Some("Voyage"));
-    assert_eq!(field(game, Field::Region), Some("eu"));
-    assert_eq!(field(game, Field::Language), Some("en,fr"));
+    assert_eq!(field(game, Field::Region), Some("Europe"));
+    assert_eq!(field(game, Field::Language), Some("En; Fr"));
     assert_eq!(field(game, Field::PlayTime), Some("125"));
     assert_eq!(field(game, Field::Core), Some("swanstation"));
     assert_eq!(field(game, Field::Emulator), Some("duckstation"));

@@ -107,12 +107,14 @@ fn read_folder(
         }
         let entry = games.entry(system, &start);
         if let Some(line) = line {
-            let (field, value) = if line.hidden() {
-                (Field::Hidden, "true")
-            } else {
-                (Field::Title, line.title.as_str())
-            };
-            entry.fields.insert(field, value.to_string());
+            if line.hidden() {
+                entry.fields.insert(Field::Hidden, "true".into());
+            }
+            // `.hidden` is only a mark, but `.Orbit` still has the title.
+            let title = line.title.trim_start_matches('.');
+            if !title.is_empty() && !(line.hidden() && title == "hidden") {
+                entry.fields.insert(Field::Title, title.into());
+            }
         }
         if let Some(picture) = picture {
             card::picture(entry, MediaType::Cover, picture);

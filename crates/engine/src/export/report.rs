@@ -8,9 +8,10 @@ use super::{Plan, PlannedFile, Reason, State, What};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::releases::Release;
-use formats::model::{Field, MediaType};
+use formats::model::{ExportGame, Field, MediaType};
 use formats::players;
 use formats::rules::Target;
+use formats::write::{Kept, kept};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -127,8 +128,14 @@ impl Loss {
                 format!("{count} {games} {have} more than one {media}. Only the main one shows.")
             }
             LossKind::Changed => {
-                let detail = self.detail.as_deref().unwrap_or_default();
-                format!("{count} {} may differ: {detail}.", field(noun))
+                let is_certain = self.example.as_ref().is_some_and(|e| !e.destination.is_empty());
+                let verb = match (is_certain, count) {
+                    (false, _) => "may change",
+                    (true, 1) => "changes",
+                    (true, _) => "change",
+                };
+                let detail = self.detail.iter().map(|detail| format!(": {detail}"));
+                format!("{count} {} {verb}{}.", field(noun), detail.collect::<String>())
             }
         }
     }
@@ -173,12 +180,12 @@ pub(super) struct Losses {
 }
 
 impl Losses {
-    /// `entry` is the launched file at the destination, whose name shows where no title does.
+    /// `listed` is the game as the lists get it. Its file name shows where no title does.
     pub fn add(
         &mut self,
         target: &Target,
         release: &Release,
-        entry: &str,
+        listed: &ExportGame,
         choices: &[Choice],
         without: &[MediaType],
     ) {
@@ -187,25 +194,34 @@ impl Losses {
             let Some(shown) = value.shown().filter(|v| !v.is_empty() && *v != "false") else {
                 continue;
             };
-            let (kind, instead, detail) = match target.field(field) {
-                Some(rule) => match &rule.changed {
-                    Some(changed) => (LossKind::Changed, "", Some(changed)),
-                    None => continue,
-                },
-                None => {
-                    let name = split_type(base_name(entry)).0;
-                    if field == Field::Title && name == shown {
-                        continue;
-                    }
+            // Without them, launchers show the file's name and sort by the title.
+            let name = split_type(base_name(&listed.entry)).0;
+            let is_same = match field {
+                Field::Title => shown == name,
+                Field::SortTitle => shown == release.title(),
+                _ => false,
+            };
+            if is_same {
+                continue;
+            }
+            let rule = target.field(field);
+            let (kind, instead) = match rule.map_or(Kept::Nothing, |_| kept(target, listed, field))
+            {
+                Kept::Same => continue,
+                Kept::As(instead) => (LossKind::Changed, instead),
+                Kept::Perhaps => (LossKind::Changed, String::new()),
+                Kept::Nothing => {
                     let instead = if field == Field::Title { name } else { "" };
                     let kind = if value.is_personal() { LossKind::Edit } else { LossKind::Field };
-                    (kind, instead, None)
+                    (kind, instead.to_string())
                 }
             };
+            let detail = rule.filter(|_| kind == LossKind::Changed);
+            let detail = detail.and_then(|rule| rule.changed.as_ref());
             self.count(kind, Some(field), None, detail).get_or_insert_with(|| Example {
                 title: release.title().into(),
                 vault: shown.into(),
-                destination: instead.into(),
+                destination: instead,
             });
         }
         let kinds: BTreeSet<MediaType> = release.media.iter().map(|media| media.kind).collect();
