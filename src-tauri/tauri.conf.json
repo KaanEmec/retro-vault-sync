@@ -15,7 +15,8 @@
         "width": 1240,
         "height": 820,
         "minWidth": 480,
-        "minHeight": 360
+        "minHeight": 360,
+        "zoomHotkeysEnabled": true
       }
     ],
     "security": {
