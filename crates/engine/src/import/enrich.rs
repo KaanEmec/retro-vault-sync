@@ -257,7 +257,7 @@ pub fn differences(
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Look {
     Same,
-    /// A gap: every rule but Skip fills it.
+    /// A gap, or a guess: every rule but Skip fills it.
     Fill,
     Differs {
         personal: bool,
@@ -266,13 +266,15 @@ pub(super) enum Look {
 
 /// Fill gaps fills only gaps (D-50): a value that the game has stays, also one that nobody
 /// edited and that came from the same source. Another value comes only by Overwrite or Ask.
+/// A value that the app only guessed, from the file name or the game database, has no source
+/// and counts as a gap (D-59).
 pub(super) fn look(current: &FieldValue, incoming: &str) -> Look {
     let personal = current.is_personal();
     if current.imported.as_deref() == Some(incoming) {
         return Look::Same;
     }
     match current.shown() {
-        None if !personal => Look::Fill,
+        _ if !personal && current.source.is_none() => Look::Fill,
         Some(shown) if shown == incoming => Look::Same,
         _ => Look::Differs { personal },
     }

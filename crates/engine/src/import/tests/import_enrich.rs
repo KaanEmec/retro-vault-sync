@@ -524,6 +524,11 @@ fn an_accepted_entry_listed_with_the_checksum_of_the_vault_file_brings_all_its_d
     let first = Card::new();
     first.rom("snes", "Star Hopper (USA).sfc", &rom::snes(1, false));
     first.rom("snes", "Lamp Quest (Europe).sfc", &rom::snes(5, false));
+    let named = [
+        ("Star Hopper (USA).sfc", "<name>Star Hopper</name>"),
+        ("Lamp Quest (Europe).sfc", "<name>Lamp Quest</name>"),
+    ];
+    first.list("snes", &named);
     let (_vault_dir, vault) = vault();
     import(&vault, &first.read());
     // The background reading stores the checksums that a list is compared with.
@@ -780,4 +785,39 @@ fn an_entry_without_its_file_is_in_no_list_no_familiar_count_and_raises_no_syste
     assert!(!plan.blockers.contains(&Blocker::Question), "{:?}", plan.blockers);
     let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
     assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["Orbit"]);
+}
+
+#[test]
+fn values_only_guessed_from_the_file_name_are_gaps_that_a_list_fills_but_an_edit_stays() {
+    let plain = tempdir().unwrap();
+    let files = [("Orbit (Europe).gb", rom::gb(1)), ("Comet (Europe).gb", rom::gb(2))];
+    for (name, bytes) in &files {
+        write(plain.path(), &format!("gb/{name}"), bytes);
+    }
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(plain.path()));
+    let guessed = release(&vault, "Orbit");
+    assert_eq!(guessed.fields[&Field::Title].source, None, "the title is a guess");
+    let region = guessed.shown(Field::Region).map(str::to_string);
+    assert!(region.is_some(), "the region is guessed from the name");
+    let comet = release(&vault, "Comet").id;
+    vault.catalog.edit(&[comet], Field::Title, &Edit::Set("My Comet".into())).unwrap();
+
+    let card = tempdir().unwrap();
+    write(card.path(), "system/batocera.conf", b"system.language=en_US\n");
+    for (name, bytes) in &files {
+        write(card.path(), &format!("roms/gb/{name}"), bytes);
+    }
+    let game = |name: &str, title: &str| {
+        format!("<game><path>./{name}</path><name>{title}</name><region>jp</region></game>")
+    };
+    let list = [game(files[0].0, "Orbit Deluxe"), game(files[1].0, "Comet Deluxe")].concat();
+    write(card.path(), "roms/gb/gamelist.xml", format!("<gameList>{list}</gameList>").as_bytes());
+    let report = import(&vault, &read(card.path()));
+
+    assert_eq!((report.games_added, report.questions), (0, 0));
+    assert_eq!(titles(&vault), ["My Comet", "Orbit Deluxe"]);
+    let orbit = release(&vault, "Orbit Deluxe");
+    assert!(orbit.fields[&Field::Region].source.is_some(), "the list's region");
+    assert_ne!(orbit.shown(Field::Region).map(str::to_string), region);
 }
