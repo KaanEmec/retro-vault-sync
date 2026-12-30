@@ -2,10 +2,12 @@
 
 use super::arcade_import::{library, sets};
 use super::*;
+use crate::import::match_certainty::Matcher;
 use crate::import::plan::Blocker;
 use crate::import::selection::{GameFilter, Pick, Status, Take};
+use crate::reference::Reference;
 use crate::testing::vault;
-use fixtures::{Snapshot, bytes, disc, rom, tree};
+use fixtures::{Snapshot, bytes, disc, rom, tree, zip};
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
 
@@ -36,6 +38,7 @@ fn card(root: &Path) -> Source {
             ("roms/psx/Voyage.chd", &disc::chd(5, b"CHT2", None)),
             ("roms/psx/gamelist.xml", list(&[("Voyage.chd", false)]).as_bytes()),
             ("bios/scph5502.bin", &bytes(6, 4096)),
+            ("system/configs/retroarch/config/Snes9x/snes.cfg", b"video_scale = \"3\""),
             (
                 "system/configs/emulationstation/collections/custom-Trip.cfg",
                 b"./roms/snes/Orbit.sfc\n./roms/gb/Pebble.gb\n",
@@ -96,12 +99,15 @@ fn nothing_is_chosen_at_first_and_one_custom_collection_brings_its_games_from_ev
     let nothing = planned(&source, &only(&source, &[]), None);
     assert_eq!((nothing.new_games, nothing.left_out_games), (0, 5));
     assert!(nothing.blockers.contains(&Blocker::NothingNew));
+    assert!(nothing.settings.is_empty(), "settings come with the first game");
 
     let choices = only(&source, &[Pick::List("collection/Trip")]);
     let plan = planned(&source, &choices, None);
     assert_eq!((plan.new_games, plan.left_out_games), (2, 3));
     assert_eq!((group(&plan, "snes").chosen, group(&plan, "gb").chosen), (1, 1));
     assert!(plan.system_files.is_empty(), "no game of the collection needs the BIOS");
+    let settings = dir.path().join("system/configs/retroarch/config/Snes9x/snes.cfg");
+    assert_eq!(plan.settings, [settings]);
 
     let (_vault_dir, vault) = vault();
     let report = start(&vault, &source, &choices, &()).unwrap();
@@ -242,6 +248,106 @@ fn each_game_says_whether_it_is_new_in_the_vault_or_familiar_and_each_system_how
 }
 
 #[test]
+fn a_game_called_not_the_same_no_longer_looks_familiar() {
+    let (dir, other) = (tempdir().unwrap(), tempdir().unwrap());
+    let source = card(dir.path());
+    let (_vault_dir, vault) = vault();
+    tree(other.path(), &[("gb/Drift.gb", &rom::gb(40))]);
+    import(&vault, &read(other.path()));
+    let drift = source.games.iter().position(|game| game.name == "Drift.gb").unwrap();
+    let theirs = releases(&vault).into_iter().find(|r| r.title() == "Drift").unwrap();
+    let reference = Reference::none();
+    let matcher = Matcher::new(&vault.catalog, &reference).unwrap();
+    // Only a part offers only the chosen games for Check matches.
+    assert!(matcher.side(&source, drift, &only(&source, &[]), &()).unwrap().is_none());
+    let side = matcher.side(&source, drift, &Choices::default(), &()).unwrap().unwrap();
+    matcher.not_the_same(theirs.id, &side).unwrap();
+
+    let compared = compare(&source, &vault, &()).unwrap();
+    let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
+    let row = rows.iter().find(|row| row.title == "Drift").unwrap();
+    assert_eq!(row.status, Status::New);
+}
+
+/// `.fds` games often lie among the NES games, and need the system file of the disk system.
+#[test]
+fn a_cartridge_of_a_related_console_brings_the_system_files_of_its_own_console() {
+    let dir = tempdir().unwrap();
+    card(dir.path());
+    let mut disk = b"FDS\x1a".to_vec();
+    disk.extend(bytes(7, 65_500));
+    tree(
+        dir.path(),
+        &[
+            ("roms/nes/Kite.fds", &disk),
+            ("roms/nes/gamelist.xml", b"<gameList><game><path>./Kite.fds</path></game></gameList>"),
+            ("bios/disksys.rom", &bytes(8, 8192)),
+        ],
+    );
+    let source = read(dir.path());
+    let kite = [key(&source, "Kite.fds")];
+    let plan = planned(&source, &only(&source, &[Pick::Games(&kite)]), None);
+    assert_eq!(plan.system_files, [dir.path().join("bios/disksys.rom")]);
+}
+
+/// Neo Geo games in an arcade folder name the BIOS archive that lies with the system files.
+#[test]
+fn an_arcade_game_brings_the_bios_archive_it_names_from_the_system_files() {
+    let dir = tempdir().unwrap();
+    card(dir.path());
+    let rom = |name: &str, merge: bool| {
+        let crc = crc32fast::hash(name.as_bytes());
+        let merge = if merge { format!(r#" merge="{name}""#) } else { String::new() };
+        format!(r#"<rom name="{name}"{merge} size="{}" crc="{crc:08x}"/>"#, name.len())
+    };
+    let dat = format!(
+        r#"<datafile><header><name>Invented</name><version>1</version></header>
+        <game name="kite" romof="neogeo"><description>Kite (World)</description>{}{}</game>
+        <game name="neogeo" isbios="yes"><description>Neo Geo</description>{}</game></datafile>"#,
+        rom("kite.bin", false),
+        rom("sfix.sfix", true),
+        rom("sfix.sfix", false),
+    );
+    let list = SetList::read(dat.as_bytes()).unwrap();
+    let set = |name: &str| zip(&[(name, name.as_bytes())]);
+    tree(
+        dir.path(),
+        &[("roms/arcade/kite.zip", &set("kite.bin")), ("bios/neogeo.zip", &set("sfix.sfix"))],
+    );
+    let source = read_with(dir.path(), None, &[list]);
+    let neogeo = dir.path().join("bios/neogeo.zip");
+    assert!(planned(&source, &Choices::default(), None).system_files.contains(&neogeo));
+    let kite = [key(&source, "kite.zip")];
+    let plan = planned(&source, &only(&source, &[Pick::Games(&kite)]), None);
+    assert!(plan.system_files.contains(&neogeo), "{:?}", plan.system_files);
+    assert!(!plan.system_files.contains(&dir.path().join("bios/scph5502.bin")));
+}
+
+/// Folders such as `arcade/` and `cps/` hold games of one system.
+#[test]
+fn a_clone_brings_its_parent_from_another_folder_of_its_system() {
+    let dir = tempdir().unwrap();
+    library(&dir.path().join("Sets"), true);
+    std::fs::rename(dir.path().join("Sets/arcade"), dir.path().join("cps")).unwrap();
+    std::fs::create_dir(dir.path().join("arcade")).unwrap();
+    std::fs::rename(dir.path().join("cps/orbitkj.zip"), dir.path().join("arcade/orbitkj.zip"))
+        .unwrap();
+    std::fs::remove_dir(dir.path().join("Sets")).unwrap();
+    let source = read_with(dir.path(), None, &[sets("2")]);
+    let clone = [key(&source, "orbitkj.zip")];
+    let choices = only(&source, &[Pick::Games(&clone)]);
+    let plan = planned(&source, &choices, None);
+    assert_eq!(plan.along.len(), 3, "{:?}", plan.along);
+
+    let (_vault_dir, vault) = vault();
+    start(&vault, &source, &choices, &()).unwrap();
+    assert!(vault.catalog.problems().unwrap().is_empty(), "the clone has all it needs");
+    let again = read_with(dir.path(), None, &[sets("2")]);
+    let plan = planned(&again, &only(&again, &[Pick::Games(&clone)]), Some(&vault));
+    assert!(plan.along.is_empty(), "the vault has them: {:?}", plan.along);
+}
+
+#[test]
 fn an_unknown_folder_is_asked_for_only_when_one_of_its_games_is_chosen() {
     let dir = tempdir().unwrap();
     tree(dir.path(), &[("gb/Orbit.gb", &rom::gb(1)), ("Shelf/Ant.bin", b"Ant")]);
@@ -282,10 +388,13 @@ fn a_second_import_remembers_what_was_left_out_and_the_answers_for_unknown_folde
     assert_eq!(remembered(&source, &vault).unwrap(), Choices::default());
     let picks = [key(&source, "Orbit.gb"), key(&source, "Ant.bin")];
     let mut choices = only(&source, &[Pick::Games(&picks)]);
-    choices.groups = vec![
-        plan::GroupChoice { id: "Shelf".into(), system: Some("atari2600".into()), included: true },
+    let answers = vec![
         plan::GroupChoice { id: "Box".into(), system: None, included: false },
+        plan::GroupChoice { id: "Shelf".into(), system: Some("atari2600".into()), included: true },
     ];
+    // The window sends every folder, also those that the source names.
+    let known = plan::GroupChoice { id: "gb".into(), system: Some("gb".into()), included: true };
+    choices.groups = [answers.clone(), vec![known]].concat();
     start(&vault, &source, &choices, &()).unwrap();
     assert_eq!(titles(&vault), ["Ant", "Orbit"]);
 
@@ -293,20 +402,50 @@ fn a_second_import_remembers_what_was_left_out_and_the_answers_for_unknown_folde
     let again = read(dir.path());
     let next = remembered(&again, &vault).unwrap();
     assert_eq!(next.left_out, [key(&again, "Tide.gb")].into());
-    let mut answers = next.groups.clone();
-    answers.sort_by(|a, b| a.id.cmp(&b.id));
-    assert_eq!(answers, choices.groups.iter().rev().cloned().collect::<Vec<_>>());
+    let mut remembered_answers = next.groups.clone();
+    remembered_answers.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(remembered_answers, answers);
     assert_eq!(next.picked, None, "the route Everything is the usual one");
 
+    // Only a part starts with what was left out unticked, and the rest ticked.
+    let mut part = next.clone();
+    part.only_a_part(&again);
+    let plan = planned(&again, &part, Some(&vault));
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    assert_eq!((plan.new_games, plan.existing_games), (1, 2));
+    let rows = games(&again, &part, None, &GameFilter::default());
+    let take = |title: &str| rows.iter().find(|row| row.title == title).unwrap().take;
+    assert_eq!((take("Tide"), take("Wave"), take("Bee")), (Take::Out, Take::Chosen, Take::Out));
+    // Taking one out starts there too, and doesn't take out everything else.
+    let mut fewer = next.clone();
+    fewer.pick(&again, Pick::Games(&[key(&again, "Wave.gb")]), false);
+    assert_eq!(planned(&again, &fewer, Some(&vault)).existing_games, 2);
+
+    // Everything takes all games again, and leaves out only the folder left out.
     let plan = planned(&again, &next, Some(&vault));
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
-    assert_eq!((plan.new_games, plan.existing_games, plan.left_out_before), (1, 2, 1));
-    let rows = games(&again, &next, None, &GameFilter::default());
-    assert!(rows.iter().any(|row| row.title == "Tide" && row.left_out_before));
+    assert_eq!((plan.new_games, plan.existing_games), (2, 2));
     start(&vault, &again, &next, &()).unwrap();
-    assert_eq!(titles(&vault), ["Ant", "Orbit", "Wave"]);
+    assert_eq!(titles(&vault), ["Ant", "Orbit", "Tide", "Wave"]);
     let after = remembered(&read(dir.path()), &vault).unwrap();
-    assert_eq!(after.left_out, next.left_out, "still left out");
+    assert!(after.left_out.is_empty());
+    assert_eq!(after.groups.len(), 2);
+}
+
+#[test]
+fn a_known_folder_that_was_left_out_once_comes_in_by_itself_next_time() {
+    let dir = tempdir().unwrap();
+    tree(dir.path(), &[("gb/Orbit.gb", &rom::gb(1)), ("nes/Tide.nes", &rom::nes(2))]);
+    let source = read(dir.path());
+    let (_vault_dir, vault) = vault();
+    let gb = plan::GroupChoice { id: "gb".into(), system: Some("gb".into()), included: false };
+    let choices = Choices { groups: vec![gb], ..Choices::default() };
+    start(&vault, &source, &choices, &()).unwrap();
+    assert_eq!(titles(&vault), ["Tide"]);
+
+    let next = remembered(&source, &vault).unwrap();
+    assert_eq!(next, Choices::default());
+    assert_eq!(planned(&source, &next, Some(&vault)).new_games, 1);
 }
 
 /// 100 systems with 200 games each and six lists of 500, as the wizard is designed for. A change

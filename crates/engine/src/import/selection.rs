@@ -11,7 +11,7 @@ use crate::catalog::sources::Remembered;
 use crate::vault::Vault;
 use formats::model::Field;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 /// What a change of the selection is about.
 #[derive(Debug, Clone, Copy)]
@@ -75,14 +75,24 @@ pub struct GameRow {
     pub bytes: u64,
     pub status: Status,
     pub take: Take,
-    /// The last import of the source left it out, so the route Everything leaves it out again.
-    pub left_out_before: bool,
 }
 
 impl Choices {
+    /// Starts Only a part. When the last import of the source left games out, the others are
+    /// ticked and those aren't. Otherwise nothing is ticked.
+    pub fn only_a_part(&mut self, source: &Source) {
+        let keys = source.games.iter().map(FoundGame::key);
+        let kept = keys.filter(|key| !self.left_out.is_empty() && !self.left_out.contains(*key));
+        self.picked = Some(kept.map(str::to_string).collect());
+    }
+
     /// Adds games to the selection of Only a part, or takes them out with `on` false. The first
-    /// change starts from nothing selected. A game that a taken one needs still comes along.
+    /// change starts it with [`Choices::only_a_part`]. A game that a taken one needs still comes
+    /// along.
     pub fn pick(&mut self, source: &Source, pick: Pick, on: bool) {
+        if self.picked.is_none() {
+            self.only_a_part(source);
+        }
         let games = &source.games;
         let keys: Vec<&str> = match pick {
             Pick::Everything => games.iter().map(FoundGame::key).collect(),
@@ -96,7 +106,7 @@ impl Choices {
             },
             Pick::Games(keys) => keys.iter().map(String::as_str).collect(),
         };
-        let picked = self.picked.get_or_insert_with(BTreeSet::new);
+        let picked = self.picked.get_or_insert_default();
         for key in keys {
             if on {
                 picked.insert(key.to_string());
@@ -115,10 +125,7 @@ pub(super) fn taken(source: &Source, choices: &Choices) -> Vec<Take> {
         .games
         .iter()
         .map(|game| {
-            let is_chosen = match &choices.picked {
-                Some(picked) => picked.contains(game.key()),
-                None => !choices.left_out.contains(game.key()),
-            };
+            let is_chosen = choices.picked.as_ref().is_none_or(|p| p.contains(game.key()));
             if included[game.group] && is_chosen { Take::Chosen } else { Take::Out }
         })
         .collect();
@@ -201,7 +208,6 @@ pub fn games(
             bytes: game.files().map(|(_, file)| file.size).sum(),
             status,
             take: taken[index],
-            left_out_before: choices.picked.is_none() && choices.left_out.contains(game.key()),
         });
     }
     rows
@@ -213,7 +219,7 @@ pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
     let mut choices = Choices::default();
     let Some(id) = again::same_source(source, vault)? else { return Ok(choices) };
     let remembered = vault.catalog.remembered_choices(id)?;
-    for group in &source.groups {
+    for group in source.groups.iter().filter(|group| group.system.is_none()) {
         if let Some(system) = remembered.folders.get(&group.id) {
             let (system, included) = (system.clone(), system.is_some());
             choices.groups.push(GroupChoice { id: group.id.clone(), system, included });
@@ -224,7 +230,7 @@ pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
 }
 
 /// What the next import of the source starts with. Games that the vault has aren't left out:
-/// there is nothing to leave out of them, and the next import brings them up to date.
+/// there is nothing to leave out of them.
 pub(super) fn to_remember(
     source: &Source,
     choices: &Choices,
@@ -232,7 +238,10 @@ pub(super) fn to_remember(
     compared: &Compared,
 ) -> Remembered {
     let mut remembered = Remembered::default();
-    for group in &choices.groups {
+    // Only answers to "Which system is this folder?". The window sends every folder, and a
+    // folder that the source names comes in by itself next time, whatever was unticked now.
+    let is_asked = |id: &str| source.groups.iter().any(|g| g.id == id && g.system.is_none());
+    for group in choices.groups.iter().filter(|group| is_asked(&group.id)) {
         if !group.included {
             remembered.folders.insert(group.id.clone(), None);
         } else if let Some(system) = &group.system {

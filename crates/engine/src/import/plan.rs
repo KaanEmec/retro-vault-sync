@@ -5,9 +5,12 @@ use super::again::Compared;
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
-use crate::catalog::releases::ReleaseKind;
+use crate::catalog::releases::{ReleaseKind, Role};
 use crate::drive::{Drive, Space, check_apart, size_on_drive};
+use crate::identify::types;
+use crate::system_files::FoundSystemFile;
 use formats::model::{MediaType, Note};
+use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -33,8 +36,8 @@ pub struct Choices {
     /// of the included groups but `left_out`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picked: Option<BTreeSet<String>>,
-    /// Games that the last import of the source left out, by entry key. Without `picked` they
-    /// stay out again. Empty them to take everything.
+    /// Games that the last import of the source left out, by entry key. Only a part starts with
+    /// them unticked; Everything takes them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub left_out: BTreeSet<String>,
 }
@@ -108,8 +111,6 @@ pub struct ImportPlan {
     /// Those of the existing games that the source describes differently than last time.
     pub changed_games: usize,
     pub left_out_games: usize,
-    /// Those of the left out games that stay out because the last import left them out.
-    pub left_out_before: usize,
     /// Taken games that the vault may have, with other files. They come in as games of their
     /// own unless Check matches accepts them.
     pub familiar_games: usize,
@@ -229,6 +230,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     let mut needed = HashSet::new();
     let mut game_bytes = 0;
     let mut systems = HashSet::new();
+    let mut needed_names = HashSet::new();
+    let mut is_any_taken = false;
     let mut media: BTreeMap<MediaType, MediaTotal> = BTreeMap::new();
     let mut left_out = Vec::new();
     let mut add_media = |file: &SourceFile, kind: MediaType| {
@@ -276,15 +279,18 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
         if take == Take::Out {
             plan.left_out_games += counts;
-            let is_remembered = choices.picked.is_none() && choices.left_out.contains(game.key());
-            plan.left_out_before += counts * usize::from(of[game.group].0 && is_remembered);
             left_out.extend(game.files().map(|(_, file)| &file.path));
             continue;
         }
         group.chosen += counts;
         group.question |= system.is_none();
+        is_any_taken = true;
         systems.extend(system);
-        if take == Take::Along {
+        systems.extend(cartridge_console(game));
+        // An arcade set names the BIOS archives it needs. They can lie among the system files.
+        let missing = game.parts.iter().filter(|p| p.file.is_none() && p.role == Role::Member);
+        needed_names.extend(missing.map(|part| file_name(&part.name).to_lowercase()));
+        if take == Take::Along && !is_known {
             plan.along.push(title(game));
         }
         plan.existing_games += counts * usize::from(is_known);
@@ -324,18 +330,16 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         })
         .collect();
 
-    // Only a part brings the system files that its games need, and settings for all systems.
+    // Only a part brings the system files that its games need, and the settings once it takes
+    // a game. A file whose system isn't known stays out.
     let takes_all = choices.picked.is_none();
-    let is_used = |system: &str| systems.contains(system);
-    let files = source
-        .system
-        .files
-        .iter()
-        .filter(|file| takes_all || file.uses.iter().any(|one| is_used(&one.system)));
+    let is_needed = |file: &&FoundSystemFile| {
+        file.uses.iter().any(|one| systems.contains(one.system.as_str()))
+            || needed_names.contains(&file_name(&file.path.to_string_lossy()).to_lowercase())
+    };
+    let files = source.system.files.iter().filter(|file| takes_all || is_needed(file));
     let files: Vec<_> = files.map(|file| (&file.path, file.size)).collect();
-    let settings = source.system.settings.iter().filter(|one| {
-        takes_all || !systems.is_empty() && one.system.as_deref().is_none_or(is_used)
-    });
+    let settings = source.system.settings.iter().filter(|_| takes_all || is_any_taken);
     let settings: Vec<_> = settings.map(|one| (&one.path, one.size)).collect();
     plan.system_files = files.iter().map(|(path, _)| path.to_path_buf()).collect();
     plan.settings = settings.iter().map(|(path, _)| path.to_path_buf()).collect();
@@ -422,7 +426,6 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         existing_games: 0,
         changed_games: 0,
         left_out_games: 0,
-        left_out_before: 0,
         familiar_games: 0,
         along: Vec::new(),
         lists: Vec::new(),
@@ -495,6 +498,14 @@ pub fn suggest_drive<'a>(needed: u64, drives: &'a [Drive], source: &Path) -> Opt
             (is_fixed, !holds_source(drive), drive.space.map(|space| space.free))
         },
     )
+}
+
+/// The console of a cartridge type, such as `fds` for a Famicom Disk System game in the folder
+/// of NES games. Discs and archives say nothing by their type.
+fn cartridge_console(game: &FoundGame) -> Option<&'static str> {
+    let entry = game.parts.iter().find(|part| part.is_entry).or(game.parts.first())?;
+    let file_type = types::type_of(&entry.name);
+    types::is_cartridge(&file_type).then(|| types::consoles(&file_type).first().copied())?
 }
 
 /// The name a person knows the game by.
