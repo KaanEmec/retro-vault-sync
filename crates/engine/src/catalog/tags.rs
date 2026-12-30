@@ -4,9 +4,8 @@
 use super::undo::Before;
 use super::{Catalog, id_list};
 use crate::{Error, Result};
-use serde::Serialize;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tag {
     pub id: i64,
     pub name: String,

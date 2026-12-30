@@ -77,8 +77,7 @@ formats::named_enum! {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct ImportPlan {
     pub source: Origin,
     pub choices: Choices,

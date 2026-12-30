@@ -46,7 +46,7 @@ pub struct StoredFile {
 }
 
 /// One digest of a file or of a part of it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FileHash {
     /// `raw`, `headerless`, `member:<name>` or `track:<n>`.
     pub scope: String,
@@ -58,7 +58,7 @@ pub struct FileHash {
 }
 
 /// Something wrong with one file, however many games it touches.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     /// Stays the same as long as the problem does.
     pub id: String,
@@ -72,7 +72,7 @@ pub struct Problem {
     pub releases: Vec<Affected>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Affected {
     pub release: i64,
     pub title: String,

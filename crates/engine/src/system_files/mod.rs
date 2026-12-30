@@ -48,7 +48,7 @@ formats::named_enum! {
 }
 
 /// One file of the vault, or one that is expected and not there.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     /// Stable while the file is there or the requirement exists. For [`details`],
     /// `Catalog::ignore` and `locate`.
@@ -64,7 +64,7 @@ pub struct Row {
     pub games: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Details {
     pub row: Row,
     /// In the vault. `None` for a file that isn't there.
@@ -75,7 +75,7 @@ pub struct Details {
     pub examples: Vec<Affected>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Requirement {
     pub system: String,
     pub emulator: Option<String>,

@@ -27,7 +27,7 @@ pub enum Depth {
 }
 
 /// What a check found. The problems themselves are in `Catalog::problems`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Checked {
     pub files: u64,
     pub missing: u64,

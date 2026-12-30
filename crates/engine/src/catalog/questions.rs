@@ -46,7 +46,7 @@ pub struct NewQuestion {
     pub proposal: Proposal,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Question {
     pub id: i64,
     pub group: String,

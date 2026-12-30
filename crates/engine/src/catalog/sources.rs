@@ -4,14 +4,14 @@ use super::{Catalog, from_json, id_list, to_json};
 use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
 use formats::paths::parent;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 const ARCADE_LIST: &str = "arcade_list";
 
 /// A library that was imported. The same root and product is the same source.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
     pub id: i64,
     pub product: String,

@@ -17,13 +17,12 @@ use crate::progress::Progress;
 use crate::scan::{FoundFile, Scan, note};
 use formats::model::Note;
 use formats::paths::parent;
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Folders that belong to one console, as `path in the source -> console id`.
 pub type Consoles = BTreeMap<String, String>;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     /// In the source, relative to its root.
     pub path: String,
@@ -34,14 +33,14 @@ pub struct Part {
 }
 
 /// A file that a playlist or cue sheet names, but that isn't there.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Missing {
     pub name: String,
     pub role: Role,
     pub disc: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Game {
     pub kind: ReleaseKind,
     /// What a launcher lists: a file, or a folder that stands for the game. Empty when the

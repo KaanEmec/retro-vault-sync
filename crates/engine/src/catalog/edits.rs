@@ -63,8 +63,7 @@ impl FieldValue {
 }
 
 /// What the person does with a detail.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
     Set(String),
     /// No value, also after the next import.

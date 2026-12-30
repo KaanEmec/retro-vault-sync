@@ -39,7 +39,7 @@ struct Removing {
 }
 
 /// What removing games means for the files.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Removal {
     pub games: u64,
     /// Files that only these games use. They go to the computer's bin.

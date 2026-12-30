@@ -96,7 +96,7 @@ fn from_json<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result
 }
 
 /// Unfinished copies that [`discard`] removes.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DiscardPreview {
     pub files: usize,
     pub bytes: u64,

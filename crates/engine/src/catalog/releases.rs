@@ -126,7 +126,7 @@ pub struct Media {
 }
 
 /// The entry of a game database that a release was recognised as.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Match {
     pub database: String,
     pub list: String,
