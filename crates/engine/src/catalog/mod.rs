@@ -56,6 +56,9 @@ const MIGRATIONS: &[&str] = &[
        operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
        changes TEXT NOT NULL
      );",
+    // A main picture without a source was added by the person, before `add_own_media` marked
+    // it as their choice (D-60).
+    "UPDATE media SET chosen = 1 WHERE is_main AND source_id IS NULL;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

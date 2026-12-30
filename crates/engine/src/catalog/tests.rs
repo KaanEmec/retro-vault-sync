@@ -389,6 +389,7 @@ fn a_finished_change_is_on_the_drive() {
 mod import_enrich {
     use super::*;
     use crate::catalog::edits::FieldValue;
+    use crate::catalog::releases::NewMedia;
     use crate::catalog::undo::ImportChanges;
 
     #[test]
@@ -410,5 +411,27 @@ mod import_enrich {
         catalog.undo_import_changes(operation).unwrap();
         assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "Comet");
         assert_eq!(count(&catalog, "import_changes"), 0);
+    }
+
+    #[test]
+    fn a_main_picture_that_the_person_added_before_counts_as_chosen_after_migrating() {
+        let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        catalog.migrate_with(&MIGRATIONS[..5]).unwrap();
+        let comet = catalog.add_release(&game("snes", "Comet")).unwrap();
+        let file = |path: &str| listed_file(&catalog, FileKind::Media, path, 1);
+        let picture = |file, source| NewMedia { source, ..media(file, MediaType::Cover) };
+        let source = catalog.add_source("es-de", None, "/games").unwrap();
+        let mine = catalog.add_media(comet, &picture(file("media/a.png"), None)).unwrap();
+        let theirs = catalog.add_media(comet, &picture(file("media/b.png"), Some(source))).unwrap();
+        let orbit = catalog.add_release(&game("snes", "Orbit")).unwrap();
+        let imported =
+            catalog.add_media(orbit, &picture(file("media/c.png"), Some(source))).unwrap();
+        catalog.migrate().unwrap();
+
+        let chosen = |id: i64| {
+            let games = catalog.releases(&[comet, orbit]).unwrap();
+            games.iter().flat_map(|game| &game.media).find(|m| m.id == id).unwrap().chosen
+        };
+        assert_eq!((chosen(mine), chosen(theirs), chosen(imported)), (true, false, false));
     }
 }
