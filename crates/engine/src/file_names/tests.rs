@@ -129,3 +129,13 @@ fn arcade_scummvm_and_msu1_names_never_change() {
     assert_eq!(names.paths[0], "snes/Quest/other.txt");
     assert_eq!(names.refused, [4]);
 }
+
+#[test]
+fn pictures_named_after_a_steam_title_keep_their_names() {
+    // Steam ROM Manager finds a picture by the title, so its name must not change.
+    let long = format!("{} (Disc 1)", "Moss ".repeat(60));
+    for given in ["Con", "aux.Moss", "LPT1", "Moss: \"Night\" <2>?", &long, "Otter. "] {
+        let name = format!("tall/{}.png", formats::steam_srm::title(given));
+        assert_eq!(one(&name, &[Fat32, ExFat, Ntfs, Android]), name, "{given}");
+    }
+}

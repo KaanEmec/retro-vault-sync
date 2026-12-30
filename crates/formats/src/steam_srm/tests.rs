@@ -290,6 +290,12 @@ fn steam_srm_titles_hold_only_what_a_file_name_and_the_glob_keep() {
     assert_eq!(title("Who? <*>"), "Who");
     assert_eq!(title("Dr. Moss\tand\nmore."), "Dr. Moss and more");
     assert_eq!(title("[b] (USA) {x} & !"), "[b] (USA) {x} & !");
+    // Names that Windows reserves, and names too long for a picture.
+    assert_eq!(title("Con"), "Con_");
+    assert_eq!(title("aux.Moss"), "aux_.Moss");
+    assert_eq!(title("COM1"), "COM1_");
+    assert_eq!(title("Conquest"), "Conquest");
+    assert_eq!(title(&"é".repeat(150)), "é".repeat(100));
     let nameless = game("snes", "Sea/Tide [b].sfc", "");
     assert_eq!(title_of(&nameless), "Tide [b]");
 }

@@ -29,7 +29,8 @@ const FILE: &str = "romFile";
 
 /// What Steam shows, and the name of the game's pictures. Characters that a file name on
 /// Windows or a memory card can't hold are replaced, and so are those that Steam ROM Manager
-/// changes in a picture's name.
+/// changes in a picture's name. A name that the export would change on such a drive, as the
+/// engine's `file_names` does, is changed here already, so that the picture keeps the title.
 pub fn title(text: &str) -> String {
     let text = text.replace(": ", " - ");
     let mut out = String::with_capacity(text.len());
@@ -42,8 +43,23 @@ pub fn title(text: &str) -> String {
             c => out.push(c),
         }
     }
+    // A picture's name holds 255 bytes. The rest leaves room for a console's mark and a number.
+    while out.len() > 200 {
+        out.pop();
+    }
     // Windows drops dots and spaces at the end of a name.
-    out.trim().trim_end_matches(['.', ' ']).to_string()
+    let mut out = out.trim().trim_end_matches(['.', ' ']).to_string();
+    // Windows reserves these names with any type, and the picture would get `_`.
+    let device = out.split('.').next().unwrap_or_default().trim_end_matches(' ');
+    let upper = device.to_ascii_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|start| {
+        let rest = upper.strip_prefix(start).unwrap_or_default();
+        rest.chars().count() == 1 && rest.chars().all(|c| c.is_ascii_digit() || "¹²³".contains(c))
+    });
+    if numbered || ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str()) {
+        out.insert(device.len(), '_');
+    }
+    out
 }
 
 /// The title of a game, or its file name.
