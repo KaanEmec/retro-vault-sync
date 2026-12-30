@@ -23,6 +23,7 @@ pub struct Found {
     pub files: Vec<FoundSystemFile>,
     pub settings: Vec<FoundSettings>,
     /// What stays in the source, and why. A file that can hold a login has the code `login`.
+    /// Only `personal-path` is about settings that come along.
     pub left_out: Vec<Note>,
 }
 

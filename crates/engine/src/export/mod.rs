@@ -14,6 +14,8 @@ mod media;
 pub mod place;
 pub mod plan;
 pub mod report;
+#[cfg(test)]
+mod safety;
 mod states;
 #[cfg(test)]
 mod testing;
@@ -196,6 +198,8 @@ pub enum Reason {
     /// Updates and add-ons.
     InstalledSeparately,
     ChangedThere,
+    /// Damaged, or the system refuses it.
+    UnreadableThere,
     UnreadableList,
     Failed {
         why: String,
@@ -215,6 +219,7 @@ impl Reason {
                 "Updates and add-ons are installed in the emulator.".into()
             }
             Reason::ChangedThere => "Someone else wrote or changed this file.".into(),
+            Reason::UnreadableThere => "This file is there and can't be read.".into(),
             Reason::UnreadableList => "The list can't be read, so it stays as it is.".into(),
             Reason::Failed { why } => why.clone(),
         }
@@ -231,6 +236,7 @@ impl Reason {
             Reason::NameTaken { .. } => "name taken",
             Reason::InstalledSeparately => "installed separately",
             Reason::ChangedThere => "changed at the destination",
+            Reason::UnreadableThere => "unreadable at the destination",
             Reason::UnreadableList => "unreadable list",
             Reason::Failed { .. } => "not written",
         }

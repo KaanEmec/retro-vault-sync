@@ -3,8 +3,8 @@
 use super::{Catalog, from_json, to_json};
 use crate::Result;
 use formats::model::{SourceCollection, SourceEntry};
-use serde::Serialize;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 const ARCADE_LIST: &str = "arcade_list";
@@ -18,6 +18,31 @@ pub struct Source {
     /// Where it was, on the computer that imported it.
     pub root: String,
     pub imported_at: String,
+}
+
+/// The places of an imported library, for telling whether it is still there.
+pub(crate) struct SourcePlace {
+    pub product: String,
+    pub root: PathBuf,
+    /// Its folders of games by name.
+    pub games: BTreeMap<String, PathBuf>,
+    /// Every launched file.
+    pub files: Vec<PathBuf>,
+    /// One picture or video of every folder that has some.
+    pub media: Vec<PathBuf>,
+}
+
+/// The part of a [`SourceEntry`] that says where its files lay.
+#[derive(Deserialize)]
+struct Place {
+    folder: String,
+    path: PathBuf,
+    media: Vec<MediaPlace>,
+}
+
+#[derive(Deserialize)]
+struct MediaPlace {
+    path: PathBuf,
 }
 
 impl Catalog {
@@ -58,21 +83,40 @@ impl Catalog {
         }
     }
 
-    /// The folders of games in all sources, as they were when they were imported.
-    pub(crate) fn source_folders(&self) -> Result<Vec<PathBuf>> {
-        // One entry per console is enough: `<folder>/<path below it>` is the end of its path.
-        let entries: Vec<SourceEntry> = self.rows(
-            "SELECT record, min(key) FROM source_records
-             GROUP BY source_id, json_extract(record, '$.folder')",
-            [],
-            |r| from_json(&r.get::<_, String>(0)?),
-        )?;
-        let folder = |entry: SourceEntry| {
-            let below = entry.key.strip_prefix(&entry.folder)?.trim_start_matches('/').to_string();
-            let depth = Path::new(&below).components().count();
-            entry.path.ancestors().nth(depth).map(Path::to_path_buf)
-        };
-        Ok(entries.into_iter().filter_map(folder).collect())
+    /// Where the files of every source lay when it was imported.
+    pub(crate) fn source_places(&self) -> Result<Vec<SourcePlace>> {
+        let mut places: Vec<SourcePlace> = Vec::new();
+        for Source { id, product, root, .. } in self.sources()? {
+            let entries: Vec<(String, Place)> = self.rows(
+                "SELECT key, record FROM source_records WHERE source_id = ?1 ORDER BY key",
+                [id],
+                |r| Ok((r.get(0)?, from_json(r.get_ref(1)?.as_str()?)?)),
+            )?;
+            let mut games = BTreeMap::new();
+            let mut files = Vec::with_capacity(entries.len());
+            let mut media = BTreeMap::new();
+            for (key, entry) in entries {
+                // `<folder>/<path below it>` is the end of the path.
+                if !games.contains_key(&entry.folder)
+                    && let Some(below) = key.strip_prefix(&entry.folder)
+                {
+                    let depth = Path::new(below.trim_start_matches('/')).components().count();
+                    if let Some(place) = entry.path.ancestors().nth(depth) {
+                        games.insert(entry.folder, place.to_path_buf());
+                    }
+                }
+                files.push(entry.path);
+                for file in entry.media {
+                    let Some(folder) = file.path.parent() else { continue };
+                    if !media.contains_key(folder) {
+                        media.insert(folder.to_path_buf(), file.path);
+                    }
+                }
+            }
+            let media = media.into_values().collect();
+            places.push(SourcePlace { product, root: root.into(), games, files, media });
+        }
+        Ok(places)
     }
 
     /// Keeps what a source said about a game, unknown fields included. An entry that led

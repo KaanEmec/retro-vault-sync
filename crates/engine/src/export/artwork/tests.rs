@@ -233,3 +233,40 @@ fn videos_and_manuals_are_copied_unchanged() {
         assert_eq!(fitted, Fitted::Original { ext: ext.into() });
     }
 }
+
+#[test]
+fn a_cached_picture_that_a_power_cut_damaged_is_made_again() {
+    let bench = Bench::new();
+    for (format, wanted) in [(ImageFormat::Png, "png"), (ImageFormat::Jpeg, "jpg")] {
+        let cover = bench.file(&format!("cover.{wanted}"), &plain(1000, 1400, format));
+        let slot = slot(&[wanted], Some([250, 360]), None);
+        let make = || match bench.fit(&cover, MediaType::Cover, &slot).unwrap() {
+            Fitted::Converted { path, fresh, .. } => (path, fresh),
+            other => panic!("{other:?}"),
+        };
+        let (path, _) = make();
+        let whole = std::fs::read(&path).unwrap();
+        assert!(!make().1, "a good one is used again");
+        let half = whole.len() / 2;
+        for damaged in [&[][..], &whole[..half], &[&whole[..half], &vec![0; half]].concat()] {
+            std::fs::write(&path, damaged).unwrap();
+            assert!(make().1);
+            assert!(std::fs::read(&path).unwrap() == whole);
+        }
+    }
+}
+
+#[test]
+fn an_empty_note_about_an_original_is_not_believed() {
+    let bench = Bench::new();
+    let cover = bench.file("cover.png", &plain(100, 140, ImageFormat::Png));
+    let original = Fitted::Original { ext: "png".into() };
+    assert_eq!(bench.fit(&cover, MediaType::Cover, &small_screen()).unwrap(), original);
+    let folders = std::fs::read_dir(bench.folder.path().join("cache/artwork")).unwrap();
+    for folder in folders {
+        for note in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+            std::fs::write(note.unwrap().path(), b"").unwrap();
+        }
+    }
+    assert_eq!(bench.fit(&cover, MediaType::Cover, &small_screen()).unwrap(), original);
+}
