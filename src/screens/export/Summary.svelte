@@ -3,6 +3,7 @@
   import { bytes, number } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { ExportBlocker, ExportPlan, ExportWarning, LocateTarget } from '../../lib/types'
+  import ArcadeList from '../../parts/ArcadeList.svelte'
   import Button from '../../parts/Button.svelte'
   import Info from '../../parts/Info.svelte'
   import Locate from '../../parts/Locate.svelte'
@@ -170,6 +171,7 @@
       <Button kind="link" onclick={() => task.leaveOut(warning)}>{text.export.leaveOut}</Button>
     </div>
   {/each}
+  {#if plan.arcadeList}<ArcadeList list={plan.arcadeList} />{/if}
   {#each plan.notices as notice (notice)}<Notice icon="sd" title={notice} />{/each}
   {#if plan.excludedGames}
     <Button kind="link" icon="warn" onclick={() => (files = 'excluded')}>

@@ -6,7 +6,9 @@ use crate::error::{ApiError, Result, refused};
 use crate::state::{App, EVENT_PAUSE, lock};
 use crate::{export, import, log};
 use engine::Error;
-use engine::catalog::operations::{self as stored, OperationKind, OperationState, Reached};
+use engine::catalog::operations::{
+    self as stored, OperationKind, OperationState, Reached, StopReason, Stopped,
+};
 use engine::progress::Progress;
 use engine::vault::Vault;
 use formats::detect;
@@ -36,10 +38,11 @@ pub struct Operation {
     pub done_bytes: u64,
     pub total_bytes: u64,
     pub stage: Option<Stage>,
-    /// The engine reports files and not their consoles.
     pub system: Option<String>,
     pub last_file: Option<String>,
     pub seconds_left: Option<u64>,
+    /// Why it was interrupted. `None` when nobody could note it, such as after a crash.
+    pub stopped: Option<Stopped>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -74,6 +77,7 @@ struct Live {
     newest_before: i64,
     reached: Reached,
     stage: Option<Stage>,
+    system: Option<String>,
     /// Is `reached.last_file` as soon as the next file starts.
     checking: Option<String>,
     started: Option<Instant>,
@@ -148,6 +152,7 @@ pub fn start(
             newest_before: newest,
             reached,
             stage: None,
+            system: None,
             checking: None,
             started: None,
             last_event: None,
@@ -199,8 +204,17 @@ impl Copy {
             live.id = newest_after(vault, live.newest_before);
         }
         let (id, waiting) = (live.id, live.waiting.take());
-        if result.is_ok() {
-            live.reached.done = live.reached.total;
+        match &result {
+            Ok(()) => live.reached.done = live.reached.total,
+            Err(error) => {
+                let why = id.map(|id| why(vault, id, error));
+                // Refused before the first file: the window says so at once, and what stopped
+                // the copy earlier is still true.
+                if waiting.is_none() || why.as_ref().is_some_and(|w| w.reason != StopReason::Other)
+                {
+                    live.reached.stopped = why;
+                }
+            }
         }
         if let Some(id) = id
             && let Err(error) = vault.catalog.set_reached(id, &live.reached)
@@ -233,6 +247,7 @@ impl Copy {
     fn view(&self, live: &Live, stored: stored::Operation) -> Operation {
         let mut operation = view(stored, &live.reached);
         operation.stage = live.stage;
+        operation.system = live.system.clone();
         operation.seconds_left = live.started.and_then(|started| {
             let (time, done) = (started.elapsed(), live.reached.done);
             let left = live.reached.total.saturating_sub(done) as f64;
@@ -274,7 +289,8 @@ impl Progress for Copy {
         let Ok((stored, ..)) = vault.catalog.operation(id) else { return };
         let operation = self.view(&live, stored);
         if let Some(waiting) = live.waiting.take() {
-            // So that a crash doesn't leave a line without numbers.
+            // So that a crash doesn't leave a line without numbers or with an old reason.
+            live.reached.stopped = None;
             let _ = vault.catalog.set_reached(id, &live.reached);
             let _ = waiting.send(Ok(operation.clone()));
         }
@@ -282,8 +298,35 @@ impl Progress for Copy {
         self.app.emit("operation", &operation);
     }
 
+    fn system(&self, system: &str) {
+        lock(&self.live).system = Some(system.into());
+    }
+
     fn cancelled(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+}
+
+/// Tells the reasons apart that ask for something else before the copy goes on.
+pub(crate) fn why(vault: &Vault, id: i64, error: &ApiError) -> Stopped {
+    let stopped = |reason, detail: String| Stopped { reason, detail };
+    if error.kind == "cancelled" {
+        return stopped(StopReason::Person, String::new());
+    }
+    if vault.check_present().is_err() {
+        return stopped(StopReason::DriveGone, vault.root().display().to_string());
+    }
+    // An import reads from this place and an export writes to it.
+    let place = vault.catalog.operation(id).map(|(stored, ..)| stored.place).unwrap_or_default();
+    let is_gone = !Path::new(&place).try_exists().unwrap_or(false);
+    match error.kind {
+        _ if is_gone => stopped(StopReason::DriveGone, place),
+        "destination_offline" => stopped(StopReason::DriveGone, place),
+        "disk_full" => stopped(StopReason::DiskFull, error.message.clone()),
+        "source_unreadable" | "source_folder_missing" => {
+            stopped(StopReason::SourceChanged, error.message.clone())
+        }
+        _ => stopped(StopReason::Other, error.message.clone()),
     }
 }
 
@@ -309,6 +352,7 @@ fn view(stored: stored::Operation, reached: &Reached) -> Operation {
         system: None,
         last_file: reached.last_file.clone(),
         seconds_left: None,
+        stopped: reached.stopped.clone().filter(|_| stored.state == OperationState::Interrupted),
     }
 }
 

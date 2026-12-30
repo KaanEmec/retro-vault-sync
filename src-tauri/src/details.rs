@@ -36,11 +36,24 @@ pub struct GameDetails {
     pub missing_disc: Option<u32>,
     pub tags: Vec<Tag>,
     pub issue: Option<GameIssue>,
+    pub recognised: Option<Recognised>,
     pub fields: Vec<FieldValue>,
     pub other_fields: Vec<SourceField>,
     pub media: Vec<MediaFile>,
     pub files: Vec<GameFile>,
     pub system_files: Vec<SystemFileRow>,
+}
+
+/// The entry of a list that the game was recognised as.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Recognised {
+    pub database: String,
+    pub list: String,
+    pub version: String,
+    /// What was compared: `sha1`, `md5`, `crc32`, `serial` or `name`.
+    pub by: String,
+    /// Every byte is that of the entry. A name or serial number alone never says so.
+    pub verified: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -94,8 +107,6 @@ pub struct MediaFile {
     pub region: Option<String>,
     pub language: Option<String>,
     pub disc: Option<u32>,
-    /// Nothing reads it from the file yet, so it is unknown.
-    pub duration: Option<u32>,
     pub source: Option<String>,
 }
 
@@ -162,6 +173,13 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
         missing_disc: game.missing_disc(),
         tags: library::tags(catalog.tags_among(&[id])?),
         issue: issue(vault, &game, status)?,
+        recognised: catalog.matches(&[id])?.remove(&id).map(|found| Recognised {
+            database: found.database,
+            list: found.list,
+            version: found.version,
+            by: found.algo,
+            verified: found.verified,
+        }),
         fields: fields(&game, &name_of),
         other_fields: records
             .iter()
@@ -249,7 +267,6 @@ fn media_file(media: &Media, source: Option<String>) -> MediaFile {
         region: media.region.clone(),
         language: media.language.clone(),
         disc: media.disc,
-        duration: None,
         source,
     }
 }

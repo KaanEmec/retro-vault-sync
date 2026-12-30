@@ -2,7 +2,7 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { titleOf, type MockGame } from './games'
 import { systemFileRows, gamesNeeding } from './system-files'
-import { reference, wait, type World } from './world'
+import { fail, reference, wait, type World } from './world'
 
 type AttentionApi = Pick<
   Api,
@@ -107,7 +107,14 @@ export function attentionApi(world: World): AttentionApi {
       if (answer === 'accept') accept([Number(id.replace('game-', ''))])
       world.changed()
     },
-    async answerQuestions(ids, answer) {
+    async answerQuestions(ids, answer, gameId) {
+      const unmatched = world.questions.some(
+        (item) => ids.includes(item.id) && item.kind === 'unmatched-media',
+      )
+      if (unmatched && answer === 'accept' && gameId === undefined) {
+        fail('refused', 'Choose the game first.')
+      }
+      if (gameId !== undefined) world.game(gameId)
       world.answer(
         ids.map((id) => `question-${id}`),
         answer,

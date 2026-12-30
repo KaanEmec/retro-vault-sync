@@ -183,3 +183,20 @@ test('the same folder can take an ES-DE and a RetroArch library', async () => {
     'RetroArch on Linux in /Games/Library',
   ])
 })
+
+test('a card that is plugged in shows up by itself, and polling ends with the screen', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const { user, world, api } = await openExport()
+    const card = { ...world.drives[0]!, path: '/Volumes/NEW', name: 'NEW' }
+    world.drives = [...world.drives, card]
+    vi.advanceTimersByTime(3000)
+    expect(await screen.findByRole('button', { name: /NEW/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back to vault' }))
+    const drives = vi.spyOn(api, 'drives')
+    vi.advanceTimersByTime(9000)
+    expect(drives).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})

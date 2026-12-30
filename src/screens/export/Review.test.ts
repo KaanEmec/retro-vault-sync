@@ -258,3 +258,43 @@ test('the keyboard alone leads from the destination to the start', async () => {
   await goTo(/^Export \d+ games$/)
   expect(await screen.findByText(/exported and checked$/, { selector: 'h2' })).toBeVisible()
 })
+
+test('chosen covers and what nobody knows are in the list of files, not among the warnings', async () => {
+  const { user } = await planned(() => ({
+    covers: {
+      total: 3,
+      rows: [
+        { game: 'Bitstream', cover: 'Bitstream (USA) back.png', chosen: true },
+        { game: 'Iris Bay', cover: 'Iris Bay (USA).png', chosen: false },
+      ],
+    },
+    notKnown: [{ text: 'PlayStation games may need boot.bin.', games: 4 }],
+  }))
+  expect(summary()).not.toHaveTextContent('boot.bin')
+  await user.click(button('Review files'))
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toHaveTextContent('PlayStation games may need boot.bin. · 4 games')
+  expect(dialog).toHaveTextContent('Bitstream (USA) back.png Chosen by you')
+  expect(dialog).toHaveTextContent('Iris Bay (USA).png The main cover is missing or can’t be used')
+  expect(dialog).toHaveTextContent('and 1 more game')
+})
+
+test('an arcade list is asked for only with arcade games, and planned with at once', async () => {
+  const { user, world } = await openReview('MinUI', undefined, {
+    arrange: (world) => {
+      const [first, ...others] = world.games
+      world.games = [{ ...first!, system: 'arcade', status: 'verified' }, ...others]
+      world.picks = ['/Games/Library', '/Games/notes.txt', '/Games/sets.dat']
+    },
+  })
+  const choose = button('Choose arcade list')
+  await user.click(choose)
+  expect(await screen.findByRole('alert')).toHaveTextContent('is not a list of arcade sets')
+  await user.click(button('Choose arcade list'))
+  expect(await screen.findByText('/Games/sets.dat')).toBeVisible()
+  world.arcadeList = { path: '/Games/sets.dat', readable: false }
+  world.changed()
+  expect(await screen.findByText('The arcade list can’t be read')).toBeVisible()
+  await user.click(tick('Arcade'))
+  await waitFor(() => expect(screen.queryByText('/Games/sets.dat')).toBeNull())
+})

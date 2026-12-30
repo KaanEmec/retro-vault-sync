@@ -12,6 +12,7 @@
     ImportPlan,
     System,
   } from '../../lib/types'
+  import ArcadeList from '../../parts/ArcadeList.svelte'
   import Button from '../../parts/Button.svelte'
   import Info from '../../parts/Info.svelte'
   import Notice from '../../parts/Notice.svelte'
@@ -24,8 +25,10 @@
     name: string
     withMedia: boolean
     onback: () => void
+    /** Reads the source again, because the arcade list is another one. */
+    onlist: (choices: ImportChoices) => void
   }
-  let { first, name, withMedia, onback }: Props = $props()
+  let { first, name, withMedia, onback, onlist }: Props = $props()
 
   let plan = $state.raw(untrack(() => first))
   let choices = $state.raw(untrack(() => first.choices))
@@ -150,6 +153,12 @@
           <Info name={text.import.evidence} value={plan.source.evidence.join(', ')} />
         {/if}
       </section>
+      {#if plan.arcadeList}
+        <ArcadeList list={plan.arcadeList} onchange={() => onlist(choices)} />
+      {/if}
+      {#if !plan.gameDatabase}
+        <Notice icon="doc" title={text.import.noDatabase} text={text.import.noDatabaseText} />
+      {/if}
       <OtherFiles
         {plan}
         includeVideos={choices.includeVideos}

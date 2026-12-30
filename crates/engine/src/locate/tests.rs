@@ -3,7 +3,7 @@ use crate::catalog::files::HashState;
 use crate::catalog::releases::{NewPart, NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::testing::{details, game, part, put, vault, voyage};
-use fixtures::{Snapshot, disc, write};
+use fixtures::{Snapshot, disc, write, zip};
 use formats::model::Field;
 use formats::rules;
 use std::fs;
@@ -61,6 +61,36 @@ fn a_renamed_bios_with_the_right_content_is_accepted_and_another_one_refused() {
     accept(&vault, es_de(), &[right], &()).unwrap();
     assert_eq!(vault.catalog.problems().unwrap(), []);
     assert_eq!(fs::read(vault.root().join("bios/psx/boot.bin")).unwrap(), b"invented bios");
+}
+
+#[test]
+fn a_repacked_arcade_bios_is_known_by_the_chosen_list() {
+    let (dir, vault) = vault();
+    vault.catalog.add_release(&game("neogeo", "Orbit Kite")).unwrap();
+    let boot = b"invented boot rom";
+    write(dir.path(), "found/neogeo.zip", &zip(&[("boot.bin", boot)]));
+    let dat = format!(
+        r#"<datafile><game name="neogeo" isbios="yes"><description>Orbit BIOS</description>
+        <rom name="boot.bin" size="{}" crc="{:08x}"/></game></datafile>"#,
+        boot.len(),
+        crc32fast::hash(boot)
+    );
+    write(dir.path(), "sets.dat", dat.as_bytes());
+    let bios = || {
+        let rows = system_files::rows(&vault, es_de()).unwrap();
+        rows.into_iter().find(|row| row.name.ends_with("neogeo.zip")).unwrap()
+    };
+    let wanted = system_file(&bios().id);
+    let look =
+        || check(&vault, es_de(), &wanted, &dir.path().join("found/neogeo.zip"), &()).unwrap();
+    assert_eq!(look().certainty, Certainty::Likely);
+    vault.catalog.set_arcade_list(Some(&dir.path().join("sets.dat"))).unwrap();
+    assert_eq!(look().certainty, Certainty::Exact);
+
+    accept(&vault, es_de(), &[look()], &()).unwrap();
+    assert_eq!(bios().condition, system_files::Condition::Verified);
+    fs::remove_file(dir.path().join("sets.dat")).unwrap();
+    assert_eq!(bios().condition, system_files::Condition::Unknown, "nothing knows it any more");
 }
 
 #[test]

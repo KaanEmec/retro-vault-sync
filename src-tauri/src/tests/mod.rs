@@ -1,5 +1,6 @@
 //! The commands without a window, with a real vault in a temporary folder and invented games.
 
+mod arcade;
 mod copying;
 mod end_to_end;
 mod library;
