@@ -11,6 +11,7 @@ use engine::{Error, Result};
 use formats::model::{Field, Fields, MediaType, SourceEntry};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
+use std::io::Write;
 use std::ops::Range;
 use std::path::Path;
 use std::thread;
@@ -124,6 +125,8 @@ pub struct Contents {
     pub problems: BTreeSet<(String, i64)>,
     pub missing: Vec<i64>,
     pub changed: Vec<i64>,
+    /// Games that lack a file they need to start.
+    pub incomplete: BTreeSet<i64>,
     /// The fan art of the game before, which some games share.
     fanart: Option<(i64, String)>,
 }
@@ -174,6 +177,7 @@ impl Contents {
         let title = format!("{} {} {number}", dice.pick(&FIRST), dice.pick(&SECOND));
         // What goes wrong with this game, each with the name that a report must show.
         let mut wrong = Vec::new();
+        let mut is_incomplete = false;
 
         let mut parts = Vec::new();
         for part in parts_of(number, &title, &mut dice) {
@@ -183,6 +187,7 @@ impl Contents {
             let file = self.add_file(catalog, FileKind::Rom, &path, size)?;
             catalog.set_hashes(file, &hashes(file, size))?;
             if is_entry && number % 201 == 10 {
+                is_incomplete = true;
                 self.missing.push(file);
                 wrong.push(path);
             } else if is_entry && number % 401 == 20 {
@@ -193,6 +198,7 @@ impl Contents {
         }
         if number % 1000 == 3 {
             let name = format!("{title}/{title} (Disc 3).bin");
+            is_incomplete = true;
             wrong.push(name.clone());
             let role = Role::Track;
             parts.push(NewPart { name, file: None, role, is_entry: false, disc: Some(3) });
@@ -242,6 +248,7 @@ impl Contents {
             record: Some(record),
         })?;
         self.games.push(release);
+        self.incomplete.extend(is_incomplete.then_some(release));
         self.problems.extend(wrong.into_iter().map(|name| (name, release)));
         Ok(())
     }
@@ -254,7 +261,9 @@ impl Contents {
         size: u64,
     ) -> Result<i64> {
         self.files += 1;
-        let sha256 = Some(format!("{:064x}", self.files));
+        // As scattered as real ones, because an index cares.
+        let sha256 = Dice(self.files).below(u64::MAX);
+        let sha256 = Some(format!("{sha256:016x}").repeat(4));
         catalog.add_file(&NewFile { path: path.into(), kind, size, mtime: 0, sha256 })
     }
 
@@ -322,13 +331,16 @@ fn parts_of(number: usize, title: &str, dice: &mut Dice) -> Vec<Part> {
     let mut parts = Vec::new();
     if discs > 1 {
         let name = format!("{title}/{title}.m3u");
-        parts.push(Part { name, role: Role::Playlist, disc: None, size: 80 });
+        let size = text_of(&name).map_or(0, |text| text.len() as u64);
+        parts.push(Part { name, role: Role::Playlist, disc: None, size });
     }
     for disc in 1..=discs {
         let name = format!("{title}/{title} (Disc {disc})");
         let size = 2352 * (100_000 + dice.below(200_000));
         let disc = Some(disc);
-        parts.push(Part { name: format!("{name}.cue"), role: Role::Descriptor, disc, size: 120 });
+        let cue = format!("{name}.cue");
+        let cue_size = text_of(&cue).map_or(0, |text| text.len() as u64);
+        parts.push(Part { name: cue, role: Role::Descriptor, disc, size: cue_size });
         parts.push(Part { name: format!("{name}.bin"), role: Role::Track, disc, size });
     }
     parts
@@ -363,17 +375,31 @@ fn fields(title: &str, dice: &mut Dice) -> Fields {
     ])
 }
 
-/// Creates every file that the catalog doesn't call missing. They have their size and take
-/// no room. Changed ones are a byte longer.
-pub fn write_files(vault: &Vault) -> Result<()> {
+/// The content of a playlist or cue sheet. An export reads and rewrites these.
+fn text_of(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next()?;
+    if let Some(disc) = name.strip_suffix(".cue") {
+        let track = "TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+        return Some(format!("FILE \"{disc}.bin\" BINARY\n  {track}"));
+    }
+    let title = name.strip_suffix(".m3u")?;
+    Some(format!("{title} (Disc 1).cue\n{title} (Disc 2).cue\n"))
+}
+
+/// Creates the files that the catalog doesn't call missing, or only the playlists and cue
+/// sheets. The others have their size and take no room. Changed ones are a byte longer.
+pub fn write_files(vault: &Vault, only_texts: bool) -> Result<()> {
     let files = vault.catalog.files_after(0, vault.catalog.file_count()? as usize)?;
-    let there: Vec<_> = files.iter().filter(|file| file.status != Status::Missing).collect();
+    let is_wanted = |file: &&StoredFile| {
+        file.status != Status::Missing && (!only_texts || text_of(&file.path).is_some())
+    };
+    let files: Vec<_> = files.iter().filter(is_wanted).collect();
     let root = vault.root();
+    let write_all =
+        |files: &[&StoredFile]| files.iter().try_for_each(|file| write_file(root, file));
     thread::scope(|scope| {
-        let workers: Vec<_> = there
-            .chunks(there.len().div_ceil(8).max(1))
-            .map(|files| scope.spawn(|| files.iter().try_for_each(|file| write_file(root, file))))
-            .collect();
+        let chunks = files.chunks(files.len().div_ceil(8).max(1));
+        let workers: Vec<_> = chunks.map(|files| scope.spawn(move || write_all(files))).collect();
         workers.into_iter().try_for_each(|worker| worker.join().expect("a worker ends"))
     })
 }
@@ -382,7 +408,8 @@ fn write_file(root: &Path, file: &StoredFile) -> Result<()> {
     let path = root.join(&file.path);
     let write = || {
         fs::create_dir_all(path.parent().unwrap_or(root))?;
-        let new = File::create(&path)?;
+        let mut new = File::create(&path)?;
+        new.write_all(text_of(&file.path).unwrap_or_default().as_bytes())?;
         new.set_len(file.size + u64::from(file.status == Status::Changed))?;
         new.set_modified(UNIX_EPOCH)
     };

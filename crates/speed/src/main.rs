@@ -10,6 +10,7 @@ mod shelf;
 use engine::catalog::files::Status;
 use engine::catalog::questions::QuestionState;
 use engine::catalog::search::{Filter, Sort};
+use engine::export::{self, Scope};
 use engine::health::{self, Depth};
 use engine::import::{self, Choices, Goal, Lists, Request, Source};
 use engine::manage;
@@ -57,7 +58,8 @@ fn main() -> Result<()> {
         contents.problems.len()
     );
 
-    import_work(&vault, folder.path(), &mut results)?;
+    let imported = import_work(&vault, folder.path(), &mut results)?;
+    export_work(&vault, &contents, &imported, folder.path(), &mut results)?;
     drop(vault);
     check_work(&folder.path().join("small"), &mut results)?;
     folder.close()?;
@@ -78,6 +80,7 @@ fn fill(vault: &Vault, results: &mut Results) -> Result<Contents> {
         Ok(contents.add_games(catalog, run * STEP..(run + 1) * STEP)?)
     })?;
     contents.finish(catalog, FILES)?;
+    library::write_files(vault, true)?;
     results
         .time("catalog: rebuild the search index", 60_000, 1, |_| Ok(catalog.rebuild_search()?))?;
     Ok(contents)
@@ -138,7 +141,8 @@ fn catalog_work(vault: &Vault, contents: &Contents, results: &mut Results) -> Re
     Ok(())
 }
 
-fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
+/// Returns the games of the last import. Their files are really there.
+fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<Vec<i64>> {
     let shelves: Vec<_> = (0..3).map(|number| folder.join(format!("shelf {number}"))).collect();
     for (number, shelf) in shelves.iter().enumerate() {
         shelf::write(shelf, SEED, number as u64, SHELF_GAMES);
@@ -162,7 +166,48 @@ fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()
     let report = results.time("import: copy 5,000 games, 10,000 files", 60_000, 3, |run| {
         Ok(import::run(vault, &sources[run], &choices, None, &())?)
     })?;
-    expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))
+    expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))?;
+    Ok(report.releases.iter().flat_map(|&(first, last)| first..=last).collect())
+}
+
+fn export_work(
+    vault: &Vault,
+    contents: &Contents,
+    imported: &[i64],
+    folder: &Path,
+    results: &mut Results,
+) -> Result<()> {
+    let root = folder.join("card");
+    fs::create_dir(&root)?;
+    let plan = |games: &[i64]| {
+        let scope = Scope { added: games.to_vec(), ..Scope::default() };
+        let request = export::Request {
+            target: "es-de-linux".into(),
+            root: root.clone(),
+            scope,
+            ..Default::default()
+        };
+        Ok(export::plan::plan(vault, request, &())?)
+    };
+    let complete =
+        |games: &[i64]| games.iter().filter(|id| !contents.incomplete.contains(id)).count();
+    let some = &contents.games[..10_000];
+    let planned = results.time("export: plan 10,000 games", 5000, 3, |_| plan(some))?;
+    expect("games to export", planned.included().count(), complete(some))?;
+    let all = &contents.games;
+    let planned = results.time("export: plan all games", 30_000, 3, |_| plan(all))?;
+    expect("games to export", planned.included().count(), complete(all))?;
+    let paths: BTreeSet<&str> = planned.files.iter().map(|file| file.path.as_str()).collect();
+    expect("different files to export", paths.len(), planned.files.len())?;
+
+    let first = plan(imported)?;
+    let mut first = Some(first);
+    results.time("export: write 5,000 games, 10,000 files", 60_000, 1, |_| {
+        let plan = first.take().ok_or("written already")?;
+        Ok(export::write::write(vault, plan, &())?)
+    })?;
+    let again = results.time("export: plan 5,000 games again", 5000, 3, |_| plan(imported))?;
+    expect("nothing new to export", again.is_up_to_date(), true)
 }
 
 fn check_work(root: &Path, results: &mut Results) -> Result<()> {
@@ -170,7 +215,7 @@ fn check_work(root: &Path, results: &mut Results) -> Result<()> {
     let mut contents = Contents::new(&vault.catalog, SEED)?;
     contents.add_games(&vault.catalog, 0..GAMES / SMALL)?;
     contents.finish(&vault.catalog, FILES / SMALL as u64)?;
-    library::write_files(&vault)?;
+    library::write_files(&vault, false)?;
     let wrong = (contents.missing.len() as u64, contents.changed.len() as u64);
     let checked = results.time("health: quick check of 100,000 files", 30_000, 3, |_| {
         Ok(health::check(&vault, Depth::Quick, &())?)
