@@ -68,7 +68,6 @@ fn a_playlist_and_its_discs_follow_the_layout_of_the_target() {
         let placed = place(&two_discs(), layout, true);
         assert_eq!(placed.entry, playlist, "{layout:?}");
         assert_eq!(paths(&placed)[..2], [playlist, disc], "{layout:?}");
-        assert_eq!(placed.discs.len(), 2, "{layout:?}");
     }
 }
 
@@ -130,6 +129,7 @@ fn discs_without_a_playlist_get_one_where_the_target_shows_it() {
     );
     let placed = place(&release("", &discs), DiscLayout::Hidden, false);
     assert_eq!((placed.entry.as_str(), placed.playlist), ("Voyage (Disc 1).chd", None));
+    assert_eq!(placed.single_discs, ["Voyage (Disc 1).chd", "Voyage (Disc 2).chd"]);
 }
 
 #[test]
@@ -209,8 +209,12 @@ fn a_game_keeps_the_folders_above_it_as_far_as_the_target_looks() {
         ("batocera", "Sea/.multi-disc", ""),
         ("batocera", "", ""),
     ] {
-        assert_eq!(subfolder(target(id), &voyage, had), expected, "{id}: {had}");
+        let folder = subfolder(target(id), &voyage, had);
+        assert_eq!(reachable(target(id), &folder, "Voyage.chd"), expected, "{id}: {had}");
     }
+    // The game's own folder counts as well.
+    assert_eq!(reachable(target("knulli"), "Sea/Old", "Voyage/Voyage.cue"), "");
+    assert_eq!(reachable(target("batocera"), "Sea/Old", "Voyage/Voyage.cue"), "Sea/Old");
     let mut set = release("", &[("orbitk.zip", Entry, 0)]);
     set.system = "arcade".into();
     assert_eq!(subfolder(target("batocera"), &set, "Shooters"), "", "sets find each other");
@@ -221,5 +225,4 @@ fn a_game_keeps_the_folders_above_it_as_far_as_the_target_looks() {
     assert_eq!(placed.entry, "Sea/Voyage.m3u/Voyage.m3u");
     let expected = ["Sea/Voyage.m3u/Voyage.m3u", "Sea/Voyage.m3u/Voyage (Disc 1).chd"];
     assert_eq!(paths(&placed), expected);
-    assert_eq!(placed.discs, ["Sea/Voyage.m3u/Voyage (Disc 1).chd"]);
 }

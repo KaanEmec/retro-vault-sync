@@ -354,6 +354,7 @@ describe('export', () => {
       ],
     },
     { blockers: [{ cause: 'program_open', name: 'ES-DE' }, { cause: 'busy' }] },
+    { blockers: [{ cause: 'other_folder', text: 'The games are on another partition.' }] },
     { notices: ['This handheld has a second card.'] },
     { arcadeList: { path: '/Games/sets.dat', readable: false } },
   ]

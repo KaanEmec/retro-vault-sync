@@ -42,6 +42,14 @@ media = [
 ]
 media_not_kept = ["marquee", "bezel", "map", "other"]
 
+[moved_by]
+rd_home_path = "retrodeck"
+roms_path = "retrodeck/roms"
+bios_path = "retrodeck/bios"
+saves_path = "retrodeck/saves"
+states_path = "retrodeck/states"
+downloaded_media_path = "retrodeck/ES-DE/downloaded_media"
+
 [roms]
 path = "retrodeck/roms/{folder}"
 discs = "folder-as-file"

@@ -187,10 +187,15 @@ impl Folder {
             })
     }
 
+    /// The names in older versions, without the versions.
+    pub fn former_names(&self) -> impl Iterator<Item = &'static str> {
+        self.former.iter().filter_map(|name| name.split(' ').next())
+    }
+
     fn names(&self) -> impl Iterator<Item = &'static str> {
         let top = self.name.split('/').next();
-        let former = self.former.iter().filter_map(|name| name.split(' ').next());
-        [self.name].into_iter().chain(top).chain(self.also.iter().copied()).chain(former)
+        let names = [self.name].into_iter().chain(top).chain(self.also.iter().copied());
+        names.chain(self.former_names())
     }
 }
 
@@ -218,7 +223,7 @@ macro_rules! tables {
         [$(($name, $exact_case, include_str!(concat!("../../../data/folders/", $name, ".tsv")))),*]
     };
 }
-static TABLES: [(&str, bool, &str); 31] = tables![
+static TABLES: [(&str, bool, &str); 32] = tables![
     "vault" false,
     "es-de-windows" true,
     "es-de-macos" true,
@@ -233,6 +238,7 @@ static TABLES: [(&str, bool, &str); 31] = tables![
     "retropie" true,
     "arkos" true,
     "darkos" true,
+    "darkosre" true,
     "rocknix" false,
     "amberelec" false,
     "emuelec" false,

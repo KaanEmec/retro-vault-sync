@@ -201,6 +201,12 @@ fn export_write_removes_the_caches_that_would_hide_new_games() {
 
 #[test]
 fn export_write_merges_edits_the_launcher_had_not_saved() {
+    for target in ["batocera", "knulli"] {
+        unsaved_edits_go_into_the_list_of(target);
+    }
+}
+
+fn unsaved_edits_go_into_the_list_of(target: &str) {
     let (_dir, vault, card) = library();
     let list = |name: &str, favorite: &str| {
         format!(
@@ -214,7 +220,7 @@ fn export_write_merges_edits_the_launcher_had_not_saved() {
         .replace("<gameList>", &root);
     fixtures::write(&card, "roms/gba/gamelist.xml", old.as_bytes());
     fixtures::write(&card, pending, edit.as_bytes());
-    let request = whole("batocera", &card, &["gba"]);
+    let request = whole(target, &card, &["gba"]);
     let plan = planned(&vault, &request);
     assert_eq!(plan.notices, [place::Notice::UnsavedEdits { files: 1 }]);
     write(&vault, plan, &()).unwrap();

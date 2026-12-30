@@ -9,5 +9,6 @@ mod chain;
 mod devices;
 mod first_conversion;
 mod moved_folders;
+mod own_folders;
 mod support;
 mod there_and_back;

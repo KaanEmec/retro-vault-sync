@@ -406,6 +406,9 @@ impl Report {
 fn steps(plan: &Plan) -> (Vec<String>, Vec<String>) {
     let systems: BTreeSet<&str> = plan.included().map(|game| game.system.as_str()).collect();
     let mut steps = plan.target.steps.clone();
+    if plan.files.iter().any(|file| file.what == What::List && plan.is_written(file)) {
+        steps.extend(plan.target.list_steps.iter().cloned());
+    }
     for step in systems.into_iter().filter_map(players::install_step) {
         if !steps.iter().any(|known| known == step) {
             steps.push(step.to_string());

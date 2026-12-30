@@ -74,9 +74,10 @@ fn consoles(
     let set = systems::folders(rules.map_or("vault", |rules| &rules.folders));
     let roms = card::child(root, "Roms");
     let pattern = rules.and_then(|rules| rules.options.get("console-config"));
+    let mut folders = pattern.map_or_else(Vec::new, |pattern| configured(root, pattern, notes));
+    folders.retain(|console| console.games.is_dir());
     let mut folders: Vec<(String, PathBuf, Vec<PathBuf>)> =
-        pattern.map(|pattern| configured(root, pattern, notes)).unwrap_or_default();
-    folders.retain(|(_, path, _)| path.is_dir());
+        folders.into_iter().map(|console| (console.label, console.games, console.art)).collect();
 
     let mut add = |name: String, path: PathBuf| {
         // A configured folder can lie inside, such as `DAPHNE/roms`.
@@ -123,12 +124,18 @@ fn consoles(
     consoles
 }
 
-/// Onion and TrimUI: each `Emu/<X>/config.json` can move the games and the pictures.
-fn configured(
-    root: &Path,
-    pattern: &str,
-    notes: &mut Vec<Note>,
-) -> Vec<(String, PathBuf, Vec<PathBuf>)> {
+/// What `Emu/<X>/config.json` says.
+struct Configured {
+    /// `<X>`
+    name: String,
+    /// The folder with the games, below `Roms` where it is there.
+    label: String,
+    games: PathBuf,
+    art: Vec<PathBuf>,
+}
+
+/// Onion and TrimUI: each console's settings can move the games and the pictures.
+fn configured(root: &Path, pattern: &str, notes: &mut Vec<Note>) -> Vec<Configured> {
     let Some((parent, file)) = pattern.split_once("/{folder}/") else { return Vec::new() };
     let Some(parent) = card::child(root, parent) else { return Vec::new() };
     let roms = card::child(root, "Roms").unwrap_or_else(|| root.join("Roms"));
@@ -154,7 +161,7 @@ fn configured(
             Ok(inside) if inside.components().next().is_some() => card::relative(&roms, &games),
             _ => card::relative(root, &games),
         };
-        found.push((label, games, art));
+        found.push(Configured { name, label, games, art });
     }
     found
 }
@@ -184,7 +191,12 @@ pub fn console_folders(
     folder: &str,
 ) -> Option<Result<ConsoleFolders, String>> {
     let pattern = target.options.get("console-config")?;
-    let config = card::below(root, &pattern.replace("{folder}", folder))?;
+    let of = |name: &str| card::below(root, &pattern.replace("{folder}", name));
+    // AnotherStockMix has `Emus/Nintendo_NES` for `Roms/FC`.
+    let config = of(folder).or_else(|| {
+        let mut others = configured(root, pattern, &mut Vec::new()).into_iter();
+        of(&others.find(|other| other.label.eq_ignore_ascii_case(folder))?.name)
+    })?;
     let base = config.parent()?;
     let settings = read_file(&config).and_then(|bytes| lenient_json(&bytes));
     Some(settings.and_then(|settings| {
@@ -196,6 +208,15 @@ pub fn console_folders(
         let pictures = pictures.filter(|_| !own_pictures);
         Ok(ConsoleFolders { games, pictures, own_pictures, list: at("gamelist") })
     }))
+}
+
+/// Whether the device shows no games in this folder, because the card has settings for other
+/// consoles and none for this one.
+pub fn lacks_console(root: &Path, target: &Target, folder: &str) -> bool {
+    let Some(pattern) = target.options.get("console-config") else { return false };
+    target.options.contains_key("console-config-needed")
+        && console_folders(root, target, folder).is_none()
+        && !configured(root, pattern, &mut Vec::new()).is_empty()
 }
 
 /// JSON as TrimUI ships it: there may be a byte order mark and commas before a closing

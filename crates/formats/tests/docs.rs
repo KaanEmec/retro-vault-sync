@@ -73,7 +73,8 @@ fn section(target: &Target) -> String {
     );
     list(&mut page, "Before you export", &target.before);
     list(&mut page, "After the export", &target.steps);
-    if target.steps.is_empty() {
+    list(&mut page, "After new titles", &target.list_steps);
+    if target.steps.is_empty() && target.list_steps.is_empty() {
         page.push_str("\n### After the export\n\nThe rules name no step for this target.\n");
     }
     list(&mut page, "Games not showing up?", &target.help);

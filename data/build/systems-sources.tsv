@@ -8,6 +8,7 @@ knulli	https://github.com/knulli-cfw/knulli-linux	57afa662009641d181f57241bcc480
 retrobat	https://github.com/RetroBat-Official/retrobat	fa66f6874a67acdb6f3674cbf60c4496d7f9fe26	LGPL-3.0, the project as a whole CC BY-NC-SA 4.0	/system/templates/emulationstation/es_systems.cfg
 retropie	https://github.com/RetroPie/RetroPie-Setup	506a49909ffcf5b10219b6abfd7f279740035785	GPL-3.0	/platforms.cfg /scriptmodules/libretrocores/*.sh /scriptmodules/emulators/*.sh /scriptmodules/ports/*.sh
 darkos	https://github.com/christianhaitian/dArkOS	03847ff9bfdec0b9224e1f0428a48fff0bd9f047	per component, no single licence	/Emulationstation/es_systems.cfg.rk3326 /Emulationstation/es_systems.cfg.rk3566
+darkosre	https://github.com/southoz/dArkOSRE-R36	3f372c85aa53a26b265c3dc0c2661ec0fae5faf0	none stated	/files/ROOTFS/etc/emulationstation/es_systems.cfg
 rocknix	https://github.com/ROCKNIX/distribution	434bb0281d03eecbca42fcb17e7d8da65f0d2fbe	GPL-2.0	/config/emulators/*.conf /projects/ROCKNIX/packages/virtual/emulators/package.mk
 amberelec	https://github.com/AmberELEC/AmberELEC	66feb7579b600ed1bd38802b98d5b2521008d8b7	GPL-2.0-or-later	/packages/ui/emulationstation/config/es_systems.cfg
 emuelec	https://github.com/EmuELEC/EmuELEC	7051dda96e3e0fe2d205efb9f68aa9f9eef277c8	GPL-2.0-or-later	/packages/sx05re/emuelec-emulationstation/config/es_systems.json

@@ -171,7 +171,7 @@ pub fn check_apart(destination: &Path, protected: &[PathBuf]) -> Result<()> {
 }
 
 /// The real path, also when its end doesn't exist yet.
-fn resolved(path: &Path) -> Result<PathBuf> {
+pub(super) fn resolved(path: &Path) -> Result<PathBuf> {
     for existing in path.ancestors() {
         match existing.canonicalize() {
             Ok(real) => {
@@ -206,22 +206,37 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 /// Where to write `relative` (with `/`) below `root`. Fails when the path, or a link on the
 /// way, leads outside. Call it again right before writing, as links can change.
 pub fn within(root: &Path, relative: &str) -> Result<PathBuf> {
-    let refuse =
-        || Error::Refused(format!("{relative:?} would be written outside {}", root.display()));
+    follow(root, relative)?.map_err(|_| outside(root, relative))
+}
+
+/// Where a link on the way to `relative` leads, when that isn't below `root`.
+pub fn link_out(root: &Path, relative: &str) -> Option<PathBuf> {
+    follow(root, relative).ok()?.err()
+}
+
+fn outside(root: &Path, relative: &str) -> Error {
+    Error::Refused(format!("{relative:?} would be written outside {}", root.display()))
+}
+
+/// The path, or the target of the first link that leaves `root`.
+fn follow(root: &Path, relative: &str) -> Result<std::result::Result<PathBuf, PathBuf>> {
     let real_root = root.canonicalize().at(root)?;
     let mut path = root.to_path_buf();
     for part in relative.split('/') {
         let mut components = Path::new(part).components();
         match (components.next(), components.next()) {
             (Some(Component::Normal(name)), None) if name == part => path.push(part),
-            _ => return Err(refuse()),
+            _ => return Err(outside(root, relative)),
         }
         match std::fs::symlink_metadata(&path) {
             Ok(found) if found.is_symlink() => {
-                // A link that leads nowhere can't be judged.
-                let target = path.canonicalize().map_err(|_| refuse())?;
+                // A link that leads nowhere can't be judged. A card of another computer has them.
+                let Ok(target) = path.canonicalize() else {
+                    let target = std::fs::read_link(&path).at(&path)?;
+                    return Ok(Err(path.with_file_name("").join(target)));
+                };
                 if !inside(&target, &real_root) {
-                    return Err(refuse());
+                    return Ok(Err(target));
                 }
             }
             Ok(_) => {}
@@ -229,7 +244,7 @@ pub fn within(root: &Path, relative: &str) -> Result<PathBuf> {
             Err(e) => return Err(e).at(&path),
         }
     }
-    Ok(path)
+    Ok(Ok(path))
 }
 
 /// Asks to close any of these programs that is running, such as a launcher that would

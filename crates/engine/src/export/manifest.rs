@@ -95,6 +95,12 @@ impl Manifest {
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
+    /// Whether the newest file that the app put at this path was made from the same.
+    pub fn last_wrote(&self, path: &str, made_from: &str) -> bool {
+        let entries = self.entries.get(&key(path, &self.rules));
+        entries.and_then(|entries| entries.last()).is_some_and(|last| last.made_from == made_from)
+    }
+
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
     pub fn open(&mut self, vault: &str) -> Result<()> {
         self.remove_unfinished()?;

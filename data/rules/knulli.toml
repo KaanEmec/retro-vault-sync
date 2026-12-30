@@ -17,6 +17,7 @@ sources = [
 ]
 folders = "knulli"
 file_systems = ["exFAT", "ext4"]
+start_partition = "knulli-boot.conf"
 lists = [
   "roms/{folder}/gamelist.xml",
   "system/configs/emulationstation/gamelists/{folder}/gamelist.xml",

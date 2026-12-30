@@ -1,6 +1,6 @@
 //! What is at the destination now, and what that means for a planned file.
 
-use super::destination::{is_one_file, within};
+use super::destination::{is_one_file, link_out, within};
 use super::file_names::{FileSystem, key};
 use super::manifest::{Manifest, Owner, digest, digest_of};
 use super::{PlannedFile, Reason, Source, State, What};
@@ -77,7 +77,13 @@ impl<'a> Destination<'a> {
                 file.reason = Some(Reason::UnreadableThere);
                 Ok(())
             }
-            other => other,
+            Err(error) => {
+                let place = link_out(self.root, &file.path).ok_or(error)?;
+                file.state = State::Excluded;
+                file.reason = Some(Reason::Elsewhere { place: place.display().to_string() });
+                Ok(())
+            }
+            Ok(()) => Ok(()),
         }
     }
 
@@ -105,6 +111,22 @@ impl<'a> Destination<'a> {
             State::Conflicting
         };
         file.reason = (file.state == State::Conflicting).then_some(Reason::ChangedThere);
+        Ok(())
+    }
+
+    /// Finds the file that the device made out of our picture and shows instead of it.
+    pub fn judge_copies(&mut self, file: &mut PlannedFile, copies: &[String]) -> Result<()> {
+        if file.state != State::New || !self.manifest.last_wrote(&file.path, &file.made_from) {
+            return Ok(());
+        }
+        for copy in copies {
+            if let Some((_, found)) = self.look(copy)? {
+                file.size = found.len();
+                file.state = State::Identical;
+                file.planned_as = Some(std::mem::replace(&mut file.path, copy.clone()));
+                break;
+            }
+        }
         Ok(())
     }
 
