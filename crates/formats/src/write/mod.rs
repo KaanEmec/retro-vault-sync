@@ -5,10 +5,12 @@
 
 mod emulator;
 mod handheld;
+mod kept;
 mod place;
 #[cfg(test)]
 mod tests;
 
+pub use kept::{Kept, kept};
 pub(crate) use place::{file_stem, shown};
 pub use place::{media_place, place};
 

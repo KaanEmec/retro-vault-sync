@@ -70,6 +70,25 @@ fn saves_in_a_folder_of_their_own_are_found() {
 }
 
 #[test]
+fn lists_and_logs_of_a_launcher_are_no_saves() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            (".system/rg35xx/paks/", b""),
+            (".userdata/shared/.minui/recent.txt", b"/Roms/Game Boy (GB)/Orbit.gb\n"),
+            (".userdata/shared/game_logs.sqlite", b""),
+            (".userdata/shared/GB-gambatte/Orbit.gb.st0", b"state"),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+        ],
+    );
+    let source = read(dir.path());
+    let saves = planned(&source, &Choices::default(), None).saves.unwrap();
+    assert_eq!(saves.files, 1);
+    assert!(saves.place.ends_with("GB-gambatte"));
+}
+
+#[test]
 fn too_little_space_blocks_and_says_how_much_is_missing() {
     let dir = tempdir().unwrap();
     let source = layout_a(dir.path());

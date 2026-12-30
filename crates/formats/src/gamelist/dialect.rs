@@ -158,6 +158,8 @@ static RECALBOX: Dialect = Dialect {
     ..RETROPIE
 };
 
+static ALLIUM: Dialect = Dialect { rating_in_tenths: true, ..MIYOO };
+
 /// `miyoogamelist.xml` and the `gamelist.xml` of spruceOS and Allium. Onion reads only name
 /// and image, but a list from another program may hold more, and that is worth keeping.
 static MIYOO: Dialect = Dialect {
@@ -180,7 +182,8 @@ impl Dialect {
             "recalbox" => &RECALBOX,
             "arkos" | "darkos" => &ARKOS,
             "emulationstation" => &CLASSIC,
-            "onion" | "miyoo-stock" | "spruceos" | "allium" | "koriki" => &MIYOO,
+            "allium" => &ALLIUM,
+            "onion" | "miyoo-stock" | "spruceos" | "koriki" => &MIYOO,
             _ => &RETROPIE,
         }
     }
@@ -245,8 +248,27 @@ impl Dialect {
         if value.is_empty() {
             return Some(String::new());
         }
+        let text = self.convert(field, value)?;
+        match self.decode(field, &text) {
+            Value::Known(_) => Some(text),
+            Value::NotKnown => Some(String::new()),
+            Value::Odd => None,
+        }
+    }
+
+    /// What the program makes of a vault value. `None` when it can't be converted.
+    pub(crate) fn shown(&self, field: Field, value: &str) -> Option<String> {
+        let text = self.convert(field, value)?;
+        match self.decode(field, &text) {
+            Value::Known(shown) => Some(shown),
+            Value::NotKnown => Some(text),
+            Value::Odd => None,
+        }
+    }
+
+    fn convert(&self, field: Field, value: &str) -> Option<String> {
         let digits = |text: &str| text.replace(['-', ':'], "");
-        let text = match field {
+        Some(match field {
             Field::Rating if self.rating_in_tenths => {
                 format!("{}", (value.parse::<f64>().ok()? * 10.0).round() / 10.0)
             }
@@ -262,12 +284,7 @@ impl Dialect {
             Field::Genre if self.genres_with_comma => value.replace("; ", ", "),
             // Control characters are not allowed in XML, not even as `&#7;`.
             _ => value.replace(|c: char| c.is_control() && !"\n\t".contains(c), ""),
-        };
-        match self.decode(field, &text) {
-            Value::Known(_) => Some(text),
-            Value::NotKnown => Some(String::new()),
-            Value::Odd => None,
-        }
+        })
     }
 }
 

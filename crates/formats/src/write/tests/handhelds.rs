@@ -138,6 +138,29 @@ fn a_moved_console_folder_takes_its_list_pictures_and_caches_along() {
     assert_eq!(game.media[0].1, "Consoles/Art/Voyage.png");
 }
 
+#[test]
+fn a_value_is_kept_as_the_launcher_shows_it() {
+    let title = |id: &str, system: &str, title: &str| {
+        kept(target(id), &titled(id, system, "Orbit (World).zip", title), Field::Title)
+    };
+    assert_eq!(title("onion", "gba", "Orbit"), Kept::Same);
+    assert_eq!(title("minui", "gba", "Orbit"), Kept::Same);
+    let long = "Orbit ".repeat(50);
+    assert!(matches!(title("minui", "gba", &long), Kept::As(cut) if long.starts_with(&cut)));
+    assert_eq!(title("garlicos", "arcade", "Orbit"), Kept::Same);
+    assert_eq!(title("garlicos", "gba", "Orbit"), Kept::Nothing);
+    assert_eq!(title("koriki", "gba", "Orbit"), Kept::Perhaps);
+    let of = |id: &str, field, value: &str| {
+        kept(target(id), &game(id, "gba", "Orbit.gba", &[(field, value)]), field)
+    };
+    // No stars, and one player, is what they show without a value.
+    assert_eq!(of("batocera", Field::Rating, "0"), Kept::Same);
+    assert_eq!(of("retropie", Field::Players, "1"), Kept::Same);
+    assert_eq!(of("retropie", Field::Players, "1-4"), Kept::As("4".into()));
+    assert_eq!(of("es-de-linux", Field::Rating, "0.04"), Kept::As("0".into()));
+    assert_eq!(of("batocera", Field::Emulator, "nobody"), Kept::Nothing);
+}
+
 mod miyoo_family_write {
     use super::*;
 
