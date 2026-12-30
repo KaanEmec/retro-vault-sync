@@ -12,5 +12,6 @@ mod moved_folders;
 mod negative;
 mod own_folders;
 mod promises;
+mod regional_covers;
 mod support;
 mod there_and_back;

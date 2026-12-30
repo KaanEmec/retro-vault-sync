@@ -1,11 +1,11 @@
 //! Which covers an export takes where a game has several.
 
 use crate::error::Result;
-use crate::names::file_name;
 use engine::catalog::releases::Media;
 use engine::export::Plan;
 use engine::vault::Vault;
 use formats::model::MediaType;
+use formats::paths::file_name;
 use serde::Serialize;
 use std::collections::HashMap;
 

@@ -5,9 +5,13 @@ use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
 use crate::{Error, Result};
-use formats::model::{Field, MediaType};
+use formats::model::Field;
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
+
+/// The group of pictures that nobody could place. Linking one doesn't make it the main one
+/// of a game that has another.
+pub const UNMATCHED: &str = "unmatched-media";
 
 formats::named_enum! {
     QuestionState {
@@ -21,12 +25,13 @@ formats::named_enum! {
 
 /// What happens when the person says yes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "about", rename_all = "snake_case")]
 pub enum Proposal {
     /// Replace the value in the vault, a personal edit included, with one from a source.
     Field { field: Field, value: String, raw: Option<String>, source: Option<i64> },
-    /// Link a file that is already in the vault to the game and make it the main one.
-    Media { file: i64, media: MediaType, source: Option<i64> },
+    /// Link a file that is already in the vault to the game. It becomes the main one, except
+    /// in the group [`UNMATCHED`].
+    Media(NewMedia),
 }
 
 #[derive(Debug, Clone)]
@@ -41,7 +46,7 @@ pub struct NewQuestion {
     pub proposal: Proposal,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Question {
     pub id: i64,
     pub group: String,
@@ -94,23 +99,25 @@ impl Catalog {
     pub fn answer(&self, questions: &[i64], answer: QuestionState) -> Result<()> {
         self.batch(|| {
             let mut before = Before::default();
+            // Of several new pictures for one game the last one becomes the main one.
+            let (mut first, mut own_region) = (Vec::new(), Vec::new());
             for &id in questions {
                 let found = self.rows("SELECT * FROM questions WHERE id = ?1", [id], question)?;
                 // An accepted one is already carried out. Only Undo can take that back.
-                let Some(question) = found
-                    .into_iter()
-                    .next()
-                    .filter(|q| q.state != answer && q.state != QuestionState::Accepted)
-                else {
-                    continue;
-                };
+                let is_new = |q: &Question| q.state != answer && q.state != QuestionState::Accepted;
+                for question in found.into_iter().filter(is_new) {
+                    let is_own = self.is_of_own_region(&question)?;
+                    if is_own { own_region.push(question) } else { first.push(question) }
+                }
+            }
+            for question in first.into_iter().chain(own_region) {
                 if answer == QuestionState::Accepted {
                     self.accept(&question, &mut before)?;
                 }
-                before.questions.push((id, question.state));
+                before.questions.push((question.id, question.state));
                 self.execute(
                     "UPDATE questions SET state = ?2 WHERE id = ?1",
-                    (id, answer.as_str()),
+                    (question.id, answer.as_str()),
                 )?;
             }
             self.remember("answers", &before)
@@ -132,37 +139,49 @@ impl Catalog {
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Media { file, media, source } => {
-                self.link_main_media(release, *file, *media, *source, before)
+            Proposal::Media(new) if question.group == UNMATCHED => {
+                self.link_media(release, new, before).map(drop)
             }
+            Proposal::Media(new) => self.link_main_media(release, new, before),
         }
+    }
+
+    /// Whether the question is about a picture of the region that its game is of.
+    fn is_of_own_region(&self, question: &Question) -> Result<bool> {
+        let (Proposal::Media(NewMedia { region: Some(region), .. }), Some(release)) =
+            (&question.proposal, question.release)
+        else {
+            return Ok(false);
+        };
+        let own = self.field(release, Field::Region)?;
+        let own = own.shown().unwrap_or_default();
+        Ok(region.split("; ").any(|region| own.split("; ").any(|own| own == region)))
+    }
+
+    fn link_media(&self, release: i64, new: &NewMedia, before: &mut Before) -> Result<i64> {
+        let known = self.rows(
+            "SELECT id FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
+            (release, new.file, new.kind.as_str()),
+            |r| r.get(0),
+        )?;
+        if let Some(&media) = known.first() {
+            return Ok(media);
+        }
+        let media = self.add_media(release, new)?;
+        before.added_media.push(media);
+        Ok(media)
     }
 
     pub(super) fn link_main_media(
         &self,
         release: i64,
-        file: i64,
-        kind: MediaType,
-        source: Option<i64>,
+        new: &NewMedia,
         before: &mut Before,
     ) -> Result<()> {
-        let main = self.main_media(release, kind)?;
-        let known = self.rows(
-            "SELECT id FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
-            (release, file, kind.as_str()),
-            |r| r.get(0),
-        )?;
-        let media = match known.first() {
-            Some(&media) => media,
-            None => {
-                let new = NewMedia { file, kind, region: None, language: None, disc: None, source };
-                let media = self.add_media(release, &new)?;
-                before.added_media.push(media);
-                media
-            }
-        };
-        before.main_media.push((release, kind, main));
-        self.set_main_media(release, kind, Some((media, true)))
+        let main = self.main_media(release, new.kind)?;
+        let media = self.link_media(release, new, before)?;
+        before.main_media.push((release, new.kind, main));
+        self.set_main_media(release, new.kind, Some((media, true)))
     }
 }
 
@@ -172,6 +191,7 @@ mod tests {
     use crate::catalog::edits::Edit;
     use crate::catalog::files::FileKind;
     use crate::testing::{game, listed_file, media};
+    use formats::model::MediaType;
 
     fn undo_last(catalog: &Catalog) {
         catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
@@ -203,7 +223,7 @@ mod tests {
             group: "covers from old card".into(),
             subject: format!("cover:{i}"),
             release,
-            proposal: Proposal::Media { file, media: MediaType::Cover, source: None },
+            proposal: Proposal::Media(media(file, MediaType::Cover)),
         }
     }
 
@@ -281,5 +301,22 @@ mod tests {
         catalog.pick_game(open[0], id).unwrap();
         catalog.answer(&open, QuestionState::Accepted).unwrap();
         assert_eq!(catalog.releases(&[id]).unwrap()[0].media[0].file.id, file);
+    }
+
+    #[test]
+    fn linking_a_picture_does_not_replace_the_cover_of_the_game() {
+        let (catalog, games) = better_covers(1);
+        let had = catalog.releases(&games).unwrap()[0].media[0].clone();
+        let file = listed_file(&catalog, FileKind::Media, "media/unmatched/covers/Orb.png", 1);
+        let question =
+            NewQuestion { group: UNMATCHED.into(), ..cover_question(1, Some(games[0]), file) };
+        catalog.ask(&question).unwrap();
+        let asked = catalog.questions(QuestionState::Open).unwrap();
+        let asked = asked.iter().find(|question| question.group == UNMATCHED).unwrap();
+        catalog.answer(&[asked.id], QuestionState::Accepted).unwrap();
+        let now = catalog.releases(&games).unwrap().remove(0).media;
+        assert_eq!((now.len(), &now[0]), (2, &had));
+        undo_last(&catalog);
+        assert_eq!(catalog.releases(&games).unwrap()[0].media, [had]);
     }
 }

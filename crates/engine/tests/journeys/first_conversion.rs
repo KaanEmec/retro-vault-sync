@@ -51,7 +51,8 @@ fn from_own_folders() -> (TempDir, Vault) {
     let group = &plan_import(&vault, &source, &Choices::default()).groups[0];
     let shelf = GroupChoice { id: group.id.clone(), system: Some("psx".into()), included: true };
     let choices = Choices { groups: vec![shelf], ..Choices::default() };
-    let report = import::run(&vault, &source, &choices, None, &()).unwrap();
+    let id = import::begin(&vault, &source, &choices).unwrap();
+    let report = import::run(&vault, &source, &choices, id, &()).unwrap();
     assert_eq!((report.games_added, report.questions), (1, 2));
     let asked = vault.catalog.questions(QuestionState::Open).unwrap();
     let ids: Vec<i64> = asked.iter().map(|question| question.id).collect();
@@ -151,6 +152,56 @@ fn first_conversion_vault_comes_back_from_a_snapshot_and_names_the_missing_track
     let plan = engine::export::plan::plan(&vault, request, &()).unwrap();
     let reasons: Vec<_> = plan.games.iter().map(|game| game.excluded.clone()).collect();
     assert_eq!(reasons, [Some(Reason::MissingFile { name: missing[0].name.clone() })]);
+}
+
+/// Only the files were kept elsewhere, all but one track, and a snapshot. They make the vault
+/// again in a new folder, and the old one stays as it is.
+#[test]
+fn first_conversion_vault_comes_back_in_a_fresh_folder_without_one_file() {
+    let (dir, vault) = from_es_de();
+    let id = games(&vault)[0].id;
+    vault.catalog.edit(&[id], Field::Title, &Edit::Set("My Voyage".into())).unwrap();
+    let before = games(&vault);
+    let snapshot = backup::take(&vault).unwrap();
+    let is_lost = |part: &&Part| part.name.ends_with("Night.bin");
+    let lost = before[0].parts.iter().find(is_lost).unwrap().file.clone().unwrap().path;
+
+    let elsewhere = tempdir().unwrap();
+    let fresh = elsewhere.path().join("Restored vault");
+    let files = before[0].parts.iter().filter_map(|part| part.file.as_ref());
+    for file in files.chain(before[0].media.iter().map(|media| &media.file)) {
+        if file.path != lost {
+            let bytes = fs::read(vault.root().join(&file.path)).unwrap();
+            fixtures::write(&fresh, &file.path, &bytes);
+        }
+    }
+    drop(vault);
+    let old = Snapshot::take(dir.path());
+
+    let vault = backup::restore(&fresh, &snapshot).unwrap();
+    assert!(old.diff(&Snapshot::take(dir.path())).is_empty());
+    assert_eq!((vault.root(), games(&vault)), (fresh.as_path(), before));
+    let checked = health::check(&vault, Depth::Full, &()).unwrap();
+    assert_eq!((checked.files, checked.missing, checked.changed), (8, 1, 0));
+    let files = |status: Status| {
+        let game = games(&vault).remove(0);
+        let parts = game.parts.into_iter().filter_map(|part| part.file);
+        let all = parts.chain(game.media.into_iter().map(|media| media.file));
+        all.filter(|file| file.status == status).map(|file| file.path).collect::<Vec<_>>()
+    };
+    assert_eq!(files(Status::Missing), [lost]);
+    assert_eq!(files(Status::Available).len(), 7);
+
+    // The track comes back with another import, and the title stays.
+    let source = tempdir().unwrap();
+    fixtures::layout_a(source.path());
+    let report = import(&vault, &read(source.path(), None));
+    assert_eq!((report.games_added, report.restored.len()), (0, 1));
+    assert_eq!(files(Status::Missing), [] as [String; 0]);
+    let card = tempdir().unwrap();
+    assert_eq!(export(&vault, &request(&vault, "es-de-linux", card.path())).games, 1);
+    let list = fs::read_to_string(card.path().join("ES-DE/gamelists/psx/gamelist.xml")).unwrap();
+    assert!(list.contains("<name>My Voyage</name>"), "{list}");
 }
 
 /// A playlist that leads to itself, a missing track, a path of another computer, two regions of

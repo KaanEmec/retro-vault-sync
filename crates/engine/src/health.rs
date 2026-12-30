@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Files per step. The catalog is free for others between two steps.
 const STEP: usize = 500;
@@ -27,7 +27,7 @@ pub enum Depth {
 }
 
 /// What a check found. The problems themselves are in `Catalog::problems`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Checked {
     pub files: u64,
     pub missing: u64,
@@ -234,12 +234,15 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(path)
 }
 
-/// Seconds since 1970, also before it.
 pub(crate) fn modified(about: &fs::Metadata) -> i64 {
-    match about.modified().map(|time| time.duration_since(UNIX_EPOCH)) {
-        Ok(Ok(after)) => after.as_secs() as i64,
-        Ok(Err(before)) => -(before.duration().as_secs() as i64),
-        Err(_) => 0,
+    about.modified().map_or(0, seconds)
+}
+
+/// Since 1970, also before it.
+pub(crate) fn seconds(time: SystemTime) -> i64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(after) => after.as_secs() as i64,
+        Err(before) => -(before.duration().as_secs() as i64),
     }
 }
 

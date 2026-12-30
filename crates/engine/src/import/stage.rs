@@ -2,7 +2,7 @@
 //! source, and only then under their final names. `crate::copy` does the same for one file
 //! whose hash is known already.
 
-use super::again::Held;
+use super::known::Held;
 use super::source::SourceFile;
 use crate::catalog::files::{FileHash, FileKind, NewFile};
 use crate::durable;
@@ -97,7 +97,8 @@ pub(super) struct Stage<'a> {
     operation: i64,
     folder: PathBuf,
     count: u64,
-    /// Paths that files of the running batch will get, in lower case.
+    /// Paths that files of the running batch will get, with one spelling for names that
+    /// a drive takes for the same.
     reserved: HashSet<String>,
 }
 
@@ -172,7 +173,7 @@ impl<'a> Stage<'a> {
             }
             if is_free {
                 let used = names.paths.iter().chain(&own_folder);
-                self.reserved.extend(used.map(|path| path.to_lowercase()));
+                self.reserved.extend(used.map(|path| file_names::key(path, ANY_DRIVE)));
                 return Ok(names.paths);
             }
             number += 1;
@@ -180,7 +181,7 @@ impl<'a> Stage<'a> {
     }
 
     fn is_taken(&self, path: &str) -> Result<bool> {
-        Ok(self.reserved.contains(&path.to_lowercase())
+        Ok(self.reserved.contains(&file_names::key(path, ANY_DRIVE))
             || self.vault.root().join(path).symlink_metadata().is_ok()
             || self.vault.catalog.is_taken(path)?)
     }

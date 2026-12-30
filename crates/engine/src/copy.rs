@@ -1,6 +1,8 @@
-//! The one way a file gets into the vault: under a temporary name, compared with its source,
-//! then renamed. Whatever stops it, no half file stands at a place the catalog knows.
+//! Copies one file whose hash is known into the vault: under a temporary name, compared with its
+//! source, then renamed. Whatever stops it, no half file stands at a place the catalog knows.
+//! The games of an import go through `import::stage`.
 
+use crate::bin;
 use crate::catalog::files::{FileKind, NewFile, Status, StoredFile};
 use crate::durable;
 use crate::error::IoPath;
@@ -38,7 +40,7 @@ pub fn add(
     let path = if finished { wanted.to_string() } else { free_place(vault, wanted, &|_| false)? };
     let place = vault.resolve(&path)?;
     if !finished {
-        copy(vault, source, sha256, &place, progress)?;
+        copy(vault, source, sha256, &path, progress)?;
     }
     let about = fs::metadata(&place).at(&place)?;
     let sha256 = Some(sha256.to_string());
@@ -46,7 +48,8 @@ pub fn add(
     vault.catalog.add_file(&NewFile { path, kind, size: about.len(), mtime, sha256 })
 }
 
-/// Gives a missing or changed file of the catalog its content back, at its own place.
+/// Gives a missing or changed file of the catalog its content back, at its own place. A
+/// changed one goes to the bin.
 pub fn put_back(
     vault: &Vault,
     file: &StoredFile,
@@ -55,7 +58,7 @@ pub fn put_back(
     progress: &dyn Progress,
 ) -> Result<()> {
     let place = vault.resolve(&file.path)?;
-    copy(vault, source, sha256, &place, progress)?;
+    copy(vault, source, sha256, &file.path, progress)?;
     let about = fs::metadata(&place).at(&place)?;
     vault.catalog.set_content(file.id, about.len(), modified(&about), sha256)
 }
@@ -64,10 +67,11 @@ fn copy(
     vault: &Vault,
     source: &Path,
     sha256: &str,
-    place: &Path,
+    path: &str,
     progress: &dyn Progress,
 ) -> Result<()> {
     vault.check_present()?;
+    let place = vault.resolve(path)?;
     let cache = vault.resolve("cache")?;
     fs::create_dir_all(&cache).at(&cache)?;
     // Deletes the copy when anything below fails.
@@ -88,8 +92,9 @@ fn copy(
     }
     // The bytes come first: this may replace a file that the catalog lists.
     durable::names(vault.root(), [&*part])?;
-    fs::rename(&part, place).at(place)?;
-    durable::names(vault.root(), [&*part, place])
+    bin::make_room(vault, path)?;
+    fs::rename(&part, &place).at(&place)?;
+    durable::names(vault.root(), [&*part, &place])
 }
 
 /// `path`, or the first of `path (2)`, `path (3)` that neither the catalog nor the disk has
@@ -113,12 +118,11 @@ pub fn free_place(vault: &Vault, path: &str, reserved: &dyn Fn(&str) -> bool) ->
 mod tests {
     use super::*;
     use crate::testing::{put, vault};
-    use sha2::{Digest, Sha256};
     use std::path::PathBuf;
 
     fn source(dir: &Path, name: &str, bytes: &[u8]) -> (PathBuf, String) {
         fixtures::write(dir, name, bytes);
-        (dir.join(name), hash::hex(&Sha256::digest(bytes)))
+        (dir.join(name), hash::sha256_of(bytes))
     }
 
     #[test]

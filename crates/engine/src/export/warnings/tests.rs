@@ -1,5 +1,5 @@
 use super::*;
-use crate::catalog::files::{FileKind, HashState};
+use crate::catalog::files::FileKind;
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::export::testing::{paths, planned, single, whole};
 use crate::export::{Plan, Request};
@@ -91,8 +91,7 @@ fn set(vault: &Vault, name: &str, crc: u32) -> i64 {
     let hash = FileHash {
         scope: "member:rom".into(),
         algo: "crc32".into(),
-        state: HashState::Done,
-        value: Some(format!("{crc:08x}")),
+        value: format!("{crc:08x}"),
         size: Some(crc.into()),
     };
     vault.catalog.set_hashes(file.id, &[hash]).unwrap();

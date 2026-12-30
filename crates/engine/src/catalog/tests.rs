@@ -1,5 +1,5 @@
 use super::edits::Edit;
-use super::files::{FileHash, FileKind, HashState, NewFile, Status};
+use super::files::{FileHash, FileKind, NewFile, Status};
 use super::operations::{OperationKind, OperationState, Reached, StopReason, Stopped};
 use super::releases::{Match, NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
@@ -99,20 +99,19 @@ fn settings_belong_to_an_emulator_a_preset_and_a_game() {
 }
 
 #[test]
-fn each_hash_keeps_its_scope_and_state() {
+fn each_hash_keeps_its_scope() {
     let catalog = Catalog::in_memory().unwrap();
     let file = listed_file(&catalog, FileKind::Rom, "roms/nes/Flight.zip", 100);
-    let hash = |scope: &str, algo: &str, state, value: Option<&str>| FileHash {
+    let hash = |scope: &str, algo: &str, value: &str| FileHash {
         scope: scope.into(),
         algo: algo.into(),
-        state,
-        value: value.map(String::from),
+        value: value.into(),
         size: Some(64),
     };
     let hashes = [
-        hash("headerless", "crc32", HashState::Done, Some("0000beef")),
-        hash("member:Flight.nes", "crc32", HashState::Done, Some("0000cafe")),
-        hash("member:Flight.nes", "sha1", HashState::Queued, None),
+        hash("headerless", "crc32", "0000beef"),
+        hash("member:Flight.nes", "crc32", "0000cafe"),
+        hash("member:Flight.nes", "sha1", "00c0ffee"),
     ];
     catalog.set_hashes(file, &hashes).unwrap();
     assert_eq!(catalog.hashes(&[file]).unwrap()[&file], hashes);

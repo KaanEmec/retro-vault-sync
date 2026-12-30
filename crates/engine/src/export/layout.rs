@@ -5,6 +5,9 @@ use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
 use formats::names::title_key;
+/// For the modules that still know it by this name.
+pub(super) use formats::paths::file_name as base_name;
+use formats::paths::{file_name, join, parent, resolve};
 use formats::rules::{DiscLayout, Target};
 use std::collections::BTreeSet;
 
@@ -52,7 +55,7 @@ pub(super) fn subfolder(target: &Target, release: &Release, had: &str) -> String
     let lead = release.parts.iter().find(|part| part.is_entry).or(release.parts.first());
     let title = |name: &str| title_key(&names::parse(name, false).title);
     let is_own = |folder: &str| {
-        lead.is_some_and(|lead| title(&format!("{folder}.m3u")) == title(base_name(&lead.name)))
+        lead.is_some_and(|lead| title(&format!("{folder}.m3u")) == title(file_name(&lead.name)))
     };
     if folders.last().is_some_and(|folder| is_own(folder)) {
         folders.pop();
@@ -66,10 +69,6 @@ pub(super) fn reachable<'a>(target: &Target, folder: &'a str, entry: &str) -> &'
     let left = (most as usize).saturating_sub(entry.matches('/').count());
     let end = folder.match_indices('/').map(|(at, _)| at).chain([folder.len()]);
     end.take(left).last().map_or("", |end| &folder[..end])
-}
-
-pub(super) fn base_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
 }
 
 pub(super) fn split_type(name: &str) -> (&str, &str) {
@@ -93,7 +92,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
         return game_folder(release, &parts, lead);
     }
     let Some((lead, lead_part)) = lead else { return Placed::default() };
-    let mut name = base_name(&lead_part.name).to_string();
+    let mut name = file_name(&lead_part.name).to_string();
     let number = number_in_vault(release, lead_part).filter(|_| !arcade::has_sets(&release.system));
     let numbered = |name: &str, number: &str| {
         let (stem, kind) = split_type(name);
@@ -185,12 +184,12 @@ fn number_in_vault<'a>(release: &'a Release, lead: &'a Part) -> Option<&'a str> 
     // Several files share a folder with the number, and a single file has it in its own name.
     let place = match path.ends_with(&lead.name) {
         true => own_folder(release)?,
-        false => split_type(base_name(path)).0,
+        false => split_type(file_name(path)).0,
     };
     let number = &place[place.rfind(" (")?..];
     let digits = number.strip_prefix(" (")?.strip_suffix(')')?;
     let is_number = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
-    let own = split_type(base_name(&lead.name)).0;
+    let own = split_type(file_name(&lead.name)).0;
     (is_number && !own.ends_with(number)).then_some(number)
 }
 
@@ -244,29 +243,6 @@ fn own_folder(release: &Release) -> Option<&str> {
     })
 }
 
-fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() { name.to_string() } else { format!("{folder}/{name}") }
-}
-
-/// `path` with `.` and `..` worked out, below `folder`. `None` when it leads outside.
-fn resolve(folder: &str, path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            name => parts.push(name),
-        }
-    }
-    Some(parts.join("/"))
-}
-
-fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(folder, _)| folder)
-}
-
 /// The folder that holds all of these, with a `/` at the end, or nothing.
 fn shared_folder<'a>(files: &[(usize, &'a str)]) -> &'a str {
     let Some((_, first)) = files.first() else { return "" };
@@ -307,7 +283,7 @@ pub(super) fn rewrite(
         // A path of another computer still names the file.
         let by_name = || {
             let mut named =
-                moved.iter().filter(|(name, _)| same_name(base_name(name), base_name(file)));
+                moved.iter().filter(|(name, _)| same_name(file_name(name), file_name(file)));
             named.next().filter(|_| named.next().is_none())
         };
         let found = place.as_deref().and_then(by_path).or_else(by_name);

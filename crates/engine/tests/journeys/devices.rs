@@ -7,6 +7,7 @@ use engine::export::report::Report;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree};
 use formats::model::{Field, MediaType};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -57,12 +58,25 @@ fn vault() -> (TempDir, Vault) {
 /// What a file of the device has to be.
 enum Is {
     Text(&'static str),
-    /// Width, height and colour.
-    Picture(u32, u32, Colour),
+    /// Width, height, colour, and the digest of the bytes. Look at a picture before you store
+    /// the digest of a new one.
+    Picture(u32, u32, Colour, &'static str),
     /// The very bytes of the source.
     Game(Vec<u8>),
 }
 use Is::{Game, Picture, Text};
+
+// The covers as each target gets them.
+const VOYAGE_60: Is =
+    Picture(60, 90, ALTERNATE, "a1b7eb81d77385f384307de578f84aff4277c11d599c1462ecf1b19daaf75c52");
+const ORBIT_900: Is =
+    Picture(900, 600, BLUE, "85771f04e9e44aef4531b6f6c55be3ec1e1919714822a1b88680bbf35a61584f");
+const ORBIT_512: Is =
+    Picture(512, 341, BLUE, "6b7d7e373e400231f78731f888d3f28b8d742daadc7e7e9c7dc71f3f543235fb");
+const ORBIT_250: Is =
+    Picture(250, 167, BLUE, "88790e7b1a94b2e63274179cb999da8290d6d7d8b72fc3127c21b349585da1a2");
+const ORBIT_354: Is =
+    Picture(354, 236, BLUE, "5887ee1da9b3cb6407eb28d332782522e5c89b66555fc155200cea929fe24c02");
 
 const DAY: &str = "FILE \"Day data.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Day audio.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
 const NIGHT: &str = "FILE \"Night.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
@@ -110,11 +124,14 @@ fn assert_files(root: &Path, expected: Vec<(String, Is)>) {
         match is {
             Text(text) => assert_eq!(String::from_utf8(bytes).unwrap(), text, "{name}"),
             Game(game) => assert!(bytes == game, "{name}"),
-            Picture(width, height, shows) => {
+            Picture(width, height, shows, sha256) => {
                 assert!(bytes.starts_with(b"\x89PNG"), "{name}");
+                let digest = Sha256::digest(&bytes);
                 let picture = image::load_from_memory(&bytes).unwrap();
                 assert_eq!((picture.width(), picture.height()), (width, height), "{name}");
-                assert_eq!(colour(&there[&name]), shows, "{name}");
+                assert!(picture.to_rgb8().pixels().all(|pixel| pixel.0 == shows), "{name}");
+                let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+                assert_eq!(digest, sha256, "{name} has other bytes than before");
             }
         }
     }
@@ -181,8 +198,8 @@ fn es_de() -> Vec<(String, Is)> {
         ("ROMs/psx/Sea/Voyage.m3u/Voyage.m3u", Text("D1/Day.cue\nD2/Night.cue\n")),
         ("ES-DE/gamelists/psx/gamelist.xml", Text(ES_DE_PSX)),
         ("ES-DE/gamelists/gba/gamelist.xml", Text(ES_DE_GBA)),
-        (&format!("{art}/psx/covers/Sea/Voyage.m3u.png"), Picture(60, 90, ALTERNATE)),
-        (&format!("{art}/gba/covers/Orbit (World) (Rev 1).png"), Picture(900, 600, BLUE)),
+        (&format!("{art}/psx/covers/Sea/Voyage.m3u.png"), VOYAGE_60),
+        (&format!("{art}/gba/covers/Orbit (World) (Rev 1).png"), ORBIT_900),
     ]));
     files
 }
@@ -256,11 +273,8 @@ fn first_conversion_to_retroarch_lists_only_the_playlist_of_a_game_on_two_discs(
     files.extend(cartridges("ROMs/gba", "Hacks/"));
     files.extend(named([
         ("ROMs/psx/Sea/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
-        (
-            &format!("thumbnails/{playlist}/Named_Boxarts/Voyage _ Tide.png"),
-            Picture(60, 90, ALTERNATE),
-        ),
-        (&format!("thumbnails/{advance}/Named_Boxarts/Orbit _ Moon.png"), Picture(512, 341, BLUE)),
+        (&format!("thumbnails/{playlist}/Named_Boxarts/Voyage _ Tide.png"), VOYAGE_60),
+        (&format!("thumbnails/{advance}/Named_Boxarts/Orbit _ Moon.png"), ORBIT_512),
     ]));
     assert_files(card.path(), files);
     for lost in [
@@ -317,8 +331,8 @@ fn batocera_gets_its_lists_and_pictures_beside_the_games() {
         ("roms/psx/Sea/Voyage.m3u", Text("Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n")),
         ("roms/psx/gamelist.xml", Text(BATOCERA_PSX)),
         ("roms/gba/gamelist.xml", Text(BATOCERA_GBA)),
-        ("roms/psx/images/Sea/Voyage-thumb.png", Picture(60, 90, ALTERNATE)),
-        ("roms/gba/images/Orbit (World) (Rev 1)-thumb.png", Picture(900, 600, BLUE)),
+        ("roms/psx/images/Sea/Voyage-thumb.png", VOYAGE_60),
+        ("roms/gba/images/Orbit (World) (Rev 1)-thumb.png", ORBIT_900),
     ]));
     assert_files(card.path(), files);
 }
@@ -362,8 +376,8 @@ fn first_conversion_to_onion_makes_one_small_picture_and_clears_the_caches() {
         ("Roms/PS/Voyage.m3u", Text(playlist)),
         ("Roms/PS/miyoogamelist.xml", Text(ONION_PSX)),
         ("Roms/GBA/miyoogamelist.xml", Text(ONION_GBA)),
-        ("Roms/PS/Imgs/Voyage.png", Picture(60, 90, ALTERNATE)),
-        ("Roms/GBA/Imgs/Orbit (World) (Rev 1).png", Picture(250, 167, BLUE)),
+        ("Roms/PS/Imgs/Voyage.png", VOYAGE_60),
+        ("Roms/GBA/Imgs/Orbit (World) (Rev 1).png", ORBIT_250),
     ]));
     assert_files(card.path(), files);
 }
@@ -398,8 +412,8 @@ fn muos_gets_names_in_its_own_files_and_art_in_the_catalogue() {
         ("ROMS/psx/Voyage/Voyage.m3u", Text("D1/Day.cue\nD2/Night.cue\n")),
         ("MUOS/info/name/psx.json", Text("{\n  \"voyage\": \"Voyage & Tide\"\n}\n")),
         ("MUOS/info/name/gba.json", Text("{\n  \"orbit (world) (rev 1)\": \"Orbit & Moon\"\n}\n")),
-        (&format!("{art}/{ps}/box/Voyage.png"), Picture(60, 90, ALTERNATE)),
-        (&format!("{art}/{gba}/box/Orbit (World) (Rev 1).png"), Picture(354, 236, BLUE)),
+        (&format!("{art}/{ps}/box/Voyage.png"), VOYAGE_60),
+        (&format!("{art}/{gba}/box/Orbit (World) (Rev 1).png"), ORBIT_354),
         (&format!("{art}/{gba}/text/Orbit (World) (Rev 1).txt"), Text("A fictional racer.\n")),
     ]));
     assert_files(card.path(), files);

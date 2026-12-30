@@ -7,6 +7,7 @@ use super::layout::{base_name, split_type};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{FileHash, Status, StoredFile};
+use crate::system_files::sources::facts;
 use formats::arcade::{self, Entry, SetList, Why};
 use formats::bios::{self, BiosFile, Found, Level, Need, Query, State};
 use formats::model::{ExportGame, Field};
@@ -103,7 +104,8 @@ impl<'a> Checker<'a> {
         let hashes = catalog.hashes(&ids)?;
         for (file, use_) in files.into_iter().filter(|(file, _)| file.status != Status::Missing) {
             let hashes = hashes.get(&file.id).map_or(&[][..], Vec::as_slice);
-            have.push((found(base_name(&use_.name), file.size, hashes), Some(file)));
+            let facts = Found { size: Some(file.size), ..facts(&use_.name, hashes) };
+            have.push((facts, Some(file)));
         }
         Ok(Checker {
             target,
@@ -384,32 +386,12 @@ fn names(need: &Need) -> String {
     names.into_iter().collect::<Vec<_>>().join(" or ")
 }
 
-fn found(name: &str, size: u64, hashes: &[FileHash]) -> Found {
-    let value = |algo: &str| {
-        let whole = hashes.iter().find(|hash| hash.scope == "raw" && hash.algo == algo);
-        whole.and_then(|hash| hash.value.clone()).unwrap_or_default()
-    };
-    let members = members(hashes).into_iter().map(|entry| bios::Member {
-        name: entry.name,
-        crc32: Some(entry.crc32),
-        md5: String::new(),
-    });
-    Found {
-        name: name.into(),
-        size: Some(size),
-        md5: value("md5"),
-        sha1: value("sha1"),
-        crc32: u32::from_str_radix(&value("crc32"), 16).ok(),
-        members: members.collect(),
-    }
-}
-
 fn members(hashes: &[FileHash]) -> Vec<Entry> {
     let member = |hash: &FileHash| {
         Some(Entry {
             name: hash.scope.strip_prefix("member:").filter(|_| hash.algo == "crc32")?.into(),
             size: hash.size.unwrap_or_default(),
-            crc32: u32::from_str_radix(hash.value.as_deref()?, 16).ok()?,
+            crc32: u32::from_str_radix(&hash.value, 16).ok()?,
         })
     };
     hashes.iter().filter_map(member).collect()

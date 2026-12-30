@@ -52,8 +52,7 @@ CREATE TABLE file_hashes (
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
   scope TEXT NOT NULL,
   algo TEXT NOT NULL,
-  state TEXT NOT NULL,              -- queued, done, failed
-  value TEXT,
+  value TEXT NOT NULL,
   size INTEGER,
   PRIMARY KEY (file_id, scope, algo)
 ) WITHOUT ROWID;
@@ -91,12 +90,12 @@ CREATE TABLE media (
 CREATE INDEX media_file ON media(file_id);
 CREATE UNIQUE INDEX media_main ON media(release_id, kind) WHERE is_main;
 
--- BIOS, firmware and support files. Which game needs which one is worked out from data/bios.tsv.
+-- BIOS and firmware files. Which game needs which one is worked out from data/bios.tsv.
 CREATE TABLE system_files (
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
   system TEXT NOT NULL,
   emulator TEXT NOT NULL DEFAULT '',
-  grp TEXT NOT NULL,                -- bios, firmware, support
+  grp TEXT NOT NULL,                -- bios, firmware
   name TEXT NOT NULL,               -- the name the emulator wants, may have folders
   PRIMARY KEY (file_id, system, emulator, name)
 ) WITHOUT ROWID;

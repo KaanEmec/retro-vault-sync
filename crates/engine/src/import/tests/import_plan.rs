@@ -166,6 +166,7 @@ fn an_unknown_folder_is_one_question_with_three_names() {
     let open: Vec<_> = plan.groups.iter().filter(|group| group.system.is_none()).collect();
     assert_eq!(open.len(), 1);
     assert_eq!((open[0].games, open[0].examples.len()), (4, 3));
+    assert_eq!(open[0].reason.as_deref(), Some("file type of several consoles"));
     assert!(plan.blockers.contains(&Blocker::Question));
 
     let answered = planned(&source, &as_console("Shelf", "atari2600"), None);
@@ -186,7 +187,7 @@ fn a_folder_that_is_left_out_loses_only_its_games() {
     assert_eq!(left_out.examples, ["Tide.nes"]);
 
     let (_vault_dir, vault) = vault();
-    run(&vault, &source, &choices, None, &()).unwrap();
+    start(&vault, &source, &choices, &()).unwrap();
     assert_eq!(titles(&vault), ["Orbit"]);
 }
 

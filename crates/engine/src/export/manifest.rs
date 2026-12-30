@@ -8,10 +8,11 @@ use super::destination::within;
 use super::file_names::{FileSystem, key};
 use crate::Result;
 use crate::error::IoPath;
-use sha2::{Digest, Sha256};
+use crate::hash::{self, sha256_of};
+use crate::progress::Progress;
 use std::collections::HashMap;
 use std::fs::{self, File, Metadata};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -79,7 +80,13 @@ impl Manifest {
 
     /// Whether the file that is there now has bytes from the app. The time and size are
     /// enough when both are as they were left. Otherwise the file is read.
-    pub fn owner(&self, path: &str, place: &Path, found: &Metadata) -> Result<Owner<'_>> {
+    pub fn owner(
+        &self,
+        path: &str,
+        place: &Path,
+        found: &Metadata,
+        progress: &dyn Progress,
+    ) -> Result<Owner<'_>> {
         let Some(entries) = self.entries.get(&key(path, &self.rules)) else {
             return Ok(Owner::Someone);
         };
@@ -91,7 +98,7 @@ impl Manifest {
         if same_size().next().is_none() {
             return Ok(Owner::Someone);
         }
-        let sha256 = digest(place)?;
+        let sha256 = hash::sha256(place, progress)?;
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
@@ -177,7 +184,7 @@ impl Manifest {
 /// The name of a file while it is copied. It lies in the same folder, so that giving it its
 /// real name is one step on every drive.
 pub(super) fn temporary(place: &Path, path: &str) -> PathBuf {
-    let name = hex(&Sha256::digest(path)[..8]);
+    let name = &sha256_of(path)[..16];
     place.with_file_name(format!(".rvs-{name}.part"))
 }
 
@@ -193,26 +200,6 @@ pub(super) fn create(path: &Path) -> Result<File> {
 pub(super) fn mtime(found: &Metadata) -> u128 {
     let time = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
     time.map_or(0, |time| time.as_nanos())
-}
-
-pub(super) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-pub(super) fn digest_of(bytes: &[u8]) -> String {
-    hex(&Sha256::digest(bytes))
-}
-
-pub(super) fn digest(path: &Path) -> Result<String> {
-    let mut file = File::open(path).at(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 1 << 20];
-    loop {
-        match file.read(&mut buffer).at(path)? {
-            0 => return Ok(hex(&hasher.finalize())),
-            read => hasher.update(&buffer[..read]),
-        }
-    }
 }
 
 fn line(entry: &Entry) -> String {

@@ -7,11 +7,12 @@ use crate::copy;
 use crate::export::file_names::{self, FileSystem, Planned};
 use crate::hash::{self, RAW};
 use crate::progress::Progress;
-use crate::scan::{self, FoundFile, Scan, file_name, note, parent, stem};
+use crate::scan::{self, FoundFile, Scan, note};
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::bios::{self, Known};
 use formats::model::{Note, SettingsFile};
+use formats::paths::{file_name, parent, stem};
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
@@ -50,13 +51,12 @@ pub fn find(
     for path in system_paths {
         if path.is_dir() {
             let scan = scan::scan(path, progress)?;
-            progress.check()?;
             found.left_out.extend(scan.notes.iter().cloned());
             find_in(&scan, true, &mut found, progress)?;
         } else {
             let files = vec![scan::single(path)?];
             let root = path.parent().unwrap_or(path).to_path_buf();
-            let scan = Scan { root, files, notes: Vec::new(), complete: true };
+            let scan = Scan { root, files, notes: Vec::new() };
             find_in(&scan, true, &mut found, progress)?;
         }
     }
@@ -139,7 +139,7 @@ fn keep(
 
 pub(crate) fn raw<'a>(hashes: &'a [FileHash], algo: &str) -> &'a str {
     let hash = hashes.iter().find(|hash| hash.scope == RAW && hash.algo == algo);
-    hash.and_then(|hash| hash.value.as_deref()).unwrap_or_default()
+    hash.map(|hash| hash.value.as_str()).unwrap_or_default()
 }
 
 /// The same facts in the form that the BIOS rules compare.
@@ -151,9 +151,9 @@ pub(crate) fn facts(name: &str, hashes: &[FileHash]) -> bios::Found {
             members.push(bios::Member { name: name.into(), ..bios::Member::default() });
             members.len() - 1
         });
-        match (hash.algo.as_str(), &hash.value) {
-            ("crc32", Some(value)) => members[at].crc32 = u32::from_str_radix(value, 16).ok(),
-            ("md5", Some(value)) => members[at].md5.clone_from(value),
+        match hash.algo.as_str() {
+            "crc32" => members[at].crc32 = u32::from_str_radix(&hash.value, 16).ok(),
+            "md5" => members[at].md5.clone_from(&hash.value),
             _ => {}
         }
     }
@@ -218,32 +218,8 @@ pub struct Kept {
     pub kind: String,
 }
 
-/// Copies what was found into the vault. `source` is the imported library. Its games must be
-/// in the catalog already, because settings for one game are linked to it.
-pub fn add(
-    vault: &Vault,
-    found: &Found,
-    source: Option<i64>,
-    progress: &dyn Progress,
-) -> Result<Vec<Kept>> {
-    let total = (found.files.len() + found.settings.len()) as u64;
-    let mut kept = Vec::new();
-    for file in &found.files {
-        progress.report("system files", kept.len() as u64, total, &file.path.to_string_lossy());
-        kept.push(add_system_file(vault, file, progress)?);
-    }
-    let games = match source {
-        Some(source) => vault.catalog.known_entries(source)?,
-        None => HashMap::new(),
-    };
-    for settings in &found.settings {
-        progress.report("system files", kept.len() as u64, total, &settings.place);
-        kept.push(add_settings(vault, settings, &games, progress)?);
-    }
-    Ok(kept)
-}
-
-pub(crate) fn add_system_file(
+/// Copies one BIOS or firmware file into the vault.
+pub(crate) fn add_file(
     vault: &Vault,
     file: &FoundSystemFile,
     progress: &dyn Progress,
@@ -261,10 +237,12 @@ pub(crate) fn add_system_file(
     kept(vault, id, owner, first.group.as_str())
 }
 
-fn add_settings(
+/// Copies one settings file into the vault. `games` are those of its library by the key of
+/// their entry, because settings for one game are linked to it.
+pub(crate) fn add_settings(
     vault: &Vault,
     settings: &FoundSettings,
-    games: &HashMap<String, Option<i64>>,
+    games: &HashMap<String, i64>,
     progress: &dyn Progress,
 ) -> Result<Kept> {
     const PRESET: &str = "default";
@@ -289,15 +267,15 @@ fn add_settings(
 fn owner_of(
     vault: &Vault,
     settings: &FoundSettings,
-    games: &HashMap<String, Option<i64>>,
+    games: &HashMap<String, i64>,
 ) -> Result<(Option<i64>, Option<String>)> {
-    let named = settings.entry_key.as_ref().and_then(|key| *games.get(key)?);
+    let named = settings.entry_key.as_ref().and_then(|key| games.get(key)).copied();
     if named.is_some() {
         return Ok((named, None));
     }
     let Some(content) = settings.content.as_deref() else { return Ok((None, None)) };
     let those = |fits: &dyn Fn(&str) -> bool| -> BTreeSet<i64> {
-        games.iter().filter(|(key, _)| fits(key)).filter_map(|(_, game)| *game).collect()
+        games.iter().filter(|(key, _)| fits(key)).map(|(_, game)| *game).collect()
     };
     let same_name = those(&|key| file_name(stem(key)) == content);
     if !same_name.is_empty() {

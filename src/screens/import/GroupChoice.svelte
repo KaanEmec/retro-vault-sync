@@ -71,6 +71,7 @@
   <small>{facts.join(' · ')}</small>
   {#if asked || correcting}
     {#if group.examples.length}<p>{group.examples.join(', ')}</p>{/if}
+    {#if group.reason}<p class="muted">{text.import.foundBy(group.reason)}</p>{/if}
     <div class="line">
       <Select
         label={text.import.systemOf(group.folder)}

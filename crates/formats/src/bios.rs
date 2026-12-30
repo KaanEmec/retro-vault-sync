@@ -2,6 +2,7 @@
 //! The data holds names, sizes and hashes only.
 
 use crate::arcade::SetList;
+use crate::paths::file_name;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -176,10 +177,6 @@ fn regions(region: &str) -> Vec<&'static str> {
     found
 }
 
-fn name_of(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
     text.parse().ok()
 }
@@ -219,7 +216,7 @@ fn files(rows: &[&'static Row]) -> Vec<(&'static Row, BiosFile)> {
 /// accepts the distribution's hashes too: another hash is not proof of a bad file.
 fn use_distro_name(file: &mut BiosFile, distro: &[(&Row, BiosFile)]) {
     let same_content = distro.iter().find(|(_, d)| d.md5.iter().any(|m| file.md5.contains(m)));
-    let same_name = || distro.iter().find(|(_, d)| name_of(&d.path) == name_of(&file.path));
+    let same_name = || distro.iter().find(|(_, d)| file_name(&d.path) == file_name(&file.path));
     let Some((_, theirs)) = same_content.or_else(same_name) else { return };
     file.path.clone_from(&theirs.path);
     for md5 in &theirs.md5 {
@@ -265,7 +262,7 @@ pub fn needs(query: &Query) -> Vec<Need> {
 pub fn add_members(needs: &mut [Need], list: &SetList) {
     let files = needs.iter_mut().flat_map(|need| &mut need.files);
     for file in files.filter(|file| file.members.is_empty()) {
-        let Some(set) = name_of(&file.path).strip_suffix(".zip") else { continue };
+        let Some(set) = file_name(&file.path).strip_suffix(".zip") else { continue };
         let members = list.roms(set).filter(|rom| rom.crc32.is_some());
         file.members = members
             .map(|rom| Member { name: rom.name.clone(), crc32: rom.crc32, md5: rom.md5.clone() })
@@ -350,8 +347,8 @@ pub fn check(need: &Need, have: &[Found]) -> State {
     if let Some((file, _, found, _)) = right {
         return State::Satisfied { file, found };
     }
-    let named =
-        pairs().filter(|(_, file, _, found)| name_of(&file.path).eq_ignore_ascii_case(&found.name));
+    let named = pairs()
+        .filter(|(_, file, _, found)| file_name(&file.path).eq_ignore_ascii_case(&found.name));
     let mut other = None;
     for (file, wanted, found, has) in named {
         if compare(wanted, has) == Content::Unknown {
@@ -370,7 +367,7 @@ pub fn check(need: &Need, have: &[Found]) -> State {
 pub fn could_be(name: &str, size: u64) -> bool {
     static KNOWN: OnceLock<(HashSet<String>, HashSet<u64>)> = OnceLock::new();
     let (names, sizes) = KNOWN.get_or_init(|| {
-        let names = rows().iter().map(|row| name_of(row.path).to_ascii_lowercase());
+        let names = rows().iter().map(|row| file_name(row.path).to_ascii_lowercase());
         (names.collect(), rows().iter().filter_map(|row| number(row.size)).collect())
     });
     sizes.contains(&size) || names.contains(&name.to_ascii_lowercase())
@@ -380,7 +377,7 @@ pub fn could_be(name: &str, size: u64) -> bool {
 /// more than the bare name. The content may still be something else.
 pub fn named(path: &str) -> Vec<Known> {
     let place = |row: &Row| row.path.trim_start_matches('/').eq_ignore_ascii_case(path);
-    let name = |row: &Row| name_of(row.path).eq_ignore_ascii_case(name_of(path));
+    let name = |row: &Row| file_name(row.path).eq_ignore_ascii_case(file_name(path));
     let by_place = distinct(rows().iter().filter(|row| place(row)));
     if by_place.is_empty() { distinct(rows().iter().filter(|row| name(row))) } else { by_place }
 }
@@ -413,5 +410,4 @@ pub fn recognise(found: &Found) -> Vec<Known> {
 }
 
 #[cfg(test)]
-#[path = "bios_tests.rs"]
 mod tests;

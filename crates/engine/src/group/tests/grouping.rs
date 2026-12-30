@@ -390,7 +390,6 @@ fn a_large_shelf_is_grouped_quickly() {
         root: "/nowhere".into(),
         files: (0..20_000).map(files).collect(),
         notes: Vec::new(),
-        complete: true,
     };
     let start = std::time::Instant::now();
     assert_eq!(group(&scan, &Consoles::new(), &()).unwrap().games.len(), 20_000);

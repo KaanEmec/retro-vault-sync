@@ -15,7 +15,7 @@ use tempfile::tempdir;
 fn stopped(dir: &Path, vault: &Vault) {
     tree(dir, &[("gb/b.gb", &rom::gb(1)), ("gb/c.gb", &rom::gb(2)), ("gb/d.gb", &rom::gb(3))]);
     for at in 1.. {
-        let result = run(vault, &read(dir), &Choices::default(), None, &StopAt::new(at, false));
+        let result = start(vault, &read(dir), &Choices::default(), &StopAt::new(at, false));
         assert!(matches!(result, Err(Error::Cancelled)));
         if titles(vault).len() == 2 {
             return;
@@ -49,7 +49,7 @@ fn another_card_at_the_same_path_does_not_continue_an_import() {
     let other = "UPDATE operations SET plan = json_set(plan, '$.drive.volume', 'other card')";
     db.execute(other, []).unwrap();
     let (id, _) = last_operation(&vault);
-    let result = run(&vault, &read(dir.path()), &Choices::default(), Some(id), &());
+    let result = run(&vault, &read(dir.path()), &Choices::default(), id, &());
     assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
     assert_eq!(titles(&vault).len(), 2);
     assert_eq!(last_operation(&vault), (id, OperationState::Interrupted));

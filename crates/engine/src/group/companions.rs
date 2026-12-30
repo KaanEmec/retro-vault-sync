@@ -1,7 +1,7 @@
 //! Files that lie beside a game and belong to it because of their name.
 
 use super::{Grouping, ReleaseKind, Role};
-use crate::scan::{extension, file_name, parent, stem};
+use formats::paths::{extension, file_name, parent, stem};
 use std::collections::{BTreeMap, HashMap};
 
 /// Position of a game, and the disc a companion belongs to.

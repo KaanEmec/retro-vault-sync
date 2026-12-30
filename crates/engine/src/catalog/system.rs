@@ -1,4 +1,4 @@
-//! BIOS, firmware, support files and emulator settings.
+//! BIOS, firmware and emulator settings.
 
 use super::files::{Affected, StoredFile, affected, check_relative, stored_file};
 use super::{Catalog, named, to_json};
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 formats::named_enum! {
-    SystemGroup { Bios = "bios", Firmware = "firmware", Support = "support" }
+    SystemGroup { Bios = "bios", Firmware = "firmware" }
 }
 
 /// One use of a system file. The same file may serve several emulators.

@@ -4,21 +4,22 @@ use super::arcade;
 use super::pictures::{self, Loose, Picture};
 use super::saves;
 use super::titles;
-use super::tree::{Tree, finished};
+use super::tree::Tree;
 use crate::catalog::releases::{Match, ReleaseKind, Role};
 use crate::group::Game;
 use crate::identify;
 use crate::progress::Progress;
 use crate::reference::Reference;
-use crate::scan::{FoundFile, Scan, file_name, join, note, scan};
+use crate::scan::{FoundFile, Scan, note, scan};
 use crate::system_files;
 use crate::{Error, Result};
-use formats::arcade::SetList;
+use formats::arcade::{SetList, has_sets};
 use formats::detect::Found;
 use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use formats::names;
+use formats::paths::{extension, file_name, join};
 use formats::read::handheld;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,8 @@ pub(super) struct Group {
     pub folder: String,
     pub system: Option<String>,
     pub suggestion: Option<String>,
+    /// What the console or the suggestion comes from. `None` when the launcher itself says it.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +76,12 @@ pub(super) struct SourceFile {
     pub path: PathBuf,
     pub size: u64,
     pub modified: SystemTime,
+}
+
+impl SourceFile {
+    pub fn name(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -109,7 +118,6 @@ pub(super) struct FoundPart {
 pub(super) struct FoundMedia {
     pub file: SourceFile,
     pub kind: MediaType,
-    pub region: Option<String>,
 }
 
 impl FoundGame {
@@ -172,7 +180,7 @@ impl Source {
         pictures.retain(|picture: &Picture| !listed.contains(picture.file.path.as_path()));
         source.keep_only_chosen_file();
         if let Some(folder) = source.request.media.clone().or_else(|| source.media_beside()) {
-            let artwork = finished(scan(&folder, progress)?)?;
+            let artwork = scan(&folder, progress)?;
             source.notes.extend(artwork.notes.iter().cloned());
             // A folder inside the source was seen already.
             pictures.retain(|old| !old.file.path.starts_with(&folder));
@@ -251,6 +259,7 @@ impl Source {
         let system = tree.system_of(&game.entry);
         let mut known = system.system.clone();
         let mut candidate = None;
+        let mut reason = None;
         // A folder that the launcher itself ties to a console needs no second opinion.
         if known.is_none() {
             let identity = identify::identify(&tree.scan, game, &tree.consoles);
@@ -258,9 +267,13 @@ impl Source {
             let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
             candidate = identity.candidates.first().cloned().or_else(by_name);
             known = identity.system;
+            reason = Some(identity.reason).filter(|reason| !reason.is_empty());
+        } else if game.parts.iter().any(|part| extension(&part.path) == "chd") {
+            // But only the disc says that it needs another file.
+            self.notes.extend(identify::identify(&tree.scan, game, &tree.consoles).notes);
         }
-        let group = self.group(&system.folder, system.system.is_some(), known, candidate);
-        let is_arcade = self.groups[group].system.as_deref().is_some_and(arcade::is_arcade);
+        let group = self.group(&system.folder, system.system.is_some(), known, candidate, reason);
+        let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
         let found = is_arcade.then(|| arcade::inspect(&tree.scan, game, lists)).flatten();
 
         // The name of a folder that is a game matters: `Flight.ps3/`. Only `Voyage.m3u/Voyage.m3u`
@@ -332,6 +345,7 @@ impl Source {
         from_folder: bool,
         system: Option<String>,
         candidate: Option<String>,
+        reason: Option<String>,
     ) -> usize {
         let id = match &system {
             Some(system) if !from_folder => format!("{folder}/{system}"),
@@ -343,7 +357,7 @@ impl Source {
             return index;
         }
         let suggestion = candidate.filter(|_| system.is_none());
-        self.groups.push(Group { id, folder: folder.to_string(), system, suggestion });
+        self.groups.push(Group { id, folder: folder.to_string(), system, suggestion, reason });
         self.groups.len() - 1
     }
 
@@ -470,7 +484,6 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
     Some(FoundMedia {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
-        region: media.region.clone(),
     })
 }
 

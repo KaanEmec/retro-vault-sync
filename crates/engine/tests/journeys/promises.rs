@@ -2,10 +2,10 @@
 
 use crate::support::*;
 use engine::catalog::edits::Edit;
-use engine::catalog::files::{FileHash, HashState};
+use engine::catalog::files::FileHash;
 use engine::export::{Answer, State};
 use fixtures::{Snapshot, png, rom, tree};
-use formats::model::{Field, MediaType};
+use formats::model::Field;
 use std::fs;
 use tempfile::tempdir;
 
@@ -62,8 +62,7 @@ fn a_system_file_goes_to_every_place_where_the_target_looks() {
     let known = FileHash {
         scope: "raw".into(),
         algo: "md5".into(),
-        state: HashState::Done,
-        value: Some("b17148254a5799684c7d783206504926".into()),
+        value: "b17148254a5799684c7d783206504926".into(),
         size: Some(boot.size),
     };
     vault.catalog.set_hashes(boot.id, &[known]).unwrap();
@@ -96,7 +95,7 @@ fn a_cover_of_someone_else_stays_until_the_person_says_yes() {
     tree(card.path(), &[(place, &theirs)]);
 
     let mut request = request(&vault, "es-de-linux", card.path());
-    let there = |answer: Option<Answer>| {
+    let mut there = |answer: Option<Answer>| {
         request.answers.extend(answer.map(|answer| (place.to_string(), answer)));
         let plan = plan_export(&vault, &request);
         let cover = plan.files.iter().find(|file| file.path == place).unwrap();
@@ -105,7 +104,6 @@ fn a_cover_of_someone_else_stays_until_the_person_says_yes() {
         let kept: Vec<_> = report.skipped.iter().filter_map(|item| item.path.clone()).collect();
         (fs::read(card.path().join(place)).unwrap(), kept)
     };
-    let mut there = there;
     assert_eq!(there(None), (theirs.clone(), vec![place.to_string()]));
     assert_eq!(there(Some(Answer::Keep)), (theirs, vec![place.to_string()]));
     assert_eq!(there(Some(Answer::Replace)), (png(30, 40, [0, 90, 200]), vec![]));
@@ -130,9 +128,4 @@ fn a_new_title_renames_no_file_in_the_vault() {
     let card = tempdir().unwrap();
     export(&vault, &request(&vault, "es-de-linux", card.path()));
     assert!(card.path().join("ROMs/psx/Sea/Voyage.m3u/Voyage.m3u").is_file());
-    assert_eq!(now_covers(&voyage), 2);
-}
-
-fn now_covers(game: &engine::catalog::releases::Release) -> usize {
-    game.media.iter().filter(|media| media.kind == MediaType::Cover).count()
 }

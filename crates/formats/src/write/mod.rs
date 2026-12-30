@@ -11,7 +11,7 @@ mod place;
 mod tests;
 
 pub use kept::{Kept, kept};
-pub(crate) use place::{file_stem, shown};
+pub(crate) use place::shown;
 pub use place::{media_place, place};
 
 use crate::gamelist::{self, Dialect};

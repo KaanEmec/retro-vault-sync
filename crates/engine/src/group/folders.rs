@@ -2,7 +2,8 @@
 
 use super::{Game, Grouping, ReleaseKind, Role, is_below};
 use crate::identify::types;
-use crate::scan::{FoundFile, extension, file_name, join, parent};
+use crate::scan::FoundFile;
+use formats::paths::{extension, file_name, join, parent};
 use std::collections::BTreeMap;
 
 /// What makes a folder a game.

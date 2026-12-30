@@ -1,5 +1,35 @@
-//! What has to go wrong safely. A list of the known cases and of the tests that cover them, and
-//! the journeys for those that no other test follows from the source to the destination.
+//! What has to go wrong safely. Each known case, and the tests that cover it. The tests in this
+//! file follow the cases that no other test takes from the source to the destination.
+//!
+//! - `Sea/Flight` and `Land/Flight`: `games_with_one_file_name_arrive_side_by_side_with_their_own_titles_and_covers`,
+//!   also for the flat folders of muOS and Onion.
+//! - The titles `A&B` and `A?B` in RetroArch: `first_conversion_to_retroarch_says_when_two_titles_share_one_picture`.
+//! - One title in two regions, a year alone, no stars, an emptied text:
+//!   `first_conversion_names_broken_discs_and_keeps_awkward_values`, `a_cleared_description_stays_cleared_after_the_same_library_again`.
+//! - A playlist in a circle, a missing track, a foreign path, another case:
+//!   `first_conversion_names_broken_discs_and_keeps_awkward_values`, `a_playlist_that_refers_to_itself_is_reported_and_the_rest_goes_on`,
+//!   `references_are_found_despite_other_case_and_separators`.
+//! - Archives with a way out, two equal names, a huge size or deep folders: `unsafe_and_broken_archives_are_kept_closed`,
+//!   `unsafe_archives_come_in_as_they_are_and_nothing_is_unpacked`.
+//! - XML with a DTD, shortcuts with commands, web addresses: `an_unknown_entity_stays_as_text_and_opens_nothing`,
+//!   `a_declared_entity_is_never_expanded`, `very_deep_nesting_does_no_harm`, `shortcuts_and_ports_are_kept_as_entries_and_never_run`,
+//!   `an_address_in_a_list_is_never_visited`.
+//! - Windows paths and names, equal spellings, links after the preview, overlap with the vault or a source:
+//!   `paths_of_windows_drives_and_shares_are_named_and_never_followed`, `names_that_a_drive_takes_for_one_never_replace_each_other`,
+//!   `a_device_name_gets_a_safe_name_on_windows_drives`, `trailing_dots_and_spaces_are_removed_on_windows_drives`,
+//!   `a_folder_that_becomes_a_link_after_the_preview_leads_no_file_outside`, `export_safety_a_planted_link_never_leads_a_copy_outside`,
+//!   `a_destination_that_is_holds_or_lies_in_a_protected_folder_is_refused`. A junction of Windows is not tried.
+//! - 4 GiB on FAT32, a full drive: `fat32_takes_one_byte_less_than_4_gib_and_no_more`, `export_plan_leaves_out_games_that_cannot_go_and_says_why`,
+//!   `export_plan_says_when_nothing_is_chosen_or_the_drive_is_full`, `too_little_space_blocks_and_says_how_much_is_missing`.
+//! - An arcade clone or a delta CHD without its parent, a list for another version: `a_clone_without_its_parent_is_incomplete_until_the_parent_comes`,
+//!   `warnings_name_arcade_clones_without_a_parent_and_sets_of_another_version`, `games_that_need_something_else_are_kept_and_say_so`.
+//! - A cartridge and a CD of one core, a BIOS that several need: `a_mega_drive_cartridge_never_asks_for_a_sega_cd_bios`,
+//!   `a_system_file_that_several_games_need_is_in_the_vault_and_on_the_card_once`, `a_system_file_goes_to_every_place_where_the_target_looks`.
+//! - An installed game that is only named, an update without its game: `games_that_need_something_else_are_kept_and_say_so`.
+//!   Whether an update fits its game isn't judged yet. That belongs to a later version.
+//! - The second disc after an Android restart: needs a device, so no test here covers it.
+//! - A stop at any moment: `a_crash_at_any_point_loses_no_finished_game_and_can_continue`,
+//!   `export_write_killed_anywhere_leaves_no_list_that_names_an_absent_file`, `export_write_never_touches_saves_and_files_of_others`.
 
 use crate::support::*;
 use engine::catalog::releases::ReleaseKind;
@@ -121,10 +151,10 @@ fn paths_of_windows_drives_and_shares_are_named_and_never_followed() {
         assert!(notes.iter().any(named), "{path}: {notes:?}");
     }
     let card = tempdir().unwrap();
-    let report = export(&vault, &request(&vault, "es-de-linux", card.path()));
-    assert_eq!(report.games, 0);
-    let [skipped] = &report.skipped[..] else { panic!("{:?}", report.skipped) };
-    assert!(matches!(&skipped.reason, Reason::MissingFile { .. }), "{skipped:?}");
+    let request = request(&vault, "es-de-linux", card.path());
+    let plan = export::plan::plan(&vault, request, &()).unwrap();
+    let [voyage] = &plan.games[..] else { panic!("{:?}", plan.games) };
+    assert!(matches!(&voyage.excluded, Some(Reason::MissingFile { .. })), "{voyage:?}");
 }
 
 /// The difference to a disc that isn't there, a small file that only names an installed game, and
@@ -198,6 +228,8 @@ fn names_that_a_drive_takes_for_one_never_replace_each_other() {
     let mut games: Vec<_> = (1..4).map(rom::gba).collect();
     games.sort();
     assert!(found == games, "{files:?}");
-    let reserved = files.iter().any(|path| path.file_stem().unwrap() == "CON");
-    assert!(!reserved, "{files:?}");
+    let there = tempdir().unwrap();
+    let report = export(&vault, &request(&vault, "es-de-windows", there.path()));
+    assert!(report.renamed.iter().any(|one| one.from == "CON.gba" && one.to == "CON_.gba"));
+    assert!(there.path().join("ROMs/gba/CON_.gba").is_file());
 }

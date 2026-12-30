@@ -101,6 +101,7 @@ export function importApi(world: World): ImportApi {
           folder: group.id,
           system: group.system,
           suggestion: group.system ? null : 'snes',
+          reason: 'file type of one console',
           included: group.included,
           games: count,
           existingGames: known.length,

@@ -3,18 +3,18 @@
 use crate::details::source_name;
 use crate::error::{Result, refused};
 use crate::log::time_text;
-use crate::names::file_name;
 use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
-use engine::catalog::questions::{Proposal, Question as Asked, QuestionState};
-use engine::catalog::releases::Release;
+use engine::catalog::questions::{Proposal, Question as Asked, QuestionState, UNMATCHED};
+use engine::catalog::releases::{NewMedia, Release};
 use engine::health::{self, Depth, LastCheck};
 use engine::locate::Wanted;
 use engine::manage;
 use engine::system_files as engine_files;
 use engine::vault::Vault;
 use formats::model::{Field, MediaType};
+use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -22,7 +22,6 @@ use time::OffsetDateTime;
 
 const EXAMPLES: usize = 12;
 /// Group and kind of the questions about a picture that fits no game.
-const UNMATCHED: &str = "unmatched-media";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -246,7 +245,7 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
 
 fn picture(proposal: &Proposal) -> Option<i64> {
     match proposal {
-        Proposal::Media { file, .. } => Some(*file),
+        Proposal::Media(media) => Some(media.file),
         Proposal::Field { .. } => None,
     }
 }
@@ -279,8 +278,8 @@ fn question(
                 false => ("field", current, incoming, "The source says something else."),
             }
         }
-        Proposal::Media { file, media, source: from } => {
-            let current = game.and_then(|game| main_picture(game, media, &source));
+        Proposal::Media(NewMedia { file, kind, source: from, .. }) => {
+            let current = game.and_then(|game| main_picture(game, kind, &source));
             let incoming = QuestionSide {
                 text: pictures
                     .get(&file)

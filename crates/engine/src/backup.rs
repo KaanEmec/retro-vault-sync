@@ -20,7 +20,7 @@ const KEEP: usize = 10;
 /// other apps out.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Backup {
     pub path: PathBuf,
     /// UTC, such as `2026-12-30T01-02-03.456Z`.
@@ -28,7 +28,7 @@ pub struct Backup {
 }
 
 /// What restoring a snapshot would bring and cost.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Contents {
     pub games: u64,
     /// Edits, tags and answers made since. `None` when the present catalog can't be read.

@@ -1,5 +1,5 @@
-//! Which emulator opens which file type, the core file names, and the Android
-//! emulators. Unknown is an answer: nothing here promises that a game will run.
+//! Which emulator opens which file type, and the core file names. Unknown is
+//! an answer: nothing here promises that a game will run.
 
 use crate::{arcade, bios, systems};
 use std::collections::HashMap;
@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 
 const NAMES_OF: &str = include_str!("../../../data/emulator-names.tsv");
 const PLAYERS: &str = include_str!("../../../data/players.tsv");
-const ANDROID: &str = include_str!("../../../data/android-players.tsv");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
@@ -173,15 +172,6 @@ fn letters(name: &str) -> String {
     name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
 }
 
-/// Cores that declare a system, as `libretro/<core>`. Which one is the default is
-/// the folder table's business.
-pub fn cores(system: &str) -> Vec<&'static str> {
-    rows()
-        .filter(|r| r.emulator.starts_with("libretro/") && r.list == "any" && r.is_for(system))
-        .map(|r| r.emulator)
-        .collect()
-}
-
 /// File name of a core on `windows`, `linux`, `macos` or `android`.
 pub fn core_file(core: &str, host: &str) -> Option<String> {
     let core = core.strip_prefix("libretro/").unwrap_or(core);
@@ -208,61 +198,6 @@ pub fn install_step(system: &str) -> Option<&'static str> {
         "xbox360" => "Title updates and add-ons are installed in Xenia.",
         _ => return None,
     })
-}
-
-/// How an Android emulator is handed a game, which decides what the person must do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    /// A plain path. The app needs access to all files.
-    AllFiles,
-    /// The person grants each system folder inside the emulator.
-    FolderGrant,
-    /// Permission for one file per start, so games with several files cannot work.
-    OneFile,
-    /// The game file is a small text file whose content is passed on.
-    Contents,
-    /// The app is opened without a game.
-    AppOnly,
-}
-
-impl Access {
-    /// Whether a `.cue` with tracks or an `.m3u` with discs can work.
-    pub fn opens_several_files(self) -> bool {
-        matches!(self, Access::AllFiles | Access::FolderGrant)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct AndroidPlayer {
-    pub label: &'static str,
-    pub package: &'static str,
-    pub activity: &'static str,
-    pub access: Access,
-}
-
-/// The Android emulators ES-DE knows for a system, in its order. Whether one can be
-/// installed on a device is not known.
-pub fn android_players(system: &str) -> Vec<AndroidPlayer> {
-    let players = ANDROID.lines().skip(1).filter_map(|line| {
-        let mut cells = line.split('\t');
-        if cells.next()? != system {
-            return None;
-        }
-        let mut cell = || cells.next();
-        Some(AndroidPlayer {
-            label: cell()?,
-            package: cell()?,
-            activity: cell()?,
-            access: match cell()? {
-                "all-files" => Access::AllFiles,
-                "folder-grant" => Access::FolderGrant,
-                "one-file" => Access::OneFile,
-                "contents" => Access::Contents,
-                _ => Access::AppOnly,
-            },
-        })
-    });
-    players.collect()
 }
 
 #[cfg(test)]
@@ -404,16 +339,6 @@ mod tests {
             ]
         );
         assert_eq!(core_file("swanstation", "ios"), None);
-        assert!(cores("psx").contains(&"libretro/swanstation"));
-    }
-
-    #[test]
-    fn android_emulators_say_how_they_get_the_game() {
-        let players = android_players("psx");
-        let of = |package| players.iter().find(|p| p.package == package).unwrap().access;
-        assert_eq!(of("com.github.stenzek.duckstation"), Access::FolderGrant);
-        assert!(of("com.github.stenzek.duckstation").opens_several_files());
-        assert!(!of("com.emulator.fpse").opens_several_files());
     }
 
     #[test]

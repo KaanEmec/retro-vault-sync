@@ -1,7 +1,7 @@
 //! What the bytes of one file say about its console. Reads only small ranges.
 
 use super::{chd, disc, sfo};
-use crate::scan::extension;
+use formats::paths::extension;
 use std::io::{Read, Seek, SeekFrom};
 
 /// Something that can be read at any place: a file, or the unpacked start of an archive member.

@@ -23,7 +23,7 @@ formats::named_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Operation {
     pub id: i64,
     pub kind: OperationKind,

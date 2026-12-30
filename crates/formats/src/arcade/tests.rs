@@ -204,23 +204,10 @@ fn bios_and_device_names_are_known_without_a_list() {
 }
 
 #[test]
-fn each_emulator_has_its_set_version_and_the_unknown_stay_unknown() {
-    let version = |product, emulator| set_version(product, emulator).map(|v| v.version);
-    assert_eq!(version("retroarch", "libretro/mame2003"), Some("0.78"));
-    assert_eq!(version("es-de", "libretro/mame2010"), Some("0.139"));
-    assert_eq!(version("knulli", "libretro/mame0139"), Some("0.139"));
-    assert_eq!(version("batocera", "libretro/mame"), Some("0.289"));
-    assert_eq!(version("recalbox", "libretro/mame"), Some("0.278 0.287"));
-    assert_eq!(version("es-de", "libretro/mame"), Some("the build's own"));
-    assert_eq!(version("es-de", "model2emu"), None);
-    assert!(set_version("retrobat", "libretro/mame078plus").unwrap().moving);
-    assert!(!set_version("any", "libretro/mame2000").unwrap().moving);
-}
-
-#[test]
 fn every_dat_is_named_with_its_licence_and_none_is_shipped() {
-    let sources = include_str!("../../../data/SOURCES.md");
-    for line in VERSIONS.lines().skip(1) {
+    let sources = include_str!("../../../../data/SOURCES.md");
+    let versions = include_str!("../../../../data/arcade.tsv");
+    for line in versions.lines().skip(1) {
         let cells: Vec<&str> = line.split('\t').collect();
         if cells[5].is_empty() {
             continue;

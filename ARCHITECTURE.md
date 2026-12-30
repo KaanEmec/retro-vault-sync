@@ -1,6 +1,6 @@
 # Architecture
 
-Retro Vault Sync copies retro game libraries into one portable vault and generates ready-to-use libraries from it. This page says where code belongs. Keep it short and true.
+Retro Vault Sync copies retro game libraries into one portable vault and generates ready-to-use libraries from it. This page says where code belongs. Keep it short and true. [How a game travels](docs/how-a-game-travels.md) follows one game through the functions.
 
 ```text
 source ──reader──▶ SourceLibrary ──import──▶ vault ──export plan──▶ writer ──▶ destination
@@ -10,7 +10,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | Place | Holds | Must not |
 | --- | --- | --- |
 | `crates/formats` | Readers, list writers, file name and descriptor parsers, lookups in `data/` | Know the vault, SQLite or Tauri. Write any file. |
-| `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. |
+| `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. Only `import/source` and `import/titles` know launcher files by name: lists that are no unknown files, and menu caches in SQLite. |
 | `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
 | `crates/speed` | Measures the engine with an invented vault of 100,000 games | Be linked into the app |
@@ -56,17 +56,21 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | Module | Job |
 | --- | --- |
 | `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
-| `catalog` | All SQL: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`. Wrap several writes in `Catalog::batch` |
+| `catalog` | All SQL on the vault: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`, `manage` (remove, change system), `compare` (with a backup). Wrap several writes in `Catalog::batch` |
 | `media` | Thumbnails in the rebuildable `cache/artwork`, and pictures and videos that the person adds |
-| `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
+| `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system. `manage` moves the files, `catalog/manage` changes the rows |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
-| `copy` | One file into the vault: temporary name, compare, rename. The same bytes are stored once |
-| `reference` | The optional game database: lookups, download and install |
+| `copy` | One file with a known hash into the vault: temporary name, compare, rename. The same bytes are stored once. The files of an import go through `import/stage` |
+| `bin` | The computer's bin, for removed files and for changed ones that get their old content back |
+| `reference` | The optional game database, with its own SQL: lookups, download and install |
 | `arcade_list` | The person's own list of arcade sets, for import, export and BIOS archives |
 | `durable` | The order in which files and folder names reach the drive, so that a power cut loses nothing the catalog lists |
-| `import` | `source` (read once), `plan`, `copy`, `batch`, `again`, then `recognise` in the background |
+| `import` | `source` (read once, from `tree`, `arcade`, `pictures`, `saves` and `titles`), `plan`, then `copy` with `layout` (places in the vault), `stage` (safe copies), `batch` (into the catalog) and `journal` (to continue). `again` and `known` find what the vault has already. `recognise` runs in the background |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
-| `export` | `plan` (from `gather` and `layout` to `states`), `file_names`, `destination`, `artwork`, `lists`, `manifest`, `write`, `report`, `warnings`. `own` knows an exported card again |
+| `export` | `plan`, from `place` (the card), `consoles` (its folders), `gather` with `layout` and `media`, `assign` (paths), `states` (what is there) and `lists`. `write` carries it out with `transfer`, `artwork` and `manifest` (the app's own files). `report` and `warnings` say what gets lost. `own` knows an exported card again |
+| `export::file_names`, `export::destination` | Names that a drive can hold, and drives: space, identity, links. `import` uses them, too |
+| `progress`, `error` | How work reports and stops, and the one error type |
+| `testing` | Small vaults with invented games, only in tests |
 
 `src`
 
@@ -75,13 +79,14 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `lib/api.ts`, `lib/types.ts` | The border: every command and event. A method `listGames` is the command `list_games` |
 | `lib/mock/` | An invented vault behind the same border, for tests and `npm run dev` in a browser. Never in a build |
 | `lib/app.svelte.ts` | What the whole window shares: vault, place, ticked games, running copy, error |
-| `lib/text.ts` | Every text, one part per screen |
+| `lib/text.ts` | The texts of the window, one part per screen. The engine writes sentences as well: errors, and the details in reports |
 | `app.css` | Colours, sizes and page layouts. `parts/` holds the shared components |
 | `shell/`, `screens/<name>/` | The frame, and one folder per screen, shown by `App.svelte` |
 
 ## Conventions
 
 - Tests sit beside the code and use `fixtures` with temporary folders. A test name says the behaviour: `a_cleared_title_stays_cleared`. Every quirk taken from a launcher has a test.
+- Longer tests of `x.rs` are in `x/tests.rs`.
 - Tests in `engine` take small vaults with invented games from `testing.rs`.
 - `crates/engine/tests/journeys` goes from a source to a device and back through the public functions. Its expected files are written by hand from what the launchers' sources say.
 - Comments explain why, or name the launcher quirk. No comment repeats the code.

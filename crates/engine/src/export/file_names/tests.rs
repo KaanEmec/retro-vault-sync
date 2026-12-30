@@ -17,8 +17,6 @@ fn one(path: &str, rules: &[FileSystem]) -> String {
 fn characters_the_drive_forbids_become_underscores() {
     let names = plan(&[open("ROMs/gba/Moss Kart: Turbo?.gba")], &[ExFat]);
     assert_eq!(names.paths, ["ROMs/gba/Moss Kart_ Turbo_.gba"]);
-    assert_eq!(names.changes[0].reasons, [Reason::Character]);
-    assert_eq!(names.changes[0].from, "ROMs/gba/Moss Kart: Turbo?.gba");
 }
 
 #[test]
@@ -112,7 +110,6 @@ fn a_file_where_a_folder_is_needed_clashes() {
 fn one_folder_is_spelled_one_way() {
     let names = plan(&[open("Sea/a.bin"), open("sea/b.bin")], &[ExFat]);
     assert_eq!(names.paths, ["Sea/a.bin", "Sea/b.bin"]);
-    assert_eq!(names.changes[0].reasons, [Reason::FolderSpelling]);
 }
 
 #[test]
@@ -130,5 +127,5 @@ fn arcade_scummvm_and_msu1_names_never_change() {
     }
     // The other file follows the locked folder, and a name the drive can't hold is said.
     assert_eq!(names.paths[0], "snes/Quest/other.txt");
-    assert_eq!(names.refused, [(4, vec![Reason::Reserved])]);
+    assert_eq!(names.refused, [4]);
 }

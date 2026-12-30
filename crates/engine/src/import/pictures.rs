@@ -1,9 +1,10 @@
 //! Artwork that no list mentions: which game it belongs to, and how sure that is.
 
 use super::source::{FoundGame, FoundMedia, Group, SourceFile, source_file};
-use crate::scan::{FoundFile, Scan, extension, file_name, stem};
+use crate::scan::{FoundFile, Scan};
 use formats::model::{Field, MediaType};
 use formats::names::{self, title_key};
+use formats::paths::{extension, file_name, stem};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -120,7 +121,7 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
-                games[game].media.push(FoundMedia { file: picture.file, kind, region: None });
+                games[game].media.push(FoundMedia { file: picture.file, kind });
             }
         }
     }

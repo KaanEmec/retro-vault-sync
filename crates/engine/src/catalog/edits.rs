@@ -1,6 +1,7 @@
 //! Imported values and the person's own, kept apart.
 
 use super::Catalog;
+use super::releases::NewMedia;
 use super::undo::Before;
 use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
@@ -62,8 +63,7 @@ impl FieldValue {
 }
 
 /// What the person does with a detail.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
     Set(String),
     /// No value, also after the next import.
@@ -193,17 +193,28 @@ impl Catalog {
     pub fn choose_main_media(&self, media: i64, kind: MediaType) -> Result<i64> {
         self.batch(|| {
             let found = self.rows(
-                "SELECT release_id, file_id, source_id FROM media WHERE id = ?1",
+                "SELECT release_id, file_id, region, language, disc, source_id FROM media
+                 WHERE id = ?1",
                 [media],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| {
+                    let new = NewMedia {
+                        file: r.get("file_id")?,
+                        kind,
+                        region: r.get("region")?,
+                        language: r.get("language")?,
+                        disc: r.get("disc")?,
+                        source: r.get("source_id")?,
+                    };
+                    Ok((r.get("release_id")?, new))
+                },
             )?;
-            let Some(&(release, file, source)) = found.first() else {
+            let Some((release, new)) = found.first() else {
                 return Err(Error::Invalid(format!("there is no media {media}")));
             };
             let mut before = Before::default();
-            self.link_main_media(release, file, kind, source, &mut before)?;
+            self.link_main_media(*release, new, &mut before)?;
             self.remember("main_media", &before)?;
-            Ok(release)
+            Ok(*release)
         })
     }
 

@@ -103,8 +103,7 @@ mod macos {
                 0,
             )
         };
-        (failed == 0 && answer.uuid != [0; 16])
-            .then(|| answer.uuid.iter().map(|b| format!("{b:02x}")).collect())
+        (failed == 0 && answer.uuid != [0; 16]).then(|| crate::hash::hex(&answer.uuid))
     }
 
     pub(in super::super) fn processes() -> io::Result<Vec<String>> {

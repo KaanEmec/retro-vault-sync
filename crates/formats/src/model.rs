@@ -168,8 +168,6 @@ pub struct SourceMedia {
     /// The source doesn't say what the picture shows, so the kind is a guess.
     #[serde(default)]
     pub guessed: bool,
-    #[serde(default)]
-    pub region: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -18,9 +18,7 @@ impl Bench {
     }
 
     fn fit(&self, original: &Path, kind: MediaType, slot: &MediaSlot) -> Result<Fitted> {
-        let digest: String = std::fs::read(original)
-            .map(|b| Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect())
-            .unwrap_or_default();
+        let digest = std::fs::read(original).map(sha256_of).unwrap_or_default();
         fit(original, &digest, kind, slot, &self.folder.path().join("cache"))
     }
 

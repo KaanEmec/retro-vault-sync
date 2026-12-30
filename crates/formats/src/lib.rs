@@ -11,6 +11,7 @@ pub mod minui;
 pub mod model;
 pub mod muos;
 pub mod names;
+pub mod paths;
 pub mod players;
 pub mod playlist;
 pub mod read;

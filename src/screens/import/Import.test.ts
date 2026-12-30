@@ -188,6 +188,7 @@ test('an unknown folder keeps the import off until it has a system', async () =>
   const { user } = await scan('/Games/Shelf')
   await heading('Which system is this?')
   expect(screen.getByText(/Sunward \(USA\).*Golden Vista.*Quiet Planet/)).toBeVisible()
+  expect(screen.getByText('Found: file type of one console')).toBeVisible()
   expect(start()).toBeDisabled()
   await user.click(button('Use Super Nintendo'))
   await heading('3 games ready to import')

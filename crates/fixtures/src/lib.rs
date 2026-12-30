@@ -36,6 +36,15 @@ pub fn tree(root: &Path, files: &[(&str, &[u8])]) {
     }
 }
 
+/// A bin for the vault that `path` is in: the folder `bin` beside it. So tests leave nothing in
+/// the computer's own.
+pub fn bin(path: &Path) -> std::io::Result<()> {
+    let vault = path.ancestors().find(|folder| folder.join("library.sqlite").is_file());
+    let bin = vault.expect("the file is in a vault").with_file_name("bin");
+    fs::create_dir_all(&bin)?;
+    fs::rename(path, bin.join(path.file_name().expect("a file has a name")))
+}
+
 /// `len` bytes of noise that depend only on `seed` (SplitMix64).
 pub fn bytes(seed: u64, len: usize) -> Vec<u8> {
     let mut state = seed;

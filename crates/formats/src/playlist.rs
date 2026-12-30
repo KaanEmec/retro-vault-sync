@@ -4,12 +4,12 @@
 //! vault knows. Lakka uses the same files as RetroArch.
 
 use crate::model::{ExportGame, Field};
+use crate::paths::file_stem;
 use crate::rules::Target;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
-#[path = "playlist_tests.rs"]
 mod tests;
 
 #[derive(Debug, thiserror::Error)]
@@ -124,7 +124,7 @@ pub fn render(
         .map(|game| Game {
             path: device_path(target, root, folder, &game.entry),
             title: game.fields.get(&Field::Title).map(String::as_str).filter(|t| !t.is_empty()),
-            stem: stem(&game.entry),
+            stem: file_stem(&game.entry),
         })
         .filter(|game| seen.insert(game.path.clone()))
         .collect();
@@ -213,11 +213,6 @@ pub(crate) fn is_windows(path: &str) -> bool {
 /// Windows ignores case and takes both separators.
 fn same_path(path: &str) -> String {
     if is_windows(path) { path.replace('\\', "/").to_lowercase() } else { path.to_string() }
-}
-
-fn stem(entry: &str) -> &str {
-    let name = entry.rsplit('/').next().unwrap_or(entry);
-    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
 /// The file name RetroArch looks for when it shows the picture of a game with this label.
