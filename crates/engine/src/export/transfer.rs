@@ -1,5 +1,6 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
+use super::lists::is_on_device;
 use super::manifest::{Entry, Owner, create, create_folders, remove_companion, temporary};
 use super::places::Places;
 use super::records::Records;
@@ -138,6 +139,10 @@ pub(super) fn remove_older(
 
 /// The file that the person gave up, or nothing.
 fn is_still_there(places: &Places, shown: &Shown, progress: &dyn Progress) -> Result<bool> {
+    // A picture that a list names outside the destination can't be looked at, and stays.
+    if is_on_device(&shown.path) {
+        return Ok(true);
+    }
     let place = places.within(&shown.path)?;
     match fs::metadata(&place) {
         Ok(found) => {

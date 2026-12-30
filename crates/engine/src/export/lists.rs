@@ -42,7 +42,7 @@ pub(super) enum Rendered {
         /// Console folders whose new list hides one in another place, and that place.
         hidden: Vec<(String, PathBuf)>,
         /// Pictures that a list named and that ours take the place of there: ours and theirs.
-        replaced: Vec<(String, String)>,
+        replaced: Vec<(String, Named)>,
     },
     /// The lists need to know where the device sees the root. Holds an example.
     DeviceRoot(&'static str),
@@ -128,7 +128,7 @@ pub(super) fn render(
         if let (Some(old), Some(system)) =
             (old.as_ref().filter(|old| **old != bytes), systems.get(&path))
         {
-            replaced.extend(replaced_pictures(target, system, old, &bytes));
+            replaced.extend(replaced_pictures(target, places, system, (old, &bytes)));
         }
         let old_size = old.map_or(0, |old| old.len() as u64);
         lists.push(List { path, bytes, state, reason: None, old_size });
@@ -157,14 +157,14 @@ fn system_folders(target: &Target, games: &[ExportGame]) -> HashMap<String, Stri
     found
 }
 
-/// Pictures that the old list names and the new one names ours instead of. The paths are
-/// relative to the export root.
+/// Pictures that the old list names and the new one names ours instead of. Ours are relative to
+/// the export root.
 fn replaced_pictures(
     target: &Target,
+    places: &Places,
     system: &str,
-    old: &[u8],
-    new: &[u8],
-) -> Vec<(String, String)> {
+    (old, new): (&[u8], &[u8]),
+) -> Vec<(String, Named)> {
     let dialect = Dialect::of(&target.product);
     let (Ok(old), Ok(new)) = (gamelist::read(old, dialect), gamelist::read(new, dialect)) else {
         return Vec::new();
@@ -180,27 +180,44 @@ fn replaced_pictures(
         for (tag, ours) in media {
             let theirs = before.iter().find(|(name, _)| *name == tag).map(|(_, path)| path);
             let Some(theirs) = theirs.filter(|theirs| **theirs != ours) else { continue };
-            if let (Some(ours), Some(theirs)) =
-                (in_export(system, &ours), in_export(system, theirs))
-            {
-                found.push((ours, theirs));
+            if let Some(ours) = resolve(system, &ours) {
+                found.push((ours, named(places, system, theirs)));
             }
         }
     }
     found
 }
 
-/// A path in a list, relative to the export root. `None` when it leads elsewhere.
-fn in_export(system: &str, written: &str) -> Option<String> {
-    let absolute =
-        written.starts_with(['/', '\\', '~']) || written.as_bytes().get(1) == Some(&b':');
-    if !absolute {
-        return resolve(system, written);
-    }
-    // The device's own root isn't known here, but the console folder is.
-    let marker = format!("/{system}/");
-    let at = written.rfind(&marker)?;
-    Some(format!("{system}/{}", &written[at + marker.len()..]))
+/// A picture that a list names.
+pub(super) enum Named {
+    /// The path below the export root.
+    Here(String),
+    /// Nowhere below the export root. The path as the list writes it.
+    Elsewhere(String),
+}
+
+/// Where a picture in a list is. A path from `~` or from the device's root leads to the longest
+/// end of it that is a file below the export root, which can be the device's home folder, as
+/// RetroPie's is, or any folder above or below.
+fn named(places: &Places, system: &str, written: &str) -> Named {
+    let found = match is_on_device(written) {
+        false => resolve(system, written),
+        true => {
+            let parts: Vec<&str> =
+                written.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
+            let parts = parts.strip_prefix(&["~"]).unwrap_or(&parts);
+            let ends = (0..parts.len()).map(|skip| parts[skip..].join("/"));
+            ends.into_iter().find(|end| places.within(end).is_ok_and(|place| place.is_file()))
+        }
+    };
+    found.map_or_else(|| Named::Elsewhere(written.into()), Named::Here)
+}
+
+/// Whether a path in a list starts from `~` or from the device's root, or leads above the root.
+pub(super) fn is_on_device(written: &str) -> bool {
+    written.starts_with(['/', '\\', '~'])
+        || written.as_bytes().get(1) == Some(&b':')
+        || resolve("", written).is_none()
 }
 
 /// Lists in use that can't be written, because they lie outside the destination. The new list

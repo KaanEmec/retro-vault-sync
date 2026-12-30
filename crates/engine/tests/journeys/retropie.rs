@@ -74,16 +74,17 @@ fn retropie_replaces_no_picture_or_playlist_of_the_person_without_a_yes() {
     assert_eq!(colour(&gba.join(picture)), BLUE);
 }
 
+const MINE: &str = "<gameList><game><path>./Sea/Voyage.m3u</path><name>Voyage</name>\
+                    <image>./images/mine.png</image></game></gameList>";
+
 /// The person's list names a picture of their own for a game that has only a cover in the vault.
 #[test]
 fn retropie_points_the_image_of_the_person_at_ours_only_with_a_yes() {
     let (_dir, vault) = vault();
     let card = tempdir().unwrap();
     let psx = card.path().join("RetroPie/roms/psx");
-    let list = "<gameList><game><path>./Sea/Voyage.m3u</path><name>Voyage</name>\
-                <image>./images/mine.png</image></game></gameList>";
     fixtures::write(&psx, "images/mine.png", &png(40, 40, [1, 2, 3]));
-    fixtures::write(&psx, "gamelist.xml", list.as_bytes());
+    fixtures::write(&psx, "gamelist.xml", MINE.as_bytes());
     let before = Snapshot::take(card.path());
     let mut request = request(&vault, "retropie", card.path());
     let plan = plan_export(&vault, &request);
@@ -108,6 +109,46 @@ fn retropie_points_the_image_of_the_person_at_ours_only_with_a_yes() {
     assert!(list.contains("<image>./images/Sea/Voyage-image.png</image>"), "{list}");
     assert_eq!(colour(&psx.join("images/Sea/Voyage-image.png")), ALTERNATE);
     assert_eq!(colour(&psx.join("images/mine.png")), [1, 2, 3]);
+}
+
+/// RetroPie's own scraper names its pictures from the home folder, which is the export root. A
+/// path that leads nowhere on the card is theirs as well.
+#[test]
+fn retropie_asks_before_it_replaces_a_picture_that_its_scraper_named() {
+    let scraped = ".emulationstation/downloaded_images/psx/Voyage-image.png";
+    let written = [
+        (format!("~/{scraped}"), scraped.to_string()),
+        (format!("/home/pi/{scraped}"), scraped.to_string()),
+        ("/media/usb0/Voyage.png".into(), "/media/usb0/Voyage.png".into()),
+    ];
+    for (written, theirs) in written {
+        let (_dir, vault) = vault();
+        let card = tempdir().unwrap();
+        let psx = card.path().join("RetroPie/roms/psx");
+        let list = format!(
+            "<gameList><game><path>./Sea/Voyage.m3u</path><name>Voyage</name>\
+             <image>{written}</image></game></gameList>"
+        );
+        fixtures::write(card.path(), scraped, &png(40, 40, [1, 2, 3]));
+        fixtures::write(&psx, "gamelist.xml", list.as_bytes());
+        let mut request = request(&vault, "retropie", card.path());
+        let plan = plan_export(&vault, &request);
+        let ours = "RetroPie/roms/psx/images/Sea/Voyage-image.png";
+        let file = plan.files.iter().find(|file| file.path == ours).unwrap();
+        assert_eq!(file.state, State::Conflicting, "{written}");
+        let shown = file.shown.clone().unwrap();
+        assert_eq!(shown.path, theirs);
+
+        export(&vault, &request);
+        let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+        assert!(list.contains(&format!("<image>{written}</image>")), "{list}");
+
+        request.answers.insert(ours.into(), Answer::Replace { shown });
+        export(&vault, &request);
+        let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+        assert!(list.contains("<image>./images/Sea/Voyage-image.png</image>"), "{list}");
+        assert_eq!(colour(&card.path().join(scraped)), [1, 2, 3]);
+    }
 }
 
 /// After an export, the person points the list at a picture of their own.

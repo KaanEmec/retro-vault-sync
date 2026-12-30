@@ -1,5 +1,6 @@
 //! What is at the destination now, and what that means for a planned file.
 
+use super::lists::Named;
 use super::manifest::{Entry, Owner};
 use super::places::Places;
 use super::records::Records;
@@ -233,16 +234,28 @@ impl<'a> Destination<'a> {
     }
 
     /// Finds whether the picture that a list names now, where it will name ours, is someone's.
-    /// It stays named until the person says otherwise. `theirs` is its path.
-    pub fn judge_named(&mut self, file: &mut PlannedFile, theirs: &str) -> Result<()> {
+    /// It stays named until the person says otherwise.
+    pub fn judge_named(&mut self, file: &mut PlannedFile, theirs: &Named) -> Result<()> {
         let compared = self.compare_named(file, theirs);
         self.or_unreadable(file, compared)
     }
 
-    fn compare_named(&mut self, file: &mut PlannedFile, theirs: &str) -> Result<()> {
+    fn compare_named(&mut self, file: &mut PlannedFile, theirs: &Named) -> Result<()> {
+        if !matches!(file.state, State::New | State::Identical | State::Updated) {
+            return Ok(());
+        }
+        let theirs = match theirs {
+            Named::Here(theirs) => theirs,
+            // Only the device can tell what it is.
+            Named::Elsewhere(written) => {
+                file.state = State::Conflicting;
+                file.reason = Some(Reason::ChangedThere);
+                file.shown = Some(Shown { path: written.clone(), size: 0, sha256: String::new() });
+                return Ok(());
+            }
+        };
         // Copies that the device made, and older pictures, go once the lists name ours.
-        let known = file.old_copies.iter().chain(&file.replaces).any(|path| path == theirs);
-        if known || !matches!(file.state, State::New | State::Identical | State::Updated) {
+        if file.old_copies.iter().chain(&file.replaces).any(|path| path == theirs) {
             return Ok(());
         }
         let Some((place, found)) = self.look(theirs)?.filter(|(_, found)| found.is_file()) else {
@@ -252,7 +265,7 @@ impl<'a> Destination<'a> {
         if owner == Owner::Someone {
             file.state = State::Conflicting;
             file.reason = Some(owner.reason());
-            self.show(theirs.to_string(), &place, &found, &mut file.shown)?;
+            self.show(theirs.clone(), &place, &found, &mut file.shown)?;
         }
         Ok(())
     }
