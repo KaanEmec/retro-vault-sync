@@ -640,6 +640,8 @@ describe('only a part', () => {
     const plans = vi.spyOn(api, 'planImport')
     await user.click(button('Change system of snes'))
     await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
+    // Start waits until the plan for the new systems is there.
+    expect(wizard.waiting).toBe(true)
     await user.click(button('Change system of gb'))
     await user.selectOptions(screen.getByLabelText('System of gb'), 'Super Nintendo')
     answer()

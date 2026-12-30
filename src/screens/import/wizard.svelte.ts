@@ -95,6 +95,9 @@ class Wizard {
     this.choices = { ...this.choices!, groups }
     const scanId = this.plan!.scanId
     const mine = ++this.looking
+    // Start waits for the new plan, and a plan asked for before this change no longer counts.
+    const asked = ++this.asking
+    this.waiting = true
     try {
       const [collection, matches] = await Promise.all([
         api.importGames(scanId, groups),
@@ -112,6 +115,7 @@ class Wizard {
       await this.update({ groups, matched: kept(matched), notSame: kept(notSame) })
     } catch (error) {
       if (mine === this.looking) this.choices = { ...this.choices!, groups: this.settled!.groups }
+      if (asked === this.asking) this.waiting = false
       app.fail(error)
     }
   }
