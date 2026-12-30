@@ -8,6 +8,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `products.toml` | Signs of products the app recognises but can't write for |
 | `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
+| `online-ids.tsv` | Each console's id at the sites that the app asks online |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
 ## Add a target
