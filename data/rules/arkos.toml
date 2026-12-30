@@ -1,4 +1,5 @@
 # The export root is the EASYROMS partition, with the console folders directly in it and no `roms` folder.
+# Discs go into a folder whose name starts with a dot: the frontend never lists it, also not as an empty folder beside the playlist.
 # Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
 # As soon as a game was played, its entry loses every tag ArkOS doesn't know. Never take the card as the master copy.
 # Pictures of 640 pixels are advice for small screens and little memory, not a limit.
@@ -51,6 +52,7 @@ media_not_kept = [
 
 [roms]
 path = "{folder}"
+discs = "hidden"
 hide_discs = true
 
 [fields]

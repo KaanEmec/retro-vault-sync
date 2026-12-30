@@ -58,6 +58,7 @@ Not tried. Runs on: Android. Rules taken from version: 1.22.2. [Rule file](../..
 ### Before you export
 
 - Close RetroArch on the device.
+- RetroArch looks for playlists and pictures in RetroArch on the device's own storage. If you export to a memory card, set the Playlists and Thumbnails folders in RetroArch's Directory settings to the card's RetroArch folder.
 
 ### After the export
 

@@ -5,7 +5,7 @@ use super::super::read_file;
 use super::choices::{Settings, emulators_cfg, retropie_key};
 use super::files::{self, Files};
 use super::layout::Layout;
-use super::media::{ByName, kind_of_tag};
+use super::media::{ByName, find_copies_of_the_cover, kind_of_tag};
 use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
@@ -76,6 +76,9 @@ pub(super) fn read(
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
             by_name.add(&[stem, &title], &mut game.media);
+            if product == "retropie" {
+                find_copies_of_the_cover(&mut game.media);
+            }
             if is_there {
                 games.push(game);
             } else {

@@ -5,6 +5,7 @@
 //! never come from our writers or rule files.
 
 mod again;
+mod cards;
 mod chain;
 mod devices;
 mod first_conversion;
@@ -15,6 +16,7 @@ mod own_folders;
 mod promises;
 mod refused_folders;
 mod regional_covers;
+mod retropie;
 mod separate_folders;
 mod shared_folders;
 mod stopped;

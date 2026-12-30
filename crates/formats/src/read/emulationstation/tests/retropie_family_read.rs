@@ -201,3 +201,33 @@ fn two_folders_with_games_are_both_read_and_asked_about() {
         assert_eq!(noted(&found, "two-game-folders").len(), 1, "{product}");
     }
 }
+
+/// RetroPie shows only `image`, so our export puts the cover there as well when a game has no
+/// screenshot (emulationstation-retropie.md, Media). A copy of the cover stays the cover.
+#[test]
+fn a_cover_that_retropie_shows_as_its_image_comes_back_as_a_cover() {
+    let tags = |stem: &str| {
+        format!(
+            "<name>{stem}</name><image>./images/{stem}-image.png</image>\
+             <thumbnail>./images/{stem}-thumb.png</thumbnail>"
+        )
+    };
+    let list =
+        games(&[game("./Orbit.chd", &tags("Orbit")), game("./Kite.chd", &tags("Kite"))].concat());
+    let card = card(&[
+        ("RetroPie/roms/psx/Orbit.chd", "x"),
+        ("RetroPie/roms/psx/images/Orbit-image.png", "the cover"),
+        ("RetroPie/roms/psx/images/Orbit-thumb.png", "the cover"),
+        ("RetroPie/roms/psx/Kite.chd", "x"),
+        ("RetroPie/roms/psx/images/Kite-image.png", "a screenshot"),
+        ("RetroPie/roms/psx/images/Kite-thumb.png", "the cover"),
+        ("RetroPie/roms/psx/gamelist.xml", &list),
+    ]);
+    let found = library("retropie", card.path());
+    let kinds = |key: &str| {
+        let game = found.entries.iter().find(|game| game.key == key).unwrap();
+        game.media.iter().map(|media| media.kind).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds("psx/Orbit.chd"), [MediaType::Cover, MediaType::Cover]);
+    assert_eq!(kinds("psx/Kite.chd"), [MediaType::Screenshot, MediaType::Cover]);
+}

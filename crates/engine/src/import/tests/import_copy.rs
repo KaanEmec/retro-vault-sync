@@ -314,6 +314,31 @@ fn a_source_that_disappears_stops_the_import_and_it_can_continue() {
     assert!(report.failed.is_empty());
 }
 
+/// A pulled drive leaves no folder behind. The catalog stays open, as it does in the app.
+#[test]
+fn a_vault_whose_drive_is_pulled_during_an_import_keeps_whole_games_and_goes_on() {
+    let dir = tempdir().unwrap();
+    let source = library(dir.path());
+    let (_whole_dir, whole) = vault();
+    import(&whole, &source);
+    let (vault_dir, vault) = vault();
+    let root = vault.root().to_path_buf();
+    let away = vault_dir.path().join("in a pocket");
+    let result = import_while(&vault, &source, "copying", "Day audio.bin", || {
+        fs::rename(&root, &away).unwrap();
+    });
+    assert!(result.is_err());
+    assert!(!root.exists(), "the vault's folder was made again");
+    fs::rename(&away, &root).unwrap();
+    drop(vault);
+    let vault = Vault::open(&root).unwrap();
+    let (files, games) = contents(&vault);
+    assert_eq!(Vec::from_iter(files.into_keys()), on_disk(&vault));
+    assert!(games.iter().all(|game| contents(&whole).1.contains(game)), "{games:?}");
+    assert_eq!(go_on(&vault).failed, []);
+    assert_eq!(contents(&vault), contents(&whole));
+}
+
 #[test]
 #[cfg(unix)]
 fn a_name_that_the_vault_cannot_keep_fails_only_its_game() {

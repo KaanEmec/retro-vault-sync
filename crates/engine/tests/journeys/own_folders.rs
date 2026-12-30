@@ -471,26 +471,29 @@ fn the_partition_a_device_starts_from_is_no_place_for_games() {
 }
 
 /// Batocera and its relatives leave out what a playlist or cue sheet names. The others list
-/// every file whose type fits the console, also in subfolders.
+/// every file whose type fits the console, also in subfolders, but never a folder whose name
+/// starts with a dot. So the discs go there, and nothing is left to hide.
 #[test]
-fn a_launcher_without_a_filter_is_told_to_hide_the_discs_and_tracks_of_a_game() {
+fn a_launcher_without_a_filter_gets_the_discs_and_tracks_of_a_game_where_it_doesnt_look() {
     let home = tempdir().unwrap();
     fixtures::layout_a(home.path());
     let (_dir, vault) = new_vault();
     import(&vault, &read(home.path(), None));
-    let (cues, tracks) =
-        (["Sea/Voyage/D1/Day.cue", "Sea/Voyage/D2/Night.cue"], "Sea/Voyage/D1/Day data.bin");
-    // The console folder, whether the discs are hidden, and whether the tracks are too.
-    for (target, folder, discs, bins) in [
-        ("retropie", "RetroPie/roms/psx", true, false),
-        ("arkos", "psx", true, false),
-        ("darkos", "psx", true, false),
-        ("amberelec", "psx", true, true),
-        ("rocknix", "roms/psx", false, false),
-        ("batocera", "roms/psx", false, false),
-        ("knulli", "roms/psx", false, false),
-        ("retrobat", "roms/psx", false, false),
+    // The console folder, and where the discs are.
+    for (target, folder, discs) in [
+        ("retropie", "RetroPie/roms/psx", "Sea/.multi-disc/Voyage"),
+        ("arkos", "psx", "Sea/.multi-disc/Voyage"),
+        ("darkos", "psx", "Sea/.multi-disc/Voyage"),
+        ("amberelec", "psx", "Sea/.multi-disc/Voyage"),
+        ("rocknix", "roms/psx", "Sea/Voyage"),
+        ("batocera", "roms/psx", "Sea/Voyage"),
+        ("knulli", "roms/psx", "Sea/Voyage"),
+        ("retrobat", "roms/psx", "Sea/Voyage"),
     ] {
+        let (cues, tracks) = (
+            [format!("{discs}/D1/Day.cue"), format!("{discs}/D2/Night.cue")],
+            format!("{discs}/D1/Day data.bin"),
+        );
         let there = tempdir().unwrap();
         export(&vault, &request(&vault, target, there.path()));
         assert!(there.path().join(folder).join("Sea/Voyage.m3u").is_file(), "{target}");
@@ -500,8 +503,9 @@ fn a_launcher_without_a_filter_is_told_to_hide_the_discs_and_tracks_of_a_game() 
                 list.split("<game>").find(|e| e.contains(&format!("<path>./{path}</path>")));
             entry.is_some_and(|entry| entry.contains("<hidden>true</hidden>"))
         };
-        assert!(cues.iter().all(|cue| is_hidden(cue) == discs), "{target}: {list}");
-        assert_eq!(is_hidden(tracks), bins, "{target}: {list}");
+        assert!(there.path().join(folder).join(&cues[0]).is_file(), "{target}");
+        assert!(cues.iter().all(|cue| !is_hidden(cue)), "{target}: {list}");
+        assert!(!is_hidden(&tracks) && !list.contains("<hidden>"), "{target}: {list}");
         assert!(!is_hidden("Sea/Voyage.m3u"), "{target}: {list}");
     }
 }
