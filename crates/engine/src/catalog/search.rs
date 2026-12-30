@@ -12,9 +12,10 @@ use std::collections::HashMap;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Which games to list. Everything that is set must hold. A game list by rule keeps one as
-/// JSON, without `among`.
+/// JSON, without `among`. A stored rule with a field that is unknown now fails to read rather
+/// than match more games, so rename a field only with a migration of `game_lists.rule`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Filter {
     /// Beginnings of words in titles, file names, genres, tags, system ids and system names.
     pub text: String,
