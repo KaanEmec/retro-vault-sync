@@ -101,7 +101,8 @@ pub(super) fn build(
             files.push(file);
         }
     }
-    for (path, stored) in emulators::settings_files(catalog, target, &request, &drafts)? {
+    let (settings, settings_stay) = emulators::settings_files(catalog, target, &request, &drafts)?;
+    for (path, stored) in settings {
         let file = assigner.copy(&path, What::Settings, &stored);
         if assigner.take(&file, "A settings file") {
             files.push(file);
@@ -152,6 +153,8 @@ pub(super) fn build(
         (plan.places.shown(&path.to_string_lossy()), note.text)
     });
     plan.notes.extend(titles);
+    let folder = plan.target.retroarch.clone().unwrap_or_default();
+    plan.notes.extend(settings_stay.into_iter().map(|why| (folder.clone(), why)));
     let chosen = plan.included().count();
     if let Some(most) = plan.target.most_games.filter(|most| chosen > *most) {
         plan.notices.push(Notice::ManyGames { games: chosen, most });

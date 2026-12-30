@@ -171,6 +171,10 @@ fn check_choice(
             target.name
         )));
     }
+    let only_for_games = offer.only_for_games.into_iter().find(|(one, _)| *one == name);
+    if let (EmulatorFor::Console(_), Some((_, why))) = (of, only_for_games) {
+        return Err(Error::Refused(why));
+    }
     let Some(set) = &chosen.settings else { return Ok(()) };
     if let Some(why) = emulators::why_no_settings(target, system, name) {
         return Err(Error::Refused(why));

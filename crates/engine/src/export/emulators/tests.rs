@@ -4,9 +4,11 @@ use crate::catalog::files::FileKind;
 use crate::catalog::system::SettingsUse;
 use crate::drive::Volume;
 use crate::export::destinations::{EmulatorFor, choose_emulator};
-use crate::export::testing::{file, planned, replace, single, whole, write};
+use crate::export::place::Look;
+use crate::export::plan::build;
+use crate::export::testing::{file, look, planned, single, whole, write};
 use crate::export::warnings::{Cause, Warning};
-use crate::export::{Chosen, Plan, State, What};
+use crate::export::{Answer, Chosen, Plan, State, What};
 use crate::testing::{put, vault};
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -14,6 +16,7 @@ use formats::gamelist::{self, Dialect};
 use formats::model::Field;
 use formats::rules;
 use formats::write::offer;
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -134,7 +137,8 @@ fn a_game_s_emulator_choice_wins_over_its_console_s_in_retrobat() {
 
     let expected = settings.replace(
         "</config>",
-        "\t<string name=\"psx.core\" value=\"psx\" />\n\t<string name=\"psx.emulator\" value=\"mednafen\" />\n</config>",
+        // The card shows only the core for a whole console.
+        "\t<string name=\"psx.core\" value=\"psx\" />\n</config>",
     );
     assert_eq!(text(&card, path), expected);
     let list = list(&card, "roms/psx/gamelist.xml", "retrobat");
@@ -195,51 +199,83 @@ fn kept_settings(vault: &Vault) {
     }
 }
 
+/// RetroArch on its own, with its settings folder: its card shows that it reads and keeps them.
+fn retroarch() -> Target {
+    let target = rules::get("retroarch-linux").unwrap();
+    Target { retroarch: Some(".config/retroarch".into()), ..target.clone() }
+}
+
+fn planned_for(vault: &Vault, request: &Request, target: &Target) -> Plan {
+    let look = Look { target: Cow::Owned(target.clone()), ..look(request, "msdos") };
+    build(vault, request.clone(), look, &()).unwrap()
+}
+
 #[test]
 fn an_emulator_choice_saves_a_settings_file_before_it_changes() {
     let conf = "global.ratio=4/3\npsx.core=mednafen_psx\n";
-    let opt = "config/SwanStation/SwanStation.opt";
-    let theirs = "swanstation_Console_Region = \"PAL\"\n";
-    let on_card = format!("system/configs/retroarch/{opt}");
-    let (_dir, vault, card, _) = library(&[("system/batocera.conf", conf), (&on_card, theirs)]);
+    let (_dir, vault, card, _) = library(&[("system/batocera.conf", conf)]);
     kept_settings(&vault);
     let mut request = whole("batocera", &card, &["psx"]);
     let with_settings =
         Chosen { settings: Some("default".into()), ..chosen("libretro/swanstation") };
     request.emulators.consoles.insert("psx".into(), with_settings);
 
-    // The plan shows both files that change. Only the settings of SwanStation go along.
+    // The plan shows the file that changes, and why the kept settings stay in the vault.
     let plan = planned(&vault, &request);
-    let settings = plan.files.iter().filter(|file| file.what == What::Settings);
-    assert_eq!(settings.map(|file| file.path.as_str()).collect::<Vec<_>>(), [on_card.as_str()]);
-    assert_eq!(file(&plan, &on_card).state, State::Conflicting);
     let changed = file(&plan, "system/batocera.conf");
     assert_eq!((changed.what, changed.state), (What::List, State::Updated));
+    assert!(plan.files.iter().all(|file| file.what != What::Settings));
+    let (folder, why) = plan.notes.iter().find(|(_, why)| why.contains("kept settings")).unwrap();
+    assert_eq!(folder, "system/configs/retroarch");
+    assert!(why.contains("A test on a device has to show it first."), "{why}");
 
-    // Someone else's file stays without a yes.
     export(&vault, &request);
-    assert_eq!(text(&card, &on_card), theirs);
     assert_eq!(text(&card, &format!("{KEPT}/system/batocera.conf")), conf);
     let new = text(&card, "system/batocera.conf");
     assert!(new.starts_with("global.ratio=4/3\npsx.core=swanstation\n"), "{new}");
-
-    replace(&vault, &mut request, &on_card);
-    export(&vault, &request);
-    assert_eq!(text(&card, &on_card), "swanstation_Console_Region = \"NTSC-U\"\n");
-    assert_eq!(text(&card, &format!("{KEPT}/{on_card}")), theirs);
-    assert!(!card.join("system/configs/retroarch/config/PCSX-ReARMed").exists());
 }
 
 #[test]
-fn an_emulator_choice_takes_no_settings_where_the_target_makes_its_own() {
-    let target = rules::get("retrobat").unwrap();
-    let why = why_no_settings(target, "psx", "libretro/swanstation").unwrap();
-    assert!(why.contains("every start"), "{why}");
-    let es_de = rules::get("es-de-linux").unwrap();
-    assert!(why_no_settings(es_de, "psx", "SwanStation").unwrap().contains("RetroArch"));
-    let batocera = rules::get("batocera").unwrap();
-    assert_eq!(why_no_settings(batocera, "psx", "libretro/swanstation"), None);
-    assert!(why_no_settings(batocera, "psx", "duckstation").unwrap().contains("cores only"));
+fn an_emulator_choice_sends_kept_settings_to_retroarch_only_after_keeping_the_old_file() {
+    let on_card = ".config/retroarch/config/SwanStation/SwanStation.opt";
+    let theirs = "swanstation_Console_Region = \"PAL\"\n";
+    let (_dir, vault, card, _) = library(&[(on_card, theirs)]);
+    kept_settings(&vault);
+    let target = retroarch();
+    let sets = settings_sets(&vault.catalog, &target, "psx", "libretro/swanstation").unwrap();
+    assert_eq!(sets, ["default"]);
+    let mut request = whole("retroarch-linux", &card, &["psx"]);
+    request.root_on_device = Some("/home/ada".into());
+    let with_settings =
+        Chosen { settings: Some("default".into()), ..chosen("libretro/swanstation") };
+    request.emulators.consoles.insert("psx".into(), with_settings);
+
+    // Only the settings of SwanStation go along, and someone else's file needs a yes.
+    let plan = planned_for(&vault, &request, &target);
+    let settings = plan.files.iter().filter(|file| file.what == What::Settings);
+    assert_eq!(settings.map(|file| file.path.as_str()).collect::<Vec<_>>(), [on_card]);
+    assert_eq!(file(&plan, on_card).state, State::Conflicting);
+    write(&vault, plan, &()).unwrap();
+    assert_eq!(text(&card, on_card), theirs);
+
+    let shown = file(&planned_for(&vault, &request, &target), on_card).shown.clone().unwrap();
+    request.answers.insert(on_card.into(), Answer::Replace { shown });
+    let (_, report) = write(&vault, planned_for(&vault, &request, &target), &()).unwrap();
+    assert!(report.failed.is_empty(), "{:#?}", report.failed);
+    assert_eq!(text(&card, on_card), "swanstation_Console_Region = \"NTSC-U\"\n");
+    assert_eq!(text(&card, &format!("{KEPT}/{on_card}")), theirs);
+    assert!(!card.join(".config/retroarch/config/PCSX-ReARMed").exists());
+}
+
+#[test]
+fn an_emulator_choice_takes_no_settings_where_no_source_shows_them_kept() {
+    let why = |id: &str, name: &str| why_no_settings(rules::get(id).unwrap(), "psx", name);
+    assert!(why("retrobat", "libretro/swanstation").unwrap().contains("every start"));
+    assert!(why("es-de-linux", "SwanStation").unwrap().contains("device"));
+    assert!(why("batocera", "libretro/swanstation").unwrap().contains("device"));
+    assert!(why("onion", "libretro/swanstation").unwrap().contains("device"));
+    assert!(why("batocera", "duckstation").unwrap().contains("cores only"));
+    assert_eq!(why_no_settings(&retroarch(), "psx", "libretro/swanstation"), None);
 }
 
 fn remembered(vault: &Vault, card: &Path, apps: &[&str]) -> i64 {
@@ -262,14 +298,13 @@ fn refused(result: Result<()>) -> String {
 fn an_emulator_choice_belongs_to_a_remembered_destination_and_outlasts_a_restore() {
     let (_dir, vault, card, [kite, _]) = library(&[]);
     kept_settings(&vault);
-    let id = remembered(&vault, &card, &["batocera", "arkos"]);
+    let id = remembered(&vault, &card, &["batocera", "arkos", "retrobat"]);
     let choose = |app: &str, of: EmulatorFor, chosen: Option<Chosen>| {
         choose_emulator(&vault, id, app, of, chosen)
     };
     let psx = || EmulatorFor::Console("psx".into());
-    let with_settings =
-        Chosen { settings: Some("default".into()), ..chosen("libretro/swanstation") };
-    choose("batocera", psx(), Some(with_settings.clone())).unwrap();
+    choose("batocera", psx(), Some(chosen("libretro/swanstation"))).unwrap();
+    choose("retrobat", psx(), Some(chosen("mednafen/psx"))).unwrap();
     choose("batocera", EmulatorFor::Game(kite), Some(chosen("duckstation"))).unwrap();
     choose("arkos", EmulatorFor::Game(kite), Some(chosen("retroarch/swanstation"))).unwrap();
 
@@ -280,11 +315,15 @@ fn an_emulator_choice_belongs_to_a_remembered_destination_and_outlasts_a_restore
         refused(choose("arkos", psx(), Some(chosen("retroarch/swanstation"))))
             .contains("whole console")
     );
-    let other_set = Chosen { settings: Some("travel".into()), ..chosen("libretro/swanstation") };
-    assert!(refused(choose("batocera", psx(), Some(other_set))).contains("\"travel\""));
+    let with_settings =
+        Chosen { settings: Some("default".into()), ..chosen("libretro/swanstation") };
+    assert!(refused(choose("batocera", psx(), Some(with_settings))).contains("device"));
     let standalone = Chosen { settings: Some("default".into()), ..chosen("duckstation") };
     assert!(refused(choose("batocera", psx(), Some(standalone))).contains("cores only"));
-    assert!(refused(choose("retrobat", psx(), Some(chosen("duckstation")))).contains("RetroBat"));
+    // RetroBat's whole console takes only a core, and DuckStation has none there.
+    let why = refused(choose("retrobat", psx(), Some(chosen("duckstation"))));
+    assert!(why.contains("Choose it for single games."), "{why}");
+    choose("retrobat", EmulatorFor::Game(kite), Some(chosen("duckstation"))).unwrap();
 
     backup::take(&vault).unwrap();
     choose("batocera", psx(), None).unwrap();
@@ -293,7 +332,8 @@ fn an_emulator_choice_belongs_to_a_remembered_destination_and_outlasts_a_restore
     drop(vault);
     let vault = backup::restore(&root, &found).unwrap();
     let apps = vault.catalog.destination(id).unwrap().apps;
-    assert_eq!(apps[0].emulators.consoles["psx"], with_settings);
+    assert_eq!(apps[0].emulators.consoles["psx"], chosen("libretro/swanstation"));
+    assert_eq!(apps[2].emulators.consoles["psx"], chosen("mednafen/psx"));
     assert_eq!(apps[0].emulators.games[&kite], chosen("duckstation"));
     assert_eq!(apps[1].emulators.games[&kite], chosen("retroarch/swanstation"));
 }

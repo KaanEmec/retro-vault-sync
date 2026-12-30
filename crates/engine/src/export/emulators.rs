@@ -1,8 +1,9 @@
 //! Emulators chosen at a destination, and the vault's kept settings that go along with them.
 //!
 //! The vault keeps settings of RetroArch cores, in `configs/retroarch/<set>/`, as RetroArch has
-//! them below its own folder. They go only to a target whose rule file names that folder, and
-//! only with the core that they were made for.
+//! them below its own folder. They go only to RetroArch itself, whose card shows that it reads
+//! and keeps them, and only with the core that they were made for. Launchers that come with
+//! RetroArch may write them again, and wait for a test on a device.
 
 use super::Request;
 use super::gather::Draft;
@@ -17,17 +18,25 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Why no kept settings can go along with this emulator. `None` when they can.
 pub fn why_no_settings(target: &Target, system: &str, name: &str) -> Option<String> {
-    if target.retroarch.is_none() {
-        return Some(format!("No source says where {} keeps RetroArch's settings.", target.name));
+    let target_name = &target.name;
+    if core(system, name).is_none() {
+        return Some(format!(
+            "The vault keeps settings of RetroArch cores only. {name} isn't one."
+        ));
     }
     // The RetroBat card: the launcher writes them again from its own settings.
     if target.product == "retrobat" {
         return Some("RetroBat writes the settings of its emulators again at every start.".into());
     }
-    if core(system, name).is_none() {
+    // Only the RetroArch card shows that RetroArch reads `config/<Core>/` and leaves it alone.
+    if target.product != "retroarch" {
         return Some(format!(
-            "The vault keeps settings of RetroArch cores only. {name} isn't one."
+            "No source shows that {target_name} reads RetroArch's settings files and leaves them \
+             alone. A test on a device has to show it first."
         ));
+    }
+    if target.retroarch.is_none() {
+        return Some(format!("No source says where {target_name} keeps RetroArch's settings."));
     }
     None
 }
@@ -48,16 +57,15 @@ pub fn settings_sets(
     Ok(sets.map(|(_, use_)| use_.preset).collect::<BTreeSet<_>>().into_iter().collect())
 }
 
-/// The kept settings that go along with the chosen emulators, by their path at the destination.
-/// Those of a single game go only with that game.
+/// The kept settings that go along with the chosen emulators, by their path at the destination,
+/// and why others stay in the vault. Those of a single game go only with that game.
 pub(super) fn settings_files(
     catalog: &Catalog,
     target: &Target,
     request: &Request,
     drafts: &[Draft],
-) -> Result<BTreeMap<String, StoredFile>> {
-    let mut found = BTreeMap::new();
-    let Some(folder) = &target.retroarch else { return Ok(found) };
+) -> Result<(BTreeMap<String, StoredFile>, BTreeSet<String>)> {
+    let (mut found, mut stay) = (BTreeMap::new(), BTreeSet::new());
     let included = drafts.iter().filter(|d| d.game.excluded.is_none() && !d.game.needed);
     let games: BTreeMap<i64, &str> =
         included.map(|draft| (draft.game.release, draft.game.system.as_str())).collect();
@@ -69,13 +77,16 @@ pub(super) fn settings_files(
     let single = single.filter_map(|(release, chosen)| Some((*games.get(release)?, chosen)));
     let wanted: Vec<_> = consoles.chain(single).filter(|(_, c)| c.settings.is_some()).collect();
     if wanted.is_empty() {
-        return Ok(found);
+        return Ok((found, stay));
     }
     let kept = catalog.settings_files()?;
     for (system, chosen) in wanted {
-        if why_no_settings(target, system, &chosen.name).is_some() {
+        let name = &chosen.name;
+        if let Some(why) = why_no_settings(target, system, name) {
+            stay.insert(format!("The kept settings of {name} stay in the vault. {why}"));
             continue;
         }
+        let Some(folder) = &target.retroarch else { continue };
         let (core, set) = (core(system, &chosen.name), chosen.settings.as_deref());
         let start = format!("configs/retroarch/{}/", set.unwrap_or_default());
         for (file, use_) in &kept {
@@ -89,7 +100,7 @@ pub(super) fn settings_files(
             }
         }
     }
-    Ok(found)
+    Ok((found, stay))
 }
 
 /// Whether a kept settings file is there and was made for this core and console.
