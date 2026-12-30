@@ -237,6 +237,24 @@ fn fill_gaps_only_keeps_everything_the_game_has_and_asks_nothing() {
 }
 
 #[test]
+fn the_same_card_with_a_changed_title_keeps_the_vaults_under_fill_gaps_and_asks_under_ask() {
+    let card = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&card);
+    card.list("gb", &[("Orbit (World).gb", "<name>Orbit Returns</name>")]);
+
+    let report = import(&vault, &card.read());
+    assert_eq!(report.questions, 0);
+    assert_eq!(titles(&vault), ["Orbit"], "nobody edited it, and it is no gap");
+    let report = import_asking(&vault, &card.read());
+    assert_eq!(report.questions, 1);
+    let Proposal::Field { field, value, .. } = &open_questions(&vault)[0].proposal else {
+        panic!()
+    };
+    assert_eq!((*field, value.as_str()), (Field::Title, "Orbit Returns"));
+    assert_eq!(titles(&vault), ["Orbit"]);
+}
+
+#[test]
 fn overwrite_all_makes_the_new_cover_the_main_one_and_the_old_one_can_be_chosen_again() {
     let first = Card::new();
     let (_vault_dir, vault) = orbit_in_vault(&first);

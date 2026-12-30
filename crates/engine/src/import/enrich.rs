@@ -217,7 +217,7 @@ pub fn differences(
         for (&field, value) in &details.values {
             let current = release.fields.get(&field).cloned().unwrap_or_default();
             if let Look::Differs { personal } =
-                look(&current, value, details.source, is_other_edition)
+                look(&current, value)
                 && !is_counter(field)
             {
                 found.push(difference(
@@ -251,42 +251,24 @@ pub fn differences(
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Look {
     Same,
-    /// A gap, a guess from a file name, or what the same source said before: every rule but
-    /// Skip takes it. A personal edit stays.
+    /// A gap: every rule but Skip fills it.
     Fill,
     Differs {
         personal: bool,
     },
 }
 
-/// `source` is that of the incoming value. Another edition fills only real gaps, even those of
-/// its own source, because its title or region may belong to that edition.
-pub(super) fn look(
-    current: &FieldValue,
-    incoming: &str,
-    source: Option<i64>,
-    is_other_edition: bool,
-) -> Look {
+/// Fill gaps fills only gaps (D-50): a value that the game has stays, also one that nobody
+/// edited and that came from the same source. Another value comes only by Overwrite or Ask.
+pub(super) fn look(current: &FieldValue, incoming: &str) -> Look {
     let personal = current.is_personal();
-    if is_other_edition {
-        return match current.shown() {
-            None if !personal => Look::Fill,
-            Some(shown) if shown == incoming => Look::Same,
-            _ => Look::Differs { personal },
-        };
-    }
     if current.imported.as_deref() == Some(incoming) {
         return Look::Same;
     }
-    let agrees = current.edited.as_deref() == Some(incoming);
-    let follows =
-        current.imported.is_none() || current.source.is_none() || current.source == source;
-    if follows && (agrees || !personal) {
-        Look::Fill
-    } else if agrees {
-        Look::Same
-    } else {
-        Look::Differs { personal }
+    match current.shown() {
+        None if !personal => Look::Fill,
+        Some(shown) if shown == incoming => Look::Same,
+        _ => Look::Differs { personal },
     }
 }
 
@@ -396,7 +378,7 @@ impl Settle<'_> {
         for (&field, value) in &details.values {
             let kind = Kind::Detail(field);
             let current = catalog.field(release, field)?;
-            let look = look(&current, value, details.source, is_other_edition);
+            let look = look(&current, value);
             let answer = self.answers.of(kind, self.game, look == Look::Differs { personal: true });
             let raw = details.raw.get(&field).cloned();
             let source = details.source;

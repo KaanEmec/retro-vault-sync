@@ -44,10 +44,13 @@ fn an_edited_title_stays_and_the_new_one_becomes_a_question() {
     change_list(dir.path(), "<rating>0.8<", "<rating>0.9<");
 
     let source = read_a(dir.path());
-    let plan = planned(&source, &asking(), Some(&vault));
+    // Fill gaps keeps both (D-50), so the rating gets a rule of its own.
+    let mut choices = asking();
+    choices.overwrite.details.insert(Field::Rating, Rule::Overwrite);
+    let plan = planned(&source, &choices, Some(&vault));
     assert_eq!((plan.new_games, plan.changed_games), (0, 1));
     assert!(plan.blockers.is_empty(), "there is something to bring in");
-    let report = import_asking(&vault, &source);
+    let report = start(&vault, &source, &choices, &()).unwrap();
     assert_eq!(report.questions, 1);
 
     let game = &releases(&vault)[0];
@@ -235,7 +238,9 @@ fn a_converted_value_keeps_the_text_of_its_source() {
     assert_eq!(title.raw, None, "nothing was converted");
 
     change_list(dir.path(), "<rating>0.800000<", "<rating>0.90<");
-    import(&vault, &read_a(dir.path()));
+    let mut choices = Choices::default();
+    choices.overwrite.details.insert(Field::Rating, Rule::Overwrite);
+    start(&vault, &read_a(dir.path()), &choices, &()).unwrap();
     assert_eq!(rating(&vault).raw.as_deref(), Some("0.90"));
 
     // Also when the person decides about it.
@@ -266,8 +271,8 @@ fn two_cards_at_one_path_are_two_sources() {
     let report = import_asking(&vault, &card("B", "orbit_v2"));
     assert_eq!((report.games_added, report.questions), (0, 1));
     assert_eq!(titles(&vault), ["Orbit, the Long Way"]);
-    // The first card again, with a title that was changed on it.
+    // The first card again, with a title that was changed on it: Fill gaps keeps the vault's.
     let report = import(&vault, &card("A", "Orbit, the Short Way"));
     assert_eq!((report.games_added, report.questions), (0, 0));
-    assert_eq!(titles(&vault), ["Orbit, the Short Way"]);
+    assert_eq!(titles(&vault), ["Orbit, the Long Way"]);
 }
