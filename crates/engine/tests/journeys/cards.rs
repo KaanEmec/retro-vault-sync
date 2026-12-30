@@ -63,7 +63,8 @@ const ARKOS_GBA: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-/// The five keys that the Manual parser reads, and `romFile` for the next export (steam-srm.md).
+/// The five keys that the Manual parser reads, and `romFile` and `written` for the next export
+/// (steam-srm.md).
 const STEAM_LIST: &str = r#"[
   {
     "title": "Drift",
@@ -71,7 +72,11 @@ const STEAM_LIST: &str = r#"[
     "startIn": "",
     "launchOptions": "-L mgba '/home/ada/Emulation/roms/gba/Hacks/Drift.gba'",
     "appendArgsToExecutable": false,
-    "romFile": "/home/ada/Emulation/roms/gba/Hacks/Drift.gba"
+    "romFile": "/home/ada/Emulation/roms/gba/Hacks/Drift.gba",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mgba '/home/ada/Emulation/roms/gba/Hacks/Drift.gba'"
+    ]
   },
   {
     "title": "Orbit & Moon",
@@ -79,7 +84,11 @@ const STEAM_LIST: &str = r#"[
     "startIn": "",
     "launchOptions": "-L mgba '/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba'",
     "appendArgsToExecutable": false,
-    "romFile": "/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba"
+    "romFile": "/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mgba '/home/ada/Emulation/roms/gba/Orbit (World) (Rev 1).gba'"
+    ]
   },
   {
     "title": "Voyage & Tide",
@@ -87,7 +96,11 @@ const STEAM_LIST: &str = r#"[
     "startIn": "",
     "launchOptions": "-L mednafen_psx '/home/ada/Emulation/roms/psx/Sea/Voyage.m3u'",
     "appendArgsToExecutable": false,
-    "romFile": "/home/ada/Emulation/roms/psx/Sea/Voyage.m3u"
+    "romFile": "/home/ada/Emulation/roms/psx/Sea/Voyage.m3u",
+    "written": [
+      "/usr/bin/retroarch",
+      "-L mednafen_psx '/home/ada/Emulation/roms/psx/Sea/Voyage.m3u'"
+    ]
   }
 ]
 "#;

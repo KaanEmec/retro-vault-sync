@@ -27,6 +27,10 @@ pub const MOST_OPTIONS: usize = 259;
 /// finds its own entries by it.
 const FILE: &str = "romFile";
 
+/// The name of the key with the program and launch options that the app wrote last. Steam ROM
+/// Manager ignores it too, and the next export knows by it whether the person changed them.
+const WRITTEN: &str = "written";
+
 /// What Steam shows, and the name of the game's pictures. Characters that a file name on
 /// Windows or a memory card can't hold are replaced, and so are those that Steam ROM Manager
 /// changes in a picture's name. A name that the export would change on such a drive, as the
@@ -272,7 +276,7 @@ pub enum ListError {
 /// A list with the export's games in it.
 pub struct List {
     pub bytes: Vec<u8>,
-    /// Entries that the list already starts with another command, which stays.
+    /// Entries whose command the person changed in the list, which stays.
     pub own_command: Vec<usize>,
     /// Entries that share their program and title with another one in the list. Steam ROM Manager
     /// adds only the first.
@@ -280,9 +284,9 @@ pub struct List {
 }
 
 /// The list with these games in it. Entries that only the list has, and their unknown keys,
-/// stay. An entry that is there keeps its command, which the person may have changed, as
-/// RetroArch's playlists keep the core. When nothing changes, the result is `existing`, byte for
-/// byte.
+/// stay. An entry gets the new command unless the person changed the one written last. An entry
+/// without a record of that is taken as the app's. When nothing changes, the result is
+/// `existing`, byte for byte.
 pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<List, ListError> {
     let existing = existing.filter(|bytes| !bytes.trim_ascii().is_empty());
     let before = existing.map(read).transpose()?;
@@ -298,12 +302,14 @@ pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<List, ListEr
         let at = match found.get(&entry.file) {
             Some(&at) => at,
             None => {
+                // In the order of the parser's keys, filled below.
                 items.push(Map::from_iter([
-                    ("title".into(), json!(entry.title)),
-                    ("target".into(), json!(entry.program)),
+                    ("title".into(), json!("")),
+                    ("target".into(), json!("")),
                     ("startIn".into(), json!("")),
-                    ("launchOptions".into(), json!(entry.options)),
+                    ("launchOptions".into(), json!("")),
                     ("appendArgsToExecutable".into(), json!(false)),
+                    (FILE.into(), json!("")),
                 ]));
                 found.insert(entry.file.clone(), items.len() - 1);
                 items.len() - 1
@@ -311,13 +317,17 @@ pub fn render(entries: &[Entry], existing: Option<&[u8]>) -> Result<List, ListEr
         };
         let item = &mut items[at];
         item.insert("title".into(), json!(entry.title));
-        item.insert(FILE.into(), json!(entry.file));
-        let theirs = |key: &str| item.get(key).and_then(Value::as_str);
-        if theirs("target") != Some(&entry.program)
-            || theirs("launchOptions") != Some(&entry.options)
-        {
+        let there = json!([item.get("target"), item.get("launchOptions")]);
+        let new = json!([entry.program, entry.options]);
+        let is_ours = item.get(WRITTEN).is_none_or(|written| *written == there);
+        if is_ours || there == new {
+            item.insert("target".into(), json!(entry.program));
+            item.insert("launchOptions".into(), json!(entry.options));
+            item.insert(WRITTEN.into(), new);
+        } else {
             own_command.push(index);
         }
+        item.insert(FILE.into(), json!(entry.file));
         places.push(at);
     }
     // Steam ROM Manager tells games apart by their program and title (preview-builder.ts).

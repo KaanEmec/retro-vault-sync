@@ -39,11 +39,12 @@ fn export(
     render(target(), Some(root), command, games, &Destination { read: &read, files: &names })
 }
 
-/// The list's entries, without the key that only the app reads.
+/// The list's entries, without the keys that only the app reads.
 fn entries(rendered: &Rendered) -> Vec<Value> {
     let (_, bytes) = rendered.files.iter().find(|(path, _)| path == LIST).expect("a list");
     let items = read(bytes).unwrap().into_iter().map(|mut item| {
         item.remove(FILE);
+        item.remove(WRITTEN);
         Value::Object(item)
     });
     items.collect()
@@ -379,28 +380,60 @@ fn steam_srm_says_when_an_entry_already_in_the_list_has_the_same_title_and_progr
 }
 
 #[test]
-fn steam_srm_a_command_the_person_changed_in_the_list_stays() {
-    let mut files = emudeck();
+fn steam_srm_a_new_command_reaches_untouched_entries_and_one_the_person_changed_stays() {
     let games = [game("snes", "Otter.sfc", "Otter"), game("snes", "Lamp.sfc", "Lamp")];
-    let first = export(&files, "/home/deck", None, &games).unwrap();
-    let text = String::from_utf8(first.files[0].1.clone()).unwrap();
-    let changed = text.replace("-L snes9x '/home/deck/Emulation/roms/snes/Otter.sfc'", "-L bsnes");
-    files.insert(LIST.into(), changed.clone().into_bytes());
+    let mut files = BTreeMap::new();
+    let first = export(&files, "/home/deck", Some("/usr/bin/retroarch -L {core}"), &games);
+    files.extend(first.unwrap().files);
+    // The person changes Otter's command in the list.
+    let text = String::from_utf8(files[LIST].clone()).unwrap();
+    let otter = "-L snes9x '/home/deck/Emulation/roms/snes/Otter.sfc'";
+    let changed = text.replacen(
+        &format!("\"launchOptions\": \"{otter}\""),
+        r#""launchOptions": "-L bsnes""#,
+        1,
+    );
+    assert_ne!(changed, text);
+    files.insert(LIST.into(), changed.into_bytes());
 
-    let again = export(&files, "/home/deck", None, &games).unwrap();
-    assert_eq!(again.files[0].1, changed.as_bytes(), "the list stays as the person left it");
-    let notes: Vec<(&str, String)> = again
-        .notes
-        .iter()
-        .map(|note| (note.code.as_str(), note.path.as_ref().unwrap().display().to_string()))
-        .collect();
-    assert_eq!(notes, [("own-command", "Emulation/roms/snes/Otter.sfc".to_string())]);
+    let command = |out: &Rendered, file: &str| {
+        let list = read(&out.files[0].1).unwrap();
+        let item = list.iter().find(|item| item[FILE].as_str().unwrap().ends_with(file)).unwrap();
+        (
+            item["target"].as_str().unwrap().to_string(),
+            item["launchOptions"].as_str().unwrap().to_string(),
+        )
+    };
+    let codes = |out: &Rendered| {
+        let notes = out.notes.iter().map(|note| (note.code.clone(), note.path.clone().unwrap()));
+        notes.map(|(code, path)| format!("{code} {}", path.display())).collect::<Vec<_>>()
+    };
+    // A command typed in this export's review.
+    let typed = export(&files, "/home/deck", Some("/usr/bin/mednafen"), &games).unwrap();
+    let lamp =
+        ("/usr/bin/mednafen".to_string(), "'/home/deck/Emulation/roms/snes/Lamp.sfc'".to_string());
+    assert_eq!(command(&typed, "Lamp.sfc"), lamp);
+    let kept = ("/usr/bin/retroarch".to_string(), "-L bsnes".to_string());
+    assert_eq!(command(&typed, "Otter.sfc"), kept);
+    assert_eq!(codes(&typed), ["own-command Emulation/roms/snes/Otter.sfc"]);
+    files.extend(typed.files);
 
-    // Another command keeps the ones in the list too, and a new title still comes in.
-    let renamed = [game("snes", "Otter.sfc", "Otter Two")];
-    let out = export(&files, "/home/deck", Some("/usr/bin/retroarch -L {core}"), &renamed);
-    let list = entries(&out.unwrap());
-    let entry = list.iter().find(|entry| entry["launchOptions"] == "-L bsnes").unwrap();
-    assert_eq!(entry["title"], "Otter Two");
-    assert_eq!(entry["target"], "/home/deck/Emulation/tools/launchers/retroarch.sh");
+    // EmuDeck installed later.
+    files.extend(emudeck());
+    let emudeck = export(&files, "/home/deck", None, &games).unwrap();
+    let retroarch = "/home/deck/Emulation/tools/launchers/retroarch.sh".to_string();
+    let lamp = (retroarch, "-L snes9x '/home/deck/Emulation/roms/snes/Lamp.sfc'".to_string());
+    assert_eq!(command(&emudeck, "Lamp.sfc"), lamp);
+    assert_eq!(command(&emudeck, "Otter.sfc"), kept);
+    assert_eq!(codes(&emudeck), ["own-command Emulation/roms/snes/Otter.sfc"]);
+    files.extend(emudeck.files.clone());
+    // And a second time changes nothing.
+    assert_eq!(export(&files, "/home/deck", None, &games).unwrap().files, emudeck.files);
+
+    // An entry without a record of what was written is the app's.
+    let old = json!([{"title": "Lamp", "target": "/old", "launchOptions": "x", "romFile": "/home/deck/Emulation/roms/snes/Lamp.sfc"}]);
+    files.insert(LIST.into(), old.to_string().into_bytes());
+    let out = export(&files, "/home/deck", None, &games[1..]).unwrap();
+    assert_eq!(command(&out, "Lamp.sfc"), lamp);
+    assert!(codes(&out).is_empty());
 }
