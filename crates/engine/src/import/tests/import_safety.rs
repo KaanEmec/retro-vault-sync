@@ -113,3 +113,19 @@ fn a_game_that_the_catalog_refuses_does_not_stop_the_others() {
     assert_eq!((report.games_added, report.games_existing), (1, 2));
     assert_eq!(titles(&vault), ["Hopper", "Orbit", "Tide"]);
 }
+
+#[test]
+fn the_companions_that_macos_keeps_on_a_card_are_no_leftovers() {
+    let (dir, (_vault_dir, vault)) = (tempdir().unwrap(), vault());
+    write(dir.path(), "gb/Orbit.gb", &rom::gb(1));
+    let source = read(dir.path());
+    // Stops while the copy lies in the temporary folder.
+    let id = begin(&vault, &source, &Choices::default()).unwrap();
+    let part = format!("cache/import-{id}/1.part");
+    write(vault.root(), &part, &rom::gb(1));
+    write(vault.root(), &part.replace("1.part", "._1.part"), b"from macOS");
+    vault.catalog.interrupt_operations().unwrap();
+    assert_eq!(discard_preview(&vault, id).unwrap().files, 1);
+    discard(&vault, id).unwrap();
+    assert!(!vault.root().join(part).parent().unwrap().exists());
+}

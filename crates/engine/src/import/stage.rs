@@ -254,7 +254,9 @@ pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u
     let folder = folder_of(vault, operation)?;
     let mut found = Vec::new();
     for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
-        if entry.path().extension().is_some_and(|kind| kind == "part") {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // macOS keeps a `._` file beside each one on a card, and removes it with that one.
+        if name.ends_with(".part") && !name.starts_with("._") {
             found.push((entry.path(), entry.metadata().map_or(0, |about| about.len())));
         }
     }
@@ -282,9 +284,16 @@ pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
     }
 }
 
+fn remove_if_there(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(path),
+        _ => Ok(()),
+    }
+}
+
 fn remove_leftovers(vault: &Vault, operation: i64) -> Result<()> {
     for (path, _) in leftovers(vault, operation)? {
-        fs::remove_file(&path).at(&path)?;
+        remove_if_there(&path)?;
         // Folders made for the file go too. `roms` and the like stay.
         let made = path.ancestors().skip(1).take_while(|f| f.parent() != Some(vault.root()));
         for folder in made {
