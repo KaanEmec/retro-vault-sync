@@ -9,6 +9,7 @@ use crate::catalog::edits::Imported;
 use crate::catalog::files::Status;
 use crate::catalog::questions::{NewQuestion, Proposal, UNMATCHED};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
+use crate::catalog::sources;
 use crate::export::own::OwnCard;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -156,10 +157,12 @@ impl Compared {
 
 /// Releases by entry key, from earlier imports of the same source.
 pub(super) fn known_entries(source: &Source, vault: &Vault) -> Result<HashMap<String, i64>> {
-    let root = source.root();
+    let (product, root) = (&source.library.product, source.root());
     let sources = vault.catalog.sources()?;
-    let before = sources.iter().find(|s| s.product == source.library.product && s.root == root);
-    let Some(before) = before else { return Ok(HashMap::new()) };
+    let is_same = |s: &&sources::Source| {
+        s.product == *product && s.volume.id == source.volume.id && s.root == root
+    };
+    let Some(before) = sources.iter().find(is_same) else { return Ok(HashMap::new()) };
     let entries = vault.catalog.known_entries(before.id)?;
     Ok(entries.into_iter().filter_map(|(key, release)| Some((key, release?))).collect())
 }

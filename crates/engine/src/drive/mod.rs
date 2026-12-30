@@ -87,10 +87,28 @@ pub struct Identity {
     pub network: bool,
 }
 
+/// A drive, and where it appears now. Two cards can take turns at one path, and one card can
+/// appear at two.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Volume {
+    /// As in [`Identity`].
+    pub id: String,
+    pub mount: PathBuf,
+}
+
+pub fn volume(path: &Path) -> Result<Volume> {
+    let drive = drive_of(path)?;
+    Ok(Volume { id: id(&drive), mount: drive.mount })
+}
+
+fn id(drive: &Drive) -> String {
+    system::volume_id(drive).unwrap_or_else(|| drive.source.clone())
+}
+
 pub fn identity(path: &Path) -> Result<Identity> {
     let drive = drive_of(path)?;
     Ok(Identity {
-        volume: system::volume_id(&drive).unwrap_or_else(|| drive.source.clone()),
+        volume: id(&drive),
         total: drive.space.map_or(0, |s| s.total),
         network: drive.network,
         path: path.to_path_buf(),

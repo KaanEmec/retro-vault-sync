@@ -185,7 +185,7 @@ fn source_folders(vault: &Vault, destination: &Path) -> Result<Vec<PathBuf>> {
     // it has the same files as well, and those are the app's own copies.
     let is_original = |file: &PathBuf| file.exists() && !written.has(file);
     let mut folders = Vec::new();
-    for source in vault.catalog.source_places()? {
+    for source in vault.catalog.source_places(&drive::volume(destination)?)? {
         let beside = [lists(&source), source.media].concat();
         if source.files.iter().chain(&beside).any(is_original) {
             folders.extend(source.games.into_values());
@@ -409,6 +409,37 @@ mod tests {
         fs::create_dir(&free).unwrap();
         assert_eq!(problem(&vault, &free).unwrap(), None);
         assert_eq!(problem(&vault, &dir.path().join("gone")).unwrap(), Some(Problem::Offline));
+    }
+
+    #[test]
+    fn an_imported_card_is_recognised_wherever_it_appears() {
+        let (dir, vault) = vault();
+        let card = dir.path().join("card");
+        fixtures::write(&card, "ROMs/gb/Orbit.gb", b"orbit");
+        fixtures::write(&card, "ES-DE/gamelists/gb/gamelist.xml", b"<gameList />");
+        // The drive of the test appeared at another path when the card was imported.
+        let now = drive::volume(&card).unwrap();
+        let then = drive::Volume { mount: "/Volumes/OLD NAME".into(), ..now.clone() };
+        let place = |path: &Path| {
+            // A Mac shows its data drive at `/` as well.
+            let below = path.strip_prefix(&now.mount).or_else(|_| path.strip_prefix("/"));
+            then.mount.join(below.unwrap())
+        };
+        let real = card.canonicalize().unwrap();
+        let entry = formats::model::SourceEntry {
+            key: "gb/Orbit.gb".into(),
+            folder: "gb".into(),
+            path: place(&real.join("ROMs/gb/Orbit.gb")),
+            ..Default::default()
+        };
+        let root = place(&real);
+        let root = root.to_string_lossy();
+        let source = vault.catalog.add_source_on(&then, "es-de", None, &root).unwrap();
+        vault.catalog.keep_record(source, None, &entry).unwrap();
+        assert_eq!(problem(&vault, &card).unwrap(), Some(Problem::InSource));
+        // Only the list is left of it.
+        fs::remove_dir_all(card.join("ROMs")).unwrap();
+        assert_eq!(problem(&vault, &card).unwrap(), Some(Problem::InSource));
     }
 
     #[test]

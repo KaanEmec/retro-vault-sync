@@ -2,6 +2,7 @@
 
 use super::{Catalog, from_json, id_list, to_json};
 use crate::Result;
+use crate::drive::Volume;
 use formats::model::{SourceCollection, SourceEntry};
 use formats::paths::parent;
 use serde::Deserialize;
@@ -10,12 +11,14 @@ use std::path::{Path, PathBuf};
 
 const ARCADE_LIST: &str = "arcade_list";
 
-/// A library that was imported. The same root and product is the same source.
+/// A library that was imported. The same root and product on the same drive is the same source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Source {
     pub id: i64,
     pub product: String,
     pub version: Option<String>,
+    /// The drive, if it can be unplugged.
+    pub volume: Volume,
     /// Where it was, on the computer that imported it.
     pub root: String,
     pub imported_at: String,
@@ -82,14 +85,26 @@ impl Catalog {
         Ok(origins)
     }
 
-    /// Finds or adds a source and notes that it is imported now.
+    /// Finds or adds a source on the computer's own drive and notes that it is imported now.
     pub fn add_source(&self, product: &str, version: Option<&str>, root: &str) -> Result<i64> {
+        self.add_source_on(&Volume::default(), product, version, root)
+    }
+
+    /// The same for a source on a drive that can be unplugged.
+    pub fn add_source_on(
+        &self,
+        volume: &Volume,
+        product: &str,
+        version: Option<&str>,
+        root: &str,
+    ) -> Result<i64> {
         let id = self.rows(
-            "INSERT INTO sources (product, version, root) VALUES (?1, ?2, ?3)
-             ON CONFLICT (product, root) DO UPDATE SET version = excluded.version,
+            "INSERT INTO sources (product, version, root, volume, mount)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (product, volume, root) DO UPDATE SET version = excluded.version,
                imported_at = excluded.imported_at
              RETURNING id",
-            (product, version, root),
+            (product, version, root, &volume.id, volume.mount.to_string_lossy()),
             |r| r.get(0),
         )?;
         Ok(id[0])
@@ -101,6 +116,7 @@ impl Catalog {
                 id: r.get("id")?,
                 product: r.get("product")?,
                 version: r.get("version")?,
+                volume: Volume { id: r.get("volume")?, mount: r.get::<_, String>("mount")?.into() },
                 root: r.get("root")?,
                 imported_at: r.get("imported_at")?,
             })
@@ -119,10 +135,15 @@ impl Catalog {
         }
     }
 
-    /// Where the files of every source lay when it was imported.
-    pub(crate) fn source_places(&self) -> Result<Vec<SourcePlace>> {
+    /// Where the files of every source lay when it was imported. For sources on the drive `here`,
+    /// it is where they are now.
+    pub(crate) fn source_places(&self, here: &Volume) -> Result<Vec<SourcePlace>> {
         let mut places: Vec<SourcePlace> = Vec::new();
-        for Source { id, product, root, .. } in self.sources()? {
+        for Source { id, product, root, volume, .. } in self.sources()? {
+            let now = |path: PathBuf| match path.strip_prefix(&volume.mount) {
+                Ok(below) if volume.id == here.id => here.mount.join(below),
+                _ => path,
+            };
             let entries: Vec<(String, Place)> = self.rows(
                 "SELECT key, record FROM source_records WHERE source_id = ?1 ORDER BY key",
                 [id],
@@ -131,7 +152,8 @@ impl Catalog {
             let mut games = BTreeMap::new();
             let mut files = Vec::with_capacity(entries.len());
             let mut media = BTreeMap::new();
-            for (key, entry) in entries {
+            for (key, mut entry) in entries {
+                entry.path = now(entry.path);
                 // `<folder>/<path below it>` is the end of the path.
                 if !games.contains_key(&entry.folder)
                     && let Some(below) = key.strip_prefix(&entry.folder)
@@ -143,14 +165,15 @@ impl Catalog {
                 }
                 files.push(entry.path);
                 for file in entry.media {
-                    let Some(folder) = file.path.parent() else { continue };
+                    let path = now(file.path);
+                    let Some(folder) = path.parent() else { continue };
                     if !media.contains_key(folder) {
-                        media.insert(folder.to_path_buf(), file.path);
+                        media.insert(folder.to_path_buf(), path);
                     }
                 }
             }
             let media = media.into_values().collect();
-            places.push(SourcePlace { product, root: root.into(), games, files, media });
+            places.push(SourcePlace { product, root: now(root.into()), games, files, media });
         }
         Ok(places)
     }

@@ -80,7 +80,8 @@ fn work(
         return Err(Error::Refused(text));
     }
 
-    let source_id = catalog.add_source(
+    let source_id = catalog.add_source_on(
+        &source.volume,
         &source.library.product,
         source.library.version.as_deref(),
         &source.root(),

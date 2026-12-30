@@ -7,12 +7,14 @@ use super::titles;
 use super::tree::Tree;
 use crate::catalog::matches::Match;
 use crate::catalog::releases::{ReleaseKind, Role};
+use crate::drive::{self, Volume};
 use crate::group::Game;
 use crate::identify;
 use crate::progress::Progress;
 use crate::reference::Reference;
 use crate::scan::{FoundFile, Scan, note, scan};
 use crate::system_files;
+use crate::vault::volume_name;
 use crate::{Error, Result};
 use formats::arcade::{SetList, has_sets};
 use formats::detect::Found;
@@ -47,6 +49,8 @@ pub struct Lists<'a> {
 
 pub struct Source {
     pub request: Request,
+    /// The drive, if it can be unplugged.
+    pub(super) volume: Volume,
     pub library: SourceLibrary,
     /// Reader and scan together.
     pub notes: Vec<Note>,
@@ -131,6 +135,13 @@ impl FoundGame {
     }
 }
 
+impl Request {
+    pub(super) fn folder(&self) -> &Path {
+        let chosen = &self.chosen;
+        if chosen.is_file() { chosen.parent().unwrap_or(chosen) } else { chosen }
+    }
+}
+
 impl Source {
     /// Reads a recognised library and lists its files. Put the answer to a
     /// `ReadError::FolderMissing` into `request.found.moved` first. Of a product that the app
@@ -151,7 +162,12 @@ impl Source {
         lists: Lists,
         progress: &dyn Progress,
     ) -> Result<Source> {
+        let volume = match volume_name(request.folder()) {
+            Some(_) => drive::volume(request.folder())?,
+            None => Volume::default(),
+        };
         let mut source = Source {
+            volume,
             notes: library.notes.clone(),
             groups: Vec::new(),
             games: Vec::new(),

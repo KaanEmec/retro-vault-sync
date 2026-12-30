@@ -113,14 +113,17 @@ CREATE TABLE settings_files (
   PRIMARY KEY (file_id, emulator, preset)
 ) WITHOUT ROWID;
 
--- A library that was imported. The same root and product is the same source.
+-- A library that was imported. The same root and product on the same drive is the same source.
+-- `volume` and `mount` tell a drive that can be unplugged. They are empty for the computer's own.
 CREATE TABLE sources (
   id INTEGER PRIMARY KEY,
   product TEXT NOT NULL,
   version TEXT,
+  volume TEXT NOT NULL,
+  mount TEXT NOT NULL,
   root TEXT NOT NULL,
   imported_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-  UNIQUE (product, root)
+  UNIQUE (product, volume, root)
 );
 
 -- What the source said about one game, unknown fields included, as JSON of SourceEntry.

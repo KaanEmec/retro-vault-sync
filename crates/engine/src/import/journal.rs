@@ -84,14 +84,8 @@ pub(super) fn ready(vault: &Vault, source: &Source, operation: Option<i64>) -> R
     if others.any(|other| other.state == OperationState::Running) {
         return Err(Error::Refused("another import or export is still running".into()));
     }
-    drive_id(&source.request)
-}
-
-/// Tells the drive or card of a source from another one at the same path.
-fn drive_id(request: &Request) -> Result<Identity> {
-    let chosen = &request.chosen;
-    let folder = if chosen.is_file() { chosen.parent().unwrap_or(chosen) } else { chosen };
-    identity(folder)
+    // Tells the drive or card of a source from another one at the same path.
+    identity(source.request.folder())
 }
 
 /// Another card can have a library at the same path. Its games would come in as the rest of

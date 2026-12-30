@@ -1,6 +1,7 @@
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::questions::{Proposal, Question, QuestionState};
+use crate::drive::Volume;
 use crate::testing::vault;
 use fixtures::{rom, tree, write};
 use formats::model::Field;
@@ -245,4 +246,28 @@ fn a_converted_value_keeps_the_text_of_its_source() {
     let question = &open_questions(&vault)[0];
     vault.catalog.answer(&[question.id], QuestionState::Accepted).unwrap();
     assert_eq!(rating(&vault).raw.as_deref(), Some("0.70"));
+}
+
+#[test]
+fn two_cards_at_one_path_are_two_sources() {
+    let dir = tempdir().unwrap();
+    let list = |title: &str| {
+        format!("<gameList><game><path>./Orbit.gba</path><name>{title}</name></game></gameList>")
+    };
+    let card = |id: &str, title: &str| {
+        write(dir.path(), "ROMs/gba/Orbit.gba", &fixtures::bytes(1, 5000));
+        write(dir.path(), "ES-DE/gamelists/gba/gamelist.xml", list(title).as_bytes());
+        let mut source = read(dir.path());
+        source.volume = Volume { id: id.into(), mount: dir.path().into() };
+        source
+    };
+    let (_vault_dir, vault) = vault();
+    import(&vault, &card("A", "Orbit, the Long Way"));
+    let report = import(&vault, &card("B", "orbit_v2"));
+    assert_eq!((report.games_added, report.questions), (0, 1));
+    assert_eq!(titles(&vault), ["Orbit, the Long Way"]);
+    // The first card again, with a title that was changed on it.
+    let report = import(&vault, &card("A", "Orbit, the Short Way"));
+    assert_eq!((report.games_added, report.questions), (0, 0));
+    assert_eq!(titles(&vault), ["Orbit, the Short Way"]);
 }
