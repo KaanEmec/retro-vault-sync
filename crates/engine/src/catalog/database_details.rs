@@ -59,8 +59,8 @@ impl Catalog {
 
     /// Fills each empty field with the first database's value, and keeps the values of the
     /// others that differ from it. A field that has a value, an edit or was cleared meanwhile
-    /// stays as it is. The
-    /// whole run is one change that Undo takes back. Returns how many fields it filled.
+    /// stays as it is. The whole run is one change that Undo takes back. Returns how many
+    /// fields it filled.
     pub fn fill_from_databases(&self, found: &[Found]) -> Result<usize> {
         self.batch(|| {
             let mut filled: HashMap<Field, Vec<i64>> = HashMap::new();
