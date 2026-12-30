@@ -1,6 +1,6 @@
 //! What is at the destination now, and what that means for a planned file.
 
-use super::destination::within;
+use super::destination::{is_one_file, within};
 use super::file_names::{FileSystem, key};
 use super::manifest::{Manifest, Owner, digest, digest_of};
 use super::{PlannedFile, Reason, Source, State, What};
@@ -65,6 +65,23 @@ impl<'a> Destination<'a> {
 
     /// Compares one file with what is there.
     pub fn judge(&mut self, file: &mut PlannedFile) -> Result<()> {
+        let compared = self.compare(file);
+        self.or_unreadable(file, compared)
+    }
+
+    /// A file that can't be read is someone's until the person says otherwise. The others go on.
+    fn or_unreadable(&self, file: &mut PlannedFile, compared: Result<()>) -> Result<()> {
+        match compared {
+            Err(error) if is_one_file(&error, self.root) => {
+                file.state = State::Conflicting;
+                file.reason = Some(Reason::UnreadableThere);
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    fn compare(&mut self, file: &mut PlannedFile) -> Result<()> {
         let manifest = self.manifest;
         let Some((place, found)) = self.look(&file.path)? else {
             file.state = State::New;
@@ -87,15 +104,18 @@ impl<'a> Destination<'a> {
         } else {
             State::Conflicting
         };
-        if file.state == State::Conflicting {
-            file.reason = Some(Reason::ChangedThere);
-        }
+        file.reason = (file.state == State::Conflicting).then_some(Reason::ChangedThere);
         Ok(())
     }
 
     /// Finds a picture of the same game in another file type, which the launcher could show
     /// instead of ours. `others` are its possible paths.
     pub fn judge_rivals(&mut self, file: &mut PlannedFile, others: &[String]) -> Result<()> {
+        let compared = self.compare_rivals(file, others);
+        self.or_unreadable(file, compared)
+    }
+
+    fn compare_rivals(&mut self, file: &mut PlannedFile, others: &[String]) -> Result<()> {
         let manifest = self.manifest;
         if file.state != State::New {
             return Ok(());
@@ -106,7 +126,8 @@ impl<'a> Destination<'a> {
             match owner {
                 // The type was a guess, and the real one is there already.
                 Owner::App(entry) if entry.made_from == file.made_from => {
-                    file.planned_as = Some(std::mem::replace(&mut file.path, other.clone()));
+                    let planned = std::mem::replace(&mut file.path, other.clone());
+                    file.planned_as.get_or_insert(planned);
                     file.size = entry.size;
                     file.state = State::Identical;
                 }

@@ -5,16 +5,18 @@ use super::destination::{
     self, Drive, Identity, Space, check_apart, check_closed, drive_of, identity,
 };
 use super::file_names::{self, FileSystem, Planned};
+use super::manifest::Manifest;
 use super::{Blocker, destination::usual_block};
+use crate::catalog::sources::SourcePlace;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::detect::{Found, detect};
 use formats::model::{ExportGame, Moved};
 use formats::read::handheld::console_folders;
-use formats::rules::Target;
+use formats::rules::{self, Target};
 use formats::write::place;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Why nothing can be written to a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -102,13 +104,44 @@ pub fn problem(vault: &Vault, root: &Path) -> Result<Option<Problem>> {
     if refused(check_apart(root, &[vault.root().to_path_buf()]))? {
         return Ok(Some(Problem::InVault));
     }
-    // Another card can have the path of a source that isn't connected any more.
-    let mut sources = vault.catalog.source_folders()?;
-    sources.retain(|folder| folder.is_dir());
-    if refused(check_apart(root, &sources))? {
+    if refused(check_apart(root, &source_folders(vault, root)?))? {
         return Ok(Some(Problem::InSource));
     }
     Ok((!is_writable(root)).then_some(Problem::ReadOnly))
+}
+
+/// The folders with the games, pictures and lists of every source that is still there. An
+/// export changes lists without a question, so they matter as much as the games.
+fn source_folders(vault: &Vault, destination: &Path) -> Result<Vec<PathBuf>> {
+    let written = Manifest::load(destination, &[])?;
+    // Another card can have the path of a source that isn't connected any more. After an export
+    // it has the same files as well, and those are the app's own copies.
+    let is_original = |file: &PathBuf| file.exists() && !written.has(file);
+    let mut folders = Vec::new();
+    for source in vault.catalog.source_places()? {
+        let beside = [lists(&source), source.media].concat();
+        if source.files.iter().chain(&beside).any(is_original) {
+            folders.extend(source.games.into_values());
+            folders.extend(beside.iter().filter_map(|file| file.parent()).map(Path::to_path_buf));
+        }
+    }
+    folders.retain(|folder| folder.is_dir());
+    folders.sort();
+    folders.dedup();
+    Ok(folders)
+}
+
+/// Where a library of this product keeps its lists.
+fn lists(source: &SourcePlace) -> Vec<PathBuf> {
+    let mut lists = Vec::new();
+    for target in rules::all().iter().filter(|target| target.product == source.product) {
+        for folder in source.games.keys() {
+            let game = ExportGame { folder: folder.clone(), ..Default::default() };
+            let of_folder = target.lists.iter().map(|list| place(target, list, &game));
+            lists.extend(of_folder.map(|list| source.root.join(list)));
+        }
+    }
+    lists
 }
 
 /// Fails with the same words for every caller that goes on to write.
@@ -398,7 +431,7 @@ mod tests {
     fn an_imported_library_is_never_an_export_destination() {
         let (dir, vault) = vault();
         let games = dir.path().join("old/ROMs/psx/Sea");
-        fs::create_dir_all(&games).unwrap();
+        fixtures::write(&games, "Voyage.chd", b"voyage");
         fs::create_dir(dir.path().join("old/out")).unwrap();
         let entry = formats::model::SourceEntry {
             key: "psx/Sea/Voyage.chd".into(),

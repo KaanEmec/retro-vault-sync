@@ -102,6 +102,11 @@ pub fn check_same(previewed: &Identity) -> Result<()> {
     compare(previewed, identity(&previewed.path)?)
 }
 
+/// Whether an error is about one file, because the destination itself still answers.
+pub(super) fn is_one_file(error: &Error, root: &Path) -> bool {
+    matches!(error, Error::Io { .. }) && std::fs::read_dir(root).is_ok()
+}
+
 fn compare(previewed: &Identity, now: Identity) -> Result<()> {
     if *previewed == now {
         Ok(())
