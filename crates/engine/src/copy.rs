@@ -29,14 +29,14 @@ pub fn add(
     let known = vault.catalog.files_with_sha256(&[sha256.to_string()])?.remove(sha256);
     // A changed file no longer has these bytes, and its new ones are not ours to replace.
     if let Some(file) = known.filter(|file| file.status != Status::Changed) {
-        if !vault.resolve(&file.path)?.is_file() {
+        if !has_bytes(&vault.resolve(&file.path)?, sha256, progress)? {
             put_back(vault, &file, source, sha256, progress)?;
         }
         return Ok(file.id);
     }
     // A copy that was finished before the catalog heard of it is not made again.
     let finished = vault.catalog.file_at(wanted)?.is_none()
-        && hash::sha256(&vault.resolve(wanted)?, progress).is_ok_and(|found| found == sha256);
+        && has_bytes(&vault.resolve(wanted)?, sha256, progress)?;
     let path = if finished { wanted.to_string() } else { free_place(vault, wanted, &|_| false)? };
     let place = vault.resolve(&path)?;
     if !finished {
@@ -46,6 +46,14 @@ pub fn add(
     let sha256 = Some(sha256.to_string());
     let mtime = modified(&about);
     vault.catalog.add_file(&NewFile { path, kind, size: about.len(), mtime, sha256 })
+}
+
+/// Whether a file is there and can be read as it should be.
+fn has_bytes(place: &Path, sha256: &str, progress: &dyn Progress) -> Result<bool> {
+    match hash::sha256(place, progress) {
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        found => Ok(found.is_ok_and(|found| found == sha256)),
+    }
 }
 
 /// Gives a missing or changed file of the catalog its content back, at its own place. A
@@ -170,5 +178,19 @@ mod tests {
         assert_eq!(add(&vault, &file, &sha, FileKind::Rom, "roms/nes/b.nes", &()).unwrap(), id);
         let stored = vault.catalog.files(&[id]).unwrap().remove(0);
         assert_eq!((stored.path.as_str(), stored.status), ("roms/nes/a.nes", Status::Available));
+    }
+
+    #[test]
+    fn a_damaged_copy_that_nobody_noticed_gets_its_bytes_back() {
+        let (dir, vault) = vault();
+        let (file, sha) = source(dir.path(), "one.bin", b"one");
+        let id = put(&vault, FileKind::Bios, "bios/psx/a.bin", b"one");
+        let place = vault.root().join("bios/psx/a.bin");
+        for damaged in [&b""[..], b"0ne"] {
+            fs::write(&place, damaged).unwrap();
+            let added = add(&vault, &file, &sha, FileKind::Bios, "bios/psx/a.bin", &()).unwrap();
+            assert_eq!((added, fs::read(&place).unwrap()), (id, b"one".to_vec()));
+        }
+        assert_eq!(fs::read(dir.path().join("bin/a.bin")).unwrap(), b"0ne", "nothing is lost");
     }
 }
