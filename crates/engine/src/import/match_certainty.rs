@@ -21,7 +21,7 @@ use formats::arcade::has_sets;
 use formats::model::{Field, MediaType, SourceEntry};
 use formats::names::{self, title_key};
 use formats::paths::{file_name, file_stem};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 /// One of the two games, as far as comparing them goes.
@@ -377,6 +377,16 @@ pub fn candidates(
         });
     }
     Ok(found)
+}
+
+/// The accepted matches that `candidates` call the very same file, for [`Choices::same_files`].
+pub fn same_files(candidates: &[Candidate], matched: &BTreeMap<String, i64>) -> BTreeSet<String> {
+    let same = |candidate: &Candidate| {
+        let release = matched.get(&candidate.key)?;
+        let found = candidate.suggestions.iter().find(|found| found.release == *release)?;
+        (found.verdict == Verdict::SameFile).then(|| candidate.key.clone())
+    };
+    candidates.iter().filter_map(same).collect()
 }
 
 /// The suggestion that the person accepted for a game of the source, by its position, with its

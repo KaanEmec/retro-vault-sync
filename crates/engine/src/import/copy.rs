@@ -331,9 +331,10 @@ impl<'a> Run<'a> {
         let mut is_other_edition = false;
         if is_match {
             let (release, verdict) = self.matched(game, system)?;
-            // One judgement with the plan and Compare: only the very file gives all of its
-            // details (D-52). For a list entry, the checksums it holds decide.
-            is_other_edition = verdict != Verdict::SameFile;
+            // Only the very file gives all of its details (D-52), and only if Check matches
+            // showed it so. For a list entry, the checksums it holds decide.
+            let was_shown = self.choices.same_files.contains(game.key());
+            is_other_edition = !(was_shown && verdict == Verdict::SameFile);
             existing = Some(release);
         }
         // The plan judged by samples; the route and the limit go by the game found now.

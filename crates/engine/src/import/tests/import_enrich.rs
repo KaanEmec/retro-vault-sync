@@ -5,7 +5,7 @@ use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::questions::{Proposal, QuestionState};
 use crate::import::enrich::Effects;
-use crate::import::match_certainty::{Likeness, Verdict, candidates};
+use crate::import::match_certainty::{Likeness, Verdict, candidates, same_files};
 use crate::import::plan::Blocker;
 use crate::testing::vault;
 use fixtures::{Snapshot, png, rom, write};
@@ -606,7 +606,10 @@ fn an_accepted_match_of_the_very_file_brings_all_its_details_and_another_edition
         asked.iter().filter(|d| d.kind == Kind::Detail(Field::Title)).map(|d| d.release).collect();
     titles_asked.sort();
     assert_eq!(titles_asked, [hopper, racer], "only the same files' titles differ");
-    let report = start(&vault, &source, &choices, &()).unwrap();
+    // The import starts with what Check matches showed.
+    let same_files = same_files(&found, &matched);
+    assert_eq!(same_files, [key("Hopper").to_string(), key("Racer").to_string()].into());
+    let report = start(&vault, &source, &Choices { same_files, ..choices }, &()).unwrap();
     assert_eq!((report.games_added, report.games_existing, report.games_updated), (0, 3, 3));
 
     let game = |id| vault.catalog.releases(&[id]).unwrap().remove(0);

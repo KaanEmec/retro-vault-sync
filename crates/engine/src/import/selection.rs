@@ -13,19 +13,6 @@ use crate::vault::Vault;
 use formats::model::Field;
 use serde::{Deserialize, Serialize};
 
-/// What a change of the selection is about.
-#[derive(Debug, Clone, Copy)]
-pub enum Pick<'a> {
-    /// Every game of the source: Select everything.
-    Everything,
-    /// The games of a group, by its id.
-    System(&'a str),
-    /// The games of a list from every system, by the list's id.
-    List(&'a str),
-    /// Games by entry key, such as all that a search shows.
-    Games(&'a [String]),
-}
-
 formats::named_enum! {
     /// Whether an import takes a game, and why.
     Take {
@@ -74,46 +61,6 @@ pub struct GameRow {
     pub status: Status,
     /// The game of the vault that it is.
     pub vault_game: Option<i64>,
-}
-
-impl Choices {
-    /// Starts Only a part. When the last import of the source left games out, the others are
-    /// ticked and those aren't. Otherwise nothing is ticked.
-    pub fn only_a_part(&mut self, source: &Source) {
-        let keys = source.games.iter().map(FoundGame::key);
-        let kept = keys.filter(|key| !self.left_out.is_empty() && !self.left_out.contains(*key));
-        self.picked = Some(kept.map(str::to_string).collect());
-    }
-
-    /// Adds games to the selection of Only a part, or takes them out with `on` false. The first
-    /// change starts it with [`Choices::only_a_part`]. A game that a taken one needs still comes
-    /// along.
-    pub fn pick(&mut self, source: &Source, pick: Pick, on: bool) {
-        if self.picked.is_none() {
-            self.only_a_part(source);
-        }
-        let games = &source.games;
-        let keys: Vec<&str> = match pick {
-            Pick::Everything => games.iter().map(FoundGame::key).collect(),
-            Pick::System(id) => {
-                let of_group = |game: &&FoundGame| source.groups[game.group].id == id;
-                games.iter().filter(of_group).map(FoundGame::key).collect()
-            }
-            Pick::List(id) => match source.lists.iter().find(|list| list.id == id) {
-                Some(list) => list.games.iter().map(|&index| games[index].key()).collect(),
-                None => Vec::new(),
-            },
-            Pick::Games(keys) => keys.iter().map(String::as_str).collect(),
-        };
-        let picked = self.picked.get_or_insert_default();
-        for key in keys {
-            if on {
-                picked.insert(key.to_string());
-            } else {
-                picked.remove(key);
-            }
-        }
-    }
 }
 
 /// For each game of the source, whether the import takes it. A game of a folder that is left

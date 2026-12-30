@@ -43,15 +43,19 @@ pub struct Choices {
     /// What may replace media and details of games that the vault has.
     #[serde(default, skip_serializing_if = "Overwrite::is_usual")]
     pub overwrite: Overwrite,
-    /// Only a part: the games that the person chose, by entry key, changed with
-    /// [`Choices::pick`], and empty when the person takes that route. `None` takes every game
-    /// of the included groups, also those in `left_out` (D-48).
+    /// Only a part: the games that the person ticked, by entry key. `None` takes every game of
+    /// the included groups, also those in `left_out` (D-48).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picked: Option<BTreeSet<String>>,
     /// Games that the last import of the source left out, by entry key. Only a part starts with
     /// them unticked; Everything takes them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub left_out: BTreeSet<String>,
+    /// Accepted matches that Check matches showed as the very same file, by entry key. Only
+    /// these bring all their details, and only while the file still is the same, so that an
+    /// import never brings more than the person saw. Set when the import starts.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub same_files: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,6 +77,7 @@ impl Default for Choices {
             overwrite: Overwrite::default(),
             picked: None,
             left_out: BTreeSet::new(),
+            same_files: BTreeSet::new(),
         }
     }
 }

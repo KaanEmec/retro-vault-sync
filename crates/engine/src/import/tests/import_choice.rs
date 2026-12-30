@@ -4,7 +4,8 @@ use super::arcade_import::{library, sets};
 use super::*;
 use crate::import::match_certainty::Matcher;
 use crate::import::plan::Blocker;
-use crate::import::selection::{Pick, Status, Take};
+use crate::import::selection::{Status, Take};
+use crate::import::source::FoundGame;
 use crate::reference::Reference;
 use crate::testing::vault;
 use fixtures::{Snapshot, bytes, disc, rom, tree, zip};
@@ -53,11 +54,43 @@ fn key(source: &Source, name: &str) -> String {
     game.unwrap_or_else(|| panic!("no {name}")).key().to_string()
 }
 
+/// What the window ticks: the games of a group, of a list from every system, or single games.
+#[derive(Clone, Copy)]
+enum Pick<'a> {
+    System(&'a str),
+    List(&'a str),
+    Games(&'a [String]),
+}
+
+/// Ticks games of Only a part, or unticks them with `on` false, as the window does.
+fn pick(choices: &mut Choices, source: &Source, pick: Pick, on: bool) {
+    let games = &source.games;
+    let keys: Vec<&str> = match pick {
+        Pick::System(id) => {
+            let of_group = |game: &&FoundGame| source.groups[game.group].id == id;
+            games.iter().filter(of_group).map(FoundGame::key).collect()
+        }
+        Pick::List(id) => {
+            let list = source.lists.iter().find(|list| list.id == id).unwrap();
+            list.games.iter().map(|&index| games[index].key()).collect()
+        }
+        Pick::Games(keys) => keys.iter().map(String::as_str).collect(),
+    };
+    let picked = choices.picked.get_or_insert_default();
+    for key in keys {
+        if on {
+            picked.insert(key.to_string());
+        } else {
+            picked.remove(key);
+        }
+    }
+}
+
 /// Only a part, with nothing chosen at first.
 fn only(source: &Source, picks: &[Pick]) -> Choices {
     let mut choices = Choices { picked: Some(Default::default()), ..Choices::default() };
-    for pick in picks {
-        choices.pick(source, *pick, true);
+    for one in picks {
+        pick(&mut choices, source, *one, true);
     }
     choices
 }
@@ -148,7 +181,7 @@ fn an_arcade_game_brings_the_sets_it_needs_also_when_they_werent_ticked() {
 
     // Taking the parent out leaves it with the game that needs it.
     let mut fewer = choices.clone();
-    fewer.pick(&source, Pick::Games(&[key(&source, "orbitk.zip")]), false);
+    pick(&mut fewer, &source, Pick::Games(&[key(&source, "orbitk.zip")]), false);
     assert_eq!(planned(&source, &fewer, None).along.len(), 3);
 
     let (_vault_dir, vault) = vault();
@@ -190,7 +223,7 @@ fn taking_a_game_out_in_one_view_takes_it_out_of_the_others_with_partial_ticks()
     assert_eq!((group(&plan, "snes").chosen, group(&plan, "snes").games), (2, 2));
     assert_eq!((list(&plan, "favourites").chosen, list(&plan, "collection/Trip").chosen), (1, 2));
 
-    choices.pick(&source, Pick::Games(&[key(&source, "Orbit.sfc")]), false);
+    pick(&mut choices, &source, Pick::Games(&[key(&source, "Orbit.sfc")]), false);
     let plan = planned(&source, &choices, None);
     assert_eq!(plan.new_games, 2);
     assert_eq!((group(&plan, "snes").chosen, group(&plan, "snes").games), (1, 2));
@@ -199,7 +232,7 @@ fn taking_a_game_out_in_one_view_takes_it_out_of_the_others_with_partial_ticks()
     assert_eq!(list(&plan, "favourites").chosen, 1);
     assert_eq!(take(&source, &plan, "Orbit"), Take::Out);
 
-    choices.pick(&source, Pick::System("gb"), false);
+    pick(&mut choices, &source, Pick::System("gb"), false);
     let plan = planned(&source, &choices, None);
     assert_eq!((list(&plan, "collection/Trip").chosen, plan.new_games), (0, 1));
 }
@@ -235,7 +268,7 @@ fn every_game_is_listed_with_its_file_and_the_vault_game_it_is_and_all_new_ones_
     let keys: Vec<String> =
         rows.into_iter().filter(|row| row.status == Status::New).map(|row| row.id).collect();
     let mut all_new = choices.clone();
-    all_new.pick(&source, Pick::Games(&keys), true);
+    pick(&mut all_new, &source, Pick::Games(&keys), true);
     let plan = planned(&source, &all_new, Some(&vault));
     assert_eq!((plan.new_games, plan.existing_games), (4, 0));
 }
@@ -398,7 +431,7 @@ fn an_unknown_folder_is_asked_for_only_when_one_of_its_games_is_chosen() {
     assert!(!plan.blockers.contains(&Blocker::Question));
     assert!(!group(&plan, "Shelf").question);
 
-    choices.pick(&source, Pick::System("Shelf"), true);
+    pick(&mut choices, &source, Pick::System("Shelf"), true);
     let plan = planned(&source, &choices, None);
     assert!(plan.blockers.contains(&Blocker::Question));
     assert!(group(&plan, "Shelf").question);
@@ -447,17 +480,18 @@ fn a_second_import_remembers_what_was_left_out_and_the_answers_for_unknown_folde
     assert_eq!(remembered_answers, answers);
     assert_eq!(next.picked, None, "the route Everything is the usual one");
 
-    // Only a part starts with what was left out unticked, and the rest ticked.
-    let mut part = next.clone();
-    part.only_a_part(&again);
+    // The window starts Only a part with what was left out unticked, and the rest ticked.
+    let keys = again.games.iter().map(FoundGame::key);
+    let kept = keys.filter(|key| !next.left_out.contains(*key)).map(str::to_string).collect();
+    let part = Choices { picked: Some(kept), ..next.clone() };
     let plan = planned(&again, &part, Some(&vault));
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     assert_eq!((plan.new_games, plan.existing_games), (1, 2));
     let take = |title: &str| take(&again, &plan, title);
     assert_eq!((take("Tide"), take("Wave"), take("Bee")), (Take::Out, Take::Chosen, Take::Out));
-    // Taking one out starts there too, and doesn't take out everything else.
-    let mut fewer = next.clone();
-    fewer.pick(&again, Pick::Games(&[key(&again, "Wave.gb")]), false);
+    // Taking one out leaves the others ticked.
+    let mut fewer = part.clone();
+    pick(&mut fewer, &again, Pick::Games(&[key(&again, "Wave.gb")]), false);
     assert_eq!(planned(&again, &fewer, Some(&vault)).existing_games, 2);
 
     // Everything takes all games again, and leaves out only the folder left out.
@@ -534,7 +568,7 @@ fn with_20000_games_a_change_shows_its_new_numbers_within_half_a_second() {
     let mut fastest = Duration::MAX;
     for round in 0..3 {
         let started = Instant::now();
-        choices.pick(&source, Pick::System("gb42"), round % 2 == 0);
+        pick(&mut choices, &source, Pick::System("gb42"), round % 2 == 0);
         let plan = plan(&source, &choices, &goal).unwrap();
         let shown = games(&source, &choices, Some(&compared));
         fastest = fastest.min(started.elapsed());
