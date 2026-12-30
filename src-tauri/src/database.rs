@@ -131,9 +131,6 @@ pub struct DatabaseSource {
     #[serde(flatten)]
     pub source: &'static Source,
     pub site: String,
-    /// Whether a list changed since it was downloaded, `None` when it never was or the site
-    /// didn't say.
-    pub changed: Option<bool>,
 }
 
 /// The consoles of the open vault.
@@ -141,21 +138,25 @@ fn vault_systems(app: &App) -> Result<Vec<String>> {
     app.read(|vault| Ok(vault.catalog.totals()?.into_iter().map(|t| t.system).collect()))
 }
 
-/// The databases for the consoles of this vault. Sites of databases that were downloaded are
-/// asked at most once a day whether a list changed.
+/// The databases for the consoles of this vault. No site is asked.
 pub fn database_sources(app: &App) -> Result<Vec<DatabaseSource>> {
     let systems = vault_systems(app)?;
     let offered = sources::SOURCES.iter().filter(|source| sources::is_offered(source, &systems));
     Ok(offered
-        .map(|source| {
-            let changed = sources::check(source, &systems, &added(app), sources::today())
-                .unwrap_or_else(|error| {
-                    log::failure(app, "asking whether a database changed", &error.into());
-                    None
-                });
-            DatabaseSource { source, site: sources::host(source.address).into(), changed }
-        })
+        .map(|source| DatabaseSource { source, site: sources::host(source.address) })
         .collect())
+}
+
+/// Whether a list of a database that was added for this vault changed on its site, `None` when
+/// none was added. A site is asked about a list at most once a day.
+pub fn check_database(app: &App, source: String) -> Result<Option<bool>> {
+    let source = sources::source(&source)?;
+    let (systems, folder) = (vault_systems(app)?, added(app));
+    sources::check(source, &systems, &folder, sources::today()).or_else(|error| {
+        log::failure(app, "asking whether a database changed", &error.into());
+        // The answer from before stands, and the site isn't asked again today.
+        Ok(sources::check(source, &systems, &folder, sources::today())?)
+    })
 }
 
 /// Downloads a database after the person's yes, and reads it as a file from the computer.

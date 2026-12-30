@@ -128,7 +128,6 @@ const sources: T.DatabaseSource[] = [
     credit: 'discs.example, whose site calls the data public domain.',
     how: 'redump',
     site: 'discs.example',
-    changed: null,
   },
   {
     id: 'nplayers',
@@ -140,7 +139,6 @@ const sources: T.DatabaseSource[] = [
     credit: 'players.example, CC BY-SA 3.0.',
     how: 'arcade',
     site: 'players.example',
-    changed: true,
   },
   {
     id: 'no-intro',
@@ -152,7 +150,6 @@ const sources: T.DatabaseSource[] = [
     credit: 'cartridges.example. Added by you.',
     how: 'person',
     site: 'cartridges.example',
-    changed: null,
   },
 ]
 
@@ -209,6 +206,7 @@ function databaseApi(world: World) {
       read = null
     },
     databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
+    checkDatabase: async (id: string) => (id === 'nplayers' ? true : null),
     async downloadDatabase(id: string): Promise<T.DatabaseFile> {
       const source = sources.find((one) => one.id === id && one.how !== 'person')
       if (!source) return fail('refused', 'The app may not download this database.')

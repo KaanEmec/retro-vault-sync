@@ -347,14 +347,24 @@ test('a dropped list file opens in Settings, and cancelling adds nothing', async
 })
 
 test('a database is downloaded only after a yes and added like a file', async () => {
-  const { user, world } = await openSettings()
+  let answer = () => {}
+  const { user, world } = await openSettings((_, api) => {
+    const check = api.checkDatabase
+    api.checkDatabase = async (source) => {
+      await new Promise<void>((done) => (answer = done))
+      return check(source)
+    }
+  })
   world.tick = 5
   await database()
   await user.click(button('Download a database'))
+  // The list shows at once, and whether a list changed follows when the sites answer.
   const list = await screen.findByRole('list', { name: 'Download' })
   expect(list).toHaveTextContent('Disc Preservation List')
   expect(list).toHaveTextContent('About 0.1 MB per console · Public domain · discs.example')
-  expect(list).toHaveTextContent('A newer version is on its site.')
+  expect(list).not.toHaveTextContent('A newer version is on its site.')
+  answer()
+  expect(await within(list).findByText('A newer version is on its site.')).toBeVisible()
   await user.click(button('Download Disc Preservation List?'))
   expect(dialog()).toHaveTextContent('Licence')
   expect(dialog()).toHaveTextContent('The request names only the app and its version.')

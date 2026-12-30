@@ -19,10 +19,18 @@
   let sources = $state.raw<DatabaseSource[] | null>(null)
   let asking = $state.raw<DatabaseSource | null>(null)
   let opened = $state('')
+  /** Filled in as each site answers, after the list shows. */
+  let changed = $state<Record<string, boolean | null>>({})
 
   $effect(() => {
     api.databaseSources().then(
-      (all) => (sources = all),
+      (all) => {
+        sources = all
+        for (const { id } of all.filter((one) => one.how !== 'person')) {
+          // Without a connection nothing is said.
+          api.checkDatabase(id).then((answer) => (changed[id] = answer), () => {})
+        }
+      },
       (error) => {
         onclose()
         app.fail(error)
@@ -84,7 +92,7 @@
               <b>{source.name}</b>
               <small>{source.content}</small>
               <small>{source.size} · {source.licence} · {source.site}</small>
-              {#if source.changed}<small role="status">{words.changed}</small>{/if}
+              {#if changed[source.id]}<small role="status">{words.changed}</small>{/if}
             </div>
             <Button
               icon="import"

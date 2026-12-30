@@ -1176,8 +1176,6 @@ export interface DatabaseSource {
   credit: string
   how: 'redump' | 'libretro' | 'arcade' | 'mameRelease' | 'person'
   site: string
-  /** A list changed since it was downloaded. `null` when it never was or the site didn't say. */
-  changed: boolean | null
 }
 
 /** The lists of one console, as their names call it. */
