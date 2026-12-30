@@ -4,7 +4,7 @@ use super::arcade;
 use super::pictures::{self, Loose, Picture};
 use super::saves;
 use super::titles;
-use super::tree::{Tree, finished};
+use super::tree::Tree;
 use crate::catalog::releases::{Match, ReleaseKind, Role};
 use crate::group::Game;
 use crate::identify;
@@ -179,7 +179,7 @@ impl Source {
         pictures.retain(|picture: &Picture| !listed.contains(picture.file.path.as_path()));
         source.keep_only_chosen_file();
         if let Some(folder) = source.request.media.clone().or_else(|| source.media_beside()) {
-            let artwork = finished(scan(&folder, progress)?)?;
+            let artwork = scan(&folder, progress)?;
             source.notes.extend(artwork.notes.iter().cloned());
             // A folder inside the source was seen already.
             pictures.retain(|old| !old.file.path.starts_with(&folder));

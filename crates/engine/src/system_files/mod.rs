@@ -10,7 +10,8 @@ pub(crate) mod sources;
 mod tests;
 
 pub use settings::FoundSettings;
-pub use sources::{Found, FoundSystemFile, Kept, add, find};
+pub use sources::{Found, FoundSystemFile, Kept, find};
+pub(crate) use sources::{add_file, add_settings};
 
 use crate::catalog::files::{Affected, Problem, Status, StoredFile};
 use crate::catalog::system::{SettingsUse, SystemGroup};

@@ -26,8 +26,6 @@ pub struct Scan {
     pub files: Vec<FoundFile>,
     /// What was left out or can't be used, and why.
     pub notes: Vec<Note>,
-    /// False when the scan was stopped. `files` then holds what was found until then.
-    pub complete: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,16 +71,12 @@ pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
     let started = SystemTime::now();
     let mut walk = Walk {
         real_root: real_root.clone(),
-        scan: Scan { root, files: Vec::new(), notes: Vec::new(), complete: true },
+        scan: Scan { root, files: Vec::new(), notes: Vec::new() },
         trail: BTreeSet::new(),
         links: 0,
         progress,
     };
-    match walk.folder("", &real_root) {
-        Ok(()) => {}
-        Err(Error::Cancelled) => walk.scan.complete = false,
-        Err(other) => return Err(other),
-    }
+    walk.folder("", &real_root)?;
     let mut scan = walk.scan;
     scan.files.sort_by(|a, b| a.path.cmp(&b.path));
     note_changes(&mut scan, started);

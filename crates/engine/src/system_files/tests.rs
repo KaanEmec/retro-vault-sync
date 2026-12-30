@@ -40,6 +40,16 @@ fn find_in(folder: &Path) -> Found {
     find(&[folder.to_path_buf()], &[], &[], &()).unwrap()
 }
 
+/// Copies everything into the vault, as an import does.
+fn add(vault: &Vault, found: &Found) -> Vec<Kept> {
+    let sources = vault.catalog.sources().unwrap();
+    let games = sources.iter().flat_map(|source| vault.catalog.known_entries(source.id).unwrap());
+    let games = games.filter_map(|(key, game)| Some((key, game?))).collect();
+    let files = found.files.iter().map(|file| add_file(vault, file, &()));
+    let settings = found.settings.iter().map(|one| add_settings(vault, one, &games, &()));
+    files.chain(settings).collect::<Result<_>>().unwrap()
+}
+
 fn row<'a>(rows: &'a [Row], name: &str) -> &'a Row {
     rows.iter().find(|row| row.name == name).unwrap_or_else(|| panic!("no {name} in {rows:#?}"))
 }
@@ -51,14 +61,14 @@ fn two_files_with_one_name_are_both_kept_and_equal_ones_once() {
     write(&source, "scph5501.bin", b"one");
     write(&source, "old/SCPH5501.bin", b"two");
     write(&source, "copy/scph5501.bin", b"one");
-    let kept = add(&vault, &find_in(&source), None, &()).unwrap();
+    let kept = add(&vault, &find_in(&source));
     let mut paths: Vec<_> = kept.into_iter().map(|kept| kept.path).collect();
     paths.sort();
     assert_eq!(paths, ["bios/psx/scph5501 (2).bin", "bios/psx/scph5501.bin"]);
     let rows = rows(&vault, None).unwrap();
     assert_eq!(rows.iter().filter(|row| row.name == "scph5501.bin").count(), 2);
     // Adding the same folder again changes nothing.
-    add(&vault, &find_in(&source), None, &()).unwrap();
+    add(&vault, &find_in(&source));
     assert_eq!(vault.catalog.file_count().unwrap(), 2);
 }
 
@@ -67,7 +77,7 @@ fn a_file_of_several_consoles_is_stored_once() {
     let (dir, vault) = vault();
     let source = dir.path().join("system");
     write(&source, "dsp1b.program.rom", b"invented chip");
-    add(&vault, &find_in(&source), None, &()).unwrap();
+    add(&vault, &find_in(&source));
     assert_eq!(vault.catalog.file_count().unwrap(), 1);
     let uses = vault.catalog.system_files().unwrap();
     assert!(uses.len() > 1);
@@ -154,10 +164,10 @@ fn settings_with_a_personal_folder_are_kept_as_they_are_and_named() {
 #[test]
 fn settings_are_linked_to_their_game_console_and_core() {
     let (dir, vault) = vault();
-    let (source, orbit) = import_orbit(&vault);
+    let (_, orbit) = import_orbit(&vault);
     let hint = retroarch(&dir.path().join("card/RetroArch"));
     let found = find(&[], &[hint], &[], &()).unwrap();
-    let kept = add(&vault, &found, Some(source), &()).unwrap();
+    let kept = add(&vault, &found);
 
     let base = "configs/retroarch/default/config";
     let override_ = kept.iter().find(|kept| kept.path.ends_with("Orbit.cfg")).unwrap();
@@ -207,7 +217,7 @@ fn a_password_is_found_nowhere_in_the_vault() {
     let (dir, vault) = vault();
     let hint = retroarch(&dir.path().join("card/RetroArch"));
     let found = find(&[], &[hint], &[], &()).unwrap();
-    add(&vault, &found, None, &()).unwrap();
+    add(&vault, &found);
     let left_out: Vec<_> = found.left_out.iter().filter(|note| note.code == "login").collect();
     let names = left_out.iter().map(|note| note.path.as_ref().unwrap().file_name().unwrap());
     assert_eq!(names.collect::<Vec<_>>(), ["Glide.cfg", "retroarch.cfg"]);
@@ -317,7 +327,7 @@ fn an_update_file_waits_for_its_installation() {
     let (dir, vault) = vault();
     let source = dir.path().join("bios");
     write(&source, "PS3UPDAT.PUP", b"invented update");
-    add(&vault, &find_in(&source), None, &()).unwrap();
+    add(&vault, &find_in(&source));
     let rows = rows(&vault, None).unwrap();
     let update = row(&rows, "PS3UPDAT.PUP");
     assert_eq!((update.group, update.condition), (Group::Firmware, Condition::InstallationNeeded));

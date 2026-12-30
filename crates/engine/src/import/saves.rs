@@ -1,8 +1,8 @@
 //! Saved games. They are counted and named, and never copied.
 
+use crate::Result;
 use crate::progress::Progress;
 use crate::scan::{extension, file_name, scan};
-use crate::{Error, Result};
 use formats::detect::Found;
 use formats::rules;
 use std::path::PathBuf;
@@ -78,9 +78,6 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
     let mut saves = Vec::new();
     for folder in folders {
         let scan = scan(&folder, progress)?;
-        if !scan.complete {
-            return Err(Error::Cancelled);
-        }
         // The MinUI family keeps its states among its own lists and logs.
         let is_mixed = folder.ends_with(".userdata");
         let files = scan.files.iter().filter(|file| !is_mixed || is_save(&file.path, file.size));

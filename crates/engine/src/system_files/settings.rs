@@ -64,7 +64,6 @@ pub(super) fn collect(
         return Ok(());
     }
     let scan = scan(&hint.path, progress)?;
-    progress.check()?;
     for file in &scan.files {
         let path = scan.full_path(&file.path);
         if is_main_file(&file.path) {

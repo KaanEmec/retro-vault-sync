@@ -18,12 +18,12 @@ use crate::export::own::OwnCard;
 use crate::hash;
 use crate::progress::Progress;
 use crate::scan::{extension, stem};
-use crate::system_files::{self, Found};
+use crate::system_files::{self, Kept};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
 use formats::model::MediaType;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Folder in `media/` for artwork that waits for its game.
 const UNMATCHED: &str = "unmatched";
@@ -222,46 +222,48 @@ impl<'a> Run<'a> {
 
     /// The games are in the catalog now, and settings can be linked to them.
     fn system_files(&mut self) -> Result<()> {
-        let found = &self.source.system;
+        let games = again::known_entries(self.source, self.vault)?;
         let quiet = Quiet(self.meter.progress);
-        let mut kept = Vec::new();
-        let mut failed = Vec::new();
-        for file in &found.files {
-            let one = Found { files: vec![file.clone()], ..Found::default() };
-            match system_files::add(self.vault, &one, None, &quiet) {
-                Ok(added) => kept.extend(added),
-                Err(error) => failed.push((file.path.display().to_string(), error)),
-            }
+        let source = self.source;
+        self.report.system_files.clear();
+        for file in &source.system.files {
+            self.note_kept(&file.path, system_files::add_file(self.vault, file, &quiet))?;
         }
-        let settings = Found { settings: found.settings.clone(), ..Found::default() };
-        match system_files::add(self.vault, &settings, Some(self.source_id), &quiet) {
-            Ok(added) => kept.extend(added),
-            Err(error) => failed.push(("settings".into(), error)),
-        }
-        for (name, error) in failed {
-            let is_file = match &error {
-                Error::Io { path, .. } => !path.starts_with(self.vault.root()),
-                Error::Refused(_) => true,
-                _ => false,
-            };
-            if !is_file {
-                return Err(error);
-            }
-            self.check_connected()?;
-            self.report.failed.push(ReportItem { name, detail: error.to_string() });
-        }
-        self.report.system_files = kept;
-        let settings = found.settings.iter().map(|one| &one.path);
-        for path in found.files.iter().map(|file| &file.path).chain(settings) {
-            if let Some(place) = self.lost.get(path)
-                && self.vault.resolve(place).is_ok_and(|path| path.is_file())
-            {
-                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                self.report.restored.push(ReportItem { name, detail: place.clone() });
-            }
+        for settings in &source.system.settings {
+            let kept = system_files::add_settings(self.vault, settings, &games, &quiet);
+            self.note_kept(&settings.path, kept)?;
         }
         self.meter.done = self.meter.done.max(self.meter.total);
         self.report_saving();
+        Ok(())
+    }
+
+    /// Puts a system file into the report. An error that is only its own doesn't end the import.
+    fn note_kept(&mut self, path: &Path, kept: Result<Kept>) -> Result<()> {
+        let error = match kept {
+            Ok(kept) => {
+                if let Some(place) = self.lost.get(path)
+                    && self.vault.resolve(place).is_ok_and(|path| path.is_file())
+                {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy().into();
+                    self.report.restored.push(ReportItem { name, detail: place.clone() });
+                }
+                self.report.system_files.push(kept);
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        let is_its_own = match &error {
+            Error::Io { path, .. } => !path.starts_with(self.vault.root()),
+            Error::Refused(_) => true,
+            _ => false,
+        };
+        if !is_its_own {
+            return Err(error);
+        }
+        self.check_connected()?;
+        let name = path.display().to_string();
+        self.report.failed.push(ReportItem { name, detail: error.to_string() });
         Ok(())
     }
 

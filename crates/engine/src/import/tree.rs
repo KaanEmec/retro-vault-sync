@@ -1,11 +1,11 @@
 //! One folder of a source: its files, the games in them and the consoles of its folders.
 
 use super::saves;
+use crate::Result;
 use crate::group::{self, Consoles, Game, Grouped};
 use crate::identify;
 use crate::progress::Progress;
 use crate::scan::{Scan, join, scan, slashed};
-use crate::{Error, Result};
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ pub(super) struct Tree {
 
 impl Tree {
     pub fn read(root: &Path, library: &SourceLibrary, progress: &dyn Progress) -> Result<Tree> {
-        let scan = finished(scan(root, progress)?)?;
+        let scan = scan(root, progress)?;
         let mut systems: Vec<(String, SourceSystem)> = library
             .systems
             .iter()
@@ -79,9 +79,4 @@ impl Tree {
             ..SourceEntry::default()
         }
     }
-}
-
-/// A scan that was stopped is no answer.
-pub(super) fn finished(scan: Scan) -> Result<Scan> {
-    if scan.complete { Ok(scan) } else { Err(Error::Cancelled) }
 }
