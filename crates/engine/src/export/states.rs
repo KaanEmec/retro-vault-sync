@@ -1,7 +1,7 @@
 //! What is at the destination now, and what that means for a planned file.
 
 use super::manifest::{Manifest, Owner};
-use super::{PlannedFile, Reason, Source, State, What};
+use super::{PlannedFile, Reason, Shown, Source, State, What};
 use crate::Result;
 use crate::drive::{is_one_file, link_out, within};
 use crate::error::IoPath;
@@ -117,6 +117,7 @@ impl<'a> Destination<'a> {
             return Ok(());
         };
         file.old_size = found.len();
+        file.shown = Some(Shown::new(&file.path, &found));
         file.state = if file.what == What::Marker {
             State::Identical
         } else if found.is_dir() {
@@ -130,10 +131,11 @@ impl<'a> Destination<'a> {
             } else {
                 State::Updated
             }
-        } else if self.same_bytes(file, &place, &found)? {
-            State::Identical
         } else {
-            State::Conflicting
+            match self.same_bytes(file, &place, &found)? {
+                true => State::Identical,
+                false => State::Conflicting,
+            }
         };
         file.reason = (file.state == State::Conflicting).then(|| match found.is_dir() {
             true => Reason::FolderThere,
@@ -215,6 +217,7 @@ impl<'a> Destination<'a> {
                     file.replaces = Some(other.clone());
                     file.state = State::Conflicting;
                     file.reason = Some(Reason::ChangedThere);
+                    file.shown = Some(Shown::new(other, &found));
                 }
             }
             return Ok(());
@@ -223,7 +226,7 @@ impl<'a> Destination<'a> {
     }
 
     /// Whether someone else already put the very same bytes there.
-    fn same_bytes(&self, file: &PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
+    fn same_bytes(&self, file: &mut PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
         let ours = match &file.source {
             // The size of a fitted picture isn't known, but the original may have been copied.
             Source::Picture { sha256, .. } => sha256.clone(),
@@ -231,7 +234,12 @@ impl<'a> Destination<'a> {
             Source::Vault { sha256, .. } => sha256.clone(),
             Source::Bytes(bytes) => sha256_of(bytes),
         };
-        Ok(hash::sha256(place, self.progress)? == ours)
+        let theirs = hash::sha256(place, self.progress)?;
+        let is_same = theirs == ours;
+        if let Some(shown) = &mut file.shown {
+            shown.sha256 = theirs;
+        }
+        Ok(is_same)
     }
 }
 

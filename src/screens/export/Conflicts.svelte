@@ -11,7 +11,8 @@
 
   const MORE = 20
   let shown = $state(MORE)
-  const paths = (some: Conflict[]) => some.map((conflict) => conflict.path)
+  const sizes = ({ blocked, vaultBytes, destinationBytes }: Conflict) =>
+    blocked ?? text.export.conflictSizes(vaultBytes, destinationBytes)
   const replaceable = $derived(conflicts.filter((conflict) => !conflict.blocked))
 </script>
 
@@ -23,30 +24,30 @@
 >
   {#if conflicts.length > 1}
     <div class="line">
-      <Button kind="link" onclick={() => task.answer(paths(conflicts), 'keep')}>
+      <Button kind="link" onclick={() => task.answer(conflicts, 'keep')}>
         {text.export.keepAll}
       </Button>
       {#if replaceable.length}
-        <Button kind="link" onclick={() => task.answer(paths(replaceable), 'replace')}>
+        <Button kind="link" onclick={() => task.answer(replaceable, 'replace')}>
           {text.export.replaceAll}
         </Button>
       {/if}
     </div>
   {/if}
-  {#each conflicts.slice(0, shown) as { path, vaultBytes, destinationBytes, blocked, answer } (path)}
+  {#each conflicts.slice(0, shown) as conflict (conflict.path)}
     <div class="conflict">
-      <span class="mono">{path}</span>
-      <small>{blocked ?? text.export.conflictSizes(vaultBytes, destinationBytes)}</small>
+      <span class="mono">{conflict.path}</span>
+      <small>{sizes(conflict)}</small>
       <Select
         small
-        label={path}
-        value={answer}
+        label={conflict.path}
+        value={conflict.answer}
         options={[
           { value: null, label: text.export.choose },
           { value: 'keep', label: text.export.keep },
-          ...(blocked ? [] : [{ value: 'replace' as const, label: text.export.replace }]),
+          ...(conflict.blocked ? [] : [{ value: 'replace' as const, label: text.export.replace }]),
         ]}
-        onchoose={(action) => task.answer([path], action)}
+        onchoose={(action) => task.answer([conflict], action)}
       />
     </div>
   {/each}

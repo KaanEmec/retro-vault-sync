@@ -95,18 +95,23 @@ fn a_cover_of_someone_else_stays_until_the_person_says_yes() {
     tree(card.path(), &[(place, &theirs)]);
 
     let mut request = request(&vault, "es-de-linux", card.path());
-    let mut there = |answer: Option<Answer>| {
-        request.answers.extend(answer.map(|answer| (place.to_string(), answer)));
+    let mut there = |answer: Option<&str>| {
         let plan = plan_export(&vault, &request);
         let cover = plan.files.iter().find(|file| file.path == place).unwrap();
         assert_eq!(cover.state, State::Conflicting, "the plan shows it either way");
+        let shown = cover.shown.clone().unwrap();
+        let answer = answer.map(|answer| match answer {
+            "keep" => Answer::Keep,
+            _ => Answer::Replace { shown },
+        });
+        request.answers.extend(answer.map(|answer| (place.to_string(), answer)));
         let report = export(&vault, &request);
         let kept: Vec<_> = report.skipped.iter().filter_map(|item| item.path.clone()).collect();
         (fs::read(card.path().join(place)).unwrap(), kept)
     };
     assert_eq!(there(None), (theirs.clone(), vec![place.to_string()]));
-    assert_eq!(there(Some(Answer::Keep)), (theirs, vec![place.to_string()]));
-    assert_eq!(there(Some(Answer::Replace)), (png(30, 40, [0, 90, 200]), vec![]));
+    assert_eq!(there(Some("keep")), (theirs, vec![place.to_string()]));
+    assert_eq!(there(Some("replace")), (png(30, 40, [0, 90, 200]), vec![]));
 }
 
 #[test]

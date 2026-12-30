@@ -3,10 +3,10 @@
 use super::manifest::temporary;
 use super::place::{Problem, problem};
 use super::report::Report;
-use super::testing::{file, on_device, one_file, paths, planned, single, whole, write};
+use super::testing::{file, on_device, one_file, paths, planned, replace, single, whole, write};
 use super::transfer::{OLD_LISTS, SETTLED, keep_old};
 use super::write::resume;
-use super::{Answer, Plan, PlannedFile, Reason, Request, State, What};
+use super::{Answer, Plan, PlannedFile, Reason, Request, Shown, State, What};
 use crate::catalog::files::FileKind;
 use crate::progress::Progress;
 use crate::testing::{media, put, vault};
@@ -63,6 +63,14 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     assert_eq!(fs::read(&outside).unwrap(), b"private");
 }
 
+fn shown(card: &Path, path: &str) -> Shown {
+    Shown::new(path, &fs::metadata(card.join(path)).unwrap())
+}
+
+fn yes(card: &Path, path: &str) -> Answer {
+    Answer::Replace { shown: shown(card, path) }
+}
+
 /// A cover that is a JPEG and is called `.png`, and two pictures of the person for that game.
 fn lying_cover() -> (TempDir, Vault, PathBuf) {
     let (dir, vault, card) = card();
@@ -83,14 +91,14 @@ const JPG: &str = "ES-DE/downloaded_media/snes/covers/Lie.jpg";
 fn export_safety_the_question_is_about_the_picture_that_would_be_replaced() {
     let (_dir, vault, card) = lying_cover();
     let mut request = whole("es-de-linux", &card, &["snes"]);
-    request.answers.insert(PNG.into(), Answer::Replace);
+    request.answers.insert(PNG.into(), yes(&card, PNG));
     let plan = planned(&vault, &request);
     assert_eq!(file(&plan, JPG).state, State::Conflicting);
     assert!(!paths(&plan).contains(&PNG));
     export(&vault, &request);
     assert_eq!((&*read(&card, PNG), &*read(&card, JPG)), ("theirs, png", "theirs, jpg"));
 
-    request.answers.insert(JPG.into(), Answer::Replace);
+    replace(&vault, &mut request, JPG);
     assert_eq!(export(&vault, &request).failed, []);
     assert_eq!(read(&card, PNG), "theirs, png");
     assert!(fs::read(card.join(JPG)).unwrap() == fixtures::jpeg(40, 40, [1, 2, 3]));
@@ -99,12 +107,12 @@ fn export_safety_the_question_is_about_the_picture_that_would_be_replaced() {
 /// The plan as it is when only the finished picture shows its type.
 fn asked_about_the_png(vault: &Vault, card: &Path) -> Plan {
     let mut request = whole("es-de-linux", card, &["snes"]);
-    request.answers.insert(PNG.into(), Answer::Replace);
+    request.answers.insert(PNG.into(), yes(card, PNG));
     let mut plan = planned(vault, &request);
     let cover = plan.files.iter_mut().find(|file| file.path == JPG).unwrap();
     (cover.path, cover.planned_as) = (PNG.into(), None);
     (cover.state, cover.reason) = (State::Conflicting, Some(Reason::ChangedThere));
-    cover.replaces = None;
+    (cover.replaces, cover.shown) = (None, Some(shown(card, PNG)));
     plan
 }
 
@@ -303,7 +311,7 @@ fn export_safety_a_disc_that_cannot_be_read_there_stops_only_itself() {
     assert_eq!(report.skipped[0].path.as_deref(), Some(bad));
     assert_eq!(report.skipped[0].reason, Reason::UnreadableThere);
     // The person can have it replaced.
-    request.answers.insert(bad.into(), Answer::Replace);
+    replace(&vault, &mut request, bad);
     assert_eq!(export(&vault, &request).failed, []);
     assert_eq!(read(&card, bad), "gba Orbit");
 }
@@ -370,7 +378,9 @@ fn export_safety_a_folder_and_a_file_in_the_way_are_conflicts_in_plain_words() {
     let mut request = whole("onion", &card, &["gba"]);
     let paths = ["Roms/GBA/Kite.gba", "Roms/GBA/Imgs/Kite.png", "Roms/GBA/Imgs/Orbit.png"];
     // A yes can't help, because neither is replaced.
-    request.answers = paths.map(|path| (path.to_string(), Answer::Replace)).into();
+    let there = Shown { size: 0, time: 0, sha256: String::new(), ..shown(&card, paths[0]) };
+    let yes = |path: &str| Answer::Replace { shown: Shown { path: path.into(), ..there.clone() } };
+    request.answers = paths.map(|path| (path.to_string(), yes(path))).into();
     let plan = planned(&vault, &request);
     let in_folder = Reason::FileThere { name: "Roms/GBA/Imgs".into() };
     for (path, reason) in paths.into_iter().zip([Reason::FolderThere, in_folder.clone(), in_folder])

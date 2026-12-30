@@ -3,7 +3,7 @@
 use super::planned;
 use crate::error::Result;
 use crate::state::App;
-use engine::export::{Answer, Plan, PlannedFile as EnginePlannedFile, Reason, State};
+use engine::export::{Answer, Plan, PlannedFile as EnginePlannedFile, Reason, Shown, State};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -33,7 +33,9 @@ pub struct Conflict {
     pub destination_bytes: u64,
     /// Why it can't be replaced.
     pub blocked: Option<String>,
-    pub answer: Option<Answer>,
+    /// The file there, which a yes to replacing it has to name.
+    pub shown: Option<Shown>,
+    pub answer: Option<&'static str>,
 }
 
 pub fn planned_files(
@@ -74,8 +76,14 @@ pub fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
         path: file.path.clone(),
         title: title(plan, file),
         vault_bytes: file.size,
-        destination_bytes: size_there(plan, file).unwrap_or_default(),
+        destination_bytes: file.shown.as_ref().map_or(0, |shown| shown.size),
         blocked: file.reason.as_ref().filter(|_| file.is_blocked()).map(Reason::text),
-        answer: plan.request.answers.get(&file.path).copied(),
+        shown: file.shown.clone().filter(|_| !file.is_blocked()),
+        answer: match plan.request.answers.get(&file.path) {
+            Some(Answer::Keep) => Some("keep"),
+            // A yes for another file doesn't count, and the person is asked again.
+            Some(Answer::Replace { .. }) => plan.is_written(file).then_some("replace"),
+            None => None,
+        },
     })
 }

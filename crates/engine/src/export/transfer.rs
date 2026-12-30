@@ -4,7 +4,7 @@ use super::manifest::{
     Entry, Manifest, Owner, create, create_folders, remove_companion, temporary,
 };
 use super::states::in_the_way;
-use super::{PlannedFile, Reason, State, What};
+use super::{PlannedFile, Reason, Shown, State, What};
 use crate::drive::within;
 use crate::durable::hand_over;
 use crate::error::IoPath;
@@ -50,10 +50,15 @@ pub(super) fn put(
     }
     let place = within(root, &file.path)?;
     // Only conflicts with a yes get here. It is for the file that the person was shown.
-    let approved = file.state == State::Conflicting;
-    let is_shown = file.replaces.as_ref().is_none_or(|shown| *shown == file.path);
+    let approved = file.shown.as_ref().filter(|_| file.state == State::Conflicting);
+    if let Some(shown) = approved
+        && !is_still_there(root, shown, progress)?
+    {
+        return Ok(Some(Reason::ChangedThere));
+    }
+    let is_approved = approved.is_some_and(|shown| shown.path == file.path);
     // Lists were merged with what is there. Anywhere else someone may have been since the plan.
-    if !(file.what == What::List || approved && is_shown)
+    if !(file.what == What::List || is_approved)
         && !is_ours(manifest, &file.path, &place, progress)?
     {
         return Ok(Some(Reason::ChangedThere));
@@ -68,7 +73,9 @@ pub(super) fn put(
             (sha256, fs::metadata(path).at(path)?.len())
         }
     };
-    if approved && let Some(older) = file.older() {
+    if approved.is_some()
+        && let Some(older) = file.older()
+    {
         manifest.adopt(older, &within(root, older)?)?;
     }
     let copy = temporary(&place, &file.path);
@@ -118,6 +125,20 @@ pub(super) fn remove_older(
     fs::remove_file(&place).at(place)?;
     manifest.forget(older);
     Ok(Some(older.clone()))
+}
+
+/// The file that the person gave up, or nothing.
+fn is_still_there(root: &Path, shown: &Shown, progress: &dyn Progress) -> Result<bool> {
+    let place = within(root, &shown.path)?;
+    let mut now = match fs::metadata(&place) {
+        Ok(found) => Shown::new(&shown.path, &found),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(true),
+        Err(e) => return Err(e).at(place),
+    };
+    if now.size == shown.size && !shown.sha256.is_empty() {
+        now.sha256 = hash::sha256(&place, progress)?;
+    }
+    Ok(shown.is_same(&now))
 }
 
 /// Nothing is there, or bytes that the app wrote.

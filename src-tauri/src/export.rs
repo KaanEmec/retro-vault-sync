@@ -58,7 +58,8 @@ pub struct ExportRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConflictAnswer {
     pub path: String,
-    pub action: Answer,
+    #[serde(flatten)]
+    pub answer: Answer,
 }
 
 #[derive(Debug, Serialize)]

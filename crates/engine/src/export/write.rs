@@ -2,14 +2,14 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
-use super::journal::{self, ready};
+use super::journal::{self, Stored, ready};
 use super::layout::split_type;
 use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
 use super::states::in_the_way;
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
-use super::{Plan, PlannedFile, Reason, Source, State, What, lists, place};
+use super::{Answer, Plan, PlannedFile, Reason, Source, State, What, lists, place};
 use crate::catalog::operations::OperationState;
 use crate::drive::{check_same, within};
 use crate::error::IoPath;
@@ -35,7 +35,7 @@ const AT_ONCE: usize = 64;
 /// [`discard`]: super::journal::discard
 pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let stored = journal::open(vault, operation, &[OperationState::Running])?;
-    work(vault, plan, (operation, stored.old_lists), false, progress)
+    work(vault, plan, (operation, stored), false, progress)
 }
 
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
@@ -44,15 +44,15 @@ pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<
     check_same(&stored.identity)?;
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
-    let plan = plan(vault, stored.request, progress)?;
+    let plan = plan(vault, stored.request.clone(), progress)?;
     ready(vault, &plan)?;
-    work(vault, plan, (operation, stored.old_lists), true, progress)
+    work(vault, plan, (operation, stored), true, progress)
 }
 
 fn work(
     vault: &Vault,
     plan: Plan,
-    (operation, old_lists): (i64, String),
+    (operation, mut stored): (i64, Stored),
     again: bool,
     progress: &dyn Progress,
 ) -> Result<Report> {
@@ -62,8 +62,22 @@ fn work(
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
         return Ok(report);
     }
-    let result = Writer::new(vault, plan, old_lists, again, progress)
-        .and_then(|mut writer| writer.run(&mut report));
+    let mut replaced = BTreeSet::new();
+    let result = Writer::new(vault, plan, stored.old_lists.clone(), again, progress).and_then(
+        |mut writer| {
+            let result = writer.run(&mut report);
+            replaced = writer.given_up;
+            result
+        },
+    );
+    if !replaced.is_empty() {
+        // A yes counts once, whatever the person puts there before the export continues.
+        stored.request.answers.retain(|_, answer| match answer {
+            Answer::Replace { shown } => !replaced.contains(&shown.path),
+            Answer::Keep => true,
+        });
+        vault.catalog.set_plan(operation, &stored)?;
+    }
     let state = match &result {
         Ok(()) if report.failed.is_empty() => OperationState::Done,
         Ok(()) => OperationState::Partial,
@@ -83,6 +97,8 @@ struct Writer<'a> {
     there: Vec<bool>,
     /// New pictures whose older version still has to go.
     replaced: Vec<PlannedFile>,
+    /// Paths of the files that someone else had put there and that a yes replaced.
+    given_up: BTreeSet<String>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
     done: u64,
@@ -121,6 +137,7 @@ impl<'a> Writer<'a> {
             old_lists,
             there: plan.files.iter().map(is_there).collect(),
             replaced: Vec::new(),
+            given_up: BTreeSet::new(),
             folders,
             total: plan.size(|file| plan.is_written(file)),
             done: 0,
@@ -205,6 +222,9 @@ impl<'a> Writer<'a> {
                 match file.state {
                     State::New => report.files_written += 1,
                     _ => report.files_updated += 1,
+                }
+                if let (State::Conflicting, Some(shown)) = (file.state, &file.shown) {
+                    self.given_up.insert(shown.path.clone());
                 }
                 if file.older().is_some() || !file.old_copies.is_empty() {
                     self.replaced.push(file.clone());

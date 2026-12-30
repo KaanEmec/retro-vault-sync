@@ -5,7 +5,7 @@ use super::place::{Look, name_rules};
 use super::plan::build;
 use super::report::Report;
 use super::write::run;
-use super::{Plan, PlannedFile, Request, Scope};
+use super::{Answer, Plan, PlannedFile, Request, Scope};
 use crate::Result;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::{NewRelease, Role};
@@ -46,6 +46,12 @@ pub fn look(request: &Request, file_system: &str) -> Look {
 pub fn planned(vault: &Vault, request: &Request) -> Plan {
     let target = rules::get(&request.target).unwrap();
     build(vault, request.clone(), target, look(request, "msdos"), &()).unwrap()
+}
+
+/// Says yes to replacing the file that the plan shows for this path.
+pub fn replace(vault: &Vault, request: &mut Request, path: &str) {
+    let shown = file(&planned(vault, request), path).shown.clone().unwrap();
+    request.answers.insert(path.into(), Answer::Replace { shown });
 }
 
 /// The same request with a root that the target's devices have, for lists with whole paths.

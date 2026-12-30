@@ -325,6 +325,7 @@ impl PlannedFile {
             renamed_from: None,
             source: Source::Bytes(Vec::new()),
             made_from: sha256_of(b""),
+            shown: None,
             old_size: 0,
             planned_as: None,
             replaces: None,

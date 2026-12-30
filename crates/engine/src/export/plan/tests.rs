@@ -2,8 +2,8 @@ use super::*;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::{NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
-use crate::export::testing::{file, one_file, paths, planned, single, whole};
-use crate::export::{Answer, Scope};
+use crate::export::Scope;
+use crate::export::testing::{file, one_file, paths, planned, replace, single, whole};
 use crate::testing::{game, listed_file, media, part, put, vault, voyage};
 use fixtures::Snapshot;
 use formats::model::MediaType;
@@ -123,7 +123,7 @@ fn export_plan_reports_what_someone_else_put_there() {
     assert_eq!((found.state, &found.reason), (State::Conflicting, &Some(Reason::ChangedThere)));
     assert_eq!(file(&plan, "Roms/GBA/Kite.gba").state, State::Identical);
     assert!(plan.is_up_to_date(), "nobody said yes");
-    request.answers.insert("Roms/GBA/Orbit.gba".into(), Answer::Replace);
+    replace(&vault, &mut request, "Roms/GBA/Orbit.gba");
     assert!(!planned(&vault, &request).is_up_to_date());
     assert_eq!(plan.games[0].release, orbit);
 }

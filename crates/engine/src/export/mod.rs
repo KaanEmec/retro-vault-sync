@@ -7,6 +7,8 @@ pub mod artwork;
 mod assign;
 mod consoles;
 mod gather;
+#[cfg(test)]
+mod given_up;
 pub mod journal;
 mod layout;
 mod lists;
@@ -31,6 +33,7 @@ use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::fs::Metadata;
 use std::path::PathBuf;
 
 /// What to send where. It is all that is needed to plan again, so an interrupted export
@@ -47,7 +50,8 @@ pub struct Request {
     /// Kinds of media that the person leaves out this time.
     #[serde(default)]
     pub without: Vec<MediaType>,
-    /// What to do with files that someone else changed, by path. Without an answer they stay.
+    /// What to do with files that someone else changed, by the path of the planned file. Without
+    /// an answer they stay.
     #[serde(default)]
     pub answers: BTreeMap<String, Answer>,
     /// DAT file of the arcade sets that the destination's emulator takes.
@@ -63,11 +67,39 @@ pub struct Scope {
     pub removed: Vec<i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
 pub enum Answer {
     Keep,
-    Replace,
+    /// Only the file that the person was shown, and nothing that comes to its place later.
+    Replace {
+        shown: Shown,
+    },
+}
+
+/// Someone's file at the destination, as the plan found it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shown {
+    pub path: String,
+    pub size: u64,
+    /// Milliseconds since 1970, which the window can carry without rounding.
+    pub time: u64,
+    /// Empty when the size alone told it from ours, so that the plan didn't read it.
+    pub sha256: String,
+}
+
+impl Shown {
+    fn new(path: &str, found: &Metadata) -> Shown {
+        let time = (manifest::mtime(found) / 1_000_000) as u64;
+        Shown { path: path.into(), size: found.len(), time, sha256: String::new() }
+    }
+
+    /// The time of an unpacked game says little, because some archives give every file the same.
+    fn is_same(&self, other: &Shown) -> bool {
+        let is_known = !self.sha256.is_empty() && !other.sha256.is_empty();
+        (&self.path, self.size) == (&other.path, other.size)
+            && if is_known { self.sha256 == other.sha256 } else { self.time == other.time }
+    }
 }
 
 /// Everything an export will do.
@@ -137,6 +169,8 @@ pub struct PlannedFile {
     pub(crate) source: Source,
     /// Fingerprint of what the bytes are made from.
     pub(crate) made_from: String,
+    /// The file that is there now, and that a yes is about.
+    pub shown: Option<Shown>,
     /// Size of the file that is there now.
     pub(crate) old_size: u64,
     /// The path in [`PlannedGame::listed`], when the file type turned out to be another one.
@@ -361,7 +395,10 @@ impl Plan {
         match file.state {
             State::New | State::Updated => true,
             State::Conflicting if file.is_blocked() => false,
-            State::Conflicting => self.request.answers.get(&file.path) == Some(&Answer::Replace),
+            State::Conflicting => match (self.request.answers.get(&file.path), &file.shown) {
+                (Some(Answer::Replace { shown }), Some(now)) => shown.is_same(now),
+                _ => false,
+            },
             State::Identical | State::Excluded => false,
         }
     }
