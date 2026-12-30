@@ -57,7 +57,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | Module | Job |
 | --- | --- |
 | `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
-| `catalog` | All SQL on the vault: `releases`, `matches` (with the game database), `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo` (the last change, and what the last import changed), `operations`, `manage` (remove, change system), `compare` (with a backup). Wrap several writes in `Catalog::batch` |
+| `catalog` | All SQL on the vault: `releases`, `matches` (with the game database), `files`, `system`, `sources`, `edits`, `tags`, `search`, `game_lists` (lists by hand and by rule, and the collections of sources offered as lists), `questions`, `undo` (the last change, and what the last import changed), `operations`, `manage` (remove, change system), `compare` (with a backup). Wrap several writes in `Catalog::batch` |
 | `media` | Thumbnails in the rebuildable `cache/artwork`, and pictures and videos that the person adds |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system. `manage` moves the files, `catalog/manage` changes the rows |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |

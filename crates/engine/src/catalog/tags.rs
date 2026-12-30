@@ -104,6 +104,12 @@ impl Catalog {
         self.batch(|| {
             let games = self.tagged(old)?;
             self.forget_undo()?;
+            // A list by rule follows its tag.
+            self.execute(
+                "UPDATE game_lists SET rule = json_set(rule, '$.tag', ?2)
+                 WHERE json_extract(rule, '$.tag') = ?1 COLLATE NOCASE",
+                [old, new],
+            )?;
             let other = "SELECT 1 FROM tags WHERE name = ?2 AND name != ?1";
             if self.rows(other, [old, new], |_| Ok(()))?.is_empty() {
                 // The tag keeps its id, so a list that shows it stays open.

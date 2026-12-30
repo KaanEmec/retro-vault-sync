@@ -10,7 +10,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Later {
-    /// The person's edits, tags and answers.
+    /// The person's edits, tags, answers and game lists.
     pub changes: u64,
     pub games: u64,
     /// Videos and manuals too.
@@ -47,6 +47,21 @@ const LATER: &str = "
     (SELECT count(*) FROM main.files f WHERE kind IN ('bios', 'settings')
       AND NOT EXISTS (SELECT 1 FROM backup.files o WHERE o.path = f.path AND o.sha256 IS f.sha256))";
 
+/// Game lists whose name, rule or games differ between the catalog and the backup, each once.
+const LATER_LISTS: &str = "
+  WITH
+    now_lists AS (SELECT id, name, rule FROM main.game_lists),
+    old_lists AS (SELECT id, name, rule FROM backup.game_lists),
+    now_games AS (SELECT list_id, release_id, position FROM main.list_games),
+    -- A game that was removed since counts as a game, not as a change of its lists.
+    old_games AS (SELECT list_id, release_id, position FROM backup.list_games
+      WHERE release_id IN (SELECT id FROM main.releases))
+  SELECT count(*) FROM (
+    SELECT id FROM (SELECT * FROM now_lists EXCEPT SELECT * FROM old_lists)
+    UNION SELECT id FROM (SELECT * FROM old_lists EXCEPT SELECT * FROM now_lists)
+    UNION SELECT list_id FROM (SELECT * FROM now_games EXCEPT SELECT * FROM old_games)
+    UNION SELECT list_id FROM (SELECT * FROM old_games EXCEPT SELECT * FROM now_games))";
+
 impl Catalog {
     /// Games in a catalog file, which stays as it is.
     pub(crate) fn count_games(path: &Path) -> Result<u64> {
@@ -69,7 +84,18 @@ impl Catalog {
                 system_files: r.get(3)?,
             })
         });
+        let lists = later.and_then(|later| {
+            // A backup from before game lists has none.
+            let has_lists = "SELECT count(*) FROM backup.sqlite_schema WHERE name = 'game_lists'";
+            let sql = if self.db.query_row(has_lists, [], |r| r.get(0))? {
+                LATER_LISTS
+            } else {
+                "SELECT count(*) FROM main.game_lists"
+            };
+            let lists: u64 = self.db.query_row(sql, [], |r| r.get(0))?;
+            Ok(Later { changes: later.changes + lists, ..later })
+        });
         self.db.execute("DETACH backup", [])?;
-        Ok(later?)
+        Ok(lists?)
     }
 }

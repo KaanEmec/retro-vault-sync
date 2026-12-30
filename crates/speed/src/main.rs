@@ -127,6 +127,7 @@ fn catalog_work(vault: &Vault, contents: &Contents, results: &mut Results) -> Re
     results.time("list: numbers and regions for the filters", 500, 20, |_| {
         Ok((catalog.totals()?, catalog.regions()?, catalog.tags()?))
     })?;
+    game_lists(catalog, contents, results)?;
     results.time("one game with everything", 50, 20, |run| {
         Ok(catalog.releases(&[contents.games[run * 97]])?)
     })?;
@@ -150,6 +151,30 @@ fn catalog_work(vault: &Vault, contents: &Contents, results: &mut Results) -> Re
     let removal =
         results.time("removal preview: all games", 20_000, 1, |_| preview(&contents.games))?;
     expect("games to remove", removal.games, games)?;
+    Ok(())
+}
+
+/// Twenty lists by rule, each the favourites of a system, and one by hand of 10,000 games.
+fn game_lists(
+    catalog: &engine::catalog::Catalog,
+    contents: &Contents,
+    results: &mut Results,
+) -> Result<()> {
+    let mut rules = Vec::new();
+    for system in &SYSTEMS[..20] {
+        let rule = Filter { system: Some(system.to_string()), favorite: true, ..Filter::default() };
+        rules.push(catalog.new_list(&format!("Favourite {system}"), Some(&rule))?);
+    }
+    let by_hand = catalog.new_list("By hand", None)?;
+    catalog.add_to_list(by_hand, &contents.games[..10_000])?;
+    let lists = results.time("game lists: all 21", 500, 20, |_| Ok(catalog.game_lists()?))?;
+    expect("game lists", lists.len(), 21)?;
+    results.time("game lists: the games of a list by rule", 500, 20, |run| {
+        Ok(catalog.list_games(rules[run % rules.len()])?)
+    })?;
+    let games = results
+        .time("game lists: 10,000 games by hand", 500, 20, |_| Ok(catalog.list_games(by_hand)?))?;
+    expect("games of the list by hand", games.len(), 10_000)?;
     Ok(())
 }
 
