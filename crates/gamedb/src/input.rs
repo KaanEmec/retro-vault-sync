@@ -60,8 +60,9 @@ fn is_list(name: &str) -> bool {
 
 /// The lists of one file: the file itself, or the members of a zip.
 fn lists_in(path: &Path) -> Result<Vec<Dat>> {
-    let parse =
-        |bytes: Vec<u8>| dat::parse(&bytes[..]).map_err(|e| Error::List(path.into(), e.to_string()));
+    let parse = |bytes: Vec<u8>| {
+        dat::parse(&bytes[..]).map_err(|e| Error::List(path.into(), e.to_string()))
+    };
     let name = path.to_string_lossy();
     let file = || fs::File::open(path).map_err(at(path));
     if is_list(&name) {

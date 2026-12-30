@@ -116,8 +116,14 @@ fn each_format_brings_its_games_and_suggests_its_console() {
         &[("Orbit (1991)(Nobody)(Disk 1 of 2)", b"4"), ("Orbit (1991)(Nobody)(Disk 2 of 2)", b"5")],
     );
     let gizmo = logiqx("Invented - Gizmo", "", &[("Gizmo Game", b"6")]);
-    let cases: [(&str, &[u8], &str, Option<&str>, usize); 6] = [
-        ("snes.dat", snes.as_bytes(), "Nintendo - Super Nintendo Entertainment System", Some("snes"), 2),
+    let cases = [
+        (
+            "snes.dat",
+            snes.as_bytes(),
+            "Nintendo - Super Nintendo Entertainment System",
+            Some("snes"),
+            2,
+        ),
         ("amiga.dat", tosec.as_bytes(), "Commodore Amiga", Some("amiga"), 1),
         ("md.dat", CLRMAMEPRO.as_bytes(), "Sega - Mega Drive - Genesis", Some("megadrive"), 1),
         ("mame0289.xml", LISTXML.as_bytes(), "MAME", Some("mame"), 2),
@@ -143,8 +149,9 @@ fn each_format_brings_its_games_and_suggests_its_console() {
 fn support_files_keep_their_details_by_set() {
     let dir = tempdir().unwrap();
     let databases = dir.path().join("databases");
-    let id = add(prepare(dir.path(), "catver.ini", CATVER.as_bytes()), &databases, &BTreeMap::new())
-        .unwrap();
+    let id =
+        add(prepare(dir.path(), "catver.ini", CATVER.as_bytes()), &databases, &BTreeMap::new())
+            .unwrap();
     let db = Connection::open(databases.join(format!("{id}.sqlite"))).unwrap();
     let mut query = db.prepare("SELECT field, value FROM details WHERE name = 'orbitk'").unwrap();
     let details: Vec<(String, String)> =
@@ -158,7 +165,8 @@ fn support_files_keep_their_details_by_set() {
 #[test]
 fn a_pack_is_read_from_its_zip_and_what_is_no_list_is_named_and_skipped() {
     let dir = tempdir().unwrap();
-    let snes = logiqx("Nintendo - Super Nintendo Entertainment System", "", &[("Star Hopper", b"1")]);
+    let snes =
+        logiqx("Nintendo - Super Nintendo Entertainment System", "", &[("Star Hopper", b"1")]);
     let bomb = billion_laughs();
     let pack = zip(&[
         ("TOSEC/", b""),
@@ -172,7 +180,10 @@ fn a_pack_is_read_from_its_zip_and_what_is_no_list_is_named_and_skipped() {
     ]);
     let prepared = prepare(dir.path(), "pack.zip", &pack);
     let names: Vec<&str> = prepared.consoles.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["Nintendo - Super Nintendo Entertainment System", "Sega - Mega Drive - Genesis"]);
+    assert_eq!(
+        names,
+        ["Nintendo - Super Nintendo Entertainment System", "Sega - Mega Drive - Genesis"]
+    );
     assert_eq!(prepared.support.len(), 1);
     let skipped: Vec<&str> = prepared.skipped.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(skipped, ["TOSEC/bomb.dat", "TOSEC/broken.dat", "CUEs/Orbit.cue", "readme.txt"]);
@@ -199,13 +210,17 @@ fn an_unknown_console_is_asked_and_a_list_without_one_is_left_out() {
     assert_eq!(console(&prepared, "Invented - Gizmo").system, None);
 
     // Without an answer the gizmo list is left out, and the person may change a suggestion.
-    let answers = BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), Some("sega32x".into()))]);
+    let answers =
+        BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), Some("sega32x".into()))]);
     let id = add(prepared, &databases, &answers).unwrap();
     let added = databases.join(format!("{id}.sqlite"));
     assert_eq!(lookup(&added, &sha1(b"6")), None);
     let found = lookup(&added, &"a".repeat(40)).unwrap();
     assert_eq!((found.title.as_str(), found.system.as_str()), ("Orbit Racer", "sega32x"));
-    assert_eq!((found.source.as_str(), found.list.as_str()), ("pack.zip", "Sega - Mega Drive - Genesis"));
+    assert_eq!(
+        (found.source.as_str(), found.list.as_str()),
+        ("pack.zip", "Sega - Mega Drive - Genesis")
+    );
 
     let prepared = prepare(dir.path(), "pack.zip", &pack);
     let answers = BTreeMap::from([
@@ -285,7 +300,11 @@ fn removing_an_added_file_changes_no_title_and_no_edit() {
     let list = logiqx(
         "Nintendo - Super Nintendo Entertainment System",
         "",
-        &[("Star Hopper (Europe)", &content(1)), ("Moon Racer (USA)", &content(2)), ("Not Mine (Japan)", &content(3))],
+        &[
+            ("Star Hopper (Europe)", &content(1)),
+            ("Moon Racer (USA)", &content(2)),
+            ("Not Mine (Japan)", &content(3)),
+        ],
     );
     let id = add(prepare(dir.path(), "snes.dat", list.as_bytes()), &databases, &BTreeMap::new())
         .unwrap();
@@ -332,8 +351,13 @@ fn a_real_pack_loads_with_its_time_and_size() {
     let unknown: Vec<&str> =
         prepared.consoles.iter().filter(|c| c.system.is_none()).map(|c| c.name.as_str()).collect();
     let lists: usize = prepared.consoles.iter().map(|c| c.lists).sum();
-    let games = |consoles: &mut dyn Iterator<Item = &Console>| consoles.map(|c| c.games).sum::<usize>();
-    println!("pack {} bytes, {lists} lists, {} skipped", fs::metadata(&pack).unwrap().len(), prepared.skipped.len());
+    let games =
+        |consoles: &mut dyn Iterator<Item = &Console>| consoles.map(|c| c.games).sum::<usize>();
+    println!(
+        "pack {} bytes, {lists} lists, {} skipped",
+        fs::metadata(&pack).unwrap().len(),
+        prepared.skipped.len()
+    );
     println!("read in {read_in:.1?}, staged database {staged} bytes");
     println!(
         "{} consoles with {} games, {} known with {} games",

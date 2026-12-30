@@ -135,11 +135,13 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
         // One member at a time, straight from the zip: a pack is never unpacked.
         for index in 0..archive.len() {
             progress.check()?;
-            let member = archive.by_index(index).map_err(broken)?;
-            progress.report("database-file", index as u64, total, member.name());
-            if !member.is_dir() {
-                let name = member.name().to_string();
-                reading.one(&name, BufReader::new(member))?;
+            let name = archive.name_for_index(index).unwrap_or_default().to_string();
+            progress.report("database-file", index as u64, total, &name);
+            match archive.by_index(index) {
+                Ok(member) if member.is_dir() => {}
+                Ok(member) => reading.one(&name, BufReader::new(member))?,
+                // Such as a way of packing that the app doesn't read.
+                Err(e) => reading.skipped.push(Skipped { name, reason: e.to_string() }),
             }
         }
     } else {
@@ -152,7 +154,8 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
         let why = skipped.first().map_or(String::new(), |s| format!(": {}", s.reason));
         return Err(Error::Refused(format!("{name} holds no game list or support file{why}")));
     }
-    let consoles = consoles.into_values().map(|(console, games)| Console { games: games.len(), ..console });
+    let consoles =
+        consoles.into_values().map(|(console, games)| Console { games: games.len(), ..console });
     Ok(Prepared { name, consoles: consoles.collect(), support, skipped, staged, lists })
 }
 
@@ -216,8 +219,7 @@ impl<'a> Reading<'a> {
         let header = &list.header;
         let name = if header.name.is_empty() { stem(file) } else { header.name.as_str() };
         let console = console_name(name, header);
-        let system =
-            write::system_of(None, name).or_else(|| systems::find(&console).map(|s| s.id));
+        let system = write::system_of(None, name).or_else(|| systems::find(&console).map(|s| s.id));
         let id = self.add_list(name, header, system)?;
         // MAME and FBNeo name a set by a short code and describe it by its title. Other lists
         // describe a game by its name.
@@ -248,7 +250,9 @@ impl<'a> Reading<'a> {
         let id = self.add_list(file_name(file), &header, None)?;
         let mut insert = self
             .db
-            .prepare_cached("INSERT INTO details (list_id, name, field, value) VALUES (?1, ?2, ?3, ?4)")
+            .prepare_cached(
+                "INSERT INTO details (list_id, name, field, value) VALUES (?1, ?2, ?3, ?4)",
+            )
             .map_err(failed)?;
         for [set, field, value] in &rows {
             insert.execute(params![id, set, field, value]).map_err(failed)?;
@@ -307,7 +311,10 @@ pub fn add(
     let change = || -> rusqlite::Result<()> {
         db.execute_batch("BEGIN")?;
         for (system, lists) in &keep {
-            db.execute(&format!("UPDATE lists SET system = ?2 WHERE id IN ({ids})"), (lists, system))?;
+            db.execute(
+                &format!("UPDATE lists SET system = ?2 WHERE id IN ({ids})"),
+                (lists, system),
+            )?;
         }
         for lists in &leave {
             db.execute(&format!("DELETE FROM serials WHERE entry_id IN ({entries})"), [lists])?;

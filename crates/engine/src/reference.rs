@@ -15,9 +15,9 @@ use crate::{Error, Result, hash};
 
 pub mod database_download;
 pub mod database_files;
-pub mod write;
 #[cfg(test)]
 mod tests;
+pub mod write;
 
 /// The `user_version` this reader understands.
 const SCHEMA: i64 = 1;
@@ -282,8 +282,7 @@ fn connect(path: &Path) -> Result<Option<Connection>> {
     let db = Connection::open_with_flags(path, flags).map_err(unreadable)?;
     // The file may be one a person picked: its schema gets no say.
     db.execute_batch("PRAGMA trusted_schema = OFF").map_err(unreadable)?;
-    let version: i64 =
-        db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(unreadable)?;
+    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(unreadable)?;
     let tables: i64 = db
         .query_row(
             "SELECT count(*) FROM sqlite_schema WHERE type = 'table'
