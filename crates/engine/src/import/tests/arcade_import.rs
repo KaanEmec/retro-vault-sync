@@ -12,7 +12,7 @@ use tempfile::tempdir;
 
 /// A parent with a disk, a clone that shares two files with it, a BIOS and a device set.
 /// Set files hold their own name, and `crc` is worked out from that.
-fn sets(version: &str) -> SetList {
+pub(super) fn sets(version: &str) -> SetList {
     let rom = |name: &str, merge: bool| {
         let crc = crc32fast::hash(name.as_bytes());
         let merge = if merge { format!(r#" merge="{name}""#) } else { String::new() };
@@ -48,7 +48,7 @@ fn set(files: &[&str]) -> Vec<u8> {
     zip(&members)
 }
 
-fn library(root: &Path, with_parent: bool) {
+pub(super) fn library(root: &Path, with_parent: bool) {
     tree(
         &root.join("arcade"),
         &[

@@ -2,6 +2,7 @@
 
 mod arcade_import;
 mod import_again;
+mod import_choice;
 mod import_copy;
 mod import_names;
 mod import_plan;
