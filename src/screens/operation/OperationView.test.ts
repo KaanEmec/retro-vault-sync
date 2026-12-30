@@ -290,3 +290,17 @@ test.each([
   expect(await screen.findByText(title)).toBeVisible()
   expect(screen.getByText(next)).toBeVisible()
 })
+
+test('a copy that ends while the vault is read again is not shown as running', async () => {
+  const { api, world } = await openApp()
+  const [report] = world.reports as [Report]
+  // The end arrives while the window still asks for the last copy, and the answer is older.
+  api.operations = async () => {
+    world.emit('operation', { ...report.operation })
+    return [{ ...report.operation, state: 'running' }]
+  }
+  world.emit('vault', world.vault)
+  await waitFor(() => expect(button('Import')).toBeVisible())
+  await new Promise((done) => setTimeout(done, 50))
+  expect(screen.queryByRole('button', { name: 'Copying' })).toBeNull()
+})
