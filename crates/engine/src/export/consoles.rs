@@ -126,7 +126,7 @@ fn settings(
     };
     let paths = [Some(&settings.games), settings.pictures.as_ref()].into_iter().flatten();
     let planned: Vec<_> = paths.map(|path| Planned { path: path.clone(), locked: true }).collect();
-    if let Some((index, _)) = file_names::plan(&planned, rules).refused.first() {
+    if let Some(index) = file_names::plan(&planned, rules).refused.first() {
         let problem = format!("the card can't have a folder {}", planned[*index].path);
         notices.push(Notice::ConsoleSettings { folder, problem });
         return Settings::default();

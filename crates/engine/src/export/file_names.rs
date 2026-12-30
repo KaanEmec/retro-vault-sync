@@ -1,11 +1,11 @@
 //! Names that the destination accepts.
 //!
 //! The planner passes the relative path of every file it wants to write. The answer is the
-//! path to write instead, why it differs, and which files would land on each other.
+//! path to write instead, and which files would land on each other.
 //! The same mapping must be applied to playlists, cue sheets and artwork.
 //! Names come from the files, never from an edited title.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use unicode_normalization::UnicodeNormalization;
 
 #[cfg(test)]
@@ -70,91 +70,48 @@ pub struct Planned {
     pub locked: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reason {
-    Character,
-    /// A device name on Windows, such as `CON`.
-    Reserved,
-    TrailingDotOrSpace,
-    TooLong,
-    /// Empty, `.` or `..`.
-    NotAName,
-    /// An earlier file spells the same folder in another way.
-    FolderSpelling,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Change {
-    /// Position in the input.
-    pub index: usize,
-    pub from: String,
-    pub to: String,
-    pub reasons: Vec<Reason>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Names {
     /// Final path of each input, in input order.
     pub paths: Vec<String>,
-    pub changes: Vec<Change>,
     /// Groups of inputs that would be one file, or a file and a folder.
     pub clashes: Vec<Vec<usize>>,
     /// Locked files that the destination can't hold under their name.
-    pub refused: Vec<(usize, Vec<Reason>)>,
+    pub refused: Vec<usize>,
 }
 
 /// Plans names that satisfy every one of `rules`, such as `[ExFat, Android]`.
 pub fn plan(files: &[Planned], rules: &[FileSystem]) -> Names {
-    let mut names = Names {
-        paths: vec![String::new(); files.len()],
-        changes: Vec::new(),
-        clashes: Vec::new(),
-        refused: Vec::new(),
-    };
+    let mut paths = vec![String::new(); files.len()];
+    let mut refused = Vec::new();
     let mut folders = HashMap::new();
     // Locked files first: their folder spelling is the one that must stay.
     let mut order: Vec<usize> = (0..files.len()).collect();
     order.sort_by_key(|&i| !files[i].locked);
     for index in order {
         let file = &files[index];
-        let mut reasons = BTreeSet::new();
-        let mut path = String::new();
         let parts: Vec<&str> = file.path.split('/').collect();
+        if file.locked && parts.iter().any(|part| safe_name(part, rules) != *part) {
+            refused.push(index);
+        }
+        let mut path = String::new();
         for (depth, part) in parts.iter().enumerate() {
-            let mut name = safe_name(part, rules, &mut reasons);
-            if file.locked {
-                name = part.to_string();
-            }
             if !path.is_empty() {
                 path.push('/');
             }
-            path.push_str(&name);
+            path += &if file.locked { part.to_string() } else { safe_name(part, rules) };
             if depth + 1 < parts.len() {
                 let spelled: &mut String =
                     folders.entry(key(&path, rules)).or_insert_with(|| path.clone());
-                if *spelled != path && !file.locked {
-                    reasons.insert(Reason::FolderSpelling);
-                    path = spelled.clone();
+                if !file.locked {
+                    path.clone_from(spelled);
                 }
             }
         }
-        let reasons: Vec<Reason> = reasons.into_iter().collect();
-        if file.locked && !reasons.is_empty() {
-            names.refused.push((index, reasons));
-        } else if path != file.path {
-            names.changes.push(Change {
-                index,
-                from: file.path.clone(),
-                to: path.clone(),
-                reasons,
-            });
-        }
-        names.paths[index] = path;
+        paths[index] = path;
     }
-    names.changes.sort_by_key(|c| c.index);
-    names.refused.sort_by_key(|r| r.0);
-    names.clashes = clashes(&names.paths, rules);
-    names
+    refused.sort_unstable();
+    Names { clashes: clashes(&paths, rules), paths, refused }
 }
 
 /// Two paths with the same key are one file at the destination. The writer uses it to
@@ -196,32 +153,26 @@ fn clashes(paths: &[String], rules: &[FileSystem]) -> Vec<Vec<usize>> {
         .collect()
 }
 
-fn safe_name(name: &str, rules: &[FileSystem], reasons: &mut BTreeSet<Reason>) -> String {
+fn safe_name(name: &str, rules: &[FileSystem]) -> String {
     if matches!(name, "" | "." | "..") {
-        reasons.insert(Reason::NotAName);
         return "_".into();
     }
     let mut safe: String =
         name.chars().map(|c| if rules.iter().any(|r| r.forbids(c)) { '_' } else { c }).collect();
-    if safe != name {
-        reasons.insert(Reason::Character);
-    }
     if rules.iter().any(|r| r.windows_names()) {
         // Windows drops these silently, so the file would not be found again.
         let kept = safe.trim_end_matches(['.', ' ']).len();
         if kept < safe.len() {
-            reasons.insert(Reason::TrailingDotOrSpace);
             safe.truncate(kept);
             if safe.is_empty() {
                 safe.push('_');
             }
         }
         if let Some(end) = reserved_end(&safe) {
-            reasons.insert(Reason::Reserved);
             safe.insert(end, '_');
         }
     }
-    shortened(safe, rules, reasons)
+    shortened(safe, rules)
 }
 
 /// Where the device name ends, if the name is one. Windows reserves it with any type.
@@ -237,7 +188,7 @@ fn reserved_end(name: &str) -> Option<usize> {
 }
 
 /// Cuts from the middle, as Android does, so that `(Disc 2)` survives at the end.
-fn shortened(name: String, rules: &[FileSystem], reasons: &mut BTreeSet<Reason>) -> String {
+fn shortened(name: String, rules: &[FileSystem]) -> String {
     let length = |text: &str| rules.iter().map(|r| r.length(text)).max().unwrap_or(0);
     let dot =
         name.rfind('.').filter(|&dot| dot > 0 && name.len() - dot <= 16).unwrap_or(name.len());
@@ -246,7 +197,6 @@ fn shortened(name: String, rules: &[FileSystem], reasons: &mut BTreeSet<Reason>)
     if length(stem) <= room {
         return name;
     }
-    reasons.insert(Reason::TooLong);
     let chars: Vec<char> = stem.chars().collect();
     let mut size = 3; // the "..."
     let mut fits = |c: &char| {

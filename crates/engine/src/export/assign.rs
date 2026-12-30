@@ -67,7 +67,7 @@ impl<'a> Assigner<'a> {
             );
         }
         let names = file_names::plan(&planned, self.rules);
-        let refused: HashSet<usize> = names.refused.iter().map(|(index, _)| *index).collect();
+        let refused: HashSet<usize> = names.refused.into_iter().collect();
         let mut lost_names = Vec::new();
         let mut start = 0;
         for (index, draft) in drafts.iter_mut().enumerate() {
