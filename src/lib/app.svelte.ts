@@ -17,8 +17,9 @@ export type Games =
 export type Place =
   /** `game` is found in the list and opened. */
   | { name: 'vault'; games: Games; game?: number }
-  /** `system` opens the list filtered, `file` opens one entry. */
-  | { name: 'system-files'; system?: string; file?: string }
+  /** `system` opens the list filtered, `file` opens one entry. `exportTarget` is the target of
+   *  the export under review that asks for the file and waits for the way back. */
+  | { name: 'system-files'; system?: string; file?: string; exportTarget?: string }
   /** `item` is the id of a problem or question to show first. */
   | { name: 'attention'; item?: string }
   /** `path` is scanned at once. */
@@ -66,7 +67,8 @@ class App {
   selected = new SvelteSet<number>()
   /** The import or export that runs, or stopped and can continue. */
   operation = $state.raw<Operation | null>(null)
-  error = $state.raw<{ title: string; text: string } | null>(null)
+  /** `retry` loads again what the person is still waiting for. */
+  error = $state.raw<{ title: string; text: string; retry?: () => void } | null>(null)
   theme = $state<Theme>('system')
   layout = $state<Layout>('inspector')
 
@@ -147,7 +149,7 @@ class App {
     try {
       await this.look()
     } catch (error) {
-      this.fail(error)
+      this.fail(error, () => this.refresh())
     }
   }
 
@@ -198,9 +200,18 @@ class App {
     this.back()
   }
 
-  /** Shows a rejected command to the person. Stopping on purpose isn't an error. */
-  fail(error: unknown) {
-    if ((error as { kind?: string }).kind !== 'cancelled') this.error = errorText(error)
+  /** Shows a rejected command to the person. Stopping on purpose isn't an error. A list that
+   *  could not be loaded passes `retry`. */
+  fail(error: unknown, retry?: () => void) {
+    if ((error as { kind?: string }).kind !== 'cancelled') {
+      this.error = { ...errorText(error), retry }
+    }
+  }
+
+  retry() {
+    const again = this.error?.retry
+    this.error = null
+    again?.()
   }
 
   setTheme(theme: Theme) {

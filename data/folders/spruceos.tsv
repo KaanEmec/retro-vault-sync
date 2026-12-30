@@ -50,7 +50,7 @@ n3ds	3DS	n3ds,new3ds,threeds,nintendo3ds	.3ds .3dsx .app .axf .cci .cxi .elf .z3
 n64	N64	NINTENDO64	.7z .n64 .v64 .z64 .zip	km_ludicrousn64_2k22_xtreme_amped							
 naomi	NAOMI		.cdi .chd .cue .dat .gdi .iso .m3u .zip	flycast							
 nds	NDS	DS,nintendods,NDSI,DSi,nintendodsi	.7z .cia .dsi .nds .rar .srl .zip	DSperate							
-neogeo	NEOGEO	NG	.7z .zip	fbalpha2012							
+neogeo	NEOGEO	NG	.7z .zip	fbalpha2012	fbalpha2012						
 neogeocd	NEOCD	NEOGEOCD	.chd .cue .m3u	neocd							
 nes	FC	NES,FAMICOM,Fat Plumber Shit	.7z .fds .nes .unf .unif .zip	fceumm							
 ngp	NGP	neogeopocket	.7z .ngc .ngp .zip	mednafen_ngp							

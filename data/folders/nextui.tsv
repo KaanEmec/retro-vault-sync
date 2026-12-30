@@ -24,7 +24,7 @@ mastersystem	Sega Master System (SMS)			libretro/picodrive
 megadrive	Sega Genesis (MD)			libretro/picodrive							
 msx	Microsoft MSX (MSX)			libretro/bluemsx							
 msx2	Microsoft MSX (MSX)			libretro/bluemsx				One folder for MSX and MSX2. The emulator plays both.			
-neogeo	Arcade (FBN)			libretro/fbneo				The arcade folder also plays Neo Geo.			
+neogeo	Arcade (FBN)			libretro/fbneo	fbneo			The arcade folder also plays Neo Geo.			
 nes	Nintendo Entertainment System (FC)			libretro/fceumm							
 ngp	Neo Geo Pocket (NGP)			libretro/race							
 ngpc	Neo Geo Pocket Color (NGPC)			libretro/race							

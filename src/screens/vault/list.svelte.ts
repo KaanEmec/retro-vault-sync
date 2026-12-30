@@ -171,7 +171,7 @@ class GameList {
       this.focusedId ??= this.row(this.focused)?.id ?? null
       await this.countHidden()
     } catch (error) {
-      app.fail(error)
+      if (question === this.question) app.fail(error, () => this.load(pages, position))
     }
   }
 
@@ -193,7 +193,7 @@ class GameList {
         page = this.missingPage()
       }
     } catch (error) {
-      app.fail(error)
+      app.fail(error, () => this.show(...this.view))
     } finally {
       this.loading = false
     }

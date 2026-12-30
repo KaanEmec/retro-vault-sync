@@ -55,7 +55,8 @@ pub struct Row {
     pub id: String,
     pub group: Group,
     pub name: String,
-    pub system: Option<String>,
+    /// The consoles it serves, the likeliest first.
+    pub systems: Vec<String>,
     /// Such as `Beetle PSX · Europe`.
     pub used_by: String,
     pub condition: Condition,
@@ -77,7 +78,6 @@ pub struct Details {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Requirement {
     pub system: String,
-    pub role: Group,
     pub emulator: Option<String>,
     /// Set when the file is only for games of this region.
     pub region: Option<String>,
@@ -145,6 +145,11 @@ pub fn details(vault: &Vault, target: Option<&Target>, id: &str) -> Result<Detai
             examples,
         })
     })
+}
+
+/// Every game that depends on it, in list order. [`details`] has only the first of them.
+pub fn games(vault: &Vault, target: Option<&Target>, id: &str) -> Result<Vec<Affected>> {
+    vault.catalog.read(|| entry(vault, target, id)?.affected(vault))
 }
 
 /// Files that an emulator of the target needs and the vault never had. The ones that were
@@ -321,10 +326,14 @@ fn attach(wanted: Wanted, have: &[bios::Found], entries: &mut Vec<Entry>) {
         (false, Level::Optional) => Condition::Optional,
         _ => Condition::Unknown,
     };
+    let id = wanted.id();
+    if let Some(entry) = entries.iter_mut().find(|entry| entry.id == id) {
+        return entry.also_missing(&wanted, condition);
+    }
     let Some(first) = wanted.need.files.first() else { return };
     let use_ = sources::use_for(&wanted.system, &first.path);
     entries.push(Entry {
-        id: wanted.id(),
+        id,
         group: if use_.group == SystemGroup::Firmware { Group::Firmware } else { Group::Bios },
         name: use_.name,
         systems: vec![wanted.system.clone()],
@@ -385,12 +394,12 @@ fn settings_and_support(vault: &Vault, all_games: &[Games]) -> Result<Vec<Entry>
 }
 
 impl Wanted {
-    /// Names what is missing, whichever target asks for it.
+    /// Names what is missing, whichever target or console asks for it.
     fn id(&self) -> String {
         let files: Vec<&str> = self.need.files.iter().map(|file| file.path.as_str()).collect();
         // Asking for the region is another thing than needing any one of the files.
         let ask = if self.need.ask_region { "?" } else { "" };
-        format!("need:{}:{}{ask}", self.system, files.join("|"))
+        format!("need:{}{ask}", files.join("|"))
     }
 
     fn region(&self) -> Option<String> {
@@ -412,13 +421,8 @@ impl Wanted {
             Level::Optional => format!("The games start without it in {emulator}."),
             Level::Unstated => "No source says what happens without it.".into(),
         };
-        let first = names.first().map_or("", String::as_str);
         Requirement {
             system: self.system.clone(),
-            role: match sources::use_for(&self.system, first).group {
-                SystemGroup::Firmware => Group::Firmware,
-                SystemGroup::Bios => Group::Bios,
-            },
             emulator: self.emulator.clone(),
             region: self.region(),
             names,
@@ -448,7 +452,7 @@ impl Entry {
             id: self.id.clone(),
             group: self.group,
             name: self.name.clone(),
-            system: self.systems.first().cloned(),
+            systems: self.systems.clone(),
             used_by,
             condition: self.condition,
             games: self.count(counts),
@@ -494,7 +498,34 @@ impl Entry {
 
     fn meet(&mut self, wanted: &Wanted) {
         self.games.extend(wanted.games.iter().cloned());
+        self.serve(wanted);
+    }
+
+    fn serve(&mut self, wanted: &Wanted) {
+        if !self.systems.contains(&wanted.system) {
+            self.systems.push(wanted.system.clone());
+        }
         self.wanted.push(wanted.clone());
+    }
+
+    /// Another requirement asks for the same missing file. The worst condition counts, and only
+    /// the games that it is about: one console may need what another can do without.
+    fn also_missing(&mut self, wanted: &Wanted, condition: Condition) {
+        let rank = |condition| match condition {
+            Condition::Missing => 2,
+            Condition::Unknown => 1,
+            _ => 0,
+        };
+        self.serve(wanted);
+        if rank(condition) > rank(self.condition) {
+            self.condition = condition;
+            self.games.clear();
+            // The first one is named in the list.
+            self.wanted.rotate_right(1);
+        }
+        if condition == self.condition {
+            self.games.extend(wanted.games.iter().cloned());
+        }
     }
 
     /// The console and the requirement behind a file that isn't there.

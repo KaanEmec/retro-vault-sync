@@ -59,7 +59,7 @@ n64	n64		.7z .7Z .n64 .N64 .v64 .V64 .z64 .Z64 .zip .ZIP	retroarch32/parallel_n6
 n64dd	n64dd		.d64 .D64 .n64dd .N64DD .ndd .NDD .n64 .N64 .z64 .Z64	retroarch32/parallel_n64					retroarch32/parallel_n64 | retroarch/parallel_n64 | retroarch/mupen64plus_next | retroarch/mupen64plus		
 naomi	naomi		.7z .7Z .ist .IST .zip .ZIP .bin .BIN .dat .DAT	retroarch/flycast					retroarch/flycast | retrorun/flycast | retroarch32/flycast32_rumble | retroarch32/flycast_xtreme | retroarch32/reicast_xtreme | retrorun32/flycast32_rumble | retrorun32/flycast_xtreme | retrorun32/reicast_xtreme | standalone		
 nds	nds		.7z .7Z .nds .NDS .zip .ZIP	advanceddrastic					advanceddrastic | drastic		
-neogeo	neogeo		.7z .7Z .cue .CUE .neo .NEO .zip .ZIP	retroarch/fbneo					retroarch/fbneo | retroarch/km_fbneo_xtreme_amped | retroarch/fbalpha2012 | retroarch/mame2003_plus | retroarch/geolith		
+neogeo	neogeo		.7z .7Z .cue .CUE .neo .NEO .zip .ZIP	retroarch/fbneo	fbneo				retroarch/fbneo | retroarch/km_fbneo_xtreme_amped | retroarch/fbalpha2012 | retroarch/mame2003_plus | retroarch/geolith		
 neogeocd	neogeocd		.cue .CUE .chd .CHD .m3u .M3U	retroarch/neocd					retroarch/neocd | retroarch/fbneo | retroarch/km_fbneo_xtreme_amped		
 nes	nes	famicom	.nes .NES .zip .ZIP .7z .7Z	retroarch/nestopia					retroarch/nestopia | retroarch/fceumm | retroarch/quicknes | mednafen/norecord-aspect | mednafen/norecord-full | mednafen/record-aspect | mednafen/record-full		
 ngp	ngp		.ngp .NGP .ngc .NGC .zip .ZIP .7z .7Z	retroarch/mednafen_ngp					retroarch/mednafen_ngp | retroarch/race | mednafen/norecord-aspect | mednafen/norecord-full | mednafen/record-aspect | mednafen/record-full		

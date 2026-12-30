@@ -20,7 +20,7 @@ mastersystem	MS		.7z .gg .rom .sg .sms .zip	libretro/picodrive
 megadrive	MD		.32x .7z .bin .gen .md .smd .zip	libretro/picodrive							
 n64	N64			libretro/mupen64plus							
 nds	NDS			Drastic SDL2 MOD(凯)							
-neogeo	NEOGEO		.7z .zip	libretro/fbneo							
+neogeo	NEOGEO		.7z .zip	libretro/fbneo	fbneo						
 nes	FC		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
 ngp	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp							
 ngpc	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp				One folder for Neo Geo Pocket and Color. The emulator plays both.			

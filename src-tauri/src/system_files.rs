@@ -19,7 +19,7 @@ pub struct SystemFileRow {
     pub id: String,
     pub group: Group,
     pub name: String,
-    pub system: Option<String>,
+    pub systems: Vec<String>,
     pub used_by: String,
     pub condition: Condition,
     pub games: u64,
@@ -41,9 +41,9 @@ pub struct SystemFileDetails {
 #[derive(Debug, Serialize)]
 pub struct Requirement {
     pub system: String,
-    pub role: String,
     pub emulator: Option<String>,
     pub region: Option<String>,
+    pub names: Vec<String>,
     pub required: Option<bool>,
     pub consequence: String,
 }
@@ -61,7 +61,7 @@ impl From<Row> for SystemFileRow {
             id: row.id,
             group: row.group,
             name: row.name,
-            system: row.system,
+            systems: row.systems,
             used_by: row.used_by,
             condition: row.condition,
             games: row.games,
@@ -88,12 +88,13 @@ fn near_target(vault: &Vault, under_review: Option<String>) -> Result<Option<&'s
 
 pub fn of_system(vault: &Vault, system: &str) -> Result<Vec<SystemFileRow>> {
     let rows = engine_files::rows(vault, target(vault)?)?.into_iter();
-    Ok(rows.filter(|row| row.system.as_deref() == Some(system)).map(SystemFileRow::from).collect())
+    let serves = |row: &Row| row.systems.iter().any(|id| id == system);
+    Ok(rows.filter(serves).map(SystemFileRow::from).collect())
 }
 
-pub fn system_files(app: &App) -> Result<Vec<SystemFileRow>> {
+pub fn system_files(app: &App, export_target: Option<String>) -> Result<Vec<SystemFileRow>> {
     app.read(|vault| {
-        let rows = engine_files::rows(vault, target(vault)?)?;
+        let rows = engine_files::rows(vault, near_target(vault, export_target)?)?;
         Ok(rows.into_iter().map(SystemFileRow::from).collect())
     })
 }
@@ -107,9 +108,9 @@ pub fn system_file_details(
         let details = engine_files::details(vault, near_target(vault, export_target)?, &id)?;
         let requirement = |need: engine_files::Requirement| Requirement {
             system: need.system,
-            role: role(need.role).into(),
             emulator: need.emulator,
             region: need.region,
+            names: need.names,
             required: need.required,
             consequence: need.consequence,
         };
@@ -125,6 +126,17 @@ pub fn system_file_details(
             examples: details.examples.iter().map(GameRef::from).collect(),
             left_out,
         })
+    })
+}
+
+pub fn system_file_games(
+    app: &App,
+    id: String,
+    export_target: Option<String>,
+) -> Result<Vec<GameRef>> {
+    app.read(|vault| {
+        let games = engine_files::games(vault, near_target(vault, export_target)?, &id)?;
+        Ok(games.iter().map(GameRef::from).collect())
     })
 }
 
@@ -144,15 +156,6 @@ fn logins(vault: &Vault) -> Result<Vec<String>> {
         );
     }
     Ok(names.into_iter().collect())
-}
-
-fn role(group: Group) -> &'static str {
-    match group {
-        Group::Bios => "BIOS",
-        Group::Firmware => "Firmware",
-        Group::Support => "Support file",
-        Group::Settings => "Settings",
-    }
 }
 
 pub fn check_file(

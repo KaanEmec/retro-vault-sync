@@ -7,13 +7,14 @@ use crate::system_files::{self, SystemFileRow};
 use engine::catalog::edits::Edit;
 use engine::catalog::files::Status;
 use engine::catalog::questions::QuestionState;
-use engine::catalog::releases::{Media, Part, Release, Role};
+use engine::catalog::releases::{Match, Media, Part, Release, Role};
 use engine::catalog::sources::Source;
 use engine::locate::Wanted;
 use engine::media;
 use engine::vault::Vault;
 use formats::detect;
 use formats::model::{Field, MediaType};
+use formats::names;
 use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
@@ -55,6 +56,14 @@ pub struct Recognised {
     pub by: String,
     /// Every byte is that of the entry. A name or serial number alone never says so.
     pub verified: bool,
+    /// What the entry says otherwise than the game: its title, region or revision.
+    pub differs: Vec<KnownValue>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct KnownValue {
+    pub field: Field,
+    pub value: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -176,6 +185,7 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
         tags: library::tags(catalog.tags_among(&[id])?),
         issue: issue(vault, &game, status)?,
         recognised: catalog.matches(&[id])?.remove(&id).map(|found| Recognised {
+            differs: differences(&game, &found),
             database: found.database,
             list: found.list,
             version: found.version,
@@ -196,6 +206,18 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
         files: game.parts.iter().map(|part| game_file(part, origin.clone())).collect(),
         system_files: system_files::of_system(vault, &game.system)?,
     })
+}
+
+/// An entry is named like a file: `Star Hopper (Europe) (Rev 1)`. An arcade entry is a set name,
+/// which says none of this.
+fn differences(game: &Release, found: &Match) -> Vec<KnownValue> {
+    let is_arcade = found.database == "arcade";
+    let mut known = names::parse(&format!("{}.rom", found.entry), is_arcade).fields();
+    [Field::Title, Field::Region, Field::Revision]
+        .into_iter()
+        .filter_map(|field| Some(KnownValue { field, value: known.remove(&field)? }))
+        .filter(|known| game.shown(known.field) != Some(&known.value))
+        .collect()
 }
 
 /// The worst condition among the parts, as in the list.

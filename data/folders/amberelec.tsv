@@ -58,7 +58,7 @@ msx2	msx2		.7z .dsk .m3u .mx1 .mx2 .rom .zip	retroarch/bluemsx					retroarch/blu
 n64	n64		.7z .n64 .v64 .z64 .zip	mupen64plussa/m64p_rice					retroarch/parallel_n64 | retroarch/mupen64plus_next | retrorun/parallel_n64 | mupen64plussa/m64p_gl64mk2 | mupen64plussa/m64p_rice		
 naomi	naomi		.7z .bin .dat .lst .zip	retrorun/flycast2021le					retroarch/flycast | retroarch/flycast2021 | retroarch/flycast2021le | retrorun/flycast | retrorun/flycast2021 | retrorun/flycast2021le		
 nds	nds		.7z .nds .zip	drastic					retroarch/melonds | retroarch/melondsds | drastic		
-neogeo	neogeo		.7z .neo .zip	retroarch/fbneo					retroarch/fbneo | retroarch/geolith | retroarch/mame2003_plus | retroarch/fbalpha2012 | retroarch/fbalpha2019 | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame		
+neogeo	neogeo		.7z .neo .zip	retroarch/fbneo	fbneo				retroarch/fbneo | retroarch/geolith | retroarch/mame2003_plus | retroarch/fbalpha2012 | retroarch/fbalpha2019 | retroarch/mame2010 | retroarch/mame2015 | retroarch/mame2016 | retroarch/mame		
 neogeocd	neocd		.chd .cue .iso	retroarch/neocd					retroarch/neocd | retroarch/fbneo		
 nes	nes	famicom,nesh	.7z .nes .unf .unif .zip	retroarch/nestopia					retroarch/fceumm | retroarch/nestopia | retroarch/quicknes | retroarch/mesen		
 ngp	ngp		.7z .ngc .ngp .zip	retroarch/beetle_ngp					retroarch/beetle_ngp | retroarch/race		
