@@ -1127,6 +1127,7 @@ export const text = {
       in_vault: 'This folder overlaps your vault',
       in_source: 'Games were imported from this folder',
       overlap: 'This folder is already in use',
+      other_program: 'This folder belongs to another program',
       not_prepared: 'This card is not set up yet',
       unsupported: 'This library cannot be written yet',
     } satisfies Record<DestinationProblem, string>,
@@ -1135,6 +1136,8 @@ export const text = {
       in_vault: 'Choose a folder outside the vault.',
       in_source: 'The original files stay as they are. Choose another folder.',
       overlap: 'Another part of this export goes there. Choose a folder of its own.',
+      other_program:
+        'Steam and similar programs change their own folders alone. Choose a folder outside.',
       not_prepared:
         'Start the handheld once with this card, so that it creates its folders. Then connect the card again.',
       unsupported: 'Choose another location. Nothing here was changed.',

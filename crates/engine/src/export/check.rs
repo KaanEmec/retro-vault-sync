@@ -21,6 +21,8 @@ pub enum Problem {
     /// Another part of the same export goes there.
     Overlap,
     ReadOnly,
+    /// It is the folder of another program, such as Steam's, or lies in one.
+    OtherProgram,
 }
 
 impl Problem {
@@ -31,6 +33,9 @@ impl Problem {
             Problem::InSource => "games were imported from there, and that folder stays as it is",
             Problem::Overlap => "it overlaps the folder of another part of this export",
             Problem::ReadOnly => "it is read-only",
+            Problem::OtherProgram => {
+                "it lies in the folder of another program, and only that program changes it"
+            }
         }
     }
 }
@@ -57,10 +62,18 @@ pub(super) fn problems(
     let found = places.folders().enumerate().map(|(at, folder)| {
         match folder_problem(vault, folder, &mut sources)? {
             None if places.overlaps(at, target)? => Ok(Some(Problem::Overlap)),
+            None if is_inside(folder, &target.never_inside) => Ok(Some(Problem::OtherProgram)),
             found => Ok(found),
         }
     });
     found.collect()
+}
+
+/// Whether the folder, or one above it, has one of the signs. Also where a link leads.
+fn is_inside(folder: &Path, signs: &[String]) -> bool {
+    let real = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
+    let above = folder.ancestors().chain(real.ancestors());
+    above.into_iter().any(|above| signs.iter().any(|sign| above.join(sign).exists()))
 }
 
 fn is_offline(folder: &Path) -> Result<bool> {

@@ -121,6 +121,7 @@ pub fn problem_name(problem: Problem) -> &'static str {
         Problem::InVault => "in_vault",
         Problem::InSource => "in_source",
         Problem::Overlap => "overlap",
+        Problem::OtherProgram => "other_program",
     }
 }
 

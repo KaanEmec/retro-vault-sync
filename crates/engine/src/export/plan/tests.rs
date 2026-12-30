@@ -336,3 +336,35 @@ fn export_plan_for_steam_asks_for_a_command_unless_emudeck_starts_the_games() {
     fixtures::write(&card, "Emulation/tools/launchers/retroarch.sh", b"#!/bin/sh\n");
     assert_eq!(planned(&vault, &request).blockers, []);
 }
+
+#[test]
+fn export_plan_never_reaches_into_steams_own_folder() {
+    let (dir, vault) = vault();
+    single(&vault, "snes", "Otter", "sfc");
+    let steam_folder = dir.path().join("Steam");
+    fixtures::write(&steam_folder, "config/loginusers.vdf", b"\"users\"\n{\n}\n");
+    let grid = steam_folder.join("userdata/1/config/grid");
+    fs::create_dir_all(&grid).unwrap();
+    let link = dir.path().join("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&grid, &link).unwrap();
+    #[cfg(not(unix))]
+    fs::create_dir_all(&link).unwrap();
+    let before = Snapshot::take(&steam_folder);
+    let mut inside = vec![steam_folder.clone(), grid];
+    inside.extend(cfg!(unix).then_some(link));
+    for root in inside {
+        match plan(&vault, steam(&root, &["snes"]), &()) {
+            Err(Error::Refused(text)) => assert!(text.contains("another program"), "{text}"),
+            other => panic!("{} was planned: {:?}", root.display(), other.map(|plan| plan.files)),
+        }
+    }
+    // Beside it, nothing that is planned lies in it.
+    let plan = plan(&vault, steam(&card(&dir), &["snes"]), &()).unwrap();
+    assert!(!plan.files.is_empty());
+    for file in &plan.files {
+        let real = plan.places.join(&file.path);
+        assert!(!real.starts_with(&steam_folder), "{}", real.display());
+    }
+    assert!(before.diff(&Snapshot::take(&steam_folder)).is_empty());
+}

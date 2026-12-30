@@ -763,6 +763,8 @@ export type DestinationProblem =
   | 'in_source'
   /** Another part of the same export goes there. */
   | 'overlap'
+  /** It is, or lies in, the folder of another program, such as Steam's. */
+  | 'other_program'
   /** The handheld has to start once with this card first. */
   | 'not_prepared'
   /** Recognised, but there are no rules to write it. */
