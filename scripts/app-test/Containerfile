@@ -1,0 +1,9 @@
+# Ubuntu with what Tauri needs to build and run the app on Linux (as in .github/workflows/check.yml),
+# plus a virtual display, WebKit's WebDriver and xdotool for main-path.mjs.
+FROM docker.io/library/ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+    build-essential pkg-config libssl-dev curl ca-certificates file git xz-utils \
+    xvfb xauth dbus-x11 webkit2gtk-driver xdotool fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
