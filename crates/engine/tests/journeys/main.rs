@@ -4,7 +4,10 @@
 //! The expected files are written out by hand from what the launchers' own sources say. They
 //! never come from our writers or rule files.
 
+mod again;
+mod chain;
 mod devices;
+mod first_conversion;
 mod moved_folders;
 mod support;
 mod there_and_back;
