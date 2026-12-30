@@ -184,7 +184,10 @@ const DETAILS: &str = "
 
 /// Real lists pack to between a tenth and a thirtieth: MAME's 0.289 list 1:17, the TOSEC pack
 /// at most 1:27. A member that unpacks to far more is a bomb.
-const MAX_RATIO: u64 = 100;
+const MAX_RATIO: u64 = 40;
+/// A list is kept in memory while it is written, about a kilobyte a game. MAME's list has
+/// 48,000 machines, the largest TOSEC list 61,454 games.
+const MAX_GAMES: usize = 250_000;
 /// A small member may pack better than a large one.
 const MIN_LIMIT: u64 = 1 << 20;
 /// All members of one zip together. The TOSEC pack holds 417 MB, MAME's list 327 MB.
@@ -238,10 +241,18 @@ impl<'a> Reading<'a> {
     /// One file, or one member of a zip. A file that is no list is named and skipped.
     fn one(&mut self, name: &str, reader: impl BufRead) -> Result<()> {
         let why = match extension(name).as_str() {
-            "dat" | "xml" => match dat::parse(reader) {
-                Ok(list) => return self.list(name, &list),
-                Err(e) => e.problem,
-            },
+            "dat" | "xml" => {
+                let (mut games, mut over) = (Vec::new(), false);
+                let read = dat::read(reader, |game| match games.len() < MAX_GAMES {
+                    true => games.push(game),
+                    false => over = true,
+                });
+                match read {
+                    Ok(header) if !over => return self.list(name, &Dat { header, games }),
+                    Ok(_) => "it holds more games than any game list does".into(),
+                    Err(e) => e.problem,
+                }
+            }
             "ini" => match self.details(name, reader)? {
                 None => return Ok(()),
                 Some(why) => why,
