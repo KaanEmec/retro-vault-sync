@@ -412,8 +412,41 @@ fn a_stored_rule_reads_as_the_filter_it_was_written_as() {
     games(&catalog, &["Comet"]);
     let list = catalog.new_list("Favourites", Some(&rule)).unwrap();
     catalog.execute("UPDATE game_lists SET rule = '{\"favourite\":true}'", []).unwrap();
-    assert!(catalog.list_games(list).is_err());
-    assert!(catalog.game_lists().is_err());
+    assert!(matches!(catalog.list_games(list), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn a_list_whose_rule_cant_be_read_stays_in_the_overview_beside_the_others() {
+    let catalog = Catalog::in_memory().unwrap();
+    let ids = games(&catalog, &["Comet", "Drift"]);
+    let weekend = catalog.new_list("Weekend", None).unwrap();
+    catalog.add_to_list(weekend, &ids).unwrap();
+    let rule = Filter { favorite: true, ..Filter::default() };
+    catalog.new_list("Favourites", Some(&rule)).unwrap();
+    let newer = catalog.new_list("From a newer app", Some(&rule)).unwrap();
+    catalog
+        .execute("UPDATE game_lists SET rule = '{\"played\":true}' WHERE id = ?1", [newer])
+        .unwrap();
+
+    let lists = catalog.game_lists().unwrap();
+    let shown: Vec<_> = lists.iter().map(|l| (l.name.as_str(), l.games, l.broken)).collect();
+    assert_eq!(
+        shown,
+        [
+            ("Favourites", None, false),
+            ("From a newer app", None, true),
+            ("Weekend", Some(2), false)
+        ]
+    );
+    assert_eq!(lists[1].rule, None);
+    assert!(matches!(catalog.list_games(newer), Err(Error::Invalid(_))));
+    assert!(matches!(catalog.add_to_list(newer, &ids), Err(Error::Invalid(_))));
+
+    // The person can still give it a new rule, or delete it.
+    catalog.change_rule(newer, &rule).unwrap();
+    assert_eq!(catalog.list_games(newer).unwrap(), Vec::<i64>::new());
+    catalog.delete_list(newer).unwrap();
+    assert_eq!(catalog.game_lists().unwrap().len(), 2);
 }
 
 #[test]

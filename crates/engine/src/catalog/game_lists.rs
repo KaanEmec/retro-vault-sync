@@ -20,6 +20,9 @@ pub struct GameList {
     /// The number of games of a list by hand. A list by rule is counted when it is opened, with
     /// [`Catalog::list`], because counting is a search of the whole vault.
     pub games: Option<u64>,
+    /// The rule can't be read, such as one from a newer version of the app. The list can be
+    /// renamed, deleted or given a new rule, but not opened.
+    pub broken: bool,
 }
 
 /// A collection of a source that the person hasn't answered yet.
@@ -46,10 +49,12 @@ impl Catalog {
             [],
             |r| {
                 let rule: Option<String> = r.get(2)?;
+                let read = rule.as_deref().map(serde_json::from_str::<Filter>);
                 Ok(GameList {
                     id: r.get(0)?,
                     name: r.get(1)?,
-                    rule: rule.map(|json| from_json(&json)).transpose()?,
+                    broken: matches!(read, Some(Err(_))),
+                    rule: read.and_then(|read| read.ok()),
                     games: r.get(3)?,
                 })
             },
@@ -84,7 +89,8 @@ impl Catalog {
     pub fn change_rule(&self, list: i64, rule: &Filter) -> Result<()> {
         let rule = rule_json(rule)?;
         self.batch(|| {
-            if self.rule(list)?.is_none() {
+            let by_hand = "SELECT rule IS NULL FROM game_lists WHERE id = ?1";
+            if self.rows(by_hand, [list], |r| r.get(0))?.into_iter().next().ok_or_else(gone)? {
                 return Err(Error::Refused("a list by hand has no rule".into()));
             }
             self.execute("UPDATE game_lists SET rule = ?2 WHERE id = ?1", (list, rule))?;
@@ -237,7 +243,8 @@ impl Catalog {
         let found: Vec<Option<String>> =
             self.rows("SELECT rule FROM game_lists WHERE id = ?1", [list], |r| r.get(0))?;
         let rule = found.into_iter().next().ok_or_else(gone)?;
-        Ok(rule.map(|json| from_json(&json)).transpose()?)
+        let unreadable = |_| Error::Invalid("the rule of this list can't be read".into());
+        rule.map(|json| serde_json::from_str(&json).map_err(unreadable)).transpose()
     }
 
     fn by_hand(&self, list: i64) -> Result<()> {
