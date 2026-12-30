@@ -340,8 +340,9 @@ impl<'a> Run<'a> {
         }
 
         let mut new = Vec::new();
-        // Its file is another one than the vault's, and stays out.
-        let parts = if is_match {
+        // Its file is another one than the vault's, and stays out. Media and details alone
+        // leave the game files of the vault as they are, missing ones included.
+        let parts = if is_match || self.choices.no_new_games {
             Vec::new()
         } else {
             self.parts(game, system, existing.as_ref(), stored, &mut new)?

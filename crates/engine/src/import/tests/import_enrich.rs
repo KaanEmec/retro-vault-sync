@@ -559,3 +559,42 @@ fn an_accepted_entry_listed_with_the_checksum_of_the_vault_file_brings_all_its_d
     assert_eq!(lamp.shown(Field::Description), Some("Hop."));
     assert_eq!(lamp.shown(Field::Developer), None, "it belongs to the other edition");
 }
+
+#[test]
+fn media_and_details_alone_add_no_missing_track_extra_file_or_lost_file_to_games_of_the_vault() {
+    let track = |number: u32| {
+        let name = format!("Wave (World) (Track {number}).bin");
+        format!("FILE \"{name}\" BINARY\n  TRACK 0{number} AUDIO\n    INDEX 01 00:00:00\n")
+    };
+    let sheet = [track(1), track(2)].concat();
+    let first = Card::new();
+    first.rom("psx", "Wave (World).cue", sheet.as_bytes());
+    first.rom("psx", "Wave (World) (Track 1).bin", &fixtures::disc::ps1(1, "ABCD-12345"));
+    first.rom("gb", "Orbit (World).gb", &rom::gb(1));
+    first.list("psx", &[("Wave (World).cue", "<name>Wave</name>")]);
+    let (_vault_dir, vault) = vault();
+    assert_eq!(import(&vault, &first.read()).games_added, 2);
+    let lost = vault.root().join("roms/gb/Orbit (World).gb");
+    fs::remove_file(&lost).unwrap();
+    let before = game_files(&vault);
+    assert!(before.iter().any(|part| part.ends_with("(Track 2).bin None")), "{before:?}");
+
+    // The same card gets the missing track, a file of subchannel data beside the sheet and a
+    // description. It still has the file that the vault lost.
+    let second = first;
+    second.rom("psx", "Wave (World) (Track 2).bin", &vec![0; 2352 * 40]);
+    second.rom("psx", "Wave (World).sbi", b"SBI\0");
+    second.list("psx", &[("Wave (World).cue", "<name>Wave</name><desc>Surf.</desc>")]);
+    let card_before = second.snapshot();
+    let source = second.read();
+    let choices = Choices { no_new_games: true, ..Choices::default() };
+    let plan = planned(&source, &choices, Some(&vault));
+    assert_eq!((plan.needed_bytes, plan.restored.len()), (0, 0));
+    let report = start(&vault, &source, &choices, &()).unwrap();
+
+    assert_eq!((report.games_added, report.files_written, report.restored.len()), (0, 0, 0));
+    assert_eq!(game_files(&vault), before, "the same games with the same parts and files");
+    assert!(!lost.exists(), "a lost file comes back only with an import of games");
+    assert_eq!(release(&vault, "Wave").shown(Field::Description), Some("Surf."));
+    assert!(card_before.diff(&second.snapshot()).is_empty(), "the source is untouched");
+}

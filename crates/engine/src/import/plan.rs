@@ -298,7 +298,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             if counted.insert(file.path.as_os_str()) {
                 group.bytes += size;
             }
-            if take.is_taken() && needed.insert(file.path.as_os_str()) {
+            // Media and details alone copy no game file.
+            if take.is_taken() && !choices.no_new_games && needed.insert(file.path.as_os_str()) {
                 game_bytes += size;
             }
         }
@@ -329,7 +330,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         plan.new_games += counts * usize::from(!is_known);
         plan.familiar_games += counts * usize::from(status == Status::Familiar);
         plan.changed_games += counts * usize::from(known.is_some_and(|known| known.is_changed));
-        game.files().for_each(|(_, file)| note_lost(&file.path));
+        if !choices.no_new_games {
+            game.files().for_each(|(_, file)| note_lost(&file.path));
+        }
         for picture in game.media.iter().filter(|picture| choices.takes(picture.kind)) {
             note_lost(&picture.file.path);
         }
