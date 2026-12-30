@@ -8,16 +8,6 @@ use crate::catalog::system::{SettingsUse, SystemGroup, SystemUse};
 use crate::testing::{game, media, part, put, vault, voyage};
 use fixtures::Snapshot;
 use formats::model::{Field, MediaType};
-use std::path::PathBuf;
-
-/// A bin for tests, so that nothing lands in the real one.
-fn bin_in(folder: PathBuf) -> impl Fn(&Path) -> Result<()> {
-    move |path| {
-        fs::create_dir_all(&folder).unwrap();
-        fs::rename(path, folder.join(path.file_name().unwrap())).unwrap();
-        Ok(())
-    }
-}
 
 /// The files of a vault without its catalog.
 fn files(vault: &Vault) -> Vec<Snapshot> {
@@ -80,7 +70,7 @@ fn removed_games_go_to_the_bin_and_shared_files_stay() {
     assert_eq!(preview_removal(&vault, &[gone]).unwrap(), expected);
 
     let bin = dir.path().join("bin");
-    remove_with(&vault, &[gone], &bin_in(bin.clone())).unwrap();
+    remove(&vault, &[gone]).unwrap();
     assert_eq!(vault.catalog.all_releases().unwrap(), [other]);
     assert_all_there(&vault, other);
     assert!(vault.root().join("bios/psx/boot.bin").is_file());
@@ -93,21 +83,21 @@ fn removed_games_go_to_the_bin_and_shared_files_stay() {
 
 #[test]
 fn files_shared_only_among_the_removed_games_go_too() {
-    let (dir, vault) = vault();
+    let (_dir, vault) = vault();
     let games = [simple(&vault, "psx", "Orbit"), simple(&vault, "psx", "Harbour")];
     let shared = put(&vault, FileKind::Media, "media/psx/covers/Both.png", b"both");
     for id in games {
         vault.catalog.add_media(id, &media(shared, MediaType::Cover)).unwrap();
     }
     assert_eq!(preview_removal(&vault, &games).unwrap().shared_files, 0);
-    remove_with(&vault, &games, &bin_in(dir.path().join("bin"))).unwrap();
+    remove(&vault, &games).unwrap();
     assert_eq!(vault.catalog.file_count().unwrap(), 0);
     assert!(!vault.root().join("media/psx").exists());
 }
 
 #[test]
 fn a_setting_for_one_game_goes_with_it_and_a_picture_in_question_stays() {
-    let (dir, vault) = vault();
+    let (_dir, vault) = vault();
     let gone = simple(&vault, "psx", "Orbit");
     let other = simple(&vault, "psx", "Harbour");
     let config = put(&vault, FileKind::Settings, "configs/retroarch/default/Orbit.cfg", b"x");
@@ -128,7 +118,7 @@ fn a_setting_for_one_game_goes_with_it_and_a_picture_in_question_stays() {
     };
     vault.catalog.ask(&question).unwrap();
 
-    remove_with(&vault, &[gone], &bin_in(dir.path().join("bin"))).unwrap();
+    remove(&vault, &[gone]).unwrap();
     assert!(vault.catalog.settings_files().unwrap().is_empty());
     assert!(!vault.root().join("configs/retroarch").exists());
     assert!(vault.root().join("media/psx/covers/Orbit.png").is_file());
@@ -136,12 +126,12 @@ fn a_setting_for_one_game_goes_with_it_and_a_picture_in_question_stays() {
 
 #[test]
 fn without_a_bin_nothing_is_removed() {
-    let (_dir, vault) = vault();
+    let (_dir, mut vault) = vault();
     let id = voyage(&vault);
     let before = files(&vault);
     let game = vault.catalog.releases(&[id]).unwrap();
-    let no_bin = |_: &Path| Err(Error::Refused("no bin".into()));
-    assert!(remove_with(&vault, &[id], &no_bin).is_err());
+    vault.bin = |_| Err(std::io::Error::other("no bin"));
+    assert!(remove(&vault, &[id]).is_err());
     assert_same_files(&vault, &before);
     assert_eq!(vault.catalog.releases(&[id]).unwrap(), game);
     let left: Vec<_> = fs::read_dir(vault.root()).unwrap().flatten().collect();
@@ -150,9 +140,9 @@ fn without_a_bin_nothing_is_removed() {
 
 #[test]
 fn a_source_remembers_that_its_game_was_removed() {
-    let (dir, vault) = vault();
+    let (_dir, vault) = vault();
     let id = voyage(&vault);
-    remove_with(&vault, &[id], &bin_in(dir.path().join("bin"))).unwrap();
+    remove(&vault, &[id]).unwrap();
     let source = vault.catalog.sources().unwrap()[0].id;
     assert_eq!(vault.catalog.known_entries(source).unwrap()["psx/Sea/Voyage.m3u"], None);
 }
@@ -283,14 +273,14 @@ fn nothing_moves_while_an_import_or_export_runs() {
 
 #[test]
 fn a_missing_file_does_not_stop_a_change_or_a_removal() {
-    let (dir, vault) = vault();
+    let (_dir, vault) = vault();
     let id = simple(&vault, "psx", "Orbit");
     let rom = vault.catalog.file_at("roms/psx/Orbit.rom").unwrap().unwrap();
     fs::remove_file(vault.root().join("roms/psx/Orbit.rom")).unwrap();
     vault.catalog.set_status(&[rom.id], Status::Missing).unwrap();
     change_system(&vault, &[id], "saturn").unwrap();
     assert_eq!(paths(&vault, id), ["roms/psx/Orbit.rom", "media/saturn/covers/Orbit.png"]);
-    remove_with(&vault, &[id], &bin_in(dir.path().join("bin"))).unwrap();
+    remove(&vault, &[id]).unwrap();
     assert_eq!(vault.catalog.file_count().unwrap(), 0);
 }
 
@@ -298,8 +288,9 @@ fn a_missing_file_does_not_stop_a_change_or_a_removal() {
 #[test]
 #[ignore = "uses the computer's real bin"]
 fn the_real_bin_takes_removed_games() {
-    let (_dir, vault) = vault();
+    let (_dir, mut vault) = vault();
     let id = simple(&vault, "psx", "Orbit");
+    vault.bin = crate::bin::put;
     remove(&vault, &[id]).unwrap();
     assert!(vault.catalog.all_releases().unwrap().is_empty());
     assert_eq!(vault.catalog.file_count().unwrap(), 0);

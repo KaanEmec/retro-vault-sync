@@ -11,10 +11,11 @@ use std::fs;
 use std::time::UNIX_EPOCH;
 use tempfile::TempDir;
 
-/// An empty vault in the folder `vault` of a temporary folder.
+/// An empty vault in the folder `vault` of a temporary folder. Its bin is the folder `bin` beside it.
 pub fn vault() -> (TempDir, Vault) {
     let dir = tempfile::tempdir().unwrap();
-    let vault = Vault::create(&dir.path().join("vault")).unwrap();
+    let mut vault = Vault::create(&dir.path().join("vault")).unwrap();
+    vault.bin = fixtures::bin;
     (dir, vault)
 }
 

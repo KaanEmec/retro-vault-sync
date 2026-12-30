@@ -9,6 +9,7 @@ use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
+use crate::bin;
 use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::catalog::releases::{NewMedia, Release};
@@ -312,6 +313,7 @@ impl<'a> Run<'a> {
         let mut new = Vec::new();
         let parts = self.parts(game, system, existing.as_ref(), stored, &mut new)?;
         let media = self.media(game, system, existing.as_ref(), &mut new)?;
+        self.make_room(&new)?;
         let system = system.into();
         self.batch.games.push(GameWork { game, system, existing, parts, media, new });
         Ok(())
@@ -390,6 +392,17 @@ impl<'a> Run<'a> {
         }
         new.push(copy.ready(kind, held));
         Ok(Slot::New(new.len() - 1))
+    }
+
+    /// Only once everything is copied, or a stop would leave a game without its file.
+    fn make_room(&self, new: &[Ready]) -> std::result::Result<(), Failure> {
+        for ready in new.iter().filter(|ready| ready.lost.is_some()) {
+            bin::make_room(self.vault, &ready.file.path).map_err(|error| match error {
+                Error::Refused(reason) => Failure::File(reason),
+                error => Failure::Stop(error),
+            })?;
+        }
+        Ok(())
     }
 
     fn media(
@@ -476,6 +489,7 @@ impl<'a> Run<'a> {
         let name = loose.file.name();
         let mut new = Vec::new();
         let file = self.picture(&loose.file, loose.kind, system, stem(&name), &mut new)?;
+        self.make_room(&new)?;
         self.batch.loose.push(LooseWork {
             path: loose.file.path.clone(),
             kind: loose.kind,

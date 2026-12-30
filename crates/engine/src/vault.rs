@@ -11,9 +11,10 @@ use crate::catalog::files::check_relative;
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::error::IoPath;
 use crate::export::destination::within;
-use crate::{Error, Result, backup, manage};
+use crate::{Error, Result, backup, bin, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,6 +27,8 @@ pub struct Vault {
     root: PathBuf,
     id: String,
     pub catalog: Catalog,
+    /// Takes files into the computer's bin. Tests have their own.
+    pub bin: fn(&Path) -> io::Result<()>,
     lock: Arc<Lock>,
 }
 
@@ -46,7 +49,7 @@ impl Vault {
         for folder in FILE_FOLDERS {
             fs::create_dir(root.join(folder)).at(root.join(folder))?;
         }
-        Ok(Vault { root: root.to_path_buf(), id, catalog, lock: Arc::new(lock) })
+        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock: Arc::new(lock) })
     }
 
     /// Opens a vault wherever it is now. Takes a backup before it updates an older catalog.
@@ -68,7 +71,7 @@ impl Vault {
 
     /// The same open vault again, with a connection of its own for another thread.
     pub fn handle(&self) -> Result<Vault> {
-        Self::connect(&self.root, self.lock.clone())
+        Ok(Vault { bin: self.bin, ..Self::connect(&self.root, self.lock.clone())? })
     }
 
     fn connect(root: &Path, lock: Arc<Lock>) -> Result<Vault> {
@@ -76,7 +79,7 @@ impl Vault {
         let id = catalog
             .meta("vault_id")?
             .ok_or_else(|| Error::CatalogDamaged("it has no vault id".into()))?;
-        Ok(Vault { root: root.to_path_buf(), id, catalog, lock })
+        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock })
     }
 
     pub fn root(&self) -> &Path {

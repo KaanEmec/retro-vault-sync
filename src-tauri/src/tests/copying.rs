@@ -390,5 +390,8 @@ fn an_import_that_brings_back_a_lost_file_says_so() {
     is_done(&done);
     assert!(lost.is_file());
     let report = report(&desk.app, done.id).unwrap();
-    assert!(report.skipped.iter().any(|item| item.detail.contains(place)), "{report:?}");
+    assert!(
+        report.skipped.iter().any(|item| item.detail.contains(&format!("back at {place}."))),
+        "{report:?}"
+    );
 }

@@ -233,6 +233,7 @@ fn a_changed_file_can_get_its_old_content_back() {
     let found = check(&vault, None, &wanted, &dir.path().join("copy.nes"), &()).unwrap();
     accept(&vault, None, &[found], &()).unwrap();
     assert_eq!(fs::read(vault.root().join("roms/nes/Orbit.nes")).unwrap(), b"original");
+    assert_eq!(fs::read(dir.path().join("bin/Orbit.nes")).unwrap(), b"damaged");
     assert_eq!(vault.catalog.problems().unwrap(), []);
     let again = check(&vault, None, &wanted, &dir.path().join("copy.nes"), &());
     assert!(matches!(again, Err(Error::Refused(_))), "nothing is missing any more");

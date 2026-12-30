@@ -3,6 +3,7 @@
 
 pub mod arcade_list;
 pub mod backup;
+mod bin;
 pub mod catalog;
 pub mod copy;
 mod durable;

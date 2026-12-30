@@ -13,7 +13,8 @@ use tempfile::{TempDir, tempdir};
 
 pub fn new_vault() -> (TempDir, Vault) {
     let dir = tempdir().unwrap();
-    let vault = Vault::create(&dir.path().join("vault")).unwrap();
+    let mut vault = Vault::create(&dir.path().join("vault")).unwrap();
+    vault.bin = fixtures::bin;
     (dir, vault)
 }
 

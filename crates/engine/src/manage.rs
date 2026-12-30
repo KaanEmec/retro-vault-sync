@@ -65,10 +65,6 @@ pub fn preview_removal(vault: &Vault, games: &[i64]) -> Result<Removal> {
 /// Removes games. Their files go to the computer's bin in one folder, unless something else
 /// uses them. If there is no bin, as on some network drives, nothing is removed.
 pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
-    remove_with(vault, games, &to_bin)
-}
-
-fn remove_with(vault: &Vault, games: &[i64], bin: &dyn Fn(&Path) -> Result<()>) -> Result<()> {
     let _one = start(vault)?;
     let folder = format!("Removed games {}", vault.catalog.time_for_name(0)?);
     let mut moves = Vec::new();
@@ -84,7 +80,11 @@ fn remove_with(vault: &Vault, games: &[i64], bin: &dyn Fn(&Path) -> Result<()>) 
     carry_out(vault, &Journal { moves, removal }, || {
         forget(vault, games)?;
         // Last, because it is the one step that can't be taken back here.
-        if has_files { bin(&staged) } else { Ok(()) }
+        let binned = if has_files { (vault.bin)(&staged) } else { Ok(()) };
+        binned.map_err(|e| {
+            let text = "nothing was removed, because the files can't go to the bin";
+            Error::Refused(format!("{text}: {e}"))
+        })
     })
 }
 
@@ -93,20 +93,6 @@ fn forget(vault: &Vault, games: &[i64]) -> Result<()> {
     let files = vault.catalog.files_of(games)?;
     let own: Vec<i64> = files.iter().filter(|f| !f.elsewhere).map(|f| f.file.id).collect();
     vault.catalog.remove(games, &own)
-}
-
-fn to_bin(path: &Path) -> Result<()> {
-    #[allow(unused_mut)]
-    let mut bin = trash::TrashContext::default();
-    #[cfg(target_os = "macos")]
-    {
-        // The other way asks for permission to control the Finder.
-        use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        bin.set_delete_method(DeleteMethod::NsFileManager);
-    }
-    bin.delete(path).map_err(|e| {
-        Error::Refused(format!("nothing was removed, because the files can't go to the bin: {e}"))
-    })
 }
 
 /// Moves games to another system, with the files that nothing else uses. Ids, edits, covers
