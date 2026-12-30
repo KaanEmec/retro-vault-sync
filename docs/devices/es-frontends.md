@@ -21,6 +21,10 @@ Not tried. Runs on: Linux. Rules taken from version: 2.7. [Rule file](../../data
 - The memory card and the home folder can both have an Emulation folder. EmuDeck uses only one of them.
 - ES-DE reads its lists only when it starts.
 
+### Game lists
+
+ES-DE keeps its collections in its own folder in the home folder, and the Emulation folder has no link to it. Export to ES-DE to send game lists.
+
 ### Not established
 
 - Which emulators keep real files in Emulation/saves and which only a link.
@@ -37,6 +41,10 @@ Not tried. Runs on: Windows. Rules taken from version: 2.7. [Rule file](../../da
 
 - Two drives can both have an Emulation folder. EmuDeck uses only one of them.
 - ES-DE reads its lists only when it starts.
+
+### Game lists
+
+ES-DE keeps its collections in its own folder, and the Emulation folder has no link to it. Export to ES-DE to send game lists.
 
 ### Not established
 
@@ -66,6 +74,11 @@ Not tried. Runs on: Android. Rules taken from version: 3.4.0 to 3.5.0. [Rule fil
 - Nori shows them too: choose the whole ES-DE folder as its metadata folder.
 - iiSU can use the artwork: link the ES-DE folder. Its titles may still be file names.
 - DuoLauncher looks for the games by itself and reads these lists and artwork. It needs Android 11 or later.
+- A new game list shows only once it is switched on in ES-DE's game collection settings.
+
+### Game lists
+
+Each one goes to `ES-DE/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 
@@ -88,6 +101,11 @@ Not tried. Runs on: Linux. Rules taken from version: 3.4.0 to 3.5.0. [Rule file]
 - ES-DE reads its lists only when it starts.
 - If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
+- A new game list shows only once it is switched on in ES-DE's game collection settings.
+
+### Game lists
+
+Each one goes to `ES-DE/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 
@@ -106,6 +124,11 @@ Not tried. Runs on: macOS. Rules taken from version: 3.4.0 to 3.5.0. [Rule file]
 - ES-DE reads its lists only when it starts.
 - If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
+- A new game list shows only once it is switched on in ES-DE's game collection settings.
+
+### Game lists
+
+Each one goes to `ES-DE/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 
@@ -124,6 +147,11 @@ Not tried. Runs on: Windows. Rules taken from version: 3.4.0 to 3.5.0. [Rule fil
 - ES-DE reads its lists only when it starts.
 - If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
+- A new game list shows only once it is switched on in ES-DE's game collection settings.
+
+### Game lists
+
+Each one goes to `ES-DE/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 
@@ -142,9 +170,14 @@ Not tried. Runs on: Windows. Rules taken from version: 8.4.1. [Rule file](../../
 - If RetroBat was open during the export, choose Update gamelists in its game settings.
 - RetroBat before 8.4.1 calls the folder gameandwatch gw. Rename the folder there.
 
+### Game lists
+
+Each one goes to `emulationstation/.emulationstation/collections/custom-{list}.cfg`, with the games that are there.
+
 ### Not established
 
 - Whether WebP pictures and videos other than MP4 are shown.
+- Whether a new game list shows before it is switched on in the game collection settings.
 
 ## RetroDECK
 
@@ -158,6 +191,11 @@ Not tried. Runs on: Linux. Rules taken from version: 0.10.10b. [Rule file](../..
 
 - RetroDECK can keep its games on a card and its lists in the home folder. Choose the folder of each part before the export, or games on the card get no titles and artwork.
 - RetroDECK reads its lists only when it starts.
+- A new game list shows only once it is switched on in ES-DE's game collection settings.
+
+### Game lists
+
+Each one goes to `retrodeck/ES-DE/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 

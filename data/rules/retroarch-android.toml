@@ -21,6 +21,7 @@ sources = [
   "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
 ]
 folders = "vault"
+game_lists = { path = "RetroArch/playlists/{list}.lpl" }
 file_systems = ["exFAT", "FAT32"]
 lists = ["RetroArch/playlists/{libretro}.lpl"]
 bios = "RetroArch/system"

@@ -9,6 +9,7 @@ sources = [
   "https://github.com/Rparadise-Team/Koriki/wiki/En:-02.-Content-installation",
 ]
 folders = "koriki"
+game_lists = { none = "No source says how Koriki keeps collections." }
 file_systems = ["FAT32"]
 bios = "BIOS"
 saves = ["Saves/RA_saves", "Saves/RA_states"]

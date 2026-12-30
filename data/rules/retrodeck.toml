@@ -15,6 +15,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "retrodeck"
+game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true }
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
 saves = ["retrodeck/saves", "retrodeck/states"]
@@ -25,6 +26,7 @@ steps = ["Start RetroDECK again."]
 help = [
   "RetroDECK can keep its games on a card and its lists in the home folder. Choose the folder of each part before the export, or games on the card get no titles and artwork.",
   "RetroDECK reads its lists only when it starts.",
+  "A new game list shows only once it is switched on in ES-DE's game collection settings.",
 ]
 not_established = ["How the built-in console list differs from the one of ES-DE 3.5.0."]
 

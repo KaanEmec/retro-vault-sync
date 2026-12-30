@@ -52,8 +52,12 @@ fn a_mistake_names_the_file_and_the_problem() {
         ("ROMs/{folder}", "/ROMs/{folder}", "must be relative"),
         ("ROMs/{folder}", "../ROMs/{folder}", "must be relative"),
         ("sources = [", "sources = [\"notes.md\", ", "notes.md"),
-        ("lists =", "file_systems = [\"FAT16\"]\nlists =", "FAT16"),
+        ("\nlists =", "\nfile_systems = [\"FAT16\"]\nlists =", "FAT16"),
         ("[fields]", "[options]\nlist_path = \"x\"\n\n[fields]", "list_path"),
+        ("custom-{list}.cfg", "custom.cfg", "has no {list}"),
+        (", line = \"%ROMPATH%/{folder}/{entry}\"", "", "needs a line"),
+        ("{folder}/{entry}\"", "{folder}/{stem}\"", "{stem}"),
+        ("game_lists = {", "game_lists = { none = \"No.\",", "has a path and says none"),
     ] {
         let error = mistake(from, to);
         assert!(error.starts_with("es-de-linux.toml: "), "{error}");

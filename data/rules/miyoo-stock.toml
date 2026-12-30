@@ -8,6 +8,7 @@ sources = [
   "https://github.com/OnionUI/Onion/tree/07505ea58c7bba698d6b9220ff43946a43cac76b",
 ]
 folders = "miyoo-stock"
+game_lists = { none = "Miyoo's own firmware has no collections of its own." }
 file_systems = ["FAT32"]
 lists = ["Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"

@@ -130,7 +130,7 @@ fn picture_title(target: &Target, game: &ExportGame) -> String {
 }
 
 /// The console's name in RetroArch. One without a database gets a playlist under its full name.
-pub(super) fn database(game: &ExportGame) -> String {
+pub(crate) fn database(game: &ExportGame) -> String {
     match systems::get(&game.system) {
         Some(system) => match system.libretro_db.first() {
             Some(name) => name.to_string(),

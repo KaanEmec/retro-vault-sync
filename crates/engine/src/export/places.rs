@@ -164,6 +164,14 @@ impl Places {
         }
     }
 
+    /// The path in the plan of one below the folder at this position.
+    pub(super) fn path_of(&self, at: usize, below: &str) -> String {
+        match self.all[at].usual.as_str() {
+            "" => below.into(),
+            usual => format!("{usual}/{below}"),
+        }
+    }
+
     /// The real folder that a path belongs to, and the path below it.
     pub(super) fn of<'p>(&self, path: &'p str) -> (&Path, &'p str) {
         let (at, below) = self.split(path);

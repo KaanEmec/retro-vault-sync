@@ -16,6 +16,7 @@ sources = [
   "https://knulli.org/",
 ]
 folders = "knulli"
+game_lists = { path = "system/configs/emulationstation/collections/custom-{list}.cfg", line = "./{path}" }
 file_systems = ["exFAT", "ext4"]
 start_partition = "knulli-boot.conf"
 lists = [
@@ -39,6 +40,7 @@ help = [
 not_established = [
   "Whether WebP pictures and videos other than MP4 are shown.",
   "Which consoles each device can run.",
+  "Whether a new game list shows before it is switched on in the game collection settings.",
 ]
 
 media = [

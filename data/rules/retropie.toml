@@ -19,6 +19,7 @@ sources = [
   "https://github.com/RetroPie/RetroPie-Setup/blob/506a49909ffcf5b10219b6abfd7f279740035785/scriptmodules/emulators/retroarch.sh",
 ]
 folders = "retropie"
+game_lists = { path = ".emulationstation/collections/custom-{list}.cfg", line = "{root}/{path}" }
 file_systems = ["ext4"]
 lists = ["RetroPie/roms/{folder}/gamelist.xml", ".emulationstation/gamelists/{folder}/gamelist.xml"]
 system_list = "etc/emulationstation/gamelists/{folder}/gamelist.xml"
@@ -33,6 +34,7 @@ help = [
   "File types count with their exact case, such as .chd and .CHD.",
   "Windows and macOS can't read RetroPie's own card. Export over the network instead.",
   "The discs of a game with several discs are in a folder named .multi-disc, which EmulationStation lists only with Show hidden files on.",
+  "A new game list shows only once it is switched on in EmulationStation's game collection settings.",
 ]
 not_established = ["Where saves are if the user changed RetroArch's save folder."]
 

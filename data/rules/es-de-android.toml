@@ -20,6 +20,7 @@ sources = [
   "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/README.md",
 ]
 folders = "es-de-android"
+game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
 file_systems = ["exFAT", "FAT32"]
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 create = ["ES-DE/downloaded_media/.nomedia"]
@@ -38,6 +39,7 @@ help = [
   "Nori shows them too: choose the whole ES-DE folder as its metadata folder.",
   "iiSU can use the artwork: link the ES-DE folder. Its titles may still be file names.",
   "DuoLauncher looks for the games by itself and reads these lists and artwork. It needs Android 11 or later.",
+  "A new game list shows only once it is switched on in ES-DE's game collection settings.",
 ]
 not_established = [
   "Whether iiSU reads titles from the lists of ES-DE.",

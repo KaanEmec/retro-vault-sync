@@ -18,6 +18,7 @@ sources = [
   "https://github.com/flathub/org.libretro.RetroArch/blob/master/org.libretro.RetroArch.json",
 ]
 folders = "vault"
+game_lists = { path = ".var/app/org.libretro.RetroArch/config/retroarch/playlists/{list}.lpl" }
 lists = [".var/app/org.libretro.RetroArch/config/retroarch/playlists/{libretro}.lpl"]
 bios = ".var/app/org.libretro.RetroArch/config/retroarch/system"
 saves = [

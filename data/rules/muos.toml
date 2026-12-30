@@ -11,6 +11,7 @@ sources = [
   "https://github.com/MustardOS/frontend/tree/439c6fd5bebec4cac9ead1bc567233641d8541c4",
 ]
 folders = "muos"
+game_lists = { none = "muOS keeps a list as one file for each game, named by a checksum of the game's path on the device. The app doesn't write them yet." }
 file_systems = ["exFAT", "FAT32", "ext4"]
 bios = "MUOS/bios"
 saves = ["MUOS/save", "MUOS/pickles"]

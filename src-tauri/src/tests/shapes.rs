@@ -7,7 +7,10 @@ use crate::database::{credits, game_database};
 use crate::destinations::{drives, export_targets, inspect_destination};
 use crate::details::{KnownValue, Recognised, game_details};
 use crate::export::covers::ChosenCover;
-use crate::export::{NotKnown, export_folders, export_total, plan_export, planned_files};
+use crate::export::{
+    ExportRequest, ExportSwitch, MissingGame, NotKnown, export_folders, export_total, plan_export,
+    planned_files,
+};
 use crate::library::{library_summary, list_games, removal_preview};
 use crate::report::report;
 use crate::system_files::{system_file_details, system_files};
@@ -114,8 +117,14 @@ fn an_export_sends_the_shapes_of_the_border() {
     check("Destination", &inspect_destination(app, desk.path("card")).unwrap());
     let folders = export_folders(app, "es-de-linux".into(), desk.path("card"), None).unwrap();
     check("ExportFolder", &folders[0]);
-    let plan = plan_export(app, copying::everything(&desk, "es-de-linux", "card")).unwrap();
+    let list = app.vault().unwrap().catalog.new_list("Weekend", None).unwrap();
+    let request = ExportRequest {
+        game_lists: vec![list],
+        ..copying::everything(&desk, "es-de-linux", "card")
+    };
+    let plan = plan_export(app, request).unwrap();
     check("ExportPlan", &plan);
+    check("ExportList", &plan.game_lists[0]);
     check("ExportDrive", &plan.drives[0]);
     check("ExportTotal", &export_total(app, plan.request.clone()).unwrap());
     check("ExportRequest", &plan.request);
@@ -149,6 +158,9 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
     let text = String::new;
     let by = || "sha1".into();
     check("NotKnown", &NotKnown { text: text(), games: 1 });
+    check("MissingGame", &MissingGame { id: 1, title: text(), reason: None });
+    let switch = ExportSwitch { place: text(), names: Vec::new(), is_there: true };
+    check("ExportSwitch", &switch);
     check("ArcadeList", &ArcadeList::default());
     check("ChosenCover", &ChosenCover { game: text(), cover: text(), chosen: true });
     check(
