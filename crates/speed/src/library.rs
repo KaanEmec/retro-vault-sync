@@ -225,7 +225,7 @@ impl Contents {
                 self.add_file(catalog, FileKind::Media, &path, 40_000 + dice.below(400_000))?;
             media.push(self.link(file, kind));
             if kind == MediaType::Fanart {
-                if number % 500 == 0 {
+                if number.is_multiple_of(500) {
                     self.missing.push(file);
                     wrong.push(path.clone());
                 }
@@ -342,7 +342,7 @@ fn parts_of(number: usize, title: &str, dice: &mut Dice) -> Vec<Part> {
         let size = 32_768 << dice.below(8);
         return vec![Part { name: format!("{title}.zip"), role: Role::Entry, disc: None, size }];
     }
-    let discs = if number % 3 == 0 { 2 } else { 1 };
+    let discs = if number.is_multiple_of(3) { 2 } else { 1 };
     let mut parts = Vec::new();
     if discs > 1 {
         let name = format!("{title}/{title}.m3u");
