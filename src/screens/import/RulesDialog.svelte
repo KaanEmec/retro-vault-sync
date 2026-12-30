@@ -2,7 +2,7 @@
   import { text } from '../../lib/text'
   import type { ImportChoices, ImportKind, KindRule } from '../../lib/types'
 
-  const isMedia = (kind: ImportKind) => kind in text.media
+  export const isMedia = (kind: ImportKind) => kind in text.media
   export const kindName = (kind: ImportKind): string =>
     isMedia(kind)
       ? text.media[kind as keyof typeof text.media]
@@ -88,9 +88,9 @@
       {/each}
     </div>
   {:else}
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="group" aria-label={text.import.kinds}>
       {#each ['media', 'details'] as const as id (id)}
-        <button type="button" role="tab" aria-selected={page === id} onclick={() => (page = id)}>
+        <button type="button" aria-pressed={page === id} onclick={() => (page = id)}>
           {text.import.kindPages[id]}
         </button>
       {/each}
@@ -130,7 +130,10 @@
   </p>
   {#snippet actions()}
     {#if choices.rule === 'per_kind'}
-      <Button onclick={() => wizard.update({ rule: 'fill', kinds: {} })}>
+      <Button
+        onclick={() =>
+          wizard.update({ rule: 'fill', kinds: {}, includeVideos: choices.kinds.video !== 'skip' })}
+      >
         {text.import.oneRule}
       </Button>
     {:else}
@@ -175,7 +178,7 @@
     padding: 0 14px;
     color: var(--muted);
   }
-  .tabs [aria-selected='true'] {
+  .tabs [aria-pressed='true'] {
     background: var(--raised);
     color: var(--text);
   }

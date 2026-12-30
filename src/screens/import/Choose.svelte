@@ -41,16 +41,17 @@
     lists.length ? ['systems', 'lists', 'games'] : ['systems', 'games'],
   )
   const words = $derived(search.trim().toLowerCase())
+  /** Every word in the title or the file name, in any order, as the engine searches. */
+  const terms = $derived(words.split(/\s+/).filter(Boolean))
   const shown = $derived.by(() => {
     const members = list === null ? null : new Set(lists.find((one) => one.id === list)?.games)
     return games.filter(
       (game) =>
         (system === null || game.group === system) &&
         (!members || members.has(game.id)) &&
-        (!newOnly || game.status !== 'in_vault') &&
-        (!words ||
-          game.title.toLowerCase().includes(words) ||
-          game.file.toLowerCase().includes(words)),
+        (!newOnly || game.status === 'new') &&
+        (!terms.length ||
+          terms.every((term) => `${game.title} ${game.file}`.toLowerCase().includes(term))),
     )
   })
   const picked = $derived(wizard.tickedCount)
@@ -63,12 +64,16 @@
   )
   const missing = $derived(wizard.plan!.blockers.includes('question'))
 
+  /** Escape closes Change system, then empties the search and the filters, then goes back. */
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && search) {
-      event.preventDefault()
-      event.stopPropagation()
-      search = ''
-    }
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    if (changing) changing = null
+    else if (search) search = ''
+    else if (view === 'games' && (system !== null || list !== null || newOnly)) {
+      system = list = null
+      newOnly = false
+    } else return
+    event.preventDefault()
   }
 </script>
 
@@ -78,16 +83,16 @@
   </span>
 {/snippet}
 
+<svelte:window onkeydowncapture={onkeydown} />
+
 <section class="body">
   <h2 {@attach arrive}>{text.import.choose}</h2>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="toolbar" {onkeydown}>
-    <div class="tabs" role="tablist">
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label={text.import.views.label}>
       {#each views as id (id)}
         <button
           type="button"
-          role="tab"
-          aria-selected={view === id}
+          aria-pressed={view === id}
           onclick={() => {
             view = id
             search = ''
@@ -230,6 +235,7 @@
       </Button>
     {/if}
   {/snippet}
+  {#if missing}<small class="muted">{text.import.blocked.question}</small>{/if}
   <Button kind="plain" icon="prev" onclick={() => wizard.back()}>{text.import.back}</Button>
   <Button kind="primary" disabled={!picked || missing} onclick={() => wizard.next()}>
     {text.import.next}
@@ -257,7 +263,7 @@
     padding: 0 14px;
     color: var(--muted);
   }
-  .tabs [aria-selected='true'] {
+  .tabs [aria-pressed='true'] {
     background: var(--raised);
     color: var(--text);
     box-shadow: 0 1px 2px #0002;

@@ -110,6 +110,8 @@
             role="option"
             tabindex="-1"
             aria-selected={on}
+            aria-setsize={games.length}
+            aria-posinset={i + 1}
             class={['tr', { active: i === active, on }]}
             onclick={(event) => {
               toggle(i, event.shiftKey)
