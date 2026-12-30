@@ -96,14 +96,30 @@ impl ByName {
 
 /// RetroPie shows only `image`, so an export puts the cover there too when the game has no
 /// other picture for it. Such a copy is the cover, not a screenshot.
+///
+/// It runs on every list that the reader takes for RetroPie's, which includes a copy of the
+/// lists of another EmulationStation without the marks of its product. Only a screenshot that
+/// is byte for byte one of the game's covers changes.
 pub(super) fn find_copies_of_the_cover(media: &mut [SourceMedia]) {
-    let covers: Vec<Vec<u8>> = media
+    let has = |kind: MediaType| media.iter().any(|m| m.kind == kind);
+    if !has(Cover) || !has(Screenshot) {
+        return;
+    }
+    let size = |path: &Path| std::fs::metadata(path).ok().map(|found| found.len());
+    let covers: Vec<(u64, PathBuf)> = media
         .iter()
         .filter(|m| m.kind == Cover)
-        .filter_map(|m| std::fs::read(&m.path).ok())
+        .filter_map(|m| Some((size(&m.path)?, m.path.clone())))
         .collect();
     for copy in media.iter_mut().filter(|m| m.kind == Screenshot) {
-        if std::fs::read(&copy.path).is_ok_and(|bytes| covers.contains(&bytes)) {
+        let Some(copy_size) = size(&copy.path) else { continue };
+        let same_size = covers.iter().filter(|(cover_size, _)| *cover_size == copy_size);
+        let mut same_size = same_size.peekable();
+        if same_size.peek().is_none() {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&copy.path) else { continue };
+        if same_size.any(|(_, cover)| std::fs::read(cover).is_ok_and(|cover| cover == bytes)) {
             copy.kind = Cover;
         }
     }
