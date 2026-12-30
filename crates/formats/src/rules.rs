@@ -215,7 +215,8 @@ pub struct GameLists {
     /// Characters that make the launcher skip a list whose name has one.
     #[serde(default)]
     pub forbidden: String,
-    /// The launcher skips a list with the name of one of its console folders, in any case.
+    /// The launcher skips a list with the name of one of its console folders, in any case. Only
+    /// the names of the folder table are checked, not systems outside it such as ES-DE's `steam`.
     #[serde(default)]
     pub no_console_names: bool,
     /// The longest line in bytes that the launcher reads whole. A game with a longer one is left

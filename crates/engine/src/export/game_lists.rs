@@ -389,9 +389,10 @@ fn left_behind(
     let Some(template) = plan.target.game_lists.path.clone() else { return Ok(()) };
     let prefix = format!("{vault}/list/");
     let mut left = Vec::new();
-    for (path, entry) in records.files() {
+    for (at, entry) in records.entries().filter(|(_, entry)| entry.made_from == GAME_LIST) {
         let id = entry.games.strip_prefix(&prefix).and_then(|id| id.parse::<i64>().ok());
-        let Some(id) = id.filter(|_| entry.made_from == GAME_LIST) else { continue };
+        let Some(id) = id else { continue };
+        let path = plan.places.path_of(at, &entry.path);
         let now = all.iter().find(|(list, _)| *list == id).map(|(_, name)| name.clone());
         let place = now.as_ref().and_then(|name| list_place(&plan.target, name).ok());
         if place.as_ref() != Some(&path) && plan.places.join(&path).is_file() {

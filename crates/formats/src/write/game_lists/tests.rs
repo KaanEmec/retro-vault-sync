@@ -155,6 +155,9 @@ fn game_lists_write_no_name_that_es_de_skips() {
         }
         assert_eq!(list_place(es_de, "snes"), Err(NoPlace::Console), "{id}");
         assert_eq!(list_place(es_de, "SNES"), Err(NoPlace::Console), "{id}");
+        // Other names that ES-DE has for a console's folder count as well.
+        assert_eq!(list_place(es_de, "Genesis"), Err(NoPlace::Console), "{id}");
+        assert_eq!(list_place(es_de, "FAMICOM"), Err(NoPlace::Console), "{id}");
         assert!(list_place(es_de, "SNES Weekend (Best)").is_ok(), "{id}");
     }
     let batocera = list_place(target("batocera"), "Mr. Driller");

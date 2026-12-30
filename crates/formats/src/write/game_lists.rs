@@ -37,7 +37,9 @@ pub fn list_place(target: &Target, name: &str) -> Result<String, NoPlace> {
         return Err(NoPlace::Character(bad));
     }
     let rows = || systems::folders(&target.folders).into_iter().flat_map(|set| set.iter());
-    if rules.no_console_names && rows().any(|row| row.name.eq_ignore_ascii_case(name)) {
+    if rules.no_console_names
+        && rows().flat_map(|row| row.names()).any(|own| own.eq_ignore_ascii_case(name))
+    {
         return Err(NoPlace::Console);
     }
     let is_a_list = |list: &String| {
