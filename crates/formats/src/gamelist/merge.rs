@@ -6,6 +6,7 @@ use super::{Dialect, ListError, counting, path, text};
 use crate::model::{ExportGame, Field, MediaType};
 use crate::rules::Target;
 use crate::write::shown;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -42,7 +43,7 @@ struct Update<'a> {
     /// Tag, field and the vault's value.
     fields: Vec<(&'a str, Field, &'a str)>,
     /// Tag and path relative to the system folder.
-    media: Vec<(&'a str, &'a str)>,
+    media: Vec<(&'a str, Cow<'a, str>)>,
 }
 
 fn update<'a>(
@@ -59,11 +60,20 @@ fn update<'a>(
         .filter_map(|(field, rule)| Some((rule.name.as_str(), *field, game.fields.get(field)?)))
         .map(|(tag, field, value)| (tag, field, value.as_str()))
         .collect();
-    let roms = target.roms.path.replace("{folder}", folder) + "/";
+    let moved = game.moved.games.clone();
+    let roms = moved.unwrap_or_else(|| target.roms.path.replace("{folder}", folder));
+    // Pictures outside the games' folder only get in when the card's settings put them there.
+    let below = |path: &'a str| match path.strip_prefix(&roms).and_then(|p| p.strip_prefix('/')) {
+        Some(below) => Some(Cow::Borrowed(below)),
+        None if game.moved.pictures.is_some() => {
+            Some(Cow::Owned("../".repeat(roms.split('/').count()) + path))
+        }
+        None => None,
+    };
     let media = game
         .media
         .iter()
-        .filter_map(|(kind, path)| Some((slot(target, *kind, path)?, path.strip_prefix(&roms)?)))
+        .filter_map(|(kind, path)| Some((slot(target, *kind, path)?, below(path)?)))
         .filter(|(tag, _)| dialect.media.contains(tag))
         .collect();
     Update { file, fields, media }

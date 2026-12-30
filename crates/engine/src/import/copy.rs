@@ -321,6 +321,14 @@ impl<'a> Run<'a> {
             let mut same = releases_with(game, &stored, catalog)?;
             same.retain(|release| release.system == system);
             existing = same.into_iter().next();
+            // Its own playlist stands for one with the paths of another device.
+            let known = existing.iter().flat_map(|release| &release.parts);
+            let known = known.filter_map(|part| Some(part.file.as_ref()?.id)).next();
+            for ((part, _), file) in game.files().zip(&mut stored) {
+                if file.is_none() && again::names_files(part) {
+                    *file = known;
+                }
+            }
         }
 
         let mut new = Vec::new();

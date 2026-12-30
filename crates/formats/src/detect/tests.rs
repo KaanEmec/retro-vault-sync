@@ -247,6 +247,14 @@ fn a_copied_roms_folder_that_fits_three_systems_is_a_question() {
 }
 
 #[test]
+fn a_folder_with_artwork_comes_after_the_one_with_games() {
+    let copy = library(&["media/psx/covers/Voyage.png", "roms/psx/Voyage/Voyage.cue"]);
+    let found = detect(copy.path());
+    assert_eq!(products(&found), ["folders", "folders"]);
+    assert_eq!(found[0].root, copy.path().join("roms"));
+}
+
+#[test]
 fn launchbox_is_recognised_but_cannot_be_read() {
     let library = library(signs_of("launchbox"));
     let found = first(library.path());

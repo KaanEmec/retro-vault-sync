@@ -146,11 +146,7 @@ fn configured(
                 continue;
             }
         };
-        // The names as they are on the card, which may differ in case from the config.
-        let at = |key: &str| {
-            let path = card::on_card(root, &folder, config.get(key)?.as_str()?)?;
-            Some(card::below(root, &card::relative(root, &path)).unwrap_or(path))
-        };
+        let at = |key: &str| named(root, &folder, &config, key);
         let Some(games) = at("rompath").filter(|games| games != root) else { continue };
         // PICO-8 carts are their own pictures, so those aren't covers.
         let art = at("imgpath").filter(|art| *art != games).into_iter().collect();
@@ -163,11 +159,40 @@ fn configured(
     found
 }
 
-/// Where the card's own settings look for the games in `folder`, if they say so.
-pub fn games_folder(root: &Path, target: &Target, folder: &str) -> Option<PathBuf> {
-    let config = root.join(target.options.get("console-config")?.replace("{folder}", folder));
-    let settings = lenient_json(&read_file(&config).ok()?).ok()?;
-    card::on_card(root, config.parent()?, settings.get("rompath")?.as_str()?)
+/// The path that a console's settings give, spelled as it is on the card. They may write its
+/// case differently.
+fn named(root: &Path, base: &Path, settings: &Value, key: &str) -> Option<PathBuf> {
+    let path = card::on_card(root, base, settings.get(key)?.as_str()?)?;
+    Some(card::below(root, &card::relative(root, &path)).unwrap_or(path))
+}
+
+/// Where the card's own settings look for a console, relative to the card and with `/`.
+#[derive(Debug, PartialEq)]
+pub struct ConsoleFolders {
+    pub games: String,
+    pub pictures: Option<String>,
+    /// The file with the titles.
+    pub list: Option<String>,
+}
+
+/// `None` when the card has no settings for this folder, and an error when they lead nowhere.
+pub fn console_folders(
+    root: &Path,
+    target: &Target,
+    folder: &str,
+) -> Option<Result<ConsoleFolders, String>> {
+    let pattern = target.options.get("console-config")?;
+    let config = card::below(root, &pattern.replace("{folder}", folder))?;
+    let base = config.parent()?;
+    let settings = read_file(&config).and_then(|bytes| lenient_json(&bytes));
+    Some(settings.and_then(|settings| {
+        let at = |key: &str| Some(card::relative(root, &named(root, base, &settings, key)?));
+        let games = at("rompath").filter(|games| !games.is_empty());
+        let games = games.ok_or("no folder on the card for the games")?;
+        // PICO-8 carts are their own pictures. A cover beside them would count as a cart.
+        let pictures = at("imgpath").filter(|path| !path.is_empty() && *path != games);
+        Ok(ConsoleFolders { games, pictures, list: at("gamelist") })
+    }))
 }
 
 /// JSON as TrimUI ships it: there may be a byte order mark and commas before a closing

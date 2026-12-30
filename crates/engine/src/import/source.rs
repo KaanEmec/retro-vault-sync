@@ -169,7 +169,7 @@ impl Source {
             source.games.iter().flat_map(|g| &g.media).map(|m| m.file.path.as_path()).collect();
         pictures.retain(|picture: &Picture| !listed.contains(picture.file.path.as_path()));
         source.keep_only_chosen_file();
-        if let Some(folder) = source.request.media.clone() {
+        if let Some(folder) = source.request.media.clone().or_else(|| source.media_beside()) {
             let artwork = finished(scan(&folder, progress)?)?;
             source.notes.extend(artwork.notes.iter().cloned());
             // A folder inside the source was seen already.
@@ -185,6 +185,13 @@ impl Source {
         source.saves.sort();
         source.saves.dedup();
         Ok(source)
+    }
+
+    /// Where an export to plain folders put the artwork: next to the folder with the games.
+    fn media_beside(&self) -> Option<PathBuf> {
+        let Request { chosen, found, .. } = &self.request;
+        let media = chosen.join("media");
+        (found.product == "folders" && found.root != *chosen && media.is_dir()).then_some(media)
     }
 
     /// The folder that names this source in the catalog.

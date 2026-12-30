@@ -10,7 +10,7 @@ use crate::catalog::files::{Status, StoredFile};
 use crate::catalog::releases::{Part, Release, ReleaseKind, Role};
 use crate::progress::Progress;
 use formats::arcade;
-use formats::model::{ExportGame, Field, Fields};
+use formats::model::{ExportGame, Field, Fields, Moved};
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{Folder, FolderSet};
@@ -123,6 +123,7 @@ fn draft(
                 entry: placed.entry.clone(),
                 fields: fields(release),
                 media: Vec::new(),
+                moved: Moved::default(),
             },
             hidden: Vec::new(),
             shared: Vec::new(),

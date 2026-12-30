@@ -5,7 +5,7 @@ mod emulationstation;
 mod handhelds;
 
 use super::*;
-use crate::model::MediaType;
+use crate::model::{MediaType, Moved};
 use crate::{muos, rules, systems};
 
 /// A destination in memory.
@@ -54,7 +54,7 @@ fn game(id: &str, system: &str, entry: &str, fields: &[(Field, &str)]) -> Export
         folder: row.unwrap_or_else(|| panic!("{id} has no {system}")).name.into(),
         entry: entry.into(),
         fields: fields.iter().map(|(field, value)| (*field, value.to_string())).collect(),
-        media: Vec::new(),
+        ..ExportGame::default()
     }
 }
 
