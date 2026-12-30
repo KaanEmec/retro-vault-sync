@@ -185,6 +185,7 @@ Not tried. Runs on: a device's card or drive, Linux. Rules taken from version: E
 - EmulationStation reads its lists only when it starts.
 - File types count with their exact case, such as .chd and .CHD.
 - Windows and macOS can't read RetroPie's own card. Export over the network instead.
+- The discs of a game with several discs are in a folder named .multi-disc, which EmulationStation lists only with Show hidden files on.
 
 ### Not established
 
