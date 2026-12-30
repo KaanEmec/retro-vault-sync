@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs a test script (main-path.mjs by default) against a built app in a container with a
 # virtual display. From code/: scripts/app-test/run.sh <AppImage or binary> <empty work folder> [script]
+# The other scripts end in a problem: stop.mjs, full-drive.mjs, unplugged.mjs and share.mjs.
 # Needs podman (or docker) and Node; the invented library is written with cargo.
 # Folders in <work>/drives appear as drives in /mnt, which a script can unplug by renaming one.
 # /mnt/SMALL is a 700 MB drive that a script can fill, and <work>/fstab is the system's list
