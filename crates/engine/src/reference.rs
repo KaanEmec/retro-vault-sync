@@ -13,6 +13,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_ite
 use crate::{Error, Result, hash};
 
 pub mod database_download;
+pub mod write;
 #[cfg(test)]
 mod tests;
 

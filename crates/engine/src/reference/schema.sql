@@ -4,12 +4,12 @@ PRAGMA user_version = 1;
 
 CREATE TABLE lists (
   id INTEGER PRIMARY KEY,
-  source TEXT NOT NULL,   -- mame, no-intro, redump, retool
+  source TEXT NOT NULL,   -- mame, no-intro, redump, retool, or the file that the person added
   name TEXT NOT NULL,
   version TEXT NOT NULL,
   date TEXT NOT NULL,
   notice TEXT NOT NULL,   -- the licence or terms that allow passing it on
-  system TEXT             -- vault system id, null for clone lists
+  system TEXT             -- vault system id, null for clone lists and support files
 );
 
 CREATE TABLE entries (
@@ -46,3 +46,4 @@ CREATE TABLE serials (
   entry_id INTEGER NOT NULL REFERENCES entries(id),
   PRIMARY KEY (serial, entry_id)
 ) WITHOUT ROWID;
+
