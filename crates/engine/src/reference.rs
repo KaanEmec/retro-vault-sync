@@ -92,8 +92,10 @@ struct Candidate {
 }
 
 pub struct Reference {
-    /// The project's database first, then the files that the person added, oldest first. The
-    /// first one that knows a game decides.
+    /// The project's database first, then the files that the person added, oldest first. A
+    /// match by content in any of them comes before a match by name in any, and among matches
+    /// of one kind the first database decides. Recognition asks before such a match changes a
+    /// game that has a match already.
     dbs: Vec<Connection>,
     /// Titles per database and console, read on the first unknown name.
     titles: RefCell<HashMap<(usize, String), Vec<Candidate>>>,
@@ -151,13 +153,21 @@ impl Reference {
         Ok(Self { dbs: connect(path)?.into_iter().collect(), titles: RefCell::default() })
     }
 
-    /// The project's database at `path` and the files added to `added`, see [`database_files`].
-    pub fn open_all(path: &Path, added: &Path) -> Result<Self> {
-        let mut found = Self::open(path)?;
-        for file in database_files::files(added)? {
-            found.dbs.extend(connect(&file)?);
+    /// The project's database at `path` and the files added to `added`, see
+    /// [`database_files`]. One that can't be read is left out, and returned with the reason.
+    pub fn open_all(path: &Path, added: &Path) -> (Self, Vec<Error>) {
+        let (mut found, mut broken) = (Self::none(), Vec::new());
+        let files = database_files::files(added).unwrap_or_else(|error| {
+            broken.push(error);
+            Vec::new()
+        });
+        for file in std::iter::once(path.to_path_buf()).chain(files) {
+            match connect(&file) {
+                Ok(db) => found.dbs.extend(db),
+                Err(error) => broken.push(error),
+            }
         }
-        Ok(found)
+        (found, broken)
     }
 
     pub fn is_available(&self) -> bool {

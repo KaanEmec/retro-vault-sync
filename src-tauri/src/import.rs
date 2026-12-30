@@ -307,12 +307,14 @@ pub fn systems(groups: &[GroupChoice]) -> Systems {
     groups.iter().map(|group| (group.id.clone(), group.system.clone())).collect()
 }
 
-/// The app has no game database at first, and an import works without it.
+/// The app has no game database at first, and an import works without it. A database file
+/// that can't be read is left out, and the others are still used.
 pub fn lists(app: &App) -> Reference {
-    Reference::open_all(&database::path(app), &database::added(app)).unwrap_or_else(|error| {
-        log::failure(app, "opening the game database", &error.into());
-        Reference::none()
-    })
+    let (reference, broken) = Reference::open_all(&database::path(app), &database::added(app));
+    for error in broken {
+        log::failure(app, "opening a game database", &error.into());
+    }
+    reference
 }
 
 pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
