@@ -307,3 +307,14 @@ fn destination_update_keeps_the_games_that_a_launchers_menu_list_would_still_sho
     write(&card.vault, plan, &()).unwrap();
     assert!(card.has(KITE));
 }
+
+#[test]
+fn destination_update_leaves_the_files_of_a_game_that_left_the_vault() {
+    let card = remembered("es-de-linux");
+    crate::manage::remove(&card.vault, &[card.kite]).unwrap();
+    // The card may hold the last copy.
+    let plan = card.plan(&[card.kite]);
+    assert!(plan.gone.is_empty() && plan.is_up_to_date(), "{:?}", plan.gone);
+    write(&card.vault, plan, &()).unwrap();
+    assert!(card.has(KITE) && card.has(KITE_COVER));
+}

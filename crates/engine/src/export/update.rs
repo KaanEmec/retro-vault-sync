@@ -15,6 +15,7 @@
 use super::manifest::{Header, Owner, header};
 use super::records::Records;
 use super::{Plan, PlannedGame, place};
+use crate::catalog::releases::ReleaseKind;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -129,14 +130,8 @@ pub(super) fn gone(
     }
     // Only games that are still in the vault. After a restore from a backup another game can
     // have the same id, so the time it came in has to match as well.
-    let wanted: Vec<(i64, &str)> = by_game
-        .keys()
-        .filter_map(|game| {
-            let (release, added_at) = game[ours.len()..].split_once('/')?;
-            Some((release.parse().ok()?, added_at))
-        })
-        .collect();
-    let ids: Vec<i64> = wanted.iter().map(|(id, _)| *id).collect();
+    let ids = by_game.keys().filter_map(|game| game[ours.len()..].split('/').next()?.parse().ok());
+    let ids: Vec<i64> = ids.collect::<BTreeSet<i64>>().into_iter().collect();
     let mut found = Vec::new();
     for batch in ids.chunks(BATCH) {
         progress.check()?;
@@ -144,7 +139,7 @@ pub(super) fn gone(
     }
     let can_remove = !matches!(plan.target.writer, Writer::Playlist | Writer::SteamRomManager);
     let mut gone = Vec::new();
-    for release in found {
+    for release in found.into_iter().filter(|release| release.kind != ReleaseKind::Orphan) {
         let game = format!("{ours}{}/{}", release.id, release.added_at);
         let Some(files) = by_game.get(game.as_str()) else { continue };
         let mut one = Gone {
