@@ -235,7 +235,7 @@
       </Button>
     {/if}
   {/snippet}
-  {#if missing}<small class="muted">{text.import.blocked.question}</small>{/if}
+  <small class="muted" role="status">{missing ? text.import.blocked.question : ''}</small>
   <Button kind="plain" icon="prev" onclick={() => wizard.back()}>{text.import.back}</Button>
   <Button kind="primary" disabled={!picked || missing} onclick={() => wizard.next()}>
     {text.import.next}
