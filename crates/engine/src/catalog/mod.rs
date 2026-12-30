@@ -34,7 +34,7 @@ use std::time::Duration;
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     concat!(include_str!("schema.sql"), include_str!("search.sql")),
     // The game lists that were read from a source, with whole paths.
     "CREATE TABLE source_lists (
