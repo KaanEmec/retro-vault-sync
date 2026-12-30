@@ -244,7 +244,7 @@ pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
 /// Gets the bytes of a copy to the drive before the catalog may list them. The `sync_all` of
 /// macOS makes the drive empty its whole cache as well, which takes longer than copying a small
 /// file. [`Stage::place`] does that once for all copies of a batch.
-fn hand_over(copy: &File) -> std::io::Result<()> {
+pub(crate) fn hand_over(copy: &File) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     {
         use std::os::fd::AsRawFd;

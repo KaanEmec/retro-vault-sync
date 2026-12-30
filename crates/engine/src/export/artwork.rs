@@ -9,7 +9,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Rgba, RgbaImage};
 use sha2::{Digest, Sha256};
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -17,6 +17,14 @@ mod tests;
 
 /// Raise when the same input and slot would now give other bytes.
 const VERSION: u32 = 1;
+/// The pictures that can be read.
+const TYPES: [(ImageFormat, &str); 5] = [
+    (ImageFormat::Png, "png"),
+    (ImageFormat::Jpeg, "jpg"),
+    (ImageFormat::WebP, "webp"),
+    (ImageFormat::Gif, "gif"),
+    (ImageFormat::Bmp, "bmp"),
+];
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_PIXELS: u64 = 100_000_000;
 const JPEG_QUALITY: u8 = 88;
@@ -49,12 +57,14 @@ pub fn fit(
 
     // Remembering "nothing to do" spares decoding the picture again.
     let verdict = folder.join(format!("{key}.original"));
-    if let Ok(ext) = std::fs::read_to_string(&verdict) {
+    if let Ok(ext) = std::fs::read_to_string(&verdict)
+        && TYPES.iter().any(|(_, known)| *known == ext)
+    {
         return Ok(Fitted::Original { ext });
     }
     for ext in ["png", "jpg"] {
         let path = folder.join(format!("{key}.{ext}"));
-        if path.is_file() {
+        if is_whole(&path) {
             return Ok(Fitted::Converted { path, ext: ext.into(), fresh: false });
         }
     }
@@ -124,6 +134,28 @@ pub(crate) fn picture_type(path: &Path) -> Result<&'static str> {
     decode(path).map(|(_, real, _)| real)
 }
 
+/// What the first bytes of a picture say, without decoding it.
+pub(super) fn type_inside(path: &Path) -> Option<&'static str> {
+    let mut start = Vec::new();
+    std::fs::File::open(path).ok()?.take(64).read_to_end(&mut start).ok()?;
+    known_type(image::guess_format(&start).ok()?)
+}
+
+fn known_type(format: ImageFormat) -> Option<&'static str> {
+    TYPES.iter().find(|(known, _)| *known == format).map(|(_, ext)| *ext)
+}
+
+/// Whether a picture in the cache has its end. A power cut can leave the name with only a part
+/// of the bytes, or with zeros.
+fn is_whole(path: &Path) -> bool {
+    let mut end = [0; 12];
+    let read = std::fs::File::open(path).and_then(|mut file| {
+        file.seek(SeekFrom::End(-(end.len() as i64)))?;
+        file.read_exact(&mut end)
+    });
+    read.is_ok() && (end == *b"\0\0\0\0IEND\xae\x42\x60\x82" || end.ends_with(&[0xff, 0xd9]))
+}
+
 /// Transparent borders are cut only from cut-out artwork.
 fn trims(kind: MediaType) -> bool {
     matches!(kind, MediaType::Logo | MediaType::Box3d | MediaType::PhysicalMedia)
@@ -150,14 +182,7 @@ fn decode(path: &Path) -> Result<(DynamicImage, &'static str, bool)> {
     let bytes = std::fs::read(path).at(path)?;
     // Scraped `.png` files are often JPEG, and some are error pages.
     let format = image::guess_format(&bytes).map_err(|_| refuse("this is not a picture"))?;
-    let real = match format {
-        ImageFormat::Png => "png",
-        ImageFormat::Jpeg => "jpg",
-        ImageFormat::WebP => "webp",
-        ImageFormat::Gif => "gif",
-        ImageFormat::Bmp => "bmp",
-        _ => return Err(refuse("this kind of picture is not supported")),
-    };
+    let real = known_type(format).ok_or_else(|| refuse("this kind of picture is not supported"))?;
     // The JPEG decoder accepts a cut file and shows the rest grey.
     if format == ImageFormat::Jpeg && last(&bytes, 0xd9) < last(&bytes, 0xda) {
         return Err(refuse("the picture is damaged (it ends early)"));
