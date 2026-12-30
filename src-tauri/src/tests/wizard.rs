@@ -10,12 +10,16 @@ use crate::library::list_games;
 use crate::pictures::answer;
 use crate::report::report;
 use crate::review::{
-    import_games, import_matches, import_questions, undo_import, undo_import_preview,
+    ImportCollection, import_games, import_matches, import_questions, undo_import,
+    undo_import_preview,
 };
 use engine::import::ImportUndo;
+use engine::import::plan::GroupChoice;
+use engine::import::selection::Status;
 use fixtures::Snapshot;
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use serde_json::{json, to_value};
+use std::collections::BTreeMap;
 
 /// Every game of the vault by its title, with its kinds of media.
 fn vault_games(desk: &Desk) -> Vec<(String, i64, Vec<MediaType>)> {
@@ -68,9 +72,13 @@ fn the_window_must_send_every_choice_and_nothing_else() {
     unknown["onlyNew"] = json!(true);
     let refused = serde_json::from_value::<ImportChoices>(unknown).unwrap_err();
     assert!(refused.to_string().contains("onlyNew"), "{refused}");
-    let mut missing = sent.clone();
-    missing.as_object_mut().unwrap().remove("notSame");
-    assert!(serde_json::from_value::<ImportChoices>(missing).is_err());
+    // Also one that may be `null`.
+    for name in ["notSame", "limit", "picked", "newVaultPath"] {
+        let mut missing = sent.clone();
+        missing.as_object_mut().unwrap().remove(name);
+        let refused = serde_json::from_value::<ImportChoices>(missing).unwrap_err();
+        assert!(refused.to_string().contains(name), "{refused}");
+    }
     let mut in_a_group = sent;
     in_a_group["groups"][0]["hidden"] = json!(true);
     assert!(serde_json::from_value::<ImportChoices>(in_a_group).is_err());
@@ -159,12 +167,14 @@ fn matches_differences_and_pictures_of_the_source_have_the_shapes_of_the_border(
     let plan = scan_source(&desk.app, request(&source)).unwrap();
     check("ImportPlan", &plan);
     check("PlannedList", &plan.lists[0]);
-    let collection = import_games(&desk.app, plan.scan_id.clone()).unwrap();
+    let collection =
+        import_games(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
     check("ImportCollection", &collection);
     check("ImportGame", &collection.games[0]);
     check("ImportList", &collection.lists[0]);
 
-    let matches = import_matches(&desk.app, plan.scan_id.clone()).unwrap();
+    let matches =
+        import_matches(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
     let [found] = &matches[..] else { panic!("{matches:?}") };
     check("ImportMatch", found);
     check("MatchSide", &found.theirs);
@@ -200,14 +210,18 @@ fn not_the_same_is_remembered_for_those_two_files() {
     library(&source);
     tree(&source, &[("ROMs/gba/Orbit (Europe).gba", &rom::gba(9))]);
     let plan = desk.scan("second");
-    let [found] = &import_matches(&desk.app, plan.scan_id.clone()).unwrap()[..] else { panic!() };
+    let [found] =
+        &import_matches(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap()[..]
+    else {
+        panic!()
+    };
     let not_same = [(found.game.clone(), found.vault_game.id)].into();
     run(&desk, &plan, ImportChoices { not_same, ..plan.choices.clone() });
     assert_eq!(vault_games(&desk).len(), before.len() + 1, "Orbit (Europe) is a game of its own");
 
     // A new scan no longer suggests the two as one game.
     let again = desk.scan("second");
-    assert!(import_matches(&desk.app, again.scan_id).unwrap().is_empty());
+    assert!(import_matches(&desk.app, again.scan_id, again.choices.groups).unwrap().is_empty());
 }
 
 /// An import that only fills in a description moves no file, so no bin is needed.
@@ -235,4 +249,190 @@ fn undo_takes_back_the_import_that_the_person_confirmed() {
     undo_import(&desk.app, preview).unwrap();
     assert_eq!(report(&desk.app, done.id).unwrap().undo, Some("undone"));
     assert!(undo_import_preview(&desk.app, done.id).is_err());
+}
+
+/// Stands for the background reading that hasn't stored the checksums of the vault's file yet.
+fn forget_checksums(desk: &Desk, game: i64) -> impl FnOnce() {
+    let (file, hashes) = desk
+        .app
+        .read(|vault| {
+            let release = vault.catalog.releases(&[game])?.remove(0);
+            let id = release.parts.iter().find_map(|part| part.file.as_ref()).unwrap().id;
+            let file = vault.catalog.files(&[id])?.remove(0);
+            let hashes = vault.catalog.hashes(&[id])?.remove(&id).unwrap();
+            vault.catalog.set_content(id, file.size, file.mtime, &"0".repeat(64))?;
+            Ok((file, hashes))
+        })
+        .unwrap();
+    let app = desk.app.clone();
+    move || {
+        let sha256 = file.sha256.clone().unwrap();
+        app.read(|vault| {
+            vault.catalog.set_content(file.id, file.size, file.mtime, &sha256)?;
+            Ok(vault.catalog.set_hashes(file.id, &hashes)?)
+        })
+        .unwrap();
+        app.library_changed();
+    }
+}
+
+#[test]
+fn an_import_brings_only_what_check_matches_showed_also_once_the_checksums_are_known() {
+    let desk = Desk::new();
+    let hopper = rom::snes(1, false);
+    library(&desk.path("source"));
+    tree(&desk.path("source"), &[("ROMs/snes/Star Hopper (USA).sfc", &hopper)]);
+    desk.import("source", Some("vault"));
+    let star = game(&desk, "Star Hopper").0;
+    let learn = forget_checksums(&desk, star);
+
+    // A list without the file, with the checksum of the vault's file.
+    let second = desk.path("second");
+    library(&second);
+    let list = format!(
+        "<gameList><game><path>./Star Hopper (Europe).sfc</path><name>Star Hopper</name>\
+         <desc>Hops between stars.</desc><developer>Hop Soft</developer>\
+         <crc32>{:08X}</crc32></game></gameList>",
+        crc32fast::hash(&hopper)
+    );
+    let lamp = rom::snes(5, false);
+    let files =
+        [("ES-DE/gamelists/snes/gamelist.xml", list.as_bytes()), ("ROMs/snes/Lamp.sfc", &lamp)];
+    tree(&second, &files);
+    let plan = desk.scan("second");
+    let groups = plan.choices.groups.clone();
+    let matches = import_matches(&desk.app, plan.scan_id.clone(), groups).unwrap();
+    let found = matches.iter().find(|found| found.vault_game.id == star);
+    let rows = import_games(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
+    let found = found.unwrap_or_else(|| panic!("{matches:?} {:?}", rows.games));
+    assert_ne!(found.verdict, "same_file", "{found:?}");
+
+    // Meanwhile the background reading stored them: now it is the very same file.
+    learn();
+    let matched = [(found.game.clone(), star)].into();
+    let choices = ImportChoices { route: Route::Media, matched, ..plan.choices.clone() };
+    let planned = plan_import(&desk.app, plan.scan_id.clone(), choices.clone()).unwrap();
+    assert_eq!(planned.filled_details, 1, "the description, as for another edition");
+    let done = run(&desk, &planned, choices);
+    assert_eq!(report(&desk.app, done.id).unwrap().filled_details, 1);
+    let release = desk.app.read(|vault| Ok(vault.catalog.releases(&[star])?.remove(0))).unwrap();
+    assert_eq!(release.shown(Field::Description), Some("Hops between stars."));
+    assert_eq!(release.shown(Field::Developer), None, "the summary didn't show it");
+}
+
+#[test]
+fn games_and_matches_follow_the_system_that_the_person_gives_a_folder() {
+    let desk = Desk::with_games();
+    let kite = game(&desk, "Kite").0;
+    let source = desk.path("second");
+    layout_a(&source);
+    tree(
+        &source,
+        &[
+            // A folder that names no system, and the vault's Kite in the wrong one.
+            ("ROMs/unsorted/Orbit (Europe).gba", &rom::gba(9)),
+            ("ROMs/gb/Kite (Europe).gba", &rom::gba(2)),
+        ],
+    );
+    let plan = desk.scan("second");
+    let id = plan.scan_id.clone();
+    let status = |collection: &ImportCollection, name: &str| {
+        let row = collection.games.iter().find(|row| row.file.starts_with(name)).unwrap();
+        (row.status, row.vault_game)
+    };
+    // As long as the folder has no system.
+    let mut unknown = plan.choices.groups.clone();
+    let is_unsorted = |group: &&mut GroupChoice| group.id.starts_with("unsorted");
+    unknown.iter_mut().filter(is_unsorted).for_each(|group| group.system = None);
+    let before = import_games(&desk.app, id.clone(), unknown.clone()).unwrap();
+    assert_eq!(status(&before, "Kite"), (Status::New, None));
+    let matches = import_matches(&desk.app, id.clone(), unknown.clone()).unwrap();
+    let [found] = &matches[..] else { panic!("{matches:?}") };
+    assert_eq!((found.game.as_str(), found.verdict), ("gb/Kite (Europe).gba", "other_system"));
+
+    // The answer for the unknown folder, and Change system for the other one.
+    let mut groups = unknown;
+    for group in &mut groups {
+        if group.id.starts_with("unsorted") || group.id == "gb" {
+            (group.system, group.included) = (Some("gba".into()), true);
+        }
+    }
+    let after = import_games(&desk.app, id.clone(), groups.clone()).unwrap();
+    assert_eq!(status(&after, "Kite"), (Status::InVault, Some(kite)));
+    assert_eq!(status(&after, "Orbit").0, Status::Familiar);
+    let matches = import_matches(&desk.app, id.clone(), groups.clone()).unwrap();
+    let [found] = &matches[..] else { panic!("{matches:?}") };
+    assert_eq!((found.vault_game.title.as_str(), found.verdict), ("Orbit", "title_only"));
+
+    let choices = ImportChoices { groups, ..plan.choices.clone() };
+    let planned = plan_import(&desk.app, id, choices.clone()).unwrap();
+    assert!(planned.blockers.is_empty(), "{:?}", planned.blockers);
+    let before = vault_games(&desk).len();
+    let done = run(&desk, &planned, choices);
+    assert_eq!(report(&desk.app, done.id).unwrap().games_added, planned.new_games);
+    assert_eq!(vault_games(&desk).len(), before + planned.new_games);
+    assert_eq!(planned.new_games, 1, "Orbit (Europe), and Kite only once");
+}
+
+#[test]
+fn not_the_same_is_remembered_only_for_a_match_that_was_shown_and_an_import_that_began() {
+    let desk = Desk::with_games();
+    let (orbit, kite) = (game(&desk, "Orbit").0, game(&desk, "Kite").0);
+    let source = desk.path("second");
+    library(&source);
+    tree(&source, &[("ROMs/gba/Orbit (Europe).gba", &rom::gba(9))]);
+    let plan = desk.scan("second");
+    let start = |not_same: BTreeMap<String, i64>, matched: BTreeMap<String, i64>| {
+        let choices = ImportChoices { not_same, matched, ..plan.choices.clone() };
+        start_import(&desk.app, plan.scan_id.clone(), choices)
+    };
+    let key = plan_import(&desk.app, plan.scan_id.clone(), plan.choices.clone()).unwrap();
+    assert!(key.blockers.is_empty());
+    let orbit_key = || {
+        let groups = plan.choices.groups.clone();
+        let matches = import_matches(&desk.app, plan.scan_id.clone(), groups).unwrap();
+        matches[0].game.clone()
+    };
+    // Before Check matches there is nothing to answer.
+    let collection =
+        import_games(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
+    let europe = collection.games.iter().find(|row| row.file.contains("Europe")).unwrap();
+    let error = start([(europe.id.clone(), orbit)].into(), BTreeMap::new()).unwrap_err();
+    assert!(error.message.contains("Check matches"), "{error:?}");
+
+    let game = orbit_key();
+    let both = [(game.clone(), orbit)];
+    assert!(start(both.clone().into(), both.into()).is_err(), "the same and not the same");
+    assert!(start([(game.clone(), kite)].into(), BTreeMap::new()).is_err(), "not shown together");
+
+    // An import that can't begin, because the source is gone, remembers nothing.
+    std::fs::rename(&source, desk.path("away")).unwrap();
+    assert!(start([(game.clone(), orbit)].into(), BTreeMap::new()).is_err());
+    std::fs::rename(desk.path("away"), &source).unwrap();
+    let again = desk.scan("second");
+    let groups = again.choices.groups;
+    assert_eq!(import_matches(&desk.app, again.scan_id, groups).unwrap().len(), 1);
+}
+
+#[test]
+fn only_pictures_inside_the_folders_of_the_scan_are_served() {
+    let desk = Desk::new();
+    let source = desk.path("source");
+    library(&source);
+    let outside = desk.path("outside/Kite.png");
+    tree(&desk.path("outside"), &[("Kite.png", &png(60, 80, [9, 9, 9]))]);
+    let covers = source.join("ES-DE/downloaded_media/gba/covers");
+    tree(&covers, &[("Kite (Europe).png", b"<!doctype html><script></script>")]);
+    let screenshots = source.join("ES-DE/downloaded_media/gba/screenshots");
+    std::os::unix::fs::symlink(&outside, screenshots.join("Kite (Europe).png")).unwrap();
+    let plan = desk.scan("source");
+    let scan = crate::import::scan(&desk.app, &plan.scan_id).unwrap();
+    let at = |path: PathBuf| {
+        let found = scan.pictures.iter().position(|picture| *picture == path);
+        let index = found.unwrap_or_else(|| panic!("{path:?} in {:?}", scan.pictures));
+        answer(&desk.app, &format!("source-{}-{index}", plan.scan_id), None).status
+    };
+    assert_eq!(at(covers.join("Orbit (USA).png")), 200);
+    assert_eq!(at(covers.join("Kite (Europe).png")), 404, "not a picture");
+    assert_eq!(at(screenshots.join("Kite (Europe).png")), 404, "a link to outside the source");
 }

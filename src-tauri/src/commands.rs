@@ -23,6 +23,7 @@ use crate::vault::{VaultInfo, VaultState, VaultStorage};
 use engine::export::State as PlannedFileState;
 use engine::export::place::Part;
 use engine::import::ImportUndo;
+use engine::import::plan::GroupChoice;
 use engine::locate::{Match, Wanted};
 use formats::model::MediaType;
 use serde_json::Value;
@@ -138,8 +139,8 @@ commands! {
         start_import(scan_id: String, choices: ImportChoices) -> Operation;
     }
     review {
-        import_games(scan_id: String) -> ImportCollection;
-        import_matches(scan_id: String) -> Vec<ImportMatch>;
+        import_games(scan_id: String, groups: Vec<GroupChoice>) -> ImportCollection;
+        import_matches(scan_id: String, groups: Vec<GroupChoice>) -> Vec<ImportMatch>;
         import_questions(scan_id: String, choices: ImportChoices) -> Vec<ImportQuestion>;
         undo_import_preview(operation_id: i64) -> ImportUndo;
         undo_import(preview: ImportUndo) -> ();

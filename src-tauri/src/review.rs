@@ -7,6 +7,7 @@ use crate::state::{App, lock};
 use crate::system_files::GameRef;
 use engine::catalog::releases::Release;
 use engine::import::match_certainty::{self, Candidate, Likeness, Suggestion, Verdict};
+use engine::import::plan::GroupChoice;
 use engine::import::{
     self as engine_import, Choices, GameRow, ImportUndo, Kind, ListRow, Rule, differences,
 };
@@ -16,7 +17,6 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 /// The games and lists of a scan, all at once. The window searches, filters and ticks them.
 #[derive(Debug, Serialize)]
@@ -49,7 +49,8 @@ pub struct MatchSide {
     pub checksum: Option<String>,
     /// The entry of the game database.
     pub known: Option<String>,
-    /// Ours: a file of the vault. Theirs: a picture of the source.
+    /// Ours: a file of the vault, for `pictureUrl`. Theirs: a picture of the source, for
+    /// `sourcePictureUrl`.
     pub cover: Option<i64>,
 }
 
@@ -71,15 +72,12 @@ pub struct CompareSide {
     pub picture: Option<i64>,
 }
 
-/// The choices that a source starts with: the answers for its folders.
-fn usual(source: &engine_import::Source, vault: Option<&engine::vault::Vault>) -> Result<Choices> {
-    match vault {
-        Some(vault) => Ok(engine_import::remembered(source, vault)?),
-        None => Ok(Choices::default()),
-    }
-}
-
-pub fn import_games(app: &App, scan_id: String) -> Result<ImportCollection> {
+/// `groups` are the folders with the systems that the window shows now.
+pub fn import_games(
+    app: &App,
+    scan_id: String,
+    groups: Vec<GroupChoice>,
+) -> Result<ImportCollection> {
     let scan = import::scan(app, &scan_id)?;
     let vault = app.vault().ok();
     let compared = match &vault {
@@ -87,35 +85,40 @@ pub fn import_games(app: &App, scan_id: String) -> Result<ImportCollection> {
         None => None,
     };
     let source = &scan.source;
+    let choices = Choices { groups, ..Choices::default() };
     Ok(ImportCollection {
-        games: engine_import::games(source, &usual(source, vault.as_ref())?, compared.as_deref()),
+        games: engine_import::games(source, &choices, compared.as_deref()),
         lists: engine_import::lists(source),
         no_game_files: !source.has_game_files(),
     })
 }
 
-/// Reads the files of the games whose title the vault has, with `scan` progress. Once per state
-/// of the library.
-pub fn import_matches(app: &App, scan_id: String) -> Result<Vec<ImportMatch>> {
+/// Reads the files of the games whose title the vault has, with `scan` progress, once for each
+/// choice of folder systems. What it shows is what the import goes by.
+pub fn import_matches(
+    app: &App,
+    scan_id: String,
+    groups: Vec<GroupChoice>,
+) -> Result<Vec<ImportMatch>> {
     let scan = import::scan(app, &scan_id)?;
     let Ok(vault) = app.vault() else { return Ok(Vec::new()) };
-    let candidates = match import::candidates(app, &scan) {
+    let candidates = match import::candidates(&scan, &groups) {
         Some(found) => found,
         None => app.run_task("scan", |progress| {
-            let state = app.changes.load(Ordering::Relaxed);
             let compared = import::compared(app, &scan, &vault, progress)?;
-            let usual = usual(&scan.source, Some(&vault))?;
+            let systems = import::systems(&groups);
+            let choices = Choices { groups, ..Choices::default() };
             let reference = import::lists(app);
             let found = match_certainty::candidates(
                 &vault,
                 &scan.source,
                 &compared,
-                &usual,
+                &choices,
                 &reference,
                 progress,
             )?;
             let found = Arc::new(found);
-            *lock(&scan.candidates) = Some((state, found.clone()));
+            *lock(&scan.candidates) = Some((systems, found.clone()));
             Ok(found)
         })?,
     };
@@ -123,7 +126,7 @@ pub fn import_matches(app: &App, scan_id: String) -> Result<Vec<ImportMatch>> {
         candidates.iter().filter_map(|c| Some((c, best(c)?))).collect();
     let ids: Vec<i64> = best.iter().map(|(_, found)| found.release).collect();
     let releases = releases(&vault, &ids)?;
-    let pictures = picture_ids(&scan.source);
+    let pictures = picture_ids(&scan);
     let mut matches = Vec::new();
     for (candidate, found) in best {
         let Some(release) = releases.get(&found.release) else { continue };
@@ -206,7 +209,7 @@ pub fn import_questions(
     let vault = app.vault()?;
     let compared = import::compared(app, &scan, &vault, &())?;
     let choices = choices.engine()?;
-    let candidates = import::candidates(app, &scan).unwrap_or_default();
+    let candidates = import::candidates(&scan, &choices.groups).unwrap_or_default();
     let found = differences(&vault, &scan.source, &compared, &choices, &candidates)?;
     let is_asked = |kind: Kind| {
         choices.overwrite.rule(kind) == Rule::Ask
@@ -215,7 +218,7 @@ pub fn import_questions(
     let found: Vec<_> = found.into_iter().filter(|one| is_asked(one.kind)).collect();
     let ids: Vec<i64> = found.iter().map(|one| one.release).collect();
     let releases = releases(&vault, &ids)?;
-    let pictures = picture_ids(&scan.source);
+    let pictures = picture_ids(&scan);
     let mut questions = Vec::new();
     for one in found {
         let Some(release) = releases.get(&one.release) else { continue };
@@ -257,21 +260,22 @@ fn main_media(release: &Release, kind: MediaType) -> Option<i64> {
 }
 
 /// The pictures of a scan by their place, numbered for `sourcePictureUrl`.
-fn picture_ids(source: &engine_import::Source) -> HashMap<&Path, i64> {
-    source.pictures().enumerate().map(|(id, path)| (path, id as i64)).collect()
+fn picture_ids(scan: &import::Scan) -> HashMap<&Path, i64> {
+    let numbered = scan.pictures.iter().enumerate();
+    numbered.map(|(id, path)| (path.as_path(), id as i64)).collect()
 }
 
-/// A picture that the scan found, read where it lies. Nothing else of the source, and nothing
-/// outside its folders, is ever served.
+/// A picture that the scan found, read where it really lies. Nothing else of the source, and
+/// nothing outside its folders, also through a link, is ever served.
 pub fn source_picture(app: &App, scan_id: &str, picture: usize) -> Option<PathBuf> {
     let scan = import::scan(app, scan_id).ok()?;
-    let path = scan.source.pictures().nth(picture)?;
+    let real = scan.pictures.get(picture)?.canonicalize().ok()?;
     let request = &scan.source.request;
     let folders = [Some(&request.chosen), Some(&request.found.root), request.media.as_ref()];
-    let mut folders = folders.into_iter().flatten().chain(request.found.moved.values());
-    let is_inside =
-        folders.any(|folder| !folder.as_os_str().is_empty() && path.starts_with(folder));
-    is_inside.then(|| path.to_path_buf())
+    let folders = folders.into_iter().flatten().chain(request.found.moved.values());
+    let mut folders = folders.filter(|folder| !folder.as_os_str().is_empty());
+    let is_inside = folders.any(|folder| folder.canonicalize().is_ok_and(|f| real.starts_with(f)));
+    is_inside.then_some(real)
 }
 
 /// What Undo this import would take back. Only the last import can be undone.

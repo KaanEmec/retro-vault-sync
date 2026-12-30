@@ -10,7 +10,7 @@ use engine::Error;
 use engine::catalog::operations::Reached;
 use engine::drive::{check_apart, drive_of};
 use engine::import::again::Compared;
-use engine::import::match_certainty::{Candidate, Matcher};
+use engine::import::match_certainty::{Candidate, Matcher, Side, same_files};
 use engine::import::plan::GroupChoice;
 use engine::import::{
     self as engine_import, Answer, Answered, Choices, Goal, Kind, Limit, Lists, Overwrite, Request,
@@ -26,7 +26,7 @@ use formats::read::{self, ReadError};
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -42,15 +42,18 @@ pub struct ScanRequest {
 }
 
 /// What the person decided in the wizard, in the window's words. Every field has to be there
-/// and no other, so that nothing that the window means is lost on the way to the engine.
+/// and no other, so that nothing that the window means is lost on the way to the engine. An
+/// `Option` may be `null`, but not missing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImportChoices {
     pub groups: Vec<GroupChoice>,
     pub include_videos: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub new_vault_path: Option<PathBuf>,
     pub route: Route,
     /// Only on the route `part`: the chosen games, by entry key.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub picked: Option<BTreeSet<String>>,
     pub left_out: BTreeSet<String>,
     pub rule: RuleForAll,
@@ -62,6 +65,7 @@ pub struct ImportChoices {
     pub answers: Vec<ImportAnswer>,
     /// The same answer for the other differences of a kind, never for a personal edit.
     pub rest: BTreeMap<String, CompareAnswer>,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub limit: Option<ImportLimit>,
 }
 
@@ -196,6 +200,8 @@ impl ImportChoices {
             overwrite,
             picked: self.picked.clone(),
             left_out: self.left_out.clone(),
+            // From what Check matches showed, when the import starts.
+            same_files: BTreeSet::new(),
         })
     }
 }
@@ -281,8 +287,19 @@ pub struct Scan {
     arcade: ArcadeList,
     /// What the open vault has of it, and the state of the library that this is true for.
     compared: Mutex<Option<(u64, Arc<Compared>)>>,
-    /// What Check matches showed, and the state of the library that it is true for.
-    pub candidates: Mutex<Option<(u64, Arc<Vec<Candidate>>)>>,
+    /// What Check matches showed, with the folder systems that it was asked for. The summary,
+    /// Compare and the copy go by these, also when the library changed meanwhile, so that an
+    /// import never brings what wasn't shown.
+    pub candidates: Mutex<Option<(Systems, Arc<Vec<Candidate>>)>>,
+    /// The pictures, videos and manuals that it found, numbered for `sourcePictureUrl`.
+    pub pictures: Vec<PathBuf>,
+}
+
+/// The system of each folder, by its id.
+pub type Systems = BTreeMap<String, Option<String>>;
+
+pub fn systems(groups: &[GroupChoice]) -> Systems {
+    groups.iter().map(|group| (group.id.clone(), group.system.clone())).collect()
 }
 
 /// The app has no game database at first, and an import works without it.
@@ -311,12 +328,14 @@ pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
             Err(_) => Choices::default(),
         };
         let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
+        let pictures = source.pictures().map(Path::to_path_buf).collect();
         let scan = Arc::new(Scan {
             id,
             source,
             arcade,
             compared: Mutex::default(),
             candidates: Mutex::default(),
+            pictures,
         });
         let plan = plan(app, &scan, ImportChoices::usual(usual), progress)?;
         if plan.groups.iter().all(|group| group.group.games == 0)
@@ -413,11 +432,11 @@ pub fn compared(
     Ok(compared)
 }
 
-/// What Check matches showed, while the library is as it was then.
-pub fn candidates(app: &App, scan: &Scan) -> Option<Arc<Vec<Candidate>>> {
-    let state = app.changes.load(Ordering::Relaxed);
+/// What Check matches showed for these folder systems.
+pub fn candidates(scan: &Scan, groups: &[GroupChoice]) -> Option<Arc<Vec<Candidate>>> {
     let kept = lock(&scan.candidates);
-    kept.as_ref().filter(|(then, _)| *then == state).map(|(_, found)| found.clone())
+    let systems = systems(groups);
+    kept.as_ref().filter(|(shown, _)| *shown == systems).map(|(_, found)| found.clone())
 }
 
 fn engine_plan(
@@ -441,7 +460,7 @@ fn engine_plan(
         Some(folder) => drive_of(folder)?.space,
         None => None,
     };
-    let candidates = candidates(app, scan);
+    let candidates = candidates(scan, &choices.groups);
     let candidates = candidates.as_deref().map(Vec::as_slice);
     let goal = Goal { vault: root, space, compared: compared.as_deref(), candidates };
     Ok(engine_import::plan(&scan.source, &choices.engine()?, &goal)?)
@@ -551,30 +570,45 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         systems,
         ..Reached::default()
     };
-    let chosen = choices.engine()?;
+    let mut chosen = choices.engine()?;
+    let shown = candidates(&scan, &choices.groups);
+    if shown.is_none() && !(choices.matched.is_empty() && choices.not_same.is_empty()) {
+        return Err(refused("Check matches again: they were found for other systems."));
+    }
+    let shown = shown.unwrap_or_default();
+    chosen.same_files = same_files(&shown, &choices.matched);
+    let not_same = not_same(&shown, &choices)?;
     let (for_copy, for_lists) = (scan.clone(), app.clone());
-    let begin = |vault: &Vault| {
-        remember_not_same(vault, &scan, &choices.not_same)?;
-        Ok((engine_import::begin(vault, &scan.source, &chosen)?, reached))
-    };
+    let begin = |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &chosen)?, reached));
     let chosen = chosen.clone();
     operations::start(app, begin, move |vault, id, copy: &Copy| {
+        // Only once the import has begun, so that one that is refused leaves nothing behind.
+        let reference = Reference::none();
+        let matcher = Matcher::new(&vault.catalog, &reference)?;
+        for (release, theirs) in &not_same {
+            matcher.not_the_same(*release, theirs)?;
+        }
         engine_import::run(vault, &for_copy.source, &chosen, &lists(&for_lists), id, copy)?;
         Ok(())
     })
 }
 
-/// "Not the same" is remembered for those two files, so that they are never suggested again.
-fn remember_not_same(vault: &Vault, scan: &Scan, answers: &BTreeMap<String, i64>) -> Result<()> {
-    let Some((_, candidates)) = lock(&scan.candidates).clone() else { return Ok(()) };
-    let reference = Reference::none();
-    let matcher = Matcher::new(&vault.catalog, &reference)?;
-    for candidate in candidates.iter() {
-        if let Some(&release) = answers.get(&candidate.key) {
-            matcher.not_the_same(release, &candidate.theirs)?;
+/// The answers "Not the same", each for a game and a vault game that Check matches showed
+/// together. They are remembered for those two files, so that they are never suggested again.
+fn not_same(shown: &[Candidate], choices: &ImportChoices) -> Result<Vec<(i64, Side)>> {
+    let mut pairs = Vec::new();
+    for (game, &release) in &choices.not_same {
+        if choices.matched.contains_key(game) {
+            return Err(refused("A game can't be the same and not the same."));
         }
+        let candidate = shown.iter().find(|candidate| candidate.key == *game);
+        let candidate = candidate.filter(|c| c.suggestions.iter().any(|s| s.release == release));
+        let Some(candidate) = candidate else {
+            return Err(refused("Check matches again: an answer is for a match it didn't show."));
+        };
+        pairs.push((release, candidate.theirs.clone()));
     }
-    Ok(())
+    Ok(pairs)
 }
 
 /// Reads the source once more, because it may have changed since.
