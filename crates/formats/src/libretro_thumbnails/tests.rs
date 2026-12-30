@@ -24,7 +24,8 @@ fn libretro_thumbnails_read_the_pictures_that_a_folder_lists() {
     );
     // Single quotes, a whole address and a query lead to the same names.
     let page = "<a href='/Sega%20-%20Saturn/Named_Snaps/Orbit%20Racer%20(USA).png?x=1'>x</a>\
-                <a href=\"Orbit%20Racer%20(USA).png\">x</a><a href=other.png>y</a>";
+                <a href=\"Orbit%20Racer%20(USA).png\">x</a><a href=other.png>y</a>\
+                <a href=\"..%2F..%2Fescape.png\">z</a><a href=\"a%5Cb.png\">z</a>";
     assert_eq!(read_list(page), ["Orbit Racer (USA)"]);
 }
 

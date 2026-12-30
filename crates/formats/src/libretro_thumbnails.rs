@@ -37,7 +37,10 @@ pub fn read_list(page: &str) -> Vec<String> {
         let target = entities_decoded(&rest[1..1 + end]);
         let target = target.split(['?', '#']).next().unwrap_or_default();
         let name = percent_decoded(target.rsplit('/').next().unwrap_or_default());
-        if let Some(name) = name.strip_suffix(".png").filter(|name| !name.is_empty()) {
+        // A name with a character that the thumbnails replace, such as `/`, is no picture of
+        // theirs, and could lead out of a folder.
+        let is_theirs = |name: &&str| !name.is_empty() && thumbnail_name(name) == *name;
+        if let Some(name) = name.strip_suffix(".png").filter(is_theirs) {
             names.push(name.to_string());
         }
     }
