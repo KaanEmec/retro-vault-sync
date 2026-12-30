@@ -5,7 +5,7 @@ use crate::catalog::releases::{NewRelease, Role};
 use crate::scan::scan;
 use crate::testing::{details as fields, game, part, put, vault};
 use fixtures::write;
-use formats::model::{Field, Fields, SettingsFile, SourceEntry};
+use formats::model::{Field, SettingsFile, SourceEntry};
 use formats::rules;
 use std::fs;
 use std::path::Path;

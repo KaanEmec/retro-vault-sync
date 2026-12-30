@@ -3,7 +3,7 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { api, type Stop } from './api'
 import { errorText } from './text'
-import type { LibrarySummary, Operation, VaultState } from './types'
+import type { GameQuery, LibrarySummary, Operation, VaultState } from './types'
 
 /** Which games the list shows. */
 export type Games =
@@ -15,7 +15,8 @@ export type Games =
   | { kind: 'import'; operation: number }
 
 export type Place =
-  | { name: 'vault'; games: Games }
+  /** `game` is found in the list and opened. */
+  | { name: 'vault'; games: Games; game?: number }
   /** `system` opens the list filtered, `file` opens one entry. */
   | { name: 'system-files'; system?: string; file?: string }
   /** `item` is the id of a problem or question to show first. */
@@ -35,6 +36,21 @@ export type Theme = 'system' | 'light' | 'dark'
 
 /** Details beside the list, under it, or only on demand with every column. */
 export type Layout = 'inspector' | 'panel' | 'grid'
+
+/** Asks for the whole vault. */
+export const everyGame: GameQuery = {
+  text: '',
+  system: null,
+  tag: null,
+  favorites: false,
+  region: null,
+  status: null,
+  missingMedia: null,
+  edited: false,
+  importId: null,
+  sort: 'title',
+  descending: false,
+}
 
 /** Places without the rail. They have one task and a way back. */
 const tasks: Place['name'][] = ['import', 'export', 'operation', 'start']
@@ -91,7 +107,7 @@ class App {
   async setVault(state: VaultState) {
     // The rail and the list need the summary from the start.
     if (state.state === 'open') {
-      this.summary = await api.librarySummary()
+      await this.look()
       if (state.vault.id !== this.vaultId || this.place.name === 'start') this.enter(state.vault.id)
     } else if (this.place.name === 'start') this.place = allGames()
     this.vault = state
@@ -124,10 +140,18 @@ class App {
 
   async refresh() {
     try {
-      this.summary = await api.librarySummary()
+      await this.look()
     } catch (error) {
       this.fail(error)
     }
+  }
+
+  private async look() {
+    this.summary = await api.librarySummary()
+    if (!this.selected.size) return
+    // A restored backup or an undone change can take ticked games away.
+    const games = new Set(await api.gameIds(everyGame))
+    for (const id of this.selected) if (!games.has(id)) this.selected.delete(id)
   }
 
   /** Something dropped on the window is a source for Import, unless another task needs an answer. */
@@ -151,6 +175,11 @@ class App {
     if (place.name === 'vault' && place.games.kind !== 'import' && this.vaultId) {
       localStorage.setItem(`games:${this.vaultId}`, JSON.stringify(place.games))
     }
+  }
+
+  /** Opens one game in the list of all games, where no filter hides it. */
+  openGame(id: number) {
+    this.go({ name: 'vault', games: { kind: 'all' }, game: id })
   }
 
   /** Returns to the place before, as it was left. */

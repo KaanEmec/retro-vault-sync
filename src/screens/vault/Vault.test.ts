@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte'
+import { app } from '../../lib/app.svelte'
 import { openApp, railItem } from '../../open-app'
 import { manyGames } from '../../lib/mock'
 
@@ -245,4 +246,32 @@ test('End goes to the last of many games', async () => {
   await user.keyboard('{End}')
   await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-rowindex', '1001'))
   expect(focused()).toHaveFocus()
+})
+
+test.each(['inspector', 'grid'])(
+  'a linked game is opened in the view %s, whatever hid it before',
+  async (layout) => {
+    localStorage.setItem('layout', layout)
+    const { user, world } = await openApp()
+    await screen.findByText(/^42 games/)
+    await user.type(screen.getByRole('searchbox'), 'racing')
+    await screen.findByText(/^12 games/)
+    const game = world.games.find((game) => game.original.title === 'Wild River')!
+    app.go({ name: 'attention' })
+    app.openGame(game.id)
+    await screen.findByText(/^42 games/)
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    const details = await screen.findByRole('complementary', { name: 'Game details' })
+    expect(await within(details).findByRole('heading', { name: 'Wild River' })).toBeVisible()
+  },
+)
+
+test('ticked games that a restored backup does not have are forgotten', async () => {
+  const { user, api, world } = await openApp()
+  await user.click(await screen.findByLabelText('Select Afterglow'))
+  await user.click(screen.getByLabelText('Select Alpine Run'))
+  world.games = world.games.filter((game) => game.original.title !== 'Afterglow')
+  await app.setVault(await api.restoreBackup('/Volumes/Archive/Retro Vault', 'b1'))
+  expect(await screen.findByText('1 selected')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Export · 1' })).toBeVisible()
 })

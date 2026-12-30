@@ -9,6 +9,8 @@
   --raised: light-dark(#fff, #202635);
   --soft: light-dark(#e4eaf5, #2a3043);
   --line: light-dark(#dbe1ed, #2d3243);
+  /* The edge of a field to type in has to be seen, a line between rows doesn't. */
+  --field: light-dark(#8490a6, #69738f);
   --text: light-dark(#1c263a, #f4f6ff);
   --muted: light-dark(#53617c, #acb5cc);
   --accent: light-dark(#116384, #81d9fb);
@@ -16,21 +18,21 @@
   --tint: color-mix(in srgb, var(--accent) 11%, var(--bg));
   --sun: light-dark(#d55621, #ff9b64);
 
-  --good: light-dark(#147859, #60d9af);
-  --warn: light-dark(#9b5b12, #f3b96c);
-  --bad: light-dark(#ba3e35, #ff9287);
-  --info: light-dark(#6955bd, #b5abff);
+  --good: light-dark(#0f6e50, #60d9af);
+  --warn: light-dark(#8d510d, #f3b96c);
+  --bad: light-dark(#af372f, #ff9287);
+  --info: light-dark(#6450b8, #b5abff);
 
   /* Media marks: present and missing. */
   --present: light-dark(#316980, #a7d4ec);
-  --absent: light-dark(#7b87a0, #77819b);
+  --absent: light-dark(#6d7992, #77819b);
 
   /* Six colours for system and genre marks. */
   --mark-0: light-dark(#2659ba, #8ab7ff);
   --mark-1: light-dark(#7943b2, #c0a0fd);
-  --mark-2: light-dark(#b54d58, #ff9ca8);
-  --mark-3: light-dark(#97600e, #efbf75);
-  --mark-4: light-dark(#507e29, #b1db89);
+  --mark-2: light-dark(#a9434f, #ff9ca8);
+  --mark-3: light-dark(#8c580b, #efbf75);
+  --mark-4: light-dark(#467222, #b1db89);
   --mark-5: light-dark(#12745f, #62daba);
 
   --radius: 8px;
@@ -66,6 +68,13 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
+}
+/* In a very low window, such as a small one at 200% zoom, everything scrolls as one page. */
+@media (max-height: 340px) {
+  #app {
+    height: auto;
+    min-height: 100vh;
+  }
 }
 
 h1,

@@ -92,12 +92,9 @@
     opacity: 0.8;
   }
   button[aria-pressed='true'] {
-    border-color: color-mix(in srgb, var(--accent) 54%, var(--bar));
+    border-color: var(--accent);
     background: var(--tint);
     color: var(--accent);
-  }
-  .missing[aria-pressed='true'] {
-    border-color: var(--accent);
   }
   .manage,
   .manage > :global(svg) {

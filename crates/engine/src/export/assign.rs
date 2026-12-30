@@ -98,7 +98,9 @@ impl<'a> Assigner<'a> {
         lost: &mut Vec<String>,
     ) -> Result<Option<Reason>> {
         let base = place(self.target, &self.target.roms.path, &draft.game.listed);
-        let below: Vec<&str> = new.iter().map(|path| &path[base.len() + 1..]).collect();
+        let depth = base.split('/').count();
+        let below: Vec<&str> =
+            new.iter().filter_map(|path| path.splitn(depth + 1, '/').nth(depth)).collect();
         let own = match self.content(draft, new, &below, lost)? {
             Ok(own) => own,
             Err(reason) => return Ok(Some(reason)),
@@ -124,6 +126,8 @@ impl<'a> Assigner<'a> {
             }
             file.game = Some(index);
             let old = base_name(&old[at].path);
+            let numbered = draft.placed.renamed_from.as_deref();
+            let old = numbered.filter(|_| old == base_name(&draft.placed.entry)).unwrap_or(old);
             file.renamed_from = (old != base_name(&new[at])).then(|| old.to_string());
             files.push(file);
         }

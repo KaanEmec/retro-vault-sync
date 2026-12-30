@@ -52,6 +52,8 @@ class GameList {
   focusedId = $state<number | null>(null)
   /** Ticked games that search and filters hide right now. */
   hidden = $state(0)
+  /** Somebody asked for the focused game, so the table shows and opens it. */
+  sought = $state(false)
   /** The last change to several games was made here, so the list offers to undo it. */
   canUndo = $state(false)
 
@@ -92,6 +94,9 @@ class GameList {
     this.loaded = false
     this.total = 0
     await this.load([0], start())
+    if (place.game === undefined) return
+    await this.find(place.game)
+    this.sought = this.focusedId === place.game
   }
 
   row(index: number): GameRow | undefined {
@@ -135,7 +140,11 @@ class GameList {
   async reload() {
     const id = this.focusedId
     await this.load([...new Set([Math.floor(this.focused / PAGE), ...this.pagesInView()])])
-    if (id === null || this.row(this.focused)?.id === id) return
+    if (id !== null && this.row(this.focused)?.id !== id) await this.find(id)
+  }
+
+  /** Focuses a game, or the nearest one when it isn't in the list any more. */
+  private async find(id: number) {
     const ids = await api.gameIds(this.query)
     const index = ids.indexOf(id)
     this.focus(index < 0 ? Math.min(this.focused, this.total - 1) : index)

@@ -123,6 +123,33 @@ fn the_same_game_from_another_place_is_recognised_by_its_bytes() {
 }
 
 #[test]
+fn a_game_whose_playlist_was_rewritten_for_a_device_is_recognised_by_its_discs() {
+    let (first, second) = (tempdir().unwrap(), tempdir().unwrap());
+    let disc = |number| fixtures::bytes(number, 40_000);
+    let discs = |folder: &str| {
+        [1, 2].map(|number| (format!("psx/{folder}Voyage (Disc {number}).chd"), disc(number)))
+    };
+    for (path, bytes) in discs("") {
+        write(first.path(), &path, &bytes);
+    }
+    write(first.path(), "psx/Voyage.m3u", b"Voyage (Disc 1).chd\nVoyage (Disc 2).chd\n");
+    for (path, bytes) in discs("Voyage/") {
+        write(second.path(), &path, &bytes);
+    }
+    let there = b"Voyage/Voyage (Disc 1).chd\nVoyage/Voyage (Disc 2).chd\n";
+    write(second.path(), "psx/Voyage.m3u", there);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(first.path()));
+    let before = releases(&vault);
+
+    let source = read(second.path());
+    assert_eq!(planned(&source, &Choices::default(), Some(&vault)).new_games, 0);
+    let report = import(&vault, &source);
+    assert_eq!((report.games_added, report.games_existing, report.files_written), (0, 1, 0));
+    assert_eq!(releases(&vault)[0].parts, before[0].parts, "the vault keeps its own playlist");
+}
+
+#[test]
 fn games_with_one_title_and_other_bytes_stay_apart() {
     let dir = tempdir().unwrap();
     write(dir.path(), "gb/Orbit.gb", &rom::gb(1));

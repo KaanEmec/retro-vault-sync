@@ -86,7 +86,7 @@
 
   <div class="line filters">
     <Select
-      label={text.systemFiles.console}
+      label={text.systemFiles.system}
       value={system}
       options={[{ value: null, label: text.shell.allSystems }, ...systems]}
       onchoose={(value) => (system = value)}
@@ -154,7 +154,7 @@
         {:else if !shown.length}
           <Notice icon="search" title={text.systemFiles.noMatch} text={text.systemFiles.tryOther}>
             {#snippet action()}
-              <Button kind="link" onclick={reset}>{text.systemFiles.reset}</Button>
+              <Button kind="link" onclick={reset}>{text.systemFiles.clear}</Button>
             {/snippet}
           </Notice>
         {/if}

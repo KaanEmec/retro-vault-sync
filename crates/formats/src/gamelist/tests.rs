@@ -119,8 +119,8 @@ fn batocera_keeps_a_scraper_record_and_a_source() {
     assert_eq!(entry.file, "Sea/Voyage (EU).cue");
     let expected = [
         (Field::Title, "Voyage"),
-        (Field::Region, "eu"),
-        (Field::Language, "en,fr"),
+        (Field::Region, "Europe"),
+        (Field::Language, "En; Fr"),
         (Field::PlayTime, "125"),
     ];
     assert_eq!(entry.fields, fields(expected));
@@ -225,6 +225,24 @@ fn values_arrive_in_the_vaults_form() {
         assert_eq!(entry.fields, fields([(field, expected)]), "{raw}");
         assert_eq!(entry.extra, []);
     }
+}
+
+#[test]
+fn batoceras_codes_for_regions_and_languages_become_names_and_codes_again() {
+    let dialect = Dialect::of("batocera");
+    for (field, code, name) in [
+        (Field::Region, "us", "USA"),
+        (Field::Region, "wr", "World"),
+        (Field::Region, "Atlantis", "Atlantis"),
+        (Field::Language, "jp", "Ja"),
+        (Field::Language, "en,fr", "En; Fr"),
+        (Field::Language, "klingon", "klingon"),
+    ] {
+        let tag = if field == Field::Region { "region" } else { "lang" };
+        assert_eq!(with("batocera", &format!("<{tag}>{code}</{tag}>")).fields[&field], name);
+        assert_eq!(dialect.encode(field, name).as_deref(), Some(code));
+    }
+    assert_eq!(dialect.shown(Field::Region, "Europe; USA").as_deref(), Some("Europe"));
 }
 
 #[test]

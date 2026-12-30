@@ -22,6 +22,8 @@ pub(super) struct Placed {
     pub discs: Vec<String>,
     /// The files find each other by name.
     pub locked: bool,
+    /// Name of the launched file before it got the number it has in the vault.
+    pub renamed_from: Option<String>,
 }
 
 pub(super) fn base_name(path: &str) -> &str {
@@ -50,8 +52,20 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     }
     let Some((lead, lead_part)) = lead else { return Placed::default() };
     let mut name = base_name(&lead_part.name).to_string();
+    let number = number_in_vault(release, lead_part).filter(|_| !arcade::has_sets(&release.system));
+    let numbered = |name: &str, number: &str| {
+        let (stem, kind) = split_type(name);
+        format!("{stem}{number}{kind}")
+    };
     if let [_] = parts[..] {
-        return Placed { entry: name.clone(), files: vec![(lead, name)], ..Placed::default() };
+        let renamed_from = number.map(|_| name.clone());
+        name = numbered(&name, number.unwrap_or_default());
+        return Placed {
+            entry: name.clone(),
+            files: vec![(lead, name)],
+            renamed_from,
+            ..Placed::default()
+        };
     }
 
     let disc_starts: Vec<usize> = disc_starts(&parts);
@@ -65,7 +79,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
             None => return side_by_side(&parts, lead),
         }
     }
-    let others: Vec<(usize, &str)> = parts
+    let mut others: Vec<(usize, &str)> = parts
         .iter()
         .filter(|(index, _)| made.is_some() || *index != lead)
         .map(|(index, part)| (*index, part.name.as_str()))
@@ -78,15 +92,26 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     {
         name = format!("{own}{kind}");
     }
-    let stem = split_type(&name).0;
 
     let is_playlist = made.is_some() || lead_part.role == Role::Playlist;
-    let same_stem = others.iter().all(|(_, other)| !other.contains('/') && other.starts_with(stem));
     let rewritable = matches!(descriptors::kind_of(&name), Some(Kind::M3u | Kind::Cue | Kind::Gdi));
+    let number = number.filter(|number| rewritable && !split_type(&name).0.ends_with(number));
+    let renamed_from = number.filter(|_| made.is_none()).map(|_| name.clone());
+    name = numbered(&name, number.unwrap_or_default());
+    let stem = split_type(&name).0;
+    let same_stem = others.iter().all(|(_, other)| !other.contains('/') && other.starts_with(stem));
     let flat = !is_playlist && (same_stem || !rewritable);
     // A cartridge with a patch or its music isn't a disc, and no launcher wants a folder for it.
     let is_disc = is_playlist || descriptors::kind_of(&name).is_some();
-    let nested = others.iter().any(|(_, other)| other.contains('/'));
+    // The folder that another device had for the discs. This one has its own.
+    let shared = if is_playlist || rewritable { shared_folder(&others).len() } else { 0 };
+    others.iter_mut().for_each(|(_, other)| *other = &other[shared..]);
+    // `Voyage/Disc 1.chd` says the game's name only with its folder, and discs of a game with a
+    // number may have the names of the other game's discs.
+    let is_full = |name: &str| {
+        !name.contains('/') && ((shared == 0 && number.is_none()) || name.starts_with(stem))
+    };
+    let nested = !others.iter().all(|(_, other)| is_full(other));
     let (entry, folder) = match discs {
         _ if !is_disc => (name.clone(), String::new()),
         DiscLayout::FolderAsFile => (format!("{name}/{name}"), name.clone()),
@@ -117,7 +142,24 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
         files,
         discs,
         locked: false,
+        renamed_from,
     }
+}
+
+/// The ` (2)` that a second game with the same file name has in the vault. An export keeps it,
+/// so that both games fit into one folder and saves find their game after every export.
+fn number_in_vault<'a>(release: &'a Release, lead: &'a Part) -> Option<&'a str> {
+    let path = &lead.file.as_ref()?.path;
+    // Several files share a folder with the number, and a single file has it in its own name.
+    let place = match path.ends_with(&lead.name) {
+        true => own_folder(release)?,
+        false => split_type(base_name(path)).0,
+    };
+    let number = &place[place.rfind(" (")?..];
+    let digits = number.strip_prefix(" (")?.strip_suffix(')')?;
+    let is_number = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let own = split_type(base_name(&lead.name)).0;
+    (is_number && !own.ends_with(number)).then_some(number)
 }
 
 /// An installed game keeps its tree and every name in it, and an arcade set the folder with its
@@ -188,6 +230,14 @@ fn resolve(folder: &str, path: &str) -> Option<String> {
 
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// The folder that holds all of these, with a `/` at the end, or nothing.
+fn shared_folder<'a>(files: &[(usize, &'a str)]) -> &'a str {
+    let Some((_, first)) = files.first() else { return "" };
+    let ends = first.rmatch_indices('/').map(|(at, _)| &first[..=at]);
+    let mut shared = ends.filter(|folder| files.iter().all(|(_, file)| file.starts_with(folder)));
+    shared.next().unwrap_or_default()
 }
 
 /// How a file in `folder` names the file `to`.

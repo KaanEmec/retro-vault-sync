@@ -207,6 +207,9 @@ fn nest(candidates: Vec<Found>) -> Vec<Found> {
     results
 }
 
+/// Usual names of a folder with nothing but artwork.
+const ARTWORK: [&str; 5] = ["artwork", "downloaded_media", "images", "imgs", "media"];
+
 /// Console folders without anything that names a product. Every target whose folder names fit
 /// best is listed, so that the person can say which one it was.
 fn plain_folders(probe: &mut Probe, chosen: &Path, always: bool) -> Vec<Found> {
@@ -220,6 +223,11 @@ fn plain_folders(probe: &mut Probe, chosen: &Path, always: bool) -> Vec<Found> {
     } else {
         roots = folders_below(probe, chosen);
         roots.retain(|root| has_consoles(probe, root));
+        // Artwork is sorted by console as well.
+        roots.sort_by_key(|root| {
+            let name = root.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            ARTWORK.contains(&name.as_str())
+        });
         if roots.is_empty() && always {
             roots.push(here);
         }

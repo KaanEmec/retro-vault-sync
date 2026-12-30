@@ -15,6 +15,8 @@ export default defineConfig({
     globals: true,
     setupFiles: 'src/test-setup.ts',
     include: ['src/**/*.test.ts'],
+    // The test of the colours reads it. Styles are left out otherwise.
+    css: { include: /app\.css/ },
     // A failed query names the element, without printing the whole window.
     env: { DEBUG_PRINT_LIMIT: '0' },
   },

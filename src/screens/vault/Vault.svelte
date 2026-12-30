@@ -158,11 +158,11 @@
   .work {
     flex: 1 0 0;
     display: flex;
-    min-height: 420px;
+    min-height: 480px;
   }
   .panel {
     flex-direction: column;
-    min-height: 600px;
+    min-height: 700px;
   }
   .listing {
     container: list / inline-size;
@@ -170,6 +170,10 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  /* The details scroll before they cover the list. */
+  .panel .listing {
+    min-height: 350px;
   }
   .bar {
     padding: 16px var(--pad) 14px;
@@ -205,6 +209,9 @@
     .narrow-nav {
       display: flex;
     }
+    .panel .listing {
+      min-height: 396px;
+    }
   }
   @container stage (max-width: 675px) {
     /* The list keeps its height, and the details follow under it at theirs. */
@@ -213,7 +220,7 @@
       flex-direction: column;
     }
     .listing {
-      flex: 1 0 420px;
+      flex: 1 0 auto;
     }
   }
   @container list (max-width: 355px) {
