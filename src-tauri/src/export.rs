@@ -417,7 +417,7 @@ fn warning(plan: &Plan, warning: &Warning, rows: &[Row]) -> ExportWarning {
             let is_gone = matches!(row.condition, Condition::Missing | Condition::Changed);
             (is_gone || !row.id.starts_with("file:"))
                 && file.split(" or ").any(|name| name == row.name)
-                && row.system.as_deref() == Some(&warning.system)
+                && row.systems.contains(&warning.system)
         })
     });
     ExportWarning {

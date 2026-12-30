@@ -97,7 +97,7 @@ namco2x6	namco2x6		.zip	play					play
 naomi	naomi		.7z .bin .dat .lst .zip	libretro/flycast					libretro/flycast | libretro/flycastvl | libretro/flycast-xtreme | flycast		
 naomi2	naomi2		.7z .zip	libretro/flycast					libretro/flycast | libretro/flycast-xtreme | flycast		
 nds	nds		.7z .bin .nds .zip	libretro/desmume					libretro/desmume | libretro/melonds | libretro/melondsds | melonds | drastic | advanced_drastic		
-neogeo	neogeo		.7z .zip	libretro/fbneo					libretro/fbalpha | libretro/fbneo | libretro/geolith | libretro/imame4all | libretro/mame078plus | libretro/mame0139 | libretro/mame | mame | fba2x		
+neogeo	neogeo		.7z .zip	libretro/fbneo	fbneo				libretro/fbalpha | libretro/fbneo | libretro/geolith | libretro/imame4all | libretro/mame078plus | libretro/mame0139 | libretro/mame | mame | fba2x		
 neogeocd	neogeocd		.chd .cue .iso	libretro/neocd					libretro/neocd		
 nes	nes		.7z .nes .unf .unif .zip	libretro/fceumm					libretro/fceumm | libretro/nestopia | libretro/mesen		
 ngage	ngage		.n-gage .sis .sisx .zip	eka2l1					eka2l1		

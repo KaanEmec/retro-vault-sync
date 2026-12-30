@@ -189,7 +189,7 @@ fn add_entries(
         let name = title_of(source, game);
         let read = read_title(name);
         let parent = parent_of(name, game, &titles, clones);
-        let region = Some(read.regions.join(", ")).filter(|r| !r.is_empty());
+        let region = Some(read.regions.join("; ")).filter(|r| !r.is_empty());
         let of_rom = game.roms.iter().map(|r| &r.serial).find(|s| !s.is_empty());
         let serials = Some(&game.serial).filter(|s| !s.is_empty()).or(of_rom);
         entry.execute(params![

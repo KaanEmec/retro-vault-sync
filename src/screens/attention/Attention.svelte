@@ -68,7 +68,7 @@
       if (all.some((item) => isItem(item) && !item.ignored)) seen = here
       else if (seen === here) app.back()
     } catch (error) {
-      app.fail(error)
+      app.fail(error, () => load(here, include))
     }
   }
 

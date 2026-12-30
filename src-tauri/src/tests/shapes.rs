@@ -5,7 +5,7 @@ use crate::arcade::ArcadeList;
 use crate::attention::{Answer, answer_questions, attention, check_files};
 use crate::database::{credits, game_database};
 use crate::destinations::{drives, export_targets, inspect_destination};
-use crate::details::{Recognised, game_details};
+use crate::details::{KnownValue, Recognised, game_details};
 use crate::export::covers::ChosenCover;
 use crate::export::{NotKnown, plan_export, planned_files};
 use crate::library::{library_summary, list_games, removal_preview};
@@ -126,7 +126,7 @@ fn an_export_sends_the_shapes_of_the_border() {
     check("ExportRequest", done.request.as_ref().unwrap());
 
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.
-    let rows = system_files(app).unwrap();
+    let rows = system_files(app, None).unwrap();
     check("SystemFileRow", &rows[0]);
     let details = system_file_details(app, rows[0].id.clone(), None).unwrap();
     check("SystemFileDetails", &details);
@@ -149,8 +149,16 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
     check("ChosenCover", &ChosenCover { game: text(), cover: text(), chosen: true });
     check(
         "Recognised",
-        &Recognised { database: text(), list: text(), version: text(), by: by(), verified: true },
+        &Recognised {
+            database: text(),
+            list: text(),
+            version: text(),
+            by: by(),
+            verified: true,
+            differs: Vec::new(),
+        },
     );
+    check("KnownValue", &KnownValue { field: formats::model::Field::Title, value: text() });
     check("Stopped", &Stopped { reason: StopReason::Person, detail: text() });
     for reason in StopReason::ALL {
         assert!(TYPES.contains(&format!("'{reason}'")), "{reason}");

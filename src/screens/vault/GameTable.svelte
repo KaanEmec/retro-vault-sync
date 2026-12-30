@@ -37,6 +37,9 @@
   const stacked = $derived(wide && width > 0 && width <= 605)
   const rowHeight = $derived((single ? 57 : 54) + (stacked ? 27 : 0))
 
+  /** The heading and up to ten games: what the list keeps when the details are under it. */
+  const pageHeight = $derived(36 + Math.min(10, list.total) * rowHeight)
+
   const inView = $derived.by(() => {
     const games: GameRow[] = []
     for (let i = first; i <= last; i++) {
@@ -142,6 +145,7 @@
   aria-rowcount={list.total + 1}
   bind:this={element}
   bind:clientWidth={width}
+  style:--page="{pageHeight}px"
 >
   <div class="row head" role="row" aria-rowindex="1">
     <span role="columnheader">
@@ -442,6 +446,11 @@
     }
     .region {
       display: none !important;
+    }
+  }
+  @container stage (max-width: 675px) {
+    .table {
+      min-height: var(--page);
     }
   }
   @container list (max-width: 521px) {

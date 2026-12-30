@@ -40,6 +40,16 @@ test('another view keeps the search, the filter, the ticks and the focused game'
   }
 })
 
+// A test has no layout. The narrow window takes this height for the list.
+test('with the details under it the list keeps room for ten games, or for fewer', async () => {
+  const { user } = await openApp()
+  await screen.findByText(/^42 games/)
+  const room = () => screen.getByRole('grid').style.getPropertyValue('--page')
+  expect(room()).toBe('576px')
+  await user.type(screen.getByRole('searchbox'), 'alpine')
+  await waitFor(() => expect(room()).toBe('90px'))
+})
+
 test('the chosen view is there again after a restart', async () => {
   const { user } = await openApp()
   await user.click(view('Bottom panel'))

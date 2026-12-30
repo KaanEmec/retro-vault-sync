@@ -105,7 +105,7 @@ namco3xx	namco3xx		.game	teknoparrot/namco3xx					teknoparrot/namco3xx
 naomi	naomi		.7z .bin .dat .decomp .lst .zip	libretro/flycast					libretro/flycast | flycast/naomi | demul/naomi		
 naomi2	naomi2		.7z .decomp .zip	libretro/flycast					libretro/flycast | flycast/naomi2 | demul/naomi		
 nds	nds	ndsmultiplayer	.7z .bin .decomp .nds .zip	libretro/melondsds					libretro/melondsds | libretro/desmume | libretro/desmume2015 | libretro/melonds | libretro/noods | bizhawk/melonDS | melonds | desmume		
-neogeo	neogeo		.7z .neo .wad .zip	libretro/fbneo					libretro/fbneo | libretro/geolith | libretro/fbalpha | libretro/fbalpha2012_neogeo | mame64/neogeo | fbneo | raine		
+neogeo	neogeo		.7z .neo .wad .zip	libretro/fbneo	fbneo				libretro/fbneo | libretro/geolith | libretro/fbalpha | libretro/fbalpha2012_neogeo | mame64/neogeo | fbneo | raine		
 neogeocd	neogeocd		.7z .chd .cue .iso .zip	libretro/neocd					libretro/neocd | libretro/geolith | libretro/fbneo | raine		
 nes	nes		.7z .fds .nes .zip	libretro/fceumm					libretro/fceumm | libretro/nestopia | libretro/mesen | mednafen/nes | ares/Famicom | bizhawk/NesHawk | bizhawk/quickerNES | mesen | jgenesis		
 ngage	ngage		.ngage .symbian	eka2l1					eka2l1		

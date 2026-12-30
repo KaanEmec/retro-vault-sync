@@ -48,7 +48,7 @@ msx	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .
 msx2	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .m3u .M3U					One folder for MSX and MSX2. The emulator plays both.		None. RetroPie asks on the first start.	
 n64	n64		.z64 .Z64 .n64 .N64 .v64 .V64 .zip .ZIP	mupen64plus-auto or lr-mupen64plus-next or mupen64plus-glide64						Differs by device: mupen64plus-auto on Raspberry Pi 3, Raspberry Pi 2, Raspberry Pi 1 or Zero; lr-mupen64plus-next on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system; mupen64plus-glide64 on PC.	
 nds	nds		.nds .NDS .zip .ZIP	drastic						From an optional package.	
-neogeo	neogeo		.7z .7Z .chd .CHD .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba						Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+neogeo	neogeo		.7z .7Z .chd .CHD .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo					Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
 nes	nes		.7z .7Z .nes .NES .zip .ZIP	lr-fceumm or lr-quicknes						Differs by device: lr-fceumm on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; lr-quicknes on Raspberry Pi 1 or Zero.	
 ngp	ngp		.7z .7Z .ngp .NGP .zip .ZIP	lr-beetle-ngp							
 ngpc	ngpc		.7z .7Z .ngc .NGC .zip .ZIP	lr-beetle-ngp							

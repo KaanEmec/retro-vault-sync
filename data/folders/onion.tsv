@@ -44,7 +44,7 @@ moto	THOMSON			Theodore
 msx	MSX		.7z .cas .dsk .m3u .mx1 .mx2 .rom .zip	blueMSX							
 msx2	MSX		.7z .cas .dsk .m3u .mx1 .mx2 .rom .zip	blueMSX				One folder for MSX and MSX2. The emulator plays both.			
 nds	NDS		.7z .nds .rar .zip	Drastic							
-neogeo	NEOGEO	GNGEO	.7z .zip	fbalpha2012 neogeo							
+neogeo	NEOGEO	GNGEO	.7z .zip	fbalpha2012 neogeo	fbalpha2012						
 neogeocd	NEOCD		.chd .cue .m3u	NeoCD							
 nes	FC		.7z .fds .nes .unf .unif .zip	FCEUmm							
 ngp	NGP		.7z .ngc .ngp .zip	B. NeoPop							

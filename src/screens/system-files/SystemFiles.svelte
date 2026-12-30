@@ -47,11 +47,17 @@
   $effect(() => {
     // The summary is new after every change of the library.
     void app.summary
-    untrack(() => api.systemFiles().then((all) => (files = all), app.fail.bind(app)))
+    void place.exportTarget
+    untrack(() => void load())
   })
+  const load = (): Promise<unknown> =>
+    api.systemFiles(place.exportTarget).then(
+      (all) => (files = all),
+      (error) => app.fail(error, load),
+    )
 
   const systems = $derived(
-    [...new Set((files ?? []).flatMap((file) => file.system ?? []))]
+    [...new Set((files ?? []).flatMap((file) => file.systems))]
       .concat(system ?? [])
       .filter((id, i, all) => all.indexOf(id) === i)
       .map((id) => ({ value: id, label: app.systemName(id) }))
@@ -60,13 +66,18 @@
   const shown = $derived(
     (files ?? []).filter(
       (file) =>
-        (system === null || file.system === system) &&
+        (system === null || file.systems.includes(system)) &&
         (group === null || file.group === group) &&
         (condition === null || file.condition === condition),
     ),
   )
   const focused = $derived(shown.find((file) => file.id === chosen) ?? shown[0])
 
+  /** What a file belongs to is often no more than its systems. */
+  function subtitle(file: SystemFileRow): string {
+    const names = file.systems.map((id) => app.systemName(id)).join(', ')
+    return [...new Set([names, file.usedBy])].filter(Boolean).join(' · ')
+  }
   function reset() {
     system = group = condition = null
   }
@@ -79,6 +90,11 @@
       <p>{text.systemFiles.intro}</p>
     </div>
     <div class="line">
+      {#if place.exportTarget}
+        <Button kind="plain" icon="prev" onclick={() => app.back()}>
+          {text.systemFiles.backToExport}
+        </Button>
+      {/if}
       <Button icon="folder" onclick={() => (locating = 'folder')}>{text.locate.lookThrough}</Button>
       <CheckFiles ondone={(result) => (checked = result)} />
     </div>
@@ -137,9 +153,7 @@
                 <Row
                   icon={icons[name]}
                   title={file.name}
-                  text={[file.system && app.systemName(file.system), file.usedBy]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  text={subtitle(file)}
                   chosen={file.id === focused?.id}
                   onclick={() => (chosen = file.id)}
                 >
@@ -160,7 +174,11 @@
         {/if}
       </div>
       {#if focused}
-        <FileDetails file={focused} onlocate={() => (locating = focused!)} />
+        <FileDetails
+          file={focused}
+          exportTarget={place.exportTarget}
+          onlocate={() => (locating = focused!)}
+        />
       {/if}
     </div>
   {/if}
@@ -169,6 +187,7 @@
 {#if locating}
   <Locate
     target={locating === 'folder' ? undefined : { kind: 'system_file', id: locating.id }}
+    exportTarget={place.exportTarget}
     onclose={() => (locating = null)}
   />
 {/if}

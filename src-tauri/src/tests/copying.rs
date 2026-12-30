@@ -5,7 +5,7 @@ use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
 use crate::report::{report, save_report};
-use crate::system_files::{check_file, system_file_details};
+use crate::system_files::{check_file, system_file_details, system_files};
 use crate::vault::open_vault;
 use engine::catalog::operations::StopReason;
 use engine::export::{Scope, State};
@@ -319,6 +319,8 @@ fn a_file_is_located_for_the_export_that_asks_for_it() {
     });
     let id = id.unwrap();
     let here = Some("es-de-linux".to_string());
+    let listed = |target| system_files(app, target).unwrap().iter().any(|row| row.id == id);
+    assert!(listed(here.clone()) && !listed(None), "the last export asks for nothing");
     assert!(system_file_details(app, id.clone(), here.clone()).is_ok());
     // Looking at another export in between changes nothing.
     plan_export(app, everything(&desk, "folders", "card")).unwrap();

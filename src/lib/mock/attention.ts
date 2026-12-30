@@ -46,7 +46,7 @@ export function attentionApi(world: World): AttentionApi {
       id: file.id,
       kind: 'missing',
       name: file.name,
-      system: file.system,
+      system: file.systems[0] ?? null,
       games: file.games,
       examples: gamesNeeding(world, file.id).slice(0, 12).map(reference),
       consequence: `May not start in ${file.usedBy.split(' · ')[0]}.`,

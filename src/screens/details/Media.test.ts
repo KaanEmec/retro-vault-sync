@@ -132,15 +132,22 @@ test('a picture that cannot be drawn says so', async () => {
   expect(within(panel()).getByText('Cover can’t be shown')).toBeVisible()
 })
 
-test('no video is loaded before Play', async () => {
+const video = () => document.querySelector('video')
+
+test('a video waits for Play and shows how long it is', async () => {
   const { user } = await openGame(has('cover', 'video'))
   await user.click(button('Preview video', panel()))
-  expect(document.querySelector('video')).toBeNull()
+  expect(video()).not.toBeVisible()
+  expect(video()).toHaveAttribute('preload', 'metadata')
+  expect(video()).not.toHaveAttribute('autoplay')
+  Object.defineProperty(video(), 'duration', { value: 72 })
+  await fireEvent.loadedMetadata(video()!)
+  expect(within(panel()).getByText(/^1:12 · /)).toBeVisible()
   await user.click(button('Play video', panel()))
-  expect(document.querySelector('video')).toHaveAttribute('src')
+  expect(video()).toHaveAttribute('autoplay')
   // Another kind stops it.
   await user.click(button('Preview cover', panel()))
-  expect(document.querySelector('video')).toBeNull()
+  expect(video()).toBeNull()
 })
 
 test('a video that cannot play here opens in the own player', async () => {

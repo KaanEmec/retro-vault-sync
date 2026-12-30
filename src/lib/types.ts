@@ -267,6 +267,13 @@ export interface Recognised {
   by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name'
   /** The content is exactly that of the entry. Only then it is a known good copy. */
   verified: boolean
+  /** What the entry says otherwise than the game. */
+  differs: KnownValue[]
+}
+
+export interface KnownValue {
+  field: 'title' | 'region' | 'revision'
+  value: string
 }
 
 export type GameIssue =
@@ -349,7 +356,8 @@ export interface SystemFileRow {
   id: string
   group: SystemFileGroup
   name: string
-  system: string | null
+  /** The systems it serves, the likeliest first. */
+  systems: string[]
   /** Such as `Beetle PSX · Europe`. */
   usedBy: string
   condition: SystemFileCondition
@@ -371,9 +379,10 @@ export interface SystemFileDetails extends SystemFileRow {
 
 export interface Requirement {
   system: string
-  role: string
   emulator: string | null
   region: string | null
+  /** The files that meet it. One is enough. */
+  names: string[]
   /** `null` when nothing says whether it is needed. */
   required: boolean | null
   /** What happens without it. */

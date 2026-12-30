@@ -121,7 +121,7 @@ namco3xx	namco3xx		.squashfs	rpcs3					rpcs3
 naomi	naomi		.7z .bin .dat .lst .zip	libretro/flycast					flycast | libretro/flycast | libretro/flycastvl		
 naomi2	naomi2		.7z .zip	libretro/flycast					flycast | libretro/flycast		
 nds	nds		.7z .bin .dsi .ids .nds .zip	libretro/melonds					drastic | melonds | libretro/desmume | libretro/melondsds | libretro/melonds		
-neogeo	neogeo		.7z .zip	libretro/fbneo					mame | libretro/fbalpha | libretro/fbneo | libretro/imame4all | libretro/mame | libretro/mame078plus		
+neogeo	neogeo		.7z .zip	libretro/fbneo	fbneo				mame | libretro/fbalpha | libretro/fbneo | libretro/imame4all | libretro/mame | libretro/mame078plus		
 neogeocd	neogeocd		.chd .cue .iso	libretro/neocd					libretro/neocd		
 nes	nes		.7z .nes .unf .unif .zip	libretro/fceumm					libretro/fceumm | libretro/mesen | libretro/nestopia		
 ngage	ngage		.n-gage .sis .sisx .zip	eka2l1					eka2l1		

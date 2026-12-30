@@ -17,7 +17,7 @@ use crate::log;
 use crate::operations::{DiscardPreview, Operation};
 use crate::report::Report;
 use crate::state::App;
-use crate::system_files::{SystemFileDetails, SystemFileRow};
+use crate::system_files::{GameRef, SystemFileDetails, SystemFileRow};
 use crate::vault::{VaultInfo, VaultState, VaultStorage};
 use engine::export::State as PlannedFileState;
 use engine::locate::{Match, Wanted};
@@ -120,8 +120,9 @@ commands! {
         add_media(game_id: i64, kind: MediaType, path: PathBuf) -> GameDetails;
     }
     system_files {
-        system_files() -> Vec<SystemFileRow>;
+        system_files(export_target: Option<String>) -> Vec<SystemFileRow>;
         system_file_details(id: String, export_target: Option<String>) -> SystemFileDetails;
+        system_file_games(id: String, export_target: Option<String>) -> Vec<GameRef>;
         check_file(target: Wanted, path: PathBuf, export_target: Option<String>) -> Match;
         find_missing_files(folder: PathBuf, export_target: Option<String>) -> Vec<Match>;
         accept_files(matches: Vec<Match>, export_target: Option<String>) -> ();

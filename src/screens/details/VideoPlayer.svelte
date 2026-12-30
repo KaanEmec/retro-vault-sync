@@ -6,26 +6,28 @@
   import type { MediaFile } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
+  import { clock } from './values'
 
-  /** Nothing of the video is read before Play. `poster` is a picture of the game. */
+  /** Before Play only the beginning is read, for the duration. `poster` is a picture of the game. */
   let { video, poster }: { video: MediaFile; poster: string | null } = $props()
-  let state = $state<'waiting' | 'playing' | 'failed'>('waiting')
+  let phase = $state<'waiting' | 'playing' | 'failed'>('waiting')
+  let duration = $state<number | null>(null)
 </script>
 
-{#if state === 'playing'}
+{#if phase === 'playing'}
   <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay: clips have none, and Play was pressed -->
   <video
     src={api.pictureUrl(video.fileId, 'full')}
     controls
     autoplay
     aria-label={video.name}
-    onerror={() => (state = 'failed')}
+    onerror={() => (phase = 'failed')}
     onkeydown={(event) => event.stopPropagation()}
   ></video>
 {:else}
   <div class="movie">
     {#if poster}<img src={poster} alt="" />{/if}
-    {#if state === 'failed'}
+    {#if phase === 'failed'}
       <div class="failed" role="status">
         <Icon name="video" size={22} />
         <b>{text.details.noPlayback}</b>
@@ -39,11 +41,21 @@
           kind="icon"
           icon="play"
           label={text.details.play}
-          onclick={() => (state = 'playing')}
+          onclick={() => (phase = 'playing')}
         />
         <span>
-          {bytes(video.bytes)}
+          {[duration && clock(duration), bytes(video.bytes)].filter(Boolean).join(' · ')}
         </span>
+        <video
+          hidden
+          muted
+          preload="metadata"
+          src={api.pictureUrl(video.fileId, 'full')}
+          onloadedmetadata={({ currentTarget: { duration: seconds } }) => {
+            // A recording without an end has no duration.
+            duration = Number.isFinite(seconds) ? seconds : null
+          }}
+        ></video>
       </div>
     {/if}
   </div>
