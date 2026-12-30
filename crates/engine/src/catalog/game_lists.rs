@@ -9,6 +9,7 @@ use super::{Catalog, from_json, id_list, to_json};
 use crate::file_names::{ANY_DRIVE, composed, key};
 use crate::{Error, Result};
 use formats::model::SourceCollection;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameList {
@@ -16,7 +17,9 @@ pub struct GameList {
     pub name: String,
     /// `None` for a list by hand.
     pub rule: Option<Filter>,
-    pub games: u64,
+    /// The number of games of a list by hand. A list by rule is counted when it is opened, with
+    /// [`Catalog::list`], because counting is a search of the whole vault.
+    pub games: Option<u64>,
 }
 
 /// A collection of a source that the person hasn't answered yet.
@@ -28,31 +31,29 @@ pub struct Offer {
     pub name: String,
     /// Its games in the vault, in its order.
     pub games: Vec<i64>,
-    /// Entries that lead to no game in the vault: the source's key of a game that was left out
-    /// or removed, or the line of the source that led to no game at all.
+    /// Entries that lead to no game that a list can hold: the source's key of a game that was
+    /// left out or removed, or the line of the source that led to no game at all.
     pub unresolved: Vec<String>,
 }
 
 impl Catalog {
-    /// Every list by name, with its number of games.
+    /// Every list by name.
     pub fn game_lists(&self) -> Result<Vec<GameList>> {
-        self.read(|| {
-            let lists: Vec<(i64, String, Option<String>, u64)> = self.rows(
-                "SELECT id, name, rule, (SELECT count(*) FROM list_games WHERE list_id = id)
-                 FROM game_lists ORDER BY name_key",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )?;
-            let mut found = Vec::with_capacity(lists.len());
-            for (id, name, rule, mut games) in lists {
-                let rule: Option<Filter> = rule.map(|json| from_json(&json)).transpose()?;
-                if let Some(rule) = &rule {
-                    games = self.list(rule, Sort::Title, false, 0, 0)?.total;
-                }
-                found.push(GameList { id, name, rule, games });
-            }
-            Ok(found)
-        })
+        self.rows(
+            "SELECT id, name, rule, iif(rule IS NULL,
+               (SELECT count(*) FROM list_games WHERE list_id = id), NULL)
+             FROM game_lists ORDER BY name_key",
+            [],
+            |r| {
+                let rule: Option<String> = r.get(2)?;
+                Ok(GameList {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    rule: rule.map(|json| from_json(&json)).transpose()?,
+                    games: r.get(3)?,
+                })
+            },
+        )
     }
 
     /// Makes a list by hand, or by rule with `rule`. Returns its id.
@@ -147,12 +148,18 @@ impl Catalog {
 
     /// The collections of sources that wait for a yes or a no, with their games in the vault.
     pub fn list_offers(&self) -> Result<Vec<Offer>> {
+        self.offers(None)
+    }
+
+    /// The offers, or only the one of this source and collection.
+    fn offers(&self, only: Option<(i64, &str)>) -> Result<Vec<Offer>> {
         self.read(|| {
             let collections: Vec<(i64, String, SourceCollection)> = self.rows(
                 "SELECT source_id, product, record FROM source_collections
                  JOIN sources ON sources.id = source_id
-                 WHERE answer IS NULL ORDER BY source_id, name",
-                [],
+                 WHERE answer IS NULL AND (?1 IS NULL OR source_id = ?1 AND name = ?2)
+                 ORDER BY source_id, name",
+                (only.map(|(source, _)| source), only.map(|(_, name)| name)),
                 |r| Ok((r.get(0)?, r.get(1)?, from_json(&r.get::<_, String>(2)?)?)),
             )?;
             let mut offers = Vec::with_capacity(collections.len());
@@ -166,10 +173,7 @@ impl Catalog {
     /// Makes a list by hand named `list_name` of a collection that a source had.
     pub fn accept_offer(&self, source: i64, collection: &str, list_name: &str) -> Result<i64> {
         self.batch(|| {
-            let offer = self
-                .list_offers()?
-                .into_iter()
-                .find(|offer| offer.source == source && offer.name == collection);
+            let offer = self.offers(Some((source, collection)))?.into_iter().next();
             let offer = offer
                 .ok_or_else(|| Error::Refused("the collection is no longer offered".into()))?;
             let list = self.new_list(list_name, None)?;
@@ -197,17 +201,17 @@ impl Catalog {
 
     fn offer(&self, source: i64, product: String, collection: SourceCollection) -> Result<Offer> {
         let entries: Vec<(String, Option<i64>)> = self.rows(
-            "SELECT entry.value, (SELECT release_id FROM source_records
-                                  WHERE source_id = ?1 AND key = entry.value)
+            "SELECT entry.value, (
+               SELECT release_id FROM source_records JOIN releases ON releases.id = release_id
+               WHERE source_id = ?1 AND key = entry.value AND kind != 'needed')
              FROM json_each(?2) AS entry ORDER BY entry.key",
             (source, to_json(&collection.entries)?),
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let mut games = Vec::new();
-        let mut unresolved = Vec::new();
+        let (mut games, mut seen, mut unresolved) = (Vec::new(), HashSet::new(), Vec::new());
         for (entry, game) in entries {
             match game {
-                Some(game) if !games.contains(&game) => games.push(game),
+                Some(game) if seen.insert(game) => games.push(game),
                 Some(_) => {}
                 None => unresolved.push(entry),
             }

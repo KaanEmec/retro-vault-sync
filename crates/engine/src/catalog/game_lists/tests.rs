@@ -2,6 +2,7 @@ use super::*;
 use crate::backup;
 use crate::catalog::MIGRATIONS;
 use crate::catalog::edits::Edit;
+use crate::catalog::releases::{NewRelease, ReleaseKind};
 use crate::import::{self, Choices, Lists, Request, Source};
 use crate::reference::Reference;
 use crate::testing::{details, game, vault};
@@ -18,7 +19,7 @@ fn games(catalog: &Catalog, titles: &[&str]) -> Vec<i64> {
         .unwrap()
 }
 
-fn names(catalog: &Catalog) -> Vec<(String, u64)> {
+fn names(catalog: &Catalog) -> Vec<(String, Option<u64>)> {
     catalog.game_lists().unwrap().into_iter().map(|list| (list.name, list.games)).collect()
 }
 
@@ -55,7 +56,7 @@ fn a_game_is_in_a_list_by_hand_once() {
     catalog.add_to_list(list, &[9999]).unwrap();
     assert_eq!(
         names(&catalog),
-        [("Weekend".to_string(), 2)],
+        [("Weekend".to_string(), Some(2))],
         "a game that isn't there isn't added"
     );
 }
@@ -81,7 +82,7 @@ fn a_list_with_the_rule_favourite_racing_games_gains_a_game_as_soon_as_it_is_mar
     favourite(alpine);
     assert_eq!(catalog.list_games(list).unwrap(), [alpine, turbo], "in title order");
     let lists = catalog.game_lists().unwrap();
-    assert_eq!((lists[0].rule.as_ref(), lists[0].games), (Some(&rule), 2));
+    assert_eq!((lists[0].rule.as_ref(), lists[0].games), (Some(&rule), None));
 
     assert!(refused(catalog.add_to_list(list, &[puzzle])), "a rule finds its games itself");
     let ticked = Filter { among: Some(vec![puzzle]), ..Filter::default() };
@@ -117,7 +118,7 @@ fn a_list_stays_when_its_game_is_removed_from_the_vault() {
     crate::manage::remove(&vault, &[comet]).unwrap();
     assert_eq!(catalog.list_games(list).unwrap(), [drift]);
     crate::manage::remove(&vault, &[drift]).unwrap();
-    assert_eq!(names(catalog), [("Weekend".to_string(), 0)]);
+    assert_eq!(names(catalog), [("Weekend".to_string(), Some(0))]);
 }
 
 #[test]
@@ -155,7 +156,7 @@ fn a_name_that_another_list_has_is_refused() {
     assert!(matches!(catalog.new_list("  ", None), Err(Error::Invalid(_))));
     assert_eq!(
         names(&catalog),
-        [("Caf\u{e9}".to_string(), 0), ("WEEKEND".to_string(), 0)],
+        [("Caf\u{e9}".to_string(), Some(0)), ("WEEKEND".to_string(), Some(0))],
         "names are kept as written, with spaces around them taken off"
     );
     catalog.delete_list(weekend).unwrap();
@@ -224,7 +225,7 @@ fn the_collection_of_the_es_de_fixture_is_offered_and_becomes_a_list_with_its_ga
 
     let list = catalog.accept_offer(offer.source, "Harbour", "Harbour").unwrap();
     assert_eq!(catalog.list_games(list).unwrap(), [voyage]);
-    assert_eq!(names(catalog), [("Harbour".to_string(), 1)]);
+    assert_eq!(names(catalog), [("Harbour".to_string(), Some(1))]);
     assert_eq!(catalog.list_offers().unwrap(), [], "a yes is an answer");
     assert!(refused(catalog.accept_offer(offer.source, "Harbour", "Harbour 2")));
 }
@@ -234,7 +235,12 @@ fn an_offer_shows_the_entries_that_lead_to_no_game_and_a_no_is_kept() {
     let catalog = Catalog::in_memory().unwrap();
     let [comet, drift] = games(&catalog, &["Comet", "Drift"])[..] else { panic!() };
     let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
-    for (key, release) in [("snes/Comet.sfc", Some(comet)), ("snes/Drift.sfc", Some(drift))] {
+    // A BIOS set that the vault keeps for other games, and that no list can hold.
+    let needed = NewRelease { kind: ReleaseKind::Needed, ..game("arcade", "neogeo") };
+    let bios = catalog.add_release(&needed).unwrap();
+    let records =
+        [("snes/Comet.sfc", comet), ("snes/Drift.sfc", drift), ("arcade/neogeo.zip", bios)];
+    for (key, release) in records.map(|(key, release)| (key, Some(release))) {
         let entry = formats::model::SourceEntry { key: key.into(), ..Default::default() };
         catalog.keep_record(source, release, &entry).unwrap();
     }
@@ -243,7 +249,13 @@ fn an_offer_shows_the_entries_that_lead_to_no_game_and_a_no_is_kept() {
         entries: entries.iter().map(|entry| entry.to_string()).collect(),
         missing: vec!["%ROMPATH%/snes/Lost.sfc".into()],
     };
-    let trip = collection(&["snes/Drift.sfc", "snes/Comet.sfc", "snes/Left out.sfc"]);
+    let trip = collection(&[
+        "snes/Drift.sfc",
+        "snes/Comet.sfc",
+        "arcade/neogeo.zip",
+        "snes/Comet.sfc",
+        "snes/Left out.sfc",
+    ]);
     catalog.keep_collection(source, &trip).unwrap();
     catalog.execute("DELETE FROM releases WHERE id = ?1", [drift]).unwrap();
 
@@ -251,7 +263,7 @@ fn an_offer_shows_the_entries_that_lead_to_no_game_and_a_no_is_kept() {
     assert_eq!(offer.games, [comet]);
     assert_eq!(
         offer.unresolved,
-        ["snes/Drift.sfc", "snes/Left out.sfc", "%ROMPATH%/snes/Lost.sfc"]
+        ["snes/Drift.sfc", "arcade/neogeo.zip", "snes/Left out.sfc", "%ROMPATH%/snes/Lost.sfc"]
     );
 
     // A list with that name is there already, so the person chooses another one.
@@ -287,7 +299,10 @@ fn game_lists_come_back_with_a_restored_backup_and_move_with_the_vault() {
     drop(vault);
 
     let vault = backup::restore(&root, &backup).unwrap();
-    assert_eq!(names(&vault.catalog), [("Favourites".to_string(), 0), ("Weekend".to_string(), 2)]);
+    assert_eq!(
+        names(&vault.catalog),
+        [("Favourites".to_string(), None), ("Weekend".to_string(), Some(2))]
+    );
     assert_eq!(vault.catalog.list_games(weekend).unwrap(), [ids[1], ids[0]]);
     vault.catalog.rebuild_search().unwrap();
     assert_eq!(vault.catalog.list_games(weekend).unwrap(), [ids[1], ids[0]]);
@@ -333,4 +348,100 @@ fn a_vault_from_before_game_lists_offers_its_collections_after_migrating() {
     let list = catalog.accept_offer(source, "Trip", "Trip").unwrap();
     assert_eq!(catalog.list_games(list).unwrap(), [comet]);
     assert_eq!(catalog.collections(source).unwrap(), [trip], "the source's record stays");
+}
+
+#[test]
+fn undoing_an_import_names_the_games_in_lists_and_offers_its_collections_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = es_de_card(dir.path());
+    let (_vault_dir, vault) = vault();
+    import_all(&vault, &source);
+    let catalog = &vault.catalog;
+    let title = |title: &str| {
+        let releases = catalog.releases(&catalog.all_releases().unwrap()).unwrap();
+        releases.iter().find(|release| release.title() == title).unwrap().id
+    };
+    let (voyage, orbit) = (title("Voyage"), title("Orbit"));
+    let offer = catalog.list_offers().unwrap().remove(0);
+    let harbour = catalog.accept_offer(offer.source, "Harbour", "Harbour").unwrap();
+    let weekend = catalog.new_list("Weekend", None).unwrap();
+    catalog.add_to_list(weekend, &[orbit]).unwrap();
+
+    let preview = import::undo_preview(&vault).unwrap().unwrap();
+    let mut named = preview.edited_games.clone();
+    named.sort();
+    let mut wanted = vec![voyage, orbit];
+    wanted.sort();
+    assert_eq!(named, wanted, "Undo says which games leave a list");
+    import::undo(&vault, &preview).unwrap();
+    assert_eq!(
+        names(catalog),
+        [("Harbour".to_string(), Some(0)), ("Weekend".to_string(), Some(0))]
+    );
+
+    let again = catalog.list_offers().unwrap();
+    assert_eq!(again.len(), 1, "the collection is offered again");
+    import_all(&vault, &source);
+    let offer = catalog.list_offers().unwrap().remove(0);
+    assert_eq!(offer.games, [title("Voyage")]);
+    assert!(refused(catalog.accept_offer(offer.source, "Harbour", "Harbour")));
+    catalog.accept_offer(offer.source, "Harbour", "Harbour again").unwrap();
+    assert_eq!(catalog.list_games(harbour).unwrap(), Vec::<i64>::new());
+}
+
+#[test]
+fn a_stored_rule_reads_as_the_filter_it_was_written_as() {
+    let stored = r#"{"text":"racing","system":"snes","region":"Europe","status":"missing","favorite":true,"tag":"Party","missing_media":"cover","edited":true}"#;
+    let rule = Filter {
+        text: "racing".into(),
+        system: Some("snes".into()),
+        region: Some("Europe".into()),
+        status: Some(crate::catalog::files::Status::Missing),
+        favorite: true,
+        tag: Some("Party".into()),
+        missing_media: Some(formats::model::MediaType::Cover),
+        edited: true,
+        among: None,
+    };
+    assert_eq!(to_json(&rule).unwrap(), stored);
+    assert_eq!(from_json::<Filter>(stored).unwrap(), rule);
+    assert_eq!(from_json::<Filter>("{}").unwrap(), Filter::default(), "a field added later");
+
+    // A field that the app no longer knows would match more games, so the rule doesn't read.
+    let catalog = Catalog::in_memory().unwrap();
+    games(&catalog, &["Comet"]);
+    let list = catalog.new_list("Favourites", Some(&rule)).unwrap();
+    catalog.execute("UPDATE game_lists SET rule = '{\"favourite\":true}'", []).unwrap();
+    assert!(catalog.list_games(list).is_err());
+    assert!(catalog.game_lists().is_err());
+}
+
+#[test]
+fn a_rule_naming_a_deleted_tag_or_an_unknown_system_finds_no_game() {
+    let catalog = Catalog::in_memory().unwrap();
+    let ids = games(&catalog, &["Comet", "Drift"]);
+    catalog.tag(&ids, "Party", true).unwrap();
+    let tag = Filter { tag: Some("Party".into()), ..Filter::default() };
+    let party = catalog.new_list("Party games", Some(&tag)).unwrap();
+    catalog.delete_tag("Party").unwrap();
+    assert_eq!(catalog.list_games(party).unwrap(), Vec::<i64>::new());
+    let system = Filter { system: Some("no-such-console".into()), ..Filter::default() };
+    let nothing = catalog.new_list("Nothing", Some(&system)).unwrap();
+    assert_eq!(catalog.list_games(nothing).unwrap(), Vec::<i64>::new());
+    assert_eq!(catalog.list(&system, Sort::Title, false, 0, 100).unwrap().total, 0);
+}
+
+#[test]
+fn a_game_removed_after_a_backup_is_not_also_a_change_of_its_game_lists() {
+    let (_dir, vault) = vault();
+    let ids = games(&vault.catalog, &["Comet", "Drift"]);
+    let weekend = vault.catalog.new_list("Weekend", None).unwrap();
+    vault.catalog.add_to_list(weekend, &ids).unwrap();
+    let backup = backup::take(&vault).unwrap();
+    crate::manage::remove(&vault, &ids[1..]).unwrap();
+    let later = backup::contents(&backup, Some(&vault)).unwrap().later.unwrap();
+    assert_eq!(later.changes, 0);
+    vault.catalog.set_list_games(weekend, &[]).unwrap();
+    let later = backup::contents(&backup, Some(&vault)).unwrap().later.unwrap();
+    assert_eq!(later.changes, 1);
 }
