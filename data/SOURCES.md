@@ -36,6 +36,22 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 `players.tsv` and `emulator-names.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68) and the loaders of the standalone emulators.
 
+From these loaders only the file types are taken that each emulator opens or refuses. Licences checked on 2026-12-30.
+
+| Emulator | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| duckstation | https://github.com/stenzek/duckstation | 7bb58f6f2d8611c245cbf02a1313f16e12c9903b | CC BY-NC-ND 4.0, some files PolyForm Strict 1.0.0 |
+| pcsx2 | https://github.com/PCSX2/pcsx2 | f6ed5cb1964a361da08754f734114db96d1c8327 | GPL-3.0 |
+| ppsspp | https://github.com/hrydgard/ppsspp | 0dfe44b313d0b2c54d5ec82a7502b4b6492f6910 | GPL-2.0-or-later |
+| flycast | https://github.com/flyinghead/flycast | fca27f0acddac84e997ecf4bfb2e6e12a8df8ecc | GPL-2.0 |
+| ymir | https://github.com/ymir-emu/Ymir | d82da4045ed643ad84e0752099606293569a1b00 | GPL-3.0 |
+| dolphin | https://github.com/dolphin-emu/dolphin | 35ac3a3a4245b32ac52cca60a8d33a63e73018ac | GPL-2.0-or-later, some parts under other licences |
+| cemu | https://github.com/cemu-project/Cemu | f1e764eabd1c14e367659ba1fae3b03383105ed2 | MPL-2.0 |
+| azahar | https://github.com/azahar-emu/azahar | 5c3ef4568bb8308ff879e52927cf3a478b74f60e | GPL-3.0 |
+| xemu | https://github.com/xemu-project/xemu | aebf21894f2b7260e736827943f7e1d8d9b041bd | GPL-2.0 |
+| xenia-canary | https://github.com/xenia-canary/xenia-canary | 9f27f985e48f4732891073d14dc2b10e4cd31c0d | BSD-3-Clause |
+| ryujinx | https://codeberg.org/Software_arch/Ryubing | a82350bb774f70fcbd41c9987bf67a3775409963 | MIT |
+
 ## Game database
 
 The database is not in this repository. `build/gamedb-download.sh` fetches the lists and `cargo run --release -p gamedb -- <folder> games.sqlite` builds it. `gamedb/sources.tsv` states the terms of every source in it. Other sources are refused. `gamedb/lists.tsv` maps each list to a console, matched by hand against the names inside the lists (checked on 2026-12-30). `gamedb/retool-LICENSE.txt` is the notice that travels with the Retool clone lists.

@@ -27,7 +27,7 @@ function dataSources() {
     credit(
       'data',
       'Recalbox BIOS list, facts only',
-      'none stated',
+      'own licence, no commercial use',
       'https://gitlab.com/recalbox/recalbox',
     ),
     ...lists.map((line) => {
