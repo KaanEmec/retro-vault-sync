@@ -167,6 +167,8 @@ fn retropie_asks_before_it_replaces_a_picture_that_its_scraper_named() {
              <image>{written}</image></game></gameList>"
         );
         fixtures::write(card.path(), scraped, &png(40, 40, [1, 2, 3]));
+        // A file of the same name at the root is no sign of the one on the device.
+        fixtures::write(card.path(), "Voyage.png", &png(40, 40, [4, 5, 6]));
         fixtures::write(&psx, "gamelist.xml", list.as_bytes());
         let mut request = request(&vault, "retropie", card.path());
         let plan = plan_export(&vault, &request);

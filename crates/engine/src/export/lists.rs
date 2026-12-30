@@ -197,8 +197,8 @@ pub(super) enum Named {
 }
 
 /// Where a picture in a list is. A path from `~` or from the device's root leads to the longest
-/// end of it that is a file below the export root, which can be the device's home folder, as
-/// RetroPie's is, or any folder above or below.
+/// end of it, with a folder at least, that is a file below the export root. The root can be the
+/// device's home folder, as RetroPie's is, or any folder above or below.
 fn named(places: &Places, system: &str, written: &str) -> Named {
     let found = match is_on_device(written) {
         false => resolve(system, written),
@@ -206,7 +206,8 @@ fn named(places: &Places, system: &str, written: &str) -> Named {
             let parts: Vec<&str> =
                 written.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
             let parts = parts.strip_prefix(&["~"]).unwrap_or(&parts);
-            let ends = (0..parts.len()).map(|skip| parts[skip..].join("/"));
+            // A bare name would find any file of that name at the root.
+            let ends = (0..parts.len().saturating_sub(1)).map(|skip| parts[skip..].join("/"));
             ends.into_iter().find(|end| places.within(end).is_ok_and(|place| place.is_file()))
         }
     };
