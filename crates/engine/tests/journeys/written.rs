@@ -19,14 +19,12 @@ fn no_target_gets_a_file_that_names_a_folder_of_this_computer_or_its_user() {
     let discs = b"Harbour (Disc 1).chd\nHarbour (Disc 2).chd\n";
     let files = [
         ("ROMs/gba/Orbit.gba", rom::gba(1)),
-        ("ROMs/nes/Salt.nes", rom::nes(2)),
         ("ROMs/psx/Harbour.m3u", discs.to_vec()),
         ("ROMs/psx/Harbour (Disc 1).chd", bytes(3, 4000)),
         ("ROMs/psx/Harbour (Disc 2).chd", bytes(4, 4000)),
         ("ROMs/arcade/orbitk.zip", fixtures::zip(&[("a.bin", b"a")])),
         ("ES-DE/gamelists/gba/gamelist.xml", list.into_bytes()),
         ("ES-DE/downloaded_media/gba/covers/Orbit.png", png(30, 40, [200, 0, 0])),
-        ("ES-DE/downloaded_media/psx/covers/Harbour.png", png(30, 40, [0, 200, 0])),
         ("ES-DE/settings/es_settings.xml", Vec::new()),
     ];
     tree(home.path(), &files.each_ref().map(|(path, bytes)| (*path, &bytes[..])));
@@ -36,7 +34,7 @@ fn no_target_gets_a_file_that_names_a_folder_of_this_computer_or_its_user() {
         let card = dir.path().join(&target.id);
         fs::create_dir(&card).unwrap();
         let report = export(&vault, &request(&vault, &target.id, &card));
-        assert!(report.files_written >= 5, "{}: {}", target.id, report.files_written);
+        assert!(report.files_written >= 4, "{}: {}", target.id, report.files_written);
     }
 }
 

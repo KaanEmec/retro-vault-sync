@@ -76,6 +76,22 @@ test('a missing BIOS is one row, and goes away with the right file', async () =>
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('a missing BIOS is shown in System files, and the review waits', async () => {
+  const { user, api } = await openReview('ES-DE', 'Linux')
+  const files = vi.spyOn(api, 'systemFiles')
+  await user.selectOptions(screen.getByLabelText(bitstream), 'Keep')
+  await user.click(tick('Game Boy'))
+  await user.click(button('Show in System files'))
+  expect(await screen.findByRole('complementary', { name: 'scph5502.bin' })).toBeVisible()
+  expect(screen.getByLabelText('System')).toHaveDisplayValue('PlayStation')
+  // The last export may have needed other files.
+  expect(files).toHaveBeenLastCalledWith('es-de-linux')
+  await user.click(button('Back to the export'))
+  expect(await screen.findByText(/→ \/Games\/Library$/)).toBeVisible()
+  expect(screen.getByLabelText(bitstream)).toHaveDisplayValue('Keep')
+  expect(tick('Game Boy')).not.toBeChecked()
+})
+
 test('a missing BIOS can be accepted, or its games left out', async () => {
   const { user } = await openReview('ES-DE', 'Linux')
   await user.selectOptions(screen.getByLabelText(bitstream), 'Keep')

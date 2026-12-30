@@ -65,7 +65,7 @@ n64	n64	nintendonintendo64dd,nintendonintendo64,nintendon64,nintendo64,n64hacks,
 n64dd	n64dd	64dd		libretro/mupen64plus_next			Nintendo N64				
 naomi	naomi	seganaomi,arcseganaomi,arcsegaatomiswave,arcnaomi,arcadeseganaomi,arcadesegaatomiswave,arcadenaomi,arcadeatomiswave		libretro/flycast			Sega Atomiswave Naomi				
 nds	nds	nintendonintendodsi,nintendodsi,nintendods,ninds,dsi,ds		drastic - standalone			Nintendo DS				
-neogeo	neogeo	snkneogeo,sng,ng,fbnneogeo,arcneogeo,arcadesnkneogeo,arcadesnk,arcadeneogeo		libretro/fbneo			SNK Neo Geo				
+neogeo	neogeo	snkneogeo,sng,ng,fbnneogeo,arcneogeo,arcadesnkneogeo,arcadesnk,arcadeneogeo		libretro/fbneo	fbneo		SNK Neo Geo				
 neogeocd	neogeocd	snkngcd,snkneogeocd,ngcd,neocdz,neocd,arcneogeocd,arcadeneogeocd		libretro/neocd			SNK Neo Geo CD				
 nes	nes	nintendonintendoentertainmentsystem,nintendones,nintendofamicom,nintendoentertainmentsystem,ninnes,neshacks,nesfc,nesds,nescd,fcnes,fc,famicom		libretro/fceumm			Nintendo NES - Famicom				
 ngp	ngp	snkngp,ngpocket,neogeopocket		libretro/mednafen_ngp			SNK Neo Geo Pocket - Color				

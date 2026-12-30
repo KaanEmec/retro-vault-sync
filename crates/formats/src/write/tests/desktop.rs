@@ -117,6 +117,23 @@ mod deck_write {
     }
 
     #[test]
+    fn the_list_of_the_retrodeck_card_keeps_its_game() {
+        let path = "retrodeck/ES-DE/gamelists/psx/gamelist.xml";
+        let old = "<gameList>\n\t<game>\n\t\t<path>./Voyage.chd</path>\n\t\t<name>Voyage</name>\n\t</game>\n</gameList>\n";
+        let mut card = Card::with(&[(path, old)]);
+        let voyage = titled("retrodeck", "psx", "Voyage.chd", "The Voyage");
+        let voyage = with_media("retrodeck", voyage, MediaType::Cover, "png");
+        assert_eq!(voyage.media[0].1, "retrodeck/ES-DE/downloaded_media/psx/covers/Voyage.png");
+        let orbit = titled("retrodeck", "psx", "Orbit.chd", "Orbit");
+        assert_eq!(paths(&card.update("retrodeck", None, &[voyage, orbit])), [path]);
+        let list = card.text(path);
+        assert!(list.starts_with(&old[..old.find("Voyage</name>").unwrap()]), "{list}");
+        assert!(list.contains("<name>The Voyage</name>"), "{list}");
+        assert_eq!(list.matches("<path>").count(), 2, "{list}");
+        assert!(list.lines().any(|line| line.trim() == "<path>./Orbit.chd</path>"), "{list}");
+    }
+
+    #[test]
     fn every_element_has_its_own_line_for_retrodecks_starter() {
         let game = titled("retrodeck", "psx", "Voyage.chd", "Voyage");
         let mut card = Card::default();

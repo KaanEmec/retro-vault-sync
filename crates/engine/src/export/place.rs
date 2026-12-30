@@ -58,6 +58,9 @@ pub enum Notice {
         /// The folder to choose instead, when there is one.
         choose: Option<String>,
     },
+    /// The launcher uses a new list beside the games from now on, and not the one that is outside
+    /// the chosen folder.
+    HiddenLists { folders: Vec<String>, place: String },
     /// The launcher doesn't look so deep into folders, so these games lie higher up.
     Flattened { games: usize, depth: u32 },
 }
@@ -105,11 +108,16 @@ impl Notice {
             ),
             Notice::UnsavedEdits { files } => format!(
                 "The launcher left {files} unsaved edits. They go into its list with this \
-                 export. To keep them in the vault too, import the card first."
+                 export."
             ),
             Notice::Elsewhere { what, folders, place, choose } => {
                 elsewhere(*what, folders, place, choose.as_deref())
             }
+            Notice::HiddenLists { folders, place } => format!(
+                "The launcher takes the games of {} from a new list beside them from now on. It \
+                 has everything from the old one, which stays in {place} and isn't used any more.",
+                folders.join(", ")
+            ),
             Notice::Flattened { games, depth } => {
                 let folders = if *depth == 1 { "folder" } else { "folders" };
                 let moved = match games {

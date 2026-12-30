@@ -11,7 +11,11 @@
   const t = text.activity
   let operations = $state.raw<Operation[] | null>(null)
 
-  const load = () => api.operations().then((all) => (operations = all), app.fail.bind(app))
+  const load = (): Promise<unknown> =>
+    api.operations().then(
+      (all) => (operations = all),
+      (error) => app.fail(error, load),
+    )
 
   onMount(() => {
     void load()

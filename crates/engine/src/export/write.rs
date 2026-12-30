@@ -282,7 +282,7 @@ impl<'a> Writer<'a> {
                     State::New => report.files_written += 1,
                     _ => report.files_updated += 1,
                 }
-                if file.older().is_some() {
+                if file.older().is_some() || !file.old_copies.is_empty() {
                     self.replaced.push(file.clone());
                 }
                 return Ok(true);
@@ -402,7 +402,7 @@ impl<'a> Writer<'a> {
             }
         }
         // The launcher would put these older edits on top of the new list.
-        for path in pending.iter().filter(|_| all_there) {
+        for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
             let kept = keep_old(&root, &self.old_lists, path);
             self.remove(path, kept, report)?;
         }
@@ -420,18 +420,16 @@ impl<'a> Writer<'a> {
                 let listed = &self.plan.games[game].listed;
                 target.lists.iter().any(|list| stale.contains(&write::place(target, list, listed)))
             };
-            let Some(older) = file.older().filter(|_| !file.game.is_some_and(is_stale)) else {
+            if file.game.is_some_and(is_stale) {
                 continue;
-            };
-            match remove_older(&self.plan.request.root, &mut self.manifest, older) {
-                Ok(true) => {
-                    let text = format!("Replaced by {}.", base_name(&file.path));
-                    report.notes.push((older.clone(), text));
-                }
-                Ok(false) => {}
+            }
+            match remove_older(&self.plan.request.root, &mut self.manifest, &file) {
+                Ok(older) => report.notes.extend(
+                    older.map(|older| (older, format!("Replaced by {}.", base_name(&file.path)))),
+                ),
                 Err(error) => {
                     let reason = self.only_here(error)?;
-                    report.failed.push(Item { title: None, path: Some(older.clone()), reason });
+                    report.failed.push(Item { title: None, path: Some(file.path), reason });
                 }
             }
         }

@@ -51,7 +51,7 @@ n64	N64		.7z .n64 .v64 .z64 .zip	libretro/parallel_n64
 n64dd	N64DD		.7z .n64 .ndd .v64 .z64 .zip	mupen64plus							
 naomi	NAOMI			libretro/flycast							
 nds	NDS		.7z .nds .rar .zip	Drastic Advanced							
-neogeo	NEOGEO		.7z .neo .zip	libretro/fbneo							
+neogeo	NEOGEO		.7z .neo .zip	libretro/fbneo	fbneo						
 neogeocd	NEOCD			libretro/neocd							
 nes	FC		.7z .fds .nes .unf .unif .zip	libretro/fceumm							
 ngp	NGP		.7z .ngc .ngp .zip	libretro/mednafen_ngp							

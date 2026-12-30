@@ -83,7 +83,7 @@ n64	n64		.7z .n64 .v64 .z64 .zip	libretro/mupen64plus_next
 naomi	naomi		.7z .bin .dat .lst .zip	libretro/flycast							
 native32	native32		.sgm .smf .ssl .zip	libretro/native32emu							
 nds	nds		.7z .nds .zip	libretro/melonds							
-neogeo	neogeo		.7z .neo .zip	libretro/fbneo							
+neogeo	neogeo		.7z .neo .zip	libretro/fbneo	fbneo						
 neogeocd	neocd		.7z .chd .cue .iso .zip	libretro/neocd							
 nes	nes	nesh,famicom	.7z .nes .nesm .unf .unif .zip	libretro/nestopia							
 ngage	ngage		.ngage .sis .symbian .uid .zip	eka2l1							

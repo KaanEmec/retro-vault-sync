@@ -2,18 +2,18 @@ system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note
 amiga	Amiga (AMIGA)			libretro/puae							
 amiga1200	Amiga (AMIGA)			libretro/puae				One folder for all Amiga models.			
 amstradcpc	Armstrad CPC (CPC)			libretro/cap32							
-arcade	Arcade (FBN)			libretro/fbn_minui				This target has no general arcade folder.			
+arcade	Arcade (FBN)			libretro/fbn_minui	fbneo			This target has no general arcade folder.			
 atari2600	Atari 2600 (ATARI)			libretro/stella2014							
 atari5200	Atari 5200 (FIFTYTWOHUNDRED)			libretro/a5200							
 atarilynx	Atari Lynx (LYNX)			libretro/handy							
 c64	Commodore 64 (COMMODORE)			libretro/vice_x64							
 colecovision	Colecovision (COLECO)			libretro/gearcoleco							
-cps1	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
-cps2	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
-cps3	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+cps1	Arcade (FBN)			libretro/fbn_minui	fbneo			FinalBurn Neo plays this board, so its games go there.			
+cps2	Arcade (FBN)			libretro/fbn_minui	fbneo			FinalBurn Neo plays this board, so its games go there.			
+cps3	Arcade (FBN)			libretro/fbn_minui	fbneo			FinalBurn Neo plays this board, so its games go there.			
 doom	Doom (DOOM)			libretro/prboom							
 dos	DOS (DOS)			libretro/dosbox_pure							
-fbneo	Arcade (FBN)			libretro/fbn_minui							
+fbneo	Arcade (FBN)			libretro/fbn_minui	fbneo						
 fds	Famicom Disk System (FDS)			libretro/fceumm							
 gameandwatch	Game & Watch (GW)			libretro/gw							
 gamegear	Sega Game Gear (GG)			libretro/picodrive							
@@ -27,7 +27,7 @@ megaduck	Mega Duck (MEGADUCK)			libretro/sameduck
 msx	Microsoft MSX (MSX)			libretro/bluemsx							
 msx2	Microsoft MSX (MSX)			libretro/bluemsx				One folder for MSX and MSX2. The emulator plays both.			
 nds	Nintendo DS (NDS)			drastic							
-neogeo	Neo-Geo (NEOGEO)			libretro/fbneo							
+neogeo	Neo-Geo (NEOGEO)			libretro/fbneo	fbneo						
 neogeocd	Neo Geo CD (NEOCD)			libretro/neocd							
 nes	Nintendo Entertainment System (FC)			libretro/fceumm							
 ngp	Neo Geo Pocket Color (NGPC)			libretro/race				One folder for Neo Geo Pocket and Color. The emulator plays both.			
@@ -36,7 +36,7 @@ odyssey2	Odyssey 2 (ODYSSEY)			libretro/o2em
 openbor	OpenBOR (OPENBOR)			OpenBOR							
 pcengine	TurboGrafx-16 (PCE)			libretro/mednafen_pce_fast							
 pcenginecd	TurboGrafx-CD (PCECD)			libretro/mednafen_pce_fast							
-pgm	Arcade (FBN)			libretro/fbn_minui				FinalBurn Neo plays this board, so its games go there.			
+pgm	Arcade (FBN)			libretro/fbn_minui	fbneo			FinalBurn Neo plays this board, so its games go there.			
 pico8	Pico-8 (PICO-8)			PICO-8							
 pokemini	Pokemon mini (PKM)			libretro/pokemini							
 psp	Sony PlayStation Portable (PSP)			ppsspp							

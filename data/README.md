@@ -90,9 +90,11 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 | `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
+| `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |
 | `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |
+| `kept_at_home` | Folders the launcher makes itself. Games in a folder without them, as on a memory card, mean that it uses the ones in the home folder |
 | `start_partition` | A file on the partition the device starts from, where no games belong |
-| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows. `turned_into` names file types the device makes out of our picture |
+| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows. `turned_into` names the files the device makes out of our picture and shows instead |
 | `media_not_kept` | The vault's kinds without a slot. Each kind is either here or in `media` |
 | `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes instead of the list |
 | `saves` | Folders with saved games, which the app never changes. Name the games' folder too if saves lie beside the games |

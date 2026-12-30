@@ -153,7 +153,8 @@ fn read_console(console: &Console, roots: &Roots, library: &mut SourceLibrary) {
         let Some(list) = game_list(&path, Dialect::of("es-de"), &mut library.notes) else {
             continue;
         };
-        if let Some(emulator) = list.alternative_emulator.filter(|label| !label.is_empty()) {
+        let console_emulator = list.alternative_emulator.filter(|label| !label.is_empty());
+        if let Some(emulator) = &console_emulator {
             let text = format!(
                 "{} uses the emulator {emulator:?} unless a game says otherwise.",
                 system.folder
@@ -178,6 +179,12 @@ fn read_console(console: &Console, roots: &Roots, library: &mut SourceLibrary) {
                 let text = "The list names a folder as a game, which ES-DE skips.";
                 library.notes.push(note("ignored-entry", &game.path, text));
                 continue;
+            }
+            // It isn't the game's own choice, so it is only kept with what the source said.
+            if let Some(emulator) = &console_emulator
+                && !game.fields.contains_key(&Field::Emulator)
+            {
+                game.extra.push(("alternativeEmulator".into(), emulator.clone()));
             }
             if keys.insert(game.key.clone()) {
                 let name = artwork::name_of(&game);

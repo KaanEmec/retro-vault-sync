@@ -9,6 +9,7 @@ use engine::catalog::questions::QuestionState;
 use engine::catalog::releases::{Part, Release, Role};
 use engine::catalog::search::{Filter, Sort};
 use engine::export::Reason;
+use engine::export::report::Loss;
 use engine::health::{self, Depth};
 use engine::import::plan::GroupChoice;
 use engine::import::{self, Choices};
@@ -254,4 +255,63 @@ fn first_conversion_to_retroarch_says_when_two_titles_share_one_picture() {
     assert_eq!(skipped.title.as_deref(), Some("Moss ? Tide"));
     assert_eq!(skipped.reason, Reason::NameTaken { by: "Moss & Tide".into() });
     assert_eq!(report.games, 2, "both games are there all the same");
+}
+
+#[test]
+fn an_emulator_for_a_whole_console_is_kept_with_the_source_and_named_when_a_list_lacks_it() {
+    let choice = "<alternativeEmulator>\n\t<label>SwanStation</label>\n</alternativeEmulator>\n";
+    let games = "<gameList><game><path>./Orbit.chd</path><name>Orbit</name></game><game><path>./Kite.chd</path><name>Kite</name><altemulator>DuckStation (Standalone)</altemulator></game></gameList>";
+    let home = tempdir().unwrap();
+    let list = "ES-DE/gamelists/psx/gamelist.xml";
+    tree(
+        home.path(),
+        &[
+            ("ROMs/psx/Orbit.chd", b"orbit"),
+            ("ROMs/psx/Kite.chd", b"kite"),
+            ("ES-DE/settings/es_settings.xml", b""),
+            (list, format!("{choice}{games}").as_bytes()),
+        ],
+    );
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let kept = |title: &str| {
+        let records = vault.catalog.records(game(&vault, title).id).unwrap();
+        records[0].1.extra.clone()
+    };
+    assert_eq!(kept("Orbit"), [("alternativeEmulator".to_string(), "SwanStation".to_string())]);
+    assert_eq!(kept("Kite"), [], "it has a choice of its own");
+
+    let there = tempdir().unwrap();
+    let request = request(&vault, "es-de-linux", there.path());
+    let report = export(&vault, &request);
+    let named: Vec<String> = report.losses.iter().map(Loss::text).collect();
+    assert!(named[0].starts_with("1 game has fields"), "{named:?}");
+    assert!(named[0].ends_with("alternativeEmulator."), "{named:?}");
+
+    let written = fs::read_to_string(there.path().join(list)).unwrap();
+    fs::write(
+        there.path().join(list),
+        written.replace("<gameList>", &format!("{choice}<gameList>")),
+    )
+    .unwrap();
+    let title = Edit::Set("The Orbit".into());
+    vault.catalog.edit(&[game(&vault, "Orbit").id], Field::Title, &title).unwrap();
+    export(&vault, &request);
+    let written = fs::read_to_string(there.path().join(list)).unwrap();
+    assert!(written.contains(choice) && written.contains("The Orbit"), "{written}");
+}
+
+/// The choice is in `/opt/retropie`, outside the folder of the export.
+#[test]
+fn a_report_for_retropie_names_the_emulator_choices_that_stay_behind() {
+    let home = tempdir().unwrap();
+    fixtures::layout_a(home.path());
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let voyage = game(&vault, "Voyage & Tide");
+    vault.catalog.edit(&[voyage.id], Field::Emulator, &Edit::Set("lr-voyage".into())).unwrap();
+    let there = tempdir().unwrap();
+    let report = export(&vault, &request(&vault, "retropie", there.path()));
+    let named: Vec<String> = report.losses.iter().map(Loss::text).collect();
+    assert!(named.contains(&"1 edited emulator choice won't show.".to_string()), "{named:?}");
 }

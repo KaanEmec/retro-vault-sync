@@ -22,7 +22,8 @@ use formats::arcade;
 use formats::model::{ExportGame, MediaType};
 use formats::rules::{self, Target};
 use formats::systems;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
 
 /// Fails when the destination can't take an export at all. Everything that the person can
 /// change comes back as a [`Blocker`].
@@ -80,7 +81,8 @@ pub(super) fn build(
         let games = drafts.iter().filter(|draft| draft.is_flattened).count();
         notices.extend((games > 0).then_some(Notice::Flattened { games, depth }));
     }
-    consoles::settle(&mut drafts, &request.root, target, &look.rules, &mut notices);
+    let version = look.launcher_version.as_deref();
+    consoles::settle(&mut drafts, &request.root, target, version, &look.rules, &mut notices);
     let mut files = Vec::new();
     let mut assigner = Assigner::new(vault, target, &look.file_system, &look.rules);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
@@ -250,10 +252,11 @@ fn add_lists(plan: &mut Plan) -> Result<()> {
         lists::Rendered::DeviceRoot(example) => {
             plan.blockers.push(Blocker::DeviceRoot { example });
         }
-        lists::Rendered::Lists { lists, notes, pending } => {
-            if !pending.is_empty() {
-                plan.notices.push(Notice::UnsavedEdits { files: pending.len() });
+        lists::Rendered::Lists { lists, notes, pending, hidden } => {
+            if !pending.merged.is_empty() {
+                plan.notices.push(Notice::UnsavedEdits { files: pending.merged.len() });
             }
+            plan.notices.extend(hidden_lists(hidden));
             let notes = notes.into_iter().map(|note| {
                 let path = note.path.unwrap_or_default();
                 (path.to_string_lossy().into_owned(), note.text)
@@ -263,6 +266,17 @@ fn add_lists(plan: &mut Plan) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// One notice for all consoles with their old lists below the same folder.
+fn hidden_lists(hidden: Vec<(String, PathBuf)>) -> impl Iterator<Item = Notice> {
+    let mut places: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (folder, list) in hidden {
+        // `gamelists/gba/gamelist.xml`
+        let place = list.ancestors().nth(2).unwrap_or(&list).display().to_string();
+        places.entry(place).or_default().push(folder);
+    }
+    places.into_iter().map(|(place, folders)| Notice::HiddenLists { folders, place })
 }
 
 fn planned_list(list: List) -> PlannedFile {

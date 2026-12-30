@@ -82,7 +82,7 @@ n64dd	n64dd		.bin .BIN .d64 .D64 .n64 .N64 .ndd .NDD .u1 .U1 .v64 .V64 .z64 .Z64
 naomi	naomi	naomigd	.bin .BIN .dat .DAT .elf .ELF .lst .LST .7z .7Z .zip .ZIP	Flycast					Flycast | Flycast (Standalone)		
 naomi2	naomi2		.bin .BIN .dat .DAT .elf .ELF .lst .LST .7z .7Z .zip .ZIP	Flycast					Flycast | Flycast (Standalone)		
 nds	nds		.app .APP .bin .BIN .dsi .DSI .ids .IDS .nds .NDS .7z .7Z .zip .ZIP	melonDS DS					melonDS DS | melonDS | melonDS (Standalone) | melonDS Nightly (Standalone) | WatermelonDS (Standalone) | SeedlessDS (Standalone) | DeSmuME | DeSmuME 2015 | NooDS | NooDS (Standalone) | DraStic (Standalone) | SkyEmu | SkyEmu (Standalone)		
-neogeo	neogeo		.neo .NEO .7z .7Z .zip .ZIP	FinalBurn Neo					FinalBurn Neo | Geolith | NEO.emu (Standalone) | MAME - Current | MAME4droid Current (Standalone) | MAME4droid (Standalone)		
+neogeo	neogeo		.neo .NEO .7z .7Z .zip .ZIP	FinalBurn Neo	fbneo				FinalBurn Neo | Geolith | NEO.emu (Standalone) | MAME - Current | MAME4droid Current (Standalone) | MAME4droid (Standalone)		
 neogeocd	neogeocd	neogeocdjp	.chd .CHD .cue .CUE	NeoCD					NeoCD | Geolith | MAME4droid Current (Standalone)		
 nes	nes	famicom	.3dsen .3DSEN .fds .FDS .nes .NES .unf .UNF .unif .UNIF .7z .7Z .zip .ZIP	Mesen					Mesen | MesenCE | Nestopia UE | FCEUmm | QuickNES | RustyNES | NES.emu (Standalone) | iNES (Standalone) | Nesoid (Standalone)		
 ngage	ngage		.json .JSON	EKA2L1 (Standalone)					EKA2L1 (Standalone)		

@@ -258,6 +258,11 @@ fn arcade_folders_say_which_set_their_emulator_needs() {
         ("darkos", "mame", "mame2010"),
         ("onion", "gba", ""),
         ("miyoo-stock", "arcade", ""),
+        ("onion", "neogeo", "fbalpha2012"),
+        ("es-de-linux", "neogeo", "fbneo"),
+        ("miyoo-stock", "neogeo", ""),
+        ("pakui", "arcade", "fbneo"),
+        ("pakui", "neogeo", "fbneo"),
     ] {
         assert_eq!(folder(target, system).arcade_set, set, "{target} {system}");
     }

@@ -253,6 +253,7 @@ fn one_missing_bios_is_one_row_with_all_its_games() {
 
     let details = details(&vault, Some(es_de()), &missing.id).unwrap();
     assert_eq!((details.path, details.examples.len()), (None, EXAMPLES));
+    assert_eq!(games(&vault, Some(es_de()), &missing.id).unwrap().len(), 14);
     assert_eq!(details.uses[0].required, Some(true));
 }
 
@@ -288,6 +289,43 @@ fn one_file_that_meets_two_requirements_is_one_row_with_two_uses() {
     let details = details(&vault, Some(es_de()), &id).unwrap();
     assert_eq!(details.uses.len(), 2);
     assert_eq!(details.path.as_deref(), Some("bios/psx/renamed.bin"));
+}
+
+#[test]
+fn a_file_that_several_consoles_need_is_one_row_under_each_of_them() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "amiga", "Meadow", "Europe");
+    add_game(&vault, "amigacd32", "Flight", "Europe");
+    let kickstart = || {
+        let rows = rows(&vault, Some(es_de())).unwrap();
+        let named: Vec<Row> =
+            rows.into_iter().filter(|row| row.name == "kick40068.A1200").collect();
+        assert_eq!(named.len(), 1, "{named:#?}");
+        (named[0].systems.clone(), named[0].condition, named[0].games)
+    };
+    let both = vec!["amiga".to_string(), "amigacd32".to_string()];
+    assert_eq!(kickstart(), (both.clone(), Condition::Missing, 2));
+    let names = |problems: Vec<Problem>| problems.into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let missing = names(problems(&vault, es_de()).unwrap());
+    assert_eq!(missing.iter().filter(|name| *name == "kick40068.A1200").count(), 1);
+
+    // It arrives for one of them.
+    let file = put(&vault, FileKind::Bios, "bios/amiga/kick40068.A1200", b"invented");
+    vault.catalog.add_system_use(file, &sources::use_for("amiga", "kick40068.A1200")).unwrap();
+    assert_eq!(kickstart(), (both, Condition::Unknown, 2));
+}
+
+#[test]
+fn a_missing_file_is_a_problem_only_for_the_console_that_needs_it() {
+    let (_dir, vault) = vault();
+    add_game(&vault, "amiga", "Meadow", "Europe");
+    add_game(&vault, "amigacd32", "Flight", "Europe");
+    let all = rows(&vault, rules::get("onion")).unwrap();
+    // The Amiga's emulator there starts without this one.
+    let shared = row(&all, "kick34005.CDTV");
+    assert_eq!(shared.systems, ["amiga", "amigacd32"]);
+    assert_eq!((shared.condition, shared.games), (Condition::Missing, 1));
+    assert_eq!(shared.used_by, "uae4arm");
 }
 
 #[test]

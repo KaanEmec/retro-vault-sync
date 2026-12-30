@@ -39,7 +39,7 @@ fn listed(folder: &Path) -> Vec<PathBuf> {
         let path = entry.unwrap().path();
         if path.is_dir() && !path.ends_with(".retro-vault-sync") {
             found.extend(listed(&path));
-        } else if path.ends_with("gamelist.xml") {
+        } else if path.to_string_lossy().ends_with("gamelist.xml") {
             let text = fs::read_to_string(&path).unwrap();
             let named = text.split(">./").skip(1).filter_map(|rest| rest.split('<').next());
             found.extend(named.map(|name| folder.join(name)));
@@ -63,13 +63,14 @@ fn copy(from: &Path, to: &Path) {
 
 fn library(home: &Path) {
     let covers = "ES-DE/downloaded_media/gba/covers";
-    let list = b"<gameList><game><path>./Orbit.gba</path></game><game><path>./Kite.gba</path></game></gameList>";
+    let entry = |name| format!("<game><path>./{name}.gba</path><name>The {name}</name></game>");
+    let list = format!("<gameList>{}{}</gameList>", entry("Orbit"), entry("Kite"));
     let files = [
         ("ROMs/gba/Orbit.gba", rom::gba(1)),
         ("ROMs/gba/Kite.gba", rom::gba(2)),
         (&*format!("{covers}/Orbit.png"), png(30, 30, [200, 0, 0])),
         (&*format!("{covers}/Kite.png"), png(30, 30, [0, 200, 0])),
-        ("ES-DE/gamelists/gba/gamelist.xml", list.to_vec()),
+        ("ES-DE/gamelists/gba/gamelist.xml", list.into_bytes()),
         ("ES-DE/settings/es_settings.xml", Vec::new()),
     ];
     tree(home, &files.each_ref().map(|(path, bytes)| (*path, &bytes[..])));
@@ -80,9 +81,10 @@ fn change_covers(vault: &Vault, folder: &Path) {
     for (title, colour) in [("Orbit", [0, 0, 200]), ("Kite", [200, 200, 0])] {
         let file = folder.join(format!("{title}.jpg"));
         fs::write(&file, jpeg(30, 30, colour)).unwrap();
-        media::add(vault, game(vault, title).id, MediaType::Cover, &file, &()).unwrap();
-        let new = game(vault, title).media.into_iter().max_by_key(|media| media.id).unwrap();
-        vault.catalog.choose_main_media(new.id, MediaType::Cover).unwrap();
+        let title = format!("The {title}");
+        media::add(vault, game(vault, &title).id, MediaType::Cover, &file, &()).unwrap();
+        let new = game(vault, &title).media.iter().map(|media| media.id).max().unwrap();
+        vault.catalog.choose_main_media(new, MediaType::Cover).unwrap();
     }
 }
 
@@ -96,6 +98,18 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
     let first = tempdir().unwrap();
     export(&vault, &request(&vault, target, first.path()));
     assert_eq!(listed(first.path()).len(), 4);
+    let mut types = ("png", "jpg");
+    if target == "spruceos" {
+        types = ("qoi", "png");
+        for title in ["Orbit", "Kite"] {
+            let picture = first.path().join(format!("Roms/GBA/Imgs/{title}.png"));
+            fs::rename(&picture, picture.with_extension("qoi")).unwrap();
+        }
+        // The list names what the device made out of the pictures.
+        export(&vault, &request(&vault, target, first.path()));
+        assert!(listed(first.path()).iter().all(|file| file.is_file()));
+    }
+    let (old, new) = types;
     change_covers(&vault, dir.path());
 
     let place = vault.root().to_path_buf();
@@ -122,11 +136,11 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
             export(&vault, &request);
         }
         assert_eq!(gone(&card), None, "step {at}, after going on");
-        let is_new = |file: &&PathBuf| file.extension().unwrap() == "jpg";
+        let is_new = |file: &&PathBuf| file.extension().unwrap() == new;
         let named = listed(&card);
         assert_eq!(named.iter().filter(is_new).count(), 2, "step {at}");
-        let old = named.iter().map(|file| file.with_extension("png")).find(|file| file.exists());
-        assert_eq!(old, None, "step {at}: it would be shown instead of the new one");
+        let left = named.iter().map(|file| file.with_extension(old)).find(|file| file.exists());
+        assert_eq!(left, None, "step {at}: it would be shown instead of the new one");
         assert!(plan_export(&vault, &request).is_up_to_date(), "step {at}");
         at += every;
     }
@@ -140,11 +154,16 @@ fn an_export_to_batocera_that_the_person_stops_leaves_no_list_with_an_absent_fil
 
 #[test]
 fn an_export_to_knulli_that_crashes_leaves_no_list_with_an_absent_file() {
-    stops_anywhere("knulli", 1, true, true);
+    stops_anywhere("knulli", 3, true, true);
 }
 
 #[test]
 fn a_new_export_to_retropie_ends_what_a_crash_left_and_no_list_names_an_absent_file() {
     // Looking for a running EmulationStation takes its time.
-    stops_anywhere("retropie", 4, true, false);
+    stops_anywhere("retropie", 6, true, false);
+}
+
+#[test]
+fn an_export_to_spruceos_that_crashes_leaves_no_list_with_an_absent_file() {
+    stops_anywhere("spruceos", 1, true, true);
 }

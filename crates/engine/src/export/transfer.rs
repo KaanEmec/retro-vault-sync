@@ -95,15 +95,27 @@ pub(super) fn put(
     Ok(None)
 }
 
-/// Removes a picture that another one took the place of. False when someone changed it since.
-pub(super) fn remove_older(root: &Path, manifest: &mut Manifest, older: &str) -> Result<bool> {
+/// Removes the pictures that this one took the place of, except what someone changed since.
+/// Returns the picture that the app or a person had put there.
+pub(super) fn remove_older(
+    root: &Path,
+    manifest: &mut Manifest,
+    file: &PlannedFile,
+) -> Result<Option<String>> {
+    for copy in &file.old_copies {
+        let place = within(root, copy)?;
+        if place.is_file() {
+            fs::remove_file(&place).at(place)?;
+        }
+    }
+    let Some(older) = file.older() else { return Ok(None) };
     let place = within(root, older)?;
     if !place.is_file() || !is_ours(manifest, older, &place)? {
-        return Ok(false);
+        return Ok(None);
     }
     fs::remove_file(&place).at(place)?;
     manifest.forget(older);
-    Ok(true)
+    Ok(Some(older.clone()))
 }
 
 /// Nothing is there, or bytes that the app wrote.
