@@ -209,6 +209,8 @@ pub struct TaskProgress {
     pub current: String,
     pub systems: usize,
     pub games: usize,
+    /// The console being read, when its folder names one.
+    pub system: Option<String>,
 }
 
 /// Sends the progress of a task to the window.
@@ -218,6 +220,7 @@ pub struct TaskReporter<'a> {
     pub stop: &'a AtomicBool,
     pub last: Mutex<Option<Instant>>,
     pub found: Mutex<(usize, usize)>,
+    pub system: Mutex<Option<String>>,
 }
 
 impl Progress for TaskReporter<'_> {
@@ -229,8 +232,16 @@ impl Progress for TaskReporter<'_> {
         *last = Some(Instant::now());
         let (systems, games) = *lock(&self.found);
         let current = current.to_string();
-        let progress = TaskProgress { task: self.task, done, total, current, systems, games };
+        let system = lock(&self.system).clone();
+        let progress =
+            TaskProgress { task: self.task, done, total, current, systems, games, system };
         self.app.emit("task-progress", &progress);
+    }
+
+    fn system(&self, system: &str) {
+        *lock(&self.system) = Some(system.into());
+        *lock(&self.last) = None;
+        self.report("", 0, 0, "");
     }
 
     fn found(&self, systems: usize, games: usize) {
@@ -264,6 +275,7 @@ impl App {
                 stop,
                 last: Mutex::default(),
                 found: Mutex::default(),
+                system: Mutex::default(),
             })
         })?
     }

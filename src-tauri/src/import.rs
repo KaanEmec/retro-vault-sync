@@ -10,15 +10,22 @@ use engine::Error;
 use engine::catalog::operations::Reached;
 use engine::drive::{check_apart, drive_of};
 use engine::import::again::Compared;
-use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
+use engine::import::match_certainty::{Candidate, Matcher};
+use engine::import::plan::GroupChoice;
+use engine::import::{
+    self as engine_import, Answer, Answered, Choices, Goal, Kind, Limit, Lists, Overwrite, Request,
+    Rule, Source,
+};
 use engine::progress::Progress;
 use engine::reference::Reference;
 use engine::vault::Vault;
 use formats::arcade::{SetList, has_sets};
 use formats::detect::{self, Found};
+use formats::model::{Field, MediaType};
 use formats::read::{self, ReadError};
+use formats::systems;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,12 +41,177 @@ pub struct ScanRequest {
     pub folders: BTreeMap<String, PathBuf>,
 }
 
+/// What the person decided in the wizard, in the window's words. Every field has to be there
+/// and no other, so that nothing that the window means is lost on the way to the engine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportChoices {
+    pub groups: Vec<GroupChoice>,
+    pub include_videos: bool,
+    pub new_vault_path: Option<PathBuf>,
+    pub route: Route,
+    /// Only on the route `part`: the chosen games, by entry key.
+    pub picked: Option<BTreeSet<String>>,
+    pub left_out: BTreeSet<String>,
+    pub rule: RuleForAll,
+    /// Only with the rule `per_kind`, by the name of a kind of media or a detail.
+    pub kinds: BTreeMap<String, KindRule>,
+    pub matched: BTreeMap<String, i64>,
+    /// Games answered with "Not the same", with the game of the vault. Remembered at the start.
+    pub not_same: BTreeMap<String, i64>,
+    pub answers: Vec<ImportAnswer>,
+    /// The same answer for the other differences of a kind, never for a personal edit.
+    pub rest: BTreeMap<String, CompareAnswer>,
+    pub limit: Option<ImportLimit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Route {
+    Everything,
+    Part,
+    /// Media and details for games that the vault has: no game is added.
+    Media,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleForAll {
+    Fill,
+    Overwrite,
+    Ask,
+    PerKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KindRule {
+    Skip,
+    Fill,
+    Beside,
+    Overwrite,
+    Ask,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompareAnswer {
+    Mine,
+    New,
+    Both,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportAnswer {
+    pub game: String,
+    pub kind: String,
+    pub answer: CompareAnswer,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ImportChoices {
-    #[serde(flatten)]
-    pub choices: Choices,
-    pub new_vault_path: Option<PathBuf>,
+pub enum ImportLimit {
+    System(String),
+    Games(BTreeSet<i64>),
+}
+
+impl ImportChoices {
+    /// What every import starts with: everything, and Fill gaps only.
+    fn usual(remembered: Choices) -> ImportChoices {
+        ImportChoices {
+            groups: remembered.groups,
+            include_videos: remembered.include_videos,
+            new_vault_path: None,
+            route: Route::Everything,
+            picked: None,
+            left_out: remembered.left_out,
+            rule: RuleForAll::Fill,
+            kinds: BTreeMap::new(),
+            matched: BTreeMap::new(),
+            not_same: BTreeMap::new(),
+            answers: Vec::new(),
+            rest: BTreeMap::new(),
+            limit: None,
+        }
+    }
+
+    /// The same choices in the engine's words. Refuses a route that contradicts the games.
+    pub fn engine(&self) -> Result<Choices> {
+        if (self.route == Route::Part) != self.picked.is_some() {
+            return Err(refused("Only a part, and only it, names the chosen games."));
+        }
+        let mut overwrite = Overwrite {
+            all: match self.rule {
+                RuleForAll::Fill | RuleForAll::PerKind => Rule::FillGaps,
+                RuleForAll::Overwrite => Rule::Overwrite,
+                RuleForAll::Ask => Rule::Ask,
+            },
+            ..Overwrite::default()
+        };
+        if self.rule == RuleForAll::PerKind {
+            for (name, rule) in &self.kinds {
+                let rule = match rule {
+                    KindRule::Skip => Rule::Skip,
+                    KindRule::Fill => Rule::FillGaps,
+                    KindRule::Beside => Rule::AddBeside,
+                    KindRule::Overwrite => Rule::Overwrite,
+                    KindRule::Ask => Rule::Ask,
+                };
+                match kind(name)? {
+                    Kind::Media(media) => overwrite.media.insert(media, rule),
+                    Kind::Detail(field) => overwrite.details.insert(field, rule),
+                };
+            }
+        }
+        let answer = |answer: &CompareAnswer| match answer {
+            CompareAnswer::Mine => Answer::KeepMine,
+            CompareAnswer::New => Answer::TakeNew,
+            CompareAnswer::Both => Answer::KeepBoth,
+        };
+        for (name, given) in &self.rest {
+            overwrite.answers.push(Answered {
+                kind: kind(name)?,
+                game: None,
+                answer: answer(given),
+            });
+        }
+        for given in &self.answers {
+            let game = Some(given.game.clone());
+            overwrite.answers.push(Answered {
+                kind: kind(&given.kind)?,
+                game,
+                answer: answer(&given.answer),
+            });
+        }
+        Ok(Choices {
+            groups: self.groups.clone(),
+            include_videos: self.include_videos,
+            matched: self.matched.clone(),
+            no_new_games: self.route == Route::Media,
+            limit: self.limit.clone().map(|limit| match limit {
+                ImportLimit::System(system) => Limit::System(system),
+                ImportLimit::Games(games) => Limit::Games(games),
+            }),
+            overwrite,
+            picked: self.picked.clone(),
+            left_out: self.left_out.clone(),
+        })
+    }
+}
+
+/// A kind of media or a detail by its name. Their names don't overlap.
+pub fn kind(name: &str) -> Result<Kind> {
+    let media = MediaType::parse(name).map(Kind::Media);
+    let kind = media.or_else(|| Field::parse(name).map(Kind::Detail));
+    kind.ok_or_else(|| refused(format!("There is no kind of media or detail called {name}.")))
+}
+
+pub fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Media(media) => media.as_str(),
+        Kind::Detail(field) => field.as_str(),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -48,7 +220,7 @@ pub struct ImportPlan {
     pub scan_id: String,
     pub source: ImportSource,
     pub choices: ImportChoices,
-    pub groups: Vec<engine_import::plan::PlannedGroup>,
+    pub groups: Vec<ImportGroup>,
     pub new_games: usize,
     pub existing_games: usize,
     pub left_out_games: usize,
@@ -66,6 +238,30 @@ pub struct ImportPlan {
     /// `None` when the source has no arcade games.
     pub arcade_list: Option<ArcadeList>,
     pub blockers: Vec<String>,
+    pub filled_details: usize,
+    pub replaced: usize,
+    pub edits_kept: usize,
+    pub questions: usize,
+    pub unanswered: usize,
+    pub familiar_games: usize,
+    pub not_in_vault: usize,
+    pub along: Vec<String>,
+    pub lists: Vec<engine_import::plan::PlannedList>,
+    pub kinds: Vec<KindDiffers>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ImportGroup {
+    #[serde(flatten)]
+    pub group: engine_import::plan::PlannedGroup,
+    /// The system's name, or the folder's while the system isn't known.
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct KindDiffers {
+    pub kind: &'static str,
+    pub differ: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -79,16 +275,18 @@ pub struct ImportSource {
 
 /// The source that was read last. It stays for other choices and for the import.
 pub struct Scan {
-    id: String,
-    source: Source,
+    pub id: String,
+    pub source: Source,
     /// The list that its arcade games were compared with.
     arcade: ArcadeList,
     /// What the open vault has of it, and the state of the library that this is true for.
     compared: Mutex<Option<(u64, Arc<Compared>)>>,
+    /// What Check matches showed, and the state of the library that it is true for.
+    pub candidates: Mutex<Option<(u64, Arc<Vec<Candidate>>)>>,
 }
 
 /// The app has no game database at first, and an import works without it.
-fn lists(app: &App) -> Reference {
+pub fn lists(app: &App) -> Reference {
     Reference::open(&database::path(app)).unwrap_or_else(|error| {
         log::failure(app, "opening the game database", &error.into());
         Reference::none()
@@ -107,11 +305,21 @@ pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
         }
         let (arcade, list) = arcade::open(app)?;
         let source = read(app, request, one(&list), progress)?;
+        // The answers for its folders, and what the last import of it left out.
+        let usual = match app.vault() {
+            Ok(vault) => engine_import::remembered(&source, &vault)?,
+            Err(_) => Choices::default(),
+        };
         let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
-        let scan = Arc::new(Scan { id, source, arcade, compared: Mutex::default() });
-        let choices = Choices::default();
-        let plan = plan(app, &scan, ImportChoices { choices, new_vault_path: None }, progress)?;
-        if plan.groups.iter().all(|group| group.games == 0)
+        let scan = Arc::new(Scan {
+            id,
+            source,
+            arcade,
+            compared: Mutex::default(),
+            candidates: Mutex::default(),
+        });
+        let plan = plan(app, &scan, ImportChoices::usual(usual), progress)?;
+        if plan.groups.iter().all(|group| group.group.games == 0)
             && plan.system_files.is_empty()
             && plan.media.is_empty()
         {
@@ -180,14 +388,14 @@ pub fn plan_import(app: &App, scan_id: String, choices: ImportChoices) -> Result
     plan(app, &scan, choices, &())
 }
 
-fn scan(app: &App, id: &str) -> Result<Arc<Scan>> {
+pub fn scan(app: &App, id: &str) -> Result<Arc<Scan>> {
     let scan = lock(&app.scan).clone().filter(|scan| scan.id == id);
     scan.ok_or_else(|| refused("This scan is no longer open. Scan the source again."))
 }
 
 /// What the vault has already. Comparing takes a while, so it is done again only after the
 /// library changed.
-fn compared(
+pub fn compared(
     app: &App,
     scan: &Scan,
     vault: &Vault,
@@ -203,6 +411,13 @@ fn compared(
     let compared = Arc::new(engine_import::compare(&scan.source, vault, progress)?);
     *kept = Some((state, compared.clone()));
     Ok(compared)
+}
+
+/// What Check matches showed, while the library is as it was then.
+pub fn candidates(app: &App, scan: &Scan) -> Option<Arc<Vec<Candidate>>> {
+    let state = app.changes.load(Ordering::Relaxed);
+    let kept = lock(&scan.candidates);
+    kept.as_ref().filter(|(then, _)| *then == state).map(|(_, found)| found.clone())
 }
 
 fn engine_plan(
@@ -226,8 +441,10 @@ fn engine_plan(
         Some(folder) => drive_of(folder)?.space,
         None => None,
     };
-    let goal = Goal { vault: root, space, compared: compared.as_deref(), ..Goal::default() };
-    Ok(engine_import::plan(&scan.source, &choices.choices, &goal)?)
+    let candidates = candidates(app, scan);
+    let candidates = candidates.as_deref().map(Vec::as_slice);
+    let goal = Goal { vault: root, space, compared: compared.as_deref(), candidates };
+    Ok(engine_import::plan(&scan.source, &choices.engine()?, &goal)?)
 }
 
 fn plan(
@@ -249,10 +466,7 @@ fn plan(
         system: group.system.clone(),
         included: group.included,
     });
-    let choices = ImportChoices {
-        choices: Choices { groups: groups.collect(), ..choices.choices },
-        ..choices
-    };
+    let choices = ImportChoices { groups: groups.collect(), ..choices };
     // An answer on the review screen comes too late for a comparison with the list.
     let is_compared = |group: &engine_import::plan::PlannedGroup| {
         group.suggestion.is_none() && group.system.as_deref().is_some_and(has_sets)
@@ -269,7 +483,15 @@ fn plan(
             },
         },
         choices,
-        groups: plan.groups,
+        groups: plan
+            .groups
+            .into_iter()
+            .map(|group| {
+                let system = group.system.as_deref().and_then(systems::get);
+                let name = system.map_or(group.folder.clone(), |system| system.name.into());
+                ImportGroup { group, name }
+            })
+            .collect(),
         new_games: plan.new_games,
         existing_games: plan.existing_games,
         left_out_games: plan.left_out_games,
@@ -285,6 +507,20 @@ fn plan(
         game_database: database::is_installed(app),
         arcade_list: has_arcade.then(|| scan.arcade.clone()),
         blockers,
+        filled_details: plan.effects.filled_details,
+        replaced: plan.effects.replaced,
+        edits_kept: plan.effects.edits_kept,
+        questions: plan.effects.questions,
+        unanswered: plan.effects.unanswered,
+        familiar_games: plan.familiar_games,
+        not_in_vault: plan.not_in_vault,
+        along: plan.along,
+        lists: plan.lists,
+        kinds: plan
+            .kinds
+            .iter()
+            .map(|count| KindDiffers { kind: kind_name(count.kind), differ: count.differ })
+            .collect(),
     })
 }
 
@@ -303,15 +539,42 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         }
         app.emit("vault-changed", &state);
     }
-    let reached =
-        Reached { games: plan.new_games as u64, total: plan.needed_bytes, ..Reached::default() };
-    let (for_copy, chosen, for_lists) = (scan.clone(), choices.choices.clone(), app.clone());
-    let begin =
-        |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &choices.choices)?, reached));
+    let mut systems: Vec<String> = Vec::new();
+    for system in plan.groups.iter().filter(|group| group.chosen > 0).flat_map(|g| &g.system) {
+        if !systems.contains(system) {
+            systems.push(system.clone());
+        }
+    }
+    let reached = Reached {
+        games: plan.new_games as u64,
+        total: plan.needed_bytes,
+        systems,
+        ..Reached::default()
+    };
+    let chosen = choices.engine()?;
+    let (for_copy, for_lists) = (scan.clone(), app.clone());
+    let begin = |vault: &Vault| {
+        remember_not_same(vault, &scan, &choices.not_same)?;
+        Ok((engine_import::begin(vault, &scan.source, &chosen)?, reached))
+    };
+    let chosen = chosen.clone();
     operations::start(app, begin, move |vault, id, copy: &Copy| {
         engine_import::run(vault, &for_copy.source, &chosen, &lists(&for_lists), id, copy)?;
         Ok(())
     })
+}
+
+/// "Not the same" is remembered for those two files, so that they are never suggested again.
+fn remember_not_same(vault: &Vault, scan: &Scan, answers: &BTreeMap<String, i64>) -> Result<()> {
+    let Some((_, candidates)) = lock(&scan.candidates).clone() else { return Ok(()) };
+    let reference = Reference::none();
+    let matcher = Matcher::new(&vault.catalog, &reference)?;
+    for candidate in candidates.iter() {
+        if let Some(&release) = answers.get(&candidate.key) {
+            matcher.not_the_same(release, &candidate.theirs)?;
+        }
+    }
+    Ok(())
 }
 
 /// Reads the source once more, because it may have changed since.

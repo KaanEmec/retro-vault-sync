@@ -90,11 +90,11 @@ fn a_stopped_import_goes_on_where_it_was() {
     let desk = Desk::new();
     many_games(&desk.path("source"));
     let plan = desk.scan("source");
+    let again = plan.choices.clone();
     let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
     let started = start_import(&desk.app, plan.scan_id.clone(), choices).unwrap();
 
     // Nothing else may start or replace the vault meanwhile.
-    let again = ImportChoices { new_vault_path: None, choices: Default::default() };
     assert_eq!(
         plan_import(&desk.app, plan.scan_id.clone(), again.clone())
             .unwrap()

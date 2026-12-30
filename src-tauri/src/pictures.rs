@@ -1,6 +1,9 @@
 //! The `vault` protocol: `small-<file id>` is a thumbnail and `full-<file id>` the original of a
-//! picture or video. It serves only media that the catalog knows.
+//! picture or video. It serves only media that the catalog knows. `source-<scan id>-<picture>`
+//! is a picture of the source being imported, read where it lies: only one that the scan
+//! found.
 
+use crate::review;
 use crate::state::{App, lock};
 use engine::catalog::files::{FileKind, StoredFile};
 use engine::media;
@@ -27,7 +30,15 @@ pub struct Answer {
 /// `path` is that of the address and `range` the header of the same name.
 pub fn answer(app: &App, path: &str, range: Option<&str>) -> Answer {
     let missing = || Answer { status: 404, ..Answer::default() };
-    let Some((size, id)) = path.trim_start_matches('/').split_once('-') else { return missing() };
+    let path = path.trim_start_matches('/');
+    if let Some((scan, picture)) =
+        path.strip_prefix("source-").and_then(|rest| rest.rsplit_once('-'))
+    {
+        let found =
+            picture.parse().ok().and_then(|picture| review::source_picture(app, scan, picture));
+        return found.and_then(|path| serve(&path, range)).unwrap_or_else(missing);
+    }
+    let Some((size, id)) = path.split_once('-') else { return missing() };
     let Ok(id) = id.parse::<i64>() else { return missing() };
     let found = app.read(|vault| Ok((vault.handle()?, vault.catalog.files(&[id])?.pop())));
     let Ok((vault, Some(file))) = found else { return missing() };

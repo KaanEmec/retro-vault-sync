@@ -37,6 +37,14 @@ pub struct Report {
     pub help: Vec<String>,
     /// What an export was about, to do the same again.
     pub request: Option<ExportRequest>,
+    /// Of an import: games of the vault that got media or details, details filled in, details
+    /// and pictures replaced, and questions that wait in Needs attention.
+    pub games_updated: usize,
+    pub filled_details: usize,
+    pub replaced: usize,
+    pub later: usize,
+    /// `possible` until the next import starts, or `undone`.
+    pub undo: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -76,6 +84,11 @@ fn empty(operation: Operation, root: PathBuf) -> Report {
         steps: Vec::new(),
         help: Vec::new(),
         request: None,
+        games_updated: 0,
+        filled_details: 0,
+        replaced: 0,
+        later: 0,
+        undo: None,
     }
 }
 
@@ -98,7 +111,17 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
     });
     let root =
         import::journal(vault, stored.id).map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen);
+    let is_last = import::undo_preview(vault)?.is_some_and(|last| last.operation == stored.id);
+    let undo = match import::was_undone(vault, stored.id)? {
+        true => Some("undone"),
+        false => is_last.then_some("possible"),
+    };
     Ok(Report {
+        games_updated: done.games_updated,
+        filled_details: done.filled_details,
+        replaced: done.replaced,
+        later: done.questions,
+        undo,
         games_added: done.games_added,
         files_written: done.files_written,
         files_identical: done.files_identical,
@@ -123,9 +146,8 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
         let one = |one: Item| item(one.title.or(one.path).unwrap_or_default(), one.reason.text());
         items.into_iter().map(one)
     };
+    let report = empty(operation, root);
     Ok(Report {
-        operation,
-        root,
         folders: done.folders,
         games_added: done.games_added,
         files_written: done.files_written,
@@ -141,6 +163,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
         steps: done.steps,
         help: done.help,
         request,
+        ..report
     })
 }
 

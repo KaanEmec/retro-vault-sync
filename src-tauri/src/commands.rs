@@ -16,11 +16,13 @@ use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System
 use crate::log;
 use crate::operations::{DiscardPreview, Operation};
 use crate::report::Report;
+use crate::review::{ImportCollection, ImportMatch, ImportQuestion};
 use crate::state::App;
 use crate::system_files::{GameRef, SystemFileDetails, SystemFileRow};
 use crate::vault::{VaultInfo, VaultState, VaultStorage};
 use engine::export::State as PlannedFileState;
 use engine::export::place::Part;
+use engine::import::ImportUndo;
 use engine::locate::{Match, Wanted};
 use formats::model::MediaType;
 use serde_json::Value;
@@ -135,6 +137,13 @@ commands! {
         plan_import(scan_id: String, choices: ImportChoices) -> ImportPlan;
         start_import(scan_id: String, choices: ImportChoices) -> Operation;
     }
+    review {
+        import_games(scan_id: String) -> ImportCollection;
+        import_matches(scan_id: String) -> Vec<ImportMatch>;
+        import_questions(scan_id: String, choices: ImportChoices) -> Vec<ImportQuestion>;
+        undo_import_preview(operation_id: i64) -> ImportUndo;
+        undo_import(preview: ImportUndo) -> ();
+    }
     destinations {
         drives() -> Vec<Drive>;
         inspect_destination(path: PathBuf) -> Destination;
@@ -197,7 +206,7 @@ mod tests {
         let interface = api.split("export interface Api {").nth(1).unwrap();
         let interface = interface.split("\n}\n").next().unwrap();
         // These listen to events or build an address.
-        let is_command = |name: &&str| !name.starts_with("on") && *name != "pictureUrl";
+        let is_command = |name: &&str| !name.starts_with("on") && !name.ends_with("ictureUrl");
         let methods = interface.lines().filter_map(|line| {
             let name = line.strip_prefix("  ")?.split_once('(')?.0;
             name.chars().all(char::is_alphanumeric).then_some(name)

@@ -43,6 +43,8 @@ pub struct Operation {
     pub seconds_left: Option<u64>,
     /// Why it was interrupted. `None` when nobody could note it, such as after a crash.
     pub stopped: Option<Stopped>,
+    /// Of an import, in the order they are copied.
+    pub systems: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -331,6 +333,7 @@ fn view(stored: stored::Operation, reached: &Reached) -> Operation {
         last_file: reached.last_file.clone(),
         seconds_left: None,
         stopped: reached.stopped.clone().filter(|_| stored.state == OperationState::Interrupted),
+        systems: reached.systems.clone(),
     }
 }
 
