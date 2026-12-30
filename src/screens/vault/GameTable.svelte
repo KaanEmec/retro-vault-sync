@@ -448,7 +448,7 @@
       display: none !important;
     }
   }
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     .table {
       min-height: var(--page);
     }

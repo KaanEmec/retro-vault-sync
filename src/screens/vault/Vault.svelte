@@ -226,7 +226,7 @@
     min-height: 170px;
     color: var(--muted);
   }
-  @container stage (max-width: 880px) {
+  @media (max-width: 880px) {
     .narrow-nav {
       display: flex;
     }
@@ -234,7 +234,7 @@
       min-height: 396px;
     }
   }
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     /* The list keeps its height, and the details follow under it at theirs. */
     .work {
       flex: 1 0 auto;

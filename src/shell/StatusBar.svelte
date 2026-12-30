@@ -46,7 +46,7 @@
   small {
     margin-left: auto;
   }
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     small {
       display: none;
     }
