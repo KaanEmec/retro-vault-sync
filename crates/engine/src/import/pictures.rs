@@ -6,6 +6,8 @@ use formats::model::{Field, MediaType};
 use formats::names::{self, title_key};
 use formats::paths::{extension, file_name, stem};
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 /// A picture, video or manual that isn't linked to a game yet.
@@ -46,12 +48,43 @@ const FOLDERS: &[(MediaType, &[&str])] = &[
 
 /// What a file type is, or `None` when it is no artwork. Pictures count as covers.
 pub(super) fn type_of(path: &Path) -> Option<MediaType> {
-    match extension(&path.to_string_lossy()).as_str() {
+    kind_of(&extension(&path.to_string_lossy()))
+}
+
+/// The same for a file that a list or a cache names, which may have no type in its name.
+pub(super) fn listed_type(path: &Path) -> Option<MediaType> {
+    kind_of(&file_type(path))
+}
+
+fn kind_of(file_type: &str) -> Option<MediaType> {
+    match file_type {
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "qoi" => Some(MediaType::Cover),
         "mp4" | "mkv" | "avi" | "webm" | "mov" | "m4v" => Some(MediaType::Video),
         "pdf" | "cbz" => Some(MediaType::Manual),
         _ => None,
     }
+}
+
+/// The type in a file's name. Skyscraper's cache gives its pictures and manuals none, so there
+/// the first bytes tell.
+pub(super) fn file_type(path: &Path) -> String {
+    let named = extension(&path.to_string_lossy());
+    if !named.is_empty() {
+        return named;
+    }
+    let mut head = [0; 12];
+    let read = File::open(path).and_then(|mut file| file.read(&mut head)).unwrap_or(0);
+    let found = match &head[..read] {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xFF, 0xD8, 0xFF, ..] => "jpg",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => "webp",
+        [b'B', b'M', ..] => "bmp",
+        [b'%', b'P', b'D', b'F', ..] => "pdf",
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => "mp4",
+        _ => "",
+    };
+    found.to_string()
 }
 
 pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Picture> {
@@ -121,7 +154,7 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
-                games[game].media.push(FoundMedia { file: picture.file, kind });
+                games[game].media.push(FoundMedia { file: picture.file, kind, smaller: false });
             }
         }
     }

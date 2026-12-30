@@ -23,7 +23,7 @@ use formats::model::{
 };
 use formats::names;
 use formats::paths::{extension, file_name, join};
-use formats::read::handheld;
+use formats::read::{handheld, skyscraper_cache};
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -139,6 +139,9 @@ pub(super) struct FoundPart {
 pub(super) struct FoundMedia {
     pub file: SourceFile,
     pub kind: MediaType,
+    /// The source may have made it smaller than the original: it never takes the place of a
+    /// picture that the game has.
+    pub smaller: bool,
 }
 
 impl FoundGame {
@@ -197,7 +200,10 @@ impl Source {
         };
         let mut pictures = Vec::new();
         let mut scans = Vec::new();
-        for root in outermost(&source.library.systems) {
+        // A scraper's cache holds no game file. Its entries only bring media and details.
+        let is_cache = source.library.product == skyscraper_cache::PRODUCT;
+        let roots = if is_cache { Vec::new() } else { outermost(&source.library.systems) };
+        for root in roots {
             // A folder of one console, as most launchers have, names it while it is read.
             let inside = source.library.systems.iter().filter(|s| s.path.starts_with(&root));
             if let [one] = inside.collect::<Vec<_>>()[..]
@@ -212,6 +218,10 @@ impl Source {
             source.add_rest(&tree, &mut pictures);
             source.saves.extend(tree.saves);
             scans.push(tree.scan);
+        }
+        if is_cache {
+            source.add_cached();
+            progress.found(source.groups.len(), source.games());
         }
         if !source.request.chosen.is_file() {
             source.find_system_files(&scans, progress)?;
@@ -372,15 +382,26 @@ impl Source {
             self.add_game(tree, &game, entries, lists);
         }
         for entry in &self.library.unfiled.clone() {
-            self.add_unfiled(tree, entry);
+            // Only one that lies in this folder.
+            if let Some(path) = tree.relative(&entry.path) {
+                self.add_unfiled(&tree.system_of(&path), entry);
+            }
         }
     }
 
-    /// A game that a list names without its file, if it lies in this folder. It can only bring
-    /// details and media to a game that the vault has.
-    fn add_unfiled(&mut self, tree: &Tree, entry: &SourceEntry) {
-        let Some(path) = tree.relative(&entry.path) else { return };
-        let system = tree.system_of(&path);
+    /// The games of a scraper's cache, in the folders of their systems.
+    fn add_cached(&mut self) {
+        for entry in &self.library.unfiled.clone() {
+            let systems = &self.library.systems;
+            if let Some(system) = systems.iter().find(|s| s.folder == entry.folder).cloned() {
+                self.add_unfiled(&system, entry);
+            }
+        }
+    }
+
+    /// A game that a list or a cache names without its file. It can only bring details and media
+    /// to a game that the vault has.
+    fn add_unfiled(&mut self, system: &SourceSystem, entry: &SourceEntry) {
         let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
         let suggestion = if system.system.is_none() { by_name() } else { None };
         let group = self.group(
@@ -390,7 +411,7 @@ impl Source {
             suggestion,
             None,
         );
-        let name = file_name(&path).to_string();
+        let name = entry.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let part = FoundPart { is_entry: true, ..missing_part(name.clone(), Role::Entry) };
         self.games.push(FoundGame {
             group,
@@ -635,11 +656,12 @@ pub(super) fn source_file(scan: &Scan, file: &FoundFile) -> SourceFile {
 /// A picture that the source names itself. One that isn't there is skipped.
 fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
     let about = std::fs::metadata(&media.path).ok().filter(|about| about.is_file())?;
-    pictures::type_of(&media.path)?;
+    pictures::listed_type(&media.path)?;
     let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     Some(FoundMedia {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
+        smaller: media.smaller,
     })
 }
 

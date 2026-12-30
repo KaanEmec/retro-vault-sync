@@ -1,0 +1,160 @@
+//! Media and details from Skyscraper's cache for games that the vault has. The cache holds no
+//! game file: its SHA-1 finds the same file, and a name alone is a question.
+
+use super::*;
+use crate::catalog::edits::Edit;
+use crate::import::match_certainty::{Likeness, Verdict, candidates};
+use crate::testing::vault;
+use fixtures::{CachedGame, Snapshot, png, rom, skyscraper_cache};
+use formats::model::{Field, MediaType, Provided};
+use sha1::{Digest, Sha1};
+use tempfile::{TempDir, tempdir};
+
+fn sha1(bytes: &[u8]) -> String {
+    format!("{:x}", Sha1::digest(bytes))
+}
+
+fn release(vault: &Vault, title: &str) -> Release {
+    let found = releases(vault).into_iter().find(|game| game.title() == title);
+    found.unwrap_or_else(|| panic!("no game {title}"))
+}
+
+fn main_file(game: &Release, kind: MediaType) -> Option<String> {
+    let main = game.media.iter().find(|media| media.kind == kind && media.is_main);
+    main.map(|media| media.file.path.clone())
+}
+
+/// A vault with Orbit and Star Hopper from an ES-DE card, with their checksums read. Orbit has
+/// a description, a cover of 1600 by 1200 pixels and small fanart.
+fn vault_with_games() -> (TempDir, TempDir, Vault) {
+    let card = tempdir().unwrap();
+    let files: [(&str, &[u8]); 5] = [
+        ("ROMs/snes/Orbit (USA).sfc", &rom::snes(1, false)),
+        ("ROMs/snes/Star Hopper (Europe).sfc", &rom::snes(2, false)),
+        (
+            "ES-DE/gamelists/snes/gamelist.xml",
+            b"<gameList><game><path>./Orbit (USA).sfc</path><name>Orbit</name>\
+              <desc>Mine.</desc></game></gameList>",
+        ),
+        ("ES-DE/downloaded_media/snes/covers/Orbit (USA).png", &png(1600, 1200, [1, 2, 3])),
+        ("ES-DE/downloaded_media/snes/fanart/Orbit (USA).png", &png(64, 36, [4, 5, 6])),
+    ];
+    fixtures::tree(card.path(), &files);
+    let (dir, vault) = vault();
+    assert_eq!(import(&vault, &read(card.path())).games_added, 2);
+    // The background reading stores the checksums that the cache is compared with.
+    recognise(&vault, &Reference::none(), &()).unwrap();
+    (card, dir, vault)
+}
+
+/// A cache with Orbit under another name, Star Hopper by the SHA-1 of its name, and a game that
+/// the vault doesn't have.
+fn cache() -> (TempDir, Source) {
+    let dir = tempdir().unwrap();
+    let (orbit, hopper) = (sha1(&rom::snes(1, false)), sha1(b"Star Hopper (USA).sfc"));
+    let ghost = sha1(b"ghost");
+    let games = [
+        CachedGame { id: &orbit, rom: "/home/pi/roms/snes/Renamed.sfc", title: "Orbit" },
+        CachedGame { id: &hopper, rom: "/home/pi/roms/snes/Star Hopper (USA).sfc", title: "Hop" },
+        CachedGame { id: &ghost, rom: "/home/pi/roms/snes/Ghost.sfc", title: "Ghost" },
+    ];
+    skyscraper_cache(&dir.path().join("snes"), &games);
+    let source = read(dir.path());
+    (dir, source)
+}
+
+fn media_only(overwrite: Overwrite) -> Choices {
+    Choices { no_new_games: true, overwrite, ..Choices::default() }
+}
+
+#[test]
+fn a_skyscraper_cache_brings_media_and_details_to_the_same_file_and_asks_about_a_name() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let (dir, source) = cache();
+    let before = Snapshot::take(dir.path());
+    assert_eq!(source.library.product, "skyscraper-cache");
+    assert!(!source.has_game_files());
+
+    let compared = compare(&source, &vault, &()).unwrap();
+    let orbit = release(&vault, "Orbit").id;
+    let at = |name: &str| source.games.iter().position(|game| game.name == name).unwrap();
+    let by_checksum = &compared.games[at("Renamed.sfc")];
+    assert_eq!(by_checksum.release(Some("snes")), Some(orbit), "the same bytes, another name");
+    assert!(compared.games[at("Star Hopper (USA).sfc")].looks_familiar(Some("snes")));
+    let found =
+        candidates(&vault, &source, &compared, &Choices::default(), &Reference::none(), &())
+            .unwrap();
+    let [hopper] = &found[..] else { panic!("{found:?}") };
+    assert_eq!(hopper.suggestions[0].verdict, Verdict::CantTell(Likeness::TitleOnly));
+
+    let choices = media_only(Overwrite::default());
+    let plan = planned(&source, &choices, Some(&vault));
+    assert_eq!((plan.new_games, plan.existing_games, plan.familiar_games), (0, 1, 1));
+    let report = start(&vault, &source, &choices, &()).unwrap();
+    assert_eq!((report.games_added, report.games_existing), (0, 1));
+
+    let game = release(&vault, "Orbit");
+    assert_eq!(game.shown(Field::Description), Some("Mine."), "Fill gaps keeps what it has");
+    assert_eq!(game.shown(Field::Genre), Some("Action; Platform"));
+    let screenshot = main_file(&game, MediaType::Screenshot).unwrap();
+    assert!(screenshot.ends_with(".png"), "the type that its bytes show: {screenshot}");
+    // The vault keeps where each value came from, and when.
+    let records = vault.catalog.records(orbit).unwrap();
+    let (_, cached) = records.iter().find(|(_, record)| record.sha1.is_some()).unwrap();
+    let from = Provided { by: "screenscraper".into(), at: "2026-01-01T00:00:00Z".into() };
+    assert_eq!(cached.provided[&Field::Genre], from);
+    let hopper = release(&vault, "Star Hopper");
+    assert!(hopper.media.is_empty(), "a name alone waits for Check matches");
+    assert_eq!(hopper.shown(Field::Genre), None);
+    assert!(before.diff(&Snapshot::take(dir.path())).is_empty(), "the cache is untouched");
+}
+
+#[test]
+fn a_smaller_skyscraper_cache_picture_never_takes_the_place_of_a_larger_one() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let (_dir, source) = cache();
+    let cover = main_file(&release(&vault, "Orbit"), MediaType::Cover);
+
+    // Compare never asks about it.
+    let compared = compare(&source, &vault, &()).unwrap();
+    let asking = media_only(Overwrite { all: Rule::Ask, ..Overwrite::default() });
+    let asked = differences(&vault, &source, &compared, &asking, &[]).unwrap();
+    let kinds: Vec<Kind> = asked.iter().map(|difference| difference.kind).collect();
+    assert_eq!(kinds, [Kind::Detail(Field::Description), Kind::Media(MediaType::Fanart)]);
+    let report = start(&vault, &source, &asking, &()).unwrap();
+    assert_eq!(report.questions, 2, "the description and the fanart");
+
+    // Not under Overwrite all, and not with an answer for the game either.
+    let key = source.games.iter().find(|g| g.name == "Renamed.sfc").unwrap().key().to_string();
+    let take =
+        Answered { kind: Kind::Media(MediaType::Cover), game: Some(key), answer: Answer::TakeNew };
+    for overwrite in [
+        Overwrite { all: Rule::Overwrite, ..Overwrite::default() },
+        Overwrite { all: Rule::Ask, answers: vec![take], ..Overwrite::default() },
+    ] {
+        start(&vault, &source, &media_only(overwrite), &()).unwrap();
+        let game = release(&vault, "Orbit");
+        assert_eq!(main_file(&game, MediaType::Cover), cover, "the larger one stays the main one");
+    }
+    let game = release(&vault, "Orbit");
+    let covers = game.media.iter().filter(|media| media.kind == MediaType::Cover).count();
+    assert_eq!(covers, 2, "the cache's cover is beside it, for the person to choose");
+    // Fanart is never made smaller, so Overwrite takes it.
+    assert!(main_file(&game, MediaType::Fanart).unwrap().ends_with(".jpg"));
+    assert_eq!(game.shown(Field::Description), Some("Invented story of Orbit & friends."));
+}
+
+#[test]
+fn an_edit_is_never_replaced_by_a_skyscraper_cache_value() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let orbit = release(&vault, "Orbit").id;
+    let own = Edit::Set("My own words.".into());
+    vault.catalog.edit(&[orbit], Field::Description, &own).unwrap();
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    let report = start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!(report.edits_kept, 1);
+    let game = release(&vault, "Orbit");
+    assert_eq!(game.shown(Field::Description), Some("My own words."));
+    assert_eq!(game.shown(Field::ReleaseDate), Some("1994-03-01"), "a gap is filled");
+}

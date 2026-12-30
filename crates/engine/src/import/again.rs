@@ -280,6 +280,9 @@ pub(super) fn releases_with(
     files: &[Option<Held>],
     catalog: &Catalog,
 ) -> Result<Vec<Release>> {
+    if game.files().next().is_none() {
+        return with_checksum(game, catalog);
+    }
     let content = || game.files().zip(files).filter(|((part, _), _)| !names_files(part));
     let ids: HashSet<i64> = match content().next() {
         Some(_) => content().filter_map(|(_, file)| Some(file.as_ref()?.id)).collect(),
@@ -311,6 +314,22 @@ pub(super) fn releases_with(
         !by_entry || same_entry().unwrap_or(false)
     };
     Ok(catalog.releases(&complete)?.into_iter().filter(fits).collect())
+}
+
+/// The games of the vault with the file whose SHA-1 an entry without its file recorded, as
+/// Skyscraper's cache does. The checksum makes it the same file, whatever its name.
+fn with_checksum(game: &FoundGame, catalog: &Catalog) -> Result<Vec<Release>> {
+    let sums: Vec<String> = game.entries.iter().filter_map(|entry| entry.sha1.clone()).collect();
+    if sums.is_empty() {
+        return Ok(Vec::new());
+    }
+    let files = catalog.files_with_sha1(&sums)?;
+    let mut ids: Vec<i64> =
+        (catalog.releases_with_files(&files)?.into_iter()).map(|(_, release)| release).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let releases = catalog.releases(&ids)?;
+    Ok(releases.into_iter().filter(|release| release.kind == ReleaseKind::Game).collect())
 }
 
 /// A game of the source with its files in the vault.

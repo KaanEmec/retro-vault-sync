@@ -273,7 +273,7 @@ impl Contents {
 
     fn link(&self, file: i64, kind: MediaType) -> NewMedia {
         let source = Some(self.source);
-        NewMedia { file, kind, region: None, language: None, disc: None, source }
+        NewMedia { file, kind, region: None, language: None, disc: None, source, smaller: false }
     }
 
     /// Adds BIOS files, tags, questions and the conditions of the files, and fills up to

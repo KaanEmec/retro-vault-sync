@@ -1,7 +1,8 @@
 //! Media and details for games that the vault has. The rules settle before the copy what an
 //! import may replace, on every route. The rule "Ask me" shows the differences side by side,
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
-//! rule, only by an answer for its own game, and a replaced picture stays in the vault.
+//! rule, only by an answer for its own game, and a replaced picture stays in the vault. A picture
+//! that the source may have made smaller never takes the place of one that the game has.
 
 use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
@@ -244,7 +245,8 @@ pub fn differences(
             let is_linked =
                 release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
             let had = had.get(&picture.kind).copied().unwrap_or_default();
-            if is_linked || !had.any || !seen.insert(picture.kind) {
+            // A picture that may have been made smaller only comes beside, so nothing is asked.
+            if is_linked || !had.any || picture.smaller || !seen.insert(picture.kind) {
                 continue;
             }
             let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
@@ -474,7 +476,14 @@ impl Settle<'_> {
             let had = had.get(&new.kind).copied().unwrap_or_default();
             let rule = self.overwrite.rule(kind);
             let is_first = seen.insert(new.kind);
-            match placing(rule, had, self.answers.of(kind, self.game, had.chosen), is_first) {
+            let placing =
+                match placing(rule, had, self.answers.of(kind, self.game, had.chosen), is_first) {
+                    // A picture that may have been made smaller never takes the place of the main
+                    // one. It comes beside it, where the person can choose it.
+                    Placing::Main { .. } | Placing::Ask if new.smaller => Placing::Link,
+                    placing => placing,
+                };
+            match placing {
                 Placing::Leave => {}
                 Placing::Link => {
                     brought.kept += usize::from(rule == Rule::Overwrite && had.chosen && is_first);

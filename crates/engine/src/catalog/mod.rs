@@ -59,6 +59,8 @@ const MIGRATIONS: &[&str] = &[
     // A main picture without a source was added by the person, before `add_own_media` marked
     // it as their choice (D-60).
     "UPDATE media SET chosen = 1 WHERE is_main AND source_id IS NULL;",
+    // Finds a game file by the SHA-1 that a source recorded for it, such as Skyscraper's cache.
+    "CREATE INDEX file_hashes_sha1 ON file_hashes(value) WHERE algo = 'sha1';",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

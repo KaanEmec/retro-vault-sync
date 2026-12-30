@@ -458,8 +458,9 @@ fn is_same(a: &Fingerprint, b: &Fingerprint) -> bool {
     !both.is_empty() && !is_other_size && both.iter().all(|(x, y)| x.eq_ignore_ascii_case(y))
 }
 
-/// The checksums that game lists hold, such as `<md5>` and `<crc32>` in those of Batocera.
-/// Only for a game without a file: a list can be older than the file beside it.
+/// The checksums that game lists hold, such as `<md5>` and `<crc32>` in those of Batocera, and
+/// the SHA-1 of Skyscraper's cache. Only for a game without a file: a list can be older than
+/// the file beside it.
 pub(super) fn listed(entries: &[SourceEntry]) -> Vec<Fingerprint> {
     let value = |entry: &SourceEntry, tag: &str, len: usize| {
         let (_, value) = entry.extra.iter().find(|(name, _)| name.eq_ignore_ascii_case(tag))?;
@@ -471,7 +472,10 @@ pub(super) fn listed(entries: &[SourceEntry]) -> Vec<Fingerprint> {
     let prints = entries.iter().map(|entry| Fingerprint {
         md5: value(entry, "md5", 32),
         crc32: value(entry, "crc32", 8),
+        sha1: entry.sha1.clone(),
         ..Fingerprint::default()
     });
-    prints.filter(|print| print.md5.is_some() || print.crc32.is_some()).collect()
+    prints
+        .filter(|print| print.md5.is_some() || print.crc32.is_some() || print.sha1.is_some())
+        .collect()
 }
