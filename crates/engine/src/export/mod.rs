@@ -143,6 +143,8 @@ pub struct PlannedFile {
     pub(crate) planned_as: Option<String>,
     /// A picture of another file type that would be shown instead, so it has to go.
     pub(crate) replaces: Option<String>,
+    /// What the device made out of our older picture. It would show them instead of this one.
+    pub(crate) old_copies: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

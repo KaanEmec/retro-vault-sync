@@ -82,18 +82,23 @@ pub(super) fn expected_size(slot: &MediaSlot, choice: &Choice) -> u64 {
     }
 }
 
-/// The path of a choice, and the same with every other type the launcher would take.
+/// The path of a choice, the same with every other type the launcher would take, and what the
+/// device can make out of it.
 pub(super) fn paths(
     target: &Target,
     choice: &Choice,
     game: &ExportGame,
     shared: bool,
-) -> (String, Vec<String>) {
+) -> (String, Vec<String>, Vec<String>) {
     let slot = &target.media[choice.slot];
     let path = |kind: &str| media_place(target, slot, game, kind, shared);
     let expected = path(&expected_type(slot, choice));
     let has_types = slot.path.contains("{ext}") && is_picture(choice.kind);
     let others = slot.formats.iter().filter(|_| has_types).map(|kind| path(kind));
     let others = others.filter(|other| *other != expected).collect();
-    (expected, others)
+    let copy = |path: &String| {
+        let slot = MediaSlot { path: path.clone(), ..slot.clone() };
+        media_place(target, &slot, game, "", shared)
+    };
+    (expected, others, slot.turned_into.iter().map(copy).collect())
 }

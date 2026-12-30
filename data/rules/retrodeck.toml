@@ -18,11 +18,12 @@ folders = "retrodeck"
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
 saves = ["retrodeck/saves", "retrodeck/states"]
+kept_at_home = ["retrodeck/ES-DE", "retrodeck/bios"]
 retroarch = ".var/app/net.retrodeck.retrodeck/config/retroarch"
 close = ["es-de"]
 steps = ["Start RetroDECK again."]
 help = [
-  "RetroDECK can keep its games on a card and its lists in the home folder. Export to the folders it uses.",
+  "RetroDECK can keep its games on a card and its lists in the home folder. Games on the card then get no titles and artwork from this app.",
   "RetroDECK reads its lists only when it starts.",
 ]
 not_established = ["How the built-in console list differs from the one of ES-DE 3.5.0."]

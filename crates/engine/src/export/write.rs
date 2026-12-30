@@ -395,7 +395,7 @@ impl<'a> Writer<'a> {
             }
         }
         // The launcher would put these older edits on top of the new list.
-        for path in pending.iter().filter(|_| all_there) {
+        for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
             let kept = keep_old(&root, &self.old_lists, path, self.progress);
             self.remove(path, kept, report)?;
         }

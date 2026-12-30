@@ -229,11 +229,9 @@ impl<'a> Assigner<'a> {
             for (choice, left_out) in
                 choices.chain(draft.left_out.iter().map(|choice| (choice, true)))
             {
-                let (path, mut others) = paths(self.target, choice, &draft.game.listed, shared);
-                let kinds = self.target.media[choice.slot].turned_into.iter();
-                let copies: Vec<String> =
-                    kinds.map(|kind| format!("{}.{kind}", split_type(&path).0)).collect();
-                others.extend(copies.iter().cloned());
+                let (path, mut others, copies) =
+                    paths(self.target, choice, &draft.game.listed, shared);
+                others.extend(copies.first().cloned());
                 let mut file = self.picture(&path, choice);
                 file.game = Some(index);
                 file.reason = if left_out {
@@ -330,6 +328,7 @@ impl PlannedFile {
             old_size: 0,
             planned_as: None,
             replaces: None,
+            old_copies: Vec::new(),
         }
     }
 }

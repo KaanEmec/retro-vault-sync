@@ -17,6 +17,7 @@ folders = "emudeck"
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
 saves = ["Emulation/saves"]
+kept_at_home = ["Emulation/storage/es-de", "Emulation/tools", "Emulation/bios"]
 retroarch = ".var/app/org.libretro.RetroArch/config/retroarch"
 close = ["es-de"]
 before = [

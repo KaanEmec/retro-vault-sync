@@ -19,6 +19,7 @@ sources = [
 folders = "retropie"
 file_systems = ["ext4"]
 lists = ["RetroPie/roms/{folder}/gamelist.xml", ".emulationstation/gamelists/{folder}/gamelist.xml"]
+system_list = "etc/emulationstation/gamelists/{folder}/gamelist.xml"
 bios = "RetroPie/BIOS"
 saves = ["RetroPie/roms/{folder}"]
 retroarch = ".config/retroarch"

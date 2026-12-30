@@ -156,7 +156,7 @@ Not tried. Runs on: Linux. Rules taken from version: 0.10.10b. [Rule file](../..
 
 ### Games not showing up?
 
-- RetroDECK can keep its games on a card and its lists in the home folder. Export to the folders it uses.
+- RetroDECK can keep its games on a card and its lists in the home folder. Games on the card then get no titles and artwork from this app.
 - RetroDECK reads its lists only when it starts.
 
 ### Not established

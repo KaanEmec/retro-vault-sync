@@ -192,11 +192,25 @@ impl Folder {
         self.former.iter().filter_map(|name| name.split(' ').next())
     }
 
+    /// The name that a version of the launcher uses, such as `8.3.0`.
+    pub fn name_in(&self, version: &str) -> &'static str {
+        let version = numbers(version);
+        let former = self.former.iter().filter_map(|former| former.split_once(" before "));
+        let mut known = former.filter(|(_, newer)| !version.is_empty() && version < numbers(newer));
+        known.next().map_or(self.name, |(name, _)| name)
+    }
+
     fn names(&self) -> impl Iterator<Item = &'static str> {
         let top = self.name.split('/').next();
         let names = [self.name].into_iter().chain(top).chain(self.also.iter().copied());
         names.chain(self.former_names())
     }
+}
+
+/// `8.4.1-stable` as 8, 4, 1.
+fn numbers(version: &str) -> Vec<u32> {
+    let end = version.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(version.len());
+    version[..end].split('.').map_while(|number| number.parse().ok()).collect()
 }
 
 /// What counts in a folder name. MinUI reads only the tag at the end, so `Super Nintendo (SFC)` is `SFC`.
