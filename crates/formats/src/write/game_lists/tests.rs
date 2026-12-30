@@ -3,7 +3,6 @@
 use super::*;
 use crate::model::Field;
 use crate::rules;
-use std::collections::BTreeMap;
 
 fn target(id: &str) -> &'static Target {
     rules::get(id).unwrap_or_else(|| panic!("no rule file for {id}"))
@@ -184,20 +183,12 @@ const SETTINGS: &str = "<?xml version=\"1.0\"?>\n\
     <string name=\"CollectionSystemsCustom\" value=\"Harbour\" />\n\
     <bool name=\"ParseGamelistOnly\" value=\"false\" />\n";
 
-fn destination(files: &BTreeMap<&str, &str>) -> Vec<String> {
-    let read = |path: &str| files.get(path).map(|text| text.as_bytes().to_vec());
-    let names = |_: &str| Vec::new();
-    let target = target("es-de-linux");
-    switched_on(target, &Destination { read: &read, files: &names }).unwrap_or_default()
-}
-
 #[test]
 fn game_lists_write_switches_on_beside_the_others_and_changes_nothing_else() {
-    let path = "ES-DE/settings/es_settings.xml";
-    assert_eq!(destination(&[(path, SETTINGS)].into()), ["Harbour"]);
+    assert_eq!(switched_on(SETTINGS.as_bytes()), ["Harbour"]);
     let changed = String::from_utf8(switch_on(SETTINGS.as_bytes(), &["Weekend"])).unwrap();
     assert_eq!(changed, SETTINGS.replace("\"Harbour\"", "\"Harbour,Weekend\""));
-    assert_eq!(destination(&[(path, changed.as_str())].into()), ["Harbour", "Weekend"]);
+    assert_eq!(switched_on(changed.as_bytes()), ["Harbour", "Weekend"]);
     // Once more changes nothing.
     assert_eq!(switch_on(changed.as_bytes(), &["Weekend", "Harbour"]), changed.as_bytes());
 }
@@ -210,13 +201,8 @@ fn game_lists_write_adds_the_setting_when_the_file_has_none() {
         String::from_utf8(switch_on(without.as_bytes(), &["Fish & Chips", "A,B"])).unwrap();
     let line = "<string name=\"CollectionSystemsCustom\" value=\"Fish &amp; Chips\" />\n";
     assert_eq!(changed, format!("{without}{line}"));
-    let path = "ES-DE/settings/es_settings.xml";
-    assert_eq!(destination(&[(path, changed.as_str())].into()), ["Fish & Chips"]);
-    // Before ES-DE's first start there is no file, and nothing to switch on in.
-    assert!(destination(&BTreeMap::new()).is_empty());
-    let read = |_: &str| None;
-    let none = |_: &str| Vec::new();
-    let empty = Destination { read: &read, files: &none };
-    assert_eq!(switched_on(target("es-de-linux"), &empty), None);
-    assert_eq!(switched_on(target("batocera"), &empty), None);
+    assert_eq!(switched_on(changed.as_bytes()), ["Fish & Chips"]);
+    assert!(switched_on(without.as_bytes()).is_empty());
+    assert!(target("es-de-linux").game_lists.switch.is_some());
+    assert!(target("batocera").game_lists.switch.is_none());
 }

@@ -2,7 +2,7 @@
 //! games that are at the destination go into.
 
 use super::place::{database, place, shown};
-use super::{Destination, WriteError, device_root};
+use super::{WriteError, device_root};
 use crate::model::ExportGame;
 use crate::playlist;
 use crate::rules::{DiscLayout, Target};
@@ -93,14 +93,11 @@ fn fill(target: &Target, line: &str, root: &str, game: &ExportGame) -> String {
 /// The setting of ES-DE's settings file that names the lists it shows, with commas between them.
 const SETTING: &str = "CollectionSystemsCustom";
 
-/// The lists that the launcher's settings switch on. `None` when the target has no such file or
-/// the destination doesn't have it, as before the launcher's first start.
-pub fn switched_on(target: &Target, destination: &Destination) -> Option<Vec<String>> {
-    let path = target.game_lists.switch.as_ref()?;
-    let bytes = (destination.read)(path)?;
-    let text = String::from_utf8_lossy(&bytes);
+/// The lists that the launcher's settings file switches on.
+pub fn switched_on(settings: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(settings);
     let value = setting(&text).map_or_else(String::new, |(_, value)| value);
-    Some(value.split(',').filter(|name| !name.is_empty()).map(str::to_string).collect())
+    value.split(',').filter(|name| !name.is_empty()).map(str::to_string).collect()
 }
 
 /// The settings file with these lists switched on as well. Everything else stays as it is. A

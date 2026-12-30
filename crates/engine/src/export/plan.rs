@@ -8,15 +8,18 @@ use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
 use super::place::{self, Look, Notice, name_rules};
-use super::places::common_rules;
+use super::places::{Places, common_rules};
 use super::records::Records;
 use super::states::Destination;
 use super::warnings::{Checker, Subject};
-use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
+use super::{
+    Blocker, Missing, Plan, PlannedFile, PlannedGame, PlannedList, Reason, Request, Source, State,
+    Switch, What,
+};
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
 use crate::drive::{drive_of, usual_block};
-use crate::file_names::FileSystem;
+use crate::file_names::{FileSystem, holds};
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
@@ -25,6 +28,7 @@ use formats::model::{ExportGame, MediaType};
 use formats::paths::file_name;
 use formats::rules::{self, Target};
 use formats::systems;
+use formats::write::{self, GameList, WriteError, list_place};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -74,11 +78,12 @@ pub(super) fn build(
     let common = common_rules(&rules);
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
-    let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
+    let (mut drafts, losses, mut checker, hashes, game_lists) = catalog.read(|| {
         let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
         let checker = Checker::new(catalog, target, arcade)?;
         let hashes = set_hashes(catalog, &checker, &drafts)?;
-        Ok((drafts, losses, checker, hashes))
+        let game_lists = chosen_lists(catalog, &request.game_lists)?;
+        Ok((drafts, losses, checker, hashes, game_lists))
     })?;
 
     if let Some(depth) = target.roms.max_depth {
@@ -137,6 +142,8 @@ pub(super) fn build(
         notes: Vec::new(),
         blockers,
         request,
+        game_lists,
+        switch: None,
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();
@@ -149,6 +156,7 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
+    add_game_lists(vault, &mut plan, &records, &rules, progress)?;
     plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);
@@ -318,6 +326,235 @@ fn add_lists(
     Ok(())
 }
 
+/// The person's lists that go along, with their games. A list that is gone since is left out.
+fn chosen_lists(catalog: &Catalog, ids: &[i64]) -> Result<Vec<PlannedList>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all = catalog.game_lists()?;
+    let mut chosen = Vec::new();
+    for list in ids.iter().filter_map(|id| all.iter().find(|list| list.id == *id)) {
+        let (games, why) = match list.broken {
+            true => (Vec::new(), Some("This version of the app can't read its rule.".to_string())),
+            false => (catalog.list_games(list.id)?, None),
+        };
+        let (id, name, path) = (list.id, list.name.clone(), None);
+        chosen.push(PlannedList { id, name, path, why, games, entries: 0, missing: Vec::new() });
+    }
+    Ok(chosen)
+}
+
+/// Each of the person's lists as a file of its own with the games that will be there, the games
+/// that won't, and the launcher's settings that show the lists.
+fn add_game_lists(
+    vault: &Vault,
+    plan: &mut Plan,
+    records: &Records,
+    rules: &[Vec<FileSystem>],
+    progress: &dyn Progress,
+) -> Result<()> {
+    if plan.game_lists.is_empty() {
+        return Ok(());
+    }
+    let target = plan.target.clone();
+    for list in plan.game_lists.iter_mut().filter(|list| list.why.is_none()) {
+        let name_rules = |path: &str| &rules[plan.places.split(path).0];
+        match (list_place(&target, &list.name), &target.game_lists.none) {
+            (Some(path), _) if holds(file_name(&path), name_rules(&path)) => list.path = Some(path),
+            (Some(_), _) => list.why = Some(Reason::NameRefused.text()),
+            (None, Some(why)) => list.why = Some(why.clone()),
+            (None, None) => {
+                list.why = Some("The launcher uses this name for a file of its own.".into());
+            }
+        }
+    }
+    let lists = missing(vault, plan, |index| !plan.files[index].is_blocked())?;
+    plan.game_lists = lists;
+    let members = members(plan, |index| !plan.files[index].is_blocked());
+    let root = plan.request.root_on_device.as_deref();
+    let rendered = match write::render_game_lists(&target, root, &members) {
+        Ok(rendered) => rendered,
+        Err(WriteError::DeviceRoot { example, why, .. }) => {
+            plan.blockers.push(Blocker::DeviceRoot { example, why });
+            Vec::new()
+        }
+        Err(WriteError::LaunchCommand { example, why, .. }) => {
+            plan.blockers.push(Blocker::LaunchCommand { example, why });
+            Vec::new()
+        }
+    };
+    let mut destination = Destination::new(&plan.places, rules, records, progress);
+    let mut files = Vec::new();
+    for (path, bytes) in rendered {
+        let list = plan.game_lists.iter_mut().find(|list| list.path.as_ref() == Some(&path));
+        let Some(list) = list else { continue };
+        list.entries = members.iter().find(|m| m.name == list.name).map_or(0, |m| m.games.len());
+        let mut file = list_file(vault.id(), list.id, path, bytes);
+        // The launcher's own list, such as the playlist of a console, goes first.
+        if plan.files.iter().any(|planned| planned.path == file.path) {
+            file.state = State::Excluded;
+            file.reason = Some(Reason::NameTaken { by: "The list of a console".into() });
+        } else {
+            destination.judge_list(&mut file)?;
+        }
+        files.push(file);
+    }
+    drop(destination);
+    plan.files.extend(files);
+    for list in &plan.game_lists {
+        if let Some(why) = &list.why {
+            plan.notes.push((list.name.clone(), why.clone()));
+        }
+        let Some(path) = &list.path else { continue };
+        for game in &list.missing {
+            let text =
+                format!("{} won't be at the destination, so the list doesn't name it.", game.title);
+            plan.notes.push((plan.places.shown(path), text));
+        }
+        if target.game_lists.switch.is_some() && list.name.contains(',') {
+            let text =
+                "The launcher's settings can't name a list with a comma. Switch it on there.";
+            plan.notes.push((plan.places.shown(path), text.into()));
+        }
+    }
+    let names = lists_there(plan, |file| plan.is_written(file) || file.state == State::Identical);
+    plan.switch = switch(&plan.target, &plan.places, &names)?;
+    if let Some(Switch { path, names, is_there: true }) = &plan.switch
+        && plan.request.switch_on_lists
+        && let Some(file) = switch_file(&plan.places, path, names)?
+    {
+        plan.files.push(file);
+    }
+    Ok(())
+}
+
+/// The games of each list that won't be at the destination, and why.
+fn missing(
+    vault: &Vault,
+    plan: &Plan,
+    is_there: impl Fn(usize) -> bool,
+) -> Result<Vec<PlannedList>> {
+    let absent = incomplete(plan, &is_there);
+    let chosen: HashMap<i64, usize> =
+        plan.games.iter().enumerate().map(|(at, g)| (g.release, at)).collect();
+    let not_there = |at: usize| -> Option<Reason> {
+        if let Some(reason) = &plan.games[at].excluded {
+            return Some(reason.clone());
+        }
+        let files = plan.files.iter().filter(|file| file.game == Some(at));
+        let mut reasons =
+            files.filter(|file| file.what == What::Game).filter_map(|f| f.reason.clone());
+        absent.contains(&at).then(|| reasons.next().unwrap_or(Reason::ChangedThere))
+    };
+    let mut lists = plan.game_lists.clone();
+    let mut unchosen = Vec::new();
+    for list in lists.iter_mut().filter(|list| list.path.is_some()) {
+        for &release in &list.games {
+            let (title, reason) = match chosen.get(&release) {
+                None => (String::new(), None),
+                Some(&at) => match not_there(at) {
+                    Some(reason) => (plan.games[at].title.clone(), Some(reason)),
+                    None => continue,
+                },
+            };
+            unchosen.extend(reason.is_none().then_some(release));
+            list.missing.push(Missing { release, title, reason });
+        }
+    }
+    if !unchosen.is_empty() {
+        let titles: HashMap<i64, String> = vault
+            .catalog
+            .releases(&unchosen)?
+            .into_iter()
+            .map(|release| (release.id, release.title().to_string()))
+            .collect();
+        for game in
+            lists.iter_mut().flat_map(|list| &mut list.missing).filter(|game| game.reason.is_none())
+        {
+            game.title = titles.get(&game.release).cloned().unwrap_or_default();
+        }
+    }
+    Ok(lists)
+}
+
+/// Each list with its games that will be at the destination, in its order. `is_there` answers for
+/// each file of the plan.
+pub(super) fn members(plan: &Plan, is_there: impl Fn(usize) -> bool) -> Vec<GameList> {
+    let absent = incomplete(plan, &is_there);
+    let present: HashMap<i64, &PlannedGame> = plan
+        .games
+        .iter()
+        .enumerate()
+        .filter(|(at, game)| game.excluded.is_none() && !game.needed && !absent.contains(at))
+        .map(|(_, game)| (game.release, game))
+        .collect();
+    let lists = plan.game_lists.iter().filter(|list| list.path.is_some());
+    let list = |list: &PlannedList| GameList {
+        name: list.name.clone(),
+        games: list
+            .games
+            .iter()
+            .filter_map(|id| present.get(id))
+            .map(|g| g.listed.clone())
+            .collect(),
+    };
+    lists.map(list).collect()
+}
+
+/// A list as one file. Its record tells it from the launcher's own files and from the lists of
+/// another vault.
+pub(super) fn list_file(vault: &str, list: i64, path: String, bytes: Vec<u8>) -> PlannedFile {
+    PlannedFile {
+        size: bytes.len() as u64,
+        source: Source::Bytes(bytes),
+        made_from: GAME_LIST.into(),
+        games: format!("{vault}/list/{list}"),
+        ..PlannedFile::new(&path, What::GameList)
+    }
+}
+
+/// What the record of a game list holds instead of the fingerprint of an original.
+pub(super) const GAME_LIST: &str = "game list";
+
+/// The names of the lists whose files will be the app's at the destination.
+pub(super) fn lists_there(plan: &Plan, is_ours: impl Fn(&PlannedFile) -> bool) -> Vec<String> {
+    let files = plan.files.iter().filter(|file| file.what == What::GameList && is_ours(file));
+    let paths: Vec<&String> = files.map(|file| &file.path).collect();
+    let lists = plan
+        .game_lists
+        .iter()
+        .filter(|list| list.path.as_ref().is_some_and(|p| paths.contains(&p)));
+    lists.map(|list| list.name.clone()).collect()
+}
+
+/// The launcher's settings file and the lists in `names` that it doesn't show yet.
+pub(super) fn switch(target: &Target, places: &Places, names: &[String]) -> Result<Option<Switch>> {
+    let Some((path, old)) = lists::settings(target, places)? else { return Ok(None) };
+    let on = old.as_deref().map(write::switched_on).unwrap_or_default();
+    // A comma would split the name in two there.
+    let off = names.iter().filter(|name| !on.contains(name) && !name.contains(','));
+    let names: Vec<String> = off.cloned().collect();
+    Ok((!names.is_empty()).then_some(Switch { path, names, is_there: old.is_some() }))
+}
+
+/// The settings file with these lists switched on, when it is there.
+pub(super) fn switch_file(
+    places: &Places,
+    path: &str,
+    names: &[String],
+) -> Result<Option<PlannedFile>> {
+    let Some(old) = lists::read(places, path)? else { return Ok(None) };
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let bytes = write::switch_on(&old, &names);
+    Ok(Some(PlannedFile {
+        state: State::Updated,
+        size: bytes.len() as u64,
+        old_size: old.len() as u64,
+        source: Source::Bytes(bytes),
+        ..PlannedFile::new(path, What::List)
+    }))
+}
+
 /// One notice for all consoles with their old lists below the same folder.
 fn hidden_lists(hidden: Vec<(String, PathBuf)>) -> impl Iterator<Item = Notice> {
     let mut places: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -408,5 +645,7 @@ fn needed(plan: &Plan, is_here: impl Fn(&PlannedFile) -> bool) -> u64 {
     added.saturating_sub(freed) + largest.unwrap_or(0) + kept
 }
 
+#[cfg(test)]
+mod game_lists;
 #[cfg(test)]
 mod tests;

@@ -161,6 +161,11 @@ fn clashes(paths: &[String], rules: &[FileSystem]) -> Vec<Vec<usize>> {
         .collect()
 }
 
+/// Whether a drive with these rules holds a file of this name as it is.
+pub fn holds(name: &str, rules: &[FileSystem]) -> bool {
+    !name.contains('/') && safe_name(name, rules) == name
+}
+
 fn safe_name(name: &str, rules: &[FileSystem]) -> String {
     if matches!(name, "" | "." | "..") {
         return "_".into();
