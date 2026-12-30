@@ -23,7 +23,7 @@ retroarch = ".var/app/net.retrodeck.retrodeck/config/retroarch"
 close = ["es-de"]
 steps = ["Start RetroDECK again."]
 help = [
-  "RetroDECK can keep its games on a card and its lists in the home folder. Games on the card then get no titles and artwork from this app.",
+  "RetroDECK can keep its games on a card and its lists in the home folder. Choose the folder of each part before the export, or games on the card get no titles and artwork.",
   "RetroDECK reads its lists only when it starts.",
 ]
 not_established = ["How the built-in console list differs from the one of ES-DE 3.5.0."]

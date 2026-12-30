@@ -9,6 +9,7 @@ use engine::Error;
 use engine::catalog::operations::{
     self as stored, OperationKind, OperationState, Reached, StopReason, Stopped,
 };
+use engine::export::journal;
 use engine::progress::Progress;
 use engine::vault::Vault;
 use formats::detect;
@@ -297,6 +298,9 @@ pub(crate) fn why(vault: &Vault, id: i64, error: &ApiError) -> Stopped {
     }
     // An import reads from this place and an export writes to it.
     let place = vault.catalog.operation(id).map(|(stored, ..)| stored.place).unwrap_or_default();
+    // Or to several, and then it is the one that is away.
+    let away = journal::away(vault, id).ok().flatten();
+    let place = away.map_or(place, |folder| folder.display().to_string());
     let is_gone = !Path::new(&place).try_exists().unwrap_or(false);
     match error.kind {
         _ if is_gone => stopped(StopReason::DriveGone, place),

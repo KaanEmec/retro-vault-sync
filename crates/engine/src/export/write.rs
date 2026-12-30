@@ -4,14 +4,12 @@
 use super::artwork::{self, Fitted};
 use super::journal::{self, Stored, ready};
 use super::layout::split_type;
-use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
+use super::records::Records;
 use super::report::{Item, Report};
-use super::states::in_the_way;
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
 use super::{Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, first_of, lists, place};
 use crate::catalog::operations::OperationState;
-use crate::drive::{check_same, within};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -41,7 +39,7 @@ pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let mut stored = journal::open(vault, operation, &journal::UNFINISHED)?;
-    check_same(&stored.identity)?;
+    stored.check_same()?;
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
     let plan = plan(vault, stored.request.clone(), progress)?;
@@ -90,7 +88,7 @@ struct Writer<'a> {
     vault: &'a Vault,
     plan: Plan,
     progress: &'a dyn Progress,
-    manifest: Manifest,
+    records: Records,
     kept_in: String,
     /// By position in the plan.
     there: Vec<bool>,
@@ -112,22 +110,23 @@ impl<'a> Writer<'a> {
         again: bool,
         progress: &'a dyn Progress,
     ) -> Result<Self> {
-        let rules = place::name_rules(&plan.file_system, &plan.target);
-        let mut manifest = Manifest::load(&plan.request.root, &rules)?;
-        manifest.open(vault.id())?;
-        let root = &plan.request.root;
+        let rules = plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target));
+        let rules: Vec<_> = rules.collect();
+        let mut records = Records::load(&plan.places, &plan.target, &rules)?;
+        records.open(vault.id())?;
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.
             // Or a folder has the name.
-            State::Conflicting => root.join(&file.path).is_file(),
+            State::Conflicting => plan.places.join(&file.path).is_file(),
             _ => true,
         };
         // The stop may have come before the drive kept the names of the files that arrived.
         let named = plan.files.iter().filter(|file| again || plan.is_written(file));
         let mut folders = BTreeSet::new();
         for file in named {
-            let place = root.join(&file.path);
+            let place = plan.places.join(&file.path);
+            let root = plan.places.of(&file.path).0;
             let above = place.ancestors().skip(1).take_while(|folder| folder.starts_with(root));
             // Those above a known folder are known, too.
             above.map(Path::to_path_buf).find(|folder| !folders.insert(folder.clone()));
@@ -143,7 +142,7 @@ impl<'a> Writer<'a> {
             vault,
             plan,
             progress,
-            manifest,
+            records,
         })
     }
 
@@ -167,12 +166,12 @@ impl<'a> Writer<'a> {
         self.remove_caches(report)?;
         // A list must not name a file that a pulled card or a power cut takes away again.
         self.progress.report("lists", self.done, self.total, "");
-        settle(&self.folders, &self.manifest)?;
+        settle(&self.folders, &self.records)?;
         let stale = self.lists(report)?;
-        settle(&self.folders, &self.manifest)?;
+        settle(&self.folders, &self.records)?;
         if !self.replaced.is_empty() {
             self.remove_replaced(&stale, report)?;
-            settle(&self.folders, &self.manifest)?;
+            settle(&self.folders, &self.records)?;
         }
 
         let absent = incomplete(&self.plan, |index| self.there[index]);
@@ -181,7 +180,7 @@ impl<'a> Writer<'a> {
         });
         (report.games, report.games_added) =
             games.fold((0, 0), |(all, new), (_, game)| (all + 1, new + usize::from(game.is_new)));
-        self.manifest.save(self.vault.id())
+        self.records.save(self.vault.id())
     }
 
     fn send_planned(
@@ -193,7 +192,7 @@ impl<'a> Writer<'a> {
         let file = self.plan.files[index].clone();
         // When it fails, an older file of that name is still whole.
         self.there[index] = self.send(&file, bytes, report)?
-            || within(&self.plan.request.root, &file.path).is_ok_and(|place| place.is_file());
+            || self.plan.places.within(&file.path).is_ok_and(|place| place.is_file());
         Ok(())
     }
 
@@ -210,10 +209,10 @@ impl<'a> Writer<'a> {
             self.progress.system(&self.plan.games[game].system);
         }
         self.progress.report("copying", self.done, self.total, &file.path);
-        let root = &self.plan.request.root;
+        let places = &self.plan.places;
         let sent = bytes.and_then(|bytes| {
             let checking = || self.progress.report("checking", self.done, self.total, &file.path);
-            put(root, &mut self.manifest, file, &bytes, self.progress, &checking)
+            put(places, &mut self.records, file, &bytes, self.progress, &checking)
         });
         self.done += file.size;
         let reason = match sent {
@@ -234,13 +233,13 @@ impl<'a> Writer<'a> {
             Err(error) => self.only_here(error)?,
         };
         let title = file.game.map(|game| self.plan.games[game].title.clone());
-        report.failed.push(Item { title, path: Some(file.path.clone()), reason });
+        report.failed.push(Item { title, path: Some(self.plan.places.shown(&file.path)), reason });
         Ok(false)
     }
 
     /// The reason to go on without one file, or the error when nothing more can be written.
     fn only_here(&self, error: Error) -> Result<Reason> {
-        check_same(&self.plan.identity)?;
+        self.plan.check_same()?;
         self.vault.check_present()?;
         let is_full = matches!(&error, Error::Io { source, .. }
             if source.kind() == ErrorKind::StorageFull);
@@ -313,15 +312,15 @@ impl<'a> Writer<'a> {
     /// Lists with exactly the games and pictures that arrived. Returns those that had to stay
     /// as they were.
     fn lists(&mut self, report: &mut Report) -> Result<BTreeSet<String>> {
-        let root = self.plan.request.root.clone();
+        let places = self.plan.places.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
         let device = self.plan.request.root_on_device.as_deref();
-        let rendered = lists::render(&self.plan.target, &root, device, &games)?;
+        let rendered = lists::render(&self.plan.target, &places, device, &games)?;
         let lists::Rendered::Lists { lists, pending, .. } = rendered else {
             return Err(Error::Refused("the lists need the path that the device uses".into()));
         };
-        let is_list = |item: &Item| lists.iter().any(|list| Some(&list.path) == item.path.as_ref());
-        report.skipped.retain(|item| !is_list(item));
+        let shown: BTreeSet<_> = lists.iter().map(|list| Some(places.shown(&list.path))).collect();
+        report.skipped.retain(|item| !shown.contains(&item.path));
         let mut stale = BTreeSet::new();
         let mut all_there = true;
         for list in lists {
@@ -331,11 +330,12 @@ impl<'a> Writer<'a> {
                 State::Excluded => {
                     stale.insert(list.path.clone());
                     let reason = list.reason.unwrap_or(Reason::UnreadableList);
-                    report.skipped.push(Item { title: None, path: Some(list.path), reason });
+                    let path = Some(places.shown(&list.path));
+                    report.skipped.push(Item { title: None, path, reason });
                 }
                 State::New | State::Updated => {
                     let kept = match list.state {
-                        State::Updated => keep_old(&root, &self.kept_in, &list.path, self.progress),
+                        State::Updated => self.keep_old(&list.path),
                         _ => Ok(()),
                     };
                     let bytes = kept.map(|()| Bytes::Text(list.bytes));
@@ -349,11 +349,17 @@ impl<'a> Writer<'a> {
         }
         // The launcher would put these older edits on top of the new list.
         for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
-            let kept = keep_old(&root, &self.kept_in, path, self.progress);
+            let kept = self.keep_old(path);
             self.remove(path, kept, report)?;
         }
-        forget_oldest(&root, &self.kept_in)?;
+        places.folders().try_for_each(|folder| forget_oldest(folder, &self.kept_in))?;
         Ok(stale)
+    }
+
+    /// In the place that the list lies in.
+    fn keep_old(&self, path: &str) -> Result<()> {
+        let (folder, path) = self.plan.places.of(path);
+        keep_old(folder, &self.kept_in, path, self.progress)
     }
 
     /// Removes the pictures that no list names any more. A stop before this is no harm: the next
@@ -370,16 +376,17 @@ impl<'a> Writer<'a> {
             if file.game.is_some_and(is_stale) {
                 continue;
             }
-            let (root, kept_in) = (&self.plan.request.root, &self.kept_in);
-            match remove_older(root, &mut self.manifest, &file, kept_in, self.progress) {
+            let (places, kept_in) = (&self.plan.places, &self.kept_in);
+            match remove_older(places, &mut self.records, &file, kept_in, self.progress) {
                 Ok(older) => {
                     let text = format!("Replaced by {}.", file_name(&file.path));
-                    report.notes.extend(older.map(|older| (older, text)));
-                    moved.extend(file.old_copies);
+                    report.notes.extend(older.map(|older| (places.shown(&older), text)));
+                    moved.extend(file.old_copies.iter().map(|copy| places.shown(copy)));
                 }
                 Err(error) => {
                     let reason = self.only_here(error)?;
-                    report.failed.push(Item { title: None, path: Some(file.path), reason });
+                    let path = Some(self.plan.places.shown(&file.path));
+                    report.failed.push(Item { title: None, path, reason });
                 }
             }
         }
@@ -398,7 +405,7 @@ impl<'a> Writer<'a> {
         let mut removed = Vec::new();
         for path in caches {
             if self.remove(&path, Ok(()), report)? {
-                removed.push(path);
+                removed.push(self.plan.places.shown(&path));
             }
         }
         if let Some(name) = first_of(&removed.iter().collect::<Vec<_>>()) {
@@ -411,11 +418,11 @@ impl<'a> Writer<'a> {
     /// Removes a file that would hide the new list, unless `ready` says that it must stay.
     /// Answers whether one was there and is gone.
     fn remove(&self, path: &str, ready: Result<()>, report: &mut Report) -> Result<bool> {
-        if in_the_way(&self.plan.request.root, path).is_some() {
+        if self.plan.places.in_the_way(path).is_some() {
             return Ok(false);
         }
         let removed = ready.and_then(|()| {
-            let place = within(&self.plan.request.root, path)?;
+            let place = self.plan.places.within(path)?;
             if place.is_file() {
                 fs::remove_file(&place).at(place)?;
                 return Ok(true);
@@ -424,7 +431,8 @@ impl<'a> Writer<'a> {
         });
         removed.or_else(|error| {
             let reason = self.only_here(error)?;
-            report.failed.push(Item { title: None, path: Some(path.into()), reason });
+            let path = Some(self.plan.places.shown(path));
+            report.failed.push(Item { title: None, path, reason });
             Ok(false)
         })
     }

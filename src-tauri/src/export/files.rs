@@ -28,7 +28,10 @@ pub struct PlannedFile {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conflict {
+    /// Names the file in an answer.
     pub path: String,
+    /// What the person sees of it.
+    pub place: String,
     pub title: Option<String>,
     pub vault_bytes: u64,
     pub destination_bytes: u64,
@@ -49,7 +52,7 @@ pub fn planned_files(
     let planned = planned(app, &plan_id)?;
     let plan = &planned.plan;
     let row = |file: &EnginePlannedFile| PlannedFile {
-        path: file.path.clone(),
+        path: plan.places.shown(&file.path),
         state,
         bytes: file.size,
         title: title(plan, file),
@@ -68,13 +71,14 @@ fn title(plan: &Plan, file: &EnginePlannedFile) -> Option<String> {
 }
 
 fn size_there(plan: &Plan, file: &EnginePlannedFile) -> Option<u64> {
-    let there = std::fs::metadata(plan.request.root.join(&file.path));
+    let there = plan.places.within(&file.path).ok()?.metadata();
     there.ok().map(|about| about.len())
 }
 
 pub fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
     plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| Conflict {
         path: file.path.clone(),
+        place: plan.places.shown(&file.path),
         title: title(plan, file),
         vault_bytes: file.size,
         destination_bytes: file.shown.as_ref().map_or(0, |shown| shown.size),

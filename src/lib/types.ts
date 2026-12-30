@@ -561,10 +561,27 @@ export type DestinationProblem =
   | 'read_only'
   | 'in_vault'
   | 'in_source'
+  /** Another part of the same export goes there. */
+  | 'overlap'
   /** The handheld has to start once with this card first. */
   | 'not_prepared'
   /** Recognised, but there are no rules to write it. */
   | 'unsupported'
+
+/** Parts of a library that can have a folder of their own. */
+export type LibraryPart = 'games' | 'pictures' | 'lists'
+export type LibraryFolders = Partial<Record<LibraryPart, string>>
+
+/** Where an export puts one part, for a launcher that doesn't need everything in one folder. */
+export interface ExportFolder {
+  part: LibraryPart
+  /** `null` when the launcher keeps this part elsewhere and nothing says where. */
+  path: string | null
+  /** The request has to name it, because the location alone doesn't lead there. */
+  isApart: boolean
+  freeBytes: number | null
+  problem: DestinationProblem | null
+}
 
 export interface ExportTarget {
   id: string
@@ -590,6 +607,8 @@ export interface ExportScope {
 export interface ExportRequest {
   path: string
   targetId: string
+  /** Parts that go to a folder of their own. */
+  folders?: LibraryFolders
   /** The root as the device names it, such as `/storage/1A2B-3C4D`, when the person said so. */
   deviceRoot?: string
   scope: ExportScope
@@ -631,6 +650,8 @@ export interface ExportPlan {
   excludedGames: number
   bytes: number
   freeBytes: number
+  /** One for each drive that is written to. Folders on one drive count together. */
+  drives: ExportDrive[]
   systems: ExportSystem[]
   media: ExportMedia[]
   /** Names of BIOS and support files that go along. */
@@ -648,6 +669,12 @@ export interface ExportPlan {
   arcadeList: ArcadeList | null
 }
 
+export interface ExportDrive {
+  path: string
+  bytes: number
+  freeBytes: number
+}
+
 export interface NotKnown {
   text: string
   games: number
@@ -663,7 +690,8 @@ export interface ChosenCover {
 
 export type ExportBlocker =
   | { cause: 'nothing_chosen' }
-  | { cause: 'space'; missingBytes: number }
+  /** `folder` says where, when the export writes to several. */
+  | { cause: 'space'; missingBytes: number; folder?: string }
   | { cause: 'file_too_large'; name: string }
   | { cause: 'program_open'; name: string }
   | { cause: 'conflicts'; files: number }
@@ -725,7 +753,7 @@ export interface ExportWarning {
 export type PlannedFileState = 'new' | 'identical' | 'updated' | 'excluded' | 'conflicting'
 
 export interface PlannedFile {
-  /** Relative to the destination. */
+  /** Relative to the destination, or the whole path in a folder of its own. */
   path: string
   state: PlannedFileState
   bytes: number
@@ -737,7 +765,10 @@ export interface PlannedFile {
 }
 
 export interface Conflict {
+  /** Names the file in an answer. */
   path: string
+  /** What the person sees of it. */
+  place: string
   title: string | null
   vaultBytes: number
   destinationBytes: number
@@ -794,6 +825,8 @@ export interface Report {
   operation: Operation
   /** Exact root folder. */
   root: string
+  /** Parts of an export that have a folder of their own. */
+  folders: LibraryFolders
   gamesAdded: number
   filesWritten: number
   filesIdentical: number

@@ -7,11 +7,13 @@ use crate::state::App;
 use engine::catalog::operations::OperationKind;
 use engine::error::IoPath;
 use engine::export::Request;
+use engine::export::place::Part;
 use engine::export::report::{Item, Report as ExportReport};
 use engine::import::plan::Saves;
 use engine::import::{self, Report as ImportReport};
 use engine::vault::Vault;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -20,6 +22,8 @@ use std::path::PathBuf;
 pub struct Report {
     pub operation: Operation,
     pub root: PathBuf,
+    /// Parts of an export that have a folder of their own.
+    pub folders: BTreeMap<Part, PathBuf>,
     pub games_added: usize,
     pub files_written: usize,
     pub files_identical: usize,
@@ -59,6 +63,7 @@ fn empty(operation: Operation, root: PathBuf) -> Report {
     Report {
         operation,
         root,
+        folders: BTreeMap::new(),
         games_added: 0,
         files_written: 0,
         files_identical: 0,
@@ -121,6 +126,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
     Ok(Report {
         operation,
         root,
+        folders: done.folders,
         games_added: done.games_added,
         files_written: done.files_written,
         files_identical: done.files_identical,
@@ -189,6 +195,10 @@ fn without_names(vault: &Vault, report: &Report) -> Result<String> {
 fn with_names(report: &Report) -> String {
     let mut lines = header(report);
     lines.push(format!("Folder: {}", report.root.display()));
+    let apart = report.folders.iter();
+    lines.extend(
+        apart.map(|(part, folder)| format!("Folder of the {}: {}", part.noun(), folder.display())),
+    );
     lines.extend(counts(report));
     if let Some(saves) = &report.saves {
         lines.push(format!("Saved games: {}", saves.place.display()));

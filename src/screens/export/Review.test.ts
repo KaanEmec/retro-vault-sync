@@ -163,7 +163,8 @@ test('a folder with the name of a file is named, and the file can only be left o
   const blocked = 'A folder with this name is there.'
   const { user } = await planned(({ conflicts, request }) => {
     const answer = request.answers[0]?.action ?? null
-    const conflict = { path: 'ROMs/gba/Orbit.gba', title: 'Orbit', vaultBytes: 1 }
+    const place = 'ROMs/gba/Orbit.gba'
+    const conflict = { path: place, place, title: 'Orbit', vaultBytes: 1 }
     conflicts = [{ ...conflict, destinationBytes: 0, blocked, shown: null, answer }]
     if (answer) return { conflicts }
     return { conflicts, outcome: 'blocked', blockers: [{ cause: 'conflicts', files: 1 }] }

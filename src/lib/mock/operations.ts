@@ -36,6 +36,7 @@ export function earlierReport(): T.Report {
       stopped: null,
     },
     root: '/Games/Library',
+    folders: {},
     gamesAdded: 0,
     filesWritten: 8,
     filesIdentical: 0,

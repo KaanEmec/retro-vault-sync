@@ -2,7 +2,7 @@
 
 use super::layout::split_type;
 use super::media::Choice;
-use super::place::Notice;
+use super::place::{Notice, Part};
 use super::warnings::{Cause, Checks};
 use super::{Plan, PlannedFile, Reason, State, What};
 use crate::Result;
@@ -70,7 +70,7 @@ pub struct ChosenCover {
 pub struct Item {
     /// The game, if it is about one.
     pub title: Option<String>,
-    /// Below the export root, if it is about one file.
+    /// Below the export root or the whole path, if it is about one file.
     pub path: Option<String>,
     pub reason: Reason,
 }
@@ -94,6 +94,9 @@ pub struct Report {
     pub target: String,
     pub target_name: String,
     pub root: PathBuf,
+    /// What lies apart from the root.
+    #[serde(default)]
+    pub folders: BTreeMap<Part, PathBuf>,
     /// Chosen games that are at the destination.
     pub games: usize,
     pub games_added: usize,
@@ -316,7 +319,7 @@ impl Report {
         };
         let files = plan.files.iter().filter(stays).filter_map(|file| {
             let reason = file.reason.clone()?;
-            Some(Item { title: title(file), path: Some(file.path.clone()), reason })
+            Some(Item { title: title(file), path: Some(plan.places.shown(&file.path)), reason })
         });
         let games = plan.games.iter().filter_map(|game| {
             let reason = game.excluded.clone()?;
@@ -339,6 +342,7 @@ impl Report {
             target: plan.target.id.clone(),
             target_name: plan.target.name.clone(),
             root: plan.request.root.clone(),
+            folders: plan.request.folders.clone(),
             games: plan.included().count(),
             games_added: plan.included().filter(|game| game.is_new).count(),
             files_written: new.len(),

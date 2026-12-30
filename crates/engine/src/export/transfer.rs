@@ -1,9 +1,8 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
-use super::manifest::{
-    Entry, Manifest, Owner, create, create_folders, remove_companion, temporary,
-};
-use super::states::in_the_way;
+use super::manifest::{Entry, Owner, create, create_folders, remove_companion, temporary};
+use super::places::Places;
+use super::records::Records;
 use super::{KEPT, PlannedFile, Reason, Shown, State, What};
 use crate::drive::within;
 use crate::durable::hand_over;
@@ -40,33 +39,31 @@ pub(super) enum Bytes {
 /// well, because a list still names it. [`remove_older`] comes after the lists.
 /// `checking` is called when the copy is complete and has no name yet.
 pub(super) fn put(
-    root: &Path,
-    manifest: &mut Manifest,
+    places: &Places,
+    records: &mut Records,
     file: &PlannedFile,
     bytes: &Bytes,
     progress: &dyn Progress,
     checking: &dyn Fn(),
 ) -> Result<Option<Reason>> {
-    if let Some(reason) = in_the_way(root, &file.path) {
+    if let Some(reason) = places.in_the_way(&file.path) {
         return Ok(Some(reason));
     }
-    let place = within(root, &file.path)?;
+    let place = places.within(&file.path)?;
     // Only conflicts with a yes get here. It is for the file that the person was shown.
     let approved = file.shown.as_ref().filter(|_| file.state == State::Conflicting);
     if let Some(shown) = approved
-        && !is_still_there(root, shown, progress)?
+        && !is_still_there(places, shown, progress)?
     {
         return Ok(Some(Reason::ChangedThere));
     }
     let is_approved = approved.is_some_and(|shown| shown.path == file.path);
     // Lists were merged with what is there. Anywhere else someone may have been since the plan.
-    if !(file.what == What::List || is_approved)
-        && !is_ours(manifest, &file.path, &place, progress)?
+    if !(file.what == What::List || is_approved) && !is_ours(records, &file.path, &place, progress)?
     {
         return Ok(Some(Reason::ChangedThere));
     }
-    let folder = place.parent().unwrap_or(root);
-    create_folders(folder)?;
+    place.parent().map_or(Ok(()), create_folders)?;
     let (sha256, size) = match bytes {
         Bytes::Text(bytes) => (sha256_of(bytes), bytes.len() as u64),
         Bytes::File { path, sha256 } => {
@@ -78,10 +75,10 @@ pub(super) fn put(
     if approved.is_some()
         && let Some(older) = file.older()
     {
-        manifest.adopt(older, &within(root, older)?)?;
+        records.adopt(older, &places.within(older)?)?;
     }
-    let copy = temporary(&place, &file.path);
-    manifest.intend(Entry {
+    let copy = temporary(&place, places.split(&file.path).1);
+    records.intend(Entry {
         path: file.path.clone(),
         sha256: sha256.clone(),
         size,
@@ -101,15 +98,15 @@ pub(super) fn put(
         let _ = fs::remove_file(&copy);
         return Err(error);
     }
-    manifest.finished(&file.path, &fs::metadata(&place).at(&place)?);
+    records.finished(&file.path, &fs::metadata(&place).at(&place)?);
     Ok(None)
 }
 
 /// Removes the picture that this one took the place of, unless someone changed it since, and
 /// returns it. What the device or a person made is moved aside into `folder`.
 pub(super) fn remove_older(
-    root: &Path,
-    manifest: &mut Manifest,
+    places: &Places,
+    records: &mut Records,
     file: &PlannedFile,
     folder: &str,
     progress: &dyn Progress,
@@ -118,27 +115,28 @@ pub(super) fn remove_older(
     let run = folder.rsplit('/').next().unwrap_or_default();
     let folder = format!("{KEPT_FIRST}/{run}");
     for copy in &file.old_copies {
-        let place = within(root, copy)?;
+        let place = places.within(copy)?;
+        let (root, below) = places.of(copy);
         if place.is_file()
-            && let Some(to) = place_to_keep(root, &folder, copy)?
+            && let Some(to) = place_to_keep(root, &folder, below)?
         {
             create_folders(to.parent().unwrap_or(root))?;
             fs::rename(&place, to).at(place)?;
         }
     }
     let Some(older) = file.older() else { return Ok(None) };
-    let place = within(root, older)?;
-    if !place.is_file() || !is_ours(manifest, older, &place, progress)? {
+    let place = places.within(older)?;
+    if !place.is_file() || !is_ours(records, older, &place, progress)? {
         return Ok(None);
     }
     fs::remove_file(&place).at(place)?;
-    manifest.forget(older);
+    records.forget(older);
     Ok(Some(older.clone()))
 }
 
 /// The file that the person gave up, or nothing.
-fn is_still_there(root: &Path, shown: &Shown, progress: &dyn Progress) -> Result<bool> {
-    let place = within(root, &shown.path)?;
+fn is_still_there(places: &Places, shown: &Shown, progress: &dyn Progress) -> Result<bool> {
+    let place = places.within(&shown.path)?;
     match fs::metadata(&place) {
         Ok(found) => {
             // Nothing for one that still can't be read, as in the plan.
@@ -151,9 +149,9 @@ fn is_still_there(root: &Path, shown: &Shown, progress: &dyn Progress) -> Result
 }
 
 /// Nothing is there, or bytes that the app wrote.
-fn is_ours(manifest: &Manifest, path: &str, place: &Path, progress: &dyn Progress) -> Result<bool> {
+fn is_ours(records: &Records, path: &str, place: &Path, progress: &dyn Progress) -> Result<bool> {
     match fs::metadata(place) {
-        Ok(found) => Ok(matches!(manifest.owner(path, place, &found, progress)?, Owner::App(_))),
+        Ok(found) => Ok(matches!(records.owner(path, place, &found, progress)?, Owner::App(_))),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
         Err(e) => Err(e).at(place),
     }
@@ -182,9 +180,9 @@ fn fill(copy: &Path, bytes: &Bytes, sha256: &str, progress: &dyn Progress) -> Re
 
 /// Makes the drive keep every file that was written, so that a card can be pulled out.
 /// `folders` hold the new names.
-pub(super) fn settle(folders: &BTreeSet<PathBuf>, manifest: &Manifest) -> Result<()> {
+pub(super) fn settle(folders: &BTreeSet<PathBuf>, records: &Records) -> Result<()> {
     folders.iter().for_each(|folder| hand_over_names(folder));
-    manifest.sync()?;
+    records.sync()?;
     #[cfg(test)]
     SETTLED.set(SETTLED.get() + 1);
     Ok(())

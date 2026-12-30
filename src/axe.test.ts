@@ -319,10 +319,16 @@ describe('import', () => {
 
 describe('export', () => {
   test('the destination', async () => {
-    const { user } = await openExport()
+    const opened = await openExport()
+    const { user } = opened
     await click(user, /RETRO/)
     await screen.findByText(/^ES-DE 3\.4\.0 detected/)
+    await screen.findByText('Folders')
     await expectClean('a prepared card')
+    opened.world.picks = ['/Volumes/Studio/Retro/media']
+    await click(user, 'Change the folder: Media')
+    await screen.findByText(/Connect its drive/)
+    await expectClean('a folder that is away')
     await click(user, 'I’m not sure')
     await expectClean('not sure')
     await closeDialog(user)

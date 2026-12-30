@@ -8,12 +8,12 @@
   import Info from '../../parts/Info.svelte'
   import Locate from '../../parts/Locate.svelte'
   import Notice from '../../parts/Notice.svelte'
-  import Progress from '../../parts/Progress.svelte'
   import Tick from '../../parts/Tick.svelte'
   import { inOrder } from './blockers'
   import Conflicts from './Conflicts.svelte'
   import DeviceRoot from './DeviceRoot.svelte'
   import Files from './Files.svelte'
+  import Room from './Room.svelte'
   import { task } from './task.svelte'
 
   /** What this export does, with everything the person has to solve or to know first. */
@@ -28,6 +28,8 @@
       ? total.bytes > plan.freeBytes
       : plan.blockers.some((blocker) => blocker.cause === 'space'),
   )
+  const isFull = (path: string) =>
+    plan.blockers.some((blocker) => blocker.cause === 'space' && blocker.folder === path)
   const lostEdits = $derived(plan.losses.filter((loss) => loss.kind === 'edit'))
   const warnings = $derived(plan.warnings.filter((warning) => warning.cause !== 'excluded'))
   const media = $derived(
@@ -112,19 +114,13 @@
     <h3>{text.common.games(total.games)}</h3>
     <b>{task.planning ? text.export.about(total.bytes) : bytes(total.bytes)}</b>
   </div>
-  <div class="meter">
-    <Progress
-      label={text.export.space}
-      value={total.bytes}
-      total={Math.max(1, plan.freeBytes)}
-      tone={over ? 'bad' : 'accent'}
-    />
-  </div>
-  <small class="free">
-    {text.export.free(plan.freeBytes)} · {over
-      ? text.export.noFit
-      : text.export.left(plan.freeBytes - total.bytes)}
-  </small>
+  {#if plan.drives.length > 1}
+    {#each plan.drives as { path, bytes: size, freeBytes: free } (path)}
+      <Room {path} {size} {free} over={isFull(path)} />
+    {/each}
+  {:else}
+    <Room size={total.bytes} free={plan.freeBytes} {over} />
+  {/if}
 
   {#each inOrder(plan.blockers) as blocker (blocker)}{@render fix(blocker)}{/each}
 
@@ -216,13 +212,3 @@
     onclose={() => (files = null)}
   />
 {/if}
-
-<style>
-  .meter {
-    margin: 13px 0 8px;
-  }
-  .free {
-    display: block;
-    margin-bottom: 8px;
-  }
-</style>

@@ -86,7 +86,7 @@ Not tried. Runs on: Linux. Rules taken from version: 3.4.0 to 3.5.0. [Rule file]
 ### Games not showing up?
 
 - ES-DE reads its lists only when it starts.
-- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
 
 ### Not established
@@ -104,7 +104,7 @@ Not tried. Runs on: macOS. Rules taken from version: 3.4.0 to 3.5.0. [Rule file]
 ### Games not showing up?
 
 - ES-DE reads its lists only when it starts.
-- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
 
 ### Not established
@@ -122,7 +122,7 @@ Not tried. Runs on: Windows. Rules taken from version: 3.4.0 to 3.5.0. [Rule fil
 ### Games not showing up?
 
 - ES-DE reads its lists only when it starts.
-- If ES-DE uses another games or artwork folder than the usual one, export to the folder it uses.
+- If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.
 - ES-DE has no BIOS folder. Each emulator looks in its own.
 
 ### Not established
@@ -156,7 +156,7 @@ Not tried. Runs on: Linux. Rules taken from version: 0.10.10b. [Rule file](../..
 
 ### Games not showing up?
 
-- RetroDECK can keep its games on a card and its lists in the home folder. Games on the card then get no titles and artwork from this app.
+- RetroDECK can keep its games on a card and its lists in the home folder. Choose the folder of each part before the export, or games on the card get no titles and artwork.
 - RetroDECK reads its lists only when it starts.
 
 ### Not established

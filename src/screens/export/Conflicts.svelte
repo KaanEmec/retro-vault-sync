@@ -36,11 +36,11 @@
   {/if}
   {#each conflicts.slice(0, shown) as conflict (conflict.path)}
     <div class="conflict">
-      <span class="mono">{conflict.path}</span>
+      <span class="mono">{conflict.place}</span>
       <small>{sizes(conflict)}</small>
       <Select
         small
-        label={conflict.path}
+        label={conflict.place}
         value={conflict.answer}
         options={[
           { value: null, label: text.export.choose },

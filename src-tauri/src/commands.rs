@@ -10,7 +10,7 @@ use crate::database::GameDatabase;
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
-use crate::export::{ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
+use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
 use crate::import::{ImportChoices, ImportPlan, ScanRequest};
 use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
 use crate::log;
@@ -20,9 +20,11 @@ use crate::state::App;
 use crate::system_files::{GameRef, SystemFileDetails, SystemFileRow};
 use crate::vault::{VaultInfo, VaultState, VaultStorage};
 use engine::export::State as PlannedFileState;
+use engine::export::place::Part;
 use engine::locate::{Match, Wanted};
 use formats::model::MediaType;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
@@ -139,6 +141,8 @@ commands! {
         export_targets() -> Vec<ExportTarget>;
     }
     export {
+        export_folders(target_id: String, path: PathBuf, chosen: Option<BTreeMap<Part, PathBuf>>)
+            -> Vec<ExportFolder>;
         export_total(request: ExportRequest) -> ExportTotal;
         plan_export(request: ExportRequest) -> ExportPlan;
         planned_files(plan_id: String, state: PlannedFileState, offset: usize, limit: usize)

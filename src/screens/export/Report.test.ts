@@ -110,3 +110,19 @@ test('a report without its request leads to the same place', async () => {
   expect(await screen.findByText('/Games/Library', { selector: 'b' })).toBeVisible()
   expect(screen.getByLabelText('Format')).toHaveDisplayValue('Choose')
 })
+
+test('an export into several folders names them and does the same again', async () => {
+  const folders = { lists: '/Games/Lists' }
+  const { user, api } = await openApp({
+    arrange: (world) => {
+      const [earlier] = world.reports as [Report]
+      world.reports = [{ ...earlier, folders, request: { ...earlier.request!, folders } }]
+    },
+  })
+  app.go({ name: 'operation', id: 1 })
+  await screen.findByText(/Game lists → \/Games\/Lists/)
+  const planned = vi.spyOn(api, 'planExport')
+  await user.click(button('Export again'))
+  await screen.findByRole('complementary')
+  expect(planned.mock.lastCall![0].folders).toEqual(folders)
+})

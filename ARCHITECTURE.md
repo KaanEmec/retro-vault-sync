@@ -22,7 +22,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 
 - The simplest clear solution. No trait with one implementation, no wrapper without a present need, no option nobody uses.
 - Differences between targets are data. A new target is one TOML file in `data/rules/` and one folder table.
-- Sources are only read. The engine writes below the vault or the chosen destination, to a temporary name first, then renames.
+- Sources are only read. The engine writes below the vault or the chosen folders, to a temporary name first, then renames.
 - An uncertain match becomes a question. A person's edit is never replaced.
 - Unknown is an answer. Never guess that a game will run.
 
@@ -68,7 +68,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `durable` | The order in which files and folder names reach the drive, so that a power cut loses nothing the catalog lists |
 | `import` | `source` (read once, from `tree`, `arcade`, `pictures`, `saves` and `titles`), `plan`, then `copy` with `layout` (places in the vault), `stage` (safe copies), `batch` (into the catalog) and `journal` (its number, to continue or give up). `again` and `known` find what the vault has already. `recognise` runs in the background |
 | `system_files`, `locate` | BIOS files and settings, with `wanted` for what the emulators of a target ask for, and accepting a missing file |
-| `export` | `plan`, from `place` (the card), `consoles` (its folders), `gather` with `layout` and `media`, `assign` (paths), `states` (what is there) and `lists`. `write` carries it out with `transfer`, `artwork` and `manifest` (the app's own files), and `journal` keeps its number, to continue or give up. `report` and `warnings` say what gets lost. `own` knows an exported card again |
+| `export` | `plan`, from `place` (the card), `check` (whether a folder may be written to), `places` (which real folder each path belongs to), `consoles` (its folders), `gather` with `layout` and `media`, `assign` (paths), `states` (what is there) and `lists`. `write` carries it out with `transfer`, `artwork` and `manifest` (the app's own files in one folder, all of them together in `records`), and `journal` keeps its number, to continue or give up. `report` and `warnings` say what gets lost. `own` knows an exported card again. `proposal` finds the folders that a launcher uses for its games, pictures and lists, for the window to show |
 | `drive`, `file_names` | Drives: space, identity, links, and the names that one can hold. For imports and exports |
 | `progress`, `error` | How work reports and stops, and the one error type |
 | `testing` | Small vaults with invented games, only in tests |

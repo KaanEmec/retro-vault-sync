@@ -36,16 +36,18 @@ Both use a temporary name, a comparison and a rename. Both put a changed file in
 
 | Step | Function | Takes | Gives |
 | --- | --- | --- | --- |
-| 1. Look at the destination | `export::place::look` | Vault, `Request`, `Target` | `Look`: drive, space, launcher version, notices, blockers |
+| 1. Look at the destination | `export::place::look` | Vault, `Request`, `Target` | `Look`: the real folders with their drives and space, launcher version, notices, blockers |
 | 2. Collect the games | `export/gather.rs` | Catalog, `Request` | A `Draft` for each game: names, folder, chosen artwork, what gets lost |
-| 3. Give every file a path | `export/assign.rs`, `export/consoles.rs` | Drafts, the console folders of the card | `PlannedFile`s that the drive can hold and that don't clash |
-| 4. Compare with the card | `export/states.rs` | Planned files, `Manifest` | A `State` for each: new, updated, identical, conflicting or excluded |
+| 3. Give every file a path | `export/assign.rs`, `export/consoles.rs` | Drafts, the console folders of the card | `PlannedFile`s that the drives can hold and that don't clash |
+| 4. Compare with the card | `export/states.rs` | Planned files, `Records` | A `State` for each: new, updated, identical, conflicting or excluded |
 | 5. Write the lists in memory | `export/lists.rs`, `formats::write::render` | Games as `ExportGame`, the lists that are there | `Rendered`: lists that keep what the launcher added |
 | 6. Review | `export::plan::plan` | Steps 1 to 5 together | `Plan`. Nothing is written |
 | 7. Start | `export::journal::begin` | `Plan` | The number of the operation |
 | 8. Copy | `export::write::run` | The same and the number | `Report` |
 
 Step 8 sends games and BIOS files first, then artwork, and lists last. A list names only what arrived. `export/transfer.rs` copies each file: a line in the manifest, a temporary name, a comparison, a rename. This is a third way to copy, because a card has no catalog. Its manifest in `.retro-vault-sync` says which files are the app's own. Every other file stays, unless the person said yes to replacing this very file, and a yes counts once. Three kinds still go, because the device would show them instead of what is new: menu caches, which the report names, edits that the launcher left beside a list, and pictures that spruceOS made, which the preview names. All but the caches are kept in `.retro-vault-sync/kept`, together with the old lists. There `original` holds the first copy of every file for good, and the last five exports have a folder each.
+
+Some launchers keep their games, pictures or lists apart, perhaps on another drive. `export::propose` reads where from the launcher's settings, the person can change it, and `Request::folders` holds what was chosen. Which parts a launcher can have apart follows from its rule file: `export/places.rs` offers pictures and lists that don't lie with the games. Every planned path stays the usual one, such as `ES-DE/gamelists/psx/gamelist.xml`. Only `Places` turns it into the real place, and proves that no link leads out of that folder. Each folder is checked on its own and has its own `.retro-vault-sync`, so two cards can share one folder of pictures. An export stops before the first change when one of its folders is away.
 
 `export::write::resume` plans again, finds what arrived, and sends the rest.
 

@@ -1,7 +1,7 @@
 //! Tests that an export harms nothing: links, other people's files, sources and damaged cards.
 
+use super::check::{Problem, problem};
 use super::manifest::temporary;
-use super::place::{Problem, problem};
 use super::report::Report;
 use super::testing::{file, on_device, one_file, paths, planned, replace, single, whole, write};
 use super::transfer::{SETTLED, keep_old};

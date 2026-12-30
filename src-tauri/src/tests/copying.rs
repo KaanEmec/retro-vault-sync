@@ -24,6 +24,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
     ExportRequest {
         path: desk.path(folder),
         target_id: target.into(),
+        folders: Default::default(),
         device_root: None,
         scope: Scope {
             systems: summary.systems.into_iter().map(|count| count.system.id).collect(),
@@ -46,7 +47,7 @@ pub fn export(desk: &Desk, target: &str, folder: &str) -> Operation {
     desk.finished(started.id)
 }
 
-fn many_games(root: &Path) {
+pub fn many_games(root: &Path) {
     for number in 0..80 {
         let name = format!("ROMs/gba/Game {number:02}.gba");
         fixtures::write(root, &name, &rom::gba(number));

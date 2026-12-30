@@ -4,8 +4,9 @@
 use super::gather::Draft;
 use super::layout::split_type;
 use super::place::{Notice, Part};
+use super::places::Places;
 use super::{Blocker, Plan, PlannedFile, Reason, What};
-use crate::drive::{link_out, resolved, within};
+use crate::drive::{resolved, within};
 use crate::file_names::{self, FileSystem, Planned, key};
 use formats::minui::folder_tag;
 use formats::model::{ExportGame, Field, Moved};
@@ -20,13 +21,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// The target with the folders that the launcher's own settings name. EmuDeck and RetroDECK can
-/// move each of them. The export leaves out what is kept outside `root` and says so.
+/// move each of them. The export leaves out what is kept outside the export root and says so,
+/// unless the person chose a folder for it.
 pub(super) fn follow(
-    root: &Path,
+    export: &Places,
     target: &'static Target,
     notices: &mut Vec<Notice>,
     blockers: &mut Vec<Blocker>,
 ) -> Cow<'static, Target> {
+    let root = export.root();
     if target.roms.or_in_root
         && let Some(above) = target.roms.path.strip_suffix("/{folder}")
         && !root.join(above).exists()
@@ -55,6 +58,12 @@ pub(super) fn follow(
                 places.push((usual.as_str(), None));
             }
         }
+    }
+    // The person's own choice comes first. `Places` leads from the usual folder to it.
+    for chosen in export.usual() {
+        outside.remove(chosen);
+        places.retain(|(usual, _)| *usual != chosen);
+        places.push((chosen, Some(chosen.into())));
     }
     if places.iter().all(|(usual, real)| real.as_deref() == Some(*usual)) {
         return Cow::Borrowed(target);
@@ -189,14 +198,15 @@ struct Console {
 /// nor pictures of is said once.
 pub(super) fn settle(
     drafts: &mut [Draft],
-    root: &Path,
+    places: &Places,
     target: &Target,
     version: Option<&str>,
     rules: &[FileSystem],
     notices: &mut Vec<Notice>,
 ) {
+    let root = places.root();
     let above = target.roms.path.strip_suffix("{folder}");
-    let there = above.map(|above| folders_in(&root.join(above))).unwrap_or_default();
+    let there = above.map(|above| folders_in(&places.join(above))).unwrap_or_default();
     let mut known: HashMap<&str, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
     let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
@@ -223,7 +233,7 @@ pub(super) fn settle(
             Some((folder, _)) => format!("{games}/{folder}"),
             None => games,
         };
-        let link = links.entry(folder).or_insert_with_key(|folder| link_out(root, folder));
+        let link = links.entry(folder).or_insert_with_key(|folder| places.link_out(folder));
         if let Some(place) = link {
             let place = place.display().to_string();
             draft.game.excluded = Some(Reason::Elsewhere { place });
@@ -329,7 +339,7 @@ pub(super) fn elsewhere(plan: &Plan) -> Vec<Notice> {
 fn folder_with_both(plan: &Plan, lists: &Path) -> Option<PathBuf> {
     let target = &plan.target;
     let usual = target.roms.path.strip_suffix("/{folder}")?;
-    let games = resolved(&plan.request.root.join(usual)).ok()?;
+    let games = resolved(&plan.places.join(usual)).ok()?;
     let holds_games = |folder: &&Path| {
         let mut settings = folder_settings(folder, &target.product).into_iter();
         games.starts_with(folder)

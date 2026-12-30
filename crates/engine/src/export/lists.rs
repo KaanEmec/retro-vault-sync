@@ -1,8 +1,7 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
-use super::states::in_the_way;
+use super::places::Places;
 use super::{PlannedGame, Reason, State};
-use crate::drive::{is_one_file, link_out, within};
 use crate::error::IoPath;
 use crate::{Error, Result};
 use formats::model::{ExportGame, Field, Fields, Note};
@@ -73,7 +72,7 @@ pub(super) fn entries<'a>(games: impl Iterator<Item = &'a PlannedGame>) -> Vec<E
 
 pub(super) fn render(
     target: &Target,
-    root: &Path,
+    places: &Places,
     root_on_device: Option<&str>,
     games: &[ExportGame],
 ) -> Result<Rendered> {
@@ -82,15 +81,15 @@ pub(super) fn render(
     let keep_first = |error: Error| {
         problem.borrow_mut().get_or_insert(error);
     };
-    let elsewhere = lists_elsewhere(target, root, games);
+    let elsewhere = lists_elsewhere(target, places, games);
     let read = |path: &str| match elsewhere
         .get(path)
-        .map_or_else(|| read(root, path), |(_, list)| bytes(list))
+        .map_or_else(|| read(places, path), |(_, list)| bytes(list))
     {
-        Err(error) if is_one_file(&error, root) => Some(DAMAGED.to_vec()),
+        Err(error) if places.is_one_file(&error) => Some(DAMAGED.to_vec()),
         found => found.map_err(keep_first).ok().flatten(),
     };
-    let files = |path: &str| names(root, path).map_err(keep_first).unwrap_or_default();
+    let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
     let mut rendered = match write::render(target, root_on_device, games, &destination) {
         Ok(rendered) => rendered,
@@ -99,17 +98,17 @@ pub(super) fn render(
     if let Some(error) = problem.take() {
         return Err(error);
     }
-    let pending = pending(target, root, games, &rendered)?;
+    let pending = pending(target, places, games, &rendered)?;
     let mut lists = Vec::new();
     for (path, bytes) in rendered.files {
-        if let Some(place) = link_out(root, &path) {
+        if let Some(place) = places.link_out(&path) {
             let reason = Reason::Elsewhere { place: place.display().to_string() };
             lists.push(List::left_alone(path, reason));
             continue;
         }
-        let old = match self::read(root, &path) {
+        let old = match self::read(places, &path) {
             // Of a list without any structure, `DAMAGED` was read like a line.
-            Err(error) if is_one_file(&error, root) => {
+            Err(error) if places.is_one_file(&error) => {
                 rendered.unreadable.push(path);
                 continue;
             }
@@ -125,7 +124,7 @@ pub(super) fn render(
     }
     let unreadable = rendered.unreadable.into_iter();
     lists.extend(unreadable.map(|path| {
-        let reason = in_the_way(root, &path).unwrap_or(Reason::UnreadableList);
+        let reason = places.in_the_way(&path).unwrap_or(Reason::UnreadableList);
         List::left_alone(path, reason)
     }));
     let is_new = |path: &str| lists.iter().any(|l| l.path == path && l.state == State::New);
@@ -139,24 +138,24 @@ pub(super) fn render(
 /// lists to `/opt`. By the path of the new list: the console's folder and the old list.
 fn lists_elsewhere(
     target: &Target,
-    root: &Path,
+    places: &Places,
     games: &[ExportGame],
 ) -> BTreeMap<String, (String, PathBuf)> {
     let mut found = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for game in games.iter().filter(|game| seen.insert(game.folder.as_str())) {
-        let mut places = target.lists.iter().map(|list| write::place(target, list, game));
+        let mut lists = target.lists.iter().map(|list| write::place(target, list, game));
         let Some(first) =
-            places.next().filter(|first| within(root, first).is_ok_and(|first| !first.exists()))
+            lists.next().filter(|first| places.within(first).is_ok_and(|first| !first.exists()))
         else {
             continue;
         };
-        let in_use = places.find(|list| root.join(list).is_file());
+        let in_use = lists.find(|list| places.join(list).is_file());
         let list = match in_use {
-            Some(list) if within(root, &list).is_ok() => continue,
-            Some(list) => root.join(list),
+            Some(list) if places.within(&list).is_ok() => continue,
+            Some(list) => places.join(&list),
             None => {
-                let system = root.parent().and_then(Path::parent);
+                let system = places.root().parent().and_then(Path::parent);
                 let list = target.system_list.as_ref().map(|list| write::place(target, list, game));
                 let Some(list) = system.zip(list).map(|(system, list)| system.join(list)) else {
                     continue;
@@ -175,7 +174,7 @@ fn lists_elsewhere(
 /// Unsaved edits. The writer merged those of the list that is in use.
 fn pending(
     target: &Target,
-    root: &Path,
+    places: &Places,
     games: &[ExportGame],
     rendered: &formats::model::Rendered,
 ) -> Result<Pending> {
@@ -188,26 +187,26 @@ fn pending(
         let lists = target.lists.iter().map(|list| write::place(target, list, game));
         let mut in_use = None;
         for list in lists {
-            if readable(root, &list)?.is_file() {
+            if readable(places, &list)?.is_file() {
                 in_use = Some(list);
                 break;
             }
         }
         // Edits of a list that the export can't change have to stay.
-        in_use = in_use.filter(|list| within(root, list).is_ok());
+        in_use = in_use.filter(|list| places.within(list).is_ok());
         let Some(list) = in_use.filter(|list| !rendered.unreadable.contains(list)) else {
             continue;
         };
-        let old = read(root, &list)?.unwrap_or_default();
+        let old = read(places, &list)?.unwrap_or_default();
         let is_replaced = rendered.files.iter().any(|(path, new)| *path == list && *new != old);
         let size = old.len();
         let for_this_list = format!("parentHash=\"{size}\"");
         for edits in &target.pending_edits {
             let folder = write::place(target, edits, game);
-            for name in names(root, &folder)? {
+            for name in names(places, &folder)? {
                 let path = format!("{folder}/{name}");
-                let edit = match read(root, &path) {
-                    Err(error) if is_one_file(&error, root) => continue,
+                let edit = match read(places, &path) {
+                    Err(error) if places.is_one_file(&error) => continue,
                     found => found?.unwrap_or_default(),
                 };
                 let edit = String::from_utf8_lossy(&edit);
@@ -223,12 +222,13 @@ fn pending(
 }
 
 /// To read, a link may lead out of the destination. Nothing is ever written there.
-fn readable(root: &Path, path: &str) -> Result<PathBuf> {
-    within(root, path).or_else(|error| link_out(root, path).map(|_| root.join(path)).ok_or(error))
+fn readable(places: &Places, path: &str) -> Result<PathBuf> {
+    let leads_out = || places.link_out(path).map(|_| places.join(path));
+    places.within(path).or_else(|error| leads_out().ok_or(error))
 }
 
-fn read(root: &Path, path: &str) -> Result<Option<Vec<u8>>> {
-    bytes(&readable(root, path)?)
+fn read(places: &Places, path: &str) -> Result<Option<Vec<u8>>> {
+    bytes(&readable(places, path)?)
 }
 
 fn bytes(place: &Path) -> Result<Option<Vec<u8>>> {
@@ -240,8 +240,8 @@ fn bytes(place: &Path) -> Result<Option<Vec<u8>>> {
 }
 
 /// Names of the files in a folder.
-fn names(root: &Path, folder: &str) -> Result<Vec<String>> {
-    let place: PathBuf = if folder.is_empty() { root.into() } else { readable(root, folder)? };
+fn names(places: &Places, folder: &str) -> Result<Vec<String>> {
+    let place = readable(places, folder)?;
     let entries = match fs::read_dir(&place) {
         Ok(entries) => entries,
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {

@@ -5,6 +5,7 @@
 //! [`report::Report`] says what the destination won't show, before and after.
 pub mod artwork;
 mod assign;
+pub mod check;
 mod consoles;
 mod gather;
 #[cfg(test)]
@@ -16,7 +17,10 @@ mod manifest;
 mod media;
 pub(crate) mod own;
 pub mod place;
+pub mod places;
 pub mod plan;
+mod proposal;
+mod records;
 pub mod report;
 #[cfg(test)]
 mod safety;
@@ -24,16 +28,21 @@ mod states;
 #[cfg(test)]
 mod testing;
 mod transfer;
+#[cfg(test)]
+mod two_drives;
 pub mod warnings;
 pub mod write;
 
-use crate::drive::{Identity, Space, size_on_drive};
+use crate::Result;
+use crate::drive::{check_same, size_on_drive};
 use formats::model::{ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+pub use proposal::{Proposal, choose, propose};
 
 /// What to send where. It is all that is needed to plan again, so an interrupted export
 /// continues from it.
@@ -42,6 +51,10 @@ pub struct Request {
     /// Id of a rule file.
     pub target: String,
     pub root: PathBuf,
+    /// Folders for the parts that the person keeps apart from `root`. Each stands for the
+    /// target's usual folder of that part.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folders: BTreeMap<place::Part, PathBuf>,
     /// The root as the device names it, such as `/storage/1A2B-3C4D`, when the person said so.
     #[serde(default)]
     pub root_on_device: Option<String>,
@@ -92,10 +105,9 @@ pub struct Plan {
     pub request: Request,
     /// With the folders as the launcher's settings at the destination have them.
     pub target: Cow<'static, Target>,
-    pub identity: Identity,
-    /// As the operating system names it.
-    pub file_system: String,
-    pub space: Space,
+    pub places: places::Places,
+    /// In the order of the places.
+    pub drives: Vec<places::OnDrive>,
     /// The version that the launcher's own file names.
     pub launcher_version: Option<String>,
     /// The chosen games in order, also those that can't go along.
@@ -110,8 +122,6 @@ pub struct Plan {
     /// What the lists can't take as it is: a path and a text.
     pub notes: Vec<(String, String)>,
     pub blockers: Vec<Blocker>,
-    /// Free space the export needs, with room for temporary copies.
-    pub needed: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -138,7 +148,7 @@ pub struct PlannedGame {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlannedFile {
-    /// Relative to the export root, with `/`.
+    /// The usual path below the export root, with `/`. [`places::Places`] knows the real one.
     pub path: String,
     pub what: What,
     pub state: State,
@@ -302,6 +312,8 @@ pub enum Blocker {
     NothingChosen,
     Space {
         missing: u64,
+        /// Where, when the export writes to several folders.
+        folder: Option<PathBuf>,
     },
     ProgramOpen {
         name: String,
@@ -321,8 +333,10 @@ impl Blocker {
     fn text(&self) -> String {
         match self {
             Blocker::NothingChosen => "Nothing is left to export.".into(),
-            Blocker::Space { missing } => {
-                format!("You need {} more space at the destination.", size_text(*missing))
+            Blocker::Space { missing, folder } => {
+                let place = folder.as_ref().map(|folder| format!("in {}", folder.display()));
+                let place = place.unwrap_or_else(|| "at the destination".into());
+                format!("You need {} more space {place}.", size_text(*missing))
             }
             Blocker::ProgramOpen { name } => format!("Close {name} first."),
             Blocker::DeviceRoot { .. } => {
@@ -389,10 +403,42 @@ impl Plan {
         first_of(&names).map(|names| moved_text(&names))
     }
 
-    /// Space that these files take on the destination's drive once they are there.
+    /// Space that these files take on the destination's drives once they are there.
     pub fn size(&self, which: impl Fn(&PlannedFile) -> bool) -> u64 {
         let files = self.files.iter().filter(|file| which(file));
-        files.map(|file| size_on_drive(file.size, self.space.block)).sum()
+        files.map(|file| self.on_drive(file, file.size)).sum()
+    }
+
+    /// The space that will be taken on each drive. Folders on one drive count together, under the
+    /// first of them.
+    pub fn sizes(&self) -> Vec<(&places::OnDrive, u64)> {
+        let size = |first| self.size(|file| self.is_written(file) && self.drive(file) == first);
+        self.first_on_drive().map(|first| (&self.drives[first], size(first))).collect()
+    }
+
+    /// Positions of the places without those on the drive of an earlier one.
+    fn first_on_drive(&self) -> impl Iterator<Item = usize> {
+        (0..self.drives.len()).filter(|at| self.first_on_same_drive(*at) == *at)
+    }
+
+    fn first_on_same_drive(&self, at: usize) -> usize {
+        let volume = &self.drives[at].identity.volume;
+        self.drives.iter().position(|on| on.identity.volume == *volume).unwrap_or(at)
+    }
+
+    /// The first place on the drive that this file goes to.
+    fn drive(&self, file: &PlannedFile) -> usize {
+        self.first_on_same_drive(self.places.split(&file.path).0)
+    }
+
+    /// Every folder is still the one that the plan was made for.
+    fn check_same(&self) -> Result<()> {
+        self.drives.iter().try_for_each(|on| check_same(&on.identity))
+    }
+
+    /// Space that `size` bytes take where this file goes.
+    fn on_drive(&self, file: &PlannedFile, size: u64) -> u64 {
+        size_on_drive(size, self.drives[self.places.split(&file.path).0].space.block)
     }
 
     /// Games that will be at the destination, without the sets that others need.

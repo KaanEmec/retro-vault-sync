@@ -8,6 +8,7 @@
   import Notice from '../../parts/Notice.svelte'
   import Row from '../../parts/Row.svelte'
   import Select from '../../parts/Select.svelte'
+  import Folders from './Folders.svelte'
   import { products, platformName } from './targets'
   import { task } from './task.svelte'
   import Unsure from './Unsure.svelte'
@@ -146,7 +147,11 @@
           action={retry}
         />
       {:else if destination}
-        <Notice icon="folder" title={destination.path} text={text.export.untouched} />
+        <Notice
+          icon="folder"
+          title={destination.path}
+          text={task.isSplit ? text.export.untouchedAll : text.export.untouched}
+        />
       {/if}
       {#if isUnprepared && !task.refusal}
         <Notice
@@ -199,6 +204,7 @@
         />
       {/if}
       {#if task.target}<small>{triedText(task.target)}</small>{/if}
+      {#if task.folders?.length && !task.refusal}<Folders folders={task.folders} />{/if}
       <div class="actions">
         <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>
         <Button kind="primary" icon="arrow" disabled={!task.chosen} onclick={() => task.review()}>

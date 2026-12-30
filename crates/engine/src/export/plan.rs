@@ -7,14 +7,15 @@ use super::consoles;
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
-use super::manifest::Manifest;
-use super::place::{self, Look, Notice};
+use super::place::{self, Look, Notice, name_rules};
+use super::places::common_rules;
+use super::records::Records;
 use super::states::Destination;
 use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
-use crate::drive::{drive_of, size_on_drive, usual_block};
+use crate::drive::{drive_of, usual_block};
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
@@ -31,7 +32,7 @@ use std::path::PathBuf;
 pub fn plan(vault: &Vault, request: Request, progress: &dyn Progress) -> Result<Plan> {
     let target = target(&request)?;
     let look = place::look(vault, &request, target)?;
-    build(vault, request, target, look, progress)
+    build(vault, request, look, progress)
 }
 
 /// Games and bytes of what the person chose, at once and without a look into the destination. Only
@@ -59,16 +60,17 @@ fn target(request: &Request) -> Result<&'static Target> {
 pub(super) fn build(
     vault: &Vault,
     request: Request,
-    target: &'static Target,
     look: Look,
     progress: &dyn Progress,
 ) -> Result<Plan> {
+    let Look { target: followed, places, drives, .. } = look;
+    let target: &Target = &followed;
     let folders = systems::folders(&target.folders)
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
     let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
-    let (mut notices, mut blockers) = (look.notices, look.blockers);
-    let followed = consoles::follow(&request.root, target, &mut notices, &mut blockers);
-    let target: &Target = &followed;
+    let (mut notices, blockers) = (look.notices, look.blockers);
+    let rules: Vec<_> = drives.iter().map(|on| name_rules(&on.file_system, target)).collect();
+    let common = common_rules(&rules);
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
@@ -83,9 +85,9 @@ pub(super) fn build(
         notices.extend((games > 0).then_some(Notice::Flattened { games, depth }));
     }
     let version = look.launcher_version.as_deref();
-    consoles::settle(&mut drafts, &request.root, target, version, &look.rules, &mut notices);
+    consoles::settle(&mut drafts, &places, target, version, &common, &mut notices);
     let mut files = Vec::new();
-    let mut assigner = Assigner::new(vault, target, &look.file_system, &look.rules);
+    let mut assigner = Assigner::new(vault, target, (&places, &drives), &common);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
     check(&mut checker, &drafts, &lost_names, &hashes);
     let (checks, system_files) = checker.finish();
@@ -103,8 +105,8 @@ pub(super) fn build(
     files.extend(apart(&drafts));
 
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
-    let manifest = Manifest::load(&request.root, &look.rules)?;
-    let mut destination = Destination::new(&request.root, &look.rules, &manifest, progress);
+    let records = Records::load(&places, target, &rules)?;
+    let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {
@@ -115,9 +117,8 @@ pub(super) fn build(
     let (losses, covers) = losses.finish();
     let mut plan = Plan {
         target: followed,
-        identity: look.identity,
-        file_system: look.file_system,
-        space: look.space,
+        places,
+        drives,
         launcher_version: look.launcher_version,
         games,
         files,
@@ -127,7 +128,6 @@ pub(super) fn build(
         notices,
         notes: Vec::new(),
         blockers,
-        needed: 0,
         request,
     };
     progress.check()?;
@@ -136,11 +136,7 @@ pub(super) fn build(
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);
     }
-    plan.needed = needed(&plan);
-    if plan.needed > plan.space.free {
-        let missing = plan.needed - plan.space.free;
-        plan.blockers.push(Blocker::Space { missing });
-    }
+    plan.blockers.extend(full_drives(&plan));
     Ok(plan)
 }
 
@@ -249,7 +245,7 @@ fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
 fn add_lists(plan: &mut Plan) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
     let device = plan.request.root_on_device.as_deref();
-    match lists::render(&plan.target, &plan.request.root, device, &games)? {
+    match lists::render(&plan.target, &plan.places, device, &games)? {
         lists::Rendered::DeviceRoot(example) => {
             plan.blockers.push(Blocker::DeviceRoot { example });
         }
@@ -260,7 +256,7 @@ fn add_lists(plan: &mut Plan) -> Result<()> {
             plan.notices.extend(hidden_lists(hidden));
             let notes = notes.into_iter().map(|note| {
                 let path = note.path.unwrap_or_default();
-                (path.to_string_lossy().into_owned(), note.text)
+                (plan.places.shown(&path.to_string_lossy()), note.text)
             });
             plan.notes.extend(notes);
             plan.files.extend(lists.into_iter().map(planned_list));
@@ -334,19 +330,28 @@ pub(super) fn present_games(plan: &Plan, is_there: impl Fn(usize) -> bool) -> Ve
     entries
 }
 
+/// The drives without enough room. Two places on one drive share what is free there.
+fn full_drives(plan: &Plan) -> Vec<Blocker> {
+    let full = plan.first_on_drive().filter_map(|first| {
+        let on = &plan.drives[first];
+        let missing = needed(plan, |file| plan.drive(file) == first).checked_sub(on.space.free)?;
+        let folder = (plan.drives.len() > 1).then(|| on.identity.path.clone());
+        (missing > 0).then_some(Blocker::Space { missing, folder })
+    });
+    full.collect()
+}
+
 /// Room for the new files, and for one copy at a time while its older version is still there.
-fn needed(plan: &Plan) -> u64 {
-    let block = plan.space.block;
-    let on_drive = |size| size_on_drive(size, block);
-    let written = || plan.files.iter().filter(|file| plan.is_written(file));
-    let added: u64 = written().map(|file| on_drive(file.size)).sum();
+fn needed(plan: &Plan, is_here: impl Fn(&PlannedFile) -> bool) -> u64 {
+    let written = || plan.files.iter().filter(|file| plan.is_written(file) && is_here(file));
+    let new = |file: &PlannedFile| plan.on_drive(file, file.size);
+    let old = |file: &PlannedFile| plan.on_drive(file, file.old_size);
+    let added: u64 = written().map(new).sum();
     // An older picture of another type goes only at the end.
-    let overwritten = written().filter(|file| file.replaces.is_none());
-    let freed: u64 = overwritten.map(|file| on_drive(file.old_size)).sum();
-    let largest = written().filter(|file| file.old_size > 0).map(|file| on_drive(file.size)).max();
+    let freed: u64 = written().filter(|file| file.replaces.is_none()).map(old).sum();
+    let largest = written().filter(|file| file.old_size > 0).map(new).max();
     // Older lists are kept beside the new ones.
-    let lists = written().filter(|file| file.what == What::List);
-    let kept: u64 = lists.map(|file| on_drive(file.old_size)).sum();
+    let kept: u64 = written().filter(|file| file.what == What::List).map(old).sum();
     added.saturating_sub(freed) + largest.unwrap_or(0) + kept
 }
 

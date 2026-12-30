@@ -40,6 +40,7 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
     Request {
         target: request.target_id.clone(),
         root: request.path.clone(),
+        folders: request.folders.clone(),
         root_on_device: request.device_root.clone(),
         scope: request.scope.clone(),
         without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
@@ -55,6 +56,7 @@ pub fn choices(request: Request) -> ExportRequest {
     ExportRequest {
         media: MediaType::ALL.iter().copied().filter(is_included).collect(),
         path: request.root,
+        folders: request.folders,
         target_id: request.target,
         device_root: request.root_on_device,
         scope: request.scope,

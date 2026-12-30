@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tempfile::tempdir;
 
 /// Ends the export at its `at`th step, like the person or like a crash.
-struct End {
-    at: u32,
-    step: AtomicU32,
-    crash: bool,
+pub struct End {
+    pub at: u32,
+    pub step: AtomicU32,
+    pub crash: bool,
 }
 
 impl Progress for End {

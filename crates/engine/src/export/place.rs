@@ -1,29 +1,17 @@
-//! Whether a folder can take an export, and what to know about the card in it.
+//! What to know about the card or folder of an export.
 
-use super::manifest::Manifest;
-use super::{Blocker, Request};
-use crate::catalog::sources::SourcePlace;
-use crate::drive::{
-    self, Drive, Identity, Space, check_apart, check_closed, drive_of, identity, usual_block,
-};
+use super::check::check;
+use super::places::{OnDrive, Places};
+use super::{Blocker, Request, consoles};
+use crate::drive::{self, Drive, check_closed, drive_of};
 use crate::file_names::FileSystem;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::detect::{Found, detect};
-use formats::model::ExportGame;
-use formats::rules::{self, Target};
-use formats::write::place;
+use formats::rules::Target;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-
-/// Why nothing can be written to a folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Problem {
-    Offline,
-    InVault,
-    InSource,
-    ReadOnly,
-}
+use std::borrow::Cow;
+use std::path::Path;
 
 /// Something the person should know. It doesn't stop the export.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +58,17 @@ pub enum Part {
     Pictures,
     Lists,
     SystemFiles,
+}
+
+impl Part {
+    pub fn noun(self) -> &'static str {
+        match self {
+            Part::Games => "games",
+            Part::Pictures => "pictures",
+            Part::Lists => "game lists",
+            Part::SystemFiles => "system files",
+        }
+    }
 }
 
 impl Notice {
@@ -147,85 +146,22 @@ fn elsewhere(what: Part, folders: &[String], place: &str, choose: Option<&str>) 
 }
 
 pub(super) struct Look {
-    pub identity: Identity,
-    pub file_system: String,
-    pub space: Space,
-    /// Rules that names have to follow.
-    pub rules: Vec<FileSystem>,
+    /// With the folders as the launcher's settings at the destination have them.
+    pub target: Cow<'static, Target>,
+    pub places: Places,
+    /// In the order of the places.
+    pub drives: Vec<OnDrive>,
     pub launcher_version: Option<String>,
     pub notices: Vec<Notice>,
     pub blockers: Vec<Blocker>,
 }
 
-/// Looks for a reason not to write to `root`, before anything is chosen or planned.
-pub fn problem(vault: &Vault, root: &Path) -> Result<Option<Problem>> {
-    match drive_of(root) {
-        Err(Error::DestinationOffline(_)) => return Ok(Some(Problem::Offline)),
-        Err(e) => return Err(e),
-        Ok(_) => {}
-    }
-    let refused = |checked: Result<()>| match checked {
-        Err(Error::Refused(_)) => Ok(true),
-        other => other.map(|()| false),
-    };
-    if refused(check_apart(root, &[vault.root().to_path_buf()]))? {
-        return Ok(Some(Problem::InVault));
-    }
-    if refused(check_apart(root, &source_folders(vault, root)?))? {
-        return Ok(Some(Problem::InSource));
-    }
-    Ok((!is_writable(root)).then_some(Problem::ReadOnly))
-}
-
-/// The folders with the games, pictures and lists of every source that is still there. An
-/// export changes lists without a question, so they matter as much as the games.
-fn source_folders(vault: &Vault, destination: &Path) -> Result<Vec<PathBuf>> {
-    let written = Manifest::load(destination, &[])?;
-    // Another card can have the path of a source that isn't connected any more. After an export
-    // it has the same files as well, and those are the app's own copies.
-    let is_original = |file: &PathBuf| file.exists() && !written.has(file);
-    let mut folders = Vec::new();
-    for source in vault.catalog.source_places(&drive::volume(destination)?)? {
-        let beside = [lists(&source), source.media].concat();
-        if source.files.iter().chain(&beside).any(is_original) {
-            folders.extend(source.games.into_values());
-            folders.extend(beside.iter().filter_map(|file| file.parent()).map(Path::to_path_buf));
-        }
-    }
-    folders.retain(|folder| folder.is_dir());
-    folders.sort();
-    folders.dedup();
-    Ok(folders)
-}
-
-/// Where a library of this product keeps its lists.
-fn lists(source: &SourcePlace) -> Vec<PathBuf> {
-    let mut lists = Vec::new();
-    for target in rules::all().iter().filter(|target| target.product == source.product) {
-        for folder in source.games.keys() {
-            let game = ExportGame { folder: folder.clone(), ..Default::default() };
-            let of_folder = target.lists.iter().map(|list| place(target, list, &game));
-            lists.extend(of_folder.map(|list| source.root.join(list)));
-        }
-    }
-    lists
-}
-
-/// Fails with the same words for every caller that goes on to write.
-pub(super) fn check(vault: &Vault, root: &Path) -> Result<()> {
-    let why = match problem(vault, root)? {
-        None => return Ok(()),
-        Some(Problem::Offline) => return Err(Error::DestinationOffline(root.to_path_buf())),
-        Some(Problem::InVault) => "it overlaps the vault",
-        Some(Problem::InSource) => "games were imported from there, and that folder stays as it is",
-        Some(Problem::ReadOnly) => "it is read-only",
-    };
-    Err(Error::Refused(format!("{} can't take an export: {why}", root.display())))
-}
-
-pub(super) fn look(vault: &Vault, request: &Request, target: &Target) -> Result<Look> {
-    check(vault, &request.root)?;
+pub(super) fn look(vault: &Vault, request: &Request, target: &'static Target) -> Result<Look> {
+    let places = Places::new(request, target)?;
     let drive = drive_of(&request.root)?;
+    let (mut from_settings, mut stops) = (Vec::new(), Vec::new());
+    let followed = consoles::follow(&places, target, &mut from_settings, &mut stops);
+    check(vault, &places, &followed)?;
     let here = recognise(&request.root, target);
     let runs_on_card = target.runs_on.iter().all(|system| system == "card");
     let is_card = runs_on_card && same_place(&drive.mount, &request.root);
@@ -245,7 +181,6 @@ pub(super) fn look(vault: &Vault, request: &Request, target: &Target) -> Result<
             other => other?,
         }
     }
-    let unknown = Space { total: 0, free: u64::MAX, block: usual_block(&drive.file_system, 0) };
     if let Some(file) = &target.start_partition
         && request.root.join(file).is_file()
     {
@@ -259,12 +194,13 @@ pub(super) fn look(vault: &Vault, request: &Request, target: &Target) -> Result<
     }
     let mut notices = notices(target, is_card, recognised, launcher_version.as_deref(), second);
     notices.extend(wrong_format(target, &drive.file_system).filter(|_| is_card));
+    notices.extend(from_settings);
+    blockers.extend(stops);
     Ok(Look {
-        identity: identity(&request.root)?,
-        rules: name_rules(&drive.file_system, target),
+        drives: places.folders().map(OnDrive::of).collect::<Result<_>>()?,
+        target: followed,
+        places,
         notices,
-        space: drive.space.unwrap_or(unknown),
-        file_system: drive.file_system,
         launcher_version,
         blockers,
     })
@@ -327,27 +263,10 @@ fn same_place(a: &Path, b: &Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
-/// A card's lock and a read-only mount show up here, without writing anything.
-#[cfg(unix)]
-fn is_writable(folder: &Path) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(path) = std::ffi::CString::new(folder.as_os_str().as_bytes()) else { return false };
-    // SAFETY: `path` is a C string that lives through the call.
-    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
-}
-
-/// Windows has no such question. The first write finds out.
-#[cfg(not(unix))]
-fn is_writable(_folder: &Path) -> bool {
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::vault;
     use formats::rules;
-    use std::fs;
 
     fn drive(name: &str) -> Drive {
         Drive {
@@ -396,72 +315,5 @@ mod tests {
         fixtures::write(dir.path(), ".tmp_update/onionVersion/version.txt", b"4.2.0");
         let found = recognise(dir.path(), onion).unwrap();
         assert_eq!(found.version.as_deref(), Some("4.2.0"));
-    }
-
-    #[test]
-    fn the_vault_and_a_read_only_folder_cannot_take_an_export() {
-        let (dir, vault) = vault();
-        let inside = vault.root().join("roms");
-        assert_eq!(problem(&vault, &inside).unwrap(), Some(Problem::InVault));
-        assert_eq!(problem(&vault, dir.path()).unwrap(), Some(Problem::InVault));
-
-        let free = dir.path().join("card");
-        fs::create_dir(&free).unwrap();
-        assert_eq!(problem(&vault, &free).unwrap(), None);
-        assert_eq!(problem(&vault, &dir.path().join("gone")).unwrap(), Some(Problem::Offline));
-    }
-
-    #[test]
-    fn an_imported_card_is_recognised_wherever_it_appears() {
-        let (dir, vault) = vault();
-        let card = dir.path().join("card");
-        fixtures::write(&card, "ROMs/gb/Orbit.gb", b"orbit");
-        fixtures::write(&card, "ES-DE/gamelists/gb/gamelist.xml", b"<gameList />");
-        // The drive of the test appeared at another path when the card was imported.
-        let now = drive::volume(&card).unwrap();
-        let then = drive::Volume { mount: "/Volumes/OLD NAME".into(), ..now.clone() };
-        let place = |path: &Path| {
-            // A Mac shows its data drive at `/` as well.
-            let below = path.strip_prefix(&now.mount).or_else(|_| path.strip_prefix("/"));
-            then.mount.join(below.unwrap())
-        };
-        let real = card.canonicalize().unwrap();
-        let entry = formats::model::SourceEntry {
-            key: "gb/Orbit.gb".into(),
-            folder: "gb".into(),
-            path: place(&real.join("ROMs/gb/Orbit.gb")),
-            ..Default::default()
-        };
-        let root = place(&real);
-        let root = root.to_string_lossy();
-        let source = vault.catalog.add_source_on(&then, "es-de", None, &root).unwrap();
-        vault.catalog.keep_record(source, None, &entry).unwrap();
-        assert_eq!(problem(&vault, &card).unwrap(), Some(Problem::InSource));
-        // Only the list is left of it.
-        fs::remove_dir_all(card.join("ROMs")).unwrap();
-        assert_eq!(problem(&vault, &card).unwrap(), Some(Problem::InSource));
-    }
-
-    #[test]
-    fn an_imported_library_is_never_an_export_destination() {
-        let (dir, vault) = vault();
-        let games = dir.path().join("old/ROMs/psx/Sea");
-        fixtures::write(&games, "Voyage.chd", b"voyage");
-        fs::create_dir(dir.path().join("old/out")).unwrap();
-        let entry = formats::model::SourceEntry {
-            key: "psx/Sea/Voyage.chd".into(),
-            folder: "psx".into(),
-            path: games.join("Voyage.chd"),
-            ..Default::default()
-        };
-        let source = vault.catalog.add_source("es-de", None, "/old").unwrap();
-        vault.catalog.keep_record(source, None, &entry).unwrap();
-        let old = dir.path().join("old");
-        assert_eq!(problem(&vault, &old).unwrap(), Some(Problem::InSource));
-        assert_eq!(problem(&vault, &games).unwrap(), Some(Problem::InSource));
-        assert_eq!(problem(&vault, &old.join("out")).unwrap(), None);
-        // Another card with the same path, after the old one is gone.
-        fs::remove_dir_all(old.join("ROMs")).unwrap();
-        assert_eq!(problem(&vault, &old).unwrap(), None);
     }
 }

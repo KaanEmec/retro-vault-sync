@@ -3,6 +3,7 @@
 use super::gather::Draft;
 use super::layout::{self, split_type};
 use super::media::{Choice, expected_size, is_picture, paths};
+use super::places::{OnDrive, Places};
 use super::{PlannedFile, Reason, Source, State, What, artwork};
 use crate::Result;
 use crate::catalog::files::{Status, StoredFile};
@@ -22,7 +23,9 @@ const LARGEST_LIST: u64 = 1 << 20;
 pub(super) struct Assigner<'a> {
     pub vault: &'a Vault,
     pub target: &'a Target,
-    pub file_system: &'a str,
+    /// The folders of the export and the drives they are on.
+    there: (&'a Places, &'a [OnDrive]),
+    /// What a name has to follow to be good in every place.
     pub rules: &'a [FileSystem],
     /// What takes each path: a fingerprint of the bytes, and the game's title.
     taken: HashMap<String, (String, String)>,
@@ -43,11 +46,16 @@ impl<'a> Assigner<'a> {
     pub fn new(
         vault: &'a Vault,
         target: &'a Target,
-        file_system: &'a str,
+        there: (&'a Places, &'a [OnDrive]),
         rules: &'a [FileSystem],
     ) -> Self {
         let (taken, folders) = (HashMap::new(), HashSet::new());
-        Assigner { vault, target, file_system, rules, taken, folders }
+        Assigner { vault, target, there, rules, taken, folders }
+    }
+
+    fn fits(&self, file: &PlannedFile) -> bool {
+        let (places, drives) = self.there;
+        file_fits(&drives[places.split(&file.path).0].file_system, file.size)
     }
 
     /// Adds the files of all games. A game whose files can't all go is left out as a whole.
@@ -108,7 +116,7 @@ impl<'a> Assigner<'a> {
             Ok(own) => own,
             Err(reason) => return Ok(Some(reason)),
         };
-        if own.iter().any(|(_, file)| !file_fits(self.file_system, file.size)) {
+        if own.iter().any(|(_, file)| !self.fits(file)) {
             return Ok(Some(Reason::TooLarge));
         }
         // Two games can share a file, but not a name. Two files of one game can get the same
@@ -236,7 +244,7 @@ impl<'a> Assigner<'a> {
                 file.game = Some(index);
                 file.reason = if left_out {
                     Some(Reason::LeftOut)
-                } else if !file_fits(self.file_system, file.size) {
+                } else if !self.fits(&file) {
                     Some(Reason::TooLarge)
                 } else {
                     self.holder(&file).map(|by| Reason::NameTaken { by })

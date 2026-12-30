@@ -200,3 +200,72 @@ test('a card that is plugged in shows up by itself, and polling ends with the sc
     vi.useRealTimers()
   }
 })
+
+const folderRow = (part: string) =>
+  screen.getByRole('button', { name: `Change the folder: ${part}` }).closest('li')!
+
+test('a launcher with everything in one place asks for one folder only', async () => {
+  const { user } = await openExport()
+  await user.click(row(/POCKET/))
+  await user.selectOptions(format(), 'MinUI')
+  await waitFor(() => expect(next()).toBeEnabled())
+  expect(screen.queryByText('Folders')).toBeNull()
+  await user.selectOptions(format(), 'RetroArch')
+  expect(await screen.findByText('Folders')).toBeVisible()
+  expect(folderRow('Media')).toHaveTextContent('/Volumes/POCKET/thumbnails')
+  expect(folderRow('Game lists')).toHaveTextContent('/Volumes/POCKET/playlists')
+  expect(screen.queryByRole('button', { name: /Use the usual folder/ })).toBeNull()
+})
+
+test('media go to a folder of their own, which the review and the report name', async () => {
+  const { user, api } = await openExport({
+    arrange: (world) => (world.picks = ['/Volumes/POCKET/media', '/Volumes/POCKET/media']),
+  })
+  const planned = vi.spyOn(api, 'planExport')
+  await user.click(row(/RETRO/))
+  await screen.findByText('Folders')
+  await user.click(screen.getByRole('button', { name: 'Change the folder: Media' }))
+  await waitFor(() => expect(folderRow('Media')).toHaveTextContent('/Volumes/POCKET/media'))
+  expect(folderRow('Media')).toHaveTextContent('512 MB free')
+  expect(screen.getByText('Files outside the chosen folders stay untouched.')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Use the usual folder: Media' }))
+  await waitFor(() => expect(folderRow('Media')).toHaveTextContent('/RETRO/ES-DE/downloaded_media'))
+  await user.click(screen.getByRole('button', { name: 'Change the folder: Media' }))
+  await waitFor(() => expect(folderRow('Media')).toHaveTextContent('/Volumes/POCKET/media'))
+
+  await user.click(next())
+  const summary = await screen.findByRole('complementary')
+  expect(planned.mock.lastCall![0].folders).toEqual({ pictures: '/Volumes/POCKET/media' })
+  expect(screen.getByText(/Media → \/Volumes\/POCKET\/media/)).toBeVisible()
+  expect(within(summary).getByLabelText(/Space.*: \/Volumes\/RETRO$/)).toBeVisible()
+  expect(within(summary).getByLabelText(/Space.*: \/Volumes\/POCKET\/media$/)).toBeVisible()
+})
+
+test('a folder on a drive that is away stops the export before the review', async () => {
+  const { user } = await openExport({
+    arrange: (world) => (world.picks = ['/Volumes/Studio/Retro/lists']),
+  })
+  await user.click(row(/RETRO/))
+  await screen.findByText('Folders')
+  expect(next()).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Change the folder: Game lists' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Location unavailable. Connect its drive, or choose a folder that exists.',
+  )
+  expect(next()).toBeDisabled()
+})
+
+test('a folder that nobody knows is asked for and stops nothing', async () => {
+  const { user } = await openExport({
+    arrange: (_, api) => {
+      const folders = api.exportFolders
+      api.exportFolders = async (...args) =>
+        (await folders(...args)).map((one) => (one.part === 'lists' ? { ...one, path: null } : one))
+    },
+  })
+  await user.click(row(/RETRO/))
+  await screen.findByText('Folders')
+  expect(folderRow('Game lists')).toHaveTextContent('The launcher keeps these in another folder.')
+  expect(next()).toBeEnabled()
+})

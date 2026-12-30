@@ -1,7 +1,9 @@
 //! Exports to a temporary folder that counts as a FAT32 card.
 
+use super::consoles::follow;
 use super::journal::begin;
-use super::place::{Look, name_rules};
+use super::place::Look;
+use super::places::{OnDrive, Places};
 use super::plan::build;
 use super::report::Report;
 use super::write::run;
@@ -32,20 +34,25 @@ pub fn whole(target: &str, root: &Path, systems: &[&str]) -> Request {
 
 pub fn look(request: &Request, file_system: &str) -> Look {
     let target = rules::get(&request.target).unwrap();
-    Look {
-        identity: identity(&request.root).unwrap(),
+    let places = Places::new(request, target).unwrap();
+    let (mut notices, mut blockers) = (Vec::new(), Vec::new());
+    let on_drive = |folder: &Path| OnDrive {
+        identity: identity(folder).unwrap(),
         file_system: file_system.into(),
         space: Space { total: ROOM, free: ROOM, block: 32 << 10 },
-        rules: name_rules(file_system, target),
+    };
+    Look {
+        target: follow(&places, target, &mut notices, &mut blockers),
+        drives: places.folders().map(on_drive).collect(),
+        places,
         launcher_version: None,
-        notices: Vec::new(),
-        blockers: Vec::new(),
+        notices,
+        blockers,
     }
 }
 
 pub fn planned(vault: &Vault, request: &Request) -> Plan {
-    let target = rules::get(&request.target).unwrap();
-    build(vault, request.clone(), target, look(request, "msdos"), &()).unwrap()
+    build(vault, request.clone(), look(request, "msdos"), &()).unwrap()
 }
 
 /// Says yes to replacing the file that the plan shows for this path.

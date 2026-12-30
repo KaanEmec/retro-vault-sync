@@ -28,7 +28,7 @@
       case 'file_too_large':
         return text.export.tooLarge
       case 'space':
-        return text.export.over(blocker.missingBytes)
+        return text.export.over(blocker.missingBytes, blocker.folder)
       case 'nothing_chosen':
         return task.selected ? text.export.noneEligible : text.export.noneChosen
       default:
@@ -43,7 +43,12 @@
       <h2 {@attach arrive} aria-live="polite">
         {plan ? answer(plan) : (task.problem?.title ?? text.export.checking)}
       </h2>
-      <p>{task.target?.name} → {task.path}</p>
+      <p>
+        {task.target?.name} → {task.path}
+        {#each task.apart as { part, path } (part)}
+          <br />{text.export.parts[part]} → {path}
+        {/each}
+      </p>
     </div>
     <Button kind="plain" icon="prev" onclick={() => task.changeDestination()}>
       {text.export.changeDestination}

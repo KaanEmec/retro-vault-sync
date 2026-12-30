@@ -253,10 +253,9 @@ fn export_plan_says_when_nothing_is_chosen_or_the_drive_is_full() {
     assert_eq!(planned(&vault, &request).blockers, [Blocker::NothingChosen]);
     single(&vault, "gba", "Orbit", "gba");
     let mut look = crate::export::testing::look(&request, "msdos");
-    look.space.free = 10_000;
-    let target = rules::get("onion").unwrap();
-    let plan = build(&vault, request, target, look, &()).unwrap();
-    let space = Blocker::Space { missing: (32 << 10) - 10_000 };
+    look.drives[0].space.free = 10_000;
+    let plan = build(&vault, request, look, &()).unwrap();
+    let space = Blocker::Space { missing: (32 << 10) - 10_000, folder: None };
     assert_eq!(space.text(), "You need 23 KB more space at the destination.");
     assert_eq!(plan.blockers, [space]);
 }

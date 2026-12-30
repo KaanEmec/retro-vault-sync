@@ -4,7 +4,7 @@ use crate::error::Result;
 use crate::names::place_name;
 use crate::state::App;
 use engine::drive::{self, drive_of};
-use engine::export::place::{self, Problem};
+use engine::export::check::{self, Problem};
 use formats::detect;
 use formats::rules::{self, Target};
 use serde::Serialize;
@@ -80,7 +80,7 @@ pub fn drives(_: &App) -> Result<Vec<Drive>> {
 
 pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
     let vault = app.vault()?;
-    let problem = place::problem(&vault, &path)?;
+    let problem = check::problem(&vault, &path)?;
     let drive = match problem {
         Some(Problem::Offline) => None,
         _ => Some(drive_of(&path)?),
@@ -109,15 +109,19 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         online: drive.is_some(),
         free_bytes: drive.and_then(|drive| drive.space).map(|space| space.free),
         detected,
-        problem: match problem {
-            Some(Problem::Offline) => Some("offline"),
-            Some(Problem::ReadOnly) => Some("read_only"),
-            Some(Problem::InVault) => Some("in_vault"),
-            Some(Problem::InSource) => Some("in_source"),
-            None => is_unsupported.then_some("unsupported"),
-        },
+        problem: problem.map(problem_name).or(is_unsupported.then_some("unsupported")),
         path,
     })
+}
+
+pub fn problem_name(problem: Problem) -> &'static str {
+    match problem {
+        Problem::Offline => "offline",
+        Problem::ReadOnly => "read_only",
+        Problem::InVault => "in_vault",
+        Problem::InSource => "in_source",
+        Problem::Overlap => "overlap",
+    }
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {

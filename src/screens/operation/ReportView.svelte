@@ -2,7 +2,7 @@
   import { app } from '../../lib/app.svelte'
   import { dateTime, number } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { Report, ReportItem } from '../../lib/types'
+  import type { LibraryPart, Report, ReportItem } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Info from '../../parts/Info.svelte'
@@ -50,6 +50,9 @@
       {text.operation.partialText(report.gamesAdded, operation.games)}<br />
     {/if}
     {report.root}
+    {#each Object.entries(report.folders) as [part, path] (part)}
+      <br />{text.export.parts[part as LibraryPart]} → {path}
+    {/each}
   </p>
 
   {#if report.failed.length}

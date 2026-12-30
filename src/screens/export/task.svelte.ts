@@ -38,6 +38,12 @@ class ExportTask {
   product = $state<string | null>(null)
   targetId = $state<string | null>(null)
 
+  /** Where the launcher's parts go. `null` until the engine said it. Nothing is written to a folder
+   *  that isn't in here, because the person sees these. */
+  folders = $state.raw<T.ExportFolder[] | null>(null)
+  /** What the person picked. Before that the launcher's settings answer. */
+  private picked: T.LibraryFolders | null = null
+
   private ticks = $state.raw<Record<string, Ticks>>({})
   leftOut = $state.raw<T.MediaType[]>([])
   private answers = $state.raw<T.ConflictAnswer[]>([])
@@ -70,7 +76,13 @@ class ExportTask {
     // The handheld may still have to start with this card. That is advice and stops nothing.
     return problem === 'not_prepared' ? null : problem
   })
-  chosen = $derived(Boolean(this.target && this.destination && !this.refusal))
+  /** Parts that don't go to the usual folder at the location. */
+  apart = $derived(this.folders?.filter((folder) => folder.isApart) ?? [])
+  isSplit = $derived(this.apart.length > 0)
+  chosen = $derived(
+    Boolean(this.target && this.destination && !this.refusal) &&
+      (this.folders?.every((folder) => !folder.problem) ?? false),
+  )
   systems = $derived(app.summary?.systems ?? [])
   private unsupported = $derived(
     new Map(this.plan?.systems.map((system) => [system.system, system.unsupported])),
@@ -110,6 +122,7 @@ class ExportTask {
     this.place = place
     this.step = 'destination'
     this.way = this.path = this.destination = this.product = this.targetId = null
+    this.folders = this.picked = null
     this.leftOut = []
     this.plan = this.sum = this.found = this.problem = null
     this.forgetAnswers()
@@ -151,6 +164,7 @@ class ExportTask {
       this.destination = destination
       const detected = this.targets.find((target) => target.id === destination.detected?.targetId)
       if (detected && !this.product) this.chooseTarget(detected)
+      else await this.findFolders()
     } catch (error) {
       if (path === this.path) this.destination = null
       app.fail(error)
@@ -167,9 +181,37 @@ class ExportTask {
     if (target?.id !== this.targetId) {
       this.forgetAnswers()
       this.plan = this.sum = null
+      this.folders = this.picked = null
     }
     this.targetId = target?.id ?? null
     this.product = target?.product ?? null
+    void this.findFolders()
+  }
+
+  /** `null` puts a part back into its usual folder. */
+  async chooseFolder(part: T.LibraryPart, path: string | null) {
+    const { [part]: _, ...others } = this.apartFolders()
+    this.picked = path ? { ...others, [part]: path } : others
+    this.forgetAnswers()
+    this.plan = this.sum = null
+    await this.findFolders()
+  }
+
+  private apartFolders(): T.LibraryFolders {
+    return Object.fromEntries(this.apart.map(({ part, path }) => [part, path!]))
+  }
+
+  private async findFolders() {
+    const { path, targetId, picked } = this
+    if (!path || !targetId || !this.destination || this.refusal) return
+    try {
+      const folders = await api.exportFolders(targetId, path, picked)
+      const isCurrent = path === this.path && targetId === this.targetId && picked === this.picked
+      // The review shows the folders of its plan, so a late answer waits for the way back.
+      if (isCurrent && this.step === 'destination') this.folders = folders
+    } catch (error) {
+      app.fail(error)
+    }
   }
 
   async review() {
@@ -333,6 +375,7 @@ class ExportTask {
     return {
       path: this.path!,
       targetId: this.targetId!,
+      folders: this.apartFolders(),
       deviceRoot: this.deviceRoot,
       scope: {
         systems: whole.map(([system]) => system),
@@ -406,6 +449,8 @@ class ExportTask {
     await this.choose(isDrive ? 'drive' : 'folder', root)
     if (!request) return
     this.chooseTarget(this.targets.find((target) => target.id === request.targetId) ?? null)
+    this.picked = request.folders ?? {}
+    await this.findFolders()
     this.deviceRoot = request.deviceRoot
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
     await this.tickScope(request.scope)

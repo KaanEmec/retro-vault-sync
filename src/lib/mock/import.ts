@@ -180,6 +180,7 @@ export function importApi(world: World): ImportApi {
         },
         {
           root: ready.vaultPath,
+          folders: {},
           gamesAdded: ready.newGames,
           filesWritten: added.reduce((sum, game) => sum + 1 + game.media.length, 0),
           filesIdentical: ready.existingGames,

@@ -4,6 +4,7 @@ mod arcade;
 mod copying;
 mod database;
 mod end_to_end;
+mod folders;
 mod library;
 mod shapes;
 mod vault;

@@ -288,8 +288,9 @@ fn export_write_discard_takes_only_the_unfinished_copy() {
     assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill))).is_err());
     let vault = restarted(vault);
     let id = vault.catalog.operations().unwrap()[0].id;
-    let Leftover::Copy { path: copy, size } = unfinished(&vault, id).unwrap() else { panic!() };
-    assert!(copy.is_file() && size > 0);
+    let left = unfinished(&vault, id).unwrap();
+    let [(copy, size)] = &left.copies[..] else { panic!("{left:?}") };
+    assert!(copy.is_file() && *size > 0);
     discard(&vault, id).unwrap();
     assert!(!copy.exists());
     assert!(card.join("Roms/GBA/.rvs-someone.part").is_file());
@@ -340,7 +341,7 @@ fn export_write_continues_without_an_arcade_list_that_is_gone() {
 fn export_write_continues_only_on_the_same_drive() {
     let (_dir, vault, card) = library();
     let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));
-    plan.identity.volume = "another card".into();
+    plan.drives[0].identity.volume = "another card".into();
     let stored = Stored::new(&vault, &plan);
     let catalog = &vault.catalog;
     let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
@@ -354,7 +355,7 @@ fn export_write_continues_only_on_the_same_drive() {
 fn export_write_is_discarded_without_its_destination_and_leaves_another_one_alone() {
     let (_dir, vault, card) = library();
     let mut plan = planned(&vault, &whole("onion", &card, &["gba"]));
-    plan.identity.volume = "another card".into();
+    plan.drives[0].identity.volume = "another card".into();
     let kill = Kill { after: 1, steps: AtomicU32::new(0) };
     let theirs = planned(&vault, &whole("onion", &card, &["gba"]));
     assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, theirs, &kill))).is_err());
@@ -365,7 +366,10 @@ fn export_write_is_discarded_without_its_destination_and_leaves_another_one_alon
     let catalog = &vault.catalog;
     let id = catalog.start_operation(OperationKind::Export, "/card", "Onion", &stored).unwrap();
     catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
-    assert_eq!(unfinished(&vault, id).unwrap(), Leftover::Away(card.clone()));
+    assert_eq!(
+        unfinished(&vault, id).unwrap(),
+        Leftover { away: vec![card.clone()], ..Leftover::default() }
+    );
     discard(&vault, id).unwrap();
     assert_eq!(catalog.operation(id).unwrap().0.state, OperationState::Discarded);
     assert!(before.diff(&Snapshot::take(&card)).is_empty());

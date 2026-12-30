@@ -9,37 +9,40 @@ use crate::catalog::releases::Release;
 use formats::model::{ExportGame, Field, SourceEntry};
 use formats::rules::{self, Target};
 use formats::write::{Kept, kept};
+use std::collections::BTreeSet;
 use std::path::Path;
 
-/// A folder that the app has written to.
+/// Folders that the app has written to.
 pub(crate) struct OwnCard {
-    manifest: Manifest,
+    /// More than one when the parts of the library lie apart.
+    manifests: Vec<Manifest>,
     /// The variants of the product, such as ES-DE on Linux and on Windows.
     targets: Vec<&'static Target>,
 }
 
 impl OwnCard {
-    /// Looks for the app's record in the folder of a library and in those above it.
-    pub fn find(folder: &Path, product: &str) -> Result<Option<OwnCard>> {
-        let Some(root) = folder.ancestors().find(|root| root.join(FOLDER).is_dir()) else {
-            return Ok(None);
-        };
+    /// Looks for the app's records in these folders of a library and in those above them.
+    pub fn find(folders: &BTreeSet<&Path>, product: &str) -> Result<Option<OwnCard>> {
+        let above: BTreeSet<&Path> = folders.iter().flat_map(|folder| folder.ancestors()).collect();
+        let written = above.into_iter().filter(|folder| folder.join(FOLDER).is_dir());
+        let manifests: Vec<Manifest> =
+            written.map(|folder| Manifest::load(folder, &[])).collect::<Result<_>>()?;
         let targets = rules::all().iter().filter(|target| target.product == product).collect();
-        Ok(Some(OwnCard { manifest: Manifest::load(root, &[])?, targets }))
+        Ok((!manifests.is_empty()).then_some(OwnCard { manifests, targets }))
     }
 
     /// Whether the app made this picture from one that the game has. One that can't be read isn't
     /// known as such, and copying it says what is wrong.
     pub fn is_copy(&self, picture: &Path, release: &Release) -> bool {
-        let made_from = || {
-            let path = self.manifest.relative(picture)?;
+        let made_from = |manifest| {
+            let path = Manifest::relative(manifest, picture)?;
             let found = picture.metadata().ok()?;
-            match self.manifest.owner(&path, picture, &found, &()).ok()? {
+            match manifest.owner(&path, picture, &found, &()).ok()? {
                 Owner::App(entry) => Some(&entry.made_from),
                 Owner::Someone => None,
             }
         };
-        let Some(made_from) = made_from() else { return false };
+        let Some(made_from) = self.manifests.iter().find_map(made_from) else { return false };
         release.media.iter().any(|media| {
             let sha256 = media.file.sha256.as_deref().unwrap_or_default();
             let mut slots = self.targets.iter().flat_map(|target| &target.media);
@@ -56,7 +59,7 @@ impl OwnCard {
         value: &str,
     ) -> bool {
         let Some(known) = release.fields.get(&field) else { return false };
-        if !self.manifest.has(&entry.path) {
+        if !self.manifests.iter().any(|manifest| manifest.has(&entry.path)) {
             return false;
         }
         let path = entry.key.strip_prefix(&entry.folder).unwrap_or(&entry.key);

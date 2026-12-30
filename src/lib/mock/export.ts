@@ -10,6 +10,7 @@ type ExportApi = Pick<
   | 'drives'
   | 'inspectDestination'
   | 'exportTargets'
+  | 'exportFolders'
   | 'exportTotal'
   | 'planExport'
   | 'plannedFiles'
@@ -41,12 +42,24 @@ const mediaOf: Record<string, T.MediaType[]> = {
   folders: all,
 }
 
+/** Where a product keeps what it can also have in another folder. */
+const partsOf: Record<string, T.LibraryFolders> = {
+  'es-de': { games: 'ROMs', pictures: 'ES-DE/downloaded_media', lists: 'ES-DE/gamelists' },
+  retroarch: { pictures: 'thumbnails', lists: 'playlists' },
+}
+const LOCAL_FREE = 86 * 1024 * MB
+
 export function exportApi(world: World): ExportApi {
   /** Games already in a library, by file name. A place can hold one library per product. */
   const installed: Record<string, Set<string>> = {
     'es-de in /Volumes/RETRO': new Set(
       world.games.filter((game) => [1, 4, 15, 21, 27, 42].includes(game.id)).map((g) => g.base),
     ),
+  }
+  const driveOf = (path: string) => world.drives.find((drive) => path.startsWith(drive.path))
+  const freeAt = (path: string) => {
+    const drive = driveOf(path)
+    return drive ? (drive.freeBytes ?? 0) : LOCAL_FREE
   }
   const plans = new Map<string, { plan: T.ExportPlan; added: MockGame[]; kept: MockGame[] }>()
 
@@ -119,7 +132,9 @@ export function exportApi(world: World): ExportApi {
               const answer = request.answers.find((answer) => answer.path === path)?.action ?? null
               const sizes = { vaultBytes: MB, destinationBytes: 420000, blocked: null }
               const shown = { path, size: 420000, sha256: '' }
-              return { path, title: titleOf(game), ...sizes, shown, answer }
+              const { pictures } = request.folders ?? {}
+              const place = pictures ? `${pictures}/gba/covers/${game.base}.png` : path
+              return { path, place, title: titleOf(game), ...sizes, shown, answer }
             })
         : []
 
@@ -127,12 +142,23 @@ export function exportApi(world: World): ExportApi {
       total(fresh) +
       copied.reduce((sum, item) => sum + item.bytes, 0) +
       (fresh.length ? systemFiles.length * 524288 : 0)
-    const drive = world.drives.find((drive) => drive.path === request.path)
-    const freeBytes = drive ? (drive.freeBytes ?? 0) : 86 * 1024 * MB
+    const freeBytes = freeAt(request.path)
+    const drives = [{ path: request.path, bytes, freeBytes }]
+    const pictures = request.folders?.pictures
+    if (pictures && driveOf(pictures) !== driveOf(request.path)) {
+      const size = copied.reduce((sum, item) => sum + item.bytes, 0)
+      drives[0]!.bytes -= size
+      drives.push({ path: pictures, bytes: size, freeBytes: freeAt(pictures) })
+    }
 
     const blockers: T.ExportBlocker[] = []
     if (!ready.length) blockers.push({ cause: 'nothing_chosen' })
-    if (bytes > freeBytes) blockers.push({ cause: 'space', missingBytes: bytes - freeBytes })
+    for (const { path, bytes, freeBytes } of drives) {
+      const folder = drives.length > 1 ? path : undefined
+      if (bytes > freeBytes) {
+        blockers.push({ cause: 'space', missingBytes: bytes - freeBytes, folder })
+      }
+    }
     const open = conflicts.filter((conflict) => !conflict.answer).length
     if (open) blockers.push({ cause: 'conflicts', files: open })
     for (const warning of warnings) {
@@ -161,6 +187,7 @@ export function exportApi(world: World): ExportApi {
       excludedGames: excluded.length,
       bytes,
       freeBytes,
+      drives,
       systems: systems.map(({ id }) => {
         const own = world.games.filter((game) => game.system === id)
         const some = chosen.filter((game) => game.system === id)
@@ -199,7 +226,7 @@ export function exportApi(world: World): ExportApi {
         name: drive?.name ?? path.split('/').at(-1)!,
         fileSystem: drive ? drive.fileSystem : 'APFS',
         online: drive?.online ?? true,
-        freeBytes: drive ? drive.freeBytes : 86 * 1024 * MB,
+        freeBytes: drive ? drive.freeBytes : LOCAL_FREE,
         detected: prepared
           ? {
               targetId: 'es-de-linux',
@@ -212,6 +239,22 @@ export function exportApi(world: World): ExportApi {
       }
     },
     exportTargets: async () => targets,
+    async exportFolders(targetId, path, chosen) {
+      const target = targets.find((target) => target.id === targetId)
+      const parts = Object.entries(partsOf[target?.product ?? ''] ?? {})
+      return parts.map(([name, usual]): T.ExportFolder => {
+        const part = name as T.LibraryPart
+        const picked = chosen?.[part]
+        const online = !picked || (driveOf(picked)?.online ?? true)
+        return {
+          part,
+          path: picked ?? `${path}/${usual}`,
+          isApart: Boolean(picked),
+          freeBytes: picked && online ? freeAt(picked) : null,
+          problem: online ? null : 'offline',
+        }
+      })
+    },
     async exportTotal(request) {
       const ready = chosenFor(request).filter((game) => game.status === 'verified')
       const supported = mediaOf[targets.find(({ id }) => id === request.targetId)!.product]!
@@ -274,6 +317,7 @@ export function exportApi(world: World): ExportApi {
         },
         {
           root: request.path,
+          folders: request.folders ?? {},
           gamesAdded: added.length,
           filesWritten: files.new,
           filesIdentical: files.identical,

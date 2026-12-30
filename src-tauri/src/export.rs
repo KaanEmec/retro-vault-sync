@@ -2,9 +2,11 @@
 
 pub mod covers;
 mod files;
+mod folders;
 mod request;
 
 pub use files::{PlannedFiles, planned_files};
+pub use folders::{ExportFolder, export_folders};
 pub use request::choices;
 
 use self::files::{Conflict, conflicts};
@@ -47,6 +49,9 @@ const EXAMPLES: usize = 12;
 pub struct ExportRequest {
     pub path: PathBuf,
     pub target_id: String,
+    /// Parts of the library that go to a folder of their own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folders: BTreeMap<place::Part, PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_root: Option<String>,
     pub scope: Scope,
@@ -76,6 +81,7 @@ pub struct ExportPlan {
     pub excluded_games: usize,
     pub bytes: u64,
     pub free_bytes: u64,
+    pub drives: Vec<ExportDrive>,
     pub systems: Vec<ExportSystem>,
     pub media: Vec<ExportMedia>,
     pub system_files: Vec<String>,
@@ -89,6 +95,15 @@ pub struct ExportPlan {
     pub arcade_list: Option<ArcadeList>,
 }
 
+/// Folders on one drive count together.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDrive {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub free_bytes: u64,
+}
+
 /// What no source settles, so it is no warning.
 #[derive(Debug, Serialize)]
 pub struct NotKnown {
@@ -100,13 +115,29 @@ pub struct NotKnown {
 #[serde(tag = "cause", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Blocker {
     NothingChosen,
-    Space { missing_bytes: u64 },
-    FileTooLarge { name: String },
-    ProgramOpen { name: String },
-    Conflicts { files: usize },
-    Risk { id: String },
-    DeviceRoot { example: String },
-    OtherFolder { text: String },
+    Space {
+        missing_bytes: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        folder: Option<PathBuf>,
+    },
+    FileTooLarge {
+        name: String,
+    },
+    ProgramOpen {
+        name: String,
+    },
+    Conflicts {
+        files: usize,
+    },
+    Risk {
+        id: String,
+    },
+    DeviceRoot {
+        example: String,
+    },
+    OtherFolder {
+        text: String,
+    },
     Busy,
 }
 
@@ -202,7 +233,16 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         new_games: plan.included().filter(|game| game.is_new).count(),
         excluded_games: plan.games.iter().filter(|game| game.excluded.is_some()).count(),
         bytes: plan.size(|file| plan.is_written(file)),
-        free_bytes: plan.space.free,
+        free_bytes: plan.drives[0].space.free,
+        drives: plan
+            .sizes()
+            .into_iter()
+            .map(|(on, bytes)| ExportDrive {
+                path: on.identity.path.clone(),
+                bytes,
+                free_bytes: on.space.free,
+            })
+            .collect(),
         systems: systems(&plan, vault.catalog.totals()?),
         media: media(&plan),
         system_files: plan
@@ -238,7 +278,9 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
         .iter()
         .map(|blocker| match blocker {
             engine_export::Blocker::NothingChosen => Blocker::NothingChosen,
-            engine_export::Blocker::Space { missing } => Blocker::Space { missing_bytes: *missing },
+            engine_export::Blocker::Space { missing, folder } => {
+                Blocker::Space { missing_bytes: *missing, folder: folder.clone() }
+            }
             engine_export::Blocker::ProgramOpen { name } => {
                 Blocker::ProgramOpen { name: name.clone() }
             }
@@ -450,14 +492,13 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
 }
 
 pub fn unfinished(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
-    let nothing = DiscardPreview { files: 0, bytes: 0, places: Vec::new(), offline: false };
-    Ok(match journal::unfinished(vault, operation)? {
-        Leftover::Nothing => nothing,
-        Leftover::Copy { path, size } => {
-            let places = path.parent().map(Path::to_path_buf).into_iter().collect();
-            DiscardPreview { files: 1, bytes: size, places, ..nothing }
-        }
-        Leftover::Away(root) => DiscardPreview { places: vec![root], offline: true, ..nothing },
+    let Leftover { copies, away } = journal::unfinished(vault, operation)?;
+    let folders = copies.iter().filter_map(|(path, _)| path.parent()).map(Path::to_path_buf);
+    Ok(DiscardPreview {
+        files: copies.len(),
+        bytes: copies.iter().map(|(_, size)| size).sum(),
+        offline: !away.is_empty(),
+        places: folders.chain(away).collect(),
     })
 }
 

@@ -1,9 +1,10 @@
 //! What is at the destination now, and what that means for a planned file.
 
-use super::manifest::{Manifest, Owner};
+use super::manifest::Owner;
+use super::places::Places;
+use super::records::Records;
 use super::{PlannedFile, Reason, Shown, Source, State, What};
 use crate::Result;
-use crate::drive::{is_one_file, link_out, within};
 use crate::error::IoPath;
 use crate::file_names::{FileSystem, key};
 use crate::hash::{self, sha256_of};
@@ -29,31 +30,36 @@ struct Folder {
 
 /// The destination's folders. Each is read once, so an empty card costs nothing.
 pub(super) struct Destination<'a> {
-    pub root: &'a Path,
-    pub rules: &'a [FileSystem],
-    pub manifest: &'a Manifest,
+    places: &'a Places,
+    /// Of each place.
+    rules: &'a [Vec<FileSystem>],
+    records: &'a Records,
     progress: &'a dyn Progress,
     folders: HashMap<String, Folder>,
 }
 
 impl<'a> Destination<'a> {
     pub fn new(
-        root: &'a Path,
-        rules: &'a [FileSystem],
-        manifest: &'a Manifest,
+        places: &'a Places,
+        rules: &'a [Vec<FileSystem>],
+        records: &'a Records,
         progress: &'a dyn Progress,
     ) -> Self {
-        Destination { root, rules, manifest, progress, folders: HashMap::new() }
+        Destination { places, rules, records, progress, folders: HashMap::new() }
+    }
+
+    fn rules(&self, path: &str) -> &'a [FileSystem] {
+        &self.rules[self.places.split(path).0]
     }
 
     /// Fails for a folder that leads out of the destination.
     fn folder(&mut self, path: &str) -> Result<&Folder> {
         if !self.folders.contains_key(path) {
-            let file_instead = file_instead(self.root, path);
-            let place = match path {
-                "" => self.root.to_path_buf(),
-                _ if file_instead.is_some() => self.root.join(path),
-                _ => within(self.root, path)?,
+            let rules = self.rules(path);
+            let file_instead = self.places.file_instead(path);
+            let place = match file_instead {
+                Some(_) => self.places.join(path),
+                None => self.places.within(path)?,
             };
             let mut files = HashMap::new();
             match fs::read_dir(&place) {
@@ -63,7 +69,7 @@ impl<'a> Destination<'a> {
                         // Not `entry.metadata()`: a link to a file counts as that file.
                         let Ok(found) = fs::metadata(entry.path()) else { continue };
                         let name = entry.file_name().to_string_lossy().into_owned();
-                        files.insert(key(&name, self.rules), There { name, found });
+                        files.insert(key(&name, rules), There { name, found });
                     }
                 }
                 Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
@@ -76,7 +82,7 @@ impl<'a> Destination<'a> {
 
     fn look(&mut self, path: &str) -> Result<Option<(PathBuf, Metadata)>> {
         let (folder, name) = (parent(path), file_name(path));
-        let wanted = key(name, self.rules);
+        let wanted = key(name, self.rules(folder));
         let Folder { place, files, .. } = self.folder(folder)?;
         Ok(files.get(&wanted).map(|there| (place.join(&there.name), there.found.clone())))
     }
@@ -90,13 +96,13 @@ impl<'a> Destination<'a> {
     /// A file that can't be read is someone's until the person says otherwise. The others go on.
     fn or_unreadable(&self, file: &mut PlannedFile, compared: Result<()>) -> Result<()> {
         match compared {
-            Err(error) if is_one_file(&error, self.root) => {
+            Err(error) if self.places.is_one_file(&error) => {
                 file.state = State::Conflicting;
                 file.reason = Some(Reason::UnreadableThere);
                 Ok(())
             }
             Err(error) => {
-                let place = link_out(self.root, &file.path).ok_or(error)?;
+                let place = self.places.link_out(&file.path).ok_or(error)?;
                 file.state = State::Excluded;
                 file.reason = Some(Reason::Elsewhere { place: place.display().to_string() });
                 Ok(())
@@ -106,7 +112,7 @@ impl<'a> Destination<'a> {
     }
 
     fn compare(&mut self, file: &mut PlannedFile) -> Result<()> {
-        let manifest = self.manifest;
+        let records = self.records;
         if let Some(name) = self.folder(parent(&file.path))?.file_instead.clone() {
             file.state = State::Conflicting;
             file.reason = Some(Reason::FileThere { name });
@@ -122,7 +128,7 @@ impl<'a> Destination<'a> {
         } else if found.is_dir() {
             State::Conflicting
         } else if let Owner::App(entry) =
-            manifest.owner(&file.path, &place, &found, self.progress)?
+            records.owner(&file.path, &place, &found, self.progress)?
         {
             if entry.made_from == file.made_from {
                 file.size = entry.size;
@@ -145,7 +151,7 @@ impl<'a> Destination<'a> {
     /// are their possible paths, the main one first.
     pub fn judge_copies(&mut self, file: &mut PlannedFile, copies: &[String]) -> Result<()> {
         let is_ours = matches!(file.state, State::New | State::Identical | State::Updated);
-        let Some(newest) = self.manifest.newest(&file.path).filter(|_| is_ours) else {
+        let Some(newest) = self.records.newest(&file.path).filter(|_| is_ours) else {
             return Ok(());
         };
         let mut there = Vec::new();
@@ -180,7 +186,7 @@ impl<'a> Destination<'a> {
     }
 
     fn compare_rivals(&mut self, file: &mut PlannedFile, others: &[String]) -> Result<()> {
-        let manifest = self.manifest;
+        let records = self.records;
         if !matches!(file.state, State::New | State::Identical) {
             return Ok(());
         }
@@ -189,7 +195,7 @@ impl<'a> Destination<'a> {
             if found.is_dir() {
                 continue;
             }
-            let owner = manifest.owner(other, &place, &found, self.progress)?;
+            let owner = records.owner(other, &place, &found, self.progress)?;
             match owner {
                 // An export stopped before it could remove the older one.
                 Owner::App(_) if file.state == State::Identical => {
@@ -244,19 +250,5 @@ fn is_same(file: &PlannedFile, shown: &Shown) -> bool {
         Source::Picture { sha256, .. } => sha256 == theirs,
         Source::Vault { sha256, .. } => file.size == size && sha256 == theirs,
         Source::Bytes(bytes) => file.size == size && sha256_of(bytes) == *theirs,
-    }
-}
-
-/// A file that has the name of `folder`, or of one above it.
-pub(super) fn file_instead(root: &Path, folder: &str) -> Option<String> {
-    let ends = folder.match_indices('/').map(|(end, _)| end).chain([folder.len()]);
-    ends.map(|end| &folder[..end]).find(|part| root.join(part).is_file()).map(String::from)
-}
-
-/// What the app can't replace: a file where a folder is needed, or the other way round.
-pub(super) fn in_the_way(root: &Path, path: &str) -> Option<Reason> {
-    match file_instead(root, parent(path)) {
-        Some(name) => Some(Reason::FileThere { name }),
-        None => root.join(path).is_dir().then_some(Reason::FolderThere),
     }
 }

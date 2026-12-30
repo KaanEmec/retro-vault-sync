@@ -1,8 +1,9 @@
 //! What the catalog keeps about an export: its number, how to continue it, and how to give it up.
 
+use super::check::check;
 use super::manifest::Manifest;
 use super::report::Report;
-use super::{KEPT, Plan, Request, place};
+use super::{KEPT, Plan, Request};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::drive::{Identity, check_closed, check_same};
 use crate::vault::Vault;
@@ -20,6 +21,9 @@ pub(super) const UNFINISHED: [OperationState; 2] =
 pub(super) struct Stored {
     pub request: Request,
     pub identity: Identity,
+    /// Of the folders that lie apart from the root.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apart: Vec<Identity>,
     /// Where this export keeps what it replaces or removes. Not named after the operation alone: a
     /// catalog from a backup gives its number again.
     pub kept_in: String,
@@ -30,9 +34,19 @@ impl Stored {
         let vault: String = vault.id().chars().take(8).collect();
         Stored {
             request: plan.request.clone(),
-            identity: plan.identity.clone(),
+            identity: plan.drives[0].identity.clone(),
+            apart: plan.drives[1..].iter().map(|on| on.identity.clone()).collect(),
             kept_in: format!("{KEPT}/{vault}-{}", Uuid::new_v4().simple()),
         }
+    }
+
+    fn identities(&self) -> impl Iterator<Item = &Identity> {
+        std::iter::once(&self.identity).chain(&self.apart)
+    }
+
+    /// Fails when one of the folders is gone, before anything changes in the others.
+    pub fn check_same(&self) -> Result<()> {
+        self.identities().try_for_each(check_same)
     }
 }
 
@@ -49,8 +63,8 @@ pub(super) fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
     if let Some(blocker) = plan.blockers.first() {
         return Err(Error::Refused(blocker.text()));
     }
-    place::check(vault, &plan.request.root)?;
-    check_same(&plan.identity)?;
+    check(vault, &plan.places, &plan.target)?;
+    plan.check_same()?;
     check_closed(&plan.target.close)
 }
 
@@ -65,33 +79,40 @@ pub(super) fn open(vault: &Vault, operation: i64, states: &[OperationState]) -> 
 }
 
 /// What an interrupted export left at its destination.
-#[derive(Debug, PartialEq)]
-pub enum Leftover {
-    Nothing,
-    Copy {
-        path: PathBuf,
-        size: u64,
-    },
-    /// This destination isn't connected, so a copy may still be there.
-    Away(PathBuf),
+#[derive(Debug, Default, PartialEq)]
+pub struct Leftover {
+    /// Unfinished copies and their sizes, one for each folder at most.
+    pub copies: Vec<(PathBuf, u64)>,
+    /// Folders that aren't connected, so a copy may still be there.
+    pub away: Vec<PathBuf>,
+}
+
+/// The first folder of an export that isn't connected.
+pub fn away(vault: &Vault, operation: i64) -> Result<Option<PathBuf>> {
+    let stored = open(vault, operation, &UNFINISHED)?;
+    let away = stored.identities().find(|identity| check_same(identity).is_err());
+    Ok(away.map(|identity| identity.path.clone()))
 }
 
 pub fn unfinished(vault: &Vault, operation: i64) -> Result<Leftover> {
     let stored = open(vault, operation, &UNFINISHED)?;
-    if check_same(&stored.identity).is_err() {
-        return Ok(Leftover::Away(stored.request.root));
+    let mut left = Leftover::default();
+    for identity in stored.identities() {
+        match check_same(identity) {
+            Ok(()) => left.copies.extend(Manifest::load(&identity.path, &[])?.unfinished()?),
+            Err(_) => left.away.push(identity.path.clone()),
+        }
     }
-    let copy = Manifest::load(&stored.request.root, &[])?.unfinished()?;
-    Ok(copy.map_or(Leftover::Nothing, |(path, size)| Leftover::Copy { path, size }))
+    Ok(left)
 }
 
-/// Gives up an interrupted export. Only its unfinished copy goes. Files that arrived are whole
-/// and stay. A destination that is gone for good can't be cleaned, and the next export to it
-/// removes the copy.
+/// Gives up an interrupted export. Only its unfinished copies go. Files that arrived are whole
+/// and stay. A folder that is gone for good can't be cleaned, and the next export to it removes
+/// the copy.
 pub fn discard(vault: &Vault, operation: i64) -> Result<()> {
     let stored = open(vault, operation, &UNFINISHED)?;
-    if check_same(&stored.identity).is_ok() {
-        Manifest::load(&stored.request.root, &[])?.remove_unfinished()?;
+    for identity in stored.identities().filter(|identity| check_same(identity).is_ok()) {
+        Manifest::load(&identity.path, &[])?.remove_unfinished()?;
     }
     let report = Report::open(&vault.catalog, operation)?;
     vault.catalog.set_operation(operation, OperationState::Discarded, &report)

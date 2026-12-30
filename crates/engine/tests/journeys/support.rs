@@ -84,7 +84,10 @@ pub fn write(vault: &Vault, plan: export::Plan, progress: &dyn Progress) -> Resu
 pub fn export(vault: &Vault, request: &export::Request) -> Report {
     let report = write(vault, plan_export(vault, request), &()).unwrap();
     assert_eq!(report.failed, [], "{}", request.target);
-    assert_no_path_of_this_computer(&request.root, &[&request.root, vault.root()]);
+    let folders: Vec<&Path> =
+        request.folders.values().chain([&request.root]).map(PathBuf::as_path).collect();
+    let named = [&folders[..], &[vault.root()]].concat();
+    folders.iter().for_each(|folder| assert_no_path_of_this_computer(folder, &named));
     report
 }
 

@@ -15,7 +15,7 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// What a plan needs to know about the vault. It stays true until the vault changes.
@@ -58,7 +58,14 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
 
 /// Set when the app has exported to the source.
 pub(super) fn own_card(source: &Source) -> Result<Option<OwnCard>> {
-    OwnCard::find(Path::new(&source.root()), &source.library.product)
+    let root = source.root();
+    let games = source.games.iter().flat_map(|game| {
+        game.files().map(|(_, file)| file).chain(game.media.iter().map(|media| &media.file))
+    });
+    let files = games.chain(source.loose.iter().map(|loose| &loose.file));
+    let mut folders: BTreeSet<&Path> = files.filter_map(|file| file.path.parent()).collect();
+    folders.insert(Path::new(&root));
+    OwnCard::find(&folders, &source.library.product)
 }
 
 pub(super) fn compare_with(

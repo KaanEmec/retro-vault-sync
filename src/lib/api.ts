@@ -109,6 +109,14 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
+  /** Where the launcher keeps its games, pictures and lists. Empty when all lie together.
+   *  `chosen` holds the folders that the person picked. Without it the launcher's settings
+   *  answer. */
+  exportFolders(
+    targetId: string,
+    path: string,
+    chosen: T.LibraryFolders | null,
+  ): Promise<T.ExportFolder[]>
   /** What is chosen, at once. Only the plan knows what is there already or can't go along. */
   exportTotal(request: T.ExportRequest): Promise<T.ExportTotal>
   /** Writes nothing. Call it again after every change of the request. */
@@ -238,6 +246,7 @@ const tauri: Api = {
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
+  exportFolders: (targetId, path, chosen) => invoke('export_folders', { targetId, path, chosen }),
   exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),
   plannedFiles: (planId, state, offset, limit) =>

@@ -79,6 +79,17 @@ pub fn folder_settings(home: &Path, product: &str) -> BTreeMap<String, PathBuf> 
     values.into_iter().map(|(name, value)| (name, on_this_computer(home, &value))).collect()
 }
 
+/// The same for ES-DE as well. An export doesn't follow its settings by itself. They only say
+/// which folders to propose.
+pub fn folders_in_use(home: &Path, product: &str) -> BTreeMap<String, PathBuf> {
+    if product != "es-de" {
+        return folder_settings(home, product);
+    }
+    let app_data = first_folder(["ES-DE", ".emulationstation"].map(|name| home.join(name)));
+    let settings = app_data.map(|data| es_settings(&data, &mut Vec::new())).unwrap_or_default();
+    settings.into_iter().map(|(name, value)| (name, on_this_computer(home, &value))).collect()
+}
+
 /// The settings lie in the home folder, so a `/home/deck` that isn't on this computer is it.
 fn on_this_computer(home: &Path, configured: &str) -> PathBuf {
     let path = expand(home, configured);

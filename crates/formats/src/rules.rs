@@ -63,7 +63,8 @@ pub struct Target {
     /// system. The export root is then a home folder two levels down, such as `/home/pi`.
     #[serde(default)]
     pub system_list: Option<String>,
-    /// Folders of this file that the launcher's own settings can move, by the setting's name.
+    /// Folders of this file that the launcher's own settings can move, by the setting's name. When
+    /// the one with the games is among them, the person can choose any folder for the games.
     #[serde(default)]
     pub moved_by: BTreeMap<String, String>,
     /// Folders that the launcher makes itself. Where the games' folder is without one of them,
