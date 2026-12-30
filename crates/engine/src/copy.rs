@@ -1,5 +1,6 @@
-//! The one way a file gets into the vault: under a temporary name, compared with its source,
-//! then renamed. Whatever stops it, no half file stands at a place the catalog knows.
+//! Copies one file whose hash is known into the vault: under a temporary name, compared with its
+//! source, then renamed. Whatever stops it, no half file stands at a place the catalog knows.
+//! The games of an import go through `import::stage`.
 
 use crate::bin;
 use crate::catalog::files::{FileKind, NewFile, Status, StoredFile};
