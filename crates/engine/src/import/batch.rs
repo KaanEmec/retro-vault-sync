@@ -185,8 +185,9 @@ impl Run<'_> {
         let files = self.store_files(&work.new)?;
         let mut questions = 0;
         if let Some(file) = work.file.id(&files) {
-            let source = Some(self.source_id);
-            let is_new = ask_media(&self.vault.catalog, file, work.kind, work.release, source)?;
+            let name = work.path.file_name().unwrap_or_default().to_string_lossy();
+            let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
+            let is_new = ask_media(&self.vault.catalog, media, work.release)?;
             questions = usize::from(is_new);
         }
         Ok(Stored { release: work.release.unwrap_or_default(), files, questions })

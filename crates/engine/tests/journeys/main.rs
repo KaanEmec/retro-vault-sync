@@ -10,5 +10,6 @@ mod devices;
 mod first_conversion;
 mod moved_folders;
 mod own_folders;
+mod regional_covers;
 mod support;
 mod there_and_back;

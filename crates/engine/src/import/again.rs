@@ -7,7 +7,7 @@ use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::Status;
-use crate::catalog::questions::{NewQuestion, Proposal};
+use crate::catalog::questions::{NewQuestion, Proposal, UNMATCHED};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
 use crate::export::own::OwnCard;
 use crate::progress::Progress;
@@ -298,8 +298,7 @@ pub(super) fn bring_up_to_date(
             continue;
         }
         if had.contains(&media.kind) {
-            asked +=
-                usize::from(ask_media(catalog, media.file, media.kind, Some(release.id), source)?);
+            asked += usize::from(ask_media(catalog, media.clone(), Some(release.id))?);
         } else {
             catalog.add_media(release.id, media)?;
         }
@@ -309,24 +308,14 @@ pub(super) fn bring_up_to_date(
 
 /// Asks whether a picture belongs to a game. The same picture is asked about once, whatever
 /// the answer was. Returns whether the question is new.
-pub(super) fn ask_media(
-    catalog: &Catalog,
-    file: i64,
-    kind: MediaType,
-    release: Option<i64>,
-    source: Option<i64>,
-) -> Result<bool> {
+pub(super) fn ask_media(catalog: &Catalog, media: NewMedia, release: Option<i64>) -> Result<bool> {
     // The id stands for the bytes: the vault keeps each content once.
+    let NewMedia { file, kind, .. } = media;
     let (group, subject) = match release {
         Some(release) => (format!("media:{kind}"), format!("media:{release}:{kind}:{file}")),
-        None => ("unmatched-media".to_string(), format!("unmatched-media:{file}")),
+        None => (UNMATCHED.to_string(), format!("{UNMATCHED}:{file}")),
     };
-    catalog.ask(&NewQuestion {
-        group,
-        subject,
-        release,
-        proposal: Proposal::Media { file, media: kind, source },
-    })
+    catalog.ask(&NewQuestion { group, subject, release, proposal: Proposal::Media(media) })
 }
 
 /// These go up by playing. A lower or higher number is nothing to ask about.

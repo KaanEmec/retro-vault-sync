@@ -5,7 +5,7 @@ use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
 use super::journal::{Plan, Report, ReportItem, check_drive, drive_id, stopped};
 use super::known::{Held, KnownFiles};
-use super::layout::{new_media, numbered, part_paths};
+use super::layout::{numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
@@ -431,7 +431,9 @@ impl<'a> Run<'a> {
                 }
                 Err(stop) => return Err(stop),
             };
-            found.push((new_media(picture, self.source_id), slot));
+            let source = Some(self.source_id);
+            let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
+            found.push((media, slot));
         }
         Ok(found)
     }

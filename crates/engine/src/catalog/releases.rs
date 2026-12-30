@@ -5,7 +5,7 @@ use super::files::{FileHash, Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
 use formats::model::{Field, MediaType};
-use formats::names::sort_title;
+use formats::names::{self, sort_title};
 use formats::paths::file_stem;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -67,7 +67,7 @@ pub struct NewPart {
     pub disc: Option<u32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NewMedia {
     pub file: i64,
     pub kind: MediaType,
@@ -75,6 +75,17 @@ pub struct NewMedia {
     pub language: Option<String>,
     pub disc: Option<u32>,
     pub source: Option<i64>,
+}
+
+impl NewMedia {
+    /// A file whose own name may say which edition or disc it shows, such as
+    /// `Voyage (Japan) (Disc 2).png`.
+    pub fn named(file: i64, kind: MediaType, name: &str, source: Option<i64>) -> NewMedia {
+        let name = names::parse(name, false);
+        let mut said = name.fields();
+        let (region, language) = (said.remove(&Field::Region), said.remove(&Field::Language));
+        NewMedia { file, kind, region, language, disc: name.disc, source }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

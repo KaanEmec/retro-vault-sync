@@ -114,7 +114,7 @@ fn a_setting_for_one_game_goes_with_it_and_a_picture_in_question_stays() {
         group: "covers".into(),
         subject: "orbit".into(),
         release: Some(other),
-        proposal: Proposal::Media { file: cover.id, media: MediaType::Cover, source: None },
+        proposal: Proposal::Media(media(cover.id, MediaType::Cover)),
     };
     vault.catalog.ask(&question).unwrap();
 
