@@ -303,3 +303,41 @@ fn a_backup_from_before_a_destination_was_remembered_says_that_a_restore_forgets
     let later = backup::contents(&taken, Some(&vault)).unwrap().later.unwrap();
     assert_eq!(later.changes, 1);
 }
+
+#[test]
+fn a_token_belongs_to_one_destination_only() {
+    let (dir, vault, card, operation) = exported();
+    let catalog = &vault.catalog;
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let here = mounted(&vault, &card, &real_id(&card));
+    // The same card remembered on another computer, or picked for the wrong destination.
+    let token = token(&card);
+    let away = Volume { id: "1A2B-3C4D".into(), mount: dir.path().join("away") };
+    let apps = catalog.destination(id).unwrap().apps;
+    let other = catalog.add_destination(
+        "Other",
+        &away,
+        &away.mount,
+        token.as_deref(),
+        &apps,
+        &Choice::default(),
+    );
+    let other = other.unwrap();
+    assert_eq!(catalog.destination(id).unwrap().token, None);
+    assert_eq!(recognise_on(&vault, &card, &here).unwrap(), Found::Remembered(other));
+
+    catalog.move_destination(id, &here, &card, token.as_deref()).unwrap();
+    assert_eq!(catalog.destination(other).unwrap().token, None);
+    assert_eq!(recognise_on(&vault, &card, &here).unwrap(), Found::Remembered(id));
+}
+
+#[test]
+fn an_export_with_nothing_to_write_is_remembered_with_the_token_of_the_card() {
+    let (_dir, vault, card, _) = exported();
+    let before = Snapshot::take(&card);
+    let (operation, _) =
+        write(&vault, planned(&vault, &whole("es-de-linux", &card, &["gba"])), &()).unwrap();
+    assert!(before.diff(&Snapshot::take(&card)).is_empty());
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::Remembered(id));
+}

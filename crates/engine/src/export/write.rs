@@ -4,6 +4,7 @@
 use super::artwork::{self, Fitted};
 use super::journal::{self, Stored, ready};
 use super::layout::split_type;
+use super::manifest::{Header, header};
 use super::plan::{incomplete, plan, present_games};
 use super::records::Records;
 use super::report::{Item, Report};
@@ -58,6 +59,13 @@ fn work(
     let mut report = Report::new(&plan);
     vault.catalog.set_operation(operation, OperationState::Running, &report)?;
     if plan.is_up_to_date() && !again {
+        // Nothing is written, so the card keeps the token that it has, and remembering this export
+        // takes that one.
+        stored.token = match header(&plan.request.root) {
+            Header::Written { token, .. } => token,
+            _ => None,
+        };
+        vault.catalog.set_plan(operation, &stored)?;
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
         return Ok(report);
     }

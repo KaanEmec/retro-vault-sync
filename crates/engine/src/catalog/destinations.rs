@@ -86,19 +86,30 @@ impl Catalog {
             "" => return Err(Error::Invalid("a destination needs a name".into())),
             name => name,
         };
-        self.insert(
-            "INSERT INTO destinations (name, volume, mount, root, token, apps, choice)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            (
-                name,
-                &volume.id,
-                volume.mount.to_string_lossy(),
-                root.to_string_lossy(),
-                token,
-                to_json(&apps)?,
-                to_json(choice)?,
-            ),
-        )
+        self.batch(|| {
+            let id = self.insert(
+                "INSERT INTO destinations (name, volume, mount, root, token, apps, choice)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                (
+                    name,
+                    &volume.id,
+                    volume.mount.to_string_lossy(),
+                    root.to_string_lossy(),
+                    token,
+                    to_json(&apps)?,
+                    to_json(choice)?,
+                ),
+            )?;
+            self.take_token(id, token)?;
+            Ok(id)
+        })
+    }
+
+    /// A token proves one card, so only one destination has it.
+    fn take_token(&self, id: i64, token: Option<&str>) -> Result<()> {
+        let sql = "UPDATE destinations SET token = NULL WHERE token = ?1 AND id != ?2";
+        self.execute(sql, (token, id))?;
+        Ok(())
     }
 
     /// Every remembered destination, in the order they were remembered.
@@ -161,6 +172,7 @@ impl Catalog {
                     to_json(&apps)?,
                 ),
             )?;
+            self.take_token(id, token)?;
             Ok(left)
         })
     }
