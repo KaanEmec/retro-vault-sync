@@ -66,7 +66,7 @@ pub(super) fn go_on(vault: &Vault) -> Report {
     let (request, choices) = journal(vault, id).unwrap();
     let reference = Reference::none();
     let source = Source::read(request, Lists { reference: &reference, arcade: &[] }, &()).unwrap();
-    run(vault, &source, &choices, id, &()).unwrap()
+    run(vault, &source, &choices, &reference, id, &()).unwrap()
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn an_import_that_stops_while_comparing_can_continue() {
     let id = begin(&vault, &source, &choices).unwrap();
     assert_eq!(last_operation(&vault), (id, OperationState::Running));
     assert!(begin(&vault, &source, &choices).is_err(), "one at a time");
-    let result = run(&vault, &source, &choices, id, &StopAt::new(0, false));
+    let result = run(&vault, &source, &choices, &Reference::none(), id, &StopAt::new(0, false));
     assert!(matches!(result, Err(crate::Error::Cancelled)));
     assert_eq!(last_operation(&vault), (id, OperationState::Interrupted));
     assert!(on_disk(&vault).is_empty());

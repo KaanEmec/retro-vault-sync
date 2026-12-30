@@ -90,4 +90,16 @@ impl Catalog {
         )?;
         Ok(!found.is_empty())
     }
+
+    /// The system and the name of the started file of every ordinary game, to find games by
+    /// name.
+    pub(crate) fn game_names(&self) -> Result<Vec<(i64, String, String)>> {
+        self.rows(
+            "SELECT r.id, r.system, (SELECT f.name FROM release_files f WHERE f.release_id = r.id
+                                     ORDER BY f.is_entry DESC, f.position LIMIT 1) AS name
+             FROM releases r WHERE r.kind = 'game' AND name IS NOT NULL ORDER BY r.id",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
 }

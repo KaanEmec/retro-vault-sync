@@ -41,7 +41,7 @@ pub fn plan_import(vault: &Vault, source: &Source, choices: &Choices) -> ImportP
 pub fn import(vault: &Vault, source: &Source) -> import::Report {
     let choices = Choices::default();
     let id = import::begin(vault, source, &choices).unwrap();
-    let report = import::run(vault, source, &choices, id, &()).unwrap();
+    let report = import::run(vault, source, &choices, &Reference::none(), id, &()).unwrap();
     assert_eq!(report.failed, []);
     report
 }

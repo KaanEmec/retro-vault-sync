@@ -6,6 +6,7 @@ use super::copy::Run;
 use super::journal::{Report, ReportItem};
 use super::known::is_among;
 use super::layout::details;
+use super::match_certainty::takes_from_another_edition;
 use super::plan;
 use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
@@ -37,6 +38,8 @@ pub(super) struct GameWork<'a> {
     pub system: String,
     /// The game in the vault that this one is.
     pub existing: Option<Release>,
+    /// The person accepted `existing` as this game, whose file is another one.
+    pub is_match: bool,
     pub parts: Vec<Slot>,
     pub media: Vec<(NewMedia, Slot)>,
     pub new: Vec<Ready>,
@@ -128,7 +131,9 @@ impl Run<'_> {
                     Ok(stored) => {
                         count_files(&mut report, &work.new, &title);
                         count_game(&mut report, work, &stored);
-                        entries.push((work.game.key().to_string(), stored.release));
+                        if !work.is_match {
+                            entries.push((work.game.key().to_string(), stored.release));
+                        }
                         files.extend(stored.files);
                     }
                     Err(error) => refused.push(of_one_game(title, error)?),
@@ -220,7 +225,11 @@ impl Run<'_> {
                 };
                 details.values.retain(|field, value| !is_echo(*field, value));
             }
-            let incoming = Incoming { details, parts, media };
+            if work.is_match {
+                details.values.retain(|field, _| takes_from_another_edition(*field));
+            }
+            let is_other_edition = work.is_match;
+            let incoming = Incoming { details, is_other_edition, parts, media };
             questions = bring_up_to_date(catalog, existing, &incoming)?;
             existing.id
         } else {
@@ -238,8 +247,11 @@ impl Run<'_> {
             }
             release
         };
-        for entry in &game.entries {
-            catalog.keep_record(self.source_id, Some(release), entry)?;
+        // Its record would make the other edition's details and folders those of the game.
+        if !work.is_match {
+            for entry in &game.entries {
+                catalog.keep_record(self.source_id, Some(release), entry)?;
+            }
         }
         Ok(Stored { release, files, questions })
     }

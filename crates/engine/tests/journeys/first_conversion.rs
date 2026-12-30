@@ -13,6 +13,7 @@ use engine::export::report::Loss;
 use engine::health::{self, Depth};
 use engine::import::plan::GroupChoice;
 use engine::import::{self, Choices};
+use engine::reference::Reference;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree};
 use formats::model::{Field, MediaType};
@@ -52,7 +53,7 @@ fn from_own_folders() -> (TempDir, Vault) {
     let shelf = GroupChoice { id: group.id.clone(), system: Some("psx".into()), included: true };
     let choices = Choices { groups: vec![shelf], ..Choices::default() };
     let id = import::begin(&vault, &source, &choices).unwrap();
-    let report = import::run(&vault, &source, &choices, id, &()).unwrap();
+    let report = import::run(&vault, &source, &choices, &Reference::none(), id, &()).unwrap();
     assert_eq!((report.games_added, report.questions), (1, 2));
     let asked = vault.catalog.questions(QuestionState::Open).unwrap();
     let ids: Vec<i64> = asked.iter().map(|question| question.id).collect();

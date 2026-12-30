@@ -6,6 +6,7 @@ use super::batch::{Batch, GameWork, LooseWork, Slot};
 use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
+use super::match_certainty::{Matcher, Verdict};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal};
 use super::source::{FoundGame, Source, SourceFile};
@@ -13,15 +14,17 @@ use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
 use crate::bin;
 use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::OperationState;
-use crate::catalog::releases::{NewMedia, Release};
+use crate::catalog::releases::{NewMedia, Release, ReleaseKind};
 use crate::drive::drive_of;
 use crate::error::IoPath;
 use crate::export::own::OwnCard;
 use crate::hash;
 use crate::progress::Progress;
+use crate::reference::Reference;
 use crate::system_files::{self, Kept};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::MediaType;
 use formats::paths::{extension, stem};
 use std::collections::HashMap;
@@ -31,17 +34,19 @@ use std::path::{Path, PathBuf};
 const UNMATCHED: &str = "unmatched";
 
 /// Does the work of an import that began, or goes on with one that stopped. An error means that
-/// it stopped, and that it can continue.
+/// it stopped, and that it can continue. The game database checks the matches that the person
+/// accepted once more.
 pub fn run(
     vault: &Vault,
     source: &Source,
     choices: &Choices,
+    reference: &Reference,
     operation: i64,
     progress: &dyn Progress,
 ) -> Result<Report> {
     let open = [OperationState::Running, OperationState::Interrupted];
     let mut report = journal::report(vault, operation, &open)?;
-    let result = work(vault, source, choices, operation, &mut report, progress);
+    let result = work(vault, source, choices, reference, operation, &mut report, progress);
     let state = match &result {
         Err(_) => OperationState::Interrupted,
         Ok(()) if report.failed.is_empty() => OperationState::Done,
@@ -58,6 +63,7 @@ fn work(
     vault: &Vault,
     source: &Source,
     choices: &Choices,
+    reference: &Reference,
     operation: i64,
     report: &mut Report,
     progress: &dyn Progress,
@@ -99,6 +105,8 @@ fn work(
         vault,
         source,
         choices,
+        reference,
+        matcher: None,
         operation,
         source_id,
         known,
@@ -123,6 +131,9 @@ pub(super) struct Run<'a> {
     pub vault: &'a Vault,
     source: &'a Source,
     choices: &'a Choices,
+    reference: &'a Reference,
+    /// Made for the first match that the person accepted.
+    matcher: Option<Matcher<'a>>,
     pub operation: i64,
     pub source_id: i64,
     pub known: KnownFiles<'a>,
@@ -296,13 +307,58 @@ impl<'a> Run<'a> {
             }
         }
 
+        let is_match = existing.is_none() && self.choices.matched.contains_key(game.key());
+        if is_match {
+            existing = Some(self.matched(game, system)?);
+        }
+
         let mut new = Vec::new();
-        let parts = self.parts(game, system, existing.as_ref(), stored, &mut new)?;
+        // Its file is another one than the vault's, and stays out.
+        let parts = if is_match {
+            Vec::new()
+        } else {
+            self.parts(game, system, existing.as_ref(), stored, &mut new)?
+        };
         let media = self.media(game, system, existing.as_ref(), &mut new)?;
         self.make_room(&new)?;
         let system = system.into();
-        self.batch.games.push(GameWork { game, system, existing, parts, media, new });
+        self.batch.games.push(GameWork { game, system, existing, is_match, parts, media, new });
         Ok(())
+    }
+
+    /// The game of the vault that the person accepted this one as, checked once more. Never one
+    /// of another system, a system file or an arcade set, or one that the game database knows
+    /// as another game.
+    fn matched(&mut self, game: &FoundGame, system: &str) -> std::result::Result<Release, Failure> {
+        let refuse = |reason: &str| Err(Failure::File(format!("it can't be matched: {reason}")));
+        let id = self.choices.matched.get(game.key()).copied().unwrap_or_default();
+        let vault: &'a Vault = self.vault;
+        let Some(release) = vault.catalog.releases(&[id])?.pop() else {
+            return refuse("the game it was matched with isn't in the vault");
+        };
+        if release.system != system {
+            return refuse("the other game is for another system");
+        }
+        if release.kind != ReleaseKind::Game || has_sets(system) {
+            return refuse("the other one is a system file or an arcade set");
+        }
+        let matcher = match self.matcher.take() {
+            Some(matcher) => matcher,
+            None => Matcher::new(&vault.catalog, self.reference)?,
+        };
+        let side = matcher.side_of_found(game, system, self.meter.progress)?;
+        let suggestions = match &side {
+            Some(side) => matcher.suggest(side)?,
+            None => Vec::new(),
+        };
+        self.matcher = Some(matcher);
+        match suggestions.into_iter().find(|found| found.release == id).map(|found| found.verdict) {
+            Some(verdict) if verdict == Verdict::SameFile || verdict.may_be_accepted() => {
+                Ok(release)
+            }
+            Some(_) => refuse("the game database knows them as two games"),
+            None => refuse("the other game isn't suggested for it"),
+        }
     }
 
     /// Copies the parts that the vault doesn't have. One that fails fails the game.

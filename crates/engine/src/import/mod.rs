@@ -13,6 +13,7 @@ pub mod copy;
 pub mod journal;
 mod known;
 mod layout;
+pub mod match_certainty;
 mod pictures;
 pub mod plan;
 pub mod recognise;

@@ -253,6 +253,9 @@ pub(super) fn releases_with(
 /// A game of the source with its files in the vault.
 pub(super) struct Incoming {
     pub details: Imported,
+    /// From a game that the person accepted as another edition of this one. Its details only
+    /// fill gaps, even those of its own source.
+    pub is_other_edition: bool,
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
 }
@@ -282,19 +285,35 @@ pub(super) fn bring_up_to_date(
     }
 
     let source = incoming.details.source;
+    let mut details = incoming.details.clone();
+    let mut conflicts = Vec::new();
+    if incoming.is_other_edition {
+        for (field, value) in std::mem::take(&mut details.values) {
+            let current = catalog.field(release.id, field)?;
+            match current.shown() {
+                None if !current.is_personal() => {
+                    details.values.insert(field, value);
+                }
+                Some(shown) if shown == value => {}
+                _ => conflicts.push((field, value)),
+            }
+        }
+    }
+    let merged = catalog.merge_fields(release.id, &details)?;
+    conflicts.extend(merged.into_iter().map(|conflict| (conflict.field, conflict.incoming)));
     let mut asked = 0;
-    for conflict in catalog.merge_fields(release.id, &incoming.details)? {
-        if is_counter(conflict.field) {
+    for (field, value) in conflicts {
+        if is_counter(field) {
             continue;
         }
         asked += usize::from(catalog.ask(&NewQuestion {
-            group: format!("field:{}", conflict.field),
-            subject: format!("field:{}:{}:{}", release.id, conflict.field, conflict.incoming),
+            group: format!("field:{field}"),
+            subject: format!("field:{}:{field}:{value}", release.id),
             release: Some(release.id),
             proposal: Proposal::Field {
-                field: conflict.field,
-                value: conflict.incoming,
-                raw: incoming.details.raw.get(&conflict.field).cloned(),
+                field,
+                value,
+                raw: incoming.details.raw.get(&field).cloned(),
                 source,
             },
         })?);

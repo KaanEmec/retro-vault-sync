@@ -305,11 +305,11 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     }
     let reached =
         Reached { games: plan.new_games as u64, total: plan.needed_bytes, ..Reached::default() };
-    let (for_copy, chosen) = (scan.clone(), choices.choices.clone());
+    let (for_copy, chosen, for_lists) = (scan.clone(), choices.choices.clone(), app.clone());
     let begin =
         |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &choices.choices)?, reached));
     operations::start(app, begin, move |vault, id, copy: &Copy| {
-        engine_import::run(vault, &for_copy.source, &chosen, id, copy)?;
+        engine_import::run(vault, &for_copy.source, &chosen, &lists(&for_lists), id, copy)?;
         Ok(())
     })
 }
@@ -322,7 +322,7 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
         let (_, list) = arcade::open(&for_reading)?;
         let lists = Lists { reference: &lists(&for_reading), arcade: one(&list) };
         let source = read_source(request, lists, copy)?;
-        engine_import::run(vault, &source, &choices, id, copy)?;
+        engine_import::run(vault, &source, &choices, lists.reference, id, copy)?;
         Ok(())
     })
 }

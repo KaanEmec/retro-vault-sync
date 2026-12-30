@@ -49,7 +49,7 @@ fn another_card_at_the_same_path_does_not_continue_an_import() {
     let other = "UPDATE operations SET plan = json_set(plan, '$.drive.volume', 'other card')";
     db.execute(other, []).unwrap();
     let (id, _) = last_operation(&vault);
-    let result = run(&vault, &read(dir.path()), &Choices::default(), id, &());
+    let result = run(&vault, &read(dir.path()), &Choices::default(), &Reference::none(), id, &());
     assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
     assert_eq!(titles(&vault).len(), 2);
     assert_eq!(last_operation(&vault), (id, OperationState::Interrupted));

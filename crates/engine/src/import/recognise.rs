@@ -214,7 +214,7 @@ fn same_entry(a: &reference::Match, b: &reference::Match) -> bool {
 }
 
 /// The digests of a file and of the files in it, by scope.
-fn forms(hashes: &[FileHash]) -> BTreeMap<&str, Fingerprint> {
+pub(super) fn forms(hashes: &[FileHash]) -> BTreeMap<&str, Fingerprint> {
     let mut forms: BTreeMap<&str, Fingerprint> = BTreeMap::new();
     for hash in hashes {
         let form = forms.entry(&hash.scope).or_default();

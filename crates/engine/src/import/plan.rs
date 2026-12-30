@@ -22,6 +22,10 @@ const USUAL_BLOCK: u64 = 4096;
 pub struct Choices {
     pub groups: Vec<GroupChoice>,
     pub include_videos: bool,
+    /// Games of the source that the person accepted as a game of the vault, by entry key. They
+    /// aren't added, and bring only what another edition may give.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub matched: BTreeMap<String, i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,7 +38,7 @@ pub struct GroupChoice {
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { groups: Vec::new(), include_videos: true }
+        Choices { groups: Vec::new(), include_videos: true, matched: BTreeMap::new() }
     }
 }
 
@@ -192,7 +196,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         let known = goal.compared.map(|compared| &compared.games[index]);
         let group = &mut plan.groups[game.group];
         let (is_included, system) = choices.of(&source.groups[game.group]);
-        let is_known = known.is_some_and(|known| known.is_in_vault(system));
+        let is_matched = choices.matched.contains_key(game.key());
+        let is_known = is_matched || known.is_some_and(|known| known.is_in_vault(system));
         // BIOS and device sets come along, but nobody plays them.
         let counts = usize::from(game.kind != ReleaseKind::Needed);
         group.games += counts;
@@ -201,7 +206,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             group.examples.push(game.name.clone());
         }
         for (position, (_, file)) in game.files().enumerate() {
-            let is_stored = known.is_some_and(|known| known.parts[position]);
+            let is_stored = is_matched || known.is_some_and(|known| known.parts[position]);
             if !is_stored && counted.insert(&file.path) {
                 group.bytes += size_on_drive(file.size, block);
             }

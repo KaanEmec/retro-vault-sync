@@ -177,7 +177,7 @@ fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<Ve
     expect("new games", plan.new_games, SHELF_GAMES)?;
     let report = results.time("import: copy 5,000 games, 10,000 files", 60_000, 2, |run| {
         let id = import::begin(vault, &sources[run], &choices)?;
-        Ok(import::run(vault, &sources[run], &choices, id, &())?)
+        Ok(import::run(vault, &sources[run], &choices, &reference, id, &())?)
     })?;
     expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))?;
     Ok(report.releases.iter().flat_map(|&(first, last)| first..=last).collect())

@@ -7,6 +7,7 @@ mod import_names;
 mod import_plan;
 mod import_repair;
 mod import_safety;
+mod match_certainty;
 mod recognise;
 
 use super::plan::GroupChoice;
@@ -59,7 +60,8 @@ fn start(
     choices: &Choices,
     progress: &dyn Progress,
 ) -> crate::Result<Report> {
-    run(vault, source, choices, begin(vault, source, choices)?, progress)
+    let reference = Reference::none();
+    run(vault, source, choices, &reference, begin(vault, source, choices)?, progress)
 }
 
 /// Puts a folder that wasn't recognised under a console.
