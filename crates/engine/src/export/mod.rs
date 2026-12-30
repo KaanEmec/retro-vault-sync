@@ -7,6 +7,7 @@ pub mod artwork;
 mod assign;
 pub mod check;
 mod consoles;
+pub mod destinations;
 mod gather;
 #[cfg(test)]
 mod given_up;
