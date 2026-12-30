@@ -1,6 +1,7 @@
 //! Snapshots of the catalog in `backups/`. They protect titles, edits and links, not the
 //! games and pictures themselves.
 
+use crate::catalog::compare::Later;
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::drive::within;
 use crate::durable;
@@ -25,25 +26,27 @@ pub struct Backup {
     pub path: PathBuf,
     /// UTC, such as `2026-12-30T01-02-03.456Z`.
     pub taken_at: String,
+    /// The catalog that a restore put aside, so that it can be undone. These are never pruned.
+    pub is_replaced: bool,
 }
 
 /// What restoring a snapshot would bring and cost.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Contents {
     pub games: u64,
-    /// Edits, tags and answers made since. `None` when the present catalog can't be read.
-    pub later_changes: Option<u64>,
+    /// What came since. `None` when the present catalog can't be read.
+    pub later: Option<Later>,
 }
 
 /// Looks into a snapshot. `vault` is the open vault, if it does open.
 pub fn contents(backup: &Backup, vault: Option<&Vault>) -> Result<Contents> {
     Ok(Contents {
         games: Catalog::count_games(&backup.path)?,
-        later_changes: vault.map(|v| v.catalog.changes_since(&backup.path)).transpose()?,
+        later: vault.map(|v| v.catalog.later_than(&backup.path)).transpose()?,
     })
 }
 
-/// All snapshots, the newest first. Works for a vault that doesn't open.
+/// All snapshots and replaced catalogs, the newest first. Works for a vault that doesn't open.
 pub fn list(root: &Path) -> Result<Vec<Backup>> {
     let folder = root.join(FOLDER);
     if !folder.is_dir() {
@@ -53,11 +56,15 @@ pub fn list(root: &Path) -> Result<Vec<Backup>> {
     for entry in fs::read_dir(&folder).at(&folder)? {
         let path = entry.at(&folder)?.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if let Some(taken_at) =
-            name.strip_prefix("library-").and_then(|name| name.strip_suffix(".sqlite"))
-        {
-            backups.push(Backup { taken_at: taken_at.to_string(), path: path.clone() });
-        }
+        let Some(name) = name.strip_suffix(".sqlite") else { continue };
+        let (taken_at, is_replaced) = match name.strip_prefix("library-") {
+            Some(taken_at) => (taken_at, false),
+            None => match name.strip_prefix("replaced-") {
+                Some(taken_at) => (taken_at, true),
+                None => continue,
+            },
+        };
+        backups.push(Backup { taken_at: taken_at.to_string(), path: path.clone(), is_replaced });
     }
     backups.sort_by(|a, b| b.taken_at.cmp(&a.taken_at));
     Ok(backups)
@@ -83,14 +90,14 @@ pub fn take(vault: &Vault) -> Result<Backup> {
     for old in list_until(vault.root(), &taken_at)?.into_iter().skip(KEEP) {
         fs::remove_file(&old.path).at(&old.path)?;
     }
-    Ok(Backup { path, taken_at })
+    Ok(Backup { path, taken_at, is_replaced: false })
 }
 
 /// Snapshots up to this time. A clock that was wrong once may have dated others in the future:
 /// they say nothing about when the next one is due, and must not push newer ones out.
 fn list_until(root: &Path, now: &str) -> Result<Vec<Backup>> {
     let mut backups = list(root)?;
-    backups.retain(|backup| backup.taken_at.as_str() <= now);
+    backups.retain(|backup| !backup.is_replaced && backup.taken_at.as_str() <= now);
     Ok(backups)
 }
 
@@ -117,8 +124,14 @@ pub fn restore(root: &Path, backup: &Backup) -> Result<Vault> {
     let new = root.join(format!("{FILE_NAME}.new"));
     remove_companions(&new)?;
     fs::copy(&backup.path, &new).at(&backup.path)?;
+    // A replaced catalog has its latest changes in a file beside it.
+    let changes = beside(&backup.path, "-wal");
+    if changes.exists() {
+        fs::copy(&changes, beside(&new, "-wal")).at(&changes)?;
+    }
     let checked = Catalog::connect(&new).and_then(|catalog| {
         catalog.check()?;
+        catalog.fold_log()?;
         catalog.time_for_name(0)
     });
     let now = checked.inspect_err(|_| _ = fs::remove_file(&new))?;

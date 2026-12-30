@@ -28,7 +28,8 @@
 
 <Dialog title={text.start.restore} {onclose}>
   <p>{text.start.restoreText(dateTime(backup.madeAt))}</p>
-  <p><strong>{text.start.restoreLoss(backup.laterChanges)}</strong></p>
+  <p><strong>{text.start.restoreLoss(backup.later)}</strong></p>
+  {#if backup.later}<p>{text.start.restoreUndo}</p>{/if}
   <p>{text.start.restoreFiles}</p>
   {#snippet actions()}
     <Button kind="plain" onclick={onclose}>{text.common.cancel}</Button>

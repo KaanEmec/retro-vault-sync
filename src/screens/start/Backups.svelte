@@ -17,7 +17,7 @@
   <Row
     icon="undo"
     title={dateTime(backup.madeAt)}
-    text={text.start.backup(backup.games, backup.laterChanges)}
+    text={text.start.backup(backup.games, backup.later, backup.beforeRestore)}
     {disabled}
     onclick={() => onchoose(backup)}
   />

@@ -86,8 +86,19 @@ export interface Backup {
   id: string
   madeAt: string
   games: number
-  /** Edits and answers made after this backup. `null` when the catalog can't be read. */
-  laterChanges: number | null
+  /** What came after this backup. `null` when the catalog can't be read. */
+  later: Later | null
+  /** The catalog that a restore put aside. Restoring it undoes that. */
+  beforeRestore: boolean
+}
+
+export interface Later {
+  /** The person's edits, tags and answers. */
+  changes: number
+  games: number
+  /** Videos and manuals too. */
+  pictures: number
+  systemFiles: number
 }
 
 export interface VaultStorage {

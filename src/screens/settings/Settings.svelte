@@ -28,7 +28,7 @@
   let rebuilding = $state.raw<{ done: number; total: number } | null>(null)
   let done = $state('')
 
-  const latest = $derived(storage?.backups[0])
+  const latest = $derived(storage?.backups.find((backup) => !backup.beforeRestore))
   const close = () => (dialog = null)
 
   $effect(() => {
@@ -115,7 +115,7 @@
             icon="undo"
             title={words.restore}
             text={words.restoreText}
-            disabled={!latest}
+            disabled={!storage?.backups.length}
             onclick={() => (dialog = 'restore')}
           />
           <Row

@@ -8,8 +8,21 @@ import { openApp, railItem } from '../../open-app'
 const place = { name: 'Retro Vault', path: '/Volumes/Archive/Retro Vault' }
 const offline: VaultState = { state: 'drive_offline', volume: 'Archive', ...place }
 const backups: Backup[] = [
-  { id: 'new', madeAt: '2026-12-30T10:12:00Z', games: 42, laterChanges: 3 },
-  { id: 'old', madeAt: '2026-12-28T10:12:00Z', games: 41, laterChanges: null },
+  {
+    id: 'new',
+    madeAt: '2026-12-30T10:12:00Z',
+    games: 42,
+    later: { changes: 3, games: 12, pictures: 40, systemFiles: 0 },
+    beforeRestore: false,
+  },
+  { id: 'old', madeAt: '2026-12-28T10:12:00Z', games: 41, later: null, beforeRestore: false },
+  {
+    id: 'undo',
+    madeAt: '2026-12-27T10:12:00Z',
+    games: 40,
+    later: { changes: 0, games: 0, pictures: 0, systemFiles: 0 },
+    beforeRestore: true,
+  },
 ]
 const damaged = (backups: Backup[]): VaultState => ({ state: 'catalog_damaged', ...place, backups })
 
@@ -118,13 +131,19 @@ test('a damaged catalog shows its backups and opens after a confirmed restore', 
       return restoreBackup(path, id)
     }
   })
-  expect(await screen.findByText('42 games · 3 later changes not in it')).toBeVisible()
+  expect(
+    await screen.findByText('42 games · 3 later changes, 12 games and 40 media files not in it'),
+  ).toBeVisible()
   expect(screen.getByText('41 games · later changes unknown')).toBeVisible()
+  const undo = 'Before a restore · 40 games · nothing added or edited since'
+  expect(screen.getByText(undo)).toBeVisible()
 
   await user.click(button(/^30 Dec 2026/))
   const dialog = within(screen.getByRole('dialog', { name: 'Restore this backup?' }))
   expect(dialog.getByText(/^30 Dec 2026/)).toBeVisible()
-  expect(dialog.getByText('3 later edits and answers will be lost.')).toBeVisible()
+  const loss =
+    /^3 later edits and answers will be lost\. Added since .*: 12 games and 40 media files\./
+  expect(dialog.getByText(loss)).toBeVisible()
   await user.click(dialog.getByRole('button', { name: 'Cancel' }))
   expect(restored).toEqual([])
 

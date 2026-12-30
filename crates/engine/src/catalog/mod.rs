@@ -4,7 +4,7 @@
 //! Every method that writes is one transaction. Wrap several calls in [`Catalog::batch`]
 //! to make them one: that is also what makes writing thousands of games fast.
 
-mod compare;
+pub mod compare;
 pub mod edits;
 pub mod files;
 pub(crate) mod manage;
@@ -83,6 +83,11 @@ impl Catalog {
              PRAGMA fullfsync = ON; PRAGMA cache_size = -65536;",
         )?;
         Ok(Catalog { db, touched: RefCell::new(None) })
+    }
+
+    /// Brings the latest changes from the file beside the catalog into the catalog itself.
+    pub(crate) fn fold_log(&self) -> Result<()> {
+        Ok(self.db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?)
     }
 
     /// Closing the catalog will not touch its files.

@@ -478,7 +478,9 @@ test('activity and settings with their dialogs', async () => {
 
 describe('without an open vault', () => {
   const place = { name: 'Retro Vault', path: '/Volumes/Archive/Retro Vault' }
-  const backups = [{ id: 'b', madeAt: '2026-12-30T10:12:00Z', games: 42, laterChanges: 3 }]
+  const backups = [
+    { id: 'b', madeAt: '2026-12-30T10:12:00Z', games: 42, later: null, beforeRestore: false },
+  ]
   const states: VaultState[] = [
     { state: 'none' },
     { state: 'drive_offline', volume: 'Archive', ...place },

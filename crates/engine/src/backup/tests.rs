@@ -1,7 +1,8 @@
 use super::*;
 use crate::catalog::edits::Edit;
+use crate::catalog::files::FileKind;
 use crate::health::{Depth, check};
-use crate::testing::{game, vault, voyage};
+use crate::testing::{game, media, put, vault, voyage};
 use formats::model::{Field, MediaType};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,13 +49,27 @@ fn a_backup_says_how_many_changes_came_after_it() {
     vault.catalog.edit(&[id], Field::Title, &Edit::Set("My Voyage".into())).unwrap();
     let backup = take(&vault).unwrap();
     let later = || contents(&backup, Some(&vault)).unwrap();
-    assert_eq!(later(), Contents { games: 1, later_changes: Some(0) });
+    assert_eq!(later(), Contents { games: 1, later: Some(Later::default()) });
 
     vault.catalog.edit(&[id], Field::Title, &Edit::UseOriginal).unwrap();
     vault.catalog.edit(&[id], Field::Genre, &Edit::Set("Sailing".into())).unwrap();
     vault.catalog.tag(&[id], "Sea", true).unwrap();
-    assert_eq!(later(), Contents { games: 1, later_changes: Some(3) });
-    assert_eq!(contents(&backup, None).unwrap().later_changes, None);
+    let changes = Later { changes: 3, ..Later::default() };
+    assert_eq!(later(), Contents { games: 1, later: Some(changes) });
+    assert_eq!(contents(&backup, None).unwrap().later, None);
+}
+
+#[test]
+fn a_backup_says_how_many_games_and_pictures_came_after_it() {
+    let (_dir, vault) = vault();
+    let id = voyage(&vault);
+    let backup = take(&vault).unwrap();
+    vault.catalog.add_release(&game("nes", "Flight")).unwrap();
+    let picture = put(&vault, FileKind::Media, "media/psx/logos/Voyage.png", b"logo");
+    vault.catalog.add_media(id, &media(picture, MediaType::Logo)).unwrap();
+    put(&vault, FileKind::Bios, "bios/psx/a.bin", b"bios");
+    let later = contents(&backup, Some(&vault)).unwrap().later;
+    assert_eq!(later, Some(Later { changes: 0, games: 1, pictures: 1, system_files: 1 }));
 }
 
 #[test]
@@ -165,15 +180,26 @@ fn a_restore_keeps_the_latest_edits_of_the_old_catalog() {
 
     let restored = restore(&root, &backup).unwrap();
     assert_eq!(restored.catalog.releases(&[id]).unwrap()[0].title(), "Voyage & Tide");
-    let title = |path: &Path| {
-        let old = Catalog::connect(path).unwrap();
-        old.releases(&[id]).unwrap()[0].title().to_string()
-    };
-    let replaced = || {
-        let files = fs::read_dir(root.join(FOLDER)).unwrap().map(|entry| entry.unwrap().path());
-        files.filter(|path| path.extension().is_some_and(|kind| kind == "sqlite")).last()
-    };
-    assert_eq!(title(&replaced().unwrap()), "My Voyage");
+
+    // The old one is a backup like the others, and brings everything back.
+    let replaced = list(&root).unwrap().remove(0);
+    assert!(replaced.is_replaced);
+    assert_eq!(contents(&replaced, Some(&restored)).unwrap().games, 1);
+    drop(restored);
+    let undone = restore(&root, &replaced).unwrap();
+    assert_eq!(undone.catalog.releases(&[id]).unwrap()[0].title(), "My Voyage");
+    assert_eq!(list(&root).unwrap().len(), 2);
+}
+
+#[test]
+fn a_replaced_catalog_neither_counts_as_a_backup_nor_goes_with_the_oldest() {
+    let (_dir, vault) = vault();
+    for day in 1..=KEEP {
+        let name = format!("replaced-2020-01-{day:02}T00-00-00.000Z.sqlite");
+        fixtures::write(vault.root(), &format!("{FOLDER}/{name}"), b"");
+    }
+    take_if_due(&vault).unwrap().expect("a snapshot is due");
+    assert_eq!(names(vault.root()).len(), KEEP + 1);
 }
 
 #[test]

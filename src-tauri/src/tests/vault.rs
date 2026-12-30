@@ -74,6 +74,11 @@ fn the_daily_backup_is_taken_and_can_be_restored() {
     let state = restore_backup(&desk.app, desk.path("vault"), backup.id).unwrap();
     assert!(matches!(state, VaultState::Open { .. }), "{state:?}");
     assert_eq!(crate::library::library_summary(&desk.app).unwrap().favorites, 1);
+    // The catalog from before is offered too, and undoes the restore.
+    let undo = vault_storage(&desk.app).unwrap().backups.remove(0);
+    assert!(undo.before_restore);
+    restore_backup(&desk.app, desk.path("vault"), undo.id).unwrap();
+    assert_eq!(crate::library::library_summary(&desk.app).unwrap().favorites, 3);
     assert!(restore_backup(&desk.app, desk.path("vault"), "none".into()).is_err());
 }
 
@@ -86,7 +91,7 @@ fn a_damaged_catalog_names_its_backups() {
     let state = open_vault(&desk.app, desk.path("vault")).unwrap();
     let VaultState::CatalogDamaged { backups, .. } = state else { panic!("{state:?}") };
     assert_eq!(backups.len(), 1);
-    assert_eq!(backups[0].later_changes, None);
+    assert_eq!(backups[0].later, None);
 }
 
 #[test]

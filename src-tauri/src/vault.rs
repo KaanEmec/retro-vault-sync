@@ -4,6 +4,7 @@ use crate::error::{Result, refused};
 use crate::names::place_name;
 use crate::state::{App, Open, lock};
 use crate::{import, log};
+use engine::catalog::compare::Later;
 use engine::drive;
 use engine::vault::{self as engine_vault, Vault};
 use engine::{Error, backup, media};
@@ -44,7 +45,9 @@ pub struct Backup {
     pub id: String,
     pub made_at: String,
     pub games: u64,
-    pub later_changes: Option<u64>,
+    pub later: Option<Later>,
+    /// A restore put this catalog aside.
+    pub before_restore: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -207,7 +210,8 @@ fn backups(root: &Path, vault: Option<&Vault>) -> Result<Vec<Backup>> {
             made_at: made_at(&backup.taken_at),
             id: backup.taken_at,
             games: contents.games,
-            later_changes: contents.later_changes,
+            later: contents.later,
+            before_restore: backup.is_replaced,
         });
     }
     Ok(found)

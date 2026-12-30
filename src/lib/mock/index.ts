@@ -65,8 +65,20 @@ function computerApi(world: World) {
 }
 
 const backups: T.Backup[] = [
-  { id: 'b2', madeAt: '2026-12-30T10:12:00Z', games: 42, laterChanges: 3 },
-  { id: 'b1', madeAt: '2026-12-29T18:40:00Z', games: 41, laterChanges: 17 },
+  {
+    id: 'b2',
+    madeAt: '2026-12-30T10:12:00Z',
+    games: 42,
+    later: { changes: 3, games: 0, pictures: 0, systemFiles: 0 },
+    beforeRestore: false,
+  },
+  {
+    id: 'b1',
+    madeAt: '2026-12-29T18:40:00Z',
+    games: 41,
+    later: { changes: 17, games: 1, pictures: 4, systemFiles: 0 },
+    beforeRestore: false,
+  },
 ]
 
 function vaultApi(world: World) {

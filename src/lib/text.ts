@@ -21,6 +21,7 @@ import type {
   FileStatus,
   ImportBlocker,
   KnownValue,
+  Later,
   MediaType,
   Operation,
   PlannedFileState,
@@ -30,6 +31,17 @@ import type {
   Stopped,
   SystemFileCondition,
 } from './types'
+
+/** `a, b and c`. */
+const list = (parts: string[]) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+
+/** What a backup doesn't have yet. */
+const added = ({ games, pictures, systemFiles }: Later) => [
+  ...(games ? [count(games, 'game')] : []),
+  ...(pictures ? [count(pictures, 'media file')] : []),
+  ...(systemFiles ? [count(systemFiles, 'system file')] : []),
+]
 
 const status: Record<FileStatus, string> & { discMissing: string } = {
   verified: 'Verified',
@@ -415,13 +427,21 @@ export const text = {
       `The catalog library.sqlite of ${vault} can’t be read, and no backup of it was found. It held your titles, edits and links. Adding the games again does not bring them back.`,
     fullBackup: 'Locate a full backup',
     fullBackupText: 'Choose a copy of the whole vault folder.',
-    backup: (games: number, later: number | null) =>
-      `${count(games, 'game')} · ` +
-      (later === null
-        ? 'later changes unknown'
-        : later
-          ? `${count(later, 'later change')} not in it`
-          : 'nothing changed since'),
+    backup: (games: number, later: Later | null, beforeRestore: boolean) => {
+      const missing = later && [
+        ...(later.changes ? [count(later.changes, 'later change')] : []),
+        ...added(later),
+      ]
+      return [
+        ...(beforeRestore ? ['Before a restore'] : []),
+        count(games, 'game'),
+        !missing
+          ? 'later changes unknown'
+          : missing.length
+            ? `${list(missing)} not in it`
+            : 'nothing added or edited since',
+      ].join(' · ')
+    },
     newer: 'Newer vault version',
     newerText: (vault: string, schema: number) =>
       `Update Retro Vault Sync before opening ${vault}. Its catalog has version ${schema}, which this app can’t read. Nothing in the vault was changed.`,
@@ -433,12 +453,22 @@ export const text = {
     restore: 'Restore this backup?',
     restoreText: (date: string) =>
       `${date}. Titles, edits and links go back to what they were in this backup.`,
-    restoreLoss: (later: number | null) =>
-      later === null
-        ? 'Later edits may be lost.'
-        : later
-          ? `${count(later, 'later edit or answer', 'later edits and answers')} will be lost.`
-          : 'No later edits will be lost.',
+    restoreLoss: (later: Later | null) => {
+      if (!later) return 'Later edits may be lost. Games added since leave the library.'
+      const { changes } = later
+      const gone = added(later)
+      return (
+        [
+          changes &&
+            `${count(changes, 'later edit or answer', 'later edits and answers')} will be lost.`,
+          gone.length &&
+            `Added since and no longer in the library: ${list(gone)}. The files stay in the vault’s folder.`,
+        ]
+          .filter(Boolean)
+          .join(' ') || 'Nothing was added or edited since.'
+      )
+    },
+    restoreUndo: 'The present catalog joins the list of backups, so you can go back to it.',
     restoreFiles: 'This cannot bring back missing game or media files.',
     restoreNow: 'Restore backup',
   },
