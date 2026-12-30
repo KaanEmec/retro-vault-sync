@@ -8,6 +8,7 @@ mod folders;
 mod library;
 mod shapes;
 mod vault;
+mod wizard;
 
 use crate::import::{ImportChoices, ImportPlan, ScanRequest, scan_source, start_import};
 use crate::library::{GameQuery, SortKey};
