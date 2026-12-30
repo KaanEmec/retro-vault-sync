@@ -15,7 +15,6 @@ use formats::detect;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -66,6 +65,7 @@ pub struct DiscardPreview {
 /// The copy that runs. The engine reports to it and asks it whether to stop.
 pub struct Copy {
     app: Arc<App>,
+    id: i64,
     stop: AtomicBool,
     over: AtomicBool,
     /// Reading the catalog from the copying thread needs a second handle.
@@ -74,9 +74,6 @@ pub struct Copy {
 }
 
 struct Live {
-    /// A new copy gets it once the source is compared again.
-    id: Option<i64>,
-    newest_before: i64,
     reached: Reached,
     stage: Option<Stage>,
     system: Option<String>,
@@ -84,8 +81,6 @@ struct Live {
     checking: Option<String>,
     started: Option<Instant>,
     last_event: Option<Instant>,
-    /// Of a new copy. Gets the first answer: the operation, or why it didn't start.
-    waiting: Option<Sender<Result<Operation>>>,
 }
 
 impl App {
@@ -104,16 +99,11 @@ impl App {
         lock(&self.copying).clone().filter(|copy| !copy.over.load(Ordering::Acquire))
     }
 
-    /// Tells a copy to stop, also one that has no number yet.
-    pub fn cancel_copy(&self) {
+    /// Stops a copy and waits until it has cleaned up.
+    pub fn stop_copying(&self) {
         if let Some(copy) = self.copy() {
             copy.stop.store(true, Ordering::Relaxed);
         }
-    }
-
-    /// Stops a copy and waits until it has cleaned up.
-    pub fn stop_copying(&self) {
-        self.cancel_copy();
         self.wait_for_copy();
     }
 
@@ -132,66 +122,69 @@ impl App {
     }
 }
 
-/// Starts `work`. `continued` is the operation that goes on, and it answers at once. A new one
-/// answers as soon as it has a number, or with the reason why it can't start.
+/// Starts `work` and answers at once. `begin` gives the operation its number, and says how far it
+/// came before.
 pub fn start(
     app: &Arc<App>,
-    continued: Option<i64>,
-    work: impl FnOnce(&Vault, &Copy) -> Result<()> + Send + 'static,
+    begin: impl FnOnce(&Vault) -> Result<(i64, Reached)>,
+    work: impl FnOnce(&Vault, i64, &Copy) -> Result<()> + Send + 'static,
 ) -> Result<Operation> {
     if !app.is_copying() {
         // The one before may still be giving back its vault.
         app.wait_for_copy();
     }
-    let vault = app.vault()?;
-    let newest = vault.catalog.operations()?.first().map_or(0, |newest| newest.id);
-    let reached = match continued {
-        Some(id) => vault.catalog.reached(id)?.unwrap_or_default(),
-        None => Reached::default(),
-    };
-    let (sender, answer) = channel();
-    let copy = Arc::new(Copy {
-        app: app.clone(),
-        stop: AtomicBool::new(false),
-        over: AtomicBool::new(false),
-        vault: Mutex::new(Some(app.vault()?)),
-        live: Mutex::new(Live {
-            id: continued,
-            newest_before: newest,
+    // Reading the catalog from another thread needs a second handle.
+    let (vault, for_events) = (app.vault()?, app.vault()?);
+    let copy = {
+        let mut copying = lock(&app.copying);
+        if copying.is_some() {
+            return Err(refused("Another import or export is still running."));
+        }
+        let (id, reached) = begin(&vault)?;
+        let live = Live {
             reached,
             stage: None,
             system: None,
             checking: None,
             started: None,
             last_event: None,
-            waiting: continued.is_none().then_some(sender),
-        }),
-    });
-    {
-        let mut copying = lock(&app.copying);
-        if copying.is_some() {
-            return Err(refused("Another import or export is still running."));
-        }
-        *copying = Some(copy.clone());
-    }
+        };
+        let copy = Arc::new(Copy {
+            app: app.clone(),
+            id,
+            stop: AtomicBool::new(false),
+            over: AtomicBool::new(false),
+            vault: Mutex::new(Some(for_events)),
+            live: Mutex::new(live),
+        });
+        copying.insert(copy).clone()
+    };
     // Both would read from the same drives.
     app.hashing.cancel();
-    let goes_on = continued.map(|id| find(app, &vault, id)).transpose();
-    if let Ok(Some(operation)) = &goes_on {
+    let operation = find(app, &vault, copy.id);
+    if let Ok(operation) = &operation {
         app.emit("operation", operation);
     }
     thread::spawn(move || {
         // Dropped last, so also when the work panics.
         let ended = Ended(copy.app.clone());
-        let result = work(&vault, &copy);
+        let result = work(&vault, copy.id, &copy);
         copy.finish(&vault, result);
         lock(&copy.vault).take();
         drop((copy, vault, ended));
     });
-    if let Some(operation) = goes_on? {
-        return Ok(operation);
-    }
-    answer.recv().unwrap_or_else(|_| Err(refused("The copy ended unexpectedly.")))
+    operation
+}
+
+/// Continues an operation that was stopped.
+pub fn go_on(
+    app: &Arc<App>,
+    operation: i64,
+    work: impl FnOnce(&Vault, i64, &Copy) -> Result<()> + Send + 'static,
+) -> Result<Operation> {
+    let begin =
+        |vault: &Vault| Ok((operation, vault.catalog.reached(operation)?.unwrap_or_default()));
+    start(app, begin, work)
 }
 
 /// Lets the next copy start once this one has given back its vault.
@@ -205,29 +198,16 @@ impl Drop for Ended {
 }
 
 impl Copy {
-    /// Tells how much there is to do, before the first file.
-    pub fn expect_games(&self, games: u64) {
-        lock(&self.live).reached.games = games;
-    }
-
     fn finish(&self, vault: &Vault, result: Result<()>) {
         let mut live = lock(&self.live);
         if let Some(checked) = live.checking.take() {
             live.reached.last_file = Some(checked);
         }
-        if live.id.is_none() {
-            live.id = newest_after(vault, live.newest_before);
-        }
-        let (id, waiting) = (live.id, live.waiting.take());
         match &result {
             Ok(()) => live.reached.done = live.reached.total,
-            Err(error) => {
-                live.reached.stopped = id.map(|id| why(vault, id, error));
-            }
+            Err(error) => live.reached.stopped = Some(why(vault, self.id, error)),
         }
-        if let Some(id) = id
-            && let Err(error) = vault.catalog.set_reached(id, &live.reached)
-        {
+        if let Err(error) = vault.catalog.set_reached(self.id, &live.reached) {
             log::failure(&self.app, "noting how far a copy came", &error.into());
         }
         drop(live);
@@ -238,24 +218,16 @@ impl Copy {
         {
             log::failure(&self.app, "copying", error);
         }
-        let operation = id.map(|id| find(&self.app, vault, id));
-        if let Some(Ok(operation)) = &operation {
-            self.app.emit("operation", operation);
-        }
-        if let Some(waiting) = waiting {
-            // It ended before the first file: refused, or there was nothing left to copy.
-            let _ = waiting.send(match (result, operation) {
-                (Err(error), _) => Err(error),
-                (Ok(()), Some(operation)) => operation,
-                (Ok(()), None) => Err(refused("There was nothing to copy.")),
-            });
+        if let Ok(operation) = find(&self.app, vault, self.id) {
+            self.app.emit("operation", &operation);
         }
         self.app.library_changed();
     }
 
     fn view(&self, live: &Live, stored: stored::Operation) -> Operation {
         let mut operation = view(stored, &live.reached);
-        // Until everything is compared, the catalog still says that it was stopped.
+        // One that goes on reads its source or its plan first. Until then the catalog says that
+        // it was stopped.
         operation.state = OperationState::Running;
         operation.ended_at = None;
         operation.stopped = None;
@@ -291,23 +263,16 @@ impl Progress for Copy {
         if live.last_event.is_some_and(|last| last.elapsed() < EVENT_PAUSE) {
             return;
         }
-        live.last_event = Some(Instant::now());
+        let is_first = live.last_event.replace(Instant::now()).is_none();
         live.started.get_or_insert_with(Instant::now);
         let handle = lock(&self.vault);
         let Some(vault) = &*handle else { return };
-        if live.id.is_none() {
-            live.id = newest_after(vault, live.newest_before);
-        }
-        let Some(id) = live.id else { return };
-        let Ok((stored, ..)) = vault.catalog.operation(id) else { return };
+        let Ok((stored, ..)) = vault.catalog.operation(self.id) else { return };
         let operation = self.view(&live, stored);
-        if live.waiting.is_some() || live.reached.stopped.is_some() {
+        if is_first {
             // So that a crash doesn't leave a line without numbers or with an old reason.
             live.reached.stopped = None;
-            let _ = vault.catalog.set_reached(id, &live.reached);
-        }
-        if let Some(waiting) = live.waiting.take() {
-            let _ = waiting.send(Ok(operation.clone()));
+            let _ = vault.catalog.set_reached(self.id, &live.reached);
         }
         drop((handle, live));
         self.app.emit("operation", &operation);
@@ -345,11 +310,6 @@ pub(crate) fn why(vault: &Vault, id: i64, error: &ApiError) -> Stopped {
     }
 }
 
-fn newest_after(vault: &Vault, before: i64) -> Option<i64> {
-    let newest = vault.catalog.operations().ok()?.first()?.id;
-    (newest > before).then_some(newest)
-}
-
 fn view(stored: stored::Operation, reached: &Reached) -> Operation {
     let place = Path::new(&stored.place).file_name();
     Operation {
@@ -373,11 +333,8 @@ fn view(stored: stored::Operation, reached: &Reached) -> Operation {
 
 /// An operation with the numbers of the copy, if it is the one that runs.
 fn with_numbers(app: &App, vault: &Vault, stored: stored::Operation) -> Result<Operation> {
-    if let Some(copy) = app.copy() {
-        let live = lock(&copy.live);
-        if live.id == Some(stored.id) {
-            return Ok(copy.view(&live, stored));
-        }
+    if let Some(copy) = app.copy().filter(|copy| copy.id == stored.id) {
+        return Ok(copy.view(&lock(&copy.live), stored));
     }
     let reached = vault.catalog.reached(stored.id)?.unwrap_or_default();
     Ok(view(stored, &reached))
@@ -394,7 +351,7 @@ pub fn operations(app: &App) -> Result<Vec<Operation>> {
 
 /// Answers when the copy has ended, so that a window can close right after.
 pub fn stop_operation(app: &App, operation_id: i64) -> Result<()> {
-    let runs = app.copy().is_some_and(|copy| lock(&copy.live).id == Some(operation_id));
+    let runs = app.copy().is_some_and(|copy| copy.id == operation_id);
     if runs {
         app.stop_copying();
     }

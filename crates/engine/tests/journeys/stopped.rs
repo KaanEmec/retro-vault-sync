@@ -1,7 +1,7 @@
 //! A second export that stops half-way, on cards whose lists name every picture.
 
 use crate::support::*;
-use engine::export::write::{resume, write};
+use engine::export::write::resume;
 use engine::media;
 use engine::progress::Progress;
 use engine::vault::Vault;

@@ -1,11 +1,16 @@
 //! Exports to a temporary folder that counts as a FAT32 card.
 
 use super::destination::{Space, identity};
+use super::journal::begin;
 use super::place::{Look, name_rules};
 use super::plan::build;
+use super::report::Report;
+use super::write::run;
 use super::{Plan, PlannedFile, Request, Scope};
+use crate::Result;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::{NewRelease, Role};
+use crate::progress::Progress;
 use crate::testing::{game, part, put};
 use crate::vault::Vault;
 use formats::rules;
@@ -70,6 +75,11 @@ pub fn file<'a>(plan: &'a Plan, path: &str) -> &'a PlannedFile {
 
 pub fn paths(plan: &Plan) -> Vec<&str> {
     plan.files.iter().map(|file| file.path.as_str()).collect()
+}
+
+pub fn write(vault: &Vault, plan: Plan, progress: &dyn Progress) -> Result<(i64, Report)> {
+    let operation = begin(vault, &plan)?;
+    Ok((operation, run(vault, plan, operation, progress)?))
 }
 
 /// The vault as the app finds it when it starts again.

@@ -1,6 +1,7 @@
 //! From the vault to a destination.
 //!
-//! [`plan::plan`] works out every file and writes nothing. [`write::write`] carries a plan out.
+//! [`plan::plan`] works out every file and writes nothing. [`journal::begin`] gives an
+//! export its number and [`write::run`] carries the plan out.
 //! [`report::Report`] says what the destination won't show, before and after.
 pub mod artwork;
 mod assign;
@@ -8,6 +9,7 @@ mod consoles;
 pub mod destination;
 pub mod file_names;
 mod gather;
+pub mod journal;
 mod layout;
 mod lists;
 mod manifest;

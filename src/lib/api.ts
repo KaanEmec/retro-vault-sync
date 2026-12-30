@@ -95,11 +95,11 @@ export interface Api {
   // Import
   /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
   scanSource(request: T.ScanRequest): Promise<T.ImportPlan>
-  /** `copy` is an import or export that is about to start and has no operation yet. */
-  cancelTask(task: T.TaskName | 'copy'): Promise<void>
+  cancelTask(task: T.TaskName): Promise<void>
   /** The same scan with other choices. */
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
-  /** A chosen `newVaultPath` is created first, and `onVaultChanged` tells before the answer. */
+  /** Answers at once, before any file is compared. A chosen `newVaultPath` is created first, and
+   *  `onVaultChanged` tells before the answer. */
   startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
   /** The person's own list of arcade sets, or none. The open vault remembers it, and before the
    *  first import the new one will. Imports and exports planned from now on use it. */
@@ -121,7 +121,8 @@ export interface Api {
   ): Promise<{ total: number; rows: T.PlannedFile[] }>
   /** All games behind one warning, for leaving them out. */
   warningGames(planId: string, warningId: string): Promise<number[]>
-  /** Checks everything again and starts. Refused when the plan no longer holds. */
+  /** Checks everything again and answers before the first file. Refused when the plan no longer
+   *  holds. */
   startExport(planId: string): Promise<T.Operation>
 
   // Copying, activity and reports

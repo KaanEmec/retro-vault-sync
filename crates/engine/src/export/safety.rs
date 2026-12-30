@@ -3,9 +3,9 @@
 use super::manifest::temporary;
 use super::place::{Problem, problem};
 use super::report::Report;
-use super::testing::{file, on_device, one_file, paths, planned, single, whole};
+use super::testing::{file, on_device, one_file, paths, planned, single, whole, write};
 use super::transfer::{OLD_LISTS, SETTLED, keep_old};
-use super::write::{resume, write};
+use super::write::resume;
 use super::{Answer, Plan, PlannedFile, Reason, Request, State, What};
 use crate::catalog::files::FileKind;
 use crate::progress::Progress;

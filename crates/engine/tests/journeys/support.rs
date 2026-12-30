@@ -1,6 +1,9 @@
+use engine::Result;
 use engine::catalog::releases::{Release, Role};
+use engine::export::report::Report;
 use engine::export::{self, Scope};
 use engine::import::{self, Choices, Goal, ImportPlan, Lists, Source};
+use engine::progress::Progress;
 use engine::reference::Reference;
 use engine::vault::Vault;
 use formats::detect::detect;
@@ -73,8 +76,13 @@ pub fn plan_export(vault: &Vault, request: &export::Request) -> export::Plan {
     plan
 }
 
-pub fn export(vault: &Vault, request: &export::Request) -> export::report::Report {
-    let (_, report) = export::write::write(vault, plan_export(vault, request), &()).unwrap();
+pub fn write(vault: &Vault, plan: export::Plan, progress: &dyn Progress) -> Result<Report> {
+    let operation = export::journal::begin(vault, &plan)?;
+    export::write::run(vault, plan, operation, progress)
+}
+
+pub fn export(vault: &Vault, request: &export::Request) -> Report {
+    let report = write(vault, plan_export(vault, request), &()).unwrap();
     assert_eq!(report.failed, [], "{}", request.target);
     assert_no_path_of_this_computer(&request.root, &[&request.root, vault.root()]);
     report

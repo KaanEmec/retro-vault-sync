@@ -16,12 +16,14 @@ use crate::operations::{self, Copy, DiscardPreview, Operation};
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
 use engine::Error;
+use engine::catalog::operations::Reached;
 use engine::catalog::search::SystemTotal;
+use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
-use engine::export::write::{self, Leftover};
+use engine::export::write;
 use engine::export::{
     self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, What,
 };
@@ -425,24 +427,30 @@ pub fn start_export(app: &Arc<App>, plan_id: String) -> Result<Operation> {
     if planned.blockers.iter().any(|blocker| *blocker != Blocker::Busy) {
         return Err(refused("The export isn't ready yet."));
     }
-    let games = planned.plan.included().count() as u64;
-    operations::start(app, None, move |vault, copy: &Copy| {
-        copy.expect_games(games);
-        write::write(vault, planned.plan.clone(), copy)?;
+    let plan = &planned.plan;
+    let reached = Reached {
+        games: plan.included().count() as u64,
+        total: plan.size(|file| plan.is_written(file)),
+        ..Reached::default()
+    };
+    let for_copy = planned.clone();
+    let begin = |vault: &Vault| Ok((journal::begin(vault, plan)?, reached));
+    operations::start(app, begin, move |vault, id, copy: &Copy| {
+        write::run(vault, for_copy.plan.clone(), id, copy)?;
         Ok(())
     })
 }
 
 pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
-    operations::start(app, Some(operation), move |vault, copy: &Copy| {
-        write::resume(vault, operation, copy)?;
+    operations::go_on(app, operation, |vault, id, copy: &Copy| {
+        write::resume(vault, id, copy)?;
         Ok(())
     })
 }
 
 pub fn unfinished(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
     let nothing = DiscardPreview { files: 0, bytes: 0, places: Vec::new(), offline: false };
-    Ok(match write::unfinished(vault, operation)? {
+    Ok(match journal::unfinished(vault, operation)? {
         Leftover::Nothing => nothing,
         Leftover::Copy { path, size } => {
             let places = path.parent().map(Path::to_path_buf).into_iter().collect();
@@ -453,5 +461,5 @@ pub fn unfinished(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
 }
 
 pub fn discard(vault: &Vault, operation: i64) -> Result<()> {
-    write::discard(vault, operation).map_err(Error::into)
+    journal::discard(vault, operation).map_err(Error::into)
 }

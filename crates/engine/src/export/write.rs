@@ -2,130 +2,53 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
-use super::destination::{Identity, check_closed, check_same, within};
+use super::destination::{check_same, within};
+use super::journal::{self, ready};
 use super::layout::{base_name, split_type};
 use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
 use super::states::in_the_way;
-use super::transfer::{Bytes, OLD_LISTS, forget_oldest, keep_old, put, remove_older, settle};
-use super::{Plan, PlannedFile, Reason, Request, Source, State, What, lists, place};
-use crate::catalog::operations::{OperationKind, OperationState};
+use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
+use super::{Plan, PlannedFile, Reason, Source, State, What, lists, place};
+use crate::catalog::operations::OperationState;
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list, hash};
 use formats::write;
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use uuid::Uuid;
 
 /// Pictures that are fitted before they are copied.
 const AT_ONCE: usize = 64;
 
-/// What an operation needs to continue.
-#[derive(Serialize, Deserialize)]
-struct Stored {
-    request: Request,
-    identity: Identity,
-    /// Where this export keeps the lists it replaces. Not named after the operation alone: a
-    /// catalog from a backup gives its number again.
-    old_lists: String,
-}
-
-impl Stored {
-    fn new(vault: &Vault, plan: &Plan) -> Stored {
-        let vault: String = vault.id().chars().take(8).collect();
-        Stored {
-            request: plan.request.clone(),
-            identity: plan.identity.clone(),
-            old_lists: format!("{OLD_LISTS}/{vault}-{}", Uuid::new_v4().simple()),
-        }
-    }
-}
-
-/// Writes everything and returns the operation and its report.
+/// Does the work of an export that [`begin`] gave a number.
 ///
 /// An error means that the export stopped. It can [`resume`] or be [`discard`]ed. A single
 /// file that fails doesn't stop it and is named in the report.
-pub fn write(vault: &Vault, plan: Plan, progress: &dyn Progress) -> Result<(i64, Report)> {
-    ready(vault, &plan)?;
-    let stored = Stored::new(vault, &plan);
-    let place = plan.request.root.to_string_lossy();
-    let operation =
-        vault.catalog.start_operation(OperationKind::Export, &place, &plan.target.name, &stored)?;
-    let report = run(vault, plan, (operation, stored.old_lists), false, progress)?;
-    Ok((operation, report))
+///
+/// [`begin`]: super::journal::begin
+/// [`discard`]: super::journal::discard
+pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -> Result<Report> {
+    let stored = journal::open(vault, operation, &[OperationState::Running])?;
+    work(vault, plan, (operation, stored.old_lists), false, progress)
 }
 
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
-    let mut stored = unfinished_export(vault, operation)?;
+    let mut stored = journal::open(vault, operation, &journal::UNFINISHED)?;
     check_same(&stored.identity)?;
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
     let plan = plan(vault, stored.request, progress)?;
     ready(vault, &plan)?;
-    run(vault, plan, (operation, stored.old_lists), true, progress)
+    work(vault, plan, (operation, stored.old_lists), true, progress)
 }
 
-/// What an interrupted export left at its destination.
-#[derive(Debug, PartialEq)]
-pub enum Leftover {
-    Nothing,
-    Copy {
-        path: PathBuf,
-        size: u64,
-    },
-    /// This destination isn't connected, so a copy may still be there.
-    Away(PathBuf),
-}
-
-pub fn unfinished(vault: &Vault, operation: i64) -> Result<Leftover> {
-    let stored = unfinished_export(vault, operation)?;
-    if check_same(&stored.identity).is_err() {
-        return Ok(Leftover::Away(stored.request.root));
-    }
-    let copy = Manifest::load(&stored.request.root, &[])?.unfinished()?;
-    Ok(copy.map_or(Leftover::Nothing, |(path, size)| Leftover::Copy { path, size }))
-}
-
-/// Gives up an interrupted export. Only its unfinished copy goes. Files that arrived are whole
-/// and stay. A destination that is gone for good can't be cleaned, and the next export to it
-/// removes the copy.
-pub fn discard(vault: &Vault, operation: i64) -> Result<()> {
-    let stored = unfinished_export(vault, operation)?;
-    if check_same(&stored.identity).is_ok() {
-        Manifest::load(&stored.request.root, &[])?.remove_unfinished()?;
-    }
-    let report = Report::open(&vault.catalog, operation)?;
-    vault.catalog.set_operation(operation, OperationState::Discarded, &report)
-}
-
-fn unfinished_export(vault: &Vault, operation: i64) -> Result<Stored> {
-    let (found, stored, _) = vault.catalog.operation(operation)?;
-    let can_continue = matches!(found.state, OperationState::Interrupted | OperationState::Partial);
-    if found.kind != OperationKind::Export || !can_continue {
-        return Err(Error::Refused("this export has nothing left to do".into()));
-    }
-    serde_json::from_value(stored)
-        .map_err(|e| Error::Invalid(format!("the export can't be continued: {e}")))
-}
-
-/// The checks of the plan once more, because time has passed.
-fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
-    if let Some(blocker) = plan.blockers.first() {
-        return Err(Error::Refused(blocker.text()));
-    }
-    place::check(vault, &plan.request.root)?;
-    check_same(&plan.identity)?;
-    check_closed(&plan.target.close)
-}
-
-fn run(
+fn work(
     vault: &Vault,
     plan: Plan,
     (operation, old_lists): (i64, String),
@@ -198,7 +121,7 @@ impl<'a> Writer<'a> {
             there: plan.files.iter().map(is_there).collect(),
             replaced: Vec::new(),
             folders,
-            total: plan.files.iter().filter(|f| plan.is_written(f)).map(|f| f.size).sum(),
+            total: plan.size(|file| plan.is_written(file)),
             done: 0,
             vault,
             plan,
@@ -443,36 +366,47 @@ impl<'a> Writer<'a> {
 
     /// Launchers make these again. Until then they would hide the new games.
     fn remove_caches(&self, report: &mut Report) -> Result<()> {
+        let target = &self.plan.target;
         let games = self.plan.included().map(|game| &game.listed);
         let caches: BTreeSet<String> = games
-            .flat_map(|game| {
-                self.plan
-                    .target
-                    .delete
-                    .iter()
-                    .map(|path| write::place(&self.plan.target, path, game))
-            })
+            .flat_map(|game| target.delete.iter().map(|path| write::place(target, path, game)))
             .collect();
+        let mut removed = Vec::new();
         for path in caches {
-            self.remove(&path, Ok(()), report)?;
+            if self.remove(&path, Ok(()), report)? {
+                removed.push(path);
+            }
+        }
+        if let Some(first) = removed.first() {
+            let name = match removed.len() {
+                1 => first.clone(),
+                count => format!("{first} and {} more", count - 1),
+            };
+            let text = "Removed, or the menu would hide new games. The launcher makes it again.";
+            report.notes.push((name, text.into()));
         }
         Ok(())
     }
 
     /// Removes a file that would hide the new list, unless `ready` says that it must stay.
-    fn remove(&self, path: &str, ready: Result<()>, report: &mut Report) -> Result<()> {
+    /// Answers whether one was there and is gone.
+    fn remove(&self, path: &str, ready: Result<()>, report: &mut Report) -> Result<bool> {
         if in_the_way(&self.plan.request.root, path).is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let removed = ready.and_then(|()| {
             let place = within(&self.plan.request.root, path)?;
-            if place.is_file() { fs::remove_file(&place).at(place) } else { Ok(()) }
+            if place.is_file() {
+                fs::remove_file(&place).at(place)?;
+                return Ok(true);
+            }
+            Ok(false)
         });
-        if let Err(error) = removed {
+        removed.or_else(|error| {
             let reason = self.only_here(error)?;
             report.failed.push(Item { title: None, path: Some(path.into()), reason });
-        }
-        Ok(())
+            Ok(false)
+        })
     }
 }
 

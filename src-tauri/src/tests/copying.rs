@@ -2,14 +2,14 @@ use super::*;
 use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, planned_files, start_export,
 };
-use crate::import::{cancel_task, plan_import};
+use crate::import::plan_import;
 use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
 use crate::report::{report, save_report};
 use crate::system_files::{check_file, system_file_details, system_files};
 use crate::vault::open_vault;
-use engine::catalog::operations::StopReason;
+use engine::catalog::operations::{OperationKind, Reached, StopReason};
 use engine::export::{Answer, Scope, State};
 use engine::locate::{Certainty, Wanted};
 use engine::progress::Progress;
@@ -156,7 +156,7 @@ fn a_copy_stops_also_before_its_first_file() {
     let desk = Desk::with_games();
     fs::create_dir(desk.path("card")).unwrap();
     let id = export(&desk, "folders", "card").id;
-    let compares = |_: &Vault, copy: &Copy| {
+    let compares = |_: &Vault, _: i64, copy: &Copy| {
         while !copy.cancelled() {
             sleep(Duration::from_millis(1));
         }
@@ -164,29 +164,60 @@ fn a_copy_stops_also_before_its_first_file() {
     };
     let vault = desk.app.vault().unwrap();
     vault.catalog.set_operation(id, OperationState::Interrupted, &()).unwrap();
-    let goes_on = operations::start(&desk.app, Some(id), compares).unwrap();
+    let goes_on = operations::go_on(&desk.app, id, compares).unwrap();
     assert_eq!((goes_on.state, goes_on.stage), (OperationState::Running, None));
     assert_eq!(desk.events("operation").pop().unwrap()["state"], "running");
     stop_operation(&desk.app, id).unwrap();
     assert_eq!(desk.finished(id).stopped.unwrap().reason, StopReason::Person);
 
     // Once it copies again, a crash must not show why it was stopped before.
-    let copies = move |vault: &Vault, copy: &Copy| {
+    let copies = |vault: &Vault, id: i64, copy: &Copy| {
         copy.report("copying", 1, 2, "a.gba");
         assert_eq!(vault.catalog.reached(id)?.unwrap().stopped, None);
         Ok(vault.catalog.set_operation(id, OperationState::Done, &())?)
     };
-    operations::start(&desk.app, Some(id), copies).unwrap();
+    operations::go_on(&desk.app, id, copies).unwrap();
     is_done(&desk.finished(id));
+}
 
-    // A new one has no number yet.
-    let app = desk.app.clone();
-    let new = std::thread::spawn(move || operations::start(&app, None, compares));
-    while !desk.app.is_copying() {
-        sleep(Duration::from_millis(1));
-    }
-    cancel_task(&desk.app, "copy".into()).unwrap();
-    assert_eq!(new.join().unwrap().unwrap_err().kind, "cancelled");
+#[test]
+fn a_new_import_answers_at_once_and_can_be_stopped_before_it_compares() {
+    let desk = Desk::with_games();
+    let source = desk.path("source");
+    let begin = |vault: &Vault| {
+        let place = source.to_string_lossy();
+        let id = vault.catalog.start_operation(OperationKind::Import, &place, "es-de", &())?;
+        Ok((id, Reached { games: 3, ..Reached::default() }))
+    };
+    let compares = |vault: &Vault, id: i64, copy: &Copy| {
+        while !copy.cancelled() {
+            sleep(Duration::from_millis(1));
+        }
+        vault.catalog.set_operation(id, OperationState::Interrupted, &())?;
+        Err(engine::Error::Cancelled.into())
+    };
+    let started = operations::start(&desk.app, begin, compares).unwrap();
+    assert_eq!((started.state, started.games), (OperationState::Running, 3));
+    assert_eq!(desk.events("operation").pop().unwrap()["id"], started.id);
+    let refused = |_: &Vault| -> crate::error::Result<_> { panic!("one at a time") };
+    assert!(operations::start(&desk.app, refused, |_, _, _| Ok(())).is_err());
+    stop_operation(&desk.app, started.id).unwrap();
+    let stopped = desk.finished(started.id);
+    assert_eq!(stopped.state, OperationState::Interrupted);
+    assert_eq!(stopped.stopped.unwrap().reason, StopReason::Person);
+}
+
+#[test]
+fn a_copy_that_cannot_begin_says_why_and_blocks_nothing() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let request = everything(&desk, "folders", "card");
+    let plan = plan_export(&desk.app, request).unwrap();
+    fs::remove_dir(desk.path("card")).unwrap();
+    let before = operations(&desk.app).unwrap().len();
+    assert_eq!(start_export(&desk.app, plan.id).unwrap_err().kind, "destination_offline");
+    assert_eq!(operations(&desk.app).unwrap().len(), before);
+    assert!(!desk.app.is_copying());
 }
 
 #[test]

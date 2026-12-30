@@ -228,7 +228,8 @@ fn export_work(
     let mut first = Some(first);
     results.time("export: write 5,000 games, 10,000 files", 120_000, 1, |_| {
         let plan = first.take().ok_or("written already")?;
-        Ok(export::write::write(vault, plan, &())?)
+        let id = export::journal::begin(vault, &plan)?;
+        Ok(export::write::run(vault, plan, id, &())?)
     })?;
     let again = results.time("export: plan 5,000 games again", 5000, 3, |_| plan(imported))?;
     expect("nothing new to export", again.is_up_to_date(), true)

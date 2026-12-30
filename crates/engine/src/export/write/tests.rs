@@ -1,8 +1,11 @@
 use super::*;
 use crate::catalog::files::FileKind;
+use crate::catalog::operations::OperationKind;
 use crate::catalog::releases::Role;
-use crate::export::Answer;
-use crate::export::testing::{on_device, one_file, planned, restarted, single, whole};
+use crate::export::journal::{Leftover, Stored, discard, unfinished};
+use crate::export::testing::{on_device, one_file, planned, restarted, single, whole, write};
+use crate::export::transfer::OLD_LISTS;
+use crate::export::{Answer, Request};
 use crate::testing::{game, media, part, put, vault, voyage};
 use fixtures::{Snapshot, png};
 use formats::model::MediaType;
@@ -192,7 +195,12 @@ fn export_write_removes_the_caches_that_would_hide_new_games() {
     let (_dir, vault, card) = library();
     fixtures::write(&card, "Roms/GBA/GBA_cache6.db", b"stale");
     fixtures::write(&card, "Roms/MD/MD_cache6.db", b"not part of this export");
-    export(&vault, &whole("onion", &card, &["gba"]));
+    fixtures::write(&card, "Roms/GBA/GBA_cache2.db", b"older");
+    let request = whole("onion", &card, &["gba"]);
+    let notes = export(&vault, &request).notes;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].0, "Roms/GBA/GBA_cache2.db and 1 more");
+    assert!(notes[0].1.starts_with("Removed"), "{notes:?}");
     assert!(!card.join("Roms/GBA/GBA_cache6.db").exists());
     assert!(card.join("Roms/MD/MD_cache6.db").exists());
 }

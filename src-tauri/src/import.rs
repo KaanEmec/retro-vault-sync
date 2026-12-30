@@ -7,6 +7,7 @@ use crate::operations::{self, Copy, Operation};
 use crate::state::{App, TaskReporter, lock};
 use crate::{database, log, vault};
 use engine::Error;
+use engine::catalog::operations::Reached;
 use engine::export::destination::{check_apart, drive_of};
 use engine::import::again::Compared;
 use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
@@ -170,10 +171,7 @@ fn question(found: &Found, message: String) -> ApiError {
 
 /// `task` is a name from `TaskProgress`.
 pub fn cancel_task(app: &App, task: String) -> Result<()> {
-    match task.as_str() {
-        "copy" => app.cancel_copy(),
-        task => app.job(task).cancel(),
-    }
+    app.job(&task).cancel();
     Ok(())
 }
 
@@ -305,11 +303,13 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         }
         app.emit("vault-changed", &state);
     }
-    let games = plan.new_games as u64;
-    operations::start(app, None, move |vault, copy: &Copy| {
-        copy.expect_games(games);
-        let id = engine_import::begin(vault, &scan.source, &choices.choices)?;
-        engine_import::run(vault, &scan.source, &choices.choices, id, copy)?;
+    let reached =
+        Reached { games: plan.new_games as u64, total: plan.needed_bytes, ..Reached::default() };
+    let (for_copy, chosen) = (scan.clone(), choices.choices.clone());
+    let begin =
+        |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &choices.choices)?, reached));
+    operations::start(app, begin, move |vault, id, copy: &Copy| {
+        engine_import::run(vault, &for_copy.source, &chosen, id, copy)?;
         Ok(())
     })
 }
@@ -317,12 +317,12 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
 /// Reads the source once more, because it may have changed since.
 pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
     let for_reading = app.clone();
-    operations::start(app, Some(operation), move |vault, copy: &Copy| {
-        let (request, choices) = engine_import::journal(vault, operation)?;
+    operations::go_on(app, operation, move |vault, id, copy: &Copy| {
+        let (request, choices) = engine_import::journal(vault, id)?;
         let (_, list) = arcade::open(&for_reading)?;
         let lists = Lists { reference: &lists(&for_reading), arcade: one(&list) };
         let source = read_source(request, lists, copy)?;
-        engine_import::run(vault, &source, &choices, operation, copy)?;
+        engine_import::run(vault, &source, &choices, id, copy)?;
         Ok(())
     })
 }

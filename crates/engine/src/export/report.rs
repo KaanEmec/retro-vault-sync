@@ -106,8 +106,7 @@ pub struct Report {
     pub left_out: Vec<LeftOut>,
     pub renamed: Vec<Renamed>,
     pub failed: Vec<Item>,
-    /// What the lists couldn't take as it is, and older files that a new one took the place of:
-    /// a path and a text.
+    /// What the lists couldn't take as it is, and files that were removed: a path and a text.
     pub notes: Vec<(String, String)>,
     pub checks: Checks,
     pub notices: Vec<Notice>,
