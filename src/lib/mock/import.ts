@@ -129,6 +129,10 @@ export function importApi(world: World): ImportApi {
       const name = next.path.split('/').at(-1)!
       if (next.path === VAULT_PATH) fail('source_in_vault', 'This is the open vault.')
       if (name.startsWith('Private')) fail('source_unreadable', `${next.path} can't be read.`)
+      if (name === 'Moved' && !next.folders) {
+        const folder = { holds: 'artwork', configured: '/card/media', suggestion: null } as const
+        throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
+      }
       cancelled = false
       for (let games = 0; games <= 3; games++) {
         const progress = { done: games, total: 0, current: `snes/${samples[games] ?? ''}` }

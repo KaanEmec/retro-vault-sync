@@ -180,3 +180,13 @@ fn a_handle_sees_changes_while_the_vault_stays_in_use() {
     vault.catalog.edit(&[id], Field::Title, &Edit::Set("Glide".into())).unwrap();
     assert_eq!(vault.catalog.releases(&[id]).unwrap()[0].title(), "Glide");
 }
+
+#[test]
+fn a_removable_drive_has_a_name_and_the_own_disk_has_none() {
+    let name = |path: &str| volume_name(Path::new(path));
+    if cfg!(unix) {
+        assert_eq!(name("/Volumes/Archive/Retro Vault").as_deref(), Some("Archive"));
+        assert_eq!(name("/run/media/me/CARD/Vault").as_deref(), Some("CARD"));
+        assert_eq!(name("/home/me/Vault"), None);
+    }
+}

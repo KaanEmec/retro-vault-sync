@@ -42,6 +42,22 @@ fn a_snapshot_taken_during_writes_is_whole() {
 }
 
 #[test]
+fn a_backup_says_how_many_changes_came_after_it() {
+    let (_dir, vault) = vault();
+    let id = voyage(&vault);
+    vault.catalog.edit(&[id], Field::Title, &Edit::Set("My Voyage".into())).unwrap();
+    let backup = take(&vault).unwrap();
+    let later = || contents(&backup, Some(&vault)).unwrap();
+    assert_eq!(later(), Contents { games: 1, later_changes: Some(0) });
+
+    vault.catalog.edit(&[id], Field::Title, &Edit::UseOriginal).unwrap();
+    vault.catalog.edit(&[id], Field::Genre, &Edit::Set("Sailing".into())).unwrap();
+    vault.catalog.tag(&[id], "Sea", true).unwrap();
+    assert_eq!(later(), Contents { games: 1, later_changes: Some(3) });
+    assert_eq!(contents(&backup, None).unwrap().later_changes, None);
+}
+
+#[test]
 fn a_restored_vault_has_its_edits_and_covers_and_reports_a_lost_track() {
     let (_dir, vault) = vault();
     let id = voyage(&vault);

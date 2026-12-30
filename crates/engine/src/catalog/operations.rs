@@ -48,6 +48,17 @@ fn operation(r: &Row) -> rusqlite::Result<Operation> {
 
 const COLUMNS: &str = "id, kind, state, place, product, started_at, ended_at";
 
+/// How far a copy came, for showing it after it was stopped and after a restart.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reached {
+    /// All games it is about.
+    pub games: u64,
+    pub done: u64,
+    pub total: u64,
+    /// The last file whose copy was checked.
+    pub last_file: Option<String>,
+}
+
 impl Catalog {
     /// Notes that work starts. `plan` must be enough to continue it later.
     pub fn start_operation(
@@ -78,6 +89,15 @@ impl Catalog {
             (id, state.as_str(), to_json(report)?),
         )?;
         Ok(())
+    }
+
+    pub fn set_reached(&self, id: i64, reached: &Reached) -> Result<()> {
+        self.set_meta(&format!("operation {id}"), &to_json(reached)?)
+    }
+
+    pub fn reached(&self, id: i64) -> Result<Option<Reached>> {
+        let text = self.meta(&format!("operation {id}"))?;
+        Ok(text.map(|text| from_json(&text)).transpose()?)
     }
 
     /// Marks work that was running when the app ended.

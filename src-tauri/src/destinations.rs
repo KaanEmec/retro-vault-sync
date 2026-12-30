@@ -1,0 +1,139 @@
+//! Where an export can go: drives, folders and the systems that the app has rules for.
+
+use crate::error::Result;
+use crate::state::App;
+use engine::export::destination::{self, drive_of};
+use engine::export::place::{self, Problem};
+use formats::detect;
+use formats::rules::{self, Target};
+use serde::Serialize;
+use std::path::PathBuf;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Drive {
+    pub path: PathBuf,
+    pub name: String,
+    pub kind: &'static str,
+    pub file_system: Option<String>,
+    pub online: bool,
+    pub free_bytes: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+    pub path: PathBuf,
+    pub name: String,
+    pub file_system: Option<String>,
+    pub online: bool,
+    pub free_bytes: Option<u64>,
+    pub detected: Option<Detected>,
+    pub problem: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detected {
+    pub target_id: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub evidence: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportTarget {
+    pub id: String,
+    pub name: String,
+    pub product: String,
+    pub product_name: String,
+    pub runs_on: Vec<String>,
+    pub tried: Option<Tried>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Tried {
+    pub version: String,
+    pub device: String,
+    pub date: String,
+}
+
+pub fn drives(_: &App) -> Result<Vec<Drive>> {
+    let drives = destination::drives()?.into_iter();
+    Ok(drives
+        .map(|drive| Drive {
+            kind: match (drive.network, drive.removable) {
+                (true, _) => "network",
+                (_, true) => "card",
+                _ => "drive",
+            },
+            file_system: Some(drive.file_system).filter(|name| !name.is_empty()),
+            online: drive.space.is_some(),
+            free_bytes: drive.space.map(|space| space.free),
+            name: drive.name,
+            path: drive.mount,
+        })
+        .collect())
+}
+
+pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
+    let vault = app.vault()?;
+    let problem = place::problem(&vault, &path)?;
+    let drive = match problem {
+        Some(Problem::Offline) => None,
+        _ => Some(drive_of(&path)?),
+    };
+    let found = match drive {
+        Some(_) => detect::detect(&path).into_iter().find(|found| found.product != "folders"),
+        None => None,
+    };
+    let is_unsupported = found.as_ref().is_some_and(|found| found.targets.is_empty());
+    let detected = found.and_then(|found| {
+        // The same signs can stand for several systems. This computer's own comes first.
+        let runs_here = |id: &&String| {
+            rules::get(id).is_some_and(|t| t.runs_on.iter().any(|os| os == std::env::consts::OS))
+        };
+        let target = found.targets.iter().find(runs_here).or(found.targets.first())?.clone();
+        Some(Detected {
+            target_id: target,
+            name: found.name,
+            version: found.version,
+            evidence: found.evidence,
+        })
+    });
+    Ok(Destination {
+        name: path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned(),
+        file_system: drive.as_ref().map(|drive| drive.file_system.clone()),
+        online: drive.is_some(),
+        free_bytes: drive.and_then(|drive| drive.space).map(|space| space.free),
+        detected,
+        problem: match problem {
+            Some(Problem::Offline) => Some("offline"),
+            Some(Problem::ReadOnly) => Some("read_only"),
+            Some(Problem::InVault) => Some("in_vault"),
+            Some(Problem::InSource) => Some("in_source"),
+            None => is_unsupported.then_some("unsupported"),
+        },
+        path,
+    })
+}
+
+pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {
+    Ok(rules::all().iter().map(target).collect())
+}
+
+pub fn target(target: &Target) -> ExportTarget {
+    ExportTarget {
+        id: target.id.clone(),
+        name: target.name.clone(),
+        product: target.product.clone(),
+        product_name: detect::product_name(&target.product).unwrap_or(&target.name).into(),
+        runs_on: target.runs_on.clone(),
+        tried: target.tried.as_ref().map(|tried| Tried {
+            version: tried.version.clone(),
+            device: tried.device.clone(),
+            date: tried.date.clone(),
+        }),
+    }
+}

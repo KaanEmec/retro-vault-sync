@@ -1,6 +1,6 @@
 use super::edits::Edit;
 use super::files::{FileHash, FileKind, HashState, NewFile, Status};
-use super::operations::{OperationKind, OperationState};
+use super::operations::{OperationKind, OperationState, Reached};
 use super::releases::{Match, NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
 use super::*;
@@ -258,6 +258,16 @@ fn an_operation_can_be_opened_again_with_its_plan_and_report() {
     assert_eq!((operation.state, kept), (OperationState::Done, plan));
     assert_eq!(report, Some(json!({ "written": 2 })));
     assert!(operation.ended_at.is_some());
+}
+
+#[test]
+fn how_far_a_copy_came_is_kept_with_it() {
+    let catalog = Catalog::in_memory().unwrap();
+    let id = catalog.start_operation(OperationKind::Import, "/cards/old", "es-de", &()).unwrap();
+    assert_eq!(catalog.reached(id).unwrap(), None);
+    let reached = Reached { games: 3, done: 10, total: 40, last_file: Some("a.sfc".into()) };
+    catalog.set_reached(id, &reached).unwrap();
+    assert_eq!(catalog.reached(id).unwrap(), Some(reached));
 }
 
 #[test]

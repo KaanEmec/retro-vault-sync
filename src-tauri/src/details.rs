@@ -1,0 +1,266 @@
+//! One game with everything that belongs to it.
+
+use crate::error::{Result, refused};
+use crate::library::{self, FileStatus, Tag};
+use crate::state::App;
+use crate::system_files::{self, SystemFileRow};
+use engine::catalog::edits::Edit;
+use engine::catalog::files::{Status, StoredFile};
+use engine::catalog::questions::QuestionState;
+use engine::catalog::releases::{Media, Part, Release, Role};
+use engine::catalog::sources::Source;
+use engine::locate::Wanted;
+use engine::media;
+use engine::vault::Vault;
+use formats::detect;
+use formats::model::{Field, MediaType};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+/// Details the screen always shows, also without a value.
+const CORE_FIELDS: [Field; 5] =
+    [Field::Genre, Field::ReleaseDate, Field::Players, Field::Developer, Field::Publisher];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDetails {
+    pub id: i64,
+    pub title: String,
+    pub system: String,
+    pub favorite: bool,
+    pub edited: bool,
+    pub region: Option<String>,
+    pub bytes: u64,
+    pub status: FileStatus,
+    pub missing_disc: Option<u32>,
+    pub tags: Vec<Tag>,
+    pub issue: Option<GameIssue>,
+    pub fields: Vec<FieldValue>,
+    pub other_fields: Vec<SourceField>,
+    pub media: Vec<MediaFile>,
+    pub files: Vec<GameFile>,
+    pub system_files: Vec<SystemFileRow>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "fix", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub enum GameIssue {
+    Locate { target: Wanted },
+    Compare { problem_id: String },
+    Review { question_id: i64 },
+}
+
+#[derive(Debug, Serialize)]
+pub struct FieldValue {
+    pub field: Field,
+    pub value: Option<String>,
+    pub original: Option<String>,
+    pub edited: bool,
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SourceField {
+    pub name: String,
+    pub value: String,
+    pub source: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameFile {
+    pub id: Option<i64>,
+    pub name: String,
+    pub path: String,
+    pub role: Role,
+    pub disc: Option<u32>,
+    pub bytes: u64,
+    pub status: FileStatus,
+    pub checked_at: Option<String>,
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaFile {
+    pub id: i64,
+    pub file_id: i64,
+    pub kind: MediaType,
+    pub name: String,
+    pub bytes: u64,
+    pub main: bool,
+    pub status: FileStatus,
+    pub region: Option<String>,
+    pub language: Option<String>,
+    pub disc: Option<u32>,
+    /// Nothing reads it from the file yet, so it is unknown.
+    pub duration: Option<u32>,
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DetailChanges {
+    pub set: HashMap<Field, Option<String>>,
+    pub revert: Vec<Field>,
+}
+
+pub fn game_details(app: &App, game_id: i64) -> Result<GameDetails> {
+    app.read(|vault| details(vault, game_id))
+}
+
+pub fn save_details(app: &App, game_id: i64, changes: DetailChanges) -> Result<GameDetails> {
+    let set =
+        changes.set.into_iter().map(|(field, value)| (field, value.map_or(Edit::Clear, Edit::Set)));
+    let revert = changes.revert.into_iter().map(|field| (field, Edit::UseOriginal));
+    let edits: Vec<(Field, Edit)> = set.chain(revert).collect();
+    app.change(|vault| {
+        vault.catalog.edit_details(game_id, &edits)?;
+        details(vault, game_id)
+    })
+}
+
+pub fn set_main_media(app: &App, media_id: i64, kind: MediaType) -> Result<GameDetails> {
+    app.change(|vault| {
+        let game = vault.catalog.choose_main_media(media_id, kind)?;
+        details(vault, game)
+    })
+}
+
+pub fn add_media(app: &App, game_id: i64, kind: MediaType, path: PathBuf) -> Result<GameDetails> {
+    // A video can take a while to copy, and the list stays usable meanwhile.
+    media::add(&app.vault()?, game_id, kind, &path, &())?;
+    app.change(|vault| details(vault, game_id))
+}
+
+fn details(vault: &Vault, id: i64) -> Result<GameDetails> {
+    vault.catalog.read(|| Ok(collect(vault, id)))?
+}
+
+fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
+    let catalog = &vault.catalog;
+    let game = catalog.releases(&[id])?.pop();
+    let game = game.ok_or_else(|| refused("This game is no longer in the vault."))?;
+    let sources: HashMap<i64, String> =
+        catalog.sources()?.iter().map(|source| (source.id, source_name(source))).collect();
+    let name_of = |source: Option<i64>| sources.get(&source?).cloned();
+    let records = catalog.records(id)?;
+    // The catalog keeps no source for each file. With one source there is no doubt.
+    let origins: BTreeSet<i64> = records.iter().map(|(source, _)| *source).collect();
+    let origin = if origins.len() == 1 { name_of(origins.first().copied()) } else { None };
+    let text = |field| game.shown(field).map(String::from);
+    let status = game_status(&game.parts);
+    Ok(GameDetails {
+        id,
+        title: game.title().into(),
+        system: game.system.clone(),
+        favorite: game.shown(Field::Favorite) == Some("true"),
+        edited: game.fields.iter().any(|(f, value)| *f != Field::Favorite && value.is_personal()),
+        region: text(Field::Region),
+        bytes: game.parts.iter().filter_map(|part| part.file.as_ref()).map(|f| f.size).sum(),
+        status: status.into(),
+        missing_disc: game.missing_disc(),
+        tags: library::tags(catalog.tags_among(&[id])?),
+        issue: issue(vault, &game, status)?,
+        fields: fields(&game, &name_of),
+        other_fields: records
+            .iter()
+            .flat_map(|(source, record)| record.extra.iter().map(move |extra| (source, extra)))
+            .map(|(source, (name, value))| SourceField {
+                name: name.clone(),
+                value: value.clone(),
+                source: name_of(Some(*source)).unwrap_or_default(),
+            })
+            .collect(),
+        media: game.media.iter().map(|media| media_file(media, name_of(media.source))).collect(),
+        files: game.parts.iter().map(|part| game_file(part, origin.clone())).collect(),
+        system_files: system_files::of_system(vault, &game.system)?,
+    })
+}
+
+/// The worst condition among the parts, as in the list.
+fn game_status(parts: &[Part]) -> Status {
+    parts.iter().map(part_status).max().unwrap_or(Status::Unknown)
+}
+
+fn part_status(part: &Part) -> Status {
+    part.file.as_ref().map_or(Status::Missing, |file| file.status)
+}
+
+fn issue(vault: &Vault, game: &Release, status: Status) -> Result<Option<GameIssue>> {
+    let part = game.parts.iter().find(|part| part_status(part) == status);
+    Ok(match (status, part) {
+        (Status::Missing, Some(part)) => Some(GameIssue::Locate {
+            target: Wanted::GameFile { game_id: game.id, name: part.name.clone() },
+        }),
+        (Status::Changed, Some(Part { file: Some(file), .. })) => {
+            Some(GameIssue::Compare { problem_id: format!("file:{}", file.id) })
+        }
+        (Status::Unknown, _) => {
+            let open = vault.catalog.questions(QuestionState::Open)?;
+            let question = open.iter().find(|question| question.release == Some(game.id));
+            question.map(|question| GameIssue::Review { question_id: question.id })
+        }
+        _ => None,
+    })
+}
+
+fn fields(game: &Release, name_of: &dyn Fn(Option<i64>) -> Option<String>) -> Vec<FieldValue> {
+    let mut names: Vec<Field> = CORE_FIELDS.to_vec();
+    names.extend(game.fields.keys().filter(|field| !CORE_FIELDS.contains(field)));
+    let value = |field: Field| {
+        let value = game.fields.get(&field).cloned().unwrap_or_default();
+        FieldValue {
+            field,
+            value: value.shown().map(String::from),
+            edited: value.is_personal(),
+            source: name_of(value.source).filter(|_| value.imported.is_some()),
+            original: value.imported,
+        }
+    };
+    names.into_iter().map(value).collect()
+}
+
+fn game_file(part: &Part, source: Option<String>) -> GameFile {
+    let file = part.file.as_ref();
+    GameFile {
+        id: file.map(|file| file.id),
+        // The whole name, because it is also how a missing part is located.
+        name: part.name.clone(),
+        path: file.map_or(&part.name, |file| &file.path).clone(),
+        role: part.role,
+        disc: part.disc,
+        bytes: file.map_or(0, |file| file.size),
+        status: part_status(part).into(),
+        checked_at: file.and_then(|file| file.checked_at.clone()),
+        source: source.filter(|_| file.is_some()),
+    }
+}
+
+fn media_file(media: &Media, source: Option<String>) -> MediaFile {
+    MediaFile {
+        id: media.id,
+        file_id: media.file.id,
+        kind: media.kind,
+        name: file_name(&media.file).into(),
+        bytes: media.file.size,
+        main: media.is_main,
+        status: media.file.status.into(),
+        region: media.region.clone(),
+        language: media.language.clone(),
+        disc: media.disc,
+        duration: None,
+        source,
+    }
+}
+
+fn file_name(file: &StoredFile) -> &str {
+    file.path.rsplit('/').next().unwrap_or(&file.path)
+}
+
+/// Such as `OLD CARD · ES-DE`.
+pub fn source_name(source: &Source) -> String {
+    let place = Path::new(&source.root).file_name().unwrap_or_default().to_string_lossy();
+    let product = detect::product_name(&source.product).unwrap_or(&source.product);
+    if place.is_empty() { product.into() } else { format!("{place} · {product}") }
+}

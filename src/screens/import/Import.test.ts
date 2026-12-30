@@ -125,6 +125,27 @@ test.each([
   await heading('Where are your games?')
 })
 
+test('a folder that the settings name and that is gone can be chosen', async () => {
+  const { user, api, world } = await scan('/Games/Moved')
+  const scanSource = vi.spyOn(api, 'scanSource')
+  await heading('Where is the artwork?')
+  expect(screen.getByText(/name \/card\/media\./)).toBeVisible()
+  world.picks = ['/Games/Covers']
+  await user.click(button('Choose folder'))
+  await heading('Which system is this?')
+  expect(scanSource).toHaveBeenCalledWith({
+    path: '/Games/Moved',
+    mediaPath: null,
+    folders: { '/card/media': '/Games/Covers' },
+  })
+})
+
+test('an import goes on without artwork that is gone', async () => {
+  const { user } = await scan('/Games/Moved')
+  await user.click(await screen.findByRole('button', { name: 'Go on without artwork' }))
+  await heading('Which system is this?')
+})
+
 test('a folder dropped on the window is scanned', async () => {
   const { world } = await openApp()
   world.emit('drop', ['/Volumes/OLD CARD'])

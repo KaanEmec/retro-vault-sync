@@ -15,6 +15,8 @@
   let step = $state<'choose' | 'scan' | 'problem' | 'review'>('choose')
   let path = $state<string | null>(null)
   let mediaPath = $state<string | null>(null)
+  /** Where the folders are that the source's settings name. */
+  let folders = $state.raw<Record<string, string>>({})
   let progress = $state.raw<TaskProgress | null>(null)
   let problem = $state.raw<unknown>(null)
   let plan = $state.raw<ImportPlan | null>(null)
@@ -33,7 +35,11 @@
     // The engine reads one source at a time.
     await ending
     if (mine !== turn) return
-    const result = api.scanSource({ path: path!, mediaPath })
+    const result = api.scanSource({
+      path: path!,
+      mediaPath,
+      ...(Object.keys(folders).length && { folders }),
+    })
     ending = result.catch(() => {})
     try {
       const found = await result
@@ -45,6 +51,16 @@
       problem = error
       step = 'problem'
     }
+  }
+
+  /** Another source has its own folders. */
+  function scanNew() {
+    folders = {}
+    void scan()
+  }
+  function locate(configured: string, folder: string) {
+    folders = { ...folders, [configured]: folder }
+    void scan()
   }
 
   function cancel() {
@@ -69,18 +85,25 @@
     untrack(() => {
       path = dropped
       mediaPath = null
-      void scan()
+      scanNew()
     })
   })
 </script>
 
 <TaskHead title={text.import.title} steps={text.import.steps} step={step === 'review' ? 1 : 0} />
 {#if step === 'choose'}
-  <ChooseSource bind:path bind:mediaPath {name} onscan={scan} />
+  <ChooseSource bind:path bind:mediaPath {name} onscan={scanNew} />
 {:else if step === 'scan'}
   <Scan {name} {progress} oncancel={cancel} />
 {:else if step === 'problem'}
-  <ScanProblem {name} path={path!} {problem} onback={() => (step = 'choose')} onretry={scan} />
+  <ScanProblem
+    {name}
+    path={path!}
+    {problem}
+    onback={() => (step = 'choose')}
+    onretry={scan}
+    onlocate={locate}
+  />
 {:else if plan}
   <Review first={plan} {name} withMedia={mediaPath !== null} onback={() => (step = 'choose')} />
 {/if}

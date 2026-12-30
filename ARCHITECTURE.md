@@ -13,7 +13,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. |
 | `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
-| `src-tauri` | Thin commands and events between window and engine | Hold logic |
+| `src-tauri` | Thin commands and events between window and engine, and the `vault` address that serves pictures. `commands.rs` lists every command | Hold logic |
 | `src` | The Svelte 5 window | Touch files or decide rules |
 | `data` | Rules, system names, folders, BIOS hashes, built by scripts in `data/build/` | Contain games, BIOS files or artwork |
 
@@ -56,6 +56,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | --- | --- |
 | `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
 | `catalog` | All SQL: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`. Wrap several writes in `Catalog::batch` |
+| `media` | Thumbnails in the rebuildable `cache/artwork`, and pictures and videos that the person adds |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
 | `copy` | One file into the vault: temporary name, compare, rename. The same bytes are stored once |
