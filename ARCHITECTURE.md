@@ -65,7 +65,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `arcade_list` | The person's own list of arcade sets, for import, export and BIOS archives |
 | `import` | `source` (read once), `plan`, `copy`, `batch`, `again`, then `recognise` in the background |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
-| `export` | `plan` (from `gather` and `layout` to `states`), `file_names`, `destination`, `artwork`, `lists`, `manifest`, `write`, `report`, `warnings` |
+| `export` | `plan` (from `gather` and `layout` to `states`), `file_names`, `destination`, `artwork`, `lists`, `manifest`, `write`, `report`, `warnings`. `own` knows an exported card again |
 
 `src`
 

@@ -185,8 +185,9 @@ fn files_that_are_no_longer_wanted_stay_or_the_report_names_them() {
     let cover = dir.path().join("cover.jpg");
     fs::write(&cover, fixtures::jpeg(300, 300, [0, 90, 200])).unwrap();
     engine::media::add(&vault, orbit, MediaType::Cover, &cover, &()).unwrap();
-    let cover = game(&vault, "Orbit Two").media.into_iter().filter(|m| m.kind == MediaType::Cover);
-    vault.catalog.choose_main_media(cover.last().unwrap().id, MediaType::Cover).unwrap();
+    let mut cover =
+        game(&vault, "Orbit Two").media.into_iter().filter(|m| m.kind == MediaType::Cover);
+    vault.catalog.choose_main_media(cover.next_back().unwrap().id, MediaType::Cover).unwrap();
 
     for (target, mut request, before, card) in cards {
         request.scope.systems = vec!["gba".into()];
