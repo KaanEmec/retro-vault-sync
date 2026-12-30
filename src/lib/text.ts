@@ -121,6 +121,7 @@ export const text = {
     unknown: 'Unknown',
     missing: 'Missing',
     loading: 'Loading',
+    retry: 'Try again',
     games: (games: number) => count(games, 'game'),
     problems: (problems: number) => count(problems, 'problem'),
   },

@@ -47,9 +47,14 @@
   $effect(() => {
     // The summary is new after every change of the library.
     void app.summary
-    const target = place.exportTarget
-    untrack(() => api.systemFiles(target).then((all) => (files = all), app.fail.bind(app)))
+    void place.exportTarget
+    untrack(() => void load())
   })
+  const load = (): Promise<unknown> =>
+    api.systemFiles(place.exportTarget).then(
+      (all) => (files = all),
+      (error) => app.fail(error, load),
+    )
 
   const systems = $derived(
     [...new Set((files ?? []).flatMap((file) => file.systems))]

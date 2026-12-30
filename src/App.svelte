@@ -57,6 +57,9 @@
   <div class="error">
     <Notice icon="missing" tone="bad" role="alert" title={app.error.title} text={app.error.text}>
       {#snippet action()}
+        {#if app.error?.retry}
+          <Button kind="link" onclick={() => app.retry()}>{text.common.retry}</Button>
+        {/if}
         <Button
           kind="icon"
           icon="close"
@@ -74,7 +77,7 @@
   {/if}
   <main {@attach holdFocus}>
     {#if !app.vault}
-      <p class="sr-only" role="status">{text.common.loading}</p>
+      <p class="loading" role="status">{text.common.loading}</p>
     {:else if place.name === 'import'}
       <Import {place} />
     {:else if app.vault.state !== 'open' || place.name === 'start'}
@@ -112,6 +115,10 @@
     flex-direction: column;
     min-height: 0;
     overflow: auto;
+  }
+  .loading {
+    margin: auto;
+    font-size: 14px;
   }
   .error {
     padding-inline: var(--panel);

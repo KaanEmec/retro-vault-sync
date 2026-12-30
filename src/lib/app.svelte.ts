@@ -67,7 +67,8 @@ class App {
   selected = new SvelteSet<number>()
   /** The import or export that runs, or stopped and can continue. */
   operation = $state.raw<Operation | null>(null)
-  error = $state.raw<{ title: string; text: string } | null>(null)
+  /** `retry` loads again what the person is still waiting for. */
+  error = $state.raw<{ title: string; text: string; retry?: () => void } | null>(null)
   theme = $state<Theme>('system')
   layout = $state<Layout>('inspector')
 
@@ -148,7 +149,7 @@ class App {
     try {
       await this.look()
     } catch (error) {
-      this.fail(error)
+      this.fail(error, () => this.refresh())
     }
   }
 
@@ -199,9 +200,18 @@ class App {
     this.back()
   }
 
-  /** Shows a rejected command to the person. Stopping on purpose isn't an error. */
-  fail(error: unknown) {
-    if ((error as { kind?: string }).kind !== 'cancelled') this.error = errorText(error)
+  /** Shows a rejected command to the person. Stopping on purpose isn't an error. A list that
+   *  could not be loaded passes `retry`. */
+  fail(error: unknown, retry?: () => void) {
+    if ((error as { kind?: string }).kind !== 'cancelled') {
+      this.error = { ...errorText(error), retry }
+    }
+  }
+
+  retry() {
+    const again = this.error?.retry
+    this.error = null
+    again?.()
   }
 
   setTheme(theme: Theme) {

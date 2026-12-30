@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
+import type { MockInstance } from 'vitest'
 import App from './App.svelte'
 import { useApi } from './lib/api'
+import { app } from './lib/app.svelte'
 import { createMock } from './lib/mock'
 import { openApp, railItem } from './open-app'
 
@@ -14,6 +16,54 @@ test('the rail leads to every place', async () => {
   }
   await user.click(railItem('All games'))
   expect(await screen.findByText(/^42 games/)).toBeVisible()
+})
+
+test('the window says that it is loading until the vault is there', async () => {
+  const { api } = createMock()
+  let answer = () => {}
+  const open = api.openLastVault
+  api.openLastVault = () => new Promise((resolve) => (answer = () => resolve(open())))
+  useApi(api)
+  render(App)
+  await waitFor(() => expect(screen.getByText('Loading')).not.toHaveClass('sr-only'))
+  expect(screen.getByRole('status')).toHaveTextContent('Loading')
+  answer()
+  expect(await screen.findByText(/^42 games/)).toBeVisible()
+  expect(screen.queryByText('Loading')).toBeNull()
+})
+
+test('a list that failed to load is loaded again', async () => {
+  const refused = { kind: 'catalog', message: 'busy' }
+  let failing: MockInstance
+  const { user, api } = await openApp({
+    arrange: (_, api) => (failing = vi.spyOn(api, 'listGames').mockRejectedValue(refused)),
+  })
+  const retry = async () => {
+    const button = await screen.findByRole('button', { name: 'Try again' })
+    failing.mockRestore()
+    await user.click(button)
+  }
+  await retry()
+  expect(await screen.findByText(/^42 games/)).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  for (const [command, name, shown] of [
+    ['systemFiles', 'system-files', '9 entries'],
+    ['attention', 'attention', 'scph5502.bin'],
+    ['operations', 'activity', 'Reports'],
+  ] as const) {
+    failing = vi.spyOn(api, command).mockRejectedValue(refused)
+    app.go({ name })
+    await retry()
+    expect(await screen.findByText(shown)).toBeVisible()
+  }
+})
+
+test('an error that nothing can load again has no such button', async () => {
+  await openApp()
+  app.fail({ kind: 'io', message: 'denied' })
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
 test('the rail has no game lists before they exist', async () => {
