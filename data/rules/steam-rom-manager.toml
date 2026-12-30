@@ -65,4 +65,5 @@ launcher-options = "-L {core} {file}"
 path = "Emulation/roms/{folder}"
 
 [fields]
-title = { name = "title", changed = "characters that a file name can't hold are replaced, such as : by -" }
+# Characters that a file name can't hold are replaced, such as : by -. The report names each such title.
+title = { name = "title" }
