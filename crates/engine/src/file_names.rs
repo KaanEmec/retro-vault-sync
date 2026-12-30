@@ -133,7 +133,7 @@ pub fn key(path: &str, rules: &[FileSystem]) -> String {
 /// `é` as one letter, not as `e` and an accent. A Mac's drive takes both for the same name and
 /// others don't, so the vault uses only this one.
 pub fn composed(path: &str) -> String {
-    path.nfc().collect()
+    if path.is_ascii() { path.into() } else { path.nfc().collect() }
 }
 
 fn clashes(paths: &[String], rules: &[FileSystem]) -> Vec<Vec<usize>> {

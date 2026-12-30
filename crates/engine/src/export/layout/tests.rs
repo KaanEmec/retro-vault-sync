@@ -111,6 +111,13 @@ fn a_second_game_with_the_same_file_name_keeps_the_number_it_has_in_the_vault() 
     }
     let own = release("Voyage (2)", &[("Voyage (2).m3u", Playlist, 0), parts[1]]);
     assert_eq!(place(&own, DiscLayout::Beside, true).entry, "Voyage (2).m3u");
+    // The vault spells accents in its own way, and the game's name stays as it was.
+    let accented = "Poke\u{301}mon.m3u";
+    let mut third = release("Pok\u{e9}mon (2)", &[(accented, Playlist, 0)]);
+    let file = third.parts[0].file.as_mut().unwrap();
+    file.path = file.path.replace("e\u{301}", "\u{e9}");
+    let placed = place(&third, DiscLayout::Beside, true);
+    assert_eq!(placed.entry, "Poke\u{301}mon (2).m3u");
     // Emulators look for these by their exact names.
     let mut set = release("orbitk (2)", &[("orbitk.zip", Entry, 0)]);
     set.system = "arcade".into();

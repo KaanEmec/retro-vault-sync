@@ -1,6 +1,7 @@
 //! Where the files of one game go inside its console folder.
 
 use crate::catalog::releases::{Part, Release, Role};
+use crate::file_names::composed;
 use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
@@ -180,7 +181,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
 fn number_in_vault<'a>(release: &'a Release, lead: &'a Part) -> Option<&'a str> {
     let path = &lead.file.as_ref()?.path;
     // Several files share a folder with the number, and a single file has it in its own name.
-    let place = match path.ends_with(&lead.name) {
+    let place = match path.ends_with(&composed(&lead.name)) {
         true => own_folder(release)?,
         false => split_type(file_name(path)).0,
     };
@@ -235,8 +236,8 @@ fn disc_starts(parts: &[(usize, &Part)]) -> Vec<usize> {
 /// The game's folder below `roms/<system>/` in the vault, if it has one.
 fn own_folder(release: &Release) -> Option<&str> {
     release.parts.iter().find_map(|part| {
-        let folder =
-            part.file.as_ref()?.path.strip_suffix(part.name.as_str())?.strip_suffix('/')?;
+        let path = &part.file.as_ref()?.path;
+        let folder = path.strip_suffix(composed(&part.name).as_str())?.strip_suffix('/')?;
         folder.split('/').skip(2).last()
     })
 }
