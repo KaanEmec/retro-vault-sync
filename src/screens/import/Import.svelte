@@ -1,117 +1,145 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { api } from '../../lib/api'
-  import { app, type Place } from '../../lib/app.svelte'
+  import { app } from '../../lib/app.svelte'
+  import { isFree } from '../../lib/keys'
   import { text } from '../../lib/text'
-  import type { ImportChoices, ImportPlan, TaskProgress } from '../../lib/types'
   import TaskHead from '../../parts/TaskHead.svelte'
-  import ChooseSource from './ChooseSource.svelte'
-  import Review from './Review.svelte'
-  import Scan from './Scan.svelte'
+  import Choose from './Choose.svelte'
+  import Compare from './Compare.svelte'
+  import Matches from './Matches.svelte'
+  import Reading from './Reading.svelte'
   import ScanProblem from './ScanProblem.svelte'
+  import Source from './Source.svelte'
+  import Summary from './Summary.svelte'
+  import What from './What.svelte'
+  import { wizard, type ImportPlace } from './wizard.svelte'
 
-  let { place }: { place: Extract<Place, { name: 'import' }> } = $props()
+  let { place }: { place: ImportPlace } = $props()
 
-  let step = $state<'choose' | 'scan' | 'problem' | 'review'>('choose')
-  let path = $state<string | null>(null)
-  let mediaPath = $state<string | null>(null)
-  /** Where the folders are that the source's settings name. */
-  let folders = $state.raw<Record<string, string>>({})
-  let progress = $state.raw<TaskProgress | null>(null)
-  let problem = $state.raw<unknown>(null)
-  let plan = $state.raw<ImportPlan | null>(null)
+  const name = $derived(wizard.path?.split(/[\\/]/).filter(Boolean).at(-1) ?? wizard.path ?? '')
+  const steps = $derived(wizard.steps)
+  const at = $derived(steps.indexOf(wizard.step))
 
-  const name = $derived(path?.split(/[\\/]/).filter(Boolean).at(-1) ?? path ?? '')
-
-  /** Only the latest scan may change the screen. */
-  let turn = 0
-  let ending: Promise<unknown> = Promise.resolve()
-
-  /** `kept` are choices for the same source, made before it is read once more. */
-  async function scan(kept?: ImportChoices) {
-    if (step === 'scan') cancel()
-    const mine = ++turn
-    step = 'scan'
-    progress = null
-    // The engine reads one source at a time.
-    await ending
-    if (mine !== turn) return
-    const result = api.scanSource({
-      path: path!,
-      mediaPath,
-      ...(Object.keys(folders).length && { folders }),
-    })
-    ending = result.catch(() => {})
-    try {
-      const found = await result
-      const next = kept ? await api.planImport(found.scanId, kept) : found
-      if (mine !== turn) return
-      plan = next
-      step = 'review'
-    } catch (error) {
-      if (mine !== turn) return
-      problem = error
-      step = 'problem'
-    }
-  }
-
-  /** Another source has its own folders. */
-  function scanNew() {
-    folders = {}
-    void scan()
-  }
-  function locate(configured: string, folder: string) {
-    folders = { ...folders, [configured]: folder }
-    void scan()
-  }
-
-  function cancel() {
-    turn++
-    step = 'choose'
-    api.cancelTask('scan').catch((error) => app.fail(error))
-  }
-
+  $effect(() => {
+    // A dropped folder, a system or selected games start again.
+    const here = place
+    untrack(() => wizard.open(here))
+  })
   onMount(() => {
-    const stop = api.onTaskProgress((next) => {
-      if (next.task === 'scan') progress = next
+    const stop = api.onTaskProgress((progress) => {
+      if (progress.task !== 'scan') return
+      wizard.progress = progress
+      if (progress.system && !wizard.read.includes(progress.system)) {
+        wizard.read = [...wizard.read, progress.system]
+      }
     })
     return () => {
-      if (step === 'scan') cancel()
+      wizard.cancel()
       void stop.then((stop) => stop())
     }
   })
+
+  // A first import also creates the vault, and only an open vault can show a copy.
   $effect(() => {
-    // Something was dropped on the window.
-    const dropped = place.path
-    if (!dropped) return
-    untrack(() => {
-      path = dropped
-      mediaPath = null
-      scanNew()
-    })
+    const started = wizard.started
+    if (started !== null && app.vault?.state === 'open') {
+      untrack(() => app.go({ name: 'operation', id: started }))
+    }
   })
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !isFree(event)) return
+    if (wizard.step === 'source' && wizard.reading === 'scan') wizard.cancel()
+    else if (wizard.step !== 'source') wizard.back()
+    else return
+    event.preventDefault()
+  }
 </script>
 
-<TaskHead title={text.import.title} steps={text.import.steps} step={step === 'review' ? 1 : 0} />
-{#if step === 'choose'}
-  <ChooseSource bind:path bind:mediaPath {name} onscan={scanNew} />
-{:else if step === 'scan'}
-  <Scan {name} {progress} oncancel={cancel} />
-{:else if step === 'problem'}
-  <ScanProblem
-    {name}
-    path={path!}
-    {problem}
-    onback={() => (step = 'choose')}
-    onretry={() => scan()}
-    onlocate={locate}
+<svelte:window {onkeydown} />
+
+<div class="wizard">
+  <TaskHead
+    title={wizard.step === 'source' ? text.import.title : name}
+    steps={steps.map((step) => text.import.steps[step])}
+    step={at}
+    onstep={(i) => wizard.go(steps[i]!)}
   />
-{:else if plan}
-  <Review
-    first={plan}
-    {name}
-    withMedia={mediaPath !== null}
-    onback={() => (step = 'choose')}
-    onlist={scan}
-  />
-{/if}
+  {#if wizard.step === 'source'}
+    {#if wizard.reading === 'scan'}
+      <Reading {name} />
+    {:else if wizard.reading === 'problem'}
+      <ScanProblem
+        {name}
+        path={wizard.path!}
+        problem={wizard.problem}
+        onback={() => (wizard.reading = 'idle')}
+        onretry={() => wizard.scan()}
+        onlocate={(configured, folder) => wizard.locate(configured, folder)}
+      />
+    {:else}
+      <Source />
+    {/if}
+  {:else if wizard.plan && wizard.choices}
+    {#if wizard.step === 'what'}
+      <What {name} />
+    {:else if wizard.step === 'games'}
+      <Choose />
+    {:else if wizard.step === 'matches'}
+      <Matches {name} />
+    {:else if wizard.step === 'compare'}
+      <Compare {name} />
+    {:else}
+      <Summary {name} />
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .wizard {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* A page: one question, then one or two lists. */
+  .wizard :global(.body) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: auto;
+    padding: 24px max(var(--panel), (100% - 860px) / 2);
+  }
+  .wizard :global(.body > *) {
+    flex: none;
+  }
+  .wizard :global(.body h2) {
+    font-size: 21px;
+  }
+  .wizard :global(.lead) {
+    margin-top: 3px;
+  }
+  .wizard :global(.lines) {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--raised);
+    overflow: hidden;
+  }
+  .wizard :global(.lines > * + *) {
+    border-top: 1px solid var(--line);
+  }
+  .wizard :global(.note) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+  @media (max-height: 720px) {
+    .wizard :global(.body) {
+      padding-block: 16px;
+      gap: 12px;
+    }
+  }
+</style>
