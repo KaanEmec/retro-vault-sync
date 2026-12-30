@@ -191,6 +191,17 @@ contains = { "config/config.yml" = "filesystem:" }
 all = ["config.yml", "roms"]
 contains = { "config.yml" = "filesystem:" }
 
+# What Skyscraper found on the web, by platform. Media and details only: it holds no game file.
+[[product]]
+id = "skyscraper-cache"
+name = "Skyscraper cache"
+
+[[product.sign]]
+all = ["db.xml", "quickid.xml"]
+
+[[product.sign]]
+all = ["*/db.xml", "*/quickid.xml"]
+
 # Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
 id = "retroarch"

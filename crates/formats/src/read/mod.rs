@@ -1,4 +1,4 @@
-//! One reader per family of launchers. Each has `read(&Found)`.
+//! One reader per family of launchers, and one for Skyscraper's cache. Each has `read(&Found)`.
 //!
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
@@ -9,6 +9,7 @@ pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+pub mod skyscraper_cache;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -50,6 +51,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
+        "skyscraper-cache" => skyscraper_cache::read,
         _ => return None,
     })
 }

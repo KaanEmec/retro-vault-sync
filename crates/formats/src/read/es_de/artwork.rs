@@ -28,7 +28,7 @@ pub(super) fn read(folder: &Path) -> Artwork {
         files.retain(|file| rank(file).is_some());
         files.sort_by_key(rank);
         for (name, path) in files {
-            let media = SourceMedia { kind, path, guessed: false };
+            let media = SourceMedia { kind, path, guessed: false, smaller: false, provided: None };
             artwork.entry(without_type(&name).nfc().collect()).or_default().push(media);
         }
     }
