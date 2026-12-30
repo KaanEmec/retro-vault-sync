@@ -168,6 +168,25 @@ fn an_arcade_game_brings_the_sets_it_needs_also_when_they_werent_ticked() {
     assert!(before.diff(&Snapshot::take(dir.path())).is_empty());
 }
 
+/// On the route without new games, a clone that stays in the source doesn't bring its parent
+/// along, even though the vault has the parent.
+#[test]
+fn a_game_that_stays_in_the_source_brings_nothing_along() {
+    let dir = tempdir().unwrap();
+    library(dir.path(), true);
+    let source = read_with(dir.path(), None, &[sets("2")]);
+    let (_vault_dir, vault) = vault();
+    start(&vault, &source, &only(&source, &[Pick::Games(&[key(&source, "orbitk.zip")])]), &())
+        .unwrap();
+
+    let clone = [key(&source, "orbitkj.zip")];
+    let choices = Choices { no_new_games: true, ..only(&source, &[Pick::Games(&clone)]) };
+    let compared = compare(&source, &vault, &()).unwrap();
+    let rows = games(&source, &choices, Some(&compared), &GameFilter::default());
+    let take = |title: &str| rows.iter().find(|row| row.title == title).unwrap().take;
+    assert_eq!((take("Orbit Kite (Japan)"), take("Orbit Kite (World)")), (Take::Stays, Take::Out));
+}
+
 #[test]
 fn taking_a_game_out_in_one_view_takes_it_out_of_the_others_with_partial_ticks() {
     let dir = tempdir().unwrap();

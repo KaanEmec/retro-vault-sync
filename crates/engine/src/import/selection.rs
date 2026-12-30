@@ -132,29 +132,28 @@ impl Choices {
 /// a new vault.
 pub(super) fn taken(source: &Source, choices: &Choices, compared: Option<&Compared>) -> Vec<Take> {
     let included: Vec<bool> = source.groups.iter().map(|group| choices.of(group).0).collect();
-    let mut taken: Vec<Take> = source
-        .games
-        .iter()
-        .map(|game| {
+    let may_come = |index: usize| {
+        let game = &source.games[index];
+        let system = choices.of(&source.groups[game.group]).1;
+        let release = in_vault(game, system, choices, compared.map(|c| &c.games[index]));
+        may_take(choices, game, system, release)
+    };
+    // The route and the limit first, so that a game that stays brings nothing along.
+    let came = |take: Take, index: usize| if may_come(index) { take } else { Take::Stays };
+    let mut taken: Vec<Take> = (source.games.iter().enumerate())
+        .map(|(index, game)| {
             let is_chosen = choices.picked.as_ref().is_none_or(|p| p.contains(game.key()));
-            if included[game.group] && is_chosen { Take::Chosen } else { Take::Out }
+            if included[game.group] && is_chosen { came(Take::Chosen, index) } else { Take::Out }
         })
         .collect();
     let mut open: Vec<usize> = (0..taken.len()).filter(|&i| taken[i] == Take::Chosen).collect();
     while let Some(index) = open.pop() {
         for &other in &source.games[index].needs {
             if taken[other] == Take::Out && included[source.games[other].group] {
-                taken[other] = Take::Along;
-                open.push(other);
-            }
-        }
-    }
-    for (index, game) in source.games.iter().enumerate() {
-        if taken[index].is_taken() {
-            let system = choices.of(&source.groups[game.group]).1;
-            let release = in_vault(game, system, choices, compared.map(|c| &c.games[index]));
-            if !may_take(choices, game, system, release) {
-                taken[index] = Take::Stays;
+                taken[other] = came(Take::Along, other);
+                if taken[other] == Take::Along {
+                    open.push(other);
+                }
             }
         }
     }
