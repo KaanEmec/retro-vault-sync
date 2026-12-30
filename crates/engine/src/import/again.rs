@@ -3,6 +3,7 @@
 
 use super::enrich::{Brought, Kind, Settle};
 use super::known::{Held, KnownFiles};
+use super::match_certainty::Matcher;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
 use crate::catalog::Catalog;
@@ -14,6 +15,7 @@ use crate::catalog::sources;
 use crate::catalog::undo::ImportChanges;
 use crate::export::own::OwnCard;
 use crate::progress::Progress;
+use crate::reference::Reference;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -45,13 +47,23 @@ pub(super) struct ComparedGame {
     pub parts: Vec<bool>,
     /// The source says something else than at the last import.
     pub is_changed: bool,
+    /// Consoles for which the vault has a game with the same title, whatever its files, but not
+    /// one that the person called "Not the same".
+    pub same_title: Vec<String>,
 }
 
 impl ComparedGame {
     /// The game of the vault that this one is, when it has this system.
     pub fn release(&self, system: Option<&str>) -> Option<i64> {
         let same = || self.systems.iter().position(|s| Some(s.as_str()) == system);
-        self.known.or_else(|| Some(self.releases[same()?]))
+        self.known.or_else(|| self.releases.get(same()?).copied())
+    }
+
+    /// The vault has a game of this system with the same title but other files: it may be
+    /// one of them, which only Check matches can tell.
+    pub fn looks_familiar(&self, system: Option<&str>) -> bool {
+        self.release(system).is_none()
+            && system.is_some_and(|system| self.same_title.iter().any(|s| s == system))
     }
 }
 
@@ -84,6 +96,9 @@ pub(super) fn compare_with(
     // Without its drive every file would look lost.
     vault.check_present()?;
     let known = known_entries(source, vault)?;
+    // Only "Not the same" is asked of it, which needs no game database.
+    let reference = Reference::none();
+    let matcher = Matcher::new(&vault.catalog, &reference)?;
     let mut compared = Compared::default();
     let total = source.games.len() as u64;
     for (index, game) in source.games.iter().enumerate() {
@@ -128,6 +143,7 @@ pub(super) fn compare_with(
             systems: same.into_iter().map(|release| release.system).collect(),
             parts,
             is_changed,
+            same_title: matcher.same_title(game, progress)?,
         });
         for media in &game.media {
             compared.note(&media.file, files.likely(&media.file, None, progress)?);
@@ -174,19 +190,18 @@ impl Compared {
 
 /// Releases by entry key, from earlier imports of the same source.
 pub(super) fn known_entries(source: &Source, vault: &Vault) -> Result<HashMap<String, i64>> {
-    let Some(before) = source_before(source, vault)? else { return Ok(HashMap::new()) };
+    let Some(before) = same_source(source, vault)? else { return Ok(HashMap::new()) };
     let entries = vault.catalog.known_entries(before)?;
     Ok(entries.into_iter().filter_map(|(key, release)| Some((key, release?))).collect())
 }
 
-/// The id of the source in the catalog, when it was imported before.
-pub(super) fn source_before(source: &Source, vault: &Vault) -> Result<Option<i64>> {
+/// The id of the source in the catalog, once it was imported.
+pub(super) fn same_source(source: &Source, vault: &Vault) -> Result<Option<i64>> {
     let (product, root) = (&source.library.product, source.root());
-    let sources = vault.catalog.sources()?;
-    let is_same = |s: &&sources::Source| {
+    let is_same = |s: &sources::Source| {
         s.product == *product && s.volume.id == source.volume.id && s.root == root
     };
-    Ok(sources.iter().find(is_same).map(|before| before.id))
+    Ok(vault.catalog.sources()?.into_iter().find(is_same).map(|s| s.id))
 }
 
 pub(super) fn entry_release(

@@ -3,10 +3,11 @@
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
 //! rule, only by an answer for its own game, and a replaced picture stays in the vault.
 
-use super::again::{Compared, ask_media, source_before};
+use super::again::{Compared, ask_media, same_source};
 use super::layout::details;
 use super::match_certainty::takes_from_another_edition;
-use super::plan::{self, Choices};
+use super::plan::Choices;
+use super::selection;
 use super::source::Source;
 use crate::catalog::Catalog;
 use crate::catalog::edits::{FieldValue, Imported};
@@ -182,12 +183,13 @@ pub fn differences(
     compared: &Compared,
     choices: &Choices,
 ) -> Result<Vec<Difference>> {
-    let wanted = plan::wanted(source, choices, Some(compared));
+    let taken = selection::taken(source, choices, Some(compared));
     let mut pairs = Vec::new();
-    for (index, game) in source.games.iter().enumerate().filter(|(index, _)| wanted[*index]) {
+    for (index, game) in source.games.iter().enumerate().filter(|(i, _)| taken[*i].is_taken()) {
         let system = choices.of(&source.groups[game.group]).1;
-        let by_files = compared.games[index].release(system);
-        if let Some(release) = plan::in_vault(choices, game, Some(&compared.games[index]), system) {
+        let known = &compared.games[index];
+        let by_files = known.release(system);
+        if let Some(release) = selection::in_vault(game, system, choices, Some(known)) {
             pairs.push((game, release, by_files.is_none()));
         }
     }
@@ -195,7 +197,7 @@ pub fn differences(
     let releases: HashMap<i64, Release> =
         vault.catalog.releases(&ids)?.into_iter().map(|release| (release.id, release)).collect();
     // A source that wasn't imported before has no id yet, and no source has 0.
-    let source_id = source_before(source, vault)?.unwrap_or(0);
+    let source_id = same_source(source, vault)?.unwrap_or(0);
     let mut found = Vec::new();
     for (game, release, is_other_edition) in pairs {
         let Some(release) = releases.get(&release) else { continue };

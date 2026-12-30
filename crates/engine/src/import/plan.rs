@@ -1,13 +1,17 @@
 //! What an import would do, worked out from a source that was read already. Changing a choice
 //! takes no new scan.
 
-use super::again::{Compared, ComparedGame};
+use super::again::Compared;
 use super::enrich::{Kind, Limit, Overwrite, Rule};
+use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
-use crate::catalog::releases::ReleaseKind;
+use crate::catalog::releases::{ReleaseKind, Role};
 use crate::drive::{Drive, Space, check_apart, size_on_drive};
+use crate::identify::types;
+use crate::system_files::FoundSystemFile;
 use formats::model::{MediaType, Note};
+use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -18,6 +22,7 @@ const EXAMPLES: usize = 3;
 const USUAL_BLOCK: u64 = 4096;
 
 /// What the person decided. A group that isn't mentioned is imported as it was found.
+/// [`selection::remembered`] gives those of the last import of the same source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choices {
@@ -36,6 +41,15 @@ pub struct Choices {
     /// What may replace media and details of games that the vault has.
     #[serde(default, skip_serializing_if = "Overwrite::is_usual")]
     pub overwrite: Overwrite,
+    /// Only a part: the games that the person chose, by entry key, changed with
+    /// [`Choices::pick`], and empty when the person takes that route. `None` takes every game
+    /// of the included groups but `left_out`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked: Option<BTreeSet<String>>,
+    /// Games that the last import of the source left out, by entry key. Only a part starts with
+    /// them unticked; Everything takes them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub left_out: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +69,8 @@ impl Default for Choices {
             no_new_games: false,
             limit: None,
             overwrite: Overwrite::default(),
+            picked: None,
+            left_out: BTreeSet::new(),
         }
     }
 }
@@ -78,22 +94,6 @@ impl Choices {
     /// BIOS files and settings come along unless the import brings only media and details.
     pub(super) fn takes_system_files(&self) -> bool {
         !self.no_new_games && self.limit.is_none()
-    }
-
-    /// Whether an included game takes part: the limit holds it, and it is the game `in_vault`
-    /// or may come in as a new one.
-    pub(super) fn wants(
-        &self,
-        system: Option<&str>,
-        in_vault: Option<i64>,
-        has_file: bool,
-    ) -> bool {
-        let in_limit = match &self.limit {
-            None => true,
-            Some(Limit::System(only)) => system == Some(only.as_str()),
-            Some(Limit::Games(games)) => in_vault.is_some_and(|id| games.contains(&id)),
-        };
-        in_limit && (in_vault.is_some() || has_file && !self.no_new_games)
     }
 }
 
@@ -134,9 +134,18 @@ pub struct ImportPlan {
     /// limited to other games, or a list names them without a file and the vault doesn't have
     /// them.
     pub staying_games: usize,
+    /// Taken games that the vault may have, with other files. They come in as games of their
+    /// own unless Check matches accepts them.
+    pub familiar_games: usize,
+    /// Titles of the games that come along because a taken game needs them, such as the
+    /// parent and the BIOS of an arcade set.
+    pub along: Vec<String>,
+    pub lists: Vec<PlannedList>,
     /// Files whose copy in the vault is missing or changed. They are put back.
     pub restored: Vec<PathBuf>,
     pub media: Vec<MediaTotal>,
+    /// The BIOS files and settings that come along: all of them, or with Only a part those of
+    /// the systems of the taken games.
     pub system_files: Vec<PathBuf>,
     pub settings: Vec<PathBuf>,
     pub excluded: Vec<Excluded>,
@@ -149,6 +158,8 @@ pub struct ImportPlan {
     pub free_bytes: Option<u64>,
     pub missing_bytes: u64,
     pub blockers: Vec<Blocker>,
+    /// For each game of the source, by its position.
+    pub(super) taken: Vec<Take>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -173,9 +184,27 @@ pub struct PlannedGroup {
     pub reason: Option<String>,
     pub included: bool,
     pub games: usize,
+    /// Those that the import takes. Fewer than `games` is a partial tick.
+    pub chosen: usize,
     pub existing_games: usize,
+    /// Of all its games' files that the vault doesn't have.
     pub bytes: u64,
     pub examples: Vec<String>,
+    /// Some of its games are taken and it has no console. Answer it, or leave it out.
+    pub question: bool,
+}
+
+/// Favourites or a custom collection of the source.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedList {
+    /// For [`selection::Pick::List`] and [`selection::GameFilter`].
+    pub id: String,
+    /// The collection's name. Empty for the favourites.
+    pub name: String,
+    pub games: usize,
+    /// Those that the import takes. Fewer than `games` is a partial tick.
+    pub chosen: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -209,8 +238,8 @@ pub struct Goal<'a> {
     pub compared: Option<&'a Compared>,
 }
 
-/// Refuses a vault that overlaps the source, because a source is never written to, and rules
-/// that have no meaning.
+/// Refuses a vault that overlaps the source, because a source is never written to. Reads no
+/// file of the source, so it can run after every change of the choices.
 pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPlan> {
     choices.overwrite.check()?;
     if let Some(vault) = goal.vault {
@@ -218,7 +247,15 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     }
     let block = goal.space.map_or(USUAL_BLOCK, |space| space.block);
     let mut plan = empty(source, choices, goal);
+    plan.taken = selection::taken(source, choices, goal.compared);
+    let of: Vec<_> = source.groups.iter().map(|group| choices.of(group)).collect();
+    // By the text of the paths, which hashes much faster than their parts.
     let mut counted = HashSet::new();
+    let mut needed = HashSet::new();
+    let mut game_bytes = 0;
+    let mut systems = HashSet::new();
+    let mut needed_names = HashSet::new();
+    let mut is_any_taken = false;
     let mut media: BTreeMap<MediaType, MediaTotal> = BTreeMap::new();
     let mut left_out = Vec::new();
     let mut add_media = |file: &SourceFile, kind: MediaType| {
@@ -237,15 +274,15 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     };
 
-    let wanted = wanted(source, choices, goal.compared);
-    let mut game_bytes = 0;
     let mut brings_details = false;
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
         let group = &mut plan.groups[game.group];
-        let (is_included, system) = choices.of(&source.groups[game.group]);
+        let system = of[game.group].1;
+        let status = selection::status(game, system, choices, known);
+        let is_known = status == Status::InVault;
         let is_matched = choices.matched.contains_key(game.key());
-        let is_known = in_vault(choices, game, known, system).is_some();
+        let take = plan.taken[index];
         // BIOS and device sets come along, but nobody plays them.
         let counts = usize::from(game.kind != ReleaseKind::Needed);
         group.games += counts;
@@ -253,58 +290,97 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         if counts > 0 && group.examples.len() < EXAMPLES {
             group.examples.push(game.name.clone());
         }
-        let mut bytes = 0;
         for (position, (_, file)) in game.files().enumerate() {
-            let is_stored = is_matched || known.is_some_and(|known| known.parts[position]);
-            if !is_stored && counted.insert(&file.path) {
-                bytes += size_on_drive(file.size, block);
+            if is_matched || known.is_some_and(|known| known.parts[position]) {
+                continue;
+            }
+            let size = size_on_drive(file.size, block);
+            if counted.insert(file.path.as_os_str()) {
+                group.bytes += size;
+            }
+            if take.is_taken() && needed.insert(file.path.as_os_str()) {
+                game_bytes += size;
             }
         }
-        group.bytes += bytes;
-        if !is_included {
+        if take == Take::Out {
             plan.left_out_games += counts;
             left_out.extend(game.files().map(|(_, file)| &file.path));
             continue;
         }
-        if !wanted[index] {
+        if take == Take::Stays {
             plan.staying_games += counts;
             continue;
         }
-        game_bytes += bytes;
         // What came from this source before and is described as then brings nothing new.
         let is_as_before = known.is_some_and(|known| known.known.is_some() && !known.is_changed);
         brings_details |= is_known && !is_as_before && !game.entries[0].fields.is_empty();
+        group.chosen += counts;
+        group.question |= system.is_none();
+        is_any_taken = true;
+        systems.extend(system);
+        systems.extend(cartridge_console(game));
+        // An arcade set names the BIOS archives it needs. They can lie among the system files.
+        let missing = game.parts.iter().filter(|p| p.file.is_none() && p.role == Role::Member);
+        needed_names.extend(missing.map(|part| file_name(&part.name).to_lowercase()));
+        if take == Take::Along && !is_known {
+            plan.along.push(title(game));
+        }
         plan.existing_games += counts * usize::from(is_known);
         plan.new_games += counts * usize::from(!is_known);
+        plan.familiar_games += counts * usize::from(status == Status::Familiar);
         plan.changed_games += counts * usize::from(known.is_some_and(|known| known.is_changed));
         game.files().for_each(|(_, file)| note_lost(&file.path));
         for picture in game.media.iter().filter(|picture| choices.takes(picture.kind)) {
             note_lost(&picture.file.path);
         }
         for picture in &game.media {
-            if seen_media.insert(&picture.file.path) {
+            if seen_media.insert(picture.file.path.as_os_str()) {
                 add_media(&picture.file, picture.kind);
             }
         }
     }
     for loose in &source.loose {
-        let is_wanted = is_wanted(choices, &wanted, loose.game);
+        let is_wanted = is_wanted(choices, &plan.taken, loose.game);
         if choices.takes(loose.kind) && is_wanted {
             note_lost(&loose.file.path);
         }
-        if is_wanted && seen_media.insert(&loose.file.path) {
+        if is_wanted && seen_media.insert(loose.file.path.as_os_str()) {
             add_media(&loose.file, loose.kind);
         }
     }
-
-    let system = &source.system;
-    let settings = system
-        .settings
+    plan.lists = source
+        .lists
         .iter()
-        .map(|one| (&one.path, std::fs::metadata(&one.path).map_or(0, |about| about.len())));
+        .map(|list| {
+            let chosen = list.games.iter().filter(|&&game| plan.taken[game].is_taken());
+            PlannedList {
+                id: list.id.clone(),
+                name: list.name.clone(),
+                games: list.games.len(),
+                chosen: chosen.count(),
+            }
+        })
+        .collect();
+
+    // Only a part brings the system files that its games need, and the settings once it takes
+    // a game. A file whose system isn't known stays out. Media and details alone, or a limited
+    // import, bring none.
+    let takes_all = choices.picked.is_none();
+    let takes_any = choices.takes_system_files();
+    let is_needed = |file: &&FoundSystemFile| {
+        file.uses.iter().any(|one| systems.contains(one.system.as_str()))
+            || needed_names.contains(&file_name(&file.path.to_string_lossy()).to_lowercase())
+    };
+    let files =
+        source.system.files.iter().filter(|file| takes_any && (takes_all || is_needed(file)));
+    let files: Vec<_> = files.map(|file| (&file.path, file.size)).collect();
+    let settings =
+        source.system.settings.iter().filter(|_| takes_any && (takes_all || is_any_taken));
+    let settings: Vec<_> = settings.map(|one| (&one.path, one.size)).collect();
+    plan.system_files = files.iter().map(|(path, _)| path.to_path_buf()).collect();
+    plan.settings = settings.iter().map(|(path, _)| path.to_path_buf()).collect();
     let mut system_bytes = 0;
-    let all = system.files.iter().map(|file| (&file.path, file.size)).chain(settings);
-    for (path, size) in all.filter(|_| choices.takes_system_files()) {
+    for (path, size) in files.into_iter().chain(settings) {
         note_lost(path);
         if !goal.compared.is_some_and(|known| known.files.contains(path)) {
             system_bytes += size_on_drive(size, block);
@@ -323,10 +399,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         || pictures.count() > 0
         || system_bytes > 0
         || brings_details;
-    let is_open = |group: &PlannedGroup| group.included && group.system.is_none();
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
-        (plan.groups.iter().any(is_open), Blocker::Question),
+        (plan.groups.iter().any(|group| group.question), Blocker::Question),
         (plan.missing_bytes > 0, Blocker::Space),
         (!has_news, Blocker::NothingNew),
     ]
@@ -346,36 +421,14 @@ pub(super) fn check_source(request: &Request, vault: &Path) -> Result<()> {
     check_apart(vault, &protected)
 }
 
-/// Which games of the source the choices take: those of included groups that the limit holds,
-/// when they are in the vault or may come in. `compared` is `None` for a new vault.
-pub(super) fn wanted(source: &Source, choices: &Choices, compared: Option<&Compared>) -> Vec<bool> {
-    let wants = |(index, game): (usize, &FoundGame)| {
-        let (is_included, system) = choices.of(&source.groups[game.group]);
-        let known = compared.map(|compared| &compared.games[index]);
-        let in_vault = in_vault(choices, game, known, system);
-        is_included && choices.wants(system, in_vault, game.files().next().is_some())
-    };
-    source.games.iter().enumerate().map(wants).collect()
-}
-
-/// The game of the vault that a game of the source is, as far as a plan can tell.
-pub(super) fn in_vault(
-    choices: &Choices,
-    game: &FoundGame,
-    known: Option<&ComparedGame>,
-    system: Option<&str>,
-) -> Option<i64> {
-    let matched = choices.matched.get(game.key()).copied();
-    matched.or_else(|| known?.release(system))
-}
-
 /// Whether artwork without a sure game comes along. It stays out with the game it may
-/// belong to. Artwork that fits no game stays out when the import brings only media and
-/// details, because nobody could say which game of the vault it is for.
-pub(super) fn is_wanted(choices: &Choices, wanted: &[bool], game: Option<usize>) -> bool {
+/// belong to, and with Only a part when it may belong to any. Artwork that fits no game also
+/// stays out of an import of media and details alone, or a limited one, because nobody could
+/// say which game of the vault it is for.
+pub(super) fn is_wanted(choices: &Choices, taken: &[Take], game: Option<usize>) -> bool {
     match game {
-        Some(game) => wanted.get(game).copied().unwrap_or(false),
-        None => choices.limit.is_none() && !choices.no_new_games,
+        Some(game) => taken[game].is_taken(),
+        None => choices.picked.is_none() && choices.limit.is_none() && !choices.no_new_games,
     }
 }
 
@@ -391,9 +444,11 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
             reason: group.reason.clone(),
             included,
             games: 0,
+            chosen: 0,
             existing_games: 0,
             bytes: 0,
             examples: Vec::new(),
+            question: false,
         }
     });
     ImportPlan {
@@ -411,16 +466,13 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         changed_games: 0,
         left_out_games: 0,
         staying_games: 0,
+        familiar_games: 0,
+        along: Vec::new(),
+        lists: Vec::new(),
         restored: Vec::new(),
         media: Vec::new(),
-        system_files: (source.system.files.iter())
-            .filter(|_| choices.takes_system_files())
-            .map(|file| file.path.clone())
-            .collect(),
-        settings: (source.system.settings.iter())
-            .filter(|_| choices.takes_system_files())
-            .map(|one| one.path.clone())
-            .collect(),
+        system_files: Vec::new(),
+        settings: Vec::new(),
         excluded: Vec::new(),
         saves: saves(source),
         notes: other_notes(source),
@@ -429,6 +481,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         free_bytes: goal.space.map(|space| space.free),
         missing_bytes: 0,
         blockers: Vec::new(),
+        taken: Vec::new(),
     }
 }
 
@@ -485,6 +538,15 @@ pub fn suggest_drive<'a>(needed: u64, drives: &'a [Drive], source: &Path) -> Opt
             (is_fixed, !holds_source(drive), drive.space.map(|space| space.free))
         },
     )
+}
+
+/// The console of a cartridge type, such as `fds` for a Famicom Disk System game in the folder
+/// of NES games. Discs and archives say nothing by their type, so a zipped `.fds` game brings
+/// only the system files of its folder's console.
+fn cartridge_console(game: &FoundGame) -> Option<&'static str> {
+    let entry = game.parts.iter().find(|part| part.is_entry).or(game.parts.first())?;
+    let file_type = types::type_of(&entry.name);
+    types::is_cartridge(&file_type).then(|| types::consoles(&file_type).first().copied())?
 }
 
 /// The name a person knows the game by.

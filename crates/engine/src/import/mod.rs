@@ -1,7 +1,8 @@
 //! From a source into the vault.
 //!
 //! [`source::Source`] reads the source once and needs no vault. [`plan::plan`] compares it with
-//! the vault and the person's choices, as often as they change. [`begin`] gives it a number,
+//! the vault and the person's choices, as often as they change. [`selection`] is which games
+//! the choices take. [`begin`] gives it a number,
 //! [`run`] does the work and `batch` lists it in the catalog. [`again`] handles games that the
 //! vault has already, with `known` for their files, and [`enrich`] settles what may replace
 //! their media and details. [`undo`] takes back the last import. [`recognise::recognise`] then
@@ -20,6 +21,7 @@ mod pictures;
 pub mod plan;
 pub mod recognise;
 mod saves;
+pub mod selection;
 pub mod source;
 mod stage;
 #[cfg(test)]
@@ -34,5 +36,6 @@ pub use enrich::{Answer, Answered, Difference, Kind, Limit, Overwrite, Rule, dif
 pub use journal::{DiscardPreview, Report, begin, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
+pub use selection::{GameFilter, GameRow, Pick, games, remembered};
 pub use source::{Lists, Request, Source};
 pub use undo::{ImportUndo, undo, undo_preview};

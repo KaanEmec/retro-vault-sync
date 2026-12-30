@@ -46,6 +46,9 @@ const MIGRATIONS: &[&str] = &[
        other TEXT NOT NULL,
        PRIMARY KEY (release_id, other)
      ) WITHOUT ROWID;",
+    // What the person left out at the last import of a source, and their answers for its
+    // folders: JSON of `sources::Remembered`.
+    "ALTER TABLE sources ADD COLUMN choices TEXT;",
     // What each step of the last import changed in games that the vault had, as JSON of
     // `undo::ImportChanges`, so that the whole import can be undone until the next one starts.
     "CREATE TABLE import_changes (

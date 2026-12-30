@@ -63,6 +63,19 @@ pub struct Source {
     pub(super) system: system_files::Found,
     /// Files that nothing here knows.
     pub(super) unknown: Vec<PathBuf>,
+    /// The favourites and the custom collections, with at least one game each.
+    pub(super) lists: Vec<SourceList>,
+}
+
+/// Favourites or a custom collection, as a choice of games.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct SourceList {
+    /// `favourites`, or `collection/<name>`.
+    pub id: String,
+    /// The collection's name. Empty for the favourites.
+    pub name: String,
+    /// Positions in `Source::games`, each once.
+    pub games: Vec<usize>,
 }
 
 /// Games of one folder that belong to one console. This is what the person corrects.
@@ -105,6 +118,9 @@ pub(super) struct FoundGame {
     /// Details from the file name and the arcade lists.
     pub guesses: Fields,
     pub arcade: Option<Match>,
+    /// Other games of the source without which this one doesn't start, such as the parent and
+    /// the BIOS of an arcade set. Positions in `Source::games`.
+    pub needs: Vec<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -175,6 +191,7 @@ impl Source {
             saves: Vec::new(),
             system: system_files::Found::default(),
             unknown: Vec::new(),
+            lists: Vec::new(),
             request,
             library,
         };
@@ -211,7 +228,72 @@ impl Source {
         source.saves.extend(saves::in_own_folders(&source.request.found, progress)?);
         source.saves.sort();
         source.saves.dedup();
+        // Last, because the games above can still be taken away.
+        source.link_needed();
+        source.lists = source.lists();
         Ok(source)
+    }
+
+    /// Finds the games that an arcade set needs among the others of its system, as
+    /// `Catalog::link_arcade_sets` does in the vault: a set by its started archive, a disk by
+    /// its path. Without a system, only its own folder counts.
+    fn link_needed(&mut self) {
+        let groups = &self.groups;
+        let place = |game: &FoundGame| match &groups[game.group].system {
+            Some(system) => (Some(system.as_str()), None),
+            None => (None, Some(game.group)),
+        };
+        let mut by_name: HashMap<(_, String), usize> = HashMap::new();
+        for (index, game) in self.games.iter().enumerate() {
+            for (part, _) in game.files() {
+                let name = part.name.to_lowercase();
+                if part.is_entry || !name.ends_with(".zip") {
+                    by_name.entry((place(game), name)).or_insert(index);
+                }
+            }
+        }
+        let mut needs = Vec::with_capacity(self.games.len());
+        for (index, game) in self.games.iter().enumerate() {
+            let missing = game.parts.iter().filter(|p| p.file.is_none() && p.role == Role::Member);
+            let found =
+                missing.filter_map(|part| by_name.get(&(place(game), part.name.to_lowercase())));
+            let mut found: Vec<usize> = found.copied().filter(|&other| other != index).collect();
+            found.sort_unstable();
+            found.dedup();
+            needs.push(found);
+        }
+        for (game, found) in self.games.iter_mut().zip(needs) {
+            game.needs = found;
+        }
+    }
+
+    fn lists(&self) -> Vec<SourceList> {
+        // An entry without its file is no game to choose: Check matches finds its game.
+        let has_file = |game: &FoundGame| game.files().next().is_some();
+        let mut by_key: HashMap<&str, usize> = HashMap::new();
+        for (index, game) in self.games.iter().enumerate().filter(|(_, game)| has_file(game)) {
+            by_key.extend(game.entries.iter().map(|entry| (entry.key.as_str(), index)));
+        }
+        let is_favourite = |game: &FoundGame| {
+            let mut marks = game.entries.iter().filter_map(|e| e.fields.get(&Field::Favorite));
+            has_file(game) && marks.any(|value| value.eq_ignore_ascii_case("true"))
+        };
+        let favourites = (0..self.games.len()).filter(|&index| is_favourite(&self.games[index]));
+        let mut lists = vec![SourceList {
+            id: "favourites".into(),
+            name: String::new(),
+            games: favourites.collect(),
+        }];
+        for collection in &self.library.collections {
+            let mut seen = HashSet::new();
+            let found = collection.entries.iter().filter_map(|key| by_key.get(key.as_str()));
+            // The discs of one game can each be a line.
+            let games = found.copied().filter(|index| seen.insert(*index)).collect();
+            let id = format!("collection/{}", collection.name);
+            lists.push(SourceList { id, name: collection.name.clone(), games });
+        }
+        lists.retain(|list| !list.games.is_empty());
+        lists
     }
 
     /// Where an export to plain folders put the artwork: next to the folder with the games.
@@ -301,6 +383,7 @@ impl Source {
             parts: vec![part],
             media: entry.media.iter().filter_map(listed_media).collect(),
             arcade: None,
+            needs: Vec::new(),
         });
     }
 
@@ -384,6 +467,7 @@ impl Source {
             media,
             guesses,
             arcade,
+            needs: Vec::new(),
         });
     }
 

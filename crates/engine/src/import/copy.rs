@@ -9,13 +9,15 @@ use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
 use super::match_certainty::{Matcher, Verdict};
 use super::pictures::Loose;
-use super::plan::{self, Blocker, Choices, Goal};
+use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
+use super::selection;
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
 use crate::bin;
 use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, Release, ReleaseKind};
+use crate::catalog::sources::Remembered;
 use crate::drive::drive_of;
 use crate::error::IoPath;
 use crate::export::own::OwnCard;
@@ -28,7 +30,7 @@ use crate::{Error, Result};
 use formats::arcade::has_sets;
 use formats::model::MediaType;
 use formats::paths::{extension, stem};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Folder in `media/` for artwork that waits for its game.
@@ -95,6 +97,7 @@ fn work(
     )?;
     catalog.keep_lists(source_id, &source.library.lists)?;
     let entries = again::known_entries(source, vault)?;
+    let remembered = selection::to_remember(source, choices, &plan.taken, &compared);
     let stage = Stage::new(vault, operation)?;
     let meter = Meter {
         progress,
@@ -102,19 +105,19 @@ fn work(
         total: plan.needed_bytes,
         block: space.map_or(1, |space| space.block),
     };
-    let wanted = plan::wanted(source, choices, Some(&compared));
     let mut run = Run {
         vault,
         source,
         choices,
         answers: choices.overwrite.answers(),
-        wanted,
         reference,
         matcher: None,
         operation,
         source_id,
         known,
         lost: compared.lost,
+        plan,
+        remembered,
         own,
         entries,
         stage,
@@ -136,8 +139,6 @@ pub(super) struct Run<'a> {
     source: &'a Source,
     pub choices: &'a Choices,
     pub answers: Answers<'a>,
-    /// For each game of the source, whether the choices take it, as far as a plan can tell.
-    wanted: Vec<bool>,
     reference: &'a Reference,
     /// Made for the first match that the person accepted.
     matcher: Option<Matcher<'a>>,
@@ -146,6 +147,9 @@ pub(super) struct Run<'a> {
     pub known: KnownFiles<'a>,
     /// Files to put back, with their place in the vault.
     lost: HashMap<PathBuf, String>,
+    plan: ImportPlan,
+    /// For the next import of the source.
+    remembered: Remembered,
     /// Set when the app has exported to the source.
     pub own: Option<OwnCard>,
     /// Releases by the key of their entry.
@@ -166,14 +170,15 @@ impl Progress for Quiet<'_> {
 }
 
 enum Step<'a> {
-    Game(&'a FoundGame),
+    /// With its position in the source.
+    Game(usize, &'a FoundGame),
     Loose(&'a Loose),
 }
 
 impl Step<'_> {
     fn key(&self) -> String {
         match self {
-            Step::Game(game) => game.key().to_string(),
+            Step::Game(_, game) => game.key().to_string(),
             Step::Loose(loose) => format!("artwork {}", loose.file.path.display()),
         }
     }
@@ -183,7 +188,7 @@ impl<'a> Run<'a> {
     fn all(&mut self) -> Result<()> {
         // A source can have more games than before the stop, so the steps go by their names.
         let finished = self.vault.catalog.finished_steps(self.operation)?;
-        let games = self.source.games.iter().map(Step::Game);
+        let games = self.source.games.iter().enumerate().map(|(i, game)| Step::Game(i, game));
         for step in games.chain(self.source.loose.iter().map(Step::Loose)) {
             let key = step.key();
             if finished.contains(&key) {
@@ -191,7 +196,7 @@ impl<'a> Run<'a> {
             }
             self.meter.progress.check()?;
             let result = match step {
-                Step::Game(game) => self.game(game),
+                Step::Game(index, game) => self.game(index, game),
                 Step::Loose(loose) => self.loose(loose),
             };
             match result {
@@ -200,7 +205,7 @@ impl<'a> Run<'a> {
                 Err(Failure::File(reason)) => {
                     self.check_connected()?;
                     let name = match step {
-                        Step::Game(game) => plan::title(game),
+                        Step::Game(_, game) => plan::title(game),
                         Step::Loose(loose) => loose.file.name(),
                     };
                     self.batch.failed.push(ReportItem { name, detail: reason });
@@ -221,6 +226,7 @@ impl<'a> Run<'a> {
             for collection in &self.source.library.collections {
                 catalog.keep_collection(self.source_id, collection)?;
             }
+            catalog.remember_choices(self.source_id, &self.remembered)?;
             catalog.link_arcade_sets()
         })
     }
@@ -231,16 +237,12 @@ impl<'a> Run<'a> {
         let quiet = Quiet(self.meter.progress);
         let source = self.source;
         self.report.system_files.clear();
-        // Only media and details: BIOS files and settings stay in the source.
-        let (files, settings) = if self.choices.takes_system_files() {
-            (&source.system.files[..], &source.system.settings[..])
-        } else {
-            (&[][..], &[][..])
-        };
-        for file in files {
+        let (files, settings) = (&self.plan.system_files, &self.plan.settings);
+        let wanted: HashSet<PathBuf> = files.iter().chain(settings).cloned().collect();
+        for file in source.system.files.iter().filter(|file| wanted.contains(&file.path)) {
             self.note_kept(&file.path, system_files::add_file(self.vault, file, &quiet))?;
         }
-        for settings in settings {
+        for settings in source.system.settings.iter().filter(|one| wanted.contains(&one.path)) {
             let kept = system_files::add_settings(self.vault, settings, &games, &quiet);
             self.note_kept(&settings.path, kept)?;
         }
@@ -287,8 +289,9 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn game(&mut self, game: &'a FoundGame) -> std::result::Result<(), Failure> {
-        let (true, Some(system)) = self.choices.of(&self.source.groups[game.group]) else {
+    fn game(&mut self, index: usize, game: &'a FoundGame) -> std::result::Result<(), Failure> {
+        let system = self.choices.of(&self.source.groups[game.group]).1;
+        let (true, Some(system)) = (self.plan.taken[index].is_taken(), system) else {
             return Ok(());
         };
         self.meter.progress.system(system);
@@ -326,7 +329,9 @@ impl<'a> Run<'a> {
         if is_match {
             existing = Some(self.matched(game, system)?);
         }
-        if !self.choices.wants(Some(system), existing.as_ref().map(|r| r.id), has_file) {
+        // The plan judged by samples; the route and the limit go by the game found now.
+        let release = existing.as_ref().map(|release| release.id);
+        if !selection::may_take(self.choices, game, Some(system), release) {
             return Ok(());
         }
 
@@ -545,7 +550,7 @@ impl<'a> Run<'a> {
 
     fn loose(&mut self, loose: &Loose) -> std::result::Result<(), Failure> {
         if !self.choices.takes(loose.kind)
-            || !plan::is_wanted(self.choices, &self.wanted, loose.game)
+            || !plan::is_wanted(self.choices, &self.plan.taken, loose.game)
         {
             return Ok(());
         }
