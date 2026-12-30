@@ -11,6 +11,7 @@ use super::source::{FoundGame, SourceFile};
 use super::stage::Ready;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
+use crate::file_names::composed;
 use crate::{Error, Result};
 use formats::arcade::has_sets;
 use formats::model::MediaType;
@@ -281,7 +282,7 @@ fn count_game(report: &mut Report, work: &GameWork, stored: &Stored) {
     for (part, slot) in work.game.parts.iter().zip(&work.parts) {
         let Slot::New(index) = *slot else { continue };
         let ready = &work.new[index];
-        if ready.lost.is_none() && file_name(&ready.file.path) != file_name(&part.name) {
+        if ready.lost.is_none() && file_name(&ready.file.path) != composed(file_name(&part.name)) {
             let detail = ready.file.path.clone();
             report.renamed.push(ReportItem { name: part.name.clone(), detail });
         }

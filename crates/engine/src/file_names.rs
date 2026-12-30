@@ -127,8 +127,13 @@ pub fn key(path: &str, rules: &[FileSystem]) -> String {
     if path.is_ascii() {
         return path.to_ascii_lowercase();
     }
-    let composed: String = path.nfc().collect();
-    composed.to_lowercase()
+    composed(path).to_lowercase()
+}
+
+/// `é` as one letter, not as `e` and an accent. A Mac's drive takes both for the same name and
+/// others don't, so the vault uses only this one.
+pub fn composed(path: &str) -> String {
+    path.nfc().collect()
 }
 
 fn clashes(paths: &[String], rules: &[FileSystem]) -> Vec<Vec<usize>> {

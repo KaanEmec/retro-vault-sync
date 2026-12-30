@@ -4,6 +4,7 @@
 use crate::catalog::files::{FileHash, FileKind, Status, StoredFile, check_relative};
 use crate::catalog::releases::Release;
 use crate::error::IoPath;
+use crate::file_names::composed;
 use crate::identify::content::sniff;
 use crate::progress::Progress;
 use crate::scan::{self, FoundFile};
@@ -349,7 +350,12 @@ impl Missing {
 /// The game's own folder in the vault, seen from a part that is there.
 fn folder_of(game: &Release) -> String {
     let folder = game.parts.iter().find_map(|part| {
-        part.file.as_ref()?.path.strip_suffix(&part.name)?.strip_suffix('/').map(String::from)
+        part.file
+            .as_ref()?
+            .path
+            .strip_suffix(&composed(&part.name))?
+            .strip_suffix('/')
+            .map(String::from)
     });
     folder.unwrap_or_else(|| format!("roms/{}", game.system))
 }

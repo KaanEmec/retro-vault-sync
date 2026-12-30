@@ -6,6 +6,7 @@ use crate::bin;
 use crate::catalog::files::{FileKind, NewFile, Status, StoredFile};
 use crate::durable;
 use crate::error::IoPath;
+use crate::file_names::composed;
 use crate::hash;
 use crate::health::modified;
 use crate::progress::Progress;
@@ -26,6 +27,7 @@ pub fn add(
     wanted: &str,
     progress: &dyn Progress,
 ) -> Result<i64> {
+    let wanted = &composed(wanted);
     let known = vault.catalog.files_with_sha256(&[sha256.to_string()])?.remove(sha256);
     // A changed file no longer has these bytes, and its new ones are not ours to replace.
     if let Some(file) = known.filter(|file| file.status != Status::Changed) {

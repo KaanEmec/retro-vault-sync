@@ -8,7 +8,7 @@ use crate::catalog::files::{FileHash, FileKind, NewFile};
 use crate::drive::size_on_drive;
 use crate::durable;
 use crate::error::IoPath;
-use crate::file_names::{self, ANY_DRIVE, Planned};
+use crate::file_names::{self, ANY_DRIVE, Planned, composed};
 use crate::hash;
 use crate::health::modified;
 use crate::progress::Progress;
@@ -160,7 +160,7 @@ impl<'a> Stage<'a> {
             let wanted = candidate(number);
             let files = wanted.files.iter();
             let planned: Vec<Planned> =
-                files.map(|path| Planned { path: path.clone(), locked: false }).collect();
+                files.map(|path| Planned { path: composed(path), locked: false }).collect();
             let names = file_names::plan(&planned, ANY_DRIVE);
             if !names.clashes.is_empty() {
                 let text = "two of its files would have the same name in the vault";
