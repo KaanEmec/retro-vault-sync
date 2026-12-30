@@ -37,11 +37,11 @@ pub mod write;
 
 use crate::Result;
 use crate::drive::{check_same, size_on_drive};
-use formats::model::{ExportGame, MediaType};
+use formats::model::{ChangedThere, ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
@@ -85,24 +85,23 @@ pub struct Request {
 #[serde(default)]
 pub struct Emulators {
     /// By console id.
-    pub consoles: BTreeMap<String, Chosen>,
+    pub consoles: BTreeMap<String, String>,
     /// By release id.
-    pub games: BTreeMap<i64, Chosen>,
+    pub games: BTreeMap<i64, String>,
+    /// Every choice that the last export wrote there, by its key. One that isn't chosen any
+    /// more is taken back, and one that someone changed there since is left alone.
+    pub written: BTreeMap<String, String>,
+    /// Keys of choices that someone changed there and that the person said yes to replacing.
+    pub replace: BTreeSet<String>,
 }
 
 impl Emulators {
     pub fn is_empty(&self) -> bool {
-        self.consoles.is_empty() && self.games.is_empty()
+        self.consoles.is_empty()
+            && self.games.is_empty()
+            && self.written.is_empty()
+            && self.replace.is_empty()
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Chosen {
-    /// As the target lists it, such as `SwanStation` or `libretro/swanstation`.
-    pub name: String,
-    /// The set of the vault's kept settings that goes along, by its name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings: Option<String>,
 }
 
 /// Whole consoles, with single games added and taken out.
@@ -155,6 +154,9 @@ pub struct Plan {
     pub notices: Vec<place::Notice>,
     /// What the lists can't take as it is: a path and a text.
     pub notes: Vec<(String, String)>,
+    /// Emulator choices that someone changed at the destination since the last export. Each
+    /// stays until its key is in [`Emulators::replace`].
+    pub changed_choices: Vec<ChangedThere>,
     pub blockers: Vec<Blocker>,
 }
 
@@ -219,8 +221,6 @@ pub struct PlannedFile {
 pub enum What {
     Game,
     SystemFile,
-    /// Kept settings of a chosen emulator.
-    Settings,
     /// An empty file the target needs, such as `.nomedia`.
     Marker,
     Media(MediaType),

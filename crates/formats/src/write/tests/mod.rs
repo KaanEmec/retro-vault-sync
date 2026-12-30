@@ -5,7 +5,7 @@ mod emulationstation;
 mod handhelds;
 
 use super::*;
-use crate::model::{MediaType, Moved};
+use crate::model::{Choices, MediaType, Moved};
 use crate::{muos, rules, systems};
 
 /// A destination in memory.
@@ -17,13 +17,13 @@ impl Card {
         Card(files.iter().map(|(path, text)| (path.to_string(), text.as_bytes().into())).collect())
     }
 
-    /// With emulators chosen for whole consoles.
+    /// With emulators chosen, and what the last export wrote.
     fn render(
         &self,
         target: &Target,
         root: Option<&str>,
         games: &[ExportGame],
-        consoles: &BTreeMap<String, String>,
+        choices: &Choices,
     ) -> Rendered {
         let read = |path: &str| self.0.get(path).cloned();
         let files = |folder: &str| {
@@ -32,12 +32,12 @@ impl Card {
             self.0.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
         };
         let destination = Destination { read: &read, files: &files };
-        render(target, root, None, games, consoles, &destination).unwrap()
+        render(target, root, None, games, choices, &destination).unwrap()
     }
 
     /// Writes the lists, and checks that writing them again changes nothing.
     fn update(&mut self, id: &str, root: Option<&str>, games: &[ExportGame]) -> Rendered {
-        self.update_with(id, root, games, &BTreeMap::new())
+        self.update_with(id, root, games, &Choices::default())
     }
 
     fn update_with(
@@ -45,12 +45,13 @@ impl Card {
         id: &str,
         root: Option<&str>,
         games: &[ExportGame],
-        consoles: &BTreeMap<String, String>,
+        choices: &Choices,
     ) -> Rendered {
         let target = target(id);
-        let rendered = self.render(target, root, games, consoles);
+        let rendered = self.render(target, root, games, choices);
         self.0.extend(rendered.files.iter().cloned());
-        let again = self.render(target, root, games, consoles).files;
+        let again = Choices { written: rendered.emulators.clone(), ..choices.clone() };
+        let again = self.render(target, root, games, &again).files;
         assert_eq!(again, rendered.files, "{id}: second time");
         rendered
     }

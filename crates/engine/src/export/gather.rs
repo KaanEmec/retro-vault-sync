@@ -128,7 +128,7 @@ fn draft(
     }
     // Chosen for this destination, so it comes before the vault's own.
     if let Some(chosen) = request.emulators.games.get(&release.id) {
-        write::set_choice(target, &mut listed.fields, &chosen.name);
+        write::set_choice(target, &mut listed.fields, chosen);
     }
     let apart = release.parts.iter().filter(|part| !is_exported(part));
     Draft {

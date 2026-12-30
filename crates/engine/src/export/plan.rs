@@ -4,7 +4,6 @@
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
-use super::emulators;
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
@@ -77,9 +76,8 @@ pub(super) fn build(
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
         let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
-        let consoles = request.emulators.consoles.iter();
-        let consoles = consoles.map(|(system, chosen)| (system.clone(), chosen.name.clone()));
-        let checker = Checker::new(catalog, target, arcade, consoles.collect())?;
+        let consoles = request.emulators.consoles.clone();
+        let checker = Checker::new(catalog, target, arcade, consoles)?;
         let hashes = set_hashes(catalog, &checker, &drafts)?;
         Ok((drafts, losses, checker, hashes))
     })?;
@@ -98,13 +96,6 @@ pub(super) fn build(
     for copy in system_files {
         let file = assigner.copy(&copy.path, What::SystemFile, &copy.file);
         if assigner.take(&file, "A system file") {
-            files.push(file);
-        }
-    }
-    let (settings, settings_stay) = emulators::settings_files(catalog, target, &request, &drafts)?;
-    for (path, stored) in settings {
-        let file = assigner.copy(&path, What::Settings, &stored);
-        if assigner.take(&file, "A settings file") {
             files.push(file);
         }
     }
@@ -145,6 +136,7 @@ pub(super) fn build(
         checks,
         notices,
         notes: Vec::new(),
+        changed_choices: Vec::new(),
         blockers,
         request,
     };
@@ -153,8 +145,6 @@ pub(super) fn build(
         (plan.places.shown(&path.to_string_lossy()), note.text)
     });
     plan.notes.extend(titles);
-    let folder = plan.target.retroarch.clone().unwrap_or_default();
-    plan.notes.extend(settings_stay.into_iter().map(|why| (folder.clone(), why)));
     let chosen = plan.included().count();
     if let Some(most) = plan.target.most_games.filter(|most| chosen > *most) {
         plan.notices.push(Notice::ManyGames { games: chosen, most });
@@ -301,7 +291,10 @@ fn add_lists(
         lists::Rendered::LaunchCommand(example, why) => {
             plan.blockers.push(Blocker::LaunchCommand { example, why });
         }
-        lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
+        lists::Rendered::Lists {
+            lists, notes, pending, hidden, replaced, changed_choices, ..
+        } => {
+            plan.changed_choices = changed_choices;
             let mut destination = Destination::new(&plan.places, rules, records, progress);
             let media =
                 plan.files.iter().enumerate().filter(|(_, f)| matches!(f.what, What::Media(_)));

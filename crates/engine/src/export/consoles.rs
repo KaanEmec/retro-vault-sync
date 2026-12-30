@@ -312,7 +312,7 @@ pub(super) fn elsewhere(plan: &Plan) -> Vec<Notice> {
             }
             What::List => (Part::Lists, of_list(file)),
             What::Game => (Part::Games, None),
-            What::SystemFile | What::Settings | What::Marker => (Part::SystemFiles, None),
+            What::SystemFile | What::Marker => (Part::SystemFiles, None),
         };
         found.entry((part, place)).or_default().extend(folder);
     }

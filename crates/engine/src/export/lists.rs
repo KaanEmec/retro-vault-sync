@@ -5,7 +5,7 @@ use super::{PlannedGame, Reason, Request, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
-use formats::model::{ExportGame, Field, Fields, Note};
+use formats::model::{ChangedThere, Choices, ExportGame, Field, Fields, Note};
 use formats::paths::resolve;
 use formats::rules::Target;
 use formats::write::{self, WriteError};
@@ -43,6 +43,9 @@ pub(super) enum Rendered {
         hidden: Vec<(String, PathBuf)>,
         /// Pictures that a list named and that ours take the place of there: ours and theirs.
         replaced: Vec<(String, Named)>,
+        /// Every emulator choice that the app has there afterwards, by its key.
+        emulators: BTreeMap<String, String>,
+        changed_choices: Vec<ChangedThere>,
     },
     /// The lists need to know where the device sees the root. Holds an example, and what was
     /// wrong with the answer.
@@ -100,9 +103,13 @@ pub(super) fn render(
     let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
-    let consoles = request.emulators.consoles.iter();
-    let consoles = consoles.map(|(system, chosen)| (system.clone(), chosen.name.clone())).collect();
-    let mut rendered = match write::render(target, root, command, games, &consoles, &destination) {
+    let chosen = &request.emulators;
+    let choices = Choices {
+        consoles: chosen.consoles.clone(),
+        written: chosen.written.clone(),
+        replace: chosen.replace.clone(),
+    };
+    let mut rendered = match write::render(target, root, command, games, &choices, &destination) {
         Ok(rendered) => rendered,
         Err(WriteError::DeviceRoot { example, why, .. }) => {
             return Ok(Rendered::DeviceRoot(example, why));
@@ -153,7 +160,15 @@ pub(super) fn render(
     let is_new = |path: &str| lists.iter().any(|l| l.path == path && l.state == State::New);
     let hidden = elsewhere.into_iter().filter(|(path, _)| is_new(path));
     let hidden = hidden.map(|(_, hidden)| hidden).collect();
-    Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden, replaced })
+    Ok(Rendered::Lists {
+        lists,
+        notes: rendered.notes,
+        pending,
+        hidden,
+        replaced,
+        emulators: rendered.emulators,
+        changed_choices: rendered.changed_there,
+    })
 }
 
 /// Titles of their own for the games where the target needs them, which keep those in its list.

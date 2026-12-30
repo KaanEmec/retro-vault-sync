@@ -90,9 +90,18 @@ mod console_emulator_choice {
 
     const LIST: &str = "ES-DE/gamelists/psx/gamelist.xml";
 
-    fn psx(name: &str) -> BTreeMap<String, String> {
-        BTreeMap::from([("psx".to_string(), name.to_string())])
+    fn psx(name: &str) -> Choices {
+        let consoles = BTreeMap::from([("psx".to_string(), name.to_string())]);
+        Choices { consoles, ..Choices::default() }
     }
+
+    /// Nothing chosen any more, after the last export wrote these.
+    fn written(pairs: &[(&str, &str)]) -> Choices {
+        let pairs = pairs.iter().map(|(key, value)| (key.to_string(), value.to_string()));
+        Choices { written: pairs.collect(), ..Choices::default() }
+    }
+
+    const SETTINGS: &str = "emulationstation/.emulationstation/es_settings.cfg";
 
     #[test]
     fn an_emulator_choice_for_a_console_replaces_the_label_where_it_is() {
@@ -130,7 +139,7 @@ mod console_emulator_choice {
 
     #[test]
     fn an_emulator_choice_for_a_console_changes_only_its_core_in_retrobat_settings() {
-        let path = "emulationstation/.emulationstation/es_settings.cfg";
+        let path = SETTINGS;
         let old = "\u{feff}<?xml version=\"1.0\"?>\n<config>\n\t<string name=\"psx.core\" value=\"swanstation\" />\n\t<string name=\"ScraperPassword\" value=\"in&amp;vented\" />\n</config>\n";
         let mut card = Card::with(&[(path, old)]);
         let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
@@ -141,19 +150,116 @@ mod console_emulator_choice {
 
     #[test]
     fn an_emulator_choice_that_its_core_alone_does_not_name_is_for_single_games_in_retrobat() {
+        // RetroBat takes the core of a whole console only with its usual emulator, libretro.
         let offer = offer(target("retrobat"), "psx").unwrap();
         let only: Vec<&str> = offer.only_for_games.iter().map(|(name, _)| *name).collect();
-        assert_eq!(only, ["duckstation"]);
-        assert!(offer.only_for_games[0].1.contains("only a core"), "{offer:?}");
+        assert_eq!(only, ["mednafen/psx", "bizhawk/Nymashock", "bizhawk/Octoshock", "duckstation"]);
+        assert!(offer.only_for_games[0].1.contains("its usual emulator, libretro"), "{offer:?}");
 
-        let path = "emulationstation/.emulationstation/es_settings.cfg";
-        let old = "<config>\n</config>\n";
-        let mut card = Card::with(&[(path, old)]);
+        for name in only {
+            let old = "<config>\n</config>\n";
+            let mut card = Card::with(&[(SETTINGS, old)]);
+            let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
+            let out = card.update_with("retrobat", None, &games, &psx(name));
+            assert_eq!(card.text(SETTINGS), old, "{name}");
+            assert_eq!(codes(&out), ["emulator-left-out"]);
+            let choose = format!("Choose {name} for single games.");
+            assert!(out.notes[0].text.ends_with(&choose), "{}", out.notes[0].text);
+        }
+    }
+
+    #[test]
+    fn an_emulator_choice_taken_back_is_unset_where_the_app_wrote_it() {
+        // ES-DE: the element goes, and with it the label.
+        let old = "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n\t<label>SwanStation</label>\n</alternativeEmulator>\n<gameList>\n\t<game>\n\t\t<path>./Voyage.chd</path>\n\t\t<name>Voyage</name>\n\t\t<altemulator>DuckStation (Standalone)</altemulator>\n\t</game>\n</gameList>\n";
+        let mut card = Card::with(&[(LIST, old)]);
+        let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+        let choices =
+            written(&[("psx", "SwanStation"), ("psx/Voyage.chd", "DuckStation (Standalone)")]);
+        let out = card.update_with("es-de-linux", None, &games, &choices);
+        let new = card.text(LIST);
+        assert!(!new.contains("alternativeEmulator") && !new.contains("DuckStation"), "{new}");
+        assert!(out.emulators.is_empty(), "{:?}", out.emulators);
+
+        // Batocera writes `auto` for nothing chosen.
+        let conf = "global.ratio=4/3\npsx.core=swanstation\npsx.emulator=libretro\npsx[\"Voyage.chd\"].core=duckstation\n";
+        let mut card = Card::with(&[("system/batocera.conf", conf)]);
+        let games = [titled("batocera", "psx", "Voyage.chd", "Voyage")];
+        let choices =
+            written(&[("psx", "libretro/swanstation"), ("psx/Voyage.chd", "/duckstation")]);
+        card.update_with("batocera", None, &games, &choices);
+        assert_eq!(
+            card.text("system/batocera.conf"),
+            "global.ratio=4/3\npsx.core=auto\npsx.emulator=auto\npsx[\"Voyage.chd\"].core=auto\n"
+        );
+
+        // RetroBat leaves the value empty.
+        let old = "<config>\n\t<string name=\"psx.core\" value=\"swanstation\" />\n</config>\n";
+        let mut card = Card::with(&[(SETTINGS, old)]);
         let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
-        let out = card.update_with("retrobat", None, &games, &psx("duckstation"));
-        assert_eq!(card.text(path), old);
-        assert_eq!(codes(&out), ["emulator-left-out"]);
-        assert!(out.notes[0].text.contains("Choose it for single games."));
+        card.update_with("retrobat", None, &games, &written(&[("psx", "swanstation")]));
+        assert_eq!(card.text(SETTINGS), old.replace("swanstation", ""));
+    }
+
+    #[test]
+    fn an_emulator_choice_that_someone_changed_there_stays_until_a_yes() {
+        let old = "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n\t<label>PCSX ReARMed</label>\n</alternativeEmulator>\n<gameList>\n\t<game>\n\t\t<path>./Voyage.chd</path>\n\t\t<name>Voyage</name>\n\t</game>\n</gameList>\n";
+        let mut card = Card::with(&[(LIST, old)]);
+        let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+        let mut choices = psx("DuckStation (Standalone)");
+        choices.written.insert("psx".into(), "SwanStation".into());
+        let out = card.update_with("es-de-linux", None, &games, &choices);
+        assert_eq!(card.text(LIST), old);
+        let changed = ChangedThere {
+            key: "psx".into(),
+            path: LIST.into(),
+            there: "PCSX ReARMed".into(),
+            ours: "DuckStation (Standalone)".into(),
+        };
+        assert_eq!(out.changed_there, [changed]);
+        assert_eq!(codes(&out), ["emulator-changed-there"]);
+        // The next export still knows what the app wrote, and asks again.
+        assert_eq!(out.emulators["psx"], "SwanStation");
+
+        choices.replace.insert("psx".into());
+        let out = card.update_with("es-de-linux", None, &games, &choices);
+        assert!(card.text(LIST).contains("<label>DuckStation (Standalone)</label>"));
+        assert_eq!(out.emulators["psx"], "DuckStation (Standalone)");
+    }
+
+    #[test]
+    fn an_emulator_choice_that_someone_changed_for_a_game_in_batocera_stays() {
+        let conf = "psx[\"Voyage.chd\"].emulator=libretro\npsx[\"Voyage.chd\"].core=pcsx_rearmed\n";
+        let mut card = Card::with(&[("system/batocera.conf", conf)]);
+        let games = [game("batocera", "psx", "Voyage.chd", &[(Field::Emulator, "duckstation")])];
+        let choices = written(&[("psx/Voyage.chd", "libretro/swanstation")]);
+        let out = card.update_with("batocera", None, &games, &choices);
+        assert_eq!(card.text("system/batocera.conf"), conf);
+        assert_eq!(out.changed_there[0].there, "libretro/pcsx_rearmed");
+        assert_eq!(out.changed_there[0].path, "system/batocera.conf");
+    }
+
+    #[test]
+    fn an_empty_or_self_closing_alternative_emulator_gets_its_label() {
+        for element in
+            ["<alternativeEmulator/>", "<alternativeEmulator><label/></alternativeEmulator>"]
+        {
+            let old = format!("<?xml version=\"1.0\"?>\n{element}\n<gameList>\n</gameList>\n");
+            let mut card = Card::with(&[(LIST, &old)]);
+            let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+            card.update_with("es-de-linux", None, &games, &psx("SwanStation"));
+            let list = gamelist::read(card.text(LIST).as_bytes(), Dialect::of("es-de")).unwrap();
+            assert_eq!(list.alternative_emulator.as_deref(), Some("SwanStation"), "{element}");
+        }
+    }
+
+    #[test]
+    fn retrobat_settings_without_a_choice_are_not_read() {
+        // Its passwords are in there, and nothing needs to change.
+        let mut card = Card::with(&[(SETTINGS, "<config><string")]);
+        let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
+        let out = card.update("retrobat", None, &games);
+        assert!(out.unreadable.is_empty(), "{:?}", out.unreadable);
     }
 }
 
@@ -285,7 +391,7 @@ mod retroarch_family {
     fn refused(id: &str, root: Option<&str>) -> String {
         let destination = Destination { read: &|_| None, files: &|_| Vec::new() };
         let games = [titled(id, "snes", "otter.sfc", "Otter")];
-        render(target(id), root, None, &games, &BTreeMap::new(), &destination)
+        render(target(id), root, None, &games, &Choices::default(), &destination)
             .unwrap_err()
             .to_string()
     }

@@ -9,7 +9,9 @@ use super::plan::{incomplete, plan, present_games};
 use super::records::Records;
 use super::report::{Item, Report};
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
-use super::{Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, first_of, lists, place};
+use super::{
+    Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, emulators, first_of, lists, place,
+};
 use crate::catalog::operations::OperationState;
 use crate::drive::check_same;
 use crate::error::IoPath;
@@ -18,7 +20,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list, hash};
 use formats::paths::{file_name, parent};
 use formats::write;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -70,11 +72,22 @@ fn work(
         return Ok(report);
     }
     let mut replaced = BTreeSet::new();
+    let mut written = None;
     let result = Writer::new(vault, plan, &stored, again, progress).and_then(|mut writer| {
         let result = writer.run(&mut report);
-        replaced = writer.given_up;
+        (replaced, written) = (writer.given_up, writer.emulators);
         result
     });
+    let chosen = &stored.request.emulators;
+    let new = |written: &BTreeMap<_, _>| *written != chosen.written || !chosen.replace.is_empty();
+    if let Some(written) = written.filter(new) {
+        // Also for remembering this export later.
+        let chosen = &mut stored.request.emulators;
+        (chosen.written, chosen.replace) = (written, BTreeSet::new());
+        vault.catalog.set_plan(operation, &stored)?;
+        let token = stored.token.as_deref().unwrap_or_default();
+        emulators::remember(&vault.catalog, token, &stored.request)?;
+    }
     if !replaced.is_empty() {
         // A yes counts once, whatever the person puts there before the export continues.
         stored.request.answers.retain(|_, answer| match answer {
@@ -108,6 +121,8 @@ struct Writer<'a> {
     given_up_in_lists: Vec<String>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
+    /// The emulator choices at the destination, once every list arrived.
+    emulators: Option<BTreeMap<String, String>>,
     done: u64,
     total: u64,
 }
@@ -158,6 +173,7 @@ impl<'a> Writer<'a> {
             given_up: BTreeSet::new(),
             given_up_in_lists: Vec::new(),
             folders,
+            emulators: None,
             total: plan.size(|file| plan.is_written(file)),
             done: 0,
             vault,
@@ -174,7 +190,7 @@ impl<'a> Writer<'a> {
             files.filter(|(_, f)| wanted(f.what) && plan.is_written(f)).map(|(i, _)| i).collect()
         };
         for index in of_kind(&self.plan, |what| !matches!(what, What::Media(_) | What::List)) {
-            let bytes = self.keep_settings(index).and_then(|()| self.bytes(index));
+            let bytes = self.bytes(index);
             self.send_planned(index, bytes, report)?;
         }
         let media = of_kind(&self.plan, |what| matches!(what, What::Media(_)));
@@ -345,7 +361,7 @@ impl<'a> Writer<'a> {
         let places = self.plan.places.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
         let rendered = lists::render(&self.plan.target, &places, &self.plan.request, &games)?;
-        let lists::Rendered::Lists { lists, pending, .. } = rendered else {
+        let lists::Rendered::Lists { lists, pending, emulators, .. } = rendered else {
             return Err(Error::Refused("the lists need an answer that the plan asked for".into()));
         };
         let shown: BTreeSet<_> = lists.iter().map(|list| Some(places.shown(&list.path))).collect();
@@ -376,6 +392,7 @@ impl<'a> Writer<'a> {
                 _ => {}
             }
         }
+        self.emulators = all_there.then_some(emulators);
         // The launcher would put these older edits on top of the new list.
         for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
             let kept = self.keep_old(path);
@@ -383,16 +400,6 @@ impl<'a> Writer<'a> {
         }
         places.folders().try_for_each(|folder| forget_oldest(folder, &self.kept_in))?;
         Ok(stale)
-    }
-
-    /// A settings file that is there is kept before it changes, as a list is.
-    fn keep_settings(&self, index: usize) -> Result<()> {
-        let file = &self.plan.files[index];
-        let is_there = || self.plan.places.within(&file.path).is_ok_and(|place| place.is_file());
-        match file.what == What::Settings && is_there() {
-            true => self.keep_old(&file.path),
-            false => Ok(()),
-        }
     }
 
     /// In the place that the list lies in.

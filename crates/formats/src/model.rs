@@ -1,7 +1,7 @@
 //! The shared shape between every reader, the vault and every writer.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// Defines an enum whose variants have one stable text name, used in the
@@ -257,4 +257,34 @@ pub struct Rendered {
     pub unreadable: Vec<String>,
     /// Values the target can't take as they are, such as `title-shortened`.
     pub notes: Vec<Note>,
+    /// Every emulator choice that the app has at the destination after these lists, by its
+    /// key. Give it back as [`Choices::written`] next time.
+    pub emulators: BTreeMap<String, String>,
+    /// Choices that someone changed at the destination since the app wrote them. They stay as
+    /// they are there, until the person says yes to [`Choices::replace`].
+    pub changed_there: Vec<ChangedThere>,
+}
+
+/// Emulator choices of one destination, besides each game's own in its fields.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Choices {
+    /// For whole consoles, by console id, as the target lists them.
+    pub consoles: BTreeMap<String, String>,
+    /// [`Rendered::emulators`] of the last export. A value that isn't chosen any more is unset
+    /// at the destination, and one that someone changed there is left alone.
+    pub written: BTreeMap<String, String>,
+    /// Keys of [`ChangedThere`] that the person said yes to replacing.
+    pub replace: BTreeSet<String>,
+}
+
+/// An emulator choice that differs at the destination from what the app wrote there last.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChangedThere {
+    pub key: String,
+    /// The file it is in, relative to the export root.
+    pub path: String,
+    /// The value there now. Empty when it was taken back there.
+    pub there: String,
+    /// The value that the app would write. Empty to take it back.
+    pub ours: String,
 }

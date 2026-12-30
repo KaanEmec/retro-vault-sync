@@ -8,8 +8,7 @@
 
 use super::journal::Stored;
 use super::manifest::{Header, header};
-use super::{Chosen, Request, Scope, emulators};
-use crate::catalog::Catalog;
+use super::{Request, Scope};
 use crate::catalog::destinations::{Choice, Destination, Rule};
 use crate::catalog::operations::OperationKind;
 use crate::drive::{self, Volume};
@@ -113,13 +112,13 @@ pub enum EmulatorFor {
 
 /// Chooses the emulator of a console or a game for one app of a remembered destination, by the
 /// id of its target. `None` takes the choice back. Only a name that the target lists for the
-/// console is taken, and only kept settings of that emulator can go along.
+/// console is taken.
 pub fn choose_emulator(
     vault: &Vault,
     destination: i64,
     app: &str,
     of: EmulatorFor,
-    chosen: Option<Chosen>,
+    chosen: Option<String>,
 ) -> Result<()> {
     let catalog = &vault.catalog;
     let target = rules::get(app).ok_or_else(|| Error::Invalid(format!("no rules for {app:?}")))?;
@@ -136,7 +135,7 @@ pub fn choose_emulator(
             },
         };
         if let Some(chosen) = &chosen {
-            check_choice(catalog, target, &system, &of, chosen)?;
+            check_choice(target, &system, &of, chosen)?;
         }
         let emulators = &mut request.emulators;
         match (of, chosen) {
@@ -153,18 +152,11 @@ pub fn choose_emulator(
     })
 }
 
-fn check_choice(
-    catalog: &Catalog,
-    target: &Target,
-    system: &str,
-    of: &EmulatorFor,
-    chosen: &Chosen,
-) -> Result<()> {
+fn check_choice(target: &Target, system: &str, of: &EmulatorFor, name: &str) -> Result<()> {
     let offer = write::offer(target, system).map_err(Error::Refused)?;
     if let (EmulatorFor::Console(_), Some(why)) = (of, offer.not_for_console) {
         return Err(Error::Refused(why));
     }
-    let name = chosen.name.as_str();
     if !offer.emulators.contains(&name) {
         return Err(Error::Refused(format!(
             "{} doesn't list {name} for this console",
@@ -174,13 +166,6 @@ fn check_choice(
     let only_for_games = offer.only_for_games.into_iter().find(|(one, _)| *one == name);
     if let (EmulatorFor::Console(_), Some((_, why))) = (of, only_for_games) {
         return Err(Error::Refused(why));
-    }
-    let Some(set) = &chosen.settings else { return Ok(()) };
-    if let Some(why) = emulators::why_no_settings(target, system, name) {
-        return Err(Error::Refused(why));
-    }
-    if !emulators::settings_sets(catalog, target, system, name)?.contains(set) {
-        return Err(Error::Refused(format!("the vault keeps no settings {set:?} for {name}")));
     }
     Ok(())
 }

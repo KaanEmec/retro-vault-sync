@@ -15,6 +15,7 @@ use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
+use formats::write;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -67,7 +68,7 @@ pub(super) struct Checker<'a> {
     have: Vec<(Found, Option<StoredFile>)>,
     /// Console, emulator and region decide about system files, so each is worked out once.
     known: HashMap<(String, Option<&'static str>, String), Vec<Outcome>>,
-    /// Emulators chosen for whole consoles, by console id, as the target lists them.
+    /// Emulators chosen for whole consoles that the target takes, by console id.
     consoles: BTreeMap<String, String>,
     copies: BTreeMap<String, StoredFile>,
     arcade: Option<Arc<SetList>>,
@@ -111,6 +112,9 @@ impl<'a> Checker<'a> {
             let facts = Found { size: Some(file.size), ..facts(&use_.name, hashes) };
             have.push((facts, Some(file)));
         }
+        // The lists leave out a choice that the target would ignore, so the device uses its own.
+        let mut consoles = consoles;
+        consoles.retain(|system, name| write::console_refuses(target, system, name).is_none());
         Ok(Checker {
             target,
             have,
