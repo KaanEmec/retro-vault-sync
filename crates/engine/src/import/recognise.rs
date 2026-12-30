@@ -144,10 +144,25 @@ fn look_up(
             Some(found) => Some(found),
             None => reference.name(&release.system, name)?,
         };
-        if let Some(found) = found {
-            store(catalog, release.id, &found)?;
-        } else if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
-            ask_title(catalog, &release, similar)?;
+        let stored = known.get(&release.id);
+        match found {
+            // A database sets the title only while it is the guess from the file name. Another
+            // match, or an answer of the person, is never replaced without a yes.
+            Some(found) if stored.is_none() && !catalog.answered_title(release.id)? => {
+                store(catalog, release.id, &found)?;
+            }
+            Some(found) if title_key(release.title()) == title_key(&found.title) => {
+                if stored.is_none_or(|stored| !stored.verified) {
+                    catalog.set_match(release.id, &match_of(&found))?;
+                }
+            }
+            Some(found) if stored.is_some_and(|stored| is_entry(stored, &found)) => {}
+            Some(found) => ask_title(catalog, &release, &found, DATABASE_MATCH)?,
+            None => {
+                if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
+                    ask_title(catalog, &release, similar, FILE_NAME_MATCH)?;
+                }
+            }
         }
         catalog.set_looked_up(release.id, databases)?;
     }
@@ -240,6 +255,26 @@ fn serial(vault: &Vault, file: &StoredFile) -> Option<String> {
     sniff(&mut content, file.size, &file.path)?.serial
 }
 
+/// A title that a similar file name suggests.
+pub const FILE_NAME_MATCH: &str = "file-name-match";
+/// Another title for a game that has one from a database or from the person's answer.
+pub const DATABASE_MATCH: &str = "database-match";
+
+fn is_entry(stored: &Match, found: &reference::Match) -> bool {
+    (&stored.database, &stored.list, &stored.entry) == (&found.source, &found.list, &found.entry)
+}
+
+fn match_of(found: &reference::Match) -> Match {
+    Match {
+        database: found.source.clone(),
+        list: found.list.clone(),
+        version: found.version.clone(),
+        entry: found.entry.clone(),
+        algo: found.by.as_str().into(),
+        verified: found.verified && !matches!(found.by, Evidence::Name | Evidence::Serial),
+    }
+}
+
 fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()> {
     let guesses = [
         (Field::Title, Some(&found.title)),
@@ -249,29 +284,28 @@ fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()
     let values: Fields =
         guesses.into_iter().filter_map(|(field, value)| Some((field, value?.clone()))).collect();
     catalog.batch(|| {
-        catalog.set_match(
-            release,
-            &Match {
-                database: found.source.clone(),
-                list: found.list.clone(),
-                version: found.version.clone(),
-                entry: found.entry.clone(),
-                algo: found.by.as_str().into(),
-                verified: found.verified && !matches!(found.by, Evidence::Name | Evidence::Serial),
-            },
-        )?;
+        catalog.set_match(release, &match_of(found))?;
         catalog.merge_fields(release, &Imported { source: None, values, raw: Fields::new() })?;
         Ok(())
     })
 }
 
-fn ask_title(catalog: &Catalog, release: &Release, similar: &reference::Match) -> Result<()> {
+fn ask_title(
+    catalog: &Catalog,
+    release: &Release,
+    similar: &reference::Match,
+    group: &str,
+) -> Result<()> {
     if title_key(release.title()) == title_key(&similar.title) {
         return Ok(());
     }
+    let subject = match group {
+        FILE_NAME_MATCH => format!("{group}:{}:{}", release.id, similar.entry),
+        _ => format!("{group}:{}:{}:{}", release.id, similar.source, similar.entry),
+    };
     catalog.ask(&NewQuestion {
-        group: "file-name-match".into(),
-        subject: format!("file-name-match:{}:{}", release.id, similar.entry),
+        group: group.into(),
+        subject,
         release: Some(release.id),
         proposal: Proposal::Field {
             field: Field::Title,

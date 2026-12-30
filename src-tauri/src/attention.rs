@@ -9,6 +9,7 @@ use engine::catalog::files::{self, FileKind, Status, StoredFile};
 use engine::catalog::questions::{Proposal, Question as Asked, QuestionState, UNMATCHED};
 use engine::catalog::releases::{NewMedia, Release};
 use engine::health::{self, Depth, LastCheck};
+use engine::import::recognise::{DATABASE_MATCH, FILE_NAME_MATCH};
 use engine::locate::Wanted;
 use engine::manage;
 use engine::system_files as engine_files;
@@ -258,24 +259,29 @@ fn question(
     let source = |id: Option<i64>| sources.get(&id?).cloned();
     let (kind, current, incoming, evidence) = match asked.proposal {
         Proposal::Field { field, value, source: from, .. } => {
-            let is_similar = asked.group == "file-name-match";
+            let is_similar = asked.group == FILE_NAME_MATCH;
+            let from_database = is_similar || asked.group == DATABASE_MATCH;
             let current = game.map(|game| QuestionSide {
                 text: current_text(game, field, is_similar),
                 field: Some(field),
                 file_id: None,
                 source: source(game.fields.get(&field).and_then(|value| value.source)),
             });
-            let database = is_similar.then(|| "Game database".to_string());
+            let database = from_database.then(|| "Game database".to_string());
             let incoming = QuestionSide {
                 text: value,
                 field: Some(field),
                 file_id: None,
                 source: source(from).or(database),
             };
-            match is_similar {
-                true => ("file-name-match", current, incoming, "The file name is similar."),
-                false => ("field", current, incoming, "The source says something else."),
-            }
+            let evidence = match asked.group.as_str() {
+                FILE_NAME_MATCH => "The file name is similar.",
+                DATABASE_MATCH => "Another game database knows the file by this title.",
+                _ => "The source says something else.",
+            };
+            // The window shows both as a suggested match.
+            let kind = if from_database { FILE_NAME_MATCH } else { "field" };
+            (kind, current, incoming, evidence)
         }
         Proposal::Media(NewMedia { file, kind, source: from, .. }) => {
             let current = game.and_then(|game| main_picture(game, kind, &source));

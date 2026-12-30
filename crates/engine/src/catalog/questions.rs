@@ -82,6 +82,17 @@ impl Catalog {
         Ok(added.into_iter().next())
     }
 
+    /// Whether the person answered a question about the title that a game database suggested.
+    pub(crate) fn answered_title(&self, release: i64) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM questions WHERE release_id = ?1 AND state != 'open'
+               AND grp IN ('file-name-match', 'database-match') LIMIT 1",
+            [release],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
+    }
+
     /// Questions in one state, group by group.
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {
         self.rows(
