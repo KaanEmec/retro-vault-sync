@@ -64,6 +64,21 @@ fn a_vault_that_goes_away_is_noticed() {
     assert!(desk.app.vault().is_err());
 }
 
+/// The start screen shows one recovery screen for it, and the vault waits for its drive.
+#[cfg(not(windows))]
+#[test]
+fn a_vault_on_a_drive_that_is_not_connected_is_one_problem_and_no_error() {
+    let desk = Desk::with_games();
+    let path = std::path::PathBuf::from("/Volumes/NOT CONNECTED 4711/Games/Vault");
+    let state = open_vault(&desk.app, path.clone()).unwrap();
+    let volume = "NOT CONNECTED 4711".to_string();
+    assert_eq!(state, VaultState::DriveOffline { name: "Vault".into(), path, volume });
+    assert!(desk.app.vault().is_err());
+    let before = desk.events("vault-changed");
+    watch(&desk.app);
+    assert_eq!(desk.events("vault-changed"), before, "nothing changes while it is away");
+}
+
 #[test]
 fn the_daily_backup_is_taken_and_can_be_restored() {
     let desk = Desk::with_games();
