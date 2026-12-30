@@ -109,6 +109,15 @@ fn a_vault_of_a_newer_app_is_refused_and_left_alone() {
 }
 
 #[test]
+fn a_closed_vault_is_free_even_while_a_starting_program_shares_its_lock() {
+    let (dir, vault) = vault();
+    let shared = vault.lock.0.try_clone().unwrap();
+    drop(vault);
+    Vault::open(&dir.path().join("vault")).unwrap();
+    drop(shared);
+}
+
+#[test]
 fn a_vault_opens_once_and_again_after_it_was_closed() {
     let (dir, vault) = vault();
     let root = dir.path().join("vault");

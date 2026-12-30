@@ -163,6 +163,10 @@ pub fn key(path: &str, rules: &[FileSystem]) -> String {
     if !rules.iter().any(|r| r.ignores_case()) {
         return path.to_string();
     }
+    // Most names. Composing the letters of a million paths takes seconds.
+    if path.is_ascii() {
+        return path.to_ascii_lowercase();
+    }
     let composed: String = path.nfc().collect();
     composed.to_lowercase()
 }

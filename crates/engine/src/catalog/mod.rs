@@ -73,12 +73,15 @@ impl Catalog {
     /// Every change is on the drive when its transaction ends, because files are renamed and
     /// removed on the strength of it, and because an edit must survive a power cut. macOS
     /// needs `fullfsync` for that.
+    ///
+    /// The cache of 64 MB holds the inner pages of the indexes of a million files. With the
+    /// usual 2 MB, every added file reads some of them from the drive again.
     fn prepare(db: Connection) -> Result<Catalog> {
         db.busy_timeout(Duration::from_secs(30))?;
         db.set_prepared_statement_cache_capacity(64);
         db.execute_batch(
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
-             PRAGMA fullfsync = ON;",
+             PRAGMA fullfsync = ON; PRAGMA cache_size = -65536;",
         )?;
         Ok(Catalog { db, touched: RefCell::new(None) })
     }

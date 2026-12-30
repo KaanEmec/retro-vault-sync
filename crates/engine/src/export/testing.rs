@@ -4,7 +4,6 @@ use super::destination::{Space, identity};
 use super::place::{Look, name_rules};
 use super::plan::build;
 use super::{Plan, PlannedFile, Request, Scope};
-use crate::Error;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::{NewRelease, Role};
 use crate::testing::{game, part, put};
@@ -69,11 +68,5 @@ pub fn paths(plan: &Plan) -> Vec<&str> {
 pub fn restarted(vault: Vault) -> Vault {
     let place = vault.root().to_path_buf();
     drop(vault);
-    loop {
-        match Vault::open(&place) {
-            // A program that another test starts holds the lock until it runs.
-            Err(Error::AlreadyOpen) => std::thread::yield_now(),
-            opened => return opened.unwrap(),
-        }
-    }
+    Vault::open(&place).unwrap()
 }

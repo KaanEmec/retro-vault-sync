@@ -131,12 +131,16 @@ impl Catalog {
                 .filter(|(system, ..)| filter.system.as_ref().is_none_or(|s| s == system))
                 .fold((0, 0), |(total, bytes), (_, games, size)| (total + games, bytes + size));
             let systems = systems.into_iter().map(|(system, games, _)| (system, games)).collect();
+            let order = sort.columns(reverse);
             let mut rows = self.query(
                 filter,
+                // Sorting only ids first keeps pages at the end of a long list quick.
                 &format!(
-                    "SELECT * FROM listing WHERE (:system IS NULL OR system = :system) AND {WHERE}
-                     ORDER BY {} LIMIT :limit OFFSET :offset",
-                    sort.columns(reverse)
+                    "SELECT * FROM listing WHERE release_id IN (
+                       SELECT release_id FROM listing
+                       WHERE (:system IS NULL OR system = :system) AND {WHERE}
+                       ORDER BY {order} LIMIT :limit OFFSET :offset)
+                     ORDER BY {order}",
                 ),
                 &[(":system", &filter.system), (":limit", &limit), (":offset", &offset)],
                 row,

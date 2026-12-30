@@ -2,6 +2,7 @@
 //! lookup answers nothing and the app takes names from the files.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -83,7 +84,8 @@ pub struct List {
 /// A title of one console, prepared for comparing.
 struct Candidate {
     entry: i64,
-    pairs: HashSet<(char, char)>,
+    /// Sorted.
+    pairs: Vec<(char, char)>,
     numbers: Vec<String>,
 }
 
@@ -101,10 +103,28 @@ fn blob(hex: &str) -> Option<Vec<u8>> {
     (0..hex.len() / 2).map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect()
 }
 
-/// Two-letter pairs of the title key, so that a typo costs little.
-fn pairs(title: &str) -> HashSet<(char, char)> {
+/// Two-letter pairs of the title key, so that a typo costs little. Sorted, each once.
+fn pairs(title: &str) -> Vec<(char, char)> {
     let chars: Vec<char> = format!(" {} ", title_key(title)).chars().collect();
-    chars.windows(2).map(|w| (w[0], w[1])).collect()
+    let mut pairs: Vec<_> = chars.windows(2).map(|w| (w[0], w[1])).collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    pairs
+}
+
+/// How many pairs both have. A title is compared with every one of its console, and walking
+/// two sorted lists is much quicker than looking up each pair.
+fn common(mut a: &[(char, char)], mut b: &[(char, char)]) -> usize {
+    let mut count = 0;
+    while let ([first, rest @ ..], [other, others @ ..]) = (a, b) {
+        count += usize::from(first == other);
+        (a, b) = match first.cmp(other) {
+            Ordering::Less => (rest, b),
+            Ordering::Equal => (rest, others),
+            Ordering::Greater => (a, others),
+        };
+    }
+    count
 }
 
 /// `Star Hopper 2` is another game than `Star Hopper 3`, however alike.
@@ -275,7 +295,7 @@ impl Reference {
             .iter()
             .filter(|c| c.numbers == wanted_numbers)
             .filter_map(|c| {
-                let common = wanted.intersection(&c.pairs).count();
+                let common = common(&wanted, &c.pairs);
                 let score = 2.0 * common as f32 / (wanted.len() + c.pairs.len()).max(1) as f32;
                 (score >= SIMILAR).then_some((score, c.entry))
             })

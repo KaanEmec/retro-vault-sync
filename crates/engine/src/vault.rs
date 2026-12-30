@@ -26,7 +26,7 @@ pub struct Vault {
     root: PathBuf,
     id: String,
     pub catalog: Catalog,
-    lock: Arc<File>,
+    lock: Arc<Lock>,
 }
 
 impl Vault {
@@ -55,7 +55,7 @@ impl Vault {
         Self::open_locked(root, lock(root)?)
     }
 
-    pub(crate) fn open_locked(root: &Path, lock: File) -> Result<Vault> {
+    pub(crate) fn open_locked(root: &Path, lock: Lock) -> Result<Vault> {
         let vault = Self::connect(root, Arc::new(lock))?;
         if vault.catalog.is_older()? {
             backup::take(&vault)?;
@@ -71,7 +71,7 @@ impl Vault {
         Self::connect(&self.root, self.lock.clone())
     }
 
-    fn connect(root: &Path, lock: Arc<File>) -> Result<Vault> {
+    fn connect(root: &Path, lock: Arc<Lock>) -> Result<Vault> {
         let catalog = Catalog::connect(&root.join(FILE_NAME))?;
         let id = catalog
             .meta("vault_id")?
@@ -176,12 +176,22 @@ fn is_unmounted(volume: &Path) -> bool {
     fs::read_dir(volume).map_or(true, |mut entries| entries.next().is_none())
 }
 
-/// Held as long as the file is open. The system releases it when the app crashes.
-pub(crate) fn lock(root: &Path) -> Result<File> {
+/// Keeps a vault to one app. The system releases it when the app crashes.
+pub(crate) struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file isn't enough: a program that the app starts at this moment shares the
+    /// open file until it runs, and would keep the vault locked.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+pub(crate) fn lock(root: &Path) -> Result<Lock> {
     let path = root.join(LOCK_NAME);
     let file = File::options().create(true).write(true).truncate(false).open(&path).at(&path)?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Lock(file)),
         Err(TryLockError::WouldBlock) => Err(Error::AlreadyOpen),
         Err(TryLockError::Error(source)) => Err(Error::Io { path, source }),
     }

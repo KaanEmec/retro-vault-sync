@@ -17,7 +17,9 @@ pub fn write(root: &Path, seed: u64, number: u64, games: usize) {
             // Sizes of real games are few, so many of these are equal too.
             let content = fixtures::bytes(dice.below(u64::MAX), 2048 << (game / 5 % 4));
             fixtures::write(root, &format!("ROMs/{system}/{name}.{kind}"), &content);
-            let cover = fixtures::bytes(dice.below(u64::MAX), 500 + dice.below(1000) as usize);
+            // Every cover has a colour of its own.
+            let [_, colour @ ..] = (number as u32 * 100_000 + game as u32).to_be_bytes();
+            let cover = fixtures::png(12, 16, colour);
             let place = format!("ES-DE/downloaded_media/{system}/covers/{name}.png");
             fixtures::write(root, &place, &cover);
             let _ = writeln!(
