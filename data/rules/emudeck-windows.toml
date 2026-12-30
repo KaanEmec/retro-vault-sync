@@ -13,6 +13,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "emudeck-windows"
+console_emulator = "list"
 file_systems = ["NTFS", "exFAT"]
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"

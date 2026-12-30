@@ -20,6 +20,7 @@ sources = [
   "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/README.md",
 ]
 folders = "es-de-android"
+console_emulator = "list"
 file_systems = ["exFAT", "FAT32"]
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 create = ["ES-DE/downloaded_media/.nomedia"]

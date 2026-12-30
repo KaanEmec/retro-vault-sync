@@ -15,6 +15,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "es-de-windows"
+console_emulator = "list"
 file_systems = ["NTFS", "exFAT", "FAT32"]
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 close = ["ES-DE.exe"]

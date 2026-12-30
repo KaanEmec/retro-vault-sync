@@ -16,6 +16,7 @@ sources = [
   "https://wiki.batocera.org/",
 ]
 folders = "batocera"
+console_emulator = "system/batocera.conf"
 lists = [
   "roms/{folder}/gamelist.xml",
   "system/configs/emulationstation/gamelists/{folder}/gamelist.xml",

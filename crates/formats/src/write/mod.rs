@@ -11,6 +11,7 @@ mod steam;
 #[cfg(test)]
 mod tests;
 
+pub use emulator::{Offer, offer, set_choice};
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
 pub use place::{media_place, place};
@@ -50,6 +51,8 @@ pub enum WriteError {
 /// `root_on_device` is the export root as the device names it, such as `/storage/1A2B-3C4D`.
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
+/// `consoles` are the emulators chosen for whole consoles, by console id, as the target lists
+/// them. A game's own choice is in its fields and comes first on the device.
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
 /// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
@@ -58,12 +61,13 @@ pub fn render(
     root_on_device: Option<&str>,
     launch_command: Option<&str>,
     games: &[ExportGame],
+    consoles: &BTreeMap<String, String>,
     destination: &Destination,
 ) -> Result<Rendered, WriteError> {
     let root = device_root(target, root_on_device)?;
     let mut games = games.to_vec();
     games.sort_by(|a, b| (&a.folder, &a.system, &a.entry).cmp(&(&b.folder, &b.system, &b.entry)));
-    let mut out = Output::new(target, destination);
+    let mut out = Output::new(target, consoles, destination);
     let command = match target.writer {
         Writer::SteamRomManager => Some(steam::launch(target, &root, launch_command, &out)?),
         _ => None,
@@ -151,6 +155,7 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
 /// made.
 struct Output<'a> {
     target: &'a Target,
+    consoles: &'a BTreeMap<String, String>,
     destination: &'a Destination<'a>,
     files: BTreeMap<String, Vec<u8>>,
     unreadable: Vec<String>,
@@ -158,9 +163,14 @@ struct Output<'a> {
 }
 
 impl<'a> Output<'a> {
-    fn new(target: &'a Target, destination: &'a Destination<'a>) -> Self {
+    fn new(
+        target: &'a Target,
+        consoles: &'a BTreeMap<String, String>,
+        destination: &'a Destination<'a>,
+    ) -> Self {
         Output {
             target,
+            consoles,
             destination,
             files: BTreeMap::new(),
             unreadable: Vec::new(),
@@ -221,10 +231,32 @@ impl<'a> Output<'a> {
             // An error comes back when the list itself is rendered.
             old = gamelist::with_pending_edits(list, &pending, folder, dialect).ok().or(old);
         }
-        match gamelist::render(target, folder, games, old.as_deref()) {
+        let mut left_out = Vec::new();
+        let label = match target.console_emulator.as_deref() {
+            Some("list") => {
+                emulator::console_choice(target, games[0], self.consoles, &mut left_out)
+            }
+            _ => None,
+        };
+        self.left_out(&path, left_out);
+        let list = gamelist::render(target, folder, games, old.as_deref());
+        let list = match label {
+            Some(label) => list.and_then(|list| gamelist::with_alternative_emulator(&list, label)),
+            None => list,
+        };
+        match list {
             Ok(list) => self.put(path, list),
             Err(_) => self.leave_alone(path),
         }
+    }
+
+    /// Choices for whole consoles that the target doesn't list.
+    fn left_out(&mut self, path: &str, problems: Vec<String>) {
+        self.notes.extend(problems.into_iter().map(|text| Note {
+            code: "emulator-left-out".into(),
+            path: Some(path.into()),
+            text,
+        }));
     }
 
     /// Edits the launcher hasn't put into its list yet.
@@ -250,22 +282,41 @@ impl<'a> Output<'a> {
         }
     }
 
-    /// Emulator choices that the target keeps in its settings file instead of the list.
+    /// Emulator choices that the target keeps in settings files instead of the list.
     fn settings(&mut self, games: &[&ExportGame]) {
-        let rule = self.target.field(Field::Emulator).and_then(|rule| rule.file.as_ref());
-        let Some(path) = rule else { return };
-        let values = emulator::settings(self.target, games);
-        if values.values().all(String::is_empty) && self.read(path).is_none() {
-            return;
+        let target = self.target;
+        let mut files: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
+        if let Some(path) = target.field(Field::Emulator).and_then(|rule| rule.file.as_deref()) {
+            files.entry(path).or_default().extend(emulator::settings(target, games));
         }
-        match self.read(path) {
-            Some(old) => self.put(path.clone(), emulator::set_lines(&old, &values)),
-            // The device makes this file with its own defaults, but only when it is missing.
-            None => self.notes.push(Note {
-                code: "settings-file-missing".into(),
-                path: Some(path.into()),
-                text: "Start the device once. Then its emulator choices can be written.".into(),
-            }),
+        if let Some(path) = target.console_emulator.as_deref().filter(|path| *path != "list") {
+            let mut left_out = Vec::new();
+            let lines = emulator::console_settings(target, games, self.consoles, &mut left_out);
+            self.left_out(path, left_out);
+            files.entry(path).or_default().extend(lines);
+        }
+        for (path, values) in files {
+            if values.values().all(String::is_empty) && self.read(path).is_none() {
+                continue;
+            }
+            let Some(old) = self.read(path) else {
+                // The launcher makes this file with its own defaults, but only when it is missing.
+                let text = format!(
+                    "Start {} once. Then its emulator choices can be written.",
+                    target.name
+                );
+                let path = Some(path.into());
+                self.notes.push(Note { code: "settings-file-missing".into(), path, text });
+                continue;
+            };
+            let new = match path.ends_with(".conf") {
+                true => Some(emulator::set_lines(&old, &values)),
+                false => emulator::set_strings(&old, &values),
+            };
+            match new {
+                Some(new) => self.put(path.into(), new),
+                None => self.leave_alone(path.into()),
+            }
         }
     }
 }

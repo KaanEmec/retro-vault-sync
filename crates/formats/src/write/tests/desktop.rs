@@ -85,6 +85,65 @@ fn es_de_android_uses_lower_case_folders_and_names_no_computer() {
     );
 }
 
+mod console_emulator_choice {
+    use super::*;
+
+    const LIST: &str = "ES-DE/gamelists/psx/gamelist.xml";
+
+    fn psx(name: &str) -> BTreeMap<String, String> {
+        BTreeMap::from([("psx".to_string(), name.to_string())])
+    }
+
+    #[test]
+    fn an_emulator_choice_for_a_console_replaces_the_label_where_it_is() {
+        // EmuDeck writes it after the list.
+        let old = "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Voyage.chd</path>\n\t\t<name>Voyage</name>\n\t</game>\n</gameList>\n<alternativeEmulator><label>Beetle PSX</label></alternativeEmulator>\n";
+        let mut card = Card::with(&[(LIST, old)]);
+        let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+        card.update_with("es-de-linux", None, &games, &psx("PCSX ReARMed"));
+        let new = old.replace("Beetle PSX", "PCSX ReARMed");
+        assert_eq!(card.text(LIST), new);
+    }
+
+    #[test]
+    fn an_emulator_choice_for_a_console_goes_before_a_new_list() {
+        let mut card = Card::default();
+        let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+        card.update_with("es-de-linux", None, &games, &psx("SwanStation"));
+        let text = card.text(LIST);
+        let label = "<alternativeEmulator>\n\t<label>SwanStation</label>\n</alternativeEmulator>\n";
+        assert!(text.starts_with(&format!("<?xml version=\"1.0\"?>\n{label}<gameList>")), "{text}");
+    }
+
+    #[test]
+    fn an_emulator_choice_that_the_target_does_not_list_is_left_out() {
+        let mut card = Card::default();
+        let games = [titled("es-de-linux", "psx", "Voyage.chd", "Voyage")];
+        let out = card.update_with("es-de-linux", None, &games, &psx("libretro/swanstation"));
+        assert!(!card.text(LIST).contains("alternativeEmulator"));
+        assert_eq!(codes(&out), ["emulator-left-out"]);
+        assert_eq!(
+            out.notes[0].text,
+            "ES-DE on Linux doesn't list libretro/swanstation for PlayStation."
+        );
+    }
+
+    #[test]
+    fn an_emulator_choice_for_a_console_changes_only_its_entries_in_retrobat_settings() {
+        let path = "emulationstation/.emulationstation/es_settings.cfg";
+        let old = "\u{feff}<?xml version=\"1.0\"?>\n<config>\n\t<string name=\"psx.core\" value=\"swanstation\" />\n\t<string name=\"ScraperPassword\" value=\"in&amp;vented\" />\n</config>\n";
+        let mut card = Card::with(&[(path, old)]);
+        let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
+        card.update_with("retrobat", None, &games, &psx("duckstation"));
+        let new = old.replace("value=\"swanstation\" />", "value=\"\" />");
+        let new = new.replace(
+            "</config>",
+            "\t<string name=\"psx.emulator\" value=\"duckstation\" />\n</config>",
+        );
+        assert_eq!(card.text(path), new);
+    }
+}
+
 mod deck_write {
     use super::*;
 
@@ -213,7 +272,9 @@ mod retroarch_family {
     fn refused(id: &str, root: Option<&str>) -> String {
         let destination = Destination { read: &|_| None, files: &|_| Vec::new() };
         let games = [titled(id, "snes", "otter.sfc", "Otter")];
-        render(target(id), root, None, &games, &destination).unwrap_err().to_string()
+        render(target(id), root, None, &games, &BTreeMap::new(), &destination)
+            .unwrap_err()
+            .to_string()
     }
 
     #[test]

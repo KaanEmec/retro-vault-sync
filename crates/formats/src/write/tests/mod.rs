@@ -17,22 +17,41 @@ impl Card {
         Card(files.iter().map(|(path, text)| (path.to_string(), text.as_bytes().into())).collect())
     }
 
-    fn render(&self, target: &Target, root: Option<&str>, games: &[ExportGame]) -> Rendered {
+    /// With emulators chosen for whole consoles.
+    fn render(
+        &self,
+        target: &Target,
+        root: Option<&str>,
+        games: &[ExportGame],
+        consoles: &BTreeMap<String, String>,
+    ) -> Rendered {
         let read = |path: &str| self.0.get(path).cloned();
         let files = |folder: &str| {
             let below =
                 |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
             self.0.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
         };
-        render(target, root, None, games, &Destination { read: &read, files: &files }).unwrap()
+        let destination = Destination { read: &read, files: &files };
+        render(target, root, None, games, consoles, &destination).unwrap()
     }
 
     /// Writes the lists, and checks that writing them again changes nothing.
     fn update(&mut self, id: &str, root: Option<&str>, games: &[ExportGame]) -> Rendered {
+        self.update_with(id, root, games, &BTreeMap::new())
+    }
+
+    fn update_with(
+        &mut self,
+        id: &str,
+        root: Option<&str>,
+        games: &[ExportGame],
+        consoles: &BTreeMap<String, String>,
+    ) -> Rendered {
         let target = target(id);
-        let rendered = self.render(target, root, games);
+        let rendered = self.render(target, root, games, consoles);
         self.0.extend(rendered.files.iter().cloned());
-        assert_eq!(self.render(target, root, games).files, rendered.files, "{id}: second time");
+        let again = self.render(target, root, games, consoles).files;
+        assert_eq!(again, rendered.files, "{id}: second time");
         rendered
     }
 

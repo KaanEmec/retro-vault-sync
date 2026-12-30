@@ -12,7 +12,7 @@ pub(crate) mod xml;
 
 pub use dialect::Dialect;
 pub(crate) use dialect::{players, release_date};
-pub use merge::{render, with_pending_edits};
+pub use merge::{render, with_alternative_emulator, with_pending_edits};
 
 use crate::model::Fields;
 use dialect::Value;

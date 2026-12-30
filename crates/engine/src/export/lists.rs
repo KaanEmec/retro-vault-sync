@@ -100,7 +100,8 @@ pub(super) fn render(
     let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
     let destination = write::Destination { read: &read, files: &files };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
-    let mut rendered = match write::render(target, root, command, games, &destination) {
+    let consoles = Default::default();
+    let mut rendered = match write::render(target, root, command, games, &consoles, &destination) {
         Ok(rendered) => rendered,
         Err(WriteError::DeviceRoot { example, why, .. }) => {
             return Ok(Rendered::DeviceRoot(example, why));

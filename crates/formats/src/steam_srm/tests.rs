@@ -36,7 +36,15 @@ fn export(
         let below = |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(String::from);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    render(target(), Some(root), command, games, &Destination { read: &read, files: &names })
+    let consoles = Default::default();
+    render(
+        target(),
+        Some(root),
+        command,
+        games,
+        &consoles,
+        &Destination { read: &read, files: &names },
+    )
 }
 
 /// The list's entries, without the keys that only the app reads.
