@@ -25,11 +25,13 @@ mod stage;
 mod tests;
 mod titles;
 mod tree;
+pub mod undo;
 
 pub use again::compare;
 pub use copy::run;
-pub use enrich::{Answer, Answered, Kind, Limit, Overwrite, Rule};
+pub use enrich::{Answer, Answered, Difference, Kind, Limit, Overwrite, Rule, differences};
 pub use journal::{DiscardPreview, Report, begin, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
 pub use source::{Lists, Request, Source};
+pub use undo::{ImportUndo, undo, undo_preview};

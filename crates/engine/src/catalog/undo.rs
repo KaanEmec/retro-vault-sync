@@ -260,6 +260,19 @@ impl Catalog {
         Ok(changed)
     }
 
+    /// Those of these games that the person edited, tagged or gave a picture of their choice.
+    pub(crate) fn edited(&self, releases: &[i64]) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM releases WHERE id IN (SELECT value FROM json_each(?1)) AND (
+               EXISTS (SELECT 1 FROM release_fields f
+                 WHERE f.release_id = releases.id AND (f.edited IS NOT NULL OR f.cleared))
+               OR EXISTS (SELECT 1 FROM media m WHERE m.release_id = releases.id AND m.chosen)
+               OR EXISTS (SELECT 1 FROM release_tags t WHERE t.release_id = releases.id))",
+            [id_list(releases)],
+            |r| r.get(0),
+        )
+    }
+
     /// Brings back every detail and main picture from before an import, and takes away the
     /// links and questions it added. Games that were removed since are left alone.
     pub(crate) fn undo_import_changes(&self, operation: i64) -> Result<()> {

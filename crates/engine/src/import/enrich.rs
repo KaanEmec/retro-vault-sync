@@ -3,12 +3,17 @@
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
 //! rule, only by an answer for its own game, and a replaced picture stays in the vault.
 
-use super::again::ask_media;
+use super::again::{Compared, ask_media, source_before};
+use super::layout::details;
+use super::match_certainty::takes_from_another_edition;
+use super::plan::{self, Choices};
+use super::source::Source;
 use crate::catalog::Catalog;
 use crate::catalog::edits::{FieldValue, Imported};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::catalog::undo::ImportChanges;
+use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
@@ -140,6 +145,99 @@ impl Answers<'_> {
         let own = self.0.get(&(kind, Some(game)));
         own.or_else(|| self.0.get(&(kind, None)).filter(|_| !is_personal)).copied()
     }
+}
+
+/// A kind of media or a detail that a game of the vault has otherwise than the source.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Difference {
+    pub kind: Kind,
+    /// The game of the source, by the key of its entry. An answer names it.
+    pub game: String,
+    /// The game of the vault.
+    pub release: i64,
+    pub title: String,
+    /// What the vault shows: the text, or the place of the main file in the vault. `None` for
+    /// a detail that the person cleared.
+    pub old: Option<String>,
+    /// The text, or the path of the file in the source.
+    pub new: String,
+    /// The person edited the detail or chose the main file. Only an answer for this game
+    /// replaces it.
+    pub edited: bool,
+}
+
+/// Every difference between the games of the source that the choices take and their games in
+/// the vault, whatever the rules: for the number of games per kind beside each rule, and with
+/// the rule "Ask me" for Compare. Media that a game only lacks are no difference, because every
+/// rule but Skip adds them. Only the catalog is read, and one file of a game's kind is shown.
+pub fn differences(
+    vault: &Vault,
+    source: &Source,
+    compared: &Compared,
+    choices: &Choices,
+) -> Result<Vec<Difference>> {
+    let wanted = plan::wanted(source, choices, Some(compared));
+    let mut pairs = Vec::new();
+    for (index, game) in source.games.iter().enumerate().filter(|(index, _)| wanted[*index]) {
+        let system = choices.of(&source.groups[game.group]).1;
+        let by_files = compared.games[index].release(system);
+        if let Some(release) = plan::in_vault(choices, game, Some(&compared.games[index]), system) {
+            pairs.push((game, release, by_files.is_none()));
+        }
+    }
+    let ids: Vec<i64> = pairs.iter().map(|(_, release, _)| *release).collect();
+    let releases: HashMap<i64, Release> =
+        vault.catalog.releases(&ids)?.into_iter().map(|release| (release.id, release)).collect();
+    // A source that wasn't imported before has no id yet, and no source has 0.
+    let source_id = source_before(source, vault)?.unwrap_or(0);
+    let mut found = Vec::new();
+    for (game, release, is_other_edition) in pairs {
+        let Some(release) = releases.get(&release) else { continue };
+        let difference = |kind, old: Option<&str>, new: String, edited| Difference {
+            kind,
+            game: game.key().to_string(),
+            release: release.id,
+            title: release.title().to_string(),
+            old: old.map(str::to_string),
+            new,
+            edited,
+        };
+        let (mut details, _) = details(game, source_id);
+        if is_other_edition {
+            details.values.retain(|field, _| takes_from_another_edition(*field));
+        }
+        for (&field, value) in &details.values {
+            let current = release.fields.get(&field).cloned().unwrap_or_default();
+            if let Look::Differs { personal } =
+                look(&current, value, details.source, is_other_edition)
+                && !is_counter(field)
+            {
+                found.push(difference(
+                    Kind::Detail(field),
+                    current.shown(),
+                    value.clone(),
+                    personal,
+                ));
+            }
+        }
+        let had = had(release);
+        let mut seen = HashSet::new();
+        for picture in &game.media {
+            let held = compared.held.get(&picture.file.path);
+            let is_linked =
+                release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
+            let had = had.get(&picture.kind).copied().unwrap_or_default();
+            if is_linked || !had.any || !seen.insert(picture.kind) {
+                continue;
+            }
+            let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
+            let old = main.map(|main| main.file.path.as_str());
+            let new = picture.file.path.to_string_lossy().into_owned();
+            found.push(difference(Kind::Media(picture.kind), old, new, had.chosen));
+        }
+    }
+    Ok(found)
 }
 
 /// How an incoming detail stands to the one in the vault.

@@ -36,6 +36,12 @@ struct Removing {
     games: Vec<i64>,
     /// Folder in the vault that goes to the bin as a whole.
     folder: String,
+    /// The files that leave the catalog. `None` for those that only these games use.
+    #[serde(default)]
+    files: Option<Vec<i64>>,
+    /// The import that is taken back together with the games it added.
+    #[serde(default)]
+    import: Option<i64>,
 }
 
 /// What removing games means for the files.
@@ -74,11 +80,35 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
             moves.push((used.file.path, to));
         }
     }
-    let staged = vault.resolve(&folder)?;
+    let removal = Removing { games: games.to_vec(), folder, files: None, import: None };
+    remove_with(vault, moves, removal)
+}
+
+/// Takes back the last import: removes the games it added, brings back every detail and main
+/// picture from before, and puts the files that nothing uses then into the computer's bin.
+/// Without a bin nothing changes.
+pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Result<()> {
+    let _one = start(vault)?;
+    let changes = vault.catalog.import_changes(operation)?;
+    let files = vault.catalog.unused_after_undo(&changes, games)?;
+    let folder = format!("Undone import {}", vault.catalog.time_for_name(0)?);
+    let mut moves = Vec::new();
+    for file in &files {
+        if vault.resolve(&file.path)?.exists() {
+            moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
+        }
+    }
+    let files = Some(files.iter().map(|file| file.id).collect());
+    let removal = Removing { games: games.to_vec(), folder, files, import: Some(operation) };
+    remove_with(vault, moves, removal)
+}
+
+fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -> Result<()> {
+    let staged = vault.resolve(&removal.folder)?;
     let has_files = !moves.is_empty();
-    let removal = Some(Removing { games: games.to_vec(), folder });
-    carry_out(vault, &Journal { moves, removal }, || {
-        forget(vault, games)?;
+    let journal = Journal { moves, removal: Some(removal) };
+    carry_out(vault, &journal, || {
+        journal.removal.as_ref().map_or(Ok(()), |removal| forget(vault, removal))?;
         // Last, because it is the one step that can't be taken back here.
         let binned = if has_files { (vault.bin)(&staged) } else { Ok(()) };
         binned.map_err(|e| {
@@ -88,11 +118,19 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
     })
 }
 
-/// Takes the games and their own files out of the catalog.
-fn forget(vault: &Vault, games: &[i64]) -> Result<()> {
-    let files = vault.catalog.files_of(games)?;
-    let own: Vec<i64> = files.iter().filter(|f| !f.elsewhere).map(|f| f.file.id).collect();
-    vault.catalog.remove(games, &own)
+/// Takes the games and their files out of the catalog, and an import's changes back.
+fn forget(vault: &Vault, removal: &Removing) -> Result<()> {
+    if let Some(operation) = removal.import {
+        vault.catalog.undo_import_changes(operation)?;
+    }
+    let files = match &removal.files {
+        Some(files) => files.clone(),
+        None => {
+            let files = vault.catalog.files_of(&removal.games)?;
+            files.iter().filter(|f| !f.elsewhere).map(|f| f.file.id).collect()
+        }
+    };
+    vault.catalog.remove(&removal.games, &files)
 }
 
 /// Moves games to another system, with the files that nothing else uses. Ids, edits, covers
@@ -246,7 +284,7 @@ pub(crate) fn recover(vault: &Vault) -> Result<()> {
     {
         // The files reached the bin, only the catalog didn't hear of it.
         return vault.catalog.batch(|| {
-            forget(vault, &removal.games)?;
+            forget(vault, removal)?;
             vault.catalog.delete_meta(JOURNAL)
         });
     }

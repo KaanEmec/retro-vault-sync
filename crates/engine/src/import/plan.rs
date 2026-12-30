@@ -353,7 +353,7 @@ pub(super) fn wanted(source: &Source, choices: &Choices, compared: Option<&Compa
 }
 
 /// The game of the vault that a game of the source is, as far as a plan can tell.
-fn in_vault(
+pub(super) fn in_vault(
     choices: &Choices,
     game: &FoundGame,
     known: Option<&ComparedGame>,

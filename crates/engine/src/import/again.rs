@@ -174,14 +174,19 @@ impl Compared {
 
 /// Releases by entry key, from earlier imports of the same source.
 pub(super) fn known_entries(source: &Source, vault: &Vault) -> Result<HashMap<String, i64>> {
+    let Some(before) = source_before(source, vault)? else { return Ok(HashMap::new()) };
+    let entries = vault.catalog.known_entries(before)?;
+    Ok(entries.into_iter().filter_map(|(key, release)| Some((key, release?))).collect())
+}
+
+/// The id of the source in the catalog, when it was imported before.
+pub(super) fn source_before(source: &Source, vault: &Vault) -> Result<Option<i64>> {
     let (product, root) = (&source.library.product, source.root());
     let sources = vault.catalog.sources()?;
     let is_same = |s: &&sources::Source| {
         s.product == *product && s.volume.id == source.volume.id && s.root == root
     };
-    let Some(before) = sources.iter().find(is_same) else { return Ok(HashMap::new()) };
-    let entries = vault.catalog.known_entries(before.id)?;
-    Ok(entries.into_iter().filter_map(|(key, release)| Some((key, release?))).collect())
+    Ok(sources.iter().find(is_same).map(|before| before.id))
 }
 
 pub(super) fn entry_release(
