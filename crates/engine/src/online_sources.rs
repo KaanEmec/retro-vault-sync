@@ -167,6 +167,10 @@ impl Site {
 pub struct Reply {
     pub status: u16,
     pub body: Vec<u8>,
+    /// Whether the answer may be kept as it is, such as in the vault. Not when a password could
+    /// still be in it: one shorter than 8 bytes inside a longer number, as `1234` in `12345`, or
+    /// one with a `"` that hiding would have broken the text for.
+    pub keep: bool,
 }
 
 /// What this computer keeps about one site.
@@ -342,7 +346,9 @@ impl Online {
         }
         let body = response.body_mut().with_config().limit(MAX_ANSWER).read_to_vec();
         let body = body.map_err(|e| unreachable(&e))?;
-        Ok(Reply { status, body: hide(&body, &secrets) })
+        let body = hide(&body, &secrets);
+        let keep = !holds_password(&body, &secrets);
+        Ok(Reply { status, body, keep })
     }
 
     /// The developer login and the person's keys, as query parameters. Without an answer from
@@ -546,23 +552,34 @@ fn decoded(text: &str) -> String {
 
 /// Takes the keys out of an answer or a message, because a server may repeat the request in it,
 /// encoded in any way. A user name is taken out only where it follows its parameter, as in
-/// `ssid=name`, so that a title with the same word stays whole.
+/// `ssid=name`, so that a title with the same word stays whole. A password is also taken out
+/// where it stands alone, but a short one not from inside a longer word or number, where
+/// taking it out would break the text, as `1234` in `12345`.
 fn hide(text: &[u8], secrets: &[(&str, String)]) -> Vec<u8> {
-    let secrets: Vec<_> = secrets.iter().filter(|(_, value)| !value.is_empty()).collect();
+    let secrets: Vec<_> = secrets
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(name, value)| (format!("{name}="), name.contains("password"), value.as_bytes()))
+        .collect();
+    let word = |at: Option<&u8>| at.is_some_and(u8::is_ascii_alphanumeric);
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     'text: while at < text.len() {
-        for (name, value) in &secrets {
-            let named = format!("{name}=");
+        for (named, password, value) in &secrets {
             let skip = match text[at..].starts_with(named.as_bytes()) {
                 true => named.len(),
-                false if name.contains("password") => 0,
+                false if *password => 0,
                 false => continue,
             };
-            if let Some(length) = repeats(&text[at + skip..], value.as_bytes()) {
+            let Some(length) = repeats(&text[at + skip..], value) else { continue };
+            let end = at + skip + length;
+            let alone = skip > 0
+                || value.len() >= 8
+                || !word(at.checked_sub(1).map(|before| &text[before])) && !word(text.get(end));
+            if alone {
                 out.extend_from_slice(&text[at..at + skip]);
                 out.extend_from_slice(b"(hidden)");
-                at += skip + length;
+                at = end;
                 continue 'text;
             }
         }
@@ -572,9 +589,27 @@ fn hide(text: &[u8], secrets: &[(&str, String)]) -> Vec<u8> {
     out
 }
 
+/// Whether a password is still somewhere in `text`, in any encoding.
+fn holds_password(text: &[u8], secrets: &[(&str, String)]) -> bool {
+    let mut passwords =
+        secrets.iter().filter(|(name, value)| name.contains("password") && !value.is_empty());
+    passwords
+        .any(|(_, value)| (0..text.len()).any(|at| repeats_quoted(&text[at..], value.as_bytes())))
+}
+
 /// How many bytes at the start of `text` say `value`, read as a URL or JSON would write it:
 /// `%xx` in either case, `+` for a space, and `\/`, `\\`, `\"` and `\u00e9`.
+/// A literal `"` is never taken, because it may end a JSON string.
 fn repeats(text: &[u8], value: &[u8]) -> Option<usize> {
+    repeats_with(text, value, false)
+}
+
+/// Whether `text` starts with `value`, also with a literal `"`.
+fn repeats_quoted(text: &[u8], value: &[u8]) -> bool {
+    repeats_with(text, value, true).is_some()
+}
+
+fn repeats_with(text: &[u8], value: &[u8], quotes: bool) -> Option<usize> {
     let (mut at, mut matched) = (0, 0);
     while matched < value.len() {
         let rest = &value[matched..];
@@ -582,7 +617,7 @@ fn repeats(text: &[u8], value: &[u8]) -> Option<usize> {
         let (said, length) = match said {
             Some(said) if rest.starts_with(&said) => (said, length),
             _ if text[at] == b'+' && rest[0] == b' ' => (vec![b' '], 1),
-            _ if text[at] == rest[0] => (vec![rest[0]], 1),
+            _ if text[at] == rest[0] && (quotes || rest[0] != b'"') => (vec![rest[0]], 1),
             _ => return None,
         };
         matched += said.len();

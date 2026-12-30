@@ -658,3 +658,28 @@ fn sources_hide_a_key_however_an_answer_escapes_it() {
     let hidden = hide(b"Star Otter otter ssid=ot%74er", &secrets);
     assert_eq!(String::from_utf8(hidden).unwrap(), "Star Otter otter ssid=(hidden)");
 }
+
+#[test]
+fn sources_hide_a_short_password_without_breaking_the_answer_and_keep_no_answer_that_holds_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    online.answer(&SITE, true).unwrap();
+    online.set_key(&SITE, "sspassword", "1234").unwrap();
+    let answer = r#"{"romsize":"12345","crc":91234,"echo":"sspassword=1234","pin":"1234"}"#;
+    let site = pretend(vec![("200 OK", "", answer), ("200 OK", "", r#"{"crc":"9876"}"#)]);
+    let reply = online.get(&SITE, &site.url, &[]).unwrap();
+    let body = String::from_utf8(reply.body).unwrap();
+    let expected =
+        r#"{"romsize":"12345","crc":91234,"echo":"sspassword=(hidden)","pin":"(hidden)"}"#;
+    assert_eq!(body, expected);
+    serde_json::from_str::<serde_json::Value>(&body).expect("still JSON");
+    assert!(!reply.keep, "1234 is still inside 12345 and 91234");
+    assert!(online.get(&SITE, &site.url, &[]).unwrap().keep, "an answer without it");
+
+    let secrets = [("sspassword", r#"ab""#.to_string())];
+    let answer = r#"{"echo":"sspassword=ab%22","escaped":"ab\"","title":"ab"}"#;
+    let hidden = String::from_utf8(hide(answer.as_bytes(), &secrets)).unwrap();
+    assert_eq!(hidden, r#"{"echo":"sspassword=(hidden)","escaped":"(hidden)","title":"ab"}"#);
+    serde_json::from_str::<serde_json::Value>(&hidden).expect("still JSON");
+    assert!(holds_password(hidden.as_bytes(), &secrets), "so the answer isn't kept");
+}
