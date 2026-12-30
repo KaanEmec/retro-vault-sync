@@ -4,7 +4,7 @@
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
-use super::destination::size_on_drive;
+use super::destination::{drive_of, size_on_drive, usual_block};
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
@@ -19,7 +19,7 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
-use formats::model::ExportGame;
+use formats::model::{ExportGame, MediaType};
 use formats::rules::{self, Target};
 use formats::systems;
 use std::collections::{HashMap, HashSet};
@@ -30,6 +30,23 @@ pub fn plan(vault: &Vault, request: Request, progress: &dyn Progress) -> Result<
     let target = target(&request)?;
     let look = place::look(vault, &request, target)?;
     build(vault, request, target, look, progress)
+}
+
+/// Games and bytes of what the person chose, at once and without a look into the destination. Only
+/// the plan knows what is there already and what has to stay behind.
+pub fn total(catalog: &Catalog, request: &Request) -> Result<(u64, u64)> {
+    let target = target(request)?;
+    let folders = systems::folders(&target.folders);
+    let mut systems: Vec<String> =
+        catalog.totals()?.into_iter().map(|total| total.system).collect();
+    systems.retain(|id| folders.is_some_and(|folders| folders.for_system(id).is_some()));
+    let mut kinds = MediaType::ALL.to_vec();
+    kinds.retain(|kind| {
+        !request.without.contains(kind) && target.media.iter().any(|slot| slot.from.contains(kind))
+    });
+    let drive = drive_of(&request.root)?;
+    let block = drive.space.map_or(usual_block(&drive.file_system, 0), |space| space.block);
+    catalog.size_of(&request.scope, &systems, &kinds, block)
 }
 
 fn target(request: &Request) -> Result<&'static Target> {
@@ -227,7 +244,7 @@ fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
 
 /// Renders the lists as they will be. The writer does it again with what it really wrote.
 fn add_lists(plan: &mut Plan) -> Result<()> {
-    let games = present_games(plan, |_| true);
+    let games = present_games(plan, |index| !plan.files[index].is_blocked());
     let device = plan.request.root_on_device.as_deref();
     match lists::render(&plan.target, &plan.request.root, device, &games)? {
         lists::Rendered::DeviceRoot(example) => {
@@ -308,7 +325,9 @@ fn needed(plan: &Plan) -> u64 {
     let on_drive = |size| size_on_drive(size, block);
     let written = || plan.files.iter().filter(|file| plan.is_written(file));
     let added: u64 = written().map(|file| on_drive(file.size)).sum();
-    let freed: u64 = written().map(|file| on_drive(file.old_size)).sum();
+    // An older picture of another type goes only at the end.
+    let overwritten = written().filter(|file| file.replaces.is_none());
+    let freed: u64 = overwritten.map(|file| on_drive(file.old_size)).sum();
     let largest = written().filter(|file| file.old_size > 0).map(|file| on_drive(file.size)).max();
     // Older lists are kept beside the new ones.
     let lists = written().filter(|file| file.what == What::List);

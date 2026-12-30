@@ -68,7 +68,16 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 1.7.2. [
 
 ### After the export
 
-The rules name no step for this target.
+- Restart the device. This step is not confirmed.
+
+### Games not showing up?
+
+- Koriki finds a game by its folder and its file type.
+- Where games and BIOS files go: https://github.com/Rparadise-Team/Koriki/wiki/En:-02.-Content-installation
+
+### Not established
+
+- Whether Koriki lists games in subfolders.
 
 ## Miyoo stock
 

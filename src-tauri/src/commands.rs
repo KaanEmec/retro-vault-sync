@@ -10,7 +10,7 @@ use crate::database::GameDatabase;
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
-use crate::export::{ExportPlan, ExportRequest, PlannedFiles};
+use crate::export::{ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
 use crate::import::{ImportChoices, ImportPlan, ScanRequest};
 use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
 use crate::log;
@@ -138,6 +138,7 @@ commands! {
         export_targets() -> Vec<ExportTarget>;
     }
     export {
+        export_total(request: ExportRequest) -> ExportTotal;
         plan_export(request: ExportRequest) -> ExportPlan;
         planned_files(plan_id: String, state: PlannedFileState, offset: usize, limit: usize)
             -> PlannedFiles;

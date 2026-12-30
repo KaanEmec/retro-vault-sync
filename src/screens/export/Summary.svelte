@@ -22,7 +22,12 @@
   let locating = $state.raw<LocateTarget | null>(null)
   let files = $state<'all' | 'excluded' | null>(null)
 
-  const over = $derived(plan.blockers.some((blocker) => blocker.cause === 'space'))
+  const total = $derived(task.total ?? plan)
+  const over = $derived(
+    task.planning
+      ? total.bytes > plan.freeBytes
+      : plan.blockers.some((blocker) => blocker.cause === 'space'),
+  )
   const lostEdits = $derived(plan.losses.filter((loss) => loss.kind === 'edit'))
   const warnings = $derived(plan.warnings.filter((warning) => warning.cause !== 'excluded'))
   const media = $derived(
@@ -98,13 +103,13 @@
 <aside class="well" aria-busy={task.planning}>
   <div class="kicker">{text.export.summary}</div>
   <div class="between">
-    <h3>{text.common.games(plan.games)}</h3>
-    <b>{bytes(plan.bytes)}</b>
+    <h3>{text.common.games(total.games)}</h3>
+    <b>{task.planning ? text.export.about(total.bytes) : bytes(total.bytes)}</b>
   </div>
   <div class="meter">
     <Progress
       label={text.export.space}
-      value={plan.bytes}
+      value={total.bytes}
       total={Math.max(1, plan.freeBytes)}
       tone={over ? 'bad' : 'accent'}
     />
@@ -112,7 +117,7 @@
   <small class="free">
     {text.export.free(plan.freeBytes)} · {over
       ? text.export.noFit
-      : text.export.left(plan.freeBytes - plan.bytes)}
+      : text.export.left(plan.freeBytes - total.bytes)}
   </small>
 
   {#each inOrder(plan.blockers) as blocker (blocker)}{@render fix(blocker)}{/each}
@@ -185,7 +190,7 @@
   </p>
   <div class="actions">
     <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
-      {text.export.start(plan.games)}
+      {text.export.start(total.games)}
     </Button>
   </div>
 </aside>

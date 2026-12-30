@@ -208,6 +208,12 @@ pub enum Reason {
     /// Updates and add-ons.
     InstalledSeparately,
     ChangedThere,
+    /// A folder has the name of the file.
+    FolderThere,
+    /// A file has the name of a folder that the file needs.
+    FileThere {
+        name: String,
+    },
     /// Damaged, or the system refuses it.
     UnreadableThere,
     UnreadableList,
@@ -235,6 +241,14 @@ impl Reason {
                 "Updates and add-ons are installed in the emulator.".into()
             }
             Reason::ChangedThere => "Someone else wrote or changed this file.".into(),
+            Reason::FolderThere => {
+                "A folder with this name is there. Rename or move it, or go on without this file."
+                    .into()
+            }
+            Reason::FileThere { name } => format!(
+                "{name} is a file there, and a folder is needed. Rename or move it, or go on \
+                 without this file."
+            ),
             Reason::UnreadableThere => "This file is there and can't be read.".into(),
             Reason::UnreadableList => "The list can't be read, so it stays as it is.".into(),
             Reason::Failed { why } => why.clone(),
@@ -254,6 +268,7 @@ impl Reason {
             Reason::NameTaken { .. } => "name taken",
             Reason::InstalledSeparately => "installed separately",
             Reason::ChangedThere => "changed at the destination",
+            Reason::FolderThere | Reason::FileThere { .. } => "file and folder with one name",
             Reason::UnreadableThere => "unreadable at the destination",
             Reason::UnreadableList => "unreadable list",
             Reason::Failed { .. } => "not written",
@@ -281,6 +296,46 @@ pub enum Blocker {
     },
 }
 
+impl Blocker {
+    /// What an export that can't go on tells the person.
+    fn text(&self) -> String {
+        match self {
+            Blocker::NothingChosen => "Nothing is left to export.".into(),
+            Blocker::Space { missing } => {
+                format!("You need {} more space at the destination.", size_text(*missing))
+            }
+            Blocker::ProgramOpen { name } => format!("Close {name} first."),
+            Blocker::DeviceRoot { .. } => {
+                "The game lists need the full path of this folder on the device.".into()
+            }
+            Blocker::OtherFolder { text } => text.clone(),
+        }
+    }
+}
+
+/// `4.1 GB`, in the units of the window. Rounded up, because it is said how much to free.
+fn size_text(bytes: u64) -> String {
+    let units = [(1 << 40, "TB"), (1 << 30, "GB"), (1 << 20, "MB")];
+    match units.into_iter().find(|(unit, _)| bytes >= *unit) {
+        Some((unit, name)) => {
+            format!("{} {name}", (bytes as f64 / unit as f64 * 10.0).ceil() / 10.0)
+        }
+        None => format!("{} KB", bytes.div_ceil(1 << 10)),
+    }
+}
+
+impl PlannedFile {
+    /// Nothing can be written before the person moves away what is there.
+    pub fn is_blocked(&self) -> bool {
+        matches!(self.reason, Some(Reason::FolderThere | Reason::FileThere { .. }))
+    }
+
+    /// Someone's or the app's own older picture, which goes once the lists name this one.
+    pub(crate) fn older(&self) -> Option<&String> {
+        self.replaces.as_ref().filter(|older| **older != self.path)
+    }
+}
+
 impl Plan {
     pub fn count(&self, state: State) -> usize {
         self.files.iter().filter(|file| file.state == state).count()
@@ -301,9 +356,10 @@ impl Plan {
         !self.files.iter().any(|file| self.is_written(file))
     }
 
-    pub(crate) fn is_written(&self, file: &PlannedFile) -> bool {
+    pub fn is_written(&self, file: &PlannedFile) -> bool {
         match file.state {
             State::New | State::Updated => true,
+            State::Conflicting if file.is_blocked() => false,
             State::Conflicting => self.request.answers.get(&file.path) == Some(&Answer::Replace),
             State::Identical | State::Excluded => false,
         }

@@ -1,5 +1,7 @@
 use super::*;
+use crate::export::plan_export;
 use crate::log;
+use crate::report::{report, save_report};
 use crate::vault::{
     VaultState, create_vault, export_json, locate_moved_vault, open_last_vault, open_vault,
     rebuild_search, recent_vaults, restore_backup, vault_storage, watch,
@@ -104,4 +106,78 @@ fn the_log_keeps_the_reason_and_no_login() {
     let text = fs::read_to_string(desk.path("app/logs/retro-vault-sync.log")).unwrap();
     assert!(text.contains("scan_source failed: io: smb://nas/x: gone"), "{text}");
     assert!(!text.contains("hush"));
+}
+
+/// Every way a settings file of a launcher comes by: read, broken, and on the card.
+#[test]
+fn a_password_in_settings_reaches_no_log_no_message_and_no_file_of_the_app() {
+    const PASSWORD: &str = "invented-word-7291";
+    let desk = Desk::new();
+    let app = &desk.app;
+    let list = format!(
+        "<string name=\"ScraperPassword\" value=\"{PASSWORD}\" />\n\
+         <bool name=\"ShowHiddenGames\" value=\"true\" />\n"
+    );
+    let broken = format!("<string name=\"ScraperPassword\" value=\"{PASSWORD}\" <<& />\n");
+    let retroarch = format!("cheevos_password = \"{PASSWORD}\"\nplaylist_directory = \"\n");
+    let settings = |text: &str, folder: &str| {
+        library(&desk.path(folder));
+        let place = desk.path(folder);
+        fixtures::write(&place, "ES-DE/settings/es_settings.xml", text.as_bytes());
+        fixtures::write(&place, "ES-DE/custom_systems/es_systems.xml", broken.as_bytes());
+        fixtures::write(&place, "retroarch.cfg", retroarch.as_bytes());
+        fixtures::write(&place, "config/Snes9x/Orbit.cfg", retroarch.as_bytes());
+    };
+    settings(&list, "source");
+    settings(&broken, "broken source");
+    fixtures::write(&desk.path("retroarch"), "retroarch.cfg", retroarch.as_bytes());
+    fixtures::write(&desk.path("retroarch"), "playlists/Orbit.lpl", broken.as_bytes());
+
+    let mut told = String::new();
+    desk.import("source", Some("vault"));
+    for source in ["source", "broken source", "retroarch"] {
+        // Commands write their failures to the log.
+        match scan_source(app, request(&desk.path(source))) {
+            Ok(plan) => told += &serde_json::to_string(&plan).unwrap(),
+            Err(error) => {
+                log::failure(app, "scan_source", &error);
+                told += &error.message;
+            }
+        }
+    }
+    // The cards hold the same settings as the libraries.
+    let retroarch = ("retroarch-linux", "retroarch");
+    for (target, card) in [("es-de-linux", "broken source"), ("batocera", "source"), retroarch] {
+        match plan_export(app, copying::everything(&desk, target, card)) {
+            Ok(plan) => told += &serde_json::to_string(&plan).unwrap(),
+            Err(error) => {
+                log::failure(app, "plan_export", &error);
+                told += &error.message;
+            }
+        }
+    }
+    for operation in operations(app).unwrap() {
+        told += &serde_json::to_string(&report(app, operation.id).unwrap()).unwrap();
+        save_report(app, operation.id, desk.path("app/report.txt"), false).unwrap();
+        told += &fs::read_to_string(desk.path("app/report.txt")).unwrap();
+    }
+    export_json(app, desk.path("app/library.json")).unwrap();
+    let log = fs::read_to_string(desk.path("app/logs/retro-vault-sync.log")).unwrap();
+    assert!(log.contains("scan_source failed") && log.contains("plan_export failed"), "{log}");
+    assert!(told.contains("Orbit") && !told.contains(PASSWORD), "{told}");
+    for folder in ["app", "vault"] {
+        assert_no_file_has(PASSWORD, &desk.path(folder));
+    }
+}
+
+fn assert_no_file_has(word: &str, folder: &Path) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            assert_no_file_has(word, &path);
+        } else {
+            let bytes = fs::read(&path).unwrap();
+            assert!(!bytes.windows(word.len()).any(|part| part == word.as_bytes()), "{path:?}");
+        }
+    }
 }

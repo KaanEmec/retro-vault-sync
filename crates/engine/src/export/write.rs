@@ -7,7 +7,8 @@ use super::layout::{base_name, split_type};
 use super::manifest::{Manifest, digest};
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
-use super::transfer::{Bytes, OLD_LISTS, forget_oldest, keep_old, put, settle};
+use super::states::in_the_way;
+use super::transfer::{Bytes, OLD_LISTS, forget_oldest, keep_old, put, remove_older, settle};
 use super::{Plan, PlannedFile, Reason, Request, Source, State, What, lists, place};
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::error::IoPath;
@@ -116,8 +117,8 @@ fn unfinished_export(vault: &Vault, operation: i64) -> Result<Stored> {
 
 /// The checks of the plan once more, because time has passed.
 fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
-    if !plan.blockers.is_empty() {
-        return Err(Error::Refused("the export can't start yet".into()));
+    if let Some(blocker) = plan.blockers.first() {
+        return Err(Error::Refused(blocker.text()));
     }
     place::check(vault, &plan.request.root)?;
     check_same(&plan.identity)?;
@@ -156,6 +157,8 @@ struct Writer<'a> {
     old_lists: String,
     /// By position in the plan.
     there: Vec<bool>,
+    /// New pictures whose older version still has to go.
+    replaced: Vec<PlannedFile>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
     done: u64,
@@ -177,7 +180,8 @@ impl<'a> Writer<'a> {
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.
-            State::Conflicting => root.join(&file.path).exists(),
+            // Or a folder has the name.
+            State::Conflicting => root.join(&file.path).is_file(),
             _ => true,
         };
         // The stop may have come before the drive kept the names of the files that arrived.
@@ -192,6 +196,7 @@ impl<'a> Writer<'a> {
         Ok(Writer {
             old_lists,
             there: plan.files.iter().map(is_there).collect(),
+            replaced: Vec::new(),
             folders,
             total: plan.files.iter().filter(|f| plan.is_written(f)).map(|f| f.size).sum(),
             done: 0,
@@ -223,8 +228,12 @@ impl<'a> Writer<'a> {
         // A list must not name a file that a pulled card or a power cut takes away again.
         self.progress.report("lists", self.done, self.total, "");
         settle(&self.folders, &self.manifest)?;
-        self.lists(report)?;
+        let stale = self.lists(report)?;
         settle(&self.folders, &self.manifest)?;
+        if !self.replaced.is_empty() {
+            self.remove_replaced(&stale, report)?;
+            settle(&self.folders, &self.manifest)?;
+        }
 
         let absent = incomplete(&self.plan, |index| self.there[index]);
         let games = self.plan.games.iter().enumerate().filter(|(index, game)| {
@@ -244,7 +253,7 @@ impl<'a> Writer<'a> {
         let file = self.plan.files[index].clone();
         // When it fails, an older file of that name is still whole.
         self.there[index] = self.send(&file, bytes, report)?
-            || within(&self.plan.request.root, &file.path).is_ok_and(|place| place.exists());
+            || within(&self.plan.request.root, &file.path).is_ok_and(|place| place.is_file());
         Ok(())
     }
 
@@ -262,8 +271,6 @@ impl<'a> Writer<'a> {
         }
         self.progress.report("copying", self.done, self.total, &file.path);
         let root = &self.plan.request.root;
-        let is_there = |other: &&String| **other != file.path && root.join(other).is_file();
-        let older = file.replaces.as_ref().filter(is_there);
         let sent = bytes.and_then(|bytes| {
             let checking = || self.progress.report("checking", self.done, self.total, &file.path);
             put(root, &mut self.manifest, file, &bytes, self.progress, &checking)
@@ -275,9 +282,8 @@ impl<'a> Writer<'a> {
                     State::New => report.files_written += 1,
                     _ => report.files_updated += 1,
                 }
-                if let Some(older) = older.filter(|older| !root.join(older).exists()) {
-                    let text = format!("Replaced by {}.", base_name(&file.path));
-                    report.notes.push((older.clone(), text));
+                if file.older().is_some() {
+                    self.replaced.push(file.clone());
                 }
                 return Ok(true);
             }
@@ -358,8 +364,9 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// Lists with exactly the games and pictures that arrived.
-    fn lists(&mut self, report: &mut Report) -> Result<()> {
+    /// Lists with exactly the games and pictures that arrived. Returns those that had to stay
+    /// as they were.
+    fn lists(&mut self, report: &mut Report) -> Result<BTreeSet<String>> {
         let root = self.plan.request.root.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
         let device = self.plan.request.root_on_device.as_deref();
@@ -369,12 +376,14 @@ impl<'a> Writer<'a> {
         };
         let is_list = |item: &Item| lists.iter().any(|list| Some(&list.path) == item.path.as_ref());
         report.skipped.retain(|item| !is_list(item));
+        let mut stale = BTreeSet::new();
         let mut all_there = true;
         for list in lists {
             let mut file = PlannedFile::new(&list.path, What::List);
             (file.state, file.size) = (list.state, list.bytes.len() as u64);
             match list.state {
                 State::Excluded => {
+                    stale.insert(list.path.clone());
                     let reason = list.reason.unwrap_or(Reason::UnreadableList);
                     report.skipped.push(Item { title: None, path: Some(list.path), reason });
                 }
@@ -384,7 +393,10 @@ impl<'a> Writer<'a> {
                         _ => Ok(()),
                     };
                     let bytes = kept.map(|()| Bytes::Text(list.bytes));
-                    all_there &= self.send(&file, bytes, report)?;
+                    if !self.send(&file, bytes, report)? {
+                        stale.insert(list.path);
+                        all_there = false;
+                    }
                 }
                 _ => {}
             }
@@ -394,7 +406,36 @@ impl<'a> Writer<'a> {
             let kept = keep_old(&root, &self.old_lists, path);
             self.remove(path, kept, report)?;
         }
-        forget_oldest(&root)
+        forget_oldest(&root)?;
+        Ok(stale)
+    }
+
+    /// Removes the pictures that no list names any more. A stop before this is no harm: the next
+    /// export finds them.
+    fn remove_replaced(&mut self, stale: &BTreeSet<String>, report: &mut Report) -> Result<()> {
+        for file in std::mem::take(&mut self.replaced) {
+            self.progress.check()?;
+            let target = &self.plan.target;
+            let is_stale = |game: usize| {
+                let listed = &self.plan.games[game].listed;
+                target.lists.iter().any(|list| stale.contains(&write::place(target, list, listed)))
+            };
+            let Some(older) = file.older().filter(|_| !file.game.is_some_and(is_stale)) else {
+                continue;
+            };
+            match remove_older(&self.plan.request.root, &mut self.manifest, older) {
+                Ok(true) => {
+                    let text = format!("Replaced by {}.", base_name(&file.path));
+                    report.notes.push((older.clone(), text));
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    let reason = self.only_here(error)?;
+                    report.failed.push(Item { title: None, path: Some(older.clone()), reason });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Launchers make these again. Until then they would hide the new games.
@@ -417,6 +458,9 @@ impl<'a> Writer<'a> {
 
     /// Removes a file that would hide the new list, unless `ready` says that it must stay.
     fn remove(&self, path: &str, ready: Result<()>, report: &mut Report) -> Result<()> {
+        if in_the_way(&self.plan.request.root, path).is_some() {
+            return Ok(());
+        }
         let removed = ready.and_then(|()| {
             let place = within(&self.plan.request.root, path)?;
             if place.is_file() { fs::remove_file(&place).at(place) } else { Ok(()) }

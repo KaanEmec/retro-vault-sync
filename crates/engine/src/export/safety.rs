@@ -3,16 +3,17 @@
 use super::manifest::temporary;
 use super::place::{Problem, problem};
 use super::report::Report;
-use super::testing::{file, one_file, paths, planned, single, whole};
+use super::testing::{file, on_device, one_file, paths, planned, single, whole};
 use super::transfer::{OLD_LISTS, SETTLED, keep_old};
 use super::write::{resume, write};
-use super::{Answer, Plan, Reason, Request, State, What};
+use super::{Answer, Plan, PlannedFile, Reason, Request, State, What};
 use crate::catalog::files::FileKind;
 use crate::progress::Progress;
 use crate::testing::{media, put, vault};
 use crate::vault::Vault;
 use crate::{Error, backup};
 use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -320,15 +321,7 @@ fn export_safety_a_list_that_cannot_be_read_stays_and_the_other_consoles_go_on()
     for target in formats::rules::all() {
         let card = dir.path().join(&target.id);
         fs::create_dir(&card).unwrap();
-        let mut request = whole(&target.id, &card, &["gba", "nes"]);
-        let roots = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"].map(|r| Some(r.to_string()));
-        request.root_on_device = roots
-            .into_iter()
-            .find(|root| {
-                let root_on_device = root.clone();
-                planned(&vault, &Request { root_on_device, ..request.clone() }).blockers.is_empty()
-            })
-            .flatten();
+        let request = on_device(&vault, whole(&target.id, &card, &["gba", "nes"]));
         export(&vault, &request);
         let plan = planned(&vault, &request);
         let lists: Vec<String> =
@@ -352,5 +345,93 @@ fn export_safety_a_list_that_cannot_be_read_stays_and_the_other_consoles_go_on()
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(card.join(bad), fs::Permissions::from_mode(0o644)).unwrap();
         assert!(fs::read(card.join(bad)).unwrap() == before, "{}", target.id);
+    }
+}
+
+/// Two games with covers, where other people's things are in the way.
+fn blocked_card() -> (TempDir, Vault, PathBuf) {
+    let (dir, vault, card) = card();
+    for title in ["Kite", "Orbit"] {
+        let mut release = one_file(&vault, "gba", title, "gba");
+        release.details = crate::testing::details(None, &[(Field::Title, &format!("The {title}"))]);
+        let picture = fixtures::png(30, 40, [title.len() as u8, 3, 3]);
+        let cover =
+            put(&vault, FileKind::Media, &format!("media/gba/covers/{title}.png"), &picture);
+        release.media = vec![media(cover, MediaType::Cover)];
+        vault.catalog.add_release(&release).unwrap();
+    }
+    fixtures::write(&card, "Roms/GBA/Kite.gba/notes.txt", b"theirs");
+    fixtures::write(&card, "Roms/GBA/Imgs", b"theirs");
+    (dir, vault, card)
+}
+
+#[test]
+fn export_safety_a_folder_and_a_file_in_the_way_are_conflicts_in_plain_words() {
+    let (_dir, vault, card) = blocked_card();
+    let mut request = whole("onion", &card, &["gba"]);
+    let paths = ["Roms/GBA/Kite.gba", "Roms/GBA/Imgs/Kite.png", "Roms/GBA/Imgs/Orbit.png"];
+    // A yes can't help, because neither is replaced.
+    request.answers = paths.map(|path| (path.to_string(), Answer::Replace)).into();
+    let plan = planned(&vault, &request);
+    let in_folder = Reason::FileThere { name: "Roms/GBA/Imgs".into() };
+    for (path, reason) in paths.into_iter().zip([Reason::FolderThere, in_folder.clone(), in_folder])
+    {
+        let file = file(&plan, path);
+        assert_eq!((file.state, file.reason.as_ref()), (State::Conflicting, Some(&reason)));
+        assert!(!plan.is_written(file), "{path}");
+    }
+
+    let report = export(&vault, &request);
+    assert_eq!(report.failed, []);
+    let skipped: Vec<_> = report.skipped.iter().filter_map(|item| item.path.as_deref()).collect();
+    assert_eq!(skipped, paths);
+    assert_eq!(report.games, 1, "a folder is no game");
+    let list = read(&card, "Roms/GBA/miyoogamelist.xml");
+    assert!(list.contains("The Orbit") && !list.contains("Kite") && !list.contains("Imgs"));
+    assert_eq!(read(&card, "Roms/GBA/Kite.gba/notes.txt"), "theirs");
+    assert_eq!(read(&card, "Roms/GBA/Imgs"), "theirs");
+}
+
+#[test]
+fn export_safety_what_gets_in_the_way_after_the_plan_is_told_in_plain_words() {
+    let (_dir, vault, card) = blocked_card();
+    let theirs = card.with_file_name("theirs");
+    fs::rename(card.join("Roms"), &theirs).unwrap();
+    let plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    fs::rename(theirs, card.join("Roms")).unwrap();
+    let (_, report) = write(&vault, plan, &()).unwrap();
+    let reasons: Vec<_> = report.failed.into_iter().map(|item| item.reason).collect();
+    let in_folder = Reason::FileThere { name: "Roms/GBA/Imgs".into() };
+    assert_eq!(reasons, [Reason::FolderThere, in_folder.clone(), in_folder]);
+    assert_eq!(report.games, 1);
+}
+
+/// A file where a whole console, all lists or everything has to go, for every target.
+#[test]
+fn export_safety_no_target_answers_a_file_in_the_way_with_an_error_of_the_system() {
+    let (dir, vault, _) = blocked_card();
+    for target in formats::rules::all() {
+        let root = dir.path().join(&target.id);
+        fs::create_dir(&root).unwrap();
+        let request = on_device(&vault, whole(&target.id, &root, &["gba"]));
+        let plan = planned(&vault, &request);
+        let folders = plan.files.iter().flat_map(|file| Path::new(&file.path).ancestors().skip(1));
+        let folders = folders.filter(|folder| *folder != Path::new(""));
+        let folders: BTreeSet<PathBuf> = folders.map(Path::to_path_buf).collect();
+        for (number, folder) in folders.iter().enumerate() {
+            let root = dir.path().join(format!("{} {number}", target.id));
+            fixtures::write(&root, folder.to_str().unwrap(), b"theirs");
+            let request = Request { root: root.clone(), ..request.clone() };
+            let plan = planned(&vault, &request);
+            let is_told =
+                |file: &&PlannedFile| matches!(file.reason, Some(Reason::FileThere { .. }));
+            assert!(plan.files.iter().any(|file| is_told(&file)), "{}: {folder:?}", target.id);
+            // Writing each of them would take too long.
+            if number == 0 {
+                let (_, report) = write(&vault, plan, &()).unwrap();
+                assert_eq!(report.failed, [], "{}: {folder:?}", target.id);
+                assert_eq!(fs::read(root.join(folder)).unwrap(), b"theirs");
+            }
+        }
     }
 }

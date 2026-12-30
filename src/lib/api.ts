@@ -107,6 +107,8 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
+  /** What is chosen, at once. Only the plan knows what is there already or can't go along. */
+  exportTotal(request: T.ExportRequest): Promise<T.ExportTotal>
   /** Writes nothing. Call it again after every change of the request. */
   planExport(request: T.ExportRequest): Promise<T.ExportPlan>
   plannedFiles(
@@ -232,6 +234,7 @@ const tauri: Api = {
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
+  exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),
   plannedFiles: (planId, state, offset, limit) =>
     invoke('planned_files', { planId, state, offset, limit }),

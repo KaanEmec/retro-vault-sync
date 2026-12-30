@@ -35,7 +35,7 @@ fn is_about(error: &Error, list: &Path) -> bool {
     }
 }
 
-fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> Request {
+pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> Request {
     let is_left_out = |kind: &MediaType| !request.media.contains(kind);
     Request {
         target: request.target_id.clone(),

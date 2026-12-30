@@ -16,6 +16,7 @@ use crate::system_files::GameRef;
 use engine::Error;
 use engine::catalog::search::SystemTotal;
 use engine::export::place;
+use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write::{self, Leftover};
@@ -169,6 +170,8 @@ pub struct Conflict {
     pub title: Option<String>,
     pub vault_bytes: u64,
     pub destination_bytes: u64,
+    /// Why it can't be replaced.
+    pub blocked: Option<String>,
     pub answer: Option<Answer>,
 }
 
@@ -179,6 +182,19 @@ pub struct Planned {
     blockers: Vec<Blocker>,
     /// State of the library that the plan was made for.
     changes: u64,
+}
+
+/// Games and bytes that are chosen, before a plan says what really has to be copied.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ExportTotal {
+    pub games: u64,
+    pub bytes: u64,
+}
+
+pub fn export_total(app: &App, request: ExportRequest) -> Result<ExportTotal> {
+    let request = request::engine_request(&request, None);
+    let (games, bytes) = app.read(|vault| Ok(plan::total(&vault.catalog, &request)?))?;
+    Ok(ExportTotal { games, bytes })
 }
 
 pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
@@ -209,7 +225,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         games: plan.included().count(),
         new_games: plan.included().filter(|game| game.is_new).count(),
         excluded_games: plan.games.iter().filter(|game| game.excluded.is_some()).count(),
-        bytes: plan.size(|file| is_written(&plan, file)),
+        bytes: plan.size(|file| plan.is_written(file)),
         free_bytes: plan.space.free,
         systems: systems(&plan, vault.catalog.totals()?),
         media: media(&plan),
@@ -290,12 +306,6 @@ fn notices(plan: &Plan) -> Vec<String> {
     notices
 }
 
-fn is_written(plan: &Plan, file: &engine_export::PlannedFile) -> bool {
-    let replaces = plan.request.answers.get(&file.path) == Some(&Answer::Replace);
-    matches!(file.state, State::New | State::Updated)
-        || (file.state == State::Conflicting && replaces)
-}
-
 fn title(plan: &Plan, file: &engine_export::PlannedFile) -> Option<String> {
     Some(plan.games[file.game?].title.clone())
 }
@@ -311,6 +321,7 @@ fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
         title: title(plan, file),
         vault_bytes: file.size,
         destination_bytes: size_there(plan, file).unwrap_or_default(),
+        blocked: file.reason.as_ref().filter(|_| file.is_blocked()).map(Reason::text),
         answer: plan.request.answers.get(&file.path).copied(),
     })
 }
@@ -364,7 +375,7 @@ fn media(plan: &Plan) -> Vec<ExportMedia> {
     let of_kind = |kind: MediaType| {
         let is_open = |file: &&engine_export::PlannedFile| {
             file.what == What::Media(kind)
-                && (is_written(plan, file) || file.reason == Some(Reason::LeftOut))
+                && (plan.is_written(file) || file.reason == Some(Reason::LeftOut))
         };
         let (files, bytes) = plan
             .files

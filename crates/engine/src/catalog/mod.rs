@@ -32,6 +32,7 @@ pub const FILE_NAME: &str = "library.sqlite";
 const MIGRATIONS: &[&str] = &[
     concat!(include_str!("schema.sql"), include_str!("search.sql")),
     include_str!("schema_2.sql"),
+    include_str!("schema_3.sql"),
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

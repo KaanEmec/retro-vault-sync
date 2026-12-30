@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/svelte'
+import type { Api } from '../../lib/api'
 import { app } from '../../lib/app.svelte'
 import { manyGames } from '../../lib/mock'
 import { MB } from '../../lib/mock/games'
@@ -7,6 +8,7 @@ import {
   changePlans,
   chooseLibrary,
   headline,
+  openExport,
   openReview,
   startButton,
   summary,
@@ -179,6 +181,46 @@ test('ticks made while a plan is worked out are planned together', async () => {
   await waitFor(() => expect(startButton()).toBeEnabled())
   expect(most).toBe(1)
   expect(scopes.at(-1)).toEqual(['psx', 'gba'])
+})
+
+/** Holds back every plan until the answer is called. */
+function holdPlans(api: Api) {
+  const plan = api.planExport
+  let finish = () => {}
+  const held = new Promise<void>((done) => (finish = done))
+  api.planExport = async (request) => {
+    await held
+    return plan(request)
+  }
+  return finish
+}
+const totals = () => summary().querySelector('.between')!
+
+test('the total follows every tick at once, long before the plan', async () => {
+  const { user, api } = await openReview('MinUI')
+  expect(totals()).toHaveTextContent('36 games 3.34 GB')
+  const finish = holdPlans(api)
+  await user.click(tick('PlayStation'))
+  await waitFor(() => expect(totals()).toHaveTextContent(/^2\d games About [\d.]+ MB$/))
+  await user.click(button('None'))
+  await waitFor(() => expect(totals()).toHaveTextContent('0 games About 0 B'))
+  await user.click(button('All'))
+  await waitFor(() => expect(totals()).toHaveTextContent('36 games About 3.34 GB'))
+  expect(startButton()).toBeDisabled()
+  finish()
+  await waitFor(() => expect(startButton()).toBeEnabled())
+  expect(totals()).toHaveTextContent('36 games 3.34 GB')
+})
+
+test('the total is there before the first plan', async () => {
+  const { user, api } = await openExport()
+  const finish = holdPlans(api)
+  const chosen = chooseLibrary(user, 'MinUI')
+  expect(await screen.findByText('About 3.34 GB')).toBeVisible()
+  expect(screen.getByText('36 games')).toBeVisible()
+  finish()
+  await chosen
+  expect(startButton()).toHaveTextContent('Export 36 games')
 })
 
 test('a search asks once and not for every system', async () => {

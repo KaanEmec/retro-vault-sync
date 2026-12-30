@@ -921,6 +921,7 @@ export const text = {
     summary: 'Export summary',
     space: 'Space this export takes',
     noFit: 'Does not fit',
+    about: (size: number) => `About ${bytes(size)}`,
     left: (free: number) => `${bytes(free)} left after export`,
     programText: 'It could undo the export. Close it, then check again.',
     otherFolder: 'Choose another folder',

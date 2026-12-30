@@ -10,6 +10,7 @@ type ExportApi = Pick<
   | 'drives'
   | 'inspectDestination'
   | 'exportTargets'
+  | 'exportTotal'
   | 'planExport'
   | 'plannedFiles'
   | 'warningGames'
@@ -49,15 +50,20 @@ export function exportApi(world: World): ExportApi {
   }
   const plans = new Map<string, { plan: T.ExportPlan; added: MockGame[]; kept: MockGame[] }>()
 
+  /** The ticked games. */
+  function chosenFor({ scope }: T.ExportRequest) {
+    const added = new Set(scope.added)
+    const removed = new Set(scope.removed)
+    return world.games.filter((game) =>
+      scope.systems.includes(game.system) ? !removed.has(game.id) : added.has(game.id),
+    )
+  }
+
   function plan(request: T.ExportRequest): T.ExportPlan {
     const target =
       targets.find((target) => target.id === request.targetId) ??
       fail('invalid', `There is no target ${request.targetId}`)
-    const added = new Set(request.scope.added)
-    const removed = new Set(request.scope.removed)
-    const ticked = (game: MockGame) =>
-      request.scope.systems.includes(game.system) ? !removed.has(game.id) : added.has(game.id)
-    const chosen = world.games.filter(ticked)
+    const chosen = chosenFor(request)
     const ready = chosen.filter((game) => game.status === 'verified')
     const isReady = new Set(ready)
     const there = installed[`${target.product} in ${request.path}`] ?? new Set()
@@ -111,7 +117,7 @@ export function exportApi(world: World): ExportApi {
             .map((game) => {
               const path = `ES-DE/downloaded_media/gba/covers/${game.base}.png`
               const answer = request.answers.find((answer) => answer.path === path)?.action ?? null
-              const sizes = { vaultBytes: MB, destinationBytes: 420000 }
+              const sizes = { vaultBytes: MB, destinationBytes: 420000, blocked: null }
               return { path, title: titleOf(game), ...sizes, answer }
             })
         : []
@@ -156,7 +162,7 @@ export function exportApi(world: World): ExportApi {
       freeBytes,
       systems: systems.map(({ id }) => {
         const own = world.games.filter((game) => game.system === id)
-        const some = own.filter(ticked)
+        const some = chosen.filter((game) => game.system === id)
         const counts = { chosen: some.length, total: own.length, bytes: total(some) }
         return { system: id, folder: id, ...counts, unsupported: null }
       }),
@@ -205,6 +211,14 @@ export function exportApi(world: World): ExportApi {
       }
     },
     exportTargets: async () => targets,
+    async exportTotal(request) {
+      const ready = chosenFor(request).filter((game) => game.status === 'verified')
+      const supported = mediaOf[targets.find(({ id }) => id === request.targetId)!.product]!
+      const kinds = request.media.filter((kind) => supported.includes(kind))
+      const media = ready.flatMap((game) => kinds.filter((kind) => game.media.includes(kind)))
+      const bytes = media.reduce((sum, kind) => sum + mediaBytes(kind), total(ready))
+      return { games: ready.length, bytes }
+    },
     planExport: async (request) => plan(request),
     async plannedFiles(id, state, offset, limit) {
       const { plan, added, kept } = find(id)

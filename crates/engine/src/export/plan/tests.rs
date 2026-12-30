@@ -256,7 +256,9 @@ fn export_plan_says_when_nothing_is_chosen_or_the_drive_is_full() {
     look.space.free = 10_000;
     let target = rules::get("onion").unwrap();
     let plan = build(&vault, request, target, look, &()).unwrap();
-    assert_eq!(plan.blockers, [Blocker::Space { missing: (32 << 10) - 10_000 }]);
+    let space = Blocker::Space { missing: (32 << 10) - 10_000 };
+    assert_eq!(space.text(), "You need 23 KB more space at the destination.");
+    assert_eq!(plan.blockers, [space]);
 }
 
 #[test]
@@ -283,4 +285,35 @@ fn export_plan_brings_the_bios_sets_of_a_single_arcade_game_without_listing_them
     let plan = planned(&vault, &request);
     assert_eq!(paths(&plan), ["Roms/NEOGEO/orbitk.zip", "Roms/NEOGEO/neogeo.zip"]);
     assert_eq!(plan.included().count(), 1);
+}
+
+#[test]
+fn export_plan_and_the_quick_total_agree_about_an_empty_card() {
+    let (dir, vault) = vault();
+    let mut releases = Vec::new();
+    for (title, size) in [("Orbit", 10_000), ("Kite", 300)] {
+        let mut release = one_file(&vault, "gba", title, "gba");
+        for (kind, name) in [(MediaType::Cover, "png"), (MediaType::Video, "mp4")] {
+            let path = format!("media/gba/{}/{title}.{name}", kind.folder());
+            release.media.push(media(put(&vault, FileKind::Media, &path, &vec![1; size]), kind));
+        }
+        releases.push(vault.catalog.add_release(&release).unwrap());
+    }
+    // A target without a folder for this console leaves its games out.
+    single(&vault, "wiiu", "Tide", "wux");
+    let total = |request: &Request| total(&vault.catalog, request).unwrap();
+    let mut request = whole("onion", &card(&dir), &["gba", "wiiu"]);
+    for (target, without) in
+        [("onion", vec![]), ("es-de-linux", vec![]), ("es-de-linux", vec![MediaType::Video])]
+    {
+        request.target = target.into();
+        request.without = without;
+        let plan = plan(&vault, request.clone(), &()).unwrap();
+        let copied = plan
+            .size(|file| matches!(file.what, What::Game | What::Media(_)) && plan.is_written(file));
+        assert_eq!(total(&request), (plan.included().count() as u64, copied), "{target}");
+    }
+    let all = total(&request);
+    request.scope.removed = releases;
+    assert_eq!((all.0 - total(&request).0, total(&whole("onion", &card(&dir), &[])).0), (2, 0));
 }

@@ -12,6 +12,16 @@ folders = "koriki"
 file_systems = ["FAT32"]
 bios = "BIOS"
 saves = ["Saves/RA_saves", "Saves/RA_states"]
+steps = [
+  "Restart the device. This step is not confirmed.",
+]
+help = [
+  "Koriki finds a game by its folder and its file type.",
+  "Where games and BIOS files go: https://github.com/Rparadise-Team/Koriki/wiki/En:-02.-Content-installation",
+]
+not_established = [
+  "Whether Koriki lists games in subfolders.",
+]
 media_not_kept = [
   "back_cover",
   "physical_media",

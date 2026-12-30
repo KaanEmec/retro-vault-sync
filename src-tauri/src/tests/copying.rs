@@ -1,5 +1,7 @@
 use super::*;
-use crate::export::{ExportRequest, plan_export, planned_files, start_export};
+use crate::export::{
+    Blocker, ConflictAnswer, ExportRequest, plan_export, planned_files, start_export,
+};
 use crate::import::{cancel_task, plan_import};
 use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
@@ -8,7 +10,7 @@ use crate::report::{report, save_report};
 use crate::system_files::{check_file, system_file_details};
 use crate::vault::open_vault;
 use engine::catalog::operations::StopReason;
-use engine::export::{Scope, State};
+use engine::export::{Answer, Scope, State};
 use engine::locate::{Certainty, Wanted};
 use engine::progress::Progress;
 use engine::vault::Vault;
@@ -342,6 +344,21 @@ fn what_nobody_knows_is_apart_from_the_warnings() {
     let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
     assert!(plan.not_known.iter().any(|one| one.text.contains(".zip") && one.games == 1));
     assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
+}
+
+#[test]
+fn a_folder_with_the_name_of_a_game_is_told_and_can_only_be_kept() {
+    let desk = Desk::with_games();
+    let path = "ROMs/gba/Orbit (USA).gba";
+    fs::create_dir_all(desk.path("card").join(path)).unwrap();
+    let mut request = everything(&desk, "es-de-linux", "card");
+    let plan = plan_export(&desk.app, request.clone()).unwrap();
+    let [conflict] = &plan.conflicts[..] else { panic!("{:?}", plan.conflicts) };
+    assert!(conflict.blocked.as_ref().unwrap().starts_with("A folder with this name is there."));
+    request.answers = vec![ConflictAnswer { path: path.into(), action: Answer::Keep }];
+    let kept = plan_export(&desk.app, request).unwrap();
+    assert_eq!((kept.games, kept.bytes), (plan.games, plan.bytes));
+    assert!(!kept.blockers.iter().any(|blocker| matches!(blocker, Blocker::Conflicts { .. })));
 }
 
 #[test]

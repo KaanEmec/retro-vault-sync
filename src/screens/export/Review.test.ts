@@ -143,6 +143,22 @@ test('a file someone else put there is kept or replaced by choice', async () => 
   expect(screen.getByLabelText(bitstream)).toHaveDisplayValue('Replace')
 })
 
+test('a folder with the name of a file is named, and the file can only be left out', async () => {
+  const blocked = 'A folder with this name is there.'
+  const { user } = await planned(({ conflicts, request }) => {
+    const answer = request.answers[0]?.action ?? null
+    const conflict = { path: 'ROMs/gba/Orbit.gba', title: 'Orbit', vaultBytes: 1 }
+    conflicts = [{ ...conflict, destinationBytes: 0, blocked, answer }]
+    if (answer) return { conflicts }
+    return { conflicts, outcome: 'blocked', blockers: [{ cause: 'conflicts', files: 1 }] }
+  })
+  expect(summary()).toHaveTextContent(blocked)
+  const choice = screen.getByLabelText<HTMLSelectElement>('ROMs/gba/Orbit.gba')
+  expect([...choice.options].map((option) => option.text)).toEqual(['Choose', 'Keep'])
+  await user.selectOptions(choice, 'Keep')
+  await waitFor(() => expect(startButton()).toBeEnabled())
+})
+
 test('another destination clears every earlier answer and accepted risk', async () => {
   const { user } = await openReview('ES-DE', 'Linux')
   await user.click(tick('Continue without this file'))

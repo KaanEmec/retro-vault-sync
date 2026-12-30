@@ -7,7 +7,7 @@ use crate::database::{credits, game_database};
 use crate::destinations::{drives, export_targets, inspect_destination};
 use crate::details::{Recognised, game_details};
 use crate::export::covers::ChosenCover;
-use crate::export::{NotKnown, plan_export, planned_files};
+use crate::export::{NotKnown, export_total, plan_export, planned_files};
 use crate::library::{library_summary, list_games, removal_preview};
 use crate::report::report;
 use crate::system_files::{system_file_details, system_files};
@@ -114,6 +114,7 @@ fn an_export_sends_the_shapes_of_the_border() {
     check("Destination", &inspect_destination(app, desk.path("card")).unwrap());
     let plan = plan_export(app, copying::everything(&desk, "es-de-linux", "card")).unwrap();
     check("ExportPlan", &plan);
+    check("ExportTotal", &export_total(app, plan.request.clone()).unwrap());
     check("ExportRequest", &plan.request);
     check("ExportSystem", &plan.systems[0]);
     check("ExportMedia", &plan.media[0]);

@@ -2,8 +2,8 @@ use super::*;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::Role;
 use crate::export::Answer;
-use crate::export::testing::{one_file, planned, restarted, single, whole};
-use crate::testing::{media, part, put, vault, voyage};
+use crate::export::testing::{on_device, one_file, planned, restarted, single, whole};
+use crate::testing::{game, media, part, put, vault, voyage};
 use fixtures::{Snapshot, png};
 use formats::model::MediaType;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -116,9 +116,7 @@ fn export_write_killed_anywhere_leaves_no_list_that_names_an_absent_file() {
             resume(&vault, operation.id, &()).unwrap();
         }
         assert_eq!(listed(&card).iter().filter(|path| !path.is_file()).count(), 0);
-        let nothing = Snapshot::take(tempfile::tempdir().unwrap().path());
-        let left = nothing.diff(&Snapshot::take(&card));
-        assert!(!format!("{left:?}").contains(".part"), "step {step}");
+        assert!(!paths_below(&card).iter().any(|path| path.ends_with(".part")), "step {step}");
         assert!(planned(&vault, &whole("onion", &card, &["gba", "nes"])).is_up_to_date());
     }
     assert!(finished, "the last step has to be behind the end");
@@ -280,6 +278,29 @@ fn export_write_discard_takes_only_the_unfinished_copy() {
 }
 
 #[test]
+fn export_write_that_goes_on_without_enough_room_says_how_much_is_missing() {
+    let (_dir, vault, card) = library();
+    let plan = planned(&vault, &whole("onion", &card, &["gba"]));
+    let kill = Kill { after: 1, steps: AtomicU32::new(0) };
+    assert!(catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &kill))).is_err());
+    let vault = restarted(vault);
+    // A game that no drive has room for is in the vault since.
+    let large = "roms/gba/Large.gba";
+    let file = crate::testing::listed_file(&vault.catalog, FileKind::Rom, large, 5 << 50);
+    let mut release = game("gba", "Large");
+    release.parts = vec![part("Large.gba", file, Role::Entry)];
+    vault.catalog.add_release(&release).unwrap();
+    let id = vault.catalog.operations().unwrap()[0].id;
+    let Err(Error::Refused(why)) = resume(&vault, id, &()) else { panic!("it went on") };
+    let missing = why
+        .strip_prefix("You need ")
+        .and_then(|why| why.strip_suffix(" more space at the destination."));
+    let (number, unit) = missing.unwrap_or_else(|| panic!("{why}")).split_once(' ').unwrap();
+    let number: f64 = number.parse().unwrap();
+    assert!(unit == "TB" && (4900.0..5121.0).contains(&number), "{why}");
+}
+
+#[test]
 fn export_write_continues_without_an_arcade_list_that_is_gone() {
     let (dir, vault, card) = library();
     let list = dir.path().join("sets.dat");
@@ -350,6 +371,42 @@ fn export_write_finds_its_picture_again_when_the_name_lied_about_the_type() {
 }
 
 /// The engine's half of what every target promises. The formats crate checks the lists.
+/// Puts such files where macOS puts them on FAT32, while a copy has its temporary name.
+struct Companions(PathBuf);
+
+/// Everything below a folder.
+fn paths_below(folder: &Path) -> Vec<String> {
+    let nothing = Snapshot::take(tempfile::tempdir().unwrap().path());
+    nothing.diff(&Snapshot::take(folder)).added
+}
+
+impl Progress for Companions {
+    fn report(&self, _: &str, _: u64, _: u64, _: &str) {
+        for copy in paths_below(&self.0).iter().filter(|path| path.ends_with(".part")) {
+            let copy = self.0.join(copy);
+            let name = copy.file_name().unwrap().to_string_lossy();
+            fs::write(copy.with_file_name(format!("._{name}")), "from macOS").unwrap();
+        }
+    }
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn export_write_leaves_no_second_file_of_macos_beside_its_own_and_every_other_one() {
+    let (_dir, vault, card) = library();
+    let theirs = ["Roms/GBA/._Orbit.gba", "Roms/GBA/._notes.txt", "Roms/._GBA", "Roms/._FC"];
+    for path in theirs {
+        fixtures::write(&card, path, b"theirs");
+    }
+    let plan = planned(&vault, &whole("onion", &card, &["gba", "nes"]));
+    let (_, report) = write(&vault, plan, &Companions(card.clone())).unwrap();
+    assert!(report.files_written > 4);
+    let mut left = paths_below(&card);
+    left.retain(|path| path.contains("._"));
+    assert_eq!(left, ["Roms/._FC", "Roms/._GBA", "Roms/GBA/._Orbit.gba", "Roms/GBA/._notes.txt"]);
+    assert!(theirs.iter().all(|path| fs::read(card.join(path)).unwrap() == b"theirs"));
+}
+
 #[test]
 fn export_write_works_for_every_target_and_changes_nothing_the_second_time() {
     let (dir, vault, _) = library();
@@ -375,15 +432,8 @@ fn export_write_works_for_every_target_and_changes_nothing_the_second_time() {
         let card = dir.path().join(&target.id);
         fs::create_dir(&card).unwrap();
         expected.push(target.id.clone());
-        let mut request = whole(&target.id, &card, &["gba", "nes", "megadrive", "arcade"]);
-        request.root_on_device = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"]
-            .into_iter()
-            .find(|root| {
-                let root_on_device = Some(root.to_string());
-                let small = Request { root_on_device, ..whole(&target.id, &card, &["gba"]) };
-                planned(&vault, &small).blockers.is_empty()
-            })
-            .map(String::from);
+        let request = whole(&target.id, &card, &["gba", "nes", "megadrive", "arcade"]);
+        let request = on_device(&vault, request);
         let report = export(&vault, &request);
         assert_eq!(report.failed, [], "{}", target.id);
         assert!(report.games >= 15 && report.games_added == report.games, "{}", target.id);
