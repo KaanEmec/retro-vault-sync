@@ -109,6 +109,35 @@ fn trimui_write_has_no_list_and_its_pictures_beside_the_games_folder() {
     assert_eq!(game.media[0].1, "Imgs/FBNEO/a.png");
 }
 
+/// The card's own settings keep the games of the PlayStation somewhere else.
+fn moved(id: &str, entry: &str) -> ExportGame {
+    let folders = |name: &str| Some(format!("Consoles/{name}"));
+    let moved = Moved { games: folders("PSX"), pictures: folders("Art") };
+    with_media(
+        id,
+        ExportGame { moved, ..titled(id, "psx", entry, "The Voyage") },
+        MediaType::Cover,
+        "png",
+    )
+}
+
+#[test]
+fn a_moved_console_folder_takes_its_list_pictures_and_caches_along() {
+    let game = moved("onion", "Voyage.m3u");
+    assert_eq!(game.media[0].1, "Consoles/Art/Voyage.png");
+    let caches: Vec<String> =
+        target("onion").delete.iter().map(|path| place(target("onion"), path, &game)).collect();
+    assert_eq!(caches, ["Consoles/PSX/PSX_cache6.db", "Consoles/PSX/PSX_cache2.db"]);
+    let mut card = Card::default();
+    assert_eq!(paths(&card.update("onion", None, &[game])), ["Consoles/PSX/miyoogamelist.xml"]);
+    let list = card.text("Consoles/PSX/miyoogamelist.xml");
+    assert!(list.contains("<path>./Voyage.m3u</path>"), "{list}");
+    assert!(list.contains("<image>./../../Consoles/Art/Voyage.png</image>"), "{list}");
+
+    let game = moved("trimui", "Voyage.m3u");
+    assert_eq!(game.media[0].1, "Consoles/Art/Voyage.png");
+}
+
 mod miyoo_family_write {
     use super::*;
 

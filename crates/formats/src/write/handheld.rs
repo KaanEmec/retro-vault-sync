@@ -65,7 +65,8 @@ fn xml_list(out: &mut Output, games: &[&ExportGame]) {
         let fields = [(Field::Title, file_stem(&entry).to_string())].into();
         let model = &games[0];
         let (system, folder) = (model.system.clone(), model.folder.clone());
-        let mut game = ExportGame { system, folder, entry, fields, media: Vec::new() };
+        let moved = model.moved.clone();
+        let mut game = ExportGame { system, folder, entry, fields, media: Vec::new(), moved };
         game.media = picture_on_card(out, &game).into_iter().collect();
         games.push(game);
     }

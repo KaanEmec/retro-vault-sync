@@ -73,6 +73,27 @@ fn a_playlist_and_its_discs_follow_the_layout_of_the_target() {
 }
 
 #[test]
+fn the_folder_for_discs_on_another_device_is_not_put_into_the_new_one() {
+    let from = |folder: &str, disc: &str| {
+        let discs = [1, 2].map(|number| format!("{folder}/{disc} {number}).chd"));
+        let parts = [("Voyage.m3u", Playlist, 0), (&discs[0], Disc, 1), (&discs[1], Disc, 2)];
+        release("Voyage", &parts)
+    };
+    for (folder, disc, layout, expected) in [
+        (".multi-disc", "Voyage (Disc", DiscLayout::Hidden, ".multi-disc/Voyage (Disc 1).chd"),
+        (".multi-disc", "Voyage (Disc", DiscLayout::Beside, "Voyage/Voyage (Disc 1).chd"),
+        ("Voyage", "Voyage (Disc", DiscLayout::Beside, "Voyage/Voyage (Disc 1).chd"),
+        ("Voyage", "Voyage (Disc", DiscLayout::Hidden, ".multi-disc/Voyage (Disc 1).chd"),
+        // Another game may have a `(Disc 1).chd` as well.
+        ("Voyage", "(Disc", DiscLayout::Hidden, ".multi-disc/Voyage/(Disc 1).chd"),
+        ("a/b", "(Disc", DiscLayout::OwnFolder, "Voyage/(Disc 1).chd"),
+    ] {
+        let placed = place(&from(folder, disc), layout, true);
+        assert_eq!(paths(&placed)[1], expected, "{folder} {layout:?}");
+    }
+}
+
+#[test]
 fn discs_without_a_playlist_get_one_where_the_target_shows_it() {
     let discs = [("Voyage (Disc 1).chd", Entry, 1), ("Voyage (Disc 2).chd", Disc, 2)];
     let placed = place(&release("", &discs), DiscLayout::Hidden, true);

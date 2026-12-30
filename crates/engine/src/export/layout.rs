@@ -65,7 +65,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
             None => return side_by_side(&parts, lead),
         }
     }
-    let others: Vec<(usize, &str)> = parts
+    let mut others: Vec<(usize, &str)> = parts
         .iter()
         .filter(|(index, _)| made.is_some() || *index != lead)
         .map(|(index, part)| (*index, part.name.as_str()))
@@ -86,7 +86,12 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     let flat = !is_playlist && (same_stem || !rewritable);
     // A cartridge with a patch or its music isn't a disc, and no launcher wants a folder for it.
     let is_disc = is_playlist || descriptors::kind_of(&name).is_some();
-    let nested = others.iter().any(|(_, other)| other.contains('/'));
+    // The folder that another device had for the discs. This one has its own.
+    let shared = if is_playlist || rewritable { shared_folder(&others).len() } else { 0 };
+    others.iter_mut().for_each(|(_, other)| *other = &other[shared..]);
+    // `Voyage/Disc 1.chd` says the game's name only with its folder.
+    let is_full = |name: &str| !name.contains('/') && (shared == 0 || name.starts_with(stem));
+    let nested = !others.iter().all(|(_, other)| is_full(other));
     let (entry, folder) = match discs {
         _ if !is_disc => (name.clone(), String::new()),
         DiscLayout::FolderAsFile => (format!("{name}/{name}"), name.clone()),
@@ -188,6 +193,14 @@ fn resolve(folder: &str, path: &str) -> Option<String> {
 
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// The folder that holds all of these, with a `/` at the end, or nothing.
+fn shared_folder<'a>(files: &[(usize, &'a str)]) -> &'a str {
+    let Some((_, first)) = files.first() else { return "" };
+    let ends = first.rmatch_indices('/').map(|(at, _)| &first[..=at]);
+    let mut shared = ends.filter(|folder| files.iter().all(|(_, file)| file.starts_with(folder)));
+    shared.next().unwrap_or_default()
 }
 
 /// How a file in `folder` names the file `to`.

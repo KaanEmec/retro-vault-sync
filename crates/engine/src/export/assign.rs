@@ -98,7 +98,9 @@ impl<'a> Assigner<'a> {
         lost: &mut Vec<String>,
     ) -> Result<Option<Reason>> {
         let base = place(self.target, &self.target.roms.path, &draft.game.listed);
-        let below: Vec<&str> = new.iter().map(|path| &path[base.len() + 1..]).collect();
+        let depth = base.split('/').count();
+        let below: Vec<&str> =
+            new.iter().filter_map(|path| path.splitn(depth + 1, '/').nth(depth)).collect();
         let own = match self.content(draft, new, &below, lost)? {
             Ok(own) => own,
             Err(reason) => return Ok(Some(reason)),

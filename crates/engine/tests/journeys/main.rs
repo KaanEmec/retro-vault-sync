@@ -1,0 +1,8 @@
+//! Whole journeys through the public functions, as the app calls them: recognise, read, plan,
+//! copy, edit, plan an export, write, report, and back into another vault.
+//!
+//! The expected files are written out by hand from what the launchers' own sources say. They
+//! never come from our writers or rule files.
+
+mod moved_folders;
+mod support;

@@ -1,7 +1,7 @@
 //! Fills the placeholders of a rule file for one game.
 
 use crate::minui::folder_tag;
-use crate::model::{ExportGame, Field};
+use crate::model::{ExportGame, Field, Moved};
 use crate::playlist::thumbnail_name;
 use crate::rules::{DiscLayout, MediaSlot, Target, Writer};
 use crate::systems;
@@ -45,9 +45,18 @@ pub(crate) fn file_stem(name: &str) -> &str {
 
 /// Where a list or another file for a game's console belongs, relative to the export root.
 pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
-    let beside_games = path.starts_with(&target.roms.path);
-    let folder = if beside_games { &game.folder } else { outside_folder(target, game) };
-    fill(target, path, game, folder, shown(target, &game.entry).stem, "")
+    let stem = shown(target, &game.entry).stem;
+    match path.strip_prefix(&target.roms.path) {
+        Some(rest) => match &game.moved.games {
+            // The files of a firmware in there are named after the folder itself.
+            Some(moved) => {
+                let name = moved.rsplit('/').next().unwrap_or(moved);
+                moved.clone() + &fill(target, rest, game, name, stem, "")
+            }
+            None => fill(target, path, game, &game.folder, stem, ""),
+        },
+        None => fill(target, path, game, outside_folder(target, game), stem, ""),
+    }
 }
 
 /// Where a picture, video or document of a game belongs, relative to the export root.
@@ -62,9 +71,17 @@ pub fn media_place(
     shared: bool,
 ) -> String {
     let shown = shown(target, &game.entry);
-    let by_tag = target.writer == Writer::Gamelist && slot.path.starts_with(&target.roms.path);
+    let below_games = slot.path.strip_prefix(&target.roms.path);
+    let by_tag = target.writer == Writer::Gamelist && below_games.is_some();
     let stem = if shared && by_tag { shown.name } else { shown.stem };
-    fill(target, &slot.path, game, outside_folder(target, game), stem, ext)
+    let (moved, path) = match (&game.moved, below_games) {
+        (Moved { pictures: Some(moved), .. }, _) => {
+            (moved.as_str(), &slot.path[slot.path.rfind('/').unwrap_or(0)..])
+        }
+        (Moved { games: Some(moved), .. }, Some(rest)) => (moved.as_str(), rest),
+        _ => ("", slot.path.as_str()),
+    };
+    moved.to_string() + &fill(target, path, game, outside_folder(target, game), stem, ext)
 }
 
 /// A few launchers name the folders for lists and pictures differently from the games' folder.

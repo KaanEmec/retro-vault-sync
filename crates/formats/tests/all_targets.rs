@@ -45,7 +45,7 @@ fn library(target: &Target) -> Vec<ExportGame> {
                 folder: row.name.into(),
                 entry: entry.to_string(),
                 fields: Field::ALL.iter().map(|field| (*field, value(*field).into())).collect(),
-                media: Vec::new(),
+                ..ExportGame::default()
             };
             game.fields.insert(Field::Title, title.to_string());
             for slot in &target.media {
