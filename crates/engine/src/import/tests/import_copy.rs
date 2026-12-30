@@ -466,6 +466,24 @@ fn layout_b_with_answers_gives_the_same_game_as_layout_a() {
 }
 
 #[test]
+fn a_picture_keeps_the_edition_and_disc_that_its_name_says() {
+    let dir = tempdir().unwrap();
+    let cover = fixtures::png(8, 8, [1, 2, 3]);
+    tree(
+        dir.path(),
+        &[
+            ("snes/Orbit (Japan) (En,Ja) (Disc 2).sfc", &rom::snes(1, false)),
+            ("snes/covers/Orbit (Japan) (En,Ja) (Disc 2).png", &cover),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    let picture = &releases(&vault)[0].media[0];
+    let said = (picture.region.as_deref(), picture.language.as_deref(), picture.disc);
+    assert_eq!(said, (Some("Japan"), Some("En; Ja"), Some(2)));
+}
+
+#[test]
 fn two_pictures_that_fit_equally_well_become_a_question() {
     let dir = tempdir().unwrap();
     fixtures::layout_b(dir.path());

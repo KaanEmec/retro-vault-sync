@@ -21,10 +21,6 @@ formats::named_enum! {
     }
 }
 
-formats::named_enum! {
-    HashState { Queued = "queued", Done = "done", Failed = "failed" }
-}
-
 /// A file that was just copied into the vault and compared with its source.
 #[derive(Debug, Clone)]
 pub struct NewFile {
@@ -56,8 +52,7 @@ pub struct FileHash {
     pub scope: String,
     /// `crc32`, `md5`, `sha1`.
     pub algo: String,
-    pub state: HashState,
-    pub value: Option<String>,
+    pub value: String,
     /// Bytes the digest covers.
     pub size: Option<u64>,
 }
@@ -181,9 +176,9 @@ impl Catalog {
         self.batch(|| {
             for hash in hashes {
                 self.execute(
-                    "INSERT OR REPLACE INTO file_hashes (file_id, scope, algo, state, value, size)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    (file, &hash.scope, &hash.algo, hash.state.as_str(), &hash.value, hash.size),
+                    "INSERT OR REPLACE INTO file_hashes (file_id, scope, algo, value, size)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    (file, &hash.scope, &hash.algo, &hash.value, hash.size),
                 )?;
             }
             // The game database may know the game by them.
@@ -206,7 +201,6 @@ impl Catalog {
                 let hash = FileHash {
                     scope: r.get("scope")?,
                     algo: r.get("algo")?,
-                    state: named(r, "state", HashState::parse)?,
                     value: r.get("value")?,
                     size: r.get("size")?,
                 };

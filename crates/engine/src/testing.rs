@@ -54,7 +54,6 @@ pub fn game(system: &str, title: &str) -> NewRelease {
         details: details(None, &[(Field::Title, title)]),
         parts: Vec::new(),
         media: Vec::new(),
-        record: None,
     }
 }
 
@@ -104,12 +103,8 @@ pub fn voyage(vault: &Vault) -> i64 {
         extra: vec![("x-fixture".into(), "keep this field".into())],
         ..SourceEntry::default()
     };
-    let release = NewRelease {
-        details,
-        parts,
-        media: covers.to_vec(),
-        record: Some(record),
-        ..game("psx", "")
-    };
-    catalog.add_release(&release).unwrap()
+    let release = NewRelease { details, parts, media: covers.to_vec(), ..game("psx", "") };
+    let id = catalog.add_release(&release).unwrap();
+    catalog.keep_record(source, Some(id), &record).unwrap();
+    id
 }

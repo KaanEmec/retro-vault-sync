@@ -139,7 +139,7 @@ fn keep(
 
 pub(crate) fn raw<'a>(hashes: &'a [FileHash], algo: &str) -> &'a str {
     let hash = hashes.iter().find(|hash| hash.scope == RAW && hash.algo == algo);
-    hash.and_then(|hash| hash.value.as_deref()).unwrap_or_default()
+    hash.map(|hash| hash.value.as_str()).unwrap_or_default()
 }
 
 /// The same facts in the form that the BIOS rules compare.
@@ -151,9 +151,9 @@ pub(crate) fn facts(name: &str, hashes: &[FileHash]) -> bios::Found {
             members.push(bios::Member { name: name.into(), ..bios::Member::default() });
             members.len() - 1
         });
-        match (hash.algo.as_str(), &hash.value) {
-            ("crc32", Some(value)) => members[at].crc32 = u32::from_str_radix(value, 16).ok(),
-            ("md5", Some(value)) => members[at].md5.clone_from(value),
+        match hash.algo.as_str() {
+            "crc32" => members[at].crc32 = u32::from_str_radix(&hash.value, 16).ok(),
+            "md5" => members[at].md5.clone_from(&hash.value),
             _ => {}
         }
     }

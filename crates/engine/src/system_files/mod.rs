@@ -227,7 +227,6 @@ fn stored(vault: &Vault, games: Option<&[Games]>) -> Result<Vec<Entry>> {
             group: match use_.group {
                 SystemGroup::Bios => Group::Bios,
                 SystemGroup::Firmware => Group::Firmware,
-                SystemGroup::Support => Group::Support,
             },
             name: use_.name,
             systems: vec![use_.system],
@@ -416,7 +415,7 @@ impl Wanted {
             system: self.system.clone(),
             role: match sources::use_for(&self.system, first).group {
                 SystemGroup::Firmware => Group::Firmware,
-                SystemGroup::Bios | SystemGroup::Support => Group::Bios,
+                SystemGroup::Bios => Group::Bios,
             },
             emulator: self.emulator.clone(),
             region: self.region(),

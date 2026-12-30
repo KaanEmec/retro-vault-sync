@@ -4,7 +4,7 @@
 use super::again::{self, Held, KnownFiles, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
 use super::journal::{Plan, Report, ReportItem, check_drive, drive_id, stopped};
-use super::layout::{numbered, part_paths};
+use super::layout::{new_media, numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
@@ -196,7 +196,7 @@ impl<'a> Run<'a> {
                     self.check_connected()?;
                     let name = match step {
                         Step::Game(game) => plan::title(game),
-                        Step::Loose(loose) => name_of(&loose.file),
+                        Step::Loose(loose) => loose.file.name(),
                     };
                     self.batch.failed.push(ReportItem { name, detail: reason });
                 }
@@ -409,21 +409,13 @@ impl<'a> Run<'a> {
                 // The game is worth more than its cover.
                 Err(Failure::File(reason)) => {
                     self.check_connected()?;
-                    let name = name_of(&picture.file);
+                    let name = picture.file.name();
                     self.batch.failed.push(ReportItem { name, detail: reason });
                     continue;
                 }
                 Err(stop) => return Err(stop),
             };
-            let media = NewMedia {
-                file: 0,
-                kind: picture.kind,
-                region: picture.region.clone(),
-                language: None,
-                disc: None,
-                source: Some(self.source_id),
-            };
-            found.push((media, slot));
+            found.push((new_media(picture, self.source_id), slot));
         }
         Ok(found)
     }
@@ -448,7 +440,7 @@ impl<'a> Run<'a> {
             && new[index].lost.is_none()
         {
             let folder = media_folder(system, kind);
-            let kind = extension(&name_of(file));
+            let kind = extension(&file.name());
             let mut paths = self.stage.choose(|number| Wanted {
                 files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
                 own_folder: None,
@@ -479,7 +471,7 @@ impl<'a> Run<'a> {
         }
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
         let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);
-        let name = name_of(&loose.file);
+        let name = loose.file.name();
         let mut new = Vec::new();
         let file = self.picture(&loose.file, loose.kind, system, stem(&name), &mut new)?;
         self.batch.loose.push(LooseWork {
@@ -491,8 +483,4 @@ impl<'a> Run<'a> {
         });
         Ok(())
     }
-}
-
-fn name_of(file: &SourceFile) -> String {
-    file.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }

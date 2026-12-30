@@ -228,7 +228,6 @@ impl Run<'_> {
                 details,
                 parts,
                 media,
-                record: None,
             })?;
             catalog.merge_fields(release, &guesses)?;
             if let Some(found) = &game.arcade {

@@ -66,7 +66,7 @@ pub(super) fn read(
                     continue;
                 };
                 let (kind, guessed) = kind_of_tag(tag);
-                game.media.push(SourceMedia { kind, path, guessed, region: None });
+                game.media.push(SourceMedia { kind, path, guessed });
             }
             let file = relative.rsplit('/').next().unwrap_or(&relative);
             let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);

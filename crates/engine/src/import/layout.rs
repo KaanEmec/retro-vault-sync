@@ -1,11 +1,13 @@
 //! What a game looks like in the vault: where its files go, and the details it starts with.
 
-use super::source::FoundGame;
+use super::source::{FoundGame, FoundMedia};
 use super::stage::Wanted;
 use crate::catalog::edits::Imported;
+use crate::catalog::releases::NewMedia;
 use crate::scan::stem;
 use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
+use formats::names;
 
 /// What the source says about a game, and what the app works out for the gaps.
 pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
@@ -29,6 +31,21 @@ pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
         Imported { source: Some(source), values: fields, raw: entry.raw.clone() },
         Imported { source: None, values: guesses, raw: Fields::new() },
     )
+}
+
+/// A picture as the catalog will list it, still without its file. Its own name may say which
+/// edition or disc it shows, such as `Voyage (Japan) (Disc 2).png`.
+pub(super) fn new_media(picture: &FoundMedia, source: i64) -> NewMedia {
+    let name = names::parse(&picture.file.name(), false);
+    let mut said = name.fields();
+    NewMedia {
+        file: 0,
+        kind: picture.kind,
+        region: said.remove(&Field::Region),
+        language: said.remove(&Field::Language),
+        disc: name.disc,
+        source: Some(source),
+    }
 }
 
 /// Paths for new files of a game. A single file lies in the console's folder. Several share a

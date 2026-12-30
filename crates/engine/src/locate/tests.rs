@@ -1,5 +1,4 @@
 use super::*;
-use crate::catalog::files::HashState;
 use crate::catalog::releases::{NewPart, NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::testing::{details, game, part, put, vault, voyage};
@@ -110,8 +109,7 @@ fn one_bios_that_14_games_need_clears_one_problem_and_all_warnings() {
     let mut candidate = Candidate::read(&path, scan::single(&path).unwrap(), &()).unwrap();
     // The digest of the real file, which these bytes don't have.
     for hash in candidate.hashes.iter_mut().filter(|hash| hash.algo == "md5") {
-        assert_eq!(hash.state, HashState::Done);
-        hash.value = Some(EU_BIOS.into());
+        hash.value = EU_BIOS.into();
     }
     let missing = missing(&vault, es_de(), &system_file(&problems()[0].id)).unwrap();
     let found = missing.compare(&candidate).unwrap();

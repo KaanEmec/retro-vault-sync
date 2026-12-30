@@ -4,7 +4,7 @@ use super::edits::{FieldValue, Imported};
 use super::files::{FileHash, Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
-use formats::model::{Field, MediaType, SourceEntry};
+use formats::model::{Field, MediaType};
 use formats::names::sort_title;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -52,8 +52,6 @@ pub struct NewRelease {
     /// In order: a playlist, then its discs, each followed by its tracks.
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
-    /// The entry of `details.source` this release came from.
-    pub record: Option<SourceEntry>,
 }
 
 #[derive(Debug, Clone)]
@@ -196,9 +194,6 @@ impl Catalog {
             for &field in new.details.values.keys() {
                 let value = new.details.value(field, FieldValue::default());
                 self.put_field(release, field, &value)?;
-            }
-            if let (Some(source), Some(record)) = (new.details.source, &new.record) {
-                self.keep_record(source, Some(release), record)?;
             }
             Ok(release)
         })
@@ -360,7 +355,7 @@ impl Catalog {
         system: &str,
         members: &[FileHash],
     ) -> Result<Option<i64>> {
-        let sums = |hashes: &[FileHash]| -> BTreeSet<(Option<String>, Option<u64>)> {
+        let sums = |hashes: &[FileHash]| -> BTreeSet<(String, Option<u64>)> {
             let is_member = |h: &&FileHash| h.algo == "crc32" && h.scope.starts_with("member:");
             hashes.iter().filter(is_member).map(|h| (h.value.clone(), h.size)).collect()
         };

@@ -18,7 +18,7 @@ fn hash_one(path: &str, data: Vec<u8>) -> Vec<FileHash> {
 
 fn value<'a>(hashes: &'a [FileHash], scope: &str, algo: &str) -> &'a str {
     let hash = hashes.iter().find(|hash| hash.scope == scope && hash.algo == algo);
-    hash.and_then(|hash| hash.value.as_deref()).unwrap_or_else(|| panic!("no {algo} for {scope}"))
+    hash.map(|hash| hash.value.as_str()).unwrap_or_else(|| panic!("no {algo} for {scope}"))
 }
 
 /// Digests of `data` as they should appear for `scope`.

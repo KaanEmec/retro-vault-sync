@@ -1,6 +1,6 @@
 use super::sources::uses_of;
 use super::*;
-use crate::catalog::files::{FileHash, FileKind, HashState};
+use crate::catalog::files::{FileHash, FileKind};
 use crate::catalog::releases::{NewRelease, Role};
 use crate::scan::scan;
 use crate::testing::{details as fields, game, part, put, vault};
@@ -25,13 +25,7 @@ fn add_game(vault: &Vault, system: &str, title: &str, region: &str) -> i64 {
 }
 
 fn with_md5(md5: &str) -> Vec<FileHash> {
-    vec![FileHash {
-        scope: "raw".into(),
-        algo: "md5".into(),
-        state: HashState::Done,
-        value: Some(md5.into()),
-        size: Some(8),
-    }]
+    vec![FileHash { scope: "raw".into(), algo: "md5".into(), value: md5.into(), size: Some(8) }]
 }
 
 /// A BIOS in the vault with the given digest, which the bytes don't really have.
@@ -138,8 +132,10 @@ fn import_orbit(vault: &Vault) -> (i64, i64) {
         ..SourceEntry::default()
     };
     let values = fields(Some(source), &[(Field::Title, "Orbit")]);
-    let new = NewRelease { details: values, record: Some(record), ..game("snes", "") };
-    (source, vault.catalog.add_release(&new).unwrap())
+    let new = NewRelease { details: values, ..game("snes", "") };
+    let id = vault.catalog.add_release(&new).unwrap();
+    vault.catalog.keep_record(source, Some(id), &record).unwrap();
+    (source, id)
 }
 
 #[test]

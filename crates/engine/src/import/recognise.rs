@@ -218,9 +218,9 @@ fn forms(hashes: &[FileHash]) -> BTreeMap<&str, Fingerprint> {
         let form = forms.entry(&hash.scope).or_default();
         form.size = hash.size;
         match hash.algo.as_str() {
-            "crc32" => form.crc32 = hash.value.clone(),
-            "md5" => form.md5 = hash.value.clone(),
-            "sha1" => form.sha1 = hash.value.clone(),
+            "crc32" => form.crc32 = Some(hash.value.clone()),
+            "md5" => form.md5 = Some(hash.value.clone()),
+            "sha1" => form.sha1 = Some(hash.value.clone()),
             _ => {}
         }
     }

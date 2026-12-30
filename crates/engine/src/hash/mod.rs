@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::catalog::files::{FileHash, HashState};
+use crate::catalog::files::FileHash;
 use crate::error::IoPath;
 use crate::identify::chd;
 use crate::progress::Progress;
@@ -110,7 +110,7 @@ fn of_member(hash: FileHash, name: &str) -> FileHash {
 }
 
 fn done(scope: String, algo: &str, value: String, size: Option<u64>) -> FileHash {
-    FileHash { scope, algo: algo.into(), state: HashState::Done, value: Some(value), size }
+    FileHash { scope, algo: algo.into(), value, size }
 }
 
 enum Failure {

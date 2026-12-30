@@ -133,7 +133,6 @@ fn imported(vault: &Vault, dir: &Path) -> [PathBuf; 3] {
         kind: MediaType::Cover,
         path: art.join("snes/covers/Tide.png"),
         guessed: false,
-        region: None,
     };
     let entry = SourceEntry {
         key: "snes/Tide.sfc".into(),

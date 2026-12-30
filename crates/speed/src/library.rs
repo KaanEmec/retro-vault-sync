@@ -2,7 +2,7 @@
 
 use engine::catalog::Catalog;
 use engine::catalog::edits::Imported;
-use engine::catalog::files::{FileHash, FileKind, HashState, NewFile, Status, StoredFile};
+use engine::catalog::files::{FileHash, FileKind, NewFile, Status, StoredFile};
 use engine::catalog::questions::{NewQuestion, Proposal};
 use engine::catalog::releases::{NewMedia, NewPart, NewRelease, ReleaseKind, Role};
 use engine::catalog::system::{SettingsUse, SystemGroup, SystemUse};
@@ -249,8 +249,8 @@ impl Contents {
             details: Imported { source, values: fields, raw: Fields::new() },
             parts,
             media,
-            record: Some(record),
         })?;
+        catalog.keep_record(self.source, Some(release), &record)?;
         self.games.push(release);
         self.incomplete.extend(is_incomplete.then_some(release));
         self.problems.extend(wrong.into_iter().map(|name| (name, release)));
@@ -365,8 +365,7 @@ fn hashes(file: i64, size: u64) -> [FileHash; 3] {
     [("crc32", 8), ("md5", 32), ("sha1", 40)].map(|(algo, digits)| FileHash {
         scope: "raw".into(),
         algo: algo.into(),
-        state: HashState::Done,
-        value: Some(format!("{file:0digits$x}")),
+        value: format!("{file:0digits$x}"),
         size: Some(size),
     })
 }

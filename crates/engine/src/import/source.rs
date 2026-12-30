@@ -75,6 +75,12 @@ pub(super) struct SourceFile {
     pub modified: SystemTime,
 }
 
+impl SourceFile {
+    pub fn name(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct FoundGame {
     pub group: usize,
@@ -109,7 +115,6 @@ pub(super) struct FoundPart {
 pub(super) struct FoundMedia {
     pub file: SourceFile,
     pub kind: MediaType,
-    pub region: Option<String>,
 }
 
 impl FoundGame {
@@ -470,7 +475,6 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
     Some(FoundMedia {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
-        region: media.region.clone(),
     })
 }
 
