@@ -304,3 +304,11 @@ test('a copy that ends while the vault is read again is not shown as running', a
   await new Promise((done) => setTimeout(done, 50))
   expect(screen.queryByRole('button', { name: 'Copying' })).toBeNull()
 })
+
+test('Undo says that the system files and settings of the import stay', async () => {
+  const { user } = await importing()
+  const undo = await screen.findByRole('button', { name: 'Undo this import' }, { timeout: 4000 })
+  await user.click(undo)
+  const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+  expect(dialog).toHaveTextContent('1 system file or setting this import added stays.')
+})

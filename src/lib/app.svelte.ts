@@ -92,7 +92,7 @@ class App {
         api.onLibraryChanged(() => void this.refresh()),
         api.onVaultChanged((state) => void this.setVault(state).catch((error) => this.fail(error))),
         api.onOperation((operation) => {
-          this.heard++
+          this.heard.set(operation.id, (this.heard.get(operation.id) ?? 0) + 1)
           this.follow(operation)
         }),
         api.onDrop((paths) => this.receive(paths)),
@@ -110,8 +110,8 @@ class App {
     this.stops = []
   }
 
-  /** Operation events so far. */
-  private heard = 0
+  /** Operation events so far, by operation. */
+  private heard = new Map<number, number>()
 
   /** Use it with every answer that is a `VaultState`. */
   async setVault(state: VaultState) {
@@ -124,9 +124,9 @@ class App {
     this.error = null
     if (state.state !== 'open') return
     // Events come in order, the answer may not: one heard meanwhile is the newer news.
-    const heard = this.heard
+    const heard = new Map(this.heard)
     const [last] = await api.operations()
-    if (last && heard === this.heard) this.follow(last)
+    if (last && heard.get(last.id) === this.heard.get(last.id)) this.follow(last)
   }
 
   /** A vault opens with the games that were shown last. */

@@ -185,6 +185,9 @@
     {#if undoing.gamesAdded || undoing.gamesChanged}
       <p>{text.operation.undoText(undoing.gamesAdded, undoing.gamesChanged)}</p>
     {/if}
+    {#if undoing.systemFilesStay}
+      <p>{text.operation.systemFilesStay(undoing.systemFilesStay)}</p>
+    {/if}
     {#if undoing.editedSince.length}
       <p>{text.operation.editedSince}</p>
       <ul>

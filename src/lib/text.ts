@@ -1060,6 +1060,8 @@ export const text = {
     undoText: (games: number, changed: number) =>
       `${games === 1 ? '1 new game leaves the vault. ' : games ? `${number(games)} new games leave the vault. ` : ''}${changed === 1 ? '1 game gets its pictures and details back as they were.' : changed ? `${number(changed)} games get their pictures and details back as they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
+    systemFilesStay: (files: number) =>
+      `${count(files, 'system file or setting', 'system files and settings')} this import added ${files === 1 ? 'stays' : 'stay'}.`,
     undoYes: 'Undo import',
     undone: 'Import undone',
     undoneText: 'Your vault is as it was before.',
