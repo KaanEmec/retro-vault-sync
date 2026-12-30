@@ -35,6 +35,7 @@ impl Catalog {
     /// Notes that a site found nothing for `asked`, such as `sha1:<hex>`, so that it isn't asked
     /// again for `days`.
     pub fn remember_miss(&self, site: &str, asked: &str, days: u32) -> Result<()> {
+        self.forget_old_misses()?;
         self.execute(
             "INSERT OR REPLACE INTO online_misses (site, asked, until)
              VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?3))",
@@ -45,6 +46,7 @@ impl Catalog {
 
     /// Whether a site found nothing for `asked` not long ago.
     pub fn is_miss(&self, site: &str, asked: &str) -> Result<bool> {
+        self.forget_old_misses()?;
         let found: Vec<i64> = self.rows(
             "SELECT 1 FROM online_misses WHERE site = ?1 AND asked = ?2
                AND until > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
@@ -52,5 +54,29 @@ impl Catalog {
             |r| r.get(0),
         )?;
         Ok(!found.is_empty())
+    }
+
+    fn forget_old_misses(&self) -> Result<()> {
+        self.execute(
+            "DELETE FROM online_misses WHERE until <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            [],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sources_forget_misses_once_they_expire() {
+        let catalog = Catalog::in_memory().unwrap();
+        catalog.remember_miss("pretend", "sha1:aa", 0).unwrap();
+        catalog.remember_miss("pretend", "sha1:bb", 30).unwrap();
+        assert!(!catalog.is_miss("pretend", "sha1:aa").unwrap());
+        let kept: Vec<String> =
+            catalog.rows("SELECT asked FROM online_misses", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, ["sha1:bb"]);
     }
 }

@@ -96,7 +96,8 @@ const MIGRATIONS: &[&str] = &[
        asked TEXT NOT NULL,
        until TEXT NOT NULL,
        PRIMARY KEY (site, asked)
-     ) WITHOUT ROWID;",
+     ) WITHOUT ROWID;
+     CREATE INDEX online_misses_until ON online_misses(until);",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
