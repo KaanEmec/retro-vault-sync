@@ -80,7 +80,7 @@ pub fn add(
 }
 
 /// The file type that the content has, or `None` when it can't be used as `kind`.
-fn content_type(path: &Path, kind: MediaType) -> Result<Option<&'static str>> {
+pub(crate) fn content_type(path: &Path, kind: MediaType) -> Result<Option<&'static str>> {
     let mut head = Vec::new();
     File::open(path).at(path)?.take(16).read_to_end(&mut head).at(path)?;
     let is_zip = head.starts_with(b"PK\x03\x04");

@@ -8,6 +8,7 @@
 //! queues and the misses name games of a vault, so they are in its catalog and move with it.
 
 mod keys;
+pub mod screenscraper;
 #[cfg(test)]
 mod tests;
 
@@ -83,7 +84,7 @@ pub const SCREENSCRAPER: Site = Site {
     id: "screenscraper",
     name: "ScreenScraper",
     sends: &["checksums", "sizes", "file-names", "game-names", "consoles", "account", "app"],
-    // From the reference of its API. J22.2 adds what it needs.
+    // From the reference of its API.
     params: &[
         ("devid", "app"),
         ("devpassword", "app"),
@@ -91,6 +92,7 @@ pub const SCREENSCRAPER: Site = Site {
         ("output", "app"),
         ("romtype", "app"),
         ("gameid", "app"),
+        ("jeuid", "app"),
         ("media", "app"),
         ("ssid", "account"),
         ("sspassword", "account"),
@@ -290,8 +292,8 @@ impl Online {
     /// the person agreed, while the site asked to wait, for a parameter that the site doesn't
     /// list, and for a value that looks like a path. When the site answers that it is asked too
     /// often (429, or 503 while busy), it is left alone as long as it says, and the error is
-    /// [`Error::Wait`]. Other answers go to the site's own code: ScreenScraper's 430 (the day's
-    /// limit), 431 (too many unknown files) and 401 (closed to guests) are for J22.2.
+    /// [`Error::Wait`]. Other answers go to the site's own code, such as
+    /// [`screenscraper::ScreenScraper`] for ScreenScraper's 430, 431 and 401.
     pub fn get(&self, site: &Site, url: &str, query: &[(&str, &str)]) -> Result<Reply> {
         self.may_ask(site)?;
         // A mistake of the app's own code, not of the game: it stops the run.

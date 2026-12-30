@@ -9,6 +9,8 @@ use super::*;
 use crate::testing;
 use crate::vault::Vault;
 
+mod screenscraper;
+
 /// The key of the tests. No file of the vault and no log may hold it.
 const TEST_KEY: &str = "test-key-5b8e3d71";
 
@@ -46,6 +48,13 @@ struct Pretend {
 type Answer = (&'static str, &'static str, &'static str);
 
 fn pretend(answers: Vec<Answer>) -> Pretend {
+    serve(
+        answers.into_iter().map(|(status, headers, body)| (status, headers, body.into())).collect(),
+    )
+}
+
+/// The same with any bytes as answers, such as pictures.
+fn serve(answers: Vec<(&'static str, &'static str, Vec<u8>)>) -> Pretend {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let heads = Arc::new(Mutex::new(Vec::new()));
@@ -62,13 +71,17 @@ fn pretend(answers: Vec<Answer>) -> Pretend {
                 }
                 head.push_str(&line);
             }
-            let body = body.replace("{request}", head.lines().next().unwrap_or_default());
+            let request = head.lines().next().unwrap_or_default();
+            let body = match String::from_utf8(body) {
+                Ok(text) => text.replace("{request}", request).into_bytes(),
+                Err(bytes) => bytes.into_bytes(),
+            };
             lock(&kept).push(head);
             let reply = format!(
-                "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
-            stream.write_all(reply.as_bytes()).unwrap();
+            stream.write_all(&[reply.as_bytes(), &body].concat()).unwrap();
         }
     });
     Pretend { url, heads }
