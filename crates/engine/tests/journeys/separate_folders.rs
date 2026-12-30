@@ -7,10 +7,10 @@ use engine::export::check::Problem;
 use engine::export::place::Part;
 use engine::export::places::{parts, usual_folder};
 use engine::export::report::Report;
-use engine::export::{self, Proposal, Request, State};
+use engine::export::{self, Answer, Plan, Proposal, Request, State};
 use engine::vault::Vault;
 use fixtures::{Snapshot, bytes, png, rom, tree};
-use formats::model::{Field, MediaType};
+use formats::model::Field;
 use formats::rules::{self, Target};
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,6 +19,7 @@ use std::thread;
 use tempfile::{TempDir, tempdir};
 
 const COVERS: &str = "gba/covers";
+pub const ORBIT: &str = "gba/covers/Orbit.png";
 
 pub fn vault() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
@@ -71,6 +72,16 @@ pub fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
     add(root, root, &mut found);
     found
+}
+
+/// The request with a yes to every file that the plan asks about.
+pub fn says_yes(plan: &Plan, request: &Request) -> Request {
+    let mut request = request.clone();
+    for file in plan.files.iter().filter(|file| file.state == State::Conflicting) {
+        let shown = file.shown.clone().unwrap();
+        request.answers.insert(file.path.clone(), Answer::Replace { shown });
+    }
+    request
 }
 
 fn propose(vault: &Vault, target: &str, root: &Path, home: Option<&Path>) -> Vec<Proposal> {
@@ -154,6 +165,38 @@ fn a_card_whose_launcher_is_not_known_here_gets_no_folder_proposed() {
     assert!(lists.join("gba/gamelist.xml").is_file());
 }
 
+/// RetroDECK moved its games to a card, and the pictures stayed below the old folder of the games.
+#[test]
+fn every_part_goes_to_the_folder_that_the_window_shows() {
+    let (_dir, vault) = vault();
+    let top = tempdir().unwrap();
+    let (home, card) = (folder(top.path(), "home"), folder(top.path(), "card/roms"));
+    folder(&home, "retrodeck/ES-DE/gamelists");
+    let file = ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json";
+    let shown = |pictures: &Path| {
+        let settings = serde_json::json!({ "paths": {
+            "rd_home_path": home.join("retrodeck"),
+            "roms_path": &card,
+            "downloaded_media_path": pictures,
+        }});
+        fixtures::write(&home, file, settings.to_string().as_bytes());
+        let shown = propose(&vault, "retrodeck", &home, None);
+        assert_eq!(shown[1].folder.as_deref(), Some(pictures));
+        (accepted(request(&vault, "retrodeck", &home), &shown), shown[0].problem)
+    };
+    let pictures = folder(&home, "retrodeck/roms/media");
+    let (request, problem) = shown(&pictures);
+    assert_eq!((problem, request.folders.len()), (None, 1));
+    export_beside_settings(&vault, &request);
+    assert!(pictures.join(ORBIT).is_file() && !card.join("media").exists());
+    assert!(plan_export(&vault, &request).is_up_to_date());
+
+    // Nothing tells the pictures there from the games of a console.
+    let (request, problem) = shown(&folder(&home, "retrodeck/roms/gba"));
+    assert_eq!(problem, Some(Problem::Overlap));
+    assert!(matches!(export::plan::plan(&vault, request, &()), Err(Error::Refused(_))));
+}
+
 /// The files of the three folders are those of an export into one, so no list and no name
 /// depends on where a folder is.
 #[test]
@@ -208,99 +251,6 @@ fn compare_with_one_folder(vault: &Vault, target: &Target) {
     let again = export(vault, &request);
     assert_eq!((again.files_written, again.files_updated), (0, 0), "{}", target.id);
     assert!(before.diff(&Snapshot::take(top.path())).is_empty(), "{}", target.id);
-}
-
-#[test]
-fn two_cards_that_share_a_picture_folder_leave_each_others_files_alone() {
-    let (_dir, vault) = vault();
-    let top = tempdir().unwrap();
-    let home = folder(top.path(), "home");
-    let pictures = folder(&home, "ES-DE/downloaded_media");
-    let [first, second] = ["first", "second"].map(|name| folder(top.path(), name));
-    let of = |systems: &[&str], card: &Path| {
-        let mut request =
-            apart(request(&vault, "es-de-linux", card), &[(Part::Pictures, &pictures)]);
-        request.scope.systems = systems.iter().map(|system| system.to_string()).collect();
-        request
-    };
-    let (one, two) = (of(&["gba"], &first), of(&["gba", "psx"], &second));
-    export(&vault, &one);
-    let theirs = files(&pictures);
-    // The pictures that the first card brought are known as the app's own.
-    let plan = plan_export(&vault, &two);
-    assert_eq!(plan.count(State::Conflicting), 0);
-    let shared = plan.files.iter().filter(|file| file.state == State::Identical).count();
-    assert_eq!(shared, theirs.len());
-    export(&vault, &two);
-    assert!(theirs.iter().all(|(path, bytes)| files(&pictures).get(path) == Some(bytes)));
-
-    // A new cover through one of them is an update for the other, not a stranger's file.
-    let orbit = game(&vault, "Orbit: One");
-    let file = top.path().join("new.jpg");
-    fs::write(&file, fixtures::jpeg(30, 30, [9, 9, 9])).unwrap();
-    engine::media::add(&vault, orbit.id, MediaType::Cover, &file, &()).unwrap();
-    let new = game(&vault, "Orbit: One").media.iter().map(|media| media.id).max().unwrap();
-    vault.catalog.choose_main_media(new, MediaType::Cover).unwrap();
-    export(&vault, &one);
-    assert!(pictures.join(COVERS).join("Orbit.jpg").is_file());
-    assert!(!pictures.join(COVERS).join("Orbit.png").exists());
-    assert!(pictures.join("psx/screenshots/Harbour.png").is_file());
-    assert!(plan_export(&vault, &two).is_up_to_date());
-
-    // An export into the home folder itself has another record, and knows them as well.
-    let whole = request(&vault, "es-de-linux", &home);
-    let plan = plan_export(&vault, &whole);
-    assert_eq!(plan.count(State::Conflicting), 0);
-    export(&vault, &whole);
-    assert!(plan_export(&vault, &one).is_up_to_date());
-
-    // What a person put there stays theirs for every card.
-    fs::write(pictures.join(COVERS).join("Kite.png"), b"a picture of the person").unwrap();
-    for request in [&one, &two, &whole] {
-        assert_eq!(plan_export(&vault, request).count(State::Conflicting), 1);
-        export(&vault, request);
-    }
-    let kept = fs::read(pictures.join(COVERS).join("Kite.png")).unwrap();
-    assert_eq!(kept, b"a picture of the person");
-}
-
-#[test]
-fn a_folder_in_the_vault_or_in_an_import_source_or_in_another_part_is_refused() {
-    let (dir, vault) = vault();
-    let source = dir.path().join("source");
-    tree(&source, &[("ROMs/gba/Drift.gba", &rom::gba(9)), ("ES-DE/settings/es_settings.xml", b"")]);
-    import(&vault, &read(&source, None));
-    let card = folder(dir.path(), "card");
-    let free = folder(dir.path(), "free");
-    fs::create_dir_all(card.join("ROMs/deep")).unwrap();
-    let now = || [&card, &free, &source].map(|folder| Snapshot::take(folder));
-    let before = now();
-    for (part, place, problem) in [
-        (Part::Pictures, vault.root().join("media"), Problem::InVault),
-        (Part::Lists, dir.path().to_path_buf(), Problem::InVault),
-        (Part::Pictures, source.join("ROMs/gba"), Problem::InSource),
-        (Part::Lists, source.clone(), Problem::InSource),
-        (Part::Pictures, card.join("ROMs"), Problem::Overlap),
-        (Part::Lists, card.join("ROMs/deep"), Problem::Overlap),
-        (Part::Pictures, card.clone(), Problem::Overlap),
-        (Part::Lists, free.clone(), Problem::Overlap),
-        (Part::Lists, dir.path().join("gone"), Problem::Offline),
-    ] {
-        // The other part has a good folder, which must stay empty as well.
-        let other = if part == Part::Lists { Part::Pictures } else { Part::Lists };
-        let folders = [(part, place.as_path()), (other, free.as_path())];
-        let request = apart(request(&vault, "es-de-linux", &card), &folders);
-        let target = rules::get("es-de-linux").unwrap();
-        let found = export::propose(&vault, target, &card, None, Some(&request.folders)).unwrap();
-        let found = found.iter().find(|one| one.part == part).unwrap();
-        assert_eq!(found.problem, Some(problem), "{}", place.display());
-        let refused = export::plan::plan(&vault, request, &()).unwrap_err();
-        match problem {
-            Problem::Offline => assert!(matches!(refused, Error::DestinationOffline(_))),
-            _ => assert!(matches!(refused, Error::Refused(_)), "{refused}"),
-        }
-    }
-    assert!(before.iter().zip(&now()).all(|(before, now)| before.diff(now).is_empty()));
 }
 
 #[test]
@@ -428,4 +378,59 @@ fn a_library_in_separate_folders_comes_back_without_news() {
     let report = import(&vault, &read(&home, None));
     assert_eq!((report.games_added, report.files_written, report.questions), (0, 0, 0));
     assert_eq!(games(&vault).iter().map(shown).collect::<Vec<_>>(), had);
+}
+
+/// With all three parts apart nothing is left for the root, so it can be one of them.
+#[test]
+fn a_root_that_is_also_the_folder_of_a_part_keeps_one_true_record() {
+    let (_dir, vault) = vault();
+    for same in [Part::Games, Part::Pictures, Part::Lists] {
+        let top = tempdir().unwrap();
+        let root = folder(top.path(), "root");
+        let folders = [Part::Games, Part::Pictures, Part::Lists].map(|part| match part == same {
+            true => (part, root.clone()),
+            false => (part, folder(top.path(), &format!("{part:?}"))),
+        });
+        let request = Request { folders: folders.into(), ..request(&vault, "es-de-linux", &root) };
+        export(&vault, &request);
+        let plan = plan_export(&vault, &request);
+        assert!(plan.is_up_to_date() && plan.count(State::Conflicting) == 0, "{same:?}");
+    }
+}
+
+/// `.nomedia` keeps Android's gallery away. Someone's own file of that name stays.
+#[test]
+fn a_marker_in_a_separate_folder_is_made_and_never_replaced() {
+    let (_dir, vault) = vault();
+    let top = tempdir().unwrap();
+    for theirs in [None, Some(b"mine".as_slice())] {
+        let card = folder(top.path(), &format!("card{}", theirs.is_some()));
+        let art = folder(top.path(), &format!("art{}", theirs.is_some()));
+        if let Some(theirs) = theirs {
+            fixtures::write(&art, ".nomedia", theirs);
+        }
+        let request = apart(request(&vault, "es-de-android", &card), &[(Part::Pictures, &art)]);
+        export(&vault, &request);
+        assert_eq!(fs::read(art.join(".nomedia")).unwrap(), theirs.unwrap_or_default());
+        assert!(!card.join("ES-DE/downloaded_media").exists());
+    }
+}
+
+/// Two places have a file with the same path below them, and each is somebody's.
+#[test]
+fn a_question_about_one_of_two_equal_paths_names_the_right_folder() {
+    let (_dir, vault) = vault();
+    let top = tempdir().unwrap();
+    let [card, art] = ["card", "art"].map(|name| folder(top.path(), name));
+    // Below the root and below the pictures lies `gba/covers/Orbit.png`.
+    fixtures::write(&card, ORBIT, b"at the root");
+    fixtures::write(&art, ORBIT, b"among the pictures");
+    let request = apart(request(&vault, "es-de-linux", &card), &[(Part::Pictures, &art)]);
+    let plan = plan_export(&vault, &request);
+    let asked: Vec<_> = plan.files.iter().filter(|f| f.state == State::Conflicting).collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(plan.places.shown(&asked[0].path), art.join(ORBIT).display().to_string());
+    export(&vault, &says_yes(&plan, &request));
+    assert_eq!(fs::read(card.join(ORBIT)).unwrap(), b"at the root");
+    assert_ne!(fs::read(art.join(ORBIT)).unwrap(), b"among the pictures");
 }

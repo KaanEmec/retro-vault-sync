@@ -35,9 +35,9 @@ pub struct Conflict {
     pub title: Option<String>,
     pub vault_bytes: u64,
     pub destination_bytes: u64,
-    /// Why it can't be replaced.
-    pub blocked: Option<String>,
-    /// The file there, which a yes to replacing it has to name.
+    /// Why the person is asked.
+    pub reason: String,
+    /// The file there, which a yes to replacing it has to name. `None` when it can't be replaced.
     pub shown: Option<Shown>,
     pub answer: Option<&'static str>,
 }
@@ -82,7 +82,7 @@ pub fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
         title: title(plan, file),
         vault_bytes: file.size,
         destination_bytes: file.shown.as_ref().map_or(0, |shown| shown.size),
-        blocked: file.reason.as_ref().filter(|_| file.is_blocked()).map(Reason::text),
+        reason: file.reason.as_ref().map(Reason::text).unwrap_or_default(),
         shown: file.shown.clone().filter(|_| !file.is_blocked()),
         answer: match plan.request.answers.get(&file.path) {
             Some(Answer::Keep) => Some("keep"),

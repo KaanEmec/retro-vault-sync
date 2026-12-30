@@ -3,7 +3,8 @@
 //! differs because of that is no news.
 
 use super::artwork::recipe;
-use super::manifest::{FOLDER, Manifest, Owner};
+use super::manifest::{Manifest, Owner};
+use super::records::records_around;
 use crate::Result;
 use crate::catalog::releases::Release;
 use formats::model::{ExportGame, Field, SourceEntry};
@@ -23,10 +24,7 @@ pub(crate) struct OwnCard {
 impl OwnCard {
     /// Looks for the app's records in these folders of a library and in those above them.
     pub fn find(folders: &BTreeSet<&Path>, product: &str) -> Result<Option<OwnCard>> {
-        let above: BTreeSet<&Path> = folders.iter().flat_map(|folder| folder.ancestors()).collect();
-        let written = above.into_iter().filter(|folder| folder.join(FOLDER).is_dir());
-        let manifests: Vec<Manifest> =
-            written.map(|folder| Manifest::load(folder, &[])).collect::<Result<_>>()?;
+        let manifests: Vec<Manifest> = records_around(folders).collect::<Result<_>>()?;
         let targets = rules::all().iter().filter(|target| target.product == product).collect();
         Ok((!manifests.is_empty()).then_some(OwnCard { manifests, targets }))
     }

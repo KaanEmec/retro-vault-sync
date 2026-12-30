@@ -89,6 +89,7 @@ fn list_entries(
     library: &mut SourceLibrary,
 ) -> Option<Vec<Entry>> {
     let path = system.list.as_deref()?;
+    library.lists.push(path.to_path_buf());
     let dialect = Dialect::of(product);
     let mut bytes = match read_file(path) {
         Ok(bytes) => bytes,

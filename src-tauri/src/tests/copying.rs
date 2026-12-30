@@ -432,7 +432,7 @@ fn a_folder_with_the_name_of_a_game_is_told_and_can_only_be_kept() {
     let mut request = everything(&desk, "es-de-linux", "card");
     let plan = plan_export(&desk.app, request.clone()).unwrap();
     let [conflict] = &plan.conflicts[..] else { panic!("{:?}", plan.conflicts) };
-    assert!(conflict.blocked.as_ref().unwrap().starts_with("A folder with this name is there."));
+    assert!(conflict.reason.starts_with("A folder with this name is there."));
     request.answers = vec![ConflictAnswer { path: path.into(), answer: Answer::Keep }];
     let kept = plan_export(&desk.app, request).unwrap();
     assert_eq!((kept.games, kept.bytes), (plan.games, plan.bytes));

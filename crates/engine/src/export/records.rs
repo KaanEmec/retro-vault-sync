@@ -11,6 +11,7 @@ use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
 use formats::rules::Target;
+use std::collections::BTreeSet;
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
@@ -89,12 +90,6 @@ impl Records {
         Ok(Owner::Someone)
     }
 
-    /// Whether the app itself put a file at this place, whatever became of it.
-    pub fn has(&self, place: &Path) -> bool {
-        let others = self.others.iter().map(|other| &other.manifest);
-        self.own.iter().chain(others).any(|manifest| manifest.has(place))
-    }
-
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         let (at, below) = self.places.split(path);
         self.own[at].newest(below)
@@ -111,9 +106,9 @@ impl Records {
         self.own[at].intend(Entry { path, ..entry })
     }
 
-    pub fn adopt(&mut self, path: &str, place: &Path) -> Result<()> {
+    pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
         let (at, below) = self.places.split(path);
-        self.own[at].adopt(below, place)
+        self.own[at].adopt(below, place, games)
     }
 
     pub fn finished(&mut self, path: &str, found: &Metadata) {
@@ -133,6 +128,13 @@ impl Records {
     pub fn save(&self, vault: &str) -> Result<()> {
         self.own.iter().try_for_each(|manifest| manifest.save(vault))
     }
+}
+
+/// The records in these folders and in all those above them, wherever they lie. They know the
+/// app's own files among those of a library.
+pub(super) fn records_around(folders: &BTreeSet<&Path>) -> impl Iterator<Item = Result<Manifest>> {
+    let all: BTreeSet<&Path> = folders.iter().flat_map(|folder| folder.ancestors()).collect();
+    all.into_iter().filter(|folder| has_record(folder)).map(|folder| Manifest::load(folder, &[]))
 }
 
 fn has_record(folder: &Path) -> bool {

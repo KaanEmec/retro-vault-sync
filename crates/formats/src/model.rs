@@ -127,6 +127,9 @@ pub struct SourceLibrary {
     pub systems: Vec<SourceSystem>,
     pub entries: Vec<SourceEntry>,
     pub collections: Vec<SourceCollection>,
+    /// The game lists that the launcher uses, when it can keep them outside its folders of games.
+    #[serde(default)]
+    pub lists: Vec<PathBuf>,
     /// BIOS folders and files, and settings files worth keeping.
     pub system_paths: Vec<PathBuf>,
     pub settings: Vec<SettingsFile>,

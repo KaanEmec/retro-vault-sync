@@ -105,6 +105,7 @@ pub(super) fn build(
     files.extend(apart(&drafts));
 
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
+    name_games(vault.id(), &games, &mut files);
     let records = Records::load(&places, target, &rules)?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
@@ -181,6 +182,22 @@ fn check(
             }
             _ => {}
         }
+    }
+}
+
+/// Notes which games each file is for, so that the record can tell them from other games later.
+fn name_games(vault: &str, games: &[PlannedGame], files: &mut [PlannedFile]) {
+    let mut sharing: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, game) in games.iter().enumerate() {
+        game.shared.iter().for_each(|path| sharing.entry(path).or_default().push(index));
+    }
+    for file in files {
+        let others = sharing.get(file.path.as_str()).into_iter().flatten().copied();
+        let names = file.game.into_iter().chain(others).map(|index| {
+            let PlannedGame { release, added_at, .. } = &games[index];
+            format!("{vault}/{release}/{added_at}")
+        });
+        file.games = names.collect::<Vec<_>>().join(" ");
     }
 }
 

@@ -772,9 +772,9 @@ export interface Conflict {
   title: string | null
   vaultBytes: number
   destinationBytes: number
-  /** Why it can't be replaced, such as a folder with the name of the file. */
-  blocked: string | null
-  /** `null` when it can't be replaced. */
+  /** Why the person is asked, such as a file that belongs to another game. */
+  reason: string
+  /** `null` when it can't be replaced, such as a folder with the name of the file. */
   shown: ShownFile | null
   answer: 'keep' | 'replace' | null
 }

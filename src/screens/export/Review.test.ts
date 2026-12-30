@@ -153,6 +153,7 @@ test('a file someone else put there is kept or replaced by choice', async () => 
   const { user } = await openReview('ES-DE', 'Linux')
   await user.click(tick('Continue without this file'))
   expect(screen.getByText('1 different file already there')).toBeVisible()
+  expect(screen.getByText('Someone else wrote or changed this file.')).toBeVisible()
   expect(startButton()).toBeDisabled()
   await user.selectOptions(screen.getByLabelText(bitstream), 'Replace')
   await waitFor(() => expect(startButton()).toBeEnabled())
@@ -160,16 +161,16 @@ test('a file someone else put there is kept or replaced by choice', async () => 
 })
 
 test('a folder with the name of a file is named, and the file can only be left out', async () => {
-  const blocked = 'A folder with this name is there.'
+  const reason = 'A folder with this name is there.'
   const { user } = await planned(({ conflicts, request }) => {
     const answer = request.answers[0]?.action ?? null
     const place = 'ROMs/gba/Orbit.gba'
     const conflict = { path: place, place, title: 'Orbit', vaultBytes: 1 }
-    conflicts = [{ ...conflict, destinationBytes: 0, blocked, shown: null, answer }]
+    conflicts = [{ ...conflict, destinationBytes: 0, reason, shown: null, answer }]
     if (answer) return { conflicts }
     return { conflicts, outcome: 'blocked', blockers: [{ cause: 'conflicts', files: 1 }] }
   })
-  expect(summary()).toHaveTextContent(blocked)
+  expect(summary()).toHaveTextContent(reason)
   const choice = screen.getByLabelText<HTMLSelectElement>('ROMs/gba/Orbit.gba')
   expect([...choice.options].map((option) => option.text)).toEqual(['Choose', 'Keep'])
   await user.selectOptions(choice, 'Keep')

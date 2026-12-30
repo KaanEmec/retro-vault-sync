@@ -157,10 +157,10 @@ pub(super) struct Look {
 }
 
 pub(super) fn look(vault: &Vault, request: &Request, target: &'static Target) -> Result<Look> {
-    let places = Places::new(request, target)?;
+    let mut places = Places::new(request, target)?;
     let drive = drive_of(&request.root)?;
     let (mut from_settings, mut stops) = (Vec::new(), Vec::new());
-    let followed = consoles::follow(&places, target, &mut from_settings, &mut stops);
+    let followed = consoles::follow(&mut places, target, &mut from_settings, &mut stops);
     check(vault, &places, &followed)?;
     let here = recognise(&request.root, target);
     let runs_on_card = target.runs_on.iter().all(|system| system == "card");

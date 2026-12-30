@@ -2,7 +2,7 @@
 
 use super::manifest::Manifest;
 use super::places::Places;
-use super::records::Records;
+use super::records::records_around;
 use crate::catalog::sources::SourcePlace;
 use crate::drive::{self, Volume, check_apart, drive_of};
 use crate::vault::Vault;
@@ -40,8 +40,7 @@ pub fn problem(vault: &Vault, root: &Path) -> Result<Option<Problem>> {
     if is_offline(root)? {
         return Ok(Some(Problem::Offline));
     }
-    let written = Manifest::load(root, &[])?;
-    folder_problem(vault, root, &mut Sources::new(vault, &|file| written.has(file)))
+    folder_problem(vault, root, &mut Sources::new(vault))
 }
 
 /// The same for every place of an export, in their order. `target` has the folders in use.
@@ -54,9 +53,7 @@ pub(super) fn problems(
     if offline.contains(&true) {
         return Ok(offline.into_iter().map(|is| is.then_some(Problem::Offline)).collect());
     }
-    let written = Records::load(places, target, &[])?;
-    let is_written = |file: &Path| written.has(file);
-    let mut sources = Sources::new(vault, &is_written);
+    let mut sources = Sources::new(vault);
     let found = places.folders().enumerate().map(|(at, folder)| {
         match folder_problem(vault, folder, &mut sources)? {
             None if places.overlaps(at, target)? => Ok(Some(Problem::Overlap)),
@@ -91,13 +88,12 @@ fn folder_problem(vault: &Vault, folder: &Path, sources: &mut Sources) -> Result
 /// The folders of all import sources, read once for each drive that is asked about.
 struct Sources<'a> {
     vault: &'a Vault,
-    is_written: &'a dyn Fn(&Path) -> bool,
     known: Vec<(Volume, Vec<PathBuf>)>,
 }
 
 impl<'a> Sources<'a> {
-    fn new(vault: &'a Vault, is_written: &'a dyn Fn(&Path) -> bool) -> Self {
-        Sources { vault, is_written, known: Vec::new() }
+    fn new(vault: &'a Vault) -> Self {
+        Sources { vault, known: Vec::new() }
     }
 
     fn folders(&mut self, destination: &Path) -> Result<&[PathBuf]> {
@@ -105,7 +101,7 @@ impl<'a> Sources<'a> {
         let at = match self.known.iter().position(|(volume, _)| *volume == here) {
             Some(at) => at,
             None => {
-                let folders = source_folders(self.vault, &here, self.is_written)?;
+                let folders = source_folders(self.vault, &here)?;
                 self.known.push((here, folders));
                 self.known.len() - 1
             }
@@ -116,18 +112,21 @@ impl<'a> Sources<'a> {
 
 /// The folders with the games, pictures and lists of every source that is still there. An
 /// export changes lists without a question, so they matter as much as the games.
-fn source_folders(
-    vault: &Vault,
-    destination: &Volume,
-    is_written: &dyn Fn(&Path) -> bool,
-) -> Result<Vec<PathBuf>> {
-    // Another card can have the path of a source that isn't connected any more. After an export
-    // it has the same files as well, and those are the app's own copies.
-    let is_original = |file: &PathBuf| file.exists() && !is_written(file);
+fn source_folders(vault: &Vault, destination: &Volume) -> Result<Vec<PathBuf>> {
     let mut folders = Vec::new();
     for source in vault.catalog.source_places(destination)? {
-        let beside = [lists(&source), source.media].concat();
-        if source.files.iter().chain(&beside).any(is_original) {
+        let beside = [usual_lists(&source), source.lists, source.media].concat();
+        let files = || source.files.iter().chain(&beside);
+        // Another card can have the path of a source that isn't connected any more. After an
+        // export it has the same files as well, and those are the app's own copies.
+        if !files().any(|file| file.exists()) {
+            continue;
+        }
+        let around = files().filter_map(|file| file.parent()).collect();
+        // Without a record that can be read, the files count as originals.
+        let written: Vec<Manifest> = records_around(&around).filter_map(Result::ok).collect();
+        let is_written = |file: &Path| written.iter().any(|record| record.has(file));
+        if files().any(|file| file.exists() && !is_written(file)) {
             folders.extend(source.games.into_values());
             folders.extend(beside.iter().filter_map(|file| file.parent()).map(Path::to_path_buf));
         }
@@ -138,8 +137,8 @@ fn source_folders(
     Ok(folders)
 }
 
-/// Where a library of this product keeps its lists.
-fn lists(source: &SourcePlace) -> Vec<PathBuf> {
+/// Where a library of this product usually keeps its lists, for sources without a note of them.
+fn usual_lists(source: &SourcePlace) -> Vec<PathBuf> {
     let mut lists = Vec::new();
     for target in rules::all().iter().filter(|target| target.product == source.product) {
         for folder in source.games.keys() {

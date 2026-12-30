@@ -34,7 +34,7 @@ pub fn whole(target: &str, root: &Path, systems: &[&str]) -> Request {
 
 pub fn look(request: &Request, file_system: &str) -> Look {
     let target = rules::get(&request.target).unwrap();
-    let places = Places::new(request, target).unwrap();
+    let mut places = Places::new(request, target).unwrap();
     let (mut notices, mut blockers) = (Vec::new(), Vec::new());
     let on_drive = |folder: &Path| OnDrive {
         identity: identity(folder).unwrap(),
@@ -42,7 +42,7 @@ pub fn look(request: &Request, file_system: &str) -> Look {
         space: Space { total: ROOM, free: ROOM, block: 32 << 10 },
     };
     Look {
-        target: follow(&places, target, &mut notices, &mut blockers),
+        target: follow(&mut places, target, &mut notices, &mut blockers),
         drives: places.folders().map(on_drive).collect(),
         places,
         launcher_version: None,

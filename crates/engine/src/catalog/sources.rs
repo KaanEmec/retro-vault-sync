@@ -34,6 +34,8 @@ pub(crate) struct SourcePlace {
     pub files: Vec<PathBuf>,
     /// One picture or video of every folder that has some.
     pub media: Vec<PathBuf>,
+    /// The game lists that were read. Imports by an earlier version of the app noted none.
+    pub lists: Vec<PathBuf>,
 }
 
 /// The part of a [`SourceEntry`] that says where its files lay.
@@ -110,6 +112,15 @@ impl Catalog {
         Ok(id[0])
     }
 
+    /// Notes the game lists that an import reads. Those of earlier imports stay noted.
+    pub fn keep_lists(&self, source: i64, lists: &[PathBuf]) -> Result<()> {
+        self.execute(
+            "INSERT OR IGNORE INTO source_lists SELECT ?1, value FROM json_each(?2)",
+            (source, to_json(&lists)?),
+        )?;
+        Ok(())
+    }
+
     pub fn sources(&self) -> Result<Vec<Source>> {
         self.rows("SELECT * FROM sources ORDER BY id", [], |r| {
             Ok(Source {
@@ -173,7 +184,14 @@ impl Catalog {
                 }
             }
             let media = media.into_values().collect();
-            places.push(SourcePlace { product, root: now(root.into()), games, files, media });
+            let lists: Vec<String> = self.rows(
+                "SELECT path FROM source_lists WHERE source_id = ?1 ORDER BY path",
+                [id],
+                |r| r.get(0),
+            )?;
+            let lists = lists.into_iter().map(|list| now(list.into())).collect();
+            let root = now(root.into());
+            places.push(SourcePlace { product, root, games, files, media, lists });
         }
         Ok(places)
     }

@@ -1,8 +1,10 @@
 //! Exports whose folders lie on drives with other rules and other room.
 
+use super::journal::begin;
 use super::place::{Look, Part};
 use super::plan::build;
-use super::testing::{file, look, one_file, whole};
+use super::testing::{self, file, look, one_file, whole};
+use super::write::run;
 use super::{Blocker, Plan, Reason, Request, State};
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::NewRelease;
@@ -74,4 +76,14 @@ fn every_drive_needs_its_own_room_and_two_folders_on_one_drive_share_it() {
     assert_eq!(plan.blockers.len(), 1, "{:?}", plan.blockers);
     request.without = vec![MediaType::Video];
     assert_eq!(super::testing::planned(&vault, &request).blockers, []);
+}
+
+#[test]
+fn no_folder_is_made_on_another_drive_than_the_one_of_the_plan() {
+    let (_dir, vault, request, _pictures) = library();
+    let operation = begin(&vault, &testing::planned(&vault, &request)).unwrap();
+    let elsewhere = planned(&vault, &request, ["ext4", "ext4"], [64 << 30; 2]);
+    let stopped = run(&vault, elsewhere, operation, &()).unwrap_err();
+    assert!(stopped.to_string().contains("was changed after the preview"), "{stopped}");
+    assert!(!request.root.join("ROMs").exists());
 }

@@ -59,9 +59,10 @@ pub(super) fn put(
     }
     let is_approved = approved.is_some_and(|shown| shown.path == file.path);
     // Lists were merged with what is there. Anywhere else someone may have been since the plan.
-    if !(file.what == What::List || is_approved) && !is_ours(records, &file.path, &place, progress)?
+    if !(file.what == What::List || is_approved)
+        && let Some(reason) = in_use(records, file, &file.path, &place, progress)?
     {
-        return Ok(Some(Reason::ChangedThere));
+        return Ok(Some(reason));
     }
     place.parent().map_or(Ok(()), create_folders)?;
     let (sha256, size) = match bytes {
@@ -75,7 +76,7 @@ pub(super) fn put(
     if approved.is_some()
         && let Some(older) = file.older()
     {
-        records.adopt(older, &places.within(older)?)?;
+        records.adopt(older, &places.within(older)?, &file.games)?;
     }
     let copy = temporary(&place, places.split(&file.path).1);
     records.intend(Entry {
@@ -84,6 +85,7 @@ pub(super) fn put(
         size,
         mtime: 0,
         made_from: file.made_from.clone(),
+        games: file.games.clone(),
     })?;
     let filled = fill(&copy, bytes, &sha256, progress).and_then(|()| {
         checking();
@@ -126,7 +128,7 @@ pub(super) fn remove_older(
     }
     let Some(older) = file.older() else { return Ok(None) };
     let place = places.within(older)?;
-    if !place.is_file() || !is_ours(records, older, &place, progress)? {
+    if !place.is_file() || in_use(records, file, older, &place, progress)?.is_some() {
         return Ok(None);
     }
     fs::remove_file(&place).at(place)?;
@@ -148,13 +150,25 @@ fn is_still_there(places: &Places, shown: &Shown, progress: &dyn Progress) -> Re
     }
 }
 
-/// Nothing is there, or bytes that the app wrote.
-fn is_ours(records: &Records, path: &str, place: &Path, progress: &dyn Progress) -> Result<bool> {
-    match fs::metadata(place) {
-        Ok(found) => Ok(matches!(records.owner(path, place, &found, progress)?, Owner::App(_))),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
-        Err(e) => Err(e).at(place),
-    }
+/// Why this file can't take the place of the one that is there. The app may have written that for
+/// the same game, or out of the same original.
+fn in_use(
+    records: &Records,
+    file: &PlannedFile,
+    path: &str,
+    place: &Path,
+    progress: &dyn Progress,
+) -> Result<Option<Reason>> {
+    let found = match fs::metadata(place) {
+        Ok(found) => found,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).at(place),
+    };
+    let is_same = |entry: &Entry| path == file.path && entry.made_from == file.made_from;
+    Ok(match records.owner(path, place, &found, progress)? {
+        Owner::App(entry) if is_same(entry) || entry.is_for(&file.games) => None,
+        owner => Some(owner.reason()),
+    })
 }
 
 fn fill(copy: &Path, bytes: &Bytes, sha256: &str, progress: &dyn Progress) -> Result<()> {
@@ -216,11 +230,11 @@ pub(super) fn keep_old(
 ) -> Result<()> {
     let from = within(root, path)?;
     let Some(to) = place_to_keep(root, folder, path)? else { return Ok(()) };
-    let parent = to.parent().unwrap_or(root);
-    create_folders(parent)?;
+    let mut old = File::open(&from).at(&from)?;
+    create_folders(to.parent().unwrap_or(root))?;
     let copy = temporary(&to, path);
     let mut file = create(&copy)?;
-    io::copy(&mut File::open(&from).at(&from)?, &mut file).at(&copy)?;
+    io::copy(&mut old, &mut file).at(&copy)?;
     if hash::sha256(&copy, progress)? != hash::sha256(&from, progress)? {
         return Err(Error::Invalid(format!("the old {path} could not be kept")));
     }

@@ -142,6 +142,8 @@ pub struct PlannedGame {
     pub(crate) listed: ExportGame,
     /// Discs and tracks that the launcher would list beside the game.
     pub(crate) hidden: Vec<String>,
+    /// When it came into the vault. After a restore from a backup another game can get its id.
+    pub(crate) added_at: String,
     /// Paths of files that an earlier game already brings.
     pub(crate) shared: Vec<String>,
 }
@@ -156,6 +158,9 @@ pub struct PlannedFile {
     pub size: u64,
     /// Position in [`Plan::games`]. The first one, when games share the file.
     pub game: Option<usize>,
+    /// All games that it is for, with a space between them. Each one is the id of the vault, the
+    /// id of the game and when it was added. No other game ever has the same.
+    pub(crate) games: String,
     /// Why it is excluded or conflicting.
     pub reason: Option<Reason>,
     /// The name it would have if the destination accepted it.
@@ -190,10 +195,10 @@ formats::named_enum! {
     State {
         New = "new",
         Identical = "identical",
-        /// The app wrote it before and nobody changed it since, or it is a list.
+        /// The app wrote it before for this game and nobody changed it since, or it is a list.
         Updated = "updated",
         Excluded = "excluded",
-        /// Someone else wrote or changed it.
+        /// Someone else wrote or changed it, or it belongs to another game.
         Conflicting = "conflicting",
     }
 }
@@ -238,6 +243,8 @@ pub enum Reason {
     /// Updates and add-ons.
     InstalledSeparately,
     ChangedThere,
+    /// The app wrote it for another game, or out of another vault.
+    OtherGame,
     /// A folder has the name of the file.
     FolderThere,
     /// A file has the name of a folder that the file needs.
@@ -271,6 +278,9 @@ impl Reason {
                 "Updates and add-ons are installed in the emulator.".into()
             }
             Reason::ChangedThere => "Someone else wrote or changed this file.".into(),
+            Reason::OtherGame => {
+                "This file belongs to another game that the app exported here.".into()
+            }
             Reason::FolderThere => {
                 "A folder with this name is there. Rename or move it, or go on without this file."
                     .into()
@@ -298,6 +308,7 @@ impl Reason {
             Reason::NameTaken { .. } => "name taken",
             Reason::InstalledSeparately => "installed separately",
             Reason::ChangedThere => "changed at the destination",
+            Reason::OtherGame => "file of another game",
             Reason::FolderThere | Reason::FileThere { .. } => "file and folder with one name",
             Reason::UnreadableThere => "unreadable at the destination",
             Reason::UnreadableList => "unreadable list",

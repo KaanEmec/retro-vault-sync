@@ -150,6 +150,7 @@ fn read_console(console: &Console, roots: &Roots, library: &mut SourceLibrary) {
     let mut keys = HashSet::new();
     let mut used = HashSet::new();
     for path in lists_in_use(console, roots, &mut library.notes) {
+        library.lists.push(path.clone());
         let Some(list) = game_list(&path, Dialect::of("es-de"), &mut library.notes) else {
             continue;
         };

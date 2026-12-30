@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 /// move each of them. The export leaves out what is kept outside the export root and says so,
 /// unless the person chose a folder for it.
 pub(super) fn follow(
-    export: &Places,
+    export: &mut Places,
     target: &'static Target,
     notices: &mut Vec<Notice>,
     blockers: &mut Vec<Blocker>,
@@ -96,7 +96,9 @@ pub(super) fn follow(
         let place = place.map_or(HOME.into(), |place| place.display().to_string());
         notices.push(Notice::Elsewhere { what, folders: Vec::new(), place, choose: None });
     }
-    Cow::Owned(target.with_folders(&places))
+    let target = target.with_folders(&places);
+    export.follow(&target);
+    Cow::Owned(target)
 }
 
 const HOME: &str = "another place, usually the home folder of the device";

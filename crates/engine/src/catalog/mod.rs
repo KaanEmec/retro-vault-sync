@@ -31,7 +31,15 @@ use std::time::Duration;
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[concat!(include_str!("schema.sql"), include_str!("search.sql"))];
+const MIGRATIONS: &[&str] = &[
+    concat!(include_str!("schema.sql"), include_str!("search.sql")),
+    // The game lists that were read from a source, with whole paths.
+    "CREATE TABLE source_lists (
+       source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+       path TEXT NOT NULL,
+       PRIMARY KEY (source_id, path)
+     ) WITHOUT ROWID;",
+];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
 const CHUNK: usize = 500;

@@ -53,8 +53,8 @@ pub fn propose(
     let apart = proposals.iter().filter(|one| one.is_apart);
     let folders = apart.filter_map(|one| Some((one.part, one.folder.clone()?))).collect();
     let request = Request { root: root.into(), folders, ..Request::default() };
-    let places = Places::new(&request, target)?;
-    let followed = follow(&places, target, &mut Vec::new(), &mut Vec::new());
+    let mut places = Places::new(&request, target)?;
+    let followed = follow(&mut places, target, &mut Vec::new(), &mut Vec::new());
     let problems = problems(vault, &places, &followed)?;
     for ((part, _), problem) in places.apart().zip(problems.into_iter().skip(1)) {
         proposals.iter_mut().filter(|one| one.part == part).for_each(|one| one.problem = problem);
@@ -76,9 +76,9 @@ pub fn choose(target: &Target, part: Part, picked: &Path) -> PathBuf {
 /// Where an export to `root` alone puts each part. `None` for one that it can't reach.
 fn usual_places(target: &'static Target, root: &Path) -> Result<Vec<(Part, Option<PathBuf>)>> {
     let request = Request { root: root.into(), ..Request::default() };
-    let places = Places::new(&request, target)?;
+    let mut places = Places::new(&request, target)?;
     let mut stops = Vec::new();
-    let followed = follow(&places, target, &mut Vec::new(), &mut stops);
+    let followed = follow(&mut places, target, &mut Vec::new(), &mut stops);
     let folder = |part| {
         let path = match part {
             Part::Games => stops.is_empty().then_some(&followed.roms.path),

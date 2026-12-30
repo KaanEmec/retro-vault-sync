@@ -5,9 +5,11 @@ use super::operations::{OperationKind, OperationState, Reached, StopReason, Stop
 use super::releases::{NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
 use super::*;
+use crate::drive::Volume;
 use crate::testing::{details, game, listed_file, media, part, vault, voyage};
 use formats::model::{Field, MediaType, SourceCollection};
 use serde_json::json;
+use std::path::PathBuf;
 
 fn count(catalog: &Catalog, table: &str) -> i64 {
     catalog.db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
@@ -217,6 +219,21 @@ fn an_older_catalog_migrates_without_losing_a_row() {
     assert_eq!(catalog.version().unwrap(), steps.len() as i64);
     assert_eq!(count(&catalog, "games WHERE note IS NULL"), 1);
     assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "My Flight");
+}
+
+#[test]
+fn a_source_from_before_the_lists_were_noted_gets_them_with_its_next_import() {
+    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..1]).unwrap();
+    let source = catalog.add_source("es-de", None, "/games").unwrap();
+    catalog.migrate().unwrap();
+    let lists = || catalog.source_places(&Volume::default()).unwrap().remove(0).lists;
+    assert_eq!(lists(), Vec::<PathBuf>::new());
+    let read = ["/lists/gba/gamelist.xml", "/lists/psx/gamelist.xml"].map(PathBuf::from);
+    catalog.keep_lists(source, &read).unwrap();
+    // A later import may read fewer. The others were a source as well.
+    catalog.keep_lists(source, &read[..1]).unwrap();
+    assert_eq!(lists(), read);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! What is at the destination now, and what that means for a planned file.
 
-use super::manifest::Owner;
+use super::manifest::{Entry, Owner};
 use super::places::Places;
 use super::records::Records;
 use super::{PlannedFile, Reason, Shown, Source, State, What};
@@ -123,27 +123,26 @@ impl<'a> Destination<'a> {
             return Ok(());
         };
         file.old_size = found.len();
-        file.state = if file.what == What::Marker {
-            State::Identical
+        (file.state, file.reason) = if file.what == What::Marker {
+            (State::Identical, None)
         } else if found.is_dir() {
-            State::Conflicting
-        } else if let Owner::App(entry) =
-            records.owner(&file.path, &place, &found, self.progress)?
-        {
-            if entry.made_from == file.made_from {
-                file.size = entry.size;
-                State::Identical
-            } else {
-                State::Updated
-            }
+            (State::Conflicting, Some(Reason::FolderThere))
         } else {
-            let shown = self.show(file.path.clone(), &place, &found, &mut file.shown)?;
-            if is_same(file, &shown) { State::Identical } else { State::Conflicting }
+            match records.owner(&file.path, &place, &found, self.progress)? {
+                Owner::App(entry) if entry.made_from == file.made_from => {
+                    file.size = entry.size;
+                    (State::Identical, None)
+                }
+                Owner::App(entry) if entry.is_for(&file.games) => (State::Updated, None),
+                owner => {
+                    let shown = self.show(file.path.clone(), &place, &found, &mut file.shown)?;
+                    match is_same(file, &shown) {
+                        true => (State::Identical, None),
+                        false => (State::Conflicting, Some(owner.reason())),
+                    }
+                }
+            }
         };
-        file.reason = (file.state == State::Conflicting).then(|| match found.is_dir() {
-            true => Reason::FolderThere,
-            false => Reason::ChangedThere,
-        });
         Ok(())
     }
 
@@ -151,7 +150,10 @@ impl<'a> Destination<'a> {
     /// are their possible paths, the main one first.
     pub fn judge_copies(&mut self, file: &mut PlannedFile, copies: &[String]) -> Result<()> {
         let is_ours = matches!(file.state, State::New | State::Identical | State::Updated);
-        let Some(newest) = self.records.newest(&file.path).filter(|_| is_ours) else {
+        let newest = self.records.newest(&file.path).filter(|_| is_ours);
+        // The device made its files out of the last picture that the app put there.
+        let is_same = |newest: &&Entry| newest.made_from == file.made_from;
+        let Some(newest) = newest.filter(|one| is_same(one) || one.is_for(&file.games)) else {
             return Ok(());
         };
         let mut there = Vec::new();
@@ -198,7 +200,9 @@ impl<'a> Destination<'a> {
             let owner = records.owner(other, &place, &found, self.progress)?;
             match owner {
                 // An export stopped before it could remove the older one.
-                Owner::App(_) if file.state == State::Identical => {
+                Owner::App(entry)
+                    if file.state == State::Identical && entry.is_for(&file.games) =>
+                {
                     file.replaces = Some(other.clone());
                     file.state = State::Updated;
                 }
@@ -210,16 +214,16 @@ impl<'a> Destination<'a> {
                     file.size = entry.size;
                     file.state = State::Identical;
                 }
-                Owner::App(_) => {
+                Owner::App(entry) if entry.is_for(&file.games) => {
                     file.old_size = found.len();
                     file.replaces = Some(other.clone());
                     file.state = State::Updated;
                 }
-                Owner::Someone => {
+                owner => {
                     file.old_size = found.len();
                     file.replaces = Some(other.clone());
                     file.state = State::Conflicting;
-                    file.reason = Some(Reason::ChangedThere);
+                    file.reason = Some(owner.reason());
                     self.show(other.clone(), &place, &found, &mut file.shown)?;
                 }
             }

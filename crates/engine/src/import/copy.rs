@@ -86,6 +86,7 @@ fn work(
         source.library.version.as_deref(),
         &source.root(),
     )?;
+    catalog.keep_lists(source_id, &source.library.lists)?;
     let entries = again::known_entries(source, vault)?;
     let stage = Stage::new(vault, operation)?;
     let meter = Meter {

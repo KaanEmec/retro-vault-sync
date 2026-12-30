@@ -137,6 +137,7 @@ fn draft(
             needed: release.kind == ReleaseKind::Needed,
             listed,
             hidden: Vec::new(),
+            added_at: release.added_at.clone(),
             shared: Vec::new(),
         },
         folder,

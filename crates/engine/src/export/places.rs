@@ -13,6 +13,7 @@ use crate::file_names::FileSystem;
 use crate::{Error, Result};
 use formats::paths::parent;
 use formats::rules::Target;
+use formats::systems;
 use std::path::{Path, PathBuf};
 
 /// The parts that can have a folder of their own.
@@ -22,6 +23,9 @@ const PARTS: [Part; 3] = [Part::Games, Part::Pictures, Part::Lists];
 pub struct Places {
     /// The export root, and then what lies apart from it.
     all: Vec<Place>,
+    /// Folders of other parts that the launcher's settings put below the usual folder of a part
+    /// that lies apart, such as `retrodeck/roms/media`. They don't go along with it.
+    stay: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -110,7 +114,22 @@ impl Places {
             }
             all.push(Place { part: Some(*part), usual: usual.into(), folder: folder.clone() });
         }
-        Ok(Places { all })
+        Ok(Places { all, stay: Vec::new() })
+    }
+
+    /// Finds the folders that stay at the export root. `target` has those that the settings name.
+    pub(super) fn follow(&mut self, target: &Target) {
+        let parts = [
+            (Part::Games, Some(above(&target.roms.path))),
+            (Part::Pictures, target.media.first().map(|slot| above(&slot.path))),
+            (Part::Lists, target.lists.first().map(|list| above(list))),
+            (Part::SystemFiles, target.bios.as_deref()),
+        ];
+        let is_at_root = |part| self.apart().all(|(apart, _)| apart != part);
+        let folders =
+            parts.into_iter().filter_map(|(part, folder)| folder.filter(|_| is_at_root(part)));
+        let below = |folder: &&str| self.usual().any(|usual| is_in(folder, usual));
+        self.stay = folders.filter(below).map(String::from).collect();
     }
 
     /// The export root first.
@@ -134,8 +153,11 @@ impl Places {
 
     /// Position among [`Places::folders`], and the path below that folder.
     pub fn split<'p>(&self, path: &'p str) -> (usize, &'p str) {
+        let stays = |usual: &str| {
+            self.stay.iter().any(|folder| is_in(folder, usual) && is_in(path, folder))
+        };
         let apart = self.all.iter().enumerate().skip(1);
-        let found = apart.filter(|(_, place)| is_in(path, &place.usual));
+        let found = apart.filter(|(_, place)| is_in(path, &place.usual) && !stays(&place.usual));
         match found.max_by_key(|(_, place)| place.usual.len()) {
             Some((at, place)) => (at, path[place.usual.len()..].trim_start_matches('/')),
             None => (0, path),
@@ -212,7 +234,14 @@ impl Places {
         if real.components().any(|part| part.as_os_str() == FOLDER) {
             return Ok(true);
         }
-        let others = folders_in_use(target).into_iter().filter(|other| !is_in(other, usual));
+        // A folder that stays, but could be the one of a console.
+        let consoles = systems::folders(&target.folders);
+        let is_console = |name: &str| consoles.is_some_and(|set| !set.for_folder(name).is_empty());
+        let mut below = self.stay.iter().filter(|folder| is_in(folder, usual));
+        if below.any(|stays| stays[usual.len()..].split('/').nth(1).is_none_or(is_console)) {
+            return Ok(true);
+        }
+        let others = folders_in_use(target).into_iter().filter(|other| self.split(other).0 != at);
         let others: Vec<PathBuf> = others.map(|other| self.join(other)).collect();
         match check_apart(folder, &others) {
             Err(Error::Refused(_)) => Ok(true),
@@ -289,6 +318,23 @@ mod tests {
             assert_eq!(places.join(path), Path::new(place), "{path}");
         }
         assert_eq!(places.shown("ROMs/gba/Orbit.gba"), "ROMs/gba/Orbit.gba");
+    }
+
+    #[test]
+    fn system_files_below_the_old_folder_of_the_games_stay_there() {
+        let target = rules::get("retrodeck").unwrap();
+        let folders = [(Part::Games, "/card".into())].into();
+        let request = Request { root: "/home".into(), folders, ..Request::default() };
+        let mut places = Places::new(&request, target).unwrap();
+        let bios = "retrodeck/roms/bios";
+        places.follow(&target.with_folders(&[("retrodeck/bios", Some(bios.into()))]));
+        for (path, place) in [
+            ("retrodeck/roms/bios/boot.bin", "/home/retrodeck/roms/bios/boot.bin"),
+            ("retrodeck/roms/gba/Orbit.gba", "/card/gba/Orbit.gba"),
+            ("retrodeck/roms/bios-hacks/a.bin", "/card/bios-hacks/a.bin"),
+        ] {
+            assert_eq!(places.join(path), Path::new(place), "{path}");
+        }
     }
 
     #[test]

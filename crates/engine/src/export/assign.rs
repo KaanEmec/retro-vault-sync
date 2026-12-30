@@ -260,6 +260,8 @@ impl<'a> Assigner<'a> {
                         rivals.push(Rivals { file: files.len(), paths: others, copies });
                     }
                     files.push(file);
+                } else {
+                    draft.game.shared.push(file.path);
                 }
             }
         }
@@ -329,6 +331,7 @@ impl PlannedFile {
             state: State::New,
             size: 0,
             game: None,
+            games: String::new(),
             reason: None,
             renamed_from: None,
             source: Source::Bytes(Vec::new()),

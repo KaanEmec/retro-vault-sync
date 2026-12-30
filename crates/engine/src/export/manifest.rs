@@ -4,6 +4,7 @@
 //! stop at any moment leaves at most one unfinished copy, and the last line names it. Later
 //! lines for the same path count as well, because the stop may have come before the rename.
 
+use super::Reason;
 use crate::Result;
 use crate::drive::within;
 use crate::error::IoPath;
@@ -19,7 +20,9 @@ use std::time::UNIX_EPOCH;
 /// Everything the app keeps for itself at a destination.
 pub(super) const FOLDER: &str = ".retro-vault-sync";
 const NAME: &str = "manifest.tsv";
-const HEADER: &str = "retro-vault-sync manifest 1";
+const HEADER: &str = "retro-vault-sync manifest 2";
+/// Its lines don't say which games a file is for.
+const OLD_HEADER: &str = "retro-vault-sync manifest 1\t";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Entry {
@@ -30,6 +33,18 @@ pub(super) struct Entry {
     pub mtime: u128,
     /// Fingerprint of what the bytes were made from.
     pub made_from: String,
+    /// The games that the file is for, as in [`PlannedFile::games`](super::PlannedFile). Empty
+    /// for a file without a game, and in older records.
+    pub games: String,
+}
+
+impl Entry {
+    /// Whether a file for these games may take the place of this one without a question. The app
+    /// can have written it for another game, or out of another vault.
+    pub fn is_for(&self, games: &str) -> bool {
+        let is_known = |game| self.games.split(' ').any(|known| known == game);
+        self.games.is_empty() || games.is_empty() || games.split(' ').any(is_known)
+    }
 }
 
 pub(super) struct Manifest {
@@ -47,6 +62,16 @@ pub(super) enum Owner<'a> {
     App(&'a Entry),
     /// Not ours, or changed since.
     Someone,
+}
+
+impl Owner<'_> {
+    /// Why this file stays until the person says otherwise.
+    pub fn reason(&self) -> Reason {
+        match self {
+            Owner::App(_) => Reason::OtherGame,
+            Owner::Someone => Reason::ChangedThere,
+        }
+    }
 }
 
 impl Manifest {
@@ -67,7 +92,8 @@ impl Manifest {
         };
         // A line without its end was cut by a stop, and its file was never started.
         let complete = text.rfind('\n').map_or("", |end| &text[..end]);
-        for entry in complete.lines().skip(1).filter_map(parse) {
+        let is_old = complete.starts_with(OLD_HEADER);
+        for entry in complete.lines().skip(1).filter_map(|line| parse(line, is_old)) {
             manifest.add(entry);
         }
         Ok(manifest)
@@ -127,13 +153,14 @@ impl Manifest {
         Ok(())
     }
 
-    /// Notes that the person gave up someone's file. It goes like one of the app's own, also
-    /// when the export stops before that, and stays if anyone changes it until then.
-    pub fn adopt(&mut self, path: &str, place: &Path) -> Result<()> {
+    /// Notes that the person gave up a file for these games. It goes like one of the app's own,
+    /// also when the export stops before that, and stays if anyone changes it until then.
+    pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
         let Ok(found) = fs::metadata(place) else { return Ok(()) };
         let (size, mtime) = (found.len(), mtime(&found));
         let (sha256, made_from) = (String::new(), String::new());
-        self.intend(Entry { path: path.into(), sha256, size, mtime, made_from })
+        let games = games.into();
+        self.intend(Entry { path: path.into(), sha256, size, mtime, made_from, games })
     }
 
     /// The file is in place. Only the newest line still counts.
@@ -237,17 +264,56 @@ pub(super) fn mtime(found: &Metadata) -> u128 {
 }
 
 fn line(entry: &Entry) -> String {
-    let Entry { path, sha256, size, mtime, made_from } = entry;
-    format!("{sha256}\t{size}\t{mtime}\t{made_from}\t{path}\n")
+    let Entry { path, sha256, size, mtime, made_from, games } = entry;
+    format!("{sha256}\t{size}\t{mtime}\t{made_from}\t{games}\t{path}\n")
 }
 
-fn parse(line: &str) -> Option<Entry> {
-    let mut cells = line.splitn(5, '\t');
+fn parse(line: &str, is_old: bool) -> Option<Entry> {
+    let mut cells = line.splitn(if is_old { 5 } else { 6 }, '\t');
     Some(Entry {
         sha256: cells.next()?.into(),
         size: cells.next()?.parse().ok()?,
         mtime: cells.next()?.parse().ok()?,
         made_from: cells.next()?.into(),
+        games: if is_old { String::new() } else { cells.next()?.into() },
         path: cells.next().filter(|path| !path.is_empty())?.into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_only_free_for_the_games_that_it_was_written_for() {
+        let (kite, orbit) = ("vault/1/2026-12-30T01:02:03Z", "vault/2/2026-12-30T01:02:03Z");
+        let both = format!("{kite} {orbit}");
+        let of = |games: &str| Entry {
+            path: "Orbit.png".into(),
+            sha256: String::new(),
+            size: 0,
+            mtime: 0,
+            made_from: String::new(),
+            games: games.into(),
+        };
+        assert!(of(kite).is_for(kite) && of(&both).is_for(orbit) && of(kite).is_for(&both));
+        // The id was used again after a restore from a backup, or in another vault.
+        let others = ["vault/1/2026-12-31T01:02:03Z", "other/1/2026-12-30T01:02:03Z", orbit];
+        others.iter().for_each(|other| assert!(!of(kite).is_for(other), "{other}"));
+        // A file without a game, and one from an older record.
+        assert!(of(kite).is_for("") && of("").is_for(kite));
+    }
+
+    #[test]
+    fn an_older_record_is_read_and_written_again_with_all_its_files() {
+        let card = tempfile::tempdir().unwrap();
+        let old = "retro-vault-sync manifest 1\tvault\naa\t5\t7\tbb\tROMs/gba/Orbit.gba\n";
+        fixtures::write(card.path(), ".retro-vault-sync/manifest.tsv", old.as_bytes());
+        for _ in 0..2 {
+            let mut manifest = Manifest::load(card.path(), &[]).unwrap();
+            let entry = manifest.newest("ROMs/gba/Orbit.gba").unwrap();
+            assert_eq!((entry.size, &*entry.made_from, &*entry.games), (5, "bb", ""));
+            manifest.open("vault").unwrap();
+        }
+    }
 }

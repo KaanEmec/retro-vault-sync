@@ -6,14 +6,12 @@
   import Select from '../../parts/Select.svelte'
   import { task } from './task.svelte'
 
-  /** Files that someone else put at the destination. Each one is kept or replaced. */
+  /** Files of someone else, or of another game, at the destination. Each one is kept or replaced. */
   let { conflicts }: { conflicts: Conflict[] } = $props()
 
   const MORE = 20
   let shown = $state(MORE)
-  const sizes = ({ blocked, vaultBytes, destinationBytes }: Conflict) =>
-    blocked ?? text.export.conflictSizes(vaultBytes, destinationBytes)
-  const replaceable = $derived(conflicts.filter((conflict) => !conflict.blocked))
+  const replaceable = $derived(conflicts.filter((conflict) => conflict.shown))
 </script>
 
 <Notice
@@ -37,7 +35,12 @@
   {#each conflicts.slice(0, shown) as conflict (conflict.path)}
     <div class="conflict">
       <span class="mono">{conflict.place}</span>
-      <small>{sizes(conflict)}</small>
+      <small>{conflict.reason}</small>
+      {#if conflict.shown}
+        <small>
+          {text.export.conflictSizes(conflict.vaultBytes, conflict.destinationBytes)}
+        </small>
+      {/if}
       <Select
         small
         label={conflict.place}
@@ -45,7 +48,7 @@
         options={[
           { value: null, label: text.export.choose },
           { value: 'keep', label: text.export.keep },
-          ...(conflict.blocked ? [] : [{ value: 'replace' as const, label: text.export.replace }]),
+          ...(conflict.shown ? [{ value: 'replace' as const, label: text.export.replace }] : []),
         ]}
         onchoose={(action) => task.answer([conflict], action)}
       />

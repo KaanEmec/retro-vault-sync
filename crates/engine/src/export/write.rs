@@ -10,11 +10,12 @@ use super::report::{Item, Report};
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
 use super::{Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, first_of, lists, place};
 use crate::catalog::operations::OperationState;
+use crate::drive::check_same;
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list, hash};
-use formats::paths::file_name;
+use formats::paths::{file_name, parent};
 use formats::write;
 use std::collections::BTreeSet;
 use std::fs;
@@ -211,6 +212,10 @@ impl<'a> Writer<'a> {
         self.progress.report("copying", self.done, self.total, &file.path);
         let places = &self.plan.places;
         let sent = bytes.and_then(|bytes| {
+            // A pulled card leaves its empty mount point, and nothing belongs there.
+            if !places.join(parent(&file.path)).is_dir() {
+                check_same(&self.plan.drives[places.split(&file.path).0].identity)?;
+            }
             let checking = || self.progress.report("checking", self.done, self.total, &file.path);
             put(places, &mut self.records, file, &bytes, self.progress, &checking)
         });
