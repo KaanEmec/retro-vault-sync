@@ -634,7 +634,6 @@ export type ExportBlocker =
   | { cause: 'conflicts'; files: number }
   /** A warning with `needsAnswer` isn't answered yet. */
   | { cause: 'risk'; id: string }
-  | { cause: 'destination'; problem: DestinationProblem }
   /** The lists hold absolute paths, so the export needs `deviceRoot`. */
   | { cause: 'device_root'; example: string }
   | { cause: 'busy' }
@@ -695,6 +694,8 @@ export interface PlannedFile {
   title: string | null
   /** Why it is excluded or conflicting. */
   reason: string | null
+  /** Size of the file that an update replaces. */
+  bytesBefore: number | null
 }
 
 export interface Conflict {
@@ -721,7 +722,7 @@ export interface Operation {
   games: number
   doneBytes: number
   totalBytes: number
-  /** Only while running, like `system`. */
+  /** Only while running, like `system`. `null` before the first file, while all is compared. */
   stage: 'copying' | 'checking' | 'lists' | null
   system: string | null
   /** The last file whose copy was checked. */

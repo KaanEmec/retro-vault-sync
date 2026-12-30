@@ -103,7 +103,6 @@ test('an open launcher blocks until it is closed and checked again', async () =>
 })
 
 test.each<[ExportBlocker, string, string]>([
-  [{ cause: 'destination', problem: 'offline' }, 'Location unavailable', 'Connect the card'],
   [{ cause: 'busy' }, 'Another copy is still open', 'Finish or discard it'],
   [{ cause: 'file_too_large', name: 'Voyage.iso' }, 'A file is too large', 'Voyage.iso. Leave'],
   [
@@ -118,14 +117,6 @@ test.each<[ExportBlocker, string, string]>([
   expect(headline()).toHaveTextContent(title)
   expect(summary()).toHaveTextContent(fix)
   expect(startButton()).toBeDisabled()
-})
-
-test('an offline destination shows no free space', async () => {
-  await planned(() => ({
-    outcome: 'blocked',
-    blockers: [{ cause: 'destination', problem: 'offline' }],
-  }))
-  expect(summary()).not.toHaveTextContent('free')
 })
 
 test('lists with full paths ask where the device sees the folder', async () => {
@@ -179,6 +170,7 @@ test('files are listed by state with their paths', async () => {
   expect(dialog.getByText('scph5501.bin, scph5500.bin')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Updated/ }))
   expect(await dialog.findByText('ES-DE/gamelists/snes/gamelist.xml')).toBeVisible()
+  expect(dialog.getByText('Before 3 KB, after 4 KB')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Different/ }))
   expect(await dialog.findByText('A different file is already there.')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Identical/ }))
@@ -196,7 +188,13 @@ test('excluded games are listed with the reason', async () => {
 test('two files with one name are both listed as left out', async () => {
   const { user } = await openReview('MinUI', undefined, {
     arrange: (_, api) => {
-      const file = { path: 'Roms/A/patch.bps', state: 'excluded', bytes: 1, title: null } as const
+      const file = {
+        path: 'Roms/A/patch.bps',
+        state: 'excluded',
+        bytes: 1,
+        title: null,
+        bytesBefore: null,
+      } as const
       const rows = ['first', 'second'].map((reason) => ({ ...file, reason }))
       api.plannedFiles = async () => ({ total: 2, rows })
     },

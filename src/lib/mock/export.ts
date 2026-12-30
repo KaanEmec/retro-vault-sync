@@ -125,8 +125,7 @@ export function exportApi(world: World): ExportApi {
 
     const blockers: T.ExportBlocker[] = []
     if (!ready.length) blockers.push({ cause: 'nothing_chosen' })
-    if (drive && !drive.online) blockers.push({ cause: 'destination', problem: 'offline' })
-    else if (bytes > freeBytes) blockers.push({ cause: 'space', missingBytes: bytes - freeBytes })
+    if (bytes > freeBytes) blockers.push({ cause: 'space', missingBytes: bytes - freeBytes })
     const open = conflicts.filter((conflict) => !conflict.answer).length
     if (open) blockers.push({ cause: 'conflicts', files: open })
     for (const warning of warnings) {
@@ -215,12 +214,20 @@ export function exportApi(world: World): ExportApi {
         bytes: game.bytes,
         title: titleOf(game),
         reason,
+        bytesBefore: null,
       })
-      const list = (path: string) => ({ path, state, bytes: 4096, title: null, reason: null })
+      const list = (path: string): T.PlannedFile => ({
+        path,
+        state,
+        bytes: 4096,
+        title: null,
+        reason: null,
+        bytesBefore: null,
+      })
       const rows: Record<T.PlannedFileState, T.PlannedFile[]> = {
         new: added.map((game) => file(game)),
         identical: kept.map((game) => file(game)),
-        updated: [list('ES-DE/gamelists/snes/gamelist.xml')],
+        updated: [{ ...list('ES-DE/gamelists/snes/gamelist.xml'), bytesBefore: 3072 }],
         excluded: world.games
           .filter((game) => game.status !== 'verified')
           .map((game) => file(game, 'Its file is not verified.')),

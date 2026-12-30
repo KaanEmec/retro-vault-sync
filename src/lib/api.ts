@@ -93,7 +93,8 @@ export interface Api {
   // Import
   /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
   scanSource(request: T.ScanRequest): Promise<T.ImportPlan>
-  cancelTask(task: T.TaskName): Promise<void>
+  /** `copy` is an import or export that is about to start and has no operation yet. */
+  cancelTask(task: T.TaskName | 'copy'): Promise<void>
   /** The same scan with other choices. */
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
   /** A chosen `newVaultPath` is created first, and `onVaultChanged` tells before the answer. */

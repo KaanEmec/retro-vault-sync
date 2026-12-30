@@ -51,7 +51,7 @@ test('another vault is chosen on the start screen', async () => {
   expect(await screen.findByText('Second Vault · /Volumes/External/Second Vault')).toBeVisible()
 })
 
-test('restoring the latest backup asks first and names what will change', async () => {
+test('restoring a backup asks which one and then once more before it changes anything', async () => {
   const restored: string[] = []
   const { user } = await openSettings((_, api) => {
     const restore = api.restoreBackup
@@ -61,13 +61,15 @@ test('restoring the latest backup asks first and names what will change', async 
     }
   })
   await user.click(row('Restore catalog backup'))
+  await user.click(within(dialog()).getByRole('button', { name: /42 games/ }))
   expect(dialog()).toHaveTextContent('cannot bring back missing game or media files')
   await user.click(button('Cancel'))
   expect(restored).toEqual([])
   await user.click(row('Restore catalog backup'))
+  await user.click(within(dialog()).getByRole('button', { name: /41 games/ }))
   await user.click(button('Restore backup'))
   await noDialog()
-  expect(restored).toEqual(['b2'])
+  expect(restored).toEqual(['b1'])
 })
 
 test('rebuilding asks first, shows progress and changes no game', async () => {
@@ -212,7 +214,8 @@ test('after a restore the check of the files can be seen and stopped', async () 
   const { user, world } = await openSettings()
   world.tick = 100
   await user.click(await screen.findByRole('button', { name: /^Restore/ }))
-  await user.click(within(dialog()).getByRole('button', { name: /^Restore/ }))
+  await user.click(within(dialog()).getByRole('button', { name: /42 games/ }))
+  await user.click(button('Restore backup'))
   await user.click(await screen.findByRole('button', { name: /^Needs attention/ }))
   expect(await screen.findByRole('progressbar', { name: 'Checking files' })).toBeVisible()
   await user.click(button('Stop'))

@@ -12,10 +12,10 @@
   /** `hidden` games are ticked but not in the list right now. */
   interface Props {
     gameIds: number[]
-    hidden: number
+    hidden?: number
     onclose: () => void
   }
-  let { gameIds, hidden, onclose }: Props = $props()
+  let { gameIds, hidden = 0, onclose }: Props = $props()
   let preview = $state.raw<RemovalPreview | null>(null)
 
   $effect(() => {
@@ -33,7 +33,7 @@
     onclose()
     try {
       await removed
-      list.untickAll()
+      list.untick(gameIds)
       list.canUndo = false
     } catch (error) {
       app.fail(error)

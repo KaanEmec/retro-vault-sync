@@ -261,6 +261,11 @@ class GameList {
     }
   }
 
+  /** Games that are gone. */
+  untick(ids: number[]) {
+    for (const id of ids) app.selected.delete(id)
+  }
+
   untickAll() {
     app.selected.clear()
     this.hidden = 0

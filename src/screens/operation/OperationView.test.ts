@@ -92,6 +92,14 @@ test('the message about saved games comes again at the end', async () => {
   expect(await screen.findByText('2 saved games stay on OLD CARD. Keep that card.')).toBeVisible()
 })
 
+test('a copy that still compares files can be stopped', async () => {
+  const { api } = await withReport({ state: 'running', stage: null })
+  const stop = vi.spyOn(api, 'stopOperation')
+  expect(await screen.findByText('Comparing files')).toBeVisible()
+  button('Stop').click()
+  await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+})
+
 test('a copy can be stopped and finished later', async () => {
   const { user } = await importing(40)
   await user.click(await screen.findByRole('button', { name: 'Stop' }))

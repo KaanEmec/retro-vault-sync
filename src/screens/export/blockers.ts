@@ -1,8 +1,7 @@
 import type { ExportBlocker } from '../../lib/types'
 
-/** What has to be solved first. Nothing else matters while the destination is away. */
+/** What has to be solved first. */
 const order: ExportBlocker['cause'][] = [
-  'destination',
   'program_open',
   'busy',
   'device_root',

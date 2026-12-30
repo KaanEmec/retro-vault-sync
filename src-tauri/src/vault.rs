@@ -1,6 +1,7 @@
 //! Opening, moving, restoring and watching the vault.
 
 use crate::error::{Result, refused};
+use crate::names::place_name;
 use crate::state::{App, Open, lock};
 use crate::{import, log};
 use engine::export::destination;
@@ -180,7 +181,7 @@ fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultSt
 
 /// The screen for a vault that doesn't open, or `None` when it is just an error.
 fn problem(path: &Path, error: &Error) -> Option<VaultState> {
-    let (name, path) = (folder_name(path), path.to_path_buf());
+    let (name, path) = (place_name(path), path.to_path_buf());
     Some(match error {
         Error::DriveOffline(_) => {
             VaultState::DriveOffline { name, volume: volume_name(&path), path }
@@ -221,11 +222,7 @@ fn made_at(name: &str) -> String {
 
 fn info(vault: &Vault) -> VaultInfo {
     let path = vault.root().to_path_buf();
-    VaultInfo { id: vault.id().into(), name: folder_name(&path), volume: volume_name(&path), path }
-}
-
-fn folder_name(path: &Path) -> String {
-    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+    VaultInfo { id: vault.id().into(), name: place_name(&path), volume: volume_name(&path), path }
 }
 
 /// Empty for a vault on the computer's own disk.

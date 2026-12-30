@@ -2,6 +2,7 @@
 
 use crate::arcade::{self, ArcadeList};
 use crate::error::{ApiError, FolderQuestion, Result, refused};
+use crate::names::place_name;
 use crate::operations::{self, Copy, Operation};
 use crate::state::{App, TaskReporter, lock};
 use crate::{database, log, vault};
@@ -18,7 +19,7 @@ use formats::detect::{self, Found};
 use formats::read::{self, ReadError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -169,7 +170,10 @@ fn question(found: &Found, message: String) -> ApiError {
 
 /// `task` is a name from `TaskProgress`.
 pub fn cancel_task(app: &App, task: String) -> Result<()> {
-    app.job(&task).cancel();
+    match task.as_str() {
+        "copy" => app.cancel_copy(),
+        task => app.job(task).cancel(),
+    }
     Ok(())
 }
 
@@ -236,7 +240,7 @@ fn plan(
 ) -> Result<ImportPlan> {
     let plan = engine_plan(app, scan, &choices, progress)?;
     let found = &scan.source.request.found;
-    let names = |paths: Vec<PathBuf>| paths.iter().map(|path| name(path)).collect();
+    let names = |paths: Vec<PathBuf>| paths.iter().map(|path| place_name(path)).collect();
     let mut blockers: Vec<String> = plan.blockers.iter().map(ToString::to_string).collect();
     if app.is_copying() {
         blockers.push("busy".into());
@@ -283,10 +287,6 @@ fn plan(
         arcade_list: has_arcade.then(|| scan.arcade.clone()),
         blockers,
     })
-}
-
-fn name(path: &Path) -> String {
-    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
 pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> Result<Operation> {

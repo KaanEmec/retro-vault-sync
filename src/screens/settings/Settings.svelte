@@ -3,7 +3,7 @@
   import { app, type Theme } from '../../lib/app.svelte'
   import { bytes, dateTime } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { VaultStorage } from '../../lib/types'
+  import type { Backup, VaultStorage } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import GameDatabase from '../../parts/GameDatabase.svelte'
@@ -12,6 +12,7 @@
   import Progress from '../../parts/Progress.svelte'
   import Row from '../../parts/Row.svelte'
   import Select from '../../parts/Select.svelte'
+  import Backups from '../start/Backups.svelte'
   import RestoreBackup from '../start/RestoreBackup.svelte'
   import About from './About.svelte'
 
@@ -22,6 +23,7 @@
   const vault = $derived(app.vault?.state === 'open' ? app.vault.vault : null)
   let storage = $state.raw<VaultStorage | null>(null)
   let dialog = $state<'restore' | 'move' | 'rebuild' | 'json' | 'about' | null>(null)
+  let restoring = $state.raw<Backup | null>(null)
   /** Set while search and thumbnails are rebuilt. */
   let rebuilding = $state.raw<{ done: number; total: number } | null>(null)
   let done = $state('')
@@ -159,8 +161,18 @@
     </div>
   </div>
 
-  {#if dialog === 'restore' && latest}
-    <RestoreBackup vaultPath={vault.path} backup={latest} onclose={close} />
+  {#if restoring}
+    <RestoreBackup vaultPath={vault.path} backup={restoring} onclose={() => (restoring = null)} />
+  {:else if dialog === 'restore' && storage}
+    <Dialog title={words.restore} onclose={close}>
+      <Backups
+        backups={storage.backups}
+        onchoose={(backup) => {
+          close()
+          restoring = backup
+        }}
+      />
+    </Dialog>
   {:else if dialog === 'move'}
     <Dialog title={words.moveTitle} onclose={close}>
       <p>{words.moveSteps(vault.path)}</p>

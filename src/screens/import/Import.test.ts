@@ -309,6 +309,22 @@ test('a library that was imported before has nothing new', async () => {
   expect(start()).toBeDisabled()
 })
 
+test('an import can be stopped while it still compares files', async () => {
+  let refuse = (_: unknown) => {}
+  const cancel = vi.fn(async () => refuse({ kind: 'cancelled', message: 'stopped' }))
+  const { user } = await scan('/Volumes/OLD CARD', (_, api) => {
+    api.startImport = () => new Promise((_, reject) => (refuse = reject))
+    api.cancelTask = cancel
+  })
+  await heading('3 games ready to import')
+  await user.click(start())
+  await user.click(button('Stop'))
+  expect(cancel).toHaveBeenCalledWith('copy')
+  await waitFor(() => expect(start()).toBeEnabled())
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 test('a refused start says why and stays on the review', async () => {
   const { user } = await scan('/Volumes/OLD CARD', (_, api) => {
     api.startImport = () => Promise.reject({ kind: 'refused', message: 'The card was changed.' })

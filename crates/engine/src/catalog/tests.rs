@@ -261,6 +261,18 @@ fn an_operation_can_be_opened_again_with_its_plan_and_report() {
 }
 
 #[test]
+fn the_newest_export_says_where_exports_go() {
+    let catalog = Catalog::in_memory().unwrap();
+    assert_eq!(catalog.last_export_target().unwrap(), None);
+    for target in ["minui", "es-de-linux"] {
+        let plan = json!({ "request": { "target": target } });
+        catalog.start_operation(OperationKind::Export, "/card", "es-de", &plan).unwrap();
+    }
+    catalog.start_operation(OperationKind::Import, "/old", "es-de", &()).unwrap();
+    assert_eq!(catalog.last_export_target().unwrap().as_deref(), Some("es-de-linux"));
+}
+
+#[test]
 fn how_far_a_copy_came_is_kept_with_it() {
     let catalog = Catalog::in_memory().unwrap();
     let id = catalog.start_operation(OperationKind::Import, "/cards/old", "es-de", &()).unwrap();

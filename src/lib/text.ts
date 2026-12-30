@@ -717,6 +717,7 @@ export const text = {
     of: (done: number, total: number) => `${bytes(done)} of ${bytes(total)}`,
     lastFile: 'Last checked file',
     remaining: 'Still to copy',
+    comparing: 'Comparing files',
     safe: 'Checked files are safe',
     /** Why a copy ended early, and what to do next. `short` is for the list of all copies. */
     stopped: {
@@ -984,6 +985,7 @@ export const text = {
       excluded: 'Left out',
       conflicting: 'Different',
     } satisfies Record<PlannedFileState, string>,
+    change: (before: number, after: number) => `Before ${bytes(before)}, after ${bytes(after)}`,
     noFiles: 'No files',
     more: 'Show more',
     renamedFiles: 'File names',

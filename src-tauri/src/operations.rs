@@ -74,7 +74,7 @@ pub struct Copy {
 }
 
 struct Live {
-    /// Known when the first file is copied. Until then the source is read and compared.
+    /// A new copy gets it once the source is compared again.
     id: Option<i64>,
     newest_before: i64,
     reached: Reached,
@@ -84,7 +84,7 @@ struct Live {
     checking: Option<String>,
     started: Option<Instant>,
     last_event: Option<Instant>,
-    /// Gets the first answer: the operation, or why it didn't start.
+    /// Of a new copy. Gets the first answer: the operation, or why it didn't start.
     waiting: Option<Sender<Result<Operation>>>,
 }
 
@@ -104,11 +104,16 @@ impl App {
         lock(&self.copying).clone().filter(|copy| !copy.over.load(Ordering::Acquire))
     }
 
-    /// Stops a copy and waits until it has cleaned up.
-    pub fn stop_copying(&self) {
+    /// Tells a copy to stop, also one that has no number yet.
+    pub fn cancel_copy(&self) {
         if let Some(copy) = self.copy() {
             copy.stop.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// Stops a copy and waits until it has cleaned up.
+    pub fn stop_copying(&self) {
+        self.cancel_copy();
         self.wait_for_copy();
     }
 
@@ -127,8 +132,8 @@ impl App {
     }
 }
 
-/// Starts `work` and answers once its first file is copied, or with the reason why it can't
-/// start. `continued` is the operation that goes on.
+/// Starts `work`. `continued` is the operation that goes on, and it answers at once. A new one
+/// answers as soon as it has a number, or with the reason why it can't start.
 pub fn start(
     app: &Arc<App>,
     continued: Option<i64>,
@@ -159,7 +164,7 @@ pub fn start(
             checking: None,
             started: None,
             last_event: None,
-            waiting: Some(sender),
+            waiting: continued.is_none().then_some(sender),
         }),
     });
     {
@@ -171,6 +176,10 @@ pub fn start(
     }
     // Both would read from the same drives.
     app.hashing.cancel();
+    let goes_on = continued.map(|id| find(app, &vault, id)).transpose();
+    if let Ok(Some(operation)) = &goes_on {
+        app.emit("operation", operation);
+    }
     thread::spawn(move || {
         // Dropped last, so also when the work panics.
         let ended = Ended(copy.app.clone());
@@ -179,6 +188,9 @@ pub fn start(
         lock(&copy.vault).take();
         drop((copy, vault, ended));
     });
+    if let Some(operation) = goes_on? {
+        return Ok(operation);
+    }
     answer.recv().unwrap_or_else(|_| Err(refused("The copy ended unexpectedly.")))
 }
 
@@ -210,13 +222,7 @@ impl Copy {
         match &result {
             Ok(()) => live.reached.done = live.reached.total,
             Err(error) => {
-                let why = id.map(|id| why(vault, id, error));
-                // Refused before the first file: the window says so at once, and what stopped
-                // the copy earlier is still true.
-                if waiting.is_none() || why.as_ref().is_some_and(|w| w.reason != StopReason::Other)
-                {
-                    live.reached.stopped = why;
-                }
+                live.reached.stopped = id.map(|id| why(vault, id, error));
             }
         }
         if let Some(id) = id
@@ -249,6 +255,10 @@ impl Copy {
 
     fn view(&self, live: &Live, stored: stored::Operation) -> Operation {
         let mut operation = view(stored, &live.reached);
+        // Until everything is compared, the catalog still says that it was stopped.
+        operation.state = OperationState::Running;
+        operation.ended_at = None;
+        operation.stopped = None;
         operation.stage = live.stage;
         operation.system = live.system.clone();
         operation.seconds_left = live.started.and_then(|started| {
@@ -267,7 +277,7 @@ impl Progress for Copy {
             "copying" => Stage::Copying,
             "checking" => Stage::Checking,
             "lists" => Stage::Lists,
-            // Still reading and comparing. The screen before waits.
+            // Still reading and comparing.
             _ => return,
         };
         let mut live = lock(&self.live);
@@ -390,6 +400,10 @@ pub fn stop_operation(app: &App, operation_id: i64) -> Result<()> {
 }
 
 pub fn continue_operation(app: &Arc<App>, operation_id: i64) -> Result<Operation> {
+    let stored = app.read(|vault| Ok(vault.catalog.operation(operation_id)?.0))?;
+    if stored.state != OperationState::Interrupted {
+        return Err(refused("This import or export was not stopped."));
+    }
     match kind(app, operation_id)? {
         OperationKind::Import => import::resume(app, operation_id),
         OperationKind::Export => export::resume(app, operation_id),

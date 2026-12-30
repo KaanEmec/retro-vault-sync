@@ -78,6 +78,12 @@ fn another_system_moves_the_game_and_undo_brings_it_back() {
 }
 
 #[test]
+fn a_game_that_is_gone_is_told_apart_from_a_failure() {
+    // The window asks once more for a game that was just removed.
+    assert_eq!(game_details(&Desk::with_games().app, 999).unwrap_err().kind, "invalid");
+}
+
+#[test]
 fn no_file_moves_while_the_files_are_checked() {
     let desk = Desk::with_games();
     let kite = id_of(&desk, "Kite");

@@ -20,7 +20,8 @@
   const now = $derived.by(() => {
     if (!running) return text.operation.safe
     const { stage, secondsLeft } = operation
-    return [stage && text.progress[stage], secondsLeft !== null && text.operation.left(secondsLeft)]
+    const step = stage ? text.progress[stage] : text.operation.comparing
+    return [step, secondsLeft !== null && text.operation.left(secondsLeft)]
       .filter(Boolean)
       .join(' · ')
   })

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { api } from '../../lib/api'
-  import { dateTime } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { Backup, VaultState } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Row from '../../parts/Row.svelte'
+  import Backups from './Backups.svelte'
   import RestoreBackup from './RestoreBackup.svelte'
 
   /** The safe things to do about a vault that doesn't open. */
@@ -51,15 +51,11 @@
   {#if vault.backups.length}
     <section class="part">
       <h3 class="kicker">{text.start.backups}</h3>
-      {#each vault.backups as backup (backup.id)}
-        <Row
-          icon="undo"
-          title={dateTime(backup.madeAt)}
-          text={text.start.backup(backup.games, backup.laterChanges)}
-          disabled={busy}
-          onclick={() => (restoring = backup)}
-        />
-      {/each}
+      <Backups
+        backups={vault.backups}
+        disabled={busy}
+        onchoose={(backup) => (restoring = backup)}
+      />
     </section>
   {:else}
     <Row

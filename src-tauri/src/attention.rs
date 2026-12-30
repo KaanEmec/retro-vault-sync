@@ -3,6 +3,7 @@
 use crate::details::source_name;
 use crate::error::{Result, refused};
 use crate::log::time_text;
+use crate::names::file_name;
 use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
@@ -186,7 +187,7 @@ fn problem(
     let current = problem.file.as_ref().filter(|_| !is_missing);
     Ok(Problem {
         kind: if is_missing { "missing" } else { "changed" },
-        name: problem.name.rsplit('/').next().unwrap_or(&problem.name).into(),
+        name: file_name(&problem.name).into(),
         system: first.map(|game| game.system.clone()),
         games: problem.releases.len(),
         examples: problem.releases.iter().take(EXAMPLES).map(GameRef::from).collect(),
@@ -281,7 +282,10 @@ fn question(
         Proposal::Media { file, media, source: from } => {
             let current = game.and_then(|game| main_picture(game, media, &source));
             let incoming = QuestionSide {
-                text: pictures.get(&file).map(|file| name(&file.path)).unwrap_or_default(),
+                text: pictures
+                    .get(&file)
+                    .map(|file| file_name(&file.path).into())
+                    .unwrap_or_default(),
                 field: None,
                 file_id: Some(file),
                 source: source(from),
@@ -311,7 +315,7 @@ fn question(
 /// What the vault has now. A similar name is compared with the file name.
 fn current_text(game: &Release, field: Field, is_similar: bool) -> String {
     match game.entry().filter(|_| is_similar) {
-        Some(entry) => name(&entry.name),
+        Some(entry) => file_name(&entry.name).into(),
         None => game.shown(field).unwrap_or_default().into(),
     }
 }
@@ -323,15 +327,11 @@ fn main_picture(
 ) -> Option<QuestionSide> {
     let main = game.media.iter().find(|media| media.kind == kind && media.is_main)?;
     Some(QuestionSide {
-        text: name(&main.file.path),
+        text: file_name(&main.file.path).into(),
         field: None,
         file_id: Some(main.file.id),
         source: source(main.source),
     })
-}
-
-fn name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).into()
 }
 
 pub fn answer_problem(app: &App, problem_id: String, answer: Answer) -> Result<()> {

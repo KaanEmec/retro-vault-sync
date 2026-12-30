@@ -9,6 +9,7 @@ use crate::arcade::ArcadeList;
 use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
 use crate::library::system;
+use crate::names::file_name;
 use crate::operations::{self, Copy, DiscardPreview, Operation};
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
@@ -149,12 +150,15 @@ pub struct PlannedFiles {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlannedFile {
     pub path: String,
     pub state: State,
     pub bytes: u64,
     pub title: Option<String>,
     pub reason: Option<String>,
+    /// Of the file that an update replaces.
+    pub bytes_before: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,7 +216,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
             .files
             .iter()
             .filter(|file| file.what == What::SystemFile && file.state != State::Excluded)
-            .map(|file| name(&file.path))
+            .map(|file| file_name(&file.path).into())
             .collect(),
         losses: losses(
             &plan.losses,
@@ -288,24 +292,22 @@ fn is_written(plan: &Plan, file: &engine_export::PlannedFile) -> bool {
         || (file.state == State::Conflicting && replaces)
 }
 
-fn name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).into()
-}
-
 fn title(plan: &Plan, file: &engine_export::PlannedFile) -> Option<String> {
     Some(plan.games[file.game?].title.clone())
 }
 
+fn size_there(plan: &Plan, file: &engine_export::PlannedFile) -> Option<u64> {
+    let there = std::fs::metadata(plan.request.root.join(&file.path));
+    there.ok().map(|about| about.len())
+}
+
 fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
-    plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| {
-        let there = std::fs::metadata(plan.request.root.join(&file.path));
-        Conflict {
-            path: file.path.clone(),
-            title: title(plan, file),
-            vault_bytes: file.size,
-            destination_bytes: there.map_or(0, |about| about.len()),
-            answer: plan.request.answers.get(&file.path).copied(),
-        }
+    plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| Conflict {
+        path: file.path.clone(),
+        title: title(plan, file),
+        vault_bytes: file.size,
+        destination_bytes: size_there(plan, file).unwrap_or_default(),
+        answer: plan.request.answers.get(&file.path).copied(),
     })
 }
 
@@ -444,6 +446,7 @@ pub fn planned_files(
         bytes: file.size,
         title: title(plan, file),
         reason: file.reason.as_ref().map(Reason::text),
+        bytes_before: (state == State::Updated).then(|| size_there(plan, file)).flatten(),
     };
     let files = plan.files.iter().filter(|file| file.state == state);
     Ok(PlannedFiles {

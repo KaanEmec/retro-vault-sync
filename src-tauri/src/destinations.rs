@@ -1,6 +1,7 @@
 //! Where an export can go: drives, folders and the systems that the app has rules for.
 
 use crate::error::Result;
+use crate::names::place_name;
 use crate::state::App;
 use engine::export::destination::{self, drive_of};
 use engine::export::place::{self, Problem};
@@ -103,7 +104,7 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         })
     });
     Ok(Destination {
-        name: path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned(),
+        name: place_name(&path),
         file_system: drive.as_ref().map(|drive| drive.file_system.clone()),
         online: drive.is_some(),
         free_bytes: drive.and_then(|drive| drive.space).map(|space| space.free),
