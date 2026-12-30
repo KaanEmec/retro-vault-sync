@@ -322,6 +322,18 @@ impl Source {
         self.games.iter().filter(|game| game.kind != ReleaseKind::Needed).count()
     }
 
+    /// Whether any game has its file, and not only an entry in a list.
+    pub fn has_game_files(&self) -> bool {
+        self.games.iter().any(|game| game.files().next().is_some())
+    }
+
+    /// The pictures, videos and manuals that the scan found, in one order for the window to
+    /// number them: those of the games, then the loose ones. Each lies in the source.
+    pub fn pictures(&self) -> impl Iterator<Item = &Path> {
+        let of_games = self.games.iter().flat_map(|game| &game.media).map(|media| &media.file);
+        of_games.chain(self.loose.iter().map(|loose| &loose.file)).map(|file| file.path.as_path())
+    }
+
     fn add_games(&mut self, tree: &Tree, lists: Lists) {
         let mut listed: Vec<(Game, Vec<SourceEntry>)> = Vec::new();
         let mut place: HashMap<String, usize> = HashMap::new();

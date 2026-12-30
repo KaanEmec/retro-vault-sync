@@ -36,6 +36,6 @@ pub use enrich::{Answer, Answered, Difference, Kind, Limit, Overwrite, Rule, dif
 pub use journal::{DiscardPreview, Report, begin, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
-pub use selection::{GameRow, Pick, games, remembered};
+pub use selection::{GameRow, ListRow, Pick, games, lists, remembered};
 pub use source::{Lists, Request, Source};
 pub use undo::{ImportUndo, undo, undo_preview, was_undone};

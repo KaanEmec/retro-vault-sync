@@ -22,6 +22,7 @@ use formats::model::{Field, MediaType, SourceEntry};
 use formats::names::{self, title_key};
 use formats::paths::{file_name, file_stem};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 /// One of the two games, as far as comparing them goes.
 #[derive(Debug, Clone, Default)]
@@ -298,7 +299,15 @@ pub fn side_of(catalog: &Catalog, game: &Release) -> Result<Side> {
 #[derive(Debug, Clone)]
 pub struct Candidate {
     /// Its position in the source.
-    pub game: usize,
+    pub(super) game: usize,
+    /// The key of its entry.
+    pub key: String,
+    /// `None` for a list entry without its file.
+    pub file: Option<String>,
+    pub bytes: Option<u64>,
+    pub region: Option<String>,
+    /// Its cover in the source.
+    pub cover: Option<PathBuf>,
     pub theirs: Side,
     pub suggestions: Vec<Suggestion>,
     /// For each suggested game of its system, how its details stand to this one's, apart from
@@ -351,7 +360,21 @@ pub fn candidates(
             looks.insert(release.id, looks_of(game, release, own.as_ref()));
             has.insert(release.id, had(release));
         }
-        found.push(Candidate { game: index, theirs, suggestions, looks, had: has });
+        let files: Vec<_> = game.files().map(|(_, file)| file.size).collect();
+        let fields = &game.entries[0].fields;
+        let cover = game.media.iter().find(|media| media.kind == MediaType::Cover);
+        found.push(Candidate {
+            game: index,
+            key: game.key().into(),
+            file: (!files.is_empty()).then(|| game.name.clone()),
+            bytes: (!files.is_empty()).then(|| files.iter().sum()),
+            region: fields.get(&Field::Region).or(game.guesses.get(&Field::Region)).cloned(),
+            cover: cover.map(|media| media.file.path.clone()),
+            theirs,
+            suggestions,
+            looks,
+            had: has,
+        });
     }
     Ok(found)
 }

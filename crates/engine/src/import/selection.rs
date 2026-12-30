@@ -229,6 +229,26 @@ pub fn games(source: &Source, choices: &Choices, compared: Option<&Compared>) ->
     rows
 }
 
+/// Favourites or a custom collection of the source, with the keys of its games.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ListRow {
+    /// As [`super::plan::PlannedList::id`].
+    pub id: String,
+    /// Empty for the favourites.
+    pub name: String,
+    pub games: Vec<String>,
+}
+
+pub fn lists(source: &Source) -> Vec<ListRow> {
+    let keys = |games: &[usize]| games.iter().map(|&g| source.games[g].key().to_string()).collect();
+    let rows = source.lists.iter().map(|list| ListRow {
+        id: list.id.clone(),
+        name: list.name.clone(),
+        games: keys(&list.games),
+    });
+    rows.collect()
+}
+
 /// Choices for a new import of a source: the answers for its folders and what the last import
 /// of it left out. The usual choices for a source that the vault doesn't know.
 pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
