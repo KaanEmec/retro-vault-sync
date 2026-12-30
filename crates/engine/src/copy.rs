@@ -6,12 +6,14 @@ use crate::bin;
 use crate::catalog::files::{FileKind, NewFile, Status, StoredFile};
 use crate::durable;
 use crate::error::IoPath;
-use crate::file_names::composed;
+use crate::file_names::{ANY_DRIVE, composed, key};
 use crate::hash;
 use crate::health::modified;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::path::Path;
 use tempfile::TempPath;
@@ -39,7 +41,11 @@ pub fn add(
     // A copy that was finished before the catalog heard of it is not made again.
     let finished = vault.catalog.file_at(wanted)?.is_none()
         && has_bytes(&vault.resolve(wanted)?, sha256, progress)?;
-    let path = if finished { wanted.to_string() } else { free_place(vault, wanted, &|_| false)? };
+    let path = if finished {
+        wanted.to_string()
+    } else {
+        free_place(vault, wanted, &|_| false, &mut Present::default())?
+    };
     let place = vault.resolve(&path)?;
     if !finished {
         copy(vault, source, sha256, &path, progress)?;
@@ -109,7 +115,12 @@ fn copy(
 
 /// `path`, or the first of `path (2)`, `path (3)` that neither the catalog nor the disk has
 /// and that isn't `reserved`.
-pub fn free_place(vault: &Vault, path: &str, reserved: &dyn Fn(&str) -> bool) -> Result<String> {
+pub fn free_place(
+    vault: &Vault,
+    path: &str,
+    reserved: &dyn Fn(&str) -> bool,
+    present: &mut Present,
+) -> Result<String> {
     let name_at = path.rfind('/').map_or(0, |slash| slash + 1);
     let end = path[name_at..].rfind('.').filter(|dot| *dot > 0).map_or(path.len(), |d| name_at + d);
     let mut place = path.to_string();
@@ -117,11 +128,46 @@ pub fn free_place(vault: &Vault, path: &str, reserved: &dyn Fn(&str) -> bool) ->
     while reserved(&place)
         || vault.catalog.is_taken(&place)?
         || vault.resolve(&place)?.symlink_metadata().is_ok()
+        || present.has(vault, &place)
     {
         number += 1;
         place = format!("{} ({number}){}", &path[..end], &path[end..]);
     }
     Ok(place)
+}
+
+/// Names in the folders of the vault, as any drive compares them. A drive that tells case
+/// apart, as Linux's do, holds `Tide.gb` beside `tide.GB`, and such a vault could move to no
+/// other drive.
+#[derive(Default)]
+pub struct Present(HashMap<String, HashSet<String>>);
+
+impl Present {
+    /// Whether the folder of `path` holds its name in any spelling that a drive takes for it.
+    pub fn has(&mut self, vault: &Vault, path: &str) -> bool {
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let names = match self.0.entry(folder.to_string()) {
+            Entry::Occupied(names) => names.into_mut(),
+            Entry::Vacant(place) => place.insert(names_in(&vault.root().join(folder))),
+        };
+        names.contains(&key(name, ANY_DRIVE))
+    }
+
+    /// A name that was given out after its folder was read.
+    pub fn add(&mut self, path: &str) {
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if let Some(names) = self.0.get_mut(folder) {
+            names.insert(key(name, ANY_DRIVE));
+        }
+    }
+}
+
+/// A folder that can't be read counts as empty: the drive itself still refuses to replace a
+/// file, so this only costs the check for another spelling.
+fn names_in(folder: &Path) -> HashSet<String> {
+    let Ok(entries) = fs::read_dir(folder) else { return HashSet::new() };
+    let name = |entry: fs::DirEntry| key(&entry.file_name().to_string_lossy(), ANY_DRIVE);
+    entries.flatten().map(name).collect()
 }
 
 #[cfg(test)]
@@ -168,6 +214,17 @@ mod tests {
         fixtures::write(vault.root(), "roms/nes/a.nes", b"one");
         let id = add(&vault, &file, &sha, FileKind::Rom, "roms/nes/a.nes", &()).unwrap();
         assert_eq!(vault.catalog.files(&[id]).unwrap()[0].path, "roms/nes/a.nes");
+    }
+
+    /// A drive that tells case apart, as on Linux, would hold both, and the vault couldn't move.
+    #[test]
+    fn a_name_in_another_spelling_of_one_in_the_folder_gets_another_name() {
+        let (dir, vault) = vault();
+        let (file, sha) = source(dir.path(), "one.bin", b"one");
+        fixtures::write(vault.root(), "roms/nes/sTRASSE.NES", b"someone's");
+        let id = add(&vault, &file, &sha, FileKind::Rom, "roms/nes/Strasse.nes", &()).unwrap();
+        assert_eq!(vault.catalog.files(&[id]).unwrap()[0].path, "roms/nes/Strasse (2).nes");
+        assert_eq!(fs::read(vault.root().join("roms/nes/sTRASSE.NES")).unwrap(), b"someone's");
     }
 
     #[test]

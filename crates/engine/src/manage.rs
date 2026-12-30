@@ -6,7 +6,7 @@
 use crate::catalog::files::FileKind;
 use crate::catalog::manage::UsedFile;
 use crate::catalog::operations::OperationState;
-use crate::copy::free_place;
+use crate::copy::{Present, free_place};
 use crate::durable;
 use crate::error::IoPath;
 use crate::vault::{FILE_FOLDERS, Vault};
@@ -155,6 +155,7 @@ struct Places {
     /// Old to new path of a game's folder or single file.
     by_old: HashMap<String, String>,
     taken: HashSet<String>,
+    present: Present,
 }
 
 impl Places {
@@ -177,10 +178,10 @@ impl Places {
         Ok(Some(format!("{}{}", self.by_old[&old], &path[old.len()..])))
     }
 
-    fn free(&self, vault: &Vault, folder: &str, name: &str) -> Result<String> {
-        free_place(vault, &format!("{folder}/{name}"), &|place| {
-            self.taken.contains(&place.to_lowercase())
-        })
+    fn free(&mut self, vault: &Vault, folder: &str, name: &str) -> Result<String> {
+        let taken = &self.taken;
+        let is_taken = |place: &str| taken.contains(&place.to_lowercase());
+        free_place(vault, &format!("{folder}/{name}"), &is_taken, &mut self.present)
     }
 }
 

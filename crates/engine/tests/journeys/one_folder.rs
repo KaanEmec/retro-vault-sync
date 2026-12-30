@@ -9,6 +9,7 @@ use engine::vault::Vault;
 use fixtures::{bytes, png, rom, tree};
 use formats::model::{Field, MediaType};
 use formats::rules::{self, Target};
+use formats::systems;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::iter;
@@ -93,7 +94,10 @@ fn exported(vault: &Vault, orbit: (i64, i64), target: &Target, card: &Path) -> (
     // What a launcher left there: a list with its own game, and someone's own file.
     if let Some(list) = target.lists.first().filter(|list| list.ends_with("gamelist.xml")) {
         let theirs = b"<gameList><game><path>./Mine.gba</path><name>Mine</name></game></gameList>";
-        fixtures::write(card, &list.replace("{folder}", "gba"), theirs);
+        // The launcher's own spelling: `Roms/GBA` and `Roms/gba` are one folder only on a Mac.
+        let set = systems::folders(&target.folders).and_then(|set| set.for_system("gba"));
+        let folder = set.map_or("gba", |folder| folder.name);
+        fixtures::write(card, &list.replace("{folder}", folder), theirs);
     }
     fixtures::write(card, "notes.txt", b"theirs");
     let request = || request(vault, &target.id, card);

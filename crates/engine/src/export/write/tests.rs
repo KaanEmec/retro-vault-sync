@@ -395,6 +395,7 @@ fn export_write_finds_its_picture_again_when_the_name_lied_about_the_type() {
 }
 
 /// Puts such files where macOS puts them on FAT32, while a copy has its temporary name.
+#[cfg(target_os = "macos")]
 struct Companions(PathBuf);
 
 /// Everything below a folder.
@@ -403,6 +404,7 @@ fn paths_below(folder: &Path) -> Vec<String> {
     nothing.diff(&Snapshot::take(folder)).added
 }
 
+#[cfg(target_os = "macos")]
 impl Progress for Companions {
     fn report(&self, _: &str, _: u64, _: u64, _: &str) {
         for copy in paths_below(&self.0).iter().filter(|path| path.ends_with(".part")) {
