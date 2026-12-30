@@ -45,7 +45,7 @@ fn contents(vault: &Vault) -> (BTreeMap<String, String>, Vec<String>) {
 }
 
 /// Files below `roms` and `media`, whether the catalog knows them or not.
-fn on_disk(vault: &Vault) -> Vec<String> {
+pub(super) fn on_disk(vault: &Vault) -> Vec<String> {
     let mut found = Vec::new();
     for folder in ["roms", "media"] {
         let scan = crate::scan::scan(&vault.root().join(folder), &()).unwrap();
@@ -55,12 +55,12 @@ fn on_disk(vault: &Vault) -> Vec<String> {
     found
 }
 
-fn last_operation(vault: &Vault) -> (i64, OperationState) {
+pub(super) fn last_operation(vault: &Vault) -> (i64, OperationState) {
     let operation = &vault.catalog.operations().unwrap()[0];
     (operation.id, operation.state)
 }
 
-fn go_on(vault: &Vault) -> Report {
+pub(super) fn go_on(vault: &Vault) -> Report {
     let (id, state) = last_operation(vault);
     assert_eq!(state, OperationState::Interrupted);
     let (request, choices) = journal(vault, id).unwrap();

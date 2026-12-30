@@ -2,8 +2,10 @@
 //! source, and only then under their final names. `crate::copy` does the same for one file
 //! whose hash is known already.
 
+use super::again::Held;
 use super::source::SourceFile;
-use crate::catalog::files::{FileKind, NewFile};
+use crate::catalog::files::{FileHash, FileKind, NewFile};
+use crate::durable;
 use crate::error::IoPath;
 use crate::export::destination::size_on_drive;
 use crate::export::file_names::{self, FileSystem, Planned};
@@ -67,9 +69,14 @@ pub(super) struct Staged {
 }
 
 impl Staged {
-    pub fn ready(self, path: String, kind: FileKind) -> Ready {
+    /// A copy that puts a lost file back goes to that file's place. For any other the path is
+    /// still to be chosen.
+    pub fn ready(self, kind: FileKind, lost: Option<Held>) -> Ready {
         let Staged { temp, size, mtime, sha256 } = self;
-        Ready { temp, file: NewFile { path, kind, size, mtime, sha256: Some(sha256) } }
+        let (lost, path) = lost.map(|held| (held.id, held.path)).unzip();
+        let path = path.unwrap_or_default();
+        let file = NewFile { path, kind, size, mtime, sha256: Some(sha256) };
+        Ready { temp, file, lost, hashes: Vec::new() }
     }
 }
 
@@ -78,12 +85,16 @@ impl Staged {
 pub(super) struct Ready {
     pub temp: PathBuf,
     pub file: NewFile,
+    /// The file of the catalog that gets its bytes back.
+    pub lost: Option<i64>,
+    pub hashes: Vec<FileHash>,
 }
 
 /// The temporary folder of one import. It is on the vault's drive, so that the last step is
 /// a rename.
 pub(super) struct Stage<'a> {
     vault: &'a Vault,
+    operation: i64,
     folder: PathBuf,
     count: u64,
     /// Paths that files of the running batch will get, in lower case.
@@ -115,7 +126,7 @@ impl<'a> Stage<'a> {
         clean_up(vault, operation)?;
         let folder = folder_of(vault, operation);
         fs::create_dir_all(&folder).at(&folder)?;
-        Ok(Stage { vault, folder, count: 0, reserved: HashSet::new() })
+        Ok(Stage { vault, operation, folder, count: 0, reserved: HashSet::new() })
     }
 
     /// Copies one file and reads the copy again to compare it.
@@ -182,20 +193,27 @@ impl<'a> Stage<'a> {
         let list = self.folder.join(MOVES);
         let text = serde_json::to_vec(&moves).map_err(|e| Error::Invalid(e.to_string()))?;
         let mut file = File::create(&list).at(&list)?;
-        // On macOS this also makes the drive keep the copies that `hand_over` gave it.
-        file.write_all(&text).and_then(|()| file.sync_all()).at(&list)?;
-        for Ready { temp, file } in files {
+        file.write_all(&text).and_then(|()| durable::hand_over(&file)).at(&list)?;
+        // The copies and the list, before the first of them moves.
+        durable::names(self.vault.root(), [list.as_path()])?;
+        let mut moved = Vec::new();
+        for Ready { temp, file, .. } in files {
             let to = self.vault.resolve(&file.path)?;
             let folder = to.parent().unwrap_or(self.vault.root());
             fs::create_dir_all(folder).at(folder)?;
             fs::rename(temp, &to).at(&to)?;
+            moved.extend([temp.clone(), to]);
         }
-        Ok(())
+        // The new names, before the catalog lists them.
+        durable::names(self.vault.root(), moved.iter().map(PathBuf::as_path))
     }
 
-    /// The catalog lists the files now.
-    pub fn committed(&mut self) -> Result<()> {
+    /// The catalog lists the files now, except those of games it `refused`. These go again.
+    pub fn committed(&mut self, refused: bool) -> Result<()> {
         self.reserved.clear();
+        if refused {
+            remove_leftovers(self.vault, self.operation)?;
+        }
         let list = self.folder.join(MOVES);
         fs::remove_file(&list).at(&list)
     }
@@ -224,6 +242,15 @@ pub(super) fn leftovers(vault: &Vault, operation: i64) -> Result<Vec<(PathBuf, u
 
 /// Removes the unfinished copies of an import. Finished games stay.
 pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
+    remove_leftovers(vault, operation)?;
+    let folder = folder_of(vault, operation);
+    match fs::remove_dir_all(&folder) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(folder),
+        _ => Ok(()),
+    }
+}
+
+fn remove_leftovers(vault: &Vault, operation: i64) -> Result<()> {
     for (path, _) in leftovers(vault, operation)? {
         fs::remove_file(&path).at(&path)?;
         // Folders made for the file go too. `roms` and the like stay.
@@ -234,28 +261,7 @@ pub(super) fn clean_up(vault: &Vault, operation: i64) -> Result<()> {
             }
         }
     }
-    let folder = folder_of(vault, operation);
-    match fs::remove_dir_all(&folder) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(folder),
-        _ => Ok(()),
-    }
-}
-
-/// Gets the bytes of a copy to the drive before the catalog may list them. The `sync_all` of
-/// macOS makes the drive empty its whole cache as well, which takes longer than copying a small
-/// file. [`Stage::place`] does that once for all copies of a batch.
-fn hand_over(copy: &File) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::fd::AsRawFd;
-        // SAFETY: the descriptor belongs to a file that is open during the call.
-        match unsafe { libc::fsync(copy.as_raw_fd()) } {
-            0 => Ok(()),
-            _ => Err(std::io::Error::last_os_error()),
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    copy.sync_all()
+    Ok(())
 }
 
 fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<Staged, Failure> {
@@ -295,7 +301,7 @@ fn copy(source: &SourceFile, temp: &Path, meter: &Meter) -> std::result::Result<
     }
     // The time travels along. It tells the next import that nothing changed.
     let _ = to.set_modified(source.modified);
-    hand_over(&to).map_err(unwritable)?;
+    durable::hand_over(&to).map_err(unwritable)?;
     drop(to);
     check_unchanged(fs::metadata(&source.path))?;
 

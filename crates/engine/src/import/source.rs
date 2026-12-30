@@ -293,6 +293,9 @@ impl Source {
             parts.extend(needed.into_iter().map(|name| missing_part(name, Role::Member)));
             arcade = found.entry;
         }
+        // A sheet or playlist can name the same absent file on two lines.
+        let mut seen = HashSet::new();
+        parts.retain(|part| seen.insert(part.name.clone()));
         let mut media = Vec::new();
         for entry in &entries {
             for picture in entry.media.iter().filter_map(listed_media) {

@@ -1,33 +1,29 @@
 //! Copies what the plan names into the vault, a few games at a time. Whenever the app ends,
 //! the vault holds only finished games, and the import can go on from there.
 
-use super::again::{
-    self, Incoming, KnownFiles, ask_media, bring_up_to_date, compare, continues, releases_with,
-    unchanged,
-};
-use super::journal::{Report, ReportItem, stopped};
-use super::layout::{details, numbered, part_paths};
+use super::again::{self, Held, KnownFiles, compare_with, continues, file_of, releases_with};
+use super::batch::{Batch, GameWork, LooseWork, Slot};
+use super::journal::{Plan, Report, ReportItem, check_drive, drive_id, stopped};
+use super::layout::{numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
-use crate::catalog::edits::Imported;
-use crate::catalog::files::{FileHash, FileKind, check_relative};
+use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::{OperationKind, OperationState};
-use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
+use crate::catalog::releases::{NewMedia, Release};
+use crate::error::IoPath;
 use crate::export::destination::drive_of;
 use crate::hash;
 use crate::progress::Progress;
-use crate::scan::{extension, file_name, stem};
+use crate::scan::{extension, stem};
 use crate::system_files::{self, Found};
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
-use formats::model::{Fields, MediaType};
+use formats::model::MediaType;
 use std::collections::HashMap;
+use std::path::PathBuf;
 
-/// A transaction holds this many games or bytes, whichever comes first.
-const BATCH_GAMES: usize = 32;
-const BATCH_BYTES: u64 = 256 << 20;
 /// Folder in `media/` for artwork that waits for its game.
 const UNMATCHED: &str = "unmatched";
 
@@ -47,8 +43,13 @@ pub fn run(
         return Err(Error::Refused("another import or export is still running".into()));
     }
     let report = continued.map(|id| stopped(vault, id)).transpose()?.unwrap_or_default();
+    let drive = drive_id(&source.request)?;
+    if let Some(id) = continued {
+        check_drive(vault, id, &drive)?;
+    }
 
-    let compared = compare(source, vault, progress)?;
+    let mut known = KnownFiles::new(source, vault)?;
+    let compared = compare_with(source, vault, &mut known, progress)?;
     let space = drive_of(vault.root())?.space;
     let goal = Goal { vault: Some(vault.root()), space, compared: Some(&compared) };
     let plan = plan::plan(source, choices, &goal)?;
@@ -65,7 +66,6 @@ pub fn run(
         source.library.version.as_deref(),
         &source.root(),
     )?;
-    let known = KnownFiles::new(source, vault)?;
     let entries = again::known_entries(source, vault)?;
     let operation = match continued {
         Some(id) => {
@@ -74,11 +74,12 @@ pub fn run(
         }
         None => {
             let place = source.request.chosen.to_string_lossy();
+            let plan = Plan { request: source.request.clone(), choices: choices.clone(), drive };
             catalog.start_operation(
                 OperationKind::Import,
                 &place,
                 &source.library.product,
-                &(&source.request, choices),
+                &plan,
             )?
         }
     };
@@ -103,6 +104,7 @@ pub fn run(
         operation,
         source_id,
         known,
+        lost: compared.lost,
         entries,
         stage,
         meter,
@@ -127,19 +129,21 @@ pub fn run(
     Ok(run.report)
 }
 
-struct Run<'a> {
-    vault: &'a Vault,
+pub(super) struct Run<'a> {
+    pub vault: &'a Vault,
     source: &'a Source,
     choices: &'a Choices,
-    operation: i64,
-    source_id: i64,
-    known: KnownFiles<'a>,
+    pub operation: i64,
+    pub source_id: i64,
+    pub known: KnownFiles<'a>,
+    /// Files to put back, with their place in the vault.
+    lost: HashMap<PathBuf, String>,
     /// Releases by the key of their entry.
-    entries: HashMap<String, i64>,
-    stage: Stage<'a>,
-    meter: Meter<'a>,
-    batch: Batch<'a>,
-    report: Report,
+    pub entries: HashMap<String, i64>,
+    pub stage: Stage<'a>,
+    pub meter: Meter<'a>,
+    pub batch: Batch<'a>,
+    pub report: Report,
 }
 
 /// Counts files where the import counts bytes, so only its stop is passed on.
@@ -148,50 +152,6 @@ struct Quiet<'a>(&'a dyn Progress);
 impl Progress for Quiet<'_> {
     fn cancelled(&self) -> bool {
         self.0.cancelled()
-    }
-}
-
-/// Finished copies that aren't in the catalog yet.
-#[derive(Default)]
-struct Batch<'a> {
-    files: Vec<(Ready, Vec<FileHash>)>,
-    games: Vec<GameWork<'a>>,
-    loose: Vec<LooseWork>,
-    failed: Vec<ReportItem>,
-    last: Option<String>,
-}
-
-struct GameWork<'a> {
-    game: &'a FoundGame,
-    system: String,
-    /// The game in the vault that this one is.
-    existing: Option<Release>,
-    parts: Vec<Slot>,
-    media: Vec<(NewMedia, Slot)>,
-}
-
-struct LooseWork {
-    kind: MediaType,
-    release: Option<i64>,
-    file: Slot,
-}
-
-/// Where the bytes of a part are.
-#[derive(Clone, Copy)]
-enum Slot {
-    Missing,
-    Stored(i64),
-    /// Position in the batch.
-    New(usize),
-}
-
-impl Slot {
-    fn id(self, new: &[i64]) -> Option<i64> {
-        match self {
-            Slot::Missing => None,
-            Slot::Stored(id) => Some(id),
-            Slot::New(index) => Some(new[index]),
-        }
     }
 }
 
@@ -211,11 +171,14 @@ impl Step<'_> {
 
 impl<'a> Run<'a> {
     fn all(&mut self) -> Result<()> {
+        // A source can have more games than before the stop, so the steps go by their names.
+        let finished = self.vault.catalog.finished_steps(self.operation)?;
         let games = self.source.games.iter().map(Step::Game);
-        let steps: Vec<Step> = games.chain(self.source.loose.iter().map(Step::Loose)).collect();
-        let last = self.report.last.as_ref();
-        let start = steps.iter().position(|step| Some(&step.key()) == last).map_or(0, |i| i + 1);
-        for step in &steps[start..] {
+        for step in games.chain(self.source.loose.iter().map(Step::Loose)) {
+            let key = step.key();
+            if finished.contains(&key) {
+                continue;
+            }
             self.meter.progress.check()?;
             let result = match step {
                 Step::Game(game) => self.game(game),
@@ -233,11 +196,8 @@ impl<'a> Run<'a> {
                     self.batch.failed.push(ReportItem { name, detail: reason });
                 }
             }
-            self.batch.last = Some(step.key());
-            let bytes: u64 = self.batch.files.iter().map(|(ready, _)| ready.file.size).sum();
-            if self.batch.games.len() + self.batch.loose.len() >= BATCH_GAMES
-                || bytes >= BATCH_BYTES
-            {
+            self.batch.steps.push(key);
+            if self.batch.is_full() {
                 self.commit()?;
             }
         }
@@ -286,6 +246,15 @@ impl<'a> Run<'a> {
             self.report.failed.push(ReportItem { name, detail: error.to_string() });
         }
         self.report.system_files = kept;
+        let settings = found.settings.iter().map(|one| &one.path);
+        for path in found.files.iter().map(|file| &file.path).chain(settings) {
+            if let Some(place) = self.lost.get(path)
+                && self.vault.resolve(place)?.is_file()
+            {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                self.report.restored.push(ReportItem { name, detail: place.clone() });
+            }
+        }
         self.meter.done = self.meter.done.max(self.meter.total);
         self.report_saving();
         Ok(())
@@ -310,11 +279,8 @@ impl<'a> Run<'a> {
         let before = again::entry_release(game, &self.entries, catalog)?;
         let mut stored = Vec::new();
         for (part, file) in game.files() {
-            let same = before.as_ref().and_then(|release| unchanged(release, part, file));
-            stored.push(match same {
-                Some(id) => Some(id),
-                None => self.known.same(file, self.meter.progress)?,
-            });
+            let last = before.as_ref().and_then(|release| file_of(release, part));
+            stored.push(self.known.same(file, last, self.meter.progress)?);
         }
         let mut existing = before.filter(|release| continues(release, game, &stored));
         if existing.is_none() {
@@ -326,8 +292,8 @@ impl<'a> Run<'a> {
         let mut new = Vec::new();
         let parts = self.parts(game, system, existing.as_ref(), stored, &mut new)?;
         let media = self.media(game, system, &mut new)?;
-        self.batch.files.extend(new);
-        self.batch.games.push(GameWork { game, system: system.into(), existing, parts, media });
+        let system = system.into();
+        self.batch.games.push(GameWork { game, system, existing, parts, media, new });
         Ok(())
     }
 
@@ -337,12 +303,14 @@ impl<'a> Run<'a> {
         game: &FoundGame,
         system: &str,
         existing: Option<&Release>,
-        stored: Vec<Option<i64>>,
-        new: &mut Vec<(Ready, Vec<FileHash>)>,
+        stored: Vec<Option<Held>>,
+        new: &mut Vec<Ready>,
     ) -> std::result::Result<Vec<Slot>, Failure> {
         let mut stored = stored.into_iter();
         let mut slots = Vec::new();
-        let mut copies = Vec::new();
+        // Copies without a place yet, with the names they would like to have.
+        let mut unplaced = Vec::new();
+        let mut names = Vec::new();
         for part in &game.parts {
             let Some(file) = &part.file else {
                 slots.push(Slot::Missing);
@@ -352,47 +320,70 @@ impl<'a> Run<'a> {
                 let text = "the vault can't keep a file with this name";
                 return Err(Failure::File(format!("{}: {text}", part.name)));
             }
-            if let Some(Some(id)) = stored.next() {
-                slots.push(Slot::Stored(id));
-                continue;
+            let held = stored.next().flatten();
+            let slot =
+                self.copy(file, FileKind::Rom, held, new).map_err(|failure| match failure {
+                    Failure::File(reason) => Failure::File(format!("{}: {reason}", part.name)),
+                    stop => stop,
+                })?;
+            if let Slot::New(index) = slot {
+                let copy = &mut new[index];
+                if let Some(scanned) = &part.scanned {
+                    copy.hashes = hash::listed(&copy.temp, scanned);
+                }
+                if copy.lost.is_none() {
+                    unplaced.push(index);
+                    names.push(part.name.as_str());
+                }
             }
-            let copy = self.stage.copy(file, &mut self.meter).map_err(|failure| match failure {
-                Failure::File(reason) => Failure::File(format!("{}: {reason}", part.name)),
-                stop => stop,
-            })?;
-            let hashes = part.scanned.as_ref().map(|scanned| hash::listed(&copy.temp, scanned));
-            slots.push(Slot::New(self.batch.files.len() + new.len() + copies.len()));
-            copies.push((part.name.as_str(), copy, hashes.unwrap_or_default()));
+            slots.push(slot);
         }
-        let names: Vec<&str> = copies.iter().map(|(name, ..)| *name).collect();
         if names.is_empty() {
             return Ok(slots);
         }
         let paths = self
             .stage
             .choose(|number| part_paths(game, system, &names, existing.is_some(), number))?;
-        for ((_, copy, hashes), path) in copies.into_iter().zip(paths) {
-            new.push((copy.ready(path, FileKind::Rom), hashes));
+        for (index, path) in unplaced.into_iter().zip(paths) {
+            new[index].file.path = path;
         }
         Ok(slots)
+    }
+
+    /// The stored file with the same bytes, or a new copy. Equal files of one game are kept
+    /// once.
+    fn copy(
+        &mut self,
+        file: &SourceFile,
+        kind: FileKind,
+        held: Option<Held>,
+        new: &mut Vec<Ready>,
+    ) -> std::result::Result<Slot, Failure> {
+        if let Some(held) = held.as_ref().filter(|held| !held.is_lost) {
+            return Ok(Slot::Stored(held.id));
+        }
+        let copy = self.stage.copy(file, &mut self.meter)?;
+        let same = new.iter().position(|other| other.file.sha256.as_ref() == Some(&copy.sha256));
+        if let Some(index) = same {
+            std::fs::remove_file(&copy.temp).at(&copy.temp)?;
+            return Ok(Slot::Again(index));
+        }
+        new.push(copy.ready(kind, held));
+        Ok(Slot::New(new.len() - 1))
     }
 
     fn media(
         &mut self,
         game: &FoundGame,
         system: &str,
-        new: &mut Vec<(Ready, Vec<FileHash>)>,
+        new: &mut Vec<Ready>,
     ) -> std::result::Result<Vec<(NewMedia, Slot)>, Failure> {
         // `Dr. Sea.ps3/` is a folder name, and `Sea` no file type.
         let name = if game.is_folder { &game.name } else { stem(&game.name) };
         let mut found = Vec::new();
         for picture in game.media.iter().filter(|media| self.choices.takes(media.kind)) {
-            let offset = self.batch.files.len() + new.len();
-            let slot = match self.picture(&picture.file, picture.kind, system, name) {
-                Ok((slot, copy)) => {
-                    new.extend(copy.map(|copy| (copy, Vec::new())));
-                    slot.unwrap_or(Slot::New(offset))
-                }
+            let slot = match self.picture(&picture.file, picture.kind, system, name, new) {
+                Ok(slot) => slot,
                 // The game is worth more than its cover.
                 Err(Failure::File(reason)) => {
                     self.check_connected()?;
@@ -415,25 +406,28 @@ impl<'a> Run<'a> {
         Ok(found)
     }
 
-    /// The stored file with the same bytes, or a new copy.
     fn picture(
         &mut self,
         file: &SourceFile,
         kind: MediaType,
         system: &str,
         name: &str,
-    ) -> std::result::Result<(Option<Slot>, Option<Ready>), Failure> {
-        if let Some(id) = self.known.same(file, self.meter.progress)? {
-            return Ok((Some(Slot::Stored(id)), None));
+        new: &mut Vec<Ready>,
+    ) -> std::result::Result<Slot, Failure> {
+        let held = self.known.same(file, None, self.meter.progress)?;
+        let slot = self.copy(file, FileKind::Media, held, new)?;
+        if let Slot::New(index) = slot
+            && new[index].lost.is_none()
+        {
+            let folder = media_folder(system, kind);
+            let kind = extension(&name_of(file));
+            let mut paths = self.stage.choose(|number| Wanted {
+                files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
+                own_folder: None,
+            })?;
+            new[index].file.path = paths.pop().unwrap_or_default();
         }
-        let copy = self.stage.copy(file, &mut self.meter)?;
-        let folder = media_folder(system, kind);
-        let kind = extension(&name_of(file));
-        let mut paths = self.stage.choose(|number| Wanted {
-            files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
-            own_folder: None,
-        })?;
-        Ok((None, paths.pop().map(|path| copy.ready(path, FileKind::Media))))
+        Ok(slot)
     }
 
     fn loose(&mut self, loose: &Loose) -> std::result::Result<(), Failure> {
@@ -452,143 +446,16 @@ impl<'a> Run<'a> {
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
         let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);
         let name = name_of(&loose.file);
-        let (slot, copy) = self.picture(&loose.file, loose.kind, system, stem(&name))?;
-        let file = slot.unwrap_or(Slot::New(self.batch.files.len()));
-        self.batch.files.extend(copy.map(|copy| (copy, Vec::new())));
-        self.batch.loose.push(LooseWork { kind: loose.kind, release, file });
+        let mut new = Vec::new();
+        let file = self.picture(&loose.file, loose.kind, system, stem(&name), &mut new)?;
+        self.batch.loose.push(LooseWork {
+            path: loose.file.path.clone(),
+            kind: loose.kind,
+            release,
+            file,
+            new,
+        });
         Ok(())
-    }
-
-    /// Two games of one batch can share a file. The second one must find it in the vault.
-    fn commit_if_pending<'f>(
-        &mut self,
-        files: impl IntoIterator<Item = &'f SourceFile>,
-    ) -> Result<()> {
-        let pending: Vec<&Ready> = self.batch.files.iter().map(|(ready, _)| ready).collect();
-        let is_pending = files.into_iter().any(|file| again::is_among(file, &pending));
-        if is_pending { self.commit() } else { Ok(()) }
-    }
-
-    /// Gives the copies of the batch their names, then lists everything in one transaction.
-    fn commit(&mut self) -> Result<()> {
-        let batch = std::mem::take(&mut self.batch);
-        let Some(last) = batch.last.clone() else { return Ok(()) };
-        self.report_saving();
-        self.stage.place(batch.files.iter().map(|(ready, _)| ready))?;
-        self.report_saving();
-        let mut report = self.report.clone();
-        report.last = Some(last);
-        report.failed.extend(batch.failed);
-        report.files_written += batch.files.len();
-        report.bytes_written += batch.files.iter().map(|(ready, _)| ready.file.size).sum::<u64>();
-
-        let catalog = &self.vault.catalog;
-        let (ids, entries) = catalog.batch(|| {
-            let mut ids = Vec::new();
-            for (ready, hashes) in &batch.files {
-                let id = catalog.add_file(&ready.file)?;
-                catalog.set_hashes(id, hashes)?;
-                ids.push(id);
-            }
-            let mut entries = Vec::new();
-            for work in &batch.games {
-                let release = self.store_game(work, &ids, &batch.files, &mut report)?;
-                entries.push((work.game.key().to_string(), release));
-            }
-            for work in &batch.loose {
-                let Some(file) = work.file.id(&ids) else { continue };
-                report.files_identical += usize::from(matches!(work.file, Slot::Stored(_)));
-                let source = Some(self.source_id);
-                let is_new = ask_media(catalog, file, work.kind, work.release, source)?;
-                report.questions += usize::from(is_new);
-            }
-            catalog.set_operation(self.operation, OperationState::Running, &report)?;
-            Ok((ids, entries))
-        })?;
-        self.report = report;
-        self.entries.extend(entries);
-        self.report_saving();
-        self.stage.committed()?;
-        self.known.add(catalog.files(&ids)?);
-        Ok(())
-    }
-
-    /// Nothing can stop here: these steps are short, and the copies are done.
-    fn report_saving(&self) {
-        self.meter.progress.report("saving", self.meter.done, self.meter.total, "");
-    }
-
-    fn store_game(
-        &self,
-        work: &GameWork,
-        ids: &[i64],
-        files: &[(Ready, Vec<FileHash>)],
-        report: &mut Report,
-    ) -> Result<i64> {
-        let game = work.game;
-        let catalog = &self.vault.catalog;
-        let mut parts = Vec::new();
-        for (part, slot) in game.parts.iter().zip(&work.parts) {
-            if let Slot::New(index) = *slot {
-                let path = &files[index].0.file.path;
-                if file_name(path) != file_name(&part.name) {
-                    report
-                        .renamed
-                        .push(ReportItem { name: part.name.clone(), detail: path.clone() });
-                }
-            }
-            parts.push(NewPart {
-                name: part.name.clone(),
-                file: slot.id(ids),
-                role: part.role,
-                is_entry: part.is_entry,
-                disc: part.disc,
-            });
-        }
-        let with_file = |(media, slot): &(NewMedia, Slot)| {
-            Some(NewMedia { file: slot.id(ids)?, ..media.clone() })
-        };
-        let media: Vec<NewMedia> = work.media.iter().filter_map(with_file).collect();
-        let slots = work.parts.iter().chain(work.media.iter().map(|(_, slot)| slot));
-        report.files_identical += slots.filter(|slot| matches!(slot, Slot::Stored(_))).count();
-
-        let (fields, guesses) = details(game);
-        let release = if let Some(existing) = &work.existing {
-            let incoming = Incoming { source: self.source_id, fields, parts, media };
-            report.questions += bring_up_to_date(catalog, existing, &incoming)?;
-            existing.id
-        } else {
-            let details =
-                Imported { source: Some(self.source_id), values: fields, raw: Fields::new() };
-            let release = catalog.add_release(&NewRelease {
-                system: work.system.clone(),
-                kind: game.kind,
-                game: None,
-                details,
-                parts,
-                media,
-                record: None,
-            })?;
-            let guesses = Imported { source: None, values: guesses, raw: Fields::new() };
-            catalog.merge_fields(release, &guesses)?;
-            if let Some(found) = &game.arcade {
-                catalog.set_match(release, found)?;
-            }
-            release
-        };
-        for entry in &game.entries {
-            catalog.keep_record(self.source_id, Some(release), entry)?;
-        }
-        // BIOS and device sets come along, but nobody plays them.
-        if game.kind != ReleaseKind::Needed {
-            if work.existing.is_some() {
-                report.games_existing += 1;
-            } else {
-                report.games_added += 1;
-                report.added(release);
-            }
-        }
-        Ok(release)
     }
 }
 

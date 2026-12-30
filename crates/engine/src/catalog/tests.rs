@@ -212,9 +212,9 @@ fn an_older_catalog_migrates_without_losing_a_row() {
     let catalog = Catalog::in_memory().unwrap();
     let id = catalog.add_release(&game("nes", "Flight")).unwrap();
     catalog.edit(&[id], Field::Title, &Edit::Set("My Flight".into())).unwrap();
-    let steps = [MIGRATIONS[0], "ALTER TABLE games ADD COLUMN note TEXT;"];
+    let steps = [MIGRATIONS, &["ALTER TABLE games ADD COLUMN note TEXT;"]].concat();
     catalog.migrate_with(&steps).unwrap();
-    assert_eq!(catalog.version().unwrap(), 2);
+    assert_eq!(catalog.version().unwrap(), steps.len() as i64);
     assert_eq!(count(&catalog, "games WHERE note IS NULL"), 1);
     assert_eq!(catalog.releases(&[id]).unwrap()[0].title(), "My Flight");
 }
@@ -222,9 +222,9 @@ fn an_older_catalog_migrates_without_losing_a_row() {
 #[test]
 fn a_failed_migration_step_keeps_the_old_schema() {
     let catalog = Catalog::in_memory().unwrap();
-    let steps = [MIGRATIONS[0], "CREATE TABLE extra (x); SELECT broken;"];
+    let steps = [MIGRATIONS, &["CREATE TABLE extra (x); SELECT broken;"]].concat();
     assert!(catalog.migrate_with(&steps).is_err());
-    assert_eq!(catalog.version().unwrap(), 1);
+    assert_eq!(catalog.version().unwrap(), MIGRATIONS.len() as i64);
     assert_eq!(count(&catalog, "sqlite_schema WHERE name = 'extra'"), 0);
 }
 

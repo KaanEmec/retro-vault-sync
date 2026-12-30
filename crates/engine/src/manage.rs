@@ -7,6 +7,7 @@ use crate::catalog::files::FileKind;
 use crate::catalog::manage::UsedFile;
 use crate::catalog::operations::OperationState;
 use crate::copy::free_place;
+use crate::durable;
 use crate::error::IoPath;
 use crate::vault::{FILE_FOLDERS, Vault};
 use crate::{Error, Result};
@@ -237,7 +238,15 @@ fn move_files(vault: &Vault, moves: &[(String, String)]) -> Result<()> {
         }
         fs::rename(&from, &to).at(&from)?;
     }
-    Ok(())
+    sync_places(vault, moves)
+}
+
+/// The catalog may only change once the files are at their places for good.
+fn sync_places(vault: &Vault, moves: &[(String, String)]) -> Result<()> {
+    let root = vault.root();
+    let places: Vec<_> =
+        moves.iter().flat_map(|(from, to)| [root.join(from), root.join(to)]).collect();
+    durable::names(root, places.iter().map(|place| place.as_path()))
 }
 
 /// Finishes or takes back what an interruption left half done. `Vault::open` calls it.
@@ -267,6 +276,7 @@ pub(crate) fn recover(vault: &Vault) -> Result<()> {
         }
         remove_empty_folders(vault, to);
     }
+    sync_places(vault, &journal.moves)?;
     vault.catalog.delete_meta(JOURNAL)
 }
 

@@ -2,6 +2,7 @@
 //! then renamed. Whatever stops it, no half file stands at a place the catalog knows.
 
 use crate::catalog::files::{FileKind, NewFile, Status, StoredFile};
+use crate::durable;
 use crate::error::IoPath;
 use crate::hash;
 use crate::health::modified;
@@ -74,7 +75,7 @@ fn copy(
     let part = TempPath::try_from_path(part).at(&cache)?;
     let mut file = File::create_new(&part).at(&*part)?;
     let read = hash::copy(&mut File::open(source).at(source)?, source, &mut file, &part, progress)?;
-    file.sync_all().at(&*part)?;
+    durable::hand_over(&file).at(&*part)?;
     drop(file);
     if read != sha256 {
         return Err(Error::Refused(format!("{} has changed since it was read", source.display())));
@@ -85,7 +86,10 @@ fn copy(
     if let Some(folder) = place.parent() {
         fs::create_dir_all(folder).at(folder)?;
     }
-    fs::rename(&part, place).at(place)
+    // The bytes come first: this may replace a file that the catalog lists.
+    durable::names(vault.root(), [&*part])?;
+    fs::rename(&part, place).at(place)?;
+    durable::names(vault.root(), [&*part, place])
 }
 
 /// `path`, or the first of `path (2)`, `path (3)` that neither the catalog nor the disk has
