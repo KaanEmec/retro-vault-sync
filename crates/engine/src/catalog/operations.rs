@@ -58,6 +58,27 @@ pub struct Reached {
     pub total: u64,
     /// The last file whose copy was checked.
     pub last_file: Option<String>,
+    /// Why it was interrupted. `None` when nothing could note it, such as in a crash.
+    #[serde(default)]
+    pub stopped: Option<Stopped>,
+}
+
+formats::named_enum! {
+    StopReason {
+        Person = "person",
+        DiskFull = "disk_full",
+        DriveGone = "drive_gone",
+        /// The source can't be read any more as it was.
+        SourceChanged = "source_changed",
+        Other = "other",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stopped {
+    pub reason: StopReason,
+    /// The drive or folder that is gone, or what the error said.
+    pub detail: String,
 }
 
 impl Catalog {

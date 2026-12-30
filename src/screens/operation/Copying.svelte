@@ -24,6 +24,11 @@
       .filter(Boolean)
       .join(' · ')
   })
+  const why = $derived(
+    operation.stopped
+      ? text.operation.stopped[operation.stopped.reason](operation.stopped.detail)
+      : text.operation.ended,
+  )
   let waiting = $state(false)
   let discard = $state.raw<DiscardPreview | null>(null)
 
@@ -76,6 +81,7 @@
     {/if}
   </section>
   {#if !running}
+    <Notice icon="warn" tone="warn" title={why.title} text={why.text} />
     <Notice icon="shield" title={text.operation.resume} text={text.operation.resumeText} />
   {/if}
   <div class="actions">

@@ -15,6 +15,7 @@ use formats::rules::Target;
 use formats::systems::{self, Folder};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 formats::named_enum! {
     Cause {
@@ -65,7 +66,7 @@ pub(super) struct Checker<'a> {
     /// Console, emulator and region decide about system files, so each is worked out once.
     known: HashMap<(String, Option<&'static str>, String), Vec<Outcome>>,
     copies: BTreeMap<String, StoredFile>,
-    arcade: Option<SetList>,
+    arcade: Option<Arc<SetList>>,
     /// Arcade sets that go along, by console.
     sets: HashSet<(String, String)>,
     warnings: BTreeMap<(Cause, String, String), Warning>,
@@ -91,7 +92,11 @@ pub(super) struct Subject<'a> {
 }
 
 impl<'a> Checker<'a> {
-    pub fn new(catalog: &Catalog, target: &'a Target, arcade: Option<SetList>) -> Result<Self> {
+    pub fn new(
+        catalog: &Catalog,
+        target: &'a Target,
+        arcade: Option<Arc<SetList>>,
+    ) -> Result<Self> {
         let mut have = Vec::new();
         let files = catalog.system_files()?;
         let ids: Vec<i64> = files.iter().map(|(file, _)| file.id).collect();
@@ -177,7 +182,11 @@ impl<'a> Checker<'a> {
         let console = systems::get(system).map_or(system.as_str(), |system| system.name);
         let have: Vec<Found> = self.have.iter().map(|(found, _)| found.clone()).collect();
         let mut outcomes = Vec::new();
-        for need in bios::needs(&query) {
+        let mut needs = bios::needs(&query);
+        if let Some(list) = &self.arcade {
+            bios::add_members(&mut needs, list);
+        }
+        for need in needs {
             let file = names(&need);
             let mut add = |text: String, known| {
                 outcomes.push(Outcome { text, file: file.clone(), known });

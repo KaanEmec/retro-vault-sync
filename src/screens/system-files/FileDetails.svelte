@@ -42,7 +42,6 @@
         <Info name={t.system} value={app.systemName(use.system)} />
         <Info name={t.emulator} value={use.emulator ?? text.common.unknown} />
         {#if use.region}<Info name={t.region} value={use.region} />{/if}
-        {#if use.version}<Info name={t.version} value={use.version} />{/if}
         <Info
           name={t.needed}
           value={use.required === null ? text.common.unknown : t.required[String(use.required)]}
@@ -73,8 +72,8 @@
     {#if wanted}
       <Button kind="primary" icon="folder" onclick={onlocate}>{t.locate}</Button>
     {/if}
-    {#if details.leftOut}
-      <Notice icon="shield" title={t.leftOut} text={details.leftOut} />
+    {#if details.leftOut.length}
+      <Notice icon="shield" title={t.leftOut} text={details.leftOut.join(', ')} />
     {/if}
 
     <section class="part">

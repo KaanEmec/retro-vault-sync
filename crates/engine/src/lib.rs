@@ -1,6 +1,7 @@
 //! The vault: one folder with the games, artwork and system files, and one SQLite catalog.
 //! No Tauri here, so everything can be tested without a window.
 
+pub mod arcade_list;
 pub mod backup;
 pub mod catalog;
 pub mod copy;

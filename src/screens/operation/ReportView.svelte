@@ -96,7 +96,7 @@
     {/if}
     <Info name={text.operation.identical} value={number(report.filesIdentical)} />
     {#if operation.endedAt}
-      <Info name={text.operation.ended} value={dateTime(operation.endedAt)} />
+      <Info name={text.operation.endedAt} value={dateTime(operation.endedAt)} />
     {/if}
     {@render group(text.operation.skipped(report.skipped.length), report.skipped)}
     {@render group(text.operation.renamed(report.renamed.length), report.renamed)}

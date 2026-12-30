@@ -273,6 +273,7 @@ impl<'a> Run<'a> {
         let (true, Some(system)) = self.choices.of(&self.source.groups[game.group]) else {
             return Ok(());
         };
+        self.meter.progress.system(system);
         self.commit_if_pending(game.files().map(|(_, file)| file))?;
         self.commit_if_pending(game.media.iter().map(|media| &media.file))?;
         let catalog = &self.vault.catalog;

@@ -79,8 +79,19 @@ test('the report leads back to Export with the same choices', async () => {
   expect(headline()).toHaveTextContent('Already up to date')
 })
 
-test('after a restart the report still leads to the same place', async () => {
+test('after a restart the report leads to the same format, games and media', async () => {
   const { user } = await withReport({})
+  await user.click(button('Export again'))
+  await screen.findByRole('complementary')
+  expect(screen.getByText('ES-DE on Linux → /Games/Library')).toBeVisible()
+  expect(screen.getByText('Games · 8 selected')).toBeVisible()
+  expect(tick('Super Nintendo')).toBeChecked()
+  expect(tick('PlayStation')).not.toBeChecked()
+  expect(tick('Video')).not.toBeChecked()
+})
+
+test('a report without its request leads to the same place', async () => {
+  const { user } = await withReport({ request: null })
   await user.click(button('Export again'))
   expect(await screen.findByText('/Games/Library', { selector: 'b' })).toBeVisible()
   expect(screen.getByLabelText('Format')).toHaveDisplayValue('Choose')

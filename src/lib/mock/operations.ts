@@ -33,6 +33,7 @@ export function earlierReport(): T.Report {
       system: null,
       lastFile: null,
       secondsLeft: null,
+      stopped: null,
     },
     root: '/Games/Library',
     gamesAdded: 0,
@@ -46,6 +47,14 @@ export function earlierReport(): T.Report {
     saves: null,
     steps: ['Open ES-DE again to refresh its catalog.'],
     help: ['Check that ES-DE uses this folder for its games.'],
+    request: {
+      path: '/Games/Library',
+      targetId: 'es-de-linux',
+      scope: { systems: ['snes'], added: [], removed: [] },
+      media: ['cover', 'physical_media', 'screenshot', 'manual'],
+      answers: [],
+      acceptedRisks: [],
+    },
   }
 }
 
@@ -68,6 +77,7 @@ export function startOperation(
     system: 'snes',
     lastFile: null,
     secondsLeft: null,
+    stopped: null,
   }
   world.reports = [{ ...report, operation, failed: [] }, ...world.reports]
   finishers.set(operation, whenDone)
@@ -99,9 +109,9 @@ export function operationsApi(world: World): OperationsApi {
   const find = (id: number) =>
     world.reports.find((report) => report.operation.id === id) ??
     fail('invalid', `There is no import or export ${id}`)
-  const set = (id: number, state: T.OperationState) => {
+  const set = (id: number, state: T.OperationState, stopped: T.Stopped | null = null) => {
     const { operation } = find(id)
-    operation.state = state
+    Object.assign(operation, { state, stopped })
     world.emit('operation', { ...operation })
     return operation
   }
@@ -109,7 +119,7 @@ export function operationsApi(world: World): OperationsApi {
   return {
     operations: async () => world.reports.map((report) => ({ ...report.operation })),
     async stopOperation(id) {
-      set(id, 'interrupted')
+      set(id, 'interrupted', { reason: 'person', detail: '' })
     },
     async continueOperation(id) {
       const operation = set(id, 'running')

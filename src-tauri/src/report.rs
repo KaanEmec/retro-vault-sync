@@ -1,12 +1,12 @@
 //! What an import or export did, on the screen and as a text file.
 
 use crate::error::Result;
-use crate::export::{Loss, losses};
+use crate::export::{ExportRequest, Loss, choices, losses};
 use crate::operations::{self, Operation};
 use crate::state::App;
 use engine::catalog::operations::OperationKind;
 use engine::error::IoPath;
-use engine::export::Request as ExportRequest;
+use engine::export::Request;
 use engine::export::report::{Item, Report as ExportReport};
 use engine::import::plan::Saves;
 use engine::import::{self, Report as ImportReport};
@@ -31,6 +31,8 @@ pub struct Report {
     pub saves: Option<Saves>,
     pub steps: Vec<String>,
     pub help: Vec<String>,
+    /// What an export was about, to do the same again.
+    pub request: Option<ExportRequest>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -82,14 +84,16 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         saves: done.saves,
         steps: Vec::new(),
         help: Vec::new(),
+        request: None,
     })
 }
 
 fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
     let (stored, plan, _) = vault.catalog.operation(operation.id)?;
-    let request: Option<ExportRequest> =
+    let request: Option<Request> =
         plan.get("request").and_then(|r| serde_json::from_value(r.clone()).ok());
-    let root = request.map_or(PathBuf::from(&stored.place), |request| request.root);
+    let request = request.map(choices);
+    let root = request.as_ref().map_or(PathBuf::from(&stored.place), |one| one.path.clone());
     let Some(done) = ExportReport::open(&vault.catalog, operation.id)? else {
         return Ok(Report {
             operation,
@@ -105,6 +109,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
             saves: None,
             steps: Vec::new(),
             help: Vec::new(),
+            request,
         });
     };
     let items = |items: Vec<Item>| {
@@ -127,6 +132,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
         saves: None,
         steps: done.steps,
         help: done.help,
+        request,
     })
 }
 

@@ -509,6 +509,8 @@ fn system_files_and_overrides_arrive_without_any_password() {
     let kinds: Vec<_> = report.system_files.iter().map(|kept| kept.kind.as_str()).collect();
     assert_eq!(kinds, ["bios", "override"]);
     assert_eq!(report.system_files[1].owner, "retroarch/Snes9x");
+    let left_out = report.notes.iter().find(|note| note.code == "login").unwrap();
+    assert!(left_out.path.as_ref().unwrap().ends_with("retroarch.cfg"));
     for file in vault.catalog.files_after(0, 100).unwrap() {
         let stored = fs::read(vault.resolve(&file.path).unwrap()).unwrap();
         assert!(!stored.windows(13).any(|part| part == b"invented-word"), "{}", file.path);
