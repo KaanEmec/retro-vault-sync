@@ -4,8 +4,9 @@
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
+use crate::catalog::matches::Match;
 use crate::catalog::questions::{NewQuestion, Proposal};
-use crate::catalog::releases::{Match, Part, Release, Role};
+use crate::catalog::releases::{Part, Release, Role};
 use crate::group::discs::is_descriptor;
 use crate::hash::{self, HEADERLESS, RAW};
 use crate::identify::content::sniff;

@@ -1,7 +1,8 @@
 //! Arcade archives: their title, what kind of set they are, and which other sets they need.
 
 use super::source::Lists;
-use crate::catalog::releases::{Match, ReleaseKind};
+use crate::catalog::matches::Match;
+use crate::catalog::releases::ReleaseKind;
 use crate::group::Game;
 use crate::scan::Scan;
 use formats::arcade::{self, Entry, Kind, Style};

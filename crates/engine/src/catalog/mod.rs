@@ -8,6 +8,7 @@ mod compare;
 pub mod edits;
 pub mod files;
 pub(crate) mod manage;
+pub mod matches;
 pub mod operations;
 pub mod questions;
 pub mod releases;

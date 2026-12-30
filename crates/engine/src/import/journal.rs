@@ -1,7 +1,7 @@
-//! What the catalog keeps about an import: how to continue it, and what it did.
+//! What the catalog keeps about an import: its number, how to continue it, and what it did.
 
-use super::plan::{Choices, Saves};
-use super::source::Request;
+use super::plan::{Choices, Saves, check_source};
+use super::source::{Request, Source};
 use super::stage;
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::drive::{Identity, identity};
@@ -65,8 +65,30 @@ pub(super) struct Plan {
     pub drive: Identity,
 }
 
+/// Notes a new import, so that it has a number at once. [`super::run`] does the work.
+pub fn begin(vault: &Vault, source: &Source, choices: &Choices) -> Result<i64> {
+    let drive = ready(vault, source, None)?;
+    let place = source.request.chosen.to_string_lossy();
+    let plan = Plan { request: source.request.clone(), choices: choices.clone(), drive };
+    let product = &source.library.product;
+    vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
+}
+
+/// Whether the import can start or go on, and the drive that it reads. `operation` is its number,
+/// if it has one.
+pub(super) fn ready(vault: &Vault, source: &Source, operation: Option<i64>) -> Result<Identity> {
+    vault.check_present()?;
+    check_source(&source.request, vault.root())?;
+    let operations = vault.catalog.operations()?;
+    let mut others = operations.iter().filter(|other| Some(other.id) != operation);
+    if others.any(|other| other.state == OperationState::Running) {
+        return Err(Error::Refused("another import or export is still running".into()));
+    }
+    drive_id(&source.request)
+}
+
 /// Tells the drive or card of a source from another one at the same path.
-pub(super) fn drive_id(request: &Request) -> Result<Identity> {
+fn drive_id(request: &Request) -> Result<Identity> {
     let chosen = &request.chosen;
     let folder = if chosen.is_file() { chosen.parent().unwrap_or(chosen) } else { chosen };
     identity(folder)
@@ -83,7 +105,7 @@ pub(super) fn check_drive(vault: &Vault, operation: i64, now: &Identity) -> Resu
     Err(Error::Refused(format!("{place} is not the drive that this import started with")))
 }
 
-/// What a stopped import was about: the plan that [`super::begin`] stored. Read the source with
+/// What a stopped import was about: the plan that [`begin`] stored. Read the source with
 /// it again, then call `run` with the same operation.
 pub fn journal(vault: &Vault, operation: i64) -> Result<(Request, Choices)> {
     let plan: Plan = from_json(vault.catalog.operation(operation)?.1)?;

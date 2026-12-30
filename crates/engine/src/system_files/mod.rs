@@ -8,6 +8,7 @@ mod settings;
 pub(crate) mod sources;
 #[cfg(test)]
 mod tests;
+mod wanted;
 
 pub use settings::FoundSettings;
 pub use sources::{Found, FoundSystemFile, Kept, find};
@@ -18,7 +19,7 @@ use crate::catalog::system::{SettingsUse, SystemGroup};
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
-use formats::bios::{self, Level, Need, Query, State};
+use formats::bios::{self, Level, Need, State};
 use formats::paths::file_name;
 use formats::rules::Target;
 use formats::{players, systems};
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use sources::facts;
 use std::collections::BTreeSet;
 use std::slice::from_mut;
+use wanted::{Wanted, wanted};
 
 formats::named_enum! {
     Group { Bios = "bios", Firmware = "firmware", Support = "support", Settings = "settings" }
@@ -93,17 +95,6 @@ const EXAMPLES: usize = 12;
 
 /// Games of one console and one region, which need the same files.
 pub(crate) type Games = (String, String);
-
-/// What the games of one console need on the target.
-#[derive(Debug, Clone)]
-struct Wanted {
-    system: String,
-    need: Need,
-    /// The emulator's name on the target.
-    emulator: Option<String>,
-    is_regional: bool,
-    games: BTreeSet<Games>,
-}
 
 /// A row with everything behind it.
 #[derive(Debug, Clone)]
@@ -259,39 +250,6 @@ fn stored(vault: &Vault, games: Option<&[Games]>) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// What the emulators that the target starts by default ask for, each requirement once.
-fn wanted(target: &Target, games: &[Games]) -> Vec<Wanted> {
-    let folders = systems::folders(&target.folders);
-    let mut all: Vec<Wanted> = Vec::new();
-    for (system, region) in games {
-        let Some(folder) = folders.and_then(|folders| folders.for_system(system)) else { continue };
-        let emulator = players::emulator_id(system, folder.default_emulator);
-        let query = Query { system, target: &target.product, emulator, region, mode: "" };
-        let for_any_region = bios::needs(&Query { region: "", ..query });
-        for need in bios::needs(&query) {
-            let same = all.iter_mut().find(|other| other.system == *system && other.need == need);
-            if let Some(same) = same {
-                same.games.insert((system.clone(), region.clone()));
-                continue;
-            }
-            all.push(Wanted {
-                system: system.clone(),
-                emulator: emulator.map(|_| label(folder.default_emulator)),
-                is_regional: !need.ask_region && !for_any_region.contains(&need),
-                need,
-                games: [(system.clone(), region.clone())].into(),
-            });
-        }
-    }
-    all
-}
-
-/// `retroarch32/pcsx_rearmed or retroarch/pcsx_rearmed` reads better as `pcsx_rearmed`.
-fn label(emulator: &str) -> String {
-    let first = emulator.split(" or ").next().unwrap_or(emulator);
-    file_name(first).to_string()
-}
-
 /// Gives a requirement to the file that meets it, or lists what is missing.
 fn attach(wanted: Wanted, have: &[bios::Found], entries: &mut Vec<Entry>) {
     // A game without a region is served when the files of every region are there.
@@ -391,49 +349,6 @@ fn settings_and_support(vault: &Vault, all_games: &[Games]) -> Result<Vec<Entry>
         entries.push(support);
     }
     Ok(entries)
-}
-
-impl Wanted {
-    /// Names what is missing, whichever target or console asks for it.
-    fn id(&self) -> String {
-        let files: Vec<&str> = self.need.files.iter().map(|file| file.path.as_str()).collect();
-        // Asking for the region is another thing than needing any one of the files.
-        let ask = if self.need.ask_region { "?" } else { "" };
-        format!("need:{}{ask}", files.join("|"))
-    }
-
-    fn region(&self) -> Option<String> {
-        let regions: BTreeSet<&str> =
-            self.games.iter().map(|(_, region)| region.as_str()).collect();
-        self.is_regional.then(|| Vec::from_iter(regions).join(", "))
-    }
-
-    fn requirement(&self) -> Requirement {
-        let name = |file: &bios::BiosFile| file.path.trim_start_matches('/').to_string();
-        let names: Vec<String> = self.need.files.iter().map(name).collect();
-        let emulator = self.emulator.as_deref().unwrap_or("the emulator");
-        let consequence = match self.need.level {
-            _ if self.need.ask_region => {
-                "The region of these games isn't known, so nothing says which file they need."
-                    .into()
-            }
-            Level::Required => format!("The games may not start in {emulator}."),
-            Level::Optional => format!("The games start without it in {emulator}."),
-            Level::Unstated => "No source says what happens without it.".into(),
-        };
-        Requirement {
-            system: self.system.clone(),
-            emulator: self.emulator.clone(),
-            region: self.region(),
-            names,
-            required: match self.need.level {
-                Level::Required => Some(true),
-                Level::Optional => Some(false),
-                Level::Unstated => None,
-            },
-            consequence,
-        }
-    }
 }
 
 impl Entry {

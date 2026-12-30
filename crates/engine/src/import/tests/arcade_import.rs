@@ -1,7 +1,8 @@
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::Status;
-use crate::catalog::releases::{Match, ReleaseKind};
+use crate::catalog::matches::Match;
+use crate::catalog::releases::ReleaseKind;
 use crate::catalog::search::{Filter, Sort};
 use crate::testing::vault;
 use fixtures::{Snapshot, disc, tree, zip};

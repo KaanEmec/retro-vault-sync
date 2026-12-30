@@ -3,16 +3,16 @@
 
 use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
-use super::journal::{self, Plan, Report, ReportItem, check_drive, drive_id};
+use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
 use super::pictures::Loose;
-use super::plan::{self, Blocker, Choices, Goal, check_source};
+use super::plan::{self, Blocker, Choices, Goal};
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
 use crate::bin;
 use crate::catalog::files::{FileKind, check_relative};
-use crate::catalog::operations::{OperationKind, OperationState};
+use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, Release};
 use crate::drive::drive_of;
 use crate::error::IoPath;
@@ -29,19 +29,6 @@ use std::path::{Path, PathBuf};
 
 /// Folder in `media/` for artwork that waits for its game.
 const UNMATCHED: &str = "unmatched";
-
-/// Notes a new import, so that it has a number at once. [`run`] does the work.
-pub fn begin(vault: &Vault, source: &Source, choices: &Choices) -> Result<i64> {
-    vault.check_present()?;
-    check_source(&source.request, vault.root())?;
-    refuse_beside(vault, None)?;
-    let request = source.request.clone();
-    let drive = drive_id(&request)?;
-    let place = source.request.chosen.to_string_lossy();
-    let plan = Plan { request, choices: choices.clone(), drive };
-    let product = &source.library.product;
-    vault.catalog.start_operation(OperationKind::Import, &place, product, &plan)
-}
 
 /// Does the work of an import that began, or goes on with one that stopped. An error means that
 /// it stopped, and that it can continue.
@@ -67,15 +54,6 @@ pub fn run(
     Ok(report)
 }
 
-fn refuse_beside(vault: &Vault, this: Option<i64>) -> Result<()> {
-    let operations = vault.catalog.operations()?;
-    let mut others = operations.iter().filter(|other| Some(other.id) != this);
-    match others.any(|other| other.state == OperationState::Running) {
-        true => Err(Error::Refused("another import or export is still running".into())),
-        false => Ok(()),
-    }
-}
-
 fn work(
     vault: &Vault,
     source: &Source,
@@ -84,10 +62,7 @@ fn work(
     report: &mut Report,
     progress: &dyn Progress,
 ) -> Result<()> {
-    vault.check_present()?;
-    check_source(&source.request, vault.root())?;
-    refuse_beside(vault, Some(operation))?;
-    check_drive(vault, operation, &drive_id(&source.request)?)?;
+    check_drive(vault, operation, &ready(vault, source, Some(operation))?)?;
     let catalog = &vault.catalog;
     catalog.set_operation(operation, OperationState::Running, report)?;
 

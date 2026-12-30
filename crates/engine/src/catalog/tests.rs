@@ -1,7 +1,8 @@
 use super::edits::Edit;
 use super::files::{FileHash, FileKind, NewFile, Status};
+use super::matches::Match;
 use super::operations::{OperationKind, OperationState, Reached, StopReason, Stopped};
-use super::releases::{Match, NewPart, NewRelease, Role};
+use super::releases::{NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
 use super::*;
 use crate::testing::{details, game, listed_file, media, part, vault, voyage};

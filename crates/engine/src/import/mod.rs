@@ -25,8 +25,8 @@ mod titles;
 mod tree;
 
 pub use again::compare;
-pub use copy::{begin, run};
-pub use journal::{DiscardPreview, Report, discard, discard_preview, journal};
+pub use copy::run;
+pub use journal::{DiscardPreview, Report, begin, discard, discard_preview, journal};
 pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
 pub use source::{Lists, Request, Source};
