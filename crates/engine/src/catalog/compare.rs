@@ -10,7 +10,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Later {
-    /// The person's edits, tags, answers and game lists.
+    /// The person's edits, tags, answers, game lists and remembered destinations.
     pub changes: u64,
     pub games: u64,
     /// Videos and manuals too.
@@ -62,6 +62,12 @@ const LATER_LISTS: &str = "
     UNION SELECT list_id FROM (SELECT * FROM now_games EXCEPT SELECT * FROM old_games)
     UNION SELECT list_id FROM (SELECT * FROM old_games EXCEPT SELECT * FROM now_games))";
 
+/// Remembered destinations that differ between the catalog and the backup, each once.
+const LATER_DESTINATIONS: &str = "
+  SELECT count(*) FROM (
+    SELECT id FROM (SELECT * FROM main.destinations EXCEPT SELECT * FROM backup.destinations)
+    UNION SELECT id FROM (SELECT * FROM backup.destinations EXCEPT SELECT * FROM main.destinations))";
+
 impl Catalog {
     /// Games in a catalog file, which stays as it is.
     pub(crate) fn count_games(path: &Path) -> Result<u64> {
@@ -84,18 +90,22 @@ impl Catalog {
                 system_files: r.get(3)?,
             })
         });
-        let lists = later.and_then(|later| {
-            // A backup from before game lists has none.
-            let has_lists = "SELECT count(*) FROM backup.sqlite_schema WHERE name = 'game_lists'";
-            let sql = if self.db.query_row(has_lists, [], |r| r.get(0))? {
-                LATER_LISTS
-            } else {
-                "SELECT count(*) FROM main.game_lists"
-            };
-            let lists: u64 = self.db.query_row(sql, [], |r| r.get(0))?;
-            Ok(Later { changes: later.changes + lists, ..later })
+        let later = later.and_then(|later| {
+            let lists = self.later_in("game_lists", LATER_LISTS)?;
+            let destinations = self.later_in("destinations", LATER_DESTINATIONS)?;
+            Ok(Later { changes: later.changes + lists + destinations, ..later })
         });
         self.db.execute("DETACH backup", [])?;
-        Ok(lists?)
+        Ok(later?)
+    }
+
+    /// Runs `sql`, or counts every row of `table` for a backup from before it.
+    fn later_in(&self, table: &str, sql: &str) -> rusqlite::Result<u64> {
+        let has_table = "SELECT count(*) FROM backup.sqlite_schema WHERE name = ?1";
+        if self.db.query_row(has_table, [table], |r| r.get(0))? {
+            self.db.query_row(sql, [], |r| r.get(0))
+        } else {
+            self.db.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| r.get(0))
+        }
     }
 }

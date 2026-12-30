@@ -27,6 +27,10 @@ pub(super) struct Stored {
     /// Where this export keeps what it replaces or removes. Not named after the operation alone: a
     /// catalog from a backup gives its number again.
     pub kept_in: String,
+    /// New with each export and written into the app's record at the destination, so that a card
+    /// copied before a later export is told apart. Exports of earlier versions have none.
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 impl Stored {
@@ -37,6 +41,7 @@ impl Stored {
             identity: plan.drives[0].identity.clone(),
             apart: plan.drives[1..].iter().map(|on| on.identity.clone()).collect(),
             kept_in: format!("{KEPT}/{vault}-{}", Uuid::new_v4().simple()),
+            token: Some(Uuid::new_v4().simple().to_string()),
         }
     }
 

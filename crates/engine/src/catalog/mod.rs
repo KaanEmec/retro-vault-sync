@@ -5,6 +5,7 @@
 //! to make them one: that is also what makes writing thousands of games fast.
 
 pub mod compare;
+pub mod destinations;
 pub mod edits;
 pub mod files;
 pub mod game_lists;
@@ -80,6 +81,19 @@ const MIGRATIONS: &[&str] = &[
      ) WITHOUT ROWID;
      CREATE INDEX list_games_release ON list_games(release_id);
      ALTER TABLE source_collections ADD COLUMN answer TEXT;",
+    // Destinations that the person asked the vault to remember, as `destinations::Destination`.
+    // `apps` is JSON of export requests without games, `choice` JSON of `destinations::Choice`.
+    "CREATE TABLE destinations (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       name TEXT NOT NULL,
+       volume TEXT NOT NULL,
+       mount TEXT NOT NULL,
+       root TEXT NOT NULL,
+       apps TEXT NOT NULL,
+       choice TEXT NOT NULL,
+       token TEXT,
+       remembered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+     );",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

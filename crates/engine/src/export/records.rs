@@ -95,8 +95,13 @@ impl Records {
         self.own[at].newest(below)
     }
 
-    pub fn open(&mut self, vault: &str) -> Result<()> {
-        self.own.iter_mut().try_for_each(|manifest| manifest.open(vault))
+    pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {
+        self.own.iter_mut().try_for_each(|manifest| manifest.open(vault, token))
+    }
+
+    /// The token that the root's record had from the export before.
+    pub fn token(&self) -> Option<&str> {
+        self.own.first().and_then(Manifest::token)
     }
 
     /// `entry` has the path of the plan.
