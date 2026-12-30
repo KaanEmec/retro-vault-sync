@@ -192,6 +192,13 @@ export interface Api {
   /** Adds the file read last, with a system per console name; `null` leaves its lists out. */
   addDatabaseFile(systems: Record<string, string | null>): Promise<void>
   forgetDatabaseFile(): Promise<void>
+  /** The databases for this vault's consoles. Asks a site at most once a day about changes. */
+  databaseSources(): Promise<T.DatabaseSource[]>
+  /** Only after a yes. Reports `database-file` progress, continues an earlier download and
+   *  reads it as `readDatabaseFile` reads a file. */
+  downloadDatabase(source: string): Promise<T.DatabaseFile>
+  /** The download page of a database whose site refuses apps. */
+  openDatabasePage(source: string): Promise<void>
 
   // Events
   onTaskProgress(handler: (progress: T.TaskProgress) => void): Promise<Stop>
@@ -316,6 +323,9 @@ const tauri: Api = {
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
   addDatabaseFile: (systems) => invoke('add_database_file', { systems }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
+  databaseSources: () => invoke('database_sources'),
+  downloadDatabase: (source) => invoke('download_database', { source }),
+  openDatabasePage: (source) => invoke('open_database_page', { source }),
 
   onTaskProgress: (handler) => on('task-progress', handler),
   onOperation: (handler) => on('operation', handler),

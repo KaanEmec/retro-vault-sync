@@ -66,6 +66,9 @@ export class World {
   gameDatabase = false
   /** The systems of each database file that was added, by console name. */
   databaseFiles: Record<string, string | null>[] = []
+  /** The databases that were downloaded, and those whose page was opened. */
+  downloads: string[] = []
+  opened: string[] = []
   arcadeList: T.ArcadeList = { path: null, readable: false }
   reports: T.Report[] = []
   /** Milliseconds between two steps of long work. */

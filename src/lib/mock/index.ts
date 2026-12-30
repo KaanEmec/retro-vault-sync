@@ -116,6 +116,46 @@ function vaultApi(world: World) {
   }
 }
 
+/** Invented sites, so that the preview never looks like it asks a real one. */
+const sources: T.DatabaseSource[] = [
+  {
+    id: 'redump',
+    name: 'Disc Preservation List',
+    content: 'Disc games: names, serials and checksums, one list per console',
+    address: 'https://discs.example/datfile/{}',
+    licence: 'Public domain',
+    size: 'About 0.1 MB per console',
+    credit: 'discs.example, whose site calls the data public domain.',
+    how: 'redump',
+    site: 'discs.example',
+    changed: null,
+  },
+  {
+    id: 'nplayers',
+    name: 'Players list',
+    content: 'Players of arcade sets',
+    address: 'https://players.example/players.zip',
+    licence: 'CC BY-SA 3.0',
+    size: '0.3 MB',
+    credit: 'players.example, CC BY-SA 3.0.',
+    how: 'arcade',
+    site: 'players.example',
+    changed: true,
+  },
+  {
+    id: 'no-intro',
+    name: 'Cartridge Archive',
+    content: 'Cartridge games of every console, as a daily pack',
+    address: 'https://cartridges.example/download',
+    licence: 'Free to use and pass on',
+    size: 'About 10 MB',
+    credit: 'cartridges.example. Added by you.',
+    how: 'person',
+    site: 'cartridges.example',
+    changed: null,
+  },
+]
+
 function databaseApi(world: World) {
   let read: T.DatabaseFile | null = null
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
@@ -168,5 +208,22 @@ function databaseApi(world: World) {
     forgetDatabaseFile: async () => {
       read = null
     },
+    databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
+    async downloadDatabase(id: string): Promise<T.DatabaseFile> {
+      const source = sources.find((one) => one.id === id && one.how !== 'person')
+      if (!source) return fail('refused', 'The app may not download this database.')
+      world.downloads.push(id)
+      await world.work('database-file', async (step) => {
+        for (let done = 0; done <= 2; done++) await step({ done, total: 2 })
+      })
+      read = {
+        name: source.name,
+        consoles: [{ name: 'Sony - PlayStation', system: 'psx', lists: 1, games: 1320 }],
+        support: [],
+        skipped: [],
+      }
+      return read
+    },
+    openDatabasePage: async (id: string) => void world.opened.push(id),
   }
 }

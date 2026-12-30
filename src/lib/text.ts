@@ -1447,6 +1447,25 @@ export const text = {
     add: 'Add',
     adding: (name: string) => `Adding ${name}…`,
     nothing: 'Choose a system for at least one list.',
+    downloadsTitle: 'Download a database',
+    downloadTitle: (name: string) => `Download ${name}?`,
+    downloadMore: 'Download…',
+    downloadingSource: (name: string) => `Downloading ${name}`,
+    licence: 'Licence',
+    from: 'From',
+    onlyApp: 'The request names only the app and its version. Nothing about your games is sent.',
+    loadingSources: 'Looking for databases…',
+    forVault:
+      'Only lists for the systems in this vault are downloaded. You see what a database brings before anything is added.',
+    noDownloads: 'No database that the app may download has lists for the systems in this vault.',
+    changed: 'A newer version is on its site.',
+    fromSite: 'From its own site',
+    refusesApps:
+      'These sites don’t let apps download. Download the file in your browser, then choose it here.',
+    openShort: 'Open its page',
+    openPage: (site: string) => `Open ${site} in the browser`,
+    opened: 'Opened in your browser.',
+    chooseDownloaded: 'Choose the downloaded file',
   },
 }
 
