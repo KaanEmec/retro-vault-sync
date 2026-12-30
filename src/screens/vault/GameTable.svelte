@@ -225,7 +225,7 @@
               <span class="under">
                 {#if !single && game.genre}<span>{game.genre}</span>{/if}
                 {#if game.tags.length}
-                  <span class="tags ellipsis">
+                  <span class="tags ellipsis" title={game.tags.join(' · ')}>
                     <Icon name="tag" size={11} /><span class="ellipsis">
                       {game.tags.join(' · ')}
                     </span>
