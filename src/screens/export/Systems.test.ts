@@ -135,7 +135,7 @@ test('a selection that does not fit says so, and what would help', async () => {
   await user.selectOptions(await screen.findByLabelText('Format'), 'Plain folders')
   await waitFor(() => expect(button('Review export')).toBeEnabled())
   await user.click(button('Review export'))
-  await waitFor(() => expect(headline()).toHaveTextContent(/over capacity$/))
+  await waitFor(() => expect(headline()).toHaveTextContent(/more space$/))
   expect(summary()).toHaveTextContent('512 MB free · Does not fit')
   expect(summary()).toHaveTextContent('Removing video saves')
   await user.click(tick('PlayStation'))

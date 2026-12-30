@@ -60,12 +60,12 @@ test('restoring the latest backup asks first and names what will change', async 
       return restore(path, id)
     }
   })
-  await user.click(row('Restore catalog'))
+  await user.click(row('Restore catalog backup'))
   expect(dialog()).toHaveTextContent('cannot bring back missing game or media files')
   await user.click(button('Cancel'))
   expect(restored).toEqual([])
-  await user.click(row('Restore catalog'))
-  await user.click(button('Restore snapshot'))
+  await user.click(row('Restore catalog backup'))
+  await user.click(button('Restore backup'))
   await noDialog()
   expect(restored).toEqual(['b2'])
 })
@@ -91,13 +91,13 @@ test('game details are saved as JSON where the person chooses', async () => {
   const { user, world } = await openSettings((_, api) => {
     api.exportJson = async (path) => void saved.push(path)
   })
-  await user.click(row('Export game details'))
+  await user.click(row('Save game details'))
   expect(dialog()).toHaveTextContent('without ROMs, media or system files')
   world.picks = [null]
-  await user.click(button('Save copy'))
+  await user.click(button('Save file'))
   expect(saved).toEqual([])
-  await user.click(row('Export game details'))
-  await user.click(button('Save copy'))
+  await user.click(row('Save game details'))
+  await user.click(button('Save file'))
   expect(await screen.findByText('Game details saved')).toBeVisible()
   expect(saved).toEqual(['/Games/retro-vault.json'])
 })
@@ -107,7 +107,7 @@ test('about names the version, licences, reference data and logs', async () => {
   const { user } = await openSettings((_, api) => {
     api.showLogs = async () => void logs++
   })
-  await user.click(row('About & diagnostics'))
+  await user.click(row('About and logs'))
   expect(await within(dialog()).findByText('Version 0.1.0')).toBeVisible()
   expect(dialog()).toHaveTextContent('GPL-3.0-only')
   const data = await within(dialog()).findByRole('list', { name: 'Reference data' })
@@ -124,7 +124,7 @@ test('the appearance can follow the system, or be light or dark', async () => {
   const theme = screen.getByRole('combobox', { name: 'Theme' })
   await user.selectOptions(theme, 'Dark')
   expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
-  await user.selectOptions(theme, 'Default')
+  await user.selectOptions(theme, 'Same as the computer')
   expect(document.documentElement).not.toHaveAttribute('data-theme')
 })
 

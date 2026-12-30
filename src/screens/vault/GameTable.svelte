@@ -30,8 +30,8 @@
   let element: HTMLDivElement
   let first = $state(0)
   let last = $state(0)
-  /** The focused game was reached with the keyboard, so its row takes the focus. */
-  let keyboard = $state(false)
+  /** The focused game was reached with the keyboard or a link, so its row takes the focus. */
+  let takesFocus = $state(false)
   let width = $state(0)
   /** In a narrow window the marks have their own line under the title. */
   const stacked = $derived(wide && width > 0 && width <= 605)
@@ -63,7 +63,7 @@
       event.preventDefault()
       list.focus(list.focused + step)
       rows.reveal(list.focused)
-      keyboard = true
+      takesFocus = true
     } else if (event.key === ' ' && element.contains(event.target as Node)) {
       const row = list.row(list.focused)
       if (!row || (event.target as Element).closest('button, input')) return
@@ -75,12 +75,22 @@
     }
   }
 
-  // A row that isn't loaded yet gets the keyboard focus as soon as it is there.
+  // A row that isn't loaded yet gets the focus as soon as it is there.
   $effect(() => {
-    if (!keyboard || !list.row(list.focused)) return
-    keyboard = false
+    if (!takesFocus || !list.row(list.focused)) return
+    takesFocus = false
     const row = `[aria-rowindex="${list.focused + 2}"]`
-    void rendered().then(() => element.querySelector<HTMLElement>(row)?.focus())
+    const opens = list.sought && wide
+    list.sought = false
+    void rendered().then(() => {
+      element.querySelector<HTMLElement>(row)?.focus()
+      if (opens) onopen()
+    })
+  })
+  $effect(() => {
+    if (!list.sought) return
+    rows.reveal(list.focused)
+    takesFocus = true
   })
 
   // Another view or row height keeps the focused game in sight. Coming back keeps the position.
@@ -420,6 +430,7 @@
   /* Less important columns go first. Title and status always stay. */
   @container list (max-width: 645px) {
     .table {
+      min-height: 280px;
       --columns: 55px minmax(0, 1fr) 70px 104px;
     }
     .single {

@@ -12,7 +12,6 @@ type Events = {
 }
 type Handlers = { [E in keyof Events]: Set<(payload: Events[E]) => void> }
 
-export const DAY = '2026-12-30'
 export const VAULT_PATH = '/Volumes/Archive/Retro Vault'
 
 export class World {

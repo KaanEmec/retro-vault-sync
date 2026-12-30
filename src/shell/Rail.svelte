@@ -101,6 +101,7 @@
   }
   .here {
     background: var(--tint);
+    box-shadow: inset 3px 0;
     color: var(--accent);
   }
   .here :is(small, span),

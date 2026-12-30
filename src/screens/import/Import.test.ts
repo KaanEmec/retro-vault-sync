@@ -151,7 +151,7 @@ test('a second dropped folder replaces the scan of the first', async () => {
 test('a known layout shows its evidence', async () => {
   await scan('/Volumes/OLD CARD')
   await heading('3 games ready to import')
-  expect(value('Layout')).toHaveTextContent('ES-DE 3.4.0')
+  expect(value('Format')).toHaveTextContent('ES-DE 3.4.0')
   expect(value('Recognised by')).toHaveTextContent('ES-DE/gamelists, ES-DE/downloaded_media')
 })
 
@@ -179,7 +179,7 @@ test('an unknown folder can be left out', async () => {
   const { user } = await scan('/Games/Shelf')
   await heading('Which system is this?')
   await answer(user, 'Leave out')
-  await heading('No games included')
+  await heading('No games to import')
   expect(screen.getByLabelText('Family picks · 3 games')).not.toBeChecked()
   expect(value('Left out')).toHaveTextContent('3')
   expect(start()).toBeDisabled()
@@ -204,7 +204,7 @@ test('questions come before the folders that are clear', async () => {
 
 test('a recognised system can be corrected', async () => {
   const { user } = await scan('/Volumes/OLD CARD')
-  await user.click(await screen.findByRole('button', { name: 'Change the system of snes' }))
+  await user.click(await screen.findByRole('button', { name: 'Change system of snes' }))
   await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
   expect(await screen.findByLabelText('Game Boy · 3 games')).toBeChecked()
 })
@@ -311,4 +311,19 @@ test('the whole import works with the keyboard', async () => {
   for (const name of ['Import', /^Local folder/, 'Scan source', 'Start import']) await press(name)
   await press('View imported games')
   expect(within(await screen.findByRole('grid')).getAllByRole('row')).toHaveLength(4)
+})
+
+test('the first import offers the game database, and goes on without it', async () => {
+  const { user } = await choose('/Volumes/OLD CARD', noVault)
+  expect(await screen.findByRole('region', { name: 'Game database' })).toHaveTextContent('48 MB')
+  await user.click(button('Not now'))
+  expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
+  await user.click(button('Scan source'))
+  await heading('3 games ready to import')
+})
+
+test('a later import does not offer the game database', async () => {
+  await choose('/Volumes/OLD CARD')
+  expect(await heading('OLD CARD')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
 })

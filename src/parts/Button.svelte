@@ -40,6 +40,7 @@
   .edge[aria-pressed='true'],
   .edge[aria-expanded='true'] {
     background: var(--tint);
+    border-color: currentColor;
     color: var(--accent);
   }
   .primary {

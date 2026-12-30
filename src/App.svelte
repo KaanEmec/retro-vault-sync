@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { app } from './lib/app.svelte'
+  import { holdFocus } from './lib/focus'
   import { isFree } from './lib/keys'
   import { text } from './lib/text'
   import Notice from './parts/Notice.svelte'
@@ -71,7 +72,7 @@
   {#if vaultOpen && !app.inTask && app.summary}
     <Rail summary={app.summary} open={railOpen} />
   {/if}
-  <main>
+  <main {@attach holdFocus}>
     {#if !app.vault}
       <p class="sr-only" role="status">{text.common.loading}</p>
     {:else if place.name === 'import'}
@@ -114,6 +115,11 @@
   }
   .error {
     padding-inline: var(--panel);
+  }
+  @media (max-height: 340px) {
+    .body {
+      flex: 1 0 auto;
+    }
   }
   @container stage (max-width: 880px) {
     .body {

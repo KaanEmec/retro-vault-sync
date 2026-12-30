@@ -6,6 +6,7 @@
   import { text } from '../../lib/text'
   import type { Drive } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import GameDatabase from '../../parts/GameDatabase.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Row from '../../parts/Row.svelte'
@@ -81,6 +82,9 @@
       {/each}
       {@render own('folder')}
       {@render own('file')}
+      {#if !app.summary?.games}
+        <div class="database"><GameDatabase first /></div>
+      {/if}
     </div>
     <aside class="well">
       <div class="kicker">{text.import.readOnly}</div>
@@ -124,6 +128,9 @@
 </div>
 
 <style>
+  .database {
+    margin-top: 18px;
+  }
   .between {
     flex-wrap: nowrap;
   }
