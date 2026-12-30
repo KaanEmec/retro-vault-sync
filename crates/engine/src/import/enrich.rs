@@ -5,7 +5,7 @@
 
 use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
-use super::match_certainty::{is_listed_as, takes_from_another_edition};
+use super::match_certainty::{Candidate, Verdict, accepted, takes_from_another_edition};
 use super::plan::Choices;
 use super::selection;
 use super::source::Source;
@@ -177,11 +177,14 @@ pub struct Difference {
 /// the vault, whatever the rules: for the number of games per kind beside each rule, and with
 /// the rule "Ask me" for Compare. Media that a game only lacks are no difference, because every
 /// rule but Skip adds them. Only the catalog is read, and one file of a game's kind is shown.
+/// An accepted match gives all of its details only with the verdict Same file in `candidates`
+/// (D-52), as [`super::match_certainty::candidates`] judges them.
 pub fn differences(
     vault: &Vault,
     source: &Source,
     compared: &Compared,
     choices: &Choices,
+    candidates: &[Candidate],
 ) -> Result<Vec<Difference>> {
     let taken = selection::taken(source, choices, Some(compared));
     let mut pairs = Vec::new();
@@ -189,17 +192,17 @@ pub fn differences(
         let system = choices.of(&source.groups[game.group]).1;
         let known = &compared.games[index];
         if let Some(release) = selection::in_vault(game, system, choices, Some(known)) {
-            pairs.push((game, release, known.release(system).is_none()));
+            pairs.push((index, game, release, known.release(system).is_none()));
         }
     }
-    let ids: Vec<i64> = pairs.iter().map(|(_, release, _)| *release).collect();
+    let ids: Vec<i64> = pairs.iter().map(|(_, _, release, _)| *release).collect();
     let releases: HashMap<i64, Release> =
         vault.catalog.releases(&ids)?.into_iter().map(|release| (release.id, release)).collect();
     // A source that wasn't imported before has no id yet, and no source has 0.
     let source_id = same_source(source, vault)?.unwrap_or(0);
     let own = own_card(source)?;
     let mut found = Vec::new();
-    for (game, release, is_match) in pairs {
+    for (index, game, release, is_match) in pairs {
         let Some(release) = releases.get(&release) else { continue };
         let difference = |kind, old: Option<&str>, new: String, edited| Difference {
             kind,
@@ -218,7 +221,7 @@ pub fn differences(
             };
             details.values.retain(|field, value| !is_echo(*field, value));
         }
-        if is_match && !is_listed_as(&vault.catalog, release, game)? {
+        if is_match && !is_same_file(candidates, index, release.id) {
             details.values.retain(|field, _| takes_from_another_edition(*field));
         }
         for (&field, value) in &details.values {
@@ -251,6 +254,11 @@ pub fn differences(
         }
     }
     Ok(found)
+}
+
+/// Whether a game of the source that the person accepted as `release` is that very file.
+pub(super) fn is_same_file(candidates: &[Candidate], game: usize, release: i64) -> bool {
+    accepted(candidates, game, release).is_some_and(|(_, found)| found.verdict == Verdict::SameFile)
 }
 
 /// How an incoming detail stands to the one in the vault.
@@ -352,7 +360,7 @@ pub(super) fn placing(rule: Rule, had: Had, answer: Option<Answer>, is_first: bo
     }
 }
 
-fn is_counter(field: Field) -> bool {
+pub(super) fn is_counter(field: Field) -> bool {
     matches!(field, Field::PlayCount | Field::PlayTime | Field::LastPlayed)
 }
 
@@ -364,13 +372,46 @@ pub(super) struct Settle<'a> {
     pub game: &'a str,
 }
 
-/// What the rules left to the person.
+/// What the rules did, and what they left to the person.
 #[derive(Debug, Default)]
 pub(super) struct Brought {
     /// New questions for Needs attention.
     pub asked: usize,
     /// Personal edits that a rule would have replaced.
     pub kept: usize,
+    /// Details that filled a gap.
+    pub filled: usize,
+    /// Details and main pictures that a rule or an answer replaced.
+    pub replaced: usize,
+    /// Pictures, videos and manuals that the game got.
+    pub linked: usize,
+}
+
+impl Brought {
+    pub fn add(&mut self, other: Brought) {
+        self.asked += other.asked;
+        self.kept += other.kept;
+        self.filled += other.filled;
+        self.replaced += other.replaced;
+        self.linked += other.linked;
+    }
+
+    /// The game got something.
+    pub fn changed(&self) -> bool {
+        self.filled + self.replaced + self.linked > 0
+    }
+}
+
+/// What the rules would do to the games of the vault, as far as a plan can tell.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Effects {
+    pub filled_details: usize,
+    /// Details and main pictures. The old pictures stay in the vault.
+    pub replaced: usize,
+    pub edits_kept: usize,
+    /// Differences of the kinds with the rule Ask, and those of them without an answer.
+    pub questions: usize,
+    pub unanswered: usize,
 }
 
 impl Settle<'_> {
@@ -391,9 +432,11 @@ impl Settle<'_> {
             match self.change(field, look(&current, value), is_other_edition) {
                 Change::Leave => {}
                 Change::Fill => {
+                    brought.filled += 1;
                     catalog.take_field(release, field, details.value(field, current), changes)?;
                 }
                 Change::Replace => {
+                    brought.replaced += 1;
                     let imported = Some(value.clone());
                     let value = FieldValue { imported, raw, source, ..FieldValue::default() };
                     catalog.take_field(release, field, value, changes)?;
@@ -435,9 +478,11 @@ impl Settle<'_> {
                 Placing::Leave => {}
                 Placing::Link => {
                     brought.kept += usize::from(rule == Rule::Overwrite && had.chosen && is_first);
+                    brought.linked += 1;
                     catalog.link_imported(release.id, new, None, changes)?;
                 }
                 Placing::Main { chosen } => {
+                    brought.replaced += 1;
                     catalog.link_imported(release.id, new, Some(chosen), changes)?;
                 }
                 Placing::Ask => {
@@ -461,12 +506,46 @@ impl Settle<'_> {
         change(look, rule, answer, field)
     }
 
-    /// Whether details that stand so to a game's would fill a gap, replace a value or ask.
-    /// For the plan.
-    pub fn brings_details(&self, looks: &[(Field, Look)], is_other_edition: bool) -> bool {
-        looks.iter().any(|&(field, look)| {
-            !matches!(self.change(field, look, is_other_edition), Change::Leave | Change::Kept)
-        })
+    /// Counts what details that stand so to a game's would do, for the plan. Returns whether
+    /// any would fill a gap, replace a value or ask.
+    pub fn count_details(
+        &self,
+        looks: &[(Field, Look)],
+        is_other_edition: bool,
+        effects: &mut Effects,
+    ) -> bool {
+        let mut brings = false;
+        for &(field, look) in looks {
+            let change = self.change(field, look, is_other_edition);
+            let is_asked = self.overwrite.rule(Kind::Detail(field)) == Rule::Ask
+                && matches!(look, Look::Differs { .. })
+                && !is_counter(field);
+            effects.questions += usize::from(is_asked);
+            match change {
+                Change::Leave => {}
+                Change::Fill => effects.filled_details += 1,
+                Change::Replace => effects.replaced += 1,
+                Change::Kept => effects.edits_kept += 1,
+                Change::Ask => effects.unanswered += 1,
+            }
+            brings |= !matches!(change, Change::Leave | Change::Kept);
+        }
+        brings
+    }
+
+    /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
+    pub fn count_media(&self, kind: MediaType, had: Had, effects: &mut Effects) {
+        let rule = self.overwrite.rule(Kind::Media(kind));
+        let answer = self.answers.of(Kind::Media(kind), self.game, had.chosen);
+        effects.questions += usize::from(rule == Rule::Ask);
+        match placing(rule, had, answer, true) {
+            Placing::Main { .. } => effects.replaced += 1,
+            Placing::Ask => effects.unanswered += 1,
+            Placing::Link => {
+                effects.edits_kept += usize::from(rule == Rule::Overwrite && had.chosen)
+            }
+            Placing::Leave => {}
+        }
     }
 
     /// Whether a new file of this kind would be used at all. Others aren't copied.

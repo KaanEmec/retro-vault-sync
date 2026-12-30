@@ -7,7 +7,7 @@ use super::enrich::{self, Answers, Settle};
 use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
-use super::match_certainty::{Matcher, Verdict, is_listed_as};
+use super::match_certainty::{Matcher, Verdict};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
 use super::selection;
@@ -79,7 +79,8 @@ fn work(
     let own = again::own_card(source)?;
     let compared = compare_with(source, vault, &mut known, own.as_ref(), progress)?;
     let space = drive_of(vault.root())?.space;
-    let goal = Goal { vault: Some(vault.root()), space, compared: Some(&compared) };
+    let goal =
+        Goal { vault: Some(vault.root()), space, compared: Some(&compared), ..Goal::default() };
     let plan = plan::plan(source, choices, &goal)?;
     if plan.blockers.contains(&Blocker::Question) {
         return Err(Error::Refused("choose a console for every folder first".into()));
@@ -329,10 +330,10 @@ impl<'a> Run<'a> {
         let is_match = existing.is_none() && self.choices.matched.contains_key(game.key());
         let mut is_other_edition = false;
         if is_match {
-            let release = self.matched(game, system)?;
-            // One judgement with Compare: the checksums that a list entry holds are those of
-            // the vault's file. A game with a file whose bytes the vault has isn't a match.
-            is_other_edition = !is_listed_as(&self.vault.catalog, &release, game)?;
+            let (release, verdict) = self.matched(game, system)?;
+            // One judgement with the plan and Compare: only the very file gives all of its
+            // details (D-52). For a list entry, the checksums it holds decide.
+            is_other_edition = verdict != Verdict::SameFile;
             existing = Some(release);
         }
         // The plan judged by samples; the route and the limit go by the game found now.
@@ -361,7 +362,11 @@ impl<'a> Run<'a> {
     /// The game of the vault that the person accepted this one as, checked once more. Never one
     /// of another system, a system file or an arcade set, or one that the game database knows
     /// as another game.
-    fn matched(&mut self, game: &FoundGame, system: &str) -> std::result::Result<Release, Failure> {
+    fn matched(
+        &mut self,
+        game: &FoundGame,
+        system: &str,
+    ) -> std::result::Result<(Release, Verdict), Failure> {
         let refuse = |reason: &str| Err(Failure::File(format!("it can't be matched: {reason}")));
         let id = self.choices.matched.get(game.key()).copied().unwrap_or_default();
         let vault: &'a Vault = self.vault;
@@ -386,7 +391,7 @@ impl<'a> Run<'a> {
         self.matcher = Some(matcher);
         match suggestions.into_iter().find(|found| found.release == id).map(|found| found.verdict) {
             Some(verdict) if verdict == Verdict::SameFile || verdict.may_be_accepted() => {
-                Ok(release)
+                Ok((release, verdict))
             }
             Some(_) => refuse("the game database knows them as two games"),
             None => refuse("the other game isn't suggested for it"),

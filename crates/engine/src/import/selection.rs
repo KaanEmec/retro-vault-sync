@@ -168,12 +168,17 @@ pub(super) fn may_take(
     system: Option<&str>,
     release: Option<i64>,
 ) -> bool {
-    let in_limit = match &choices.limit {
+    in_limit(choices, system, release)
+        && (release.is_some() || game.files().next().is_some() && !choices.no_new_games)
+}
+
+/// Whether an import started from a system or from games of the vault is about this game.
+pub(super) fn in_limit(choices: &Choices, system: Option<&str>, release: Option<i64>) -> bool {
+    match &choices.limit {
         None => true,
         Some(Limit::System(only)) => system == Some(only.as_str()),
         Some(Limit::Games(games)) => release.is_some_and(|id| games.contains(&id)),
-    };
-    in_limit && (release.is_some() || game.files().next().is_some() && !choices.no_new_games)
+    }
 }
 
 /// The game of the vault that a game of the source is, as far as a plan can tell: the one with

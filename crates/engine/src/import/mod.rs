@@ -38,4 +38,4 @@ pub use plan::{Choices, Goal, ImportPlan, plan, suggest_drive};
 pub use recognise::recognise;
 pub use selection::{GameFilter, GameRow, Pick, games, remembered};
 pub use source::{Lists, Request, Source};
-pub use undo::{ImportUndo, undo, undo_preview};
+pub use undo::{ImportUndo, undo, undo_preview, was_undone};

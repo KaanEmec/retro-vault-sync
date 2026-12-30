@@ -67,7 +67,17 @@ pub fn undo(vault: &Vault, seen: &ImportUndo) -> Result<()> {
         return Err(Error::Refused(text.into()));
     }
     let added = last_import(vault)?.map(|last| last.added).unwrap_or_default();
-    manage::undo_import(vault, seen.operation, &added)
+    manage::undo_import(vault, seen.operation, &added)?;
+    vault.catalog.set_meta(&undone(seen.operation), "true")
+}
+
+/// Whether the person took this import back.
+pub fn was_undone(vault: &Vault, operation: i64) -> Result<bool> {
+    Ok(vault.catalog.meta(&undone(operation))?.is_some())
+}
+
+fn undone(operation: i64) -> String {
+    format!("undone import {operation}")
 }
 
 /// The last import, if it ended.

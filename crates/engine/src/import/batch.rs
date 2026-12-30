@@ -99,9 +99,7 @@ impl Batch<'_> {
 struct Stored {
     release: i64,
     files: Vec<i64>,
-    questions: usize,
-    /// Personal edits that a rule would have replaced.
-    kept: usize,
+    brought: Brought,
     changes: ImportChanges,
 }
 
@@ -155,7 +153,7 @@ impl Run<'_> {
                     Ok(stored) => {
                         count_files(&mut report, &work.new, &name);
                         report.files_identical += usize::from(work.file.is_identical());
-                        report.questions += stored.questions;
+                        report.questions += stored.brought.asked;
                         files.extend(stored.files);
                         changes.extend(stored.changes);
                     }
@@ -206,15 +204,15 @@ impl Run<'_> {
     fn store_loose(&self, work: &LooseWork) -> Result<Stored> {
         let mut changes = ImportChanges::default();
         let files = self.store_files(&work.new, &mut changes)?;
-        let mut questions = 0;
+        let mut brought = Brought::default();
         if let Some(file) = work.file.id(&files) {
             let name = work.path.file_name().unwrap_or_default().to_string_lossy();
             let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
             let is_new = ask_media(&self.vault.catalog, media, work.release, &mut changes)?;
-            questions = usize::from(is_new);
+            brought.asked = usize::from(is_new);
         }
         let release = work.release.unwrap_or_default();
-        Ok(Stored { release, files, questions, kept: 0, changes })
+        Ok(Stored { release, files, brought, changes })
     }
 
     fn store_game(&self, work: &GameWork) -> Result<Stored> {
@@ -286,7 +284,7 @@ impl Run<'_> {
                 catalog.keep_record(self.source_id, None, entry)?;
             }
         }
-        Ok(Stored { release, files, questions: brought.asked, kept: brought.kept, changes })
+        Ok(Stored { release, files, brought, changes })
     }
 
     /// The game of another archive that holds the same files, however it was packed. Arcade
@@ -334,12 +332,16 @@ fn count_game(report: &mut Report, work: &GameWork, stored: &Stored) {
     }
     let slots = work.parts.iter().chain(work.media.iter().map(|(_, slot)| slot));
     report.files_identical += slots.filter(|slot| slot.is_identical()).count();
-    report.questions += stored.questions;
-    report.edits_kept += stored.kept;
+    let brought = &stored.brought;
+    report.questions += brought.asked;
+    report.edits_kept += brought.kept;
+    report.filled_details += brought.filled;
+    report.replaced += brought.replaced;
     // BIOS and device sets come along, but nobody plays them.
     if work.game.kind != ReleaseKind::Needed {
         if work.existing.is_some() {
             report.games_existing += 1;
+            report.games_updated += usize::from(brought.changed());
         } else {
             report.games_added += 1;
             report.added(stored.release);

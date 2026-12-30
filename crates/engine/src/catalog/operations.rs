@@ -61,6 +61,9 @@ pub struct Reached {
     /// Why it was interrupted. `None` when nothing could note it, such as in a crash.
     #[serde(default)]
     pub stopped: Option<Stopped>,
+    /// The systems of an import, in the order they are copied. Empty for an export.
+    #[serde(default)]
+    pub systems: Vec<String>,
 }
 
 formats::named_enum! {

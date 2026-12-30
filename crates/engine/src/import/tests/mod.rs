@@ -48,7 +48,8 @@ fn read_a(root: &Path) -> Source {
 
 fn planned(source: &Source, choices: &Choices, vault: Option<&Vault>) -> ImportPlan {
     let compared = vault.map(|vault| compare(source, vault, &()).unwrap());
-    let goal = Goal { vault: vault.map(Vault::root), space: None, compared: compared.as_ref() };
+    let goal =
+        Goal { vault: vault.map(Vault::root), compared: compared.as_ref(), ..Goal::default() };
     plan(source, choices, &goal).unwrap()
 }
 

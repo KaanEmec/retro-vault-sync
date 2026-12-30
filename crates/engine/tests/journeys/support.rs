@@ -34,7 +34,7 @@ pub fn read(chosen: &Path, media: Option<&Path>) -> Source {
 
 pub fn plan_import(vault: &Vault, source: &Source, choices: &Choices) -> ImportPlan {
     let compared = import::compare(source, vault, &()).unwrap();
-    let goal = Goal { vault: Some(vault.root()), space: None, compared: Some(&compared) };
+    let goal = Goal { vault: Some(vault.root()), compared: Some(&compared), ..Goal::default() };
     import::plan(source, choices, &goal).unwrap()
 }
 

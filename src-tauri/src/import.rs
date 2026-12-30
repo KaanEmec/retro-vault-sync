@@ -226,7 +226,7 @@ fn engine_plan(
         Some(folder) => drive_of(folder)?.space,
         None => None,
     };
-    let goal = Goal { vault: root, space, compared: compared.as_deref() };
+    let goal = Goal { vault: root, space, compared: compared.as_deref(), ..Goal::default() };
     Ok(engine_import::plan(&scan.source, &choices.choices, &goal)?)
 }
 

@@ -204,7 +204,11 @@ impl Compared {
 
 /// How the details of a game of the source stand to those of a game of the vault, as the
 /// import judges them: what the app wrote to its own card is no difference.
-fn looks_of(game: &FoundGame, release: &Release, own: Option<&OwnCard>) -> Vec<(Field, Look)> {
+pub(super) fn looks_of(
+    game: &FoundGame,
+    release: &Release,
+    own: Option<&OwnCard>,
+) -> Vec<(Field, Look)> {
     let (incoming, _) = details(game, 0);
     let is_echo = |field, value: &str| {
         own.is_some_and(|own| game.entries.iter().any(|e| own.is_echo(e, release, field, value)))
@@ -348,9 +352,7 @@ pub(super) fn bring_up_to_date(
     let details = &incoming.details;
     let mut brought =
         settle.details(catalog, release.id, details, incoming.is_other_edition, changes)?;
-    let media = settle.media(catalog, release, &incoming.media, changes)?;
-    brought.asked += media.asked;
-    brought.kept += media.kept;
+    brought.add(settle.media(catalog, release, &incoming.media, changes)?);
     Ok(brought)
 }
 

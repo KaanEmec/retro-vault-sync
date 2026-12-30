@@ -20,6 +20,8 @@ pub struct Report {
     pub games_added: usize,
     /// Games that the vault had before.
     pub games_existing: usize,
+    /// Those of them that got media or details.
+    pub games_updated: usize,
     pub files_written: usize,
     pub bytes_written: u64,
     /// Files whose bytes were in the vault already.
@@ -28,6 +30,10 @@ pub struct Report {
     pub questions: usize,
     /// Personal edits that a rule would have replaced. They stay.
     pub edits_kept: usize,
+    /// Details of games of the vault that filled a gap.
+    pub filled_details: usize,
+    /// Details and main pictures of games of the vault that a rule or an answer replaced.
+    pub replaced: usize,
     /// Files that were missing or changed in the vault and have their bytes back, with the
     /// game and their place.
     pub restored: Vec<ReportItem>,

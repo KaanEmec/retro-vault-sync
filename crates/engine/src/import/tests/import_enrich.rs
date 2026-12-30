@@ -4,6 +4,8 @@
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::questions::{Proposal, QuestionState};
+use crate::import::enrich::Effects;
+use crate::import::match_certainty::{Likeness, Verdict, candidates};
 use crate::import::plan::Blocker;
 use crate::testing::vault;
 use fixtures::{Snapshot, png, rom, write};
@@ -127,10 +129,12 @@ fn media_and_details_alone_leave_the_games_and_their_files_as_they_were() {
     let choices = Choices { no_new_games: true, ..Choices::default() };
     let plan = planned(&source, &choices, Some(&vault));
     assert_eq!((plan.new_games, plan.existing_games, plan.staying_games), (0, 1, 1));
+    assert_eq!((plan.not_in_vault, plan.effects.filled_details), (1, 1), "Comet, the description");
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     let report = start(&vault, &source, &choices, &()).unwrap();
 
     assert_eq!((report.games_added, report.games_existing, report.questions), (0, 1, 0));
+    assert_eq!((report.games_updated, report.filled_details, report.replaced), (1, 1, 0));
     assert_eq!(game_files(&vault), before.0, "the same games with the same game files");
     assert!(before.1.diff(&second.snapshot()).is_empty(), "the source is untouched");
     let orbit = release(&vault, "Orbit");
@@ -411,7 +415,7 @@ fn asked_differences_stand_side_by_side_and_one_answer_settles_the_rest_of_a_kin
     let source = second.read();
     let compared = compare(&source, &vault, &()).unwrap();
     let ask = rule_for_all(Rule::Ask);
-    let found = differences(&vault, &source, &compared, &ask).unwrap();
+    let found = differences(&vault, &source, &compared, &ask, &[]).unwrap();
     assert_eq!(found.len(), 6, "{found:?}");
     let title = found.iter().find(|d| d.kind == Kind::Detail(Field::Title) && d.edited).unwrap();
     assert_eq!((title.old.as_deref(), title.new.as_str()), (Some("My Orbit"), "Orbit II"));
@@ -432,9 +436,15 @@ fn asked_differences_stand_side_by_side_and_one_answer_settles_the_rest_of_a_kin
         answer(Kind::Detail(Field::Title), None, Answer::TakeNew),
     ];
     let choices = with_rules(Overwrite { all: Rule::Ask, answers, ..Overwrite::default() });
+    let plan = planned(&source, &choices, Some(&vault));
+    let effects = Effects { replaced: 4, questions: 6, unanswered: 1, ..Effects::default() };
+    assert_eq!(plan.effects, effects, "titles and covers of Comet and Moon");
+    let kinds: Vec<_> = plan.kinds.iter().map(|count| (count.kind, count.differ)).collect();
+    assert_eq!(kinds, [(cover, 3), (Kind::Detail(Field::Title), 3)]);
     let report = start(&vault, &source, &choices, &()).unwrap();
 
     assert_eq!(report.questions, 1, "only the edited title waits in Needs attention");
+    assert_eq!((report.replaced, report.games_updated), (4, 2));
     assert_eq!(report.files_written, 2, "the cover that was kept isn't copied");
     let titles = titles(&vault);
     assert_eq!(titles, ["Comet II", "Moon II", "My Orbit"]);
@@ -452,8 +462,11 @@ fn asked_differences_stand_side_by_side_and_one_answer_settles_the_rest_of_a_kin
 fn an_edited_title_is_never_replaced_by_a_rule_for_all_games() {
     let (first, second) = (Card::new(), Card::new());
     let (_vault_dir, vault) = three_differing(&first, &second);
-    let report = start(&vault, &second.read(), &rule_for_all(Rule::Overwrite), &()).unwrap();
-    assert_eq!((report.edits_kept, report.questions), (1, 0));
+    let (source, overwrite) = (second.read(), rule_for_all(Rule::Overwrite));
+    let effects = planned(&source, &overwrite, Some(&vault)).effects;
+    assert_eq!((effects.replaced, effects.edits_kept), (5, 1), "two titles and three covers");
+    let report = start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!((report.edits_kept, report.questions, report.replaced), (1, 0, 5));
     assert_eq!(titles(&vault), ["Comet II", "Moon II", "My Orbit"]);
 
     // Only an answer for that one game can replace it.
@@ -490,7 +503,10 @@ fn undo_brings_back_every_detail_and_main_picture_and_takes_away_what_the_import
     vault.catalog.edit(&[orbit.id], Field::Title, &Edit::Set("My Orbit".into())).unwrap();
     assert_eq!(undo_preview(&vault).unwrap().unwrap().edited_since, ["My Orbit"]);
 
-    undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
+    let seen = undo_preview(&vault).unwrap().unwrap();
+    assert!(!was_undone(&vault, seen.operation).unwrap());
+    undo(&vault, &seen).unwrap();
+    assert!(was_undone(&vault, seen.operation).unwrap(), "the report says so");
     assert_eq!(titles(&vault), ["Orbit"]);
     assert_eq!(looks(&release(&vault, "Orbit")), before);
     assert!(!vault.resolve(&new_cover).unwrap().exists(), "the new cover went to the bin");
@@ -519,50 +535,90 @@ fn an_import_can_no_longer_be_undone_once_the_next_one_starts() {
     assert_eq!(titles(&vault), ["Comet", "Orbit Deluxe"]);
 }
 
+/// D-52: an accepted match gives all of its details only when it is the vault's very file. The
+/// plan, Compare and the copy judge it alike: by the checksums that a list entry holds, and for
+/// a game with a file by the matcher's verdict, here a file without its copier header.
 #[test]
-fn an_accepted_entry_listed_with_the_checksum_of_the_vault_file_brings_all_its_details() {
+fn an_accepted_match_of_the_very_file_brings_all_its_details_and_another_edition_only_its_description()
+ {
     let first = Card::new();
     first.rom("snes", "Star Hopper (USA).sfc", &rom::snes(1, false));
     first.rom("snes", "Lamp Quest (Europe).sfc", &rom::snes(5, false));
+    first.rom("snes", "Moon Racer (USA).sfc", &rom::snes(3, true));
     let named = [
         ("Star Hopper (USA).sfc", "<name>Star Hopper</name>"),
         ("Lamp Quest (Europe).sfc", "<name>Lamp Quest</name>"),
+        ("Moon Racer (USA).sfc", "<name>Moon Racer</name>"),
     ];
     first.list("snes", &named);
     let (_vault_dir, vault) = vault();
     import(&vault, &first.read());
     // The background reading stores the checksums that a list is compared with.
     recognise(&vault, &Reference::none(), &()).unwrap();
-    let (hopper, lamp) = (release(&vault, "Star Hopper").id, release(&vault, "Lamp Quest").id);
+    let id = |title| release(&vault, title).id;
+    let (hopper, lamp, racer) = (id("Star Hopper"), id("Lamp Quest"), id("Moon Racer"));
 
     let second = Card::new();
     second.rom("snes", "Moon Racer (Europe).sfc", &rom::snes(3, false));
+    let details = "<name>Plus</name><desc>Hop.</desc><developer>Hop Soft</developer>";
     let entry = |seed: u64| {
         let crc32 = crc32fast::hash(&rom::snes(seed, false));
-        let details = "<name>Plus</name><desc>Hop.</desc><developer>Hop Soft</developer>";
         format!("{details}<crc32>{crc32:08X}</crc32>")
     };
-    // The same file as the vault's, and another edition whose checksum is another.
+    // The same file as the vault's, another edition, and the same file without its header.
     let (same, other) = (entry(1), entry(9));
-    second.list("snes", &[("Star Hopper (USA).sfc", &same), ("Lamp Quest (Europe).sfc", &other)]);
+    let listed = [
+        ("Star Hopper (USA).sfc", same.as_str()),
+        ("Lamp Quest (Europe).sfc", other.as_str()),
+        ("Moon Racer (Europe).sfc", details),
+    ];
+    second.list("snes", &listed);
     let source = second.read();
     let key = |name: &str| source.games.iter().find(|g| g.name.contains(name)).unwrap().key();
-    let matched = [(key("Hopper").to_string(), hopper), (key("Lamp").to_string(), lamp)].into();
-    let choices = Choices { matched, no_new_games: true, ..Choices::default() };
+    let matched: BTreeMap<String, i64> = [("Hopper", hopper), ("Lamp", lamp), ("Racer", racer)]
+        .map(|(name, id)| (key(name).to_string(), id))
+        .into();
+    let choices = Choices { matched: matched.clone(), no_new_games: true, ..Choices::default() };
     let compared = compare(&source, &vault, &()).unwrap();
-    let asked = differences(&vault, &source, &compared, &choices).unwrap();
-    let titles_asked: Vec<i64> =
+    let found =
+        candidates(&vault, &source, &compared, &Choices::default(), &Reference::none(), &())
+            .unwrap();
+    let verdict = |name: &str| {
+        let candidate = found.iter().find(|c| source.games[c.game].name.contains(name)).unwrap();
+        candidate.suggestions[0].verdict.clone()
+    };
+    assert_eq!(verdict("Hopper"), Verdict::SameFile, "the checksum that the list holds");
+    assert_eq!(verdict("Racer"), Verdict::SameFile, "the file without its header");
+    assert_eq!(verdict("Lamp"), Verdict::CantTell(Likeness::FullName));
+
+    let goal = Goal {
+        vault: Some(vault.root()),
+        compared: Some(&compared),
+        candidates: Some(&found),
+        ..Goal::default()
+    };
+    let plan = plan(&source, &choices, &goal).unwrap();
+    // Description and developer of both same files, whose title differs, and the other
+    // edition's description.
+    assert_eq!(plan.effects.filled_details, 5, "{:?}", plan.effects);
+    let asked = differences(&vault, &source, &compared, &choices, &found).unwrap();
+    let mut titles_asked: Vec<i64> =
         asked.iter().filter(|d| d.kind == Kind::Detail(Field::Title)).map(|d| d.release).collect();
-    assert_eq!(titles_asked, [hopper], "only the same file's title differs");
+    titles_asked.sort();
+    assert_eq!(titles_asked, [hopper, racer], "only the same files' titles differ");
     let report = start(&vault, &source, &choices, &()).unwrap();
-    assert_eq!((report.games_added, report.games_existing), (0, 2));
+    assert_eq!((report.games_added, report.games_existing, report.games_updated), (0, 3, 3));
 
     let game = |id| vault.catalog.releases(&[id]).unwrap().remove(0);
-    let (hopper, lamp) = (game(hopper), game(lamp));
-    assert_eq!(hopper.shown(Field::Developer), Some("Hop Soft"), "a gap of the same file");
-    assert_eq!(hopper.title(), "Star Hopper", "Fill gaps keeps the title");
+    for same in [hopper, racer] {
+        let same = game(same);
+        assert_eq!(same.shown(Field::Developer), Some("Hop Soft"), "a gap of the same file");
+        assert_ne!(same.title(), "Plus", "Fill gaps keeps the title");
+    }
+    let lamp = game(lamp);
     assert_eq!(lamp.shown(Field::Description), Some("Hop."));
     assert_eq!(lamp.shown(Field::Developer), None, "it belongs to the other edition");
+    assert_eq!(report.filled_details, 5, "two details for each same file and one description");
 }
 
 #[test]
@@ -777,7 +833,7 @@ fn an_entry_without_its_file_is_in_no_list_no_familiar_count_and_raises_no_syste
     let names: Vec<&str> = source.games.iter().map(|game| game.name.as_str()).collect();
     assert_eq!(names, ["Orbit (World).gb", "Ghost (World).gb", "Lost.bin"], "kept apart");
     let compared = compare(&source, &vault, &()).unwrap();
-    let goal = Goal { vault: Some(vault.root()), space: None, compared: Some(&compared) };
+    let goal = Goal { vault: Some(vault.root()), compared: Some(&compared), ..Goal::default() };
     let plan = plan(&source, &Choices::default(), &goal).unwrap();
 
     let favourites = plan.lists.iter().find(|list| list.id == "favourites").unwrap();

@@ -198,6 +198,13 @@ impl Source {
         let mut pictures = Vec::new();
         let mut scans = Vec::new();
         for root in outermost(&source.library.systems) {
+            // A folder of one console, as most launchers have, names it while it is read.
+            let inside = source.library.systems.iter().filter(|s| s.path.starts_with(&root));
+            if let [one] = inside.collect::<Vec<_>>()[..]
+                && let Some(system) = &one.system
+            {
+                progress.system(system);
+            }
             let tree = Tree::read(&root, &source.library, progress)?;
             source.add_games(&tree, lists);
             let systems: HashSet<_> = source.groups.iter().map(|g| &g.system).collect();

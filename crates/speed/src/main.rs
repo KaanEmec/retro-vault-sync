@@ -171,7 +171,7 @@ fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<Ve
     let choices = Choices::default();
     let plan = results.time("import: compare and plan 5,000 games", 5000, 3, |run| {
         let compared = import::compare(&sources[run], vault, &())?;
-        let goal = Goal { vault: Some(vault.root()), space: None, compared: Some(&compared) };
+        let goal = Goal { vault: Some(vault.root()), compared: Some(&compared), ..Goal::default() };
         Ok(import::plan(&sources[run], &choices, &goal)?)
     })?;
     expect("new games", plan.new_games, SHELF_GAMES)?;

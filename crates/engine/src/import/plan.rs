@@ -2,7 +2,8 @@
 //! takes no new scan.
 
 use super::again::Compared;
-use super::enrich::{Kind, Limit, Look, Overwrite, Rule, Settle};
+use super::enrich::{Effects, Kind, Limit, Look, Overwrite, Rule, Settle, is_counter};
+use super::match_certainty::{self, Candidate, Verdict, takes_from_another_edition};
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
@@ -14,6 +15,7 @@ use formats::model::{Field, MediaType, Note};
 use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -53,7 +55,7 @@ pub struct Choices {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupChoice {
     pub id: String,
     pub system: Option<String>,
@@ -137,9 +139,17 @@ pub struct ImportPlan {
     /// Taken games that the vault may have, with other files. They come in as games of their
     /// own unless Check matches accepts them.
     pub familiar_games: usize,
+    /// Games that stay because the vault doesn't have them, on the route without new games or
+    /// as list entries without their file. Within the limit.
+    pub not_in_vault: usize,
     /// Titles of the games that come along because a taken game needs them, such as the
     /// parent and the BIOS of an arcade set.
     pub along: Vec<String>,
+    /// What the rules would do to the games of the vault.
+    pub effects: Effects,
+    /// Every kind that the taken games have, with the number of games of the vault where it
+    /// differs. For the rule of each kind.
+    pub kinds: Vec<KindCount>,
     pub lists: Vec<PlannedList>,
     /// Files whose copy in the vault is missing or changed. They are put back.
     pub restored: Vec<PathBuf>,
@@ -194,6 +204,12 @@ pub struct PlannedGroup {
     pub question: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KindCount {
+    pub kind: Kind,
+    pub differ: usize,
+}
+
 /// Favourites or a custom collection of the source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -236,6 +252,10 @@ pub struct Goal<'a> {
     pub space: Option<Space>,
     /// `None` for a new vault.
     pub compared: Option<&'a Compared>,
+    /// What Check matches showed, from [`match_certainty::candidates`]: how a game that the
+    /// person accepted stands to its game of the vault. Without it such a game counts as
+    /// having nothing and gives only its description.
+    pub candidates: Option<&'a [Candidate]>,
 }
 
 /// Refuses a vault that overlaps the source, because a source is never written to. Reads no
@@ -275,6 +295,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     };
 
     let mut brings_details = false;
+    let mut media_kinds: BTreeMap<MediaType, usize> = BTreeMap::new();
+    let mut detail_kinds: BTreeMap<Field, usize> = BTreeMap::new();
     let answers = choices.overwrite.answers();
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
@@ -309,31 +331,81 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             left_out.extend(game.files().map(|(_, file)| &file.path));
             continue;
         }
+        let release = selection::in_vault(game, system, choices, known);
         if take == Take::Stays {
             plan.staying_games += counts;
+            if selection::in_limit(choices, system, release) {
+                plan.not_in_vault += counts * usize::from(status == Status::New);
+                // Media and details alone leave them to Check matches.
+                let waits = choices.no_new_games && status == Status::Familiar;
+                plan.familiar_games += counts * usize::from(waits);
+            }
             continue;
         }
         // The rules judge against what the game of the vault has. A game that the person
-        // accepted in Check matches isn't compared: it counts as having nothing, and like
-        // another edition it gives only its description.
-        let release = selection::in_vault(game, system, choices, known);
-        let had = release.and_then(|id| goal.compared?.media.get(&id));
+        // accepted in Check matches is judged as Check matches showed it: like another edition
+        // it gives only its description, unless it is the very file (D-52).
+        let compared =
+            known.and_then(|known| known.looks.iter().find(|(id, _)| Some(*id) == release));
+        let accepted = match (compared, release, goal.candidates) {
+            (None, Some(release), Some(candidates)) => {
+                let found = match_certainty::accepted(candidates, index, release);
+                found.and_then(|(candidate, found)| {
+                    let (looks, had) =
+                        (candidate.looks.get(&release)?, candidate.had.get(&release)?);
+                    Some((looks, had, found.verdict == Verdict::SameFile))
+                })
+            }
+            _ => None,
+        };
+        let had = match accepted {
+            Some((_, had, _)) => Some(had),
+            None => release.and_then(|id| goal.compared?.media.get(&id)),
+        };
         let settle = Settle { overwrite: &choices.overwrite, answers: &answers, game: game.key() };
         // Kinds that the choices leave out still count, for the window to show their size.
         let is_placed = |kind: MediaType| {
             let had = had.and_then(|had| had.get(&kind)).copied();
             !is_known || settle.takes_media(kind, had.unwrap_or_default())
         };
-        if is_known && !brings_details {
-            let compared =
-                known.and_then(|known| known.looks.iter().find(|(id, _)| Some(*id) == release));
-            brings_details = match compared {
-                Some((_, looks)) => settle.brings_details(looks, false),
-                None => {
-                    let gives = game.entries[0].fields.contains_key(&Field::Description);
-                    gives && settle.brings_details(&[(Field::Description, Look::Fill)], true)
+        let fields = || game.entries.iter().flat_map(|entry| entry.fields.keys().copied());
+        for field in fields().filter(|field| !is_counter(*field)) {
+            detail_kinds.entry(field).or_default();
+        }
+        for picture in &game.media {
+            media_kinds.entry(picture.kind).or_default();
+        }
+        if is_known {
+            let gives = |field: Field, same: bool| same || takes_from_another_edition(field);
+            let (looks, is_other_edition): (Cow<[(Field, Look)]>, bool) = match (compared, accepted)
+            {
+                (Some((_, looks)), _) => (Cow::Borrowed(looks), false),
+                (None, Some((looks, _, same))) => (
+                    looks.iter().filter(|(field, _)| gives(*field, same)).copied().collect(),
+                    !same,
+                ),
+                // Not compared: it counts as having nothing.
+                (None, None) => {
+                    let fields: BTreeSet<Field> = fields().filter(|f| gives(*f, false)).collect();
+                    (fields.into_iter().map(|field| (field, Look::Fill)).collect(), true)
                 }
             };
+            for (field, look) in looks.iter() {
+                if matches!(look, Look::Differs { .. }) && !is_counter(*field) {
+                    *detail_kinds.entry(*field).or_default() += 1;
+                }
+            }
+            let effects = &mut plan.effects;
+            brings_details |= settle.count_details(&looks, is_other_edition, effects);
+            let mut seen = HashSet::new();
+            for picture in &game.media {
+                let had = had.and_then(|had| had.get(&picture.kind)).copied().unwrap_or_default();
+                let is_held = goal.compared.is_some_and(|c| c.files.contains(&picture.file.path));
+                if had.any && !is_held && seen.insert(picture.kind) {
+                    *media_kinds.entry(picture.kind).or_default() += 1;
+                    settle.count_media(picture.kind, had, effects);
+                }
+            }
         }
         group.chosen += counts;
         group.question |= system.is_none();
@@ -410,6 +482,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
 
+    let media_kinds = media_kinds.into_iter().map(|(kind, differ)| (Kind::Media(kind), differ));
+    let detail_kinds = detail_kinds.into_iter().map(|(kind, differ)| (Kind::Detail(kind), differ));
+    let kinds = media_kinds.chain(detail_kinds);
+    plan.kinds = kinds.map(|(kind, differ)| KindCount { kind, differ }).collect();
     plan.restored = restored.into_iter().collect();
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);
@@ -490,7 +566,10 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         left_out_games: 0,
         staying_games: 0,
         familiar_games: 0,
+        not_in_vault: 0,
         along: Vec::new(),
+        effects: Effects::default(),
+        kinds: Vec::new(),
         lists: Vec::new(),
         restored: Vec::new(),
         media: Vec::new(),

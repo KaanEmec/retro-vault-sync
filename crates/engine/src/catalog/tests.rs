@@ -334,6 +334,7 @@ fn how_far_a_copy_came_is_kept_with_it() {
         total: 40,
         last_file: Some("a.sfc".into()),
         stopped: Some(stopped),
+        systems: vec!["snes".into(), "gb".into()],
     };
     catalog.set_reached(id, &reached).unwrap();
     assert_eq!(catalog.reached(id).unwrap(), Some(reached));

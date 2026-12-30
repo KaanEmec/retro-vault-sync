@@ -2,20 +2,23 @@
 //! import didn't find its file in the vault. The checksums decide first, then the game
 //! database. A name alone never makes a match right, and two systems never share a game.
 
+use super::again::{Compared, looks_of, own_card};
+use super::enrich::{Had, Look, had};
 use super::plan::Choices;
 use super::recognise::forms;
 use super::source::{FoundGame, Source};
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
-use crate::catalog::releases::{Release, Role};
+use crate::catalog::releases::{Release, ReleaseKind, Role};
 use crate::group::discs::is_descriptor;
 use crate::hash::RAW;
 use crate::identify::types;
 use crate::progress::Progress;
 use crate::reference::{Fingerprint, Match, Reference};
+use crate::vault::Vault;
 use crate::{Error, Result, hash};
 use formats::arcade::has_sets;
-use formats::model::{Field, SourceEntry};
+use formats::model::{Field, MediaType, SourceEntry};
 use formats::names::{self, title_key};
 use formats::paths::{file_name, file_stem};
 use std::collections::{HashMap, HashSet};
@@ -278,7 +281,7 @@ impl<'a> Matcher<'a> {
 
 /// A game of the vault as a comparison sees it, with the checksums that the background reading
 /// stored. Until then it has none.
-fn side_of(catalog: &Catalog, game: &Release) -> Result<Side> {
+pub fn side_of(catalog: &Catalog, game: &Release) -> Result<Side> {
     let entry = game.entry().or(game.parts.first());
     let name = entry.map(|part| file_name(&part.name).to_string()).unwrap_or_default();
     let files = game.parts.iter().filter(|part| is_content(part.role));
@@ -291,14 +294,80 @@ fn side_of(catalog: &Catalog, game: &Release) -> Result<Side> {
     Ok(Side { system: game.system.clone(), name, prints })
 }
 
-/// Whether a list entry without its file holds the checksums of the vault game's file: then it
-/// describes that very file, and all of its details may come (D-52).
-pub(super) fn is_listed_as(catalog: &Catalog, game: &Release, found: &FoundGame) -> Result<bool> {
-    if found.files().next().is_some() {
-        return Ok(false);
+/// A game of the source that the vault may have with another file, with the games it may be.
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    /// Its position in the source.
+    pub game: usize,
+    pub theirs: Side,
+    pub suggestions: Vec<Suggestion>,
+    /// For each suggested game of its system, how its details stand to this one's, apart from
+    /// the same ones, and what media it has: what a plan needs once the match is accepted.
+    pub(super) looks: HashMap<i64, Vec<(Field, Look)>>,
+    pub(super) had: HashMap<i64, HashMap<MediaType, Had>>,
+}
+
+/// The games of the source that the vault doesn't have by their files, but has a game with
+/// their title, also on another system: what Check matches shows. The file of a game is read
+/// only when the vault has its title on its own system. `choices` give the folders' systems.
+pub fn candidates(
+    vault: &Vault,
+    source: &Source,
+    compared: &Compared,
+    choices: &Choices,
+    reference: &Reference,
+    progress: &dyn Progress,
+) -> Result<Vec<Candidate>> {
+    let matcher = Matcher::new(&vault.catalog, reference)?;
+    let own = own_card(source)?;
+    let total = source.games.len() as u64;
+    let mut found = Vec::new();
+    for (index, game) in source.games.iter().enumerate() {
+        progress.check()?;
+        let known = &compared.games[index];
+        let Some(system) = choices.of(&source.groups[game.group]).1 else { continue };
+        if game.kind == ReleaseKind::Needed
+            || known.release(Some(system)).is_some()
+            || known.same_title.is_empty()
+        {
+            continue;
+        }
+        progress.report("match", index as u64, total, &game.name);
+        // Two systems never share a game, which needs no checksum to tell.
+        let theirs = if known.same_title.iter().any(|other| other == system) {
+            matcher.side_of_found(game, system, progress)?
+        } else {
+            let name = game.name.clone();
+            (!has_sets(system)).then(|| Side { system: system.into(), name, prints: Vec::new() })
+        };
+        let Some(theirs) = theirs else { continue };
+        let suggestions = matcher.suggest(&theirs)?;
+        if suggestions.is_empty() {
+            continue;
+        }
+        let ids: Vec<i64> = suggestions.iter().map(|found| found.release).collect();
+        let (mut looks, mut has) = (HashMap::new(), HashMap::new());
+        for release in vault.catalog.releases(&ids)?.iter().filter(|r| r.system == system) {
+            looks.insert(release.id, looks_of(game, release, own.as_ref()));
+            has.insert(release.id, had(release));
+        }
+        found.push(Candidate { game: index, theirs, suggestions, looks, had: has });
     }
-    let (ours, theirs) = (side_of(catalog, game)?.prints, listed(&found.entries));
-    Ok(ours.iter().any(|a| theirs.iter().any(|b| is_same(a, b))))
+    Ok(found)
+}
+
+/// The suggestion that the person accepted for a game of the source, by its position, with its
+/// candidate. Only the very file gives all of its details (D-52): the verdict Same file, which
+/// for a list entry without its file the checksums that it holds decide.
+pub(super) fn accepted(
+    candidates: &[Candidate],
+    game: usize,
+    release: i64,
+) -> Option<(&Candidate, &Suggestion)> {
+    let at = candidates.binary_search_by_key(&game, |candidate| candidate.game).ok()?;
+    let candidate = &candidates[at];
+    let suggestion = candidate.suggestions.iter().find(|found| found.release == release)?;
+    Some((candidate, suggestion))
 }
 
 impl Side {
