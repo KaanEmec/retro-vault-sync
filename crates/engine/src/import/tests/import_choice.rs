@@ -348,6 +348,31 @@ fn a_clone_brings_its_parent_from_another_folder_of_its_system() {
 }
 
 #[test]
+fn a_folder_that_is_left_out_gives_no_sets_to_the_games_of_another() {
+    let dir = tempdir().unwrap();
+    library(&dir.path().join("Sets"), true);
+    std::fs::rename(dir.path().join("Sets/arcade"), dir.path().join("cps")).unwrap();
+    std::fs::create_dir(dir.path().join("arcade")).unwrap();
+    std::fs::rename(dir.path().join("cps/orbitkj.zip"), dir.path().join("arcade/orbitkj.zip"))
+        .unwrap();
+    std::fs::remove_dir(dir.path().join("Sets")).unwrap();
+    let source = read_with(dir.path(), None, &[sets("2")]);
+    let cps =
+        plan::GroupChoice { id: "cps".into(), system: Some("arcade".into()), included: false };
+    let choices = Choices { groups: vec![cps], ..Choices::default() };
+    let plan = planned(&source, &choices, None);
+    assert!(plan.along.is_empty(), "{:?}", plan.along);
+    assert_eq!(plan.new_games, 1);
+
+    let (_vault_dir, vault) = vault();
+    start(&vault, &source, &choices, &()).unwrap();
+    let names: Vec<String> =
+        releases(&vault).iter().filter_map(|r| Some(r.entry()?.name.clone())).collect();
+    assert_eq!(names, ["orbitkj.zip"]);
+    assert!(!vault.catalog.problems().unwrap().is_empty(), "the clone lacks its parent");
+}
+
+#[test]
 fn an_unknown_folder_is_asked_for_only_when_one_of_its_games_is_chosen() {
     let dir = tempdir().unwrap();
     tree(dir.path(), &[("gb/Orbit.gb", &rom::gb(1)), ("Shelf/Ant.bin", b"Ant")]);

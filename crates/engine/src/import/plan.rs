@@ -501,7 +501,8 @@ pub fn suggest_drive<'a>(needed: u64, drives: &'a [Drive], source: &Path) -> Opt
 }
 
 /// The console of a cartridge type, such as `fds` for a Famicom Disk System game in the folder
-/// of NES games. Discs and archives say nothing by their type.
+/// of NES games. Discs and archives say nothing by their type, so a zipped `.fds` game brings
+/// only the system files of its folder's console.
 fn cartridge_console(game: &FoundGame) -> Option<&'static str> {
     let entry = game.parts.iter().find(|part| part.is_entry).or(game.parts.first())?;
     let file_type = types::type_of(&entry.name);

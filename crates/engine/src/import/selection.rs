@@ -118,7 +118,7 @@ impl Choices {
 }
 
 /// For each game of the source, whether the import takes it. A game of a folder that is left
-/// out isn't taken, also when it was chosen.
+/// out isn't taken, also when it was chosen or another game needs it.
 pub(super) fn taken(source: &Source, choices: &Choices) -> Vec<Take> {
     let included: Vec<bool> = source.groups.iter().map(|group| choices.of(group).0).collect();
     let mut taken: Vec<Take> = source
@@ -132,7 +132,7 @@ pub(super) fn taken(source: &Source, choices: &Choices) -> Vec<Take> {
     let mut open: Vec<usize> = (0..taken.len()).filter(|&i| taken[i] == Take::Chosen).collect();
     while let Some(index) = open.pop() {
         for &other in &source.games[index].needs {
-            if taken[other] == Take::Out {
+            if taken[other] == Take::Out && included[source.games[other].group] {
                 taken[other] = Take::Along;
                 open.push(other);
             }
