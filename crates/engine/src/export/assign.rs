@@ -158,7 +158,9 @@ impl<'a> Assigner<'a> {
             let is_listed = |path: &&str| {
                 let kind = split_type(file_name(path)).1;
                 let shown = draft.folder.is_some_and(|folder| folder.accepts(kind));
-                !kind.is_empty() && shown && !path.starts_with(&inside)
+                // The launcher never lists a file below a folder whose name starts with a dot.
+                let is_seen = !path.split('/').any(|part| part.starts_with('.'));
+                !kind.is_empty() && shown && is_seen && !path.starts_with(&inside)
             };
             let others = draft.placed.files.iter().map(|(_, path)| path.as_str());
             let is_started = |path: &&str| {

@@ -253,11 +253,20 @@ fn undo_takes_back_the_import_that_the_person_confirmed() {
 
 /// Stands for the background reading that hasn't stored the checksums of the vault's file yet.
 fn forget_checksums(desk: &Desk, game: i64) -> impl FnOnce() {
-    let (file, hashes) = desk
+    let id = desk
         .app
         .read(|vault| {
             let release = vault.catalog.releases(&[game])?.remove(0);
-            let id = release.parts.iter().find_map(|part| part.file.as_ref()).unwrap().id;
+            Ok(release.parts.iter().find_map(|part| part.file.as_ref()).unwrap().id)
+        })
+        .unwrap();
+    // The background reading may not have begun when the import counted as finished.
+    desk.wait(|| {
+        desk.app.read(|vault| Ok(vault.catalog.hashes(&[id])?.contains_key(&id))).unwrap()
+    });
+    let (file, hashes) = desk
+        .app
+        .read(|vault| {
             let file = vault.catalog.files(&[id])?.remove(0);
             let hashes = vault.catalog.hashes(&[id])?.remove(&id).unwrap();
             vault.catalog.set_content(id, file.size, file.mtime, &"0".repeat(64))?;
@@ -435,4 +444,122 @@ fn only_pictures_inside_the_folders_of_the_scan_are_served() {
     assert_eq!(at(covers.join("Orbit (USA).png")), 200);
     assert_eq!(at(covers.join("Kite (Europe).png")), 404, "not a picture");
     assert_eq!(at(screenshots.join("Kite (Europe).png")), 404, "a link to outside the source");
+}
+
+/// The vault's Orbit, and the key of Orbit (Europe) as Check matches showed it with it.
+fn orbit_shown(desk: &Desk) -> (ImportPlan, String, i64) {
+    let orbit = game(desk, "Orbit").0;
+    let source = desk.path("second");
+    library(&source);
+    tree(&source, &[("ROMs/gba/Orbit (Europe).gba", &rom::gba(9))]);
+    let plan = desk.scan("second");
+    let groups = plan.choices.groups.clone();
+    let matches = import_matches(&desk.app, plan.scan_id.clone(), groups).unwrap();
+    let found = matches.iter().find(|found| found.vault_game.id == orbit).unwrap();
+    let key = found.game.clone();
+    (plan, key, orbit)
+}
+
+fn refused_to_check_again(started: crate::error::Result<Operation>) {
+    let error = started.map(|operation| operation.id).unwrap_err();
+    assert!(error.message.contains("Check matches again"), "{error:?}");
+}
+
+#[test]
+fn answers_about_a_game_that_left_the_vault_since_check_matches_are_refused() {
+    let desk = Desk::with_games();
+    let (plan, key, orbit) = orbit_shown(&desk);
+    let mut vault = desk.app.vault().unwrap();
+    vault.bin = fixtures::bin;
+    engine::manage::remove(&vault, &[orbit]).unwrap();
+    desk.app.library_changed();
+    let before = crate::operations::operations(&desk.app).unwrap().len();
+    let answer: BTreeMap<String, i64> = [(key, orbit)].into();
+    let not_same = ImportChoices { not_same: answer.clone(), ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
+    let matched = ImportChoices { matched: answer, ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), matched));
+    assert_eq!(crate::operations::operations(&desk.app).unwrap().len(), before);
+    // Nothing is stuck: the import without the answers goes ahead.
+    run(&desk, &plan, plan.choices.clone());
+}
+
+#[test]
+fn answers_about_the_open_vault_dont_go_into_a_new_one() {
+    let desk = Desk::with_games();
+    let (plan, key, orbit) = orbit_shown(&desk);
+    let fresh = Some(desk.path("fresh"));
+    let answer: BTreeMap<String, i64> = [(key, orbit)].into();
+    for (not_same, matched) in [(answer.clone(), BTreeMap::new()), (BTreeMap::new(), answer)] {
+        let new_vault_path = fresh.clone();
+        let choices = ImportChoices { not_same, matched, new_vault_path, ..plan.choices.clone() };
+        refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), choices));
+        assert!(!desk.path("fresh").exists(), "no vault folder is made");
+    }
+    let choices = ImportChoices { new_vault_path: fresh, ..plan.choices.clone() };
+    run(&desk, &plan, choices);
+}
+
+#[test]
+fn answers_about_one_vault_dont_go_into_another_that_opened_since() {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    // Two vaults with the same games, and so the same numbers for them.
+    desk.import("source", Some("other"));
+    desk.import("source", Some("vault"));
+    let (plan, key, orbit) = orbit_shown(&desk);
+    crate::vault::open_vault(&desk.app, desk.path("other")).unwrap();
+    assert_eq!(game(&desk, "Orbit").0, orbit);
+    let not_same = ImportChoices { not_same: [(key, orbit)].into(), ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
+    let again = desk.scan("second");
+    let groups = again.choices.groups;
+    assert_eq!(import_matches(&desk.app, again.scan_id, groups).unwrap().len(), 1);
+}
+
+#[test]
+fn a_match_counts_only_as_check_matches_showed_it() {
+    let desk = Desk::with_games();
+    let (plan, key, _) = orbit_shown(&desk);
+    let kite = game(&desk, "Kite").0;
+    let collection =
+        import_games(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
+    let usa = collection.games.iter().find(|row| row.file.contains("Orbit (USA)")).unwrap();
+    for matched in [[(usa.id.clone(), kite)].into(), [(key, kite)].into()] {
+        let choices = ImportChoices { matched, ..plan.choices.clone() };
+        let error = start_import(&desk.app, plan.scan_id.clone(), choices).unwrap_err();
+        assert!(error.message.contains("Check matches again"), "{error:?}");
+    }
+}
+
+#[test]
+fn a_new_vault_is_made_only_for_an_import_that_can_begin() {
+    let desk = Desk::with_games();
+    let source = desk.path("second");
+    library(&source);
+    let plan = desk.scan("second");
+    std::fs::rename(&source, desk.path("away")).unwrap();
+    let choices = ImportChoices { new_vault_path: Some(desk.path("fresh")), ..plan.choices };
+    let error = start_import(&desk.app, plan.scan_id, choices).unwrap_err();
+    assert_eq!(error.kind, "source_unreadable", "{error:?}");
+    assert!(!desk.path("fresh").exists());
+    assert_eq!(desk.app.vault().unwrap().root(), desk.path("vault"), "the vault stays open");
+}
+
+/// Check matches that ends after another vault opened stores what it found for the vault before.
+#[test]
+fn matches_found_for_a_vault_that_closed_meanwhile_dont_count() {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    desk.import("source", Some("other"));
+    desk.import("source", Some("vault"));
+    let (plan, key, orbit) = orbit_shown(&desk);
+    let scan = crate::import::scan(&desk.app, &plan.scan_id).unwrap();
+    let found = lock(&scan.candidates).clone();
+    crate::vault::open_vault(&desk.app, desk.path("other")).unwrap();
+    // The late store of the Check matches that began with the vault before.
+    *lock(&scan.candidates) = found;
+    assert_eq!(game(&desk, "Orbit").0, orbit);
+    let not_same = ImportChoices { not_same: [(key, orbit)].into(), ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
 }

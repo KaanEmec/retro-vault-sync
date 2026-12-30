@@ -70,7 +70,8 @@
   async function chooseVault() {
     try {
       const newVaultPath = await api.pickFolder(text.import.whichVault)
-      if (newVaultPath) await wizard.update({ newVaultPath })
+      // Answers of Check matches are about the games of the open vault.
+      if (newVaultPath) await wizard.update({ newVaultPath, matched: {}, notSame: {} })
     } catch (error) {
       app.fail(error)
     }

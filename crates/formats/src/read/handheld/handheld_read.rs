@@ -364,3 +364,27 @@ fn an_unknown_handheld_card_still_brings_its_folders() {
     let library = open(&dir, "a-new-firmware");
     assert_eq!(consoles_of(&library), [("GBA", Some("gba")), ("Mystery", None)]);
 }
+
+/// onion.md: the stock firmware has Onion's `Emu`, `Roms/<SYS>/Imgs` and `miyoogamelist.xml`.
+#[test]
+fn a_miyoo_stock_card_brings_the_titles_and_pictures_of_its_list() {
+    let dir = card(&[
+        ("Emu/GBA/config.json", ONION_GBA),
+        ("Roms/GBA/Orbit.gba", "1"),
+        ("Roms/GBA/Drift.gba", "2"),
+        (
+            "Roms/GBA/miyoogamelist.xml",
+            "<?xml version=\"1.0\"?>\n<gameList>\n<game><path>./Orbit.gba</path>\
+             <name>Orbit &amp; Moon</name><image>./Imgs/Orbit.png</image></game>\n</gameList>\n",
+        ),
+        ("Roms/GBA/Imgs/Orbit.png", "png"),
+        ("Roms/GBA/Imgs/Drift.png", "png"),
+    ]);
+    let library = open(&dir, "miyoo-stock");
+    assert_eq!(consoles_of(&library), [("GBA", Some("gba"))]);
+    assert_eq!(field(&library, "GBA/Orbit.gba", Field::Title), Some("Orbit & Moon"));
+    assert_eq!(media(&library, &dir, "GBA/Orbit.gba"), cover("Roms/GBA/Imgs/Orbit.png"));
+    // A game that the list doesn't name keeps its file name and finds its picture by it.
+    assert_eq!(field(&library, "GBA/Drift.gba", Field::Title), None);
+    assert_eq!(media(&library, &dir, "GBA/Drift.gba"), cover("Roms/GBA/Imgs/Drift.png"));
+}

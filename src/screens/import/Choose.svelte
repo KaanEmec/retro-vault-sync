@@ -312,7 +312,7 @@
     grid-column: 3 / -1;
     padding-bottom: 8px;
   }
-  @container stage (max-width: 760px) {
+  @media (max-width: 760px) {
     .row {
       grid-template-columns: 18px 56px minmax(0, 1fr) 84px 32px;
     }

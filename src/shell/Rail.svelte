@@ -126,7 +126,7 @@
       min-height: 40px;
     }
   }
-  @container stage (max-width: 1050px) {
+  @media (max-width: 1050px) {
     nav {
       flex-basis: 182px;
       padding-inline: 7px;
@@ -137,7 +137,7 @@
       padding-inline: 7px;
     }
   }
-  @container stage (max-width: 880px) {
+  @media (max-width: 880px) {
     nav {
       display: none;
     }
@@ -160,7 +160,7 @@
       display: none;
     }
   }
-  @container stage (max-width: 500px) {
+  @media (max-width: 500px) {
     nav.open {
       grid-template-columns: 1fr 1fr;
     }

@@ -10,6 +10,7 @@ runs_on = ["card"]
 version = "v4.8"
 sources = [
   "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-app/src/MetaData.cpp",
+  "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-core/src/Settings.cpp",
   "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sx05re/emuelec-emulationstation/config/es_systems.json",
   "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sysutils/busybox/scripts/fs-resize",
   "https://github.com/EmuELEC/EmuELEC/blob/7051dda96e3e0fe2d205efb9f68aa9f9eef277c8/packages/sx05re/emuelec/bin/setsettings.sh",
@@ -32,7 +33,6 @@ help = [
 not_established = [
   "Whether WebP pictures and videos other than MP4 are shown.",
   "Where emulators other than RetroArch keep their saves.",
-  "Whether the discs beside a playlist are hidden in the list.",
   "Which files show that a card without the name EEROMS belongs to EmuELEC.",
 ]
 

@@ -189,6 +189,28 @@ fn a_long_video_is_served_piece_by_piece() {
 }
 
 #[test]
+fn a_game_lists_each_of_its_files_with_name_place_size_and_check() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    let voyage = id_of(&desk, "Voyage");
+    let details = game_details(app, voyage).unwrap();
+    assert!(details.files.len() >= 3, "{:?}", details.files);
+    for file in &details.files {
+        let place = desk.path("vault").join(&file.path);
+        assert_eq!(file.bytes, fs::metadata(&place).unwrap().len(), "{}", file.path);
+        assert!(file.path.ends_with(&file.name), "{} {}", file.path, file.name);
+        assert_eq!(file.status, crate::library::FileStatus::Verified, "{}", file.path);
+    }
+    let disc = details.files.iter().find(|file| file.disc == Some(2)).unwrap();
+    fs::write(desk.path("vault").join(&disc.path), b"other bytes").unwrap();
+    check_files(app, true).unwrap();
+    let after = game_details(app, voyage).unwrap();
+    let status = |path: &str| after.files.iter().find(|file| file.path == path).unwrap().status;
+    assert_eq!(status(&disc.path), crate::library::FileStatus::Changed);
+    assert_eq!(after.status, crate::library::FileStatus::Changed);
+}
+
+#[test]
 fn a_lost_file_is_found_again_and_its_problem_goes() {
     let desk = Desk::with_games();
     let app = &desk.app;

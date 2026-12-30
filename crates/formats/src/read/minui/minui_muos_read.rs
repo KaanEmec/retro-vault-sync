@@ -144,3 +144,23 @@ fn a_shared_tag_is_decided_by_the_file_types() {
     assert_eq!(consoles, [None, Some("megadrive"), Some("pcenginecd")]);
     assert!(library.notes.iter().any(|n| n.text.ends_with("nes, fds.")));
 }
+
+/// minui-nextui.md: PakUI finds a picture by the whole file name, and titles in `map.txt`.
+#[test]
+fn a_pakui_card_finds_pictures_by_the_whole_file_name() {
+    let dir = card(&[
+        ("Roms/Game Boy Advance (GBA)/Orbit (World) (Rev 1).gba", "1"),
+        ("Roms/Game Boy Advance (GBA)/Drift.gba", "2"),
+        ("Roms/Game Boy Advance (GBA)/map.txt", "Orbit (World) (Rev 1).gba\tOrbit & Moon\n"),
+        ("Roms/Game Boy Advance (GBA)/.res/Orbit (World) (Rev 1).gba.png", "png"),
+        ("Roms/Game Boy Advance (GBA)/.res/Drift.png", "not this one"),
+    ]);
+    let library = open(&dir, "pakui");
+    let orbit = format!("{GBA}/Orbit (World) (Rev 1).gba");
+    let title = entry(&library, &orbit).fields.get(&Field::Title).map(String::as_str);
+    assert_eq!(title, Some("Orbit & Moon"));
+    let picture = format!("Roms/{GBA}/.res/Orbit (World) (Rev 1).gba.png");
+    assert_eq!(pictures(&library, &dir, &orbit), [picture]);
+    // `Drift.png` is no picture of `Drift.gba` there, so the reader has nothing to add to it.
+    assert_eq!(library.entries.len(), 1);
+}

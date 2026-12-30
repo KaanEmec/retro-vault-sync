@@ -1,4 +1,5 @@
 # The export root is the shared storage, `/storage/emulated/0`, or a memory card, `/storage/1A2B-3C4D`.
+# RetroArch's own folder is `RetroArch` on the shared storage, so on a card its settings must point there.
 # Android names a card after its volume serial number.
 # Favourites and play counts are in files of their own, which belong to the device and aren't written.
 # Playlists hold absolute paths. Pictures are found by the title, and only PNG is tried by default.
@@ -25,7 +26,10 @@ lists = ["RetroArch/playlists/{libretro}.lpl"]
 bios = "RetroArch/system"
 saves = ["RetroArch/saves", "RetroArch/states"]
 create = ["RetroArch/thumbnails/.nomedia"]
-before = ["Close RetroArch on the device."]
+before = [
+  "Close RetroArch on the device.",
+  "RetroArch looks for playlists and pictures in RetroArch on the device's own storage. If you export to a memory card, set the Playlists and Thumbnails folders in RetroArch's Directory settings to the card's RetroArch folder.",
+]
 steps = ["Start RetroArch again.", "Choose a core when you start a game for the first time."]
 help = [
   "RetroArch reads its playlists when it starts.",

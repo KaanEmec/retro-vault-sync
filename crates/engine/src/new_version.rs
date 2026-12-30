@@ -11,9 +11,9 @@ use crate::{Error, Result};
 #[cfg(test)]
 mod tests;
 
-/// NOT DECIDED YET: the public repository on GitHub, as `owner/name`. While this is empty the
-/// app can't look for new versions.
-pub const REPOSITORY: &str = "";
+/// The public repository on GitHub, as `owner/name` (D-70). While this is empty the app can't
+/// look for new versions.
+pub const REPOSITORY: &str = "KaanEmec/retro-vault-sync";
 
 /// The page of the newest release, with its installers and what changed.
 pub fn release_page() -> Result<String> {

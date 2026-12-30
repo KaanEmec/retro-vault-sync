@@ -490,3 +490,127 @@ fn export_write_refuses_while_something_blocks_it() {
     assert!(matches!(write(&vault, plan, &()), Err(Error::Refused(_))));
     assert_eq!(vault.catalog.operations().unwrap(), []);
 }
+
+/// Flips a byte of the copy of `path` when it is complete and has no name yet, as a bad card or
+/// cable would.
+struct Damage<'a> {
+    card: &'a Path,
+    path: &'static str,
+}
+
+impl Progress for Damage<'_> {
+    fn report(&self, stage: &str, _: u64, _: u64, current: &str) {
+        if stage == "checking" && current == self.path {
+            let copy = super::super::manifest::temporary(&self.card.join(self.path), self.path);
+            let mut bytes = fs::read(&copy).unwrap();
+            bytes[0] ^= 1;
+            fs::write(&copy, bytes).unwrap();
+        }
+    }
+}
+
+#[test]
+fn export_write_never_names_a_copy_that_differs_from_the_vault() {
+    let (_dir, vault, card) = library();
+    let request = whole("onion", &card, &["gba"]);
+    let game = "Roms/GBA/Orbit.gba";
+    let (_, report) =
+        write(&vault, planned(&vault, &request), &Damage { card: &card, path: game }).unwrap();
+    assert!(!card.join(game).exists());
+    assert_eq!(report.failed[0].path.as_deref(), Some(game));
+    let Reason::Failed { why } = &report.failed[0].reason else { panic!("{report:?}") };
+    assert!(why.contains("has other bytes"), "{why}");
+    assert!(!listed(&card).contains(&card.join(game)));
+    assert!(!paths_below(&card).iter().any(|path| path.ends_with(".part")));
+    assert_eq!(fs::read(card.join("Roms/GBA/Kite.gba")).unwrap(), b"gba Kite");
+    // The next export brings it.
+    assert!(!planned(&vault, &request).is_up_to_date());
+    assert_eq!(export(&vault, &request).failed, []);
+    assert_eq!(fs::read(card.join(game)).unwrap(), b"gba Orbit");
+}
+
+#[test]
+fn export_write_keeps_the_older_picture_when_the_copy_of_the_new_one_differs() {
+    let (_dir, vault, card) = library();
+    let request = whole("onion", &card, &["gba"]);
+    export(&vault, &request);
+    let picture = "Roms/GBA/Imgs/Orbit.png";
+    let old = fs::read(card.join(picture)).unwrap();
+    let new = put(&vault, FileKind::Media, "media/gba/covers/New.png", &png(300, 400, [9, 9, 9]));
+    let orbit =
+        planned(&vault, &request).games.iter().find(|g| g.title == "The Orbit").unwrap().release;
+    let media = vault.catalog.add_media(orbit, &media(new, MediaType::Cover)).unwrap();
+    vault.catalog.choose_main_media(media, MediaType::Cover).unwrap();
+    let damage = Damage { card: &card, path: picture };
+    let (_, report) = write(&vault, planned(&vault, &request), &damage).unwrap();
+    assert_eq!(report.failed[0].path.as_deref(), Some(picture));
+    assert!(
+        matches!(&report.failed[0].reason, Reason::Failed { why } if why.contains("other bytes"))
+    );
+    assert!(fs::read(card.join(picture)).unwrap() == old);
+    assert!(listed(&card).contains(&card.join(picture)));
+    assert!(!paths_below(&card).iter().any(|path| path.ends_with(".part")));
+}
+
+#[test]
+fn export_write_refuses_a_card_without_room_and_writes_nothing() {
+    let (_dir, vault, card) = library();
+    let request = whole("onion", &card, &["gba"]);
+    let mut look = crate::export::testing::look(&request, "msdos");
+    look.drives[0].space.free = 10_000;
+    let plan = crate::export::plan::build(&vault, request, look, &()).unwrap();
+    let Err(Error::Refused(why)) = write(&vault, plan, &()) else { panic!("it wrote") };
+    assert!(why.ends_with("more space at the destination."), "{why}");
+    assert_eq!(fs::read_dir(&card).unwrap().count(), 0);
+    assert_eq!(vault.catalog.operations().unwrap(), []);
+}
+
+/// Takes the card away at the `at`th step, as a pulled card leaves no folder behind.
+struct Pull<'a> {
+    at: u32,
+    steps: AtomicU32,
+    card: &'a Path,
+    away: &'a Path,
+}
+
+impl Progress for Pull<'_> {
+    fn report(&self, _: &str, _: u64, _: u64, _: &str) {
+        if self.steps.fetch_add(1, Ordering::Relaxed) == self.at {
+            fs::rename(self.card, self.away).unwrap();
+        }
+    }
+}
+
+#[test]
+fn export_write_on_a_card_pulled_at_any_step_goes_on_once_it_is_back() {
+    let (mut finished, mut pulled) = (false, 0);
+    for at in [0, 1, 2, 5, 9, 13, 17, 21, 25, 200] {
+        let (dir, vault, card) = library();
+        let vault_roms = Snapshot::take(&vault.root().join("roms"));
+        let away = dir.path().join("in a pocket");
+        let request = whole("onion", &card, &SYSTEMS);
+        let pull = Pull { at, steps: AtomicU32::new(0), card: &card, away: &away };
+        let result = write(&vault, planned(&vault, &request), &pull);
+        finished |= result.is_ok();
+        if away.exists() {
+            assert!(result.is_err() && !card.exists(), "step {at}: the folder came back");
+            fs::rename(&away, &card).unwrap();
+            pulled += 1;
+        }
+        let absent = listed(&card).into_iter().find(|path| !path.is_file());
+        assert_eq!(absent, None, "step {at}");
+        for game in ["Orbit", "Kite"] {
+            if let Ok(bytes) = fs::read(card.join(format!("Roms/GBA/{game}.gba"))) {
+                assert_eq!(bytes, format!("gba {game}").as_bytes(), "step {at}");
+            }
+        }
+        if result.is_err() {
+            let id = vault.catalog.operations().unwrap()[0].id;
+            resume(&vault, id, &()).unwrap_or_else(|error| panic!("step {at}: {error}"));
+        }
+        assert!(!paths_below(&card).iter().any(|path| path.ends_with(".part")), "step {at}");
+        assert!(planned(&vault, &whole("onion", &card, &["gba", "nes"])).is_up_to_date());
+        assert!(vault_roms.diff(&Snapshot::take(&vault.root().join("roms"))).is_empty());
+    }
+    assert!(finished && pulled == 9, "pulled {pulled} times");
+}
