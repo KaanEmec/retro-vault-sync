@@ -88,6 +88,10 @@ pub struct Target {
     /// `None` when no source says where the launcher keeps it.
     #[serde(default)]
     pub console_emulator: Option<String>,
+    /// A source shows only the core for a whole console, so only the core is written there. A
+    /// name whose core doesn't tell it apart from the others is for single games only.
+    #[serde(default)]
+    pub console_core_only: bool,
     /// Slots in the order they are filled.
     #[serde(default)]
     pub media: Vec<MediaSlot>,
@@ -333,6 +337,9 @@ impl Target {
         }
         if let Some(link) = self.sources.iter().find(|s| !s.starts_with("https://")) {
             return Some(format!("source {link:?} is not a public link"));
+        }
+        if self.console_core_only && self.console_emulator.is_none() {
+            return Some("console_core_only without console_emulator".into());
         }
         if self.console_emulator.is_some() && self.field(Field::Emulator).is_none() {
             return Some("console_emulator without an emulator field".into());

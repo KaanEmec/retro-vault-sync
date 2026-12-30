@@ -17,6 +17,8 @@ pub struct Offer {
     pub usual: &'static str,
     /// Why only single games can have a choice, and not the whole console. `None` when it can.
     pub not_for_console: Option<String>,
+    /// Names that only single games can have, and why.
+    pub only_for_games: Vec<(&'static str, String)>,
 }
 
 /// The emulators that the target lists for a console, in its own words. The error says why
@@ -36,7 +38,38 @@ pub fn offer(target: &Target, system: &str) -> Result<Offer, String> {
         .console_emulator
         .is_none()
         .then(|| format!("No source says where {name} keeps an emulator for a whole console."));
-    Ok(Offer { emulators: row.emulators.clone(), usual: row.default_emulator, not_for_console })
+    let only_for_games = row
+        .emulators
+        .iter()
+        .filter_map(|name| Some((*name, why_not_for_console(target, &row.emulators, name)?)));
+    Ok(Offer {
+        emulators: row.emulators.clone(),
+        usual: row.default_emulator,
+        not_for_console,
+        only_for_games: only_for_games.collect(),
+    })
+}
+
+/// Why a listed name can't be written for a whole console, where only its core is.
+fn why_not_for_console(target: &Target, listed: &[&str], name: &str) -> Option<String> {
+    if !target.console_core_only {
+        return None;
+    }
+    let target = &target.name;
+    let core = split(name).1;
+    if core.is_empty() {
+        return Some(format!(
+            "{target} keeps only a core for a whole console, and {name} has none. Choose it for \
+             single games."
+        ));
+    }
+    let shared = listed.iter().filter(|other| split(other).1 == core).count() > 1;
+    shared.then(|| {
+        format!(
+            "{target} keeps only a core for a whole console, and {core} belongs to several \
+             emulators. Choose it for single games."
+        )
+    })
 }
 
 /// Puts the choice of a name that the target lists into a game's details, in place of what the
@@ -139,6 +172,9 @@ pub(super) fn console_settings(
     for game in games.iter().filter(|game| seen.insert((&game.system, &game.folder))) {
         let Some(name) = console_choice(target, game, consoles, left_out) else { continue };
         for (field, value) in values(target, name) {
+            if field == Field::Emulator && target.console_core_only {
+                continue;
+            }
             if let Some(rule) = target.field(field) {
                 lines.insert(format!("{}.{}", game.folder, rule.name), value.to_string());
             }
@@ -156,12 +192,17 @@ pub(super) fn console_choice<'a>(
 ) -> Option<&'a str> {
     let name = consoles.get(&game.system)?;
     let row = systems::folders(&target.folders).and_then(|set| set.for_system(&game.system));
-    if row.is_some_and(|row| row.emulators.contains(&name.as_str())) {
-        return Some(name);
-    }
+    let listed = row.map_or(&[][..], |row| &row.emulators);
     let console = systems::get(&game.system).map_or(game.system.as_str(), |system| system.name);
-    left_out.push(format!("{} doesn't list {name} for {console}.", target.name));
-    None
+    if !listed.contains(&name.as_str()) {
+        left_out.push(format!("{} doesn't list {name} for {console}.", target.name));
+        return None;
+    }
+    if let Some(why) = why_not_for_console(target, listed, name) {
+        left_out.push(why);
+        return None;
+    }
+    Some(name)
 }
 
 /// Sets entries such as `<string name="psx.core" value="swanstation" />` in the `<config>` of an

@@ -129,18 +129,31 @@ mod console_emulator_choice {
     }
 
     #[test]
-    fn an_emulator_choice_for_a_console_changes_only_its_entries_in_retrobat_settings() {
+    fn an_emulator_choice_for_a_console_changes_only_its_core_in_retrobat_settings() {
         let path = "emulationstation/.emulationstation/es_settings.cfg";
         let old = "\u{feff}<?xml version=\"1.0\"?>\n<config>\n\t<string name=\"psx.core\" value=\"swanstation\" />\n\t<string name=\"ScraperPassword\" value=\"in&amp;vented\" />\n</config>\n";
         let mut card = Card::with(&[(path, old)]);
         let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
-        card.update_with("retrobat", None, &games, &psx("duckstation"));
-        let new = old.replace("value=\"swanstation\" />", "value=\"\" />");
-        let new = new.replace(
-            "</config>",
-            "\t<string name=\"psx.emulator\" value=\"duckstation\" />\n</config>",
-        );
-        assert_eq!(card.text(path), new);
+        card.update_with("retrobat", None, &games, &psx("libretro/pcsx_rearmed"));
+        // The card shows no key for the emulator of a whole console.
+        assert_eq!(card.text(path), old.replace("\"swanstation\"", "\"pcsx_rearmed\""));
+    }
+
+    #[test]
+    fn an_emulator_choice_that_its_core_alone_does_not_name_is_for_single_games_in_retrobat() {
+        let offer = offer(target("retrobat"), "psx").unwrap();
+        let only: Vec<&str> = offer.only_for_games.iter().map(|(name, _)| *name).collect();
+        assert_eq!(only, ["duckstation"]);
+        assert!(offer.only_for_games[0].1.contains("only a core"), "{offer:?}");
+
+        let path = "emulationstation/.emulationstation/es_settings.cfg";
+        let old = "<config>\n</config>\n";
+        let mut card = Card::with(&[(path, old)]);
+        let games = [titled("retrobat", "psx", "Voyage.chd", "Voyage")];
+        let out = card.update_with("retrobat", None, &games, &psx("duckstation"));
+        assert_eq!(card.text(path), old);
+        assert_eq!(codes(&out), ["emulator-left-out"]);
+        assert!(out.notes[0].text.contains("Choose it for single games."));
     }
 }
 
