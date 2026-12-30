@@ -1,9 +1,10 @@
 //! Copies what the plan names into the vault, a few games at a time. Whenever the app ends,
 //! the vault holds only finished games, and the import can go on from there.
 
-use super::again::{self, Held, KnownFiles, compare_with, continues, file_of, releases_with};
+use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
 use super::journal::{Plan, Report, ReportItem, check_drive, drive_id, stopped};
+use super::known::{Held, KnownFiles};
 use super::layout::{new_media, numbered, part_paths};
 use super::pictures::Loose;
 use super::plan::{self, Blocker, Choices, Goal, check_source};

@@ -1,9 +1,10 @@
 //! The end of each step of an import: finished copies get their names, and the catalog lists
 //! them with their games in one transaction.
 
-use super::again::{self, Incoming, ask_media, bring_up_to_date};
+use super::again::{Incoming, ask_media, bring_up_to_date};
 use super::copy::Run;
 use super::journal::{Report, ReportItem};
+use super::known::is_among;
 use super::layout::details;
 use super::plan;
 use super::source::{FoundGame, SourceFile};
@@ -99,7 +100,7 @@ impl Run<'_> {
         files: impl IntoIterator<Item = &'f SourceFile>,
     ) -> Result<()> {
         let pending: Vec<&Ready> = self.batch.files().collect();
-        let is_pending = files.into_iter().any(|file| again::is_among(file, &pending));
+        let is_pending = files.into_iter().any(|file| is_among(file, &pending));
         if is_pending { self.commit() } else { Ok(()) }
     }
 

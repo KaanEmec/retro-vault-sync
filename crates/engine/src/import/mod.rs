@@ -2,14 +2,16 @@
 //!
 //! [`source::Source`] reads the source once and needs no vault. [`plan::plan`] compares it with
 //! the vault and the person's choices, as often as they change. [`copy::run`] does the work,
-//! `batch` lists it in the catalog, and [`again`] handles games that the vault has already. [`recognise::recognise`] then reads
-//! all new files for their hashes, in the background.
+//! `batch` lists it in the catalog, and [`again`] handles games that the vault has already, with
+//! `known` for their files. [`recognise::recognise`] then reads all new files for their hashes, in
+//! the background.
 
 pub mod again;
 mod arcade;
 mod batch;
 pub mod copy;
 pub mod journal;
+mod known;
 mod layout;
 mod pictures;
 pub mod plan;
