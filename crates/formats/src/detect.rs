@@ -77,6 +77,11 @@ static PRODUCTS: LazyLock<Vec<Product>> = LazyLock::new(|| {
 /// is three below the card, and games lie deeper still.
 const LEVELS_UP: usize = 6;
 
+/// The name of a product for the screen, such as `ES-DE` for `es-de`.
+pub fn product_name(id: &str) -> Option<&'static str> {
+    PRODUCTS.iter().find(|product| product.id == id).map(|product| product.name.as_str())
+}
+
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
 /// Several results with the same `root` are a question, because the signs fit each of them. There is

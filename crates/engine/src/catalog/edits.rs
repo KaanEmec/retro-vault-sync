@@ -1,7 +1,7 @@
 //! Imported values and the person's own, kept apart.
 
+use super::Catalog;
 use super::undo::Before;
-use super::{Catalog, named};
 use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
 use rusqlite::Row;
@@ -155,37 +155,55 @@ impl Catalog {
         self.batch(|| {
             let mut before = Before::default();
             for &release in releases {
-                let old = self.field(release, field)?;
-                let (edited, cleared) = match edit {
-                    Edit::Set(text) if text.trim().is_empty() => (None, true),
-                    Edit::Set(text) => (Some(text.clone()), false),
-                    Edit::Clear => (None, true),
-                    Edit::UseOriginal => (None, false),
-                };
-                let new = FieldValue { edited, cleared, ..old.clone() };
-                if new != old {
-                    self.put_field(release, field, &new)?;
-                    before.fields.push((release, field, old));
-                }
+                self.edit_one(release, field, edit, &mut before)?;
             }
             self.remember(field.as_str(), &before)
         })
     }
 
-    /// Makes a file the person's choice for its kind. The others stay in the vault.
-    pub fn choose_main_media(&self, media: i64) -> Result<()> {
+    /// Changes several details of one game together: all of them or none.
+    pub fn edit_details(&self, release: i64, edits: &[(Field, Edit)]) -> Result<()> {
         self.batch(|| {
-            let found =
-                self.rows("SELECT release_id, kind FROM media WHERE id = ?1", [media], |r| {
-                    Ok((r.get(0)?, named(r, "kind", MediaType::parse)?))
-                })?;
-            let Some(&(release, kind)) = found.first() else {
+            let mut before = Before::default();
+            for (field, edit) in edits {
+                self.edit_one(release, *field, edit, &mut before)?;
+            }
+            self.remember("details", &before)
+        })
+    }
+
+    fn edit_one(&self, release: i64, field: Field, edit: &Edit, before: &mut Before) -> Result<()> {
+        let old = self.field(release, field)?;
+        let (edited, cleared) = match edit {
+            Edit::Set(text) if text.trim().is_empty() => (None, true),
+            Edit::Set(text) => (Some(text.clone()), false),
+            Edit::Clear => (None, true),
+            Edit::UseOriginal => (None, false),
+        };
+        let new = FieldValue { edited, cleared, ..old.clone() };
+        if new != old {
+            self.put_field(release, field, &new)?;
+            before.fields.push((release, field, old));
+        }
+        Ok(())
+    }
+
+    /// Makes a file the person's choice for `kind`, which may be another kind than its own: a
+    /// screenshot can become the cover. The others stay in the vault. Returns the game.
+    pub fn choose_main_media(&self, media: i64, kind: MediaType) -> Result<i64> {
+        self.batch(|| {
+            let found = self.rows(
+                "SELECT release_id, file_id, source_id FROM media WHERE id = ?1",
+                [media],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            let Some(&(release, file, source)) = found.first() else {
                 return Err(Error::Invalid(format!("there is no media {media}")));
             };
-            let old = self.main_media(release, kind)?;
-            self.set_main_media(release, kind, Some((media, true)))?;
-            let main_media = vec![(release, kind, old)];
-            self.remember("main_media", &Before { main_media, ..Before::default() })
+            let mut before = Before::default();
+            self.link_main_media(release, file, kind, source, &mut before)?;
+            self.remember("main_media", &before)?;
+            Ok(release)
         })
     }
 
@@ -372,7 +390,7 @@ mod tests {
         };
         let (first, second) = (link("one"), link("two"));
         assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, false)));
-        catalog.choose_main_media(second).unwrap();
+        catalog.choose_main_media(second, MediaType::Cover).unwrap();
         link("three");
         assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((second, true)));
         assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 3);
@@ -380,5 +398,35 @@ mod tests {
         let change = catalog.last_change().unwrap().unwrap();
         catalog.undo(change.id).unwrap();
         assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, false)));
+    }
+
+    #[test]
+    fn a_screenshot_becomes_the_cover_and_stays_a_screenshot() {
+        let (catalog, _, id) = orbit();
+        let file = listed_file(&catalog, FileKind::Media, "media/nes/screenshots/a.png", 1);
+        let shot = catalog.add_media(id, &media(file, MediaType::Screenshot)).unwrap();
+        assert_eq!(catalog.choose_main_media(shot, MediaType::Cover).unwrap(), id);
+        let kinds = |catalog: &Catalog| {
+            let release = catalog.releases(&[id]).unwrap().remove(0);
+            release.media.iter().map(|m| (m.kind, m.file.id, m.is_main)).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kinds(&catalog),
+            [(MediaType::Cover, file, true), (MediaType::Screenshot, file, true)]
+        );
+        catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
+        assert_eq!(kinds(&catalog), [(MediaType::Screenshot, file, true)]);
+    }
+
+    #[test]
+    fn several_details_are_undone_together() {
+        let (catalog, _, id) = orbit();
+        let edits =
+            [(Field::Title, Edit::Set("My Orbit".into())), (Field::Genre, Edit::Set("Fun".into()))];
+        catalog.edit_details(id, &edits).unwrap();
+        assert_eq!(title(&catalog, id).unwrap(), "My Orbit");
+        catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
+        assert_eq!(title(&catalog, id).unwrap(), "Orbit");
+        assert_eq!(catalog.field(id, Field::Genre).unwrap().shown(), None);
     }
 }

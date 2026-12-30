@@ -4,6 +4,7 @@
 //! Every method that writes is one transaction. Wrap several calls in [`Catalog::batch`]
 //! to make them one: that is also what makes writing thousands of games fast.
 
+mod compare;
 pub mod edits;
 pub mod files;
 pub(crate) mod manage;
@@ -170,6 +171,12 @@ impl Catalog {
         })?;
         self.execute("VACUUM INTO ?1", [path])?;
         Ok(())
+    }
+
+    /// The time as the catalog writes it.
+    pub(crate) fn now(&self) -> Result<String> {
+        let now = "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')";
+        Ok(self.db.query_row(now, [], |r| r.get(0))?)
     }
 
     /// UTC time that sorts by name and fits into a file name.

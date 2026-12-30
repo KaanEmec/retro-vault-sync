@@ -19,7 +19,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' vault: http://vault.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' vault: http://vault.localhost; media-src 'self' vault: http://vault.localhost; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

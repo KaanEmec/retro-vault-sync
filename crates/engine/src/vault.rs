@@ -93,6 +93,26 @@ impl Vault {
         Ok(self.root.join(path))
     }
 
+    /// Bytes of all managed files, the catalog, its backups and the cache.
+    pub fn size(&self) -> Result<u64> {
+        let mut bytes = self.catalog.file_bytes()?;
+        let mut folders = vec![self.root.join("backups"), self.root.join("cache")];
+        for entry in fs::read_dir(&self.root).at(&self.root)?.flatten() {
+            bytes +=
+                entry.metadata().map_or(0, |about| if about.is_file() { about.len() } else { 0 });
+        }
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+                match entry.metadata() {
+                    Ok(about) if about.is_dir() => folders.push(entry.path()),
+                    Ok(about) => bytes += about.len(),
+                    Err(_) => {}
+                }
+            }
+        }
+        Ok(bytes)
+    }
+
     /// Fails when the vault's drive or folder is gone. Ask before taking a file for missing.
     pub fn check_present(&self) -> Result<()> {
         check_present(&self.root)
@@ -105,7 +125,7 @@ pub fn media_folder(system: &str, kind: MediaType) -> String {
 }
 
 /// Tells why there is no vault to open at `root`.
-fn check_present(root: &Path) -> Result<()> {
+pub fn check_present(root: &Path) -> Result<()> {
     if root.join(FILE_NAME).is_file() {
         return Ok(());
     }
@@ -134,6 +154,13 @@ fn volume(path: &Path) -> Option<PathBuf> {
         _ => return None,
     };
     Some(Path::new("/").join(names[..depth].iter().collect::<PathBuf>()))
+}
+
+/// The name of the drive that `path` is on, for drives that can be unplugged.
+pub fn volume_name(path: &Path) -> Option<String> {
+    let volume = volume(path)?;
+    let name = volume.file_name().unwrap_or(volume.as_os_str());
+    Some(name.to_string_lossy().into_owned())
 }
 
 /// Linux may leave the empty folder of a drive behind.

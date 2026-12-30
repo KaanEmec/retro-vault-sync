@@ -3,5 +3,9 @@
   "identifier": "main",
   "description": "What the window may ask of Tauri. Closing goes through `destroy` once the person agreed.",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-destroy"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy"
+  ]
 }

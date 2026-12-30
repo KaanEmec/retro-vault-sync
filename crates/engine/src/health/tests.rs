@@ -219,3 +219,17 @@ fn an_accepted_change_is_the_new_content() {
     let size = vault.catalog.releases(&[id]).unwrap()[0].parts[0].file.as_ref().unwrap().size;
     assert_eq!(size, 10);
 }
+
+#[test]
+fn the_last_result_is_remembered_and_a_missing_disc_named() {
+    let (_dir, vault) = vault();
+    let id = voyage(&vault);
+    assert_eq!(last_check(&vault).unwrap(), None);
+    std::fs::remove_file(vault.root().join("roms/psx/Voyage/D2/Night.bin")).unwrap();
+    quick(&vault);
+    let last = last_check(&vault).unwrap().unwrap();
+    assert_eq!((last.files, last.missing, last.changed, last.unreadable), (8, 1, 0, 0));
+    assert_eq!(vault.catalog.releases(&[id]).unwrap()[0].missing_disc(), Some(2));
+    let totals = vault.catalog.totals().unwrap();
+    assert_eq!((totals[0].games, totals[0].available, totals[0].favorites), (1, 0, 1));
+}

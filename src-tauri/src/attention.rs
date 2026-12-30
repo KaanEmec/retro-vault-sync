@@ -1,0 +1,378 @@
+//! Problems with files, questions, and the check that finds the problems.
+
+use crate::details::source_name;
+use crate::error::{Result, refused};
+use crate::log::time_text;
+use crate::state::App;
+use crate::system_files::{self, GameRef};
+use engine::catalog::files::{self, FileKind, Status, StoredFile};
+use engine::catalog::questions::{Proposal, Question as Asked, QuestionState};
+use engine::catalog::releases::Release;
+use engine::health::{self, Depth, LastCheck};
+use engine::locate::Wanted;
+use engine::manage;
+use engine::system_files as engine_files;
+use engine::vault::Vault;
+use formats::model::{Field, MediaType};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use time::OffsetDateTime;
+
+const EXAMPLES: usize = 12;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attention {
+    pub problems: Vec<Problem>,
+    pub questions: Vec<QuestionGroup>,
+    pub ignored: usize,
+    pub can_undo: bool,
+    pub last_check: Option<CheckResult>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Problem {
+    pub id: String,
+    pub kind: &'static str,
+    pub name: String,
+    pub system: Option<String>,
+    pub games: usize,
+    pub examples: Vec<GameRef>,
+    pub consequence: &'static str,
+    pub evidence: String,
+    pub expected: Option<FileFacts>,
+    pub current: Option<FileFacts>,
+    pub locate: Wanted,
+    pub ignored: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileFacts {
+    pub path: String,
+    pub bytes: u64,
+    pub sha256: Option<String>,
+    pub changed_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct QuestionGroup {
+    pub id: String,
+    pub kind: &'static str,
+    pub questions: Vec<Question>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Question {
+    pub id: i64,
+    pub kind: &'static str,
+    pub game: Option<GameRef>,
+    pub current: Option<QuestionSide>,
+    pub incoming: QuestionSide,
+    pub evidence: &'static str,
+    pub ignored: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionSide {
+    pub text: String,
+    pub field: Option<Field>,
+    pub file_id: Option<i64>,
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Accept,
+    Reject,
+    Ignore,
+    Restore,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckResult {
+    pub finished_at: String,
+    pub files: u64,
+    pub missing: u64,
+    pub changed: u64,
+    pub unchecked: u64,
+}
+
+impl From<LastCheck> for CheckResult {
+    fn from(last: LastCheck) -> CheckResult {
+        CheckResult {
+            finished_at: last.finished_at,
+            files: last.files,
+            missing: last.missing,
+            changed: last.changed,
+            unchecked: last.unreadable,
+        }
+    }
+}
+
+/// Files that are missing or changed, and system files that the last destination needs.
+fn all_problems(vault: &Vault) -> Result<Vec<files::Problem>> {
+    let mut problems = vault.catalog.problems()?;
+    if let Some(target) = system_files::target(vault)? {
+        problems.extend(engine_files::problems(vault, target)?);
+    }
+    Ok(problems)
+}
+
+pub fn open_problems(vault: &Vault) -> Result<usize> {
+    Ok(all_problems(vault)?.iter().filter(|problem| !problem.ignored).count())
+}
+
+pub fn attention(app: &App, include_ignored: bool) -> Result<Attention> {
+    app.read(|vault| {
+        let users: HashMap<String, String> =
+            engine_files::rows(vault, system_files::target(vault)?)?
+                .into_iter()
+                .map(|row| (row.id, row.used_by))
+                .collect();
+        let (ignored, mut shown): (Vec<_>, Vec<_>) =
+            all_problems(vault)?.into_iter().partition(|problem| problem.ignored);
+        let ignored_questions = vault.catalog.questions(QuestionState::Ignored)?;
+        let count = ignored.len() + ignored_questions.len();
+        let mut asked = vault.catalog.questions(QuestionState::Open)?;
+        if include_ignored {
+            shown.extend(ignored);
+            asked.extend(ignored_questions);
+        }
+        let problems = shown.into_iter().map(|found| problem(vault, found, &users));
+        Ok(Attention {
+            problems: problems.collect::<Result<_>>()?,
+            questions: groups(vault, asked)?,
+            ignored: count,
+            can_undo: vault.catalog.last_change()?.is_some_and(|last| last.action == "answers"),
+            last_check: health::last_check(vault)?.map(CheckResult::from),
+        })
+    })
+}
+
+fn problem(
+    vault: &Vault,
+    problem: files::Problem,
+    users: &HashMap<String, String>,
+) -> Result<Problem> {
+    let first = problem.releases.first();
+    let is_missing = problem.status == Status::Missing;
+    let evidence = match (&problem.file, users.get(&problem.id)) {
+        (Some(_), _) if is_missing => "It wasn't in its folder at the last check.".into(),
+        (Some(_), _) => "Its content is no longer the one that was imported.".into(),
+        (None, Some(user)) => format!("{user} asks for it."),
+        (None, None) => "A playlist or disc file names it, and it was never found.".into(),
+    };
+    let kind = problem.file.as_ref().map(|file| file.kind);
+    let is_system = matches!(kind, Some(FileKind::Bios | FileKind::Settings))
+        || (kind.is_none() && users.contains_key(&problem.id));
+    let consequence = match (kind, is_missing) {
+        (_, false) => "Accept it as it is now, or locate the original.",
+        (Some(FileKind::Media), true) => "Exports leave it out.",
+        (Some(FileKind::Settings), true) => "The emulator uses its own settings.",
+        _ if is_system => "Games that need it may not start.",
+        _ => "Exports leave the game out until it is found.",
+    };
+    let locate = match first.filter(|_| !is_system) {
+        Some(game) => Wanted::GameFile { game_id: game.release, name: problem.name.clone() },
+        None => Wanted::SystemFile { id: problem.id.clone() },
+    };
+    let current = problem.file.as_ref().filter(|_| !is_missing);
+    Ok(Problem {
+        kind: if is_missing { "missing" } else { "changed" },
+        name: problem.name.rsplit('/').next().unwrap_or(&problem.name).into(),
+        system: first.map(|game| game.system.clone()),
+        games: problem.releases.len(),
+        examples: problem.releases.iter().take(EXAMPLES).map(GameRef::from).collect(),
+        consequence,
+        evidence,
+        expected: problem.file.as_ref().map(expected),
+        current: current.map(|file| now(vault, file)).transpose()?,
+        locate,
+        ignored: problem.ignored,
+        id: problem.id,
+    })
+}
+
+fn expected(file: &StoredFile) -> FileFacts {
+    let changed_at = OffsetDateTime::from_unix_timestamp(file.mtime).ok().map(time_text);
+    FileFacts { path: file.path.clone(), bytes: file.size, sha256: file.sha256.clone(), changed_at }
+}
+
+/// The file as it is on the drive. Its fingerprint would take a while to compute.
+fn now(vault: &Vault, file: &StoredFile) -> Result<FileFacts> {
+    let about = fs::metadata(vault.resolve(&file.path)?).ok();
+    let changed_at = about.as_ref().and_then(|about| about.modified().ok());
+    Ok(FileFacts {
+        path: file.path.clone(),
+        bytes: about.map_or(0, |about| about.len()),
+        sha256: None,
+        changed_at: changed_at.map(|time| time_text(time.into())),
+    })
+}
+
+fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
+    let games: Vec<i64> = asked.iter().filter_map(|question| question.release).collect();
+    let games: HashMap<i64, Release> =
+        vault.catalog.releases(&games)?.into_iter().map(|game| (game.id, game)).collect();
+    let pictures: Vec<i64> =
+        asked.iter().filter_map(|question| picture(&question.proposal)).collect();
+    let pictures: HashMap<i64, StoredFile> =
+        vault.catalog.files(&pictures)?.into_iter().map(|file| (file.id, file)).collect();
+    let sources: HashMap<i64, String> =
+        vault.catalog.sources()?.iter().map(|source| (source.id, source_name(source))).collect();
+
+    let mut groups: Vec<QuestionGroup> = Vec::new();
+    for asked in asked {
+        let game = asked.release.and_then(|id| games.get(&id));
+        let id = asked.group.clone();
+        let question = question(asked, game, &pictures, &sources);
+        match groups.iter_mut().find(|group| group.id == id && group.kind == question.kind) {
+            Some(group) => group.questions.push(question),
+            None => {
+                groups.push(QuestionGroup { id, kind: question.kind, questions: vec![question] });
+            }
+        }
+    }
+    Ok(groups)
+}
+
+fn picture(proposal: &Proposal) -> Option<i64> {
+    match proposal {
+        Proposal::Media { file, .. } => Some(*file),
+        Proposal::Field { .. } => None,
+    }
+}
+
+fn question(
+    asked: Asked,
+    game: Option<&Release>,
+    pictures: &HashMap<i64, StoredFile>,
+    sources: &HashMap<i64, String>,
+) -> Question {
+    let source = |id: Option<i64>| sources.get(&id?).cloned();
+    let (kind, current, incoming, evidence) = match asked.proposal {
+        Proposal::Field { field, value, source: from, .. } => {
+            let is_similar = asked.group == "file-name-match";
+            let current = game.map(|game| QuestionSide {
+                text: current_text(game, field, is_similar),
+                field: Some(field),
+                file_id: None,
+                source: source(game.fields.get(&field).and_then(|value| value.source)),
+            });
+            let database = is_similar.then(|| "Game database".to_string());
+            let incoming = QuestionSide {
+                text: value,
+                field: Some(field),
+                file_id: None,
+                source: source(from).or(database),
+            };
+            match is_similar {
+                true => ("file-name-match", current, incoming, "The file name is similar."),
+                false => ("field", current, incoming, "The source says something else."),
+            }
+        }
+        Proposal::Media { file, media, source: from } => {
+            let current = game.and_then(|game| main_picture(game, media, &source));
+            let incoming = QuestionSide {
+                text: pictures.get(&file).map(|file| name(&file.path)).unwrap_or_default(),
+                field: None,
+                file_id: Some(file),
+                source: source(from),
+            };
+            match game {
+                Some(_) => ("media", current, incoming, "The source has another file."),
+                None => ("unmatched-media", None, incoming, "Its name leads to no single game."),
+            }
+        }
+    };
+    Question {
+        id: asked.id,
+        kind,
+        game: game.map(|game| GameRef {
+            id: game.id,
+            title: game.title().into(),
+            system: game.system.clone(),
+        }),
+        current,
+        incoming,
+        evidence,
+        ignored: asked.state == QuestionState::Ignored,
+    }
+}
+
+/// What the vault has now. A similar name is compared with the file name.
+fn current_text(game: &Release, field: Field, is_similar: bool) -> String {
+    match game.entry().filter(|_| is_similar) {
+        Some(entry) => name(&entry.name),
+        None => game.shown(field).unwrap_or_default().into(),
+    }
+}
+
+fn main_picture(
+    game: &Release,
+    kind: MediaType,
+    source: &dyn Fn(Option<i64>) -> Option<String>,
+) -> Option<QuestionSide> {
+    let main = game.media.iter().find(|media| media.kind == kind && media.is_main)?;
+    Some(QuestionSide {
+        text: name(&main.file.path),
+        field: None,
+        file_id: Some(main.file.id),
+        source: source(main.source),
+    })
+}
+
+fn name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).into()
+}
+
+pub fn answer_problem(app: &App, problem_id: String, answer: Answer) -> Result<()> {
+    let vault = app.vault()?;
+    match answer {
+        Answer::Ignore => vault.catalog.ignore(&problem_id, true)?,
+        Answer::Restore => vault.catalog.ignore(&problem_id, false)?,
+        Answer::Accept => {
+            let file = problem_id.strip_prefix("file:").and_then(|id| id.parse().ok());
+            let file = file.ok_or_else(|| refused("Only a changed file can be accepted."))?;
+            health::accept_change(&vault, file, &())?;
+        }
+        Answer::Reject => return Err(refused("Locate the file or ignore the problem.")),
+    }
+    app.library_changed();
+    Ok(())
+}
+
+pub fn answer_questions(app: &App, question_ids: Vec<i64>, answer: Answer) -> Result<()> {
+    let state = match answer {
+        Answer::Accept => QuestionState::Accepted,
+        Answer::Reject => QuestionState::Rejected,
+        Answer::Ignore => QuestionState::Ignored,
+        Answer::Restore => QuestionState::Open,
+    };
+    app.change(|vault| Ok(vault.catalog.answer(&question_ids, state)?))
+}
+
+pub fn undo_answers(app: &App) -> Result<()> {
+    app.change(|vault| {
+        let last = vault.catalog.last_change()?.filter(|last| last.action == "answers");
+        let last = last.ok_or_else(|| refused("These answers can no longer be undone."))?;
+        Ok(manage::undo(vault, last.id)?)
+    })
+}
+
+/// Reads every file, because the person asked for it.
+pub fn check_files(app: &App) -> Result<CheckResult> {
+    let vault = app.vault()?;
+    let checked =
+        app.run_task("check", |progress| Ok(health::check(&vault, Depth::Full, progress)?));
+    // What was found before a stop counts.
+    app.library_changed();
+    checked?;
+    let last = health::last_check(&vault)?.ok_or_else(|| refused("The check has no result."))?;
+    Ok(last.into())
+}

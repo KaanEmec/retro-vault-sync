@@ -246,7 +246,7 @@ fn export_write_keeps_an_older_picture_and_its_entry_when_the_new_one_fails() {
     let orbit =
         planned(&vault, &request).games.iter().find(|g| g.title == "The Orbit").unwrap().release;
     let media = vault.catalog.add_media(orbit, &media(new, MediaType::Cover)).unwrap();
-    vault.catalog.choose_main_media(media).unwrap();
+    vault.catalog.choose_main_media(media, MediaType::Cover).unwrap();
     let old = fs::read(card.join("Roms/GBA/Imgs/Orbit.png")).unwrap();
     let report = export(&vault, &request);
     assert_eq!(report.failed[0].path.as_deref(), Some("Roms/GBA/Imgs/Orbit.png"));
