@@ -9,12 +9,11 @@ use crate::{database, log, vault};
 use engine::Error;
 use engine::export::destination::{check_apart, drive_of};
 use engine::import::again::Compared;
-use engine::import::arcade::is_arcade;
 use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
 use engine::progress::Progress;
 use engine::reference::Reference;
 use engine::vault::Vault;
-use formats::arcade::SetList;
+use formats::arcade::{SetList, has_sets};
 use formats::detect::{self, Found};
 use formats::read::{self, ReadError};
 use serde::{Deserialize, Serialize};
@@ -258,7 +257,7 @@ fn plan(
     };
     // An answer on the review screen comes too late for a comparison with the list.
     let is_compared = |group: &engine_import::plan::PlannedGroup| {
-        group.suggestion.is_none() && group.system.as_deref().is_some_and(is_arcade)
+        group.suggestion.is_none() && group.system.as_deref().is_some_and(has_sets)
     };
     let has_arcade = plan.groups.iter().any(is_compared);
     Ok(ImportPlan {

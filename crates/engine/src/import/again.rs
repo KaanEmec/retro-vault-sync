@@ -1,7 +1,6 @@
 //! What the vault has already: files with the same bytes, and games that came in before.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::arcade::is_arcade;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use super::stage::Ready;
 use crate::catalog::Catalog;
@@ -15,6 +14,7 @@ use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -241,7 +241,7 @@ pub(super) fn releases_with(
         && !entry.is_some_and(|((part, _), _)| names_files(part));
     let fits = |release: &Release| {
         // An arcade game holds the archives of others, so it is the started one that counts.
-        let by_entry = is_small || is_arcade(&release.system) || game.kind != ReleaseKind::Game;
+        let by_entry = is_small || has_sets(&release.system) || game.kind != ReleaseKind::Game;
         let same_entry = || {
             let theirs = release.entry()?;
             let ((ours, _), file) = entry.as_ref()?;

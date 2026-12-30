@@ -13,7 +13,7 @@ use crate::reference::Reference;
 use crate::scan::{FoundFile, Scan, file_name, join, note, scan};
 use crate::system_files;
 use crate::{Error, Result};
-use formats::arcade::SetList;
+use formats::arcade::{SetList, has_sets};
 use formats::detect::Found;
 use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
@@ -260,7 +260,7 @@ impl Source {
             known = identity.system;
         }
         let group = self.group(&system.folder, system.system.is_some(), known, candidate);
-        let is_arcade = self.groups[group].system.as_deref().is_some_and(arcade::is_arcade);
+        let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
         let found = is_arcade.then(|| arcade::inspect(&tree.scan, game, lists)).flatten();
 
         // The name of a folder that is a game matters: `Flight.ps3/`. Only `Voyage.m3u/Voyage.m3u`

@@ -1,7 +1,6 @@
 //! Recognises games by their bytes. That reads every file once, so it runs after the import,
 //! in the background, and goes on where it stopped.
 
-use super::arcade::is_arcade;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
@@ -16,6 +15,7 @@ use crate::reference::{self, Evidence, Fingerprint, Reference};
 use crate::scan::{FoundFile, archive, file_name, stem};
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::{Field, Fields};
 use formats::names::title_key;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -125,7 +125,7 @@ fn look_up(
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
-        if is_known || is_arcade(&release.system) {
+        if is_known || has_sets(&release.system) {
             catalog.set_looked_up(release.id, database)?;
             continue;
         }

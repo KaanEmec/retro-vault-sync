@@ -6,7 +6,7 @@
 //! all new files for their hashes, in the background.
 
 pub mod again;
-pub mod arcade;
+mod arcade;
 mod batch;
 pub mod copy;
 pub mod journal;

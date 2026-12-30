@@ -2,7 +2,6 @@
 //! them with their games in one transaction.
 
 use super::again::{self, Incoming, ask_media, bring_up_to_date};
-use super::arcade::is_arcade;
 use super::copy::Run;
 use super::journal::{Report, ReportItem};
 use super::layout::details;
@@ -13,6 +12,7 @@ use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, Release, ReleaseKind};
 use crate::scan::file_name;
 use crate::{Error, Result};
+use formats::arcade::has_sets;
 use formats::model::MediaType;
 use std::path::PathBuf;
 
@@ -246,7 +246,7 @@ impl Run<'_> {
     /// sets go by their names instead.
     fn same_game(&self, work: &GameWork) -> Result<Option<i64>> {
         match (&work.parts[..], &work.new[..]) {
-            ([Slot::New(_)], [archive, ..]) if !is_arcade(&work.system) => {
+            ([Slot::New(_)], [archive, ..]) if !has_sets(&work.system) => {
                 self.vault.catalog.game_with_members(&work.system, &archive.hashes)
             }
             _ => Ok(None),
