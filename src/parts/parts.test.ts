@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { createRawSnippet } from 'svelte'
 import Dialog from './Dialog.svelte'
+import Losses from './Losses.svelte'
 import Progress from './Progress.svelte'
 import Select from './Select.svelte'
 import TextField from './TextField.svelte'
@@ -73,4 +74,11 @@ test('a field is described by its error', () => {
 test('progress without a known total has no percentage', () => {
   render(Progress, { label: 'Scanning', value: 3, total: 0 })
   expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
+})
+
+test('fields that only the old library knows are named once', () => {
+  const none = { field: null, mediaKind: null, example: null }
+  render(Losses, { losses: [{ ...none, kind: 'unknown', games: 3, names: 'x-shelf, x-lent' }] })
+  expect(screen.getByText('Fields that only the old library knows')).toBeVisible()
+  expect(screen.getByText('x-shelf, x-lent')).toBeVisible()
 })
