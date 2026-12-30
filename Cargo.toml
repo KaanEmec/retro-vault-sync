@@ -16,6 +16,8 @@ crc32fast = "1"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 include_dir = "0.7"
+# The computer's own key store. Only pure-Rust parts: no system library is needed to build.
+keyring = "3.6"
 libc = "0.2"
 md-5 = "0.10"
 quick-xml = "0.38"

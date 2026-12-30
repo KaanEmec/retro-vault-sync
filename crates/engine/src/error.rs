@@ -28,6 +28,9 @@ pub enum Error {
     Refused(String),
     #[error("{0}")]
     Invalid(String),
+    /// A site online asked not to be asked again before `until`, in seconds since 1970.
+    #[error("{site} asked to wait until {}", formats::model::utc(.until * 1000))]
+    Wait { site: String, until: u64 },
 }
 
 impl From<rusqlite::Error> for Error {

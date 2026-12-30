@@ -22,6 +22,8 @@ export interface ApiError {
     /** The engine understood and declined, for example a wrong picture. The message says why. */
     | 'refused'
     | 'invalid'
+    /** A site online asked to wait. The message says until when. */
+    | 'wait'
     /** The three problems a source can have (see `scanSource`). */
     | 'source_empty'
     | 'source_unreadable'

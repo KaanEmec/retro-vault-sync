@@ -10,6 +10,7 @@ pub mod files;
 pub mod game_lists;
 pub(crate) mod manage;
 pub mod matches;
+pub mod online;
 pub mod operations;
 pub mod questions;
 pub mod releases;
@@ -80,6 +81,22 @@ const MIGRATIONS: &[&str] = &[
      ) WITHOUT ROWID;
      CREATE INDEX list_games_release ON list_games(release_id);
      ALTER TABLE source_collections ADD COLUMN answer TEXT;",
+    // Games waiting to be looked up at a site online, oldest first, so that a lookup goes on
+    // after the app was closed. What a site didn't find, by what it was asked, such as
+    // `sha1:<hex>`, is not asked again until `until`.
+    "CREATE TABLE online_queue (
+       id INTEGER PRIMARY KEY,
+       site TEXT NOT NULL,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       UNIQUE (site, release_id)
+     );
+     CREATE INDEX online_queue_release ON online_queue(release_id);
+     CREATE TABLE online_misses (
+       site TEXT NOT NULL,
+       asked TEXT NOT NULL,
+       until TEXT NOT NULL,
+       PRIMARY KEY (site, asked)
+     ) WITHOUT ROWID;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
