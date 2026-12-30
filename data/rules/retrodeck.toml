@@ -15,7 +15,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "retrodeck"
-game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}" }
+game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true }
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
 saves = ["retrodeck/saves", "retrodeck/states"]

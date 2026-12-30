@@ -32,7 +32,8 @@ fn weekend(id: &str) -> GameList {
 fn rendered(id: &str, root: Option<&str>, list: GameList) -> (String, String) {
     let files = render_game_lists(target(id), root, &[list]).unwrap();
     assert_eq!(files.len(), 1, "{id}");
-    let (path, bytes) = files.into_iter().next().unwrap();
+    let ListFile { path, bytes, too_long } = files.into_iter().next().unwrap();
+    assert!(too_long.is_empty(), "{id}: {too_long:?}");
     (path, String::from_utf8(bytes).unwrap())
 }
 
@@ -131,13 +132,62 @@ fn game_lists_write_minui_family_from_the_card_root() {
 
 #[test]
 fn game_lists_write_nothing_for_a_name_of_the_launchers_own_files() {
-    assert_eq!(list_place(target("minui"), "map"), None);
-    assert_eq!(list_place(target("minui"), "Map"), None);
-    assert_eq!(list_place(target("retroarch-linux"), "Sony - PlayStation"), None);
-    assert_eq!(list_place(target("es-de-linux"), "a/b"), None);
-    assert_eq!(list_place(target("onion"), "Weekend"), None);
+    assert_eq!(list_place(target("minui"), "map"), Err(NoPlace::OwnFile));
+    assert_eq!(list_place(target("minui"), "Map"), Err(NoPlace::OwnFile));
+    let console = list_place(target("retroarch-linux"), "Sony - PlayStation");
+    assert_eq!(console, Err(NoPlace::OwnFile));
+    assert_eq!(list_place(target("es-de-linux"), "a/b"), Err(NoPlace::Character('/')));
+    assert_eq!(list_place(target("onion"), "Weekend"), Err(NoPlace::NoLists));
     let list = GameList { name: "map".into(), games: weekend("minui").games };
     assert_eq!(render_game_lists(target("minui"), None, &[list]), Ok(Vec::new()));
+}
+
+/// ES-DE skips a `custom-*.cfg` whose name has one of `*",./:;<>\|`, a tab or a line break, and
+/// one named like the theme folder of a system, in any case (CollectionSystemsManager.cpp,
+/// `getCollectionsFromConfigFolder`, at 6cfa6f8). Batocera's EmulationStation doesn't check.
+#[test]
+fn game_lists_write_no_name_that_es_de_skips() {
+    for id in ["es-de-linux", "es-de-macos", "es-de-windows", "es-de-android", "retrodeck"] {
+        let es_de = target(id);
+        assert_eq!(list_place(es_de, "Mr. Driller"), Err(NoPlace::Character('.')), "{id}");
+        for (name, bad) in [("RPGs; Action", ';'), ("Best: SNES", ':'), ("Tab\there", '\t')] {
+            assert_eq!(list_place(es_de, name), Err(NoPlace::Character(bad)), "{id} {name}");
+        }
+        assert_eq!(list_place(es_de, "snes"), Err(NoPlace::Console), "{id}");
+        assert_eq!(list_place(es_de, "SNES"), Err(NoPlace::Console), "{id}");
+        assert!(list_place(es_de, "SNES Weekend (Best)").is_ok(), "{id}");
+    }
+    let batocera = list_place(target("batocera"), "Mr. Driller");
+    assert_eq!(
+        batocera.as_deref(),
+        Ok("system/configs/emulationstation/collections/custom-Mr. Driller.cfg")
+    );
+}
+
+/// MinUI reads a collection line into 256 bytes, so a longer one would break the next entry.
+#[test]
+fn game_lists_write_no_line_longer_than_minui_reads() {
+    for id in ["minui", "nextui", "myminui", "pakui"] {
+        let mut list = weekend(id);
+        // 61 letters of four bytes each, in a disc folder of their own.
+        let long = "\u{1F3AE}".repeat(61);
+        list.games.insert(1, game(id, "psx", &format!("{long}/{long}.m3u"), "Long"));
+        let files = render_game_lists(target(id), None, &[list]).unwrap();
+        assert_eq!(files[0].too_long, [1], "{id}");
+        let text = String::from_utf8(files[0].bytes.clone()).unwrap();
+        assert_eq!(text.lines().count(), 2, "{id}");
+        assert!(text.lines().all(|line| line.len() <= 254), "{id}");
+    }
+    // A line of exactly 254 bytes is read whole.
+    let folder = weekend("minui").games[0].folder.clone();
+    let room = 254 - format!("/Roms/{folder}/.chd").len();
+    let fits = game("minui", "psx", &format!("{}.chd", "a".repeat(room)), "Fits");
+    let list = GameList { name: "Fits".into(), games: vec![fits] };
+    assert_eq!(rendered("minui", None, list).1.len(), 255);
+    // ES-DE reads lines of any length.
+    let mut list = weekend("es-de-linux");
+    list.games[0].entry = "x".repeat(300);
+    rendered("es-de-linux", None, list);
 }
 
 #[test]
@@ -183,26 +233,47 @@ const SETTINGS: &str = "<?xml version=\"1.0\"?>\n\
     <string name=\"CollectionSystemsCustom\" value=\"Harbour\" />\n\
     <bool name=\"ParseGamelistOnly\" value=\"false\" />\n";
 
+fn on(settings: &str) -> Vec<String> {
+    switched_on(settings.as_bytes()).unwrap()
+}
+
+fn switched(settings: &str, names: &[&str]) -> String {
+    String::from_utf8(switch_on(settings.as_bytes(), names).unwrap()).unwrap()
+}
+
 #[test]
 fn game_lists_write_switches_on_beside_the_others_and_changes_nothing_else() {
-    assert_eq!(switched_on(SETTINGS.as_bytes()), ["Harbour"]);
-    let changed = String::from_utf8(switch_on(SETTINGS.as_bytes(), &["Weekend"])).unwrap();
+    assert_eq!(on(SETTINGS), ["Harbour"]);
+    let changed = switched(SETTINGS, &["Weekend"]);
     assert_eq!(changed, SETTINGS.replace("\"Harbour\"", "\"Harbour,Weekend\""));
-    assert_eq!(switched_on(changed.as_bytes()), ["Harbour", "Weekend"]);
+    assert_eq!(on(&changed), ["Harbour", "Weekend"]);
     // Once more changes nothing.
-    assert_eq!(switch_on(changed.as_bytes(), &["Weekend", "Harbour"]), changed.as_bytes());
+    assert_eq!(switched(&changed, &["Weekend", "Harbour"]), changed);
 }
 
 #[test]
 fn game_lists_write_adds_the_setting_when_the_file_has_none() {
     let without =
         SETTINGS.replace("<string name=\"CollectionSystemsCustom\" value=\"Harbour\" />\n", "");
-    let changed =
-        String::from_utf8(switch_on(without.as_bytes(), &["Fish & Chips", "A,B"])).unwrap();
+    let changed = switched(&without, &["Fish & Chips", "A,B"]);
     let line = "<string name=\"CollectionSystemsCustom\" value=\"Fish &amp; Chips\" />\n";
     assert_eq!(changed, format!("{without}{line}"));
-    assert_eq!(switched_on(changed.as_bytes()), ["Fish & Chips"]);
-    assert!(switched_on(without.as_bytes()).is_empty());
+    assert_eq!(on(&changed), ["Fish & Chips"]);
+    assert!(on(&without).is_empty());
     assert!(target("es-de-linux").game_lists.switch.is_some());
     assert!(target("batocera").game_lists.switch.is_none());
+}
+
+#[test]
+fn game_lists_write_reads_numbered_entities_and_leaves_a_file_that_isnt_text() {
+    let numbered = SETTINGS.replace("\"Harbour\"", "\"Caf&#233;,Fish &#x26; Chips\"");
+    assert_eq!(on(&numbered), ["Café", "Fish & Chips"]);
+    let changed = switched(&numbered, &["Café", "Weekend"]);
+    assert!(changed.contains("value=\"Café,Fish &amp; Chips,Weekend\""), "{changed}");
+    // A broken entity stays as it is.
+    assert_eq!(on(&SETTINGS.replace("Harbour", "R&D")), ["R&D"]);
+    let latin1 = SETTINGS.replace("Harbour", "Caf\u{e9}").into_bytes();
+    let latin1: Vec<u8> = latin1.iter().copied().filter(|byte| *byte != 0xC3).collect();
+    assert_eq!(switched_on(&latin1), None);
+    assert_eq!(switch_on(&latin1, &["Weekend"]), None);
 }

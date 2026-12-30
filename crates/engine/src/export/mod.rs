@@ -7,6 +7,7 @@ pub mod artwork;
 mod assign;
 pub mod check;
 mod consoles;
+mod game_lists;
 mod gather;
 #[cfg(test)]
 mod given_up;
@@ -39,7 +40,7 @@ use formats::model::{ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
@@ -133,6 +134,8 @@ pub struct Plan {
     pub blockers: Vec<Blocker>,
     /// The person's game lists that go along, in the order of the request.
     pub game_lists: Vec<PlannedList>,
+    /// Games of the lists that this export leaves out and an earlier one left there, unchanged.
+    pub(crate) kept_in_lists: HashMap<i64, ExportGame>,
     /// The launcher's settings file, when it doesn't show some of the lists yet.
     pub switch: Option<Switch>,
 }
@@ -305,6 +308,8 @@ pub enum Reason {
     /// Damaged, or the system refuses it.
     UnreadableThere,
     UnreadableList,
+    /// The path of a game is longer than a line that the launcher reads in a list.
+    LineTooLong,
     Failed {
         why: String,
     },
@@ -342,6 +347,7 @@ impl Reason {
             ),
             Reason::UnreadableThere => "This file is there and can't be read.".into(),
             Reason::UnreadableList => "The list can't be read, so it stays as it is.".into(),
+            Reason::LineTooLong => "Its path is longer than the launcher reads in a list.".into(),
             Reason::Failed { why } => why.clone(),
         }
     }
@@ -363,6 +369,7 @@ impl Reason {
             Reason::FolderThere | Reason::FileThere { .. } => "file and folder with one name",
             Reason::UnreadableThere => "unreadable at the destination",
             Reason::UnreadableList => "unreadable list",
+            Reason::LineTooLong => "path too long for the list",
             Reason::Failed { .. } => "not written",
         }
     }

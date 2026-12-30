@@ -209,9 +209,19 @@ pub struct GameLists {
     /// only after a yes of its own, because the person may have switched lists off there.
     #[serde(default)]
     pub switch: Option<String>,
-    /// Names of the launcher's own files beside the lists.
+    /// Names of the launcher's own files beside the lists, in any case.
     #[serde(default)]
     pub reserved: Vec<String>,
+    /// Characters that make the launcher skip a list whose name has one.
+    #[serde(default)]
+    pub forbidden: String,
+    /// The launcher skips a list with the name of one of its console folders, in any case.
+    #[serde(default)]
+    pub no_console_names: bool,
+    /// The longest line in bytes that the launcher reads whole. A game with a longer one is left
+    /// out of the list.
+    #[serde(default)]
+    pub longest_line: Option<usize>,
     /// Why the target can't take the lists, when it can't. Then nothing else is given.
     #[serde(default)]
     pub none: Option<String>,

@@ -12,7 +12,9 @@ mod steam;
 #[cfg(test)]
 mod tests;
 
-pub use game_lists::{GameList, list_place, render_game_lists, switch_on, switched_on};
+pub use game_lists::{
+    GameList, ListFile, NoPlace, list_place, render_game_lists, switch_on, switched_on,
+};
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
 pub use place::{media_place, place};

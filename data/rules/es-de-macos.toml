@@ -14,7 +14,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "es-de-macos"
-game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", switch = "ES-DE/settings/es_settings.xml" }
+game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 close = ["ES-DE"]
 steps = ["Start ES-DE again."]

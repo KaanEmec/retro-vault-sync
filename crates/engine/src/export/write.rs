@@ -2,9 +2,10 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
+use super::game_lists::{lists_there, members, switch, switch_file};
 use super::journal::{self, Stored, ready};
 use super::layout::split_type;
-use super::plan::{incomplete, lists_there, members, plan, present_games, switch, switch_file};
+use super::plan::{incomplete, plan, present_games};
 use super::records::Records;
 use super::report::{Item, Report};
 use super::states::Destination;
@@ -384,8 +385,9 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         let members = members(&self.plan, |index| self.there[index]);
+        let lists: Vec<_> = members.into_iter().map(|(_, list)| list).collect();
         let root = self.plan.request.root_on_device.as_deref();
-        let rendered = write::render_game_lists(&self.plan.target, root, &members);
+        let rendered = write::render_game_lists(&self.plan.target, root, &lists);
         let rendered = rendered.map_err(|error| Error::Refused(error.to_string()))?;
         let rules: Vec<_> = (self.plan.drives.iter())
             .map(|on| place::name_rules(&on.file_system, &self.plan.target))
@@ -393,7 +395,7 @@ impl<'a> Writer<'a> {
         let mut files = Vec::new();
         let mut destination =
             Destination::new(&self.plan.places, &rules, &self.records, self.progress);
-        for (path, bytes) in rendered {
+        for write::ListFile { path, bytes, .. } in rendered {
             let planned = self.plan.files.iter().find(|file| file.path == path);
             // A console's list of the same name went first.
             let Some(planned) = planned.filter(|file| file.what == What::GameList) else {

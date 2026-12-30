@@ -95,6 +95,14 @@ impl Records {
         self.own[at].newest(below)
     }
 
+    /// The newest file that the app put at each path of the places, by its path in the plan.
+    pub fn files(&self) -> impl Iterator<Item = (String, &Entry)> {
+        let own = self.own.iter().enumerate();
+        own.flat_map(move |(at, manifest)| {
+            manifest.newest_all().map(move |entry| (self.places.path_of(at, &entry.path), entry))
+        })
+    }
+
     pub fn open(&mut self, vault: &str) -> Result<()> {
         self.own.iter_mut().try_for_each(|manifest| manifest.open(vault))
     }
