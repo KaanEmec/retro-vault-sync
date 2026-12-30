@@ -190,6 +190,11 @@ export interface Api {
   downloadGameDatabase(): Promise<void>
   useGameDatabaseFile(path: string): Promise<void>
   removeGameDatabase(): Promise<void>
+  /** A list, a zip with a pack of lists, or a support file. Reports `database-file` progress. */
+  readDatabaseFile(path: string): Promise<T.DatabaseFile>
+  /** Adds the file read last, with a system per console name; `null` leaves its lists out. */
+  addDatabaseFile(systems: Record<string, string | null>): Promise<void>
+  forgetDatabaseFile(): Promise<void>
 
   // Events
   onTaskProgress(handler: (progress: T.TaskProgress) => void): Promise<Stop>
@@ -312,6 +317,9 @@ const tauri: Api = {
   downloadGameDatabase: () => invoke('download_game_database'),
   useGameDatabaseFile: (path) => invoke('use_game_database_file', { path }),
   removeGameDatabase: () => invoke('remove_game_database'),
+  readDatabaseFile: (path) => invoke('read_database_file', { path }),
+  addDatabaseFile: (systems) => invoke('add_database_file', { systems }),
+  forgetDatabaseFile: () => invoke('forget_database_file'),
 
   onTaskProgress: (handler) => on('task-progress', handler),
   onOperation: (handler) => on('operation', handler),

@@ -449,7 +449,13 @@ impl Settle<'_> {
                         group: kind.group(),
                         subject: format!("field:{release}:{field}:{value}"),
                         release: Some(release),
-                        proposal: Proposal::Field { field, value: value.clone(), raw, source },
+                        proposal: Proposal::Field {
+                            field,
+                            value: value.clone(),
+                            raw,
+                            source,
+                            matched: None,
+                        },
                     };
                     brought.asked += usize::from(catalog.ask_for_import(&question, changes)?);
                 }

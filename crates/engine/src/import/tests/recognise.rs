@@ -174,8 +174,7 @@ fn a_game_is_looked_up_once_in_each_database() {
     let (_vault_dir, vault) = vault();
     import(&vault, &read(dir.path()));
     let open = |reference: &Reference| {
-        let id = reference.id().unwrap().unwrap();
-        vault.catalog.releases_to_look_up(&id).unwrap()
+        vault.catalog.releases_to_look_up(&reference.ids().unwrap()).unwrap()
     };
     assert_eq!(open(&reference).len(), 1);
     recognise(&vault, &reference, &()).unwrap();

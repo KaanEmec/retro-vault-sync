@@ -11,7 +11,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | --- | --- | --- |
 | `crates/formats` | Readers, list writers, file name and descriptor parsers, lookups in `data/` | Know the vault, SQLite or Tauri. Write any file. |
 | `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. Only `import/source` and `import/titles` know launcher files by name: lists that are no unknown files, and menu caches in SQLite. |
-| `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
+| `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`), with the writer that `engine::reference::write` shares with added database files | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
 | `crates/speed` | Measures the engine with an invented vault of 100,000 games | Be linked into the app |
 | `src-tauri` | Thin commands and events between window and engine, and the `vault` address that serves pictures, also those of the source being imported (`source-<scan>-<picture>`, only files the scan found). `commands.rs` lists every command. `import.rs` maps the wizard's choices field by field onto the engine's and refuses any other field, and keeps the matches that were shown for the folders' systems; `review.rs` gives the wizard the games, matches and differences of a scan, and Undo this import | Hold logic |
@@ -51,7 +51,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `write` | `fn render(target, root_on_device, launch_command, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file. `settle_titles` gives games titles of their own where the target tells them apart by title, keeping those its list has, before the pictures get their names |
 | `bios`, `players`, `arcade` | Lookups: which system files an emulator needs, which file types it opens, which files an arcade set needs |
 | `paths` | Paths as text with `/`, as lists and the catalog hold them |
-| `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |
+| `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database, and support files such as `catver.ini`. A DAT that declares entities is refused |
 
 `engine`
 
@@ -64,7 +64,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
 | `copy` | One file with a known hash into the vault: temporary name, compare, rename. The same bytes are stored once. The files of an import go through `import/stage` |
 | `bin` | The computer's bin, for removed files and for changed ones that get their old content back |
-| `reference` | The optional game database, with its own SQL: lookups, download and install |
+| `reference` | The optional game database, with its own SQL: lookups, download and install, and `write` for its lists. `database_files` reads the lists, packs and support files that the person adds, each into a database of its own beside the project's, so that each can be removed alone. A game is looked up once in every database there is, so removing one changes no game |
 | `arcade_list` | The person's own list of arcade sets, for import, export and BIOS archives |
 | `durable` | The order in which files and folder names reach the drive, so that a power cut loses nothing the catalog lists |
 | `import` | `source` (read once, from `tree`, `arcade`, `pictures`, `saves` and `titles`), `plan` with `selection` (systems, lists and single games as one choice, the sets a game needs, what the last import of the source left out, and every game and list of the source for the window, which searches and filters them itself), then `copy` with `layout` (places in the vault), `stage` (safe copies), `batch` (into the catalog) and `journal` (its number, to continue or give up). `again` and `known` find what the vault has already. `match_certainty` says how sure it is that a game with the same title but another file is one of the vault, and keeps "Not the same". Its `candidates` are what plan and `differences` use for accepted matches: the very same file brings all its details, another edition only its description. The copy brings all of them only for the same files that Check matches showed (`Choices::same_files`), so it never brings more than the summary said. `enrich` holds the rules for media and details of games in the vault (skip, fill gaps, add beside, overwrite, ask), the answers of Compare and the differences they settle, and counts what the rules bring for the plan (`Effects`). `undo` takes back the whole last import until the next one starts. `recognise` runs in the background |

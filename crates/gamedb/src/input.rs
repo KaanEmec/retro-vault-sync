@@ -58,17 +58,9 @@ fn is_list(name: &str) -> bool {
     matches!(extension(name).as_str(), "dat" | "xml")
 }
 
-/// A list that declares entities is refused, whatever a parser would make of it.
-fn defines_entities(bytes: &[u8]) -> bool {
-    bytes.windows(8).any(|w| w == b"<!ENTITY")
-}
-
 /// The lists of one file: the file itself, or the members of a zip.
 fn lists_in(path: &Path) -> Result<Vec<Dat>> {
     let parse = |bytes: Vec<u8>| {
-        if defines_entities(&bytes) {
-            return Err(Error::List(path.into(), "it defines its own XML entities".into()));
-        }
         dat::parse(&bytes[..]).map_err(|e| Error::List(path.into(), e.to_string()))
     };
     let name = path.to_string_lossy();

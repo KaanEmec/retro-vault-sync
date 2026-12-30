@@ -66,6 +66,8 @@ export class World {
   undoAnswers: { answers: Map<string, T.Answer>; games: MockGame[] } | null = null
   lastCheck: T.CheckResult | null = null
   gameDatabase = false
+  /** The systems of each database file that was added, by console name. */
+  databaseFiles: Record<string, string | null>[] = []
   arcadeList: T.ArcadeList = { path: null, readable: false }
   reports: T.Report[] = []
   /** Milliseconds between two steps of long work. */

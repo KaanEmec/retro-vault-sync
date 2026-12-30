@@ -196,8 +196,11 @@ fn read_xml(reader: impl BufRead, mut each: impl FnMut(Game)) -> Result<Header, 
             Event::End(_) => state.end(&mut each),
             Event::Text(text) => state.text.push_str(&String::from_utf8_lossy(&text)),
             Event::CData(text) => state.text.push_str(&String::from_utf8_lossy(&text)),
-            // Only the five XML entities and character numbers are resolved. Entities a
-            // DOCTYPE declares stay as written, so none can expand.
+            // No DAT needs entities of its own, and expanding them is how a small file fills
+            // memory. Only the five XML entities and character numbers are resolved.
+            Event::DocType(doctype) if doctype.windows(8).any(|w| w == b"<!ENTITY") => {
+                return Err(error(xml.buffer_position(), "the list declares its own XML entities"));
+            }
             Event::GeneralRef(name) => {
                 let entity = format!("&{};", String::from_utf8_lossy(&name));
                 state.text.push_str(&unescape(entity.as_bytes()));
@@ -431,6 +434,50 @@ impl Text {
         }
         Ok(())
     }
+}
+
+/// Reads a support file such as `catver.ini` or `nplayers.ini`, which give details of sets by
+/// name. A `set=value` line hands over `(set, section, value)`: `[Category] 1942=Shooter`. A
+/// line with a set alone hands over `(set, kind, section)`: `[Shooter] 1942` in `genre.ini`,
+/// where `kind` names the file. Returns the first comment, which names the version.
+pub fn read_support(
+    reader: impl BufRead,
+    kind: &str,
+    mut each: impl FnMut(&str, &str, &str),
+) -> Result<String, DatError> {
+    let mut reader = reader.take(MAX_BYTES);
+    let (mut version, mut section, mut found) = (None, None::<String>, false);
+    let (mut line, mut at) = (Vec::new(), 0);
+    loop {
+        line.clear();
+        let length = reader.read_until(b'\n', &mut line).map_err(|e| error(at, e))?;
+        if length == 0 {
+            break;
+        }
+        at += length as u64;
+        let text = String::from_utf8_lossy(&line);
+        let text = text.trim_start_matches('\u{feff}').trim();
+        if let Some(comment) = text.strip_prefix(';') {
+            version.get_or_insert_with(|| comment.trim_matches([';', ' ']).to_string());
+        } else if let Some(name) = text.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+            // The first two say how a frontend shows the file, not anything about a set.
+            section = Some(name.trim().to_string())
+                .filter(|name| !matches!(name.as_str(), "FOLDER_SETTINGS" | "ROOT_FOLDER"));
+        } else if let Some(section) = section.as_deref().filter(|_| !text.is_empty()) {
+            match text.split_once('=') {
+                Some((set, value)) => each(set.trim(), section, value.trim()),
+                None => each(text, kind, section),
+            }
+            found = true;
+        }
+    }
+    if reader.limit() == 0 {
+        return Err(error(MAX_BYTES, "the file is too large"));
+    }
+    if !found {
+        return Err(error(at, "it names no sets"));
+    }
+    Ok(version.unwrap_or_default())
 }
 
 /// The key that a full game name is compared by: the title as

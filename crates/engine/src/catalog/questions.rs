@@ -1,6 +1,7 @@
 //! Uncertain things that wait for the person.
 
 use super::edits::FieldValue;
+use super::matches::Match;
 use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
@@ -28,7 +29,15 @@ formats::named_enum! {
 #[serde(tag = "about", rename_all = "snake_case")]
 pub enum Proposal {
     /// Replace the value in the vault, a personal edit included, with one from a source.
-    Field { field: Field, value: String, raw: Option<String>, source: Option<i64> },
+    Field {
+        field: Field,
+        value: String,
+        raw: Option<String>,
+        source: Option<i64>,
+        /// The entry of a game database that the value comes from. It becomes the game's match.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        matched: Option<Match>,
+    },
     /// Link a file that is already in the vault to the game. It becomes the main one, except
     /// in the group [`UNMATCHED`].
     Media(NewMedia),
@@ -80,6 +89,17 @@ impl Catalog {
             |r| r.get(0),
         )?;
         Ok(added.into_iter().next())
+    }
+
+    /// Whether the person answered a question about the title that a game database suggested.
+    pub(crate) fn answered_title(&self, release: i64) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM questions WHERE release_id = ?1 AND state != 'open'
+               AND grp IN ('file-name-match', 'database-match') LIMIT 1",
+            [release],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
     }
 
     /// Questions in one state, group by group.
@@ -135,7 +155,11 @@ impl Catalog {
             return Err(Error::Refused("choose the game first".into()));
         };
         match &question.proposal {
-            Proposal::Field { field, value, raw, source } => {
+            Proposal::Field { field, value, raw, source, matched } => {
+                if let Some(matched) = matched {
+                    before.matches.push((release, self.matches(&[release])?.remove(&release)));
+                    self.set_match(release, matched)?;
+                }
                 let value = FieldValue {
                     imported: Some(value.clone()),
                     raw: raw.clone(),
@@ -283,6 +307,7 @@ mod tests {
             value: "Orbit Deluxe".into(),
             raw: None,
             source: None,
+            matched: None,
         };
         let question = NewQuestion {
             group: "titles".into(),

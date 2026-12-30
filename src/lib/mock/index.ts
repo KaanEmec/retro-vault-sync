@@ -117,6 +117,7 @@ function vaultApi(world: World) {
 }
 
 function databaseApi(world: World) {
+  let read: T.DatabaseFile | null = null
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
   const source = 'https://example.org/games.sqlite.gz'
   const set = async (value: boolean) => {
@@ -138,5 +139,34 @@ function databaseApi(world: World) {
     },
     useGameDatabaseFile: () => set(true),
     removeGameDatabase: () => set(false),
+    async readDatabaseFile(path: string): Promise<T.DatabaseFile> {
+      const name = path.split(/[\\/]/).pop()!
+      if (!/\.(dat|xml|ini|zip)$/i.test(name)) {
+        fail('refused', `${name} holds no game list or support file`)
+      }
+      await world.work('database-file', async (step) => {
+        for (let done = 0; done <= 2; done++) await step({ done, total: 2 })
+      })
+      read = {
+        name,
+        consoles: [
+          { name: 'Sega Mega Drive & Genesis', system: 'megadrive', lists: 12, games: 2140 },
+          { name: 'Nintendo Famicom & Entertainment System', system: 'nes', lists: 4, games: 880 },
+          { name: 'Invented Gizmo 2000', system: null, lists: 2, games: 31 },
+        ],
+        support: [{ name: 'catver.ini', sets: 48210 }],
+        skipped: [{ name: 'readme.txt', reason: 'not a game list or a support file' }],
+      }
+      return read
+    },
+    async addDatabaseFile(systems: Record<string, string | null>) {
+      if (!read) fail('refused', 'Choose the database file again.')
+      read = null
+      world.databaseFiles.push(systems)
+      world.changed()
+    },
+    forgetDatabaseFile: async () => {
+      read = null
+    },
   }
 }

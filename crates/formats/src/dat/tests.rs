@@ -45,7 +45,8 @@ resource (
 
 #[test]
 fn both_dat_shapes_give_the_same_header_parents_bios_sets_and_disks() {
-    for text in [XML, TEXT] {
+    let xml = XML.replace("<!ENTITY boom \"boom boom boom\">", "").replace(" &boom;", "");
+    for text in [xml.as_str(), TEXT] {
         let dat = parse(text.as_bytes()).unwrap();
         assert_eq!(dat.header.name, "Invented");
         assert_eq!(dat.header.version, "1.0");
@@ -61,9 +62,12 @@ fn both_dat_shapes_give_the_same_header_parents_bios_sets_and_disks() {
 }
 
 #[test]
-fn a_declared_entity_is_never_expanded() {
-    let dat = parse(XML.as_bytes()).unwrap();
-    assert_eq!(dat.games[0].description, "Orbit & Kite &boom;");
+fn a_list_that_declares_entities_is_refused() {
+    let error = parse(XML.as_bytes()).unwrap_err();
+    assert!(error.problem.contains("entities"), "{error}");
+    let plain = XML.replace("<!ENTITY boom \"boom boom boom\">", "").replace("&boom;", "");
+    let dat = parse(plain.as_bytes()).unwrap();
+    assert_eq!(dat.games[0].description, "Orbit & Kite");
     assert_eq!(dat.games[0].device_refs, ["orbsnd"]);
 }
 
@@ -123,4 +127,24 @@ fn numbered_parents_and_the_date_of_a_list_are_read() {
     let dat = parse(text.as_bytes()).unwrap();
     assert_eq!(dat.header.date, "2026-12-01");
     assert_eq!((dat.games[0].id.as_str(), dat.games[0].cloneof.as_deref()), ("0002", Some("0001")));
+}
+
+#[test]
+fn support_files_give_details_by_set_in_both_shapes() {
+    let catver = ";; CatVer 0.289 / invented ;;\n[FOLDER_SETTINGS]\nRootFolderIcon mame\n\n\
+                  [Category]\norbitk=Shooter / Flying\n[VerAdded]\norbitk=.37b16\n";
+    let mut found = Vec::new();
+    let version = read_support(catver.as_bytes(), "catver", |set, field, value| {
+        found.push(format!("{set}|{field}|{value}"));
+    })
+    .unwrap();
+    assert_eq!(version, "CatVer 0.289 / invented");
+    assert_eq!(found, ["orbitk|Category|Shooter / Flying", "orbitk|VerAdded|.37b16"]);
+    let mut found = Vec::new();
+    read_support("[ROOT_FOLDER]\n[Shooter]\norbitk\n".as_bytes(), "genre", |set, field, value| {
+        found.push(format!("{set}|{field}|{value}"));
+    })
+    .unwrap();
+    assert_eq!(found, ["orbitk|genre|Shooter"]);
+    assert!(read_support("hello\n[FOLDER_SETTINGS]\na=b\n".as_bytes(), "x", |_, _, _| {}).is_err());
 }
