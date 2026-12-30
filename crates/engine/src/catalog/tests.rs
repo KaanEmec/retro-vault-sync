@@ -296,3 +296,12 @@ fn thousands_of_games_are_stored_in_one_batch() {
     assert_eq!(count(&catalog, "listing"), 2000);
     assert_eq!(catalog.files(&[1]).unwrap()[0].status, Status::Available);
 }
+
+#[test]
+fn a_finished_change_is_on_the_drive() {
+    let catalog = Catalog::in_memory().unwrap();
+    let setting = |name: &str| {
+        catalog.db.query_row(&format!("PRAGMA {name}"), [], |r| r.get::<_, i64>(0)).unwrap()
+    };
+    assert_eq!((setting("synchronous"), setting("fullfsync")), (2, 1));
+}

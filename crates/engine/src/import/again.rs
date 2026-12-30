@@ -119,7 +119,7 @@ pub(super) fn compare_with(
         let Some(file) = stored.get(sha256).filter(|file| file.status != Status::Changed) else {
             continue;
         };
-        if vault.resolve(&file.path)?.is_file() {
+        if vault.resolve(&file.path).is_ok_and(|path| path.is_file()) {
             compared.files.insert(path.clone());
         } else {
             compared.lost.insert(path.clone(), file.path.clone());

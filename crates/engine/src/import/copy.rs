@@ -249,7 +249,7 @@ impl<'a> Run<'a> {
         let settings = found.settings.iter().map(|one| &one.path);
         for path in found.files.iter().map(|file| &file.path).chain(settings) {
             if let Some(place) = self.lost.get(path)
-                && self.vault.resolve(place)?.is_file()
+                && self.vault.resolve(place).is_ok_and(|path| path.is_file())
             {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 self.report.restored.push(ReportItem { name, detail: place.clone() });

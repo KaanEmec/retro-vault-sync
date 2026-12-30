@@ -165,9 +165,13 @@ fn a_game_is_looked_up_once_in_each_database() {
     recognise(&vault, &reference, &()).unwrap();
     assert!(open(&reference).is_empty());
 
-    // Another file or another console makes it another question.
+    // Another file, new hashes or another console make it another question.
     let game = &releases(&vault)[0];
     let file = game.parts[0].file.as_ref().unwrap().id;
+    let hashes = vault.catalog.hashes(&[file]).unwrap().remove(&file).unwrap();
+    vault.catalog.set_hashes(file, &hashes).unwrap();
+    assert_eq!(open(&reference), [game.id]);
+    recognise(&vault, &reference, &()).unwrap();
     vault.catalog.set_part_file(game.id, &game.parts[0].name, file).unwrap();
     assert_eq!(open(&reference), [game.id]);
     recognise(&vault, &reference, &()).unwrap();

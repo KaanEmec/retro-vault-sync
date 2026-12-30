@@ -94,7 +94,7 @@ fn hashes(
     file: &StoredFile,
     progress: &dyn Progress,
 ) -> Result<Option<Vec<FileHash>>> {
-    let path = vault.resolve(&file.path)?;
+    let Ok(path) = vault.resolve(&file.path) else { return Ok(None) };
     let Ok(about) = fs::metadata(&path) else { return Ok(None) };
     let is_archive = archive::is_archive(&file.path);
     let scanned = FoundFile {

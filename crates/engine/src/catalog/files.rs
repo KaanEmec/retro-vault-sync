@@ -186,6 +186,12 @@ impl Catalog {
                     (file, &hash.scope, &hash.algo, hash.state.as_str(), &hash.value, hash.size),
                 )?;
             }
+            // The game database may know the game by them.
+            self.execute(
+                "DELETE FROM lookups WHERE release_id IN
+                   (SELECT release_id FROM release_files WHERE file_id = ?1)",
+                [file],
+            )?;
             Ok(())
         })
     }

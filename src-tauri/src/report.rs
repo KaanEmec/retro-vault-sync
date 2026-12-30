@@ -64,6 +64,9 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         let name = note.path.as_deref().unwrap_or(stored.place.as_ref()).to_string_lossy();
         item(name, note.text)
     });
+    let restored = done.restored.into_iter().map(|one| {
+        item(one.name, format!("This file was missing or changed. It is back at {}.", one.detail))
+    });
     Ok(Report {
         operation,
         root: import::journal(vault, stored.id)
@@ -72,7 +75,7 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         files_written: done.files_written,
         files_identical: done.files_identical,
         files_updated: 0,
-        skipped: notes.collect(),
+        skipped: restored.chain(notes).collect(),
         renamed: items(done.renamed),
         failed: items(done.failed),
         losses: Vec::new(),

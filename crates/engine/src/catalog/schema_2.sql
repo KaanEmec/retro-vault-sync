@@ -11,7 +11,7 @@ CREATE TABLE finished_steps (
 CREATE INDEX file_hashes_crc32 ON file_hashes(value, size) WHERE algo = 'crc32';
 
 -- Games that were looked up in this game database. A game is looked up again when the
--- database, its parts or its system change.
+-- database, its parts, their hashes or its system change.
 CREATE TABLE lookups (
   release_id INTEGER PRIMARY KEY REFERENCES releases(id) ON DELETE CASCADE,
   database TEXT NOT NULL
