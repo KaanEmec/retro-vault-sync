@@ -127,13 +127,15 @@ impl Site {
 }
 
 /// Adds a download as the person would, giving the arcade to a list without a console.
-fn keep(prepared: Prepared, folder: &Path) {
+fn keep(mut prepared: Prepared, folder: &Path) {
+    let downloaded = prepared.take_downloaded();
     let answers = prepared
         .consoles
         .iter()
         .map(|c| (c.name.clone(), Some(c.system.clone().unwrap_or("arcade".into()))))
         .collect();
     add(prepared, folder, &answers).unwrap();
+    downloaded.unwrap().remember(folder).unwrap();
 }
 
 fn systems(ids: &[&str]) -> Vec<String> {
@@ -441,6 +443,10 @@ fn a_redirect_is_followed_only_to_an_https_site_that_allows_apps() {
         assert!(error.contains("doesn't let apps") || error.contains("not an HTTPS"), "{error}");
         assert_eq!(site.asked(), ["GET /moved HTTP/1.1"]);
     }
+    site.answer("/moved", 302, "Location: //github.com/mamedev/mame/releases/download/x.zip\r\n");
+    let error = download(&site.source("fbneo", "/moved"), &arcade, dir.path(), 1, &());
+    assert!(error.unwrap_err().to_string().contains("doesn't let apps"));
+    assert_eq!(site.asked(), ["GET /moved HTTP/1.1"]);
     site.answer("/loop", 302, "Location: /loop\r\n");
     assert!(download(&site.source("fbneo", "/loop"), &arcade, dir.path(), 1, &()).is_err());
     assert_eq!(site.asked().len(), MAX_HOPS + 1);
@@ -527,4 +533,23 @@ fn a_name_from_a_site_never_becomes_a_path() {
         assert!(!named.contains(['/', '\\', ':']) && !named.starts_with('.'), "{named}");
         assert!(named.ends_with(".zip"), "{named}");
     }
+}
+
+#[test]
+fn checks_at_the_same_time_ask_about_a_list_once_a_day() {
+    let site = Site::start();
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 1)]), "a");
+    let lists = site.source("redump", "/datfile/{}");
+    let dir = tempfile::tempdir().unwrap();
+    let vault = systems(&["psx"]);
+    keep(download(&lists, &vault, dir.path(), 1, &()).unwrap(), dir.path());
+    site.asked();
+    thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| assert_eq!(check(&lists, &vault, dir.path(), 2).unwrap(), Some(false)));
+        }
+    });
+    assert_eq!(site.asked(), ["HEAD /datfile/PSX HTTP/1.1"]);
+    assert_eq!(check(&lists, &vault, dir.path(), 2).unwrap(), Some(false));
+    assert!(site.asked().is_empty());
 }

@@ -43,6 +43,13 @@ pub struct Prepared {
     pub(super) downloaded: Option<Downloaded>,
 }
 
+impl Prepared {
+    /// For a download, what to remember once it is added: [`Downloaded::remember`].
+    pub fn take_downloaded(&mut self) -> Option<Downloaded> {
+        self.downloaded.take()
+    }
+}
+
 /// The lists of one console, as their names call it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -436,9 +443,6 @@ pub fn add(
     let id = format!("{next:04}");
     let path = folder.join(format!("{id}.sqlite"));
     prepared.staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
-    if let Some(downloaded) = prepared.downloaded {
-        downloaded.remember(folder)?;
-    }
     Ok(id)
 }
 

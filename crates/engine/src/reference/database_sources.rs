@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use formats::{arcade, systems};
@@ -226,6 +227,8 @@ fn call(
         let location = response.headers().get("location").and_then(|v| v.to_str().ok());
         let location = location.ok_or_else(|| failed(&url, "the site sent elsewhere"))?;
         url = match location.strip_prefix('/') {
+            // An address without its scheme.
+            Some(rest) if rest.starts_with('/') => format!("https:/{rest}"),
             Some(path) => {
                 let (scheme, rest) = url.split_once("://").unwrap_or(("https", &url));
                 let site = rest.split('/').next().unwrap_or(rest);
@@ -401,6 +404,14 @@ struct Known {
 /// By source, then by the file's key.
 type Memory = BTreeMap<String, BTreeMap<String, Known>>;
 
+/// One reads and writes the memory at a time, and one check asks at a time, so that a list is
+/// asked about once a day and no answer is lost.
+static MEMORY: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    MEMORY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn memory_of(folder: &Path) -> PathBuf {
     folder.join("downloads.json")
 }
@@ -430,7 +441,9 @@ pub struct Downloaded {
 }
 
 impl Downloaded {
-    pub(super) fn remember(self, folder: &Path) -> Result<()> {
+    /// Call it after [`database_files::add`]: until then the app has nothing to ask about.
+    pub fn remember(self, folder: &Path) -> Result<()> {
+        let _memory = lock();
         let mut memory = recall(folder);
         let known = memory.entry(self.source.into()).or_default();
         for (key, tag) in self.tags {
@@ -455,6 +468,7 @@ pub fn check(
     folder: &Path,
     today: u64,
 ) -> Result<Option<bool>> {
+    let _memory = lock();
     let mut memory = recall(folder);
     let Some(known) = memory.get_mut(source.id) else { return Ok(None) };
     let keys: Vec<String> =
