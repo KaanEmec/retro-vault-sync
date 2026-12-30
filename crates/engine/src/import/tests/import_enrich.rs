@@ -751,3 +751,33 @@ fn the_plan_counts_what_the_rules_would_bring_so_overwrite_after_fill_gaps_or_un
     undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
     assert_eq!(covers(&overwrite), (1, vec![]));
 }
+
+#[test]
+fn an_entry_without_its_file_is_in_no_list_no_familiar_count_and_raises_no_system_question() {
+    let first = Card::new();
+    first.rom("gb", "Ghost (World).gb", &rom::gb(5));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &first.read());
+
+    let card = Card::new();
+    card.rom("gb", "Orbit (World).gb", &rom::gb(1));
+    let favourite = "<favorite>true</favorite>";
+    let ghost = format!("<name>Ghost</name>{favourite}");
+    card.list("gb", &[("Orbit (World).gb", favourite), ("Ghost (World).gb", &ghost)]);
+    // A folder of no known system, whose list names only a missing file.
+    card.rom("mystery", "notes.txt", b"nothing to play");
+    card.list("mystery", &[("Lost.bin", "<name>Lost</name>")]);
+    let source = card.read();
+    let names: Vec<&str> = source.games.iter().map(|game| game.name.as_str()).collect();
+    assert_eq!(names, ["Orbit (World).gb", "Ghost (World).gb", "Lost.bin"], "kept apart");
+    let compared = compare(&source, &vault, &()).unwrap();
+    let goal = Goal { vault: Some(vault.root()), space: None, compared: Some(&compared) };
+    let plan = plan(&source, &Choices::default(), &goal).unwrap();
+
+    let favourites = plan.lists.iter().find(|list| list.id == "favourites").unwrap();
+    assert_eq!((favourites.games, favourites.chosen), (1, 1));
+    assert_eq!((plan.new_games, plan.familiar_games), (1, 0));
+    assert!(!plan.blockers.contains(&Blocker::Question), "{:?}", plan.blockers);
+    let rows = games(&source, &Choices::default(), Some(&compared), &GameFilter::default());
+    assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["Orbit"]);
+}
