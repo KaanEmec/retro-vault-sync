@@ -1,4 +1,5 @@
 # The export root is the GAMES partition, with the console folders directly in it.
+# Discs go into a folder whose name starts with a dot: the frontend never lists it, also not as an empty folder beside the playlist.
 # Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
 # The emulator of a game is chosen in a settings file on the system partition, which the card doesn't show.
 # Pictures of 640 pixels are advice for small screens and little memory, not a limit.
@@ -49,6 +50,7 @@ media_not_kept = ["marquee", "bezel", "other"]
 
 [roms]
 path = "{folder}"
+discs = "hidden"
 hide_discs = true
 
 [fields]

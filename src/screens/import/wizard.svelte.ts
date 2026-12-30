@@ -85,14 +85,19 @@ class Wizard {
     return groups
   })
 
-  /** Changes the system of a folder, or leaves it out with `''`. Its games and matches are
-   *  looked at again with it, and answers for matches that are gone don't count. */
+  /** Changes the system of a folder, or leaves it out with `''`, at once, so that a second
+   *  change builds on it. Its games and matches are looked at again with it, and answers for
+   *  matches that are gone don't count. */
   async setSystem(group: string, system: string | null) {
     const groups = this.choices!.groups.map((one) =>
       one.id === group ? { ...one, included: system !== '', system: system || null } : one,
     )
+    this.choices = { ...this.choices!, groups }
     const scanId = this.plan!.scanId
     const mine = ++this.looking
+    // Start waits for the new plan, and a plan asked for before this change no longer counts.
+    const asked = ++this.asking
+    this.waiting = true
     try {
       const [collection, matches] = await Promise.all([
         api.importGames(scanId, groups),
@@ -109,6 +114,8 @@ class Wizard {
       const { matched, notSame } = this.choices!
       await this.update({ groups, matched: kept(matched), notSame: kept(notSame) })
     } catch (error) {
+      if (mine === this.looking) this.choices = { ...this.choices!, groups: this.settled!.groups }
+      if (asked === this.asking) this.waiting = false
       app.fail(error)
     }
   }

@@ -49,6 +49,8 @@ pub struct App {
     pub arcade_list: Mutex<Option<PathBuf>>,
     /// Goes up when the library changes or another vault opens.
     pub changes: AtomicU64,
+    /// Goes up when the vault closes, so that work begun with it can tell.
+    pub vaults: AtomicU64,
 }
 
 /// The vault that the window shows, or why it doesn't open.
@@ -79,6 +81,7 @@ impl App {
             database_file: Mutex::default(),
             arcade_list: Mutex::default(),
             changes: AtomicU64::new(0),
+            vaults: AtomicU64::new(0),
         }
     }
 
@@ -137,6 +140,7 @@ impl App {
         self.hashing.stop();
         self.wait_for_copy();
         *lock(&self.planned) = None;
+        self.vaults.fetch_add(1, Ordering::SeqCst);
         self.changes.fetch_add(1, Ordering::Relaxed);
     }
 }

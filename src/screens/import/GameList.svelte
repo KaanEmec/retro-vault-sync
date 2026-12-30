@@ -226,7 +226,7 @@
     padding: 40px;
     text-align: center;
   }
-  @container stage (max-width: 760px) {
+  @media (max-width: 760px) {
     .tr {
       grid-template-columns: 18px 56px minmax(0, 1fr) 92px;
     }

@@ -225,7 +225,7 @@
               <span class="under">
                 {#if !single && game.genre}<span>{game.genre}</span>{/if}
                 {#if game.tags.length}
-                  <span class="tags ellipsis">
+                  <span class="tags ellipsis" title={game.tags.join(' · ')}>
                     <Icon name="tag" size={11} /><span class="ellipsis">
                       {game.tags.join(' · ')}
                     </span>
@@ -432,95 +432,81 @@
   }
 
   /* Less important columns go first. Title and status always stay. */
-  @container list (max-width: 645px) {
-    .table {
-      min-height: 280px;
-      --columns: 55px minmax(0, 1fr) 70px 104px;
-    }
-    .single {
-      --columns: 103px minmax(0, 1fr) 66px 104px;
-    }
-    .row {
-      column-gap: 9px;
-      padding-inline: 13px;
-    }
-    .region {
-      display: none !important;
-    }
+  :global(:where(.w645)) .table {
+    min-height: 280px;
+    --columns: 55px minmax(0, 1fr) 70px 104px;
   }
-  @container stage (max-width: 675px) {
+  :global(:where(.w645)) .single {
+    --columns: 103px minmax(0, 1fr) 66px 104px;
+  }
+  :global(:where(.w645)) .row {
+    column-gap: 9px;
+    padding-inline: 13px;
+  }
+  :global(:where(.w645)) .region {
+    display: none !important;
+  }
+  @media (max-width: 675px) {
     .table {
       min-height: var(--page);
     }
   }
-  @container list (max-width: 521px) {
-    .table {
-      --columns: 53px minmax(0, 1fr) 98px;
-    }
-    .single {
-      --columns: 101px minmax(0, 1fr) 98px;
-    }
-    .bytes {
-      display: none !important;
-    }
+  :global(:where(.w521)) .table {
+    --columns: 53px minmax(0, 1fr) 98px;
   }
-  @container list (max-width: 405px) {
-    .table {
-      --columns: 51px minmax(0, 1fr) 87px;
-    }
-    .single {
-      --columns: 84px minmax(0, 1fr) 82px;
-    }
-    .row {
-      column-gap: 6px;
-      padding-inline: 9px;
-    }
-    .name {
-      font-size: 12.5px;
-    }
+  :global(:where(.w521)) .single {
+    --columns: 101px minmax(0, 1fr) 98px;
   }
-  @container list (max-width: 848px) {
-    .wide {
-      --columns: 57px minmax(0, 1fr) 71px 104px 150px;
-    }
-    .wide.single {
-      --columns: 103px minmax(0, 1fr) 68px 98px 150px;
-    }
-    .wide .row {
-      column-gap: 8px;
-    }
-    .wide .region {
-      display: none;
-    }
+  :global(:where(.w521)) .bytes {
+    display: none !important;
   }
-  @container list (max-width: 728px) {
-    .wide {
-      --columns: 53px minmax(0, 1fr) 100px 130px;
-    }
-    .wide.single {
-      --columns: 100px minmax(0, 1fr) 99px 130px;
-    }
-    .wide .bytes {
-      display: none;
-    }
-    .marks {
-      gap: 0;
-    }
+  :global(:where(.w405)) .table {
+    --columns: 51px minmax(0, 1fr) 87px;
   }
-  @container list (max-width: 605px) {
-    .wide {
-      --columns: 53px minmax(0, 1fr) 98px;
-    }
-    .wide.single {
-      --columns: 101px minmax(0, 1fr) 98px;
-    }
+  :global(:where(.w405)) .single {
+    --columns: 84px minmax(0, 1fr) 82px;
   }
-  @container list (max-width: 405px) {
-    .wide {
-      --columns: 51px minmax(0, 1fr) 87px;
-    }
-    .wide.single {
-      --columns: 84px minmax(0, 1fr) 82px;
-    }
+  :global(:where(.w405)) .row {
+    column-gap: 6px;
+    padding-inline: 9px;
+  }
+  :global(:where(.w405)) .name {
+    font-size: 12.5px;
+  }
+  :global(:where(.w848)) .wide {
+    --columns: 57px minmax(0, 1fr) 71px 104px 150px;
+  }
+  :global(:where(.w848)) .wide.single {
+    --columns: 103px minmax(0, 1fr) 68px 98px 150px;
+  }
+  :global(:where(.w848)) .wide .row {
+    column-gap: 8px;
+  }
+  :global(:where(.w848)) .wide .region {
+    display: none;
+  }
+  :global(:where(.w728)) .wide {
+    --columns: 53px minmax(0, 1fr) 100px 130px;
+  }
+  :global(:where(.w728)) .wide.single {
+    --columns: 100px minmax(0, 1fr) 99px 130px;
+  }
+  :global(:where(.w728)) .wide .bytes {
+    display: none;
+  }
+  :global(:where(.w728)) .marks {
+    gap: 0;
+  }
+  :global(:where(.w605)) .wide {
+    --columns: 53px minmax(0, 1fr) 98px;
+  }
+  :global(:where(.w605)) .wide.single {
+    --columns: 101px minmax(0, 1fr) 98px;
+  }
+  :global(:where(.w405)) .wide {
+    --columns: 51px minmax(0, 1fr) 87px;
+  }
+  :global(:where(.w405)) .wide.single {
+    --columns: 84px minmax(0, 1fr) 82px;
   }
 </style>

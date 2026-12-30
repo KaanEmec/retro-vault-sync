@@ -286,7 +286,7 @@
     overflow-y: auto;
     white-space: pre-line;
   }
-  @container stage (max-width: 480px) {
+  @media (max-width: 480px) {
     .half {
       grid-column: 1 / -1;
     }

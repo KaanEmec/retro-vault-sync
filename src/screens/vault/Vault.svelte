@@ -38,6 +38,18 @@
   /** The wide grid shows details only on demand, starting with a kind of media if one was chosen. */
   let opened = $state.raw<{ media?: MediaType } | null>(null)
   let table = $state<ReturnType<typeof GameTable>>()
+  /** Steps of the list's width for its styles and those of its parts: `w645` when it is at most
+   *  645px wide. Container queries can't do it: at page zoom WebKitGTK misjudges the width of a
+   *  container sized by its parent. Rules use `:where(.w645)`, as weak as a container query. */
+  let listWidth = $state(0)
+  const steps = $derived(
+    Object.fromEntries(
+      [848, 728, 645, 605, 521, 480, 405, 355].map((px) => [
+        `w${px}`,
+        listWidth > 0 && listWidth <= px,
+      ]),
+    ),
+  )
 
   $effect(() => {
     // The summary is new after every change of the library.
@@ -74,7 +86,7 @@
 <svelte:window {onkeydown} />
 
 <div class={['work', { panel: app.layout === 'panel' }]}>
-  <section class="listing" aria-label={title}>
+  <section class={['listing', steps]} aria-label={title} bind:clientWidth={listWidth}>
     <div class="bar">
       <div class="narrow-nav">
         <Select
@@ -192,7 +204,8 @@
     min-height: 700px;
   }
   .listing {
-    container: list / inline-size;
+    /* Sizes in cqw inside the list, such as --pad, follow its width. */
+    container-type: inline-size;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -232,7 +245,7 @@
     min-height: 170px;
     color: var(--muted);
   }
-  @container stage (max-width: 880px) {
+  @media (max-width: 880px) {
     .narrow-nav {
       display: flex;
     }
@@ -240,7 +253,7 @@
       min-height: 396px;
     }
   }
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     /* The list keeps its height, and the details follow under it at theirs. */
     .work {
       flex: 1 0 auto;
@@ -250,9 +263,7 @@
       flex: 1 0 auto;
     }
   }
-  @container list (max-width: 355px) {
-    .search :global(label) {
-      flex-basis: 100%;
-    }
+  :where(.w355) .search :global(label) {
+    flex-basis: 100%;
   }
 </style>

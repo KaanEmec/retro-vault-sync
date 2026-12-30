@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/svelte'
 import type { Api } from '../../lib/api'
 import type { World } from '../../lib/mock'
 import type { ImportPlan } from '../../lib/types'
+import { app } from '../../lib/app.svelte'
 import { openApp, railItem } from '../../open-app'
 import { wizard } from './wizard.svelte'
 
@@ -625,6 +626,39 @@ describe('only a part', () => {
     expect(matches).toHaveBeenLastCalledWith(expect.any(String), moved)
   })
 
+  test('a second Change system keeps the first while the engine still reads', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    const { importMatches } = api
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    api.importMatches = async (id, groups) => {
+      api.importMatches = importMatches
+      await held
+      return importMatches(id, groups)
+    }
+    const plans = vi.spyOn(api, 'planImport')
+    await user.click(button('Change system of snes'))
+    await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
+    // Start waits until the plan for the new systems is there.
+    expect(wizard.waiting).toBe(true)
+    await user.click(button('Change system of gb'))
+    await user.selectOptions(screen.getByLabelText('System of gb'), 'Super Nintendo')
+    answer()
+    const both = expect.arrayContaining([
+      expect.objectContaining({ id: 'snes', system: 'gb' }),
+      expect.objectContaining({ id: 'gb', system: 'snes' }),
+    ])
+    await waitFor(() =>
+      expect(plans).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ groups: both }),
+      ),
+    )
+    await waitFor(() => expect(wizard.waiting).toBe(false))
+    expect(wizard.choices!.groups).toEqual(both)
+  })
+
   test('games that a chosen game needs come along', async () => {
     const { user } = await arrive('/Games/Cabinet')
     await choose(user)
@@ -813,6 +847,26 @@ describe('media and details for games I have', () => {
     expect(await within(again()).findByText('1 accepted')).toBeVisible()
     expect(Object.keys(wizard.choices!.notSame)).toHaveLength(1)
     expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
+  })
+
+  test('a new vault takes no answers about the games of the open one', async () => {
+    const { user, world } = await matches()
+    const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+    await user.click(within(cantTell).getAllByRole('button', { name: 'Review' })[0]!)
+    await heading('Is this the same game?')
+    await user.keyboard('1')
+    await user.keyboard('2')
+    await heading('Are these the same games?')
+    expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
+    expect(Object.keys(wizard.choices!.notSame)).toHaveLength(1)
+    // The vault went away meanwhile, and What to import asks for the folder of a new one.
+    app.vault = { state: 'none' }
+    wizard.go('what')
+    world.picks = ['/Volumes/External/New Vault']
+    await user.click(await screen.findByRole('button', { name: 'Choose vault folder' }))
+    await waitFor(() => expect(wizard.choices!.newVaultPath).toBe('/Volumes/External/New Vault'))
+    expect(wizard.choices!.matched).toEqual({})
+    expect(wizard.choices!.notSame).toEqual({})
   })
 
   test('different games say why they stay out and cannot be accepted', async () => {

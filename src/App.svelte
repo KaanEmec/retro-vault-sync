@@ -128,7 +128,7 @@
       flex: 1 0 auto;
     }
   }
-  @container stage (max-width: 880px) {
+  @media (max-width: 880px) {
     .body {
       flex-direction: column;
     }

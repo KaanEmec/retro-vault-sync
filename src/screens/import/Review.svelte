@@ -251,7 +251,7 @@
     background: var(--soft);
     color: var(--muted);
   }
-  @container stage (max-width: 760px) {
+  @media (max-width: 760px) {
     .panes {
       grid-template-columns: 1fr;
       grid-template-rows: 112px 1fr;

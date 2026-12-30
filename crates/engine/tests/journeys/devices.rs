@@ -23,13 +23,13 @@ const GBA: &[u8] = br#"<gameList>
     </game>
 </gameList>"#;
 
-const BLUE: Colour = [20, 20, 220];
+pub const BLUE: Colour = [20, 20, 220];
 /// The second cover of the worked conversion.
-const ALTERNATE: Colour = [200, 120, 40];
+pub const ALTERNATE: Colour = [200, 120, 40];
 
 /// Two consoles, a game on two discs, one in a subfolder, an edited title and the second of two
 /// covers chosen.
-fn vault() -> (TempDir, Vault) {
+pub fn vault() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
     fixtures::layout_a(home.path());
     tree(
@@ -56,15 +56,28 @@ fn vault() -> (TempDir, Vault) {
 }
 
 /// What a file of the device has to be.
-enum Is {
+pub enum Is {
     Text(&'static str),
     /// Width, height, colour, and the digest of the bytes. Look at a picture before you store
     /// the digest of a new one.
     Picture(u32, u32, Colour, &'static str),
     /// The very bytes of the source.
     Game(Vec<u8>),
+    /// A PNG whose opaque pixels all show this colour, for the picture of one game, in the size
+    /// that the target's card gives.
+    Shows(Colour, Fit),
 }
-use Is::{Game, Picture, Text};
+use Is::{Game, Picture, Shows, Text};
+
+#[derive(Clone, Copy)]
+pub enum Fit {
+    /// The card gives no size.
+    Any,
+    /// At most this wide and high.
+    Within(u32, u32),
+    /// A canvas of exactly this size, with the picture on it at most this wide and high.
+    Canvas((u32, u32), (u32, u32)),
+}
 
 // The covers as each target gets them.
 const VOYAGE_60: Is =
@@ -78,11 +91,11 @@ const ORBIT_250: Is =
 const ORBIT_354: Is =
     Picture(354, 236, BLUE, "5887ee1da9b3cb6407eb28d332782522e5c89b66555fc155200cea929fe24c02");
 
-const DAY: &str = "FILE \"Day data.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Day audio.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
-const NIGHT: &str = "FILE \"Night.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+pub const DAY: &str = "FILE \"Day data.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Day audio.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
+pub const NIGHT: &str = "FILE \"Night.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
 
 /// The discs of the game, whose own files find each other wherever their folder is.
-fn discs(folder: &str) -> Vec<(String, Is)> {
+pub fn discs(folder: &str) -> Vec<(String, Is)> {
     let track = |seed, serial| Game(fixtures::disc::raw(&fixtures::disc::ps1(seed, serial), 2));
     let files = [
         ("D1/Day.cue", Text(DAY)),
@@ -95,13 +108,13 @@ fn discs(folder: &str) -> Vec<(String, Is)> {
 }
 
 /// `hacks` is where the target gets the game that was in the folder `Hacks`.
-fn cartridges(folder: &str, hacks: &str) -> Vec<(String, Is)> {
+pub fn cartridges(folder: &str, hacks: &str) -> Vec<(String, Is)> {
     let game = |name: &str, seed| (format!("{folder}/{name}"), Game(rom::gba(seed)));
     vec![game("Orbit (World) (Rev 1).gba", 21), game(&format!("{hacks}Drift.gba"), 22)]
 }
 
 /// Checks that exactly these files are in the folder, besides the app's own.
-fn assert_files(root: &Path, expected: Vec<(String, Is)>) {
+pub fn assert_files(root: &Path, expected: Vec<(String, Is)>) {
     let mut there = BTreeMap::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -133,15 +146,38 @@ fn assert_files(root: &Path, expected: Vec<(String, Is)>) {
                 let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
                 assert_eq!(digest, sha256, "{name} has other bytes than before");
             }
+            Shows(colour, fit) => {
+                assert!(bytes.starts_with(b"\x89PNG"), "{name} is no PNG");
+                let picture = image::load_from_memory(&bytes).unwrap().to_rgba8();
+                let mut shown: Option<[u32; 4]> = None;
+                for (x, y, pixel) in picture.enumerate_pixels().filter(|(_, _, p)| p.0[3] == 255) {
+                    assert_eq!(pixel.0[..3], colour, "{name}");
+                    let [left, top, right, bottom] = shown.unwrap_or([x, y, x, y]);
+                    shown = Some([left.min(x), top.min(y), right.max(x), bottom.max(y)]);
+                }
+                let [left, top, right, bottom] =
+                    shown.unwrap_or_else(|| panic!("{name} shows nothing"));
+                let (size, shown) = (picture.dimensions(), (right - left + 1, bottom - top + 1));
+                match fit {
+                    Fit::Any => {}
+                    Fit::Within(width, height) => {
+                        assert!(size.0 <= width && size.1 <= height, "{name}: {size:?}");
+                    }
+                    Fit::Canvas(canvas, (width, height)) => {
+                        assert_eq!(size, canvas, "{name}");
+                        assert!(shown.0 <= width && shown.1 <= height, "{name}: {shown:?}");
+                    }
+                }
+            }
         }
     }
 }
 
-fn named<const N: usize>(files: [(&str, Is); N]) -> impl Iterator<Item = (String, Is)> {
+pub fn named<const N: usize>(files: [(&str, Is); N]) -> impl Iterator<Item = (String, Is)> {
     files.into_iter().map(|(name, is)| (name.to_string(), is))
 }
 
-fn sent(target: &str, prepare: impl Fn(&Path)) -> (TempDir, Report) {
+pub fn sent(target: &str, prepare: impl Fn(&Path)) -> (TempDir, Report) {
     let (_dir, vault) = vault();
     let card = tempdir().unwrap();
     prepare(card.path());
@@ -156,11 +192,11 @@ fn sent(target: &str, prepare: impl Fn(&Path)) -> (TempDir, Report) {
     (card, report)
 }
 
-fn names(report: &Report, text: &str) -> bool {
+pub fn names(report: &Report, text: &str) -> bool {
     report.losses.iter().any(|loss| loss.text() == text)
 }
 
-const ES_DE_PSX: &str = r#"<?xml version="1.0"?>
+pub const ES_DE_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Sea/Voyage.m3u</path>
@@ -173,7 +209,7 @@ const ES_DE_PSX: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-const ES_DE_GBA: &str = r#"<?xml version="1.0"?>
+pub const ES_DE_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Hacks/Drift.gba</path>
@@ -231,7 +267,7 @@ const LPL_HEAD: &str = r#"{
   "items": ["#;
 
 /// Every item leaves the core and the checksum to RetroArch.
-fn lpl(name: &str, items: [(&str, &str); 2]) -> String {
+pub fn lpl(name: &str, items: [(&str, &str); 2]) -> String {
     let items = items.iter().filter(|(path, _)| !path.is_empty()).map(|(path, label)| {
         format!(
             r#"
@@ -288,7 +324,7 @@ fn first_conversion_to_retroarch_lists_only_the_playlist_of_a_game_on_two_discs(
     }
 }
 
-const BATOCERA_PSX: &str = r#"<?xml version="1.0"?>
+pub const BATOCERA_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Sea/Voyage.m3u</path>
@@ -302,7 +338,7 @@ const BATOCERA_PSX: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-const BATOCERA_GBA: &str = r#"<?xml version="1.0"?>
+pub const BATOCERA_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Hacks/Drift.gba</path>
@@ -337,7 +373,7 @@ fn batocera_gets_its_lists_and_pictures_beside_the_games() {
     assert_files(card.path(), files);
 }
 
-const ONION_PSX: &str = r#"<?xml version="1.0"?>
+pub const ONION_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Voyage.m3u</path>
@@ -347,7 +383,7 @@ const ONION_PSX: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-const ONION_GBA: &str = r#"<?xml version="1.0"?>
+pub const ONION_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./Drift.gba</path>

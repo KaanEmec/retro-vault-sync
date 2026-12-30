@@ -408,7 +408,7 @@
     margin-top: 15px;
   }
 
-  @container stage (max-width: 1020px) {
+  @media (max-width: 1020px) {
     .side {
       --inset: 14px;
       flex-basis: 264px;
@@ -424,7 +424,7 @@
     }
   }
   /* Under the list in a narrow window. The whole place scrolls, not the panel. */
-  @container stage (max-width: 675px) {
+  @media (max-width: 675px) {
     .side,
     .bottom {
       --inset: 14px;
