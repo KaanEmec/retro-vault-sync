@@ -212,6 +212,14 @@ fn a_list_entry_without_a_file_that_was_accepted_as_a_game_of_the_vault_gives_it
     assert_eq!(game.shown(Field::Description), Some("Hop across Europe."));
     assert_eq!(game.title(), "Star Hopper", "the title belongs to the other edition");
     assert!(main_file(&game, MediaType::Cover).is_some());
+
+    // Overwrite all doesn't make another edition's details more than fillers of gaps.
+    let europe = "<name>Star Hopper EU</name><desc>Hop around Europe.</desc>";
+    second.list("snes", &[("Star Hopper (Europe).sfc", europe)]);
+    let choices = Choices { overwrite: rule_for_all(Rule::Overwrite).overwrite, ..choices };
+    start(&vault, &second.read(), &choices, &()).unwrap();
+    let game = vault.catalog.releases(&[ours]).unwrap().remove(0);
+    assert_eq!(game.shown(Field::Description), Some("Hop across Europe."));
 }
 
 #[test]

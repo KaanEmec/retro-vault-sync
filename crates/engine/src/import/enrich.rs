@@ -398,7 +398,12 @@ impl Settle<'_> {
             let answer = self.answers.of(kind, self.game, look == Look::Differs { personal: true });
             let raw = details.raw.get(&field).cloned();
             let source = details.source;
-            match change(look, self.overwrite.rule(kind), answer, field) {
+            // Another edition's details only fill gaps. Its description may be asked about.
+            let rule = match self.overwrite.rule(kind) {
+                Rule::Overwrite if is_other_edition => Rule::FillGaps,
+                rule => rule,
+            };
+            match change(look, rule, answer, field) {
                 Change::Leave => {}
                 Change::Fill => {
                     catalog.take_field(release, field, details.value(field, current), changes)?;
