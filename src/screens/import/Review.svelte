@@ -142,7 +142,7 @@
         {#each groups as { group, choice, asked, suggestion } (group.id)}
           <GroupChoice {group} {choice} {asked} {suggestion} {systems} onchange={changeGroup} />
         {/each}
-        <Info name={text.import.layout}>
+        <Info name={text.import.format}>
           {plan.source.productName}
           {plan.source.version}
         </Info>
@@ -164,7 +164,7 @@
         />
       {/if}
       {#if withMedia}
-        <Notice icon="image" title={text.import.artwork} text={text.import.artworkText} />
+        <Notice icon="image" title={text.import.mediaMatches} text={text.import.mediaMatchesText} />
       {/if}
     </div>
 

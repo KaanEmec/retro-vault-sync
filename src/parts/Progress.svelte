@@ -18,7 +18,10 @@
   aria-valuemax="100"
   aria-valuenow={percent ?? undefined}
 >
-  <div class={[tone, { open: percent === null }]} style:width="{percent ?? 60}%"></div>
+  <div
+    class={[tone, { open: percent === null }]}
+    style:width={percent === null ? undefined : `${percent}%`}
+  ></div>
 </div>
 
 <style>
@@ -35,8 +38,16 @@
   .bar .bad {
     background: var(--bad);
   }
-  .open {
+  .bar .open {
+    width: 60%;
     animation: sway 1.6s ease-in-out infinite alternate;
+  }
+  /* A bar that stands still would look like 60% done. */
+  @media (prefers-reduced-motion: reduce) {
+    .bar .open {
+      width: 100%;
+      opacity: 0.4;
+    }
   }
   @keyframes sway {
     from {

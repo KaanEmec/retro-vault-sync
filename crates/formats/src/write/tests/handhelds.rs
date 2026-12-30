@@ -109,6 +109,58 @@ fn trimui_write_has_no_list_and_its_pictures_beside_the_games_folder() {
     assert_eq!(game.media[0].1, "Imgs/FBNEO/a.png");
 }
 
+/// The card's own settings keep the games of the PlayStation somewhere else.
+fn moved(id: &str, entry: &str) -> ExportGame {
+    let folders = |name: &str| Some(format!("Consoles/{name}"));
+    let moved = Moved { games: folders("PSX"), pictures: folders("Art") };
+    with_media(
+        id,
+        ExportGame { moved, ..titled(id, "psx", entry, "The Voyage") },
+        MediaType::Cover,
+        "png",
+    )
+}
+
+#[test]
+fn a_moved_console_folder_takes_its_list_pictures_and_caches_along() {
+    let game = moved("onion", "Voyage.m3u");
+    assert_eq!(game.media[0].1, "Consoles/Art/Voyage.png");
+    let caches: Vec<String> =
+        target("onion").delete.iter().map(|path| place(target("onion"), path, &game)).collect();
+    assert_eq!(caches, ["Consoles/PSX/PSX_cache6.db", "Consoles/PSX/PSX_cache2.db"]);
+    let mut card = Card::default();
+    assert_eq!(paths(&card.update("onion", None, &[game])), ["Consoles/PSX/miyoogamelist.xml"]);
+    let list = card.text("Consoles/PSX/miyoogamelist.xml");
+    assert!(list.contains("<path>./Voyage.m3u</path>"), "{list}");
+    assert!(list.contains("<image>./../../Consoles/Art/Voyage.png</image>"), "{list}");
+
+    let game = moved("trimui", "Voyage.m3u");
+    assert_eq!(game.media[0].1, "Consoles/Art/Voyage.png");
+}
+
+#[test]
+fn a_value_is_kept_as_the_launcher_shows_it() {
+    let title = |id: &str, system: &str, title: &str| {
+        kept(target(id), &titled(id, system, "Orbit (World).zip", title), Field::Title)
+    };
+    assert_eq!(title("onion", "gba", "Orbit"), Kept::Same);
+    assert_eq!(title("minui", "gba", "Orbit"), Kept::Same);
+    let long = "Orbit ".repeat(50);
+    assert!(matches!(title("minui", "gba", &long), Kept::As(cut) if long.starts_with(&cut)));
+    assert_eq!(title("garlicos", "arcade", "Orbit"), Kept::Same);
+    assert_eq!(title("garlicos", "gba", "Orbit"), Kept::Nothing);
+    assert_eq!(title("koriki", "gba", "Orbit"), Kept::Perhaps);
+    let of = |id: &str, field, value: &str| {
+        kept(target(id), &game(id, "gba", "Orbit.gba", &[(field, value)]), field)
+    };
+    // No stars, and one player, is what they show without a value.
+    assert_eq!(of("batocera", Field::Rating, "0"), Kept::Same);
+    assert_eq!(of("retropie", Field::Players, "1"), Kept::Same);
+    assert_eq!(of("retropie", Field::Players, "1-4"), Kept::As("4".into()));
+    assert_eq!(of("es-de-linux", Field::Rating, "0.04"), Kept::As("0".into()));
+    assert_eq!(of("batocera", Field::Emulator, "nobody"), Kept::Nothing);
+}
+
 mod miyoo_family_write {
     use super::*;
 

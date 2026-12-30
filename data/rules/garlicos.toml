@@ -18,6 +18,7 @@ steps = [
 help = [
   "BIOS files must be on the same card as the games.",
 ]
+not_established = ["Which emulator starts the games of each console."]
 media_not_kept = [
   "back_cover",
   "physical_media",

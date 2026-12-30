@@ -8,7 +8,7 @@ use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::StoredFile;
 use crate::catalog::questions::{NewQuestion, Proposal};
-use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind};
+use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
 use crate::hash;
 use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
@@ -75,10 +75,14 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
             None => false,
         };
         let same = releases_with(game, &found, &vault.catalog)?;
+        let is_there = |((part, _), file): ((&FoundPart, _), &Option<i64>)| {
+            file.is_some() || (!same.is_empty() && names_files(part))
+        };
+        let parts = game.files().zip(&found).map(is_there).collect();
         compared.games.push(ComparedGame {
             known: known.map(|release| release.id),
             systems: same.into_iter().map(|release| release.system).collect(),
-            parts: found.iter().map(Option::is_some).collect(),
+            parts,
             is_changed,
         });
         for media in &game.media {
@@ -153,14 +157,24 @@ pub(super) fn continues(release: &Release, game: &FoundGame, files: &[Option<i64
     same > 0
 }
 
+/// Playlists and cue sheets. An export writes other paths into them, so on a card they have
+/// other bytes than in the vault.
+pub(super) fn names_files(part: &FoundPart) -> bool {
+    matches!(part.role, Role::Playlist | Role::Descriptor)
+}
+
 /// Releases that hold all files of the game, wherever they came from.
 pub(super) fn releases_with(
     game: &FoundGame,
     files: &[Option<i64>],
     catalog: &Catalog,
 ) -> Result<Vec<Release>> {
-    let ids: HashSet<i64> = files.iter().flatten().copied().collect();
-    if ids.is_empty() || files.contains(&None) {
+    let content = || game.files().zip(files).filter(|((part, _), _)| !names_files(part));
+    let ids: HashSet<i64> = match content().next() {
+        Some(_) => content().filter_map(|(_, file)| *file).collect(),
+        None => files.iter().flatten().copied().collect(),
+    };
+    if ids.is_empty() || content().any(|(_, file)| file.is_none()) {
         return Ok(Vec::new());
     }
     let mut counts: HashMap<i64, usize> = HashMap::new();
@@ -172,7 +186,8 @@ pub(super) fn releases_with(
     complete.sort_unstable();
     let entry = game.files().zip(files).find(|((part, _), _)| part.is_entry);
     // Small files, such as pointers, often have the same bytes. There the name counts too.
-    let is_small = game.files().map(|(_, file)| file.size).sum::<u64>() < 4096;
+    let is_small = game.files().map(|(_, file)| file.size).sum::<u64>() < 4096
+        && !entry.is_some_and(|((part, _), _)| names_files(part));
     let fits = |release: &Release| {
         // An arcade game holds the archives of others, so it is the started one that counts.
         let by_entry = is_small || is_arcade(&release.system) || game.kind != ReleaseKind::Game;

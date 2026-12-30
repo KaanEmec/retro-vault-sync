@@ -81,6 +81,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 
 - Tests sit beside the code and use `fixtures` with temporary folders. A test name says the behaviour: `a_cleared_title_stays_cleared`. Every quirk taken from a launcher has a test.
 - Tests in `engine` take small vaults with invented games from `testing.rs`.
+- `crates/engine/tests/journeys` goes from a source to a device and back through the public functions. Its expected files are written by hand from what the launchers' sources say.
 - Comments explain why, or name the launcher quirk. No comment repeats the code.
 - Library code returns errors, it never panics on input.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm test` pass before a merge.

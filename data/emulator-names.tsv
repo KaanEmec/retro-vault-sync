@@ -1,0 +1,382 @@
+emulator	names
+libretro/2048	2048
+libretro/3dengine	3DEngine
+libretro/81	81 | EightyOne | zx81
+libretro/DoubleCherryGB	DoubleCherryGB
+libretro/FreeIntvTSOverlay	FreeIntvTSOverlay
+libretro/a5200	a5200
+libretro/advanced_tests	Advanced Test
+libretro/amiarcadia	AmiArcadia
+libretro/amiberry	Amiberry
+libretro/anybor	AnyBOR
+libretro/anygm	AnyGM
+libretro/applewin	applewin
+libretro/ardens	Ardens
+libretro/arduous	Arduous
+libretro/armsx2	ARMSX2
+libretro/atari800	Atari800
+libretro/azahar	Azahar
+libretro/azahar_splitscreen	Azahar Splitscreen
+libretro/b2	b2
+libretro/bbkemu	BBKEmu
+libretro/beetle_saturn	Beetle Saturn Super
+libretro/bennugd	BennuGD
+libretro/bk	bk
+libretro/blastem	BlastEm
+libretro/bluemsx	blueMSX
+libretro/bnes	bnes
+libretro/boom3	boom3
+libretro/boytacean	Boytacean
+libretro/brimir	Brimir
+libretro/bsnes-jg	bsnes-jg
+libretro/bsnes2014_accuracy	bsnes 2014 Accuracy
+libretro/bsnes2014_balanced	bsnes 2014 Balanced
+libretro/bsnes2014_performance	bsnes 2014 Performance
+libretro/bsnes_cplusplus98	bsnes C++98 (v085)
+libretro/bsnes_hd_beta	bsnes-hd beta
+libretro/bsnes	bsnes
+libretro/bsnes_mercury_accuracy	bsnes-mercury Accuracy
+libretro/bsnes_mercury_balanced	bsnes-mercury Balanced
+libretro/bsnes_mercury_performance	bsnes-mercury Performance
+libretro/cannonball	Cannonball
+libretro/cap32	Caprice32
+libretro/cdi2015	Philips CDi 2015
+libretro/cemu	Cemu
+libretro/chailove	ChaiLove
+libretro/chimerasnes	ChimeraSNES
+libretro/citra2018	Citra 2018
+libretro/citra_canary	Citra Canary
+libretro/citra	Citra
+libretro/clownmdemu	ClownMDEmu
+libretro/colortvgame	Color TV-Game Simulator
+libretro/coolbaremu	coolbaremu
+libretro/craft	Craft
+libretro/crocods	CrocoDS
+libretro/cruzes	Cruzes
+libretro/cubspielecom	Cub Spiele.Com
+libretro/daphne	Daphne
+libretro/desmume2015	DeSmuME 2015
+libretro/desmume	DeSmuME
+libretro/dice	DICE
+libretro/dingooemu	dingooemu
+libretro/dinothawr	Dinothawr
+libretro/directxbox	DirectXBox
+libretro/dirksimple	DirkSimple
+libretro/dolphin_launcher	Dolphin Launcher
+libretro/dolphin	Dolphin
+libretro/dosbox_core	DOSBox-core
+libretro/dosbox	DOSBox-X
+libretro/dosbox_pure	DOSBox-pure
+libretro/dosbox_svn_ce	DOSBox-SVN CE
+libretro/dosbox_svn	DOSBox-SVN
+libretro/doukutsu_rs	doukutsu-rs
+libretro/duckstation	DuckStation
+libretro/easyrpg	EasyRPG Player
+libretro/ecwolf	ECWolf
+libretro/eduke32	EDuke32
+libretro/eka2l1	EKA2L1
+libretro/emucv	EmuCV
+libretro/emuscv	EmuSCV
+libretro/emux_chip8	Emux CHIP-8
+libretro/emux_gb	Emux GB
+libretro/emux_nes	Emux NES
+libretro/emux_sms	Emux SMS
+libretro/ep128emu_core	ep128emu-core | ep128emu
+libretro/fake08	FAKE-08 | Fake8
+libretro/fbalpha2012_cps1	FB Alpha 2012 CPS-1
+libretro/fbalpha2012_cps2	FB Alpha 2012 CPS-2
+libretro/fbalpha2012_cps3	FB Alpha 2012 CPS-3
+libretro/fbalpha2012	FB Alpha 2012
+libretro/fbalpha2012_neogeo	FB Alpha 2012 Neo Geo
+libretro/fbneo_cps12	FinalBurn Neo (cps12 subset)
+libretro/fbneo	FinalBurn Neo | FinalBurn Neo | fbn_minui | fbneo_xtreme_amped | km_fbneo_xtreme_amped
+libretro/fbneo_neogeo	FinalBurn Neo (neogeo subset)
+libretro/fceumm	FCEUmm
+libretro/ffmpeg	FFmpeg
+libretro/fixgb	fixGB
+libretro/fixnes	fixNES
+libretro/flashem	FlashEm
+libretro/flycast_gles2	Flycast GLES2
+libretro/flycast	Flycast | flycast2021 | flycast2021le | flycast_xtreme | flycastvl
+libretro/fmsx	fMSX
+libretro/freechaf	FreeChaF
+libretro/freeintv	FreeIntv
+libretro/freej2me	FreeJ2ME
+libretro/freej2me_plus	FreeJ2ME-Plus
+libretro/frodo	Frodo
+libretro/fsuae	FS-UAE
+libretro/funacan	Funacan
+libretro/fuse	Fuse
+libretro/galaksija	galaksija
+libretro/gambatte	Gambatte | gambatte_gb | gambatte_plus
+libretro/gametank	GameTank
+libretro/gba_ds	GBA DS
+libretro/gearboy	Gearboy
+libretro/gearcoleco	Gearcoleco
+libretro/geargrafx	Geargrafx
+libretro/gearlynx	Gearlynx
+libretro/gearsystem	Gearsystem
+libretro/geartowns	Geartowns
+libretro/genesis_plus_gx	Genesis Plus GX | genesis_plus_gx_EX | genesis_plus_gx_expanded | genesisplusgx-expanded
+libretro/genesis_plus_gx_wide	Genesis Plus GX Wide
+libretro/geolith	Geolith
+libretro/gme	Game Music Emu
+libretro/gong	Gong
+libretro/gpsp	gpSP | gpsp_plus
+libretro/gw	GW | Handheld Electronic
+libretro/hakux-lr	hakuX-lr
+libretro/handy	Handy
+libretro/hatari2014	Hatari2014
+libretro/hatari	hatari
+libretro/hatarib	hatarib
+libretro/hbmame	HBMAME (Git)
+libretro/higan_sfc	nSide (Super Famicom Accuracy)
+libretro/holani	Holani
+libretro/hyperscanemu	hyperscanemu
+libretro/hypseushw	Daphne (HypseusHW)
+libretro/imageviewer	Imageviewer
+libretro/irogb	IroGB
+libretro/ishiiruka	Ishiiruka
+libretro/jaxe	JAXE
+libretro/jgenesis	jgenesis
+libretro/jollycv	JollyCV
+libretro/jumpnbump	jumpnbump
+libretro/kronos	Kronos
+libretro/lavaxemu	lavaxemu
+libretro/linuxloader	linuxloader
+libretro/lowresnx	lowresnx
+libretro/lutro	Lutro
+libretro/m2000	M2000
+libretro/makecode_arcade	MakeCode Arcade
+libretro/mame2000	MAME 2000 (0.37b5)
+libretro/mame2003	MAME 2003 (0.78)
+libretro/mame2003_midway	MAME 2003 Midway (0.78)
+libretro/mame2003_plus	MAME 2003-Plus | mame078plus
+libretro/mame2009	MAME 2009 (0.135u4)
+libretro/mame2010	MAME 2010 (0.139) | mame0139
+libretro/mame2015	MAME 2015 (0.160)
+libretro/mame2016	MAME 2016 (0.174)
+libretro/mame	MAME
+libretro/mamearcade	MAME (Git)
+libretro/mamemess	MESS (Git)
+libretro/mcsoftserve	mcsoftserve
+libretro/mednafen_gba	Beetle GBA
+libretro/mednafen_lynx	Beetle Lynx
+libretro/mednafen_ngp	Beetle NeoPop | Beetle NeoPop | B. NeoPop
+libretro/mednafen_pce_fast	Beetle PCE Fast
+libretro/mednafen_pce	Beetle PCE
+libretro/mednafen_pcfx	Beetle PC-FX
+libretro/mednafen_psx_hw	Beetle PSX HW
+libretro/mednafen_psx	Beetle PSX
+libretro/mednafen_saturn	Beetle Saturn
+libretro/mednafen_snes	Beetle bsnes
+libretro/mednafen_supafaust	Beetle Supafaust
+libretro/mednafen_supergrafx	Beetle SuperGrafx
+libretro/mednafen_vb	Beetle VB
+libretro/mednafen_wswan	Beetle WonderSwan | Beetle Cygne | B. Cygne
+libretro/melonds	melonDS
+libretro/melondsds	melonDS DS
+libretro/mesen-s	Mesen-S
+libretro/mesen2	MesenCE
+libretro/mesen	Mesen
+libretro/mess2015	MESS 2015 (0.160)
+libretro/meteor	Meteor
+libretro/mgba	mGBA
+libretro/mgba_splitscreen	mGBA Splitscreen
+libretro/minivmac	MinivmacII
+libretro/mkxp-z	mkxp-z
+libretro/mojozork	mojozork
+libretro/moonlight	Moonlight
+libretro/mpv	MPV
+libretro/mrboom	Mr.Boom
+libretro/mrpemu	mrpemu
+libretro/mu	Mu
+libretro/mupen64plus_next_develop	Mupen64Plus-Next
+libretro/mupen64plus_next_gles2	mupen64plus_next_gles2
+libretro/mupen64plus_next_gles3	mupen64plus_next_gles3
+libretro/mupen64plus_next	Mupen64Plus-Next
+libretro/my386	my386
+libretro/n64emu	n64emu
+libretro/native32emu	native32emu
+libretro/nekop2	Neko Project II
+libretro/neocd	NeoCD
+libretro/nes	nes
+libretro/nestopia	Nestopia | Nestopia UE
+libretro/noods	NooDS
+libretro/np2kai	Neko Project II Kai
+libretro/nside_sfc_balanced	nSide (Super Famicom Balanced)
+libretro/nuance	Nuance
+libretro/numero	Numero
+libretro/nxengine	NXEngine
+libretro/o2em	O2EM
+libretro/oberon	Oberon
+libretro/odin	Odin
+libretro/omicron	Omicron
+libretro/opencdi	OpenCDI
+libretro/openlara	OpenLara
+libretro/openmsx	openMSX
+libretro/opentyrian	OpenTyrian
+libretro/opera	Opera
+libretro/panda3ds	Panda3DS
+libretro/parallel_dc	ParaLLEl DC
+libretro/parallel_gx1	ParaLLEl GX1
+libretro/parallel_gx2	ParaLLEl GX2
+libretro/parallel_n64_debug	ParaLLEl (Debug)
+libretro/parallel_n64	ParaLLEl N64
+libretro/parallel_ps3	ParaLLEl PS3
+libretro/parallel_ps4	ParaLLEl PS4
+libretro/parallel_psp	ParaLLEl PSP
+libretro/parallel_xbox360	ParaLLEl Xbox360
+libretro/parallel_xbox	ParaLLEl Xbox
+libretro/pascal_pong	PascalPong
+libretro/pcee2	PCEE2
+libretro/pcem	PCem
+libretro/pcsx1	PCSX1
+libretro/pcsx2	LRPS2
+libretro/pcsx_rearmed_interpreter	PCSX ReARMed [Interpreter]
+libretro/pcsx_rearmed	PCSX-ReARMed
+libretro/pcsx_rearmed_neon	PCSX ReARMed [NEON]
+libretro/pd777	PD777
+libretro/picodrive	PicoDrive
+libretro/piece	piece-emu
+libretro/play	Play!
+libretro/playdiaemu	playdiaemu
+libretro/pocketcdg	PocketCDG
+libretro/pokemini	PokeMini
+libretro/pokket	Pokket
+libretro/pom2	POM2
+libretro/potator	Potator
+libretro/ppsspp	PPSSPP
+libretro/prboom	PrBoom
+libretro/prosystem	ProSystem
+libretro/puae2021	PUAE 2021
+libretro/puae	PUAE
+libretro/puzzlescript	puzzlescript
+libretro/px68k	PX68k
+libretro/qemu	QEMU
+libretro/quasi88	QUASI88
+libretro/quicknes	QuickNES
+libretro/race	RACE
+libretro/radio	Radio
+libretro/redbook	Redbook
+libretro/reminiscence	REminiscence
+libretro/remotejoy	RemoteJoy
+libretro/retro8	Retro8
+libretro/retrodream	RetroDream
+libretro/riverhorse	Riverhorse
+libretro/romcleaner	romcleaner
+libretro/rp6502	Picocomputer 6502
+libretro/rpcs3	RPCS3
+libretro/rust_dos	rust-dos
+libretro/rustation	Rustation
+libretro/rustynes	RustyNES
+libretro/same_cdi	SAME CDi (Git)
+libretro/sameboy	SameBoy
+libretro/sameduck	SameDuck
+libretro/scummvm	ScummVM
+libretro/shadps4	shadPS4
+libretro/simcp	SimCoupe
+libretro/skyemu	SkyEmu
+libretro/sm2	SM2-Emu
+libretro/smsplus	SMS Plus GX
+libretro/snes9x2002	Snes9x 2002
+libretro/snes9x2005	Snes9x 2005
+libretro/snes9x2005_plus	Snes9x 2005 Plus
+libretro/snes9x2010	Snes9x 2010
+libretro/snes9x	Snes9x
+libretro/snowfishemu	snowfishemu
+libretro/spmp8000emu	spmp8000emu
+libretro/squirreljme	SquirrelJME
+libretro/stella2014	Stella 2014
+libretro/stella2023	Stella 2023
+libretro/stella	Stella
+libretro/stonesoup	Dungeon Crawl Stone Soup
+libretro/superbroswar	superbroswar
+libretro/supermodel	Supermodel
+libretro/supersnes9x	SuperSnes9x
+libretro/swanstation	SwanStation
+libretro/tamalibretro	TamaLIBretro
+libretro/tempgba	TempGBA
+libretro/test	Test
+libretro/test_netplay	netplay-test
+libretro/testaudio_callback	TestAudio Callback
+libretro/testaudio_no_callback	TestAudio NoCallback
+libretro/testaudio_playback_wav	TestAudio Playback Wav
+libretro/testgl_compute_shaders	TestGL ComputeShaders
+libretro/testgl_ff	TestGL (FF)
+libretro/testgl	TestGL
+libretro/testinput_buttontest	Button Test
+libretro/testretroluxury	Test RetroLuxury
+libretro/testsw	TestSW
+libretro/testsw_vram	TestSW VRAM
+libretro/testvulkan_async_compute	TestVulkan AsyncCompute
+libretro/testvulkan	TestVulkan
+libretro/tgbdual	TGB Dual
+libretro/tgpulse_next_m1	TGPulse-Next-M1
+libretro/theodore	theodore
+libretro/thepowdertoy	ThePowderToy
+libretro/tia	Tia
+libretro/tic80	TIC-80
+libretro/trident	Trident
+libretro/tyrquake	TyrQuake
+libretro/uae4arm	UAE4ARM
+libretro/ume2015	UME 2015 (0.160)
+libretro/uw8	MicroW8
+libretro/uzdoom	UZDoom
+libretro/uzem	uzem
+libretro/v_bear	V-Bear
+libretro/vaporspec	VaporSpec
+libretro/vba_next	VBA Next
+libretro/vbam	VBA-M
+libretro/vecx	vecx
+libretro/vemulator	VeMUlator
+libretro/vice_x128	VICE x128
+libretro/vice_x64	VICE x64 | VICE x64 Fast
+libretro/vice_x64dtv	VICE x64dtv
+libretro/vice_x64sc	VICE x64sc | VICE x64sc Accurate
+libretro/vice_xcbm2	VICE xcbm2
+libretro/vice_xcbm5x0	VICE xcbm5x0
+libretro/vice_xpet	VICE xpet
+libretro/vice_xplus4	VICE xplus4
+libretro/vice_xscpu64	VICE xscpu64
+libretro/vice_xvic	VICE xvic
+libretro/video_capture	Video Capture Device
+libretro/video_processor	V4L2
+libretro/vidtest	vidtest
+libretro/vircon32	Vircon32
+libretro/virtualjaguar	Virtual Jaguar
+libretro/virtualxt	virtualxt
+libretro/vita3k	Vita3K
+libretro/vitaquake2-rogue	vitaQuake 2 [Rogue]
+libretro/vitaquake2-xatrix	vitaQuake 2 [Xatrix]
+libretro/vitaquake2-zaero	vitaQuake 2 [Zaero]
+libretro/vitaquake2	vitaQuake 2
+libretro/vitaquake3	vitaQuake 3
+libretro/vitavoyager	vitaVoyager
+libretro/vxpemu	vxpemu
+libretro/wasm4	WASM-4
+libretro/wqxemu	wqxemu
+libretro/x16emu	x16emu
+libretro/x1	x1 | X Millennium
+libretro/x64sdl	VICE SDL
+libretro/xemu	xemu
+libretro/xenia_edge	Xenia Edge
+libretro/xrick	XRick
+libretro/yabasanshiro	YabaSanshiro | yabasanshiro_libretro
+libretro/yabause	Yabause
+libretro/yaps2	yaps2
+libretro/ymir	Emir
+libretro/zcdi	zcdi
+libretro/zesarpcw	ZEsarPCW
+azahar	Azahar Shortcut
+dolphin	dolphin-gui
+eden	Eden Nightly
+melonds	melonDS Nightly
+oricutron	oricutron-atmos
+pcsx2	pcsx2-16 | pcsx2-nogui
+ppsspp	PPSSPPSDL | PPSSPP 1.17.1 - OpenGL
+rpcs3	RPCS3 Directory | RPCS3 Game Serial | RPCS3 ISO | RPCS3 Shortcut
+ryujinx	Ryubing
+shadps4	ShadPS4 Shortcut | ShadPS4 Shortcuts | shadPS4 Game Serial | shadPS4 eboot.bin
+xenia-canary	xenia-manager
+xroar	XRoar CoCo 2 NTSC | XRoar CoCo 2 PAL | XRoar Dragon 32 | XRoar Dragon 64 | xroar-cocous

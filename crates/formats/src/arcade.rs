@@ -211,6 +211,12 @@ impl SetList {
         self.games.get(set).map(|game| game.description.as_str())
     }
 
+    /// The files a complete archive of this one set holds, if it doesn't borrow any.
+    pub(crate) fn roms(&self, set: &str) -> impl Iterator<Item = &Rom> {
+        let roms = self.games.get(set).into_iter().flat_map(|game| &game.roms);
+        roms.filter(|rom| !rom.nodump && !rom.optional)
+    }
+
     pub fn parent(&self, set: &str) -> Option<&str> {
         self.games.get(set)?.cloneof.as_deref()
     }

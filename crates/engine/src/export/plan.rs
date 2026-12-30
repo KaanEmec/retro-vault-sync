@@ -3,6 +3,7 @@
 
 use super::assign::{Assigner, Rivals};
 use super::destination::size_on_drive;
+use super::file_names::FileSystem;
 use super::gather::{Draft, gather};
 use super::lists::{self, List};
 use super::manifest::Manifest;
@@ -17,11 +18,10 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::arcade::{self, SetList};
-use formats::model::ExportGame;
+use formats::model::{ExportGame, Moved};
 use formats::rules::{self, Target};
 use formats::systems;
-use formats::write::place as place_in;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 
@@ -57,6 +57,8 @@ pub(super) fn build(
         Ok((drafts, losses, checker, hashes))
     })?;
 
+    let mut notices = look.notices;
+    follow_settings(&mut drafts, &request, target, &look.rules, &mut notices);
     let mut files = Vec::new();
     let mut assigner = Assigner::new(vault, target, &look.file_system, &look.rules);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
@@ -85,14 +87,6 @@ pub(super) fn build(
         }
     }
 
-    let folders: BTreeSet<(String, String)> = games
-        .iter()
-        .filter(|game| game.excluded.is_none())
-        .map(|game| (game.listed.folder.clone(), place_in(target, &target.roms.path, &game.listed)))
-        .collect();
-    let folders: Vec<_> = folders.into_iter().collect();
-    let mut notices = look.notices;
-    notices.extend(place::moved_folders(&request.root, target, &folders));
     let (losses, covers) = losses.finish();
     let mut plan = Plan {
         target,
@@ -122,6 +116,22 @@ pub(super) fn build(
         plan.blockers.push(Blocker::Space { missing });
     }
     Ok(plan)
+}
+
+/// Onion and TrimUI cards can keep a console's games and pictures anywhere.
+fn follow_settings(
+    drafts: &mut [Draft],
+    request: &Request,
+    target: &Target,
+    rules: &[FileSystem],
+    notices: &mut Vec<Notice>,
+) {
+    let mut known: HashMap<String, Moved> = HashMap::new();
+    for draft in drafts.iter_mut().filter(|draft| draft.game.excluded.is_none()) {
+        let listed = &mut draft.game.listed;
+        let find = || place::moved(&request.root, target, listed, rules, notices);
+        listed.moved = known.entry(listed.folder.clone()).or_insert_with(find).clone();
+    }
 }
 
 fn arcade_list(request: &Request) -> Result<Option<SetList>> {

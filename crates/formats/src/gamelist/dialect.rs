@@ -26,6 +26,8 @@ pub struct Dialect {
     rating_in_tenths: bool,
     /// Several genres are separated by a comma instead of the vault's `; `.
     genres_with_comma: bool,
+    /// Regions and languages are the short codes that choose a flag, such as `eu` and `en,fr`.
+    short_codes: bool,
     /// The program only reads a list again when its size changes (Allium).
     pub(super) size_must_change: bool,
     /// Elements and attributes the program doesn't know are gone after it saves its list,
@@ -66,6 +68,7 @@ static CLASSIC: Dialect = Dialect {
     one_player_number: true,
     rating_in_tenths: false,
     genres_with_comma: false,
+    short_codes: false,
     size_must_change: false,
     forgets_unknown_tags: true,
 };
@@ -144,8 +147,25 @@ static BATOCERA: Dialect = Dialect {
     last_counts: true,
     any_case_flags: true,
     one_player_number: false,
+    short_codes: true,
     ..RETROPIE
 };
+
+/// From `LangParser.cpp` of batocera-emulationstation.
+const REGIONS: [(&str, &str); 9] = [
+    ("USA", "us"),
+    ("Europe", "eu"),
+    ("World", "wr"),
+    ("Japan", "jp"),
+    ("Brazil", "br"),
+    ("Russia", "ru"),
+    ("Korea", "kr"),
+    ("China", "cn"),
+    ("India", "in"),
+];
+/// The languages whose code there isn't the usual one.
+const LANGUAGES: [(&str, &str); 5] =
+    [("Ja", "jp"), ("Ko", "kr"), ("Zh", "cn"), ("El", "gr"), ("Sv", "sw")];
 
 static RETROBAT: Dialect = Dialect { backslashes: true, ..BATOCERA };
 
@@ -157,6 +177,8 @@ static RECALBOX: Dialect = Dialect {
     forgets_unknown_tags: true,
     ..RETROPIE
 };
+
+static ALLIUM: Dialect = Dialect { rating_in_tenths: true, ..MIYOO };
 
 /// `miyoogamelist.xml` and the `gamelist.xml` of spruceOS and Allium. Onion reads only name
 /// and image, but a list from another program may hold more, and that is worth keeping.
@@ -180,7 +202,8 @@ impl Dialect {
             "recalbox" => &RECALBOX,
             "arkos" | "darkos" => &ARKOS,
             "emulationstation" => &CLASSIC,
-            "onion" | "miyoo-stock" | "spruceos" | "allium" | "koriki" => &MIYOO,
+            "allium" => &ALLIUM,
+            "onion" | "miyoo-stock" | "spruceos" | "koriki" => &MIYOO,
             _ => &RETROPIE,
         }
     }
@@ -234,6 +257,18 @@ impl Dialect {
             Field::Genre if self.genres_with_comma => {
                 Some(raw.split(',').map(str::trim).collect::<Vec<_>>().join("; "))
             }
+            Field::Region if self.short_codes => {
+                let known = REGIONS.iter().find(|(_, code)| code.eq_ignore_ascii_case(raw));
+                Some(known.map_or(raw, |(name, _)| *name).to_string())
+            }
+            Field::Language if self.short_codes => {
+                let name = |code: &str| {
+                    let known =
+                        LANGUAGES.iter().find(|(_, short)| short.eq_ignore_ascii_case(code));
+                    known.map_or_else(|| capitalised(code), |(name, _)| name.to_string())
+                };
+                Some(raw.split(',').map(str::trim).map(name).collect::<Vec<_>>().join("; "))
+            }
             _ => Some(raw.to_string()),
         };
         value.map_or(Value::Odd, Value::Known)
@@ -245,8 +280,27 @@ impl Dialect {
         if value.is_empty() {
             return Some(String::new());
         }
+        let text = self.convert(field, value)?;
+        match self.decode(field, &text) {
+            Value::Known(_) => Some(text),
+            Value::NotKnown => Some(String::new()),
+            Value::Odd => None,
+        }
+    }
+
+    /// What the program makes of a vault value. `None` when it can't be converted.
+    pub(crate) fn shown(&self, field: Field, value: &str) -> Option<String> {
+        let text = self.convert(field, value)?;
+        match self.decode(field, &text) {
+            Value::Known(shown) => Some(shown),
+            Value::NotKnown => Some(text),
+            Value::Odd => None,
+        }
+    }
+
+    fn convert(&self, field: Field, value: &str) -> Option<String> {
         let digits = |text: &str| text.replace(['-', ':'], "");
-        let text = match field {
+        Some(match field {
             Field::Rating if self.rating_in_tenths => {
                 format!("{}", (value.parse::<f64>().ok()? * 10.0).round() / 10.0)
             }
@@ -260,14 +314,21 @@ impl Dialect {
                 value.rsplit('-').next().unwrap_or_default().to_string()
             }
             Field::Genre if self.genres_with_comma => value.replace("; ", ", "),
+            // There is room for one region.
+            Field::Region if self.short_codes => {
+                let code = |name: &str| REGIONS.iter().find(|(known, _)| *known == name);
+                value.split("; ").find_map(code).map_or(value, |(_, code)| *code).to_string()
+            }
+            Field::Language if self.short_codes => {
+                let code = |name: &str| {
+                    let known = LANGUAGES.iter().find(|(known, _)| *known == name);
+                    known.map_or_else(|| name.to_lowercase(), |(_, code)| code.to_string())
+                };
+                value.split("; ").map(code).collect::<Vec<_>>().join(",")
+            }
             // Control characters are not allowed in XML, not even as `&#7;`.
             _ => value.replace(|c: char| c.is_control() && !"\n\t".contains(c), ""),
-        };
-        match self.decode(field, &text) {
-            Value::Known(_) => Some(text),
-            Value::NotKnown => Some(String::new()),
-            Value::Odd => None,
-        }
+        })
     }
 }
 
@@ -278,6 +339,19 @@ pub(super) enum Value {
     NotKnown,
     /// Not in the form this field has.
     Odd,
+}
+
+/// `en` as `En`, and nothing that is longer than a code.
+fn capitalised(code: &str) -> String {
+    match code.as_bytes() {
+        [first, second] if code.is_ascii() => {
+            [first.to_ascii_uppercase(), second.to_ascii_lowercase()]
+                .map(char::from)
+                .iter()
+                .collect()
+        }
+        _ => code.to_string(),
+    }
 }
 
 pub(super) fn is_absolute(path: &str) -> bool {

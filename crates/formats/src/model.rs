@@ -209,6 +209,15 @@ pub struct ExportGame {
     pub fields: Fields,
     /// Written media, relative to the export root, with `/`.
     pub media: Vec<(MediaType, String)>,
+    pub moved: Moved,
+}
+
+/// Folders that a card's own settings name instead of the usual ones, relative to the export
+/// root, with `/`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Moved {
+    pub games: Option<String>,
+    pub pictures: Option<String>,
 }
 
 /// List files for one export. Paths are relative to the export root, with `/`.

@@ -82,7 +82,9 @@
       {#if details.examples.length}
         <ul>
           {#each details.examples as game (game.id)}
-            <li>{game.title}</li>
+            <li>
+              <Button kind="link" onclick={() => app.openGame(game.id)}>{game.title}</Button>
+            </li>
           {/each}
         </ul>
         {#if details.games > details.examples.length}

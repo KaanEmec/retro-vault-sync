@@ -260,7 +260,7 @@
     line-height: 1.5;
     color: inherit;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--field);
     border-radius: 7px;
     resize: vertical;
   }

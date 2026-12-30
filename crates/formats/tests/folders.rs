@@ -4,6 +4,8 @@ use formats::systems::{Folder, FolderSet, all, find, folders, get};
 use std::collections::HashMap;
 
 const HANDHELDS: &str = include_str!("data/handheld-folders.tsv");
+/// Written by `data/build/crosswalk.py`.
+const CROSSWALK: &str = include_str!("../../../data/build/crosswalk-differences.tsv");
 
 /// Where our tables differ from the research on purpose: target, console, research, ours, why.
 const DIFFERENCES: [(&str, &str, &str, &str, &str); 8] = [
@@ -163,11 +165,55 @@ fn folders_of_the_batocera_family_differ_in_small_ways() {
     assert_eq!(folder("knulli", "segacd").name, "segacd");
     assert_eq!(folder("batocera", "atarilynx").name, "lynx");
     assert_eq!(folder("batocera", "wonderswancolor").name, "wswanc");
-    // RetroBat 8.4.1 renamed gw.
     assert_eq!(folder("retrobat", "gameandwatch").name, "gameandwatch");
     assert_eq!(folder("batocera", "cps2").name, "fbneo");
     assert_eq!(folder("batocera", "cps2").arcade_set, "fbneo");
     assert_eq!(folder("retrobat", "cps2").name, "cps2");
+}
+
+#[test]
+fn folders_that_were_renamed_are_known_by_both_names_and_written_by_the_new_one() {
+    for (target, former, system, name) in [
+        ("retrobat", "gw", "gameandwatch", "gameandwatch"),
+        ("retrobat", "zinc", "psxarcade", "psxarcade"),
+        ("batocera", "segacd", "segacd", "megacd"),
+        ("batocera", "o2em", "odyssey2", "odyssey2"),
+    ] {
+        assert_eq!(consoles(target, former), [system], "{target}");
+        assert_eq!(folder(target, system).name, name);
+    }
+    assert_eq!(folder("retrobat", "gameandwatch").former, ["gw before 8.4.1"]);
+}
+
+#[test]
+fn a_console_that_batocera_lists_without_an_emulator_has_no_folder_but_a_reason() {
+    for system in ["triforce", "j2me"] {
+        assert!(set("batocera").for_system(system).is_none(), "{system}");
+        assert!(set("batocera").unsupported(system).unwrap().contains("no emulator"));
+    }
+    assert_eq!(set("batocera").unsupported("psx"), None);
+    assert!(set("knulli").for_system("j2me").is_some());
+}
+
+#[test]
+fn a_console_without_a_default_emulator_says_why() {
+    for (name, set) in rule_files() {
+        for folder in set.iter().filter(|folder| folder.default_emulator.is_empty()) {
+            assert!(!folder.emulator_note.is_empty(), "{name}: {}", folder.system);
+        }
+    }
+    assert!(folder("vault", "psx").emulator_note.contains("asks for a core"));
+    assert!(folder("miyoo-stock", "gba").emulator_note.starts_with("Not known"));
+}
+
+#[test]
+fn default_emulators_of_retropie_put_the_most_common_device_first() {
+    let of = |system| folder("retropie", system);
+    assert_eq!(of("snes").default_emulator, "lr-snes9x or lr-snes9x2010 or lr-snes9x2002");
+    assert!(of("snes").emulator_note.contains("lr-snes9x2010 on Raspberry Pi 2"));
+    assert_eq!(of("psx").default_emulator, "lr-pcsx-rearmed");
+    assert_eq!(of("vectrex").emulator_note, "");
+    assert!(of("arcade").emulator_note.contains("asks on the first start"));
 }
 
 #[test]
@@ -245,4 +291,17 @@ fn handheld_folders_match_the_research_table_or_a_listed_difference() {
     let mut listed = listed.to_vec();
     listed.sort();
     assert_eq!(differences, listed);
+}
+
+#[test]
+fn every_difference_to_the_first_list_of_names_has_a_reason_and_is_up_to_date() {
+    for line in CROSSWALK.lines().skip(1) {
+        let [target, _, _, system, name, reason] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        assert!(!reason.is_empty(), "{line}");
+        if !system.is_empty() {
+            assert_eq!(folder(target, system).name, name, "{line}");
+        }
+    }
 }

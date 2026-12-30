@@ -1,89 +1,89 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-3do	3do		.chd .CHD .cue .CUE .iso .ISO .zip .ZIP						
-ags	ags		.exe .EXE						
-amiga	amiga		.adf .ADF .adz .ADZ .chd .CHD .cue .CUE .dms .DMS .hdf .HDF .hdz .HDZ .ipf .IPF .lha .LHA .m3u .M3U .sh .SH .uae .UAE .zip .ZIP						
-amiga1200	amiga		.adf .ADF .adz .ADZ .chd .CHD .cue .CUE .dms .DMS .hdf .HDF .hdz .HDZ .ipf .IPF .lha .LHA .m3u .M3U .sh .SH .uae .UAE .zip .ZIP					One folder for all Amiga models.	
-amstradcpc	amstradcpc		.cdt .CDT .cpc .CPC .cpr .CPR .dsk .DSK .m3u .M3U .tap .TAP .zip .ZIP	lr-caprice32					
-apple2	apple2		.po .PO .dsk .DSK .nib .NIB						
-arcade	arcade		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP						
-arcadia	arcadia		.bin .BIN .zip .ZIP						
-atari2600	atari2600		.7z .7Z .a26 .A26 .bin .BIN .rom .ROM .zip .ZIP .gz .GZ	lr-stella2014					
-atari5200	atari5200		.7z .7Z .a52 .A52 .bin .BIN .car .CAR .zip .ZIP						
-atari7800	atari7800		.7z .7Z .a78 .A78 .bin .BIN .zip .ZIP	lr-prosystem					
-atari800	atari800		.7z .7Z .atr .ATR .atr.gz .ATR.GZ .atx .ATX .bas .BAS .bin .BIN .car .CAR .cas .CAS .com .COM .dcm .DCM .rom .ROM .xex .XEX .xfd .XFD .xfd.gz .XFD.GZ .zip .ZIP						
-atarijaguar	atarijaguar		.j64 .J64 .jag .JAG .zip .ZIP						
-atarilynx	atarilynx		.7z .7Z .lnx .LNX .zip .ZIP	lr-handy					
-atarist	atarist		.st .ST .stx .STX .img .IMG .m3u .M3U .rom .ROM .raw .RAW .ipf .IPF .ctr .CTR .zip .ZIP						
-atarixe	atari800		.7z .7Z .atr .ATR .atr.gz .ATR.GZ .atx .ATX .bas .BAS .bin .BIN .car .CAR .cas .CAS .com .COM .dcm .DCM .rom .ROM .xex .XEX .xfd .XFD .xfd.gz .XFD.GZ .zip .ZIP					The Atari XE runs Atari 800 programs, with the same emulator.	
-c64	c64		.cmd .CMD .crt .CRT .d64 .D64 .d71 .D71 .d80 .D80 .d81 .D81 .g64 .G64 .prg .PRG .m3u .M3U .t64 .T64 .tap .TAP .x64 .X64 .zip .ZIP .vsf .VSF						
-channelf	channelf		.bin .BIN .rom .ROM .zip .ZIP .7z .7Z						
-coco	coco		.bin .BIN .cas .CAS .wav .WAV .bas .BAS .asc .ASC .dmk .DMK .jvc .JVC .os9 .OS9 .dsk .DSK .vdk .VDK .rom .ROM .ccc .CCC .sna .SNA						
-colecovision	coleco		.bin .BIN .col .COL .rom .ROM .zip .ZIP						
-cps1	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP					FinalBurn Neo plays this board, so its games go there.	
-cps2	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP					FinalBurn Neo plays this board, so its games go there.	
-cps3	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP					FinalBurn Neo plays this board, so its games go there.	
-crvision	crvision		.rom .ROM .zip .ZIP						
-daphne	daphne		.daphne .DAPHNE .ogv .OGV						
-dos	pc		.bat .BAT .com .COM .conf .CONF .cue .CUE .dosz .DOSZ .exe .EXE .ins .INS .ima .IMA .img .IMG .iso .ISO .m3u .M3U .m3u8 .M3U8 .sh .SH .vhd .VHD .zip .ZIP						
-dragon32	dragon32		.bin .BIN .cas .CAS .wav .WAV .bas .BAS .asc .ASC .dmk .DMK .jvc .JVC .os9 .OS9 .dsk .DSK .vdk .VDK .rom .ROM .ccc .CCC .sna .SNA						
-dreamcast	dreamcast		.cdi .CDI .chd .CHD .cue .CUE .gdi .GDI .sh .SH .zip .ZIP .m3u .M3U						
-enterprise	enterprise		.img .IMG .dsk .DSK .tap .TAP .dtf .DTF .wav .WAV .bas .BAS .com .COM .trn .TRN .128						
-fbneo	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP						
-fds	fds		.7z .7Z .nes .NES .fds .FDS .zip .ZIP	lr-nestopia					
-fm7	fm7		.d77 .D77 .t77 .T77 .d88 .D88 .2d .2D						
-gameandwatch	gameandwatch		.mgw .MGW						
-gamegear	gamegear		.7z .7Z .gg .GG .bin .BIN .sms .SMS .zip .ZIP						
-gb	gb		.7z .7Z .gb .GB .zip .ZIP	lr-gambatte					
-gba	gba		.7z .7Z .gba .GBA .zip .ZIP						
-gbc	gbc		.7z .7Z .gbc .GBC .zip .ZIP	lr-gambatte					
-gc	gc		.ciso .CISO .gcm .GCM .gcz .GCZ .iso .ISO .rvz .RVZ .m3u .M3U						
-intellivision	intellivision		.7z .7Z .bin .BIN .int .INT .itv .ITV .rom .ROM .zip .ZIP						
-love	love		.love .LOVE						
-macintosh	macintosh		.txt .TXT .dsk .DSK						
-mame	mame	mame-advmame,mame-libretro,mame-mame4all	.zip .ZIP .7z .7Z						
-mastersystem	mastersystem		.7z .7Z .sms .SMS .bin .BIN .zip .ZIP						
-megadrive	megadrive		.7z .7Z .smd .SMD .bin .BIN .gen .GEN .md .MD .sg .SG .zip .ZIP						
-moto	moto		.fd .FD .k7 .K7 .m5 .M5 .m7 .M7 .rom .ROM .sap .SAP						
-msx	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .m3u .M3U						
-msx2	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .m3u .M3U					One folder for MSX and MSX2. The emulator plays both.	
-n64	n64		.z64 .Z64 .n64 .N64 .v64 .V64 .zip .ZIP						
-nds	nds		.nds .NDS .zip .ZIP						
-neogeo	neogeo		.7z .7Z .chd .CHD .cue .CUE .fba .FBA .iso .ISO .zip .ZIP						
-nes	nes		.7z .7Z .nes .NES .zip .ZIP	lr-fceumm					
-ngp	ngp		.7z .7Z .ngp .NGP .zip .ZIP						
-ngpc	ngpc		.7z .7Z .ngc .NGC .zip .ZIP						
-odyssey2	videopac		.7z .7Z .bin .BIN .zip .ZIP						
-oric	oric		.dsk .DSK .tap .TAP						
-pc88	pc88		.d88 .D88 .cmt .CMT .m3u .M3U .t88 .T88						
-pc98	pc98	np2pi	.2hd .2HD .88d .88D .98d .98D .cmd .CMD .d88 .D88 .d98 .D98 .dup .DUP .fdi .FDI .fdd .FDD .hdd .HDD .hdi .HDI .hdm .HDM .nhd .NHD .thd .THD .tfd .TFD .xdf .XDF .zip .ZIP						
-pcengine	pcengine		.7z .7Z .pce .PCE .ccd .CCD .chd .CHD .cue .CUE .zip .ZIP	lr-beetle-pce-fast					
-pcfx	pcfx		.pce .PCE .ccd .CCD .cue .CUE .iso .ISO .chd .CHD						
-pgm	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP					FinalBurn Neo plays this board, so its games go there.	
-pico8	pico8		.p8 .P8 .png .PNG .zip .ZIP						
-pokemini	pokemini		.min .MIN .zip .ZIP						
-ps2	ps2		.iso .ISO .img .IMG .bin .BIN .mdf .MDF .z .Z .z2 .Z2 .bz2 .BZ2 .dump .DUMP .cso .CSO .chd .CHD .ima .IMA .gz .GZ						
-psp	psp		.chd .CHD .iso .ISO .pbp .PBP .cso .CSO						
-psx	psx		.cue .CUE .cbn .CBN .chd .CHD .img .IMG .iso .ISO .m3u .M3U .mdf .MDF .pbp .PBP .toc .TOC .z .Z .znx .ZNX						
-samcoupe	samcoupe		.dsk .DSK .mgt .MGT .sbt .SBT .sad .SAD						
-saturn	saturn		.chd .CHD .cue .CUE .m3u .M3U .mdf .MDF .zip .ZIP						
-scummvm	scummvm		.sh .SH .svm .SVM						
-sega32x	sega32x		.7z .7Z .32x .32X .smd .SMD .bin .BIN .md .MD .zip .ZIP						
-segacd	segacd		.iso .ISO .cue .CUE .chd .CHD .m3u .M3U						
-sg-1000	sg-1000		.7z .7Z .sg .SG .bin .BIN .zip .ZIP						
-singe	daphne		.daphne .DAPHNE .ogv .OGV					The LaserDisc emulator plays both.	
-snes	snes		.7z .7Z .bin .BIN .bs .BS .smc .SMC .sfc .SFC .fig .FIG .swc .SWC .mgd .MGD .zip .ZIP						
-solarus	solarus		.solarus .SOLARUS .zip .ZIP						
-ti99	ti99		.ctg .CTG						
-tic80	tic80		.tic .TIC .zip .ZIP						
-trs-80	trs-80		.dsk .DSK						
-tvc	tvc		.img .IMG .dsk .DSK .cas .CAS .tvcwav .TVCWAV						
-vectrex	vectrex		.7z .7Z .vec .VEC .gam .GAM .bin .BIN .zip .ZIP	lr-vecx					
-virtualboy	virtualboy		.7z .7Z .vb .VB .zip .ZIP						
-wii	wii		.ciso .CISO .gcm .GCM .gcz .GCZ .iso .ISO .rvz .RVZ .wad .WAD .wbfs .WBFS .m3u .M3U						
-wonderswan	wonderswan		.7z .7Z .ws .WS .zip .ZIP						
-wonderswancolor	wonderswancolor		.7z .7Z .wsc .WSC .zip .ZIP						
-x1	x1		.dx1 .DX1 .zip .ZIP .2d .2D .2hd .2HD .tfd .TFD .d88 .D88 .88d .88D .hdm .HDM .xdf .XDF .dup .DUP .cmd .CMD						
-x68000	x68000		.dim .DIM .hdf .HDF .hdm .HDM .2hd .2HD .d88 .D88 .m3u .M3U .xdf .XDF						
-zmachine	zmachine		.dat .DAT .zip .ZIP .z1 .Z1 .z2 .Z2 .z3 .Z3 .z4 .Z4 .z5 .Z5 .z6 .Z6 .z7 .Z7 .z8 .Z8						
-zx81	zx81		.7z .7Z .p .P .tzx .TZX .t81 .T81 .zip .ZIP						
-zxspectrum	zxspectrum		.7z .7Z .sh .SH .sna .SNA .szx .SZX .z80 .Z80 .tap .TAP .tzx .TZX .gz .GZ .udi .UDI .mgt .MGT .img .IMG .trd .TRD .scl .SCL .dsk .DSK .zip .ZIP .rzx .RZX	lr-fuse					
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+3do	3do		.chd .CHD .cue .CUE .iso .ISO .zip .ZIP	lr-opera						From an optional package.	
+ags	ags		.exe .EXE	ags						From an optional package.	
+amiga	amiga		.adf .ADF .adz .ADZ .chd .CHD .cue .CUE .dms .DMS .hdf .HDF .hdz .HDZ .ipf .IPF .lha .LHA .m3u .M3U .sh .SH .uae .UAE .zip .ZIP							None at first. The optional package installed first becomes it: amiberry, lr-puae, lr-puae2021, lr-uae4arm, uae4all, uae4arm, fs-uae.	
+amiga1200	amiga		.adf .ADF .adz .ADZ .chd .CHD .cue .CUE .dms .DMS .hdf .HDF .hdz .HDZ .ipf .IPF .lha .LHA .m3u .M3U .sh .SH .uae .UAE .zip .ZIP					One folder for all Amiga models.		None at first. The optional package installed first becomes it: amiberry, lr-puae, lr-puae2021, lr-uae4arm, uae4all, uae4arm, fs-uae.	
+amstradcpc	amstradcpc		.cdt .CDT .cpc .CPC .cpr .CPR .dsk .DSK .m3u .M3U .tap .TAP .zip .ZIP	lr-caprice32							
+apple2	apple2		.po .PO .dsk .DSK .nib .NIB	linapple						From an optional package.	
+arcade	arcade		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP							None. RetroPie asks on the first start.	
+arcadia	arcadia		.bin .BIN .zip .ZIP							None. RetroPie asks on the first start, once an optional package is installed.	
+atari2600	atari2600		.7z .7Z .a26 .A26 .bin .BIN .rom .ROM .zip .ZIP .gz .GZ	lr-stella2014							
+atari5200	atari5200		.7z .7Z .a52 .A52 .bin .BIN .car .CAR .zip .ZIP	lr-atari800							
+atari7800	atari7800		.7z .7Z .a78 .A78 .bin .BIN .zip .ZIP	lr-prosystem							
+atari800	atari800		.7z .7Z .atr .ATR .atr.gz .ATR.GZ .atx .ATX .bas .BAS .bin .BIN .car .CAR .cas .CAS .com .COM .dcm .DCM .rom .ROM .xex .XEX .xfd .XFD .xfd.gz .XFD.GZ .zip .ZIP	lr-atari800							
+atarijaguar	atarijaguar		.j64 .J64 .jag .JAG .zip .ZIP	lr-virtualjaguar						From an optional package.	
+atarilynx	atarilynx		.7z .7Z .lnx .LNX .zip .ZIP	lr-handy							
+atarist	atarist		.st .ST .stx .STX .img .IMG .m3u .M3U .rom .ROM .raw .RAW .ipf .IPF .ctr .CTR .zip .ZIP							None at first. The optional package installed first becomes it: hatari-fast, lr-hatari.	
+atarixe	atari800		.7z .7Z .atr .ATR .atr.gz .ATR.GZ .atx .ATX .bas .BAS .bin .BIN .car .CAR .cas .CAS .com .COM .dcm .DCM .rom .ROM .xex .XEX .xfd .XFD .xfd.gz .XFD.GZ .zip .ZIP	lr-atari800				The Atari XE runs Atari 800 programs, with the same emulator.			
+c64	c64		.cmd .CMD .crt .CRT .d64 .D64 .d71 .D71 .d80 .D80 .d81 .D81 .g64 .G64 .prg .PRG .m3u .M3U .t64 .T64 .tap .TAP .x64 .X64 .zip .ZIP .vsf .VSF	vice-x64						From an optional package.	
+channelf	channelf		.bin .BIN .rom .ROM .zip .ZIP .7z .7Z							None. RetroPie asks on the first start.	
+coco	coco		.bin .BIN .cas .CAS .wav .WAV .bas .BAS .asc .ASC .dmk .DMK .jvc .JVC .os9 .OS9 .dsk .DSK .vdk .VDK .rom .ROM .ccc .CCC .sna .SNA	xroar-cocous						From an optional package.	
+colecovision	coleco		.bin .BIN .col .COL .rom .ROM .zip .ZIP							None. RetroPie asks on the first start.	
+cps1	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo			FinalBurn Neo plays this board, so its games go there.		Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+cps2	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo			FinalBurn Neo plays this board, so its games go there.		Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+cps3	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo			FinalBurn Neo plays this board, so its games go there.		Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+crvision	crvision		.rom .ROM .zip .ZIP							None. RetroPie asks on the first start, once an optional package is installed.	
+daphne	daphne		.daphne .DAPHNE .ogv .OGV	daphne						From an optional package.	
+dos	pc		.bat .BAT .com .COM .conf .CONF .cue .CUE .dosz .DOSZ .exe .EXE .ins .INS .ima .IMA .img .IMG .iso .ISO .m3u .M3U .m3u8 .M3U8 .sh .SH .vhd .VHD .zip .ZIP	dosbox						From an optional package.	
+dragon32	dragon32		.bin .BIN .cas .CAS .wav .WAV .bas .BAS .asc .ASC .dmk .DMK .jvc .JVC .os9 .OS9 .dsk .DSK .vdk .VDK .rom .ROM .ccc .CCC .sna .SNA	xroar-dragon32						From an optional package.	
+dreamcast	dreamcast		.cdi .CDI .chd .CHD .cue .CUE .gdi .GDI .sh .SH .zip .ZIP .m3u .M3U							None at first. The optional package installed first becomes it: redream, reicast-audio-alsa, lr-flycast-dev, lr-flycast, reicast-audio-omx, reicast-audio-oss.	
+enterprise	enterprise		.img .IMG .dsk .DSK .tap .TAP .dtf .DTF .wav .WAV .bas .BAS .com .COM .trn .TRN .128	lr-ep128emu						From an optional package.	
+fbneo	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo					Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+fds	fds		.7z .7Z .nes .NES .fds .FDS .zip .ZIP	lr-nestopia							
+fm7	fm7		.d77 .D77 .t77 .T77 .d88 .D88 .2d .2D	xm7						From an optional package.	
+gameandwatch	gameandwatch		.mgw .MGW	lr-gw						From an optional package.	
+gamegear	gamegear		.7z .7Z .gg .GG .bin .BIN .sms .SMS .zip .ZIP	lr-genesis-plus-gx							
+gb	gb		.7z .7Z .gb .GB .zip .ZIP	lr-gambatte							
+gba	gba		.7z .7Z .gba .GBA .zip .ZIP	lr-mgba or lr-gpsp						Differs by device: lr-mgba on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; lr-gpsp on Raspberry Pi 1 or Zero.	
+gbc	gbc		.7z .7Z .gbc .GBC .zip .ZIP	lr-gambatte							
+gc	gc		.ciso .CISO .gcm .GCM .gcz .GCZ .iso .ISO .rvz .RVZ .m3u .M3U							None at first. The optional package installed first becomes it: dolphin-gui, lr-dolphin.	
+intellivision	intellivision		.7z .7Z .bin .BIN .int .INT .itv .ITV .rom .ROM .zip .ZIP							None at first. The optional package installed first becomes it: jzintv, lr-freeintv.	
+love	love		.love .LOVE	love						From an optional package.	
+macintosh	macintosh		.txt .TXT .dsk .DSK							None at first. The optional package installed first becomes it: basilisk, minivmac.	
+mame	mame	mame-advmame,mame-libretro,mame-mame4all	.zip .ZIP .7z .7Z	mame	mame					From an optional package.	
+mastersystem	mastersystem		.7z .7Z .sms .SMS .bin .BIN .zip .ZIP	lr-genesis-plus-gx						Differs by device: lr-genesis-plus-gx on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; none on Raspberry Pi 1 or Zero.	
+megadrive	megadrive		.7z .7Z .smd .SMD .bin .BIN .gen .GEN .md .MD .sg .SG .zip .ZIP	lr-genesis-plus-gx						Differs by device: lr-genesis-plus-gx on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; none on Raspberry Pi 1 or Zero.	
+moto	moto		.fd .FD .k7 .K7 .m5 .M5 .m7 .M7 .rom .ROM .sap .SAP	lr-theodore						From an optional package.	
+msx	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .m3u .M3U							None. RetroPie asks on the first start.	
+msx2	msx		.cas .CAS .rom .ROM .mx1 .MX1 .mx2 .MX2 .col .COL .dsk .DSK .zip .ZIP .m3u .M3U					One folder for MSX and MSX2. The emulator plays both.		None. RetroPie asks on the first start.	
+n64	n64		.z64 .Z64 .n64 .N64 .v64 .V64 .zip .ZIP	mupen64plus-auto or lr-mupen64plus-next or mupen64plus-glide64						Differs by device: mupen64plus-auto on Raspberry Pi 3, Raspberry Pi 2, Raspberry Pi 1 or Zero; lr-mupen64plus-next on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system; mupen64plus-glide64 on PC.	
+nds	nds		.nds .NDS .zip .ZIP	drastic						From an optional package.	
+neogeo	neogeo		.7z .7Z .chd .CHD .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba						Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+nes	nes		.7z .7Z .nes .NES .zip .ZIP	lr-fceumm or lr-quicknes						Differs by device: lr-fceumm on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; lr-quicknes on Raspberry Pi 1 or Zero.	
+ngp	ngp		.7z .7Z .ngp .NGP .zip .ZIP	lr-beetle-ngp							
+ngpc	ngpc		.7z .7Z .ngc .NGC .zip .ZIP	lr-beetle-ngp							
+odyssey2	videopac		.7z .7Z .bin .BIN .zip .ZIP	lr-o2em						From an optional package.	
+oric	oric		.dsk .DSK .tap .TAP	oricutron-atmos						From an optional package.	
+pc88	pc88		.d88 .D88 .cmt .CMT .m3u .M3U .t88 .T88							None at first. The optional package installed first becomes it: quasi88, lr-quasi88.	
+pc98	pc98	np2pi	.2hd .2HD .88d .88D .98d .98D .cmd .CMD .d88 .D88 .d98 .D98 .dup .DUP .fdi .FDI .fdd .FDD .hdd .HDD .hdi .HDI .hdm .HDM .nhd .NHD .thd .THD .tfd .TFD .xdf .XDF .zip .ZIP							None at first. The optional package installed first becomes it: lr-np2kai, np2pi.	
+pcengine	pcengine		.7z .7Z .pce .PCE .ccd .CCD .chd .CHD .cue .CUE .zip .ZIP	lr-beetle-pce-fast							
+pcfx	pcfx		.pce .PCE .ccd .CCD .cue .CUE .iso .ISO .chd .CHD	lr-beetle-pcfx						From an optional package.	
+pgm	fba		.7z .7Z .cue .CUE .fba .FBA .iso .ISO .zip .ZIP	lr-fbneo or pifba	fbneo			FinalBurn Neo plays this board, so its games go there.		Differs by device: lr-fbneo on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; pifba on Raspberry Pi 1 or Zero.	
+pico8	pico8		.p8 .P8 .png .PNG .zip .ZIP							None at first. The optional package installed first becomes it: lr-fake08, lr-retro8.	
+pokemini	pokemini		.min .MIN .zip .ZIP	lr-pokemini						From an optional package.	
+ps2	ps2		.iso .ISO .img .IMG .bin .BIN .mdf .MDF .z .Z .z2 .Z2 .bz2 .BZ2 .dump .DUMP .cso .CSO .chd .CHD .ima .IMA .gz .GZ	pcsx2-nogui						From an optional package.	
+psp	psp		.chd .CHD .iso .ISO .pbp .PBP .cso .CSO	lr-ppsspp						From an optional package.	
+psx	psx		.cue .CUE .cbn .CBN .chd .CHD .img .IMG .iso .ISO .m3u .M3U .mdf .MDF .pbp .PBP .toc .TOC .z .Z .znx .ZNX	lr-pcsx-rearmed						Differs by device: lr-pcsx-rearmed on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, Raspberry Pi 1 or Zero; none on PC.	
+samcoupe	samcoupe		.dsk .DSK .mgt .MGT .sbt .SBT .sad .SAD							None at first. The optional package installed first becomes it: simcoupe, zesarux.	
+saturn	saturn		.chd .CHD .cue .CUE .m3u .M3U .mdf .MDF .zip .ZIP							None at first. The optional package installed first becomes it: yabasanshiro, lr-beetle-saturn, lr-yabause, lr-kronos.	
+scummvm	scummvm		.sh .SH .svm .SVM	scummvm						From an optional package.	
+sega32x	sega32x		.7z .7Z .32x .32X .smd .SMD .bin .BIN .md .MD .zip .ZIP							None. RetroPie asks on the first start.	
+segacd	segacd		.iso .ISO .cue .CUE .chd .CHD .m3u .M3U	lr-genesis-plus-gx						Differs by device: lr-genesis-plus-gx on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, Raspberry Pi 2, PC; none on Raspberry Pi 1 or Zero.	
+sg-1000	sg-1000		.7z .7Z .sg .SG .bin .BIN .zip .ZIP	lr-genesis-plus-gx							
+singe	daphne		.daphne .DAPHNE .ogv .OGV	daphne				The LaserDisc emulator plays both.		From an optional package.	
+snes	snes		.7z .7Z .bin .BIN .bs .BS .smc .SMC .sfc .SFC .fig .FIG .swc .SWC .mgd .MGD .zip .ZIP	lr-snes9x or lr-snes9x2010 or lr-snes9x2002						Differs by device: lr-snes9x on Raspberry Pi 4 or 5, Raspberry Pi 4 with a 32-bit system, Raspberry Pi 3, PC; lr-snes9x2010 on Raspberry Pi 2; lr-snes9x2002 on Raspberry Pi 1 or Zero.	
+solarus	solarus		.solarus .SOLARUS .zip .ZIP	solarus						From an optional package.	
+ti99	ti99		.ctg .CTG	ti99sim						From an optional package.	
+tic80	tic80		.tic .TIC .zip .ZIP	lr-tic80						From an optional package.	
+trs-80	trs-80		.dsk .DSK	sdltrs-model1						From an optional package.	
+tvc	tvc		.img .IMG .dsk .DSK .cas .CAS .tvcwav .TVCWAV	lr-ep128emu						From an optional package.	
+vectrex	vectrex		.7z .7Z .vec .VEC .gam .GAM .bin .BIN .zip .ZIP	lr-vecx							
+virtualboy	virtualboy		.7z .7Z .vb .VB .zip .ZIP	lr-beetle-vb						From an optional package.	
+wii	wii		.ciso .CISO .gcm .GCM .gcz .GCZ .iso .ISO .rvz .RVZ .wad .WAD .wbfs .WBFS .m3u .M3U							None at first. The optional package installed first becomes it: dolphin-gui, lr-dolphin.	
+wonderswan	wonderswan		.7z .7Z .ws .WS .zip .ZIP	lr-beetle-wswan						From an optional package.	
+wonderswancolor	wonderswancolor		.7z .7Z .wsc .WSC .zip .ZIP	lr-beetle-wswan						From an optional package.	
+x1	x1		.dx1 .DX1 .zip .ZIP .2d .2D .2hd .2HD .tfd .TFD .d88 .D88 .88d .88D .hdm .HDM .xdf .XDF .dup .DUP .cmd .CMD	lr-x1						From an optional package.	
+x68000	x68000		.dim .DIM .hdf .HDF .hdm .HDM .2hd .2HD .d88 .D88 .m3u .M3U .xdf .XDF							None at first. The optional package installed first becomes it: px68k, lr-px68k.	
+zmachine	zmachine		.dat .DAT .zip .ZIP .z1 .Z1 .z2 .Z2 .z3 .Z3 .z4 .Z4 .z5 .Z5 .z6 .Z6 .z7 .Z7 .z8 .Z8	frotz						From an optional package.	
+zx81	zx81		.7z .7Z .p .P .tzx .TZX .t81 .T81 .zip .ZIP	lr-81						From an optional package.	
+zxspectrum	zxspectrum		.7z .7Z .sh .SH .sna .SNA .szx .SZX .z80 .Z80 .tap .TAP .tzx .TZX .gz .GZ .udi .UDI .mgt .MGT .img .IMG .trd .TRD .scl .SCL .dsk .DSK .zip .ZIP .rzx .RZX	lr-fuse							

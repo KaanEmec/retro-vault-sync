@@ -1,5 +1,4 @@
 use super::*;
-use crate::dat;
 
 fn beetle(region: &'static str) -> Vec<Need> {
     needs(&Query {
@@ -158,34 +157,44 @@ fn the_lynx_boot_file_is_never_called_missing_or_ready() {
 
 #[test]
 fn a_repacked_arcade_bios_archive_with_the_same_members_still_matches() {
-    let list = dat::parse(
-        "game ( name neogeo description B rom ( name a size 1 crc 0000000a ) rom ( name b size 1 crc 0000000b ) )"
+    let list = SetList::read(
+        r#"<datafile><game name="neogeo" isbios="yes"><description>Invented BIOS</description>
+          <rom name="a.rom" size="1" crc="0000000a"/><rom name="b.rom" size="1" crc="0000000b"/>
+          <rom name="lost.rom" size="1" status="nodump"/></game></datafile>"#
             .as_bytes(),
     )
     .unwrap();
-    let query = Query {
+    let mut needs = needs(&Query {
         system: "neogeo",
         target: "es-de",
         emulator: Some("libretro/geolith"),
         ..Query::default()
-    };
-    let mut need =
-        needs(&query).into_iter().find(|n| n.files.iter().any(|f| f.path == "neogeo.zip")).unwrap();
+    });
+    let holds = |need: &Need| need.files.iter().any(|f| f.path == "neogeo.zip");
+    let at = needs.iter().position(holds).unwrap();
     let repacked = |crcs: &[u32]| Found {
         name: "neogeo.zip".into(),
         md5: "00000000000000000000000000000000".into(),
         members: crcs.iter().map(|&c| Member { crc32: Some(c), ..Member::default() }).collect(),
         ..Found::default()
     };
-    // Without a DAT an archive with another hash is unverified, not wrong.
-    assert_eq!(check(&need, &[repacked(&[10, 11])]), State::Unverified { file: 0, found: 0 });
-    need.files[0].members = list.games[0]
-        .roms
-        .iter()
-        .map(|r| Member { name: r.name.clone(), crc32: r.crc32, ..Member::default() })
-        .collect();
-    assert_eq!(check(&need, &[repacked(&[11, 10])]), State::Satisfied { file: 0, found: 0 });
-    assert_eq!(check(&need, &[repacked(&[10])]), State::Unverified { file: 0, found: 0 });
+    // Without a list an archive with another hash is unverified, not wrong.
+    let unverified = State::Unverified { file: 0, found: 0 };
+    assert_eq!(check(&needs[at], &[repacked(&[10, 11])]), unverified);
+    add_members(&mut needs, &list);
+    assert_eq!(check(&needs[at], &[repacked(&[11, 10])]), State::Satisfied { file: 0, found: 0 });
+    assert_eq!(check(&needs[at], &[repacked(&[10])]), unverified);
+}
+
+#[test]
+fn an_arcade_list_changes_nothing_for_archives_it_does_not_hold() {
+    let list = SetList::read("<datafile></datafile>".as_bytes()).unwrap();
+    for (system, target) in [("neogeo", "batocera"), ("pc60", "batocera"), ("psx", "es-de")] {
+        let before = needs(&Query { system, target, ..Query::default() });
+        let mut after = before.clone();
+        add_members(&mut after, &list);
+        assert_eq!(after, before, "{system}");
+    }
 }
 
 #[test]

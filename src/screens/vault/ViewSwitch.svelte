@@ -41,6 +41,6 @@
   button[aria-pressed='true'] {
     color: var(--accent);
     background: var(--raised);
-    box-shadow: 0 1px 3px #10152520;
+    box-shadow: inset 0 0 0 1px;
   }
 </style>

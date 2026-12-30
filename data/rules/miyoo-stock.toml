@@ -19,6 +19,7 @@ help = [
   "Some consoles show up only after their package is installed on the device.",
   "Games in subfolders show their file names.",
 ]
+not_established = ["Which emulator starts the games of each console."]
 media_not_kept = [
   "back_cover",
   "physical_media",
