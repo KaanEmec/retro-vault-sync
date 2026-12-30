@@ -490,3 +490,37 @@ fn an_import_that_brings_back_a_lost_file_says_so() {
         "{report:?}"
     );
 }
+
+/// Each new plan answers at once, so the screens can show the totals as the person ticks.
+#[test]
+fn size_games_and_losses_follow_the_ticked_consoles_and_media() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = |target, change: &dyn Fn(&mut ExportRequest)| {
+        let mut request = everything(&desk, target, "card");
+        change(&mut request);
+        plan_export(&desk.app, request).unwrap()
+    };
+    let full = plan("es-de-linux", &|_| {});
+    let without_covers =
+        plan("es-de-linux", &|request| request.media.retain(|kind| *kind != MediaType::Cover));
+    assert_eq!(without_covers.games, full.games);
+    assert!(without_covers.bytes < full.bytes);
+    let without_psx =
+        plan("es-de-linux", &|request| request.scope.systems.retain(|id| id != "psx"));
+    let psx = without_psx.systems.iter().find(|system| system.system == "psx").unwrap();
+    assert_eq!((without_psx.games, psx.chosen, psx.bytes), (full.games - 1, 0, 0));
+    assert!(without_psx.bytes < without_covers.bytes);
+    // Only the PlayStation game has a field that only the old library knows.
+    let unknown =
+        |plan: &crate::export::ExportPlan| plan.losses.iter().any(|loss| loss.kind == "unknown");
+    assert!(unknown(&full) && !unknown(&without_psx));
+
+    let covers_lost = |plan: &crate::export::ExportPlan| {
+        plan.losses.iter().any(|loss| loss.media_kind == Some(MediaType::Cover))
+    };
+    assert!(covers_lost(&plan("minui", &|_| {})));
+    assert!(!covers_lost(&plan("minui", &|request| request
+        .media
+        .retain(|kind| *kind != MediaType::Cover))));
+}
