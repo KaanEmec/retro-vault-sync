@@ -7,12 +7,14 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use formats::arcade::has_sets;
 use formats::dat::name_key;
 use formats::names::{self, title_key};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
 
 use crate::{Error, Result, hash};
 
+pub mod database_details;
 pub mod database_download;
 pub mod database_files;
 pub mod database_sources;
@@ -98,8 +100,20 @@ pub struct Reference {
     /// of one kind the first database decides. Recognition asks before such a match changes a
     /// game that has a match already.
     dbs: Vec<Connection>,
+    /// Whether each database has details of games, as added files can.
+    has_details: Vec<bool>,
     /// Titles per database and console, read on the first unknown name.
     titles: RefCell<HashMap<(usize, String), Vec<Candidate>>>,
+}
+
+/// One detail that a database gives of a game.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Detail {
+    /// The source of its list, such as `libretro-database` or `catver.ini`.
+    pub database: String,
+    /// As the list writes it, such as `Category`, `users` or `year`.
+    pub key: String,
+    pub value: String,
 }
 
 fn unreadable(e: rusqlite::Error) -> Error {
@@ -146,12 +160,29 @@ fn numbers(title: &str) -> Vec<String> {
 impl Reference {
     /// No database.
     pub fn none() -> Self {
-        Self { dbs: Vec::new(), titles: RefCell::default() }
+        Self { dbs: Vec::new(), has_details: Vec::new(), titles: RefCell::default() }
     }
 
     /// Opens the database read-only. A file that is not there is not an error.
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self { dbs: connect(path)?.into_iter().collect(), titles: RefCell::default() })
+        let mut found = Self::none();
+        if let Some(db) = connect(path)? {
+            found.add(db)?;
+        }
+        Ok(found)
+    }
+
+    fn add(&mut self, db: Connection) -> Result<()> {
+        let has_details = db
+            .query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'details'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(unreadable)?;
+        self.has_details.push(has_details == 1);
+        self.dbs.push(db);
+        Ok(())
     }
 
     /// The project's database at `path` and the files added to `added`, see
@@ -163,8 +194,8 @@ impl Reference {
             Vec::new()
         });
         for file in std::iter::once(path.to_path_buf()).chain(files) {
-            match connect(&file) {
-                Ok(db) => found.dbs.extend(db),
+            match connect(&file).and_then(|db| db.map_or(Ok(()), |db| found.add(db))) {
+                Ok(()) => {}
                 Err(error) => broken.push(error),
             }
         }
@@ -244,6 +275,43 @@ impl Reference {
             }
         }
         Ok(None)
+    }
+
+    /// What the databases say of a game of `system` by these names, such as its set name or the
+    /// entry it was recognised as. The first database comes first. A list of another console
+    /// says nothing, and a support file, which has no console, speaks only of arcade sets. An
+    /// arcade set is known by its name in every arcade list.
+    pub fn details(&self, system: &str, names: &[&str]) -> Result<Vec<Detail>> {
+        let is_arcade = has_sets(system);
+        let mut found = Vec::new();
+        for (db, _) in self.dbs.iter().zip(&self.has_details).filter(|(_, has)| **has) {
+            let mut query = db
+                .prepare_cached(
+                    "SELECT l.source, l.system, d.field, d.value FROM details d
+                     JOIN lists l ON l.id = d.list_id WHERE d.name = ?1 ORDER BY d.list_id, d.rowid",
+                )
+                .map_err(unreadable)?;
+            for name in names {
+                let rows = query
+                    .query_map([name], |r| {
+                        let list: Option<String> = r.get(1)?;
+                        let detail =
+                            Detail { database: r.get(0)?, key: r.get(2)?, value: r.get(3)? };
+                        Ok((list, detail))
+                    })
+                    .and_then(Iterator::collect::<rusqlite::Result<Vec<_>>>)
+                    .map_err(unreadable)?;
+                found.extend(rows.into_iter().filter_map(|(list, detail)| {
+                    // Arcade sets have one name in MAME, FinalBurn Neo and the support files.
+                    let fits = match list {
+                        Some(list) => list == system || is_arcade && has_sets(&list),
+                        None => is_arcade,
+                    };
+                    fits.then_some(detail)
+                }));
+            }
+        }
+        Ok(found)
     }
 
     /// Up to three games of this console with a similar title, best first, to ask

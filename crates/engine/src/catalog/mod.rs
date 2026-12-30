@@ -5,6 +5,7 @@
 //! to make them one: that is also what makes writing thousands of games fast.
 
 pub mod compare;
+pub mod database_details;
 pub mod edits;
 pub mod files;
 pub(crate) mod manage;
@@ -59,6 +60,16 @@ const MIGRATIONS: &[&str] = &[
     // A main picture without a source was added by the person, before `add_own_media` marked
     // it as their choice (D-60).
     "UPDATE media SET chosen = 1 WHERE is_main AND source_id IS NULL;",
+    // What game databases said of details that were empty, by the database's name (J25.4).
+    // `place` 0 filled the field. The others differ from it, in the order of the databases.
+    "CREATE TABLE database_details (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       place INTEGER NOT NULL,
+       database TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, place)
+     ) WITHOUT ROWID;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
