@@ -133,6 +133,10 @@ impl App {
         self.hashing.stop();
         self.wait_for_copy();
         *lock(&self.planned) = None;
+        // What Check matches showed is about this vault's games.
+        if let Some(scan) = &*lock(&self.scan) {
+            *lock(&scan.candidates) = None;
+        }
         self.changes.fetch_add(1, Ordering::Relaxed);
     }
 }

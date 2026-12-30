@@ -289,7 +289,7 @@ pub struct Scan {
     compared: Mutex<Option<(u64, Arc<Compared>)>>,
     /// What Check matches showed, with the folder systems that it was asked for. The summary,
     /// Compare and the copy go by these, also when the library changed meanwhile, so that an
-    /// import never brings what wasn't shown.
+    /// import never brings what wasn't shown. Closing the vault forgets them.
     pub candidates: Mutex<Option<(Systems, Arc<Vec<Candidate>>)>>,
     /// The pictures, videos and manuals that it found, numbered for `sourcePictureUrl`.
     pub pictures: Vec<PathBuf>,
@@ -460,7 +460,8 @@ fn engine_plan(
         Some(folder) => drive_of(folder)?.space,
         None => None,
     };
-    let candidates = candidates(scan, &choices.groups);
+    // They are about the open vault's games, not a new one's.
+    let candidates = vault.as_ref().and_then(|_| candidates(scan, &choices.groups));
     let candidates = candidates.as_deref().map(Vec::as_slice);
     let goal = Goal { vault: root, space, compared: compared.as_deref(), candidates };
     Ok(engine_import::plan(&scan.source, &choices.engine()?, &goal)?)

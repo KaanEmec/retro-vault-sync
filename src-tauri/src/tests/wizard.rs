@@ -436,3 +436,39 @@ fn only_pictures_inside_the_folders_of_the_scan_are_served() {
     assert_eq!(at(covers.join("Kite (Europe).png")), 404, "not a picture");
     assert_eq!(at(screenshots.join("Kite (Europe).png")), 404, "a link to outside the source");
 }
+
+/// The vault's Orbit, and the key of Orbit (Europe) as Check matches showed it with it.
+fn orbit_shown(desk: &Desk) -> (ImportPlan, String, i64) {
+    let orbit = game(desk, "Orbit").0;
+    let source = desk.path("second");
+    library(&source);
+    tree(&source, &[("ROMs/gba/Orbit (Europe).gba", &rom::gba(9))]);
+    let plan = desk.scan("second");
+    let groups = plan.choices.groups.clone();
+    let matches = import_matches(&desk.app, plan.scan_id.clone(), groups).unwrap();
+    let found = matches.iter().find(|found| found.vault_game.id == orbit).unwrap();
+    let key = found.game.clone();
+    (plan, key, orbit)
+}
+
+fn refused_to_check_again(started: crate::error::Result<Operation>) {
+    let error = started.map(|operation| operation.id).unwrap_err();
+    assert!(error.message.contains("Check matches again"), "{error:?}");
+}
+
+#[test]
+fn answers_about_one_vault_dont_go_into_another_that_opened_since() {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    // Two vaults with the same games, and so the same numbers for them.
+    desk.import("source", Some("other"));
+    desk.import("source", Some("vault"));
+    let (plan, key, orbit) = orbit_shown(&desk);
+    crate::vault::open_vault(&desk.app, desk.path("other")).unwrap();
+    assert_eq!(game(&desk, "Orbit").0, orbit);
+    let not_same = ImportChoices { not_same: [(key, orbit)].into(), ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
+    let again = desk.scan("second");
+    let groups = again.choices.groups;
+    assert_eq!(import_matches(&desk.app, again.scan_id, groups).unwrap().len(), 1);
+}
