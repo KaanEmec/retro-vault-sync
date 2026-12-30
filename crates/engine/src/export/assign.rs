@@ -4,11 +4,11 @@ use super::destination::file_fits;
 use super::file_names::{self, FileSystem, Planned, key};
 use super::gather::Draft;
 use super::layout::{self, base_name, split_type};
-use super::manifest::digest_of;
 use super::media::{Choice, expected_size, is_picture, paths};
 use super::{PlannedFile, Reason, Source, State, What, artwork};
 use crate::Result;
 use crate::catalog::files::{Status, StoredFile};
+use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::descriptors::{self, Kind};
 use formats::rules::Target;
@@ -264,7 +264,7 @@ impl<'a> Assigner<'a> {
         PlannedFile {
             size: stored.size,
             made_from: match sha256.is_empty() {
-                true => digest_of(format!("{stored:?}").as_bytes()),
+                true => sha256_of(format!("{stored:?}").as_bytes()),
                 false => sha256.clone(),
             },
             source: Source::Vault { path: stored.path.clone(), sha256 },
@@ -309,7 +309,7 @@ impl PlannedFile {
             reason: None,
             renamed_from: None,
             source: Source::Bytes(Vec::new()),
-            made_from: digest_of(b""),
+            made_from: sha256_of(b""),
             old_size: 0,
             planned_as: None,
             replaces: None,
@@ -319,7 +319,7 @@ impl PlannedFile {
 
 pub(super) fn set_bytes(file: &mut PlannedFile, bytes: Vec<u8>) {
     file.size = bytes.len() as u64;
-    file.made_from = digest_of(&bytes);
+    file.made_from = sha256_of(&bytes);
     file.source = Source::Bytes(bytes);
 }
 

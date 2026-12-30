@@ -1,16 +1,16 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
 use super::destination::within;
-use super::manifest::{Entry, Manifest, Owner, create, digest, digest_of, hex, temporary};
+use super::manifest::{Entry, Manifest, Owner, create, temporary};
 use super::{PlannedFile, Reason, State, What};
+use crate::durable::hand_over;
 use crate::error::IoPath;
-use crate::import::hand_over;
+use crate::hash::{self, sha256_of};
 use crate::progress::Progress;
 use crate::{Error, Result};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -46,16 +46,18 @@ pub(super) fn put(
     let approved = file.state == State::Conflicting;
     let is_shown = file.replaces.as_ref().is_none_or(|shown| *shown == file.path);
     // Lists were merged with what is there. Anywhere else someone may have been since the plan.
-    if !(file.what == What::List || approved && is_shown) && !is_ours(manifest, &file.path, &place)?
+    if !(file.what == What::List || approved && is_shown)
+        && !is_ours(manifest, &file.path, &place, progress)?
     {
         return Ok(Some(Reason::ChangedThere));
     }
     let folder = place.parent().unwrap_or(root);
     fs::create_dir_all(folder).at(folder)?;
     let (sha256, size) = match bytes {
-        Bytes::Text(bytes) => (digest_of(bytes), bytes.len() as u64),
+        Bytes::Text(bytes) => (sha256_of(bytes), bytes.len() as u64),
         Bytes::File { path, sha256 } => {
-            let sha256 = if sha256.is_empty() { digest(path)? } else { sha256.clone() };
+            let sha256 =
+                if sha256.is_empty() { hash::sha256(path, progress)? } else { sha256.clone() };
             (sha256, fs::metadata(path).at(path)?.len())
         }
     };
@@ -69,7 +71,7 @@ pub(super) fn put(
     })?;
     let filled = fill(&copy, bytes, &sha256, progress).and_then(|()| {
         checking();
-        if digest(&copy)? != sha256 {
+        if hash::sha256(&copy, progress)? != sha256 {
             return Err(Error::Invalid(format!("the copy of {} has other bytes", file.path)));
         }
         fs::rename(&copy, &place).at(&place)
@@ -82,7 +84,7 @@ pub(super) fn put(
     manifest.finished(&file.path, &fs::metadata(&place).at(&place)?);
     if let Some(other) = file.replaces.as_ref().filter(|other| **other != file.path) {
         let place = within(root, other)?;
-        if place.is_file() && (approved || is_ours(manifest, other, &place)?) {
+        if place.is_file() && (approved || is_ours(manifest, other, &place, progress)?) {
             fs::remove_file(&place).at(place)?;
             manifest.forget(other);
         }
@@ -91,10 +93,10 @@ pub(super) fn put(
 }
 
 /// Nothing is there, or bytes that the app wrote.
-fn is_ours(manifest: &Manifest, path: &str, place: &Path) -> Result<bool> {
+fn is_ours(manifest: &Manifest, path: &str, place: &Path, progress: &dyn Progress) -> Result<bool> {
     match fs::metadata(place) {
         Ok(found) if found.is_dir() => Ok(false),
-        Ok(found) => Ok(matches!(manifest.owner(path, place, &found)?, Owner::App(_))),
+        Ok(found) => Ok(matches!(manifest.owner(path, place, &found, progress)?, Owner::App(_))),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
         Err(e) => Err(e).at(place),
     }
@@ -106,18 +108,7 @@ fn fill(copy: &Path, bytes: &Bytes, sha256: &str, progress: &dyn Progress) -> Re
         Bytes::Text(bytes) => to.write_all(bytes).at(copy)?,
         Bytes::File { path, .. } => {
             let mut from = File::open(path).at(path)?;
-            let mut hasher = Sha256::new();
-            let mut buffer = vec![0; 1 << 20];
-            loop {
-                progress.check()?;
-                let read = from.read(&mut buffer).at(path)?;
-                if read == 0 {
-                    break;
-                }
-                hasher.update(&buffer[..read]);
-                to.write_all(&buffer[..read]).at(copy)?;
-            }
-            if hex(&hasher.finalize()) != sha256 {
+            if hash::copy(&mut from, path, &mut to, copy, progress)? != sha256 {
                 return Err(Error::Invalid(format!(
                     "{} changed in the vault since it was imported",
                     path.display()
@@ -155,7 +146,12 @@ thread_local! {
 }
 
 /// Copies a list aside before it changes. When an export continues, the first copy stays.
-pub(super) fn keep_old(root: &Path, folder: &str, path: &str) -> Result<()> {
+pub(super) fn keep_old(
+    root: &Path,
+    folder: &str,
+    path: &str,
+    progress: &dyn Progress,
+) -> Result<()> {
     let from = within(root, path)?;
     let to = within(root, &format!("{folder}/{path}"))?;
     if to.exists() {
@@ -166,7 +162,7 @@ pub(super) fn keep_old(root: &Path, folder: &str, path: &str) -> Result<()> {
     let copy = temporary(&to, path);
     let mut file = create(&copy)?;
     io::copy(&mut File::open(&from).at(&from)?, &mut file).at(&copy)?;
-    if digest(&copy)? != digest(&from)? {
+    if hash::sha256(&copy, progress)? != hash::sha256(&from, progress)? {
         return Err(Error::Invalid(format!("the old {path} could not be kept")));
     }
     fs::rename(&copy, &to).at(&to)?;

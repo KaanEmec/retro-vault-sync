@@ -201,6 +201,11 @@ impl Digests {
     }
 }
 
+/// SHA-256 of bytes in memory.
+pub(crate) fn sha256_of(bytes: impl AsRef<[u8]>) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

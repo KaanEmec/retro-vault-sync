@@ -54,7 +54,7 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     ] {
         symlink(&outside, link).unwrap();
     }
-    keep_old(&card, &format!("{OLD_LISTS}/first"), list).unwrap();
+    keep_old(&card, &format!("{OLD_LISTS}/first"), list, &()).unwrap();
     assert_eq!(read(&card, &kept), "<gameList />");
     let report = export(&vault, &whole("onion", &card, &["gba"]));
     assert_eq!(report.failed, []);

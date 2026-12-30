@@ -4,9 +4,9 @@ use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileKind, NewFile};
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, ReleaseKind, Role};
+use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::model::{Field, Fields, MediaType, SourceEntry};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::time::UNIX_EPOCH;
 use tempfile::TempDir;
@@ -29,7 +29,7 @@ pub fn put(vault: &Vault, kind: FileKind, path: &str, bytes: &[u8]) -> i64 {
         kind,
         size: bytes.len() as u64,
         mtime: time.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64,
-        sha256: Some(format!("{:x}", Sha256::digest(bytes))),
+        sha256: Some(sha256_of(bytes)),
     };
     vault.catalog.add_file(&file).unwrap()
 }

@@ -11,7 +11,6 @@ use crate::hash;
 use crate::progress::Progress;
 use crate::scan::{extension, file_name, note, scan, stem};
 use formats::model::SettingsFile;
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 /// Real settings files have a few kilobytes.
@@ -141,7 +140,7 @@ fn keep_if_safe(mut settings: FoundSettings, found: &mut Found, personal: &mut V
                 personal.push(path.clone());
             }
             // Of the bytes that were looked at, so that a later login is never copied.
-            settings.sha256 = hash::hex(&Sha256::digest(&bytes));
+            settings.sha256 = hash::sha256_of(&bytes);
             found.settings.push(settings);
         }
     }

@@ -22,7 +22,6 @@ mod tests;
 mod titles;
 mod tree;
 
-pub(crate) use crate::durable::hand_over;
 pub use again::compare;
 pub use copy::run;
 pub use journal::{DiscardPreview, Report, discard, discard_preview, journal};

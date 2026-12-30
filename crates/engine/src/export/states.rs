@@ -2,10 +2,12 @@
 
 use super::destination::{is_one_file, within};
 use super::file_names::{FileSystem, key};
-use super::manifest::{Manifest, Owner, digest, digest_of};
+use super::manifest::{Manifest, Owner};
 use super::{PlannedFile, Reason, Source, State, What};
 use crate::Result;
 use crate::error::IoPath;
+use crate::hash::{self, sha256_of};
+use crate::progress::Progress;
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io::ErrorKind;
@@ -22,12 +24,18 @@ pub(super) struct Destination<'a> {
     pub root: &'a Path,
     pub rules: &'a [FileSystem],
     pub manifest: &'a Manifest,
+    progress: &'a dyn Progress,
     folders: HashMap<String, (PathBuf, HashMap<String, There>)>,
 }
 
 impl<'a> Destination<'a> {
-    pub fn new(root: &'a Path, rules: &'a [FileSystem], manifest: &'a Manifest) -> Self {
-        Destination { root, rules, manifest, folders: HashMap::new() }
+    pub fn new(
+        root: &'a Path,
+        rules: &'a [FileSystem],
+        manifest: &'a Manifest,
+        progress: &'a dyn Progress,
+    ) -> Self {
+        Destination { root, rules, manifest, progress, folders: HashMap::new() }
     }
 
     /// Fails for a folder that leads out of the destination.
@@ -92,14 +100,16 @@ impl<'a> Destination<'a> {
             State::Identical
         } else if found.is_dir() {
             State::Conflicting
-        } else if let Owner::App(entry) = manifest.owner(&file.path, &place, &found)? {
+        } else if let Owner::App(entry) =
+            manifest.owner(&file.path, &place, &found, self.progress)?
+        {
             if entry.made_from == file.made_from {
                 file.size = entry.size;
                 State::Identical
             } else {
                 State::Updated
             }
-        } else if same_bytes(file, &place, &found)? {
+        } else if self.same_bytes(file, &place, &found)? {
             State::Identical
         } else {
             State::Conflicting
@@ -122,7 +132,7 @@ impl<'a> Destination<'a> {
         }
         for other in others.iter().filter(|other| **other != file.path) {
             let Some((place, found)) = self.look(other)? else { continue };
-            let owner = manifest.owner(other, &place, &found)?;
+            let owner = manifest.owner(other, &place, &found, self.progress)?;
             match owner {
                 // The type was a guess, and the real one is there already.
                 Owner::App(entry) if entry.made_from == file.made_from => {
@@ -147,14 +157,16 @@ impl<'a> Destination<'a> {
         }
         Ok(())
     }
-}
 
-/// Whether someone else already put the very same bytes there.
-fn same_bytes(file: &PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
-    Ok(match &file.source {
-        // The size of a fitted picture isn't known, but the original may have been copied.
-        Source::Picture { sha256, .. } => digest(place)? == *sha256,
-        Source::Vault { sha256, .. } => file.size == found.len() && digest(place)? == *sha256,
-        Source::Bytes(bytes) => file.size == found.len() && digest(place)? == digest_of(bytes),
-    })
+    /// Whether someone else already put the very same bytes there.
+    fn same_bytes(&self, file: &PlannedFile, place: &Path, found: &Metadata) -> Result<bool> {
+        let ours = match &file.source {
+            // The size of a fitted picture isn't known, but the original may have been copied.
+            Source::Picture { sha256, .. } => sha256.clone(),
+            _ if file.size != found.len() => return Ok(false),
+            Source::Vault { sha256, .. } => sha256.clone(),
+            Source::Bytes(bytes) => sha256_of(bytes),
+        };
+        Ok(hash::sha256(place, self.progress)? == ours)
+    }
 }

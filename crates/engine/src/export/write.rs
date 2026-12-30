@@ -4,7 +4,7 @@
 use super::artwork::{self, Fitted};
 use super::destination::{Identity, check_closed, check_same, within};
 use super::layout::{base_name, split_type};
-use super::manifest::{Manifest, digest};
+use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
 use super::transfer::{Bytes, OLD_LISTS, forget_oldest, keep_old, put, settle};
@@ -13,7 +13,7 @@ use crate::catalog::operations::{OperationKind, OperationState};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
-use crate::{Error, Result, arcade_list};
+use crate::{Error, Result, arcade_list, hash};
 use formats::write;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -320,10 +320,13 @@ impl<'a> Writer<'a> {
                 Err(error) => results.push((index, Err(error))),
             }
         }
-        let (plan, cache) = (&self.plan, &self.vault.root().join("cache"));
+        let (plan, progress) = (&self.plan, self.progress);
+        let cache = &self.vault.root().join("cache");
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let ready: Vec<(usize, Result<Ready>)> = std::thread::scope(|scope| {
-            let work = |(index, bytes): &(usize, Bytes)| (*index, fit(plan, *index, bytes, cache));
+            let work = |(index, bytes): &(usize, Bytes)| {
+                (*index, fit(plan, *index, bytes, cache, progress))
+            };
             let groups = jobs.chunks(jobs.len().div_ceil(threads).max(1));
             let threads: Vec<_> = groups
                 .map(|group| scope.spawn(move || group.iter().map(work).collect::<Vec<_>>()))
@@ -380,7 +383,9 @@ impl<'a> Writer<'a> {
                 }),
                 State::New | State::Updated => {
                     let kept = match list.state {
-                        State::Updated => keep_old(&root, &self.old_lists, &list.path),
+                        State::Updated => {
+                            keep_old(&root, &self.old_lists, &list.path, self.progress)
+                        }
                         _ => Ok(()),
                     };
                     let bytes = kept.map(|()| Bytes::Text(list.bytes));
@@ -391,7 +396,7 @@ impl<'a> Writer<'a> {
         }
         // The launcher would put these older edits on top of the new list.
         for path in pending.iter().filter(|_| all_there) {
-            let kept = keep_old(&root, &self.old_lists, path);
+            let kept = keep_old(&root, &self.old_lists, path, self.progress);
             self.remove(path, kept, report)?;
         }
         forget_oldest(&root)
@@ -436,7 +441,13 @@ struct Ready {
     kind: Option<String>,
 }
 
-fn fit(plan: &Plan, index: usize, bytes: &Bytes, cache: &Path) -> Result<Ready> {
+fn fit(
+    plan: &Plan,
+    index: usize,
+    bytes: &Bytes,
+    cache: &Path,
+    progress: &dyn Progress,
+) -> Result<Ready> {
     let (Source::Picture { kind, slot, .. }, Bytes::File { path, sha256 }) =
         (&plan.files[index].source, bytes)
     else {
@@ -444,9 +455,10 @@ fn fit(plan: &Plan, index: usize, bytes: &Bytes, cache: &Path) -> Result<Ready> 
     };
     Ok(match artwork::fit(path, sha256, *kind, &plan.target.media[*slot], cache)? {
         Fitted::Original { ext } => Ready { bytes: bytes.clone(), kind: Some(ext) },
-        Fitted::Converted { path, ext, .. } => {
-            Ready { bytes: Bytes::File { sha256: digest(&path)?, path }, kind: Some(ext) }
-        }
+        Fitted::Converted { path, ext, .. } => Ready {
+            bytes: Bytes::File { sha256: hash::sha256(&path, progress)?, path },
+            kind: Some(ext),
+        },
     })
 }
 

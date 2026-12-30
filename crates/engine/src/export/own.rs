@@ -34,7 +34,7 @@ impl OwnCard {
         let made_from = || {
             let path = self.manifest.relative(picture)?;
             let found = picture.metadata().ok()?;
-            match self.manifest.owner(&path, picture, &found).ok()? {
+            match self.manifest.owner(&path, picture, &found, &()).ok()? {
                 Owner::App(entry) => Some(&entry.made_from),
                 Owner::Someone => None,
             }

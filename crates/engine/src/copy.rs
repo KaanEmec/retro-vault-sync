@@ -113,12 +113,11 @@ pub fn free_place(vault: &Vault, path: &str, reserved: &dyn Fn(&str) -> bool) ->
 mod tests {
     use super::*;
     use crate::testing::{put, vault};
-    use sha2::{Digest, Sha256};
     use std::path::PathBuf;
 
     fn source(dir: &Path, name: &str, bytes: &[u8]) -> (PathBuf, String) {
         fixtures::write(dir, name, bytes);
-        (dir.join(name), hash::hex(&Sha256::digest(bytes)))
+        (dir.join(name), hash::sha256_of(bytes))
     }
 
     #[test]
