@@ -21,6 +21,10 @@ Not tried. Runs on: Linux, Windows, macOS. Rules taken from version: 2.6.3. [Rul
 - Steam ROM Manager removes a game from Steam when it is no longer in the list.
 - Steam starts each game with the command in the list: EmuDeck's RetroArch, or the one you entered. A command you change in the list stays at the next export.
 
+### Game lists
+
+Steam ROM Manager's Manual parser takes no collections, and the app never writes Steam's own files.
+
 ### Not established
 
 - How many shortcuts make Steam slow. The app warns above 500.

@@ -12,6 +12,7 @@ sources = [
   "https://github.com/libretro/ludo/blob/7a2dc452c72e43dc06b5ecc711c3d03c8aeeb261/menu/thumbnail.go",
 ]
 folders = "vault"
+game_lists = { none = "No source says whether Ludo shows a list that isn't named after a console." }
 lists = [".local/share/ludo/playlists/{libretro}.csv"]
 bios = ".local/share/ludo/system"
 saves = [".local/share/ludo/savefiles", ".local/share/ludo/savestates"]

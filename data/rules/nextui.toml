@@ -9,6 +9,7 @@ sources = [
   "https://github.com/LoveRetro/NextUI/tree/b6ec1343c0a2636ddaf2502fde52cff237c67377",
 ]
 folders = "nextui"
+game_lists = { path = "Collections/{list}.txt", line = "/{path}", reserved = ["map"] }
 file_systems = ["FAT32", "exFAT"]
 lists = ["Roms/{folder}/{dir}map.txt"]
 bios = "Bios/{tag}"

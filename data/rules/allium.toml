@@ -9,6 +9,7 @@ sources = [
   "https://github.com/goweiwen/Allium/wiki",
 ]
 folders = "allium"
+game_lists = { none = "No source says how Allium keeps collections." }
 file_systems = ["FAT32"]
 lists = ["Roms/{folder}/gamelist.xml", "Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"

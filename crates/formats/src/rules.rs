@@ -59,6 +59,9 @@ pub struct Target {
     /// would hide it. If none exists, the first is created.
     #[serde(default)]
     pub lists: Vec<String>,
+    /// How the launcher keeps the person's own game lists, or why it can't. Every rule file says.
+    #[serde(default)]
+    pub game_lists: GameLists,
     /// The place for lists that the launcher looks at last, below the root of the device's
     /// system. The export root is then a home folder two levels down, such as `/home/pi`.
     #[serde(default)]
@@ -159,11 +162,14 @@ const OPTIONS: &[&str] = &[
 ];
 
 /// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
-/// is a console in muOS, `{tag}` the short name in a MinUI folder.
+/// is a console in muOS, `{tag}` the short name in a MinUI folder, `{list}` a game list's name.
 #[rustfmt::skip]
 const PLACEHOLDERS: &[&str] = &[
-    "folder", "dir", "stem", "file", "title", "ext", "libretro", "catalogue", "tag",
+    "folder", "dir", "stem", "file", "title", "ext", "libretro", "catalogue", "tag", "list",
 ];
+
+/// Placeholders allowed in [`GameLists::line`].
+const LINE_PLACEHOLDERS: &[&str] = &["path", "root", "folder", "entry"];
 
 const FILE_SYSTEMS: &[&str] = &["FAT32", "exFAT", "NTFS", "ext4", "btrfs"];
 
@@ -184,6 +190,58 @@ pub enum Writer {
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
     SteamRomManager,
+}
+
+/// The launcher's collections: one file for each of the person's game lists.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameLists {
+    /// The file of a list. `{list}` is its name, which the launcher shows. A file ending in
+    /// `.lpl` is a RetroArch playlist, any other has one [`GameLists::line`] for each game.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// How a line names a game: `{path}` is the launched file below the export root, `{root}`
+    /// the export root as the device names it, `{folder}` the console folder and `{entry}` the
+    /// game below it, as the launcher lists it.
+    #[serde(default)]
+    pub line: Option<String>,
+    /// The launcher's settings file, which names the lists that it shows. The app changes it
+    /// only after a yes of its own, because the person may have switched lists off there.
+    #[serde(default)]
+    pub switch: Option<String>,
+    /// Names of the launcher's own files beside the lists.
+    #[serde(default)]
+    pub reserved: Vec<String>,
+    /// Why the target can't take the lists, when it can't. Then nothing else is given.
+    #[serde(default)]
+    pub none: Option<String>,
+}
+
+impl GameLists {
+    fn problem(&self) -> Option<String> {
+        let path = match (&self.path, &self.none) {
+            (Some(_), Some(_)) => return Some("game_lists has a path and says none".into()),
+            (None, None) => return Some("game_lists needs a path or says why none".into()),
+            (None, Some(_)) if self.line.is_some() || self.switch.is_some() => {
+                return Some("game_lists says none and gives more".into());
+            }
+            (None, Some(_)) => return None,
+            (Some(path), None) => path,
+        };
+        if !path.contains("{list}") {
+            return Some(format!("game list {path:?} has no {{list}}"));
+        }
+        let line = match (path.ends_with(".lpl"), self.line.as_deref()) {
+            (true, None) => return None,
+            (false, Some(line)) => line,
+            _ => return Some("game_lists needs a line, unless it is a playlist".into()),
+        };
+        line.split('{').skip(1).find_map(|rest| {
+            let name = rest.split('}').next().unwrap_or(rest);
+            let known = LINE_PLACEHOLDERS.contains(&name);
+            (!known).then(|| format!("unknown placeholder {{{name}}} in {line:?}"))
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -347,7 +405,7 @@ impl Target {
         if let Some(slot) = self.media.iter().find(|s| s.from.is_empty() || s.formats.is_empty()) {
             return Some(format!("media slot {:?} has no kinds or no formats", slot.name));
         }
-        self.templates().find_map(template_problem)
+        self.game_lists.problem().or_else(|| self.templates().find_map(template_problem))
     }
 
     /// Every path in the file that may hold placeholders.
@@ -357,12 +415,14 @@ impl Target {
         let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
         let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
+        let game_lists = self.game_lists.path.iter().chain(&self.game_lists.switch);
         std::iter::once(&self.roms.path)
             .chain(&self.bios)
             .chain(&self.retroarch)
             .chain(self.media.iter().map(|slot| &slot.path))
             .chain(lists.into_iter().flatten())
             .chain(fields)
+            .chain(game_lists)
             .chain(folders)
             .chain(copies)
             .map(String::as_str)

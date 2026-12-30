@@ -16,6 +16,7 @@ sources = [
   "https://github.com/AmberELEC/AmberELEC/blob/66feb7579b600ed1bd38802b98d5b2521008d8b7/packages/games/tools/retroarch/sources/retroarch.cfg",
 ]
 folders = "amberelec"
+game_lists = { none = "No source says where AmberELEC keeps collections." }
 file_systems = ["exFAT"]
 lists = ["{folder}/gamelist.xml"]
 bios = "bios"

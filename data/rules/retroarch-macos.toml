@@ -18,6 +18,7 @@ sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_darwin.m",
 ]
 folders = "vault"
+game_lists = { path = "Documents/RetroArch/playlists/{list}.lpl" }
 lists = ["Documents/RetroArch/playlists/{libretro}.lpl"]
 bios = "Documents/RetroArch/system"
 saves = ["Documents/RetroArch/saves", "Documents/RetroArch/states"]

@@ -9,6 +9,7 @@ sources = [
   "https://github.com/cizia64/CrossMix-OS/wiki",
 ]
 folders = "crossmix"
+game_lists = { none = "CrossMix's collections in Best are libraries of their own, with shortcut files and pictures, which the app doesn't write yet." }
 file_systems = ["FAT32"]
 bios = "BIOS"
 saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]

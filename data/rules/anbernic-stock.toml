@@ -9,6 +9,7 @@ sources = [
   "https://github.com/cbepx-me/RG35xx-P-RG35xx-H-Modification/wiki/Stock-OS-Practical-Guide",
 ]
 folders = "anbernic-stock"
+game_lists = { none = "Anbernic's own firmware has no collections of its own." }
 file_systems = ["FAT32"]
 bios = "bios"
 saves = ["save", "saves_RA", "states_RA", "save_nds", ".pcsx/memcards", ".config/ppsspp/PSP/SAVEDATA"]

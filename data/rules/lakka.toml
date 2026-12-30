@@ -19,6 +19,7 @@ sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
 ]
 folders = "vault"
+game_lists = { path = "playlists/{list}.lpl" }
 file_systems = ["ext4"]
 lists = ["playlists/{libretro}.lpl"]
 bios = "system"

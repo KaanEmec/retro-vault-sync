@@ -79,6 +79,12 @@ fn section(target: &Target) -> String {
         page.push_str("\n### After the export\n\nThe rules name no step for this target.\n");
     }
     list(&mut page, "Games not showing up?", &target.help);
+    let lists = &target.game_lists;
+    let game_lists = match (&lists.path, &lists.none) {
+        (Some(path), _) => format!("Each one goes to `{path}`, with the games that are there."),
+        (None, why) => why.clone().unwrap_or_default(),
+    };
+    page.push_str(&format!("\n### Game lists\n\n{game_lists}\n"));
     list(&mut page, "Not established", &target.not_established);
     page
 }
