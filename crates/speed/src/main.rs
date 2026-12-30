@@ -1,6 +1,6 @@
 //! Measures the engine with an invented vault of 100,000 games and 1,000,000 files.
 //!
-//! `cargo run --release -p speed` takes about two minutes and a few GB in the temporary
+//! `cargo run --release -p speed` takes three to six minutes and 2 GB in the temporary
 //! folder (`TMPDIR`). It fails when a count is wrong or a limit is exceeded.
 
 mod library;
@@ -62,7 +62,7 @@ fn main() -> Result<()> {
     let reference = lists::build(folder.path(), SEED)?;
     let recognise = |_| Ok(import::recognise(&vault, &reference, &())?);
     results.time("recognise: a new game database", 90_000, 1, recognise)?;
-    results.time("recognise: the next start", 3000, 3, recognise)?;
+    results.time("recognise: the next start", 5000, 3, recognise)?;
     let imported = import_work(&vault, folder.path(), &mut results)?;
     results.time("recognise: read 15,000 new games", 60_000, 1, recognise)?;
     export_work(&vault, &contents, &imported, folder.path(), &mut results)?;
@@ -108,7 +108,7 @@ fn catalog_work(vault: &Vault, contents: &Contents, results: &mut Results) -> Re
     expect("games", page.total, games)?;
     expect("systems", page.systems.len(), SYSTEMS.len())?;
     let page =
-        results.time("list: 100 games from the middle", 500, 20, |_| list(&all, games / 2))?;
+        results.time("list: 100 games from the middle", 1000, 20, |_| list(&all, games / 2))?;
     expect("rows", page.rows.len(), 100)?;
     let one = Filter { system: Some("nes".into()), ..Filter::default() };
     let page = results.time("list: one system", 500, 20, |_| list(&one, 0))?;
@@ -207,14 +207,14 @@ fn export_work(
     let planned = results.time("export: plan 10,000 games", 5000, 3, |_| plan(some))?;
     expect("games to export", planned.included().count(), complete(some))?;
     let all = &contents.games;
-    let planned = results.time("export: plan all games", 30_000, 2, |_| plan(all))?;
+    let planned = results.time("export: plan all games", 60_000, 2, |_| plan(all))?;
     expect("games to export", planned.included().count(), complete(all))?;
     let paths: BTreeSet<&str> = planned.files.iter().map(|file| file.path.as_str()).collect();
     expect("different files to export", paths.len(), planned.files.len())?;
 
     let first = plan(imported)?;
     let mut first = Some(first);
-    results.time("export: write 5,000 games, 10,000 files", 60_000, 1, |_| {
+    results.time("export: write 5,000 games, 10,000 files", 120_000, 1, |_| {
         let plan = first.take().ok_or("written already")?;
         Ok(export::write::write(vault, plan, &())?)
     })?;

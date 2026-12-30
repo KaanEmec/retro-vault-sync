@@ -51,7 +51,7 @@ cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace && npm run check && npm test
 ```
 
-- After a change to the catalog, import or export, `cargo run --release -p speed` measures an invented vault of 100,000 games. It takes about two minutes.
+- After a change to the catalog, import or export, `cargo run --release -p speed` measures an invented vault of 100,000 games. It takes three to six minutes.
 
 ## Credits and licences
 
