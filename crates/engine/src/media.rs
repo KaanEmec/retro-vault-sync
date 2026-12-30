@@ -75,7 +75,7 @@ pub fn add(
     let sha256 = hash::sha256(path, progress)?;
     let file = copy::add(vault, path, &sha256, FileKind::Media, &wanted, progress)?;
     let media = NewMedia::named(file, kind, &name, None);
-    vault.catalog.add_media(release, &media)?;
+    vault.catalog.add_own_media(release, &media)?;
     Ok(())
 }
 

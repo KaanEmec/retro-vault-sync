@@ -296,6 +296,16 @@ impl Catalog {
         })
     }
 
+    /// Links a file that the person added. When it becomes the main one, it is their choice,
+    /// which no rule of an import replaces.
+    pub fn add_own_media(&self, release: i64, media: &NewMedia) -> Result<i64> {
+        self.batch(|| {
+            let id = self.add_media(release, media)?;
+            self.execute("UPDATE media SET chosen = 1 WHERE id = ?1 AND is_main", [id])?;
+            Ok(id)
+        })
+    }
+
     /// Makes the oldest file of a kind the main one when there is none.
     pub(super) fn ensure_main_media(&self, release: i64, kind: MediaType) -> Result<()> {
         self.execute(

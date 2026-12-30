@@ -598,3 +598,23 @@ fn media_and_details_alone_add_no_missing_track_extra_file_or_lost_file_to_games
     assert_eq!(release(&vault, "Wave").shown(Field::Description), Some("Surf."));
     assert!(card_before.diff(&second.snapshot()).is_empty(), "the source is untouched");
 }
+
+#[test]
+fn a_main_cover_that_the_person_added_stays_main_under_overwrite_all() {
+    let first = Card::new();
+    first.rom("gb", "Orbit (World).gb", &rom::gb(1));
+    first.list("gb", &[("Orbit (World).gb", "<name>Orbit</name>")]);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &first.read());
+    let own = tempdir().unwrap();
+    write(own.path(), "my cover.png", &cover(9));
+    let orbit = release(&vault, "Orbit").id;
+    crate::media::add(&vault, orbit, MediaType::Cover, &own.path().join("my cover.png"), &())
+        .unwrap();
+    let mine = main_file(&release(&vault, "Orbit"), MediaType::Cover).unwrap();
+
+    start(&vault, &second_card().read(), &rule_for_all(Rule::Overwrite), &()).unwrap();
+    let orbit = release(&vault, "Orbit Deluxe");
+    assert_eq!(main_file(&orbit, MediaType::Cover), Some(mine), "the person's choice stays");
+    assert_eq!(orbit.media.len(), 2, "the new cover comes in beside it");
+}
