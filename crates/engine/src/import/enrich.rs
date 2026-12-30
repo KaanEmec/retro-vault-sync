@@ -388,7 +388,7 @@ impl Settle<'_> {
             let current = catalog.field(release, field)?;
             let raw = details.raw.get(&field).cloned();
             let source = details.source;
-            match self.change(field, value, &current, is_other_edition) {
+            match self.change(field, look(&current, value), is_other_edition) {
                 Change::Leave => {}
                 Change::Fill => {
                     catalog.take_field(release, field, details.value(field, current), changes)?;
@@ -449,16 +449,9 @@ impl Settle<'_> {
         Ok(brought)
     }
 
-    /// What the rules do with an incoming detail of a game that has `current`.
-    fn change(
-        &self,
-        field: Field,
-        value: &str,
-        current: &FieldValue,
-        is_other_edition: bool,
-    ) -> Change {
+    /// What the rules do with an incoming detail, by how it stands to the game's.
+    fn change(&self, field: Field, look: Look, is_other_edition: bool) -> Change {
         let kind = Kind::Detail(field);
-        let look = look(current, value);
         let answer = self.answers.of(kind, self.game, look == Look::Differs { personal: true });
         // Another edition's details only fill gaps. Its description may be asked about.
         let rule = match self.overwrite.rule(kind) {
@@ -468,16 +461,11 @@ impl Settle<'_> {
         change(look, rule, answer, field)
     }
 
-    /// Whether the details would fill a gap, replace a value or ask, in a game whose details
-    /// are `current`. For the plan, which doesn't know yet whether a match is another edition.
-    pub fn brings_details(
-        &self,
-        details: &Imported,
-        current: &BTreeMap<Field, FieldValue>,
-    ) -> bool {
-        details.values.iter().any(|(&field, value)| {
-            let current = current.get(&field).cloned().unwrap_or_default();
-            !matches!(self.change(field, value, &current, false), Change::Leave | Change::Kept)
+    /// Whether details that stand so to a game's would fill a gap, replace a value or ask.
+    /// For the plan.
+    pub fn brings_details(&self, looks: &[(Field, Look)], is_other_edition: bool) -> bool {
+        looks.iter().any(|&(field, look)| {
+            !matches!(self.change(field, look, is_other_edition), Change::Leave | Change::Kept)
         })
     }
 

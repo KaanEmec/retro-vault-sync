@@ -1,13 +1,13 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::enrich::{Brought, Had, Kind, Settle, had};
+use super::enrich::{Brought, Had, Kind, Look, Settle, had, look};
 use super::known::{Held, KnownFiles};
+use super::layout::details;
 use super::match_certainty::Matcher;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
 use crate::catalog::Catalog;
-use crate::catalog::edits::FieldValue;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::Status;
 use crate::catalog::questions::{NewQuestion, Proposal, UNMATCHED};
@@ -20,7 +20,7 @@ use crate::reference::Reference;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// What a plan needs to know about the vault. It stays true until the vault changes.
@@ -35,15 +35,9 @@ pub struct Compared {
     pub(super) lost: HashMap<PathBuf, String>,
     /// The file of the vault with the bytes of a picture, video or manual of the source.
     pub(super) held: HashMap<PathBuf, i64>,
-    /// What the games of the vault that the source has hold, by release, so that a plan can
-    /// tell what the rules would bring them.
-    pub(super) holds: HashMap<i64, Holds>,
-}
-
-#[derive(Debug, Default, Clone)]
-pub(super) struct Holds {
-    pub media: HashMap<MediaType, Had>,
-    pub fields: BTreeMap<Field, FieldValue>,
+    /// The media that the games of the vault that the source has hold, by release, so that a
+    /// plan can tell where the rules would place new ones.
+    pub(super) media: HashMap<i64, HashMap<MediaType, Had>>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -61,6 +55,9 @@ pub(super) struct ComparedGame {
     /// Consoles for which the vault has a game with the same title, whatever its files, but not
     /// one that the person called "Not the same".
     pub same_title: Vec<String>,
+    /// For each game of the vault that it is, how its details stand to the game's, apart from
+    /// those that are the same. Small, unlike the details themselves.
+    pub looks: Vec<(i64, Vec<(Field, Look)>)>,
 }
 
 impl ComparedGame {
@@ -134,9 +131,10 @@ pub(super) fn compare_with(
             None => false,
         };
         let same = releases_with(game, &found, &vault.catalog)?;
+        let mut looks = Vec::new();
         for release in known.iter().chain(&same) {
-            let holds = || Holds { media: had(release), fields: release.fields.clone() };
-            compared.holds.entry(release.id).or_insert_with(holds);
+            compared.media.entry(release.id).or_insert_with(|| had(release));
+            looks.push((release.id, looks_of(game, release, own)));
         }
         if let Some(own) = own {
             let loose = source.loose.iter().filter(|loose| loose.game == Some(index));
@@ -159,6 +157,7 @@ pub(super) fn compare_with(
             parts,
             is_changed,
             same_title: matcher.same_title(game, progress)?,
+            looks,
         });
         for media in &game.media {
             compared.note(&media.file, files.likely(&media.file, None, progress)?);
@@ -201,6 +200,21 @@ impl Compared {
             self.lost.insert(file.path.clone(), held.path.clone());
         }
     }
+}
+
+/// How the details of a game of the source stand to those of a game of the vault, as the
+/// import judges them: what the app wrote to its own card is no difference.
+fn looks_of(game: &FoundGame, release: &Release, own: Option<&OwnCard>) -> Vec<(Field, Look)> {
+    let (incoming, _) = details(game, 0);
+    let is_echo = |field, value: &str| {
+        own.is_some_and(|own| game.entries.iter().any(|e| own.is_echo(e, release, field, value)))
+    };
+    let current = |field| release.fields.get(&field).cloned().unwrap_or_default();
+    (incoming.values.iter())
+        .filter(|(field, value)| !is_echo(**field, value))
+        .map(|(&field, value)| (field, look(&current(field), value)))
+        .filter(|(_, look)| *look != Look::Same)
+        .collect()
 }
 
 /// Releases by entry key, from earlier imports of the same source.

@@ -2,8 +2,7 @@
 //! takes no new scan.
 
 use super::again::Compared;
-use super::enrich::{Kind, Limit, Overwrite, Rule, Settle};
-use super::layout::details;
+use super::enrich::{Kind, Limit, Look, Overwrite, Rule, Settle};
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
@@ -11,7 +10,7 @@ use crate::catalog::releases::{ReleaseKind, Role};
 use crate::drive::{Drive, Space, check_apart, size_on_drive};
 use crate::identify::types;
 use crate::system_files::FoundSystemFile;
-use formats::model::{MediaType, Note};
+use formats::model::{Field, MediaType, Note};
 use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -315,19 +314,26 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             continue;
         }
         // The rules judge against what the game of the vault has. A game that the person
-        // accepted in Check matches isn't compared, so it counts as having nothing.
+        // accepted in Check matches isn't compared: it counts as having nothing, and like
+        // another edition it gives only its description.
         let release = selection::in_vault(game, system, choices, known);
-        let holds = release.and_then(|id| goal.compared?.holds.get(&id));
+        let had = release.and_then(|id| goal.compared?.media.get(&id));
         let settle = Settle { overwrite: &choices.overwrite, answers: &answers, game: game.key() };
         // Kinds that the choices leave out still count, for the window to show their size.
         let is_placed = |kind: MediaType| {
-            let had = holds.and_then(|holds| holds.media.get(&kind)).copied();
+            let had = had.and_then(|had| had.get(&kind)).copied();
             !is_known || settle.takes_media(kind, had.unwrap_or_default())
         };
         if is_known && !brings_details {
-            let fields = holds.map(|holds| &holds.fields);
-            brings_details =
-                settle.brings_details(&details(game, 0).0, fields.unwrap_or(&BTreeMap::new()));
+            let compared =
+                known.and_then(|known| known.looks.iter().find(|(id, _)| Some(*id) == release));
+            brings_details = match compared {
+                Some((_, looks)) => settle.brings_details(looks, false),
+                None => {
+                    let gives = game.entries[0].fields.contains_key(&Field::Description);
+                    gives && settle.brings_details(&[(Field::Description, Look::Fill)], true)
+                }
+            };
         }
         group.chosen += counts;
         group.question |= system.is_none();
