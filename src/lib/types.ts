@@ -451,18 +451,22 @@ export interface ImportChoices {
   /** Folder for a new vault. `null` uses the open one. */
   newVaultPath: string | null
   route: ImportRoute
-  /** Only for the route `part`: the chosen games, by `ImportGame.id`. */
-  games: number[]
+  /** Only a part: the chosen games, by `ImportGame.id`. `null` takes every game of the included
+   *  groups but `leftOut`, as `engine::import::Choices::picked`. */
+  picked: string[] | null
+  /** Games that the last import of the source left out. Only a part starts with them unticked,
+   *  Everything takes them. */
+  leftOut: string[]
   /** For media and details of games that are in the vault, on every route. */
   rule: ImportRule
   /** Only with the rule `per_kind`. A kind left out fills gaps. `skip` also leaves it out for
    *  new games. */
   kinds: Partial<Record<ImportKind, KindRule>>
-  /** Matches the person accepted: `ImportGame.id` (as text) to the game of the vault. Such a game
+  /** Matches the person accepted: `ImportGame.id` to the game of the vault. Such a game
    *  isn't added and brings only media and details. Asked again at the next import (D-40). */
   matched: Record<string, number>
   /** Games answered with "Not the same", by `ImportGame.id`. Remembered at Start import. */
-  notSame: number[]
+  notSame: string[]
   /** Answers of Compare, for kinds with the rule `ask`. */
   answers: ImportAnswer[]
   /** The same answer for every other open question of a kind. Never for an own edit. */
@@ -486,7 +490,8 @@ export type KindRule = 'skip' | 'fill' | 'beside' | 'overwrite' | 'ask'
 export type CompareAnswer = 'mine' | 'new' | 'both'
 
 export interface ImportAnswer {
-  game: number
+  /** `ImportGame.id`. */
+  game: string
   kind: ImportKind
   answer: CompareAnswer
 }
@@ -540,11 +545,14 @@ export interface ImportPlan {
   unanswered: number
   /** Chosen games that look familiar and aren't confirmed. On the routes `everything` and `part`
    *  they come in as games of their own, on the route `media` they wait. */
-  familiar: number
+  familiarGames: number
   /** Route `media`: games that stay in the collection, because the vault doesn't have them. */
   notInVault: number
-  /** What the chosen games bring along by themselves. */
-  companions: { discs: number; parents: number; systemFiles: number }
+  /** Titles of the games that come along because a chosen game needs them, such as the parent
+   *  of an arcade set. */
+  along: string[]
+  /** Favourites and custom collections, with how many of their games the import takes. */
+  lists: PlannedList[]
   /** Every kind that the collection has, with the number of games in the vault where it
    *  differs. For the rule of each kind. */
   kinds: { kind: ImportKind; differ: number }[]
@@ -580,16 +588,24 @@ export interface ImportGroup {
   reason: string | null
   included: boolean
   games: number
-  /** Games that the import takes. Fewer than `games` is a partial tick. Always sent; the mock
-   * doesn't have it yet. */
-  chosen?: number
+  /** Games that the import takes. Fewer than `games` is a partial tick. */
+  chosen: number
   existingGames: number
   bytes: number
   /** Up to three file names. */
   examples: string[]
-  /** Some of its games are taken and it has no system. Always sent; the mock doesn't have it
-   * yet. */
-  question?: boolean
+  /** Some of its games are taken and it has no system. */
+  question: boolean
+}
+
+/** Favourites or a custom collection of the source. */
+export interface PlannedList {
+  /** `favourites`, or `collection/<name>`. */
+  id: string
+  /** Empty for the favourites. */
+  name: string
+  games: number
+  chosen: number
 }
 
 export interface MediaTotal {
@@ -608,8 +624,8 @@ export interface ImportCollection {
 }
 
 export interface ImportGame {
-  /** Its number in this scan. */
-  id: number
+  /** Its entry key in the source. */
+  id: string
   /** `ImportGroup.id`. */
   group: string
   title: string
@@ -623,11 +639,12 @@ export interface ImportGame {
 }
 
 export interface ImportList {
-  id: number
+  /** As `PlannedList.id`. */
+  id: string
+  /** Empty for the favourites. */
   name: string
-  favorites: boolean
   /** `ImportGame.id`s. */
-  games: number[]
+  games: string[]
 }
 
 /** Text names of `engine::import::match_certainty::Verdict`. Same file isn't a question and isn't
@@ -644,7 +661,7 @@ export type MatchVerdict =
 /** A game of the collection with the same name as one in the vault, but another file. */
 export interface ImportMatch {
   /** `ImportGame.id`. */
-  game: number
+  game: string
   vaultGame: GameRef
   verdict: MatchVerdict
   ours: MatchSide
@@ -669,7 +686,7 @@ export interface MatchSide {
 /** One difference for a kind with the rule `ask`. */
 export interface ImportQuestion {
   /** `ImportGame.id`. */
-  game: number
+  game: string
   vaultGame: GameRef
   kind: ImportKind
   mine: CompareSide

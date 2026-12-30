@@ -5,6 +5,7 @@ import {
   bit,
   collectionAt,
   DETAILS,
+  keyOf,
   KINDS,
   MEDIA,
   rnd,
@@ -31,7 +32,6 @@ type ImportApi = Pick<
 >
 
 const sizes: Record<string, number> = { psx: 330, gba: 8, snes: 2, megadrive: 1, gb: 0.5 }
-const discs = new Set(['psx', 'saturn', 'ps2', 'dreamcast', 'segacd'])
 /** Pictures of the collection are numbered by game and kind. */
 const PICTURES = 32
 const hex = (seed: number) => rnd(seed, 1).toString(16).padStart(8, '0').toUpperCase()
@@ -42,7 +42,8 @@ export const usualChoices = (groups: T.ImportGroupChoice[]): T.ImportChoices => 
   includeVideos: true,
   newVaultPath: null,
   route: 'everything',
-  games: [],
+  picked: null,
+  leftOut: [],
   rule: 'fill',
   kinds: {},
   matched: {},
@@ -130,18 +131,19 @@ export function importApi(world: World): ImportApi {
   /** Every game of the collection within the limit, with what the choices make of it. */
   function* walk(choices: T.ImportChoices) {
     const files = vaultFiles()
-    const chosen = new Set(choices.games)
+    const picked = choices.picked && new Set(choices.picked)
     const notSame = new Set(choices.notSame)
     for (const game of collection.games) {
       const system = systemOf(choices, game)
       const found = look(game, system, files)
       if (!inLimit(choices, system, found)) continue
-      const wanted = choices.route !== 'part' || chosen.has(game.id)
+      const key = keyOf(game)
+      const wanted = !picked || picked.has(key)
       const accepted =
         found.status === 'in_vault' ||
-        (found.status === 'familiar' && choices.matched[game.id] === found.vault!.id)
-      const undecided = found.status === 'familiar' && !accepted && !notSame.has(game.id)
-      yield { game, system, found, wanted, accepted, undecided }
+        (found.status === 'familiar' && choices.matched[key] === found.vault!.id)
+      const undecided = found.status === 'familiar' && !accepted && !notSame.has(key)
+      yield { game, key, system, found, wanted, accepted, undecided }
     }
   }
 
@@ -150,7 +152,7 @@ export function importApi(world: World): ImportApi {
   const takes = (choices: T.ImportChoices, kind: T.ImportKind) =>
     !(kind === 'video' && !choices.includeVideos) && ruleOf(choices, kind) !== 'skip'
 
-  function answerOf(choices: T.ImportChoices, game: number, kind: T.ImportKind, edited: boolean) {
+  function answerOf(choices: T.ImportChoices, game: string, kind: T.ImportKind, edited: boolean) {
     const given = choices.answers.find((answer) => answer.game === game && answer.kind === kind)
     return given?.answer ?? (edited ? undefined : choices.rest[kind])
   }
@@ -177,17 +179,23 @@ export function importApi(world: World): ImportApi {
       unanswered: 0,
       familiar: 0,
       notInVault: 0,
-      discs: 0,
-      parents: 0,
     }
-    const added = new Set<string>()
+    const along = new Set<string>()
+    const taken = new Set<number>()
     let question = false
-    const groups = new Map<string, { games: number; existing: number; bytes: number }>()
+    const groups = new Map<
+      string,
+      { games: number; chosen: number; existing: number; bytes: number }
+    >()
 
-    for (const { game, system, found, wanted, accepted, undecided } of walk(choices)) {
-      const group = groups.get(game.group) ?? { games: 0, existing: 0, bytes: 0 }
+    for (const { game, key, system, found, wanted, accepted, undecided } of walk(choices)) {
+      const group = groups.get(game.group) ?? { games: 0, chosen: 0, existing: 0, bytes: 0 }
       groups.set(game.group, group)
       group.games++
+      if (wanted) {
+        group.chosen++
+        taken.add(game.id)
+      }
       group.bytes += gameBytes(game, system ?? 'snes')
       if (accepted) group.existing++
       KINDS.forEach((kind, k) => {
@@ -208,9 +216,11 @@ export function importApi(world: World): ImportApi {
         if (!wanted) continue
         n.newGames++
         n.gameBytes += gameBytes(game, system)
-        added.add(system)
-        if (discs.has(system) && game.id % 5 === 0) n.discs++
-        if (system === 'arcade' && game.id % 3 === 0) n.parents++
+        // An arcade set may need its parent and the arcade BIOS.
+        if (system === 'arcade' && game.id % 3 === 0) {
+          along.add('Arcade BIOS')
+          along.add(`${game.title} (World)`)
+        }
         MEDIA.forEach((kind, k) => game.has & (1 << k) && takes(choices, kind) && copy(kind))
         continue
       }
@@ -231,7 +241,7 @@ export function importApi(world: World): ImportApi {
         const rule = ruleOf(choices, kind)
         if (rule === 'ask') {
           n.questions++
-          const answer = answerOf(choices, game.id, kind, edited)
+          const answer = answerOf(choices, key, kind, edited)
           if (!answer) n.unanswered++
           if (!answer || answer === 'mine') return
           n.replaced++
@@ -264,14 +274,17 @@ export function importApi(world: World): ImportApi {
       groups: collection.groups.map((group) => {
         const choice = choices.groups.find((one) => one.id === group.id)
         const system = choice ? choice.system : group.system
-        const found = groups.get(group.id) ?? { games: 0, existing: 0, bytes: 0 }
+        const found = groups.get(group.id) ?? { games: 0, chosen: 0, existing: 0, bytes: 0 }
+        const included = choice?.included ?? true
         const examples = collection.games.filter((game) => game.group === group.id).slice(0, 3)
         return {
           ...group,
           name: system ? systemName(system) : group.folder,
           system,
-          included: choice?.included ?? true,
+          included,
           games: found.games,
+          chosen: found.chosen,
+          question: !system && included && found.chosen > 0 && choices.route !== 'media',
           existingGames: found.existing,
           // The size isn't known before the question is answered.
           bytes: system ? found.bytes : 0,
@@ -300,13 +313,15 @@ export function importApi(world: World): ImportApi {
       editsKept: n.editsKept,
       questions: n.questions,
       unanswered: n.unanswered,
-      familiar: n.familiar,
+      familiarGames: n.familiar,
       notInVault: n.notInVault,
-      companions: {
-        discs: n.discs,
-        parents: n.parents,
-        systemFiles: [...added].filter((system) => discs.has(system) || system === 'arcade').length,
-      },
+      along: [...along],
+      lists: collection.lists.map((list) => ({
+        id: list.id,
+        name: list.name,
+        games: list.games.length,
+        chosen: list.games.filter((id) => taken.has(id)).length,
+      })),
       kinds: [...differ].map(([kind, count]) => ({ kind, differ: count })),
     }
   }
@@ -350,12 +365,13 @@ export function importApi(world: World): ImportApi {
     planImport: async (_scanId, choices) => plan(choices),
     async importGames() {
       const files = vaultFiles()
+      const byId = new Map(collection.games.map((game) => [game.id, game]))
       return {
         games: collection.games.map((game) => {
           const group = collection.groups.find((one) => one.id === game.group)!
           const found = look(game, group.system, files)
           return {
-            id: game.id,
+            id: keyOf(game),
             group: game.group,
             title: game.title,
             region: game.region,
@@ -365,7 +381,10 @@ export function importApi(world: World): ImportApi {
             vaultGame: found.vault?.id ?? null,
           }
         }),
-        lists: collection.lists,
+        lists: collection.lists.map((list) => ({
+          ...list,
+          games: list.games.map((id) => keyOf(byId.get(id)!)),
+        })),
         noGameFiles: collection.noGameFiles,
       }
     },
@@ -379,7 +398,7 @@ export function importApi(world: World): ImportApi {
         const known = world.gameDatabase ? game.match!.known : undefined
         const listed = collection.noGameFiles
         matches.push({
-          game: game.id,
+          game: keyOf(game),
           vaultGame: reference(vault),
           verdict: found.verdict,
           ours: {
@@ -406,7 +425,7 @@ export function importApi(world: World): ImportApi {
     },
     async importQuestions(_scanId, choices) {
       const questions: T.ImportQuestion[] = []
-      for (const { game, found, wanted, accepted } of walk(choices)) {
+      for (const { game, key, found, wanted, accepted } of walk(choices)) {
         if (!accepted || !wanted) continue
         const vault = found.vault!
         const known = facts(game, vault, found.verdict === 'another_edition')
@@ -416,7 +435,7 @@ export function importApi(world: World): ImportApi {
           const picture = k < MEDIA.length
           const field = kind as T.Field
           questions.push({
-            game: game.id,
+            game: key,
             vaultGame: reference(vault),
             kind,
             mine: picture
@@ -509,7 +528,7 @@ export function importApi(world: World): ImportApi {
           gamesUpdated: updated.size,
           filledDetails: ready.filledDetails,
           replaced: ready.replaced,
-          later: ready.unanswered + (choices.route === 'media' ? ready.familiar : 0),
+          later: ready.unanswered + (choices.route === 'media' ? ready.familiarGames : 0),
           undo: 'possible',
         },
         () => {

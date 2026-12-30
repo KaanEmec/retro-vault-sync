@@ -50,6 +50,16 @@ export interface SourceGame {
   match?: { vault: number; verdict: T.MatchVerdict; known?: [string, string] }
 }
 
+/** Favourites or a custom collection, with the games by their number. */
+export interface SourceList {
+  id: string
+  name: string
+  games: number[]
+}
+
+/** The entry key of a game: its file within its folder. */
+export const keyOf = (game: SourceGame) => `${game.group}/${game.base}.${game.extension}`
+
 export interface SourceGroup {
   id: string
   folder: string
@@ -62,7 +72,7 @@ export interface Collection {
   source: Omit<T.ImportSource, 'path'>
   groups: SourceGroup[]
   games: SourceGame[]
-  lists: T.ImportList[]
+  lists: SourceList[]
   noGameFiles: boolean
   saves: number
   settings: string[]
@@ -269,9 +279,8 @@ function bigCard(): Collection {
     ['For the kids', 96],
     ['Finished', 75],
   ].map(([name, count], i) => ({
-    id: i + 1,
-    name: name as string,
-    favorites: i === 0,
+    id: i ? `collection/${name}` : 'favourites',
+    name: i ? (name as string) : '',
     games: pick(400 + i, count as number),
   }))
   return {
@@ -369,8 +378,20 @@ function mediaOnly(): Collection {
 
 export function collectionAt(path: string, withMedia: boolean): Collection {
   const name = path.split('/').at(-1)!
-  if (name === 'BIG CARD') return bigCard()
-  if (name === 'Attic') return attic()
-  if (name === 'Media collection') return mediaOnly()
-  return small(name, withMedia || name === 'OLD CARD')
+  const found =
+    name === 'BIG CARD'
+      ? bigCard()
+      : name === 'Attic'
+        ? attic()
+        : name === 'Media collection'
+          ? mediaOnly()
+          : small(name, withMedia || name === 'OLD CARD')
+  // One folder can't hold two files of one name.
+  const taken = new Set<string>()
+  for (const game of found.games) {
+    for (let n = 2; taken.has(keyOf(game)); n++)
+      game.base = `${game.base.replace(/ \(\d+\)$/, '')} (${n})`
+    taken.add(keyOf(game))
+  }
+  return found
 }

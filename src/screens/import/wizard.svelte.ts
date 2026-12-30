@@ -44,6 +44,8 @@ class Wizard {
   choices = $state.raw<T.ImportChoices | null>(null)
   collection = $state.raw<T.ImportCollection | null>(null)
   matches = $state.raw<T.ImportMatch[]>([])
+  /** Every system, for the question of an unknown folder and Change system. */
+  systems = $state.raw<T.System[]>([])
   questions = $state.raw<T.ImportQuestion[]>([])
   /** Waiting for the engine's numbers after an answer. */
   waiting = $state(false)
@@ -57,7 +59,7 @@ class Wizard {
   started = $state<number | null>(null)
 
   /** Changes with every tick, so that the many games need no state of their own. */
-  private ticked = new Set<number>()
+  private ticked = new Set<string>()
   private version = $state(0)
   private turn = 0
   private ending: Promise<unknown> = Promise.resolve()
@@ -72,6 +74,14 @@ class Wizard {
     }
     return groups
   })
+
+  /** Changes the system of a folder, or leaves it out with `''`. */
+  setSystem(group: string, system: string | null) {
+    const groups = this.choices!.groups.map((one) =>
+      one.id === group ? { ...one, included: system !== '', system: system || null } : one,
+    )
+    void this.update({ groups })
+  }
 
   /** Folders of the collection within the limit. */
   groups = $derived.by(() => {
@@ -214,13 +224,15 @@ class Wizard {
     this.ending = result.catch(() => {})
     try {
       const plan = await result
-      const [collection, matches] = await Promise.all([
+      const [collection, matches, systems] = await Promise.all([
         api.importGames(plan.scanId),
         api.importMatches(plan.scanId),
+        api.allSystems(),
       ])
       if (mine !== this.turn) return
       this.collection = collection
       this.matches = matches
+      this.systems = systems
       this.plan = plan
       this.choices = plan.choices
       this.asked = plan.groups.filter((group) => group.system === null).map((group) => group.id)
@@ -272,9 +284,20 @@ class Wizard {
     return this.routes.everything && !this.limit ? 'everything' : 'media'
   }
 
-  /** Shows an answer at once. Numbers follow when the engine has them. */
+  /** Shows an answer at once. Numbers follow when the engine has them. Only a part sends the
+   *  ticked games, the other routes take all. */
   async update(next: Partial<T.ImportChoices>) {
     if (!this.choices || !this.plan) return
+    if (next.route) {
+      const leftOut = this.choices.leftOut
+      // Only a part starts without what the last import of this source left out.
+      if (next.route === 'part' && !this.ticked.size && leftOut.length) {
+        const out = new Set(leftOut)
+        for (const game of this.games) if (!out.has(game.id)) this.ticked.add(game.id)
+        this.version++
+      }
+      next = { ...next, picked: next.route === 'part' ? [...this.ticked] : null }
+    }
     const asked = (this.choices = { ...this.choices, ...next })
     this.waiting = true
     try {
@@ -296,34 +319,34 @@ class Wizard {
 
   // Choosing games: one selection seen as systems, lists and games.
 
-  isTicked(id: number): boolean {
+  isTicked(id: string): boolean {
     void this.version
     return this.ticked.has(id)
   }
   /** How many of these games are ticked. */
-  share(games: readonly { id: number }[] | readonly number[]): number {
+  share(games: readonly { id: string }[] | readonly string[]): number {
     void this.version
     let ticked = 0
     for (const game of games)
-      if (this.ticked.has(typeof game === 'number' ? game : game.id)) ticked++
+      if (this.ticked.has(typeof game === 'string' ? game : game.id)) ticked++
     return ticked
   }
   get tickedCount(): number {
     void this.version
     return this.ticked.size
   }
-  tick(ids: Iterable<number>, on: boolean) {
+  tick(ids: Iterable<string>, on: boolean) {
     for (const id of ids) {
       if (on) this.ticked.add(id)
       else this.ticked.delete(id)
     }
     this.version++
-    void this.update({ games: [...this.ticked] })
+    void this.update({ picked: [...this.ticked] })
   }
 
   // Matches
 
-  decision(game: number): 'yes' | 'no' | null {
+  decision(game: string): 'yes' | 'no' | null {
     const choices = this.choices
     if (!choices) return null
     if (game in choices.matched) return 'yes'
@@ -335,7 +358,7 @@ class Wizard {
     const choices = this.choices!
     const ids = new Set(matches.map((match) => match.game))
     const matched = Object.fromEntries(
-      Object.entries(choices.matched).filter(([game]) => !ids.has(Number(game))),
+      Object.entries(choices.matched).filter(([game]) => !ids.has(game)),
     )
     const notSame = choices.notSame.filter((game) => !ids.has(game))
     for (const match of matches) {

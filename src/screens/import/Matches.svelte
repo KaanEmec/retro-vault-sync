@@ -8,6 +8,7 @@
   import Dock from './Dock.svelte'
   import Line from './Line.svelte'
   import Review from './Review.svelte'
+  import type { ImportMatch } from '../../lib/types'
   import { acceptable, wizard, type MatchLine } from './wizard.svelte'
 
   /** 4. Are these the same games? Lines by verdict, one per system. What isn't confirmed stays
@@ -16,7 +17,7 @@
 
   const lines = $derived(wizard.lines)
   const line = $derived(lines.find((one) => one.key === wizard.line))
-  const open = (match: { game: number; verdict: Parameters<typeof acceptable>[0] }) =>
+  const open = (match: ImportMatch) =>
     acceptable(match.verdict) && wizard.decision(match.game) === null
   const taken = $derived(wizard.inScope.filter((match) => acceptable(match.verdict)))
   const yes = $derived(taken.filter((match) => wizard.decision(match.game) === 'yes').length)
