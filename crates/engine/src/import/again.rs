@@ -316,8 +316,9 @@ pub(super) fn releases_with(
     Ok(catalog.releases(&complete)?.into_iter().filter(fits).collect())
 }
 
-/// The games of the vault with the file whose SHA-1 an entry without its file recorded, as
-/// Skyscraper's cache does. The checksum makes it the same file, whatever its name.
+/// The game of the vault with the file whose SHA-1 an entry without its file recorded, as
+/// Skyscraper's cache does. The checksum makes it the same file, whatever its name, unless the
+/// vault has that file in more than one game: then none is sure and the name is a question.
 fn with_checksum(game: &FoundGame, catalog: &Catalog) -> Result<Vec<Release>> {
     let sums: Vec<String> = game.entries.iter().filter_map(|entry| entry.sha1.clone()).collect();
     if sums.is_empty() {
@@ -328,8 +329,16 @@ fn with_checksum(game: &FoundGame, catalog: &Catalog) -> Result<Vec<Release>> {
         (catalog.releases_with_files(&files)?.into_iter()).map(|(_, release)| release).collect();
     ids.sort_unstable();
     ids.dedup();
-    let releases = catalog.releases(&ids)?;
-    Ok(releases.into_iter().filter(|release| release.kind == ReleaseKind::Game).collect())
+    // Small files, such as pointers, often have the same bytes. There the name counts too.
+    let fits = |release: &Release| {
+        let size: u64 =
+            release.parts.iter().filter_map(|part| part.file.as_ref()).map(|f| f.size).sum();
+        let same_name =
+            || release.entry().is_some_and(|entry| entry.name.eq_ignore_ascii_case(&game.name));
+        release.kind == ReleaseKind::Game && (size >= 4096 || same_name())
+    };
+    let found: Vec<Release> = catalog.releases(&ids)?.into_iter().filter(fits).collect();
+    Ok(if found.len() == 1 { found } else { Vec::new() })
 }
 
 /// A game of the source with its files in the vault.

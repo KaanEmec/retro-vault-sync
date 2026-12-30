@@ -158,3 +158,34 @@ fn an_edit_is_never_replaced_by_a_skyscraper_cache_value() {
     assert_eq!(game.shown(Field::Description), Some("My own words."));
     assert_eq!(game.shown(Field::ReleaseDate), Some("1994-03-01"), "a gap is filled");
 }
+
+/// Files are told apart by their place, so games can have the same small file, such as a
+/// pointer. A checksum then needs the name too, and finds the game only if it is the one.
+#[test]
+fn a_skyscraper_cache_checksum_of_a_small_file_that_games_share_is_no_same_file() {
+    let card = tempdir().unwrap();
+    let pointer = b"invented pointer";
+    let files: [(&str, &[u8]); 3] = [
+        ("ROMs/snes/Alpha.sfc", pointer),
+        ("ROMs/snes/Beta.sfc", pointer),
+        ("ROMs/snes/Other/Beta.sfc", pointer),
+    ];
+    fixtures::tree(card.path(), &files);
+    let (_vault_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(card.path())).games_added, 3);
+    recognise(&vault, &Reference::none(), &()).unwrap();
+    let alpha = release(&vault, "Alpha").id;
+
+    let id = sha1(pointer);
+    for (rom, same) in [("Alpha.sfc", Some(alpha)), ("Renamed.sfc", None), ("Beta.sfc", None)] {
+        let dir = tempdir().unwrap();
+        let path = format!("/home/pi/roms/snes/{rom}");
+        skyscraper_cache(
+            &dir.path().join("snes"),
+            &[CachedGame { id: &id, rom: &path, title: "" }],
+        );
+        let source = read(dir.path());
+        let compared = compare(&source, &vault, &()).unwrap();
+        assert_eq!(compared.games[0].release(Some("snes")), same, "{rom}");
+    }
+}
