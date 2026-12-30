@@ -384,6 +384,28 @@ fn export_plan_for_steam_asks_for_a_command_unless_emudeck_starts_the_games() {
 }
 
 #[test]
+fn export_plan_says_when_there_are_more_games_than_the_launcher_handles_well() {
+    let (dir, vault) = vault();
+    for title in ["Otter", "Lamp", "Moss"] {
+        single(&vault, "snes", title, "sfc");
+    }
+    let request = steam(&card(&dir), &["snes"]);
+    let notice = |most| {
+        let mut look = crate::export::testing::look(&request, "msdos");
+        look.target.to_mut().most_games = Some(most);
+        let plan = build(&vault, request.clone(), look, &()).unwrap();
+        plan.notices.iter().find(|notice| matches!(notice, Notice::ManyGames { .. })).cloned()
+    };
+    assert_eq!(notice(3), None);
+    let many = notice(2).unwrap();
+    assert_eq!(
+        many.text(),
+        "You chose 3 games. This launcher gets slow with more than 2, so choose your favourites \
+         or a few consoles."
+    );
+}
+
+#[test]
 fn export_plan_never_reaches_into_steams_own_folder() {
     let (dir, vault) = vault();
     single(&vault, "snes", "Otter", "sfc");

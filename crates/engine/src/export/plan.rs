@@ -142,6 +142,10 @@ pub(super) fn build(
         (plan.places.shown(&path.to_string_lossy()), note.text)
     });
     plan.notes.extend(titles);
+    let chosen = plan.included().count();
+    if let Some(most) = plan.target.most_games.filter(|most| chosen > *most) {
+        plan.notices.push(Notice::ManyGames { games: chosen, most });
+    }
     progress.check()?;
     add_lists(&mut plan)?;
     plan.notices.extend(consoles::elsewhere(&plan));
