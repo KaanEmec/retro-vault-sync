@@ -44,6 +44,10 @@ pub enum Notice {
     ConsoleSettings { folder: String, problem: String },
     /// The device takes a console's titles from another file than the one that is written.
     MovedList { folder: String, list: String },
+    /// The device takes titles from a file that the settings name, and they name none.
+    NoTitles { folder: String },
+    /// The games of a console are their own pictures, as with PICO-8 carts.
+    OwnPictures { folder: String },
     /// Edits the launcher hadn't saved into its list. The export puts them in.
     UnsavedEdits { files: usize },
 }
@@ -71,6 +75,14 @@ impl Notice {
             Notice::MovedList { folder, list } => format!(
                 "The card's settings take the titles for {folder} from {list}. The export \
                  doesn't change that file, so the device may show other titles."
+            ),
+            Notice::NoTitles { folder } => format!(
+                "The card's settings for {folder} name no file for titles, so its games show \
+                 their file names."
+            ),
+            Notice::OwnPictures { folder } => format!(
+                "The games in {folder} are their own pictures on this card, so their covers \
+                 aren't copied."
             ),
             Notice::UnsavedEdits { files } => format!(
                 "The launcher left {files} unsaved edits. They go into its list with this export."
@@ -234,22 +246,30 @@ fn wrong_format(target: &Target, file_system: &str) -> Option<Notice> {
         .then(|| Notice::FileSystem { found: file_system.into(), wanted: wanted.join(" or ") })
 }
 
+/// What the card's own settings say about a console.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Settings {
+    pub moved: Moved,
+    pub no_titles: bool,
+    pub own_pictures: bool,
+}
+
 /// Where the card's settings look for the games and pictures of a console. `listed` is any game
 /// of it, and `rules` are the names that the card can hold.
-pub(super) fn moved(
+pub(super) fn settings(
     root: &Path,
     target: &Target,
     listed: &ExportGame,
     rules: &[FileSystem],
     notices: &mut Vec<Notice>,
-) -> Moved {
+) -> Settings {
     let folder = listed.folder.clone();
     let settings = match console_folders(root, target, &folder) {
-        None => return Moved::default(),
+        None => return Settings::default(),
         Some(Ok(settings)) => settings,
         Some(Err(problem)) => {
             notices.push(Notice::ConsoleSettings { folder, problem });
-            return Moved::default();
+            return Settings::default();
         }
     };
     let paths = [Some(&settings.games), settings.pictures.as_ref()].into_iter().flatten();
@@ -257,8 +277,9 @@ pub(super) fn moved(
     if let Some((index, _)) = file_names::plan(&planned, rules).refused.first() {
         let problem = format!("the card can't have a folder {}", planned[*index].path);
         notices.push(Notice::ConsoleSettings { folder, problem });
-        return Moved::default();
+        return Settings::default();
     }
+    let no_titles = !target.lists.is_empty() && settings.list.is_none();
     let moved = Moved { games: Some(settings.games), pictures: settings.pictures };
     let game = ExportGame { moved: moved.clone(), ..listed.clone() };
     let lists: Vec<_> = target.lists.iter().map(|list| place(target, list, &game)).collect();
@@ -266,7 +287,7 @@ pub(super) fn moved(
     if let Some(list) = settings.list.filter(|list| !lists.is_empty() && !is_ours(list)) {
         notices.push(Notice::MovedList { folder, list });
     }
-    moved
+    Settings { moved, no_titles, own_pictures: settings.own_pictures }
 }
 
 /// The drive's own rules, and those of the system that will read it.
@@ -356,23 +377,25 @@ mod tests {
     }
 
     /// Where the games and pictures of a console go, and what the person hears about it.
-    fn followed(target: &str, config: &str) -> (Moved, Vec<Notice>) {
+    fn followed(target: &str, config: &str) -> (Settings, Vec<Notice>) {
         let target = rules::get(target).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = target.options["console-config"].replace("{folder}", "PS");
         fixtures::write(dir.path(), &path, config.as_bytes());
         let game = ExportGame { system: "psx".into(), folder: "PS".into(), ..Default::default() };
         let mut notices = Vec::new();
-        let moved = moved(dir.path(), target, &game, &[FileSystem::Fat32], &mut notices);
-        (moved, notices)
+        let found = settings(dir.path(), target, &game, &[FileSystem::Fat32], &mut notices);
+        (found, notices)
     }
 
     #[test]
     fn settings_on_the_card_move_the_games_and_pictures() {
         let config = r#"{"rompath":"../../Games/PSX","imgpath":"/mnt/SDCARD/Art/PSX",}"#;
         let moved = Moved { games: Some("Games/PSX".into()), pictures: Some("Art/PSX".into()) };
-        assert_eq!(followed("trimui", config), (moved.clone(), vec![]));
-        assert_eq!(followed("onion", config), (moved, vec![]));
+        for (target, no_titles) in [("trimui", false), ("onion", true)] {
+            let expected = Settings { moved: moved.clone(), no_titles, own_pictures: false };
+            assert_eq!(followed(target, config), (expected, vec![]));
+        }
     }
 
     #[test]
@@ -386,8 +409,8 @@ mod tests {
             r#"{"rompath":"../../Roms/A:B"}"#,
             r#"{"rompath":"../../Roms/PS","imgpath":"../../Roms/CON"}"#,
         ] {
-            let (moved, notices) = followed("onion", config);
-            assert_eq!(moved, Moved::default(), "{config}");
+            let (found, notices) = followed("onion", config);
+            assert_eq!(found, Settings::default(), "{config}");
             let [Notice::ConsoleSettings { folder, .. }] = &notices[..] else {
                 panic!("{config}: {notices:?}")
             };
@@ -411,7 +434,8 @@ mod tests {
     #[test]
     fn carts_that_are_their_own_pictures_get_no_cover_beside_them() {
         let config = r#"{"rompath":"../../Roms/PICO","imgpath":"../../Roms/PICO"}"#;
-        assert_eq!(followed("onion", config).0.pictures, None);
+        let found = followed("onion", config).0;
+        assert_eq!((found.moved.pictures, found.own_pictures), (None, true));
     }
 
     #[test]

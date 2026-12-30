@@ -207,10 +207,12 @@ fn games_with_one_file_name_arrive_side_by_side_with_their_own_titles_and_covers
         let (_dir, back) = new_vault();
         import(&back, &read(card.path(), None));
         for (title, shows) in [("Sea Flight", [0, 0, 200]), ("Land Flight", [0, 200, 0])] {
-            let game = game(&back, title);
+            let bytes = content(&game(&vault, title));
+            let game = games(&back).into_iter().find(|game| content(game) == bytes).unwrap();
             assert_eq!(pictures(&back, &game)[&MediaType::Cover], [shows], "{target}: {title}");
-            let original = crate::support::game(&vault, title);
-            assert_eq!(content(&game), content(&original), "{target}: {title}");
+            if target != "trimui" {
+                assert_eq!(game.title(), title, "{target}");
+            }
         }
     }
 }

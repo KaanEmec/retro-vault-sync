@@ -142,3 +142,46 @@ fn a_card_whose_settings_lead_off_it_gets_its_games_in_the_usual_folder() {
     let beside: Vec<_> = fs::read_dir(outside.path()).unwrap().collect();
     assert_eq!(beside.len(), 1);
 }
+
+/// The C64 of Onion has no file for titles, and PICO-8 carts are pictures themselves.
+#[test]
+fn onion_consoles_without_titles_or_covers_are_named_in_the_report() {
+    let card = tempdir().unwrap();
+    onion(card.path());
+    let c64 = br#"{"rompath":"../../Roms/COMMODORE","imgpath":"../../Roms/COMMODORE/Imgs"}"#;
+    let pico = br#"{"rompath":"../../Roms/PICO","imgpath":"../../Roms/PICO",
+        "gamelist":"../../Roms/PICO/miyoogamelist.xml"}"#;
+    tree(card.path(), &[("Emu/COMMODORE/config.json", c64), ("Emu/PICO/config.json", pico)]);
+    let home = tempdir().unwrap();
+    let covers = "ES-DE/downloaded_media";
+    tree(
+        home.path(),
+        &[
+            ("ES-DE/settings/es_settings.xml", b""),
+            ("ES-DE/gamelists/", b""),
+            ("ROMs/c64/Lantern.d64", b"a disk"),
+            ("ROMs/pico8/Moth.p8", b"a cart"),
+            (&format!("{covers}/c64/covers/Lantern.png"), &png(20, 20, RED)),
+            (&format!("{covers}/pico8/covers/Moth.png"), &png(20, 20, RED)),
+        ],
+    );
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let report = export(&vault, &request(&vault, "onion", card.path()));
+    let own = "The games in PICO are their own pictures on this card, so their covers aren't \
+               copied.";
+    let texts = |report: &engine::export::report::Report| -> Vec<String> {
+        report.notices.iter().map(|notice| notice.text()).collect()
+    };
+    assert_eq!(texts(&report), [own], "the title of the C64 game is its file name");
+    assert!(card.path().join("Roms/COMMODORE/Imgs/Lantern.png").is_file());
+    let inside = fs::read_dir(card.path().join("Roms/PICO")).unwrap();
+    assert_eq!(inside.count(), 1, "only the cart");
+
+    let lantern = game(&vault, "Lantern").id;
+    vault.catalog.edit(&[lantern], Field::Title, &Edit::Set("The Lantern".into())).unwrap();
+    let report = export(&vault, &request(&vault, "onion", card.path()));
+    let titles = "The card's settings for COMMODORE name no file for titles, so its games show \
+                  their file names.";
+    assert_eq!(texts(&report), [titles, own]);
+}

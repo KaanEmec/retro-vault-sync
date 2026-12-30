@@ -6,10 +6,10 @@ use super::assign::{Assigner, Rivals};
 use super::destination::size_on_drive;
 use super::file_names::FileSystem;
 use super::gather::{Draft, gather};
-use super::layout::split_type;
+use super::layout::{base_name, split_type};
 use super::lists::{self, List};
 use super::manifest::Manifest;
-use super::place::{self, Look, Notice};
+use super::place::{self, Look, Notice, Settings};
 use super::states::Destination;
 use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
@@ -20,10 +20,10 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::arcade::{self, SetList};
-use formats::model::{ExportGame, Moved};
+use formats::model::{ExportGame, Field};
 use formats::rules::{self, Target};
 use formats::systems;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 
@@ -120,7 +120,8 @@ pub(super) fn build(
     Ok(plan)
 }
 
-/// Onion and TrimUI cards can keep a console's games and pictures anywhere.
+/// Onion and TrimUI cards can keep a console's games and pictures anywhere. What a console shows
+/// neither titles nor pictures of is said once.
 fn follow_settings(
     drafts: &mut [Draft],
     request: &Request,
@@ -128,12 +129,27 @@ fn follow_settings(
     rules: &[FileSystem],
     notices: &mut Vec<Notice>,
 ) {
-    let mut known: HashMap<String, Moved> = HashMap::new();
+    let mut known: HashMap<String, Settings> = HashMap::new();
+    let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
     for draft in drafts.iter_mut().filter(|draft| draft.game.excluded.is_none()) {
         let listed = &mut draft.game.listed;
-        let find = || place::moved(&request.root, target, listed, rules, notices);
-        listed.moved = known.entry(listed.folder.clone()).or_insert_with(find).clone();
+        let folder = listed.folder.clone();
+        let find = || place::settings(&request.root, target, listed, rules, notices);
+        let settings = known.entry(folder.clone()).or_insert_with(find);
+        listed.moved = settings.moved.clone();
+        let title = listed.fields.get(&Field::Title).filter(|title| !title.is_empty());
+        if settings.no_titles
+            && title.is_some_and(|title| title != split_type(base_name(&listed.entry)).0)
+        {
+            no_titles.insert(folder.clone());
+        }
+        if settings.own_pictures && !draft.choices.is_empty() {
+            draft.choices.clear();
+            own_pictures.insert(folder);
+        }
     }
+    notices.extend(no_titles.into_iter().map(|folder| Notice::NoTitles { folder }));
+    notices.extend(own_pictures.into_iter().map(|folder| Notice::OwnPictures { folder }));
 }
 
 fn arcade_list(request: &Request) -> Result<Option<SetList>> {

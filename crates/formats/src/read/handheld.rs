@@ -171,6 +171,8 @@ fn named(root: &Path, base: &Path, settings: &Value, key: &str) -> Option<PathBu
 pub struct ConsoleFolders {
     pub games: String,
     pub pictures: Option<String>,
+    /// PICO-8 carts are their own pictures, so the device looks for no other.
+    pub own_pictures: bool,
     /// The file with the titles.
     pub list: Option<String>,
 }
@@ -189,9 +191,10 @@ pub fn console_folders(
         let at = |key: &str| Some(card::relative(root, &named(root, base, &settings, key)?));
         let games = at("rompath").filter(|games| !games.is_empty());
         let games = games.ok_or("no folder on the card for the games")?;
-        // PICO-8 carts are their own pictures. A cover beside them would count as a cart.
-        let pictures = at("imgpath").filter(|path| !path.is_empty() && *path != games);
-        Ok(ConsoleFolders { games, pictures, list: at("gamelist") })
+        let pictures = at("imgpath").filter(|path| !path.is_empty());
+        let own_pictures = pictures.as_ref() == Some(&games);
+        let pictures = pictures.filter(|_| !own_pictures);
+        Ok(ConsoleFolders { games, pictures, own_pictures, list: at("gamelist") })
     }))
 }
 
