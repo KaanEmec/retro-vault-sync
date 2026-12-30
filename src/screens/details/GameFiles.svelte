@@ -1,15 +1,29 @@
 <script lang="ts">
+  import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { bytes, dateTime } from '../../lib/format'
   import { usesDiscs } from '../../lib/systems'
   import { text } from '../../lib/text'
   import type { GameDetails } from '../../lib/types'
+  import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Status from '../../parts/Status.svelte'
   import Condition from '../system-files/Condition.svelte'
   import Disclosure from './Disclosure.svelte'
 
-  let { game }: { game: GameDetails } = $props()
+  interface Props {
+    game: GameDetails
+    onchange: (game: GameDetails) => void
+  }
+  let { game, onchange }: Props = $props()
+
+  async function useTitle(title: string) {
+    try {
+      onchange(await api.saveDetails(game.id, { set: { title }, revert: [] }))
+    } catch (error) {
+      app.fail(error)
+    }
+  }
 
   const icon = $derived(usesDiscs(game.system) ? 'disc' : 'cart')
   const known = $derived(game.recognised)
@@ -37,6 +51,12 @@
           <b>{known.verified ? text.details.knownGood : text.details.recognisedBy[known.by]}</b>
           {#if known.verified}<small>{text.details.recognisedBy[known.by]}</small>{/if}
           <small>{list}</small>
+          {#each known.differs as { field, value } (field)}
+            <small>{text.details.inList(field, value)}</small>
+            {#if field === 'title'}
+              <Button kind="link" onclick={() => useTitle(value)}>{text.details.useTitle}</Button>
+            {/if}
+          {/each}
         {:else if app.summary?.gameDatabase}
           <b>{text.details.notRecognised}</b>
           <small>{text.details.notRecognisedText}</small>

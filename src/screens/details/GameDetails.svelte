@@ -206,7 +206,7 @@
       />
     </div>
     <div class="related">
-      {#key game.id}<GameFiles {game} />{/key}
+      {#key game.id}<GameFiles {game} onchange={show} />{/key}
       <div class="export">
         <Button icon="export" onclick={() => game && app.go({ name: 'export', games: [game.id] })}>
           {text.details.exportGame}

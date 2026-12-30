@@ -267,6 +267,13 @@ export interface Recognised {
   by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name'
   /** The content is exactly that of the entry. Only then it is a known good copy. */
   verified: boolean
+  /** What the entry says otherwise than the game. */
+  differs: KnownValue[]
+}
+
+export interface KnownValue {
+  field: 'title' | 'region' | 'revision'
+  value: string
 }
 
 export type GameIssue =

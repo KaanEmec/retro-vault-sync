@@ -313,6 +313,21 @@ test('a recognised game names the list, and only a verified one is a known good 
   expect(await known('Crystal Wing')).toContain('Recognised by its content')
 })
 
+test('a title that the list has otherwise is shown and can be taken over', async () => {
+  const { user, world } = await openGame('Alpine Race', {
+    arrange: (world) => {
+      world.gameDatabase = true
+      world.game(ALPINE).edits = { title: 'Alpine Race' }
+    },
+  })
+  await user.click(button(/^ROM files/, panel()))
+  expect(within(panel()).getByText('Title in the list: Alpine Run')).toBeVisible()
+  await user.click(button('Use this title', panel()))
+  expect(await within(panel()).findByRole('heading', { name: 'Alpine Run' })).toBeVisible()
+  expect(world.game(ALPINE).edits).toEqual({ title: 'Alpine Run' })
+  expect(panel()).not.toHaveTextContent('in the list')
+})
+
 test('a draft survives a drive that drops out for a moment', async () => {
   const { user, world } = await edit('Alpine Run')
   await enter(user, 'Title', 'Alpine Run Deluxe')

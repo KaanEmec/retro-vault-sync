@@ -16,7 +16,7 @@ use crate::system_files::{
 use fixtures::bytes;
 use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 
 fn id_of(desk: &Desk, title: &str) -> i64 {
@@ -255,6 +255,12 @@ fn a_game_says_which_list_knows_it_and_only_equal_content_is_a_known_good_copy()
     let found = known(orbit).unwrap();
     assert_eq!((found.database.as_str(), found.version.as_str()), ("no-intro", "v1"));
     assert!(found.verified && found.by != "name");
+    assert_eq!(found.differs, [], "the region it lacked is the game's own now");
+    let set = HashMap::from([(Field::Title, Some("My Orbit".into())), (Field::Region, None)]);
+    save_details(app, orbit, DetailChanges { set, revert: Vec::new() }).unwrap();
+    let differs = known(orbit).unwrap().differs;
+    let differs: Vec<_> = differs.iter().map(|k| (k.field, k.value.as_str())).collect();
+    assert_eq!(differs, [(Field::Title, "Orbit"), (Field::Region, "USA")]);
     let by_name = known(id_of(&desk, "Kite"));
     assert!(by_name.is_none_or(|found| !found.verified));
 
@@ -307,7 +313,8 @@ fn settings_name_the_files_that_no_import_took() {
     ];
     tree(&desk.path("source"), &files);
     desk.import("source", Some("vault"));
-    let row = system_files(&desk.app, None).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
+    let row =
+        system_files(&desk.app, None).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
     let details = system_file_details(&desk.app, row.unwrap().id, None).unwrap();
     assert_eq!(details.left_out, ["retroarch.cfg"]);
 }

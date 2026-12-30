@@ -293,12 +293,14 @@ function files(game: MockGame): T.GameFile[] {
 function recognised(game: MockGame): T.Recognised | null {
   if (game.status === 'unknown') return null
   const onDiscs = game.system === 'psx'
+  const title = game.base.replace(/ \(.*/, '')
   return {
     database: onDiscs ? 'redump' : 'no-intro',
     list: systemName(game.system),
     version: '2026-12-01',
     by: onDiscs ? 'serial' : 'sha1',
     verified: !onDiscs && game.status === 'verified',
+    differs: titleOf(game) === title ? [] : [{ field: 'title', value: title }],
   }
 }
 
