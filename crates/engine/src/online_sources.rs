@@ -13,11 +13,13 @@ mod tests;
 
 pub use keys::{Keys, SystemKeys};
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use formats::model::{Provided, utc};
@@ -26,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::Catalog;
 use crate::error::IoPath;
 use crate::progress::Progress;
-use crate::reference::database_download::agent;
+use crate::reference::database_download::{agent, is_secure};
 use crate::{Error, Result};
 
 /// Each console's ids at the sites, checked against their lists by `data/build/online_ids.py`.
@@ -35,7 +37,8 @@ const IDS: &str = include_str!("../../../data/online-ids.tsv");
 /// Larger answers are refused. Far above a picture at its original size.
 const MAX_ANSWER: u64 = 64 << 20;
 
-/// How long a site that asks to wait without saying how long is left alone, in seconds.
+/// How long a site that asks to wait without saying how long is left alone, in seconds. A
+/// `Retry-After` with a date instead of seconds counts as unsaid.
 const WAIT_UNSAID: u64 = 60;
 
 /// A longer wait than a week is a mistake of the site.
@@ -49,9 +52,13 @@ pub struct Site {
     /// What leaves the computer, for the question before the first request: `checksums` and
     /// `sizes` of game files, `file-names` without their folders, `game-names` (from the game
     /// database, or else from the file name), `consoles`, `account` (the person's login at the
-    /// site, if they gave one) and `app-version`. Never a path or the names of the person or the
-    /// computer.
+    /// site, if they gave one) and `app`: the app's name and version, its developer login, and
+    /// the site's own ids and options. Never a path, and the names of the person or the computer
+    /// only where a title holds them.
     pub sends: &'static [&'static str],
+    /// The query parameters that requests may have, with what each of them sends. Another one is
+    /// refused, so that nothing leaves that the person wasn't asked about.
+    pub params: &'static [(&'static str, &'static str)],
     /// Goes with every value from the site.
     pub licence: &'static str,
     /// Parameters of the person's own login, from the key store. Left out when not given.
@@ -64,7 +71,9 @@ pub struct Site {
 pub const LIBRETRO_THUMBNAILS: Site = Site {
     id: "libretro-thumbnails",
     name: "libretro thumbnails",
-    sends: &["game-names", "consoles", "app-version"],
+    sends: &["game-names", "consoles", "app"],
+    // The console and the game's name are in the path. The site has no parameters.
+    params: &[],
     licence: "No licence stated. The pictures are scans of covers and screens, whose copyright \
               stays with their owners.",
     keys: &[],
@@ -74,14 +83,25 @@ pub const LIBRETRO_THUMBNAILS: Site = Site {
 pub const SCREENSCRAPER: Site = Site {
     id: "screenscraper",
     name: "ScreenScraper",
-    sends: &[
-        "checksums",
-        "sizes",
-        "file-names",
-        "game-names",
-        "consoles",
-        "account",
-        "app-version",
+    sends: &["checksums", "sizes", "file-names", "game-names", "consoles", "account", "app"],
+    // From the reference of its API. J22.2 adds what it needs.
+    params: &[
+        ("devid", "app"),
+        ("devpassword", "app"),
+        ("softname", "app"),
+        ("output", "app"),
+        ("romtype", "app"),
+        ("gameid", "app"),
+        ("media", "app"),
+        ("ssid", "account"),
+        ("sspassword", "account"),
+        ("crc", "checksums"),
+        ("md5", "checksums"),
+        ("sha1", "checksums"),
+        ("romtaille", "sizes"),
+        ("romnom", "file-names"),
+        ("recherche", "game-names"),
+        ("systemeid", "consoles"),
     ],
     licence: "CC BY-NC-SA 4.0, by ScreenScraper and its contributors. Pictures keep the \
               copyright of their owners.",
@@ -98,6 +118,10 @@ impl Site {
     /// Whether this copy of the app can ask the site at all.
     pub fn is_available(&self) -> bool {
         self.developer.iter().all(|(_, value)| value.is_some())
+    }
+
+    fn has_param(&self, name: &str) -> bool {
+        self.params.iter().any(|(param, _)| *param == name)
     }
 
     /// Where a value fetched now came from: the site, its own id of the game or picture, and
@@ -163,8 +187,18 @@ pub struct Online {
     file: PathBuf,
     keys: Box<dyn Keys>,
     writing: Mutex<()>,
-    /// When each site was last asked, for the pace.
-    last: Mutex<HashMap<&'static str, Instant>>,
+    lines: Mutex<HashMap<&'static str, Arc<Mutex<Line>>>>,
+    /// Said once: the key store didn't answer.
+    notice: Mutex<Option<String>>,
+    noticed: AtomicBool,
+}
+
+/// The connection to one site. Its requests go one after another, at its pace.
+#[derive(Default)]
+struct Line {
+    last: Option<Instant>,
+    /// The client, and whether it is for HTTPS.
+    agent: Option<(bool, ureq::Agent)>,
 }
 
 impl Online {
@@ -174,8 +208,15 @@ impl Online {
             file: settings.join("online-sources.json"),
             keys,
             writing: Mutex::default(),
-            last: Mutex::default(),
+            lines: Mutex::default(),
+            notice: Mutex::default(),
+            noticed: AtomicBool::new(false),
         }
+    }
+
+    /// What the person should know once, such as a key store that didn't answer.
+    pub fn notice(&self) -> Option<String> {
+        lock(&self.notice).take()
     }
 
     /// The person's answer to what the site is sent. `None` until they answered, and again when
@@ -208,10 +249,12 @@ impl Online {
         site.keys.iter().try_for_each(|name| self.keys.delete(site.id, name))
     }
 
-    /// Until when, in seconds since 1970, the site asked not to be asked.
+    /// Until when, in seconds since 1970, the site asked not to be asked. Never more than
+    /// [`WAIT_LONGEST`] from now, also when the computer's clock was set back.
     pub fn waits_until(&self, site: &Site) -> Result<Option<u64>> {
-        let until = self.state(site)?.wait_until;
-        Ok((until > seconds(SystemTime::now())).then_some(until))
+        let now = seconds(SystemTime::now());
+        let until = self.state(site)?.wait_until.min(now + WAIT_LONGEST);
+        Ok((until > now).then_some(until))
     }
 
     /// Leaves the site alone until `until`, in seconds since 1970, also after a restart. For
@@ -225,11 +268,9 @@ impl Online {
         self.change(site, |state| state.per_minute = Some(per_minute))
     }
 
-    /// Asks the site with a GET of `url` and `query`, to which the keys are added. Refused before
-    /// the person agreed, while the site asked to wait, and for a value that holds a path or the
-    /// name of the person or the computer. When the site answers that it is asked too often, it
-    /// is left alone as long as it says, and the error is [`Error::Wait`].
-    pub fn get(&self, site: &Site, url: &str, query: &[(&str, &str)]) -> Result<Reply> {
+    /// Whether the site may be asked at all: this copy has its developer login, and the person
+    /// agreed to what it is sent.
+    pub fn may_ask(&self, site: &Site) -> Result<()> {
         if !site.is_available() {
             let why = format!("This copy of the app has no developer login for {}.", site.name);
             return Err(Error::Refused(why));
@@ -238,25 +279,51 @@ impl Online {
             let why = format!("{} is asked only after you agree to what it is sent.", site.name);
             return Err(Error::Refused(why));
         }
-        check_private(site, url, query)?;
-        let secrets = self.secrets(site)?;
-        let mut last = lock(&self.last);
+        Ok(())
+    }
+
+    /// Asks the site with a GET of `url` and `query`, to which the keys are added. Refused before
+    /// the person agreed, while the site asked to wait, for a parameter that the site doesn't
+    /// list, and for a value that looks like a path. When the site answers that it is asked too
+    /// often (429, or 503 while busy), it is left alone as long as it says, and the error is
+    /// [`Error::Wait`]. Other answers go to the site's own code: ScreenScraper's 430 (the day's
+    /// limit), 431 (too many unknown files) and 401 (closed to guests) are for J22.2.
+    pub fn get(&self, site: &Site, url: &str, query: &[(&str, &str)]) -> Result<Reply> {
+        self.may_ask(site)?;
+        if let Some((name, _)) = query.iter().find(|(name, _)| !site.has_param(name)) {
+            return Err(Error::Refused(format!(
+                "The app would have sent {name} to {}, which you weren't asked about.",
+                site.name
+            )));
+        }
+        check_private(site, url, query, &personal_names())?;
+        let secrets = self.secrets(site);
+        let line = lock(&self.lines).entry(site.id).or_default().clone();
+        let mut line = lock(&line);
         if let Some(until) = self.waits_until(site)? {
             return Err(Error::Wait { site: site.name.into(), until });
         }
         let pace = self.state(site)?.per_minute.filter(|n| *n > 0);
-        if let (Some(per_minute), Some(last)) = (pace, last.get(site.id)) {
+        if let (Some(per_minute), Some(last)) = (pace, line.last) {
             std::thread::sleep(
                 (Duration::from_secs(60) / per_minute).saturating_sub(last.elapsed()),
             );
         }
-        let mut request = agent(url)?.get(url);
-        let keys = secrets.iter().map(|(name, value)| (*name, value.as_str()));
-        for (name, value) in query.iter().copied().chain(keys) {
+        let secure = is_secure(url)?;
+        let agent = match &line.agent {
+            Some((was, agent)) if *was == secure => agent.clone(),
+            _ => line.agent.insert((secure, agent(url)?)).1.clone(),
+        };
+        let mut request = agent.get(url);
+        for (name, value) in query {
             request = request.query(name, value);
         }
+        // Encoded here, so that what is sent and what is taken out of answers are the same.
+        for (name, value) in &secrets {
+            request = request.query_raw(name, encoded(value));
+        }
         let sent = request.config().http_status_as_error(false).build().call();
-        last.insert(site.id, Instant::now());
+        line.last = Some(Instant::now());
         let unreachable = |why: &dyn std::fmt::Display| {
             let why = hide(why.to_string().as_bytes(), &secrets);
             let why = String::from_utf8_lossy(&why);
@@ -277,18 +344,26 @@ impl Online {
         Ok(Reply { status, body: hide(&body, &secrets) })
     }
 
-    /// The developer login and the person's keys, as query parameters.
-    fn secrets(&self, site: &Site) -> Result<Vec<(&'static str, String)>> {
+    /// The developer login and the person's keys, as query parameters. Without an answer from
+    /// the key store the site is asked without the person's login, and the person is told once
+    /// (D-85).
+    fn secrets(&self, site: &Site) -> Vec<(&'static str, String)> {
         let developer = site.developer.iter();
         let mut secrets: Vec<_> = developer
             .filter_map(|(name, value)| Some((*name, value.as_ref()?.to_string())))
             .collect();
         for name in site.keys {
-            if let Some(value) = self.keys.get(site.id, name)? {
-                secrets.push((*name, value));
+            match self.keys.get(site.id, name) {
+                Ok(Some(value)) => secrets.push((*name, value)),
+                Ok(None) => {}
+                Err(error) if !self.noticed.swap(true, Ordering::Relaxed) => {
+                    let text = format!("{error} {} is asked without your account.", site.name);
+                    *lock(&self.notice) = Some(text);
+                }
+                Err(_) => {}
             }
         }
-        Ok(secrets)
+        secrets
     }
 
     fn state(&self, site: &Site) -> Result<SiteState> {
@@ -319,37 +394,51 @@ impl Online {
 }
 
 /// How a run through a site's queue ended.
-#[derive(Debug, PartialEq)]
-pub enum Finished {
-    All,
+#[derive(Debug, Default, PartialEq)]
+pub struct Outcome {
     /// The site asked not to be asked before this, in seconds since 1970. The rest waits.
-    WaitsUntil(u64),
+    pub waits_until: Option<u64>,
+    /// Games that left the queue without an answer, and why, such as a file name that looks
+    /// like a path.
+    pub refused: Vec<(i64, String)>,
 }
 
 /// Looks up the games in a site's queue, oldest first, with `look_up`. A game leaves the queue
-/// when `look_up` succeeds. The run ends early when the site asks to wait; the game that it was
-/// asked about stays first.
+/// when `look_up` succeeds, and when it is refused, with the reason. The run ends early when the
+/// site asks to wait; the game that it was asked about stays first. Another error ends it as
+/// well, and the game stays.
 pub fn work_through(
     catalog: &Catalog,
     online: &Online,
     site: &Site,
     progress: &dyn Progress,
     mut look_up: impl FnMut(i64) -> Result<()>,
-) -> Result<Finished> {
+) -> Result<Outcome> {
+    // Otherwise every game would be refused for the same reason.
+    online.may_ask(site)?;
+    let mut outcome = Outcome::default();
     let queued = catalog.queued_lookups(site.id)?;
     for (done, release) in queued.iter().enumerate() {
         progress.check()?;
-        if let Some(until) = online.waits_until(site)? {
-            return Ok(Finished::WaitsUntil(until));
+        outcome.waits_until = online.waits_until(site)?;
+        if outcome.waits_until.is_some() {
+            return Ok(outcome);
         }
         progress.report("lookup", done as u64, queued.len() as u64, "");
         match look_up(*release) {
             Ok(()) => catalog.finish_lookup(site.id, *release)?,
-            Err(Error::Wait { until, .. }) => return Ok(Finished::WaitsUntil(until)),
+            Err(Error::Refused(why)) => {
+                catalog.finish_lookup(site.id, *release)?;
+                outcome.refused.push((*release, why));
+            }
+            Err(Error::Wait { until, .. }) => {
+                outcome.waits_until = Some(until);
+                return Ok(outcome);
+            }
             Err(error) => return Err(error),
         }
     }
-    Ok(Finished::All)
+    Ok(outcome)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -362,19 +451,24 @@ fn seconds(time: SystemTime) -> u64 {
     since.as_secs() + u64::from(since.subsec_nanos() > 0)
 }
 
-/// Refuses a request with a path in a value, or with the home folder, the person's user name or
-/// the computer's name anywhere in it.
-fn check_private(site: &Site, url: &str, query: &[(&str, &str)]) -> Result<()> {
-    let values = || query.iter().map(|(_, value)| value.to_lowercase());
+/// Refuses a request with a value that looks like a path, with the home folder anywhere, or with
+/// a folder of the address named like the person or the computer (`personal`). A name in a
+/// title, such as Max in "Max Payne", is what the person agreed to send.
+fn check_private(
+    site: &Site,
+    url: &str,
+    query: &[(&str, &str)],
+    personal: &[String],
+) -> Result<()> {
     let address = decoded(url).to_lowercase();
     let home = std::env::home_dir().map(|home| home.to_string_lossy().to_lowercase());
-    let personal = personal_names();
-    let path = values().any(|value| value.contains(['/', '\\']))
-        || home.is_some_and(|home| home.len() > 1 && address.contains(&home));
-    let named = std::iter::once(address)
-        .chain(values())
-        .any(|text| personal.iter().any(|name| names(&text, name)));
-    if path || named {
+    let in_home =
+        |text: &str| home.as_ref().is_some_and(|home| home.len() > 1 && text.contains(home));
+    let path =
+        query.iter().any(|(_, value)| looks_like_path(value) || in_home(&value.to_lowercase()));
+    let mut folders = address.split(['/', '\\']);
+    let named = folders.any(|folder| personal.iter().any(|name| name == folder));
+    if path || in_home(&address) || named {
         return Err(Error::Refused(format!(
             "A request to {} would have sent a path, your user name or the computer's name, \
              so it wasn't sent.",
@@ -382,6 +476,16 @@ fn check_private(site: &Site, url: &str, query: &[(&str, &str)]) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// A backslash, or a slash with no space before or after it, as in `roms/snes`. "Mega Man X /
+/// Rockman X" is a title.
+fn looks_like_path(value: &str) -> bool {
+    let spaced = |c: Option<char>| c.is_none_or(char::is_whitespace);
+    value.contains('\\')
+        || value.match_indices('/').any(|(at, _)| {
+            !spaced(value[..at].chars().next_back()) || !spaced(value[at + 1..].chars().next())
+        })
 }
 
 /// The person's user name and the computer's name, in lower case. Shorter names than three
@@ -411,15 +515,6 @@ fn computer_name() -> Option<String> {
     std::env::var("COMPUTERNAME").ok()
 }
 
-/// Whether `text` has `name` with no letter or digit right before or after it.
-fn names(text: &str, name: &str) -> bool {
-    text.match_indices(name).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + name.len()..].chars().next();
-        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
-    })
-}
-
 /// `%20` and the like as the characters they stand for.
 fn decoded(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -447,15 +542,32 @@ fn decoded(text: &str) -> String {
 fn hide(text: &[u8], secrets: &[(&str, String)]) -> Vec<u8> {
     let mut text = text.to_vec();
     for (name, value) in secrets.iter().filter(|(_, value)| !value.is_empty()) {
-        for value in [value.clone(), encoded(value)] {
+        for form in forms(value) {
             let hidden = format!("{name}=(hidden)");
-            text = replace(&text, format!("{name}={value}").as_bytes(), hidden.as_bytes());
+            text = replace(&text, format!("{name}={form}").as_bytes(), hidden.as_bytes());
             if name.contains("password") {
-                text = replace(&text, value.as_bytes(), b"(hidden)");
+                text = replace(&text, form.as_bytes(), b"(hidden)");
             }
         }
     }
     text
+}
+
+/// The ways an answer can repeat a key, longest first: as sent, with `%xx` in small letters or
+/// `+` for a space, as typed, and escaped in JSON with or without `\/` and `\u00e9`.
+fn forms(value: &str) -> Vec<String> {
+    let sent = encoded(value);
+    let mut forms = vec![
+        sent.replace("%20", "+"),
+        small_hex(&sent),
+        sent,
+        value.to_string(),
+        json(value, false),
+        json(value, true),
+    ];
+    forms.sort_by(|a, b| (Reverse(a.len()), a).cmp(&(Reverse(b.len()), b)));
+    forms.dedup();
+    forms
 }
 
 /// As a URL carries it: every byte but letters, digits and `-._~` as `%XX`.
@@ -464,6 +576,36 @@ fn encoded(text: &str) -> String {
     text.bytes()
         .map(|byte| if keep(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") })
         .collect()
+}
+
+/// `%C3%A9` as `%c3%a9`.
+fn small_hex(sent: &str) -> String {
+    let mut out = String::with_capacity(sent.len());
+    let mut left = 0u8;
+    for c in sent.chars() {
+        out.push(if left > 0 { c.to_ascii_lowercase() } else { c });
+        left = if c == '%' { 2 } else { left.saturating_sub(1) };
+    }
+    out
+}
+
+/// Inside a JSON string. `strict` also escapes `/` and every character beyond ASCII, as PHP does.
+fn json(value: &str, strict: bool) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '/' if strict => out.push_str("\\/"),
+            c if c < ' ' || strict && !c.is_ascii() => {
+                for unit in c.encode_utf16(&mut [0; 2]) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {

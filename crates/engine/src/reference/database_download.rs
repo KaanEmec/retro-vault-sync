@@ -67,11 +67,7 @@ fn get(url: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>> {
 
 /// A client for `url`, which must be HTTPS or on this computer.
 pub(crate) fn agent(url: &str) -> Result<ureq::Agent> {
-    // Plain HTTP only reaches this computer.
-    let secure = url.starts_with("https://");
-    if !secure && !url.starts_with("http://127.0.0.1:") {
-        return Err(failed(url, "not an HTTPS address"));
-    }
+    let secure = is_secure(url)?;
     // Ring, and the certificates this computer trusts. rustls marks ring as old for
     // lacking post-quantum key exchange; its successor brings more licences.
     #[allow(deprecated)]
@@ -90,6 +86,15 @@ pub(crate) fn agent(url: &str) -> Result<ureq::Agent> {
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
         .into())
+}
+
+/// Whether `url` is HTTPS. Plain HTTP only reaches this computer, and other addresses are refused.
+pub(crate) fn is_secure(url: &str) -> Result<bool> {
+    let secure = url.starts_with("https://");
+    if !secure && !url.starts_with("http://127.0.0.1:") {
+        return Err(failed(url, "not an HTTPS address"));
+    }
+    Ok(secure)
 }
 
 /// The unfinished download. Its name carries the digest, so an older version's

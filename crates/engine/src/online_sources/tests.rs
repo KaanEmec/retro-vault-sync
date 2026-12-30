@@ -16,7 +16,19 @@ const TEST_KEY: &str = "test-key-5b8e3d71";
 const SITE: Site = Site {
     id: "pretend",
     name: "Pretend",
-    sends: &["checksums", "file-names", "account"],
+    sends: &["checksums", "sizes", "file-names", "game-names", "consoles", "account", "app"],
+    params: &[
+        ("crc", "checksums"),
+        ("romtaille", "sizes"),
+        ("romnom", "file-names"),
+        ("recherche", "game-names"),
+        ("systemeid", "consoles"),
+        ("ssid", "account"),
+        ("sspassword", "account"),
+        ("devid", "app"),
+        ("devpassword", "app"),
+        ("game", "app"),
+    ],
     licence: "Invented for tests",
     keys: &["ssid", "sspassword"],
     developer: &[("devid", Some("dev-41")), ("devpassword", Some("dev-word-9c1e"))],
@@ -116,7 +128,7 @@ fn sources_are_asked_only_after_the_person_agreed_to_what_they_are_sent() {
     // The answer is kept for the next start, until the site is sent something more.
     let again = self::online(dir.path(), &FakeKeys::default());
     assert_eq!(again.asked(&SITE).unwrap(), Some(true));
-    const MORE: Site = Site { sends: &["checksums", "file-names", "account", "sizes"], ..SITE };
+    const MORE: Site = Site { sends: &["checksums", "file-names", "account", "serials"], ..SITE };
     assert_eq!(again.asked(&MORE).unwrap(), None);
 }
 
@@ -181,7 +193,7 @@ fn sources_wait_as_long_as_a_refusal_for_too_many_requests_says_also_after_a_res
     };
 
     let before = SystemTime::now();
-    let Finished::WaitsUntil(until) = run(&online, &vault) else { panic!("no wait") };
+    let until = run(&online, &vault).waits_until.expect("a wait");
     assert!(until >= seconds(before + Duration::from_secs(2)), "as long as the answer says");
     assert_eq!(vault.catalog.queued_lookups(SITE.id).unwrap(), [orbit, otter]);
 
@@ -190,13 +202,13 @@ fn sources_wait_as_long_as_a_refusal_for_too_many_requests_says_also_after_a_res
     drop((online, vault));
     let (online, vault) = (self::online(dir.path(), &keys), Vault::open(&root).unwrap());
     assert_eq!(online.waits_until(&SITE).unwrap(), Some(until));
-    assert_eq!(run(&online, &vault), Finished::WaitsUntil(until));
+    assert_eq!(run(&online, &vault).waits_until, Some(until));
     assert_eq!((site.requests().len(), lock(&asked).len()), (1, 1));
 
     while now() < until {
         thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(run(&online, &vault), Finished::All);
+    assert_eq!(run(&online, &vault), Outcome::default());
     assert_eq!(*lock(&asked), [orbit, orbit, otter], "the game that waited comes first");
     assert_eq!(site.requests().len(), 3);
     assert!(vault.catalog.queued_lookups(SITE.id).unwrap().is_empty());
@@ -257,7 +269,8 @@ fn sources_leave_the_test_key_in_no_file_of_the_vault_and_in_no_log() {
                 vault.catalog.keep_record(source, Some(release), &entry)
             }
             404 => vault.catalog.remember_miss(SITE.id, &asked, 30),
-            status => Err(Error::Refused(format!("Pretend answered {status}: {answer}"))),
+            // A wrong login stops the run.
+            status => Err(Error::Invalid(format!("Pretend answered {status}: {answer}"))),
         }
     };
     // The app's log keeps every failure. The game that failed is given up.
@@ -321,8 +334,8 @@ fn a_request_to_sources_holds_no_path_user_name_or_computer_name() {
         let values = lines.filter_map(|line| line.split_once(':').map(|(_, value)| value));
         let sent = sent.into_iter().chain(values).collect::<Vec<_>>().join("\n").to_lowercase();
         assert!(!sent.contains(&home.to_string_lossy().to_lowercase()), "{sent}");
-        assert!(!names(&sent, &user), "{sent}");
-        assert!(computer.len() < 3 || !names(&sent, computer), "{sent}");
+        assert!(!has_word(&sent, &user), "{sent}");
+        assert!(computer.len() < 3 || !has_word(&sent, computer), "{sent}");
         assert!(sent.contains(&format!("retrovaultsync/{}", crate::VERSION)), "{sent}");
     }
 
@@ -332,12 +345,35 @@ fn a_request_to_sources_holds_no_path_user_name_or_computer_name() {
     let path = home.join("roms").join("Star Otter.sfc");
     assert!(refused(&site.url, &[("romnom", &path.to_string_lossy())]));
     assert!(refused(&site.url, &[("romnom", r"C:\Games\Star Otter.sfc")]));
+    assert!(refused(&site.url, &[("romnom", "roms/snes/Star Otter.sfc")]));
     assert!(refused(&format!("{}/{}", site.url, encoded(&home.to_string_lossy())), &[]));
-    let title = format!("{user} Racing");
-    assert!(user.len() < 3 || refused(&site.url, &[("romnom", &title)]));
-    let title = format!("Racing on {computer}");
-    assert!(computer.len() < 3 || refused(&site.url, &[("romnom", &title)]));
+    assert!(user.len() < 3 || refused(&format!("{}/{user}/roms", site.url), &[]));
+    assert!(computer.len() < 3 || refused(&format!("{}/{computer}/roms", site.url), &[]));
     assert_eq!(site.requests().len(), 2, "nothing more was sent");
+}
+
+/// Whether `text` has `word` with no letter or digit right before or after it.
+fn has_word(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + word.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
+}
+
+#[test]
+fn sources_send_a_name_in_a_title_but_not_in_a_path() {
+    let personal = ["max".to_string(), "home".to_string()];
+    let allowed = |url: &str, value: &str| {
+        check_private(&SITE, url, &[("recherche", value)], &personal).is_ok()
+    };
+    let api = "https://api.example.org/api2/jeuRecherche.php";
+    assert!(allowed(api, "Max Payne"));
+    assert!(allowed(api, "Home Alone"));
+    assert!(allowed(api, "Mega Man X / Rockman X"));
+    assert!(!allowed(api, "/Users/max/roms/Max Payne.iso"));
+    assert!(!allowed(api, r"\\home\games\Home Alone.sfc"));
+    assert!(!allowed("https://api.example.org/max/roms", "Max Payne"));
 }
 
 #[test]
@@ -445,4 +481,125 @@ fn an_older_catalog_gets_the_queues_of_sources() {
     vault.catalog.queue_lookups(SITE.id, &[orbit]).unwrap();
     assert_eq!(vault.catalog.queued_lookups(SITE.id).unwrap(), [orbit]);
     drop(dir);
+}
+
+#[test]
+fn sources_hide_a_key_in_every_form_that_an_answer_repeats_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    online.answer(&SITE, true).unwrap();
+    online.set_key(&SITE, "sspassword", "P@ss!word/ é").unwrap();
+    let echo = r#"sent {request}
+typed sspassword=P@ss!word/ é
+small sspassword=P%40ss%21word%2f%20%c3%a9
+plus sspassword=P%40ss%21word%2F+%C3%A9
+json {"commandRequested":"https:\/\/api.example.org\/?sspassword=P@ss!word\/ \u00e9"}
+bare P@ss!word/ é"#;
+    let site = pretend(vec![("200 OK", "", echo)]);
+    let reply = online.get(&SITE, &site.url, &[]).unwrap();
+    let first = site.requests()[0].lines().next().unwrap().to_string();
+    assert!(first.contains("sspassword=P%40ss%21word%2F%20%C3%A9 "), "sent as hidden: {first}");
+    let body = String::from_utf8(reply.body).unwrap();
+    for leak in ["P@ss", "P%40ss", "word/", r"word\/", "%c3%a9", "%C3%A9", r"\u00e9", "é"] {
+        assert!(!body.contains(leak), "{leak} in {body}");
+    }
+    // Six forms of the key, and the developer login in the request that was sent back.
+    assert_eq!(body.matches("(hidden)").count(), 8, "{body}");
+}
+
+/// A computer without a key store, such as a Linux desktop without a Secret Service.
+struct NoKeyStore;
+
+impl Keys for NoKeyStore {
+    fn get(&self, _: &str, _: &str) -> Result<Option<String>> {
+        Err(Error::Refused("The computer's key store didn't answer: no service.".into()))
+    }
+
+    fn set(&self, site: &str, name: &str, _: &str) -> Result<()> {
+        self.get(site, name).map(|_| ())
+    }
+
+    fn delete(&self, site: &str, name: &str) -> Result<()> {
+        self.get(site, name).map(|_| ())
+    }
+}
+
+#[test]
+fn sources_without_an_answer_from_the_key_store_are_asked_without_the_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = Online::new(&dir.path().join("settings"), Box::new(NoKeyStore));
+    online.answer(&SITE, true).unwrap();
+    let site = pretend(vec![("200 OK", "", ""), ("200 OK", "", "")]);
+    online.get(&SITE, &site.url, &[]).unwrap();
+    let notice = online.notice().expect("said once");
+    assert!(notice.contains("key store") && notice.contains("without your account"), "{notice}");
+    online.get(&SITE, &site.url, &[]).unwrap();
+    assert_eq!(online.notice(), None, "only once");
+    for request in site.requests() {
+        assert!(request.contains("devid=dev-41") && !request.contains("ssid="), "{request}");
+    }
+    assert!(online.set_key(&SITE, "sspassword", TEST_KEY).is_err(), "keeping a key fails");
+}
+
+#[test]
+fn sources_drop_a_refused_game_from_the_queue_with_the_reason_and_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    let catalog = Catalog::in_memory().unwrap();
+    let games = ["Orbit", "Star Otter", "Comet"];
+    let games = games.map(|title| catalog.add_release(&testing::game("snes", title)).unwrap());
+    catalog.queue_lookups(SITE.id, &games).unwrap();
+    let site = pretend(vec![]);
+    let mut asked = Vec::new();
+    let mut look_up = |release: i64| {
+        asked.push(release);
+        if release != games[1] {
+            return Ok(());
+        }
+        online.get(&SITE, &site.url, &[("romnom", "roms/Star Otter.sfc")]).map(|_| ())
+    };
+    // Before the person agreed, every game stays.
+    let refused = work_through(&catalog, &online, &SITE, &(), &mut look_up);
+    assert!(matches!(refused, Err(Error::Refused(_))));
+    assert_eq!(catalog.queued_lookups(SITE.id).unwrap(), games);
+
+    online.answer(&SITE, true).unwrap();
+    let outcome = work_through(&catalog, &online, &SITE, &(), &mut look_up).unwrap();
+    assert_eq!(outcome.waits_until, None);
+    let [(game, why)] = outcome.refused.as_slice() else { panic!("{outcome:?}") };
+    assert!(*game == games[1] && why.contains("path"), "{why}");
+    assert_eq!(asked, games, "the games after it were looked up");
+    assert!(catalog.queued_lookups(SITE.id).unwrap().is_empty());
+    assert!(site.requests().is_empty());
+}
+
+#[test]
+fn sources_send_only_the_parameters_they_list_under_what_the_person_agreed_to() {
+    for site in SITES.into_iter().chain([&SITE]) {
+        for (name, sent) in site.params {
+            assert!(site.sends.contains(sent), "{}: {name} sends {sent}", site.id);
+        }
+        for name in site.keys {
+            assert!(site.params.contains(&(name, "account")), "{}: {name}", site.id);
+        }
+        for (name, _) in site.developer {
+            assert!(site.params.contains(&(name, "app")), "{}: {name}", site.id);
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    online.answer(&SITE, true).unwrap();
+    let site = pretend(vec![]);
+    let unlisted = online.get(&SITE, &site.url, &[("email", "otter@example.org")]);
+    assert!(matches!(unlisted, Err(Error::Refused(_))));
+    assert!(site.requests().is_empty());
+}
+
+#[test]
+fn sources_never_wait_longer_than_a_week_also_when_the_clock_went_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = online(dir.path(), &FakeKeys::default());
+    online.wait(&SITE, now() + 10 * WAIT_LONGEST).unwrap();
+    let until = online.waits_until(&SITE).unwrap().unwrap();
+    assert!(until <= now() + WAIT_LONGEST);
 }
