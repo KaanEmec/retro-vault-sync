@@ -253,11 +253,20 @@ fn undo_takes_back_the_import_that_the_person_confirmed() {
 
 /// Stands for the background reading that hasn't stored the checksums of the vault's file yet.
 fn forget_checksums(desk: &Desk, game: i64) -> impl FnOnce() {
-    let (file, hashes) = desk
+    let id = desk
         .app
         .read(|vault| {
             let release = vault.catalog.releases(&[game])?.remove(0);
-            let id = release.parts.iter().find_map(|part| part.file.as_ref()).unwrap().id;
+            Ok(release.parts.iter().find_map(|part| part.file.as_ref()).unwrap().id)
+        })
+        .unwrap();
+    // The background reading may not have begun when the import counted as finished.
+    desk.wait(|| {
+        desk.app.read(|vault| Ok(vault.catalog.hashes(&[id])?.contains_key(&id))).unwrap()
+    });
+    let (file, hashes) = desk
+        .app
+        .read(|vault| {
             let file = vault.catalog.files(&[id])?.remove(0);
             let hashes = vault.catalog.hashes(&[id])?.remove(&id).unwrap();
             vault.catalog.set_content(id, file.size, file.mtime, &"0".repeat(64))?;
