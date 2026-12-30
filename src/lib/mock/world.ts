@@ -1,6 +1,7 @@
 // The state behind the invented vault, shared by all parts of the mock.
 
 import type * as T from '../types'
+import { collectionSystems } from './collections'
 import { inventedGames, MB, otherSystems, systems, titleOf, type MockGame } from './games'
 
 type Events = {
@@ -155,7 +156,7 @@ export function fail(kind: T.ApiError['kind'], message: string): never {
 export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 export const systemName = (id: string) =>
-  [...systems, ...otherSystems].find((system) => system.id === id)?.name ?? id
+  [...systems, ...otherSystems, ...collectionSystems].find((system) => system.id === id)?.name ?? id
 
 export const reference = (game: MockGame): T.GameRef => ({
   id: game.id,

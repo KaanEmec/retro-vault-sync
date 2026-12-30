@@ -48,6 +48,13 @@
     >
       {text.vault.exportSelected}
     </Button>
+    <Button
+      kind="link"
+      icon="import"
+      onclick={() => app.go({ name: 'import', limit: { games: [...app.selected] } })}
+    >
+      {text.vault.addMedia}
+    </Button>
     <Button kind="link" onclick={() => list.untickAll()}>{text.common.clear}</Button>
   {/if}
 </div>

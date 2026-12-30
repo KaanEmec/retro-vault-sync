@@ -283,37 +283,118 @@ async function choose(path: string, arrange?: (world: World, api: Api) => void) 
 }
 
 describe('import', () => {
-  test('the first one, from the source to the review', async () => {
-    const { user, world } = await choose('/Games/Shelf', (world) => {
-      world.vault = { state: 'none' }
+  const what = (source: string) => heading(`What do you want from ${source}?`)
+  const radio = (user: User, name: RegExp) => user.click(screen.getByRole('radio', { name }))
+
+  test('the first one, from the source to the question', async () => {
+    const { user, world } = await openApp({
+      arrange: (world) => {
+        world.vault = { state: 'none' }
+        world.tick = 60
+        world.picks = ['/Games/Shelf']
+      },
     })
+    await click(user, /^Import( my games|$)/)
     await screen.findByRole('region', { name: 'Game database' })
     await expectClean('source')
-    world.tick = 60
-    await click(user, 'Scan source')
-    await heading('Scanning Shelf')
-    await expectClean('scan')
-    await heading('Which system is this?')
+    await click(user, /^Local folder/)
+    await heading('Reading Shelf')
+    await expectClean('reading')
+    world.tick = 5
+    await what('Shelf')
     await expectClean('question')
   })
 
   test('of a card with everything on it, and what stays behind', async () => {
     const { user } = await choose('/Volumes/OLD CARD')
-    await click(user, 'Scan source')
-    await heading('3 games ready to import')
-    await click(user, 'Change system of snes')
-    await expectClean('review')
+    await what('OLD CARD')
+    await expectClean('what')
+    await click(user, 'Show')
+    await dialog()
+    await expectClean('other files')
   })
 
   test.each([
     ['/Games/Private', 'Cannot read this location'],
-    ['/Games/LaunchBox', '3 games ready to import'],
-    ['/Games/Cabinet', '3 games ready to import'],
+    ['/Games/LaunchBox', 'What do you want from LaunchBox?'],
+    ['/Games/Cabinet', 'What do you want from Cabinet?'],
+    ['/Games/Media collection', 'What do you want from Media collection?'],
   ])('of %s', async (path, title) => {
-    const { user } = await choose(path)
-    await click(user, 'Scan source')
+    await choose(path)
     await heading(title)
     await expectClean(title)
+  })
+
+  test('the rule for games the vault has, for all and per kind', async () => {
+    const { user } = await choose('/Volumes/BIG CARD')
+    await what('BIG CARD')
+    await click(user, /^Fill gaps only/)
+    await dialog()
+    await expectClean('one rule')
+    await click(user, 'Set per kind')
+    await screen.findByRole('table')
+    await expectClean('per kind')
+  })
+
+  test('a part, as systems, lists and games', async () => {
+    const { user } = await choose('/Volumes/BIG CARD')
+    await what('BIG CARD')
+    await radio(user, /^Only a part/)
+    await waitFor(() => expect(button('Continue')).toBeEnabled())
+    await click(user, 'Continue')
+    await heading('Choose games')
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await click(user, 'Change system of gb')
+    await screen.findByLabelText('System of gb')
+    await expectClean('systems')
+    await user.click(screen.getByRole('button', { name: 'Lists' }))
+    await expectClean('lists')
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    await screen.findByRole('listbox')
+    await expectClean('games')
+    await click(user, 'Continue')
+    await heading(/ready to import$/)
+    await expectClean('summary')
+  })
+
+  test('matches, a review and a comparison', async () => {
+    const { user } = await choose('/Volumes/BIG CARD', (world) => (world.gameDatabase = true))
+    await what('BIG CARD')
+    await radio(user, /^Media and details/)
+    await click(user, /^Fill gaps only/)
+    await user.click(await screen.findByRole('radio', { name: /Ask me each time/ }))
+    await click(user, 'Done')
+    await waitFor(() => expect(button('Continue')).toBeEnabled())
+    await click(user, 'Continue')
+    await heading('Are these the same games?')
+    await expectClean('matches')
+    await click(user, 'Accept 1 on PlayStation')
+    await user.click(screen.getAllByRole('button', { name: 'Review' })[0]!)
+    await heading('Is this the same game?')
+    await expectClean('review')
+    await click(user, 'Back')
+    await click(user, 'See why')
+    await heading('Why they stay out')
+    await expectClean('different')
+    await click(user, 'Back to the list')
+    await click(user, 'Continue')
+    await heading(/^Which .* do you want\?$/)
+    await expectClean('compare')
+    await click(user, 'Decide the rest later')
+    await heading(/get media and details$/)
+    await expectClean('media summary')
+  })
+
+  test('the report of an import that can be undone', async () => {
+    const { user } = await choose('/Volumes/OLD CARD')
+    await what('OLD CARD')
+    await click(user, 'Start import')
+    await click(user, 'Undo this import')
+    await dialog()
+    await expectClean('undo')
+    await click(user, 'Undo import')
+    await heading('Import undone')
+    await expectClean('undone')
   })
 })
 

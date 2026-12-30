@@ -34,9 +34,7 @@ describe.each<Layout>(['inspector', 'panel', 'grid'])('in the view %s', (layout)
     await press(user, 'Import')
     await arrived('Where are your games?')
     await press(user, /^Local folder/)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Scan source' })).toBeEnabled())
-    await press(user, 'Scan source')
-    await arrived('3 games ready to import')
+    await arrived('What do you want from OLD CARD?')
     await press(user, 'Start import')
     await arrived('3 games imported and checked')
     await press(user, 'View imported games')
@@ -75,12 +73,11 @@ test('a question, a conflict and a risk are answered on the way', async () => {
   const { user } = await openVault('inspector', ['/Games/Shelf', '/Games/Library'])
   await press(user, 'Import')
   await press(user, /^Local folder/)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Scan source' })).toBeEnabled())
-  await press(user, 'Scan source')
-  await arrived('Which system is this?')
-  // The button is gone after the answer, and the headline says what it changed.
+  await arrived('What do you want from Shelf?')
+  // The button is gone after the answer, and the focus goes to the answer.
   await press(user, 'Use Super Nintendo')
-  await arrived('3 games ready to import')
+  await waitFor(() => expect(screen.getByLabelText('System of Family picks')).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start import' })).toBeEnabled())
   await press(user, 'Back to vault')
 
   await press(user, 'Export')
@@ -104,13 +101,53 @@ test('a question, a conflict and a risk are answered on the way', async () => {
   await arrived(/^\d+ games exported and checked$/)
 })
 
+test('matches and a comparison are answered with keys, and Escape goes back', async () => {
+  const { user } = await openVault('inspector', ['/Volumes/BIG CARD'])
+  await press(user, 'Import')
+  await press(user, /^Local folder/)
+  await arrived('What do you want from BIG CARD?')
+  await tabTo(user, /^Everything/, 'radio')
+  await user.keyboard('{ArrowDown}{ArrowDown}')
+  await waitFor(() =>
+    expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked(),
+  )
+  await press(user, /^Fill gaps only/)
+  await tabTo(user, /^Fill gaps only/, 'radio')
+  await user.keyboard('{ArrowDown}{ArrowDown}')
+  expect(screen.getByRole('radio', { name: /^Ask me each time/ })).toBeChecked()
+  await press(user, 'Done')
+  await press(user, 'Continue')
+  await arrived('Are these the same games?')
+  const review = screen.getAllByRole('button', { name: 'Review' })[0]!
+  for (let i = 0; i < 150 && document.activeElement !== review; i++) await user.tab()
+  await user.keyboard('{Enter}')
+  await arrived('Is this the same game?')
+  // An answer goes on to the next game.
+  await user.keyboard('2')
+  await waitFor(() => expect(screen.getByText('2 of 2')).toBeVisible())
+  await user.keyboard('{ArrowUp}')
+  expect(screen.getByRole('button', { name: 'Not the same' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await user.keyboard('{Escape}')
+  await arrived('Are these the same games?')
+  await press(user, 'Continue')
+  await arrived(/^Which .* do you want\?$/)
+  await user.keyboard('1')
+  await waitFor(() => expect(screen.getByText(/^1 of \d+ answered$/)).toBeVisible())
+  await user.keyboard('{Escape}')
+  await arrived('Are these the same games?')
+  await user.keyboard('{Escape}')
+  await arrived('What do you want from BIG CARD?')
+  expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
+})
+
 test('a copy that is stopped and continued keeps the focus on its heading', async () => {
   const { user, world } = await openVault('inspector', ['/Volumes/OLD CARD'])
   await press(user, 'Import')
   await press(user, /^Local folder/)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Scan source' })).toBeEnabled())
-  await press(user, 'Scan source')
-  await arrived('3 games ready to import')
+  await arrived('What do you want from OLD CARD?')
   world.tick = 60
   await press(user, 'Start import')
   await arrived('Importing and checking')

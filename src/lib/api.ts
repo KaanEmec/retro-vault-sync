@@ -101,6 +101,21 @@ export interface Api {
   /** Answers at once, before any file is compared. A chosen `newVaultPath` is created first, and
    *  `onVaultChanged` tells before the answer. */
   startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
+  /** The games and lists of a scan, all at once, for choosing and searching in the window. */
+  importGames(scanId: string): Promise<T.ImportCollection>
+  /** Games of the collection with the name of a game of the vault but another file, with how
+   *  sure the app is. Only games of one system are compared. */
+  importMatches(scanId: string): Promise<T.ImportMatch[]>
+  /** Old and new side by side for every kind with the rule `ask`, under these choices. */
+  importQuestions(scanId: string, choices: T.ImportChoices): Promise<T.ImportQuestion[]>
+  /** Address of a picture of the collection, as `MatchSide.cover` and `CompareSide.picture`
+   *  name it. Nothing is copied for it. */
+  sourcePictureUrl(scanId: string, pictureId: number): string
+  /** What Undo this import would take back. */
+  undoImportPreview(operationId: number): Promise<T.UndoImportPreview>
+  /** Removes the games the import added and brings back every main picture and detail from
+   *  before. Refused once another import has started. */
+  undoImport(operationId: number): Promise<void>
   /** The person's own list of arcade sets, or none. The open vault remembers it, and before the
    *  first import the new one will. Imports and exports planned from now on use it. */
   chooseArcadeList(path: string | null): Promise<void>
@@ -241,6 +256,14 @@ const tauri: Api = {
   cancelTask: (task) => invoke('cancel_task', { task }),
   planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
   startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
+  importGames: (scanId) => invoke('import_games', { scanId }),
+  importMatches: (scanId) => invoke('import_matches', { scanId }),
+  importQuestions: (scanId, choices) => invoke('import_questions', { scanId, choices }),
+  // Rust serves `source-<scan id>-<picture id>` from the collection, read where it lies.
+  sourcePictureUrl: (scanId, pictureId) =>
+    convertFileSrc(`source-${encodeURIComponent(scanId)}-${pictureId}`, 'vault'),
+  undoImportPreview: (operationId) => invoke('undo_import_preview', { operationId }),
+  undoImport: (operationId) => invoke('undo_import', { operationId }),
   chooseArcadeList: (path) => invoke('choose_arcade_list', { path }),
 
   drives: () => invoke('drives'),

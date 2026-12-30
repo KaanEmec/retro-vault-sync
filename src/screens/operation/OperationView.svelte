@@ -24,9 +24,12 @@
     })
     return () => void stop.then((stop) => stop())
   })
+  /** Undo changes the report too. */
+  let changes = $state(0)
   $effect(() => {
     // Every new state changes the report.
     void latest?.state
+    void changes
     let current = true
     api.report(place.id).then(
       (answer) => current && (report = answer),
@@ -54,5 +57,5 @@
 {#if operation && open}
   <Copying {operation} root={report?.root} />
 {:else if report && report.operation.state === phase}
-  <ReportView {report} />
+  <ReportView {report} onchanged={() => changes++} />
 {/if}

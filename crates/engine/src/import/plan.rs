@@ -43,7 +43,7 @@ pub struct Choices {
     pub overwrite: Overwrite,
     /// Only a part: the games that the person chose, by entry key, changed with
     /// [`Choices::pick`], and empty when the person takes that route. `None` takes every game
-    /// of the included groups but `left_out`.
+    /// of the included groups, also those in `left_out` (D-48).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picked: Option<BTreeSet<String>>,
     /// Games that the last import of the source left out, by entry key. Only a part starts with

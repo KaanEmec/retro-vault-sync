@@ -3,7 +3,7 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { api, type Stop } from './api'
 import { errorText } from './text'
-import type { GameQuery, LibrarySummary, Operation, VaultState } from './types'
+import type { GameQuery, ImportLimit, LibrarySummary, Operation, VaultState } from './types'
 
 /** Which games the list shows. */
 export type Games =
@@ -22,8 +22,8 @@ export type Place =
   | { name: 'system-files'; system?: string; file?: string; exportTarget?: string }
   /** `item` is the id of a problem or question to show first. */
   | { name: 'attention'; item?: string }
-  /** `path` is scanned at once. */
-  | { name: 'import'; path?: string }
+  /** `path` is read at once. `limit` asks only for media and details of a system or games. */
+  | { name: 'import'; path?: string; limit?: ImportLimit }
   /** Without `games` everything is ticked. */
   | { name: 'export'; games?: number[] }
   /** A running or stopped copy, and afterwards its report. */

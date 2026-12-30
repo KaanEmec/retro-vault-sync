@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { dateTime, number } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { LibraryPart, Report, ReportItem } from '../../lib/types'
+  import type { LibraryPart, Report, ReportItem, UndoImportPreview } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Dialog from '../../parts/Dialog.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Info from '../../parts/Info.svelte'
   import Losses from '../../parts/Losses.svelte'
@@ -12,7 +14,8 @@
   import SaveReport from './SaveReport.svelte'
   import { headline, isPartial } from './headline'
 
-  let { report }: { report: Report } = $props()
+  /** `onchanged` loads the report again, for example after Undo. */
+  let { report, onchanged }: { report: Report; onchanged?: () => void } = $props()
 
   /** A long list is cut here. The saved report has all of it. */
   const MOST = 100
@@ -22,6 +25,24 @@
 
   let saving = $state(false)
   let savedAs = $state<string | null>(null)
+  let undoing = $state.raw<UndoImportPreview | null>(null)
+
+  async function askUndo() {
+    try {
+      undoing = await api.undoImportPreview(operation.id)
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+  async function undo() {
+    undoing = null
+    try {
+      await api.undoImport(operation.id)
+      onchanged?.()
+    } catch (error) {
+      app.fail(error)
+    }
+  }
 </script>
 
 {#snippet items(list: ReportItem[])}
@@ -44,7 +65,8 @@
     <Icon name={complete ? 'verified' : 'warn'} size={26} />
   </div>
   <div class="kicker">{text.operation.from(operation.place, operation.productName)}</div>
-  <h2>{headline(report)}</h2>
+  <h2>{report.undo === 'undone' ? text.operation.undone : headline(report)}</h2>
+  {#if report.undo === 'undone'}<p>{text.operation.undoneText}</p>{/if}
   <p>
     {#if isImport && !complete}
       {text.operation.partialText(report.gamesAdded, operation.games)}<br />
@@ -98,6 +120,11 @@
       <Info name={text.operation.updated} value={number(report.filesUpdated)} />
     {/if}
     <Info name={text.operation.identical} value={number(report.filesIdentical)} />
+    {#if isImport}
+      {#each [[report.gamesUpdated, text.operation.gamesUpdated], [report.filledDetails, text.operation.filledIn], [report.replaced, text.operation.replacedKept], [report.later, text.operation.later]] as const as [amount, words], i (i)}
+        {#if amount}<p>{words(amount)}</p>{/if}
+      {/each}
+    {/if}
     {#if operation.endedAt}
       <Info name={text.operation.endedAt} value={dateTime(operation.endedAt)} />
     {/if}
@@ -119,6 +146,13 @@
     {/if}
   </section>
 
+  {#if report.undo === 'possible'}
+    <Notice icon="undo" title={text.operation.undoLine} text={text.operation.undoLineText}>
+      {#snippet action()}
+        <Button icon="undo" onclick={askUndo}>{text.operation.undo}</Button>
+      {/snippet}
+    </Notice>
+  {/if}
   {#if savedAs}
     <Notice icon="verified" role="status" title={text.operation.saved} text={savedAs} />
   {/if}
@@ -128,7 +162,7 @@
     {#if !isImport}
       <Button icon="export" onclick={() => task.again(report)}>{text.export.again}</Button>
     {/if}
-    {#if isImport && report.gamesAdded}
+    {#if isImport && report.gamesAdded && report.undo !== 'undone'}
       <Button
         kind="primary"
         icon="arrow"
@@ -145,6 +179,23 @@
   </div>
 </div>
 
+{#if undoing}
+  <Dialog title={text.operation.undoTitle} onclose={() => (undoing = null)}>
+    {#if undoing.games || undoing.restored}
+      <p>{text.operation.undoText(undoing.games, undoing.restored)}</p>
+    {/if}
+    {#if undoing.editedSince.length}
+      <p>{text.operation.editedSince}</p>
+      <ul>
+        {#each undoing.editedSince as game (game.id)}<li>{game.title}</li>{/each}
+      </ul>
+    {/if}
+    {#snippet actions()}
+      <Button kind="plain" onclick={() => (undoing = null)}>{text.common.cancel}</Button>
+      <Button kind="primary" icon="undo" onclick={undo}>{text.operation.undoYes}</Button>
+    {/snippet}
+  </Dialog>
+{/if}
 {#if saving}
   <SaveReport
     {operation}

@@ -2,37 +2,49 @@ import { screen, waitFor, within } from '@testing-library/svelte'
 import type { Api } from '../../lib/api'
 import type { World } from '../../lib/mock'
 import type { ImportPlan } from '../../lib/types'
-import { openApp } from '../../open-app'
+import { openApp, railItem } from '../../open-app'
+import { wizard } from './wizard.svelte'
 
 type User = Awaited<ReturnType<typeof openApp>>['user']
 
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name })
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const start = () => button('Start import')
-/** The value beside a name, such as `New games`. */
+const next = () => button('Continue')
+const what = (source: string) => heading(`What do you want from ${source}?`)
+const dock = () => document.querySelector<HTMLElement>('.dock')!
+const steps = () =>
+  within(screen.getByRole('list', { name: 'Steps' }))
+    .getAllByRole('listitem')
+    .map((step) => step.textContent!.replace(/\d/g, '').trim())
+const noVault = (world: World) => (world.vault = { state: 'none' })
+const withDatabase = (world: World) => (world.gameDatabase = true)
+/** The value beside a name in a list of facts, such as `System files`. */
 const value = (name: string) => screen.getByText(name).nextElementSibling
+/** The number beside a part of the collection bar, such as `New`. */
+const part = (name: string) =>
+  screen.getByText(name, { selector: '.split-bar li' }).querySelector('b')!.textContent
 
-/** Opens Import with one source chosen from the system's own dialog. */
-async function choose(path: string, arrange?: (world: World, api: Api) => void) {
+/** Opens Import and chooses a folder from the system's own dialog, which starts reading. */
+async function read(path: string, arrange?: (world: World, api: Api) => void) {
   const opened = await openApp({
     arrange(world, api) {
       world.picks = [path]
       arrange?.(world, api)
     },
   })
-  const { user } = opened
-  await user.click(await screen.findByRole('button', { name: /^Import( my games|$)/ }))
-  await user.click(await screen.findByRole('button', { name: /^Local folder/ }))
+  await opened.user.click(await screen.findByRole('button', { name: /^Import( my games|$)/ }))
+  await opened.user.click(await screen.findByRole('button', { name: /^Local folder/ }))
   return opened
 }
-async function scan(path: string, arrange?: (world: World, api: Api) => void) {
-  const opened = await choose(path, arrange)
-  await opened.user.click(button('Scan source'))
+/** Reads a source and waits for the second page. */
+async function arrive(path: string, arrange?: (world: World, api: Api) => void) {
+  const opened = await read(path, arrange)
+  await what(path.split('/').at(-1)!)
   return opened
 }
 const answer = (user: User, system: string) =>
   user.selectOptions(screen.getByLabelText('System of Family picks'), system)
-const noVault = (world: World) => (world.vault = { state: 'none' })
 /** Changes what the engine answers, for situations that the invented sources don't have. */
 function changePlans(api: Api, change: (plan: ImportPlan) => Partial<ImportPlan>) {
   const { scanSource, planImport } = api
@@ -40,348 +52,1046 @@ function changePlans(api: Api, change: (plan: ImportPlan) => Partial<ImportPlan>
   api.scanSource = async (request) => changed(await scanSource(request))
   api.planImport = async (id, choices) => changed(await planImport(id, choices))
 }
-
-test('nothing can be scanned before a source is chosen', async () => {
-  const { user } = await openApp()
-  await user.click(button('Import'))
-  expect(await heading('Where are your games?')).toHaveFocus()
-  expect(screen.getByText('Originals stay untouched')).toBeVisible()
-  expect(button('Scan source')).toBeDisabled()
-})
-
-test('a connected card can be chosen, an offline share can not', async () => {
-  const { user } = await openApp()
-  await user.click(button('Import'))
-  const card = await screen.findByRole('button', { name: /^RETRO/ })
-  await user.click(card)
-  expect(card).toHaveAttribute('aria-pressed', 'true')
-  expect(button('Scan source')).toBeEnabled()
-  expect(screen.queryByText('Studio NAS')).toBeNull()
-})
-
-test('a single file and a separate media folder are scanned together', async () => {
-  const { user, api } = await openApp({
-    arrange: (world) => (world.picks = ['/Games/Sunward (USA).sfc', '/Games/Covers']),
-  })
-  const scanSource = vi.spyOn(api, 'scanSource')
-  await user.click(button('Import'))
-  await user.click(button(/^Game file/))
-  await user.click(button('Add a separate media folder'))
-  expect(await screen.findByText('/Games/Covers')).toBeVisible()
-  await user.click(button('Scan source'))
-  await heading('1 game ready to import')
-  expect(scanSource).toHaveBeenCalledWith({
-    path: '/Games/Sunward (USA).sfc',
-    mediaPath: '/Games/Covers',
-  })
-  expect(screen.getByText('Uncertain matches go to Needs attention.')).toBeVisible()
-})
-
-test('cancelling the system dialog keeps the source', async () => {
-  const { user, world } = await choose('/Volumes/OLD CARD')
-  world.picks = [null]
-  await user.click(button(/^Local folder/))
-  expect(screen.getByRole('heading', { name: 'OLD CARD' })).toBeVisible()
-})
-
-test('the scan says what it found so far', async () => {
-  await scan('/Volumes/OLD CARD', (world) => (world.tick = 40))
-  expect(await heading('Scanning OLD CARD')).toHaveFocus()
-  expect(await screen.findByText('1 system · 2 games found so far')).toBeVisible()
-})
-
-test('Cancel ends the scan at once and leads back to the source', async () => {
-  const { user, api, world } = await scan('/Volumes/OLD CARD', (world) => (world.tick = 60))
-  const cancelTask = vi.spyOn(api, 'cancelTask')
-  await user.click(await screen.findByRole('button', { name: 'Cancel scan' }))
-  expect(await heading('Where are your games?')).toBeVisible()
-  expect(cancelTask).toHaveBeenCalledOnce()
-  // The ended scan changes nothing, and the next one works.
-  world.tick = 5
-  await user.click(button('Scan source'))
-  await heading('3 games ready to import')
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(world.reports).toHaveLength(1)
-})
-
-test('leaving Import ends the scan', async () => {
-  const { user, api } = await scan('/Volumes/OLD CARD', (world) => (world.tick = 60))
-  const cancelTask = vi.spyOn(api, 'cancelTask')
-  await user.click(button('Back to vault'))
-  expect(cancelTask).toHaveBeenCalledOnce()
-})
-
-test.each([
-  ['/Games/Empty', 'Nothing found', false],
-  ['/Games/Private', 'Cannot read this location', true],
-  ['/Volumes/Archive/Retro Vault', 'This is the open vault', false],
-])('%s gives the problem "%s"', async (path, title, retry) => {
-  const { user } = await scan(path)
-  await heading(title)
-  expect(screen.getByText(/Your files are unchanged\.$/)).toBeVisible()
-  expect(screen.getByText(path)).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(retry)
-  await user.click(button('Choose another source'))
-  await heading('Where are your games?')
-})
-
-test('a folder that the settings name and that is gone can be chosen', async () => {
-  const { user, api, world } = await scan('/Games/Moved')
-  const scanSource = vi.spyOn(api, 'scanSource')
-  await heading('Where is the artwork?')
-  expect(screen.getByText(/name \/card\/media\./)).toBeVisible()
-  world.picks = ['/Games/Covers']
-  await user.click(button('Choose folder'))
-  await heading('Which system is this?')
-  expect(scanSource).toHaveBeenCalledWith({
-    path: '/Games/Moved',
-    mediaPath: null,
-    folders: { '/card/media': '/Games/Covers' },
-  })
-})
-
-test('an import goes on without artwork that is gone', async () => {
-  const { user } = await scan('/Games/Moved')
-  await user.click(await screen.findByRole('button', { name: 'Go on without artwork' }))
-  await heading('Which system is this?')
-})
-
-test('a folder dropped on the window is scanned', async () => {
-  const { world } = await openApp()
-  world.emit('drop', ['/Volumes/OLD CARD'])
-  await heading('3 games ready to import')
-})
-
-test('a folder dropped while another task is open changes nothing', async () => {
-  const { user, world } = await openApp()
-  await user.click(button('Export'))
-  world.emit('drop', ['/Volumes/OLD CARD'])
-  await heading('Export')
-  expect(screen.queryByRole('heading', { name: /OLD CARD/ })).toBeNull()
-})
-
-test('a second dropped folder replaces the scan of the first', async () => {
-  const { world } = await openApp({ arrange: (world) => (world.tick = 30) })
-  world.emit('drop', ['/Volumes/OLD CARD'])
-  await heading('Scanning OLD CARD')
-  world.emit('drop', ['/Games/Shelf'])
-  await heading('Scanning Shelf')
-  await heading('Which system is this?')
-})
-
-test('a known layout shows its evidence', async () => {
-  await scan('/Volumes/OLD CARD')
-  await heading('3 games ready to import')
-  expect(value('Format')).toHaveTextContent('ES-DE 3.4.0')
-  expect(value('Recognised by')).toHaveTextContent('ES-DE/gamelists, ES-DE/downloaded_media')
-})
-
-test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
-  await scan('/Games/LaunchBox')
-  await heading('3 games ready to import')
-  expect(screen.getByText('Game files only')).toBeVisible()
-  const items = screen.getAllByRole('listitem').map((item) => item.textContent)
-  expect(items).toEqual(expect.arrayContaining(['Titles and other edits', 'Favourites', 'Artwork']))
-})
-
-test('an unknown folder keeps the import off until it has a system', async () => {
-  const { user } = await scan('/Games/Shelf')
-  await heading('Which system is this?')
-  expect(screen.getByText(/Sunward \(USA\).*Golden Vista.*Quiet Planet/)).toBeVisible()
-  expect(screen.getByText('Found: file type of one console')).toBeVisible()
-  expect(start()).toBeDisabled()
-  await user.click(button('Use Super Nintendo'))
-  await heading('3 games ready to import')
-  expect(start()).toBeEnabled()
-  await answer(user, 'PlayStation')
-  await waitFor(() => expect(value('Space needed')).toHaveTextContent('990 MB'))
-})
-
-test('an unknown folder can be left out', async () => {
-  const { user } = await scan('/Games/Shelf')
-  await heading('Which system is this?')
-  await answer(user, 'Leave out')
-  await heading('No games to import')
-  expect(screen.getByLabelText('Family picks · 3 games')).not.toBeChecked()
-  expect(value('Left out')).toHaveTextContent('3')
-  expect(start()).toBeDisabled()
-  await user.click(screen.getByLabelText('Family picks · 3 games'))
-  await heading('Which system is this?')
-})
-
-test('questions come before the folders that are clear', async () => {
-  await scan('/Games/Shelf', (_, api) =>
-    changePlans(api, ({ groups, choices }) => ({
-      groups: [{ ...groups[0]!, id: 'gba', folder: 'gba', system: 'gba' }, ...groups],
-      choices: {
-        ...choices,
-        groups: [{ id: 'gba', system: 'gba', included: true }, ...choices.groups],
-      },
-    })),
-  )
-  await heading('Which system is this?')
-  const folders = screen.getAllByRole('checkbox').map((box) => box.parentElement!.textContent)
-  expect(folders).toEqual(['Family picks · 3 games', 'Game Boy Advance · 3 games'])
-})
-
-test('a recognised system can be corrected', async () => {
-  const { user } = await scan('/Volumes/OLD CARD')
-  await user.click(await screen.findByRole('button', { name: 'Change system of snes' }))
-  await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
-  expect(await screen.findByLabelText('Game Boy · 3 games')).toBeChecked()
-})
-
-test('videos have their own size and can stay behind', async () => {
-  const { user } = await scan('/Volumes/OLD CARD')
-  await heading('3 games ready to import')
-  expect(screen.getByText('3 files · 72 MB')).toBeVisible()
-  expect(value('Cover')).toHaveTextContent('3 files · 3 MB')
-  expect(value('Space needed')).toHaveTextContent('82.5 MB')
-  await user.click(screen.getByLabelText('Videos'))
-  await waitFor(() => expect(value('Space needed')).toHaveTextContent('10.5 MB'))
-  await user.click(screen.getByLabelText('Videos'))
-  await waitFor(() => expect(value('Space needed')).toHaveTextContent('82.5 MB'))
-})
-
-test('settings, system files and excluded files are named', async () => {
-  await scan('/Volumes/OLD CARD', (_, api) =>
-    changePlans(api, () => ({
-      systemFiles: ['one.bin', 'two.bin', 'three.bin', 'four.bin', 'five.bin'],
-    })),
-  )
-  await heading('3 games ready to import')
-  expect(value('System files')).toHaveTextContent('one.bin, two.bin, three.bin and 2 more')
-  expect(value('Emulator settings')).toHaveTextContent('snes9x.opt')
-  expect(value('Can hold a login')).toHaveTextContent('es_settings.xml')
-})
-
-test('saved games are said to stay on the card before anything is copied', async () => {
-  await scan('/Volumes/OLD CARD')
-  await screen.findByText('Keep your original card')
-  expect(screen.getByText(/They stay on OLD CARD and will not be copied/)).toBeVisible()
-})
-
-test('the first import asks for the folder of the vault and opens it', async () => {
-  const { user, world } = await scan('/Volumes/OLD CARD', noVault)
-  await heading('3 games ready to import')
-  expect(start()).toBeDisabled()
-  expect(screen.getByRole('status')).toHaveTextContent('Choose a folder for your vault first.')
-  world.picks = ['/Volumes/External/New Vault']
-  await user.click(button('Choose vault folder'))
-  expect(await screen.findByText('/Volumes/External/New Vault')).toBeVisible()
-  await waitFor(() => expect(start()).toBeEnabled())
-  await user.click(start())
-  await user.click(await screen.findByRole('button', { name: 'View imported games' }))
-  expect(await screen.findByText(/^3 games ·/)).toBeVisible()
-})
-
-test('too little space offers another drive the first time', async () => {
-  const { user, world } = await scan('/Volumes/OLD CARD', noVault)
-  await heading('3 games ready to import')
-  world.picks = ['/Volumes/USB/New Vault', '/Volumes/External/New Vault']
-  await user.click(button('Choose vault folder'))
-  await heading('You need 78.5 MB more space')
-  expect(screen.getByText('Choose a vault folder on another drive.')).toBeVisible()
-  expect(start()).toBeDisabled()
-  await user.click(button('Choose another folder'))
-  await heading('3 games ready to import')
-})
-
-test('too little space offers fewer systems when there is a vault', async () => {
-  await scan('/Volumes/OLD CARD', (_, api) =>
-    changePlans(api, ({ neededBytes }) => ({
-      freeBytes: neededBytes - 1024 ** 2,
-      blockers: ['space'],
-    })),
-  )
-  await heading('You need 1 MB more space')
-  expect(screen.getByText('Leave out some systems or the videos.')).toBeVisible()
-  expect(screen.queryByRole('button', { name: /vault folder|another folder/ })).toBeNull()
-})
-
-test('a library that was imported before has nothing new', async () => {
-  const { user, world } = await scan('/Volumes/OLD CARD')
-  await heading('3 games ready to import')
-  await user.click(start())
-  await user.click(await screen.findByRole('button', { name: 'View imported games' }))
-  world.emit('drop', ['/Volumes/OLD CARD'])
-  await heading('Already in your vault')
-  expect(value('Already here')).toHaveTextContent('3')
-  expect(start()).toBeDisabled()
-})
-
-test('a library that brings back lost files says how many', async () => {
-  await scan('/Volumes/OLD CARD', (_, api) =>
-    changePlans(api, () => ({ newGames: 0, existingGames: 3, restoredFiles: 2, blockers: [] })),
-  )
-  expect(await heading('2 files to put back')).toHaveFocus()
-  expect(value('Files put back')).toHaveTextContent('2')
-  expect(start()).toBeEnabled()
-})
-
-test('a refused start says why and stays on the review', async () => {
-  const { user } = await scan('/Volumes/OLD CARD', (_, api) => {
-    api.startImport = () => Promise.reject({ kind: 'refused', message: 'The card was changed.' })
-  })
-  await heading('3 games ready to import')
-  await user.click(start())
-  expect(await screen.findByRole('alert')).toHaveTextContent('The card was changed.')
-  await waitFor(() => expect(start()).toBeEnabled())
-})
-
-test('the whole import works with the keyboard', async () => {
-  const { user, world } = await openApp()
-  world.picks = ['/Volumes/OLD CARD']
-  const press = async (name: string | RegExp) => {
-    const target = await screen.findByRole('button', { name })
-    await waitFor(() => expect(target).toBeEnabled())
-    for (let i = 0; i < 60 && document.activeElement !== target; i++) await user.tab()
-    expect(target).toHaveFocus()
-    await user.keyboard('{Enter}')
+async function route(user: User, name: RegExp) {
+  await user.click(screen.getByRole('radio', { name }))
+  await waitFor(() => expect(screen.getByRole('radio', { name })).toBeChecked())
+}
+const rows = () => within(screen.getByRole('listbox')).getAllByRole('option')
+async function choose(user: User) {
+  await route(user, /^Only a part/)
+  await user.click(next())
+  await heading('Choose games')
+}
+/** The first answer of the engine leaves out the first game, as the last import did. */
+function leaveOutFirst(api: Api) {
+  const { scanSource } = api
+  api.scanSource = async (request) => {
+    const plan = await scanSource(request)
+    const { games } = await api.importGames(plan.scanId)
+    return { ...plan, choices: { ...plan.choices, leftOut: [games[0]!.id] } }
   }
-  for (const name of ['Import', /^Local folder/, 'Scan source', 'Start import']) await press(name)
-  await press('View imported games')
-  expect(within(await screen.findByRole('grid')).getAllByRole('row')).toHaveLength(4)
+}
+/** The engine's next answer fails. */
+function failOnce(api: Api) {
+  const { planImport } = api
+  api.planImport = async () => {
+    api.planImport = planImport
+    throw { kind: 'refused', message: 'The engine stopped.' }
+  }
+}
+/** Sets the rule for games the vault has. */
+async function rule(user: User, name: RegExp) {
+  await user.click(button(/^Fill gaps only/))
+  await user.click(await screen.findByRole('radio', { name }))
+  await user.click(button('Done'))
+}
+
+describe('source', () => {
+  test('connected cards, a folder and a file can be chosen, an offline share can not', async () => {
+    const { user } = await openApp()
+    await user.click(button('Import'))
+    expect(await heading('Where are your games?')).toHaveFocus()
+    expect(screen.getByText('Your originals are only read, never changed.')).toBeVisible()
+    expect(button(/^RETRO/)).toBeVisible()
+    expect(button(/^Game file/)).toBeVisible()
+    expect(screen.queryByText('Studio NAS')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Continue|Start import/ })).toBeNull()
+  })
+
+  test('a single file and a separate media folder are read together', async () => {
+    const { user, api } = await openApp({
+      arrange: (world) => (world.picks = ['/Games/Covers', '/Games/Sunward (USA).sfc']),
+    })
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(button('Import'))
+    await user.click(button('Add a separate media folder'))
+    expect(await screen.findByText(/\/Games\/Covers/)).toBeVisible()
+    await user.click(button(/^Game file/))
+    await what('Sunward (USA).sfc')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/Sunward (USA).sfc',
+      mediaPath: '/Games/Covers',
+    })
+    expect(screen.getByText('Uncertain matches go to Needs attention.')).toBeVisible()
+  })
+
+  test('going back keeps the reading, and cancelling the dialog keeps the source', async () => {
+    const { user, world, api } = await arrive('/Volumes/OLD CARD')
+    await user.click(button('Back'))
+    await heading('Where are your games?')
+    world.picks = [null]
+    await user.click(button(/^Local folder/))
+    expect(button(/^Local folder/)).toHaveTextContent('/Volumes/OLD CARD')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(next())
+    await what('OLD CARD')
+    expect(scanSource).not.toHaveBeenCalled()
+  })
+
+  test('reading says what it found so far', async () => {
+    await read('/Volumes/OLD CARD', (world) => (world.tick = 40))
+    expect(await heading('Reading OLD CARD')).toHaveFocus()
+    expect(await screen.findByText('1 system and 2 games found')).toBeVisible()
+  })
+
+  test('Cancel ends the reading at once and leads back to the source', async () => {
+    const { user, api, world } = await read('/Volumes/OLD CARD', (world) => (world.tick = 60))
+    const cancelTask = vi.spyOn(api, 'cancelTask')
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await heading('Where are your games?')).toBeVisible()
+    expect(cancelTask).toHaveBeenCalledOnce()
+    // The ended reading changes nothing, and the next one works.
+    world.tick = 5
+    world.picks = ['/Volumes/OLD CARD']
+    await user.click(button(/^Local folder/))
+    await what('OLD CARD')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('Escape ends the reading too', async () => {
+    const { user, api } = await read('/Volumes/OLD CARD', (world) => (world.tick = 60))
+    const cancelTask = vi.spyOn(api, 'cancelTask')
+    await heading('Reading OLD CARD')
+    await user.keyboard('{Escape}')
+    expect(await heading('Where are your games?')).toBeVisible()
+    expect(cancelTask).toHaveBeenCalledOnce()
+  })
+
+  test('leaving Import ends the reading', async () => {
+    const { user, api } = await read('/Volumes/OLD CARD', (world) => (world.tick = 60))
+    const cancelTask = vi.spyOn(api, 'cancelTask')
+    await user.click(button('Back to vault'))
+    expect(cancelTask).toHaveBeenCalledOnce()
+  })
+
+  test.each([
+    ['/Games/Empty', 'Nothing found', false],
+    ['/Games/Private', 'Cannot read this location', true],
+    ['/Volumes/Archive/Retro Vault', 'This is the open vault', false],
+  ])('%s gives the problem "%s"', async (path, title, retry) => {
+    const { user } = await read(path)
+    await heading(title)
+    expect(screen.getByText(/Your files are unchanged\.$/)).toBeVisible()
+    expect(screen.getByText(path)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(retry)
+    await user.click(button('Choose another source'))
+    await heading('Where are your games?')
+  })
+
+  test('a folder that the settings name and that is gone can be chosen', async () => {
+    const { user, api, world } = await read('/Games/Moved')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where is the artwork?')
+    expect(screen.getByText(/name \/card\/media\./)).toBeVisible()
+    world.picks = ['/Games/Covers']
+    await user.click(button('Choose folder'))
+    await what('Moved')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/Moved',
+      mediaPath: null,
+      folders: { '/card/media': '/Games/Covers' },
+    })
+  })
+
+  test('an import goes on without artwork that is gone', async () => {
+    const { user } = await read('/Games/Moved')
+    await user.click(await screen.findByRole('button', { name: 'Go on without artwork' }))
+    await what('Moved')
+  })
+
+  test('a folder dropped on the window is read', async () => {
+    const { world } = await openApp()
+    world.emit('drop', ['/Volumes/OLD CARD'])
+    await what('OLD CARD')
+  })
+
+  test('a folder dropped while another task is open changes nothing', async () => {
+    const { user, world } = await openApp()
+    await user.click(button('Export'))
+    world.emit('drop', ['/Volumes/OLD CARD'])
+    await heading('Export')
+    expect(screen.queryByRole('heading', { name: /OLD CARD/ })).toBeNull()
+  })
+
+  test('a second dropped folder replaces the reading of the first', async () => {
+    const { world } = await openApp({ arrange: (world) => (world.tick = 30) })
+    world.emit('drop', ['/Volumes/OLD CARD'])
+    await heading('Reading OLD CARD')
+    world.emit('drop', ['/Games/Shelf'])
+    await heading('Reading Shelf')
+    await what('Shelf')
+  })
+
+  test('the game database is offered beside the source until it is there', async () => {
+    const { user } = await openApp()
+    await user.click(button('Import'))
+    const offer = await screen.findByRole('region', { name: 'Game database' })
+    expect(offer).toHaveTextContent('Add the game database?')
+    expect(offer).toHaveTextContent('48 MB')
+    await user.click(button('Not now'))
+    expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
+  })
+
+  test('with a game database nothing is offered', async () => {
+    const { user } = await openApp({ arrange: withDatabase })
+    await user.click(button('Import'))
+    await heading('Where are your games?')
+    expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull()
+  })
 })
 
-test('the first import offers the game database, and goes on without it', async () => {
-  const { user } = await choose('/Volumes/OLD CARD', noVault)
-  expect(await screen.findByRole('region', { name: 'Game database' })).toHaveTextContent('48 MB')
-  await user.click(button('Not now'))
-  expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
-  await user.click(button('Scan source'))
-  await heading('3 games ready to import')
+describe('what to import', () => {
+  test('Everything is two steps: Start import is on the second page', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD')
+    expect(steps()).toEqual(['Source', 'What to import'])
+    expect(screen.getByRole('radio', { name: /^Everything/ })).toBeChecked()
+    expect(screen.getByText('Saved games stay on OLD CARD.')).toBeVisible()
+    await user.click(start())
+    await user.click(await screen.findByRole('button', { name: 'View imported games' }))
+    expect(await screen.findByText(/^3 games ·/)).toBeVisible()
+  })
+
+  test('a known layout shows its format, and what it was recognised by', async () => {
+    await arrive('/Volumes/OLD CARD')
+    expect(screen.getByText(/ES-DE 3\.4\.0/)).toHaveTextContent('1 system, 3 games')
+    expect(screen.getByText('Recognised by ES-DE/gamelists, ES-DE/downloaded_media')).toBeVisible()
+  })
+
+  test('the collection bar says what is new, in the vault and familiar', async () => {
+    await arrive('/Volumes/BIG CARD')
+    expect(screen.getByText(/^100 systems, 20,000 games, 6 game lists/)).toBeVisible()
+    expect(part('New')).toBe('19,958')
+    expect(part('In your vault')).toBe('37')
+    expect(part('Look familiar')).toBe('5')
+    expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,963 games$/)
+  })
+
+  test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
+    await arrive('/Games/LaunchBox')
+    expect(screen.getByText('Game files only')).toBeVisible()
+    expect(screen.getByText(/Titles and other edits, Favourites and Artwork stay/)).toBeVisible()
+  })
+
+  test('an unknown folder keeps the import off until it has a system', async () => {
+    const { user } = await arrive('/Games/Shelf')
+    expect(screen.getByText('Which system is “Family picks”?')).toBeVisible()
+    expect(screen.getByText(/Sunward \(USA\).*Golden Vista.*Quiet Planet/)).toBeVisible()
+    expect(screen.getByText('Found: file type of one console')).toBeVisible()
+    expect(start()).toBeDisabled()
+    expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.')
+    await user.click(button('Use Super Nintendo'))
+    await waitFor(() => expect(start()).toBeEnabled())
+    // The question stays, so that the answer can change.
+    await answer(user, 'PlayStation')
+    await waitFor(() => expect(dock()).toHaveTextContent('990 MB of'))
+  })
+
+  test('an unknown folder can be left out', async () => {
+    const { user } = await arrive('/Games/Shelf')
+    await answer(user, 'Leave it out')
+    await waitFor(() => expect(dock()).toHaveTextContent('There is nothing to import.'))
+    expect(start()).toBeDisabled()
+  })
+
+  test('videos have their own size and can stay behind', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD')
+    const videos = screen.getByRole('switch', { name: 'Videos' })
+    expect(videos.closest('label')).toHaveTextContent('72 MB')
+    expect(dock()).toHaveTextContent('82.5 MB of 2 TB free')
+    await user.click(videos)
+    await waitFor(() => expect(dock()).toHaveTextContent('10.5 MB of 2 TB free'))
+    expect(videos.closest('label')).toHaveTextContent('Left out')
+    await user.click(videos)
+    await waitFor(() => expect(dock()).toHaveTextContent('82.5 MB of 2 TB free'))
+  })
+
+  test('a collection without videos has no line for them', async () => {
+    await arrive('/Games/Shelf')
+    expect(screen.queryByRole('switch', { name: 'Videos' })).toBeNull()
+  })
+
+  test('settings, system files and excluded files are named', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_, api) =>
+      changePlans(api, () => ({
+        systemFiles: ['one.bin', 'two.bin', 'three.bin', 'four.bin', 'five.bin'],
+      })),
+    )
+    expect(screen.getByText(/5 system files · 1 emulator setting · 1 file stays/)).toBeVisible()
+    await user.click(button('Show'))
+    await screen.findByRole('dialog', { name: 'Other files' })
+    expect(value('System files')).toHaveTextContent('one.bin, two.bin, three.bin and 2 more')
+    expect(value('Emulator settings')).toHaveTextContent('snes9x.opt')
+    expect(value('Can hold a login')).toHaveTextContent('es_settings.xml')
+  })
+
+  test('the first import asks for the folder of the vault and opens it', async () => {
+    const { user, world } = await arrive('/Volumes/OLD CARD', noVault)
+    expect(start()).toBeDisabled()
+    expect(dock()).toHaveTextContent('Choose a folder for your vault first.')
+    world.picks = ['/Volumes/External/New Vault']
+    await user.click(button('Choose vault folder'))
+    expect(await screen.findByText('/Volumes/External/New Vault')).toBeVisible()
+    await waitFor(() => expect(start()).toBeEnabled())
+    await user.click(start())
+    await user.click(await screen.findByRole('button', { name: 'View imported games' }))
+    expect(await screen.findByText(/^3 games ·/)).toBeVisible()
+  })
+
+  test('too little space offers another drive the first time', async () => {
+    const { user, world } = await arrive('/Volumes/OLD CARD', noVault)
+    world.picks = ['/Volumes/USB/New Vault', '/Volumes/External/New Vault']
+    await user.click(button('Choose vault folder'))
+    await waitFor(() =>
+      expect(dock()).toHaveTextContent('Not enough space. Choose a vault folder on another drive.'),
+    )
+    expect(dock()).toHaveTextContent('82.5 MB needed, 78.5 MB too much')
+    expect(start()).toBeDisabled()
+    await user.click(button('Choose another folder'))
+    await waitFor(() => expect(start()).toBeEnabled())
+  })
+
+  test('too little space offers fewer systems when there is a vault', async () => {
+    await arrive('/Volumes/OLD CARD', (_, api) =>
+      changePlans(api, ({ neededBytes }) => ({
+        freeBytes: neededBytes - 1024 ** 2,
+        blockers: ['space'],
+      })),
+    )
+    expect(dock()).toHaveTextContent(
+      'Not enough space. Choose Only a part, or leave out the videos.',
+    )
+    expect(screen.queryByRole('button', { name: /vault folder|another folder/ })).toBeNull()
+  })
+
+  test('a collection that was imported before brings only media', async () => {
+    const { user, world } = await arrive('/Volumes/OLD CARD')
+    await user.click(start())
+    await user.click(await screen.findByRole('button', { name: 'View imported games' }))
+    world.emit('drop', ['/Volumes/OLD CARD'])
+    await what('OLD CARD')
+    expect(screen.queryByRole('radio', { name: /^Everything/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
+    expect(part('In your vault')).toBe('3')
+  })
+
+  test('a collection that brings back lost files says how many', async () => {
+    await arrive('/Volumes/OLD CARD', (_, api) => changePlans(api, () => ({ restoredFiles: 2 })))
+    expect(screen.getByText('2 files to put back')).toBeVisible()
+  })
+
+  test('a refused start says why and stays on the page', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_, api) => {
+      api.startImport = () => Promise.reject({ kind: 'refused', message: 'The card was changed.' })
+    })
+    await user.click(start())
+    expect(await screen.findByRole('alert')).toHaveTextContent('The card was changed.')
+    await waitFor(() => expect(start()).toBeEnabled())
+  })
+
+  test('an arcade list is read with the source at once, and the choices stay', async () => {
+    const { user, world, api } = await arrive('/Games/Cabinet', noVault)
+    world.picks = ['/Games/Vault', '/Games/sets.dat']
+    await user.click(button('Choose vault folder'))
+    await screen.findByText('/Games/Vault')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(button('Choose arcade list'))
+    expect(await screen.findByText('/Games/sets.dat')).toBeVisible()
+    expect(scanSource).not.toHaveBeenCalled()
+    expect(screen.getByText('/Games/Vault')).toBeVisible()
+    await user.click(button('Go on without a list'))
+    expect(await screen.findByText('No arcade list chosen')).toBeVisible()
+  })
 })
 
-test('a later import does not offer the game database', async () => {
-  await choose('/Volumes/OLD CARD')
-  expect(await heading('OLD CARD')).toBeVisible()
-  expect(screen.queryByRole('region', { name: 'Game database' })).toBeNull()
+describe('when something changes', () => {
+  test('a failed answer goes back to the last one the engine took', async () => {
+    const { user, api } = await arrive('/Volumes/OLD CARD')
+    failOnce(api)
+    await user.click(screen.getByRole('switch', { name: 'Videos' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The engine stopped.')
+    expect(screen.getByRole('switch', { name: 'Videos' })).toBeChecked()
+    await waitFor(() => expect(start()).toBeEnabled())
+  })
+
+  test('a failed answer takes back the ticks too', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await waitFor(() => expect(next()).toBeEnabled())
+    failOnce(api)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Gear' }))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(dock()).toHaveTextContent('720 games selected'))
+    expect(screen.getByRole('checkbox', { name: 'Select Game Gear' })).not.toBeChecked()
+    await waitFor(() => expect(next()).toBeEnabled())
+  })
+
+  test('a limited import whose first answer fails stops at the source', async () => {
+    const { user, world, api } = await openApp()
+    await user.click(railItem('Super Nintendo'))
+    await user.click(await screen.findByRole('button', { name: 'Add media to Super Nintendo' }))
+    failOnce(api)
+    world.picks = ['/Volumes/BIG CARD']
+    await user.click(await screen.findByRole('button', { name: /^Local folder/ }))
+    expect(await screen.findByRole('button', { name: 'Choose another source' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: /What do you want/ })).toBeNull()
+  })
+
+  test('another media folder reads the source again', async () => {
+    const { user, world, api } = await arrive('/Volumes/OLD CARD')
+    await user.click(button('Back'))
+    const scanSource = vi.spyOn(api, 'scanSource')
+    world.picks = ['/Games/Covers']
+    await user.click(await screen.findByRole('button', { name: 'Add a separate media folder' }))
+    await what('OLD CARD')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Volumes/OLD CARD',
+      mediaPath: '/Games/Covers',
+    })
+  })
+
+  test('the game database installed after reading reads the source again', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    await user.click(button('Back'))
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(await screen.findByRole('button', { name: /^Download/ }))
+    await what('BIG CARD')
+    expect(scanSource).toHaveBeenCalledOnce()
+  })
 })
 
-test('without a game database the review says where names come from', async () => {
-  await scan('/Volumes/OLD CARD')
-  await heading('3 games ready to import')
-  expect(screen.getByText('No game database installed')).toBeVisible()
+describe('a game database that arrives later', () => {
+  /** The download ends when the test says so. */
+  function slowDownload(world: World, api: Api) {
+    let finish = () => {}
+    api.downloadGameDatabase = () =>
+      new Promise<void>((resolve) => {
+        finish = () => {
+          world.gameDatabase = true
+          resolve()
+        }
+      })
+    return () => finish()
+  }
+
+  test('after the reading, What to import offers to read again and keeps every answer', async () => {
+    let finish = () => {}
+    const { user, api } = await openApp({
+      arrange: (world, api) => {
+        world.picks = ['/Volumes/OLD CARD']
+        finish = slowDownload(world, api)
+      },
+    })
+    await user.click(button('Import'))
+    await user.click(await screen.findByRole('button', { name: /^Download/ }))
+    await user.click(button(/^Local folder/))
+    await what('OLD CARD')
+    await user.click(screen.getByRole('switch', { name: 'Videos' }))
+    const scanSource = vi.spyOn(api, 'scanSource')
+    finish()
+    expect(await screen.findByText('The game database is ready')).toBeVisible()
+    expect(scanSource).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch', { name: 'Videos' })).not.toBeChecked()
+    await user.click(button('Read again with the game database'))
+    await what('OLD CARD')
+    expect(scanSource).toHaveBeenCalledOnce()
+    expect(screen.queryByText('The game database is ready')).toBeNull()
+  })
+
+  test('during a reading, What to import offers to read again', async () => {
+    let finish = () => {}
+    const { user, world } = await openApp({
+      arrange: (world, api) => {
+        world.picks = ['/Volumes/OLD CARD']
+        finish = slowDownload(world, api)
+      },
+    })
+    await user.click(button('Import'))
+    await user.click(await screen.findByRole('button', { name: /^Download/ }))
+    world.tick = 60
+    await user.click(button(/^Local folder/))
+    await heading('Reading OLD CARD')
+    finish()
+    world.tick = 5
+    await what('OLD CARD')
+    expect(screen.getByText('The game database is ready')).toBeVisible()
+  })
 })
 
-test('with a game database the review says nothing about it', async () => {
-  await scan('/Volumes/OLD CARD', (world) => (world.gameDatabase = true))
-  await heading('3 games ready to import')
-  expect(screen.queryByText('No game database installed')).toBeNull()
+describe('if I already have a game', () => {
+  test('one rule for all, or one for each kind', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await user.click(button(/^Fill gaps only/))
+    const dialog = await screen.findByRole('dialog', { name: 'What if you already have a game?' })
+    await user.click(within(dialog).getByRole('radio', { name: /Overwrite all/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Set per kind' }))
+    const grid = within(await within(dialog).findByRole('table'))
+    expect(grid.getByRole('radio', { name: 'Cover: Overwrite' })).toBeChecked()
+    // Videos were on, so they take the rule too.
+    expect(grid.getByRole('radio', { name: 'Video: Overwrite' })).toBeChecked()
+    expect(grid.getByRole('radio', { name: 'All media: Overwrite' })).toBeChecked()
+    await user.click(grid.getByRole('radio', { name: 'All media: Skip' }))
+    await user.click(grid.getByRole('radio', { name: 'Video: Fill gaps' }))
+    expect(grid.getByRole('radio', { name: 'Cover: Skip' })).toBeChecked()
+    expect(grid.getByRole('radio', { name: 'All media: Skip' })).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Details' }))
+    expect(within(dialog).getByRole('radio', { name: 'Description: Overwrite' })).toBeChecked()
+    expect(within(dialog).queryByRole('radio', { name: 'Description: Add beside' })).toBeNull()
+    await user.click(within(dialog).getByRole('radio', { name: 'All details: Skip' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('button', { name: /^Only video/ })).toBeVisible()
+    // Per kind, videos are a kind of their own.
+    expect(screen.queryByRole('switch', { name: 'Videos' })).toBeNull()
+  })
+
+  test('one rule for all keeps the videos left out per kind', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await user.click(button(/^Fill gaps only/))
+    await user.click(await screen.findByRole('button', { name: 'Set per kind' }))
+    await user.click(await screen.findByRole('radio', { name: 'Video: Skip' }))
+    await user.click(button('One rule for all'))
+    await user.click(button('Done'))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Videos' })).not.toBeChecked())
+  })
+
+  test('Ask me adds Compare and the summary to the steps', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await rule(user, /Ask me each time/)
+    await waitFor(() => expect(next()).toBeVisible())
+    expect(steps()).toEqual(['Source', 'What to import', 'Compare', 'Summary'])
+  })
 })
 
-test('an arcade list is read with the source at once, and the choices stay', async () => {
-  const { user, world, api } = await scan('/Games/Cabinet', noVault)
-  await heading('3 games ready to import')
-  world.picks = ['/Games/Vault', '/Games/sets.dat']
-  await user.click(button('Choose vault folder'))
-  await screen.findByText('/Games/Vault')
-  const scanSource = vi.spyOn(api, 'scanSource')
-  await user.click(button('Choose arcade list'))
-  expect(await screen.findByText('/Games/sets.dat')).toBeVisible()
-  expect(scanSource).toHaveBeenCalledOnce()
-  expect(screen.getByText('/Games/Vault')).toBeVisible()
-  await user.click(button('Go on without a list'))
-  expect(await screen.findByText('No arcade list chosen')).toBeVisible()
+describe('only a part', () => {
+  test('systems, lists and games are three views of one selection', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    expect(screen.getByRole('heading', { name: 'Choose games' })).toHaveFocus()
+    expect(next()).toBeDisabled()
+    expect(dock()).toHaveTextContent('Nothing selected')
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    expect(dock()).toHaveTextContent('720 games selected')
+
+    await user.click(screen.getByRole('button', { name: 'Lists' }))
+    const favourites = screen.getByRole('checkbox', { name: 'Select Favourites' })
+    // Some favourites are Game Boy games: the list is partly ticked.
+    expect(favourites).toBePartiallyChecked()
+    await user.click(favourites)
+    expect(favourites).toBeChecked()
+    const picked = Number(
+      dock()
+        .textContent!.match(/([\d,]+) games selected/)![1]!
+        .replace(',', ''),
+    )
+    expect(picked).toBeGreaterThan(720)
+    expect(picked).toBeLessThan(720 + 212)
+
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'Night Ferry')
+    expect(screen.getByText('1 game shown')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'Select all 1 shown' }))
+    const selected = `${(picked + 1).toLocaleString('en')} games selected`
+    expect(dock()).toHaveTextContent(selected)
+
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(next())
+    await heading(/games? ready to import/)
+    expect(screen.getByText('Nothing is copied yet.')).toBeVisible()
+    // Back keeps every answer.
+    await user.click(button('Change the selection'))
+    await heading('Choose games')
+    expect(dock()).toHaveTextContent(selected)
+    expect(scanSource).not.toHaveBeenCalled()
+  })
+
+  test('a system that was guessed wrong can be changed before copying', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(button('Change system of snes'))
+    await user.click(button('Change system of gb'))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByLabelText('System of gb')).toBeNull()
+    await user.click(button('Change system of snes'))
+    await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
+    await waitFor(() =>
+      expect(screen.getAllByRole('checkbox', { name: 'Select Game Boy' })).toHaveLength(2),
+    )
+    expect(screen.queryByLabelText('System of snes')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select Super Nintendo' })).toBeNull()
+  })
+
+  test('games that a chosen game needs come along', async () => {
+    const { user } = await arrive('/Games/Cabinet')
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Arcade' }))
+    await waitFor(() => expect(dock()).toHaveTextContent(/come along, because a chosen game/))
+    await user.click(next())
+    await heading('3 games ready to import')
+    expect(screen.getByText(/^Arcade BIOS/)).toBeVisible()
+  })
+
+  test('Only a part starts without what the last import left out', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_, api) => leaveOutFirst(api))
+    await choose(user)
+    expect(dock()).toHaveTextContent('2 games selected')
+  })
+
+  test('Everything takes what the last import left out', async () => {
+    const { user, api } = await arrive('/Volumes/OLD CARD', (_, api) => leaveOutFirst(api))
+    const startImport = vi.spyOn(api, 'startImport')
+    await user.click(start())
+    expect(startImport.mock.calls[0]![1]).toMatchObject({ route: 'everything', picked: null })
+    expect(startImport.mock.calls[0]![1].leftOut).toHaveLength(1)
+  })
+
+  test('search finds every word in any order, and New only leaves familiar games out', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'ferry night')
+    expect(screen.getByText('1 game shown')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'New only' }))
+    expect(screen.getByText('No game matches.')).toBeVisible()
+    // Escape empties the search, then the filters, then goes back.
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('')
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('checkbox', { name: 'New only' })).not.toBeChecked()
+    expect(screen.getByRole('heading', { name: 'Choose games' })).toBeVisible()
+    await user.keyboard('{Escape}')
+    await what('BIG CARD')
+  })
+
+  test('the reason Continue is off shows in every view', async () => {
+    const { user } = await arrive('/Games/Attic')
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Family picks' }))
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    await waitFor(() =>
+      expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.'),
+    )
+    expect(next()).toBeDisabled()
+  })
+
+  test('20,000 games are one list that draws only the rows in view', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    expect(screen.getByText('20,000 games shown')).toBeVisible()
+    expect(rows().length).toBeLessThan(100)
+    expect(rows()[0]).toHaveAttribute('aria-setsize', '20000')
+    expect(rows()[1]).toHaveAttribute('aria-posinset', '2')
+    await user.click(screen.getByRole('checkbox', { name: 'Select all 20,000 shown' }))
+    expect(dock()).toHaveTextContent('20,000 games selected')
+  })
+
+  test('filters narrow the list, and selecting all shown adds only those', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'System' }), 'PlayStation')
+    expect(screen.getByText('980 games shown')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'New only' }))
+    expect(screen.getByText(/^97\d games shown/)).toBeVisible()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'List' }), 'Weekend')
+    const shown = rows().length
+    expect(shown).toBeLessThan(18)
+    await user.click(screen.getByRole('checkbox', { name: `Select all ${shown} shown` }))
+    expect(dock()).toHaveTextContent(`${shown} game`)
+    expect(rows().every((row) => row.getAttribute('aria-selected') === 'true')).toBe(true)
+  })
+
+  test('the list works with the keyboard, and Shift ticks a range', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    const list = screen.getByRole('listbox')
+    list.focus()
+    await user.keyboard(' ')
+    expect(rows()[0]).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Shift>} {/Shift}')
+    expect(dock()).toHaveTextContent('4 games selected')
+    expect(list).toHaveAttribute('aria-activedescendant', rows()[3]!.id)
+    await user.click(rows()[3]!)
+    expect(dock()).toHaveTextContent('3 games selected')
+    await user.keyboard('{Shift>}')
+    await user.click(rows()[6]!)
+    await user.keyboard('{/Shift}')
+    // The range takes the state of the game clicked before.
+    expect(dock()).toHaveTextContent('3 games selected')
+  })
+
+  test('an unknown folder is asked for only when its games are chosen', async () => {
+    const { user } = await arrive('/Games/Attic')
+    await route(user, /^Only a part/)
+    expect(screen.queryByText('Which system is “Family picks”?')).toBeNull()
+    await user.click(next())
+    await heading('Choose games')
+    expect(screen.queryByText('Which system is “Family picks”?')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Lists' })).toBeNull()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Family picks' }))
+    expect(await screen.findByText('Which system is “Family picks”?')).toBeVisible()
+    await waitFor(() => expect(next()).toBeDisabled())
+    await user.click(button('Use Super Nintendo'))
+    await waitFor(() => expect(next()).toBeEnabled())
+  })
+})
+
+describe('media and details for games I have', () => {
+  /** BIG CARD with the game database, on the third route. */
+  async function matches() {
+    const opened = await arrive('/Volumes/BIG CARD', withDatabase)
+    await route(opened.user, /^Media and details/)
+    await opened.user.click(next())
+    await heading('Are these the same games?')
+    return opened
+  }
+
+  test('matches come in lines by verdict, and only some may be accepted all at once', async () => {
+    const { user } = await matches()
+    const edition = screen.getByRole('region', { name: 'Another edition' })
+    expect(within(edition).getByText('PlayStation')).toBeVisible()
+    const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+    expect(
+      within(cantTell).getByRole('button', { name: 'Accept 2 on Game Boy Advance' }),
+    ).toBeVisible()
+    // Only the title: one by one.
+    const titleOnly = within(cantTell)
+      .getByText('Only the title matches')
+      .closest<HTMLElement>('.line-row')!
+    expect(within(titleOnly).queryByRole('button', { name: /^Accept/ })).toBeNull()
+    expect(within(titleOnly).getByRole('button', { name: 'Review' })).toBeVisible()
+    const different = screen.getByRole('region', { name: 'Different games' })
+    expect(within(different).queryByRole('button', { name: /^Accept|Review/ })).toBeNull()
+    expect(dock()).toHaveTextContent('4 open ones can wait in Needs attention')
+
+    await user.click(within(edition).getByRole('button', { name: 'Accept 1 on PlayStation' }))
+    expect(await within(edition).findByText('Accepted')).toBeVisible()
+    expect(dock()).toHaveTextContent('3 open ones')
+    await user.click(within(edition).getByRole('button', { name: 'Undo' }))
+    expect(await within(edition).findByRole('button', { name: 'Review' })).toBeVisible()
+  })
+
+  test('a match is reviewed side by side, and keys 1 and 2 answer', async () => {
+    const { user } = await matches()
+    const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+    await user.click(within(cantTell).getAllByRole('button', { name: 'Review' })[0]!)
+    expect(await heading('Is this the same game?')).toHaveFocus()
+    expect(screen.getAllByText('Yours')[0]).toBeVisible()
+    expect(dock()).toHaveTextContent('1 of 2')
+    expect(screen.getByRole('img', { name: 'Cover: BIG CARD' })).toBeVisible()
+    await user.keyboard('1')
+    expect(dock()).toHaveTextContent('2 of 2')
+    await user.keyboard('{ArrowUp}')
+    expect(button('Same game')).toHaveAttribute('aria-pressed', 'true')
+    await user.keyboard('{ArrowDown}2')
+    // After the last open one, back to the list.
+    await heading('Are these the same games?')
+    expect(
+      within(screen.getByRole('region', { name: 'Can’t tell' })).getByText('1 accepted'),
+    ).toBeVisible()
+  })
+
+  test('Accept all keeps an earlier Not the same', async () => {
+    const { user } = await matches()
+    const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+    await user.click(within(cantTell).getAllByRole('button', { name: 'Review' })[0]!)
+    await heading('Is this the same game?')
+    await user.keyboard('2')
+    await user.keyboard('{Escape}')
+    await heading('Are these the same games?')
+    await user.click(button('Accept 1 on Game Boy Advance'))
+    expect(
+      await within(screen.getByRole('region', { name: 'Can’t tell' })).findByText('1 accepted'),
+    ).toBeVisible()
+    expect(wizard.choices!.notSame).toHaveLength(1)
+    expect(Object.keys(wizard.choices!.matched)).toHaveLength(1)
+  })
+
+  test('different games say why they stay out and cannot be accepted', async () => {
+    const { user } = await matches()
+    await user.click(button('See why'))
+    expect(await heading('Why they stay out')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Same game' })).toBeNull()
+    await user.keyboard('1')
+    expect(screen.getByText('The game database lists two games with this name.')).toBeVisible()
+    await user.keyboard('{ArrowDown}')
+    expect(
+      screen.getByText('Yours is for Super Nintendo, this one is for Mega Drive.'),
+    ).toBeVisible()
+    await user.click(button('Back to the list'))
+    await heading('Are these the same games?')
+  })
+
+  test('the summary lists what changes and where to change it', async () => {
+    const { user } = await matches()
+    await user.click(button('Accept 1 on PlayStation'))
+    await user.click(next())
+    expect(await heading(/games? get media and details/)).toHaveFocus()
+    expect(screen.getByText('1 match confirmed')).toBeVisible()
+    expect(screen.getByText(/aren’t in your vault/)).toBeVisible()
+    expect(screen.getByText(/questions? for later/)).toBeVisible()
+    await user.click(button('Change matches'))
+    await heading('Are these the same games?')
+    expect(screen.getByRole('region', { name: 'Another edition' })).toHaveTextContent('Accepted')
+  })
+
+  test('the summary lists media per kind, the second page one total', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    expect(screen.queryByText('Cover')).toBeNull()
+    expect(dock()).toHaveTextContent(/^[\d.]+ [MGT]B of 2 TB free/)
+    expect(screen.getByRole('switch', { name: 'Videos' }).closest('label')).toHaveTextContent(
+      /[\d.]+ GB/,
+    )
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await user.click(next())
+    await heading(/ready to import$/)
+    expect(screen.getByText('Cover').nextElementSibling).toHaveTextContent(/^[\d,]+ files · /)
+    expect(screen.getByText('Video').nextElementSibling).toHaveTextContent(/ files · [\d.]+ [MG]B$/)
+  })
+
+  test('games that are not in the vault can still be chosen', async () => {
+    const { user } = await matches()
+    await user.click(next())
+    await user.click(await screen.findByRole('button', { name: 'Choose from them' }))
+    expect(await heading('Choose games')).toBeVisible()
+  })
+
+  test('without the game database every match by name is can’t tell', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await route(user, /^Media and details/)
+    await user.click(next())
+    await heading('Are these the same games?')
+    expect(screen.getByText(/Without the game database every match by name/)).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Another edition' })).toBeNull()
+  })
+
+  test('a collection without game files offers only media', async () => {
+    const { user } = await arrive('/Games/Media collection')
+    expect(screen.queryByRole('radio', { name: /^Everything|^Only a part/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
+    expect(screen.getByText('Not in your vault')).toBeVisible()
+    await user.click(next())
+    await heading('Are these the same games?')
+  })
+
+  test('familiar games can be checked from the second page', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD', withDatabase)
+    await user.click(button('Check them'))
+    expect(await heading('Do you have these already?')).toBeVisible()
+    await user.click(button('Accept 1 on PlayStation'))
+    await user.click(button('Done'))
+    await what('BIG CARD')
+    await waitFor(() => expect(screen.getByText('3 games look familiar')).toBeVisible())
+  })
+})
+
+describe('compare', () => {
+  async function compare(arrange?: (world: World) => void) {
+    const opened = await arrive('/Volumes/BIG CARD', arrange)
+    const { user } = opened
+    await route(user, /^Media and details/)
+    await rule(user, /Ask me each time/)
+    await user.click(next())
+    await heading('Are these the same games?')
+    await user.click(next())
+    expect(await heading(/^Which .* do you want\?$/)).toHaveFocus()
+    return opened
+  }
+  const answered = () => Number(dock().textContent!.match(/(\d+) of \d+ answered/)![1])
+
+  test('old and new side by side, keys 1, 2 and 3 answer', async () => {
+    const { user } = await compare()
+    expect(answered()).toBe(0)
+    await user.keyboard('1')
+    await waitFor(() => expect(answered()).toBe(1))
+    await user.keyboard('2')
+    await waitFor(() => expect(answered()).toBe(2))
+    await user.keyboard('{ArrowLeft}')
+    expect(button(/Take the new one/)).toHaveAttribute('aria-pressed', 'true')
+    expect(button('Decide the rest later')).toBeVisible()
+  })
+
+  test('one answer can settle the rest of a kind', async () => {
+    const { user } = await compare()
+    const kinds = within(screen.getByRole('navigation', { name: 'Kinds' }))
+    const first = kinds.getAllByRole('button')[0]!
+    await user.click(screen.getByRole('checkbox', { name: /^Same answer for \d+ more of/ }))
+    await user.keyboard('2')
+    await waitFor(() => expect(first.querySelector('em')).toBeNull())
+  })
+
+  test('the same answer for the rest never answers an own edit', async () => {
+    // The genre of Arc Drift is an own edit.
+    await compare((world) => {
+      world.games.find((game) => game.base === 'Arc Drift (Japan)')!.edits = { genre: 'Racing' }
+    })
+    const questions = wizard.questions
+    const edited = questions.find(
+      (one) =>
+        one.edited &&
+        questions.some((other) => other.kind === one.kind && !other.edited && other !== one),
+    )!
+    expect(edited).toBeDefined()
+    const other = questions.find((one) => one.kind === edited.kind && !one.edited)!
+    wizard.answer(other, 'new', true)
+    const rest = questions.filter((one) => one.kind === edited.kind && !one.edited)
+    expect(rest.every((one) => wizard.answerOf(one) === 'new')).toBe(true)
+    expect(wizard.answerOf(edited)).toBeUndefined()
+  })
+
+  test('decide later goes on to the summary, and the questions wait', async () => {
+    const { user } = await compare()
+    await user.click(button('Decide the rest later'))
+    await heading(/get media and details/)
+    expect(screen.getByText(/questions? for later/)).toBeVisible()
+    await user.click(button('Back'))
+    expect(await heading(/^Which .* do you want\?$/)).toBeVisible()
+  })
+})
+
+describe('moving between steps', () => {
+  test('Back and Escape go one step back and keep every answer', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD')
+    await route(user, /^Only a part/)
+    await user.click(screen.getByRole('switch', { name: 'Videos' }))
+    await user.click(next())
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Game Boy' }))
+    await user.click(next())
+    await heading(/^71\d games ready to import$/)
+    await user.keyboard('{Escape}')
+    await heading('Choose games')
+    expect(dock()).toHaveTextContent('720 games selected')
+    await user.keyboard('{Escape}')
+    await what('BIG CARD')
+    expect(screen.getByRole('radio', { name: /^Only a part/ })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Videos' })).not.toBeChecked()
+    // An earlier step can be opened from the steps above.
+    await user.click(button('Source'))
+    await heading('Where are your games?')
+    await user.click(next())
+    await user.click(next())
+    await user.click(next())
+    await heading(/^71\d games ready to import$/)
+  })
+
+  test('nothing is copied before Start import', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    const startImport = vi.spyOn(api, 'startImport')
+    await choose(user)
+    await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
+    await user.click(next())
+    await heading(/^71\d games ready to import$/)
+    expect(startImport).not.toHaveBeenCalled()
+    await user.click(start())
+    expect(startImport).toHaveBeenCalledOnce()
+    expect(startImport.mock.calls[0]![1]).toMatchObject({ route: 'part' })
+    expect(startImport.mock.calls[0]![1].picked).toHaveLength(720)
+  })
+
+  test('the whole import works with the keyboard', async () => {
+    const { user, world } = await openApp()
+    world.picks = ['/Volumes/OLD CARD']
+    const press = async (name: string | RegExp) => {
+      const target = await screen.findByRole('button', { name })
+      await waitFor(() => expect(target).toBeEnabled())
+      for (let i = 0; i < 60 && document.activeElement !== target; i++) await user.tab()
+      expect(target).toHaveFocus()
+      await user.keyboard('{Enter}')
+    }
+    for (const name of ['Import', /^Local folder/, 'Start import']) await press(name)
+    await press('View imported games')
+    expect(within(await screen.findByRole('grid')).getAllByRole('row')).toHaveLength(4)
+  })
+})
+
+describe('opened from the vault', () => {
+  test('a system asks only for its media', async () => {
+    const { user, world } = await openApp()
+    await user.click(railItem('Super Nintendo'))
+    await user.click(await screen.findByRole('button', { name: 'Add media to Super Nintendo' }))
+    expect(await heading('Where is the media for Super Nintendo?')).toBeVisible()
+    world.picks = ['/Volumes/BIG CARD']
+    await user.click(button(/^Local folder/))
+    await what('BIG CARD')
+    expect(screen.getByText('Only for Super Nintendo.')).toBeVisible()
+    expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
+    expect(part('In your vault')).toBe('7')
+    await user.click(button('Import for the whole vault instead'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Everything/ })).toBeChecked())
+    expect(screen.queryByText('Only for Super Nintendo.')).toBeNull()
+  })
+
+  test('a limited import sends its route and limit, and its games stay inside', async () => {
+    const { user, world, api } = await openApp()
+    await user.click(railItem('Super Nintendo'))
+    await user.click(await screen.findByRole('button', { name: 'Add media to Super Nintendo' }))
+    const planImport = vi.spyOn(api, 'planImport')
+    world.picks = ['/Volumes/BIG CARD']
+    await user.click(await screen.findByRole('button', { name: /^Local folder/ }))
+    await what('BIG CARD')
+    expect(planImport.mock.calls.at(-1)![1]).toMatchObject({
+      route: 'media',
+      limit: { system: 'snes' },
+      picked: null,
+    })
+    await choose(user)
+    expect(
+      screen
+        .getAllByRole('checkbox', { name: /^Select / })
+        .map((box) => box.getAttribute('aria-label')),
+    ).toEqual(['Select Super Nintendo'])
+    await user.click(screen.getByRole('button', { name: 'Games' }))
+    expect(screen.getByText('1,120 games shown')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'Select all 1,120 shown' }))
+    const startImport = vi.spyOn(api, 'startImport')
+    await user.click(next())
+    await heading(/ready to import$/)
+    await user.click(start())
+    expect(startImport.mock.calls[0]![1]).toMatchObject({
+      route: 'part',
+      limit: { system: 'snes' },
+    })
+    expect(startImport.mock.calls[0]![1].picked).toHaveLength(1120)
+  })
+
+  test('selected games ask only for their media', async () => {
+    const { user, world } = await openApp()
+    const grid = await screen.findByRole('grid')
+    const boxes = within(grid).getAllByRole('checkbox')
+    await user.click(boxes[1]!)
+    await user.click(boxes[2]!)
+    await user.click(button('Add media'))
+    world.picks = ['/Volumes/BIG CARD']
+    await user.click(await screen.findByRole('button', { name: /^Local folder/ }))
+    await what('BIG CARD')
+    expect(screen.getByText('Only for 2 selected games.')).toBeVisible()
+    expect(screen.queryByRole('radio', { name: /^Everything/ })).toBeNull()
+  })
+})
+
+describe('copy and report', () => {
+  test('the report of an import can undo it', async () => {
+    const { user, world } = await arrive('/Games/Attic')
+    const before = world.games.length
+    await answer(user, 'Leave it out')
+    await waitFor(() => expect(start()).toBeEnabled())
+    await user.click(start())
+    const undo = await screen.findByRole('button', { name: 'Undo this import' }, { timeout: 4000 })
+    expect(screen.getByText('Changed your mind?')).toBeVisible()
+    // A game edited since the import is named before it goes.
+    const operation = world.reports[0]!.operation.id
+    const edited = world.games.find((game) => game.importId === operation)!
+    edited.edits = { title: 'Grandpa Fishing Deluxe' }
+    await user.click(undo)
+    const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+    expect(dialog).toHaveTextContent('200 new games leave the vault.')
+    expect(dialog).toHaveTextContent('You edited these since the import.')
+    expect(within(dialog).getByRole('listitem')).toHaveTextContent('Grandpa Fishing Deluxe')
+    await user.click(within(dialog).getByRole('button', { name: 'Undo import' }))
+    expect(await heading('Import undone')).toBeVisible()
+    expect(world.games).toHaveLength(before)
+    expect(screen.queryByRole('button', { name: 'Undo this import' })).toBeNull()
+  })
 })

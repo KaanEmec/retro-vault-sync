@@ -1,19 +1,33 @@
 <script lang="ts">
+  import { text } from '../lib/text'
   import Icon from './Icon.svelte'
 
-  /** The bar above Import and Export: the task and its steps. */
-  let { title, steps, step }: { title: string; steps: string[]; step: number } = $props()
+  /** The bar above Import and Export: the task and its steps. `onstep` lets earlier steps be
+   *  opened again. */
+  interface Props {
+    title: string
+    steps: string[]
+    step: number
+    onstep?: (step: number) => void
+  }
+  let { title, steps, step, onstep }: Props = $props()
 </script>
 
 <div class="head">
   <h2>{title}</h2>
-  <ol>
+  <ol aria-label={text.common.steps}>
     {#each steps as name, i (name)}
       <li aria-current={i === step ? 'step' : undefined}>
         {#if i}<Icon name="next" />{/if}
-        <i>
-          {#if i < step}<Icon name="check" />{:else}{i + 1}{/if}
-        </i>{name}
+        {#if onstep && i < step}
+          <button type="button" onclick={() => onstep(i)}>
+            <i><Icon name="check" /></i>{name}
+          </button>
+        {:else}
+          <i>
+            {#if i < step}<Icon name="check" />{:else}{i + 1}{/if}
+          </i>{name}
+        {/if}
       </li>
     {/each}
   </ol>
@@ -36,6 +50,7 @@
   }
   ol,
   li,
+  button,
   i {
     display: flex;
     align-items: center;
@@ -60,6 +75,12 @@
     border-radius: 50%;
     font-weight: 640;
     font-style: normal;
+  }
+  button {
+    padding: 3px 6px 3px 0;
+  }
+  button:hover {
+    color: var(--accent);
   }
   [aria-current] {
     color: var(--text);

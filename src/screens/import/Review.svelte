@@ -1,247 +1,262 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
   import { api } from '../../lib/api'
-  import { app } from '../../lib/app.svelte'
   import { arrive } from '../../lib/focus'
-  import { bytes, number } from '../../lib/format'
+  import { bytes } from '../../lib/format'
+  import { isFree } from '../../lib/keys'
   import { text } from '../../lib/text'
-  import type {
-    ImportBlocker,
-    ImportChoices,
-    ImportGroupChoice,
-    ImportPlan,
-    System,
-  } from '../../lib/types'
-  import ArcadeList from '../../parts/ArcadeList.svelte'
+  import type { ImportMatch, MatchSide } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
-  import Info from '../../parts/Info.svelte'
-  import Notice from '../../parts/Notice.svelte'
-  import GroupChoice from './GroupChoice.svelte'
-  import OtherFiles from './OtherFiles.svelte'
+  import Icon from '../../parts/Icon.svelte'
+  import Dock from './Dock.svelte'
+  import { acceptable, together, wizard, type MatchLine } from './wizard.svelte'
 
-  interface Props {
-    /** The plan of the scan, before any choice. It says which folders are questions. */
-    first: ImportPlan
-    name: string
-    withMedia: boolean
-    onback: () => void
-    /** Reads the source again, because the arcade list is another one. */
-    onlist: (choices: ImportChoices) => void
-  }
-  let { first, name, withMedia, onback, onlist }: Props = $props()
+  /** The games of one line: a list on the left, and both games side by side. What differs is
+   *  bold. Keys 1 and 2 answer, the arrows go on. */
+  let { line, name }: { line: MatchLine; name: string } = $props()
 
-  let plan = $state.raw(untrack(() => first))
-  let choices = $state.raw(untrack(() => first.choices))
-  let systems = $state.raw<System[]>([])
-  let waiting = $state(false)
-  let started = $state<number | null>(null)
-
-  const blocked = (blocker: ImportBlocker) => plan.blockers.includes(blocker)
-  const firstVault = $derived(app.vault?.state !== 'open')
-  const missingBytes = $derived(plan.neededBytes - plan.freeBytes)
-  const openQuestions = $derived(
-    choices.groups.filter((group) => group.included && group.system === null).length,
+  let at = $state(0)
+  const matches = $derived(line.matches)
+  const match = $derived(matches[Math.min(at, matches.length - 1)]!)
+  const answer = $derived(wizard.decision(match.game))
+  const mayAccept = $derived(acceptable(match.verdict))
+  const open = $derived(
+    matches.filter((one) => acceptable(one.verdict) && wizard.decision(one.game) === null),
   )
-  const headline = $derived.by(() => {
-    if (openQuestions) return text.import.question(openQuestions)
-    if (blocked('space')) return text.import.moreSpace(missingBytes)
-    if (plan.newGames) return text.import.ready(plan.newGames)
-    if (plan.restoredFiles) return text.import.repair(plan.restoredFiles)
-    return plan.existingGames ? text.import.known : text.import.nothing
-  })
-  const obstacle = $derived(
-    plan.blockers.map((blocker) => text.import.blocked[blocker]).find(Boolean),
+  const why = $derived(
+    text.import.why[match.verdict](
+      match.verdict === 'other_system'
+        ? wizard.systemName(match.ours.system)
+        : (match.ours.region ?? text.import.notNamed),
+      match.verdict === 'other_system'
+        ? wizard.systemName(match.theirs.system)
+        : (match.theirs.region ?? text.import.notNamed),
+    ),
   )
-  /** Questions come first and keep their place after the answer. */
-  const groups = $derived(
-    first.groups
-      .map((group, i) => ({
-        asked: group.system === null,
-        suggestion: group.suggestion,
-        group: plan.groups.find(({ id }) => id === group.id) ?? group,
-        choice: choices.groups.find(({ id }) => id === group.id) ?? first.choices.groups[i]!,
-      }))
-      .sort((a, b) => Number(b.asked) - Number(a.asked)),
-  )
-
-  onMount(async () => {
-    try {
-      systems = await api.allSystems()
-    } catch (error) {
-      app.fail(error)
-    }
+  const tone = $derived(match.verdict === 'another_edition' ? 'info' : mayAccept ? 'warn' : 'bad')
+  const facts = $derived.by(() => {
+    const side = (one: MatchSide) => [
+      wizard.systemName(one.system),
+      one.region ?? text.import.notNamed,
+      one.file ?? text.import.onlyInList,
+      one.bytes === null ? '–' : bytes(one.bytes),
+      one.checksum ?? '–',
+      one.known ?? text.import.notListed,
+    ]
+    const ours = side(match.ours)
+    const theirs = side(match.theirs)
+    return (['system', 'region', 'file', 'size', 'checksum', 'known'] as const).map((name, i) => ({
+      name: text.import.facts[name],
+      ours: ours[i]!,
+      theirs: theirs[i]!,
+    }))
   })
 
-  /** Shows a choice at once. Numbers follow when the engine has them. */
-  async function change(next: Partial<ImportChoices>) {
-    const asked = (choices = { ...choices, ...next })
-    waiting = true
-    try {
-      const answer = await api.planImport(plan.scanId, asked)
-      if (asked === choices) plan = answer
-    } catch (error) {
-      if (asked !== choices) return
-      choices = plan.choices
-      app.fail(error)
-    } finally {
-      if (asked === choices || choices === plan.choices) waiting = false
-    }
-  }
-  const changeGroup = (choice: ImportGroupChoice) =>
-    change({ groups: choices.groups.map((group) => (group.id === choice.id ? choice : group)) })
-
-  async function chooseVault() {
-    try {
-      const newVaultPath = await api.pickFolder(text.import.whichVault)
-      if (newVaultPath) await change({ newVaultPath })
-    } catch (error) {
-      app.fail(error)
-    }
+  /** The answer goes on to the next open match, and back to the list after the last. */
+  function decide(one: ImportMatch, value: 'yes' | 'no') {
+    const again = wizard.decision(one.game) === value
+    wizard.decide([one], again ? null : value)
+    if (again) return
+    const rest = matches.filter(
+      (other) => other !== one && acceptable(other.verdict) && wizard.decision(other.game) === null,
+    )
+    const next = rest.find((other) => matches.indexOf(other) > at) ?? rest[0]
+    if (next) at = matches.indexOf(next)
+    else wizard.line = null
   }
 
-  async function start() {
-    waiting = true
-    try {
-      started = (await api.startImport(plan.scanId, choices)).id
-    } catch (error) {
-      app.fail(error)
-      // The engine checked again. The new plan says what is in the way.
-      await change({})
+  function onkeydown(event: KeyboardEvent) {
+    if (!isFree(event)) return
+    const step = (
+      { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, number>
+    )[event.key]
+    if (step && !(event.target as Element).closest?.('nav')) {
+      event.preventDefault()
+      at = Math.max(0, Math.min(matches.length - 1, at + step))
+    } else if (mayAccept && (event.key === '1' || event.key === '2')) {
+      event.preventDefault()
+      decide(match, event.key === '1' ? 'yes' : 'no')
     }
   }
-  // A first import also creates the vault, and only an open vault can show a copy.
-  $effect(() => {
-    if (started !== null && !firstVault) app.go({ name: 'operation', id: started })
-  })
-  const copying = $derived(app.operation?.state === 'running')
-  $effect(() => {
-    if (!copying) untrack(() => blocked('busy') && void change({}))
-  })
 </script>
 
-<div class="stage">
-  <div class="heading">
-    <div aria-live="polite">
-      <h2 {@attach arrive}>{headline}</h2>
-      <p>{name} · {plan.source.productName}</p>
-    </div>
-    <Button kind="plain" icon="prev" onclick={onback}>{text.import.change}</Button>
-  </div>
-  <div class="split">
-    <div>
-      {#if plan.source.support === 'games_only'}
-        <Notice
-          icon="warn"
-          tone="warn"
-          title={text.import.gamesOnly}
-          text={text.import.gamesOnlyText(plan.source.productName)}
-        >
-          <ul>
-            {#each plan.source.staysBehind as item (item)}<li>{item}</li>{/each}
-          </ul>
-        </Notice>
-      {/if}
-      <section class="part">
-        <div class="kicker">{text.import.gamesFound}</div>
-        {#each groups as { group, choice, asked, suggestion } (group.id)}
-          <GroupChoice {group} {choice} {asked} {suggestion} {systems} onchange={changeGroup} />
-        {/each}
-        <Info name={text.import.format}>
-          {plan.source.productName}
-          {plan.source.version}
-        </Info>
-        {#if plan.source.evidence.length}
-          <Info name={text.import.evidence} value={plan.source.evidence.join(', ')} />
-        {/if}
-      </section>
-      {#if plan.arcadeList}
-        <ArcadeList list={plan.arcadeList} onchange={() => onlist(choices)} />
-      {/if}
-      {#if !plan.gameDatabase}
-        <Notice icon="doc" title={text.import.noDatabase} text={text.import.noDatabaseText} />
-      {/if}
-      <OtherFiles
-        {plan}
-        includeVideos={choices.includeVideos}
-        onvideos={(includeVideos) => change({ includeVideos })}
-      />
-      {#if plan.saves}
-        <Notice
-          icon="shield"
-          tone="warn"
-          title={text.import.keepCard}
-          text={text.import.saves(plan.saves.files, plan.saves.place)}
-        />
-      {/if}
-      {#if withMedia}
-        <Notice icon="image" title={text.import.mediaMatches} text={text.import.mediaMatchesText} />
-      {/if}
-    </div>
+<svelte:window {onkeydown} />
 
-    <aside class="well">
-      <div class="kicker">{text.import.destination}</div>
-      <small>{text.import.vaultFolder}</small>
-      {#if app.vault?.state === 'open'}<h3>{app.vault.vault.name}</h3>{/if}
-      <p>{plan.vaultPath || text.import.whichVault}</p>
-      {#if firstVault}
-        <div class="choose">
-          <Button icon="folder" onclick={chooseVault}>
-            {choices.newVaultPath ? text.import.otherVault : text.import.chooseVault}
-          </Button>
-        </div>
-      {/if}
-      <section class="part plan" aria-busy={waiting}>
-        <div class="kicker">{text.import.plan}</div>
-        <Info name={text.import.newGames} value={number(plan.newGames)} />
-        <Info name={text.import.existing} value={number(plan.existingGames)} />
-        {#if plan.leftOutGames}
-          <Info name={text.import.leftOut} value={number(plan.leftOutGames)} />
-        {/if}
-        {#if plan.restoredFiles}
-          <Info name={text.import.restored} value={number(plan.restoredFiles)} />
-        {/if}
-        <Info
-          name={text.import.space}
-          value={openQuestions && !plan.newGames
-            ? text.import.chooseSystem
-            : bytes(plan.neededBytes)}
-        />
-        {#if plan.vaultPath}<Info name={text.import.free} value={bytes(plan.freeBytes)} />{/if}
-      </section>
-      {#if blocked('space')}
-        <Notice
-          icon="missing"
-          tone="bad"
-          title={text.import.noSpace}
-          text={firstVault ? text.import.noSpaceFirst : text.import.noSpaceLater}
-        />
-      {/if}
-      <p role="status">{obstacle ?? text.import.promise}</p>
-      <div class="actions">
-        <Button
-          kind="primary"
-          icon="import"
-          disabled={waiting || plan.blockers.length > 0}
-          onclick={start}
-        >
-          {text.import.start}
-        </Button>
+{#snippet cover(url: string | null, label: string)}
+  {#if url}
+    <img src={url} alt={label} />
+  {:else}
+    <span class="none">{text.import.empty}</span>
+  {/if}
+{/snippet}
+
+<section class="body">
+  <h2 {@attach arrive}>{line.kind === 'different' ? text.import.whyOut : text.import.isSame}</h2>
+  <div class="panes">
+    <nav aria-label={text.import.views.games}>
+      {#each matches as one, i (one.game)}
+        {const decided = $derived(wizard.decision(one.game))}
+        <button type="button" aria-current={i === at ? 'true' : undefined} onclick={() => (at = i)}>
+          <span class="ellipsis">{one.vaultGame.title}</span>
+          {#if decided === 'yes'}<Icon name="check" />{/if}
+          {#if decided === 'no'}<Icon name="close" />{/if}
+        </button>
+      {/each}
+    </nav>
+    <div class="detail">
+      <p class="why">
+        <span class={tone}><Icon name={mayAccept ? 'unknown' : 'missing'} /></span>
+        <span><b>{text.import.verdict[match.verdict]}</b> {why}</span>
+      </p>
+      <div class="facts">
+        <span></span>
+        <span>
+          {@render cover(
+            match.ours.cover === null ? null : api.pictureUrl(match.ours.cover, 'small'),
+            `${text.media.cover}: ${text.import.yours}`,
+          )}
+        </span>
+        <span>
+          {@render cover(
+            match.theirs.cover === null
+              ? null
+              : api.sourcePictureUrl(wizard.plan!.scanId, match.theirs.cover),
+            `${text.media.cover}: ${name}`,
+          )}
+        </span>
+        <i></i><b>{text.import.yours}</b><b>{name}</b>
+        {#each facts as fact (fact.name)}
+          <i>{fact.name}</i>
+          <span>{fact.ours}</span>
+          <span class={{ differs: fact.ours !== fact.theirs }}>{fact.theirs}</span>
+        {/each}
       </div>
-    </aside>
+    </div>
   </div>
-</div>
+</section>
+<Dock>
+  {#snippet left()}
+    <span class="muted" role="status">{text.import.position(at + 1, matches.length)}</span>
+    {#if mayAccept && together(line) && open.length > 1}
+      <Button kind="link" onclick={() => wizard.decide(open, 'yes')}>
+        {text.import.acceptAllOpen(open.length)}
+      </Button>
+    {/if}
+  {/snippet}
+  {#if mayAccept}
+    <Button kind="plain" icon="prev" onclick={() => wizard.back()}>{text.import.back}</Button>
+    <Button aria-pressed={answer === 'no'} onclick={() => decide(match, 'no')}>
+      {text.import.notSame}
+    </Button>
+    <Button kind="primary" aria-pressed={answer === 'yes'} onclick={() => decide(match, 'yes')}>
+      {text.import.sameGame}
+    </Button>
+  {:else}
+    <Button kind="primary" onclick={() => wizard.back()}>{text.import.backToList}</Button>
+  {/if}
+</Dock>
 
 <style>
-  ul {
-    margin: 6px 0 0;
-    padding-left: 17px;
+  .panes {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    flex: 1 1 300px !important;
+    min-height: 330px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--raised);
+    overflow: hidden;
+  }
+  nav {
+    padding: 6px;
+    overflow: auto;
+    background: var(--bar);
+    border-right: 1px solid var(--line);
+  }
+  nav button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 31px;
+    padding: 0 10px;
+    text-align: left;
+  }
+  nav span {
+    flex: 1;
+  }
+  nav [aria-current] {
+    background: var(--tint);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 20px 16px;
+    overflow: auto;
+  }
+  .why {
+    display: flex;
+    gap: 10px;
     color: var(--muted);
-    font-size: 12.5px;
   }
-  .choose {
-    margin-top: 11px;
+  .why b {
+    color: var(--text);
   }
-  small + h3 {
-    margin-top: 6px;
+  .info {
+    color: var(--info);
+  }
+  .warn {
+    color: var(--warn);
+  }
+  .bad {
+    color: var(--bad);
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .facts > * {
+    padding: 6px 10px 6px 0;
+    overflow-wrap: anywhere;
+  }
+  .facts > :nth-child(n + 7) {
+    border-top: 1px solid var(--line);
+  }
+  .facts i {
+    font-style: normal;
+    color: var(--muted);
+  }
+  .differs {
+    font-weight: 650;
+  }
+  img,
+  .none {
+    display: grid;
+    place-items: center;
+    width: auto;
+    height: 130px;
+    max-width: 100%;
+    border-radius: 4px;
+  }
+  .none {
+    width: 100px;
+    background: var(--soft);
+    color: var(--muted);
+  }
+  @container stage (max-width: 760px) {
+    .panes {
+      grid-template-columns: 1fr;
+      grid-template-rows: 112px 1fr;
+    }
+    nav {
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .facts {
+      grid-template-columns: 76px 1fr 1fr;
+      font-size: 12px;
+    }
   }
 </style>
