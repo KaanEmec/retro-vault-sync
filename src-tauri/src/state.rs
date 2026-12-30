@@ -5,6 +5,7 @@ use crate::export::Planned;
 use crate::import::Scan;
 use crate::operations::Copy;
 use engine::progress::Progress;
+use engine::reference::database_files::Prepared;
 use engine::vault::Vault;
 use serde::Serialize;
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub const EVENT_PAUSE: Duration = Duration::from_millis(250);
 pub struct Folders {
     /// Remembered vaults.
     pub config: PathBuf,
-    /// The game database.
+    /// The game database, and the database files that the person added.
     pub data: PathBuf,
     pub logs: PathBuf,
 }
@@ -42,6 +43,8 @@ pub struct App {
     /// The source and the export that are under review.
     pub scan: Mutex<Option<Arc<Scan>>>,
     pub planned: Mutex<Option<Arc<Planned>>>,
+    /// A database file that was read, until the person adds it.
+    pub database_file: Mutex<Option<Prepared>>,
     /// Chosen during the first import. The new vault remembers it then.
     pub arcade_list: Mutex<Option<PathBuf>>,
     /// Goes up when the library changes or another vault opens.
@@ -73,6 +76,7 @@ impl App {
             copying: Mutex::default(),
             scan: Mutex::default(),
             planned: Mutex::default(),
+            database_file: Mutex::default(),
             arcade_list: Mutex::default(),
             changes: AtomicU64::new(0),
         }

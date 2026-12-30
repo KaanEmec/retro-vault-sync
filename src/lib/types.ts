@@ -42,7 +42,7 @@ export interface FolderQuestion {
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */
-export type TaskName = 'scan' | 'check' | 'rebuild' | 'database'
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file'
 
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
@@ -1145,6 +1145,26 @@ export interface GameDatabase {
   installed: { version: string; bytes: number } | null
   /** What can be downloaded, or `null` when it is already here. */
   offer: { version: string; bytes: number; source: string } | null
+}
+
+/** What a database file that the person dropped or picked brings, before it is added. */
+export interface DatabaseFile {
+  name: string
+  consoles: DatabaseConsole[]
+  /** Files such as `catver.ini`, with details of arcade sets by name. */
+  support: { name: string; sets: number }[]
+  /** Files in it that are no list or could not be read. */
+  skipped: { name: string; reason: string }[]
+}
+
+/** The lists of one console, as their names call it. */
+export interface DatabaseConsole {
+  name: string
+  /** The suggested system, `null` when the name says nothing the app knows. */
+  system: string | null
+  lists: number
+  /** Each edition and disc of a game counts once. */
+  games: number
 }
 
 export interface Credit {

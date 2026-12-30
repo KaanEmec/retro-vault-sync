@@ -292,3 +292,46 @@ test('after a restore the check of the files can be seen and stopped', async () 
   expect(await screen.findByRole('button', { name: 'Check files' })).toBeVisible()
   expect(world.lastCheck).toBeNull()
 })
+
+test('a list file shows what it brings, asks for an unknown system and is added', async () => {
+  const { user, world } = await openSettings()
+  world.tick = 5
+  await database()
+  world.picks = ['/Downloads/TOSEC pack.zip']
+  await user.click(button('Add a list file'))
+  expect(await screen.findByText('TOSEC pack.zip')).toBeVisible()
+  // The unknown one is left out until it gets a system.
+  expect(dialog()).toHaveTextContent('3,020 games for 2 systems')
+  expect(dialog()).toHaveTextContent('Which system is this?')
+  expect(dialog()).toHaveTextContent('catver.ini: details of 48,210 sets')
+  expect(dialog()).toHaveTextContent('1 file skipped')
+  const gizmo = within(dialog()).getByRole('combobox', { name: 'System of Invented Gizmo 2000' })
+  await user.selectOptions(gizmo, 'Mega Drive')
+  expect(dialog()).toHaveTextContent('3,051 games for 2 systems')
+  const famicom = 'System of Nintendo Famicom & Entertainment System'
+  await user.selectOptions(
+    within(dialog()).getByRole('combobox', { name: famicom }),
+    'Leave it out',
+  )
+  expect(dialog()).toHaveTextContent('2,171 games for 1 system')
+  await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  await noDialog()
+  expect(world.databaseFiles).toEqual([
+    {
+      'Invented Gizmo 2000': 'megadrive',
+      'Nintendo Famicom & Entertainment System': null,
+      'Sega Mega Drive & Genesis': 'megadrive',
+    },
+  ])
+})
+
+test('a dropped list file opens in Settings, and cancelling adds nothing', async () => {
+  const { user, world } = await openApp()
+  world.tick = 5
+  world.emit('drop', ['/Downloads/nplayers.ini'])
+  expect(await screen.findByText('nplayers.ini')).toBeVisible()
+  await database()
+  await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+  await noDialog()
+  expect(world.databaseFiles).toEqual([])
+})

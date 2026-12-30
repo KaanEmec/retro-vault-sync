@@ -304,7 +304,7 @@ pub fn systems(groups: &[GroupChoice]) -> Systems {
 
 /// The app has no game database at first, and an import works without it.
 pub fn lists(app: &App) -> Reference {
-    Reference::open(&database::path(app)).unwrap_or_else(|error| {
+    Reference::open_all(&database::path(app), &database::added(app)).unwrap_or_else(|error| {
         log::failure(app, "opening the game database", &error.into());
         Reference::none()
     })

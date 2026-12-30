@@ -70,6 +70,8 @@ class App {
   /** `retry` loads again what the person is still waiting for. */
   error = $state.raw<{ title: string; text: string; retry?: () => void } | null>(null)
   theme = $state<Theme>('system')
+  /** A list file that Settings shows before adding it to the game databases. */
+  databaseFile = $state<string | null>(null)
   layout = $state<Layout>('inspector')
 
   inTask = $derived(tasks.includes(this.place.name))
@@ -174,7 +176,13 @@ class App {
     const mayImport = this.vault?.state === 'open' || this.vault?.state === 'none'
     const busy = ['export', 'operation'].includes(this.place.name)
     if (!path || !mayImport || busy || document.querySelector('dialog[open]')) return
-    this.go({ name: 'import', path })
+    // A pack in a zip or MAME's list is only a list file where Settings shows the databases.
+    const list =
+      /\.(dat|ini)$/i.test(path) || (this.place.name === 'settings' && /\.(zip|xml)$/i.test(path))
+    if (list && this.vault?.state === 'open') {
+      this.databaseFile = path
+      if (this.place.name !== 'settings') this.go({ name: 'settings' })
+    } else this.go({ name: 'import', path })
   }
 
   private follow(operation: Operation) {
