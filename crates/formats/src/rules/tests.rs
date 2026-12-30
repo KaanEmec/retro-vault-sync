@@ -109,7 +109,7 @@ fn emudeck_has_its_artwork_in_another_folder_on_each_system() {
 
 #[test]
 fn console_folders_lie_where_each_handheld_looks() {
-    for id in ["arkos", "darkos", "amberelec", "emuelec"] {
+    for id in ["arkos", "darkos", "darkosre", "amberelec", "emuelec"] {
         assert_eq!(target(id).roms.path, "{folder}", "{id}");
         assert_eq!(target(id).bios.as_deref(), Some("bios"), "{id}");
     }
@@ -139,7 +139,7 @@ fn pending_edits_are_found_or_the_person_is_told() {
     for id in ["batocera", "knulli", "retrobat"] {
         assert!(target(id).pending_edits[0].ends_with("/recovery/{folder}"), "{id}");
     }
-    for id in ["arkos", "darkos", "rocknix", "amberelec", "emuelec"] {
+    for id in ["arkos", "darkos", "darkosre", "rocknix", "amberelec", "emuelec"] {
         assert!(target(id).pending_edits.is_empty(), "{id}");
         assert!(target(id).before.iter().any(|b| b.contains("can't be seen")), "{id}");
     }
@@ -154,7 +154,7 @@ fn knulli_reads_one_folder_deep() {
 fn a_launcher_that_lists_every_disc_is_told_to_hide_them() {
     let hides: Vec<&str> =
         all().iter().filter(|t| t.roms.hide_discs).map(|t| t.id.as_str()).collect();
-    assert_eq!(hides, ["amberelec", "arkos", "darkos", "retropie"]);
+    assert_eq!(hides, ["amberelec", "arkos", "darkos", "darkosre", "retropie"]);
 }
 
 #[test]

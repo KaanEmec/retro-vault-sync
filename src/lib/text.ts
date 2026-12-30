@@ -924,6 +924,7 @@ export const text = {
     noFit: 'Does not fit',
     left: (free: number) => `${bytes(free)} left after export`,
     programText: 'It could undo the export. Close it, then check again.',
+    otherFolder: 'Choose another folder',
     tooLarge: 'A file is too large for this drive',
     tooLargeText: (name: string) => `${name}. Leave the game out, or choose another drive.`,
     copyRunningText: 'Finish or discard it before you start this export.',

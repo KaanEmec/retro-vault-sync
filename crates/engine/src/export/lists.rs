@@ -1,6 +1,6 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
-use super::destination::{is_one_file, within};
+use super::destination::{is_one_file, link_out, within};
 use super::{PlannedGame, Reason, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
@@ -8,7 +8,7 @@ use formats::model::{ExportGame, Field, Fields, Note};
 use formats::rules::Target;
 use formats::write::{self, WriteError};
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -23,6 +23,13 @@ pub(super) struct List {
     pub state: State,
     pub reason: Option<Reason>,
     pub old_size: u64,
+}
+
+impl List {
+    fn left_alone(path: String, reason: Reason) -> List {
+        let (bytes, state, old_size) = (Vec::new(), State::Excluded, 0);
+        List { path, bytes, state, reason: Some(reason), old_size }
+    }
 }
 
 pub(super) enum Rendered {
@@ -77,8 +84,18 @@ pub(super) fn render(
         return Err(error);
     }
     let pending = pending(target, root, games, &rendered.unreadable)?;
+    let instead = instead(target, root, games);
     let mut lists = Vec::new();
     for (path, bytes) in rendered.files {
+        let path = match (link_out(root, &path), instead.get(&path)) {
+            (None, _) => path,
+            (Some(_), Some(other)) => other.clone(),
+            (Some(place), None) => {
+                let reason = Reason::Elsewhere { place: place.display().to_string() };
+                lists.push(List::left_alone(path, reason));
+                continue;
+            }
+        };
         let old = match self::read(root, &path) {
             // Of a list without any structure, `DAMAGED` was read like a line.
             Err(error) if is_one_file(&error, root) => {
@@ -95,14 +112,24 @@ pub(super) fn render(
         let old_size = old.map_or(0, |old| old.len() as u64);
         lists.push(List { path, bytes, state, reason: None, old_size });
     }
-    lists.extend(rendered.unreadable.into_iter().map(|path| List {
-        path,
-        bytes: Vec::new(),
-        state: State::Excluded,
-        reason: Some(Reason::UnreadableList),
-        old_size: 0,
-    }));
+    let unreadable = rendered.unreadable.into_iter();
+    lists.extend(unreadable.map(|path| List::left_alone(path, Reason::UnreadableList)));
     Ok(Rendered::Lists { lists, notes: rendered.notes, pending })
+}
+
+/// For a list behind a link that leads out of the destination: the place that the launcher
+/// looks at before it. RetroPie links its lists to `/opt`, and a list beside the games wins.
+fn instead(target: &Target, root: &Path, games: &[ExportGame]) -> HashMap<String, String> {
+    let mut instead = HashMap::new();
+    let mut seen = BTreeSet::new();
+    for game in games.iter().filter(|game| seen.insert(game.folder.as_str())) {
+        let mut places = target.lists.iter().map(|list| write::place(target, list, game));
+        let Some(first) = places.next().filter(|first| within(root, first).is_ok()) else {
+            continue;
+        };
+        instead.extend(places.map(|place| (place, first.clone())));
+    }
+    instead
 }
 
 /// Unsaved edits that the writer merged, which it does where there is a list to merge with.
@@ -121,11 +148,13 @@ fn pending(
         let lists = target.lists.iter().map(|list| write::place(target, list, game));
         let mut in_use = None;
         for list in lists {
-            if within(root, &list)?.is_file() {
+            if readable(root, &list)?.is_file() {
                 in_use = Some(list);
                 break;
             }
         }
+        // Edits of a list that the export can't change have to stay.
+        in_use = in_use.filter(|list| within(root, list).is_ok());
         let Some(list) = in_use.filter(|list| !unreadable.contains(list)) else { continue };
         let size = read(root, &list)?.map_or(0, |list| list.len());
         let for_this_list = format!("parentHash=\"{size}\"");
@@ -147,8 +176,13 @@ fn pending(
     Ok(found)
 }
 
+/// To read, a link may lead out of the destination. Nothing is ever written there.
+fn readable(root: &Path, path: &str) -> Result<PathBuf> {
+    within(root, path).or_else(|error| link_out(root, path).map(|_| root.join(path)).ok_or(error))
+}
+
 fn read(root: &Path, path: &str) -> Result<Option<Vec<u8>>> {
-    let place = within(root, path)?;
+    let place = readable(root, path)?;
     match fs::read(&place) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
@@ -158,7 +192,7 @@ fn read(root: &Path, path: &str) -> Result<Option<Vec<u8>>> {
 
 /// Names of the files in a folder.
 fn names(root: &Path, folder: &str) -> Result<Vec<String>> {
-    let place: PathBuf = if folder.is_empty() { root.into() } else { within(root, folder)? };
+    let place: PathBuf = if folder.is_empty() { root.into() } else { readable(root, folder)? };
     let entries = match fs::read_dir(&place) {
         Ok(entries) => entries,
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {

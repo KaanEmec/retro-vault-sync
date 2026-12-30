@@ -8,7 +8,7 @@
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 2612. [Rule file](../../data/rules/muos.toml).
 
-### After the export
+### After new titles
 
 - Restart the device to see changed titles.
 

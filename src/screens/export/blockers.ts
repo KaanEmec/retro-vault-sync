@@ -4,6 +4,7 @@ import type { ExportBlocker } from '../../lib/types'
 const order: ExportBlocker['cause'][] = [
   'program_open',
   'busy',
+  'other_folder',
   'device_root',
   'nothing_chosen',
   'file_too_large',

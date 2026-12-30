@@ -19,8 +19,8 @@ pub(super) struct Placed {
     pub files: Vec<(usize, String)>,
     /// A playlist for discs that have none: its path and the parts it lists.
     pub playlist: Option<(String, Vec<usize>)>,
-    /// Discs behind a playlist.
-    pub discs: Vec<String>,
+    /// Discs without a playlist, which the person picks from the list.
+    pub single_discs: Vec<String>,
     /// The files find each other by name.
     pub locked: bool,
     /// Name of the launched file before it got the number it has in the vault.
@@ -32,13 +32,13 @@ impl Placed {
     pub fn move_into(&mut self, folder: &str) {
         let files = self.files.iter_mut().map(|(_, path)| path);
         let playlist = self.playlist.iter_mut().map(|(path, _)| path);
-        for path in files.chain(playlist).chain(&mut self.discs).chain([&mut self.entry]) {
+        for path in files.chain(playlist).chain(&mut self.single_discs).chain([&mut self.entry]) {
             *path = join(folder, path);
         }
     }
 }
 
-/// The folders that the game had below its console folder, as far as the target looks into them.
+/// The folders that the game had below its console folder, for a target that looks into them.
 /// The game's own folder isn't one of them, because every target has its own rule for that.
 pub(super) fn subfolder(target: &Target, release: &Release, had: &str) -> String {
     // Parents, BIOS and device sets are found beside each other.
@@ -57,8 +57,15 @@ pub(super) fn subfolder(target: &Target, release: &Release, had: &str) -> String
     if folders.last().is_some_and(|folder| is_own(folder)) {
         folders.pop();
     }
-    folders.truncate(target.roms.max_depth.map_or(usize::MAX, |most| most as usize));
     folders.join("/")
+}
+
+/// The part of `folder` that the target still looks into, when the game itself needs folders.
+pub(super) fn reachable<'a>(target: &Target, folder: &'a str, entry: &str) -> &'a str {
+    let Some(most) = target.roms.max_depth else { return folder };
+    let left = (most as usize).saturating_sub(entry.matches('/').count());
+    let end = folder.match_indices('/').map(|(at, _)| at).chain([folder.len()]);
+    end.take(left).last().map_or("", |end| &folder[..end])
 }
 
 pub(super) fn base_name(path: &str) -> &str {
@@ -159,15 +166,6 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     };
     let mut files: Vec<(usize, String)> =
         others.iter().map(|(index, other)| (*index, join(&folder, other))).collect();
-    let discs = if is_playlist {
-        files
-            .iter()
-            .filter(|(i, _)| disc_starts.contains(i))
-            .map(|(_, path)| path.clone())
-            .collect()
-    } else {
-        Vec::new()
-    };
     if made.is_none() {
         files.insert(0, (lead, entry.clone()));
     }
@@ -175,9 +173,8 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
         playlist: made.map(|discs| (entry.clone(), discs)),
         entry,
         files,
-        discs,
-        locked: false,
         renamed_from,
+        ..Placed::default()
     }
 }
 
@@ -222,7 +219,10 @@ fn side_by_side(parts: &[(usize, &Part)], lead: usize) -> Placed {
         parts.iter().map(|(index, part)| (*index, part.name.clone())).collect();
     let entry =
         files.iter().find(|(index, _)| *index == lead).map_or(String::new(), |f| f.1.clone());
-    Placed { entry, files, ..Placed::default() }
+    let starts = disc_starts(parts);
+    let single_discs = files.iter().filter(|(index, _)| starts.contains(index));
+    let single_discs = single_discs.map(|(_, path)| path.clone()).collect();
+    Placed { entry, files, single_discs, ..Placed::default() }
 }
 
 /// The part that starts each numbered disc.

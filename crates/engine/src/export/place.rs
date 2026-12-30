@@ -4,15 +4,14 @@ use super::Request;
 use super::destination::{
     self, Drive, Identity, Space, check_apart, check_closed, drive_of, identity,
 };
-use super::file_names::{self, FileSystem, Planned};
+use super::file_names::FileSystem;
 use super::manifest::Manifest;
 use super::{Blocker, destination::usual_block};
 use crate::catalog::sources::SourcePlace;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::detect::{Found, detect};
-use formats::model::{ExportGame, Moved};
-use formats::read::handheld::console_folders;
+use formats::model::ExportGame;
 use formats::rules::{self, Target};
 use formats::write::place;
 use serde::{Deserialize, Serialize};
@@ -50,6 +49,26 @@ pub enum Notice {
     OwnPictures { folder: String },
     /// Edits the launcher hadn't saved into its list. The export puts them in.
     UnsavedEdits { files: usize },
+    /// A part of the library is outside the chosen folder, so the export doesn't change it.
+    Elsewhere {
+        what: Part,
+        /// The consoles concerned. Empty for all of them.
+        folders: Vec<String>,
+        place: String,
+        /// The folder to choose instead, when there is one.
+        choose: Option<String>,
+    },
+    /// The launcher doesn't look so deep into folders, so these games lie higher up.
+    Flattened { games: usize, depth: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    Games,
+    Pictures,
+    Lists,
+    SystemFiles,
 }
 
 impl Notice {
@@ -85,9 +104,39 @@ impl Notice {
                  aren't copied."
             ),
             Notice::UnsavedEdits { files } => format!(
-                "The launcher left {files} unsaved edits. They go into its list with this export."
+                "The launcher left {files} unsaved edits. They go into its list with this \
+                 export. To keep them in the vault too, import the card first."
             ),
+            Notice::Elsewhere { what, folders, place, choose } => {
+                elsewhere(*what, folders, place, choose.as_deref())
+            }
+            Notice::Flattened { games, depth } => {
+                let folders = if *depth == 1 { "folder" } else { "folders" };
+                let moved = match games {
+                    1 => "1 game from a deeper folder goes".into(),
+                    _ => format!("{games} games from deeper folders go"),
+                };
+                format!("The device finds games only {depth} {folders} deep. {moved} higher up.")
+            }
         }
+    }
+}
+
+fn elsewhere(what: Part, folders: &[String], place: &str, choose: Option<&str>) -> String {
+    let (name, result) = match what {
+        Part::Games => ("games", "so they are left out"),
+        Part::Pictures => ("pictures and videos", "so none are copied"),
+        Part::Lists => {
+            ("game lists", "so the lists stay as they are and new games show file names")
+        }
+        Part::SystemFiles => ("system files", "so none are copied"),
+    };
+    let of =
+        if folders.is_empty() { String::new() } else { format!(" for {}", folders.join(", ")) };
+    let text = format!("The {name}{of} are kept in {place}, outside the chosen folder, {result}.");
+    match choose {
+        Some(folder) => format!("{text} To export them too, choose {folder} instead."),
+        None => text,
     }
 }
 
@@ -191,6 +240,17 @@ pub(super) fn look(vault: &Vault, request: &Request, target: &Target) -> Result<
         }
     }
     let unknown = Space { total: 0, free: u64::MAX, block: usual_block(&drive.file_system, 0) };
+    if let Some(file) = &target.start_partition
+        && request.root.join(file).is_file()
+    {
+        let text = format!(
+            "This is the partition that the device starts from. The games are on another one. If \
+             this computer doesn't show it, it has a format that only Linux reads. Then export to \
+             the device over the network, with {} running.",
+            target.name
+        );
+        blockers.push(Blocker::OtherFolder { text });
+    }
     let mut notices = notices(target, is_card, recognised, launcher_version.as_deref(), second);
     notices.extend(wrong_format(target, &drive.file_system).filter(|_| is_card));
     Ok(Look {
@@ -244,50 +304,6 @@ fn wrong_format(target: &Target, file_system: &str) -> Option<Notice> {
     let wanted = &target.file_systems;
     (!wanted.is_empty() && !wanted.iter().any(reads))
         .then(|| Notice::FileSystem { found: file_system.into(), wanted: wanted.join(" or ") })
-}
-
-/// What the card's own settings say about a console.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct Settings {
-    pub moved: Moved,
-    pub no_titles: bool,
-    pub own_pictures: bool,
-}
-
-/// Where the card's settings look for the games and pictures of a console. `listed` is any game
-/// of it, and `rules` are the names that the card can hold.
-pub(super) fn settings(
-    root: &Path,
-    target: &Target,
-    listed: &ExportGame,
-    rules: &[FileSystem],
-    notices: &mut Vec<Notice>,
-) -> Settings {
-    let folder = listed.folder.clone();
-    let settings = match console_folders(root, target, &folder) {
-        None => return Settings::default(),
-        Some(Ok(settings)) => settings,
-        Some(Err(problem)) => {
-            notices.push(Notice::ConsoleSettings { folder, problem });
-            return Settings::default();
-        }
-    };
-    let paths = [Some(&settings.games), settings.pictures.as_ref()].into_iter().flatten();
-    let planned: Vec<_> = paths.map(|path| Planned { path: path.clone(), locked: true }).collect();
-    if let Some((index, _)) = file_names::plan(&planned, rules).refused.first() {
-        let problem = format!("the card can't have a folder {}", planned[*index].path);
-        notices.push(Notice::ConsoleSettings { folder, problem });
-        return Settings::default();
-    }
-    let no_titles = !target.lists.is_empty() && settings.list.is_none();
-    let moved = Moved { games: Some(settings.games), pictures: settings.pictures };
-    let game = ExportGame { moved: moved.clone(), ..listed.clone() };
-    let lists: Vec<_> = target.lists.iter().map(|list| place(target, list, &game)).collect();
-    let is_ours = |list: &String| lists.iter().any(|ours| ours.eq_ignore_ascii_case(list));
-    if let Some(list) = settings.list.filter(|list| !lists.is_empty() && !is_ours(list)) {
-        notices.push(Notice::MovedList { folder, list });
-    }
-    Settings { moved, no_titles, own_pictures: settings.own_pictures }
 }
 
 /// The drive's own rules, and those of the system that will read it.
@@ -374,68 +390,6 @@ mod tests {
         fixtures::write(dir.path(), ".tmp_update/onionVersion/version.txt", b"4.2.0");
         let found = recognise(dir.path(), onion).unwrap();
         assert_eq!(found.version.as_deref(), Some("4.2.0"));
-    }
-
-    /// Where the games and pictures of a console go, and what the person hears about it.
-    fn followed(target: &str, config: &str) -> (Settings, Vec<Notice>) {
-        let target = rules::get(target).unwrap();
-        let dir = tempfile::tempdir().unwrap();
-        let path = target.options["console-config"].replace("{folder}", "PS");
-        fixtures::write(dir.path(), &path, config.as_bytes());
-        let game = ExportGame { system: "psx".into(), folder: "PS".into(), ..Default::default() };
-        let mut notices = Vec::new();
-        let found = settings(dir.path(), target, &game, &[FileSystem::Fat32], &mut notices);
-        (found, notices)
-    }
-
-    #[test]
-    fn settings_on_the_card_move_the_games_and_pictures() {
-        let config = r#"{"rompath":"../../Games/PSX","imgpath":"/mnt/SDCARD/Art/PSX",}"#;
-        let moved = Moved { games: Some("Games/PSX".into()), pictures: Some("Art/PSX".into()) };
-        for (target, no_titles) in [("trimui", false), ("onion", true)] {
-            let expected = Settings { moved: moved.clone(), no_titles, own_pictures: false };
-            assert_eq!(followed(target, config), (expected, vec![]));
-        }
-    }
-
-    #[test]
-    fn settings_that_lead_nowhere_are_noticed_and_the_usual_folder_stays() {
-        for config in [
-            "",
-            "{",
-            "{}",
-            r#"{"rompath":"../../../elsewhere"}"#,
-            r#"{"rompath":"../.."}"#,
-            r#"{"rompath":"../../Roms/A:B"}"#,
-            r#"{"rompath":"../../Roms/PS","imgpath":"../../Roms/CON"}"#,
-        ] {
-            let (found, notices) = followed("onion", config);
-            assert_eq!(found, Settings::default(), "{config}");
-            let [Notice::ConsoleSettings { folder, .. }] = &notices[..] else {
-                panic!("{config}: {notices:?}")
-            };
-            assert_eq!(folder, "PS");
-            assert!(notices[0].text().contains("settings for PS can't be followed"));
-        }
-    }
-
-    #[test]
-    fn titles_that_the_device_takes_from_another_file_are_noticed() {
-        let config = |list: &str| {
-            format!(r#"{{"rompath":"../../Roms/PSX","gamelist":"../../Roms/{list}"}}"#)
-        };
-        assert_eq!(followed("onion", &config("PSX/miyoogamelist.xml")).1, []);
-        let list = "Roms/PS/miyoogamelist.xml".into();
-        let notice = Notice::MovedList { folder: "PS".into(), list };
-        assert_eq!(followed("onion", &config("PS/miyoogamelist.xml")).1, [notice]);
-        assert_eq!(followed("trimui", &config("PS/miyoogamelist.xml")).1, []);
-    }
-
-    #[test]
-    fn carts_that_are_their_own_pictures_get_no_cover_beside_them() {
-        let config = r#"{"rompath":"../../Roms/PICO","imgpath":"../../Roms/PICO"}"#;
-        let found = followed("onion", config).0;
-        assert_eq!((found.moved.pictures, found.own_pictures), (None, true));
     }
 
     #[test]

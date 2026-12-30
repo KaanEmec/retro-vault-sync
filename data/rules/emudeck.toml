@@ -44,6 +44,16 @@ media = [
 ]
 media_not_kept = ["marquee", "bezel", "map", "other"]
 
+# In `settings.sh` or `settings.ps1`. `MediaDirectory` is a setting of ES-DE.
+[moved_by]
+emulationPath = "Emulation"
+romsPath = "Emulation/roms"
+biosPath = "Emulation/bios"
+savesPath = "Emulation/saves"
+toolsPath = "Emulation/tools"
+storagePath = "Emulation/storage"
+MediaDirectory = "Emulation/tools/downloaded_media"
+
 [roms]
 path = "Emulation/roms/{folder}"
 discs = "folder-as-file"

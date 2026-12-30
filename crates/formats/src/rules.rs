@@ -59,6 +59,12 @@ pub struct Target {
     /// would hide it. If none exists, the first is created.
     #[serde(default)]
     pub lists: Vec<String>,
+    /// Folders of this file that the launcher's own settings can move, by the setting's name.
+    #[serde(default)]
+    pub moved_by: BTreeMap<String, String>,
+    /// File on the small partition the device starts from. The games are on another one.
+    #[serde(default)]
+    pub start_partition: Option<String>,
     #[serde(default)]
     pub bios: Option<String>,
     /// Folders with saved games. They can be the games' own folders, where the saves lie
@@ -96,6 +102,9 @@ pub struct Target {
     /// Steps left for the person, three at most.
     #[serde(default)]
     pub steps: Vec<String>,
+    /// The same, but only after an export that changed a game list.
+    #[serde(default)]
+    pub list_steps: Vec<String>,
     /// Short help for "Games not showing up?".
     #[serde(default)]
     pub help: Vec<String>,
@@ -118,9 +127,9 @@ pub struct Target {
 const OPTIONS: &[&str] = &[
     // What every device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
-    // Imgs folder and MinUI
-    "art-align",
+    // Imgs folder and MinUI. With `console-config-needed`, the device shows no console without one.
     "console-config",
+    "console-config-needed",
     "list-when",
     "section-groups",
     "title-file",
@@ -161,6 +170,9 @@ pub enum Writer {
 pub struct Roms {
     /// Such as `ROMs/{folder}`.
     pub path: String,
+    /// Without the folder above them, the console folders can also lie in the root.
+    #[serde(default)]
+    pub or_in_root: bool,
     #[serde(default)]
     pub discs: DiscLayout,
     /// Whether games may lie in subfolders of the system folder.
@@ -217,6 +229,9 @@ pub struct MediaSlot {
     /// Exact canvas in pixels. The picture is fitted and centred on it.
     #[serde(default)]
     pub canvas: Option<[u32; 2]>,
+    /// File types that the device turns our picture into. It then shows that file.
+    #[serde(default)]
+    pub turned_into: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -292,7 +307,7 @@ impl Target {
         if let Some(link) = self.sources.iter().find(|s| !s.starts_with("https://")) {
             return Some(format!("source {link:?} is not a public link"));
         }
-        if self.steps.len() > 3 {
+        if self.steps.len() + self.list_steps.len() > 3 {
             return Some("more than three steps".into());
         }
         if let Some(name) = self.options.keys().find(|k| !OPTIONS.contains(&k.as_str())) {
@@ -316,6 +331,7 @@ impl Target {
     /// Every path in the file that may hold placeholders.
     pub(crate) fn templates(&self) -> impl Iterator<Item = &str> {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
+        let folders = self.moved_by.values().chain(&self.start_partition);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)
             .chain(&self.bios)
@@ -323,7 +339,34 @@ impl Target {
             .chain(self.media.iter().map(|slot| &slot.path))
             .chain(lists.into_iter().flatten())
             .chain(fields)
+            .chain(folders)
             .map(String::as_str)
+    }
+
+    /// The same target where some folders lie elsewhere: each usual folder with its real one,
+    /// or `None` for one that can't be reached. What belongs in there is left out then. An
+    /// empty name is the export root.
+    pub fn with_folders(&self, places: &[(&str, Option<String>)]) -> Target {
+        let find = |path: &str| -> Option<String> {
+            let inside = |usual: &str| path.strip_prefix(usual).filter(|r| r.starts_with('/'));
+            let usual =
+                places.iter().filter(|(usual, _)| *usual == path || inside(usual).is_some());
+            match usual.max_by_key(|(usual, _)| usual.len()) {
+                None => Some(path.to_string()),
+                Some((usual, real)) => {
+                    let path = real.clone()? + &path[usual.len()..];
+                    Some(path.trim_start_matches('/').to_string())
+                }
+            }
+        };
+        let all = |paths: &[String]| paths.iter().filter_map(|path| find(path)).collect();
+        let mut target = self.clone();
+        target.roms.path = find(&self.roms.path).unwrap_or(target.roms.path);
+        target.lists = all(&self.lists);
+        target.saves = all(&self.saves);
+        target.bios = self.bios.as_deref().and_then(find);
+        target.media.retain_mut(|slot| find(&slot.path).map(|path| slot.path = path).is_some());
+        target
     }
 
     /// The rule for a field, or `None` when the target loses it.

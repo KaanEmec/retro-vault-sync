@@ -47,6 +47,7 @@ max = [400, 580]
 
 [options]
 console-config = "Emus/{folder}/config.json"
+console-config-needed = "yes"
 
 [[detect]]
 all = ["Emus", "Roms", "System/usr/trimui/scripts"]

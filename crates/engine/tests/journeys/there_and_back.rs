@@ -107,7 +107,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "knulli" => &["system/knulli.conf"],
         "retrobat" => &["retrobat.ini", "RetroBat.exe"],
         "retropie" => &["RetroPie/BIOS/"],
-        "arkos" | "darkos" => &["bios/", "launchimages/", "bgmusic/"],
+        "arkos" | "darkos" | "darkosre" => &["bios/", "launchimages/", "bgmusic/"],
         "rocknix" => &["roms/bios/", "roms/savestates/"],
         "amberelec" => &["bios/", "bezels/", "BGM/"],
         "onion" => &[".tmp_update/onionVersion/version.txt"],
@@ -289,13 +289,14 @@ const ES_DE: [&str; 7] = [
     "emudeck-windows",
     "retrodeck",
 ];
-const EMULATION_STATION: [&str; 9] = [
+const EMULATION_STATION: [&str; 10] = [
     "batocera",
     "knulli",
     "retrobat",
     "retropie",
     "arkos",
     "darkos",
+    "darkosre",
     "rocknix",
     "amberelec",
     "emuelec",

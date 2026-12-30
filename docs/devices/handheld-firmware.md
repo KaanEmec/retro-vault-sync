@@ -60,6 +60,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 1.x. [Ru
 ### Not established
 
 - Which emulator starts the games of each console.
+- Which half of the screen a theme leaves free for covers. They are centred.
 
 ## Koriki
 

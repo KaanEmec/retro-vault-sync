@@ -1,0 +1,82 @@
+# For the R36S and its clones. The card has the layout of dArkOS, with its own console list.
+# The export root is the EASYROMS partition, with the console folders directly in it and no `roms` folder.
+# Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
+# As soon as a game was played, its entry loses every tag ArkOS doesn't know. Never take the card as the master copy.
+# Pictures of 640 pixels are advice for small screens and little memory, not a limit.
+id = "darkosre"
+name = "dArkOSRE for the R36S"
+product = "darkos"
+writer = "gamelist"
+runs_on = ["card"]
+version = "03082026"
+sources = [
+  "https://github.com/southoz/dArkOSRE-R36/blob/3f372c85aa53a26b265c3dc0c2661ec0fae5faf0/files/ROOTFS/etc/emulationstation/es_systems.cfg",
+  "https://github.com/southoz/dArkOSRE-R36/blob/3f372c85aa53a26b265c3dc0c2661ec0fae5faf0/files/BOOT/fstab.exfat",
+  "https://github.com/christianhaitian/dArkOS/wiki",
+  "https://github.com/christianhaitian/EmulationStation-fcamod/blob/189b9f8266d3cfd4d9d03484451d7a0eaaadfdca/es-app/src/MetaData.cpp",
+]
+folders = "darkosre"
+file_systems = ["exFAT", "FAT32", "NTFS", "ext4"]
+lists = ["{folder}/gamelist.xml"]
+bios = "bios"
+saves = ["{folder}"]
+before = [
+  "Start the device once with a new card. The EASYROMS drive appears only after that.",
+  "Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.",
+  "If the device has two cards, use the one it takes games from. The other one is ignored.",
+]
+steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
+help = [
+  "The firmware shows only consoles it has a folder for.",
+  "Leave the other files in the console folders alone. Some emulators need them.",
+]
+not_established = [
+  "Whether cards sold with cheap handhelds keep the name EASYROMS.",
+  "Whether its EmulationStation keeps other details than the one of dArkOS.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "thumbnail", from = ["cover", "box_3d"], path = "{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "marquee", from = ["logo"], path = "{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "video", from = ["video"], path = "{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "title_screen",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "{folder}"
+hide_discs = true
+
+[fields]
+title = { name = "name" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players", changed = "only the highest number" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+favorite = { name = "favorite" }
+kid_game = { name = "kidgame" }
+hidden = { name = "hidden" }
+play_count = { name = "playcount" }
+last_played = { name = "lastplayed" }
+emulator = { name = "emulator", changed = "only an emulator and core that the firmware lists are used" }
+core = { name = "core", changed = "only an emulator and core that the firmware lists are used" }
+
+[[detect]]
+all = ["bios", "launchimages", "bgmusic"]
+
+[[detect]]
+volume = "EASYROMS"
+all = ["bios"]

@@ -28,7 +28,7 @@ export function products(targets: ExportTarget[]): Product[] {
 
 /** `Linux` for `ES-DE on Linux`. */
 export function platformName({ name, productName }: ExportTarget): string {
-  return name.startsWith(productName)
+  return name.startsWith(`${productName} `)
     ? name.slice(productName.length).replace(/^ (on )?/, '')
     : name
 }

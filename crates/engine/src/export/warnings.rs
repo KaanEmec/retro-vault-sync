@@ -158,6 +158,13 @@ impl<'a> Checker<'a> {
         self.warn(Cause::Console, game, text, None);
     }
 
+    /// The launcher on this card has no entry for the console.
+    pub fn not_set_up(&mut self, game: &PlannedGame) {
+        let name = systems::get(&game.system).map_or(game.system.as_str(), |system| system.name);
+        let text = format!("The device isn't set up for {name} and wouldn't show its games.");
+        self.warn(Cause::Console, game, text, None);
+    }
+
     fn system_files(&mut self, game: &PlannedGame, emulator: Option<&'static str>, region: &str) {
         let key = (game.system.clone(), emulator, region.to_string());
         let outcomes = match self.known.get(&key) {

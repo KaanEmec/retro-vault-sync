@@ -3,13 +3,13 @@
 
 use super::artwork;
 use super::assign::{Assigner, Rivals};
+use super::consoles;
 use super::destination::size_on_drive;
-use super::file_names::FileSystem;
 use super::gather::{Draft, gather};
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use super::lists::{self, List};
 use super::manifest::Manifest;
-use super::place::{self, Look, Notice, Settings};
+use super::place::{self, Look, Notice};
 use super::states::Destination;
 use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
@@ -19,10 +19,10 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
-use formats::model::{ExportGame, Field};
+use formats::model::ExportGame;
 use formats::rules::{self, Target};
 use formats::systems;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 /// Fails when the destination can't take an export at all. Everything that the person can
 /// change comes back as a [`Blocker`].
@@ -47,6 +47,9 @@ pub(super) fn build(
     let folders = systems::folders(&target.folders)
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
     let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
+    let (mut notices, mut blockers) = (look.notices, look.blockers);
+    let followed = consoles::follow(&request.root, target, &mut notices, &mut blockers);
+    let target: &Target = &followed;
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
@@ -56,8 +59,11 @@ pub(super) fn build(
         Ok((drafts, losses, checker, hashes))
     })?;
 
-    let mut notices = look.notices;
-    follow_settings(&mut drafts, &request, target, &look.rules, &mut notices);
+    if let Some(depth) = target.roms.max_depth {
+        let games = drafts.iter().filter(|draft| draft.is_flattened).count();
+        notices.extend((games > 0).then_some(Notice::Flattened { games, depth }));
+    }
+    consoles::settle(&mut drafts, &request.root, target, &look.rules, &mut notices);
     let mut files = Vec::new();
     let mut assigner = Assigner::new(vault, target, &look.file_system, &look.rules);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
@@ -88,7 +94,7 @@ pub(super) fn build(
 
     let (losses, covers) = losses.finish();
     let mut plan = Plan {
-        target,
+        target: followed,
         identity: look.identity,
         file_system: look.file_system,
         space: look.space,
@@ -100,12 +106,13 @@ pub(super) fn build(
         checks,
         notices,
         notes: Vec::new(),
-        blockers: look.blockers,
+        blockers,
         needed: 0,
         request,
     };
     progress.check()?;
     add_lists(&mut plan)?;
+    plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);
     }
@@ -115,38 +122,6 @@ pub(super) fn build(
         plan.blockers.push(Blocker::Space { missing });
     }
     Ok(plan)
-}
-
-/// Onion and TrimUI cards can keep a console's games and pictures anywhere. What a console shows
-/// neither titles nor pictures of is said once.
-fn follow_settings(
-    drafts: &mut [Draft],
-    request: &Request,
-    target: &Target,
-    rules: &[FileSystem],
-    notices: &mut Vec<Notice>,
-) {
-    let mut known: HashMap<String, Settings> = HashMap::new();
-    let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
-    for draft in drafts.iter_mut().filter(|draft| draft.game.excluded.is_none()) {
-        let listed = &mut draft.game.listed;
-        let folder = listed.folder.clone();
-        let find = || place::settings(&request.root, target, listed, rules, notices);
-        let settings = known.entry(folder.clone()).or_insert_with(find);
-        listed.moved = settings.moved.clone();
-        let title = listed.fields.get(&Field::Title).filter(|title| !title.is_empty());
-        if settings.no_titles
-            && title.is_some_and(|title| title != split_type(base_name(&listed.entry)).0)
-        {
-            no_titles.insert(folder.clone());
-        }
-        if settings.own_pictures && !draft.choices.is_empty() {
-            draft.choices.clear();
-            own_pictures.insert(folder);
-        }
-    }
-    notices.extend(no_titles.into_iter().map(|folder| Notice::NoTitles { folder }));
-    notices.extend(own_pictures.into_iter().map(|folder| Notice::OwnPictures { folder }));
 }
 
 /// What is inside the arcade archives, when there is a list to compare them with.
@@ -179,6 +154,7 @@ fn check(
         match (&game.excluded, draft.folder) {
             _ if game.needed => {}
             (Some(Reason::NoConsole), _) => checker.no_console(game),
+            (Some(Reason::NotSetUp), _) => checker.not_set_up(game),
             (None, Some(folder)) => {
                 let file = draft.entry_file();
                 let starts_a_file = file.is_some() || draft.placed.playlist.is_some();
@@ -224,8 +200,9 @@ fn judge(
             destination.judge(file)?;
         }
     }
-    for Rivals { file, mut paths } in rivals {
+    for Rivals { file, mut paths, copies } in rivals {
         let file = &mut files[file];
+        destination.judge_copies(file, &copies)?;
         // The person has to be asked about the picture that will really be replaced. To look
         // into every picture would take too long.
         if file.state == State::Conflicting
@@ -252,7 +229,7 @@ fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
 fn add_lists(plan: &mut Plan) -> Result<()> {
     let games = present_games(plan, |_| true);
     let device = plan.request.root_on_device.as_deref();
-    match lists::render(plan.target, &plan.request.root, device, &games)? {
+    match lists::render(&plan.target, &plan.request.root, device, &games)? {
         lists::Rendered::DeviceRoot(example) => {
             plan.blockers.push(Blocker::DeviceRoot { example });
         }
