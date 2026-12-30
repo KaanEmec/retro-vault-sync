@@ -57,7 +57,7 @@ n64	n64		.7z .n64 .v64 .z64 .zip	retroarch/mupen64plus_next
 n64dd	n64dd		.7z .n64 .ndd .v64 .z64 .zip	retroarch/mupen64plus_next							
 naomi	naomi		.7z .bin .dat .lst .zip	retroarch/flycast2021 or flycast/flycast-sa or retroarch/flycast						Differs by device.	
 nds	nds	ndsiware	.7z .nds .zip	drastic/drastic-sa or melonds/melonds-sa						Differs by device.	
-neogeo	neogeo		.7z .neo .zip	retroarch/fbneo							
+neogeo	neogeo		.7z .neo .zip	retroarch/fbneo	fbneo						
 neogeocd	neocd		.chd .cue .iso	retroarch/neocd							
 nes	nes	famicom,nesh	.7z .nes .unf .unif .zip	retroarch/nestopia							
 ngp	ngp		.7z .ngc .ngp .zip	retroarch/beetle_ngp							

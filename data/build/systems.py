@@ -375,12 +375,13 @@ def complete_default(target, console, row):
 ARCADE_SETS = [   # as the libretro cores are called
     (r"mame.?2000|mame4all", "mame2000"), (r"mame.?2003.?(\+|plus)|mame078.?plus", "mame2003_plus"), (r"mame.?2003", "mame2003"),
     (r"mame.?2010", "mame2010"), (r"mame.?2015", "mame2015"), (r"mame.?2016", "mame2016"), (r"hbmame", "hbmame"),
-    (r"fb ?alpha ?2012|fba2012|finalburn 2012", "fbalpha2012"), (r"fb ?neo|final ?burn ?neo", "fbneo"),
+    (r"fb ?alpha ?2012|fba2012|finalburn 2012", "fbalpha2012"), (r"fb ?neo|final ?burn ?neo|fbn_minui", "fbneo"),
     (r"advancemame|advmame", ""), (r"\bmame", "mame")]
 
 def arcade_set(console, default):
     database = NAMES[console]["libretro_db"]
-    if "MAME" not in database and "FBNeo" not in database: return ""
+    # Neo Geo games are arcade sets too, but RetroArch has a database of their own for them.
+    if "MAME" not in database and "FBNeo" not in database and console != "neogeo": return ""
     return next((name for pattern, name in ARCADE_SETS if re.search(pattern, default, re.I)), "")
 
 def folder_table(target, entries):

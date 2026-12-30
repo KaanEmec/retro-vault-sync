@@ -30,7 +30,7 @@ megadrive	MD	MSUMD	.7z .bin .gen .md .mdx .smd .zip	picodrive
 msx	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx							
 msx2	MSX		.7z .cas .col .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	bluemsx				One folder for MSX and MSX2. The emulator plays both.			
 nds	NDS		.7z .nds .rar .zip	drastic_standalone							
-neogeo	NEOGEO		.7z .zip	fbalpha2012_neogeo							
+neogeo	NEOGEO		.7z .zip	fbalpha2012_neogeo	fbalpha2012						
 neogeocd	NEOCD		.chd .zip	neocd							
 nes	FC		.7z .nes .zip	fceumm							
 ngp	NGP		.7z .ngc .ngp .ngpc .npc .zip	race							

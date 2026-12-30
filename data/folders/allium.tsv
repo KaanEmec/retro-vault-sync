@@ -47,7 +47,7 @@ msx	MSX	msx1		bluemsx
 msx2	msx2			bluemsx							
 msxturbor	msxturbor			bluemsx							
 nds	NDS	DS		drastic							
-neogeo	NEOGEO			fbalpha2012_neogeo							
+neogeo	NEOGEO			fbalpha2012_neogeo	fbalpha2012						
 neogeocd	NEOCD	neogeocd,neogeocdjp		neocd							
 nes	FC	NES,famicom		fceumm							
 ngp	NGP			mednafen_ngp							

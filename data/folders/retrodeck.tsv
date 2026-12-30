@@ -79,7 +79,7 @@ n64dd	n64dd		.bin .BIN .d64 .D64 .n64 .N64 .ndd .NDD .u1 .U1 .v64 .V64 .z64 .Z64
 naomi	naomi	naomigd	.bin .BIN .dat .DAT .elf .ELF .lst .LST .7z .7Z .zip .ZIP	Flycast					Flycast		
 naomi2	naomi2		.bin .BIN .dat .DAT .elf .ELF .lst .LST .7z .7Z .zip .ZIP	Flycast					Flycast		
 nds	nds		.app .APP .bin .BIN .dsi .DSI .ids .IDS .nds .NDS .7z .7Z .zip .ZIP	DeSmuME					DeSmuME | DeSmuME 2015 | melonDS DS | melonDS | melonDS (Standalone)		
-neogeo	neogeo		.neo .NEO .7z .7Z .zip .ZIP	FinalBurn Neo					FinalBurn Neo | Geolith | MAME - Current | MAME (Standalone)		
+neogeo	neogeo		.neo .NEO .7z .7Z .zip .ZIP	FinalBurn Neo	fbneo				FinalBurn Neo | Geolith | MAME - Current | MAME (Standalone)		
 neogeocd	neogeocd	neogeocdjp	.chd .CHD .cue .CUE	NeoCD					NeoCD | FinalBurn Neo | Geolith | MAME (Standalone)		
 nes	nes	famicom	.3dsen .3DSEN .fds .FDS .nes .NES .unf .UNF .unif .UNIF .7z .7Z .zip .ZIP	Mesen					Mesen | MesenCE | Nestopia UE | FCEUmm | QuickNES | RustyNES		
 ngp	ngp		.ngc .NGC .ngp .NGP .ngpc .NGPC .npc .NPC .7z .7Z .zip .ZIP	Beetle NeoPop					Beetle NeoPop | RACE		
