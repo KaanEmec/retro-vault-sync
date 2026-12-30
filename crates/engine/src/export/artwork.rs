@@ -119,6 +119,11 @@ pub fn fit(
     Ok(Fitted::Converted { path, ext: ext.into(), fresh: true })
 }
 
+/// The real type of a picture that can be read to its end.
+pub(crate) fn picture_type(path: &Path) -> Result<&'static str> {
+    decode(path).map(|(_, real, _)| real)
+}
+
 /// Transparent borders are cut only from cut-out artwork.
 fn trims(kind: MediaType) -> bool {
     matches!(kind, MediaType::Logo | MediaType::Box3d | MediaType::PhysicalMedia)

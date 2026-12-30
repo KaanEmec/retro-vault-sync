@@ -1,7 +1,7 @@
 //! Releases with everything that belongs to them.
 
 use super::edits::{FieldValue, Imported};
-use super::files::{StoredFile, check_relative, stored_file};
+use super::files::{Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
 use formats::model::{Field, MediaType, SourceEntry};
@@ -135,6 +135,15 @@ impl Release {
     /// The part that is launched.
     pub fn entry(&self) -> Option<&Part> {
         self.parts.iter().find(|p| p.is_entry)
+    }
+
+    /// The first disc that is missing from a game that has others.
+    pub fn missing_disc(&self) -> Option<u32> {
+        let is_missing =
+            |part: &Part| part.file.as_ref().is_none_or(|f| f.status == Status::Missing);
+        let missing = self.parts.iter().filter(|p| is_missing(p)).find_map(|p| p.disc)?;
+        let has_others = self.parts.iter().any(|p| !is_missing(p) && p.disc != Some(missing));
+        has_others.then_some(missing)
     }
 
     /// The title, or the file name of a game without one.

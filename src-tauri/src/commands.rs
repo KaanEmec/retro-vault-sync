@@ -1,0 +1,206 @@
+//! Every command that the window can call. `src/lib/api.ts` lists the same ones, and
+//! `src/lib/types.ts` the shapes of their answers.
+//!
+//! The work is in plain functions that need no window, so that tests can call them. Each runs
+//! on a thread of its own, because a slow drive must not hold the window.
+
+use crate::attention::{Answer, Attention, CheckResult};
+use crate::computer::{self, AppInfo};
+use crate::database::GameDatabase;
+use crate::destinations::{Destination, Drive, ExportTarget};
+use crate::details::{DetailChanges, GameDetails};
+use crate::error::{Result, refused};
+use crate::export::{ExportPlan, ExportRequest, PlannedFiles};
+use crate::import::{ImportChoices, ImportPlan, ScanRequest};
+use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
+use crate::log;
+use crate::operations::{DiscardPreview, Operation};
+use crate::report::Report;
+use crate::state::App;
+use crate::system_files::{LocateMatch, SystemFileDetails, SystemFileRow};
+use crate::vault::{VaultInfo, VaultState, VaultStorage};
+use engine::export::State as PlannedFileState;
+use engine::locate::Wanted;
+use formats::model::MediaType;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::State;
+
+/// Writes for each function `module::name(app, arguments…)` the command of the same name.
+macro_rules! commands {
+    ($($module:ident { $($name:ident($($arg:ident: $type:ty),*) -> $answer:ty;)+ })+) => {
+        $($(
+            #[tauri::command]
+            async fn $name(app: State<'_, Arc<App>>, $($arg: $type),*) -> Result<$answer> {
+                run(app.inner(), stringify!($name), move |app| {
+                    crate::$module::$name(app, $($arg),*)
+                })
+                .await
+            }
+        )+)+
+
+        pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+            // The system's own dialogs need the window itself.
+            tauri::generate_handler![
+                computer::pick_folder,
+                computer::pick_file,
+                computer::pick_save_file,
+                $($($name),+),+
+            ]
+        }
+
+        #[cfg(test)]
+        const NAMES: &[&str] =
+            &["pick_folder", "pick_file", "pick_save_file", $($(stringify!($name)),+),+];
+    };
+}
+
+async fn run<T: Send + 'static>(
+    app: &Arc<App>,
+    name: &'static str,
+    work: impl FnOnce(&Arc<App>) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let app = app.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let result = work(&app);
+        if let Err(error) = &result
+            && !matches!(error.kind, "refused" | "cancelled")
+        {
+            log::failure(&app, name, error);
+        }
+        result
+    });
+    done.await.unwrap_or_else(|_| Err(refused("Something went wrong inside the app.")))
+}
+
+commands! {
+    computer {
+        app_info() -> AppInfo;
+        show_file(file_id: i64) -> ();
+        show_folder(path: PathBuf) -> ();
+        open_file(file_id: i64) -> ();
+    }
+    log {
+        show_logs() -> ();
+    }
+    vault {
+        open_last_vault() -> VaultState;
+        open_vault(path: PathBuf) -> VaultState;
+        create_vault(path: PathBuf) -> VaultState;
+        locate_moved_vault(path: PathBuf) -> VaultState;
+        recent_vaults() -> Vec<VaultInfo>;
+        restore_backup(vault_path: PathBuf, backup_id: String) -> VaultState;
+        vault_storage() -> VaultStorage;
+        rebuild_search() -> ();
+        export_json(path: PathBuf) -> ();
+    }
+    library {
+        library_summary() -> LibrarySummary;
+        all_systems() -> Vec<System>;
+        list_games(query: GameQuery, offset: u64, limit: u64) -> GamePage;
+        game_ids(query: GameQuery) -> Vec<i64>;
+        set_favorite(game_ids: Vec<i64>, favorite: bool) -> ();
+        tags_of(game_ids: Vec<i64>) -> Vec<Tag>;
+        change_tags(game_ids: Vec<i64>, add: Vec<String>, remove: Vec<String>) -> ();
+        rename_tag(tag_id: i64, name: String) -> ();
+        delete_tag(tag_id: i64) -> ();
+        change_system(game_ids: Vec<i64>, system: String) -> ();
+        undo_change() -> ();
+        removal_preview(game_ids: Vec<i64>) -> RemovalPreview;
+        remove_games(game_ids: Vec<i64>) -> ();
+    }
+    details {
+        game_details(game_id: i64) -> GameDetails;
+        save_details(game_id: i64, changes: DetailChanges) -> GameDetails;
+        set_main_media(media_id: i64, kind: MediaType) -> GameDetails;
+        add_media(game_id: i64, kind: MediaType, path: PathBuf) -> GameDetails;
+    }
+    system_files {
+        system_files() -> Vec<SystemFileRow>;
+        system_file_details(id: String) -> SystemFileDetails;
+        check_file(target: Wanted, path: PathBuf) -> LocateMatch;
+        find_missing_files(folder: PathBuf) -> Vec<LocateMatch>;
+        accept_files(matches: Vec<LocateMatch>) -> ();
+    }
+    import {
+        scan_source(request: ScanRequest) -> ImportPlan;
+        cancel_task() -> ();
+        plan_import(scan_id: String, choices: ImportChoices) -> ImportPlan;
+        start_import(scan_id: String, choices: ImportChoices) -> Operation;
+    }
+    destinations {
+        drives() -> Vec<Drive>;
+        inspect_destination(path: PathBuf) -> Destination;
+        export_targets() -> Vec<ExportTarget>;
+    }
+    export {
+        plan_export(request: ExportRequest) -> ExportPlan;
+        planned_files(plan_id: String, state: PlannedFileState, offset: usize, limit: usize)
+            -> PlannedFiles;
+        warning_games(plan_id: String, warning_id: String) -> Vec<i64>;
+        start_export(plan_id: String) -> Operation;
+    }
+    operations {
+        operations() -> Vec<Operation>;
+        stop_operation(operation_id: i64) -> ();
+        continue_operation(operation_id: i64) -> Operation;
+        discard_preview(operation_id: i64) -> DiscardPreview;
+        discard_operation(operation_id: i64) -> ();
+    }
+    report {
+        report(operation_id: i64) -> Report;
+        save_report(operation_id: i64, path: PathBuf, anonymous: bool) -> ();
+    }
+    attention {
+        attention(include_ignored: bool) -> Attention;
+        answer_problem(problem_id: String, answer: Answer) -> ();
+        answer_questions(question_ids: Vec<i64>, answer: Answer) -> ();
+        undo_answers() -> ();
+        check_files() -> CheckResult;
+    }
+    database {
+        game_database() -> GameDatabase;
+        download_game_database() -> ();
+        use_game_database_file(path: PathBuf) -> ();
+        remove_game_database() -> ();
+        credits() -> Value;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NAMES;
+    use std::collections::BTreeSet;
+
+    /// The names that `api.ts` calls are taken from its `invoke('…')`.
+    #[test]
+    fn the_window_and_rust_know_the_same_commands() {
+        let api = include_str!("../../src/lib/api.ts");
+        let called: BTreeSet<&str> =
+            api.split("invoke('").skip(1).filter_map(|rest| rest.split('\'').next()).collect();
+        assert_eq!(called, NAMES.iter().copied().collect());
+    }
+
+    #[test]
+    fn every_method_of_the_border_has_its_command() {
+        let api = include_str!("../../src/lib/api.ts");
+        let interface = api.split("export interface Api {").nth(1).unwrap();
+        let interface = interface.split("\n}\n").next().unwrap();
+        // These listen to events or build an address.
+        let is_command = |name: &&str| !name.starts_with("on") && *name != "pictureUrl";
+        let methods = interface.lines().filter_map(|line| {
+            let name = line.strip_prefix("  ")?.split_once('(')?.0;
+            name.chars().all(char::is_alphanumeric).then_some(name)
+        });
+        let mut snake = BTreeSet::new();
+        for method in methods.filter(is_command) {
+            let parts = method.chars().map(|c| match c.is_uppercase() {
+                true => format!("_{}", c.to_lowercase()),
+                false => c.to_string(),
+            });
+            snake.insert(parts.collect::<String>());
+        }
+        assert_eq!(snake, NAMES.iter().map(|name| name.to_string()).collect());
+    }
+}

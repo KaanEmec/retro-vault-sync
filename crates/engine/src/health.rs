@@ -6,7 +6,7 @@ use crate::hash;
 use crate::progress::Progress;
 use crate::vault::{FILE_FOLDERS, Vault};
 use crate::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -39,6 +39,35 @@ pub struct Checked {
     pub unreadable: Vec<String>,
 }
 
+/// The result of the last complete check, kept in the catalog.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastCheck {
+    pub finished_at: String,
+    pub files: u64,
+    pub missing: u64,
+    pub changed: u64,
+    pub unreadable: u64,
+}
+
+const LAST_CHECK: &str = "last_check";
+
+pub fn last_check(vault: &Vault) -> Result<Option<LastCheck>> {
+    let text = vault.catalog.meta(LAST_CHECK)?;
+    Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+fn keep_result(vault: &Vault, checked: &Checked) -> Result<()> {
+    let last = LastCheck {
+        finished_at: vault.catalog.now()?,
+        files: checked.files,
+        missing: checked.missing,
+        changed: checked.changed,
+        unreadable: checked.unreadable.len() as u64,
+    };
+    let text = serde_json::to_string(&last).map_err(|e| Error::Invalid(e.to_string()))?;
+    vault.catalog.set_meta(LAST_CHECK, &text)
+}
+
 /// Checks every managed file. What was done before a stop is kept. Fails without marking
 /// anything when the vault's drive goes away.
 pub fn check(vault: &Vault, depth: Depth, progress: &dyn Progress) -> Result<Checked> {
@@ -54,6 +83,7 @@ pub fn check(vault: &Vault, depth: Depth, progress: &dyn Progress) -> Result<Che
         check_step(vault, &files, depth, progress, &mut checked)?;
     }
     find_moved(vault, progress, &mut checked)?;
+    keep_result(vault, &checked)?;
     Ok(checked)
 }
 

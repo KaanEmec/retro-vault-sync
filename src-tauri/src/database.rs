@@ -1,0 +1,89 @@
+//! The optional game database, and the credits.
+
+use crate::error::{Result, refused};
+use crate::log;
+use crate::state::App;
+use engine::reference::{Reference, database_download as download};
+use serde::Serialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+#[derive(Debug, Serialize)]
+pub struct GameDatabase {
+    pub installed: Option<Installed>,
+    pub offer: Option<Offer>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Installed {
+    pub version: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Offer {
+    pub version: String,
+    pub bytes: u64,
+    /// The server that it comes from.
+    pub source: String,
+}
+
+pub fn path(app: &App) -> PathBuf {
+    app.folders.data.join("games.sqlite")
+}
+
+pub fn game_database(app: &App) -> Result<GameDatabase> {
+    let path = path(app);
+    let lists = Reference::open(&path)?.lists()?;
+    let installed = std::fs::metadata(&path).ok().map(|about| Installed {
+        // The database has no version of its own. The newest of its lists says how old it is.
+        version: lists.iter().map(|list| list.version.as_str()).max().unwrap_or_default().into(),
+        bytes: about.len(),
+    });
+    // Without a connection there is nothing to offer, and that is no error.
+    let manifest = download::offer().unwrap_or_else(|error| {
+        log::failure(app, "looking for the game database", &error.into());
+        None
+    });
+    let offer = manifest
+        .filter(|manifest| installed.as_ref().is_none_or(|now| now.version != manifest.version))
+        .map(|manifest| Offer {
+            source: host(&manifest.url).into(),
+            version: manifest.version,
+            bytes: manifest.size,
+        });
+    Ok(GameDatabase { installed, offer })
+}
+
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+pub fn download_game_database(app: &Arc<App>) -> Result<()> {
+    let manifest =
+        download::offer()?.ok_or_else(|| refused("There is no game database to download yet."))?;
+    // Windows doesn't replace a file that is open.
+    app.hashing.stop();
+    app.run_task("database", |progress| Ok(download::download(&manifest, &path(app), progress)?))?;
+    crate::import::recognise_games(app);
+    Ok(())
+}
+
+pub fn use_game_database_file(app: &Arc<App>, path: PathBuf) -> Result<()> {
+    app.hashing.stop();
+    download::install(&path, &self::path(app))?;
+    crate::import::recognise_games(app);
+    Ok(())
+}
+
+pub fn remove_game_database(app: &App) -> Result<()> {
+    app.hashing.stop();
+    Ok(download::remove(&path(app))?)
+}
+
+/// Made by `npm run credits`, already in the shape of `Credit` in `types.ts`.
+pub fn credits(_: &App) -> Result<Value> {
+    serde_json::from_str(include_str!("../credits.json")).map_err(|e| refused(e.to_string()))
+}

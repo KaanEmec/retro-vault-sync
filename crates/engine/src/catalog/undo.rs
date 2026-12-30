@@ -6,7 +6,7 @@ use super::{Catalog, from_json, id_list, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// What a change replaced. Only what really changed is listed.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -24,13 +24,25 @@ pub(super) struct Before {
     pub systems: BTreeMap<i64, String>,
 }
 
+impl Before {
+    fn games(&self) -> u64 {
+        let fields = self.fields.iter().map(|(game, ..)| game);
+        let tags = self.tags.iter().flat_map(|(.., games)| games);
+        let media = self.main_media.iter().map(|(game, ..)| game);
+        fields.chain(tags).chain(media).chain(self.systems.keys()).collect::<HashSet<_>>().len()
+            as u64
+    }
+}
+
 /// The change that Undo would take back.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Change {
     pub id: i64,
-    /// Name of the field, `tag`, `delete_tag`, `main_media`, `answers` or
+    /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers` or
     /// `system`.
     pub action: String,
+    /// Games that Undo would change.
+    pub games: u64,
 }
 
 impl Catalog {
@@ -55,8 +67,9 @@ impl Catalog {
     }
 
     pub fn last_change(&self) -> Result<Option<Change>> {
-        let found = self.rows("SELECT id, action FROM last_change", [], |r| {
-            Ok(Change { id: r.get(0)?, action: r.get(1)? })
+        let found = self.rows("SELECT id, action, before FROM last_change", [], |r| {
+            let before: Before = from_json(&r.get::<_, String>(2)?)?;
+            Ok(Change { id: r.get(0)?, action: r.get(1)?, games: before.games() })
         })?;
         Ok(found.into_iter().next())
     }

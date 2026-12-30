@@ -64,8 +64,21 @@ pub struct Page {
     pub rows: Vec<Row>,
     /// Games on all pages.
     pub total: u64,
+    /// Bytes of the games on all pages.
+    pub bytes: u64,
     /// Matching games per system, also of the systems that `Filter::system` leaves out.
     pub systems: Vec<(String, u64)>,
+}
+
+/// The games of one system.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SystemTotal {
+    pub system: String,
+    pub games: u64,
+    pub bytes: u64,
+    /// Games whose files all passed their last check.
+    pub available: u64,
+    pub favorites: u64,
 }
 
 const WHERE: &str = "
@@ -107,15 +120,17 @@ impl Catalog {
         self.read(|| {
             let systems = self.query(
                 filter,
-                &format!("SELECT system, count(*) FROM listing WHERE {WHERE} GROUP BY system"),
+                &format!(
+                    "SELECT system, count(*), sum(size) FROM listing WHERE {WHERE} GROUP BY system"
+                ),
                 &[],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)),
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?, r.get::<_, u64>(2)?)),
             )?;
-            let total = systems
+            let (total, bytes) = systems
                 .iter()
-                .filter(|(system, _)| filter.system.as_ref().is_none_or(|s| s == system))
-                .map(|(_, games)| games)
-                .sum();
+                .filter(|(system, ..)| filter.system.as_ref().is_none_or(|s| s == system))
+                .fold((0, 0), |(total, bytes), (_, games, size)| (total + games, bytes + size));
+            let systems = systems.into_iter().map(|(system, games, _)| (system, games)).collect();
             let order = sort.columns(reverse);
             let mut rows = self.query(
                 filter,
@@ -131,7 +146,7 @@ impl Catalog {
                 row,
             )?;
             self.add_tags(&mut rows)?;
-            Ok(Page { rows, total, systems })
+            Ok(Page { rows, total, bytes, systems })
         })
     }
 
@@ -146,6 +161,24 @@ impl Catalog {
             ),
             &[(":system", &filter.system)],
             |r| r.get(0),
+        )
+    }
+
+    /// Every system with games, by id.
+    pub fn totals(&self) -> Result<Vec<SystemTotal>> {
+        self.rows(
+            "SELECT system, count(*), sum(size), sum(status = ?1), sum(favorite)
+             FROM listing GROUP BY system",
+            [Status::Available as i64],
+            |r| {
+                Ok(SystemTotal {
+                    system: r.get(0)?,
+                    games: r.get(1)?,
+                    bytes: r.get(2)?,
+                    available: r.get(3)?,
+                    favorites: r.get(4)?,
+                })
+            },
         )
     }
 

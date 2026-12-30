@@ -20,6 +20,22 @@ pub struct Backup {
     pub taken_at: String,
 }
 
+/// What restoring a snapshot would bring and cost.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Contents {
+    pub games: u64,
+    /// Edits, tags and answers made since. `None` when the present catalog can't be read.
+    pub later_changes: Option<u64>,
+}
+
+/// Looks into a snapshot. `vault` is the open vault, if it does open.
+pub fn contents(backup: &Backup, vault: Option<&Vault>) -> Result<Contents> {
+    Ok(Contents {
+        games: Catalog::count_games(&backup.path)?,
+        later_changes: vault.map(|v| v.catalog.changes_since(&backup.path)).transpose()?,
+    })
+}
+
 /// All snapshots, the newest first. Works for a vault that doesn't open.
 pub fn list(root: &Path) -> Result<Vec<Backup>> {
     let folder = root.join(FOLDER);

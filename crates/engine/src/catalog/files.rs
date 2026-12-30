@@ -217,6 +217,10 @@ impl Catalog {
         Ok(self.rows("SELECT count(*) FROM files", [], |r| r.get(0))?[0])
     }
 
+    pub(crate) fn file_bytes(&self) -> Result<u64> {
+        Ok(self.rows("SELECT ifnull(sum(size), 0) FROM files", [], |r| r.get(0))?[0])
+    }
+
     /// The next files after `after`, for work that goes through the whole vault in steps.
     pub fn files_after(&self, after: i64, limit: usize) -> Result<Vec<StoredFile>> {
         self.rows(

@@ -25,7 +25,19 @@ export interface ApiError {
     | 'source_empty'
     | 'source_unreadable'
     | 'source_in_vault'
+    /** A folder that the source's settings name isn't here. `folder` has the question. */
+    | 'source_folder_missing'
   message: string
+  folder?: FolderQuestion
+}
+
+export interface FolderQuestion {
+  /** Artwork can be left out with an empty path as the answer. */
+  holds: 'games' | 'artwork'
+  /** The folder as the settings name it. */
+  configured: string
+  /** A folder that is probably meant. */
+  suggestion: string | null
 }
 
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
@@ -383,6 +395,8 @@ export interface ScanRequest {
   path: string
   /** Separate folder with artwork. */
   mediaPath: string | null
+  /** Answers to `source_folder_missing`: where each configured folder is. */
+  folders?: Record<string, string>
 }
 
 /** What the person decided on the review screen. */
@@ -462,7 +476,8 @@ export interface MediaTotal {
 }
 
 export interface ExcludedFiles {
-  reason: 'login' | 'unknown_type' | 'unreadable' | 'left_out'
+  /** `key`: a file that unlocks encrypted games. It never travels. */
+  reason: 'login' | 'key' | 'unknown_type' | 'unreadable' | 'left_out'
   files: number
   examples: string[]
 }

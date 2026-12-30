@@ -8,6 +8,7 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Tag {
+    pub id: i64,
     pub name: String,
     pub games: u64,
 }
@@ -15,11 +16,43 @@ pub struct Tag {
 impl Catalog {
     pub fn tags(&self) -> Result<Vec<Tag>> {
         self.rows(
-            "SELECT name, count(*) FROM tags JOIN release_tags ON tag_id = id
+            "SELECT id, name, count(*) FROM tags JOIN release_tags ON tag_id = id
              GROUP BY id ORDER BY name COLLATE NOCASE",
             [],
-            |r| Ok(Tag { name: r.get(0)?, games: r.get(1)? }),
+            tag,
         )
+    }
+
+    /// Tags of these games, counting only them.
+    pub fn tags_among(&self, releases: &[i64]) -> Result<Vec<Tag>> {
+        self.rows(
+            "SELECT id, name, count(*) FROM tags JOIN release_tags ON tag_id = id
+             WHERE release_id IN (SELECT value FROM json_each(?1))
+             GROUP BY id ORDER BY name COLLATE NOCASE",
+            [id_list(releases)],
+            tag,
+        )
+    }
+
+    pub fn tag_name(&self, id: i64) -> Result<String> {
+        let found = self.rows("SELECT name FROM tags WHERE id = ?1", [id], |r| r.get(0))?;
+        found.into_iter().next().ok_or_else(|| Error::Refused("this tag is gone".into()))
+    }
+
+    /// Gives some tags and takes others, as one change that can be undone.
+    pub fn change_tags(&self, releases: &[i64], add: &[String], remove: &[String]) -> Result<()> {
+        self.batch(|| {
+            let mut before = Before::default();
+            let names = add.iter().map(|name| (name, true));
+            for (name, on) in names.chain(remove.iter().map(|name| (name, false))) {
+                let name = tag_name(name)?;
+                let changed = self.put_tag(releases, name, on)?;
+                if !changed.is_empty() {
+                    before.tags.push((name.to_string(), !on, changed));
+                }
+            }
+            self.remember("tags", &before)
+        })
     }
 
     /// Gives or takes a tag from one or many games. The last change can be undone.
@@ -61,6 +94,13 @@ impl Catalog {
         self.batch(|| {
             let games = self.tagged(old)?;
             self.forget_undo()?;
+            let other = "SELECT 1 FROM tags WHERE name = ?2 AND name != ?1";
+            if self.rows(other, [old, new], |_| Ok(()))?.is_empty() {
+                // The tag keeps its id, so a list that shows it stays open.
+                self.execute("UPDATE tags SET name = ?2 WHERE name = ?1", [old, new])?;
+                self.touch(&games);
+                return Ok(());
+            }
             self.put_tag(&games, old, false)?;
             self.execute("DELETE FROM tags WHERE name = ?1", [old])?;
             self.put_tag(&games, new, true)?;
@@ -97,6 +137,10 @@ impl Catalog {
     }
 }
 
+fn tag(r: &rusqlite::Row) -> rusqlite::Result<Tag> {
+    Ok(Tag { id: r.get(0)?, name: r.get(1)?, games: r.get(2)? })
+}
+
 fn tag_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() { Err(Error::Invalid("a tag needs a name".into())) } else { Ok(name) }
@@ -126,8 +170,12 @@ mod tests {
         catalog.undo(catalog.last_change().unwrap().unwrap().id).unwrap();
     }
 
-    fn tag(name: &str, games: u64) -> Tag {
-        Tag { name: name.into(), games }
+    fn tag(name: &str, games: u64) -> (String, u64) {
+        (name.into(), games)
+    }
+
+    fn all_tags(catalog: &Catalog) -> Vec<(String, u64)> {
+        catalog.tags().unwrap().into_iter().map(|tag| (tag.name, tag.games)).collect()
     }
 
     #[test]
@@ -136,10 +184,10 @@ mod tests {
         catalog.tag(&ids[..10], "Party", true).unwrap();
         catalog.tag(&ids[..5], "Short", true).unwrap();
         catalog.tag(&ids, "Party", true).unwrap();
-        assert_eq!(catalog.tags().unwrap(), [tag("Party", 1000), tag("Short", 5)]);
+        assert_eq!(all_tags(&catalog), [tag("Party", 1000), tag("Short", 5)]);
 
         undo_last(&catalog);
-        assert_eq!(catalog.tags().unwrap(), [tag("Party", 10), tag("Short", 5)]);
+        assert_eq!(all_tags(&catalog), [tag("Party", 10), tag("Short", 5)]);
         assert_eq!(tags_of(&catalog, ids[0]), ["Party", "Short"]);
         assert_eq!(tags_of(&catalog, ids[7]), ["Party"]);
         assert!(catalog.last_change().unwrap().is_none());
@@ -174,10 +222,10 @@ mod tests {
         let (catalog, ids) = games(3);
         catalog.tag(&ids, "Party", true).unwrap();
         catalog.delete_tag("Party").unwrap();
-        assert_eq!(catalog.tags().unwrap(), []);
+        assert_eq!(all_tags(&catalog), []);
         assert_eq!(catalog.all_releases().unwrap(), ids);
         undo_last(&catalog);
-        assert_eq!(catalog.tags().unwrap(), [tag("Party", 3)]);
+        assert_eq!(all_tags(&catalog), [tag("Party", 3)]);
     }
 
     #[test]
@@ -185,10 +233,32 @@ mod tests {
         let (catalog, ids) = games(3);
         catalog.tag(&ids[..2], "party", true).unwrap();
         catalog.rename_tag("party", "Party").unwrap();
-        assert_eq!(catalog.tags().unwrap(), [tag("Party", 2)]);
+        assert_eq!(all_tags(&catalog), [tag("Party", 2)]);
         catalog.tag(&ids[1..], "Co-op", true).unwrap();
         catalog.rename_tag("Party", "co-op").unwrap();
-        assert_eq!(catalog.tags().unwrap(), [tag("Co-op", 3)]);
+        assert_eq!(all_tags(&catalog), [tag("Co-op", 3)]);
+    }
+
+    #[test]
+    fn a_renamed_tag_keeps_its_id() {
+        let (catalog, ids) = games(2);
+        catalog.tag(&ids, "Party", true).unwrap();
+        let id = catalog.tags().unwrap()[0].id;
+        catalog.rename_tag("Party", "Friends").unwrap();
+        assert_eq!(catalog.tag_name(id).unwrap(), "Friends");
+        assert_eq!(tags_of(&catalog, ids[0]), ["Friends"]);
+    }
+
+    #[test]
+    fn giving_and_taking_tags_is_undone_together() {
+        let (catalog, ids) = games(3);
+        catalog.tag(&ids[..1], "Party", true).unwrap();
+        catalog.change_tags(&ids, &["Short".into(), "Travel".into()], &["party".into()]).unwrap();
+        assert_eq!(all_tags(&catalog), [tag("Short", 3), tag("Travel", 3)]);
+        assert_eq!(catalog.last_change().unwrap().unwrap().games, 3);
+        undo_last(&catalog);
+        assert_eq!(all_tags(&catalog), [tag("Party", 1)]);
+        assert_eq!(catalog.tags_among(&ids[1..]).unwrap(), []);
     }
 
     #[test]

@@ -138,7 +138,7 @@ impl Catalog {
         }
     }
 
-    fn link_main_media(
+    pub(super) fn link_main_media(
         &self,
         release: i64,
         file: i64,

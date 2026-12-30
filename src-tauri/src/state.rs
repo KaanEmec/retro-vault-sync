@@ -1,0 +1,257 @@
+//! What the app holds while it runs. There is no window in here, so tests use it as it is.
+
+use crate::error::{Result, refused};
+use crate::export::Planned;
+use crate::import::Scan;
+use crate::operations::Copy;
+use engine::progress::Progress;
+use engine::vault::Vault;
+use serde::Serialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+/// Events reach the window at most this often.
+pub const EVENT_PAUSE: Duration = Duration::from_millis(250);
+
+pub struct Folders {
+    /// Remembered vaults.
+    pub config: PathBuf,
+    /// The game database.
+    pub data: PathBuf,
+    pub logs: PathBuf,
+}
+
+/// Gives an event and its payload to the window.
+type Sender = dyn Fn(&str, Value) + Send + Sync;
+
+pub struct App {
+    pub folders: Folders,
+    send: Box<Sender>,
+    pub open: Mutex<Open>,
+    /// Scan, file check, rebuild or download: work that one screen waits for.
+    pub task: Job,
+    /// Full fingerprints after an import. The person doesn't wait for it.
+    pub hashing: Job,
+    /// The import or export that runs.
+    pub copying: Mutex<Option<Arc<Copy>>>,
+    /// The source and the export that are under review.
+    pub scan: Mutex<Option<Arc<Scan>>>,
+    pub planned: Mutex<Option<Arc<Planned>>>,
+    /// Goes up when the library changes or another vault opens.
+    pub changes: AtomicU64,
+}
+
+/// The vault that the window shows, or why it doesn't open.
+#[derive(Default)]
+pub struct Open {
+    pub vault: Option<Vault>,
+    /// Set while the drive or folder is away, to open the vault again when it comes back.
+    pub waiting: Option<PathBuf>,
+    pub last_backup_check: Option<Instant>,
+}
+
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl App {
+    pub fn new(folders: Folders, send: impl Fn(&str, Value) + Send + Sync + 'static) -> App {
+        App {
+            folders,
+            send: Box::new(send),
+            open: Mutex::default(),
+            task: Job::default(),
+            hashing: Job::default(),
+            copying: Mutex::default(),
+            scan: Mutex::default(),
+            planned: Mutex::default(),
+            changes: AtomicU64::new(0),
+        }
+    }
+
+    pub fn emit(&self, event: &str, payload: &impl Serialize) {
+        (self.send)(event, serde_json::to_value(payload).unwrap_or_default());
+    }
+
+    /// Something that lists show has changed.
+    pub fn library_changed(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
+        self.emit("library-changed", &());
+    }
+
+    /// Short work with the open vault. Others wait meanwhile.
+    pub fn read<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
+        let open = lock(&self.open);
+        let vault = open.vault.as_ref().ok_or_else(|| refused("No vault is open."))?;
+        // Without its drive every file error means the same.
+        work(vault).map_err(|error| match vault.check_present() {
+            Err(gone) => gone.into(),
+            Ok(()) => error,
+        })
+    }
+
+    /// Like [`App::read`], for work that changes what lists show.
+    pub fn change<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
+        let value = self.read(work)?;
+        self.library_changed();
+        Ok(value)
+    }
+
+    /// Work that moves or removes files. It waits for nothing: a check or a copy that reads the
+    /// same files has to end first.
+    pub fn change_files<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
+        self.refuse_while_copying()?;
+        let vault = self.vault()?;
+        let result = self.task.run("files", |_| work(&vault))?;
+        // Some of it may be done even when a later part failed.
+        self.library_changed();
+        result
+    }
+
+    /// The open vault for long work or another thread.
+    pub fn vault(&self) -> Result<Vault> {
+        self.read(|vault| Ok(vault.handle()?))
+    }
+
+    /// Ends all work that uses the vault and closes it.
+    pub fn close_vault(&self) {
+        // First, so that nobody gets another handle. The vault can only be opened again when the
+        // last one is gone.
+        *lock(&self.open) = Open::default();
+        self.task.stop();
+        self.hashing.stop();
+        self.wait_for_copy();
+        *lock(&self.planned) = None;
+        self.changes.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Work that runs once at a time and can be stopped.
+#[derive(Default)]
+pub struct Job {
+    running: Mutex<()>,
+    /// Name and stop sign of the work that runs or waits to run.
+    current: Mutex<Option<(&'static str, Arc<AtomicBool>)>>,
+}
+
+impl Job {
+    /// Runs `work` with a stop sign. The same work again replaces what runs, such as a new
+    /// scan. Different work is refused.
+    pub fn run<T>(&self, name: &'static str, work: impl FnOnce(&AtomicBool) -> T) -> Result<T> {
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut current = lock(&self.current);
+            if let Some((other, stop_other)) = &*current {
+                if *other != name {
+                    return Err(refused("Something else is running. Wait for it or stop it."));
+                }
+                stop_other.store(true, Ordering::Relaxed);
+            }
+            *current = Some((name, stop.clone()));
+        }
+        let _running = lock(&self.running);
+        let _turn = Turn { job: self, stop: stop.clone() };
+        Ok(work(&stop))
+    }
+
+    pub fn is_running(&self) -> bool {
+        lock(&self.current).is_some()
+    }
+
+    pub fn cancel(&self) {
+        if let Some((_, stop)) = &*lock(&self.current) {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Cancels and waits until nothing runs.
+    pub fn stop(&self) {
+        self.cancel();
+        while self.is_running() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// Frees the job at the end, also when its work panics.
+struct Turn<'a> {
+    job: &'a Job,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let mut current = lock(&self.job.current);
+        if current.as_ref().is_some_and(|(_, now)| Arc::ptr_eq(now, &self.stop)) {
+            *current = None;
+        }
+    }
+}
+
+/// `TaskProgress` of `types.ts`.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskProgress {
+    pub task: &'static str,
+    pub done: u64,
+    pub total: u64,
+    pub current: String,
+    pub systems: usize,
+    pub games: usize,
+}
+
+/// Sends the progress of a task to the window.
+pub struct TaskReporter<'a> {
+    pub app: &'a App,
+    pub task: &'static str,
+    pub stop: &'a AtomicBool,
+    pub last: Mutex<Option<Instant>>,
+    pub found: Mutex<(usize, usize)>,
+}
+
+impl Progress for TaskReporter<'_> {
+    fn report(&self, _stage: &str, done: u64, total: u64, current: &str) {
+        let mut last = lock(&self.last);
+        if last.is_some_and(|last| last.elapsed() < EVENT_PAUSE) {
+            return;
+        }
+        *last = Some(Instant::now());
+        let (systems, games) = *lock(&self.found);
+        let current = current.to_string();
+        let progress = TaskProgress { task: self.task, done, total, current, systems, games };
+        self.app.emit("task-progress", &progress);
+    }
+
+    fn found(&self, systems: usize, games: usize) {
+        *lock(&self.found) = (systems, games);
+        // The next folder can take a while.
+        *lock(&self.last) = None;
+        self.report("", 0, 0, "");
+    }
+
+    fn cancelled(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+impl App {
+    /// Runs work that a screen waits for, with its progress as events.
+    pub fn run_task<T>(
+        &self,
+        task: &'static str,
+        work: impl FnOnce(&TaskReporter) -> Result<T>,
+    ) -> Result<T> {
+        self.task.run(task, |stop| {
+            work(&TaskReporter {
+                app: self,
+                task,
+                stop,
+                last: Mutex::default(),
+                found: Mutex::default(),
+            })
+        })?
+    }
+}

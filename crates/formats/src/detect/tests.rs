@@ -90,6 +90,12 @@ fn every_signature_gives_its_product() {
 }
 
 #[test]
+fn a_product_has_the_name_that_people_know() {
+    assert_eq!(product_name("es-de"), Some("ES-DE"));
+    assert_eq!(product_name("nothing"), None);
+}
+
+#[test]
 fn whatever_can_be_read_has_a_reader_that_accepts_its_root() {
     for (paths, product, _) in SIGNATURES {
         let card = library(paths);

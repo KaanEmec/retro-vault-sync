@@ -1,0 +1,222 @@
+use super::*;
+use crate::export::{ExportRequest, plan_export, start_export};
+use crate::import::plan_import;
+use crate::operations::{continue_operation, discard_operation, discard_preview, stop_operation};
+use crate::report::{report, save_report};
+use crate::vault::open_vault;
+use engine::export::Scope;
+use fixtures::Snapshot;
+use formats::model::MediaType;
+use std::fs;
+
+pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
+    let summary = crate::library::library_summary(&desk.app).unwrap();
+    ExportRequest {
+        path: desk.path(folder),
+        target_id: target.into(),
+        device_root: None,
+        scope: Scope {
+            systems: summary.systems.into_iter().map(|count| count.system.id).collect(),
+            ..Scope::default()
+        },
+        media: MediaType::ALL.to_vec(),
+        answers: Vec::new(),
+        accepted_risks: Vec::new(),
+    }
+}
+
+/// Accepts every risk and waits for the end.
+pub fn export(desk: &Desk, target: &str, folder: &str) -> Operation {
+    let mut request = everything(desk, target, folder);
+    let plan = plan_export(&desk.app, request.clone()).unwrap();
+    request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
+    let plan = plan_export(&desk.app, request).unwrap();
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let started = start_export(&desk.app, plan.id).unwrap();
+    desk.finished(started.id)
+}
+
+fn many_games(root: &Path) {
+    for number in 0..80 {
+        let name = format!("ROMs/gba/Game {number:02}.gba");
+        fixtures::write(root, &name, &rom::gba(number));
+    }
+    fixtures::write(root, "ES-DE/gamelists/", b"");
+}
+
+#[test]
+fn the_first_import_opens_its_new_vault_before_it_answers() {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    let before = Snapshot::take(&desk.path("source"));
+    let plan = desk.scan("source");
+    assert_eq!(plan.blockers, ["no_vault"]);
+    assert_eq!(plan.new_games, 3);
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let plan = plan_import(&desk.app, plan.scan_id, choices).unwrap();
+    assert!(plan.blockers.is_empty() && plan.free_bytes > 0);
+
+    let started = start_import(&desk.app, plan.scan_id, plan.choices).unwrap();
+    let names = desk.event_names();
+    assert!(names.contains(&"vault-changed".to_string()));
+    assert_eq!(started.games, 3);
+    let done = desk.finished(started.id);
+    is_done(&done);
+    assert_eq!((done.done_bytes, done.place.as_str()), (done.total_bytes, "source"));
+    assert_eq!(done.product_name, "ES-DE");
+    let last = desk.events("operation").pop().unwrap();
+    assert_eq!(last["state"], "done");
+    assert!(before.diff(&Snapshot::take(&desk.path("source"))).is_empty());
+
+    let report = report(&desk.app, done.id).unwrap();
+    assert_eq!((report.games_added, report.root), (3, desk.path("source")));
+    let of_import = GameQuery { import_id: Some(done.id), ..every_game() };
+    assert_eq!(crate::library::game_ids(&desk.app, of_import).unwrap().len(), 3);
+}
+
+#[test]
+fn a_stopped_import_goes_on_where_it_was() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    let plan = desk.scan("source");
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let started = start_import(&desk.app, plan.scan_id.clone(), choices).unwrap();
+
+    // Nothing else may start or replace the vault meanwhile.
+    let again = ImportChoices { new_vault_path: None, choices: Default::default() };
+    assert_eq!(
+        plan_import(&desk.app, plan.scan_id.clone(), again.clone())
+            .unwrap()
+            .blockers
+            .last()
+            .unwrap(),
+        "busy"
+    );
+    assert_eq!(start_import(&desk.app, plan.scan_id, again).unwrap_err().kind, "refused");
+    let other = desk.path("other");
+    assert_eq!(crate::vault::create_vault(&desk.app, other).unwrap_err().kind, "refused");
+    assert!(!desk.path("other").exists());
+
+    stop_operation(&desk.app, started.id).unwrap();
+    let stopped = desk.finished(started.id);
+    assert_eq!(stopped.state, OperationState::Interrupted);
+    assert_eq!(stopped.games, 80);
+    assert!(stopped.total_bytes > stopped.done_bytes);
+    assert_eq!(desk.events("operation").pop().unwrap()["state"], "interrupted");
+
+    let goes_on = continue_operation(&desk.app, started.id).unwrap();
+    assert_eq!(goes_on.id, started.id);
+    is_done(&desk.finished(started.id));
+    let page = crate::library::list_games(&desk.app, every_game(), 0, 1).unwrap();
+    assert_eq!(page.total, 80);
+}
+
+#[test]
+fn a_stopped_import_can_be_discarded() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    let plan = desk.scan("source");
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let started = start_import(&desk.app, plan.scan_id, choices).unwrap();
+    stop_operation(&desk.app, started.id).unwrap();
+    discard_preview(&desk.app, started.id).unwrap();
+    discard_operation(&desk.app, started.id).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Discarded);
+    assert!(continue_operation(&desk.app, started.id).is_err());
+}
+
+#[test]
+fn closing_the_app_ends_a_copy_cleanly() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    let plan = desk.scan("source");
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let started = start_import(&desk.app, plan.scan_id, choices).unwrap();
+    desk.app.shut_down();
+    assert!(!desk.app.is_copying());
+    sleep(Duration::from_millis(50));
+    desk.app.hashing.stop();
+    // The next start shows the import as stopped.
+    open_vault(&desk.app, desk.path("vault")).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Interrupted);
+}
+
+#[test]
+fn a_source_that_cannot_come_in_says_why() {
+    let desk = Desk::with_games();
+    let kind = |path: &str| scan_source(&desk.app, request(&desk.path(path))).unwrap_err().kind;
+    assert_eq!(kind("vault"), "source_in_vault");
+    assert_eq!(kind("nowhere"), "source_unreadable");
+    fs::create_dir(desk.path("empty")).unwrap();
+    assert_eq!(kind("empty"), "source_empty");
+}
+
+#[test]
+fn a_folder_that_the_settings_name_and_that_is_gone_is_a_question() {
+    let desk = Desk::new();
+    let source = desk.path("source");
+    library(&source);
+    let settings = br#"<?xml version="1.0"?>
+<string name="ROMDirectory" value="/invented/place/of/games" />
+"#;
+    fixtures::write(&source, "ES-DE/settings/es_settings.xml", settings);
+    fs::rename(source.join("ROMs"), desk.path("elsewhere")).unwrap();
+    let error = scan_source(&desk.app, request(&source)).unwrap_err();
+    assert_eq!(error.kind, "source_folder_missing");
+    let question = error.folder.unwrap();
+    assert_eq!(question.holds, "games");
+
+    let answer = [(question.configured, desk.path("elsewhere"))];
+    let request = ScanRequest { folders: answer.into_iter().collect(), ..request(&source) };
+    assert_eq!(scan_source(&desk.app, request).unwrap().new_games, 3);
+}
+
+#[test]
+fn an_export_waits_for_answers_and_the_second_one_has_nothing_to_do() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
+    assert_eq!(plan.outcome, "blocked", "the PlayStation has no BIOS");
+    assert_eq!(start_export(&desk.app, plan.id).unwrap_err().kind, "refused");
+    assert!(plan.systems.iter().all(|system| system.unsupported.is_none()));
+    assert!(plan.warnings.iter().any(|warning| warning.locate.is_some()), "{:?}", plan.warnings);
+
+    let done = export(&desk, "es-de-linux", "card");
+    is_done(&done);
+    assert_eq!((done.games, done.place.as_str()), (3, "card"));
+    let mut request = everything(&desk, "es-de-linux", "card");
+    request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
+    assert_eq!(plan_export(&desk.app, request).unwrap().outcome, "up_to_date");
+}
+
+#[test]
+fn an_export_is_reviewed_again_after_the_library_changed() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let mut request = everything(&desk, "es-de-linux", "card");
+    request.scope.systems = vec!["gba".into()];
+    let plan = plan_export(&desk.app, request).unwrap();
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let games = crate::library::game_ids(&desk.app, every_game()).unwrap();
+    crate::library::set_favorite(&desk.app, games, true).unwrap();
+    let refused = start_export(&desk.app, plan.id).unwrap_err();
+    assert!(refused.message.contains("library changed"), "{refused:?}");
+}
+
+#[test]
+fn a_saved_report_can_leave_out_every_name() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    export(&desk, "es-de-linux", "card");
+    for operation in operations(&desk.app).unwrap() {
+        let path = desk.path("report.txt");
+        save_report(&desk.app, operation.id, path.clone(), false).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains(&*desk.dir.path().to_string_lossy()));
+        save_report(&desk.app, operation.id, path.clone(), true).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("done"), "{text}");
+        for name in ["Voyage", "Orbit", "Kite", "source", "card", "/"] {
+            assert!(!text.contains(name), "{name} in {text}");
+        }
+    }
+}

@@ -158,6 +158,8 @@ impl Source {
         for root in outermost(&source.library.systems) {
             let tree = Tree::read(&root, &source.library, progress)?;
             source.add_games(&tree, lists);
+            let systems: HashSet<_> = source.groups.iter().map(|g| &g.system).collect();
+            progress.found(systems.len(), source.games());
             source.add_rest(&tree, &mut pictures);
             source.saves.extend(tree.saves);
             scans.push(tree.scan);

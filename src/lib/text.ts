@@ -589,6 +589,15 @@ export const text = {
         text: 'Choose the original games folder outside your vault.',
       },
     } as Partial<Record<ApiError['kind'], { title: string; text: string }>>,
+    whereIs: {
+      games: 'Where are the games?',
+      artwork: 'Where is the artwork?',
+    },
+    whereIsText: (configured: string) =>
+      `The settings of this library name ${configured}. That folder is not on this computer.`,
+    chooseFolder: 'Choose folder',
+    useFolder: 'Use this folder',
+    withoutArtwork: 'Go on without artwork',
     unchanged: 'Your files are unchanged.',
     another: 'Choose another source',
     retry: 'Retry',
@@ -626,6 +635,7 @@ export const text = {
     staysBehind: 'Stays at the source',
     excluded: {
       login: 'Can hold a login',
+      key: 'Keys of encrypted games',
       unknown_type: 'Unknown file type',
       unreadable: 'Cannot be read',
       left_out: 'Left out by you',

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
   import { arrive } from '../../lib/focus'
   import { errorText, text } from '../../lib/text'
   import type { ApiError } from '../../lib/types'
@@ -10,23 +12,63 @@
     problem: unknown
     onback: () => void
     onretry: () => void
+    /** Says where a folder from the source's settings is. */
+    onlocate: (configured: string, folder: string) => void
   }
-  let { name, path, problem, onback, onretry }: Props = $props()
+  let { name, path, problem, onback, onretry, onlocate }: Props = $props()
 
-  const kind = $derived((problem as Partial<ApiError>).kind)
-  const message = $derived((kind && text.import.problems[kind]) || errorText(problem))
+  const { kind, folder } = $derived(problem as Partial<ApiError>)
+  const message = $derived(
+    folder
+      ? {
+          title: text.import.whereIs[folder.holds],
+          text: text.import.whereIsText(folder.configured),
+        }
+      : (kind && text.import.problems[kind]) || errorText(problem),
+  )
   /** Only a new look at the same place can help here. */
-  const mayRetry = $derived(kind !== 'source_empty' && kind !== 'source_in_vault')
+  const mayRetry = $derived(!folder && kind !== 'source_empty' && kind !== 'source_in_vault')
+
+  async function choose(configured: string) {
+    try {
+      const chosen = await api.pickFolder(message.title)
+      if (chosen) onlocate(configured, chosen)
+    } catch (error) {
+      app.fail(error)
+    }
+  }
 </script>
 
 <div class="stage welcome">
   <div class="kicker">{name}</div>
   <h2 {@attach arrive}>{message.title}</h2>
   <p>{message.text} {text.import.unchanged}</p>
-  <p class="mono">{path}</p>
+  <p class="mono">{folder?.suggestion ?? path}</p>
   <div class="actions">
     <Button kind="plain" icon="prev" onclick={onback}>{text.import.another}</Button>
-    {#if mayRetry}
+    {#if folder}
+      {#if folder.holds === 'artwork'}
+        <Button onclick={() => onlocate(folder.configured, '')}>
+          {text.import.withoutArtwork}
+        </Button>
+      {/if}
+      <Button
+        kind={folder.suggestion ? undefined : 'primary'}
+        icon="folder"
+        onclick={() => choose(folder.configured)}
+      >
+        {text.import.chooseFolder}
+      </Button>
+      {#if folder.suggestion}
+        <Button
+          kind="primary"
+          icon="folder"
+          onclick={() => onlocate(folder.configured, folder.suggestion!)}
+        >
+          {text.import.useFolder}
+        </Button>
+      {/if}
+    {:else if mayRetry}
       <Button kind="primary" icon="refresh" onclick={onretry}>{text.import.retry}</Button>
     {/if}
   </div>

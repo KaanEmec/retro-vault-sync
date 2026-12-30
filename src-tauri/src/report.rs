@@ -1,0 +1,204 @@
+//! What an import or export did, on the screen and as a text file.
+
+use crate::error::Result;
+use crate::export::{Loss, losses};
+use crate::operations::{self, Operation};
+use crate::state::App;
+use engine::catalog::operations::OperationKind;
+use engine::error::IoPath;
+use engine::export::Request as ExportRequest;
+use engine::export::report::{Item, Report as ExportReport};
+use engine::import::plan::Saves;
+use engine::import::{self, Report as ImportReport};
+use engine::vault::Vault;
+use serde::Serialize;
+use std::fs;
+use std::path::PathBuf;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub operation: Operation,
+    pub root: PathBuf,
+    pub games_added: usize,
+    pub files_written: usize,
+    pub files_identical: usize,
+    pub files_updated: usize,
+    pub skipped: Vec<ReportItem>,
+    pub renamed: Vec<ReportItem>,
+    pub failed: Vec<ReportItem>,
+    pub losses: Vec<Loss>,
+    pub saves: Option<Saves>,
+    pub steps: Vec<String>,
+    pub help: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ReportItem {
+    pub name: String,
+    pub detail: String,
+}
+
+fn item(name: impl Into<String>, detail: impl Into<String>) -> ReportItem {
+    ReportItem { name: name.into(), detail: detail.into() }
+}
+
+pub fn report(app: &App, operation_id: i64) -> Result<Report> {
+    let vault = app.vault()?;
+    let operation = operations::find(app, &vault, operation_id)?;
+    match operation.kind {
+        OperationKind::Import => of_import(&vault, operation),
+        OperationKind::Export => of_export(&vault, operation),
+    }
+}
+
+fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
+    let (stored, _, report) = vault.catalog.operation(operation.id)?;
+    // There is none before the first game came in.
+    let done: ImportReport =
+        report.and_then(|report| serde_json::from_value(report).ok()).unwrap_or_default();
+    let items = |items: Vec<import::journal::ReportItem>| {
+        items.into_iter().map(|one| item(one.name, one.detail)).collect()
+    };
+    let notes = done.notes.into_iter().map(|note| {
+        let name = note.path.as_deref().unwrap_or(stored.place.as_ref()).to_string_lossy();
+        item(name, note.text)
+    });
+    Ok(Report {
+        operation,
+        root: import::journal(vault, stored.id)
+            .map_or(PathBuf::from(&stored.place), |(r, _)| r.chosen),
+        games_added: done.games_added,
+        files_written: done.files_written,
+        files_identical: done.files_identical,
+        files_updated: 0,
+        skipped: notes.collect(),
+        renamed: items(done.renamed),
+        failed: items(done.failed),
+        losses: Vec::new(),
+        saves: done.saves,
+        steps: Vec::new(),
+        help: Vec::new(),
+    })
+}
+
+fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
+    let (stored, plan, _) = vault.catalog.operation(operation.id)?;
+    let request: Option<ExportRequest> =
+        plan.get("request").and_then(|r| serde_json::from_value(r.clone()).ok());
+    let root = request.map_or(PathBuf::from(&stored.place), |request| request.root);
+    let Some(done) = ExportReport::open(&vault.catalog, operation.id)? else {
+        return Ok(Report {
+            operation,
+            root,
+            games_added: 0,
+            files_written: 0,
+            files_identical: 0,
+            files_updated: 0,
+            skipped: Vec::new(),
+            renamed: Vec::new(),
+            failed: Vec::new(),
+            losses: Vec::new(),
+            saves: None,
+            steps: Vec::new(),
+            help: Vec::new(),
+        });
+    };
+    let items = |items: Vec<Item>| {
+        let one = |one: Item| item(one.title.or(one.path).unwrap_or_default(), one.reason.text());
+        items.into_iter().map(one)
+    };
+    Ok(Report {
+        operation,
+        root,
+        games_added: done.games_added,
+        files_written: done.files_written,
+        files_identical: done.files_identical,
+        files_updated: done.files_updated,
+        losses: losses(&done.losses, 0),
+        skipped: items(done.skipped)
+            .chain(done.notes.into_iter().map(|(path, text)| item(path, text)))
+            .collect(),
+        renamed: done.renamed.into_iter().map(|one| item(one.from, one.to)).collect(),
+        failed: items(done.failed).collect(),
+        saves: None,
+        steps: done.steps,
+        help: done.help,
+    })
+}
+
+/// The path comes from the system's own dialog.
+pub fn save_report(app: &App, operation_id: i64, path: PathBuf, anonymous: bool) -> Result<()> {
+    let report = report(app, operation_id)?;
+    let mut text = match anonymous {
+        true => without_names(&app.vault()?, &report)?,
+        false => with_names(&report),
+    };
+    text.push('\n');
+    Ok(fs::write(&path, text).at(&path)?)
+}
+
+fn header(report: &Report) -> Vec<String> {
+    let operation = &report.operation;
+    let mut lines = vec![
+        format!("Retro Vault Sync {}, {}", engine::VERSION, std::env::consts::OS),
+        format!("{} ({}): {}", operation.kind, operation.product_name, operation.state),
+        format!("Started: {}", operation.started_at),
+    ];
+    lines.extend(operation.ended_at.as_ref().map(|time| format!("Ended: {time}")));
+    lines
+}
+
+fn counts(report: &Report) -> Vec<String> {
+    let mut lines = vec![
+        format!("New games: {}", report.games_added),
+        format!("Files written: {}", report.files_written),
+        format!("Files updated: {}", report.files_updated),
+        format!("Files already there: {}", report.files_identical),
+        format!("Skipped or noted: {}", report.skipped.len()),
+        format!("Renamed: {}", report.renamed.len()),
+        format!("Failed: {}", report.failed.len()),
+    ];
+    lines.extend(report.saves.as_ref().map(|saves| format!("Saved games left: {}", saves.files)));
+    lines
+}
+
+/// Counts only. A reason can hold a name as well, so an import has none here.
+fn without_names(vault: &Vault, report: &Report) -> Result<String> {
+    let mut lines = header(report);
+    match ExportReport::open(&vault.catalog, report.operation.id) {
+        Ok(Some(done)) if report.operation.kind == OperationKind::Export => {
+            lines.push(done.without_names());
+        }
+        _ => lines.extend(counts(report)),
+    }
+    Ok(lines.join("\n"))
+}
+
+fn with_names(report: &Report) -> String {
+    let mut lines = header(report);
+    lines.push(format!("Folder: {}", report.root.display()));
+    lines.extend(counts(report));
+    if let Some(saves) = &report.saves {
+        lines.push(format!("Saved games: {}", saves.place.display()));
+    }
+    for (title, items) in [
+        ("Failed", &report.failed),
+        ("Skipped or noted", &report.skipped),
+        ("Renamed", &report.renamed),
+    ] {
+        if !items.is_empty() {
+            lines.push(format!("\n{title}"));
+            lines.extend(items.iter().map(|item| format!("- {}: {}", item.name, item.detail)));
+        }
+    }
+    for (title, texts) in
+        [("What to do now", &report.steps), ("Games not showing up?", &report.help)]
+    {
+        if !texts.is_empty() {
+            lines.push(format!("\n{title}"));
+            lines.extend(texts.iter().map(|text| format!("- {text}")));
+        }
+    }
+    lines.join("\n")
+}
