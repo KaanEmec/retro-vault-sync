@@ -3,12 +3,15 @@
 
 use crate::cards::HIDDEN;
 use crate::devices::{ALTERNATE, BLUE, sent, vault};
+use crate::stopped::End;
 use crate::support::*;
+use engine::export::write::resume;
 use engine::export::{Answer, State};
 use fixtures::{Snapshot, png};
 use formats::model::MediaType;
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::sync::atomic::AtomicU32;
 use tempfile::tempdir;
 
 #[test]
@@ -109,6 +112,40 @@ fn retropie_points_the_image_of_the_person_at_ours_only_with_a_yes() {
     assert!(list.contains("<image>./images/Sea/Voyage-image.png</image>"), "{list}");
     assert_eq!(colour(&psx.join("images/Sea/Voyage-image.png")), ALTERNATE);
     assert_eq!(colour(&psx.join("images/mine.png")), [1, 2, 3]);
+}
+
+/// A yes about the person's picture holds until the list names ours, wherever the export stops.
+#[test]
+fn retropie_keeps_a_yes_about_the_image_of_the_person_until_the_list_names_ours() {
+    let (_dir, vault) = vault();
+    let ours = "RetroPie/roms/psx/images/Sea/Voyage-image.png";
+    let mut at = 0;
+    loop {
+        let card = tempdir().unwrap();
+        let psx = card.path().join("RetroPie/roms/psx");
+        fixtures::write(&psx, "images/mine.png", &png(40, 40, [1, 2, 3]));
+        fixtures::write(&psx, "gamelist.xml", MINE.as_bytes());
+        let mut request = request(&vault, "retropie", card.path());
+        request.scope.systems = vec!["psx".into()];
+        let plan = plan_export(&vault, &request);
+        let shown = plan.files.iter().find(|file| file.path == ours).unwrap().shown.clone();
+        request.answers.insert(ours.into(), Answer::Replace { shown: shown.unwrap() });
+        let end = End { at, step: AtomicU32::new(0), crash: false };
+        let finished = write(&vault, plan_export(&vault, &request), &end).is_ok();
+        if !finished {
+            let operation = vault.catalog.operations().unwrap()[0].id;
+            let report = resume(&vault, operation, &()).unwrap();
+            assert_eq!(report.skipped, [], "step {at}");
+        }
+        let list = fs::read_to_string(psx.join("gamelist.xml")).unwrap();
+        assert!(list.contains("<image>./images/Sea/Voyage-image.png</image>"), "step {at}: {list}");
+        assert_eq!(colour(&psx.join("images/mine.png")), [1, 2, 3]);
+        if finished {
+            break;
+        }
+        at += 1;
+    }
+    assert!(at > 3, "only {at} steps");
 }
 
 /// RetroPie's own scraper names its pictures from the home folder, which is the export root. A

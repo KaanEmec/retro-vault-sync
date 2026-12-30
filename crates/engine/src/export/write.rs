@@ -97,6 +97,8 @@ struct Writer<'a> {
     replaced: Vec<PlannedFile>,
     /// Paths of the files that someone else had put there and that a yes replaced.
     given_up: BTreeSet<String>,
+    /// Files in another place that a yes gave up. That counts once the lists name ours instead.
+    given_up_in_lists: Vec<String>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
     done: u64,
@@ -141,6 +143,7 @@ impl<'a> Writer<'a> {
             there: plan.files.iter().map(is_there).collect(),
             replaced: Vec::new(),
             given_up: BTreeSet::new(),
+            given_up_in_lists: Vec::new(),
             folders,
             total: plan.size(|file| plan.is_written(file)),
             done: 0,
@@ -173,6 +176,7 @@ impl<'a> Writer<'a> {
         self.progress.report("lists", self.done, self.total, "");
         settle(&self.folders, &self.records)?;
         let stale = self.lists(report)?;
+        self.given_up.extend(std::mem::take(&mut self.given_up_in_lists));
         settle(&self.folders, &self.records)?;
         if !self.replaced.is_empty() {
             self.remove_replaced(&stale, report)?;
@@ -231,7 +235,11 @@ impl<'a> Writer<'a> {
                     _ => report.files_updated += 1,
                 }
                 if let (State::Conflicting, Some(shown)) = (file.state, &file.shown) {
-                    self.given_up.insert(shown.path.clone());
+                    if shown.path == file.path {
+                        self.given_up.insert(shown.path.clone());
+                    } else {
+                        self.given_up_in_lists.push(shown.path.clone());
+                    }
                 }
                 if file.older().is_some() || !file.old_copies.is_empty() {
                     self.replaced.push(file.clone());
