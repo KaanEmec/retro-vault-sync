@@ -316,6 +316,10 @@ export interface Provided {
   by: string
   /** UTC, such as `2026-01-01T00:00:00Z`. */
   at?: string
+  /** The site's own id of the game or picture, for a value fetched online. */
+  id?: string
+  /** The site's licence note, for a value fetched online. */
+  licence?: string
 }
 
 export interface SourceField {
