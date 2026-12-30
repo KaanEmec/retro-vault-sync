@@ -384,5 +384,4 @@ pub fn identify(lists: &[SetList], short_name: &str, entries: &[Entry]) -> Vec<M
 }
 
 #[cfg(test)]
-#[path = "arcade_tests.rs"]
 mod tests;

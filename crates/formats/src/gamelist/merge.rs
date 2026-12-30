@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 #[cfg(test)]
-#[path = "merge_tests.rs"]
 mod tests;
 
 const NEW_LIST: &str = "<?xml version=\"1.0\"?>\n<gameList>\n</gameList>\n";

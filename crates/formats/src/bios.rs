@@ -410,5 +410,4 @@ pub fn recognise(found: &Found) -> Vec<Known> {
 }
 
 #[cfg(test)]
-#[path = "bios_tests.rs"]
 mod tests;

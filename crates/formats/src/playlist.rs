@@ -10,7 +10,6 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
-#[path = "playlist_tests.rs"]
 mod tests;
 
 #[derive(Debug, thiserror::Error)]
