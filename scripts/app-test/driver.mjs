@@ -166,9 +166,9 @@ export async function importLibrary(library, vault) {
 }
 
 // Export the whole vault to ES-DE in `folder`, up to the review.
-export async function reviewExport(folder, way = 'Local folder') {
+export async function reviewExport(folder) {
   await click('^Export$', 300)
-  await pick(`^${way}`, folder)
+  await pick('^Local folder', folder)
   await choose('^Format$', 'ES-DE')
   await choose('^Target platform$', 'Linux')
   await click('^Review export$')
