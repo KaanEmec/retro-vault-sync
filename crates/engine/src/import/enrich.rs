@@ -117,6 +117,11 @@ impl Overwrite {
         named.copied().unwrap_or(self.all)
     }
 
+    /// Fill gaps only, with no answers: what every import starts with.
+    pub fn is_usual(&self) -> bool {
+        *self == Overwrite::default()
+    }
+
     /// Refuses what has no meaning: adding a detail beside another, or keeping both texts.
     pub(super) fn check(&self) -> Result<()> {
         let beside = self.all == Rule::AddBeside

@@ -231,10 +231,16 @@ impl<'a> Run<'a> {
         let quiet = Quiet(self.meter.progress);
         let source = self.source;
         self.report.system_files.clear();
-        for file in &source.system.files {
+        // Only media and details: BIOS files and settings stay in the source.
+        let (files, settings) = if self.choices.takes_system_files() {
+            (&source.system.files[..], &source.system.settings[..])
+        } else {
+            (&[][..], &[][..])
+        };
+        for file in files {
             self.note_kept(&file.path, system_files::add_file(self.vault, file, &quiet))?;
         }
-        for settings in &source.system.settings {
+        for settings in settings {
             let kept = system_files::add_settings(self.vault, settings, &games, &quiet);
             self.note_kept(&settings.path, kept)?;
         }

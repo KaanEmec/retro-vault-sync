@@ -252,7 +252,12 @@ fn a_crash_after_the_files_reached_the_bin_finishes_the_removal() {
     let moves = paths(&vault, id).into_iter().map(|p| (p.clone(), format!("{folder}/{p}")));
     let journal = Journal {
         moves: moves.collect(),
-        removal: Some(Removing { games: vec![id], folder: folder.clone() }),
+        removal: Some(Removing {
+            games: vec![id],
+            folder: folder.clone(),
+            files: None,
+            import: None,
+        }),
     };
     crash_after(&vault, &journal, 2);
     fs::rename(vault.root().join(&folder), dir.path().join("bin")).unwrap();

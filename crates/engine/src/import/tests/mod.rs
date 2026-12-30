@@ -3,6 +3,7 @@
 mod arcade_import;
 mod import_again;
 mod import_copy;
+mod import_enrich;
 mod import_names;
 mod import_plan;
 mod import_repair;

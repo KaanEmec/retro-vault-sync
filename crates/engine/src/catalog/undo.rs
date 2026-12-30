@@ -295,6 +295,12 @@ impl Catalog {
                 ..Before::default()
             };
             self.restore(&before)?;
+            // A detail that the game didn't have isn't there again.
+            self.execute(
+                "DELETE FROM release_fields WHERE imported IS NULL AND edited IS NULL
+                   AND NOT cleared AND release_id IN (SELECT value FROM json_each(?1))",
+                [id_list(&Vec::from_iter(existing.keys().copied()))],
+            )?;
             self.execute(
                 "DELETE FROM questions WHERE id IN (SELECT value FROM json_each(?1))",
                 [id_list(&changes.asked)],

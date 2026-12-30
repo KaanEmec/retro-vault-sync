@@ -6,6 +6,7 @@ use engine::catalog::edits::Edit;
 use engine::catalog::questions::{Proposal, QuestionState};
 use engine::catalog::releases::NewMedia;
 use engine::export::report::Renamed;
+use engine::import::{Choices, Overwrite, Rule};
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree, write};
 use formats::model::{Field, MediaType};
@@ -81,8 +82,10 @@ fn a_card_of_the_app_asks_only_about_what_was_changed_on_it() {
     rate("0.73");
     let card = tempdir().unwrap();
     export(&vault, &request(&vault, "es-de-linux", card.path()));
+    let asking = Overwrite { all: Rule::Ask, ..Overwrite::default() };
+    let asking = Choices { overwrite: asking, ..Choices::default() };
     let ask = || {
-        import(&vault, &read(card.path(), None));
+        import_with(&vault, &read(card.path(), None), &asking);
         let open = vault.catalog.questions(QuestionState::Open).unwrap();
         open.into_iter().map(|question| (question.release, question.proposal)).collect::<Vec<_>>()
     };

@@ -34,7 +34,7 @@ pub struct Choices {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<Limit>,
     /// What may replace media and details of games that the vault has.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Overwrite::is_usual")]
     pub overwrite: Overwrite,
 }
 
@@ -73,6 +73,11 @@ impl Choices {
     pub(super) fn takes(&self, kind: MediaType) -> bool {
         (self.include_videos || kind != MediaType::Video)
             && self.overwrite.rule(Kind::Media(kind)) != Rule::Skip
+    }
+
+    /// BIOS files and settings come along unless the import brings only media and details.
+    pub(super) fn takes_system_files(&self) -> bool {
+        !self.no_new_games && self.limit.is_none()
     }
 
     /// Whether an included game takes part: the limit holds it, and it is the game `in_vault`
@@ -298,7 +303,8 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         .iter()
         .map(|one| (&one.path, std::fs::metadata(&one.path).map_or(0, |about| about.len())));
     let mut system_bytes = 0;
-    for (path, size) in system.files.iter().map(|file| (&file.path, file.size)).chain(settings) {
+    let all = system.files.iter().map(|file| (&file.path, file.size)).chain(settings);
+    for (path, size) in all.filter(|_| choices.takes_system_files()) {
         note_lost(path);
         if !goal.compared.is_some_and(|known| known.files.contains(path)) {
             system_bytes += size_on_drive(size, block);
@@ -407,8 +413,14 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         staying_games: 0,
         restored: Vec::new(),
         media: Vec::new(),
-        system_files: source.system.files.iter().map(|file| file.path.clone()).collect(),
-        settings: source.system.settings.iter().map(|one| one.path.clone()).collect(),
+        system_files: (source.system.files.iter())
+            .filter(|_| choices.takes_system_files())
+            .map(|file| file.path.clone())
+            .collect(),
+        settings: (source.system.settings.iter())
+            .filter(|_| choices.takes_system_files())
+            .map(|one| one.path.clone())
+            .collect(),
         excluded: Vec::new(),
         saves: saves(source),
         notes: other_notes(source),
