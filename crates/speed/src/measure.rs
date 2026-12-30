@@ -14,8 +14,8 @@ pub struct Results {
 impl Results {
     pub fn new() -> Results {
         println!(
-            "\n{:<44}{:>6}{:>10}{:>10}{:>10}{:>10}",
-            "ms", "runs", "first", "median", "p95", "limit"
+            "\n{:<44}{:>6}{:>10}{:>10}{:>10}{:>10}{:>10}",
+            "ms", "runs", "first", "median", "p95", "limit", "peak MB"
         );
         Results { slow: Vec::new() }
     }
@@ -48,7 +48,10 @@ impl Results {
         times.sort();
         let at = |percent: usize| ms(times[(times.len() * percent).div_ceil(100) - 1]);
         let (runs, median, p95) = (times.len(), at(50), at(95));
-        println!("{name:<44}{runs:>6}{first:>10.1}{median:>10.1}{p95:>10.1}{limit:>10}");
+        let memory = peak_memory().map_or("?".into(), |megabytes| megabytes.to_string());
+        println!(
+            "{name:<44}{runs:>6}{first:>10.1}{median:>10.1}{p95:>10.1}{limit:>10}{memory:>10}"
+        );
         if median > limit as f64 {
             self.slow.push(name);
         }
@@ -80,8 +83,8 @@ fn processor() -> String {
     name.map_or("unknown processor".into(), |name| name.trim().to_string())
 }
 
-/// The most memory this process ever used, in MB. Only Unix tells.
-pub fn peak_memory() -> Option<u64> {
+/// The most memory this process has used so far, in MB. Only Unix tells.
+fn peak_memory() -> Option<u64> {
     #[cfg(unix)]
     {
         // Safety: the system fills the struct, which holds only numbers.

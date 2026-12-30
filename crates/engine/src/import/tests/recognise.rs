@@ -122,6 +122,22 @@ fn it_goes_on_where_it_stopped_and_reads_nothing_twice() {
     assert_eq!(open(), 0);
 }
 
+/// Counts how often games are looked up in the database.
+#[derive(Default)]
+struct LookUps(std::sync::atomic::AtomicUsize);
+
+impl Progress for LookUps {
+    fn report(&self, stage: &str, _: u64, _: u64, _: &str) {
+        self.0.fetch_add(usize::from(stage == "recognise"), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn look_ups(vault: &Vault, reference: &Reference) -> usize {
+    let count = LookUps::default();
+    recognise(vault, reference, &count).unwrap();
+    count.0.into_inner()
+}
+
 #[test]
 fn an_archive_is_recognised_only_when_all_its_games_are_one() {
     let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
@@ -220,4 +236,36 @@ fn without_its_game_database_a_vault_keeps_every_title_and_match() {
     import(&vault, &read(dir.path()));
     assert_eq!(releases(&vault), games);
     assert_eq!(vault.catalog.matches(&ids).unwrap(), matches);
+}
+
+#[test]
+fn a_game_that_changed_its_console_is_looked_up_again() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    write(dir.path(), "gb/Star Hoper.gb", &rom::gb(1));
+    let games = [("no-intro/snes.dat", "Star Hopper (Europe)", "", &b"another dump"[..])];
+    let reference = database(lists.path(), &games);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &reference, &()).unwrap();
+    let asked = || vault.catalog.questions(QuestionState::Open).unwrap().len();
+    assert_eq!(asked(), 0);
+    crate::manage::change_system(&vault, &[releases(&vault)[0].id], "snes").unwrap();
+    recognise(&vault, &reference, &()).unwrap();
+    assert_eq!(asked(), 1);
+}
+
+#[test]
+fn a_change_back_to_the_old_console_is_looked_up_again() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    write(dir.path(), "gb/Star Hoper.gb", &rom::gb(1));
+    let reference =
+        database(lists.path(), &[("no-intro/snes.dat", "Moon Garden (Japan)", "", &b"other"[..])]);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &reference, &()).unwrap();
+    crate::manage::change_system(&vault, &[releases(&vault)[0].id], "snes").unwrap();
+    assert_eq!((look_ups(&vault, &reference), look_ups(&vault, &reference)), (1, 0));
+    let change = vault.catalog.last_change().unwrap().unwrap().id;
+    crate::manage::undo(&vault, change).unwrap();
+    assert_eq!((look_ups(&vault, &reference), look_ups(&vault, &reference)), (1, 0));
 }

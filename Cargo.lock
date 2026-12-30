@@ -3411,6 +3411,7 @@ dependencies = [
  "engine",
  "fixtures",
  "formats",
+ "gamedb",
  "libc",
  "rusqlite",
  "tempfile",

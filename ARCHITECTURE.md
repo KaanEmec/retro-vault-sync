@@ -13,6 +13,7 @@ source ──reader──▶ SourceLibrary ──import──▶ vault ──exp
 | `crates/engine` | The vault, catalog, scanning, import, export. The only code that writes files. | Name a target, such as Onion, in its source. Differences belong in `data/rules/`. |
 | `crates/gamedb` | Builds the game database from DAT files (`data/gamedb/`) | Be linked into the app |
 | `crates/fixtures` | Invented libraries and folder snapshots for tests | Contain anything from a real game |
+| `crates/speed` | Measures the engine with an invented vault of 100,000 games | Be linked into the app |
 | `src-tauri` | Thin commands and events between window and engine, and the `vault` address that serves pictures. `commands.rs` lists every command | Hold logic |
 | `src` | The Svelte 5 window | Touch files or decide rules |
 | `data` | Rules, system names, folders, BIOS hashes, built by scripts in `data/build/` | Contain games, BIOS files or artwork |
