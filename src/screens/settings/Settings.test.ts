@@ -188,14 +188,18 @@ test('without an offered download the screen says so and takes a file', async ()
   expect(await screen.findByText('1 · 1 KB')).toBeVisible()
 })
 
-test('the offer beside an import is made until it is answered, and Not now ends it', async () => {
-  useApi(createMock().api)
-  const first = render(GameDatabase, { first: true })
+test('the offer beside an import is made while no database is installed', async () => {
+  const { api, world } = createMock()
+  useApi(api)
+  let later = 0
+  const offer = render(GameDatabase, { offer: true, onlater: () => later++ })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Not now' }))
-  expect(screen.queryByRole('region')).toBeNull()
-  first.unmount()
-  render(GameDatabase, { first: true })
+  expect(await screen.findByRole('region', { name: 'Game database' })).toHaveTextContent('48 MB')
+  await user.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(later).toBe(1)
+  offer.unmount()
+  world.gameDatabase = true
+  render(GameDatabase, { offer: true })
   await new Promise((done) => setTimeout(done))
   expect(screen.queryByRole('region')).toBeNull()
 })
