@@ -68,9 +68,11 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.targets }}
 
-      # No build cache: a release is built from nothing but the tag.
+      # No Rust build cache: a release is built from the tag alone.
       - run: npm ci
+      # Bash also on Windows: PowerShell drops the `--` before npm's arguments.
       - run: npm run tauri build -- ${{ matrix.args }}
+        shell: bash
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
