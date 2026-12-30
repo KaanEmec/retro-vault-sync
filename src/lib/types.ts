@@ -490,6 +490,8 @@ export interface ImportGroup {
   system: string | null
   /** The best guess when `system` is `null`. */
   suggestion: string | null
+  /** What the system or the guess comes from. `null` when the source itself says it. */
+  reason: string | null
   included: boolean
   games: number
   existingGames: number

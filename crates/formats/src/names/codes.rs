@@ -79,30 +79,6 @@ pub fn translation_language(code: &str) -> Option<&'static str> {
     })
 }
 
-pub fn usual_language(region: &str) -> Option<&'static str> {
-    Some(match region {
-        "USA" | "UK" | "Australia" | "New Zealand" | "Ireland" => "En",
-        "Japan" => "Ja",
-        "France" => "Fr",
-        "Germany" | "Austria" => "De",
-        "Spain" | "Mexico" | "Argentina" => "Es",
-        "Italy" => "It",
-        "Netherlands" => "Nl",
-        "Sweden" => "Sv",
-        "Norway" => "No",
-        "Denmark" => "Da",
-        "Finland" => "Fi",
-        "Poland" => "Pl",
-        "Russia" => "Ru",
-        "Portugal" => "Pt",
-        "Brazil" => "Pt-BR",
-        "Greece" => "El",
-        "Korea" => "Ko",
-        "China" | "Taiwan" | "Hong Kong" => "Zh",
-        _ => return None,
-    })
-}
-
 pub fn country(code: &str) -> Option<&'static str> {
     const CODES: [(&str, &str); 33] = [
         ("US", "USA"),

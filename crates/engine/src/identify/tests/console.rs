@@ -1,9 +1,9 @@
 //! Whole games: which evidence settles the console.
 
 use crate::group::group;
-use crate::identify::{Evidence, Identity, console_folders, identify, suggest_folder, types};
+use crate::identify::{Identity, console_folders, identify, types};
 use crate::scan::scan;
-use fixtures::{bytes, disc, layout_b, rom, tree, zip};
+use fixtures::{bytes, disc, rom, tree, zip};
 use formats::systems;
 use std::path::Path;
 
@@ -38,43 +38,31 @@ fn a_folder_without_a_console_name_is_known_by_its_discs() {
             files.iter().for_each(|(path, data)| fixtures::write(root, path, data));
         }
     });
-    let games: Vec<Identity> = games.into_iter().map(|(_, identity)| identity).collect();
-    assert_eq!(games.len(), 3);
-    assert!(games.iter().all(|game| game.evidence == Evidence::Content));
-    let (system, reason) = suggest_folder(&games).unwrap();
-    assert_eq!(system, "psx");
-    assert_eq!(
-        reason,
-        "3 of 3 games: PlayStation disc ABCD-00003, PlayStation disc ABCD-00002, PlayStation disc ABCD-00001"
-    );
-}
-
-#[test]
-fn every_disc_of_a_game_gives_its_id() {
-    let games = identities(layout_b);
-    let (_, voyage) = &games[0];
-    assert_eq!(voyage.system.as_deref(), Some("psx"));
-    let serials = [(Some(1), "ABCD-00001".to_string()), (Some(2), "ABCD-00002".to_string())];
-    assert_eq!(voyage.serials, serials);
+    let found: Vec<_> =
+        games.iter().map(|(_, game)| (game.system.as_deref(), game.reason.as_str())).collect();
+    let disc = |reason| (Some("psx"), reason);
+    let expected =
+        ["ABCD-00003", "ABCD-00002", "ABCD-00001"].map(|id| format!("PlayStation disc {id}"));
+    assert_eq!(found, expected.each_ref().map(|reason| disc(reason.as_str())));
 }
 
 #[test]
 fn a_lone_bin_gives_candidates_and_no_answer() {
     let unknown = one("Orbit.bin", &bytes(1, 4096));
-    assert_eq!((unknown.system, unknown.evidence), (None, Evidence::FileType));
+    assert_eq!((unknown.system, &*unknown.reason), (None, "file type of several consoles"));
     for system in ["megadrive", "psx", "atari2600"] {
         assert!(unknown.candidates.iter().any(|candidate| candidate == system));
     }
     // Its folder settles it, and its content even more so.
     let by_folder = one("Mega Drive/Orbit.bin", &bytes(1, 4096));
     assert_eq!(
-        (by_folder.system.as_deref(), by_folder.evidence),
-        (Some("megadrive"), Evidence::Folder)
+        (by_folder.system.as_deref(), &*by_folder.reason),
+        (Some("megadrive"), "in the folder for Sega Mega Drive / Genesis")
     );
     let by_content = one("Orbit.bin", &rom::mega_drive(1));
     assert_eq!(
-        (by_content.system.as_deref(), by_content.evidence),
-        (Some("megadrive"), Evidence::Content)
+        (by_content.system.as_deref(), &*by_content.reason),
+        (Some("megadrive"), "Mega Drive game GM 00000000-00")
     );
 }
 
@@ -82,7 +70,7 @@ fn a_lone_bin_gives_candidates_and_no_answer() {
 fn content_wins_over_the_folder_and_the_folder_over_the_type() {
     let misplaced =
         one("snes/Orbit.zip", &zip(&[("readme.txt", b"hi"), ("Orbit.bin", &rom::nes(1))]));
-    assert_eq!((misplaced.system.as_deref(), misplaced.evidence), (Some("nes"), Evidence::Content));
+    assert_eq!((misplaced.system.as_deref(), &*misplaced.reason), (Some("nes"), "NES game"));
 
     // Launchers accept both types there.
     let accepted = one("GBC/Orbit.gb", b"no header");
@@ -93,7 +81,10 @@ fn content_wins_over_the_folder_and_the_folder_over_the_type() {
     assert_eq!(contradiction.candidates, ["snes", "gba"]);
 
     let by_type = one("Shelf/Orbit.gba", b"no header");
-    assert_eq!((by_type.system.as_deref(), by_type.evidence), (Some("gba"), Evidence::FileType));
+    assert_eq!(
+        (by_type.system.as_deref(), &*by_type.reason),
+        (Some("gba"), "file type of one console")
+    );
 }
 
 #[test]
@@ -101,7 +92,7 @@ fn a_folder_picks_between_consoles_that_share_a_format() {
     let chd = disc::chd(1, b"CHT2", None);
     assert_eq!(one("saturn/Orbit.chd", &chd).system.as_deref(), Some("saturn"));
     let alone = one("Orbit.chd", &chd);
-    assert_eq!((alone.system, alone.evidence), (None, Evidence::Content));
+    assert_eq!(alone.system, None);
     assert!(alone.candidates.len() > 3);
     let rom = rom::snes(1, false);
     assert_eq!(one("satellaview/Orbit.sfc", &rom).system.as_deref(), Some("satellaview"));
@@ -137,7 +128,6 @@ fn a_dreamcast_disc_is_known_by_its_third_track() {
     let games = identities(|root| tree(root, &files));
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].1.system.as_deref(), Some("dreamcast"));
-    assert_eq!(games[0].1.serials, [(None, "T-00000".to_string())]);
 }
 
 #[test]
@@ -152,7 +142,7 @@ fn an_unpacked_game_is_known_by_its_title_id() {
     });
     let found: Vec<_> = games.iter().map(|(_, game)| game.system.as_deref()).collect();
     assert_eq!(found, [Some("ps4"), Some("psvita"), None]);
-    assert_eq!(games[0].1.serials, [(None, "CUSA00001".to_string())]);
+    assert_eq!(games[0].1.reason, "unpacked game CUSA00001");
     assert_eq!(games[2].1.candidates, ["ps4", "psvita"]);
 }
 
@@ -179,7 +169,7 @@ fn names_below_a_console_folder_are_no_consoles() {
 }
 
 #[test]
-fn a_mixed_folder_gets_no_single_suggestion() {
+fn a_mixed_folder_is_split_by_content() {
     let games = identities(|root| {
         tree(
             root,
@@ -192,8 +182,6 @@ fn a_mixed_folder_gets_no_single_suggestion() {
     });
     let found: Vec<_> = games.iter().filter_map(|(_, game)| game.system.as_deref()).collect();
     assert_eq!(found, ["megadrive", "nes", "gba"]);
-    let games: Vec<Identity> = games.into_iter().map(|(_, game)| game).collect();
-    assert_eq!(suggest_folder(&games), None);
 }
 
 #[test]

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Builds data/players.tsv (which emulator opens which file type), data/emulator-names.tsv
-(other names of the same emulators) and data/android-players.tsv (Android emulators and how
-each is handed a game).
+"""Builds data/players.tsv (which emulator opens which file type) and data/emulator-names.tsv
+(other names of the same emulators).
 
 Usage, from the repository root: python3 -I data/build/players.py <cache folder>
 Missing inputs are downloaded into the cache folder at the pinned commits below.
@@ -9,12 +8,9 @@ Missing inputs are downloaded into the cache folder at the pinned commits below.
 import collections, csv, io, os, re, sys, tarfile, urllib.request
 import xml.etree.ElementTree as ET
 
-ESDE = "https://gitlab.com/es-de/emulationstation-de/-/raw/6cfa6f8d830fe913e30112e9041d62bb185d4741/resources/systems/android"
 INPUTS = {
     "core-info.tar.gz": "https://codeload.github.com/libretro/libretro-core-info/tar.gz/949b1ff",
     "retrobat-es_systems.cfg": "https://raw.githubusercontent.com/RetroBat-Official/retrobat/fa66f68/system/templates/emulationstation/es_systems.cfg",
-    "es-find-android.xml": f"{ESDE}/es_find_rules.xml",
-    "es-systems-android.xml": f"{ESDE}/es_systems.xml",
 }
 SYSTEMS = {"genesis": "megadrive", "megacd": "segacd", "tg16": "pcengine", "tg-cd": "pcenginecd",
            "famicom": "nes", "sfc": "snes", "gamecube": "gc", "3ds": "n3ds"}
@@ -160,26 +156,6 @@ def refusals(system, emulator):
             yield (f"{name}/{core}", "retrobat", system, "", " ".join(sorted(refused - common)))
 
 
-ACCESS = [("%ROMSAF%", "folder-grant"), ("%ROMPROVIDER%", "one-file"), ("%INJECT%", "contents"),
-          ("%FILEINJECT%", "contents"), ("%ROM%", "all-files")]
-
-
-def android(find_rules, systems):
-    packages = {}
-    for emulator in ET.fromstring(find_rules).iter("emulator"):
-        packages[emulator.get("name")] = [e.text.strip().partition("/") for e in emulator.iter("entry")]
-    for system in ET.fromstring(systems).iter("system"):
-        name = system.findtext("name")
-        for command in system.findall("command"):
-            text = command.text or ""
-            used = re.match(r"%EMULATOR_([^%]+)%", text)
-            if not used or used[1] == "RETROARCH":
-                continue
-            access = next((a for token, a in ACCESS if token in text), "none")
-            for package, _, activity in packages.get(used[1], []):
-                yield (SYSTEMS.get(name, name), command.get("label") or used[1], package, activity, access)
-
-
 def main(cache):
     os.makedirs(cache, exist_ok=True)
     known = list(cores(fetch(cache, "core-info.tar.gz")))
@@ -191,8 +167,6 @@ def main(cache):
         names.setdefault(emulator, []).extend(others)
     write("emulator-names.tsv", ("emulator", "names"), [(e, " | ".join(n)) for e, n in names.items()])
     write("players.tsv", ("emulator", "list", "systems", "accepts", "refuses"), rows)
-    found = android(fetch(cache, "es-find-android.xml"), fetch(cache, "es-systems-android.xml"))
-    write("android-players.tsv", ("system", "label", "package", "activity", "access"), found)
 
 
 if __name__ == "__main__":

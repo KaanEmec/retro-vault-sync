@@ -16,31 +16,19 @@ use content::{Content, read_at, sniff};
 use formats::descriptors;
 use formats::model::Note;
 use formats::systems;
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Cursor, Read};
 
-/// What settled the console, or what the candidates come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Evidence {
-    Content,
-    Folder,
-    FileType,
-    Nothing,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Identity {
     /// `None` when it must be asked.
     pub system: Option<String>,
     /// The likeliest first, `system` included.
     pub candidates: Vec<String>,
-    pub evidence: Evidence,
-    /// For the person, such as `PlayStation disc ABCD-12345`.
+    /// What settled the console, or what the candidates come from, for the person. Such as
+    /// `PlayStation disc ABCD-12345`.
     pub reason: String,
-    /// Ids found in the content, with the number of their disc.
-    pub serials: Vec<(Option<u32>, String)>,
     pub notes: Vec<Note>,
 }
 
@@ -68,22 +56,9 @@ pub fn console_folders(scan: &Scan) -> Consoles {
 }
 
 pub fn identify(scan: &Scan, game: &Game, consoles: &Consoles) -> Identity {
-    let mut identity = Identity {
-        system: None,
-        candidates: Vec::new(),
-        evidence: Evidence::Nothing,
-        reason: String::new(),
-        serials: Vec::new(),
-        notes: Vec::new(),
-    };
+    let mut identity = Identity::default();
     let contents = contents(scan, game);
     for (part, content) in &contents {
-        if let Some(serial) = &content.serial {
-            let known = identity.serials.iter().any(|(disc, _)| *disc == part.disc);
-            if !known {
-                identity.serials.push((part.disc, serial.clone()));
-            }
-        }
         if let Some((code, text)) = &content.problem {
             identity.notes.push(note(code, scan.full_path(&part.path), text));
         }
@@ -103,8 +78,7 @@ fn decide(
     folder: Option<&str>,
     file_types: &[String],
 ) {
-    let mut answer = |evidence, system: Option<&str>, candidates: &[&str], reason: String| {
-        identity.evidence = evidence;
+    let mut answer = |system: Option<&str>, candidates: &[&str], reason: String| {
         identity.system = system.map(str::to_string);
         identity.candidates = candidates.iter().map(|id| id.to_string()).collect();
         identity.reason = reason;
@@ -117,18 +91,13 @@ fn decide(
         let picked = folder.filter(|folder| content.systems.contains(folder) || !content.sure);
         match picked {
             Some(folder) if !content.sure => {
-                answer(
-                    Evidence::Folder,
-                    Some(folder),
-                    &[folder],
-                    format!("{what}, {}", folder_reason(folder)),
-                );
+                answer(Some(folder), &[folder], format!("{what}, {}", folder_reason(folder)));
             }
-            Some(folder) => answer(Evidence::Content, Some(folder), &[folder], what),
+            Some(folder) => answer(Some(folder), &[folder], what),
             None if content.sure => {
-                answer(Evidence::Content, Some(content.systems[0]), &content.systems[..1], what);
+                answer(Some(content.systems[0]), &content.systems[..1], what);
             }
-            None => answer(Evidence::Content, None, &content.systems, what),
+            None => answer(None, &content.systems, what),
         }
         return;
     }
@@ -145,41 +114,19 @@ fn decide(
                 && !file_types.iter().any(|file_type| types::accepts(folder, file_type)) =>
         {
             let reason = format!("a file for {}, but {}", name_of(only), folder_reason(folder));
-            answer(Evidence::Folder, None, &[folder, only], reason);
+            answer(None, &[folder, only], reason);
         }
-        (Some(folder), _) => {
-            answer(Evidence::Folder, Some(folder), &[folder], folder_reason(folder))
-        }
+        (Some(folder), _) => answer(Some(folder), &[folder], folder_reason(folder)),
         (None, []) => {}
         (None, [only]) => {
-            answer(
-                Evidence::FileType,
-                Some(only),
-                &consoles,
-                "file type of one console".to_string(),
-            );
+            answer(Some(only), &consoles, "file type of one console".to_string());
         }
-        (None, _) => {
-            answer(Evidence::FileType, None, &consoles, "file type of several consoles".to_string())
-        }
+        (None, _) => answer(None, &consoles, "file type of several consoles".to_string()),
     }
 }
 
 fn name_of(system: &str) -> &str {
     systems::get(system).map_or(system, |system| system.name)
-}
-
-/// The console of a folder whose name says nothing, when all its known games agree, and why.
-pub fn suggest_folder(games: &[Identity]) -> Option<(String, String)> {
-    let mut reasons: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for game in games.iter().filter(|game| game.evidence != Evidence::Nothing) {
-        if let Some(system) = &game.system {
-            reasons.entry(system).or_default().push(&game.reason);
-        }
-    }
-    let (system, reasons) = reasons.pop_first().filter(|_| reasons.is_empty())?;
-    let shown = reasons.iter().take(3).copied().collect::<Vec<_>>().join(", ");
-    Some((system.to_string(), format!("{} of {} games: {shown}", reasons.len(), games.len())))
 }
 
 /// The folders above a file or folder, the nearest first and the root last.

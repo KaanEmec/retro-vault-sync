@@ -66,6 +66,8 @@ pub(super) struct Group {
     pub folder: String,
     pub system: Option<String>,
     pub suggestion: Option<String>,
+    /// What the console or the suggestion comes from. `None` when the launcher itself says it.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -256,6 +258,7 @@ impl Source {
         let system = tree.system_of(&game.entry);
         let mut known = system.system.clone();
         let mut candidate = None;
+        let mut reason = None;
         // A folder that the launcher itself ties to a console needs no second opinion.
         if known.is_none() {
             let identity = identify::identify(&tree.scan, game, &tree.consoles);
@@ -263,8 +266,9 @@ impl Source {
             let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
             candidate = identity.candidates.first().cloned().or_else(by_name);
             known = identity.system;
+            reason = Some(identity.reason).filter(|reason| !reason.is_empty());
         }
-        let group = self.group(&system.folder, system.system.is_some(), known, candidate);
+        let group = self.group(&system.folder, system.system.is_some(), known, candidate, reason);
         let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
         let found = is_arcade.then(|| arcade::inspect(&tree.scan, game, lists)).flatten();
 
@@ -337,6 +341,7 @@ impl Source {
         from_folder: bool,
         system: Option<String>,
         candidate: Option<String>,
+        reason: Option<String>,
     ) -> usize {
         let id = match &system {
             Some(system) if !from_folder => format!("{folder}/{system}"),
@@ -348,7 +353,7 @@ impl Source {
             return index;
         }
         let suggestion = candidate.filter(|_| system.is_none());
-        self.groups.push(Group { id, folder: folder.to_string(), system, suggestion });
+        self.groups.push(Group { id, folder: folder.to_string(), system, suggestion, reason });
         self.groups.len() - 1
     }
 

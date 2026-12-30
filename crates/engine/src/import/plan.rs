@@ -123,6 +123,8 @@ pub struct PlannedGroup {
     pub folder: String,
     pub system: Option<String>,
     pub suggestion: Option<String>,
+    /// What the console or the suggestion comes from, for the person.
+    pub reason: Option<String>,
     pub included: bool,
     pub games: usize,
     pub existing_games: usize,
@@ -296,6 +298,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
             folder: group.folder.clone(),
             system: system.map(str::to_string),
             suggestion: group.suggestion.clone(),
+            reason: group.reason.clone(),
             included,
             games: 0,
             existing_games: 0,

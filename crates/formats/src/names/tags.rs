@@ -32,7 +32,6 @@ impl<'a> Segment<'a> {
 pub enum Tag {
     Regions(Vec<&'static str>),
     Languages(Vec<String>),
-    LanguageCount(u32),
     Revision(String),
     Disc(Disc),
     Track(u32),
@@ -42,7 +41,7 @@ pub enum Tag {
     TitleId(String),
     /// A translation code says both that it is one and into which language.
     Several(Vec<Tag>),
-    /// Understood, and nothing to keep, such as `[UPD]` beside an update id.
+    /// Understood, and nothing to keep: `[UPD]` beside an update id, or `(M3)` for three languages.
     Ignored,
 }
 
@@ -53,8 +52,8 @@ pub struct Disc {
     pub side: Option<char>,
 }
 
-/// Also says whether a bracket was left open. An unmatched opener is title text.
-pub fn segments(stem: &str) -> (Vec<Segment<'_>>, bool) {
+/// An unmatched opener is title text.
+pub fn segments(stem: &str) -> Vec<Segment<'_>> {
     // Matching in one pass keeps hostile names with many openers linear.
     let mut closer = std::collections::HashMap::new();
     let (mut round, mut square) = (Vec::new(), Vec::new());
@@ -67,7 +66,6 @@ pub fn segments(stem: &str) -> (Vec<Segment<'_>>, bool) {
             _ => {}
         }
     }
-    let unmatched = !round.is_empty() || !square.is_empty();
 
     let mut segments = Vec::new();
     let mut text_start = 0;
@@ -95,7 +93,7 @@ pub fn segments(stem: &str) -> (Vec<Segment<'_>>, bool) {
         text_start = skip_to;
     }
     text(text_start, stem.len(), &mut segments);
-    (segments, unmatched)
+    segments
 }
 
 pub fn detect(segments: &[Segment], extension: &str) -> Style {
@@ -231,8 +229,8 @@ fn round_tag(inner: &str, style: Style, dumps: bool) -> Option<Tag> {
     if is_iso_date(inner) {
         return Some(Tag::Date(inner.to_string()));
     }
-    if let Some(n) = inner.strip_prefix('M').filter(|n| is_digits(n)) {
-        return n.parse().ok().map(Tag::LanguageCount);
+    if inner.strip_prefix('M').is_some_and(is_digits) {
+        return Some(Tag::Ignored);
     }
     word_flag(inner)
 }
@@ -277,8 +275,8 @@ fn tosec_tag(inner: &str) -> Option<Tag> {
             .all(|c| LANGUAGES.contains(&c.as_str()))
             .then_some(Tag::Languages(codes));
     }
-    if let Some(n) = inner.strip_prefix('M').filter(|n| is_digits(n)) {
-        return n.parse().ok().map(Tag::LanguageCount);
+    if inner.strip_prefix('M').is_some_and(is_digits) {
+        return Some(Tag::Ignored);
     }
     if inner == "demo" || inner.starts_with("demo-") {
         return flag(Flag::Demo, inner.strip_prefix("demo-").unwrap_or(""));

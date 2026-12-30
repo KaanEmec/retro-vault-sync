@@ -34,7 +34,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 ## Emulators
 
-`players.tsv`, `emulator-names.tsv` and `android-players.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68), ES-DE's Android rules (MIT, commit 6cfa6f8) and the loaders of the standalone emulators.
+`players.tsv` and `emulator-names.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68) and the loaders of the standalone emulators.
 
 ## Game database
 
