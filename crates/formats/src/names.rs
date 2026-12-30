@@ -10,7 +10,7 @@ mod title;
 #[cfg(test)]
 mod tests;
 
-pub use title::title_key;
+pub use title::{sort as sort_title, title_key};
 
 use crate::model::{Field, Fields};
 use tags::{Segment, Tag};
@@ -129,10 +129,7 @@ impl FileName {
             }
         };
         put(Field::Title, self.title.clone());
-        // The same one would keep its place in the order after the person changes the title.
-        if self.sort_title != self.title {
-            put(Field::SortTitle, self.sort_title.clone());
-        }
+        put(Field::SortTitle, self.sort_title.clone());
         put(Field::AltTitles, self.alt_title.clone().unwrap_or_default());
         put(Field::Region, self.regions.join("; "));
         put(Field::Language, self.languages.join("; "));

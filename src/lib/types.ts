@@ -614,13 +614,16 @@ export interface ExportMedia {
 
 export interface Loss {
   /** `edit`: a detail the person changed. `field` and `media`: the target has no place for it.
-   *  `renamed`: the file gets another name there. */
-  kind: 'edit' | 'field' | 'media' | 'renamed'
+   *  `renamed`: the file gets another name there. `unknown`: fields that only the old
+   *  library knows. */
+  kind: 'edit' | 'field' | 'media' | 'renamed' | 'unknown'
   field: Field | null
   mediaKind: MediaType | null
   games: number
   /** One game to show: the vault's value and what the destination will show. */
   example: { title: string; vault: string; destination: string } | null
+  /** Names of the unknown fields. */
+  names?: string | null
 }
 
 /** Games that may not start, grouped by one cause. */

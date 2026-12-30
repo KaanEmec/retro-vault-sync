@@ -5,6 +5,7 @@ use super::files::{Status, StoredFile, check_relative, stored_file};
 use super::{CHUNK, Catalog, id_list, named};
 use crate::Result;
 use formats::model::{Field, MediaType, SourceEntry};
+use formats::names::sort_title;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -127,6 +128,21 @@ pub struct Match {
 }
 
 impl Release {
+    /// A sort title that the app worked out itself belongs to the title of that time. It changes
+    /// with the title, and one that says the same as the title is none.
+    fn follow_title(&mut self) {
+        let title = self.shown(Field::Title).unwrap_or_default();
+        let new = Some(sort_title(title)).filter(|new| new != title);
+        let Some(sort) = self.fields.get_mut(&Field::SortTitle) else { return };
+        if sort.source.is_some() || sort.is_personal() {
+            return;
+        }
+        match new {
+            Some(new) => sort.imported = Some(new),
+            None => _ = self.fields.remove(&Field::SortTitle),
+        }
+    }
+
     /// The value to show and export, or `None` when there is none or it was cleared.
     pub fn shown(&self, field: Field) -> Option<&str> {
         self.fields.get(&field)?.shown()
@@ -390,6 +406,7 @@ impl Catalog {
                 release.fields.insert(field, value);
             }
         }
+        releases.values_mut().for_each(Release::follow_title);
         for (id, part) in self.parts(&list)? {
             if let Some(release) = releases.get_mut(&id) {
                 release.parts.push(part);

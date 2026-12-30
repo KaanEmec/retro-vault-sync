@@ -8,6 +8,7 @@ use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{Status, StoredFile};
 use crate::catalog::releases::{Part, Release, ReleaseKind, Role};
+use crate::catalog::sources::Origin;
 use crate::progress::Progress;
 use formats::arcade;
 use formats::model::{ExportGame, Field, Fields};
@@ -59,10 +60,12 @@ pub(super) fn gather(
         for batch in ids.chunks(BATCH) {
             progress.check()?;
             progress.report("reading", drafts.len() as u64, total, "");
+            let mut origins = catalog.origins(batch)?;
             for release in catalog.releases(batch)? {
                 // Its game isn't in the vault.
                 if release.kind != ReleaseKind::Orphan {
-                    drafts.push(draft(request, target, folders, &release, &mut losses));
+                    let origin = origins.remove(&release.id).unwrap_or_default();
+                    drafts.push(draft(request, target, folders, &release, &origin, &mut losses));
                 }
             }
         }
@@ -92,11 +95,13 @@ fn draft(
     target: &Target,
     folders: &'static FolderSet,
     release: &Release,
+    origin: &Origin,
     losses: &mut Losses,
 ) -> Draft {
     let folder = folders.for_system(&release.system);
     let with_playlists = folder.is_some_and(|folder| shows_playlists(target, folder, release));
-    let placed = layout::place(release, target.roms.discs, with_playlists);
+    let mut placed = layout::place(release, target.roms.discs, with_playlists);
+    placed.move_into(&layout::subfolder(target, release, &origin.folder));
     let excluded = match folder {
         None => Some(Reason::NoConsole),
         Some(_) => missing_part(release),
@@ -113,6 +118,7 @@ fn draft(
     };
     if excluded.is_none() && release.kind != ReleaseKind::Needed {
         losses.add(target, release, &listed, &choices, &request.without);
+        losses.add_unknown(release, &origin.unknown);
     }
     let apart = release.parts.iter().filter(|part| !is_exported(part));
     Draft {

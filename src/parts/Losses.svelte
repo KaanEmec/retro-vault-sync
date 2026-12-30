@@ -12,6 +12,7 @@
   ])
   function name({ kind, field, mediaKind }: Loss): string {
     if (mediaKind) return text.media[mediaKind]
+    if (kind === 'unknown') return text.export.unknownFields
     if (!field) return text.export.renamedFiles
     return kind === 'edit' ? text.export.edited(field) : text.fields[field]
   }
@@ -20,7 +21,9 @@
 {#each sorted as loss, i (i)}
   <Info name={name(loss)}>
     {text.common.games(loss.games)}
-    {#if loss.example}
+    {#if loss.names}
+      <br /><small>{loss.names}</small>
+    {:else if loss.example}
       <br /><small>{text.export.example(loss.example.vault, loss.example.destination)}</small>
     {/if}
   </Info>

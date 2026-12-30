@@ -4,7 +4,8 @@ use crate::catalog::releases::{Part, Release, Role};
 use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
-use formats::rules::DiscLayout;
+use formats::names::title_key;
+use formats::rules::{DiscLayout, Target};
 use std::collections::BTreeSet;
 
 /// Names that say nothing about the game. Two such games in one folder would be one file.
@@ -24,6 +25,40 @@ pub(super) struct Placed {
     pub locked: bool,
     /// Name of the launched file before it got the number it has in the vault.
     pub renamed_from: Option<String>,
+}
+
+impl Placed {
+    /// Puts all files into a folder below the console folder.
+    pub fn move_into(&mut self, folder: &str) {
+        let files = self.files.iter_mut().map(|(_, path)| path);
+        let playlist = self.playlist.iter_mut().map(|(path, _)| path);
+        for path in files.chain(playlist).chain(&mut self.discs).chain([&mut self.entry]) {
+            *path = join(folder, path);
+        }
+    }
+}
+
+/// The folders that the game had below its console folder, as far as the target looks into them.
+/// The game's own folder isn't one of them, because every target has its own rule for that.
+pub(super) fn subfolder(target: &Target, release: &Release, had: &str) -> String {
+    // Parents, BIOS and device sets are found beside each other.
+    if !target.roms.subfolders || arcade::has_sets(&release.system) {
+        return String::new();
+    }
+    let mut folders: Vec<&str> = had.split('/').filter(|name| !name.is_empty()).collect();
+    if folders.iter().any(|name| name.starts_with('.')) {
+        return String::new();
+    }
+    let lead = release.parts.iter().find(|part| part.is_entry).or(release.parts.first());
+    let title = |name: &str| title_key(&names::parse(name, false).title);
+    let is_own = |folder: &str| {
+        lead.is_some_and(|lead| title(&format!("{folder}.m3u")) == title(base_name(&lead.name)))
+    };
+    if folders.last().is_some_and(|folder| is_own(folder)) {
+        folders.pop();
+    }
+    folders.truncate(target.roms.max_depth.map_or(usize::MAX, |most| most as usize));
+    folders.join("/")
 }
 
 pub(super) fn base_name(path: &str) -> &str {

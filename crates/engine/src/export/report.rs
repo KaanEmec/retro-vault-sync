@@ -29,6 +29,8 @@ formats::named_enum! {
         Alternate = "alternate",
         /// Kept, but not exactly.
         Changed = "changed",
+        /// Fields of the old library that the app doesn't know.
+        Unknown = "unknown",
     }
 }
 
@@ -40,7 +42,8 @@ pub struct Loss {
     pub media: Option<MediaType>,
     pub games: usize,
     pub example: Option<Example>,
-    /// What changes, for [`LossKind::Changed`].
+    /// What changes, for [`LossKind::Changed`], and the names of the fields, for
+    /// [`LossKind::Unknown`].
     pub detail: Option<String>,
 }
 
@@ -137,6 +140,13 @@ impl Loss {
                 let detail = self.detail.iter().map(|detail| format!(": {detail}"));
                 format!("{count} {} {verb}{}.", field(noun), detail.collect::<String>())
             }
+            LossKind::Unknown => {
+                let names = self.detail.as_deref().unwrap_or_default();
+                format!(
+                    "{count} {games} {have} fields that only the old library knows. They stay in \
+                     the vault: {names}."
+                )
+            }
         }
     }
 }
@@ -177,7 +187,12 @@ fn noun(field: Field) -> [&'static str; 2] {
 pub(super) struct Losses {
     found: BTreeMap<(LossKind, Option<Field>, Option<MediaType>), Loss>,
     pub covers: Vec<ChosenCover>,
+    /// Names of fields that the app doesn't know.
+    unknown: BTreeSet<String>,
 }
+
+/// More field names than this say nothing more.
+const MOST_NAMES: usize = 8;
 
 impl Losses {
     /// `listed` is the game as the lists get it. Its file name shows where no title does.
@@ -246,6 +261,17 @@ impl Losses {
         }
     }
 
+    pub fn add_unknown(&mut self, release: &Release, names: &[String]) {
+        if let Some(name) = names.first() {
+            self.count(LossKind::Unknown, None, None, None).get_or_insert_with(|| Example {
+                title: release.title().into(),
+                vault: name.clone(),
+                destination: String::new(),
+            });
+            self.unknown.extend(names.iter().map(|name| name.trim_start_matches('@').to_string()));
+        }
+    }
+
     fn count(
         &mut self,
         kind: LossKind,
@@ -265,7 +291,15 @@ impl Losses {
         &mut loss.example
     }
 
-    pub fn finish(self) -> (Vec<Loss>, Vec<ChosenCover>) {
+    pub fn finish(mut self) -> (Vec<Loss>, Vec<ChosenCover>) {
+        let mut names: Vec<String> = self.unknown.into_iter().collect();
+        if names.len() > MOST_NAMES {
+            let more = names.split_off(MOST_NAMES - 1).len();
+            names.push(format!("and {more} more"));
+        }
+        if let Some(unknown) = self.found.get_mut(&(LossKind::Unknown, None, None)) {
+            unknown.detail = Some(names.join(", "));
+        }
         (self.found.into_values().collect(), self.covers)
     }
 }

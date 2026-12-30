@@ -914,6 +914,7 @@ export const text = {
     noFiles: 'No files',
     more: 'Show more',
     renamedFiles: 'File names',
+    unknownFields: 'Fields that only the old library knows',
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
     again: 'Export again',

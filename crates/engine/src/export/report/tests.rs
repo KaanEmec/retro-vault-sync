@@ -6,6 +6,7 @@ use crate::export::testing::{one_file, planned, restarted, single, whole};
 use crate::export::write::write;
 use crate::testing::{details, media, part, put, vault, voyage};
 use crate::vault::Vault;
+use formats::model::SourceEntry;
 use formats::rules;
 use std::collections::HashSet;
 
@@ -57,7 +58,8 @@ fn export_report_accounts_for_every_detail_and_picture() {
     let values: Vec<(Field, &str)> =
         Field::ALL.iter().map(|field| (*field, value(*field))).collect();
     let mut release = one_file(&vault, "gba", "orbit", "gba");
-    release.details = details(None, &values);
+    let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    release.details = details(Some(source), &values);
     for kind in MediaType::ALL {
         let kinds = match kind {
             MediaType::Video => "mp4",
@@ -123,6 +125,28 @@ fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
         losses[0].text(),
         "1 release date changes: a missing month or day becomes the first."
     );
+}
+
+#[test]
+fn export_report_names_unknown_fields_once_for_all_games() {
+    let (dir, vault) = vault();
+    let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    for (title, extra) in [
+        ("Orbit", vec![("shelf", "B2"), ("@id", "7"), ("mood", "")]),
+        ("Drift", vec![("shelf", "C1")]),
+        ("Tide", vec![]),
+    ] {
+        let id = single(&vault, "gba", title, "gba");
+        let extra = extra.into_iter().map(|(name, value)| (name.into(), value.into())).collect();
+        let (key, folder) = (format!("gba/{title}.gba"), "gba".into());
+        let entry = SourceEntry { key, folder, extra, ..SourceEntry::default() };
+        vault.catalog.keep_record(source, Some(id), &entry).unwrap();
+    }
+    let losses = report(&vault, "es-de-linux", &dir.path().join("card"), &["gba"]).losses;
+    let texts: Vec<_> = losses.iter().map(Loss::text).collect();
+    let line = "2 games have fields that only the old library knows. They stay in the vault: id, \
+                shelf.";
+    assert_eq!(texts, [line]);
 }
 
 #[test]

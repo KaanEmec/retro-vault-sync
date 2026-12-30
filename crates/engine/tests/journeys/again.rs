@@ -185,11 +185,19 @@ fn games_with_one_file_name_arrive_side_by_side_with_their_own_titles_and_covers
     let (_dir, vault) = new_vault();
     import(&vault, &read(home.path(), None));
     let renamed = [Renamed { from: "Flight.gba".into(), to: "Flight (2).gba".into() }];
-    for target in TARGETS {
+    // TrimUI looks into folders, and has one folder for the pictures of a console all the same.
+    for target in TARGETS.into_iter().chain(["knulli", "trimui"]) {
         let card = tempdir().unwrap();
+        match target {
+            "knulli" => write(card.path(), "system/knulli.conf", b""),
+            "trimui" => write(card.path(), "Emus/note.txt", b""),
+            _ => {}
+        }
         let report = export(&vault, &request(&vault, target, card.path()));
         assert_eq!((report.games, &report.skipped[..]), (2, &[][..]), "{target}");
         assert_eq!(report.renamed, renamed, "{target}");
+        let names = files(card.path());
+        assert!(names.contains(&"Flight.gba".into()) && names.contains(&"Flight (2).gba".into()));
         if ["retroarch-linux", "minui"].contains(&target) {
             continue;
         }
