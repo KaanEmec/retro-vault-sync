@@ -472,18 +472,10 @@ impl Settle<'_> {
             if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
                 continue;
             }
-            let kind = Kind::Media(new.kind);
             let had = had.get(&new.kind).copied().unwrap_or_default();
-            let rule = self.overwrite.rule(kind);
+            let rule = self.overwrite.rule(Kind::Media(new.kind));
             let is_first = seen.insert(new.kind);
-            let placing =
-                match placing(rule, had, self.answers.of(kind, self.game, had.chosen), is_first) {
-                    // A picture that may have been made smaller never takes the place of the main
-                    // one. It comes beside it, where the person can choose it.
-                    Placing::Main { .. } | Placing::Ask if new.smaller => Placing::Link,
-                    placing => placing,
-                };
-            match placing {
+            match self.place(new.kind, had, is_first, new.smaller) {
                 Placing::Leave => {}
                 Placing::Link => {
                     brought.kept += usize::from(rule == Rule::Overwrite && had.chosen && is_first);
@@ -542,12 +534,26 @@ impl Settle<'_> {
         brings
     }
 
-    /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
-    pub fn count_media(&self, kind: MediaType, had: Had, effects: &mut Effects) {
+    /// Where a new picture goes. One that may have been made smaller never takes the place of
+    /// the main one, and isn't asked about. It comes beside it, where the person can choose it.
+    fn place(&self, kind: MediaType, had: Had, is_first: bool, smaller: bool) -> Placing {
         let rule = self.overwrite.rule(Kind::Media(kind));
-        let answer = self.answers.of(Kind::Media(kind), self.game, had.chosen);
-        effects.questions += usize::from(rule == Rule::Ask);
-        match placing(rule, had, answer, true) {
+        match placing(
+            rule,
+            had,
+            self.answers.of(Kind::Media(kind), self.game, had.chosen),
+            is_first,
+        ) {
+            Placing::Main { .. } | Placing::Ask if smaller => Placing::Link,
+            placing => placing,
+        }
+    }
+
+    /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
+    pub fn count_media(&self, kind: MediaType, had: Had, smaller: bool, effects: &mut Effects) {
+        let rule = self.overwrite.rule(Kind::Media(kind));
+        effects.questions += usize::from(rule == Rule::Ask && !smaller);
+        match self.place(kind, had, true, smaller) {
             Placing::Main { .. } => effects.replaced += 1,
             Placing::Ask => effects.unanswered += 1,
             Placing::Link => {

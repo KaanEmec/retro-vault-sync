@@ -406,10 +406,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             for picture in &game.media {
                 let had = had.and_then(|had| had.get(&picture.kind)).copied().unwrap_or_default();
                 let is_held = goal.compared.is_some_and(|c| c.files.contains(&picture.file.path));
-                // One that may have been made smaller only comes beside: no rule replaces with it.
-                if had.any && !is_held && !picture.smaller && seen.insert(picture.kind) {
-                    *media_kinds.entry(picture.kind).or_default() += 1;
-                    settle.count_media(picture.kind, had, effects);
+                if had.any && !is_held && seen.insert(picture.kind) {
+                    // One that may have been made smaller comes beside, and differs from nothing.
+                    *media_kinds.entry(picture.kind).or_default() += usize::from(!picture.smaller);
+                    settle.count_media(picture.kind, had, picture.smaller, effects);
                 }
             }
         }

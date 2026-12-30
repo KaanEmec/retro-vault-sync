@@ -189,3 +189,21 @@ fn a_skyscraper_cache_checksum_of_a_small_file_that_games_share_is_no_same_file(
         assert_eq!(compared.games[0].release(Some("snes")), same, "{rom}");
     }
 }
+
+/// The plan counts a smaller picture as it is brought: beside the main one, which, if the
+/// person chose it, is an edit kept.
+#[test]
+fn the_plan_counts_what_a_smaller_skyscraper_cache_picture_does() {
+    for all in [Rule::Overwrite, Rule::Ask] {
+        let (_card, _vault_dir, vault) = vault_with_games();
+        let game = release(&vault, "Orbit");
+        let cover = game.media.iter().find(|media| media.kind == MediaType::Cover).unwrap();
+        vault.catalog.choose_main_media(cover.id, MediaType::Cover).unwrap();
+        let (_dir, source) = cache();
+        let choices = media_only(Overwrite { all, ..Overwrite::default() });
+        let plan = planned(&source, &choices, Some(&vault));
+        let report = start(&vault, &source, &choices, &()).unwrap();
+        let counted = (plan.effects.replaced, plan.effects.edits_kept, plan.effects.questions);
+        assert_eq!(counted, (report.replaced, report.edits_kept, report.questions), "{all:?}");
+    }
+}
