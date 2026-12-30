@@ -22,6 +22,10 @@ A desktop app for people who collect retro games. It copies your existing game l
 - Where a target has no place for a picture or a detail, the vault still keeps it.
 - The app comes with no games, BIOS files or artwork, and it installs no emulator.
 
+## Install
+
+[Install](docs/install.md) lists the files of a release, and says how to open the app when your system warns at the first start, because the app is not signed yet.
+
 ## Build from source
 
 You need:

@@ -51,6 +51,8 @@ function computerApi(world: World) {
     showFolder: async () => {},
     openFile: async () => {},
     showLogs: async () => {},
+    checkNewVersion: async (): Promise<T.NewVersion> => ({ latest: '0.1.0', newer: false }),
+    showNewVersion: async () => {},
     credits: async (): Promise<T.Credit[]> => [
       { name: 'Retro Vault Sync', licence: 'GPL-3.0-only', url: '', kind: 'app' },
       {
