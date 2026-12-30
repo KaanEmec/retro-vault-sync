@@ -46,6 +46,9 @@ const MIGRATIONS: &[&str] = &[
        other TEXT NOT NULL,
        PRIMARY KEY (release_id, other)
      ) WITHOUT ROWID;",
+    // What the person left out at the last import of a source, and their answers for its
+    // folders: JSON of `sources::Remembered`.
+    "ALTER TABLE sources ADD COLUMN choices TEXT;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

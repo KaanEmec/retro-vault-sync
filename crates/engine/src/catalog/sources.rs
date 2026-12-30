@@ -5,8 +5,8 @@ use crate::Result;
 use crate::drive::Volume;
 use formats::model::{SourceCollection, SourceEntry};
 use formats::paths::parent;
-use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 const ARCADE_LIST: &str = "arcade_list";
@@ -22,6 +22,17 @@ pub struct Source {
     /// Where it was, on the computer that imported it.
     pub root: String,
     pub imported_at: String,
+}
+
+/// What the person decided at the last import of a source, for the next one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Remembered {
+    /// The system that the person gave a folder, by the id of its group. `None` is "Leave it
+    /// out".
+    pub folders: BTreeMap<String, Option<String>>,
+    /// Games that stayed out and aren't in the vault, by entry key.
+    pub left_out: BTreeSet<String>,
 }
 
 /// The places of an imported library, for telling whether it is still there.
@@ -132,6 +143,24 @@ impl Catalog {
                 imported_at: r.get("imported_at")?,
             })
         })
+    }
+
+    /// Replaces what is remembered of a source.
+    pub fn remember_choices(&self, source: i64, remembered: &Remembered) -> Result<()> {
+        let json = to_json(remembered)?;
+        self.execute("UPDATE sources SET choices = ?2 WHERE id = ?1", (source, json))?;
+        Ok(())
+    }
+
+    /// What the last import of a source left out. Empty for a source that an earlier version
+    /// of the app imported.
+    pub fn remembered_choices(&self, source: i64) -> Result<Remembered> {
+        let found: Vec<Option<String>> =
+            self.rows("SELECT choices FROM sources WHERE id = ?1", [source], |r| r.get(0))?;
+        match found.into_iter().flatten().next() {
+            Some(json) => Ok(from_json(&json)?),
+            None => Ok(Remembered::default()),
+        }
     }
 
     /// The DAT file of arcade sets that the person chose for this vault.

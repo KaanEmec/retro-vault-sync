@@ -580,10 +580,16 @@ export interface ImportGroup {
   reason: string | null
   included: boolean
   games: number
+  /** Games that the import takes. Fewer than `games` is a partial tick. Always sent; the mock
+   * doesn't have it yet. */
+  chosen?: number
   existingGames: number
   bytes: number
   /** Up to three file names. */
   examples: string[]
+  /** Some of its games are taken and it has no system. Always sent; the mock doesn't have it
+   * yet. */
+  question?: boolean
 }
 
 export interface MediaTotal {
