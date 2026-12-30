@@ -92,13 +92,21 @@ impl Vault {
     /// that a link takes out of the vault.
     pub fn resolve(&self, path: &str) -> Result<PathBuf> {
         check_relative(path)?;
-        within(&self.root, path).map_err(|error| match error {
-            Error::Refused(_) => {
-                let place = self.root.join(path);
-                Error::Refused(format!("a link leads out of the vault at {}", place.display()))
+        let mut place = self.root.clone();
+        for part in path.split('/') {
+            place.push(part);
+            // Only a link needs the closer look, which would take most of a health check.
+            if place.is_symlink() {
+                return within(&self.root, path).map_err(|error| match error {
+                    Error::Refused(_) => {
+                        let text = format!("a link leads out of the vault at {}", place.display());
+                        Error::Refused(text)
+                    }
+                    error => error,
+                });
             }
-            error => error,
-        })
+        }
+        Ok(place)
     }
 
     /// Bytes of all managed files, the catalog, its backups and the cache.
