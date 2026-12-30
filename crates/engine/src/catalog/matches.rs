@@ -2,7 +2,7 @@
 
 use super::{Catalog, id_list, to_json};
 use crate::Result;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The entry of a game database that a release was recognised as.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,6 +78,13 @@ impl Catalog {
             (release, to_json(&other)?),
         )?;
         Ok(())
+    }
+
+    /// The games that the person called "Not the same" as some file.
+    pub fn not_same_releases(&self) -> Result<HashSet<i64>> {
+        let ids: Vec<i64> =
+            self.rows("SELECT DISTINCT release_id FROM not_same", [], |r| r.get(0))?;
+        Ok(ids.into_iter().collect())
     }
 
     /// Whether the person said that they are not the same. One checksum that agrees is enough.

@@ -2,7 +2,7 @@
 //! Titles are never compared, because two editions of a game often share one.
 
 use super::known::{Held, KnownFiles};
-use super::match_certainty::title_of;
+use super::match_certainty::Matcher;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
 use crate::catalog::Catalog;
@@ -13,6 +13,7 @@ use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
 use crate::catalog::sources;
 use crate::export::own::OwnCard;
 use crate::progress::Progress;
+use crate::reference::Reference;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
@@ -41,7 +42,8 @@ pub(super) struct ComparedGame {
     pub parts: Vec<bool>,
     /// The source says something else than at the last import.
     pub is_changed: bool,
-    /// Consoles for which the vault has a game with the same title, whatever its files.
+    /// Consoles for which the vault has a game with the same title, whatever its files, but not
+    /// one that the person called "Not the same".
     pub same_title: Vec<String>,
 }
 
@@ -88,16 +90,9 @@ pub(super) fn compare_with(
     // Without its drive every file would look lost.
     vault.check_present()?;
     let known = known_entries(source, vault)?;
-    let mut titles: HashMap<String, Vec<String>> = HashMap::new();
-    for (_, system, name) in vault.catalog.game_names()? {
-        // Arcade sets are known by their names and their files, as in `Matcher`.
-        if !has_sets(&system) {
-            let systems = titles.entry(title_of(&name)).or_default();
-            if !systems.contains(&system) {
-                systems.push(system);
-            }
-        }
-    }
+    // Only "Not the same" is asked of it, which needs no game database.
+    let reference = Reference::none();
+    let matcher = Matcher::new(&vault.catalog, &reference)?;
     let mut compared = Compared::default();
     let total = source.games.len() as u64;
     for (index, game) in source.games.iter().enumerate() {
@@ -139,7 +134,7 @@ pub(super) fn compare_with(
             systems: same.into_iter().map(|release| release.system).collect(),
             parts,
             is_changed,
-            same_title: titles.get(&title_of(&game.name)).cloned().unwrap_or_default(),
+            same_title: matcher.same_title(game, progress)?,
         });
         for media in &game.media {
             compared.note(&media.file, files.likely(&media.file, None, progress)?);

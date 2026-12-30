@@ -18,7 +18,7 @@ use formats::arcade::has_sets;
 use formats::model::{Field, SourceEntry};
 use formats::names::{self, title_key};
 use formats::paths::{file_name, file_stem};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// One of the two games, as far as comparing them goes.
 #[derive(Debug, Clone, Default)]
@@ -98,19 +98,54 @@ pub fn takes_from_another_edition(field: Field) -> bool {
 pub struct Matcher<'a> {
     catalog: &'a Catalog,
     reference: &'a Reference,
-    by_title: HashMap<String, Vec<i64>>,
+    /// Games and their systems.
+    by_title: HashMap<String, Vec<(i64, String)>>,
+    /// Games that the person called "Not the same" as some file.
+    answered: HashSet<i64>,
 }
 
 impl<'a> Matcher<'a> {
     pub fn new(catalog: &'a Catalog, reference: &'a Reference) -> Result<Matcher<'a>> {
-        let mut by_title: HashMap<String, Vec<i64>> = HashMap::new();
+        let mut by_title: HashMap<String, Vec<(i64, String)>> = HashMap::new();
         for (release, system, name) in catalog.game_names()? {
             // Arcade sets are known by their names and their files, which the import compares.
             if !has_sets(&system) {
-                by_title.entry(title_of(&name)).or_default().push(release);
+                by_title.entry(title_of(&name)).or_default().push((release, system));
             }
         }
-        Ok(Matcher { catalog, reference, by_title })
+        let answered = catalog.not_same_releases()?;
+        Ok(Matcher { catalog, reference, by_title, answered })
+    }
+
+    /// The systems for which the vault has a game with the title of this one that the person
+    /// didn't call "Not the same". The file is read only when one of them was answered so.
+    pub(super) fn same_title(
+        &self,
+        found: &FoundGame,
+        progress: &dyn Progress,
+    ) -> Result<Vec<String>> {
+        let Some(releases) = self.by_title.get(&title_of(&found.name)) else {
+            return Ok(Vec::new());
+        };
+        let mut systems: Vec<String> = Vec::new();
+        let mut identity: Option<Option<Vec<String>>> = None;
+        for (release, system) in releases {
+            if self.answered.contains(release) {
+                if identity.is_none() {
+                    let side = self.side_of_found(found, system, progress)?;
+                    identity = Some(side.map(|side| side.identity()));
+                }
+                if let Some(Some(other)) = &identity
+                    && self.catalog.is_not_same(*release, other)?
+                {
+                    continue;
+                }
+            }
+            if !systems.contains(system) {
+                systems.push(system.clone());
+            }
+        }
+        Ok(systems)
     }
 
     /// A game of the source as a comparison sees it. `None` when it isn't imported, when the
@@ -124,6 +159,10 @@ impl<'a> Matcher<'a> {
         progress: &dyn Progress,
     ) -> Result<Option<Side>> {
         let Some(found) = source.games.get(game) else { return Ok(None) };
+        // A game that only comes along is an arcade set, which is never compared by name.
+        if choices.picked.as_ref().is_some_and(|picked| !picked.contains(found.key())) {
+            return Ok(None);
+        }
         match choices.of(&source.groups[found.group]) {
             (true, Some(system)) => self.side_of_found(found, system, progress),
             _ => Ok(None),
@@ -167,9 +206,10 @@ impl<'a> Matcher<'a> {
         let Some(releases) = self.by_title.get(&title_of(&theirs.name)) else {
             return Ok(Vec::new());
         };
+        let ids: Vec<i64> = releases.iter().map(|(release, _)| *release).collect();
         let other = theirs.identity();
         let mut suggestions = Vec::new();
-        for game in self.catalog.releases(releases)? {
+        for game in self.catalog.releases(&ids)? {
             if !self.catalog.is_not_same(game.id, &other)? {
                 suggestions.push(self.judge(&game, theirs)?);
             }
@@ -278,7 +318,7 @@ fn whole(name: &str) -> String {
 }
 
 /// The key that finds games with the same title.
-pub(super) fn title_of(name: &str) -> String {
+fn title_of(name: &str) -> String {
     title_key(&names::parse(file_name(name), false).title)
 }
 
