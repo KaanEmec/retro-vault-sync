@@ -205,6 +205,31 @@ function databaseApi(world: World) {
     forgetDatabaseFile: async () => {
       read = null
     },
+    /** Gives the players, developer and publisher that a game lacks, from one database. */
+    async fillDetails(): Promise<T.FilledDetails> {
+      const known: Partial<Record<T.Field, string>> = {
+        players: '1-2',
+        developer: 'Invented Studio',
+        publisher: 'Invented House',
+      }
+      let details = 0
+      const before = world.games
+      world.games = world.games.map((game) => {
+        const empty = (Object.keys(known) as T.Field[]).filter(
+          (field) => !(field in game.original) && !(field in game.edits),
+        )
+        if (!empty.length) return game
+        details += empty.length
+        const filled = Object.fromEntries(empty.map((field) => [field, known[field]]))
+        const by = Object.fromEntries(empty.map((field) => [field, 'libretro-database']))
+        return { ...game, original: { ...game.original, ...filled }, filledBy: by }
+      })
+      const games = world.games.filter((game, i) => game !== before[i]).length
+      if (details)
+        world.undo = { change: { action: 'details', games }, games: before, tags: world.tags }
+      world.changed()
+      return { games, details }
+    },
     databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
     checkDatabase: async (id: string) => (id === 'nplayers' ? true : null),
     async downloadDatabase(id: string): Promise<T.DatabaseFile> {

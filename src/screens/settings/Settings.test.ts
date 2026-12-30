@@ -381,6 +381,32 @@ test('a database is downloaded only after a yes and added like a file', async ()
   expect(world.databaseFiles).toEqual([{ 'Sony - PlayStation': 'psx' }])
 })
 
+test('empty details are filled in from the databases, and the run is undone as one', async () => {
+  const { user, world } = await openSettings()
+  const before = world.games
+  const part = within(await database())
+  const fill = () => user.click(part.getByRole('button', { name: 'Fill in empty details' }))
+  await fill()
+  await waitFor(() =>
+    expect(part.getByRole('status')).toHaveTextContent(/^Filled in \d+ details of \d+ games\.$/),
+  )
+  expect(world.games.some((game) => game.filledBy)).toBe(true)
+  await user.click(part.getByRole('button', { name: 'Undo' }))
+  await waitFor(() =>
+    expect(part.getByRole('status')).toHaveTextContent(
+      'The filled-in details were taken out again.',
+    ),
+  )
+  expect(world.games).toBe(before)
+
+  await fill()
+  await fill()
+  await waitFor(() =>
+    expect(part.getByRole('status')).toHaveTextContent('No database knows more about the games.'),
+  )
+  expect(part.queryByRole('button', { name: 'Undo' })).toBeNull()
+})
+
 test('a site that refuses apps opens in the browser and the person chooses the file', async () => {
   const { user, world } = await openSettings()
   world.tick = 5

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { date } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { FieldValue, GameDetails } from '../../lib/types'
   import Icon from '../../parts/Icon.svelte'
@@ -57,6 +58,14 @@
         <dd>
           {#if detail.value}
             <b>{fieldText(detail.field, detail.value)}</b>
+            {#if detail.provided && !detail.edited}
+              <small>
+                {text.details.providedBy(
+                  detail.provided.by,
+                  detail.provided.at ? date(detail.provided.at) : null,
+                )}
+              </small>
+            {/if}
           {:else}
             <small>{missing(detail)}</small>
           {/if}
@@ -117,6 +126,10 @@
   }
   dd small {
     font-style: italic;
+  }
+  b + small {
+    display: block;
+    color: var(--muted);
   }
   .more {
     margin-bottom: -10px;

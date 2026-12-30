@@ -1,9 +1,16 @@
 use super::*;
-use crate::database::{download_game_database, remove_game_database, use_game_database_file};
+use crate::database::{
+    FilledDetails, add_database_file, download_game_database, fill_details, read_database_file,
+    remove_game_database, use_game_database_file,
+};
+use crate::details::{Provided, game_details};
 use crate::error::Result;
 use crate::import::cancel_task;
+use crate::library::{library_summary, list_games, undo_change};
 use engine::Error;
 use engine::progress::Progress;
+use formats::model::Field;
+use std::collections::BTreeMap;
 use std::fs;
 use std::sync::mpsc::channel;
 
@@ -42,4 +49,37 @@ fn games_are_recognised_on_also_when_the_database_stays_as_it_is() {
     remove_game_database(&desk.app).unwrap();
     desk.wait(|| looked() > before);
     assert_eq!(download_game_database(&desk.app).unwrap_err().kind, "refused");
+}
+
+#[test]
+fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_one() {
+    let desk = Desk::with_games();
+    let list = "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\
+                \tcomment \"Kite (Europe)\"\n\tgenre \"Puzzle\"\n\tusers 2\n\trom ( crc 0000000A )\n)\n";
+    fs::write(desk.path("gba.dat"), list).unwrap();
+    read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
+    let looked = || desk.events("library-changed").len();
+    let before = looked();
+    add_database_file(&desk.app, BTreeMap::new()).unwrap();
+    desk.wait(|| looked() > before);
+
+    let filled = fill_details(&desk.app).unwrap();
+    assert_eq!(filled, FilledDetails { games: 1, details: 2 });
+    let query = GameQuery { text: "Kite".into(), ..every_game() };
+    let kite = list_games(&desk.app, query, 0, 1).unwrap().rows[0].id;
+    let details = game_details(&desk.app, kite).unwrap();
+    let genre = details.fields.iter().find(|value| value.field == Field::Genre).unwrap();
+    assert_eq!(genre.value.as_deref(), Some("Puzzle"));
+    assert_eq!(genre.provided, Some(Provided { by: "gba.dat".into() }));
+    super::shapes::check("FieldValue", genre);
+    super::shapes::check("Provided", genre.provided.as_ref().unwrap());
+    let players = details.fields.iter().find(|value| value.field == Field::Players).unwrap();
+    assert_eq!(players.value.as_deref(), Some("1-2"));
+
+    let change = library_summary(&desk.app).unwrap().last_change.unwrap();
+    assert_eq!((change.action, change.games), ("details", 1));
+    undo_change(&desk.app).unwrap();
+    let details = game_details(&desk.app, kite).unwrap();
+    let genre = details.fields.iter().find(|value| value.field == Field::Genre).unwrap();
+    assert_eq!((genre.value.as_deref(), genre.provided.as_ref()), (None, None));
 }

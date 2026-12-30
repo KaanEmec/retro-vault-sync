@@ -203,8 +203,14 @@ export interface LibrarySummary {
 }
 
 export interface Change {
-  action: 'favorite' | 'tags' | 'system'
+  action: 'favorite' | 'tags' | 'system' | 'details'
   games: number
+}
+
+/** What one run of Fill in details filled. */
+export interface FilledDetails {
+  games: number
+  details: number
 }
 
 export type SortKey = 'title' | 'system' | 'region' | 'bytes' | 'status'
@@ -308,6 +314,15 @@ export interface FieldValue {
   edited: boolean
   /** Library the original came from. */
   source: string | null
+  /** The game database that filled in the original, or the site that gave it to a scraper's
+   *  cache, and when. */
+  provided?: Provided
+}
+
+export interface Provided {
+  by: string
+  /** UTC, such as `2026-01-01T00:00:00Z`. */
+  at?: string
 }
 
 export interface SourceField {

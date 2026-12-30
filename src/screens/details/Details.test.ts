@@ -67,6 +67,13 @@ test('an unknown field of a source is shown with the name of its source', async 
   expect(within(panel()).getByText('OLD CARD · ES-DE')).toBeVisible()
 })
 
+test('a detail that a database filled in says which database', async () => {
+  await openGame('Blue Meridian', { arrange: (_, api) => void api.fillDetails() })
+  expect(within(panel()).getByText('Invented House')).toBeVisible()
+  expect(within(panel()).getByText('From libretro-database')).toBeVisible()
+  expect(within(panel()).getAllByText('5 / 5')[0]).toBeVisible()
+})
+
 test('a new title is saved and the file keeps its name', async () => {
   const { user, api, world } = await edit('Alpine Run')
   const { files } = await api.gameDetails(ALPINE)

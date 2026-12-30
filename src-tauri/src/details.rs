@@ -18,7 +18,7 @@ use formats::model::{Field, MediaType};
 use formats::names;
 use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// Details the screen always shows, also without a value.
@@ -82,6 +82,15 @@ pub struct FieldValue {
     pub original: Option<String>,
     pub edited: bool,
     pub source: Option<String>,
+    /// The game database that filled in the original.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provided: Option<Provided>,
+}
+
+/// Where a value came from beyond the library, such as the game database that filled it in.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Provided {
+    pub by: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -193,7 +202,7 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
             by: found.algo,
             verified: found.verified,
         }),
-        fields: fields(&game, &name_of),
+        fields: fields(&game, &name_of, &catalog.database_values(id)?),
         other_fields: records
             .iter()
             .flat_map(|(source, record)| record.extra.iter().map(move |extra| (source, extra)))
@@ -248,16 +257,23 @@ fn issue(vault: &Vault, game: &Release, status: Status) -> Result<Option<GameIss
     })
 }
 
-fn fields(game: &Release, name_of: &dyn Fn(Option<i64>) -> Option<String>) -> Vec<FieldValue> {
+fn fields(
+    game: &Release,
+    name_of: &dyn Fn(Option<i64>) -> Option<String>,
+    databases: &BTreeMap<Field, Vec<(String, String)>>,
+) -> Vec<FieldValue> {
     let mut names: Vec<Field> = CORE_FIELDS.to_vec();
     names.extend(game.fields.keys().filter(|field| !CORE_FIELDS.contains(field)));
     let value = |field: Field| {
         let value = game.fields.get(&field).cloned().unwrap_or_default();
+        let database = databases.get(&field).and_then(|values| values.first());
+        let database = database.map(|(database, _)| database.clone());
         FieldValue {
             field,
             value: value.shown().map(String::from),
             edited: value.is_personal(),
-            source: name_of(value.source).filter(|_| value.imported.is_some()),
+            source: name_of(value.source).or(database.clone()).filter(|_| value.imported.is_some()),
+            provided: database.map(|by| Provided { by }),
             original: value.imported,
         }
     };

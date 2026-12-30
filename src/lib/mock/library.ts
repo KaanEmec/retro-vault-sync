@@ -93,7 +93,8 @@ export function libraryApi(world: World): LibraryApi {
         value: shown(game, field),
         original: game.original[field] ?? null,
         edited: field in game.edits,
-        source: field in game.original ? 'OLD CARD · ES-DE' : null,
+        source: field in game.original ? (game.filledBy?.[field] ?? 'OLD CARD · ES-DE') : null,
+        ...(game.filledBy?.[field] && { provided: { by: game.filledBy[field] } }),
       })),
       otherFields: [
         { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },

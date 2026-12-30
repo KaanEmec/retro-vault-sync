@@ -10,7 +10,7 @@
   import { app } from '../lib/app.svelte'
   import { bytes } from '../lib/format'
   import { text } from '../lib/text'
-  import type { DatabaseSource, GameDatabase } from '../lib/types'
+  import type { DatabaseSource, FilledDetails, GameDatabase } from '../lib/types'
   import AddDatabaseFile from './AddDatabaseFile.svelte'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
@@ -35,6 +35,10 @@
   /** The database the person said yes to, while it downloads and until it is added. */
   let downloading = $state.raw<DatabaseSource | null>(null)
   let installedHere = $state(false)
+  let filling = $state(false)
+  /** The last run of Fill in details, until it is undone. */
+  let filled = $state.raw<FilledDetails | null>(null)
+  let fillStatus = $state('')
 
   const shown = $derived(
     !offer || !database?.installed || task.running || task.stopped || installedHere,
@@ -92,6 +96,30 @@
     try {
       const path = await api.pickFile(words.addFile, ['dat', 'xml', 'zip', 'ini'])
       if (path) app.databaseFile = path
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  async function fill() {
+    filling = true
+    fillStatus = words.filling
+    try {
+      filled = await api.fillDetails()
+      fillStatus = words.filled(filled.details, filled.games)
+    } catch (error) {
+      fillStatus = ''
+      app.fail(error)
+    } finally {
+      filling = false
+    }
+  }
+
+  async function unfill() {
+    try {
+      await api.undoChange()
+      filled = null
+      fillStatus = words.unfilled
     } catch (error) {
       app.fail(error)
     }
@@ -205,6 +233,14 @@
       <Button icon="import" onclick={addFile}>{words.addFile}</Button>
       <Button icon="network" onclick={() => (choosing = true)}>{words.downloadsTitle}</Button>
     </div>
+    <p class="apart">{words.fillText}</p>
+    <div class="line">
+      <Button icon="edit" disabled={filling} onclick={fill}>{words.fill}</Button>
+      {#if filled?.details}
+        <Button kind="link" icon="undo" onclick={unfill}>{text.common.undo}</Button>
+      {/if}
+    </div>
+    <p class="status" role="status">{fillStatus}</p>
   </section>
 {/if}
 
@@ -269,5 +305,8 @@
   .apart {
     margin-top: 16px;
     color: var(--muted);
+  }
+  .status {
+    margin: 8px 0 0;
   }
 </style>
