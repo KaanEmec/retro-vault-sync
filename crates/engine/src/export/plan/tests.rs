@@ -317,11 +317,57 @@ fn export_plan_and_the_quick_total_agree_about_an_empty_card() {
     assert_eq!((all.0 - total(&request).0, total(&whole("onion", &card(&dir), &[])).0), (2, 0));
 }
 
+/// A game with a cover, for Steam ROM Manager.
+fn with_cover(vault: &Vault, system: &str, title: &str, file: &str) {
+    let kind = if system == "gba" { "gba" } else { "sfc" };
+    let mut release = one_file(vault, system, file, kind);
+    release.details = game(system, title).details;
+    let path = format!("media/{system}/covers/{file}.png");
+    release
+        .media
+        .push(media(put(vault, FileKind::Media, &path, file.as_bytes()), MediaType::Cover));
+    vault.catalog.add_release(&release).unwrap();
+}
+
 fn steam(card: &std::path::Path, systems: &[&str]) -> Request {
     let mut request = whole("steam-rom-manager", card, systems);
     request.root_on_device = Some("/home/deck".into());
     request.launch_command = Some("/usr/bin/retroarch -L {core} {file}".into());
     request
+}
+
+#[test]
+fn export_plan_for_steam_names_the_pictures_after_titles_of_their_own() {
+    let (dir, vault) = vault();
+    with_cover(&vault, "snes", "Star Otter", "Otter USA");
+    with_cover(&vault, "gba", "Star Otter", "Otter");
+    let plan = planned(&vault, &steam(&card(&dir), &["snes", "gba"]));
+    assert_eq!(plan.blockers, []);
+    let pictures = plan.files.iter().filter(|file| matches!(file.what, What::Media(_)));
+    let pictures: Vec<&str> = pictures.map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        pictures,
+        [
+            "Emulation/steam-rom-manager/tall/Star Otter (GBA).png",
+            "Emulation/steam-rom-manager/tall/Star Otter (SNES).png",
+        ]
+    );
+    let list = file(&plan, "Emulation/steam-rom-manager/manifests/retro-vault-sync.json");
+    let Source::Bytes(bytes) = &list.source else { panic!("a list is made of bytes") };
+    let titles: Vec<String> = formats::steam_srm::read(bytes)
+        .unwrap()
+        .iter()
+        .map(|item| item["title"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(titles, ["Star Otter (GBA)", "Star Otter (SNES)"]);
+    let notes: Vec<&str> = plan.notes.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        notes,
+        [
+            "Another game has the same title, so Steam shows Star Otter (GBA).",
+            "Another game has the same title, so Steam shows Star Otter (SNES).",
+        ]
+    );
 }
 
 #[test]

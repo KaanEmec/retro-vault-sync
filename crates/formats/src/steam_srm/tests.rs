@@ -183,7 +183,7 @@ fn steam_srm_finds_each_picture_by_the_title_in_the_list() {
     let title = entries(&out)[0]["title"].as_str().unwrap().to_string();
     assert_eq!(title, "Star Otter - 'Return' Night - Day");
     // The parser's glob `<folder>/tall/${title}.@(png|jpg)` names these files (file-parser.ts
-    // lines 1372-1390): the title escaped for glob matches the very same name.
+    // lines 1373-1392): the title escaped for glob matches the very same name.
     let folders = ["tall", "long", "hero", "logo"];
     let expected: Vec<String> = folders
         .iter()

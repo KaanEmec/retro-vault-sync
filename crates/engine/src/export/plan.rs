@@ -24,6 +24,7 @@ use formats::model::{ExportGame, MediaType};
 use formats::paths::file_name;
 use formats::rules::{self, Target};
 use formats::systems;
+use formats::write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -100,6 +101,11 @@ pub(super) fn build(
     if drafts.iter().any(|draft| draft.game.excluded.is_none()) {
         files.extend(target.create.iter().map(|path| PlannedFile::new(path, What::Marker)));
     }
+    // The pictures are named after the titles, so these have to be final first.
+    let included = drafts.iter_mut().filter(|draft| draft.game.excluded.is_none());
+    let mut listed: Vec<&mut ExportGame> =
+        included.filter(|draft| !draft.game.needed).map(|draft| &mut draft.game.listed).collect();
+    let titles = write::settle_titles(target, &mut listed);
     let rivals = assigner.media(&mut drafts, &mut files);
     drop(assigner);
     files.extend(apart(&drafts));
@@ -131,6 +137,11 @@ pub(super) fn build(
         blockers,
         request,
     };
+    let titles = titles.into_iter().map(|note| {
+        let path = note.path.unwrap_or_default();
+        (plan.places.shown(&path.to_string_lossy()), note.text)
+    });
+    plan.notes.extend(titles);
     progress.check()?;
     add_lists(&mut plan)?;
     plan.notices.extend(consoles::elsewhere(&plan));
