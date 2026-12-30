@@ -551,6 +551,14 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     if !plan.blockers.is_empty() {
         return Err(refused("This import isn't ready yet."));
     }
+    let mut chosen = choices.engine()?;
+    let shown = candidates(&scan, &choices.groups);
+    if shown.is_none() && !(choices.matched.is_empty() && choices.not_same.is_empty()) {
+        return Err(refused("Check matches again: they were found for other systems."));
+    }
+    let shown = shown.unwrap_or_default();
+    chosen.same_files = same_files(&shown, &choices.matched);
+    let not_same = not_same(&shown, &choices)?;
     if let Some(path) = &choices.new_vault_path {
         let state = vault::create_vault(app, path.clone())?;
         if let Some(list) = &scan.arcade.path {
@@ -570,14 +578,6 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         systems,
         ..Reached::default()
     };
-    let mut chosen = choices.engine()?;
-    let shown = candidates(&scan, &choices.groups);
-    if shown.is_none() && !(choices.matched.is_empty() && choices.not_same.is_empty()) {
-        return Err(refused("Check matches again: they were found for other systems."));
-    }
-    let shown = shown.unwrap_or_default();
-    chosen.same_files = same_files(&shown, &choices.matched);
-    let not_same = not_same(&shown, &choices)?;
     let (for_copy, for_lists) = (scan.clone(), app.clone());
     let begin = |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &chosen)?, reached));
     let chosen = chosen.clone();
