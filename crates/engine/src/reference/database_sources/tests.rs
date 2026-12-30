@@ -384,4 +384,6 @@ fn libretro_lists_come_only_from_its_own_folders_for_the_consoles_in_the_vault()
         LIBRETRO_FOLDERS.iter().map(|folder| format!("{base}/{folder}/{snes}")).collect();
     assert_eq!(urls, expected);
     assert!(!is_offered(libretro, &systems(&["arcade"])));
+    let shared = per_console(libretro, &systems(&["snes", "snes"]));
+    assert_eq!(shared.len(), LIBRETRO_FOLDERS.len(), "a shared list is fetched once");
 }

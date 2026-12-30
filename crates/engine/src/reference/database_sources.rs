@@ -219,7 +219,10 @@ fn per_console(source: &Source, systems: &[String]) -> Vec<Remote> {
             let names = names.flat_map(|s| &s.libretro_db).filter(|name| {
                 !name.contains("MAME") && !name.starts_with("FBNeo") && !name.is_empty()
             });
-            let names: Vec<&str> = names.copied().collect();
+            let mut names: Vec<&str> = names.copied().collect();
+            // Several consoles of the vault can share one list.
+            names.sort_unstable();
+            names.dedup();
             LIBRETRO_FOLDERS
                 .iter()
                 .flat_map(|folder| {
