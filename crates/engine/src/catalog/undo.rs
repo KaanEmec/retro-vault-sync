@@ -321,14 +321,16 @@ impl Catalog {
         Ok(changed)
     }
 
-    /// Those of these games that the person edited, tagged or gave a picture of their choice.
+    /// Those of these games that the person edited, tagged, gave a picture of their choice or
+    /// put in a game list by hand.
     pub(crate) fn edited(&self, releases: &[i64]) -> Result<Vec<i64>> {
         self.rows(
             "SELECT id FROM releases WHERE id IN (SELECT value FROM json_each(?1)) AND (
                EXISTS (SELECT 1 FROM release_fields f
                  WHERE f.release_id = releases.id AND (f.edited IS NOT NULL OR f.cleared))
                OR EXISTS (SELECT 1 FROM media m WHERE m.release_id = releases.id AND m.chosen)
-               OR EXISTS (SELECT 1 FROM release_tags t WHERE t.release_id = releases.id))",
+               OR EXISTS (SELECT 1 FROM release_tags t WHERE t.release_id = releases.id)
+               OR EXISTS (SELECT 1 FROM list_games l WHERE l.release_id = releases.id))",
             [id_list(releases)],
             |r| r.get(0),
         )
@@ -369,6 +371,12 @@ impl Catalog {
             )?;
             if let Some((source, before)) = &changes.choices {
                 self.remember_choices(*source, before)?;
+                // Its games may have left a list that was made of a collection, so the
+                // collections are offered again.
+                self.execute(
+                    "UPDATE source_collections SET answer = NULL WHERE source_id = ?1",
+                    [source],
+                )?;
             }
             self.execute("DELETE FROM import_changes WHERE operation_id = ?1", [operation])?;
             self.forget_undo()
