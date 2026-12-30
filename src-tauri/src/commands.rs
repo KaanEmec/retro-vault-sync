@@ -6,7 +6,7 @@
 
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
-use crate::database::{DatabaseFile, GameDatabase};
+use crate::database::{DatabaseFile, DatabaseSource, GameDatabase};
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
@@ -188,6 +188,9 @@ commands! {
         read_database_file(path: PathBuf) -> DatabaseFile;
         add_database_file(systems: BTreeMap<String, Option<String>>) -> ();
         forget_database_file() -> ();
+        database_sources() -> Vec<DatabaseSource>;
+        download_database(source: String) -> DatabaseFile;
+        open_database_page(source: String) -> ();
         credits() -> Value;
     }
 }

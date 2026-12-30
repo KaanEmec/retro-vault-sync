@@ -3,7 +3,8 @@
 use crate::error::{Result, refused};
 use crate::log;
 use crate::state::{App, lock};
-use engine::reference::database_files::{self, Console, Skipped, Support};
+use engine::reference::database_files::{self, Console, Prepared, Skipped, Support};
+use engine::reference::database_sources::{self as sources, How, Source};
 use engine::reference::{Reference, database_download as download};
 use serde::Serialize;
 use serde_json::Value;
@@ -107,6 +108,11 @@ pub fn read_database_file(app: &Arc<App>, path: PathBuf) -> Result<DatabaseFile>
     let prepared = app.run_task("database-file", |progress| {
         Ok(database_files::read(&path, &added(app), progress)?)
     })?;
+    Ok(keep(app, prepared))
+}
+
+/// Keeps what was read until the person says which consoles it is for.
+fn keep(app: &App, prepared: Prepared) -> DatabaseFile {
     let answer = DatabaseFile {
         name: prepared.name.clone(),
         consoles: prepared.consoles.clone(),
@@ -114,7 +120,62 @@ pub fn read_database_file(app: &Arc<App>, path: PathBuf) -> Result<DatabaseFile>
         skipped: prepared.skipped.clone(),
     };
     *lock(&app.database_file) = Some(prepared);
-    Ok(answer)
+    answer
+}
+
+/// A database that the app may download for this vault, or one that the person adds from its
+/// site.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSource {
+    #[serde(flatten)]
+    pub source: &'static Source,
+    pub site: String,
+    /// Whether a list changed since it was downloaded, `None` when it never was or the site
+    /// didn't say.
+    pub changed: Option<bool>,
+}
+
+/// The consoles of the open vault.
+fn vault_systems(app: &App) -> Result<Vec<String>> {
+    app.read(|vault| Ok(vault.catalog.totals()?.into_iter().map(|t| t.system).collect()))
+}
+
+/// The databases for the consoles of this vault. Sites of databases that were downloaded are
+/// asked at most once a day whether a list changed.
+pub fn database_sources(app: &App) -> Result<Vec<DatabaseSource>> {
+    let systems = vault_systems(app)?;
+    let offered = sources::SOURCES.iter().filter(|source| sources::is_offered(source, &systems));
+    Ok(offered
+        .map(|source| {
+            let changed = sources::check(source, &systems, &added(app), sources::today())
+                .unwrap_or_else(|error| {
+                    log::failure(app, "asking whether a database changed", &error.into());
+                    None
+                });
+            DatabaseSource { source, site: sources::host(source.address).into(), changed }
+        })
+        .collect())
+}
+
+/// Downloads a database after the person's yes, and reads it as a file from the computer.
+pub fn download_database(app: &Arc<App>, source: String) -> Result<DatabaseFile> {
+    lock(&app.database_file).take();
+    let source = sources::source(&source)?;
+    let systems = vault_systems(app)?;
+    let prepared = app.run_task("database-file", |progress| {
+        Ok(sources::download(source, &systems, &added(app), sources::today(), progress)?)
+    })?;
+    Ok(keep(app, prepared))
+}
+
+/// Opens the download page of a database whose site refuses apps.
+pub fn open_database_page(_: &App, source: String) -> Result<()> {
+    let source = sources::source(&source)?;
+    if source.how != How::Person {
+        return Err(refused("The app downloads this database itself."));
+    }
+    tauri_plugin_opener::open_url(source.address, None::<&str>).map_err(|e| refused(e.to_string()))
 }
 
 /// Adds the file that was read last. `systems` holds the person's answer for a console, `None`
