@@ -9,9 +9,7 @@ test('every method calls the command of the same name', async () => {
   mockIPC((command) => {
     called.push(command)
   })
-  const methods = Object.entries(api).filter(
-    ([name]) => !/^on[A-Z]/.test(name) && name !== 'pictureUrl',
-  )
+  const methods = Object.entries(api).filter(([name]) => !/^on[A-Z]|[pP]ictureUrl$/.test(name))
   for (const [, method] of methods) await (method as () => Promise<unknown>)()
   const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
   expect(called).toEqual(methods.map(([name]) => snake(name)))

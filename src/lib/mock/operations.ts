@@ -13,7 +13,10 @@ type OperationsApi = Pick<
   | 'saveReport'
 >
 
-export type NewReport = Omit<T.Report, 'operation' | 'failed'>
+/** What only an import has can be left out. */
+type ImportOnly = 'gamesUpdated' | 'filledDetails' | 'replaced' | 'later' | 'undo'
+export type NewReport = Omit<T.Report, 'operation' | 'failed' | ImportOnly> &
+  Partial<Pick<T.Report, ImportOnly>>
 
 /** One export from yesterday, so that Activity isn't empty. */
 export function earlierReport(): T.Report {
@@ -34,6 +37,7 @@ export function earlierReport(): T.Report {
       lastFile: null,
       secondsLeft: null,
       stopped: null,
+      systems: [],
     },
     root: '/Games/Library',
     folders: {},
@@ -48,6 +52,11 @@ export function earlierReport(): T.Report {
     saves: null,
     steps: ['Open ES-DE again to refresh its catalog.'],
     help: ['Check that ES-DE uses this folder for its games.'],
+    gamesUpdated: 0,
+    filledDetails: 0,
+    replaced: 0,
+    later: 0,
+    undo: null,
     request: {
       path: '/Games/Library',
       targetId: 'es-de-linux',
@@ -62,12 +71,14 @@ export function earlierReport(): T.Report {
 /** Runs a copy in twenty steps and files its report at the end. */
 export function startOperation(
   world: World,
-  about: Pick<T.Operation, 'kind' | 'place' | 'productName' | 'games' | 'totalBytes'>,
+  about: Pick<T.Operation, 'kind' | 'place' | 'productName' | 'games' | 'totalBytes'> &
+    Partial<Pick<T.Operation, 'systems'>>,
   report: NewReport,
   whenDone: () => void,
 ): T.Operation {
   if (world.lastOperation?.state === 'running') fail('refused', 'Another copy is still running.')
   const operation: T.Operation = {
+    systems: [],
     ...about,
     id: Math.max(0, ...world.reports.map((report) => report.operation.id)) + 1,
     state: 'running',
@@ -80,7 +91,8 @@ export function startOperation(
     secondsLeft: null,
     stopped: null,
   }
-  world.reports = [{ ...report, operation, failed: [] }, ...world.reports]
+  const later = { gamesUpdated: 0, filledDetails: 0, replaced: 0, later: 0, undo: null }
+  world.reports = [{ ...later, ...report, operation, failed: [] }, ...world.reports]
   finishers.set(operation, whenDone)
   world.emit('operation', { ...operation })
   void run(world, operation)

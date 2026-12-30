@@ -1,129 +1,313 @@
 import type { Api } from '../api'
 import type * as T from '../types'
-import { extensions, MB, type MockGame } from './games'
+import { art } from './art'
+import {
+  bit,
+  collectionAt,
+  DETAILS,
+  KINDS,
+  MEDIA,
+  rnd,
+  type Collection,
+  type SourceGame,
+} from './collections'
+import { MB, mediaKinds, shown, type MockGame } from './games'
+import { mediaId } from './library'
 import { startOperation } from './operations'
-import { fail, mediaBytes, total, VAULT_PATH, vaultAt, type World } from './world'
+import { fail, mediaBytes, reference, systemName, VAULT_PATH, vaultAt, type World } from './world'
 
-type ImportApi = Pick<Api, 'scanSource' | 'planImport' | 'startImport' | 'chooseArcadeList'>
+type ImportApi = Pick<
+  Api,
+  | 'scanSource'
+  | 'planImport'
+  | 'startImport'
+  | 'chooseArcadeList'
+  | 'importGames'
+  | 'importMatches'
+  | 'importQuestions'
+  | 'sourcePictureUrl'
+  | 'undoImportPreview'
+  | 'undoImport'
+>
 
-/** Sources of the preview. The path's last part chooses one. */
-const samples = ['Sunward', 'Golden Vista', 'Quiet Planet']
 const sizes: Record<string, number> = { psx: 330, gba: 8, snes: 2, megadrive: 1, gb: 0.5 }
-const recognised: Record<string, Omit<T.ImportSource, 'path'>> = {
-  'OLD CARD': {
-    product: 'es-de',
-    productName: 'ES-DE',
-    version: '3.4.0',
-    evidence: ['ES-DE/gamelists', 'ES-DE/downloaded_media'],
-    support: 'full',
-    staysBehind: [],
-  },
-  LaunchBox: {
-    product: 'launchbox',
-    productName: 'LaunchBox',
-    version: null,
-    evidence: ['Data/Platforms.xml'],
-    support: 'games_only',
-    staysBehind: ['Titles and other edits', 'Favourites', 'Artwork'],
-  },
+const discs = new Set(['psx', 'saturn', 'ps2', 'dreamcast', 'segacd'])
+/** Pictures of the collection are numbered by game and kind. */
+const PICTURES = 32
+const hex = (seed: number) => rnd(seed, 1).toString(16).padStart(8, '0').toUpperCase()
+
+/** The usual answers, before the person has chosen anything. */
+export const usualChoices = (groups: T.ImportGroupChoice[]): T.ImportChoices => ({
+  groups,
+  includeVideos: true,
+  newVaultPath: null,
+  route: 'everything',
+  games: [],
+  rule: 'fill',
+  kinds: {},
+  matched: {},
+  notSame: [],
+  answers: [],
+  rest: {},
+  limit: null,
+})
+
+/** How a game of the collection stands to the vault. */
+interface Look {
+  status: T.ImportGame['status']
+  vault: MockGame | null
+  verdict: T.MatchVerdict | null
 }
-const folders: Omit<T.ImportSource, 'path'> = {
-  product: 'folders',
-  productName: 'Folders',
-  version: null,
-  evidence: [],
-  support: 'full',
-  staysBehind: [],
+
+/** Kinds that a game of the vault lacks, has otherwise, and has as the person's own edit. */
+interface Facts {
+  gap: number
+  diff: number
+  edit: number
 }
 
 export function importApi(world: World): ImportApi {
   let request: T.ScanRequest = { path: '', mediaPath: null }
+  let collection: Collection = collectionAt('', false)
+  /** The vault before each import, for undo. */
+  const before = new Map<number, MockGame[]>()
 
-  const incoming = (choices: T.ImportChoices): MockGame[] => {
-    const [group] = choices.groups
-    if (!group?.included || !group.system) return []
-    const names = /\.\w+$/.test(request.path) ? samples.slice(0, 1) : samples
-    const withMedia = request.path.endsWith('OLD CARD') || request.mediaPath !== null
-    const media: T.MediaType[] = ['cover', 'screenshot']
-    if (choices.includeVideos) media.push('video')
-    return names.map((title, i) => ({
-      id: 501 + i,
-      system: group.system!,
-      base: `${title} (USA)`,
-      extension: extensions[group.system!] ?? 'zip',
-      bytes: (sizes[group.system!] ?? 4) * MB,
-      region: 'USA',
-      status: 'verified',
-      missingDisc: null,
-      media: withMedia ? media : [],
-      original: { title, region: 'USA', genre: 'Adventure', release_date: '1994', players: '1' },
-      edits: {},
-      tags: [],
-      favorite: false,
-      importId: 0,
-    }))
+  const gameBytes = (game: SourceGame, system: string) => game.bytes ?? (sizes[system] ?? 4) * MB
+  const systemOf = (choices: T.ImportChoices, game: SourceGame): string | null => {
+    const choice = choices.groups.find((group) => group.id === game.group)
+    if (choice) return choice.included ? choice.system : null
+    return collection.groups.find((group) => group.id === game.group)!.system
+  }
+
+  /** Without the game database a match by name is never right or wrong. */
+  function judged(verdict: T.MatchVerdict, game: SourceGame, vault: MockGame): T.MatchVerdict {
+    if (world.gameDatabase || (verdict !== 'another_edition' && verdict !== 'different_game')) {
+      return verdict
+    }
+    return game.base === vault.base ? 'same_full_name' : 'title_only'
+  }
+
+  const vaultFiles = () =>
+    new Map(world.games.map((game) => [`${game.system}/${game.base}.${game.extension}`, game]))
+
+  function look(game: SourceGame, system: string | null, files: Map<string, MockGame>): Look {
+    if (game.match) {
+      const vault = world.games.find((other) => other.id === game.match!.vault) ?? null
+      if (!vault) return { status: 'new', vault: null, verdict: null }
+      const verdict = judged(game.match.verdict, game, vault)
+      const familiar = verdict !== 'different_game' && verdict !== 'other_system'
+      return { status: familiar ? 'familiar' : 'new', vault, verdict }
+    }
+    const vault = files.get(`${system}/${game.base}.${game.extension}`) ?? null
+    return { status: vault ? 'in_vault' : 'new', vault, verdict: null }
+  }
+
+  function facts(game: SourceGame, vault: MockGame, edition: boolean): Facts {
+    const out = { gap: 0, diff: 0, edit: 0 }
+    const media = mediaKinds(vault)
+    KINDS.forEach((kind, k) => {
+      if (!(game.has & (1 << k))) return
+      // Another edition gives only its media and description.
+      if (edition && k >= MEDIA.length && kind !== 'description') return
+      const there =
+        k < MEDIA.length ? media.includes(kind as T.MediaType) : shown(vault, kind as T.Field)
+      if (!there) out.gap |= 1 << k
+      else if (rnd(game.id * 43 + vault.id, k + 60) % 100 < (kind === 'title' ? 9 : 45)) {
+        out.diff |= 1 << k
+        if (kind in vault.edits) out.edit |= 1 << k
+      }
+    })
+    return out
+  }
+
+  function inLimit(choices: T.ImportChoices, system: string | null, found: Look) {
+    const limit = choices.limit
+    if (!limit) return true
+    if ('system' in limit) return system === limit.system
+    return found.vault !== null && limit.games.includes(found.vault.id)
+  }
+
+  /** Every game of the collection within the limit, with what the choices make of it. */
+  function* walk(choices: T.ImportChoices) {
+    const files = vaultFiles()
+    const chosen = new Set(choices.games)
+    const notSame = new Set(choices.notSame)
+    for (const game of collection.games) {
+      const system = systemOf(choices, game)
+      const found = look(game, system, files)
+      if (!inLimit(choices, system, found)) continue
+      const wanted = choices.route !== 'part' || chosen.has(game.id)
+      const accepted =
+        found.status === 'in_vault' ||
+        (found.status === 'familiar' && choices.matched[game.id] === found.vault!.id)
+      const undecided = found.status === 'familiar' && !accepted && !notSame.has(game.id)
+      yield { game, system, found, wanted, accepted, undecided }
+    }
+  }
+
+  const ruleOf = (choices: T.ImportChoices, kind: T.ImportKind): T.KindRule =>
+    choices.rule === 'per_kind' ? (choices.kinds[kind] ?? 'fill') : choices.rule
+  const takes = (choices: T.ImportChoices, kind: T.ImportKind) =>
+    !(kind === 'video' && !choices.includeVideos) && ruleOf(choices, kind) !== 'skip'
+
+  function answerOf(choices: T.ImportChoices, game: number, kind: T.ImportKind, edited: boolean) {
+    const given = choices.answers.find((answer) => answer.game === game && answer.kind === kind)
+    return given?.answer ?? (edited ? undefined : choices.rest[kind])
   }
 
   function plan(choices: T.ImportChoices): T.ImportPlan {
-    const name = request.path.split('/').at(-1)!
-    const source = { path: request.path, ...(recognised[name] ?? folders) }
-    const [group] = choices.groups as [T.ImportGroupChoice]
-    const count = /\.\w+$/.test(name) ? 1 : 3
-    const games = incoming(choices)
-    const known = games.filter((game) => world.games.some((other) => other.base === game.base))
-    const added = games.filter((game) => !known.includes(game))
-    const media = (['cover', 'screenshot', 'video'] as const)
-      .map((kind) => {
-        const files = added.filter((game) => game.media.includes(kind)).length
-        return { kind, files, bytes: files * mediaBytes(kind) }
-      })
-      .filter((item) => item.files)
-    const neededBytes = total(added) + media.reduce((sum, item) => sum + item.bytes, 0)
     const vaultPath =
       choices.newVaultPath ?? (world.vault.state === 'open' ? world.vault.vault.path : '')
-    const freeBytes = vaultPath.includes('USB') ? 4 * MB : 86 * 1024 * MB
-    const old = name === 'OLD CARD'
+    const freeBytes = vaultPath.includes('USB') ? 4 * MB : 2048 * 1024 * MB
+    const media = new Map<T.MediaType, { files: number; bytes: number }>()
+    const copy = (kind: T.MediaType) => {
+      const total = media.get(kind) ?? { files: 0, bytes: 0 }
+      media.set(kind, { files: total.files + 1, bytes: total.bytes + mediaBytes(kind) })
+    }
+    const differ = new Map<T.ImportKind, number>()
+    const n = {
+      newGames: 0,
+      existingGames: 0,
+      leftOutGames: 0,
+      gameBytes: 0,
+      filledDetails: 0,
+      replaced: 0,
+      editsKept: 0,
+      questions: 0,
+      unanswered: 0,
+      familiar: 0,
+      notInVault: 0,
+      discs: 0,
+      parents: 0,
+    }
+    const added = new Set<string>()
+    let question = false
+    const groups = new Map<string, { games: number; existing: number; bytes: number }>()
 
+    for (const { game, system, found, wanted, accepted, undecided } of walk(choices)) {
+      const group = groups.get(game.group) ?? { games: 0, existing: 0, bytes: 0 }
+      groups.set(game.group, group)
+      group.games++
+      group.bytes += gameBytes(game, system ?? 'snes')
+      if (accepted) group.existing++
+      KINDS.forEach((kind, k) => {
+        if (game.has & (1 << k) && !differ.has(kind)) differ.set(kind, 0)
+      })
+      if (system === null) {
+        const choice = choices.groups.find((one) => one.id === game.group)
+        if (choice?.included !== false && wanted && choices.route !== 'media') question = true
+        else n.leftOutGames++
+        continue
+      }
+      if (wanted && undecided) n.familiar++
+      if (!accepted) {
+        if (choices.route === 'media' || collection.noGameFiles) {
+          if (found.status === 'new') n.notInVault++
+          continue
+        }
+        if (!wanted) continue
+        n.newGames++
+        n.gameBytes += gameBytes(game, system)
+        added.add(system)
+        if (discs.has(system) && game.id % 5 === 0) n.discs++
+        if (system === 'arcade' && game.id % 3 === 0) n.parents++
+        MEDIA.forEach((kind, k) => game.has & (1 << k) && takes(choices, kind) && copy(kind))
+        continue
+      }
+      if (!wanted) continue
+      n.existingGames++
+      const known = facts(game, found.vault!, found.verdict === 'another_edition')
+      KINDS.forEach((kind, k) => {
+        const picture = k < MEDIA.length
+        if (known.diff & (1 << k)) differ.set(kind, differ.get(kind)! + 1)
+        if (!takes(choices, kind)) return
+        if (known.gap & (1 << k)) {
+          if (picture) copy(kind as T.MediaType)
+          else n.filledDetails++
+          return
+        }
+        if (!(known.diff & (1 << k))) return
+        const edited = (known.edit & (1 << k)) !== 0
+        const rule = ruleOf(choices, kind)
+        if (rule === 'ask') {
+          n.questions++
+          const answer = answerOf(choices, game.id, kind, edited)
+          if (!answer) n.unanswered++
+          if (!answer || answer === 'mine') return
+          n.replaced++
+          if (picture) copy(kind as T.MediaType)
+        } else if (rule === 'overwrite') {
+          if (edited) n.editsKept++
+          else {
+            n.replaced++
+            if (picture) copy(kind as T.MediaType)
+          }
+        } else if (rule === 'beside' && picture) copy(kind as T.MediaType)
+      })
+    }
+
+    const totals = [...media].map(([kind, total]) => ({ kind, ...total }))
+    const neededBytes = n.gameBytes + totals.reduce((sum, item) => sum + item.bytes, 0)
+    const work = n.newGames + totals.length + n.filledDetails + n.replaced + n.questions
     const blockers: T.ImportBlocker[] = []
-    if (group.included && !group.system) blockers.push('question')
-    else if (!added.length) blockers.push('nothing_new')
+    if (question) blockers.push('question')
+    else if (!work) blockers.push('nothing_new')
     if (!vaultPath) blockers.push('no_vault')
     if (neededBytes > freeBytes) blockers.push('space')
     if (world.lastOperation?.state === 'running') blockers.push('busy')
+    const name = request.path.split('/').at(-1)!
 
     return {
       scanId: `scan-${request.path}`,
-      source,
+      source: { path: request.path, ...collection.source },
       choices,
-      groups: [
-        {
-          id: group.id,
-          folder: group.id,
-          system: group.system,
-          suggestion: group.system ? null : 'snes',
-          reason: 'file type of one console',
-          included: group.included,
-          games: count,
-          existingGames: known.length,
-          bytes: total(games),
-          examples: samples.slice(0, count).map((title) => `${title} (USA).${extensions.snes}`),
-        },
-      ],
-      newGames: added.length,
-      existingGames: known.length,
-      leftOutGames: group.included ? 0 : count,
+      groups: collection.groups.map((group) => {
+        const choice = choices.groups.find((one) => one.id === group.id)
+        const system = choice ? choice.system : group.system
+        const found = groups.get(group.id) ?? { games: 0, existing: 0, bytes: 0 }
+        const examples = collection.games.filter((game) => game.group === group.id).slice(0, 3)
+        return {
+          ...group,
+          name: system ? systemName(system) : group.folder,
+          system,
+          included: choice?.included ?? true,
+          games: found.games,
+          existingGames: found.existing,
+          // The size isn't known before the question is answered.
+          bytes: system ? found.bytes : 0,
+          examples: examples.map((game) => `${game.base}.${game.extension}`),
+        }
+      }),
+      newGames: n.newGames,
+      existingGames: n.existingGames,
+      leftOutGames: n.leftOutGames,
       restoredFiles: 0,
-      media,
+      media: totals,
       systemFiles: [],
-      settings: old ? ['snes9x.opt'] : [],
-      excluded: old ? [{ reason: 'login', files: 1, examples: ['es_settings.xml'] }] : [],
-      saves: old ? { files: 2, place: 'OLD CARD' } : null,
+      settings: collection.settings,
+      excluded: collection.excluded,
+      saves: collection.saves ? { files: collection.saves, place: name } : null,
       vaultPath,
       neededBytes,
       freeBytes,
       gameDatabase: world.gameDatabase,
-      arcadeList: group.id === 'arcade' ? world.arcadeList : null,
+      arcadeList: collection.groups.some((group) => group.id === 'arcade')
+        ? world.arcadeList
+        : null,
       blockers,
+      filledDetails: n.filledDetails,
+      replaced: n.replaced,
+      editsKept: n.editsKept,
+      questions: n.questions,
+      unanswered: n.unanswered,
+      familiar: n.familiar,
+      notInVault: n.notInVault,
+      companions: {
+        discs: n.discs,
+        parents: n.parents,
+        systemFiles: [...added].filter((system) => discs.has(system) || system === 'arcade').length,
+      },
+      kinds: [...differ].map(([kind, count]) => ({ kind, differ: count })),
     }
   }
 
@@ -136,29 +320,121 @@ export function importApi(world: World): ImportApi {
         const folder = { holds: 'artwork', configured: '/card/media', suggestion: null } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
+      const found = collectionAt(next.path, next.mediaPath !== null)
+      const systems = found.groups.map((group) => group.system)
+      const steps = Math.min(4, found.games.length)
       await world.work('scan', async (step) => {
-        for (let games = 0; games <= 3; games++) {
-          const current = `snes/${samples[games] ?? ''}`
-          await step({ done: games, total: 0, current, systems: Math.min(games, 1), games })
+        for (let done = 0; done <= steps; done++) {
+          const games = Math.round((found.games.length * done) / steps)
+          const seen = Math.ceil((systems.length * done) / steps)
+          const game = found.games[Math.max(0, games - 1)]!
+          await step({
+            done,
+            total: 0,
+            current: `${game.group}/${game.title}`,
+            systems: seen,
+            games,
+            system: systems[Math.max(0, seen - 1)] ?? null,
+          })
         }
       })
       if (name.startsWith('Empty')) fail('source_empty', `${next.path} has no games.`)
       request = next
-      const system = name === 'Cabinet' ? 'arcade' : 'snes'
-      const unknown = !recognised[name] && system !== 'arcade' && !/\.\w+$/.test(name)
-      return plan({
-        groups: [
-          {
-            id: unknown ? 'Family picks' : system,
-            system: unknown ? null : system,
-            included: true,
-          },
-        ],
-        includeVideos: true,
-        newVaultPath: null,
-      })
+      collection = found
+      return plan(
+        usualChoices(
+          found.groups.map((group) => ({ id: group.id, system: group.system, included: true })),
+        ),
+      )
     },
     planImport: async (_scanId, choices) => plan(choices),
+    async importGames() {
+      const files = vaultFiles()
+      return {
+        games: collection.games.map((game) => {
+          const group = collection.groups.find((one) => one.id === game.group)!
+          const found = look(game, group.system, files)
+          return {
+            id: game.id,
+            group: game.group,
+            title: game.title,
+            region: game.region,
+            file: `${game.base}.${game.extension}`,
+            bytes: gameBytes(game, group.system ?? group.suggestion ?? 'snes'),
+            status: found.status,
+            vaultGame: found.vault?.id ?? null,
+          }
+        }),
+        lists: collection.lists,
+        noGameFiles: collection.noGameFiles,
+      }
+    },
+    async importMatches() {
+      const files = vaultFiles()
+      const matches: T.ImportMatch[] = []
+      for (const game of collection.games) {
+        const found = look(game, game.group, files)
+        if (!found.verdict || !found.vault) continue
+        const vault = found.vault
+        const known = world.gameDatabase ? game.match!.known : undefined
+        const listed = collection.noGameFiles
+        matches.push({
+          game: game.id,
+          vaultGame: reference(vault),
+          verdict: found.verdict,
+          ours: {
+            system: vault.system,
+            region: vault.region,
+            file: `${vault.base}.${vault.extension}`,
+            bytes: vault.bytes,
+            checksum: hex(vault.id),
+            known: known?.[0] ?? null,
+            cover: vault.media.includes('cover') ? mediaId(vault.id, 'cover') : null,
+          },
+          theirs: {
+            system: game.group,
+            region: game.region,
+            file: listed ? null : `${game.base}.${game.extension}`,
+            bytes: listed ? null : (game.bytes ?? MB),
+            checksum: hex(1000 + game.id),
+            known: known?.[1] ?? null,
+            cover: game.has & bit('cover') ? game.id * PICTURES : null,
+          },
+        })
+      }
+      return matches
+    },
+    async importQuestions(_scanId, choices) {
+      const questions: T.ImportQuestion[] = []
+      for (const { game, found, wanted, accepted } of walk(choices)) {
+        if (!accepted || !wanted) continue
+        const vault = found.vault!
+        const known = facts(game, vault, found.verdict === 'another_edition')
+        KINDS.forEach((kind, k) => {
+          if (!(known.diff & (1 << k)) || !takes(choices, kind)) return
+          if (ruleOf(choices, kind) !== 'ask') return
+          const picture = k < MEDIA.length
+          const field = kind as T.Field
+          questions.push({
+            game: game.id,
+            vaultGame: reference(vault),
+            kind,
+            mine: picture
+              ? { text: null, picture: mediaId(vault.id, kind as T.MediaType) }
+              : { text: shown(vault, field), picture: null },
+            theirs: picture
+              ? { text: null, picture: game.id * PICTURES + k }
+              : { text: theirText(game, field), picture: null },
+            edited: (known.edit & (1 << k)) !== 0,
+          })
+        })
+      }
+      return questions
+    },
+    sourcePictureUrl(_scanId, picture) {
+      const game = collection.games[Math.floor(picture / PICTURES)]
+      return art(picture + 3, game?.title ?? '', picture % PICTURES === 0)
+    },
     async startImport(_scanId, choices) {
       const ready = plan(choices)
       if (ready.blockers.length) fail('refused', 'This import is not ready yet.')
@@ -167,8 +443,45 @@ export function importApi(world: World): ImportApi {
         world.vault = { state: 'open', vault: vaultAt(choices.newVaultPath) }
         world.emit('vault', world.vault)
       }
-      const known = new Set(world.games.map((game) => game.base))
-      const added = incoming(choices).filter((game) => !known.has(game.base))
+      const added: MockGame[] = []
+      const updated = new Map<number, T.MediaType[]>()
+      const systems = new Set<string>()
+      let id = Math.max(500, ...world.games.map((game) => game.id))
+      for (const { game, system, found, wanted, accepted } of walk(choices)) {
+        if (!system || !wanted) continue
+        const brought = MEDIA.filter((kind, k) => game.has & (1 << k) && takes(choices, kind))
+        if (accepted) {
+          const known = facts(game, found.vault!, found.verdict === 'another_edition')
+          const gaps = brought.filter((kind) => known.gap & bit(kind))
+          if (gaps.length) updated.set(found.vault!.id, gaps)
+          systems.add(system)
+        } else if (choices.route !== 'media' && !collection.noGameFiles) {
+          systems.add(system)
+          added.push({
+            id: ++id,
+            system,
+            base: game.base,
+            extension: game.extension,
+            bytes: gameBytes(game, system),
+            region: game.region ?? 'Unknown',
+            status: 'verified',
+            missingDisc: null,
+            media: brought,
+            original: {
+              title: game.title,
+              ...(game.region && { region: game.region }),
+              genre: 'Adventure',
+              release_date: '1994',
+              players: '1',
+            },
+            edits: {},
+            tags: [],
+            favorite: false,
+            importId: 0,
+          })
+        }
+      }
+      const previous = world.games
       const operation = startOperation(
         world,
         {
@@ -177,6 +490,7 @@ export function importApi(world: World): ImportApi {
           productName: ready.source.productName,
           games: ready.newGames,
           totalBytes: ready.neededBytes,
+          systems: [...systems],
         },
         {
           root: ready.vaultPath,
@@ -192,13 +506,51 @@ export function importApi(world: World): ImportApi {
           steps: [],
           help: [],
           request: null,
+          gamesUpdated: updated.size,
+          filledDetails: ready.filledDetails,
+          replaced: ready.replaced,
+          later: ready.unanswered + (choices.route === 'media' ? ready.familiar : 0),
+          undo: 'possible',
         },
         () => {
           const importId = operation.id
-          world.games = [...world.games, ...added.map((game) => ({ ...game, importId }))]
+          world.games = [
+            ...world.games.map((game) =>
+              updated.has(game.id)
+                ? { ...game, media: [...game.media, ...updated.get(game.id)!] }
+                : game,
+            ),
+            ...added.map((game) => ({ ...game, importId })),
+          ]
         },
       )
+      before.set(operation.id, previous)
+      // Only the last import can be undone.
+      for (const report of world.reports.slice(1)) {
+        if (report.operation.kind === 'import' && report.undo === 'possible') report.undo = null
+      }
       return operation
+    },
+    async undoImportPreview(operationId) {
+      const report = world.reports.find((one) => one.operation.id === operationId)
+      if (report?.undo !== 'possible') fail('refused', 'This import can no longer be undone.')
+      const edited = world.games.filter(
+        (game) => game.importId === operationId && Object.keys(game.edits).length,
+      )
+      return {
+        games: report.gamesAdded,
+        restored: report.replaced + report.filledDetails,
+        editedSince: edited.map(reference),
+      }
+    },
+    async undoImport(operationId) {
+      const report = world.reports.find((one) => one.operation.id === operationId)
+      const old = before.get(operationId)
+      if (report?.undo !== 'possible' || !old)
+        fail('refused', 'This import can no longer be undone.')
+      world.games = old
+      report.undo = 'undone'
+      world.changed()
     },
     async chooseArcadeList(path) {
       if (path && !path.endsWith('.dat')) fail('invalid', `${path} is not a list of arcade sets.`)
@@ -206,4 +558,22 @@ export function importApi(world: World): ImportApi {
       if (world.vault.state === 'open') world.changed()
     },
   }
+}
+
+/** The collection's own text for a detail. */
+function theirText(game: SourceGame, field: T.Field): string {
+  const i = rnd(game.id, DETAILS.indexOf(field)) % 5
+  const values: Partial<Record<T.Field, string>> = {
+    title: `${game.title}: The Game`,
+    description: `A long walk through ${game.title.toLowerCase()} country, with a hidden garden behind every gate.`,
+    genre: ['Adventure', 'Puzzle', 'Racing', 'Platformer', 'Strategy'][i],
+    series: ['Garden Tales', 'Quiet Roads', 'Tin Toys', 'Harbour', 'Lanterns'][i],
+    developer: ['Vertex Works', 'Northstar Studio', 'Atlas Soft', 'Nimbus', 'Signal House'][i],
+    publisher: ['Skyline', 'Maple Soft', 'Arcadia', 'Orion Games', 'Lotus'][i],
+    players: ['1', '1-2', '1-4', '2', '1-8'][i],
+    release_date: String(1989 + (rnd(game.id, 3) % 9)),
+    rating: ['3 of 5', '4 of 5', '5 of 5', '2 of 5', '3.5 of 5'][i],
+    favorite: 'Yes',
+  }
+  return values[field] ?? ''
 }

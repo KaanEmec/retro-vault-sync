@@ -51,9 +51,10 @@ export interface TaskProgress {
   /** 0 while the total isn't known yet. */
   total: number
   current: string
-  /** Only for `scan`: what was found so far. */
+  /** Only for `scan`: what was found so far, and the system being read. */
   systems: number
   games: number
+  system?: string | null
 }
 
 // ---------------------------------------------------------------- Vault
@@ -443,13 +444,54 @@ export interface ScanRequest {
   folders?: Record<string, string>
 }
 
-/** What the person decided on the review screen. */
+/** What the person decided in the import wizard. `scanSource` answers with the usual ones. */
 export interface ImportChoices {
   groups: ImportGroupChoice[]
   includeVideos: boolean
   /** Folder for a new vault. `null` uses the open one. */
   newVaultPath: string | null
+  route: ImportRoute
+  /** Only for the route `part`: the chosen games, by `ImportGame.id`. */
+  games: number[]
+  /** For media and details of games that are in the vault, on every route. */
+  rule: ImportRule
+  /** Only with the rule `per_kind`. A kind left out fills gaps. `skip` also leaves it out for
+   *  new games. */
+  kinds: Partial<Record<ImportKind, KindRule>>
+  /** Matches the person accepted: `ImportGame.id` (as text) to the game of the vault. Such a game
+   *  isn't added and brings only media and details. Asked again at the next import (D-40). */
+  matched: Record<string, number>
+  /** Games answered with "Not the same", by `ImportGame.id`. Remembered at Start import. */
+  notSame: number[]
+  /** Answers of Compare, for kinds with the rule `ask`. */
+  answers: ImportAnswer[]
+  /** The same answer for every other open question of a kind. Never for an own edit. */
+  rest: Partial<Record<ImportKind, CompareAnswer>>
+  /** Only media and details for one system or for some games of the vault. */
+  limit: ImportLimit | null
 }
+
+/** Everything, a part, or media and details for games that are in the vault. */
+export type ImportRoute = 'everything' | 'part' | 'media'
+
+/** A kind of media or a detail. Their names don't overlap. */
+export type ImportKind = MediaType | Field
+
+export type ImportRule = 'fill' | 'overwrite' | 'ask' | 'per_kind'
+
+/** `beside` only for media: the new file is added and the main one stays. */
+export type KindRule = 'skip' | 'fill' | 'beside' | 'overwrite' | 'ask'
+
+/** `both` only for media: both stay and the new one becomes the main one. */
+export type CompareAnswer = 'mine' | 'new' | 'both'
+
+export interface ImportAnswer {
+  game: number
+  kind: ImportKind
+  answer: CompareAnswer
+}
+
+export type ImportLimit = { system: string } | { games: number[] }
 
 export interface ImportGroupChoice {
   id: string
@@ -485,6 +527,27 @@ export interface ImportPlan {
   arcadeList: ArcadeList | null
   /** Why the import can't start yet. Empty when it can. */
   blockers: ImportBlocker[]
+  /** Details that games in the vault lack and get. */
+  filledDetails: number
+  /** Pictures, videos and details of games in the vault that the rule changes. The old ones
+   *  stay in the vault. */
+  replaced: number
+  /** Own edits that stay, where a rule would have replaced them. */
+  editsKept: number
+  /** Questions of the kinds with the rule `ask`, and those without an answer. They wait in Needs
+   *  attention. */
+  questions: number
+  unanswered: number
+  /** Chosen games that look familiar and aren't confirmed. On the routes `everything` and `part`
+   *  they come in as games of their own, on the route `media` they wait. */
+  familiar: number
+  /** Route `media`: games that stay in the collection, because the vault doesn't have them. */
+  notInVault: number
+  /** What the chosen games bring along by themselves. */
+  companions: { discs: number; parents: number; systemFiles: number }
+  /** Every kind that the collection has, with the number of games in the vault where it
+   *  differs. For the rule of each kind. */
+  kinds: { kind: ImportKind; differ: number }[]
 }
 
 export type ImportBlocker = 'question' | 'space' | 'no_vault' | 'nothing_new' | 'busy'
@@ -503,9 +566,12 @@ export interface ImportSource {
   staysBehind: string[]
 }
 
+/** A folder of the collection. In the wizard it is one system. */
 export interface ImportGroup {
   id: string
   folder: string
+  /** The system's name, or the folder's while the system isn't known. */
+  name: string
   /** Chosen or recognised system. `null` asks the person. */
   system: string | null
   /** The best guess when `system` is `null`. */
@@ -524,6 +590,102 @@ export interface MediaTotal {
   kind: MediaType
   files: number
   bytes: number
+}
+
+/** The games and lists of a scan, for choosing games. They don't follow the choices. */
+export interface ImportCollection {
+  games: ImportGame[]
+  /** Favourites and custom collections. Empty when the collection has none. */
+  lists: ImportList[]
+  /** Only lists and media, no game file. */
+  noGameFiles: boolean
+}
+
+export interface ImportGame {
+  /** Its number in this scan. */
+  id: number
+  /** `ImportGroup.id`. */
+  group: string
+  title: string
+  region: string | null
+  file: string
+  bytes: number
+  /** `familiar`: same name, another file (see `importMatches`). */
+  status: 'new' | 'in_vault' | 'familiar'
+  /** The game of the vault with the same file, or the one a match suggests. */
+  vaultGame: number | null
+}
+
+export interface ImportList {
+  id: number
+  name: string
+  favorites: boolean
+  /** `ImportGame.id`s. */
+  games: number[]
+}
+
+/** Text names of `engine::import::match_certainty::Verdict`. Same file isn't a question and isn't
+ *  listed: those games have the status `in_vault`. */
+export type MatchVerdict =
+  | 'another_edition'
+  /** Can't tell, and the whole name with region is the same. Accepted together per system. */
+  | 'same_full_name'
+  /** Can't tell, and only the title is the same. Answered one by one. */
+  | 'title_only'
+  | 'different_game'
+  | 'other_system'
+
+/** A game of the collection with the same name as one in the vault, but another file. */
+export interface ImportMatch {
+  /** `ImportGame.id`. */
+  game: number
+  vaultGame: GameRef
+  verdict: MatchVerdict
+  ours: MatchSide
+  theirs: MatchSide
+}
+
+export interface MatchSide {
+  system: string
+  region: string | null
+  /** `null` when the collection lists the game without its file. */
+  file: string | null
+  bytes: number | null
+  checksum: string | null
+  /** The entry of the game database, such as `Marble Ferry (Europe)`. `null` when it isn't
+   *  listed or there is no game database. */
+  known: string | null
+  /** Ours: a file of the vault for `pictureUrl`. Theirs: a picture of the collection for
+   *  `sourcePictureUrl`. */
+  cover: number | null
+}
+
+/** One difference for a kind with the rule `ask`. */
+export interface ImportQuestion {
+  /** `ImportGame.id`. */
+  game: number
+  vaultGame: GameRef
+  kind: ImportKind
+  mine: CompareSide
+  theirs: CompareSide
+  /** The vault's value is the person's own edit. */
+  edited: boolean
+}
+
+/** Text for a detail, a picture for media: as in `MatchSide.cover`. */
+export interface CompareSide {
+  text: string | null
+  picture: number | null
+}
+
+/** What Undo this import would do. */
+export interface UndoImportPreview {
+  /** Games that leave the vault. */
+  games: number
+  /** Main pictures and details that go back to how they were. */
+  restored: number
+  /** Games edited since the import. Undo asks first. */
+  editedSince: GameRef[]
 }
 
 export interface ExcludedFiles {
@@ -804,6 +966,9 @@ export interface Operation {
   secondsLeft: number | null
   /** Why it was interrupted. `null` in every other state, and when the app itself ended. */
   stopped: Stopped | null
+  /** Systems of an import in the order they are copied. Those before `system` are done. Empty for
+   *  an export. */
+  systems: string[]
 }
 
 export interface Stopped {
@@ -843,6 +1008,14 @@ export interface Report {
   /** What an export was about, to do the same again. Without answers and accepted risks,
    *  because the destination has changed since. */
   request: ExportRequest | null
+  /** Only for an import: games of the vault that got media or details, details filled in,
+   *  pictures and details replaced, and questions that wait in Needs attention. */
+  gamesUpdated: number
+  filledDetails: number
+  replaced: number
+  later: number
+  /** `possible` until the next import starts. `null` for an export, and when it is too late. */
+  undo: 'possible' | 'undone' | null
 }
 
 export interface ReportItem {

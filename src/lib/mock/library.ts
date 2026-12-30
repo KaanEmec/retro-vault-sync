@@ -250,7 +250,8 @@ const tagName = (world: World, id: number) => world.tags.find((tag) => tag.id ==
 
 /** Media ids are ten times the game's id plus a position. Those of added files start here. */
 const ADDED = 1e9
-const mediaId = (gameId: number, kind: T.MediaType) => gameId * 10 + sourceMedia.indexOf(kind)
+export const mediaId = (gameId: number, kind: T.MediaType) =>
+  gameId * 10 + sourceMedia.indexOf(kind)
 
 export function row(game: MockGame): T.GameRow {
   return {
