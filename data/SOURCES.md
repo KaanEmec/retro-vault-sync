@@ -20,7 +20,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 | https://github.com/libretro/FBNeo/tree/master/dats | libretro/fbneo, fbneo | FB Neo licence, non-commercial | no |
 | https://github.com/libretro/libretro-database/blob/master/dat/HBMAME.dat | libretro/hbmame | CC BY-SA 4.0 | no |
 
-`arcade.tsv` lists the set version each emulator expects, from the libretro core info files and the libretro arcade guide, and the versions Batocera and Recalbox ship, read from their package recipes on 2026-12-29. Only facts are taken.
+`arcade.tsv` lists the set version each emulator expects, from the libretro core info files and the libretro arcade guide, and the versions Batocera and Recalbox ship, read from their package recipes on 2026-12-29. Only facts are taken. The app does not read it: the set it needs per console is `arcade_set` in the folder tables.
 
 `arcade-dependencies.tsv` holds the short names from ES-DE's `mamebioses.xml` and `mamedevices.xml` (MIT, commit 6cfa6f8).
 

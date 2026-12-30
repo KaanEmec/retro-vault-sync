@@ -38,13 +38,14 @@ Both use a temporary name, a comparison and a rename. Both put a changed file in
 | --- | --- | --- | --- |
 | 1. Look at the destination | `export::place::look` | Vault, `Request`, `Target` | `Look`: drive, space, launcher version, notices, blockers |
 | 2. Collect the games | `export/gather.rs` | Catalog, `Request` | A `Draft` for each game: names, folder, chosen artwork, what gets lost |
-| 3. Give every file a path | `export/assign.rs` | Drafts | `PlannedFile`s that the drive can hold and that don't clash |
+| 3. Give every file a path | `export/assign.rs`, `export/consoles.rs` | Drafts, the console folders of the card | `PlannedFile`s that the drive can hold and that don't clash |
 | 4. Compare with the card | `export/states.rs` | Planned files, `Manifest` | A `State` for each: new, updated, identical, conflicting or excluded |
 | 5. Write the lists in memory | `export/lists.rs`, `formats::write::render` | Games as `ExportGame`, the lists that are there | `Rendered`: lists that keep what the launcher added |
 | 6. Review | `export::plan::plan` | Steps 1 to 5 together | `Plan`. Nothing is written |
-| 7. Copy | `export::write::write` | `Plan` | `Report` |
+| 7. Start | `export::journal::begin` | `Plan` | The number of the operation |
+| 8. Copy | `export::write::run` | The same and the number | `Report` |
 
-Step 7 sends games and BIOS files first, then artwork, and lists last. A list names only what arrived. `export/transfer.rs` copies each file: a line in the manifest, a temporary name, a comparison, a rename. This is a third way to copy, because a card has no catalog. Its manifest in `.retro-vault-sync` says which files are the app's own. Every other file stays, unless the person said yes to replacing it.
+Step 8 sends games and BIOS files first, then artwork, and lists last. A list names only what arrived. `export/transfer.rs` copies each file: a line in the manifest, a temporary name, a comparison, a rename. This is a third way to copy, because a card has no catalog. Its manifest in `.retro-vault-sync` says which files are the app's own. Every other file stays, unless the person said yes to replacing it. Two kinds still go, because they would hide the new lists: menu caches, which the report names, and edits that the launcher left beside a list, which are kept with the old lists.
 
 `export::write::resume` plans again, finds what arrived, and sends the rest.
 

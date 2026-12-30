@@ -236,7 +236,7 @@ fn unsaved_edits_go_into_the_list_of(target: &str) {
     let request = whole(target, &card, &["gba"]);
     let plan = planned(&vault, &request);
     assert_eq!(plan.notices, [place::Notice::UnsavedEdits { files: 1 }]);
-    // After an import, the same card would take no export.
+    // It must not advise an import first, as the app never exports to what it imported.
     assert!(!plan.notices[0].text().contains("import"));
     write(&vault, plan, &()).unwrap();
     let merged = fs::read_to_string(card.join("roms/gba/gamelist.xml")).unwrap();
@@ -389,7 +389,6 @@ fn export_write_finds_its_picture_again_when_the_name_lied_about_the_type() {
     assert!(planned(&vault, &request).is_up_to_date());
 }
 
-/// The engine's half of what every target promises. The formats crate checks the lists.
 /// Puts such files where macOS puts them on FAT32, while a copy has its temporary name.
 struct Companions(PathBuf);
 
@@ -426,6 +425,7 @@ fn export_write_leaves_no_second_file_of_macos_beside_its_own_and_every_other_on
     assert!(theirs.iter().all(|path| fs::read(card.join(path)).unwrap() == b"theirs"));
 }
 
+/// The engine's half of what every target promises. The formats crate checks the lists.
 #[test]
 fn export_write_works_for_every_target_and_changes_nothing_the_second_time() {
     let (dir, vault, _) = library();

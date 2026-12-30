@@ -1,10 +1,10 @@
 //! From a source into the vault.
 //!
 //! [`source::Source`] reads the source once and needs no vault. [`plan::plan`] compares it with
-//! the vault and the person's choices, as often as they change. [`begin`] gives it a number and [`run`] does the work,
-//! `batch` lists it in the catalog, and [`again`] handles games that the vault has already, with
-//! `known` for their files. [`recognise::recognise`] then reads all new files for their hashes, in
-//! the background.
+//! the vault and the person's choices, as often as they change. [`begin`] gives it a number,
+//! [`run`] does the work and `batch` lists it in the catalog. [`again`] handles games that the
+//! vault has already, with `known` for their files. [`recognise::recognise`] then reads all new
+//! files for their hashes, in the background.
 
 pub mod again;
 mod arcade;

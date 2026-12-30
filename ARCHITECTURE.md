@@ -48,7 +48,8 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `detect` | Which product a folder holds, from the signs in the rule files and `data/products.toml` |
 | `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
 | `write` | `fn render(target, root_on_device, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file |
-| `bios`, `players`, `arcade` | Requirement, file type and set version lookups |
+| `bios`, `players`, `arcade` | Lookups: which system files an emulator needs, which file types it opens, which files an arcade set needs |
+| `paths` | Paths as text with `/`, as lists and the catalog hold them |
 | `dat` | Logiqx XML, MAME and clrmamepro DAT files, for arcade sets and the game database |
 
 `engine`
@@ -56,7 +57,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | Module | Job |
 | --- | --- |
 | `vault` | Create, open, lock, move, folder tree. Background work takes its own `Vault::handle` |
-| `catalog` | All SQL on the vault: `releases`, `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`, `manage` (remove, change system), `compare` (with a backup). Wrap several writes in `Catalog::batch` |
+| `catalog` | All SQL on the vault: `releases`, `matches` (with the game database), `files`, `system`, `sources`, `edits`, `tags`, `search`, `questions`, `undo`, `operations`, `manage` (remove, change system), `compare` (with a backup). Wrap several writes in `Catalog::batch` |
 | `media` | Thumbnails in the rebuildable `cache/artwork`, and pictures and videos that the person adds |
 | `backup`, `health`, `manage` | Snapshots, missing and changed files, remove and change system. `manage` moves the files, `catalog/manage` changes the rows |
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
@@ -65,10 +66,10 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `reference` | The optional game database, with its own SQL: lookups, download and install |
 | `arcade_list` | The person's own list of arcade sets, for import, export and BIOS archives |
 | `durable` | The order in which files and folder names reach the drive, so that a power cut loses nothing the catalog lists |
-| `import` | `source` (read once, from `tree`, `arcade`, `pictures`, `saves` and `titles`), `plan`, then `copy` with `layout` (places in the vault), `stage` (safe copies), `batch` (into the catalog) and `journal` (to continue). `again` and `known` find what the vault has already. `recognise` runs in the background |
-| `system_files`, `locate` | BIOS and settings, accepting a missing file |
-| `export` | `plan`, from `place` (the card), `consoles` (its folders), `gather` with `layout` and `media`, `assign` (paths), `states` (what is there) and `lists`. `write` carries it out with `transfer`, `artwork` and `manifest` (the app's own files). `report` and `warnings` say what gets lost. `own` knows an exported card again |
-| `export::file_names`, `export::destination` | Names that a drive can hold, and drives: space, identity, links. `import` uses them, too |
+| `import` | `source` (read once, from `tree`, `arcade`, `pictures`, `saves` and `titles`), `plan`, then `copy` with `layout` (places in the vault), `stage` (safe copies), `batch` (into the catalog) and `journal` (its number, to continue or give up). `again` and `known` find what the vault has already. `recognise` runs in the background |
+| `system_files`, `locate` | BIOS files and settings, with `wanted` for what the emulators of a target ask for, and accepting a missing file |
+| `export` | `plan`, from `place` (the card), `consoles` (its folders), `gather` with `layout` and `media`, `assign` (paths), `states` (what is there) and `lists`. `write` carries it out with `transfer`, `artwork` and `manifest` (the app's own files), and `journal` keeps its number, to continue or give up. `report` and `warnings` say what gets lost. `own` knows an exported card again |
+| `drive`, `file_names` | Drives: space, identity, links, and the names that one can hold. For imports and exports |
 | `progress`, `error` | How work reports and stops, and the one error type |
 | `testing` | Small vaults with invented games, only in tests |
 

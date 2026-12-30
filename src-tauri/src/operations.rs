@@ -133,7 +133,6 @@ pub fn start(
         // The one before may still be giving back its vault.
         app.wait_for_copy();
     }
-    // Reading the catalog from another thread needs a second handle.
     let (vault, for_events) = (app.vault()?, app.vault()?);
     let copy = {
         let mut copying = lock(&app.copying);

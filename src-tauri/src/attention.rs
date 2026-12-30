@@ -21,7 +21,6 @@ use std::fs;
 use time::OffsetDateTime;
 
 const EXAMPLES: usize = 12;
-/// Group and kind of the questions about a picture that fits no game.
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

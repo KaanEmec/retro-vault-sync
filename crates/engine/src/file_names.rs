@@ -1,7 +1,7 @@
 //! Names that a drive accepts.
 //!
-//! An export or import passes the relative path of every file it wants to write. The answer is the
-//! path to write instead, and which files would land on each other.
+//! An export or import asks with the relative path of every file it wants to write. The answer is
+//! the path to write instead, and which files would land on each other.
 //! The same mapping must be applied to playlists, cue sheets and artwork.
 //! Names come from the files, never from an edited title.
 
@@ -79,7 +79,7 @@ pub struct Names {
     pub paths: Vec<String>,
     /// Groups of inputs that would be one file, or a file and a folder.
     pub clashes: Vec<Vec<usize>>,
-    /// Locked files that the destination can't hold under their name.
+    /// Locked files that the drive can't hold under their name.
     pub refused: Vec<usize>,
 }
 
