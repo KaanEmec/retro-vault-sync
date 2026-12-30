@@ -2,8 +2,9 @@
 
 use super::files::Status;
 use super::releases::{Release, ReleaseKind};
-use super::{CHUNK, Catalog, id_list};
+use super::{CHUNK, Catalog, id_list, to_json};
 use crate::Result;
+use crate::export::Scope;
 use formats::model::{Field, MediaType};
 use rusqlite::{ToSql, named_params};
 use std::collections::HashMap;
@@ -179,6 +180,41 @@ impl Catalog {
         )
     }
 
+    /// How many games of `systems` a scope holds, and the bytes of their files and of their main
+    /// media of these kinds, on a drive with this block size. Games with a missing file don't
+    /// count.
+    pub fn size_of(
+        &self,
+        scope: &Scope,
+        systems: &[String],
+        kinds: &[MediaType],
+        block: u64,
+    ) -> Result<(u64, u64)> {
+        // Looking into one text is quicker than a list for each of 800,000 rows.
+        let kinds: String = kinds.iter().map(|kind| format!(";{kind};")).collect();
+        let sums = self.rows(
+            "WITH chosen AS MATERIALIZED (
+               SELECT release_id, (size + :block - 1) / :block AS blocks FROM listing
+               WHERE status <> :missing AND system IN (SELECT value FROM json_each(:within))
+                 AND (system IN (SELECT value FROM json_each(:whole))
+                   OR release_id IN (SELECT value FROM json_each(:added)))
+                 AND release_id NOT IN (SELECT value FROM json_each(:removed)))
+             SELECT count(*), :block * (coalesce(sum(blocks), 0) + (
+               SELECT coalesce(sum((media.size + :block - 1) / :block), 0)
+               FROM chosen CROSS JOIN listing_media AS media USING (release_id)
+               WHERE instr(:kinds, ';' || kind || ';')))
+             FROM chosen",
+            named_params! {
+                ":missing": Status::Missing as i64, ":within": to_json(&systems)?,
+                ":whole": to_json(&scope.systems)?, ":added": id_list(&scope.added),
+                ":removed": id_list(&scope.removed), ":kinds": kinds,
+                ":block": block,
+            },
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(sums.into_iter().next().unwrap_or_default())
+    }
+
     /// Regions that occur in the vault, for the filter.
     pub fn regions(&self) -> Result<Vec<String>> {
         let values: Vec<String> =
@@ -227,7 +263,10 @@ impl Catalog {
     /// Builds the list and the search index again from the rest of the catalog.
     pub fn rebuild_search(&self) -> Result<()> {
         self.batch(|| {
-            self.db.execute_batch("DROP TABLE IF EXISTS listing; DROP TABLE IF EXISTS search;")?;
+            self.db.execute_batch(
+                "DROP TABLE IF EXISTS listing_media; DROP TABLE IF EXISTS listing;
+                 DROP TABLE IF EXISTS search;",
+            )?;
             self.db.execute_batch(include_str!("search.sql"))?;
             self.touch(&self.all_releases()?);
             Ok(())
@@ -246,6 +285,13 @@ impl Catalog {
                     self.insert_listing(&release)?;
                 }
             }
+            self.execute(
+                "INSERT INTO listing_media
+                 SELECT media.release_id, media.kind, files.size
+                 FROM media JOIN files ON files.id = media.file_id JOIN listing USING (release_id)
+                 WHERE media.is_main AND release_id IN (SELECT value FROM json_each(?1))",
+                [id_list(chunk)],
+            )?;
         }
         Ok(())
     }

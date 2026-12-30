@@ -1,6 +1,7 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
 use super::destination::{is_one_file, link_out, within};
+use super::states::in_the_way;
 use super::{PlannedGame, Reason, State};
 use crate::error::IoPath;
 use crate::{Error, Result};
@@ -123,7 +124,10 @@ pub(super) fn render(
         lists.push(List { path, bytes, state, reason: None, old_size });
     }
     let unreadable = rendered.unreadable.into_iter();
-    lists.extend(unreadable.map(|path| List::left_alone(path, Reason::UnreadableList)));
+    lists.extend(unreadable.map(|path| {
+        let reason = in_the_way(root, &path).unwrap_or(Reason::UnreadableList);
+        List::left_alone(path, reason)
+    }));
     let is_new = |path: &str| lists.iter().any(|l| l.path == path && l.state == State::New);
     let hidden = elsewhere.into_iter().filter(|(path, _)| is_new(path));
     let hidden = hidden.map(|(_, hidden)| hidden).collect();

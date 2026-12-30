@@ -373,6 +373,21 @@ fn what_nobody_knows_is_apart_from_the_warnings() {
 }
 
 #[test]
+fn a_folder_with_the_name_of_a_game_is_told_and_can_only_be_kept() {
+    let desk = Desk::with_games();
+    let path = "ROMs/gba/Orbit (USA).gba";
+    fs::create_dir_all(desk.path("card").join(path)).unwrap();
+    let mut request = everything(&desk, "es-de-linux", "card");
+    let plan = plan_export(&desk.app, request.clone()).unwrap();
+    let [conflict] = &plan.conflicts[..] else { panic!("{:?}", plan.conflicts) };
+    assert!(conflict.blocked.as_ref().unwrap().starts_with("A folder with this name is there."));
+    request.answers = vec![ConflictAnswer { path: path.into(), action: Answer::Keep }];
+    let kept = plan_export(&desk.app, request).unwrap();
+    assert_eq!((kept.games, kept.bytes), (plan.games, plan.bytes));
+    assert!(!kept.blockers.iter().any(|blocker| matches!(blocker, Blocker::Conflicts { .. })));
+}
+
+#[test]
 fn an_export_is_reviewed_again_after_the_library_changed() {
     let desk = Desk::with_games();
     fs::create_dir(desk.path("card")).unwrap();

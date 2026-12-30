@@ -31,6 +31,8 @@ pub struct Conflict {
     pub title: Option<String>,
     pub vault_bytes: u64,
     pub destination_bytes: u64,
+    /// Why it can't be replaced.
+    pub blocked: Option<String>,
     pub answer: Option<Answer>,
 }
 
@@ -58,12 +60,6 @@ pub fn planned_files(
     })
 }
 
-pub fn is_written(plan: &Plan, file: &EnginePlannedFile) -> bool {
-    let replaces = plan.request.answers.get(&file.path) == Some(&Answer::Replace);
-    matches!(file.state, State::New | State::Updated)
-        || (file.state == State::Conflicting && replaces)
-}
-
 fn title(plan: &Plan, file: &EnginePlannedFile) -> Option<String> {
     Some(plan.games[file.game?].title.clone())
 }
@@ -79,6 +75,7 @@ pub fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
         title: title(plan, file),
         vault_bytes: file.size,
         destination_bytes: size_there(plan, file).unwrap_or_default(),
+        blocked: file.reason.as_ref().filter(|_| file.is_blocked()).map(Reason::text),
         answer: plan.request.answers.get(&file.path).copied(),
     })
 }

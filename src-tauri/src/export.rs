@@ -7,7 +7,7 @@ mod request;
 pub use files::{PlannedFiles, planned_files};
 pub use request::choices;
 
-use self::files::{Conflict, conflicts, is_written};
+use self::files::{Conflict, conflicts};
 use crate::arcade::ArcadeList;
 use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
@@ -18,6 +18,7 @@ use crate::system_files::GameRef;
 use engine::Error;
 use engine::catalog::search::SystemTotal;
 use engine::export::place;
+use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write::{self, Leftover};
@@ -156,6 +157,19 @@ pub struct Planned {
     changes: u64,
 }
 
+/// Games and bytes that are chosen, before a plan says what really has to be copied.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ExportTotal {
+    pub games: u64,
+    pub bytes: u64,
+}
+
+pub fn export_total(app: &App, request: ExportRequest) -> Result<ExportTotal> {
+    let request = request::engine_request(&request, None);
+    let (games, bytes) = app.read(|vault| Ok(plan::total(&vault.catalog, &request)?))?;
+    Ok(ExportTotal { games, bytes })
+}
+
 pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let vault = app.vault()?;
@@ -184,7 +198,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         games: plan.included().count(),
         new_games: plan.included().filter(|game| game.is_new).count(),
         excluded_games: plan.games.iter().filter(|game| game.excluded.is_some()).count(),
-        bytes: plan.size(|file| is_written(&plan, file)),
+        bytes: plan.size(|file| plan.is_written(file)),
         free_bytes: plan.space.free,
         systems: systems(&plan, vault.catalog.totals()?),
         media: media(&plan),
@@ -314,7 +328,7 @@ fn media(plan: &Plan) -> Vec<ExportMedia> {
     let of_kind = |kind: MediaType| {
         let is_open = |file: &&engine_export::PlannedFile| {
             file.what == What::Media(kind)
-                && (is_written(plan, file) || file.reason == Some(Reason::LeftOut))
+                && (plan.is_written(file) || file.reason == Some(Reason::LeftOut))
         };
         let (files, bytes) = plan
             .files

@@ -82,7 +82,17 @@
         </section>
       {/if}
     </div>
-    {#if plan}<Summary {plan} />{/if}
+    {#if plan}
+      <Summary {plan} />
+    {:else if task.planning && task.total}
+      <div class="well" aria-busy="true">
+        <div class="kicker">{text.export.summary}</div>
+        <div class="between">
+          <h3>{text.common.games(task.total.games)}</h3>
+          <b>{text.export.about(task.total.bytes)}</b>
+        </div>
+      </div>
+    {/if}
   </div>
 </div>
 

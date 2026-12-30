@@ -589,6 +589,11 @@ export interface ExportRequest {
   acceptedRisks: string[]
 }
 
+export interface ExportTotal {
+  games: number
+  bytes: number
+}
+
 export interface ConflictAnswer {
   path: string
   action: 'keep' | 'replace'
@@ -719,6 +724,8 @@ export interface Conflict {
   title: string | null
   vaultBytes: number
   destinationBytes: number
+  /** Why it can't be replaced, such as a folder with the name of the file. */
+  blocked: string | null
   answer: 'keep' | 'replace' | null
 }
 

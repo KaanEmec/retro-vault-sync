@@ -280,3 +280,44 @@ fn a_rebuilt_index_gives_the_same_results() {
     catalog.rebuild_search().unwrap();
     assert_eq!(results(), before);
 }
+
+#[test]
+fn the_size_of_a_scope_has_the_games_and_the_main_media_that_were_asked_for() {
+    let catalog = Catalog::in_memory().unwrap();
+    let [flight, voyage] =
+        [("Flight", 10), ("Voyage", 20)].map(|(title, size)| sized(&catalog, "nes", title, size));
+    let orbit = sized(&catalog, "gba", "Orbit", 40);
+    let gone = NewPart { file: None, ..part("Gone.gba", 0, Role::Entry) };
+    catalog.add_release(&NewRelease { parts: vec![gone], ..game("gba", "Gone") }).unwrap();
+    add_media(&catalog, flight, MediaType::Cover);
+    add_media(&catalog, flight, MediaType::Video);
+    add_media(&catalog, orbit, MediaType::Cover);
+    // Of two covers one is shown.
+    let other = listed_file(&catalog, FileKind::Media, "media/x/covers/other", 7);
+    catalog.add_media(flight, &media(other, MediaType::Cover)).unwrap();
+
+    let size = |systems: &[&str], added: &[i64], removed: &[i64], kinds: &[MediaType]| {
+        let scope = Scope {
+            systems: systems.iter().map(|id| id.to_string()).collect(),
+            added: added.to_vec(),
+            removed: removed.to_vec(),
+        };
+        let all = ["nes", "gba"].map(String::from);
+        let result = catalog.size_of(&scope, &all, kinds, 1).unwrap();
+        // The rows are derived, so building them again changes nothing.
+        catalog.rebuild_search().unwrap();
+        assert_eq!(catalog.size_of(&scope, &all, kinds, 1).unwrap(), result);
+        assert_eq!(catalog.size_of(&scope, &[], kinds, 1).unwrap(), (0, 0));
+        result
+    };
+    let both = [MediaType::Cover, MediaType::Video];
+    assert_eq!(size(&["nes"], &[], &[], &both), (2, 2030));
+    assert_eq!(size(&["nes"], &[], &[], &[MediaType::Cover]), (2, 1030));
+    assert_eq!(size(&["nes"], &[orbit], &[voyage], &[]), (2, 50));
+    assert_eq!(size(&[], &[orbit], &[], &both), (1, 1040));
+    assert_eq!(size(&["gba"], &[], &[], &[]), (1, 40), "a game without its file stays behind");
+    assert_eq!(size(&[], &[], &[], &both), (0, 0));
+    let scope = Scope { added: vec![orbit], ..Scope::default() };
+    let in_blocks = catalog.size_of(&scope, &["gba".into()], &both, 512).unwrap();
+    assert_eq!(in_blocks, (1, 512 + 1024));
+}

@@ -202,8 +202,19 @@ fn export_work(
         };
         Ok(export::plan::plan(vault, request, &())?)
     };
+    let everything = export::Request {
+        target: "es-de-linux".into(),
+        root: root.clone(),
+        scope: Scope { added: contents.games.clone(), ..Scope::default() },
+        ..Default::default()
+    };
+    // Asked for at every tick.
+    let (games, _) = results.time("export: count and add up all games", 250, 20, |_| {
+        Ok(export::plan::total(&vault.catalog, &everything)?)
+    })?;
     let complete =
         |games: &[i64]| games.iter().filter(|id| !contents.incomplete.contains(id)).count();
+    expect("games in the total", games as usize, complete(&contents.games))?;
     let some = &contents.games[..10_000];
     let planned = results.time("export: plan 10,000 games", 5000, 3, |_| plan(some))?;
     expect("games to export", planned.included().count(), complete(some))?;

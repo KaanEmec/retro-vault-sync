@@ -8,6 +8,7 @@ use crate::Result;
 use crate::error::IoPath;
 use crate::hash::{self, sha256_of};
 use crate::progress::Progress;
+use formats::paths::{file_name, parent};
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io::ErrorKind;
@@ -19,13 +20,20 @@ struct There {
     found: Metadata,
 }
 
+struct Folder {
+    place: PathBuf,
+    files: HashMap<String, There>,
+    /// A file that has the name of this folder, or of one above it.
+    file_instead: Option<String>,
+}
+
 /// The destination's folders. Each is read once, so an empty card costs nothing.
 pub(super) struct Destination<'a> {
     pub root: &'a Path,
     pub rules: &'a [FileSystem],
     pub manifest: &'a Manifest,
     progress: &'a dyn Progress,
-    folders: HashMap<String, (PathBuf, HashMap<String, There>)>,
+    folders: HashMap<String, Folder>,
 }
 
 impl<'a> Destination<'a> {
@@ -39,10 +47,12 @@ impl<'a> Destination<'a> {
     }
 
     /// Fails for a folder that leads out of the destination.
-    fn folder(&mut self, path: &str) -> Result<&(PathBuf, HashMap<String, There>)> {
+    fn folder(&mut self, path: &str) -> Result<&Folder> {
         if !self.folders.contains_key(path) {
+            let file_instead = file_instead(self.root, path);
             let place = match path {
                 "" => self.root.to_path_buf(),
+                _ if file_instead.is_some() => self.root.join(path),
                 _ => within(self.root, path)?,
             };
             let mut files = HashMap::new();
@@ -59,15 +69,15 @@ impl<'a> Destination<'a> {
                 Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
                 Err(e) => return Err(e).at(place),
             }
-            self.folders.insert(path.to_string(), (place, files));
+            self.folders.insert(path.to_string(), Folder { place, files, file_instead });
         }
         Ok(&self.folders[path])
     }
 
     fn look(&mut self, path: &str) -> Result<Option<(PathBuf, Metadata)>> {
-        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let (folder, name) = (parent(path), file_name(path));
         let wanted = key(name, self.rules);
-        let (place, files) = self.folder(folder)?;
+        let Folder { place, files, .. } = self.folder(folder)?;
         Ok(files.get(&wanted).map(|there| (place.join(&there.name), there.found.clone())))
     }
 
@@ -97,6 +107,11 @@ impl<'a> Destination<'a> {
 
     fn compare(&mut self, file: &mut PlannedFile) -> Result<()> {
         let manifest = self.manifest;
+        if let Some(name) = self.folder(parent(&file.path))?.file_instead.clone() {
+            file.state = State::Conflicting;
+            file.reason = Some(Reason::FileThere { name });
+            return Ok(());
+        }
         let Some((place, found)) = self.look(&file.path)? else {
             file.state = State::New;
             return Ok(());
@@ -120,7 +135,10 @@ impl<'a> Destination<'a> {
         } else {
             State::Conflicting
         };
-        file.reason = (file.state == State::Conflicting).then_some(Reason::ChangedThere);
+        file.reason = (file.state == State::Conflicting).then(|| match found.is_dir() {
+            true => Reason::FolderThere,
+            false => Reason::ChangedThere,
+        });
         Ok(())
     }
 
@@ -138,9 +156,12 @@ impl<'a> Destination<'a> {
             }
         }
         let main = there.first().filter(|(copy, _)| copies.first() == Some(*copy));
+        // Our picture may never have arrived, when an export stopped. Its record has no time then.
+        let arrived = newest.mtime > 0;
         if let Some((copy, size)) = main
             && file.state == State::New
             && newest.made_from == file.made_from
+            && arrived
         {
             file.size = *size;
             file.state = State::Identical;
@@ -161,13 +182,22 @@ impl<'a> Destination<'a> {
 
     fn compare_rivals(&mut self, file: &mut PlannedFile, others: &[String]) -> Result<()> {
         let manifest = self.manifest;
-        if file.state != State::New {
+        if !matches!(file.state, State::New | State::Identical) {
             return Ok(());
         }
         for other in others.iter().filter(|other| **other != file.path) {
             let Some((place, found)) = self.look(other)? else { continue };
+            if found.is_dir() {
+                continue;
+            }
             let owner = manifest.owner(other, &place, &found, self.progress)?;
             match owner {
+                // An export stopped before it could remove the older one.
+                Owner::App(_) if file.state == State::Identical => {
+                    file.replaces = Some(other.clone());
+                    file.state = State::Updated;
+                }
+                _ if file.state == State::Identical => {}
                 // The type was a guess, and the real one is there already.
                 Owner::App(entry) if entry.made_from == file.made_from => {
                     let planned = std::mem::replace(&mut file.path, other.clone());
@@ -202,5 +232,19 @@ impl<'a> Destination<'a> {
             Source::Bytes(bytes) => sha256_of(bytes),
         };
         Ok(hash::sha256(place, self.progress)? == ours)
+    }
+}
+
+/// A file that has the name of `folder`, or of one above it.
+pub(super) fn file_instead(root: &Path, folder: &str) -> Option<String> {
+    let ends = folder.match_indices('/').map(|(end, _)| end).chain([folder.len()]);
+    ends.map(|end| &folder[..end]).find(|part| root.join(part).is_file()).map(String::from)
+}
+
+/// What the app can't replace: a file where a folder is needed, or the other way round.
+pub(super) fn in_the_way(root: &Path, path: &str) -> Option<Reason> {
+    match file_instead(root, parent(path)) {
+        Some(name) => Some(Reason::FileThere { name }),
+        None => root.join(path).is_dir().then_some(Reason::FolderThere),
     }
 }

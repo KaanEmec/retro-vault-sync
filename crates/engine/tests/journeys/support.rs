@@ -8,7 +8,7 @@ use formats::model::{Fields, MediaType};
 use formats::rules::{self, Target};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::{TempDir, tempdir};
 
 pub fn new_vault() -> (TempDir, Vault) {
@@ -80,19 +80,26 @@ pub fn export(vault: &Vault, request: &export::Request) -> export::report::Repor
     report
 }
 
-/// Lists and playlists are for the device. A folder of the computer that wrote them breaks there.
+/// What an export writes is for the device. A folder of the computer that wrote it breaks there,
+/// and tells others who made the card.
 fn assert_no_path_of_this_computer(folder: &Path, roots: &[&Path]) {
+    let home = std::env::home_dir().unwrap();
+    let mut places: Vec<PathBuf> =
+        roots.iter().map(|root| fs::canonicalize(root).unwrap()).collect();
+    places.extend(roots.iter().map(|root| root.to_path_buf()).chain([home.clone()]));
+    let user = home.file_name().unwrap_or_default().to_string_lossy();
     for entry in fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            // The app's own notes are for this computer.
-            if !path.ends_with(".retro-vault-sync") {
-                assert_no_path_of_this_computer(&path, roots);
-            }
-        } else if let Ok(text) = String::from_utf8(fs::read(&path).unwrap()) {
-            let found = roots.iter().find(|root| text.contains(root.to_str().unwrap()));
-            assert_eq!(found, None, "{}", path.display());
+            assert_no_path_of_this_computer(&path, roots);
+            continue;
         }
+        let bytes = fs::read(&path).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let found = places.iter().find(|place| text.contains(place.to_str().unwrap()));
+        assert_eq!(found, None, "{}", path.display());
+        let mut words = text.split(|c: char| !c.is_alphanumeric());
+        assert!(!words.any(|word| word == user), "{} names the person", path.display());
     }
 }
 

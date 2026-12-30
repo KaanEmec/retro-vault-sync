@@ -47,6 +47,10 @@ class ExportTask {
   found = $state.raw<{ text: string; ids: Record<string, number[]> } | null>(null)
 
   plan = $state.raw<T.ExportPlan | null>(null)
+  /** What is ticked now, and what was ticked for `plan`. */
+  private sum = $state.raw<T.ExportTotal | null>(null)
+  private plannedSum = $state.raw<T.ExportTotal | null>(null)
+  private adding: Promise<T.ExportTotal | null> = Promise.resolve(null)
   /** Why there is no plan. */
   problem = $state.raw<{ title: string; text: string } | null>(null)
   /** The plan doesn't show the last choice yet. */
@@ -73,6 +77,16 @@ class ExportTask {
   )
   private usable = $derived(this.systems.filter((system) => !this.unsupported.get(system.id)))
   selected = $derived(this.usable.reduce((sum, system) => sum + this.count(system), 0))
+  /** What the export copies. While a plan is worked out, the ticks since the last one count at
+   *  once, as if none of their files were there. */
+  total = $derived.by(() => {
+    const { plan, sum, plannedSum } = this
+    if (!plan || !sum || !plannedSum) return plan ?? sum
+    return {
+      games: Math.max(0, plan.games + sum.games - plannedSum.games),
+      bytes: Math.max(0, plan.bytes + sum.bytes - plannedSum.bytes),
+    }
+  })
   /** Ticked games that the search doesn't show. */
   hidden = $derived.by(() => {
     if (!this.found) return 0
@@ -97,7 +111,7 @@ class ExportTask {
     this.step = 'destination'
     this.way = this.path = this.destination = this.product = this.targetId = null
     this.leftOut = []
-    this.plan = this.found = this.problem = null
+    this.plan = this.sum = this.found = this.problem = null
     this.forgetAnswers()
   }
 
@@ -152,7 +166,7 @@ class ExportTask {
   chooseTarget(target: T.ExportTarget | null) {
     if (target?.id !== this.targetId) {
       this.forgetAnswers()
-      this.plan = null
+      this.plan = this.sum = null
     }
     this.targetId = target?.id ?? null
     this.product = target?.product ?? null
@@ -331,17 +345,26 @@ class ExportTask {
     if (this.step === 'review') void this.replan()
   }
 
+  private async addUp() {
+    const adding = api.exportTotal(this.request()).catch(() => null)
+    this.adding = adding
+    const sum = await adding
+    if (adding === this.adding) this.sum = sum
+  }
+
   /** Plans one request at a time. Choices made meanwhile are planned together afterwards. */
   async replan() {
+    void this.addUp()
     this.stale = true
     if (this.planning) return
     this.planning = true
     while (this.stale) {
       this.stale = false
       try {
-        const plan = await api.planExport(this.request())
+        const [plan, sum] = await Promise.all([api.planExport(this.request()), this.adding])
         if (this.stale) continue
         this.plan = plan
+        this.plannedSum = this.sum = sum
         this.problem = null
       } catch (error) {
         this.plan = null

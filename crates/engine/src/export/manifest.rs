@@ -111,7 +111,7 @@ impl Manifest {
     pub fn open(&mut self, vault: &str) -> Result<()> {
         self.remove_unfinished()?;
         let folder = within(&self.root, FOLDER)?;
-        fs::create_dir_all(&folder).at(&folder)?;
+        create_folders(&folder)?;
         // Without half a line at the end, and with this vault's name.
         self.save(vault)?;
         self.log = Some(File::options().append(true).open(&self.path).at(&self.path)?);
@@ -125,6 +125,15 @@ impl Manifest {
         }
         self.add(entry);
         Ok(())
+    }
+
+    /// Notes that the person gave up someone's file. It goes like one of the app's own, also
+    /// when the export stops before that, and stays if anyone changes it until then.
+    pub fn adopt(&mut self, path: &str, place: &Path) -> Result<()> {
+        let Ok(found) = fs::metadata(place) else { return Ok(()) };
+        let (size, mtime) = (found.len(), mtime(&found));
+        let (sha256, made_from) = (String::new(), String::new());
+        self.intend(Entry { path: path.into(), sha256, size, mtime, made_from })
     }
 
     /// The file is in place. Only the newest line still counts.
@@ -163,6 +172,7 @@ impl Manifest {
         let mut file = create(&new)?;
         file.write_all(format!("{HEADER}\t{vault}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
+        remove_companion(&new);
         fs::rename(&new, &self.path).at(&self.path)
     }
 
@@ -195,6 +205,30 @@ pub(super) fn create(path: &Path) -> Result<File> {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(e).at(path),
         _ => File::create_new(path).at(path),
     }
+}
+
+/// On FAT32 and exFAT, macOS keeps what it notes about a file or folder in a second file, and
+/// handhelds list that as a game.
+fn companion(place: &Path) -> PathBuf {
+    let name = place.file_name().unwrap_or_default().to_string_lossy();
+    place.with_file_name(format!("._{name}"))
+}
+
+/// Call this while our file still has its temporary name. So the companion of someone's file is
+/// never touched.
+pub(super) fn remove_companion(copy: &Path) {
+    if cfg!(target_os = "macos") {
+        let _ = fs::remove_file(companion(copy));
+    }
+}
+
+pub(super) fn create_folders(folder: &Path) -> Result<()> {
+    let is_new = |folder: &&Path| !folder.exists();
+    let mut new: Vec<&Path> = folder.ancestors().take_while(is_new).collect();
+    new.retain(|folder| !companion(folder).exists());
+    fs::create_dir_all(folder).at(folder)?;
+    new.into_iter().for_each(remove_companion);
+    Ok(())
 }
 
 pub(super) fn mtime(found: &Metadata) -> u128 {

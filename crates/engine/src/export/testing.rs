@@ -43,6 +43,14 @@ pub fn planned(vault: &Vault, request: &Request) -> Plan {
     build(vault, request.clone(), target, look(request, "msdos"), &()).unwrap()
 }
 
+/// The same request with a root that the target's devices have, for lists with whole paths.
+pub fn on_device(vault: &Vault, request: Request) -> Request {
+    let roots = [r"D:\Games", "/storage/1A2B-3C4D", "/home/ada"];
+    let with = |root: &str| Request { root_on_device: Some(root.into()), ..request.clone() };
+    let mut requests = roots.into_iter().map(with);
+    requests.find(|request| planned(vault, request).blockers.is_empty()).unwrap_or(request.clone())
+}
+
 /// A game of one file, named after its title.
 pub fn single(vault: &Vault, system: &str, title: &str, kind: &str) -> i64 {
     vault.catalog.add_release(&one_file(vault, system, title, kind)).unwrap()

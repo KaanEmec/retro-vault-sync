@@ -1,7 +1,10 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
 use super::destination::within;
-use super::manifest::{Entry, Manifest, Owner, create, temporary};
+use super::manifest::{
+    Entry, Manifest, Owner, create, create_folders, remove_companion, temporary,
+};
+use super::states::in_the_way;
 use super::{PlannedFile, Reason, State, What};
 use crate::durable::hand_over;
 use crate::error::IoPath;
@@ -31,7 +34,8 @@ pub(super) enum Bytes {
 
 /// Copies one file under a temporary name, compares it, and gives it its real name.
 ///
-/// `Some` is the reason to leave what is there.
+/// `Some` is the reason to leave what is there. An older picture that it replaces stays as
+/// well, because a list still names it. [`remove_older`] comes after the lists.
 /// `checking` is called when the copy is complete and has no name yet.
 pub(super) fn put(
     root: &Path,
@@ -41,6 +45,9 @@ pub(super) fn put(
     progress: &dyn Progress,
     checking: &dyn Fn(),
 ) -> Result<Option<Reason>> {
+    if let Some(reason) = in_the_way(root, &file.path) {
+        return Ok(Some(reason));
+    }
     let place = within(root, &file.path)?;
     // Only conflicts with a yes get here. It is for the file that the person was shown.
     let approved = file.state == State::Conflicting;
@@ -52,7 +59,7 @@ pub(super) fn put(
         return Ok(Some(Reason::ChangedThere));
     }
     let folder = place.parent().unwrap_or(root);
-    fs::create_dir_all(folder).at(folder)?;
+    create_folders(folder)?;
     let (sha256, size) = match bytes {
         Bytes::Text(bytes) => (sha256_of(bytes), bytes.len() as u64),
         Bytes::File { path, sha256 } => {
@@ -61,6 +68,9 @@ pub(super) fn put(
             (sha256, fs::metadata(path).at(path)?.len())
         }
     };
+    if approved && let Some(older) = file.older() {
+        manifest.adopt(older, &within(root, older)?)?;
+    }
     let copy = temporary(&place, &file.path);
     manifest.intend(Entry {
         path: file.path.clone(),
@@ -74,6 +84,7 @@ pub(super) fn put(
         if hash::sha256(&copy, progress)? != sha256 {
             return Err(Error::Invalid(format!("the copy of {} has other bytes", file.path)));
         }
+        remove_companion(&copy);
         fs::rename(&copy, &place).at(&place)
     });
     if let Err(error) = filled {
@@ -82,26 +93,36 @@ pub(super) fn put(
         return Err(error);
     }
     manifest.finished(&file.path, &fs::metadata(&place).at(&place)?);
-    if let Some(other) = file.replaces.as_ref().filter(|other| **other != file.path) {
-        let place = within(root, other)?;
-        if place.is_file() && (approved || is_ours(manifest, other, &place, progress)?) {
-            fs::remove_file(&place).at(place)?;
-            manifest.forget(other);
-        }
-    }
+    Ok(None)
+}
+
+/// Removes the pictures that this one took the place of, except what someone changed since.
+/// Returns the picture that the app or a person had put there.
+pub(super) fn remove_older(
+    root: &Path,
+    manifest: &mut Manifest,
+    file: &PlannedFile,
+    progress: &dyn Progress,
+) -> Result<Option<String>> {
     for copy in &file.old_copies {
         let place = within(root, copy)?;
         if place.is_file() {
             fs::remove_file(&place).at(place)?;
         }
     }
-    Ok(None)
+    let Some(older) = file.older() else { return Ok(None) };
+    let place = within(root, older)?;
+    if !place.is_file() || !is_ours(manifest, older, &place, progress)? {
+        return Ok(None);
+    }
+    fs::remove_file(&place).at(place)?;
+    manifest.forget(older);
+    Ok(Some(older.clone()))
 }
 
 /// Nothing is there, or bytes that the app wrote.
 fn is_ours(manifest: &Manifest, path: &str, place: &Path, progress: &dyn Progress) -> Result<bool> {
     match fs::metadata(place) {
-        Ok(found) if found.is_dir() => Ok(false),
         Ok(found) => Ok(matches!(manifest.owner(path, place, &found, progress)?, Owner::App(_))),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),
         Err(e) => Err(e).at(place),
@@ -164,13 +185,14 @@ pub(super) fn keep_old(
         return Ok(());
     }
     let parent = to.parent().unwrap_or(root);
-    fs::create_dir_all(parent).at(parent)?;
+    create_folders(parent)?;
     let copy = temporary(&to, path);
     let mut file = create(&copy)?;
     io::copy(&mut File::open(&from).at(&from)?, &mut file).at(&copy)?;
     if hash::sha256(&copy, progress)? != hash::sha256(&from, progress)? {
         return Err(Error::Invalid(format!("the old {path} could not be kept")));
     }
+    remove_companion(&copy);
     fs::rename(&copy, &to).at(&to)?;
     // The list is replaced next, so its copy has to last from here on.
     let above = to.ancestors().skip(1).take_while(|folder| folder.starts_with(root));
