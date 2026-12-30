@@ -170,7 +170,7 @@ pub fn import_matches(
 
 /// The one suggestion that Check matches shows: the surest of the game's own system, or else
 /// one of another system, to say why it isn't one.
-fn best(candidate: &Candidate) -> Option<&Suggestion> {
+pub fn best(candidate: &Candidate) -> Option<&Suggestion> {
     let rank = |found: &&Suggestion| match found.verdict {
         Verdict::SameFile => 0,
         Verdict::AnotherEdition { .. } => 1,

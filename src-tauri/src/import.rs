@@ -4,13 +4,14 @@ use crate::arcade::{self, ArcadeList};
 use crate::error::{ApiError, FolderQuestion, Result, refused};
 use crate::names::place_name;
 use crate::operations::{self, Copy, Operation};
+use crate::review::best;
 use crate::state::{App, TaskReporter, lock};
 use crate::{database, log, vault};
 use engine::Error;
 use engine::catalog::operations::Reached;
 use engine::drive::{check_apart, drive_of};
 use engine::import::again::Compared;
-use engine::import::match_certainty::{Candidate, Matcher, Side, same_files};
+use engine::import::match_certainty::{Candidate, Side, same_files};
 use engine::import::plan::GroupChoice;
 use engine::import::{
     self as engine_import, Answer, Answered, Choices, Goal, Kind, Limit, Lists, Overwrite, Request,
@@ -547,19 +548,20 @@ fn plan(
 pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> Result<Operation> {
     app.refuse_while_copying()?;
     let scan = scan(app, &scan_id)?;
+    let mut chosen = choices.engine()?;
+    let not_same = match choices.matched.is_empty() && choices.not_same.is_empty() {
+        true => Vec::new(),
+        false => {
+            let shown = shown(app, &scan, &choices)?;
+            chosen.same_files = same_files(&shown, &choices.matched);
+            not_same(&shown, &choices)?
+        }
+    };
     // Checked before the folder of a new vault is made: inside the source it would change it.
     let plan = engine_plan(app, &scan, &choices, &())?;
     if !plan.blockers.is_empty() {
         return Err(refused("This import isn't ready yet."));
     }
-    let mut chosen = choices.engine()?;
-    let shown = candidates(&scan, &choices.groups);
-    if shown.is_none() && !(choices.matched.is_empty() && choices.not_same.is_empty()) {
-        return Err(refused("Check matches again: they were found for other systems."));
-    }
-    let shown = shown.unwrap_or_default();
-    chosen.same_files = same_files(&shown, &choices.matched);
-    let not_same = not_same(&shown, &choices)?;
     if let Some(path) = &choices.new_vault_path {
         let state = vault::create_vault(app, path.clone())?;
         if let Some(list) = &scan.arcade.path {
@@ -580,18 +582,49 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         ..Reached::default()
     };
     let (for_copy, for_lists) = (scan.clone(), app.clone());
-    let begin = |vault: &Vault| Ok((engine_import::begin(vault, &scan.source, &chosen)?, reached));
+    // Not the same is remembered with the beginning of the import, so that one that is refused
+    // leaves nothing behind.
+    let begin = |vault: &Vault| {
+        let id = vault.catalog.batch(|| {
+            let id = engine_import::begin(vault, &scan.source, &chosen)?;
+            for (release, theirs) in &not_same {
+                vault.catalog.set_not_same(*release, &theirs.identity())?;
+            }
+            Ok(id)
+        })?;
+        Ok((id, reached))
+    };
     let chosen = chosen.clone();
     operations::start(app, begin, move |vault, id, copy: &Copy| {
-        // Only once the import has begun, so that one that is refused leaves nothing behind.
-        let reference = Reference::none();
-        let matcher = Matcher::new(&vault.catalog, &reference)?;
-        for (release, theirs) in &not_same {
-            matcher.not_the_same(*release, theirs)?;
-        }
         engine_import::run(vault, &for_copy.source, &chosen, &lists(&for_lists), id, copy)?;
         Ok(())
     })
+}
+
+/// What Check matches showed, when every answer is for a match that it showed with a game that
+/// the open vault still has. Answers about the open vault are no answers for a new one.
+fn shown(app: &App, scan: &Scan, choices: &ImportChoices) -> Result<Arc<Vec<Candidate>>> {
+    let again = |why: &str| refused(format!("Check matches again: {why}"));
+    if choices.new_vault_path.is_some() {
+        return Err(again("its answers are for the open vault, not for a new one."));
+    }
+    let shown = candidates(scan, &choices.groups);
+    let shown = shown.ok_or_else(|| again("the vault or the folders' systems changed."))?;
+    let answers = || choices.matched.iter().chain(&choices.not_same);
+    // The window shows only the best suggestion for a game.
+    for (game, &release) in answers() {
+        let candidate = shown.iter().find(|candidate| candidate.key == *game);
+        if !candidate.and_then(best).is_some_and(|found| found.release == release) {
+            return Err(again("an answer is for a match that it didn't show."));
+        }
+    }
+    let releases: BTreeSet<i64> = answers().map(|(_, &release)| release).collect();
+    let releases = Vec::from_iter(releases);
+    let there = app.read(|vault| Ok(vault.catalog.releases(&releases)?.len()))?;
+    if there != releases.len() {
+        return Err(again("a game that it showed has left the vault."));
+    }
+    Ok(shown)
 }
 
 /// The answers "Not the same", each for a game and a vault game that Check matches showed
@@ -603,11 +636,7 @@ fn not_same(shown: &[Candidate], choices: &ImportChoices) -> Result<Vec<(i64, Si
             return Err(refused("A game can't be the same and not the same."));
         }
         let candidate = shown.iter().find(|candidate| candidate.key == *game);
-        let candidate = candidate.filter(|c| c.suggestions.iter().any(|s| s.release == release));
-        let Some(candidate) = candidate else {
-            return Err(refused("Check matches again: an answer is for a match it didn't show."));
-        };
-        pairs.push((release, candidate.theirs.clone()));
+        pairs.extend(candidate.map(|candidate| (release, candidate.theirs.clone())));
     }
     Ok(pairs)
 }
