@@ -15,7 +15,6 @@ use crate::{Error, Result};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
 use std::path::Path;
 use tempfile::TempPath;
 
@@ -129,7 +128,7 @@ pub fn free_place(
     while reserved(&place)
         || vault.catalog.is_taken(&place)?
         || vault.resolve(&place)?.symlink_metadata().is_ok()
-        || present.has(vault, &place)?
+        || present.has(vault, &place)
     {
         number += 1;
         place = format!("{} ({number}){}", &path[..end], &path[end..]);
@@ -145,13 +144,13 @@ pub struct Present(HashMap<String, HashSet<String>>);
 
 impl Present {
     /// Whether the folder of `path` holds its name in any spelling that a drive takes for it.
-    pub fn has(&mut self, vault: &Vault, path: &str) -> Result<bool> {
+    pub fn has(&mut self, vault: &Vault, path: &str) -> bool {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
         let names = match self.0.entry(folder.to_string()) {
             Entry::Occupied(names) => names.into_mut(),
-            Entry::Vacant(place) => place.insert(names_in(&vault.root().join(folder))?),
+            Entry::Vacant(place) => place.insert(names_in(&vault.root().join(folder))),
         };
-        Ok(names.contains(&key(name, ANY_DRIVE)))
+        names.contains(&key(name, ANY_DRIVE))
     }
 
     /// A name that was given out after its folder was read.
@@ -163,17 +162,12 @@ impl Present {
     }
 }
 
-fn names_in(folder: &Path) -> Result<HashSet<String>> {
-    match fs::read_dir(folder) {
-        Ok(entries) => {
-            let name = |entry: fs::DirEntry| key(&entry.file_name().to_string_lossy(), ANY_DRIVE);
-            entries.map(|entry| entry.map(name)).collect::<io::Result<_>>().at(folder)
-        }
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(HashSet::new())
-        }
-        Err(e) => Err(e).at(folder),
-    }
+/// A folder that can't be read counts as empty: the drive itself still refuses to replace a
+/// file, so this only costs the check for another spelling.
+fn names_in(folder: &Path) -> HashSet<String> {
+    let Ok(entries) = fs::read_dir(folder) else { return HashSet::new() };
+    let name = |entry: fs::DirEntry| key(&entry.file_name().to_string_lossy(), ANY_DRIVE);
+    entries.flatten().map(name).collect()
 }
 
 #[cfg(test)]

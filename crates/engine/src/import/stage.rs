@@ -198,7 +198,7 @@ impl<'a> Stage<'a> {
         if self.reserved.contains(&file_names::key(path, ANY_DRIVE))
             || self.vault.root().join(path).symlink_metadata().is_ok()
             || self.vault.catalog.is_taken(path)?
-            || self.present.has(self.vault, path)?
+            || self.present.has(self.vault, path)
         {
             return Ok(false);
         }
