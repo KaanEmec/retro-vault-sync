@@ -100,6 +100,12 @@
         {#if system}
           <Button
             kind="icon"
+            icon="import"
+            label={text.vault.addMediaFor(title)}
+            onclick={() => app.go({ name: 'import', limit: { system } })}
+          />
+          <Button
+            kind="icon"
             icon="chip"
             label={text.vault.systemFilesFor(title)}
             onclick={() => app.go({ name: 'system-files', system })}
