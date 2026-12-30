@@ -94,6 +94,10 @@ export function libraryApi(world: World): LibraryApi {
         original: game.original[field] ?? null,
         edited: field in game.edits,
         source: field in game.original ? 'OLD CARD · ES-DE' : null,
+        ...(field === 'genre' &&
+          field in game.original && {
+            provided: { by: 'screenscraper', at: '2026-01-15T12:00:00Z' },
+          }),
       })),
       otherFields: [
         { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },

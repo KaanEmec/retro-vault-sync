@@ -314,6 +314,9 @@ export const text = {
     moreDetails: 'More details',
     yourEdits: 'Edited by you',
     noSource: 'Without a named source',
+    /** The site that gave a value to a scraper's cache, and the day. */
+    providedBy: (site: string, day: string | null) =>
+      day ? `From ${site}, ${day}` : `From ${site}`,
     yes: 'Yes',
     no: 'No',
 

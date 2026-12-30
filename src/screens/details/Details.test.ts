@@ -67,6 +67,11 @@ test('an unknown field of a source is shown with the name of its source', async 
   expect(within(panel()).getByText('OLD CARD · ES-DE')).toBeVisible()
 })
 
+test('a detail from a scraper’s cache says which site gave it and when', async () => {
+  await openGame('Alpine Run')
+  expect(within(panel()).getByText('From screenscraper, 15 Jan 2026')).toBeVisible()
+})
+
 test('a new title is saved and the file keeps its name', async () => {
   const { user, api, world } = await edit('Alpine Run')
   const { files } = await api.gameDetails(ALPINE)

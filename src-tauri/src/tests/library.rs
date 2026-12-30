@@ -146,6 +146,28 @@ fn only_a_real_picture_becomes_artwork() {
 }
 
 #[test]
+fn a_detail_from_a_skyscraper_cache_says_which_site_gave_it_and_when() {
+    let desk = Desk::with_games();
+    let id = format!("{:x}", sha1::Sha1::digest(rom::gba(1)));
+    let rom = "/home/pi/roms/gba/Orbit (USA).gba";
+    let game = fixtures::CachedGame { id: &id, rom, title: "Orbit" };
+    fixtures::skyscraper_cache(&desk.path("cache/gba"), &[game]);
+    is_done(&desk.import("cache", None));
+    let details = game_details(&desk.app, id_of(&desk, "Orbit")).unwrap();
+    let genre = details.fields.iter().find(|value| value.field == Field::Genre).unwrap();
+    assert_eq!(genre.value.as_deref(), Some("Action; Platform"));
+    let provided = genre.provided.as_ref().unwrap();
+    super::shapes::check("FieldValue", genre);
+    super::shapes::check("Provided", provided);
+    assert_eq!(
+        (provided.by.as_str(), provided.at.as_deref()),
+        ("screenscraper", Some("2026-01-01T00:00:00Z"))
+    );
+    let region = details.fields.iter().find(|value| value.field == Field::Region).unwrap();
+    assert_eq!(region.provided, None, "the card says nothing of where its values came from");
+}
+
+#[test]
 fn pictures_come_small_and_full_and_nothing_else_is_served() {
     let desk = Desk::with_games();
     let details = game_details(&desk.app, id_of(&desk, "Orbit")).unwrap();
