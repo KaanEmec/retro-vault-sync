@@ -118,7 +118,8 @@ test('matches and a comparison are answered with keys, and Escape goes back', as
   await press(user, 'Done')
   await press(user, 'Continue')
   await arrived('Are these the same games?')
-  const review = screen.getAllByRole('button', { name: 'Review' })[0]!
+  const cantTell = screen.getByRole('region', { name: 'Can’t tell' })
+  const review = within(cantTell).getAllByRole('button', { name: 'Review' })[0]!
   for (let i = 0; i < 150 && document.activeElement !== review; i++) await user.tab()
   await user.keyboard('{Enter}')
   await arrived('Is this the same game?')
