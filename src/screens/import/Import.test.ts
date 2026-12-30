@@ -626,6 +626,37 @@ describe('only a part', () => {
     expect(matches).toHaveBeenLastCalledWith(expect.any(String), moved)
   })
 
+  test('a second Change system keeps the first while the engine still reads', async () => {
+    const { user, api } = await arrive('/Volumes/BIG CARD')
+    await choose(user)
+    const { importMatches } = api
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    api.importMatches = async (id, groups) => {
+      api.importMatches = importMatches
+      await held
+      return importMatches(id, groups)
+    }
+    const plans = vi.spyOn(api, 'planImport')
+    await user.click(button('Change system of snes'))
+    await user.selectOptions(screen.getByLabelText('System of snes'), 'Game Boy')
+    await user.click(button('Change system of gb'))
+    await user.selectOptions(screen.getByLabelText('System of gb'), 'Super Nintendo')
+    answer()
+    const both = expect.arrayContaining([
+      expect.objectContaining({ id: 'snes', system: 'gb' }),
+      expect.objectContaining({ id: 'gb', system: 'snes' }),
+    ])
+    await waitFor(() =>
+      expect(plans).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ groups: both }),
+      ),
+    )
+    await waitFor(() => expect(wizard.waiting).toBe(false))
+    expect(wizard.choices!.groups).toEqual(both)
+  })
+
   test('games that a chosen game needs come along', async () => {
     const { user } = await arrive('/Games/Cabinet')
     await choose(user)
