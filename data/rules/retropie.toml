@@ -2,6 +2,8 @@
 # Artwork is bound by its tag. `{dir}` keeps the pictures of games with the same file name apart.
 # `roms/retropie` belongs to RetroPie's own menu. The emulator of a game is chosen in `/opt/retropie`, outside this folder.
 # An entry that EmulationStation saves loses tags it doesn't know.
+# EmulationStation and its default themes show `image` and no `thumbnail`, so a cover fills `image` when nothing else does.
+# `hidden` works only in kiosk mode, so discs go into a folder whose name starts with a dot, which is never listed.
 # Pictures of 640 pixels are advice for small screens and little memory, not a limit.
 id = "retropie"
 name = "RetroPie"
@@ -34,7 +36,7 @@ help = [
 not_established = ["Where saves are if the user changed RetroArch's save folder."]
 
 media = [
-  { name = "image", from = ["mix", "screenshot"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
+  { name = "image", from = ["mix", "screenshot", "cover"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
   { name = "thumbnail", from = ["cover", "box_3d"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-thumb.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
   { name = "marquee", from = ["logo"], path = "RetroPie/roms/{folder}/images/{dir}{stem}-marquee.{ext}", formats = ["png", "jpg"], max = [640, 640], guessed = true },
   { name = "video", from = ["video"], path = "RetroPie/roms/{folder}/videos/{dir}{stem}-video.{ext}", formats = ["mp4"] },
@@ -53,6 +55,7 @@ media_not_kept = [
 
 [roms]
 path = "RetroPie/roms/{folder}"
+discs = "hidden"
 hide_discs = true
 
 [fields]

@@ -29,7 +29,7 @@ pub const ALTERNATE: Colour = [200, 120, 40];
 
 /// Two consoles, a game on two discs, one in a subfolder, an edited title and the second of two
 /// covers chosen.
-fn vault() -> (TempDir, Vault) {
+pub fn vault() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
     fixtures::layout_a(home.path());
     tree(

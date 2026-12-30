@@ -97,7 +97,9 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
     import(&vault, &read(home.path(), None));
     let first = tempdir().unwrap();
     export(&vault, &request(&vault, target, first.path()));
-    assert_eq!(listed(first.path()).len(), 4);
+    // RetroPie shows `image`, so the cover is there and in `thumbnail`.
+    let pictures = if target == "retropie" { 2 } else { 1 };
+    assert_eq!(listed(first.path()).len(), 2 + 2 * pictures);
     let mut types = ("png", "jpg");
     if target == "spruceos" {
         types = ("qoi", "png");
@@ -138,7 +140,7 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
         assert_eq!(gone(&card), None, "step {at}, after going on");
         let is_new = |file: &&PathBuf| file.extension().unwrap() == new;
         let named = listed(&card);
-        assert_eq!(named.iter().filter(is_new).count(), 2, "step {at}");
+        assert_eq!(named.iter().filter(is_new).count(), 2 * pictures, "step {at}");
         let left = named.iter().map(|file| file.with_extension(old)).find(|file| file.exists());
         assert_eq!(left, None, "step {at}: it would be shown instead of the new one");
         assert!(plan_export(&vault, &request).is_up_to_date(), "step {at}");

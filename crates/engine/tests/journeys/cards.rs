@@ -7,14 +7,16 @@ use Is::{Shows, Text};
 
 const SLOW_DISCS: &str = "D1/Day.cue\nD2/Night.cue\n";
 const BESIDE: &str = "Voyage/D1/Day.cue\nVoyage/D2/Night.cue\n";
-const HIDDEN: &str = ".multi-disc/Voyage/D1/Day.cue\n.multi-disc/Voyage/D2/Night.cue\n";
+pub const HIDDEN: &str = ".multi-disc/Voyage/D1/Day.cue\n.multi-disc/Voyage/D2/Night.cue\n";
 const MAP_PSX: &str = "Voyage\tVoyage & Tide\n";
 const MAP_GBA: &str = "Orbit (World) (Rev 1).gba\tOrbit & Moon\n";
 const ORBIT: Is = Shows(BLUE);
 const VOYAGE: Is = Shows(ALTERNATE);
 
-/// No `sortname`, `region`, `lang` or `gametime`. Discs need `hidden` entries, because the
-/// filter for them is off (arkos-family.md).
+/// No `sortname`, `region`, `lang` or `gametime` (arkos-family.md). Discs need no `hidden`
+/// entries: they are in a folder whose name starts with a dot, which EmulationStation never
+/// lists, while ArkOS lists the discs and their folder otherwise (arkos-family.md, Multi-disc;
+/// `SystemData.cpp` and `FolderData.cpp` of EmulationStation-fcamod at 189b9f8).
 const ARKOS_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
@@ -24,16 +26,6 @@ const ARKOS_PSX: &str = r#"<?xml version="1.0"?>
 		<rating>0.8</rating>
 		<favorite>true</favorite>
 		<thumbnail>./images/Sea/Voyage-thumb.png</thumbnail>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D1/Day.cue</path>
-		<name>Day</name>
-		<hidden>true</hidden>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D2/Night.cue</path>
-		<name>Night</name>
-		<hidden>true</hidden>
 	</game>
 </gameList>
 "#;
@@ -54,46 +46,6 @@ const ARKOS_GBA: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-/// AmberELEC knows `sortname`, and its PlayStation folder also lists `.bin` files.
-const AMBERELEC_PSX: &str = r#"<?xml version="1.0"?>
-<gameList>
-	<game>
-		<path>./Sea/Voyage.m3u</path>
-		<name>Voyage &amp; Tide</name>
-		<sortname>Voyage</sortname>
-		<releasedate>19981003T000000</releasedate>
-		<rating>0.8</rating>
-		<favorite>true</favorite>
-		<thumbnail>./images/Sea/Voyage-thumb.png</thumbnail>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D1/Day audio.bin</path>
-		<name>Day audio</name>
-		<hidden>true</hidden>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D1/Day data.bin</path>
-		<name>Day data</name>
-		<hidden>true</hidden>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D1/Day.cue</path>
-		<name>Day</name>
-		<hidden>true</hidden>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D2/Night.bin</path>
-		<name>Night</name>
-		<hidden>true</hidden>
-	</game>
-	<game>
-		<path>./Sea/Voyage/D2/Night.cue</path>
-		<name>Night</name>
-		<hidden>true</hidden>
-	</game>
-</gameList>
-"#;
-
 /// KNULLI knows no `sortname` (knulli.md).
 const KNULLI_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
@@ -108,7 +60,10 @@ const KNULLI_PSX: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-/// RetroPie's EmulationStation hides no disc by itself (emulationstation-retropie.md).
+/// RetroPie shows `image` and no `thumbnail`, so the cover is in both. Its discs are in a dot
+/// folder, because `hidden` works only in kiosk mode (`FileData.cpp`,
+/// `DetailedGameListView.cpp`, `SystemData.cpp` and `FileFilterIndex.cpp` of RetroPie's
+/// EmulationStation at 39918a6; emulationstation-retropie.md, Media and Multi-disc).
 const RETROPIE_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
@@ -118,17 +73,25 @@ const RETROPIE_PSX: &str = r#"<?xml version="1.0"?>
 		<releasedate>19981003T000000</releasedate>
 		<rating>0.8</rating>
 		<favorite>true</favorite>
+		<image>./images/Sea/Voyage-image.png</image>
 		<thumbnail>./images/Sea/Voyage-thumb.png</thumbnail>
 	</game>
+</gameList>
+"#;
+
+const RETROPIE_GBA: &str = r#"<?xml version="1.0"?>
+<gameList>
 	<game>
-		<path>./Sea/Voyage/D1/Day.cue</path>
-		<name>Day</name>
-		<hidden>true</hidden>
+		<path>./Hacks/Drift.gba</path>
+		<name>Drift</name>
 	</game>
 	<game>
-		<path>./Sea/Voyage/D2/Night.cue</path>
-		<name>Night</name>
-		<hidden>true</hidden>
+		<path>./Orbit (World) (Rev 1).gba</path>
+		<name>Orbit &amp; Moon</name>
+		<desc>A fictional racer.</desc>
+		<releasedate>19980412T000000</releasedate>
+		<image>./images/Orbit (World) (Rev 1)-image.png</image>
+		<thumbnail>./images/Orbit (World) (Rev 1)-thumb.png</thumbnail>
 	</game>
 </gameList>
 "#;
@@ -187,13 +150,19 @@ const SPRUCE_GBA: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
-/// An EmulationStation firmware: lists and `images/<stem>-thumb` beside the games, discs in a
-/// folder beside a plain playlist.
-fn beside_the_games(root: &str, psx: &'static str, gba: &'static str) -> Vec<(String, Is)> {
-    let mut files = discs(&format!("{root}psx/Sea/Voyage"));
+/// An EmulationStation firmware: lists and `images/<stem>-thumb` beside the games. The discs
+/// are in a folder beside a plain playlist, or in a dot folder where the launcher lists them.
+fn beside_the_games(
+    root: &str,
+    psx: &'static str,
+    gba: &'static str,
+    dot: bool,
+) -> Vec<(String, Is)> {
+    let (folder, playlist) = if dot { (".multi-disc/", HIDDEN) } else { ("", BESIDE) };
+    let mut files = discs(&format!("{root}psx/Sea/{folder}Voyage"));
     files.extend(cartridges(&format!("{root}gba"), "Hacks/"));
     files.extend(named([
-        (&format!("{root}psx/Sea/Voyage.m3u"), Text(BESIDE)),
+        (&format!("{root}psx/Sea/Voyage.m3u"), Text(playlist)),
         (&format!("{root}psx/gamelist.xml"), Text(psx)),
         (&format!("{root}gba/gamelist.xml"), Text(gba)),
         (&format!("{root}psx/images/Sea/Voyage-thumb.png"), VOYAGE),
@@ -285,17 +254,27 @@ fn retroarch(roms: &str, on_device: &str, lists: &str, thumbnails: &str) -> Vec<
 fn expected(target: &str) -> Vec<(String, Is)> {
     match target {
         // arkos-family.md: the games' partition is the root.
-        "arkos" | "darkos" | "darkosre" => beside_the_games("", ARKOS_PSX, ARKOS_GBA),
-        "amberelec" => beside_the_games("", AMBERELEC_PSX, BATOCERA_GBA),
-        // The card names only the root. Tags as Batocera's; whether discs hide is not on it.
-        "emuelec" => beside_the_games("", BATOCERA_PSX, BATOCERA_GBA),
+        "arkos" | "darkos" | "darkosre" => beside_the_games("", ARKOS_PSX, ARKOS_GBA, true),
+        // arkos-family.md: AmberELEC ships its filter for listed discs off, and knows `sortname`.
+        // Its EmulationStation skips dot folders too (`SystemData.cpp` at e3846751).
+        "amberelec" => beside_the_games("", BATOCERA_PSX, BATOCERA_GBA, true),
+        // The card names only the root. Tags as Batocera's. Its EmulationStation hides listed
+        // discs by default (`RemoveMultiDiskContent` in `Settings.cpp` at 3de652c).
+        "emuelec" => beside_the_games("", BATOCERA_PSX, BATOCERA_GBA, false),
         // arkos-family.md: `roms/`, and listed discs are hidden by default.
-        "rocknix" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA),
-        "knulli" => beside_the_games("roms/", KNULLI_PSX, BATOCERA_GBA),
+        "rocknix" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA, false),
+        "knulli" => beside_the_games("roms/", KNULLI_PSX, BATOCERA_GBA, false),
         // retrobat.md: the tags, media and discs of Batocera.
-        "retrobat" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA),
+        "retrobat" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA, false),
         // emulationstation-retropie.md: `~/RetroPie/roms`, and no `gametime`, `lang` or `region`.
-        "retropie" => beside_the_games("RetroPie/roms/", RETROPIE_PSX, ARKOS_GBA),
+        "retropie" => {
+            let mut files = beside_the_games("RetroPie/roms/", RETROPIE_PSX, RETROPIE_GBA, true);
+            files.extend(named([
+                ("RetroPie/roms/psx/images/Sea/Voyage-image.png", VOYAGE),
+                ("RetroPie/roms/gba/images/Orbit (World) (Rev 1)-image.png", ORBIT),
+            ]));
+            files
+        }
         "es-de-macos" | "es-de-windows" => {
             es_de("ROMs", "ES-DE/gamelists", "ES-DE/downloaded_media")
         }

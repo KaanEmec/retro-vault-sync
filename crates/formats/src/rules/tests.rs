@@ -197,9 +197,12 @@ mod artwork_rules {
 
     #[test]
     fn a_composite_wins_the_main_picture_and_a_screenshot_fills_it_otherwise() {
-        for id in ["batocera", "retropie", "arkos"] {
+        for id in ["batocera", "arkos"] {
             assert_eq!(target(id).media[0].from, [MediaType::Mix, MediaType::Screenshot], "{id}");
         }
+        // RetroPie and its themes show only `image`, so the cover fills it when nothing else does.
+        let main = [MediaType::Mix, MediaType::Screenshot, MediaType::Cover];
+        assert_eq!(target("retropie").media[0].from, main);
     }
 
     #[test]

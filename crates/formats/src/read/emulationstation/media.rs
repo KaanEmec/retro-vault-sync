@@ -93,3 +93,18 @@ impl ByName {
         }
     }
 }
+
+/// RetroPie shows only `image`, so an export puts the cover there too when the game has no
+/// other picture for it. Such a copy is the cover, not a screenshot.
+pub(super) fn find_copies_of_the_cover(media: &mut [SourceMedia]) {
+    let covers: Vec<Vec<u8>> = media
+        .iter()
+        .filter(|m| m.kind == Cover)
+        .filter_map(|m| std::fs::read(&m.path).ok())
+        .collect();
+    for copy in media.iter_mut().filter(|m| m.kind == Screenshot) {
+        if std::fs::read(&copy.path).is_ok_and(|bytes| covers.contains(&bytes)) {
+            copy.kind = Cover;
+        }
+    }
+}
