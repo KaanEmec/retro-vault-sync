@@ -39,7 +39,7 @@ Both use a temporary name, a comparison and a rename. Both put a changed file in
 | 1. Look at the destination | `export::place::look` | Vault, `Request`, `Target` | `Look`: drive, space, launcher version, notices, blockers |
 | 2. Collect the games | `export/gather.rs` | Catalog, `Request` | A `Draft` for each game: names, folder, chosen artwork, what gets lost |
 | 3. Give every file a path | `export/assign.rs` | Drafts | `PlannedFile`s that the drive can hold and that don't clash |
-| 4. Compare with the card | `export/states.rs` | Planned files, `Manifest` | A `State` for each: new, updated, unchanged, conflicting or excluded |
+| 4. Compare with the card | `export/states.rs` | Planned files, `Manifest` | A `State` for each: new, updated, identical, conflicting or excluded |
 | 5. Write the lists in memory | `export/lists.rs`, `formats::write::render` | Games as `ExportGame`, the lists that are there | `Rendered`: lists that keep what the launcher added |
 | 6. Review | `export::plan::plan` | Steps 1 to 5 together | `Plan`. Nothing is written |
 | 7. Copy | `export::write::write` | `Plan` | `Report` |
