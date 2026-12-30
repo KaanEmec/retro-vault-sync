@@ -8,7 +8,7 @@
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Dock from './Dock.svelte'
-  import { acceptable, wizard, type MatchLine } from './wizard.svelte'
+  import { acceptable, together, wizard, type MatchLine } from './wizard.svelte'
 
   /** The games of one line: a list on the left, and both games side by side. What differs is
    *  bold. Keys 1 and 2 answer, the arrows go on. */
@@ -19,7 +19,6 @@
   const match = $derived(matches[Math.min(at, matches.length - 1)]!)
   const answer = $derived(wizard.decision(match.game))
   const mayAccept = $derived(acceptable(match.verdict))
-  const together = $derived(line.kind === 'edition' || line.kind === 'name')
   const open = $derived(
     matches.filter((one) => acceptable(one.verdict) && wizard.decision(one.game) === null),
   )
@@ -137,7 +136,7 @@
 <Dock>
   {#snippet left()}
     <span class="muted" role="status">{text.import.position(at + 1, matches.length)}</span>
-    {#if mayAccept && together && open.length > 1}
+    {#if mayAccept && together(line) && open.length > 1}
       <Button kind="link" onclick={() => wizard.decide(open, 'yes')}>
         {text.import.acceptAllOpen(open.length)}
       </Button>

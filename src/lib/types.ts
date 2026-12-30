@@ -452,7 +452,7 @@ export interface ImportChoices {
   newVaultPath: string | null
   route: ImportRoute
   /** Only a part: the chosen games, by `ImportGame.id`. `null` takes every game of the included
-   *  groups but `leftOut`, as `engine::import::Choices::picked`. */
+   *  groups, also those in `leftOut` (D-48), as `engine::import::Choices::picked`. */
   picked: string[] | null
   /** Games that the last import of the source left out. Only a part starts with them unticked,
    *  Everything takes them. */

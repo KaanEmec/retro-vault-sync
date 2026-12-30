@@ -181,7 +181,7 @@
 
 {#if undoing}
   <Dialog title={text.operation.undoTitle} onclose={() => (undoing = null)}>
-    <p>{text.operation.undoText(undoing.games)}</p>
+    <p>{text.operation.undoText(undoing.games, undoing.restored)}</p>
     {#if undoing.editedSince.length}
       <p>{text.operation.editedSince}</p>
       <ul>

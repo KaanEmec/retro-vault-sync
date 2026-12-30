@@ -10,7 +10,7 @@
   import SystemMark from '../../parts/SystemMark.svelte'
   import Tick from '../../parts/Tick.svelte'
   import Dock from './Dock.svelte'
-  import { kindName } from './RulesDialog.svelte'
+  import { isMedia, kindName } from './RulesDialog.svelte'
   import { wizard } from './wizard.svelte'
 
   /** 5. Old and new side by side, for kinds with the rule "Ask me". Keys 1, 2 and 3 answer. */
@@ -34,9 +34,7 @@
     return kinds
   })
   const here = $derived(kinds.find((entry) => entry.kind === question?.kind))
-  const picture = $derived(
-    question ? question.mine.text === null && question.theirs.text === null : false,
-  )
+  const picture = $derived(question ? isMedia(question.kind) : false)
   const answer = $derived(question && wizard.answerOf(question))
   /** Open questions of the same kind that one answer would settle. Own edits never. */
   const rest = $derived(

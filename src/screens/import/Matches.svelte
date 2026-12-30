@@ -9,7 +9,7 @@
   import Line from './Line.svelte'
   import Review from './Review.svelte'
   import type { ImportMatch } from '../../lib/types'
-  import { acceptable, wizard, type MatchLine } from './wizard.svelte'
+  import { acceptable, together, wizard, type MatchLine } from './wizard.svelte'
 
   /** 4. Are these the same games? Lines by verdict, one per system. What isn't confirmed stays
    *  out and waits in Needs attention. */
@@ -71,7 +71,6 @@
                 one.matches.filter((m) => wizard.decision(m.game) === 'yes').length,
               )}
               {const all = $derived(one.matches.length)}
-              {const together = $derived(one.kind === 'edition' || one.kind === 'name')}
               <Line title={title(one)} text={text.import.games(all)}>
                 {#snippet end()}
                   {#if one.kind !== 'different'}
@@ -91,7 +90,7 @@
                     <Button onclick={() => (wizard.line = one.key)}>{text.import.seeWhy}</Button>
                   {:else if waiting}
                     <Button onclick={() => (wizard.line = one.key)}>{text.import.review}</Button>
-                    {#if together}
+                    {#if together(one)}
                       <Button
                         icon="check"
                         aria-label={text.import.acceptAllOn(waiting, title(one))}

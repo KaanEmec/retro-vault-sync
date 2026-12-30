@@ -779,7 +779,7 @@ export const text = {
       nothing_new: 'There is nothing to import.',
     } as Partial<Record<ImportBlocker, string>>,
     noSpaceFirst: 'Not enough space. Choose a vault folder on another drive.',
-    noSpaceLater: 'Not enough space. Leave out some systems or the videos.',
+    noSpaceLater: 'Not enough space. Choose Only a part, or leave out the videos.',
 
     // If I already have a game
     rulesTitle: 'What if you already have a game?',
@@ -807,7 +807,7 @@ export const text = {
 
     // 3. Choose games
     choose: 'Choose games',
-    views: { systems: 'Systems', lists: 'Lists', games: 'Games' },
+    views: { label: 'View', systems: 'Systems', lists: 'Lists', games: 'Games' },
     search: 'Search',
     allLists: 'All lists',
     newOnly: 'New only',
@@ -1050,8 +1050,8 @@ export const text = {
     undoLineText: 'Possible until the next import.',
     undo: 'Undo this import',
     undoTitle: 'Undo this import?',
-    undoText: (games: number) =>
-      `${games ? `${count(games, 'new game')} leave the vault. ` : ''}Pictures and details go back to how they were.`,
+    undoText: (games: number, restored: number) =>
+      `${games ? `${count(games, 'new game')} leave the vault. ` : ''}${restored === 1 ? '1 picture or detail goes back to how it was.' : restored ? `${number(restored)} pictures and details go back to how they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
     undoYes: 'Undo import',
     undone: 'Import undone',
