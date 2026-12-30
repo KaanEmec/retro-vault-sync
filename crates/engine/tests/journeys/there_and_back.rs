@@ -137,7 +137,7 @@ fn edit(vault: &Vault) {
     set("Océan 海", Field::Rating, "0.86");
     set("Océan 海", Field::Series, "Harbour");
     set("Océan 海", Field::ReleaseDate, "1998-10");
-    set("Océan 海", Field::Language, "en; fr");
+    set("Océan 海", Field::Language, "En; Fr");
     set("Océan 海", Field::Genre, "Racing; Puzzle");
     set("Océan 海", Field::Players, "1-4");
     vault

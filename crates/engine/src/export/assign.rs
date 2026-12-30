@@ -126,6 +126,8 @@ impl<'a> Assigner<'a> {
             }
             file.game = Some(index);
             let old = base_name(&old[at].path);
+            let numbered = draft.placed.renamed_from.as_deref();
+            let old = numbered.filter(|_| old == base_name(&draft.placed.entry)).unwrap_or(old);
             file.renamed_from = (old != base_name(&new[at])).then(|| old.to_string());
             files.push(file);
         }

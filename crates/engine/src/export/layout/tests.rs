@@ -94,6 +94,31 @@ fn the_folder_for_discs_on_another_device_is_not_put_into_the_new_one() {
 }
 
 #[test]
+fn a_second_game_with_the_same_file_name_keeps_the_number_it_has_in_the_vault() {
+    let mut single = release("", &[("Flight.gba", Entry, 0)]);
+    single.parts[0].file.as_mut().unwrap().path = "roms/gba/Flight (2).gba".into();
+    let placed = place(&single, DiscLayout::Beside, true);
+    assert_eq!((placed.entry.as_str(), paths(&placed)), ("Flight (2).gba", vec!["Flight (2).gba"]));
+    assert_eq!(placed.renamed_from.as_deref(), Some("Flight.gba"));
+
+    let parts = [("Voyage.m3u", Playlist, 0), ("Voyage (Disc 1).chd", Disc, 1)];
+    let second = release("Voyage (2)", &parts);
+    for (layout, expected) in [
+        (DiscLayout::Beside, ["Voyage (2).m3u", "Voyage (2)/Voyage (Disc 1).chd"]),
+        (DiscLayout::Hidden, ["Voyage (2).m3u", ".multi-disc/Voyage (2)/Voyage (Disc 1).chd"]),
+        (DiscLayout::OwnFolder, ["Voyage (2)/Voyage (2).m3u", "Voyage (2)/Voyage (Disc 1).chd"]),
+    ] {
+        assert_eq!(paths(&place(&second, layout, true)), expected);
+    }
+    let own = release("Voyage (2)", &[("Voyage (2).m3u", Playlist, 0), parts[1]]);
+    assert_eq!(place(&own, DiscLayout::Beside, true).entry, "Voyage (2).m3u");
+    // Emulators look for these by their exact names.
+    let mut set = release("orbitk (2)", &[("orbitk.zip", Entry, 0)]);
+    set.system = "arcade".into();
+    assert_eq!(place(&set, DiscLayout::Beside, true).entry, "orbitk.zip");
+}
+
+#[test]
 fn discs_without_a_playlist_get_one_where_the_target_shows_it() {
     let discs = [("Voyage (Disc 1).chd", Entry, 1), ("Voyage (Disc 2).chd", Disc, 2)];
     let placed = place(&release("", &discs), DiscLayout::Hidden, true);
