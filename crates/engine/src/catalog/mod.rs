@@ -29,11 +29,7 @@ use std::time::Duration;
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[
-    concat!(include_str!("schema.sql"), include_str!("search.sql")),
-    include_str!("schema_2.sql"),
-    include_str!("schema_3.sql"),
-];
+const MIGRATIONS: &[&str] = &[concat!(include_str!("schema.sql"), include_str!("search.sql"))];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
 const CHUNK: usize = 500;

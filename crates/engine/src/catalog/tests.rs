@@ -219,17 +219,6 @@ fn an_older_catalog_migrates_without_losing_a_row() {
 }
 
 #[test]
-fn a_catalog_of_schema_2_gets_the_sizes_of_its_media() {
-    let catalog = Catalog::in_memory().unwrap();
-    let id = catalog.add_release(&game("nes", "Flight")).unwrap();
-    let file = listed_file(&catalog, FileKind::Media, "media/nes/covers/Flight.png", 30);
-    catalog.add_media(id, &media(file, MediaType::Cover)).unwrap();
-    catalog.db.execute_batch("DROP TABLE listing_media; PRAGMA user_version = 2;").unwrap();
-    catalog.migrate().unwrap();
-    assert_eq!(count(&catalog, "listing_media WHERE size = 30"), 1);
-}
-
-#[test]
 fn a_failed_migration_step_keeps_the_old_schema() {
     let catalog = Catalog::in_memory().unwrap();
     let steps = [MIGRATIONS, &["CREATE TABLE extra (x); SELECT broken;"]].concat();

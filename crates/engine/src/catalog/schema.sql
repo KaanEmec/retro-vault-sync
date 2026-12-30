@@ -1,4 +1,5 @@
--- Schema 1. Later versions add numbered steps in mod.rs, they never edit this file.
+-- Schema 1. Once a version is released, later ones add numbered steps in mod.rs and never edit
+-- this file.
 -- Paths are relative to the vault, with `/`. Times are UTC text, `2026-12-30T01:02:03Z`.
 -- `system` is a vault system id from data/systems.tsv.
 -- AUTOINCREMENT where other places keep an id: the id of a removed game is never used again.
@@ -56,6 +57,8 @@ CREATE TABLE file_hashes (
   size INTEGER,
   PRIMARY KEY (file_id, scope, algo)
 ) WITHOUT ROWID;
+-- Finds an archive by a file in it.
+CREATE INDEX file_hashes_crc32 ON file_hashes(value, size) WHERE algo = 'crc32';
 
 -- The parts of a release in their order. A part without a file was never found, such as
 -- a track that a cue sheet names.
@@ -148,6 +151,22 @@ CREATE TABLE matches (
   verified INTEGER NOT NULL
 );
 
+-- Games that were looked up in this game database. A game is looked up again when the
+-- database, its parts, their hashes or its system change.
+CREATE TABLE lookups (
+  release_id INTEGER PRIMARY KEY REFERENCES releases(id) ON DELETE CASCADE,
+  database TEXT NOT NULL
+);
+CREATE TRIGGER lookups_new_part AFTER INSERT ON release_files BEGIN
+  DELETE FROM lookups WHERE release_id = new.release_id;
+END;
+CREATE TRIGGER lookups_found_part AFTER UPDATE OF file_id ON release_files BEGIN
+  DELETE FROM lookups WHERE release_id = new.release_id;
+END;
+CREATE TRIGGER lookups_system AFTER UPDATE OF system ON releases BEGIN
+  DELETE FROM lookups WHERE release_id = new.id;
+END;
+
 CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE release_tags (
   release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
@@ -190,3 +209,10 @@ CREATE TABLE operations (
   plan TEXT NOT NULL,               -- JSON, enough to continue
   report TEXT                       -- JSON
 );
+
+-- What an unfinished import has dealt with. Continuing does everything else.
+CREATE TABLE finished_steps (
+  operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  PRIMARY KEY (operation_id, key)
+) WITHOUT ROWID;
