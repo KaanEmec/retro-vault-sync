@@ -247,10 +247,14 @@ impl Run<'_> {
             }
             release
         };
-        // Its record would make the other edition's details and folders those of the game.
-        if !work.is_match {
-            for entry in &game.entries {
+        // Linked, its record would make the other edition's details and folders those of the
+        // game. Kept without a game, it still keeps exports out of the source. A record that
+        // names another game already stays.
+        for entry in &game.entries {
+            if !work.is_match {
                 catalog.keep_record(self.source_id, Some(release), entry)?;
+            } else if !self.entries.contains_key(&entry.key) {
+                catalog.keep_record(self.source_id, None, entry)?;
             }
         }
         Ok(Stored { release, files, questions })

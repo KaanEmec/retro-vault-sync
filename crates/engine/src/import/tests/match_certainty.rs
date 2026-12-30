@@ -438,3 +438,24 @@ fn an_accepted_match_is_checked_again_and_refused_when_it_cannot_be_one() {
     assert_eq!((report.games_added, report.games_existing), (0, 0));
     assert_eq!(releases(&vault).len(), VAULT.len() + 1);
 }
+
+#[test]
+fn a_source_whose_only_game_was_accepted_as_a_match_is_still_kept_out_of_exports() {
+    use crate::export::check::{Problem, problem};
+    let card = tempdir().unwrap();
+    european_card(card.path());
+    let source = read(card.path());
+    let (_vault_dir, vault) = vault_with(&VAULT[..1], &Reference::none());
+    let usa = release_of(&vault, "Star Hopper");
+    let before = vault.catalog.records(usa).unwrap();
+    let choices =
+        Choices { matched: [(source.games[0].key().into(), usa)].into(), ..Choices::default() };
+    start(&vault, &source, &choices, &()).unwrap();
+    let folders =
+        ["ROMs/snes", "ROMs", "ES-DE/downloaded_media/snes/covers", "ES-DE/downloaded_media"];
+    for folder in folders {
+        let found = problem(&vault, &card.path().join(folder)).unwrap();
+        assert_eq!(found, Some(Problem::InSource), "{folder}");
+    }
+    assert_eq!(vault.catalog.records(usa).unwrap(), before);
+}
