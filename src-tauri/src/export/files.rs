@@ -19,6 +19,7 @@ pub struct PlannedFile {
     pub state: State,
     pub bytes: u64,
     pub title: Option<String>,
+    /// Why it isn't written, or which files have to make room for it.
     pub reason: Option<String>,
     /// Of the file that an update replaces.
     pub bytes_before: Option<u64>,
@@ -52,7 +53,7 @@ pub fn planned_files(
         state,
         bytes: file.size,
         title: title(plan, file),
-        reason: file.reason.as_ref().map(Reason::text),
+        reason: file.reason.as_ref().map(Reason::text).or_else(|| file.moved()),
         bytes_before: (state == State::Updated).then(|| size_there(plan, file)).flatten(),
     };
     let files = plan.files.iter().filter(|file| file.state == state);

@@ -721,7 +721,7 @@ export interface PlannedFile {
   state: PlannedFileState
   bytes: number
   title: string | null
-  /** Why it is excluded or conflicting. */
+  /** Why it is excluded or conflicting, or which files have to make room for it. */
   reason: string | null
   /** Size of the file that an update replaces. */
   bytesBefore: number | null

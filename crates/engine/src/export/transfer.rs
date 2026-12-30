@@ -4,7 +4,7 @@ use super::manifest::{
     Entry, Manifest, Owner, create, create_folders, remove_companion, temporary,
 };
 use super::states::in_the_way;
-use super::{PlannedFile, Reason, Shown, State, What};
+use super::{KEPT, PlannedFile, Reason, Shown, State, What};
 use crate::drive::within;
 use crate::durable::hand_over;
 use crate::error::IoPath;
@@ -17,12 +17,11 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Below the app's own folder.
-pub(super) const OLD_LISTS: &str = ".retro-vault-sync/old-lists";
-/// The first copy of every list, as it was before the app came. It stays for good.
-const FIRST_LISTS: &str = ".retro-vault-sync/old-lists/original";
-/// Exports before the running one whose lists are kept.
-const OLD_LISTS_KEPT: usize = 5;
+/// The first copy of every list, as it was before the app came, and the first picture that had
+/// to make room under its name. They stay for good.
+const KEPT_FIRST: &str = ".retro-vault-sync/kept/original";
+/// Exports before the running one whose files are kept.
+const EXPORTS_KEPT: usize = 5;
 
 /// Bytes that are ready to be copied.
 #[derive(Clone)]
@@ -106,18 +105,22 @@ pub(super) fn put(
     Ok(None)
 }
 
-/// Removes the pictures that this one took the place of, except what someone changed since.
-/// Returns the picture that the app or a person had put there.
+/// Removes the picture that this one took the place of, unless someone changed it since, and
+/// returns it. What the device or a person made is moved aside into `folder`.
 pub(super) fn remove_older(
     root: &Path,
     manifest: &mut Manifest,
     file: &PlannedFile,
+    folder: &str,
     progress: &dyn Progress,
 ) -> Result<Option<String>> {
     for copy in &file.old_copies {
         let place = within(root, copy)?;
-        if place.is_file() {
-            fs::remove_file(&place).at(place)?;
+        if place.is_file()
+            && let Some(to) = place_to_keep(root, folder, copy)?
+        {
+            create_folders(to.parent().unwrap_or(root))?;
+            fs::rename(&place, to).at(place)?;
         }
     }
     let Some(older) = file.older() else { return Ok(None) };
@@ -196,8 +199,15 @@ thread_local! {
     pub(super) static SETTLED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// Copies a list aside before it changes: the first time for good, later into `folder` of the
-/// running export. When an export continues, what it kept before stays.
+/// Where to keep the file with this path: the first one for good, later ones in `folder` of the
+/// running export. `None` when this export has kept one before it was continued.
+fn place_to_keep(root: &Path, folder: &str, path: &str) -> Result<Option<PathBuf>> {
+    let first = within(root, &format!("{KEPT_FIRST}/{path}"))?;
+    let place = if first.exists() { within(root, &format!("{folder}/{path}"))? } else { first };
+    Ok((!place.exists()).then_some(place))
+}
+
+/// Copies a list aside before it changes.
 pub(super) fn keep_old(
     root: &Path,
     folder: &str,
@@ -205,13 +215,7 @@ pub(super) fn keep_old(
     progress: &dyn Progress,
 ) -> Result<()> {
     let from = within(root, path)?;
-    let mut to = within(root, &format!("{FIRST_LISTS}/{path}"))?;
-    if to.exists() {
-        to = within(root, &format!("{folder}/{path}"))?;
-    }
-    if to.exists() {
-        return Ok(());
-    }
+    let Some(to) = place_to_keep(root, folder, path)? else { return Ok(()) };
     let parent = to.parent().unwrap_or(root);
     create_folders(parent)?;
     let copy = temporary(&to, path);
@@ -228,10 +232,10 @@ pub(super) fn keep_old(
     file.sync_all().at(to)
 }
 
-/// Keeps the old lists of the last exports, and those in `running` whatever the clock says.
+/// Keeps the old files of the last exports, and those in `running` whatever the clock says.
 pub(super) fn forget_oldest(root: &Path, running: &str) -> Result<()> {
-    let stay = [within(root, FIRST_LISTS)?, within(root, running)?];
-    let folder = within(root, OLD_LISTS)?;
+    let stay = [within(root, KEPT_FIRST)?, within(root, running)?];
+    let folder = within(root, KEPT)?;
     let Ok(entries) = fs::read_dir(&folder) else { return Ok(()) };
     let mut exports: Vec<(SystemTime, PathBuf)> = entries
         .filter_map(|entry| {
@@ -242,6 +246,6 @@ pub(super) fn forget_oldest(root: &Path, running: &str) -> Result<()> {
         .collect();
     exports.retain(|(_, folder)| !stay.contains(folder));
     exports.sort();
-    exports.truncate(exports.len().saturating_sub(OLD_LISTS_KEPT));
+    exports.truncate(exports.len().saturating_sub(EXPORTS_KEPT));
     exports.into_iter().try_for_each(|(_, old)| fs::remove_dir_all(&old).at(old))
 }

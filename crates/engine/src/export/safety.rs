@@ -4,9 +4,9 @@ use super::manifest::temporary;
 use super::place::{Problem, problem};
 use super::report::Report;
 use super::testing::{file, on_device, one_file, paths, planned, replace, single, whole, write};
-use super::transfer::{OLD_LISTS, SETTLED, keep_old};
+use super::transfer::{SETTLED, keep_old};
 use super::write::resume;
-use super::{Answer, Plan, PlannedFile, Reason, Request, Shown, State, What};
+use super::{Answer, KEPT, Plan, PlannedFile, Reason, Request, Shown, State, What};
 use crate::catalog::files::FileKind;
 use crate::progress::Progress;
 use crate::testing::{media, put, vault};
@@ -45,7 +45,7 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     fixtures::write(&card, list, b"<gameList />");
     let outside = dir.path().join("diary.txt");
     fs::write(&outside, b"private").unwrap();
-    let kept = format!("{OLD_LISTS}/original/{list}");
+    let kept = format!("{KEPT}/original/{list}");
     fs::create_dir_all(card.join(&kept).parent().unwrap()).unwrap();
     let game = "Roms/GBA/Orbit.gba";
     for link in [
@@ -55,7 +55,7 @@ fn export_safety_a_planted_link_never_leads_a_copy_outside() {
     ] {
         symlink(&outside, link).unwrap();
     }
-    keep_old(&card, &format!("{OLD_LISTS}/now"), list, &()).unwrap();
+    keep_old(&card, &format!("{KEPT}/now"), list, &()).unwrap();
     assert_eq!(read(&card, &kept), "<gameList />");
     let report = export(&vault, &whole("onion", &card, &["gba"]));
     assert_eq!(report.failed, []);
@@ -257,7 +257,7 @@ fn export_safety_every_replaced_list_is_kept_also_after_an_older_backup_came_bac
     titled(&vault, "Kite");
     fixtures::write(&card, path, list("Second").as_bytes());
     export(&vault, &request);
-    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap();
+    let kept = fs::read_dir(card.join(KEPT)).unwrap();
     let mut kept: Vec<String> =
         kept.map(|folder| fs::read_to_string(folder.unwrap().path().join(path)).unwrap()).collect();
     kept.sort();

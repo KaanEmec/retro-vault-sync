@@ -177,7 +177,8 @@ pub struct PlannedFile {
     pub(crate) planned_as: Option<String>,
     /// A picture of another file type that would be shown instead, so it has to go.
     pub(crate) replaces: Option<String>,
-    /// What the device made out of our older picture. It would show them instead of this one.
+    /// Pictures that the device would show instead of this one. Most likely it made them out of
+    /// our older picture, but the person may have put them there.
     pub(crate) old_copies: Vec<String>,
 }
 
@@ -359,7 +360,29 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
+/// Whatever the app takes away and can't make again is moved here.
+const KEPT: &str = ".retro-vault-sync/kept";
+
+fn moved_text(names: &str) -> String {
+    format!("{names} will move to {KEPT} there. The device would show it instead of new pictures.")
+}
+
+/// The first of many names, for a text of one line.
+fn first_of(names: &[&String]) -> Option<String> {
+    let first = names.first()?;
+    Some(match names.len() {
+        1 => first.to_string(),
+        count => format!("{first} and {} more", count - 1),
+    })
+}
+
 impl PlannedFile {
+    /// Tells which pictures have to make room for this one.
+    pub fn moved(&self) -> Option<String> {
+        let names = self.old_copies.join(", ");
+        (!names.is_empty()).then(|| moved_text(&names))
+    }
+
     /// Nothing can be written before the person moves away what is there.
     pub fn is_blocked(&self) -> bool {
         matches!(self.reason, Some(Reason::FolderThere | Reason::FileThere { .. }))
@@ -374,6 +397,12 @@ impl PlannedFile {
 impl Plan {
     pub fn count(&self, state: State) -> usize {
         self.files.iter().filter(|file| file.state == state).count()
+    }
+
+    /// Tells which pictures have to make room for new ones, all together.
+    pub fn moved(&self) -> Option<String> {
+        let names: Vec<&String> = self.files.iter().flat_map(|file| &file.old_copies).collect();
+        first_of(&names).map(|names| moved_text(&names))
     }
 
     /// Space that these files take on the destination's drive once they are there.

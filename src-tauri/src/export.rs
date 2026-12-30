@@ -274,7 +274,7 @@ fn needs_answer(warning: &Warning) -> bool {
 /// What only the person can do comes first, such as closing the launcher on a handheld.
 fn notices(plan: &Plan) -> Vec<String> {
     let mut notices = plan.target.before.clone();
-    for notice in plan.notices.iter().map(place::Notice::text) {
+    for notice in plan.moved().into_iter().chain(plan.notices.iter().map(place::Notice::text)) {
         if !notices.contains(&notice) {
             notices.push(notice);
         }

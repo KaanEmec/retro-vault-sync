@@ -7,7 +7,6 @@ use crate::export::journal::{Leftover, Stored, discard, unfinished};
 use crate::export::testing::{
     on_device, one_file, planned, replace, restarted, single, whole, write,
 };
-use crate::export::transfer::OLD_LISTS;
 use crate::testing::{game, media, part, put, vault, voyage};
 use fixtures::{Snapshot, png};
 use formats::model::MediaType;
@@ -183,7 +182,7 @@ fn export_write_keeps_the_old_list_and_the_games_only_it_knows() {
 
     let list = fs::read_to_string(card.join("Roms/GBA/miyoogamelist.xml")).unwrap();
     assert!(list.contains("Only Here") && list.contains("The Orbit"), "{list}");
-    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap().next().unwrap().unwrap().path();
+    let kept = fs::read_dir(card.join(KEPT)).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read(kept.join("Roms/GBA/miyoogamelist.xml")).unwrap(), old);
     // The broken one stays, and the report names it.
     let broken = fs::read(card.join("Roms/FC/miyoogamelist.xml")).unwrap();
@@ -245,7 +244,7 @@ fn unsaved_edits_go_into_the_list_of(target: &str) {
     assert!(merged.contains("Renamed On The Device") && merged.contains("<favorite>true"));
     assert!(!card.join(pending).exists() && !card.join(outdated).exists());
     assert!(card.join(other).exists(), "its list didn't change");
-    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap().next().unwrap().unwrap().path();
+    let kept = fs::read_dir(card.join(KEPT)).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read_to_string(kept.join(pending)).unwrap(), edit);
     assert_eq!(fs::read_to_string(kept.join(outdated)).unwrap(), older);
 }

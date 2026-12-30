@@ -1,9 +1,8 @@
 //! Tests that a file of the person goes only when the person gave up this very file.
 
 use super::testing::{file, one_file, planned, replace, single, whole, write};
-use super::transfer::OLD_LISTS;
 use super::write::resume;
-use super::{Reason, Request, State};
+use super::{KEPT, Reason, Request, State};
 use crate::Error;
 use crate::progress::Progress;
 use crate::testing::{details, vault};
@@ -107,7 +106,7 @@ fn lists_kept(count: u32, before: impl Fn(&Path)) -> Vec<String> {
         let plan = planned(&vault, &whole("onion", &card, &["gba"]));
         assert_eq!(write(&vault, plan, &()).unwrap().1.failed, []);
     }
-    let kept = fs::read_dir(card.join(OLD_LISTS)).unwrap();
+    let kept = fs::read_dir(card.join(KEPT)).unwrap();
     kept.filter_map(|folder| fs::read_to_string(folder.unwrap().path().join(LIST)).ok()).collect()
 }
 
@@ -124,7 +123,7 @@ fn export_given_up_the_first_list_of_the_person_is_kept_for_good() {
 #[test]
 fn export_given_up_a_clock_that_was_set_back_never_costs_the_newest_copy() {
     let kept = lists_kept(9, |card| {
-        for folder in fs::read_dir(card.join(OLD_LISTS)).into_iter().flatten() {
+        for folder in fs::read_dir(card.join(KEPT)).into_iter().flatten() {
             let tomorrow = SystemTime::now() + Duration::from_secs(86_400);
             File::open(folder.unwrap().path()).unwrap().set_modified(tomorrow).unwrap();
         }
