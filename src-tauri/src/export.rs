@@ -1,10 +1,13 @@
 //! Reviewing an export and starting it.
 
 pub mod covers;
+mod files;
 mod request;
 
+pub use files::{PlannedFiles, planned_files};
 pub use request::choices;
 
+use self::files::{Conflict, conflicts, is_written};
 use crate::arcade::ArcadeList;
 use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
@@ -144,34 +147,6 @@ pub struct ExportWarning {
     pub needs_answer: bool,
 }
 
-#[derive(Debug, Serialize)]
-pub struct PlannedFiles {
-    pub total: usize,
-    pub rows: Vec<PlannedFile>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlannedFile {
-    pub path: String,
-    pub state: State,
-    pub bytes: u64,
-    pub title: Option<String>,
-    pub reason: Option<String>,
-    /// Of the file that an update replaces.
-    pub bytes_before: Option<u64>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Conflict {
-    pub path: String,
-    pub title: Option<String>,
-    pub vault_bytes: u64,
-    pub destination_bytes: u64,
-    pub answer: Option<Answer>,
-}
-
 /// The export under review.
 pub struct Planned {
     id: String,
@@ -288,31 +263,6 @@ fn notices(plan: &Plan) -> Vec<String> {
         }
     }
     notices
-}
-
-fn is_written(plan: &Plan, file: &engine_export::PlannedFile) -> bool {
-    let replaces = plan.request.answers.get(&file.path) == Some(&Answer::Replace);
-    matches!(file.state, State::New | State::Updated)
-        || (file.state == State::Conflicting && replaces)
-}
-
-fn title(plan: &Plan, file: &engine_export::PlannedFile) -> Option<String> {
-    Some(plan.games[file.game?].title.clone())
-}
-
-fn size_there(plan: &Plan, file: &engine_export::PlannedFile) -> Option<u64> {
-    let there = std::fs::metadata(plan.request.root.join(&file.path));
-    there.ok().map(|about| about.len())
-}
-
-fn conflicts(plan: &Plan) -> impl Iterator<Item = Conflict> {
-    plan.files.iter().filter(|file| file.state == State::Conflicting).map(|file| Conflict {
-        path: file.path.clone(),
-        title: title(plan, file),
-        vault_bytes: file.size,
-        destination_bytes: size_there(plan, file).unwrap_or_default(),
-        answer: plan.request.answers.get(&file.path).copied(),
-    })
 }
 
 /// Every console of the vault, because the person ticks them here.
@@ -443,30 +393,6 @@ fn warning(plan: &Plan, warning: &Warning, rows: &[Row]) -> ExportWarning {
 fn planned(app: &App, id: &str) -> Result<Arc<Planned>> {
     let planned = lock(&app.planned).clone().filter(|planned| planned.id == id);
     planned.ok_or_else(|| ApiError::new("invalid", "This plan is no longer open."))
-}
-
-pub fn planned_files(
-    app: &App,
-    plan_id: String,
-    state: State,
-    offset: usize,
-    limit: usize,
-) -> Result<PlannedFiles> {
-    let planned = planned(app, &plan_id)?;
-    let plan = &planned.plan;
-    let row = |file: &engine_export::PlannedFile| PlannedFile {
-        path: file.path.clone(),
-        state,
-        bytes: file.size,
-        title: title(plan, file),
-        reason: file.reason.as_ref().map(Reason::text),
-        bytes_before: (state == State::Updated).then(|| size_there(plan, file)).flatten(),
-    };
-    let files = plan.files.iter().filter(|file| file.state == state);
-    Ok(PlannedFiles {
-        total: plan.count(state),
-        rows: files.skip(offset).take(limit).map(row).collect(),
-    })
 }
 
 pub fn warning_games(app: &App, plan_id: String, warning_id: String) -> Result<Vec<i64>> {
