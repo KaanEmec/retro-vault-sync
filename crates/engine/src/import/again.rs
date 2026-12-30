@@ -6,7 +6,7 @@ use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use super::stage::Ready;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
-use crate::catalog::files::StoredFile;
+use crate::catalog::files::{Status, StoredFile};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, NewPart, Release, ReleaseKind, Role};
 use crate::hash;
@@ -14,7 +14,7 @@ use crate::health::MTIME_TOLERANCE;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
-use formats::model::{Field, Fields, MediaType};
+use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -29,6 +29,9 @@ pub struct Compared {
     /// Artwork, system files and settings whose bytes are in the vault, by their place in the
     /// source.
     pub(super) files: HashSet<PathBuf>,
+    /// Files of the source whose copy in the vault is missing or changed, with its place in
+    /// the vault. An import puts them back.
+    pub(super) lost: HashMap<PathBuf, String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -37,7 +40,7 @@ pub(super) struct ComparedGame {
     pub known: Option<i64>,
     /// Consoles for which the vault has a game with these files.
     pub systems: Vec<String>,
-    /// For each of the game's files, whether its bytes are in the vault.
+    /// For each of the game's files, whether its bytes are in the vault and in order.
     pub parts: Vec<bool>,
     /// The source says something else than at the last import.
     pub is_changed: bool,
@@ -51,10 +54,20 @@ impl ComparedGame {
 }
 
 /// Compares a source with the vault. Files are judged by their size and a few samples, so
-/// this is quick. The import itself compares all bytes.
+/// this is quick. The import itself compares all bytes of files that came from elsewhere.
 pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Result<Compared> {
+    compare_with(source, vault, &mut KnownFiles::new(source, vault)?, progress)
+}
+
+pub(super) fn compare_with(
+    source: &Source,
+    vault: &Vault,
+    files: &mut KnownFiles,
+    progress: &dyn Progress,
+) -> Result<Compared> {
+    // Without its drive every file would look lost.
+    vault.check_present()?;
     let known = known_entries(source, vault)?;
-    let mut files = KnownFiles::new(source, vault)?;
     let mut compared = Compared::default();
     let total = source.games.len() as u64;
     for game in &source.games {
@@ -63,8 +76,10 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
         let before = entry_release(game, &known, &vault.catalog)?;
         let mut found = Vec::new();
         for (part, file) in game.files() {
-            let same = before.as_ref().and_then(|release| unchanged(release, part, file));
-            found.push(same.or_else(|| files.likely(file).map(|stored| stored.id)));
+            let last = before.as_ref().and_then(|release| file_of(release, part));
+            let held = files.likely(file, last, progress)?;
+            compared.note_lost(file, held.as_ref());
+            found.push(held);
         }
         let known = before.filter(|release| continues(release, game, &found));
         let is_changed = match &known {
@@ -75,8 +90,9 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
             None => false,
         };
         let same = releases_with(game, &found, &vault.catalog)?;
-        let is_there = |((part, _), file): ((&FoundPart, _), &Option<i64>)| {
-            file.is_some() || (!same.is_empty() && names_files(part))
+        let is_there = |((part, _), held): ((&FoundPart, _), &Option<Held>)| match held {
+            Some(held) => !held.is_lost,
+            None => !same.is_empty() && names_files(part),
         };
         let parts = game.files().zip(&found).map(is_there).collect();
         compared.games.push(ComparedGame {
@@ -86,15 +102,11 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
             is_changed,
         });
         for media in &game.media {
-            if files.likely(&media.file).is_some() {
-                compared.files.insert(media.file.path.clone());
-            }
+            compared.note(&media.file, files.likely(&media.file, None, progress)?);
         }
     }
     for loose in &source.loose {
-        if files.likely(&loose.file).is_some() {
-            compared.files.insert(loose.file.path.clone());
-        }
+        compared.note(&loose.file, files.likely(&loose.file, None, progress)?);
     }
     let system = &source.system;
     let files = system.files.iter().map(|file| (&file.sha256, &file.path));
@@ -102,9 +114,33 @@ pub fn compare(source: &Source, vault: &Vault, progress: &dyn Progress) -> Resul
         files.chain(system.settings.iter().map(|one| (&one.sha256, &one.path))).collect();
     let hashes: Vec<String> = all.iter().map(|(sha256, _)| sha256.to_string()).collect();
     let stored = vault.catalog.files_with_sha256(&hashes)?;
-    let known_files = all.iter().filter(|(sha256, _)| stored.contains_key(*sha256));
-    compared.files.extend(known_files.map(|(_, path)| path.to_path_buf()));
+    for (sha256, path) in all {
+        // `system_files::add` stores the bytes of a changed file once more, as a new file.
+        let Some(file) = stored.get(sha256).filter(|file| file.status != Status::Changed) else {
+            continue;
+        };
+        if vault.resolve(&file.path).is_ok_and(|path| path.is_file()) {
+            compared.files.insert(path.clone());
+        } else {
+            compared.lost.insert(path.clone(), file.path.clone());
+        }
+    }
     Ok(compared)
+}
+
+impl Compared {
+    fn note(&mut self, file: &SourceFile, held: Option<Held>) {
+        if held.as_ref().is_some_and(|held| !held.is_lost) {
+            self.files.insert(file.path.clone());
+        }
+        self.note_lost(file, held.as_ref());
+    }
+
+    fn note_lost(&mut self, file: &SourceFile, held: Option<&Held>) {
+        if let Some(held) = held.filter(|held| held.is_lost) {
+            self.lost.insert(file.path.clone(), held.path.clone());
+        }
+    }
 }
 
 /// Releases by entry key, from earlier imports of the same source.
@@ -128,11 +164,9 @@ pub(super) fn entry_release(
     }
 }
 
-/// The file of a part that has the size and time of the last import. It isn't read again.
-pub(super) fn unchanged(release: &Release, part: &FoundPart, file: &SourceFile) -> Option<i64> {
-    let stored = release.parts.iter().find(|p| p.name == part.name)?.file.as_ref()?;
-    let same_time = (stored.mtime - seconds(file.modified)).abs() <= MTIME_TOLERANCE;
-    (stored.size == file.size && same_time).then_some(stored.id)
+/// The file that a part had after the last import.
+pub(super) fn file_of(release: &Release, part: &FoundPart) -> Option<i64> {
+    Some(release.parts.iter().find(|p| p.name == part.name)?.file.as_ref()?.id)
 }
 
 fn seconds(time: SystemTime) -> i64 {
@@ -144,12 +178,12 @@ fn seconds(time: SystemTime) -> i64 {
 
 /// Whether the entry still leads to the same game. More parts are fine, other bytes are not:
 /// then it is another game, and the old one stays. `files` belong to `game.files()`.
-pub(super) fn continues(release: &Release, game: &FoundGame, files: &[Option<i64>]) -> bool {
+pub(super) fn continues(release: &Release, game: &FoundGame, files: &[Option<Held>]) -> bool {
     let mut same = 0;
     for ((part, _), found) in game.files().zip(files) {
         let stored = release.parts.iter().find(|p| p.name == part.name);
         match stored.and_then(|part| part.file.as_ref()) {
-            Some(stored) if Some(stored.id) == *found => same += 1,
+            Some(stored) if found.as_ref().is_some_and(|f| f.id == stored.id) => same += 1,
             Some(_) => return false,
             None => {}
         }
@@ -166,13 +200,13 @@ pub(super) fn names_files(part: &FoundPart) -> bool {
 /// Releases that hold all files of the game, wherever they came from.
 pub(super) fn releases_with(
     game: &FoundGame,
-    files: &[Option<i64>],
+    files: &[Option<Held>],
     catalog: &Catalog,
 ) -> Result<Vec<Release>> {
     let content = || game.files().zip(files).filter(|((part, _), _)| !names_files(part));
     let ids: HashSet<i64> = match content().next() {
-        Some(_) => content().filter_map(|(_, file)| *file).collect(),
-        None => files.iter().flatten().copied().collect(),
+        Some(_) => content().filter_map(|(_, file)| Some(file.as_ref()?.id)).collect(),
+        None => files.iter().flatten().map(|file| file.id).collect(),
     };
     if ids.is_empty() || content().any(|(_, file)| file.is_none()) {
         return Ok(Vec::new());
@@ -194,7 +228,7 @@ pub(super) fn releases_with(
         let same_entry = || {
             let theirs = release.entry()?;
             let ((ours, _), file) = entry.as_ref()?;
-            let same_file = theirs.file.as_ref().map(|f| f.id) == **file;
+            let same_file = theirs.file.as_ref().map(|f| f.id) == file.as_ref().map(|f| f.id);
             Some(same_file && theirs.name.eq_ignore_ascii_case(&ours.name))
         };
         !by_entry || same_entry().unwrap_or(false)
@@ -210,9 +244,29 @@ pub(super) struct KnownFiles<'a> {
 
 struct Candidate {
     file: StoredFile,
-    /// Taken on first use. `None` also when the file is gone: it can't stand for another one.
+    /// Taken on first use. `None` also when the file is lost: missing, or no longer as the
+    /// catalog knows it.
     sample: Option<Sample>,
     is_sampled: bool,
+}
+
+/// A file of the vault that has, or should have, the bytes of one in the source.
+#[derive(Debug)]
+pub(super) struct Held {
+    pub id: i64,
+    pub path: String,
+    /// The bytes must be put back.
+    pub is_lost: bool,
+}
+
+impl Candidate {
+    fn held(&self, is_lost: bool) -> Held {
+        Held { id: self.file.id, path: self.file.path.clone(), is_lost }
+    }
+
+    fn has_time_of(&self, file: &SourceFile) -> bool {
+        (self.file.mtime - seconds(file.modified)).abs() <= MTIME_TOLERANCE
+    }
 }
 
 type Sample = [u8; 32];
@@ -228,35 +282,93 @@ impl<'a> KnownFiles<'a> {
         Ok(files)
     }
 
+    /// Adds files, or looks at them anew.
     pub fn add(&mut self, files: Vec<StoredFile>) {
         for file in files {
-            let candidate = Candidate { file, sample: None, is_sampled: false };
-            self.by_size.entry(candidate.file.size).or_default().push(candidate);
+            let candidates = self.by_size.entry(file.size).or_default();
+            candidates.retain(|known| known.file.id != file.id);
+            candidates.push(Candidate { file, sample: None, is_sampled: false });
         }
     }
 
-    /// A file with the same size and the same samples.
-    pub fn likely(&mut self, file: &SourceFile) -> Option<&StoredFile> {
+    /// The sample of a file, and everything of its size in the vault.
+    fn candidates(&mut self, file: &SourceFile) -> Option<(Sample, &[Candidate])> {
         let candidates = self.by_size.get_mut(&file.size)?;
+        // Copying a file that can't be read says what is wrong.
         let wanted = sample(&file.path, file.size).ok()?;
         for candidate in candidates.iter_mut().filter(|candidate| !candidate.is_sampled) {
-            let path = self.vault.root().join(&candidate.file.path);
-            candidate.sample = sample(&path, file.size).ok();
+            candidate.sample = sample_of_stored(self.vault, &candidate.file);
             candidate.is_sampled = true;
         }
-        candidates.iter().find(|c| c.sample == Some(wanted)).map(|c| &c.file)
+        Some((wanted, candidates))
     }
 
-    /// A file with the same bytes.
-    pub fn same(&mut self, file: &SourceFile, progress: &dyn Progress) -> Result<Option<i64>> {
-        let Some(likely) = self.likely(file) else { return Ok(None) };
-        match hash::sha256(&file.path, progress) {
-            Ok(sha256) => Ok((likely.sha256 == Some(sha256)).then_some(likely.id)),
-            Err(Error::Cancelled) => Err(Error::Cancelled),
-            // Copying it says what is wrong.
-            Err(_) => Ok(None),
+    /// The file with the same size and samples, for a plan. `last` is what the same part was
+    /// at the last import.
+    pub fn likely(
+        &mut self,
+        file: &SourceFile,
+        last: Option<i64>,
+        progress: &dyn Progress,
+    ) -> Result<Option<Held>> {
+        let Some((wanted, candidates)) = self.candidates(file) else { return Ok(None) };
+        let is_last = |c: &Candidate| Some(c.file.id) == last;
+        let same = candidates.iter().filter(|c| c.sample == Some(wanted));
+        if let Some(found) = same.max_by_key(|c| is_last(c)) {
+            return Ok(Some(found.held(false)));
         }
+        let lost = candidates.iter().find(|c| is_last(c) && c.sample.is_none());
+        if let Some(lost) = lost.filter(|lost| lost.has_time_of(file)) {
+            return Ok(Some(lost.held(true)));
+        }
+        self.same(file, last, progress)
     }
+
+    /// The file with the same bytes. `last` is what the same part was at the last import.
+    ///
+    /// A part that still has the size, the time and the samples of the last import isn't read
+    /// as a whole, or adding a library of 100,000 known games again would take hours. Without
+    /// the samples it wouldn't be safe: a card that was filled anew can have another game with
+    /// the same name, size and time, and the identity of the card says nothing about that. The
+    /// samples are 48 KB at most. They can only miss a change in the middle of a larger file by
+    /// a tool that also sets the old time again.
+    pub fn same(
+        &mut self,
+        file: &SourceFile,
+        last: Option<i64>,
+        progress: &dyn Progress,
+    ) -> Result<Option<Held>> {
+        let Some((wanted, candidates)) = self.candidates(file) else { return Ok(None) };
+        let is_last = |c: &Candidate| Some(c.file.id) == last;
+        let same = |c: &Candidate| c.sample == Some(wanted);
+        if let Some(found) =
+            candidates.iter().find(|c| is_last(c) && same(c) && c.has_time_of(file))
+        {
+            return Ok(Some(found.held(false)));
+        }
+        // The last one counts whatever its samples are: it may have been damaged in the vault.
+        if !candidates.iter().any(|c| same(c) || c.sample.is_none() || is_last(c)) {
+            return Ok(None);
+        }
+        let sha256 = match hash::sha256(&file.path, progress) {
+            Ok(sha256) => Some(sha256),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(_) => return Ok(None),
+        };
+        // The bytes can be there twice, and one of the two can be lost.
+        let equal = candidates.iter().filter(|c| c.file.sha256 == sha256);
+        Ok(equal.max_by_key(|c| (is_last(c), same(c))).map(|c| c.held(!same(c))))
+    }
+}
+
+/// `None` for a file that isn't there as the catalog knows it.
+fn sample_of_stored(vault: &Vault, file: &StoredFile) -> Option<Sample> {
+    if matches!(file.status, Status::Missing | Status::Changed) {
+        return None;
+    }
+    let path = vault.resolve(&file.path).ok()?;
+    let is_whole = std::fs::metadata(&path).is_ok_and(|about| about.len() == file.size);
+    if is_whole { sample(&path, file.size).ok() } else { None }
 }
 
 /// Whether a copy that isn't in the catalog yet could have the bytes of this file.
@@ -269,13 +381,15 @@ pub(super) fn is_among(file: &SourceFile, copies: &[&Ready]) -> bool {
     wanted.is_some() && same_size.any(|copy| sample(&copy.temp, file.size).ok() == wanted)
 }
 
-/// Start, middle and end of a file. Headers and checksums make these differ between games.
+/// Start, middle and end of a file, or all of a small one. Headers and checksums make these
+/// differ between games.
 fn sample(path: &Path, size: u64) -> std::io::Result<Sample> {
     const LEN: u64 = 16 * 1024;
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut data = Vec::new();
-    for start in [0, size / 2, size.saturating_sub(LEN)] {
+    let starts = if size <= 3 * LEN { [0, LEN, 2 * LEN] } else { [0, size / 2, size - LEN] };
+    for start in starts {
         file.seek(SeekFrom::Start(start))?;
         data.clear();
         (&mut file).take(LEN).read_to_end(&mut data)?;
@@ -286,8 +400,7 @@ fn sample(path: &Path, size: u64) -> std::io::Result<Sample> {
 
 /// A game of the source with its files in the vault.
 pub(super) struct Incoming {
-    pub source: i64,
-    pub fields: Fields,
+    pub details: Imported,
     pub parts: Vec<NewPart>,
     pub media: Vec<NewMedia>,
 }
@@ -316,10 +429,9 @@ pub(super) fn bring_up_to_date(
         catalog.add_parts(release.id, &added)?;
     }
 
-    let source = Some(incoming.source);
+    let source = incoming.details.source;
     let mut asked = 0;
-    let details = Imported { source, values: incoming.fields.clone(), raw: Fields::new() };
-    for conflict in catalog.merge_fields(release.id, &details)? {
+    for conflict in catalog.merge_fields(release.id, &incoming.details)? {
         if is_counter(conflict.field) {
             continue;
         }
@@ -330,7 +442,7 @@ pub(super) fn bring_up_to_date(
             proposal: Proposal::Field {
                 field: conflict.field,
                 value: conflict.incoming,
-                raw: None,
+                raw: incoming.details.raw.get(&conflict.field).cloned(),
                 source,
             },
         })?);

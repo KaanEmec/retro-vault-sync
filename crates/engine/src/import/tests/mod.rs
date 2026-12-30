@@ -4,6 +4,8 @@ mod arcade_import;
 mod import_again;
 mod import_copy;
 mod import_plan;
+mod import_repair;
+mod import_safety;
 mod recognise;
 
 use super::plan::GroupChoice;

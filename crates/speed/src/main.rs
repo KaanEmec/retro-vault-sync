@@ -77,7 +77,7 @@ fn fill(vault: &Vault, results: &mut Results) -> Result<Contents> {
     results.time("catalog: store 500 games, 5,000 files", 1000, GAMES / STEP, |run| {
         Ok(contents.add_games(catalog, run * STEP..(run + 1) * STEP)?)
     })?;
-    contents.finish(catalog, FILES)?;
+    catalog.batch(|| contents.finish(catalog, FILES))?;
     results
         .time("catalog: rebuild the search index", 60_000, 1, |_| Ok(catalog.rebuild_search()?))?;
     Ok(contents)
@@ -169,7 +169,7 @@ fn check_work(root: &Path, results: &mut Results) -> Result<()> {
     let vault = Vault::create(root)?;
     let mut contents = Contents::new(&vault.catalog, SEED)?;
     contents.add_games(&vault.catalog, 0..GAMES / SMALL)?;
-    contents.finish(&vault.catalog, FILES / SMALL as u64)?;
+    vault.catalog.batch(|| contents.finish(&vault.catalog, FILES / SMALL as u64))?;
     library::write_files(&vault)?;
     let wrong = (contents.missing.len() as u64, contents.changed.len() as u64);
     let checked = results.time("health: quick check of 100,000 files", 30_000, 3, |_| {

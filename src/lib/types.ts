@@ -424,6 +424,8 @@ export interface ImportPlan {
   newGames: number
   existingGames: number
   leftOutGames: number
+  /** Missing or changed files of the vault that the source has. The import puts them back. */
+  restoredFiles: number
   media: MediaTotal[]
   systemFiles: string[]
   settings: string[]

@@ -172,6 +172,7 @@ pub(crate) fn from_list(
         folder: system.folder.clone(),
         path,
         fields: entry.fields.clone(),
+        raw: entry.raw.clone(),
         extra: entry.extra.clone(),
         ..SourceEntry::default()
     })

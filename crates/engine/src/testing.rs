@@ -101,8 +101,8 @@ pub fn voyage(vault: &Vault) -> i64 {
         folder: "psx".into(),
         path: "/cards/old/ROMs/psx/Sea/Voyage.m3u".into(),
         fields: details.values.clone(),
-        media: Vec::new(),
         extra: vec![("x-fixture".into(), "keep this field".into())],
+        ..SourceEntry::default()
     };
     let release = NewRelease {
         details,

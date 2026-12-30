@@ -7,8 +7,10 @@ use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{Match, Part, Release, Role};
+use crate::group::discs::is_descriptor;
 use crate::hash::{self, HEADERLESS, RAW};
 use crate::identify::content::sniff;
+use crate::identify::types;
 use crate::progress::Progress;
 use crate::reference::{self, Evidence, Fingerprint, Reference};
 use crate::scan::{FoundFile, archive, file_name, stem};
@@ -16,38 +18,75 @@ use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::{Field, Fields};
 use formats::names::title_key;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const STEP: usize = 64;
+/// How long finished work may wait before it is stored. Storing takes longer than reading a
+/// small file.
+const PAUSE: Duration = Duration::from_secs(1);
 
 /// Reads the game files whose hashes aren't complete yet, and looks up their games. Call it
 /// after an import, when the app starts, and after the game database changed. It returns
 /// `Error::Cancelled` when it was stopped; what it did so far is kept.
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let releases = if reference.is_available() { catalog.all_releases()? } else { Vec::new() };
+    let database = reference.id()?;
+    let releases = match &database {
+        Some(database) => catalog.releases_to_look_up(database)?,
+        None => Vec::new(),
+    };
     for (index, chunk) in releases.chunks(STEP).enumerate() {
         progress.check()?;
         progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
-        look_up(vault, reference, chunk)?;
+        catalog.batch(|| look_up(vault, reference, database.as_deref(), chunk))?;
     }
     let mut after = 0;
     loop {
         let files = catalog.files_without_hashes(after, STEP)?;
         let Some(last) = files.last() else { return Ok(()) };
         after = last.id;
+        let mut read = Vec::new();
+        let mut since = Instant::now();
+        let mut result = Ok(());
         for file in &files {
-            progress.check()?;
-            // A file that is gone or broken is the health check's matter.
-            let Some(hashes) = hashes(vault, file, progress)? else { continue };
-            catalog.set_hashes(file.id, &hashes)?;
-            let users = catalog.releases_with_files(&[file.id])?;
-            let users: Vec<i64> = users.into_iter().map(|(_, release)| release).collect();
-            look_up(vault, reference, &users)?;
+            match progress.check().and_then(|()| hashes(vault, file, progress)) {
+                Ok(Some(hashes)) => read.push((file.id, hashes)),
+                // A file that is gone or broken is the health check's matter.
+                Ok(None) => {}
+                Err(stop) => {
+                    result = Err(stop);
+                    break;
+                }
+            }
+            if since.elapsed() > PAUSE {
+                keep(vault, reference, database.as_deref(), &std::mem::take(&mut read))?;
+                since = Instant::now();
+            }
         }
+        keep(vault, reference, database.as_deref(), &read)?;
+        result?;
     }
+}
+
+/// Stores the hashes of files, and looks up the games that use them.
+fn keep(
+    vault: &Vault,
+    reference: &Reference,
+    database: Option<&str>,
+    read: &[(i64, Vec<FileHash>)],
+) -> Result<()> {
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        for (file, hashes) in read {
+            catalog.set_hashes(*file, hashes)?;
+        }
+        let files: Vec<i64> = read.iter().map(|(file, _)| *file).collect();
+        let users = catalog.releases_with_files(&files)?;
+        let users: BTreeSet<i64> = users.into_iter().map(|(_, release)| release).collect();
+        look_up(vault, reference, database, &Vec::from_iter(users))
+    })
 }
 
 fn hashes(
@@ -55,7 +94,7 @@ fn hashes(
     file: &StoredFile,
     progress: &dyn Progress,
 ) -> Result<Option<Vec<FileHash>>> {
-    let path = vault.resolve(&file.path)?;
+    let Ok(path) = vault.resolve(&file.path) else { return Ok(None) };
     let Ok(about) = fs::metadata(&path) else { return Ok(None) };
     let is_archive = archive::is_archive(&file.path);
     let scanned = FoundFile {
@@ -73,17 +112,21 @@ fn hashes(
 }
 
 /// Looks for the games in the game database: by content, by the serial on a disc, then by
-/// name. A similar name is only worth a question.
-fn look_up(vault: &Vault, reference: &Reference, releases: &[i64]) -> Result<()> {
+/// name. A similar name is only worth a question. Each game is looked up once in a `database`.
+fn look_up(
+    vault: &Vault,
+    reference: &Reference,
+    database: Option<&str>,
+    releases: &[i64],
+) -> Result<()> {
     let catalog = &vault.catalog;
-    if !reference.is_available() {
-        return Ok(());
-    }
+    let Some(database) = database else { return Ok(()) };
     let known = catalog.matches(releases)?;
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
         if is_known || is_arcade(&release.system) {
+            catalog.set_looked_up(release.id, database)?;
             continue;
         }
         let files: Vec<i64> =
@@ -103,6 +146,7 @@ fn look_up(vault: &Vault, reference: &Reference, releases: &[i64]) -> Result<()>
         } else if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
             ask_title(catalog, &release, similar)?;
         }
+        catalog.set_looked_up(release.id, database)?;
     }
     Ok(())
 }
@@ -120,8 +164,12 @@ fn by_content(
     let system = Some(release.system.as_str());
     let files = || release.parts.iter().filter_map(|part| Some((part, part.file.as_ref()?)));
     if let [part] = &release.parts[..] {
-        let forms = part.file.as_ref().and_then(|file| hashes.get(&file.id)).map(|all| forms(all));
-        if let Some(found) = reference.file(system, &forms.unwrap_or_default())? {
+        let hashes = part.file.as_ref().and_then(|file| hashes.get(&file.id));
+        let forms = forms(hashes.map(Vec::as_slice).unwrap_or_default());
+        if let Some(found) = reference.file(system, &both(&forms, RAW, HEADERLESS))? {
+            return Ok(Some(found));
+        }
+        if let Some(found) = by_members(reference, system, &forms)? {
             return Ok(Some(found));
         }
     }
@@ -129,19 +177,45 @@ fn by_content(
     let on_disc = |part: &Part| part.disc == disc;
     let tracks: Vec<Fingerprint> = files()
         .filter(|(part, _)| on_disc(part) && part.role == Role::Track)
-        .filter_map(|(_, file)| forms(&hashes[&file.id]).into_iter().next())
+        .filter_map(|(_, file)| forms(&hashes[&file.id]).remove(RAW))
         .collect();
     let serial =
         files().filter(|(part, _)| on_disc(part)).find_map(|(_, file)| serial(vault, file));
     reference.disc(system, &tracks, serial.as_deref())
 }
 
-/// The digests of every form of a file. The stored bytes come first.
-fn forms(hashes: &[FileHash]) -> Vec<Fingerprint> {
-    let mut forms: BTreeMap<(bool, &str), Fingerprint> = BTreeMap::new();
-    let is_form = |scope: &str| scope == RAW || scope == HEADERLESS || scope.starts_with("member");
-    for hash in hashes.iter().filter(|hash| is_form(&hash.scope)) {
-        let form = forms.entry((hash.scope != RAW, &hash.scope)).or_default();
+/// The game in an archive. Every file inside that could be a game must lead to the same one:
+/// an archive with several games is none of them.
+fn by_members(
+    reference: &Reference,
+    system: Option<&str>,
+    forms: &BTreeMap<&str, Fingerprint>,
+) -> Result<Option<reference::Match>> {
+    let mut game: Option<reference::Match> = None;
+    for name in forms.keys().filter_map(|scope| scope.strip_prefix("member:")) {
+        let of_file = both(forms, &format!("member:{name}"), &format!("member-headerless:{name}"));
+        match (reference.file(system, &of_file)?, &mut game) {
+            (Some(found), None) => game = Some(found),
+            (Some(found), Some(game)) if same_entry(&found, game) => {
+                game.verified &= found.verified;
+            }
+            // Notes, pictures and cue sheets come along with a game.
+            (None, _) if !types::is_game(&types::type_of(name)) || is_descriptor(name) => {}
+            _ => return Ok(None),
+        }
+    }
+    Ok(game)
+}
+
+fn same_entry(a: &reference::Match, b: &reference::Match) -> bool {
+    (&a.source, &a.list, &a.entry) == (&b.source, &b.list, &b.entry)
+}
+
+/// The digests of a file and of the files in it, by scope.
+fn forms(hashes: &[FileHash]) -> BTreeMap<&str, Fingerprint> {
+    let mut forms: BTreeMap<&str, Fingerprint> = BTreeMap::new();
+    for hash in hashes {
+        let form = forms.entry(&hash.scope).or_default();
         form.size = hash.size;
         match hash.algo.as_str() {
             "crc32" => form.crc32 = hash.value.clone(),
@@ -150,7 +224,12 @@ fn forms(hashes: &[FileHash]) -> Vec<Fingerprint> {
             _ => {}
         }
     }
-    forms.into_values().collect()
+    forms
+}
+
+/// The stored bytes first, then the content as databases list it.
+fn both(forms: &BTreeMap<&str, Fingerprint>, raw: &str, headerless: &str) -> Vec<Fingerprint> {
+    [raw, headerless].iter().filter_map(|scope| forms.get(scope).cloned()).collect()
 }
 
 fn serial(vault: &Vault, file: &StoredFile) -> Option<String> {

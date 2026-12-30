@@ -112,6 +112,7 @@ export function importApi(world: World): ImportApi {
       newGames: added.length,
       existingGames: known.length,
       leftOutGames: group.included ? 0 : count,
+      restoredFiles: 0,
       media,
       systemFiles: [],
       settings: old ? ['snes9x.opt'] : [],

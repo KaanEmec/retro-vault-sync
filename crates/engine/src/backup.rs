@@ -2,16 +2,23 @@
 //! games and pictures themselves.
 
 use crate::catalog::{Catalog, FILE_NAME};
+use crate::durable;
 use crate::error::IoPath;
+use crate::export::destination::within;
 use crate::vault::{Vault, lock};
 use crate::{Error, Result};
 use serde::Serialize;
-use std::fs;
-use std::io::{BufWriter, Write};
+use std::fs::{self, File};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 const FOLDER: &str = "backups";
 const KEEP: usize = 10;
+
+/// Two snapshots at once would write the same unfinished file. The lock of the vault keeps
+/// other apps out.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Backup {
@@ -58,27 +65,47 @@ pub fn list(root: &Path) -> Result<Vec<Backup>> {
 
 /// Takes a snapshot, also while others write, and removes the oldest beyond the limit.
 pub fn take(vault: &Vault) -> Result<Backup> {
-    let folder = vault.root().join(FOLDER);
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = vault.resolve(FOLDER)?;
     fs::create_dir_all(&folder).at(&folder)?;
     let unfinished = folder.join("unfinished");
     if unfinished.exists() {
         fs::remove_file(&unfinished).at(&unfinished)?;
     }
     vault.catalog.copy_to(&unfinished)?;
+    // It must be safe on the drive before an older one goes.
+    sync(&unfinished)?;
+    durable::names(vault.root(), [unfinished.as_path()])?;
     let taken_at = vault.catalog.time_for_name(0)?;
     let path = folder.join(format!("library-{taken_at}.sqlite"));
     fs::rename(&unfinished, &path).at(&path)?;
-    for old in list(vault.root())?.into_iter().skip(KEEP) {
+    durable::names(vault.root(), [path.as_path()])?;
+    for old in list_until(vault.root(), &taken_at)?.into_iter().skip(KEEP) {
         fs::remove_file(&old.path).at(&old.path)?;
     }
     Ok(Backup { path, taken_at })
 }
 
+/// Snapshots up to this time. A clock that was wrong once may have dated others in the future:
+/// they say nothing about when the next one is due, and must not push newer ones out.
+fn list_until(root: &Path, now: &str) -> Result<Vec<Backup>> {
+    let mut backups = list(root)?;
+    backups.retain(|backup| backup.taken_at.as_str() <= now);
+    Ok(backups)
+}
+
+/// Gives a finished file to the drive. The next `durable::names` makes it safe.
+fn sync(path: &Path) -> Result<()> {
+    let file = File::options().write(true).open(path);
+    file.and_then(|file| durable::hand_over(&file)).at(path)
+}
+
 /// Takes a snapshot when the latest one is older than a day. For opening a vault, and for
 /// every hour it stays open.
 pub fn take_if_due(vault: &Vault) -> Result<Option<Backup>> {
-    let yesterday = vault.catalog.time_for_name(1)?;
-    let due = list(vault.root())?.first().is_none_or(|latest| latest.taken_at <= yesterday);
+    let (now, yesterday) = (vault.catalog.time_for_name(0)?, vault.catalog.time_for_name(1)?);
+    let latest = list_until(vault.root(), &now)?.into_iter().next();
+    let due = latest.is_none_or(|latest| latest.taken_at <= yesterday);
     if due { take(vault).map(Some) } else { Ok(None) }
 }
 
@@ -88,6 +115,7 @@ pub fn take_if_due(vault: &Vault) -> Result<Option<Backup>> {
 pub fn restore(root: &Path, backup: &Backup) -> Result<Vault> {
     let lock = lock(root)?;
     let new = root.join(format!("{FILE_NAME}.new"));
+    remove_companions(&new)?;
     fs::copy(&backup.path, &new).at(&backup.path)?;
     let checked = Catalog::connect(&new).and_then(|catalog| {
         catalog.check()?;
@@ -95,17 +123,48 @@ pub fn restore(root: &Path, backup: &Backup) -> Result<Vault> {
     });
     let now = checked.inspect_err(|_| _ = fs::remove_file(&new))?;
 
-    let folder = root.join(FOLDER);
+    let folder = within(root, FOLDER)?;
     fs::create_dir_all(&folder).at(&folder)?;
-    // SQLite finds unsaved changes by the name of the file, so its two companions move along.
-    for suffix in ["-wal", "-shm", ""] {
-        let from = root.join(format!("{FILE_NAME}{suffix}"));
-        if from.exists() {
-            fs::rename(&from, folder.join(format!("replaced-{now}.sqlite{suffix}"))).at(from)?;
+    let catalog = root.join(FILE_NAME);
+    let replaced = folder.join(format!("replaced-{now}.sqlite"));
+    sync(&new)?;
+    // SQLite finds the latest changes beside the file, by its name. So the old catalog leaves
+    // first, with a copy of them beside it. If this is cut short, the vault has no catalog and
+    // can be restored again. It never opens with only half of what it had.
+    if catalog.exists() {
+        let changes = beside(&catalog, "-wal");
+        if changes.exists() {
+            let copy = beside(&replaced, "-wal");
+            fs::copy(&changes, &copy).at(&changes)?;
+            sync(&copy)?;
+        }
+        durable::names(root, [replaced.as_path(), new.as_path()])?;
+        fs::rename(&catalog, &replaced).at(&catalog)?;
+    }
+    durable::names(root, [replaced.as_path(), new.as_path()])?;
+    remove_companions(&catalog)?;
+    durable::names(root, [catalog.as_path()])?;
+    fs::rename(&new, &catalog).at(new)?;
+    durable::names(root, [catalog.as_path()])?;
+    Vault::open_locked(root, lock)
+}
+
+fn beside(catalog: &Path, suffix: &str) -> PathBuf {
+    let mut name = catalog.as_os_str().to_os_string();
+    name.push(suffix);
+    name.into()
+}
+
+/// Removes what SQLite keeps beside a catalog while it is open.
+fn remove_companions(catalog: &Path) -> Result<()> {
+    for suffix in ["-wal", "-shm"] {
+        let path = beside(catalog, suffix);
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e).at(path),
+            _ => {}
         }
     }
-    fs::rename(&new, root.join(FILE_NAME)).at(new)?;
-    Vault::open_locked(root, lock)
+    Ok(())
 }
 
 /// Writes the games with their details, edits and file links as JSON, for other programs.

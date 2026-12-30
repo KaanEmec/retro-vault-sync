@@ -4,6 +4,7 @@ use super::plan::{Choices, Saves};
 use super::source::Request;
 use super::stage;
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::export::destination::{Identity, identity};
 use crate::system_files::Kept;
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -25,6 +26,9 @@ pub struct Report {
     pub files_identical: usize,
     /// New questions for Needs attention.
     pub questions: usize,
+    /// Files that were missing or changed in the vault and have their bytes back, with the
+    /// game and their place.
+    pub restored: Vec<ReportItem>,
     /// Files with another name in the vault.
     pub renamed: Vec<ReportItem>,
     /// Games and artwork that didn't come in.
@@ -36,8 +40,6 @@ pub struct Report {
     pub notes: Vec<Note>,
     /// First and last id of the added games, for showing what this import brought.
     pub releases: Vec<(i64, i64)>,
-    /// The last finished step. Continuing starts after it.
-    pub(super) last: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,10 +57,37 @@ impl Report {
     }
 }
 
+/// What continuing an import takes.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Plan {
+    pub request: Request,
+    pub choices: Choices,
+    pub drive: Identity,
+}
+
+/// Tells the drive or card of a source from another one at the same path.
+pub(super) fn drive_id(request: &Request) -> Result<Identity> {
+    let chosen = &request.chosen;
+    let folder = if chosen.is_file() { chosen.parent().unwrap_or(chosen) } else { chosen };
+    identity(folder)
+}
+
+/// Another card can have a library at the same path. Its games would come in as the rest of
+/// the first.
+pub(super) fn check_drive(vault: &Vault, operation: i64, now: &Identity) -> Result<()> {
+    let plan: Plan = from_json(vault.catalog.operation(operation)?.1)?;
+    if plan.drive == *now {
+        return Ok(());
+    }
+    let place = now.path.display();
+    Err(Error::Refused(format!("{place} is not the drive that this import started with")))
+}
+
 /// What a stopped import was about: the plan that [`super::run`] stored. Read the source with
 /// it again, then call `run` with the same operation.
 pub fn journal(vault: &Vault, operation: i64) -> Result<(Request, Choices)> {
-    from_json(vault.catalog.operation(operation)?.1)
+    let plan: Plan = from_json(vault.catalog.operation(operation)?.1)?;
+    Ok((plan.request, plan.choices))
 }
 
 fn from_json<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T> {

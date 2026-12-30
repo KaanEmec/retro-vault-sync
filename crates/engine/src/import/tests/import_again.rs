@@ -219,3 +219,30 @@ fn counters_that_go_up_by_playing_are_no_question() {
     }
     assert_eq!(releases(&vault)[0].shown(Field::PlayCount), Some("3"));
 }
+
+#[test]
+fn a_converted_value_keeps_the_text_of_its_source() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    change_list(dir.path(), "<rating>0.8<", "<rating>0.800000<");
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read_a(dir.path()));
+    let rating = |vault: &Vault| releases(vault)[0].fields[&Field::Rating].clone();
+    assert_eq!(rating(&vault).imported.as_deref(), Some("0.8"));
+    assert_eq!(rating(&vault).raw.as_deref(), Some("0.800000"));
+    let title = &releases(&vault)[0].fields[&Field::Title];
+    assert_eq!(title.raw, None, "nothing was converted");
+
+    change_list(dir.path(), "<rating>0.800000<", "<rating>0.90<");
+    import(&vault, &read_a(dir.path()));
+    assert_eq!(rating(&vault).raw.as_deref(), Some("0.90"));
+
+    // Also when the person decides about it.
+    let id = releases(&vault)[0].id;
+    vault.catalog.edit(&[id], Field::Rating, &Edit::Set("0.5".into())).unwrap();
+    change_list(dir.path(), "<rating>0.90<", "<rating>0.70<");
+    import(&vault, &read_a(dir.path()));
+    let question = &open_questions(&vault)[0];
+    vault.catalog.answer(&[question.id], QuestionState::Accepted).unwrap();
+    assert_eq!(rating(&vault).raw.as_deref(), Some("0.70"));
+}

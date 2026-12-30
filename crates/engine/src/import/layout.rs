@@ -3,12 +3,14 @@
 use super::arcade::is_arcade;
 use super::source::FoundGame;
 use super::stage::Wanted;
+use crate::catalog::edits::Imported;
 use crate::scan::stem;
 use formats::model::{Field, Fields};
 
 /// What the source says about a game, and what the app works out for the gaps.
-pub(super) fn details(game: &FoundGame) -> (Fields, Fields) {
-    let mut fields = game.entries[0].fields.clone();
+pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
+    let entry = &game.entries[0];
+    let mut fields = entry.fields.clone();
     let mut guesses = game.guesses.clone();
     // Launchers without a title show `orbitk`. The name in the arcade list says more.
     let title = fields.get(&Field::Title);
@@ -23,7 +25,10 @@ pub(super) fn details(game: &FoundGame) -> (Fields, Fields) {
         guesses.remove(&Field::AltTitles);
     }
     guesses.retain(|field, _| !fields.contains_key(field));
-    (fields, guesses)
+    (
+        Imported { source: Some(source), values: fields, raw: entry.raw.clone() },
+        Imported { source: None, values: guesses, raw: Fields::new() },
+    )
 }
 
 /// Paths for new files of a game. A single file lies in the console's folder. Several share a
