@@ -12,7 +12,7 @@ use engine::export::place;
 use engine::export::plan::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
 use engine::export::warnings::{Cause, Warning};
-use engine::export::write;
+use engine::export::write::{self, Leftover};
 use engine::export::{
     self as engine_export, Answer, Plan, PlannedGame, Reason, Request, Scope, State, What,
 };
@@ -468,12 +468,14 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
 }
 
 pub fn unfinished(vault: &Vault, operation: i64) -> Result<DiscardPreview> {
-    let found = write::unfinished(vault, operation)?;
-    let folder = |path: &Path| path.parent().map(Path::to_path_buf);
-    Ok(DiscardPreview {
-        files: found.iter().count(),
-        bytes: found.as_ref().map_or(0, |(_, bytes)| *bytes),
-        places: found.iter().filter_map(|(path, _)| folder(path)).collect(),
+    let nothing = DiscardPreview { files: 0, bytes: 0, places: Vec::new(), offline: false };
+    Ok(match write::unfinished(vault, operation)? {
+        Leftover::Nothing => nothing,
+        Leftover::Copy { path, size } => {
+            let places = path.parent().map(Path::to_path_buf).into_iter().collect();
+            DiscardPreview { files: 1, bytes: size, places, ..nothing }
+        }
+        Leftover::Away(root) => DiscardPreview { places: vec![root], offline: true, ..nothing },
     })
 }
 

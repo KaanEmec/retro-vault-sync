@@ -63,37 +63,53 @@ pub fn write(vault: &Vault, plan: Plan, progress: &dyn Progress) -> Result<(i64,
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let stored = unfinished_export(vault, operation)?;
+    check_same(&stored.identity)?;
     let plan = plan(vault, stored.request, progress)?;
     ready(vault, &plan)?;
     run(vault, plan, (operation, stored.old_lists), true, progress)
 }
 
-/// The copy that an interrupted export left, with its size.
-pub fn unfinished(vault: &Vault, operation: i64) -> Result<Option<(PathBuf, u64)>> {
+/// What an interrupted export left at its destination.
+#[derive(Debug, PartialEq)]
+pub enum Leftover {
+    Nothing,
+    Copy {
+        path: PathBuf,
+        size: u64,
+    },
+    /// This destination isn't connected, so a copy may still be there.
+    Away(PathBuf),
+}
+
+pub fn unfinished(vault: &Vault, operation: i64) -> Result<Leftover> {
     let stored = unfinished_export(vault, operation)?;
-    Manifest::load(&stored.request.root, &[])?.unfinished()
+    if check_same(&stored.identity).is_err() {
+        return Ok(Leftover::Away(stored.request.root));
+    }
+    let copy = Manifest::load(&stored.request.root, &[])?.unfinished()?;
+    Ok(copy.map_or(Leftover::Nothing, |(path, size)| Leftover::Copy { path, size }))
 }
 
 /// Gives up an interrupted export. Only its unfinished copy goes. Files that arrived are whole
-/// and stay.
+/// and stay. A destination that is gone for good can't be cleaned, and the next export to it
+/// removes the copy.
 pub fn discard(vault: &Vault, operation: i64) -> Result<()> {
     let stored = unfinished_export(vault, operation)?;
-    Manifest::load(&stored.request.root, &[])?.remove_unfinished()?;
+    if check_same(&stored.identity).is_ok() {
+        Manifest::load(&stored.request.root, &[])?.remove_unfinished()?;
+    }
     let report = Report::open(&vault.catalog, operation)?;
     vault.catalog.set_operation(operation, OperationState::Discarded, &report)
 }
 
-/// Fails unless the very same destination is connected.
 fn unfinished_export(vault: &Vault, operation: i64) -> Result<Stored> {
     let (found, stored, _) = vault.catalog.operation(operation)?;
     let can_continue = matches!(found.state, OperationState::Interrupted | OperationState::Partial);
     if found.kind != OperationKind::Export || !can_continue {
         return Err(Error::Refused("this export has nothing left to do".into()));
     }
-    let stored: Stored = serde_json::from_value(stored)
-        .map_err(|e| Error::Invalid(format!("the export can't be continued: {e}")))?;
-    check_same(&stored.identity)?;
-    Ok(stored)
+    serde_json::from_value(stored)
+        .map_err(|e| Error::Invalid(format!("the export can't be continued: {e}")))
 }
 
 /// The checks of the plan once more, because time has passed.

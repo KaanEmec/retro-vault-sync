@@ -74,6 +74,20 @@ test('without a vault the first opening is shown', async () => {
   expect(await screen.findByText(/^Version \d/)).toBeVisible()
 })
 
+test('a last vault that fails to open leaves a way to another one', async () => {
+  const { user, world } = await openApp({
+    arrange: (world, api) => {
+      world.vault = { state: 'none' }
+      api.openLastVault = () => Promise.reject({ kind: 'io', message: 'library.sqlite: read-only' })
+    },
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent('library.sqlite: read-only')
+  world.picks = ['/Volumes/External/Second Vault']
+  await user.click(await screen.findByRole('button', { name: /^Open a vault/ }))
+  expect(await screen.findByText(/^42 games/)).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 test('a failing command is shown with its reason and can be closed', async () => {
   const { user } = await openApp({
     arrange: (_, api) => {

@@ -6,7 +6,7 @@ use crate::state::App;
 use engine::reference::{Reference, database_download as download};
 use serde::Serialize;
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Debug, Serialize)]
@@ -64,23 +64,26 @@ fn host(url: &str) -> &str {
 pub fn download_game_database(app: &Arc<App>) -> Result<()> {
     let manifest =
         download::offer()?.ok_or_else(|| refused("There is no game database to download yet."))?;
-    // Windows doesn't replace a file that is open.
-    app.hashing.stop();
-    app.run_task("database", |progress| Ok(download::download(&manifest, &path(app), progress)?))?;
-    crate::import::recognise_games(app);
-    Ok(())
+    replace(app, |to| {
+        app.run_task("database", |progress| Ok(download::download(&manifest, to, progress)?))
+    })
 }
 
 pub fn use_game_database_file(app: &Arc<App>, path: PathBuf) -> Result<()> {
-    app.hashing.stop();
-    download::install(&path, &self::path(app))?;
-    crate::import::recognise_games(app);
-    Ok(())
+    replace(app, |to| Ok(download::install(&path, to)?))
 }
 
-pub fn remove_game_database(app: &App) -> Result<()> {
+pub fn remove_game_database(app: &Arc<App>) -> Result<()> {
+    replace(app, |path| Ok(download::remove(path)?))
+}
+
+/// Recognition reads the database, and Windows doesn't replace a file that is open. It goes on
+/// afterwards, also when nothing was replaced.
+fn replace(app: &Arc<App>, work: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     app.hashing.stop();
-    Ok(download::remove(&path(app))?)
+    let done = work(&path(app));
+    crate::import::recognise_games(app);
+    done
 }
 
 /// Made by `npm run credits`, already in the shape of `Credit` in `types.ts`.

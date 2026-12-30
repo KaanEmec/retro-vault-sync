@@ -40,9 +40,12 @@ export interface FolderQuestion {
   suggestion: string | null
 }
 
+/** One of them runs at a time. Only the download goes on beside the others. */
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database'
+
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
-  task: 'scan' | 'check' | 'rebuild' | 'database'
+  task: TaskName
   done: number
   /** 0 while the total isn't known yet. */
   total: number
@@ -686,6 +689,8 @@ export interface DiscardPreview {
   bytes: number
   /** Folders with the unfinished copies. */
   places: string[]
+  /** The destination isn't connected. A copy may still be in `places`. */
+  offline: boolean
 }
 
 export interface Report {

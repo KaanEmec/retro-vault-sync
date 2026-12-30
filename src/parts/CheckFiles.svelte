@@ -42,7 +42,7 @@
       />
       <small>{progress?.current || text.check.checking}</small>
     </div>
-    <Button onclick={() => api.cancelTask()}>{text.check.stop}</Button>
+    <Button onclick={() => api.cancelTask('check')}>{text.check.stop}</Button>
   </div>
 {:else}
   <Button icon="scan" onclick={check}>{text.check.start}</Button>

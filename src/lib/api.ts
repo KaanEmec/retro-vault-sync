@@ -90,8 +90,7 @@ export interface Api {
   // Import
   /** Reads a source and reports `scan` progress. Rejects with `source_*` or `cancelled`. */
   scanSource(request: T.ScanRequest): Promise<T.ImportPlan>
-  /** Ends a scan, file check, rebuild or database download. */
-  cancelTask(): Promise<void>
+  cancelTask(task: T.TaskName): Promise<void>
   /** The same scan with other choices. */
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
   /** A chosen `newVaultPath` is created first, and `onVaultChanged` tells before the answer. */
@@ -215,7 +214,7 @@ const tauri: Api = {
   acceptFiles: (matches) => invoke('accept_files', { matches }),
 
   scanSource: (request) => invoke('scan_source', { request }),
-  cancelTask: () => invoke('cancel_task'),
+  cancelTask: (task) => invoke('cancel_task', { task }),
   planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
   startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
 

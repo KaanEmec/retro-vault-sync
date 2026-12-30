@@ -126,6 +126,24 @@ fn a_stopped_import_can_be_discarded() {
 }
 
 #[test]
+fn a_stopped_export_is_discarded_after_its_card_is_gone() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    desk.import("source", Some("vault"));
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
+    let started = start_export(&desk.app, plan.id).unwrap();
+    stop_operation(&desk.app, started.id).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Interrupted);
+    fs::rename(desk.path("card"), desk.path("gone")).unwrap();
+
+    let preview = discard_preview(&desk.app, started.id).unwrap();
+    assert!(preview.offline && preview.places == [desk.path("card")], "{preview:?}");
+    discard_operation(&desk.app, started.id).unwrap();
+    assert_eq!(desk.finished(started.id).state, OperationState::Discarded);
+}
+
+#[test]
 fn closing_the_app_ends_a_copy_cleanly() {
     let desk = Desk::new();
     many_games(&desk.path("source"));

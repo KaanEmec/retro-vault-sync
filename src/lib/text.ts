@@ -693,6 +693,10 @@ export const text = {
     discard: 'Discard unfinished work',
     discardTitle: 'Discard unfinished work?',
     discardText: 'Temporary copies will be removed. Completed files stay where they are.',
+    discardPlace: 'Destination',
+    discardOffline: 'The destination is not connected',
+    discardOfflineText:
+      'A temporary copy may still be there. The next export to it removes the copy.',
     discardFiles: (files: number, size: number) =>
       `${count(files, 'temporary copy', 'temporary copies')} · ${bytes(size)}`,
     discardYes: 'Discard',

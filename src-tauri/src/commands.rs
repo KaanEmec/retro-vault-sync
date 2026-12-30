@@ -125,7 +125,7 @@ commands! {
     }
     import {
         scan_source(request: ScanRequest) -> ImportPlan;
-        cancel_task() -> ();
+        cancel_task(task: String) -> ();
         plan_import(scan_id: String, choices: ImportChoices) -> ImportPlan;
         start_import(scan_id: String, choices: ImportChoices) -> Operation;
     }

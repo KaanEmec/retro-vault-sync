@@ -23,7 +23,7 @@
 
 <div class="files">
   <Disclosure {icon} {label}>
-    {#each game.files as file (file.path)}
+    {#each game.files as file}
       <div class="file">
         <Icon name={icon} />
         <div>

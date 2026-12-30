@@ -136,6 +136,19 @@ test('discarding first says which temporary copies go', async () => {
   expect(screen.queryByText(/imported and checked/)).toBeNull()
 })
 
+test('a stopped export can be discarded without its card', async () => {
+  const { user } = await withReport({ ...interrupted, kind: 'export' }, {}, (_, api) => {
+    const places = ['/Volumes/LOST CARD']
+    api.discardPreview = async () => ({ files: 0, bytes: 0, places, offline: true })
+  })
+  await user.click(await screen.findByRole('button', { name: 'Discard unfinished work' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Discard unfinished work?' })
+  expect(dialog).toHaveTextContent('The destination is not connected')
+  expect(dialog).toHaveTextContent('/Volumes/LOST CARD')
+  await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+  await heading('Unfinished work discarded')
+})
+
 test.each<[string, Partial<Operation>]>([
   ['partial', { state: 'partial' }],
   ['done with a failed file', { state: 'done' }],

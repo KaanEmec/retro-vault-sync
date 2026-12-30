@@ -2,7 +2,7 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { titleOf, type MockGame } from './games'
 import { systemFileRows, gamesNeeding } from './system-files'
-import { reference, wait, type World } from './world'
+import { reference, type World } from './world'
 
 type AttentionApi = Pick<
   Api,
@@ -122,11 +122,11 @@ export function attentionApi(world: World): AttentionApi {
     },
     async checkFiles() {
       const files = world.games.length * 4
-      for (let done = 0; done < files; done += Math.ceil(files / 4)) {
-        const current = 'games/psx'
-        world.emit('task', { task: 'check', done, total: files, current, systems: 0, games: 0 })
-        await wait(world.tick)
-      }
+      await world.work('check', async (step) => {
+        for (let done = 0; done < files; done += Math.ceil(files / 4)) {
+          await step({ done, total: files, current: 'games/psx' })
+        }
+      })
       const count = (status: T.FileStatus) =>
         world.games.filter((game) => game.status === status).length
       const missingFiles = systemFileRows(world).filter((file) => file.condition === 'missing')

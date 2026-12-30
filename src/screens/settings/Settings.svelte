@@ -76,7 +76,7 @@
 
   /** Closing the dialog of a running rebuild stops it. */
   function closeRebuild() {
-    if (rebuilding) void attempt(() => api.cancelTask())
+    if (rebuilding) void attempt(() => api.cancelTask('rebuild'))
     else close()
   }
 </script>

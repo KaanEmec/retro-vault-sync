@@ -66,7 +66,7 @@
   function cancel() {
     turn++
     step = 'choose'
-    api.cancelTask().catch((error) => app.fail(error))
+    api.cancelTask('scan').catch((error) => app.fail(error))
   }
 
   onMount(() => {

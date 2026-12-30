@@ -56,6 +56,8 @@ pub struct DiscardPreview {
     pub files: usize,
     pub bytes: u64,
     pub places: Vec<PathBuf>,
+    /// The destination isn't connected, so a copy may stay there.
+    pub offline: bool,
 }
 
 /// The copy that runs. The engine reports to it and asks it whether to stop.
@@ -116,6 +118,7 @@ impl App {
     /// Before the window goes: nothing is left half done.
     pub fn shut_down(&self) {
         self.stop_copying();
+        self.download.cancel();
         self.close_vault();
     }
 }
@@ -354,7 +357,12 @@ pub fn discard_preview(app: &App, operation_id: i64) -> Result<DiscardPreview> {
     match kind(app, operation_id)? {
         OperationKind::Import => {
             let found = engine::import::discard_preview(&vault, operation_id)?;
-            Ok(DiscardPreview { files: found.files, bytes: found.bytes, places: found.places })
+            Ok(DiscardPreview {
+                files: found.files,
+                bytes: found.bytes,
+                places: found.places,
+                offline: false,
+            })
         }
         OperationKind::Export => export::unfinished(&vault, operation_id),
     }

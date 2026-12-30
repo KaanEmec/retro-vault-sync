@@ -94,6 +94,8 @@ class App {
       ])
       await this.setVault(await api.openLastVault())
     } catch (error) {
+      // Without a vault the person can still open another one.
+      this.vault = { state: 'none' }
       this.fail(error)
     }
   }

@@ -150,8 +150,9 @@ fn question(found: &Found, message: String) -> ApiError {
     error
 }
 
-pub fn cancel_task(app: &App) -> Result<()> {
-    app.task.cancel();
+/// `task` is a name from `TaskProgress`.
+pub fn cancel_task(app: &App, task: String) -> Result<()> {
+    app.job(&task).cancel();
     Ok(())
 }
 
@@ -296,13 +297,17 @@ pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
 }
 
 /// Reads new files for their fingerprints and looks up their games, in the background. It goes
-/// on where it stopped, so it is called at every start and after every import.
+/// on where it stopped, so it is called at every start and after every import. The end of a
+/// download calls it, too, and until then the database file must stay closed.
 pub fn recognise_games(app: &Arc<App>) {
     struct Quiet<'a>(&'a AtomicBool);
     impl Progress for Quiet<'_> {
         fn cancelled(&self) -> bool {
             self.0.load(Ordering::Relaxed)
         }
+    }
+    if app.download.is_running() {
+        return;
     }
     let app = app.clone();
     thread::spawn(move || {

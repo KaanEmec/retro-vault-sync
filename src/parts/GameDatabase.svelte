@@ -123,7 +123,7 @@
             ? words.progress(task.progress.done, task.progress.total)
             : words.downloading}
         </small>
-        <Button onclick={() => api.cancelTask().catch((error) => app.fail(error))}>
+        <Button onclick={() => api.cancelTask('database').catch((error) => app.fail(error))}>
           {words.stop}
         </Button>
       </div>
