@@ -17,6 +17,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// The games and lists of a scan, all at once. The window searches, filters and ticks them.
 #[derive(Debug, Serialize)]
@@ -101,12 +102,14 @@ pub fn import_matches(
     groups: Vec<GroupChoice>,
 ) -> Result<Vec<ImportMatch>> {
     let scan = import::scan(app, &scan_id)?;
+    // First, so that what is found in a vault that closes meanwhile doesn't count.
+    let opened = app.vaults.load(Ordering::SeqCst);
     let Ok(vault) = app.vault() else { return Ok(Vec::new()) };
-    let candidates = match import::candidates(&scan, &groups) {
+    let candidates = match import::candidates(app, &scan, &groups) {
         Some(found) => found,
         None => app.run_task("scan", |progress| {
             let compared = import::compared(app, &scan, &vault, progress)?;
-            let systems = import::systems(&groups);
+            let asked = (opened, import::systems(&groups));
             let choices = Choices { groups, ..Choices::default() };
             let reference = import::lists(app);
             let found = match_certainty::candidates(
@@ -118,7 +121,7 @@ pub fn import_matches(
                 progress,
             )?;
             let found = Arc::new(found);
-            *lock(&scan.candidates) = Some((systems, found.clone()));
+            *lock(&scan.candidates) = Some((asked, found.clone()));
             Ok(found)
         })?,
     };
@@ -209,7 +212,7 @@ pub fn import_questions(
     let vault = app.vault()?;
     let compared = import::compared(app, &scan, &vault, &())?;
     let choices = choices.engine()?;
-    let candidates = import::candidates(&scan, &choices.groups).unwrap_or_default();
+    let candidates = import::candidates(app, &scan, &choices.groups).unwrap_or_default();
     let found = differences(&vault, &scan.source, &compared, &choices, &candidates)?;
     let is_asked = |kind: Kind| {
         choices.overwrite.rule(kind) == Rule::Ask

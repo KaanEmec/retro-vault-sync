@@ -536,3 +536,21 @@ fn a_new_vault_is_made_only_for_an_import_that_can_begin() {
     assert!(!desk.path("fresh").exists());
     assert_eq!(desk.app.vault().unwrap().root(), desk.path("vault"), "the vault stays open");
 }
+
+/// Check matches that ends after another vault opened stores what it found for the vault before.
+#[test]
+fn matches_found_for_a_vault_that_closed_meanwhile_dont_count() {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    desk.import("source", Some("other"));
+    desk.import("source", Some("vault"));
+    let (plan, key, orbit) = orbit_shown(&desk);
+    let scan = crate::import::scan(&desk.app, &plan.scan_id).unwrap();
+    let found = lock(&scan.candidates).clone();
+    crate::vault::open_vault(&desk.app, desk.path("other")).unwrap();
+    // The late store of the Check matches that began with the vault before.
+    *lock(&scan.candidates) = found;
+    assert_eq!(game(&desk, "Orbit").0, orbit);
+    let not_same = ImportChoices { not_same: [(key, orbit)].into(), ..plan.choices.clone() };
+    refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
+}

@@ -290,11 +290,15 @@ pub struct Scan {
     compared: Mutex<Option<(u64, Arc<Compared>)>>,
     /// What Check matches showed, with the folder systems that it was asked for. The summary,
     /// Compare and the copy go by these, also when the library changed meanwhile, so that an
-    /// import never brings what wasn't shown. Closing the vault forgets them.
-    pub candidates: Mutex<Option<(Systems, Arc<Vec<Candidate>>)>>,
+    /// import never brings what wasn't shown. They count only for the vault that they were
+    /// found in, by [`App::vaults`] when Check matches began.
+    pub candidates: Mutex<Option<(Asked, Arc<Vec<Candidate>>)>>,
     /// The pictures, videos and manuals that it found, numbered for `sourcePictureUrl`.
     pub pictures: Vec<PathBuf>,
 }
+
+/// The vault, by [`App::vaults`], and the folder systems that Check matches was asked for.
+pub type Asked = (u64, Systems);
 
 /// The system of each folder, by its id.
 pub type Systems = BTreeMap<String, Option<String>>;
@@ -433,11 +437,11 @@ pub fn compared(
     Ok(compared)
 }
 
-/// What Check matches showed for these folder systems.
-pub fn candidates(scan: &Scan, groups: &[GroupChoice]) -> Option<Arc<Vec<Candidate>>> {
+/// What Check matches showed for these folder systems in the open vault.
+pub fn candidates(app: &App, scan: &Scan, groups: &[GroupChoice]) -> Option<Arc<Vec<Candidate>>> {
     let kept = lock(&scan.candidates);
-    let systems = systems(groups);
-    kept.as_ref().filter(|(shown, _)| *shown == systems).map(|(_, found)| found.clone())
+    let now = (app.vaults.load(Ordering::SeqCst), systems(groups));
+    kept.as_ref().filter(|(asked, _)| *asked == now).map(|(_, found)| found.clone())
 }
 
 fn engine_plan(
@@ -462,7 +466,7 @@ fn engine_plan(
         None => None,
     };
     // They are about the open vault's games, not a new one's.
-    let candidates = vault.as_ref().and_then(|_| candidates(scan, &choices.groups));
+    let candidates = vault.as_ref().and_then(|_| candidates(app, scan, &choices.groups));
     let candidates = candidates.as_deref().map(Vec::as_slice);
     let goal = Goal { vault: root, space, compared: compared.as_deref(), candidates };
     Ok(engine_import::plan(&scan.source, &choices.engine()?, &goal)?)
@@ -548,6 +552,8 @@ fn plan(
 pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> Result<Operation> {
     app.refuse_while_copying()?;
     let scan = scan(app, &scan_id)?;
+    // The vault that the answers are about.
+    let answered = app.vaults.load(Ordering::SeqCst);
     let mut chosen = choices.engine()?;
     let not_same = match choices.matched.is_empty() && choices.not_same.is_empty() {
         true => Vec::new(),
@@ -591,6 +597,10 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
     // Not the same is remembered with the beginning of the import, so that one that is refused
     // leaves nothing behind.
     let begin = |vault: &Vault| {
+        let has_answers = !(choices.matched.is_empty() && choices.not_same.is_empty());
+        if has_answers && app.vaults.load(Ordering::SeqCst) != answered {
+            return Err(refused("Check matches again: another vault opened meanwhile."));
+        }
         let id = vault.catalog.batch(|| {
             let id = engine_import::begin(vault, &scan.source, &chosen)?;
             for (release, theirs) in &not_same {
@@ -614,7 +624,7 @@ fn shown(app: &App, scan: &Scan, choices: &ImportChoices) -> Result<Arc<Vec<Cand
     if choices.new_vault_path.is_some() {
         return Err(again("its answers are for the open vault, not for a new one."));
     }
-    let shown = candidates(scan, &choices.groups);
+    let shown = candidates(app, scan, &choices.groups);
     let shown = shown.ok_or_else(|| again("the vault or the folders' systems changed."))?;
     let answers = || choices.matched.iter().chain(&choices.not_same);
     // The window shows only the best suggestion for a game.
