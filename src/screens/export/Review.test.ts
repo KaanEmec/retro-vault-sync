@@ -54,7 +54,7 @@ test('lost edits stand above other losses, with both values', async () => {
   const inSummary = within(summary())
   expect(inSummary.getByText('Edited titles stay in the vault')).toBeVisible()
   expect(inSummary.getByText('1 game · Bitstream Deluxe → Bitstream (USA)')).toBeVisible()
-  await user.click(button('Review files and omissions'))
+  await user.click(button('Review files'))
   const omissions = within(screen.getByRole('dialog')).getByText('Stays in the vault').parentElement
   expect(omissions).toHaveTextContent(
     /^Stays in the vault Your edit · Title 1 game Bitstream Deluxe → Bitstream \(USA\)\s*Cover/,
@@ -106,7 +106,11 @@ test.each<[ExportBlocker, string, string]>([
   [{ cause: 'destination', problem: 'offline' }, 'Location unavailable', 'Connect the card'],
   [{ cause: 'busy' }, 'Another copy is still open', 'Finish or discard it'],
   [{ cause: 'file_too_large', name: 'Voyage.iso' }, 'A file is too large', 'Voyage.iso. Leave'],
-  [{ cause: 'space', missingBytes: 2048 }, '2 KB over capacity', 'Choose a larger destination'],
+  [
+    { cause: 'space', missingBytes: 2048 },
+    'You need 2 KB more space',
+    'Choose a larger destination',
+  ],
 ])('the blocker %j says what to do first', async (blocker, title, fix) => {
   // The first fix comes first, whatever the order of the answer.
   const blockers: ExportBlocker[] = [{ cause: 'conflicts', files: 1 }, blocker]
@@ -169,13 +173,13 @@ test('another destination clears every earlier answer and accepted risk', async 
 
 test('files are listed by state with their paths', async () => {
   const { user } = await openReview('ES-DE', 'Linux')
-  await user.click(button('Review files and omissions'))
+  await user.click(button('Review files'))
   const dialog = within(screen.getByRole('dialog'))
   expect(await dialog.findByText('ROMs/psx/Arc Drift (Japan).chd')).toBeVisible()
   expect(dialog.getByText('scph5501.bin, scph5500.bin')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Updated/ }))
   expect(await dialog.findByText('ES-DE/gamelists/snes/gamelist.xml')).toBeVisible()
-  await user.click(dialog.getByRole('button', { name: /^Conflicting/ }))
+  await user.click(dialog.getByRole('button', { name: /^Different/ }))
   expect(await dialog.findByText('A different file is already there.')).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Identical/ }))
   expect(await dialog.findByText('No files')).toBeVisible()
@@ -183,8 +187,8 @@ test('files are listed by state with their paths', async () => {
 
 test('excluded games are listed with the reason', async () => {
   const { user } = await openReview('MinUI')
-  await user.click(button('6 games excluded · Review'))
-  const dialog = within(screen.getByRole('dialog', { name: 'Excluded games' }))
+  await user.click(button('6 games left out · Review'))
+  const dialog = within(screen.getByRole('dialog', { name: 'Games left out' }))
   expect(await dialog.findByText('Blue Meridian')).toBeVisible()
   expect(dialog.getAllByText('Its file is not verified.')).toHaveLength(6)
 })

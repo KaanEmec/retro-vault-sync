@@ -3,6 +3,8 @@
 // Agreed words: Import copies into the vault, Export makes a library elsewhere. Location is where
 // files land, Format is the software that reads them. Verified passed a check, Included belongs to
 // this export only, Missing means that something expected isn't there, and Unknown is an answer.
+// Leave out is the choice, and Left out its result. A backup is always called that. Media are all
+// kinds together, and a picture is one image.
 // Never promise that a game will start.
 //
 // `common`, `status` and `media` are shared. Every screen has its own part below.
@@ -109,7 +111,6 @@ export const text = {
   common: {
     app: 'Retro Vault Sync',
     version: (version: string) => `Version ${version}`,
-    back: 'Back',
     cancel: 'Cancel',
     close: 'Close',
     clear: 'Clear',
@@ -129,7 +130,6 @@ export const text = {
   shell: {
     navigation: 'Navigation',
     main: 'Main',
-    vault: 'Vault',
     import: 'Import',
     export: 'Export',
     exportSome: (games: number) => `Export · ${number(games)}`,
@@ -151,8 +151,7 @@ export const text = {
     settings: 'Settings',
     size: (vault: string, size: number) => `${vault} · ${bytes(size)} of games`,
     verified: (games: number) => `${number(games)} verified`,
-    keys: 'Up and down: inspect · Space: tick · /: search',
-    notBuilt: 'This place is not built yet.',
+    keys: 'Up and down: next game · Space: select · /: search',
   },
 
   progress: {
@@ -164,14 +163,12 @@ export const text = {
     copying: 'Copying',
     checking: 'Checking',
     lists: 'Writing lists',
-    finished: 'Copy finished',
   },
 
   vault: {
     search: 'Find by title, genre, file or tag',
     filters: 'Filters',
     filtersOn: (filters: number) => `Filters · ${filters}`,
-    games: 'Games',
     summary: (games: number, size: number) => `${count(games, 'game')} · ${bytes(size)}`,
     systemFilesFor: (system: string) => `System files for ${system}`,
     sort,
@@ -216,7 +213,7 @@ export const text = {
     more: 'More',
     someSelected: (games: number) => `${count(games, 'game')} selected`,
     addFavorites: 'Mark as favourites',
-    addFavoritesText: 'Include in the Favourites filter',
+    addFavoritesText: 'Show them under Favourites',
     dropFavorites: 'Remove from favourites',
     dropFavoritesText: 'The games stay in the vault',
     changeSystem: 'Change system',
@@ -250,7 +247,7 @@ export const text = {
   },
   remove: {
     title: (games: number) => `Remove ${count(games, 'game')}?`,
-    text: 'Only files used exclusively by these games go to the computer’s bin. Shared assets, import sources and earlier exports stay intact.',
+    text: 'Files that only these games use go to the computer’s bin. Shared files, import sources and earlier exports stay intact.',
     files: 'Files to the bin',
     amount: (files: number, size: number) => `${number(files)} · ${bytes(size)}`,
     shared: 'Shared files that stay',
@@ -316,7 +313,7 @@ export const text = {
     addAnother: 'Add a file',
     addText: 'The vault keeps an independent copy.',
     useScreenshot: 'Use screenshot as cover',
-    keepBoth: 'Keep both images in the vault.',
+    keepBoth: 'Keep both pictures in the vault.',
     refused: 'This file can’t be used',
     chooseOther: 'Choose another file',
     added: 'Added to the vault',
@@ -386,7 +383,7 @@ export const text = {
       (later === null
         ? 'later changes unknown'
         : later
-          ? `${count(later, 'later change')} not included`
+          ? `${count(later, 'later change')} not in it`
           : 'nothing changed since'),
     newer: 'Newer vault version',
     newerText: (vault: string, schema: number) =>
@@ -398,7 +395,7 @@ export const text = {
 
     restore: 'Restore this backup?',
     restoreText: (date: string) =>
-      `${date}. This replaces the catalog, edits and links with the snapshot.`,
+      `${date}. Titles, edits and links go back to what they were in this backup.`,
     restoreLoss: (later: number | null) =>
       later === null
         ? 'Later edits may be lost.'
@@ -406,12 +403,11 @@ export const text = {
           ? `${count(later, 'later edit or answer', 'later edits and answers')} will be lost.`
           : 'No later edits will be lost.',
     restoreFiles: 'This cannot bring back missing game or media files.',
-    restoreNow: 'Restore snapshot',
+    restoreNow: 'Restore backup',
   },
   systemFiles: {
     title: 'System files',
     intro: 'BIOS, firmware, support files and emulator settings.',
-    console: 'Console',
     kind: 'File type',
     condition: 'Condition',
     allKinds: 'All types',
@@ -420,7 +416,7 @@ export const text = {
     entries: (entries: number) => count(entries, 'entry', 'entries'),
     noMatch: 'No matching files',
     tryOther: 'Try a different system or type.',
-    reset: 'Reset',
+    clear: 'Clear filters',
     none: 'No system files yet',
     noneText: 'Import brings the BIOS files and settings it finds.',
     requirement: 'Requirement',
@@ -481,7 +477,8 @@ export const text = {
   },
   attention: {
     title: 'Needs attention',
-    intro: 'Review file problems separately from possible matches.',
+    intro:
+      'Problems are about files in the vault. Questions are about uncertain matches and new values.',
     showIgnored: (items: number) => `Show ignored · ${number(items)}`,
     undo: 'Undo last action',
     backToGame: 'Back to the game',
@@ -489,15 +486,14 @@ export const text = {
     problemsTitle: 'Problems',
     problems: (problems: number) => `Problems · ${number(problems)}`,
     questionsTitle: 'Questions',
-    noProblems: 'No unresolved file problems.',
-    noQuestions: 'No pending matches.',
+    noProblems: 'No file problems.',
+    noQuestions: 'No open questions.',
     inOrder: 'Everything is in order',
     inOrderText: 'No file problems and no open questions.',
     onlyIgnored: (items: number) => `Nothing left but ${count(items, 'ignored item')}`,
-    affected: (games: number, names: string, more: number) =>
-      `${count(games, 'game')}: ${names}` + (more > 0 ? ` and ${number(more)} more` : ''),
+    more: (games: number) => `and ${number(games)} more`,
     ignore: 'Ignore',
-    restore: 'Restore',
+    restore: 'Stop ignoring',
     locate: 'Locate',
     compare: 'Compare',
     review: 'Review',
@@ -527,14 +523,14 @@ export const text = {
         rejectAll: 'Keep all of mine',
       },
       media: {
-        title: 'Incoming artwork',
+        title: 'Incoming pictures',
         accept: 'Use new picture',
         reject: 'Keep mine',
         acceptAll: (items: number) => `Use all ${number(items)} new pictures`,
         rejectAll: 'Keep all of mine',
       },
       'unmatched-media': {
-        title: 'Artwork without a certain game',
+        title: 'Media without a certain game',
         accept: 'Link to this game',
         reject: 'Not this game',
         acceptAll: (items: number) => `Link all ${number(items)}`,
@@ -606,7 +602,7 @@ export const text = {
     moreSpace: (missing: number) => `You need ${bytes(missing)} more space`,
     ready: (games: number) => `${count(games, 'game')} ready to import`,
     known: 'Already in your vault',
-    nothing: 'No games included',
+    nothing: 'No games to import',
     change: 'Change source',
     gamesOnly: 'Game files only',
     gamesOnlyText: (product: string) =>
@@ -617,14 +613,14 @@ export const text = {
     here: (games: number) => `${number(games)} already here`,
     systemOf: (folder: string) => `System of ${folder}`,
     changeSystem: 'Change system',
-    changeSystemOf: (folder: string) => `Change the system of ${folder}`,
+    changeSystemOf: (folder: string) => `Change system of ${folder}`,
     chooseSystem: 'Choose system',
     suggested: 'Suggested',
     allSystems: 'All systems',
     use: (system: string) => `Use ${system}`,
     leaveOut: 'Leave out',
 
-    layout: 'Layout',
+    format: 'Format',
     evidence: 'Recognised by',
     otherFiles: 'Other files',
     videos: 'Videos',
@@ -645,8 +641,8 @@ export const text = {
       files === 1
         ? `1 saved game was found. It stays on ${place} and will not be copied.`
         : `${number(files)} saved games were found. They stay on ${place} and will not be copied.`,
-    artwork: 'Media folder included',
-    artworkText: 'Uncertain matches go to Needs attention.',
+    mediaMatches: 'Separate media folder',
+    mediaMatchesText: 'Uncertain matches go to Needs attention.',
 
     destination: 'Destination',
     vaultFolder: 'Vault folder',
@@ -830,8 +826,8 @@ export const text = {
     upToDate: 'Already up to date',
     reviewFirst: 'Review before exporting',
     noneChosen: 'No games chosen',
-    noneEligible: 'No eligible games',
-    over: (missing: number) => `${bytes(missing)} over capacity`,
+    noneEligible: 'None of these games can be exported',
+    over: (missing: number) => `You need ${bytes(missing)} more space`,
     closeProgram: (name: string) => `Close ${name} first`,
     copyRunning: 'Another copy is still open',
 
@@ -859,14 +855,14 @@ export const text = {
     tooLarge: 'A file is too large for this drive',
     tooLargeText: (name: string) => `${name}. Leave the game out, or choose another drive.`,
     copyRunningText: 'Finish or discard it before you start this export.',
-    openCopy: 'Open',
+    openCopy: 'Open the copy',
     fewer: 'Choose fewer games or media',
     fewerText: 'Choose a larger destination or reduce your selection.',
     videoSaves: (size: number) => `Removing video saves ${bytes(size)}.`,
     deviceRoot: 'Where does the device see this folder?',
     deviceRootText: 'The game lists need the full path on the device.',
     deviceRootExample: (example: string) => `For example ${example}`,
-    use: 'Use',
+    use: 'Use this path',
 
     editedTitles: 'Edited titles stay in the vault',
     edits: (field: Field) => `Edits stay in the vault: ${fields[field]}`,
@@ -893,27 +889,27 @@ export const text = {
     continueWithout: 'Continue without this file',
     continueAnyway: 'Continue anyway',
     leaveOut: 'Leave games out',
-    excludedReview: (games: number) => `${count(games, 'game')} excluded · Review`,
+    excludedReview: (games: number) => `${count(games, 'game')} left out · Review`,
     changes: 'What will change',
     toCopy: 'Games to copy',
     alreadyThere: 'Already there',
-    excluded: 'Excluded',
+    excluded: 'Left out',
     systemFiles: 'System files',
     includedMedia: 'Included media',
-    reviewFiles: 'Review files and omissions',
+    reviewFiles: 'Review files',
     closeFirst: (product: string) => `Close ${product} before exporting.`,
     savesStay: 'Saves are untouched.',
     start: (games: number) => `Export ${count(games, 'game')}`,
 
-    files: 'Files and omissions',
-    excludedGames: 'Excluded games',
+    files: 'Files of this export',
+    excludedGames: 'Games left out',
     staysBehind: 'Stays in the vault',
     states: {
       new: 'New',
       identical: 'Identical',
       updated: 'Updated',
-      excluded: 'Excluded',
-      conflicting: 'Conflicting',
+      excluded: 'Left out',
+      conflicting: 'Different',
     } satisfies Record<PlannedFileState, string>,
     noFiles: 'No files',
     more: 'Show more',
@@ -924,7 +920,7 @@ export const text = {
   },
   activity: {
     title: 'Activity',
-    intro: 'Resume a copy or review an earlier report.',
+    intro: 'Continue a copy or open an earlier report.',
     inProgress: 'In progress',
     reports: 'Reports',
     empty: 'No imports or exports yet.',
@@ -953,33 +949,33 @@ export const text = {
     noBackup: 'None yet',
     showFolder: 'Show folder',
     showFolderText: 'Open the vault in the file manager',
-    restore: 'Restore catalog',
-    restoreText: 'Review the latest snapshot',
+    restore: 'Restore catalog backup',
+    restoreText: 'Go back to an earlier backup',
     move: 'Move or back up the vault',
     moveText: 'Keep the entire folder together',
     moveTitle: 'Keep the folder together',
     moveSteps: (path: string) =>
-      `Close the app. Copy ${path} including library.sqlite, media and original files. Open the copied folder and verify it before retiring the old drive.`,
+      `Close the app. Copy ${path} including library.sqlite, media and original files. Open the copied folder and check its files before you stop using the old drive.`,
     appearance: 'Appearance',
     theme: 'Theme',
-    themes: { system: 'Default', light: 'Light', dark: 'Dark' },
+    themes: { system: 'Same as the computer', light: 'Light', dark: 'Dark' },
     maintenance: 'Maintenance',
     rebuild: 'Rebuild search and thumbnails',
     rebuildText: 'Original files and edits stay intact',
-    rebuildTitle: 'Rebuild derived data?',
+    rebuildTitle: 'Rebuild search and thumbnails?',
     rebuildExplain:
       'Search and thumbnails will be recreated. No files or personal edits will change.',
     rebuildStart: 'Rebuild',
     rebuilding: 'Rebuilding search and thumbnails',
     rebuilt: 'Search and thumbnails rebuilt',
-    json: 'Export game details',
-    jsonText: 'Review JSON output',
-    jsonTitle: 'Export details as JSON',
+    json: 'Save game details',
+    jsonText: 'One JSON file without games or media',
+    jsonTitle: 'Save game details as JSON',
     jsonExplain: 'Share a copy of game details without ROMs, media or system files.',
-    jsonSave: 'Save copy',
+    jsonSave: 'Save file',
     jsonSaved: 'Game details saved',
-    about: 'About & diagnostics',
-    aboutText: 'Version, licences and logs',
+    about: 'About and logs',
+    aboutText: 'Version, licences and where the logs are',
     backupsTitle: 'Catalog backups protect your edits',
     backupsText: 'Back up the whole vault separately to protect ROMs, BIOS files and media.',
 

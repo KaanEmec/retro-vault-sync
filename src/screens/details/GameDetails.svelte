@@ -352,7 +352,7 @@
   /* Three columns under the list. */
   .bottom {
     --poster: 105px;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     max-height: 58%;
     display: grid;
     grid-template-columns: 1fr 1.08fr 1fr;

@@ -48,12 +48,12 @@
 
 <div class="stage welcome">
   <div>
-    <header role={failed ? 'alert' : undefined}>
+    <div class="intro" role={failed ? 'alert' : undefined}>
       <span class="symbol"><Icon name={words.icon} size={26} /></span>
       <h2>{words.title}</h2>
       <p>{words.text}</p>
       {#if failed}<small>{text.start.lastSeen}: <span class="mono">{shownPath}</span></small>{/if}
-    </header>
+    </div>
     {#if vault.state === 'none' || vault.state === 'open'}
       <Row
         icon="import"
@@ -100,7 +100,7 @@
 </div>
 
 <style>
-  header {
+  .intro {
     margin-bottom: 22px;
   }
   p {

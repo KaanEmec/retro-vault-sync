@@ -63,6 +63,7 @@
   }
   [aria-current] {
     color: var(--text);
+    font-weight: 620;
   }
   [aria-current] i {
     background: var(--accent);
