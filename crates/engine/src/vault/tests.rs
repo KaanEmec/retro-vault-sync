@@ -231,3 +231,20 @@ fn a_link_takes_nothing_out_of_the_vault() {
     add().unwrap();
     assert!(vault.root().join("roms/famicom/a.nes").is_file());
 }
+
+#[test]
+fn another_vault_at_the_same_path_is_not_taken_for_the_open_one() {
+    let (dir, vault) = vault();
+    let (root, other) = (vault.root().to_path_buf(), dir.path().join("other"));
+    voyage(&vault);
+    drop(Vault::create(&other).unwrap());
+    // What a swapped card looks like.
+    fs::rename(&root, dir.path().join("away")).unwrap();
+    fs::rename(&other, &root).unwrap();
+    assert!(matches!(vault.check_present(), Err(Error::VaultMissing(_))));
+    assert!(matches!(refused(vault.handle()), Error::VaultMissing(_)));
+
+    let reopened = Vault::open(&root).unwrap();
+    assert_ne!(reopened.id(), vault.id());
+    reopened.handle().unwrap();
+}

@@ -19,6 +19,7 @@ pub mod tags;
 pub mod undo;
 
 use crate::{Error, Result};
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, Params, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -82,6 +83,11 @@ impl Catalog {
              PRAGMA fullfsync = ON; PRAGMA cache_size = -65536;",
         )?;
         Ok(Catalog { db, touched: RefCell::new(None) })
+    }
+
+    /// Closing the catalog will not touch its files.
+    pub(crate) fn leave_log(&self) {
+        let _ = self.db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
     }
 
     fn version(&self) -> Result<i64> {

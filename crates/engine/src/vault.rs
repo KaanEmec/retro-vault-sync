@@ -30,6 +30,8 @@ pub struct Vault {
     /// Takes files into the computer's bin. Tests have their own.
     pub bin: fn(&Path) -> io::Result<()>,
     lock: Arc<Lock>,
+    /// The catalog that was opened, to notice another one at its path.
+    file: FileId,
 }
 
 impl Vault {
@@ -49,7 +51,9 @@ impl Vault {
         for folder in FILE_FOLDERS {
             fs::create_dir(root.join(folder)).at(root.join(folder))?;
         }
-        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock: Arc::new(lock) })
+        let file = file_id(&root.join(FILE_NAME))?;
+        let lock = Arc::new(lock);
+        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock, file })
     }
 
     /// Opens a vault wherever it is now. Takes a backup before it updates an older catalog.
@@ -69,9 +73,13 @@ impl Vault {
         Ok(vault)
     }
 
-    /// The same open vault again, with a connection of its own for another thread.
+    /// The same open vault again, with a connection of its own for another thread. Another vault
+    /// can be at its path by now, and that one isn't locked.
     pub fn handle(&self) -> Result<Vault> {
-        Ok(Vault { bin: self.bin, ..Self::connect(&self.root, self.lock.clone())? })
+        self.check_present()?;
+        let mut handle = Self::connect(&self.root, self.lock.clone())?;
+        (handle.bin, handle.file) = (self.bin, self.file);
+        Ok(handle)
     }
 
     fn connect(root: &Path, lock: Arc<Lock>) -> Result<Vault> {
@@ -79,7 +87,8 @@ impl Vault {
         let id = catalog
             .meta("vault_id")?
             .ok_or_else(|| Error::CatalogDamaged("it has no vault id".into()))?;
-        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock })
+        let file = file_id(&root.join(FILE_NAME))?;
+        Ok(Vault { root: root.to_path_buf(), id, catalog, bin: bin::put, lock, file })
     }
 
     pub fn root(&self) -> &Path {
@@ -132,9 +141,38 @@ impl Vault {
         Ok(bytes)
     }
 
-    /// Fails when the vault's drive or folder is gone. Ask before taking a file for missing.
+    /// Fails when the vault's drive or folder is gone, or was swapped. Ask before taking a file
+    /// for missing.
     pub fn check_present(&self) -> Result<()> {
-        check_present(&self.root)
+        self.presence()()
+    }
+
+    /// The same check without the vault, for a caller that can't hold on to it meanwhile.
+    pub fn presence(&self) -> impl Fn() -> Result<()> + use<> {
+        let (root, file) = (self.root.clone(), self.file);
+        // Holding the lock itself would keep a vault busy that is closed meanwhile.
+        let lock = Arc::downgrade(&self.lock);
+        move || {
+            check_present(&root)?;
+            let is_alive = lock.upgrade().is_none_or(|lock| lock.is_alive());
+            if is_alive && file_id(&root.join(FILE_NAME))? == file {
+                return Ok(());
+            }
+            Err(match volume(&root) {
+                Some(_) => Error::DriveOffline(root.clone()),
+                None => Error::VaultMissing(root.clone()),
+            })
+        }
+    }
+}
+
+impl Drop for Vault {
+    /// SQLite tidies up its log when it closes. On a drive that is gone, that reads memory which
+    /// belongs to no file anymore, and the system ends the app.
+    fn drop(&mut self) {
+        if !self.lock.is_alive() {
+            self.catalog.leave_log();
+        }
     }
 }
 
@@ -187,8 +225,35 @@ fn is_unmounted(volume: &Path) -> bool {
     fs::read_dir(volume).map_or(true, |mut entries| entries.next().is_none())
 }
 
+/// Tells a file from another one at the same path, as long as it is open.
+type FileId = (u64, u64);
+
+fn file_id(path: &Path) -> Result<FileId> {
+    let about = fs::metadata(path).at(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok((about.dev(), about.ino()))
+    }
+    // The number of a file isn't in the standard library yet. Two catalogs were not made in the
+    // same moment.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        Ok((about.creation_time(), 0))
+    }
+}
+
 /// Keeps a vault to one app. The system releases it when the app crashes.
 pub(crate) struct Lock(File);
+
+impl Lock {
+    /// A drive that was away for a moment has the same files again, but what was open on it
+    /// stays dead.
+    fn is_alive(&self) -> bool {
+        self.0.metadata().is_ok()
+    }
+}
 
 impl Drop for Lock {
     /// Closing the file isn't enough: a program that the app starts at this moment shares the

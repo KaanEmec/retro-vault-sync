@@ -92,6 +92,8 @@ impl App {
     pub fn read<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
         let open = lock(&self.open);
         let vault = open.vault.as_ref().ok_or_else(|| refused("No vault is open."))?;
+        // Reading the catalog of a drive that is gone can end the app.
+        vault.check_present()?;
         // Without its drive every file error means the same.
         work(vault).map_err(|error| match vault.check_present() {
             Err(gone) => gone.into(),

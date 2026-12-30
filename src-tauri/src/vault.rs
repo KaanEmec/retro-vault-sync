@@ -261,14 +261,14 @@ fn remember(app: &App, vault: &VaultInfo) -> Result<()> {
 /// and reads new files of a vault that was just opened.
 pub fn watch(app: &Arc<App>) {
     let open = lock(&app.open);
-    let root = open.vault.as_ref().map(|vault| vault.root().to_path_buf());
+    let there = open.vault.as_ref().map(|vault| (vault.root().to_path_buf(), vault.presence()));
     let waiting = open.waiting.clone();
     let is_new = open.last_backup_check.is_none();
     let is_backup_due = open.last_backup_check.is_none_or(|last| last.elapsed() > BACKUP_CHECK);
     drop(open);
     // Asked without the lock, because a lost share can take its time to answer.
-    if let Some(root) = root {
-        if let Err(error) = engine_vault::check_present(&root) {
+    if let Some((root, is_present)) = there {
+        if let Err(error) = is_present() {
             went_away(app, &root, &error);
         } else if is_backup_due {
             lock(&app.open).last_backup_check = Some(Instant::now());

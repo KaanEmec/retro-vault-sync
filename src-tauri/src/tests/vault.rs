@@ -181,3 +181,16 @@ fn assert_no_file_has(word: &str, folder: &Path) {
         }
     }
 }
+
+#[test]
+fn a_vault_that_was_swapped_between_two_looks_is_opened_anew() {
+    let desk = Desk::with_games();
+    drop(engine::vault::Vault::create(&desk.path("other")).unwrap());
+    fs::rename(desk.path("vault"), desk.path("away")).unwrap();
+    fs::rename(desk.path("other"), desk.path("vault")).unwrap();
+    assert!(desk.app.vault().is_err(), "nobody works with the wrong vault");
+    watch(&desk.app);
+    watch(&desk.app);
+    assert_eq!(desk.events("vault-changed").pop().unwrap()["state"], "open");
+    assert_eq!(crate::library::library_summary(&desk.app).unwrap().games, 0);
+}
