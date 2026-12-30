@@ -54,19 +54,21 @@ impl Catalog {
         Ok(rows.into_iter().collect())
     }
 
-    /// Releases that weren't looked up in this game database yet.
-    pub(crate) fn releases_to_look_up(&self, database: &str) -> Result<Vec<i64>> {
+    /// Releases that weren't looked up in one of these game databases yet. A database that is
+    /// gone asks for nothing, so removing one changes no game.
+    pub(crate) fn releases_to_look_up(&self, databases: &[String]) -> Result<Vec<i64>> {
         self.rows(
             "SELECT id FROM releases WHERE NOT EXISTS
-               (SELECT 1 FROM lookups WHERE release_id = id AND database = ?1) ORDER BY id",
-            [database],
+               (SELECT 1 FROM lookups l WHERE l.release_id = id AND NOT EXISTS
+                  (SELECT 1 FROM json_each(?1) WHERE instr(l.database, value) = 0)) ORDER BY id",
+            [to_json(&databases)?],
             |r| r.get(0),
         )
     }
 
-    pub(crate) fn set_looked_up(&self, release: i64, database: &str) -> Result<()> {
+    pub(crate) fn set_looked_up(&self, release: i64, databases: &[String]) -> Result<()> {
         let sql = "INSERT OR REPLACE INTO lookups (release_id, database) VALUES (?1, ?2)";
-        self.execute(sql, (release, database))?;
+        self.execute(sql, (release, databases.join(" ")))?;
         Ok(())
     }
 

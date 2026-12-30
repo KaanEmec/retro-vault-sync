@@ -34,15 +34,13 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// `Error::Cancelled` when it was stopped; what it did so far is kept.
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let database = reference.id()?;
-    let releases = match &database {
-        Some(database) => catalog.releases_to_look_up(database)?,
-        None => Vec::new(),
-    };
+    let databases = reference.ids()?;
+    let releases =
+        if databases.is_empty() { Vec::new() } else { catalog.releases_to_look_up(&databases)? };
     for (index, chunk) in releases.chunks(STEP).enumerate() {
         progress.check()?;
         progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
-        catalog.batch(|| look_up(vault, reference, database.as_deref(), chunk))?;
+        catalog.batch(|| look_up(vault, reference, &databases, chunk))?;
     }
     let mut after = 0;
     loop {
@@ -63,11 +61,11 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
                 }
             }
             if since.elapsed() > PAUSE {
-                keep(vault, reference, database.as_deref(), &std::mem::take(&mut read))?;
+                keep(vault, reference, &databases, &std::mem::take(&mut read))?;
                 since = Instant::now();
             }
         }
-        keep(vault, reference, database.as_deref(), &read)?;
+        keep(vault, reference, &databases, &read)?;
         result?;
     }
 }
@@ -76,7 +74,7 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
 fn keep(
     vault: &Vault,
     reference: &Reference,
-    database: Option<&str>,
+    databases: &[String],
     read: &[(i64, Vec<FileHash>)],
 ) -> Result<()> {
     let catalog = &vault.catalog;
@@ -87,7 +85,7 @@ fn keep(
         let files: Vec<i64> = read.iter().map(|(file, _)| *file).collect();
         let users = catalog.releases_with_files(&files)?;
         let users: BTreeSet<i64> = users.into_iter().map(|(_, release)| release).collect();
-        look_up(vault, reference, database, &Vec::from_iter(users))
+        look_up(vault, reference, databases, &Vec::from_iter(users))
     })
 }
 
@@ -114,21 +112,24 @@ fn hashes(
 }
 
 /// Looks for the games in the game database: by content, by the serial on a disc, then by
-/// name. A similar name is only worth a question. Each game is looked up once in a `database`.
+/// name. A similar name is only worth a question. Each game is looked up once in the
+/// `databases`, and again when one is added.
 fn look_up(
     vault: &Vault,
     reference: &Reference,
-    database: Option<&str>,
+    databases: &[String],
     releases: &[i64],
 ) -> Result<()> {
     let catalog = &vault.catalog;
-    let Some(database) = database else { return Ok(()) };
+    if databases.is_empty() {
+        return Ok(());
+    }
     let known = catalog.matches(releases)?;
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
         if is_known || has_sets(&release.system) {
-            catalog.set_looked_up(release.id, database)?;
+            catalog.set_looked_up(release.id, databases)?;
             continue;
         }
         let files: Vec<i64> =
@@ -148,7 +149,7 @@ fn look_up(
         } else if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
             ask_title(catalog, &release, similar)?;
         }
-        catalog.set_looked_up(release.id, database)?;
+        catalog.set_looked_up(release.id, databases)?;
     }
     Ok(())
 }
