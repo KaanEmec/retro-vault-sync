@@ -1215,6 +1215,21 @@ export interface DatabaseFile {
   skipped: { name: string; reason: string }[]
 }
 
+/** A database that the app may download from its own site, or one whose site refuses apps,
+ *  which the person downloads in the browser (`how` is `person`). */
+export interface DatabaseSource {
+  id: string
+  name: string
+  content: string
+  /** Where the app fetches it, or the page where the person does. */
+  address: string
+  licence: string
+  size: string
+  credit: string
+  how: 'redump' | 'libretro' | 'arcade' | 'mameRelease' | 'person'
+  site: string
+}
+
 /** The lists of one console, as their names call it. */
 export interface DatabaseConsole {
   name: string
