@@ -278,14 +278,20 @@ pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
 }
 
 /// What the next import of the source starts with. Games that the vault has aren't left out:
-/// there is nothing to leave out of them.
+/// there is nothing to leave out of them. `before` is what the last import remembered.
 pub(super) fn to_remember(
     source: &Source,
     choices: &Choices,
     taken: &[Take],
     compared: &Compared,
+    before: Remembered,
 ) -> Remembered {
     let mut remembered = Remembered::default();
+    // Media and details alone, or a limited import, choose no games, so what Only a part left
+    // out last time stays left out (D-48).
+    if choices.no_new_games || choices.limit.is_some() {
+        remembered.left_out = before.left_out;
+    }
     // Only answers to "Which system is this folder?". The window sends every folder, and a
     // folder that the source names comes in by itself next time, whatever was unticked now.
     let is_asked = |id: &str| source.groups.iter().any(|g| g.id == id && g.system.is_none());

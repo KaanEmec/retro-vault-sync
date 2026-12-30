@@ -821,3 +821,29 @@ fn values_only_guessed_from_the_file_name_are_gaps_that_a_list_fills_but_an_edit
     assert!(orbit.fields[&Field::Region].source.is_some(), "the list's region");
     assert_ne!(orbit.shown(Field::Region).map(str::to_string), region);
 }
+
+#[test]
+fn media_and_details_alone_or_a_limited_import_keep_what_only_a_part_left_out() {
+    let card = Card::new();
+    card.rom("gb", "Orbit (World).gb", &rom::gb(1)).rom("gb", "Comet (World).gb", &rom::gb(2));
+    card.list("gb", &[("Orbit (World).gb", "<name>Orbit</name><desc>Round.</desc>")]);
+    let source = card.read();
+    let key = |name: &str| source.games.iter().find(|g| g.name.contains(name)).unwrap().key();
+    let (_vault_dir, vault) = vault();
+    let only_orbit =
+        Choices { picked: Some([key("Orbit").to_string()].into()), ..Choices::default() };
+    start(&vault, &source, &only_orbit, &()).unwrap();
+    let left_out = remembered(&source, &vault).unwrap().left_out;
+    assert_eq!(left_out, [key("Comet").to_string()].into());
+
+    let orbit = release(&vault, "Orbit").id;
+    let routes = [
+        Choices { no_new_games: true, ..rule_for_all(Rule::Overwrite) },
+        Choices { limit: Some(Limit::Games([orbit].into())), ..rule_for_all(Rule::Overwrite) },
+    ];
+    for choices in routes {
+        start(&vault, &source, &choices, &()).unwrap();
+        assert_eq!(remembered(&source, &vault).unwrap().left_out, left_out, "{choices:?}");
+    }
+    assert_eq!(titles(&vault), ["Orbit"]);
+}

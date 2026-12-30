@@ -97,7 +97,8 @@ fn work(
     )?;
     catalog.keep_lists(source_id, &source.library.lists)?;
     let entries = again::known_entries(source, vault)?;
-    let remembered = selection::to_remember(source, choices, &plan.taken, &compared);
+    let before = catalog.remembered_choices(source_id)?;
+    let remembered = selection::to_remember(source, choices, &plan.taken, &compared, before);
     let stage = Stage::new(vault, operation)?;
     let meter = Meter {
         progress,
