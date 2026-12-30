@@ -6,6 +6,7 @@ use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
 use crate::catalog::matches::Match;
 use crate::catalog::releases::{NewRelease, Role};
+use crate::catalog::search::{Filter, Sort};
 use crate::reference::database_files::{add, read, read_files};
 use crate::testing::{details, game, listed_file, part, vault};
 use crate::vault::Vault;
@@ -150,27 +151,35 @@ fn undo_empties_exactly_the_fields_that_the_run_filled() {
     let catalog = &vault.catalog;
     let game = add_game(&vault, "snes", "Orbit Kite (USA).sfc");
     let untouched = add_game(&vault, "snes", "Star Hopper (USA).sfc");
+    let racer = add_game(&vault, "snes", "Moon Racer (Europe).sfc");
     let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
     catalog.merge_fields(game, &details(Some(source), &[(Field::Genre, "Racing")])).unwrap();
     catalog.edit(&[game], Field::Developer, &Edit::Set("My Studio".into())).unwrap();
-    let before: Vec<_> = [game, untouched]
+    let before: Vec<_> = [game, untouched, racer]
         .iter()
         .flat_map(|&release| catalog.releases(&[release]).unwrap())
         .map(|release| release.fields)
         .collect();
 
     let filled = fill(catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled.fields, 4);
+    assert_eq!(filled, Filled { games: 2, fields: 10 });
+    // The list and search show the genre at once.
+    let shooters = || {
+        let filter = Filter { text: "shoot".into(), ..Filter::default() };
+        catalog.list(&filter, Sort::Title, false, 0, 10).unwrap().total
+    };
+    assert_eq!(shooters(), 1);
     let change = catalog.last_change().unwrap().unwrap();
-    assert_eq!((change.action.as_str(), change.games), ("database_details", 1));
+    assert_eq!((change.action.as_str(), change.games), ("database_details", 2));
     catalog.undo(change.id).unwrap();
-    let after: Vec<_> = [game, untouched]
+    let after: Vec<_> = [game, untouched, racer]
         .iter()
         .flat_map(|&release| catalog.releases(&[release]).unwrap())
         .map(|release| release.fields)
         .collect();
     assert_eq!(after, before);
     assert!(catalog.database_values(game).unwrap().is_empty());
+    assert_eq!(shooters(), 0);
 
     // Filled again, the values come back; an edit after the run can't be undone over.
     fill(catalog, &reference(dir.path()), &()).unwrap();

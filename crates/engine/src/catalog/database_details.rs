@@ -58,19 +58,25 @@ impl Catalog {
     }
 
     /// Fills each empty field with the first database's value, and keeps the values of the
-    /// others that differ from it. A field that got a value meanwhile stays as it is. The
+    /// others that differ from it. A field that has a value, an edit or was cleared meanwhile
+    /// stays as it is. The
     /// whole run is one change that Undo takes back. Returns how many fields it filled.
     pub fn fill_from_databases(&self, found: &[Found]) -> Result<usize> {
         self.batch(|| {
             let mut filled: HashMap<Field, Vec<i64>> = HashMap::new();
             for Found { release, field, values } in found {
-                let current = self.field(*release, *field)?;
                 let Some((_, first)) = values.first() else { continue };
-                if current.shown().is_some() || current.is_personal() {
+                let changed = self.execute(
+                    "INSERT INTO release_fields (release_id, field, imported) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (release_id, field) DO UPDATE
+                       SET imported = excluded.imported, imported_raw = NULL, source_id = NULL
+                       WHERE imported IS NULL AND edited IS NULL AND NOT cleared",
+                    (release, field.as_str(), first),
+                )?;
+                if changed == 0 {
                     continue;
                 }
-                let value = super::edits::FieldValue { imported: Some(first.clone()), ..current };
-                self.put_field(*release, *field, &value)?;
+                self.touch_listed(*release, *field);
                 let mut kept: Vec<&(String, String)> = Vec::new();
                 for found in values {
                     if !kept.iter().any(|(_, value)| *value == found.1) {
@@ -129,8 +135,18 @@ impl Catalog {
                     (field.as_str(), id_list(releases)),
                 )?;
             }
-            self.touch(releases);
+            for &release in releases {
+                self.touch_listed(release, *field);
+            }
         }
         Ok(())
+    }
+
+    /// Of the details that databases fill, the list and search show only the genre. Listing a
+    /// game anew takes as long as reading it, so the others leave it alone.
+    fn touch_listed(&self, release: i64, field: Field) {
+        if field == Field::Genre {
+            self.touch(&[release]);
+        }
     }
 }
