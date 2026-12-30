@@ -118,7 +118,7 @@ test('a damaged catalog shows its backups and opens after a confirmed restore', 
       return restoreBackup(path, id)
     }
   })
-  expect(await screen.findByText('42 games · 3 later changes not included')).toBeVisible()
+  expect(await screen.findByText('42 games · 3 later changes not in it')).toBeVisible()
   expect(screen.getByText('41 games · later changes unknown')).toBeVisible()
 
   await user.click(button(/^30 Dec 2026/))
@@ -129,7 +129,7 @@ test('a damaged catalog shows its backups and opens after a confirmed restore', 
   expect(restored).toEqual([])
 
   await user.click(button(/^30 Dec 2026/))
-  await user.click(button('Restore snapshot'))
+  await user.click(button('Restore backup'))
   await theGames()
   expect(restored).toEqual(['new'])
 })

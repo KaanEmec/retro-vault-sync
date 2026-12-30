@@ -14,7 +14,7 @@
   }
   let { problem, onfix, onignore }: Props = $props()
   const first = $derived(problem.examples.slice(0, 3))
-  const names = $derived(first.map((game) => game.title).join(', '))
+  const more = $derived(problem.games - first.length)
 </script>
 
 <li aria-label={problem.name}>
@@ -28,7 +28,13 @@
     <small>
       <span class={problem.kind}>{text.status[problem.kind]}</span> · {problem.consequence}
     </small>
-    <small>{text.attention.affected(problem.games, names, problem.games - first.length)}</small>
+    <div class="line games">
+      <small>{text.common.games(problem.games)}</small>
+      {#each first as game (game.id)}
+        <Button kind="link" onclick={() => app.openGame(game.id)}>{game.title}</Button>
+      {/each}
+      {#if more > 0}<small>{text.attention.more(more)}</small>{/if}
+    </div>
     <small>{problem.evidence}</small>
   </div>
   <Button kind="link" onclick={onignore}>
@@ -40,6 +46,9 @@
 </li>
 
 <style>
+  .games {
+    align-items: baseline;
+  }
   .missing {
     color: var(--bad);
   }

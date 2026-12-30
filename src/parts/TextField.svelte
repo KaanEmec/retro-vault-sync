@@ -42,7 +42,7 @@
     min-height: 38px;
     padding: 8px 11px;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--field);
     border-radius: 7px;
   }
   .error {

@@ -40,6 +40,9 @@ const problems = packages.flatMap(([path, pkg]) => {
   const license = licenseOf(pkg);
   if (license === undefined) return [`${path}: no license field in package-lock.json`];
   if (!isAllowed(license, allowed)) return [`${path}: license "${license}" is not allowed`];
+  // GPL-3.0 projects may build and test with MPL-2.0 tools, such as axe-core. In the app itself
+  // the source of those files would have to be offered too, so that needs a decision first.
+  if (license === "MPL-2.0" && !pkg.dev) return [`${path}: MPL-2.0 is for development only`];
   return [];
 });
 
