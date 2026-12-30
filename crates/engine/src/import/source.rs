@@ -234,26 +234,36 @@ impl Source {
         Ok(source)
     }
 
-    /// Finds the games that an arcade set needs among the others of its folder, as
+    /// Finds the games that an arcade set needs among the others of its system, as
     /// `Catalog::link_arcade_sets` does in the vault: a set by its started archive, a disk by
-    /// its path.
+    /// its path. Without a system, only its own folder counts.
     fn link_needed(&mut self) {
-        let mut by_name: HashMap<(usize, String), usize> = HashMap::new();
+        let groups = &self.groups;
+        let place = |game: &FoundGame| match &groups[game.group].system {
+            Some(system) => (Some(system.as_str()), None),
+            None => (None, Some(game.group)),
+        };
+        let mut by_name: HashMap<(_, String), usize> = HashMap::new();
         for (index, game) in self.games.iter().enumerate() {
             for (part, _) in game.files() {
                 let name = part.name.to_lowercase();
                 if part.is_entry || !name.ends_with(".zip") {
-                    by_name.entry((game.group, name)).or_insert(index);
+                    by_name.entry((place(game), name)).or_insert(index);
                 }
             }
         }
-        for (index, game) in self.games.iter_mut().enumerate() {
+        let mut needs = Vec::with_capacity(self.games.len());
+        for (index, game) in self.games.iter().enumerate() {
             let missing = game.parts.iter().filter(|p| p.file.is_none() && p.role == Role::Member);
             let found =
-                missing.filter_map(|part| by_name.get(&(game.group, part.name.to_lowercase())));
-            game.needs = found.copied().filter(|&other| other != index).collect();
-            game.needs.sort_unstable();
-            game.needs.dedup();
+                missing.filter_map(|part| by_name.get(&(place(game), part.name.to_lowercase())));
+            let mut found: Vec<usize> = found.copied().filter(|&other| other != index).collect();
+            found.sort_unstable();
+            found.dedup();
+            needs.push(found);
+        }
+        for (game, found) in self.games.iter_mut().zip(needs) {
+            game.needs = found;
         }
     }
 
