@@ -7,6 +7,7 @@
 //! it, and it is asked again when it is a month old or gone. What a game got, and what the site
 //! didn't have, is in the vault's catalog, because it names games of the vault.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -70,11 +71,13 @@ pub fn find_thumbnails(
         let (name, by_content) = name_of(vault, &game)?;
         for (folder, kind) in FOLDERS.into_iter().filter(|(_, kind)| !had.contains(kind)) {
             for &console in &consoles {
-                if !known.contains_key(&(console, folder)) {
-                    let names = list_of(online, server, lists, console, folder)?;
-                    known.insert((console, folder), List::new(names));
-                }
-                let Some((found, how)) = known[&(console, folder)].find(&name) else { continue };
+                let list = match known.entry((console, folder)) {
+                    Entry::Occupied(list) => list.into_mut(),
+                    Entry::Vacant(place) => {
+                        place.insert(List::new(list_of(online, server, lists, console, folder)?))
+                    }
+                };
+                let Some((found, how)) = list.find(&name) else { continue };
                 let picture = format!("{console}/{folder}/{found}.png");
                 let url = format!("{server}/{}/{folder}/{}.png", encoded(console), encoded(found));
                 if let Some(file) =
@@ -82,9 +85,7 @@ pub fn find_thumbnails(
                 {
                     let media = NewMedia::named(file, kind, &format!("{found}.png"), Some(source));
                     match how {
-                        Found::Name if by_content => {
-                            _ = link_found(&vault.catalog, &game, &[media])?
-                        }
+                        Found::Name if by_content => link_found(&vault.catalog, &game, &[media])?,
                         _ => ask(vault, &game, media, how, found)?,
                     }
                     let key = format!("{console}/{found}");
