@@ -107,6 +107,10 @@ const SECOND: [&str; 24] = [
     "Workshop",
     "Zeppelin",
 ];
+const SYLLABLES: [&str; 20] = [
+    "ba", "ce", "di", "fo", "gu", "ha", "ke", "li", "mo", "nu", "pa", "re", "si", "to", "vu", "wa",
+    "ye", "zi", "cho", "shu",
+];
 const GENRES: [&str; 6] = ["Action", "Platform", "Puzzle", "Racing", "Role-playing", "Shooter"];
 const REGIONS: [&str; 5] = ["USA", "Europe", "Japan", "World", "USA; Europe"];
 const TAGS: [&str; 3] = ["Finished", "For the trip", "Two players"];
@@ -174,7 +178,7 @@ impl Contents {
     fn add_game(&mut self, catalog: &Catalog, number: usize) -> Result<()> {
         let mut dice = Dice(self.seed.wrapping_add(number as u64));
         let system = SYSTEMS[number % SYSTEMS.len()];
-        let title = format!("{} {} {number}", dice.pick(&FIRST), dice.pick(&SECOND));
+        let title = title(number, &mut dice);
         // What goes wrong with this game, each with the name that a report must show.
         let mut wrong = Vec::new();
         let mut is_incomplete = false;
@@ -319,6 +323,17 @@ impl Contents {
         catalog.set_status(&self.changed, Status::Changed)?;
         Ok(())
     }
+}
+
+/// Another one for every number, but many are much alike.
+pub fn title(number: usize, dice: &mut Dice) -> String {
+    let mut word = String::new();
+    let mut rest = number;
+    while word.is_empty() || rest > 0 {
+        word.push_str(SYLLABLES[rest % SYLLABLES.len()]);
+        rest /= SYLLABLES.len();
+    }
+    format!("{} {} {word}", dice.pick(&FIRST), dice.pick(&SECOND))
 }
 
 /// Three in four games are one archive. The others have a playlist, two discs, or one.

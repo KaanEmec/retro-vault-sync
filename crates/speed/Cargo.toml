@@ -9,6 +9,7 @@ license.workspace = true
 engine.workspace = true
 fixtures.workspace = true
 formats.workspace = true
+gamedb.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 

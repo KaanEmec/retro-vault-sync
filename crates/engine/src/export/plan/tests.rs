@@ -284,35 +284,3 @@ fn export_plan_brings_the_bios_sets_of_a_single_arcade_game_without_listing_them
     assert_eq!(paths(&plan), ["Roms/NEOGEO/orbitk.zip", "Roms/NEOGEO/neogeo.zip"]);
     assert_eq!(plan.included().count(), 1);
 }
-
-/// Run with `cargo test --release -p engine performance -- --ignored --nocapture`.
-#[test]
-#[ignore = "builds a catalog with 100,000 games"]
-fn export_plan_performance_for_100_000_games() {
-    let (dir, vault) = vault();
-    let catalog = &vault.catalog;
-    let systems = ["gba", "nes", "snes", "megadrive", "gb"];
-    catalog
-        .batch(|| {
-            for index in 0..100_000 {
-                let system = systems[index % systems.len()];
-                let name = format!("Game {index}.zip");
-                let id = listed_file(catalog, FileKind::Rom, &format!("roms/{system}/{name}"), 9);
-                let cover = format!("media/{system}/covers/Game {index}.png");
-                let cover = listed_file(catalog, FileKind::Media, &cover, 9);
-                catalog.add_release(&NewRelease {
-                    parts: vec![part(&name, id, Role::Entry)],
-                    media: vec![media(cover, MediaType::Cover)],
-                    ..game(system, &format!("Game number {index}"))
-                })?;
-            }
-            Ok(())
-        })
-        .unwrap();
-    let start = std::time::Instant::now();
-    let plan = planned(&vault, &whole("es-de-linux", &card(&dir), &systems));
-    let took = start.elapsed();
-    println!("planned {} files in {took:?}", plan.files.len());
-    assert_eq!(plan.included().count(), 100_000);
-    assert!(took.as_secs() < 10, "{took:?}");
-}
