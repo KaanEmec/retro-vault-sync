@@ -175,11 +175,12 @@ pub struct SourceEntry {
 }
 
 /// Where a value came from: the site or tool that gave it, and when, as
-/// `2026-11-03T12:00:00Z`.
+/// `2026-11-03T12:00:00Z` if the source says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Provided {
     pub by: String,
-    pub at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -36,7 +36,7 @@ fn entry<'a>(library: &'a SourceLibrary, key: &str) -> &'a SourceEntry {
 }
 
 fn provided(by: &str, at: &str) -> Provided {
-    Provided { by: by.into(), at: at.into() }
+    Provided { by: by.into(), at: Some(at.into()) }
 }
 
 /// A platform folder with this `db.xml` and, if given, `priorities.xml`.
@@ -190,6 +190,54 @@ fn a_skyscraper_cache_resource_without_its_parts_is_left_out() {
     // An old cache calls the id `sha1`, and a value without a source is `generic`.
     assert_eq!(titles, [("Kept", "screenscraper"), ("No source", "generic")]);
     assert!(!library.unfiled[1].fields.contains_key(&Field::ReleaseDate), "no date");
+}
+
+#[test]
+fn a_skyscraper_cache_picture_outside_its_folder_is_left_out() {
+    let id = "e".repeat(40);
+    let dir = tempfile::tempdir().unwrap();
+    fixtures::write(dir.path(), "outside.png", &fixtures::png(8, 8, [1, 2, 3]));
+    let outside = dir.path().join("outside.png");
+    let db = format!(
+        "<resource id=\"{id}\" type=\"title\" source=\"a\" timestamp=\"1\">Orbit</resource>\n\
+         <resource id=\"{id}\" type=\"cover\" source=\"a\" timestamp=\"1\">{}</resource>\n\
+         <resource id=\"{id}\" type=\"screenshot\" source=\"a\" timestamp=\"1\">../outside.png</resource>\n\
+         <resource id=\"{id}\" type=\"fanart\" source=\"a\" timestamp=\"1\">covers/../../outside.png</resource>\n",
+        outside.display()
+    );
+    let text = format!("<resources>\n{db}</resources>\n");
+    fixtures::write(dir.path(), "snes/db.xml", text.as_bytes());
+    let library = read(&Found { root: dir.path().join("snes"), ..Found::default() }).unwrap();
+    assert_eq!(library.unfiled.len(), 1);
+    assert!(library.unfiled[0].media.is_empty(), "{:?}", library.unfiled[0].media);
+}
+
+#[test]
+fn a_skyscraper_cache_value_is_read_only_as_far_as_it_is_clear() {
+    let id = "f".repeat(40);
+    let resource = |kind: &str, time: &str, value: &str| {
+        format!(
+            "<resource id=\"{id}\" type=\"{kind}\" source=\"a\" timestamp=\"{time}\">{value}</resource>\n"
+        )
+    };
+    let db = [
+        resource("title", "1", "AC/DC Rocks"),
+        resource("developer", "soon", "Invented Works"),
+        resource("releasedate", "1", "1994-3-1"),
+    ]
+    .concat();
+    // Without `quickid.xml` the id may be the SHA-1 of a name.
+    let dir = platform(&db, None);
+    let library = read(&Found { root: dir.path().join("snes"), ..Found::default() }).unwrap();
+    let game = &library.unfiled[0];
+    assert_eq!(game.path.file_name().unwrap(), "AC-DC Rocks", "the whole title");
+    assert_eq!(game.sha1, None);
+    assert_eq!(game.provided[&Field::Developer], Provided { by: "a".into(), at: None });
+    assert!(!game.fields.contains_key(&Field::ReleaseDate), "1994-3-1 could be March or January");
+    for (raw, date) in [("1994", "1994"), ("1994-03", "1994-03"), ("19940301", "1994-03-01")] {
+        assert_eq!(super::date(raw).as_deref(), Some(date));
+    }
+    assert_eq!(super::date("1994-031"), None);
 }
 
 #[test]

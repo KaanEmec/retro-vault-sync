@@ -13,7 +13,7 @@ use crate::model::{
 use crate::systems;
 use sha1::{Digest, Sha1};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path};
 
 #[cfg(test)]
 mod tests;
@@ -77,7 +77,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
 }
 
 /// The values of `db.xml` that Skyscraper itself would use: one without an id, a kind or a time
-/// is left out, and so is media whose file is gone.
+/// is left out, and so is media whose file is gone or outside the platform's folder.
 pub fn resources(platform: &Path) -> Result<Vec<Resource>, String> {
     let bytes = read_file(&platform.join("db.xml"))?;
     let text = String::from_utf8_lossy(&bytes);
@@ -98,7 +98,7 @@ pub fn resources(platform: &Path) -> Result<Vec<Resource>, String> {
             continue;
         };
         let value = xml::decode(&text[element.inner.clone()]);
-        if is_media(&kind) && !platform.join(&value).is_file() {
+        if is_media(&kind) && !(is_inside(&value) && platform.join(&value).is_file()) {
             continue;
         }
         let source = attribute("source").unwrap_or_else(|| "generic".into());
@@ -168,13 +168,15 @@ fn entries(platform: &SourceSystem, all: Vec<Resource>) -> Vec<SourceEntry> {
             kinds.iter().filter_map(|kind| choose(&resources, kind, &order)).collect();
         let rom = paths.get(&id).and_then(|paths| paths.first()).map(|path| file_name(path));
         let title = chosen.iter().find(|r| r.kind == "title").map(|r| r.value.trim());
-        // The engine finds games of the vault by the title in this name.
-        let name = rom.or(title).filter(|name| !name.is_empty()).unwrap_or(&id).to_string();
+        // The engine finds games of the vault by the title in this name, so a title such as
+        // `AC/DC` keeps all of it.
+        let name = rom.or(title).filter(|name| !name.is_empty()).unwrap_or(&id);
+        let name = name.replace(['/', '\\'], "-");
         let mut entry = SourceEntry {
             key: format!("{}/{id}", platform.folder),
             folder: platform.folder.clone(),
             path: platform.path.join(&name),
-            sha1: is_content_id(&id, rom).then(|| id.to_lowercase()),
+            sha1: rom.filter(|rom| is_content_id(&id, rom)).map(|_| id.to_lowercase()),
             ..SourceEntry::default()
         };
         for resource in chosen {
@@ -202,8 +204,7 @@ fn choose<'a>(
 }
 
 fn add(entry: &mut SourceEntry, platform: &SourceSystem, resource: &Resource) {
-    let provided =
-        Provided { by: resource.source.clone(), at: resource.time.map(utc).unwrap_or_default() };
+    let provided = Provided { by: resource.source.clone(), at: resource.time.map(utc) };
     if let Some((_, kind)) = MEDIA.iter().find(|(name, _)| *name == resource.kind) {
         entry.media.push(SourceMedia {
             kind: *kind,
@@ -222,7 +223,7 @@ fn add(entry: &mut SourceEntry, platform: &SourceSystem, resource: &Resource) {
         "publisher" => (Field::Publisher, Some(raw.to_string())),
         "ages" => (Field::AgeRating, Some(raw.to_string())),
         "players" => (Field::Players, players(raw)),
-        "releasedate" => (Field::ReleaseDate, release_date(&raw.replace('-', ""))),
+        "releasedate" => (Field::ReleaseDate, date(raw)),
         "rating" => (Field::Rating, rating(raw)),
         "tags" => (Field::Genre, Some(genres(raw))),
         // `platform` is the site's name for the console, which the folder says already.
@@ -240,12 +241,27 @@ fn is_media(kind: &str) -> bool {
     MEDIA.iter().any(|(name, _)| *name == kind)
 }
 
+/// A path below the platform's folder: no root, drive or `..`.
+fn is_inside(value: &str) -> bool {
+    let path = Path::new(value);
+    path.components().next().is_some()
+        && path.components().all(|part| matches!(part, Component::Normal(_)))
+}
+
 /// Whether the id is the SHA-1 of the file's bytes. Skyscraper takes that of the name for scripts,
-/// archives, cue sheets, empty files and files over 50 MiB. Without a name it can't be told.
-fn is_content_id(id: &str, name: Option<&str>) -> bool {
+/// archives, cue sheets, empty files and files over 50 MiB, so without the name from
+/// `quickid.xml` it can't be told, and the id is no checksum.
+fn is_content_id(id: &str, name: &str) -> bool {
     let is_sha1 = id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit());
-    let of_name = name.is_some_and(|name| format!("{:x}", Sha1::digest(name)) == id.to_lowercase());
-    is_sha1 && !of_name
+    is_sha1 && format!("{:x}", Sha1::digest(name)) != id.to_lowercase()
+}
+
+/// `1994`, `1994-03` or `1994-03-01`, as sites give dates, or `19940301`. A date such as
+/// `1994-3-1` is left out, as its digits can't be told apart.
+fn date(raw: &str) -> Option<String> {
+    let dashed = matches!(raw.len(), 4 | 7 | 10)
+        && (raw.bytes().enumerate()).all(|(at, b)| (b == b'-') == (at == 4 || at == 7));
+    (dashed || raw.len() == 8).then(|| release_date(&raw.replace('-', "")))?
 }
 
 /// `Action, Platform` as `Action; Platform`.

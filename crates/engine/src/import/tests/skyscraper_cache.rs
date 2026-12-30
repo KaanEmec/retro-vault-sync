@@ -101,7 +101,7 @@ fn a_skyscraper_cache_brings_media_and_details_to_the_same_file_and_asks_about_a
     // The vault keeps where each value came from, and when.
     let records = vault.catalog.records(orbit).unwrap();
     let (_, cached) = records.iter().find(|(_, record)| record.sha1.is_some()).unwrap();
-    let from = Provided { by: "screenscraper".into(), at: "2026-01-01T00:00:00Z".into() };
+    let from = Provided { by: "screenscraper".into(), at: Some("2026-01-01T00:00:00Z".into()) };
     assert_eq!(cached.provided[&Field::Genre], from);
     let hopper = release(&vault, "Star Hopper");
     assert!(hopper.media.is_empty(), "a name alone waits for Check matches");
