@@ -294,7 +294,14 @@ test('after a restore the check of the files can be seen and stopped', async () 
 })
 
 test('a list file shows what it brings, asks for an unknown system and is added', async () => {
-  const { user, world } = await openSettings()
+  let release = () => {}
+  const { user, world } = await openSettings((_, api) => {
+    const add = api.addDatabaseFile
+    api.addDatabaseFile = async (systems) => {
+      await new Promise<void>((done) => (release = done))
+      return add(systems)
+    }
+  })
   world.tick = 5
   await database()
   world.picks = ['/Downloads/TOSEC pack.zip']
@@ -315,6 +322,9 @@ test('a list file shows what it brings, asks for an unknown system and is added'
   )
   expect(dialog()).toHaveTextContent('2,171 games for 1 system')
   await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  expect(within(dialog()).getByText('Adding TOSEC pack.zip…')).toHaveRole('status')
+  expect(within(dialog()).getByRole('button', { name: 'Add' })).toBeDisabled()
+  release()
   await noDialog()
   expect(world.databaseFiles).toEqual([
     {

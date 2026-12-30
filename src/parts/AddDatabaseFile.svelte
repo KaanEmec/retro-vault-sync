@@ -19,6 +19,8 @@
   let systems = $state.raw<System[]>([])
   /** The person's answer per console name. An empty value leaves it out. */
   let chosen = $state<Record<string, string | null>>({})
+  /** A large pack takes a while to add, and the dialog stays until it is in. */
+  let adding = $state(false)
 
   $effect(() => {
     let stop = () => {}
@@ -71,12 +73,14 @@
   }
 
   async function close() {
+    if (adding) return
     if (!file) await api.cancelTask('database-file').catch(() => {})
     else await api.forgetDatabaseFile().catch(() => {})
     onclose()
   }
 
   async function add() {
+    adding = true
     try {
       const answers = Object.fromEntries(
         consoles.map((one) => [one.name, chosen[one.name] || null]),
@@ -85,6 +89,8 @@
       onclose()
     } catch (error) {
       app.fail(error)
+    } finally {
+      adding = false
     }
   }
 </script>
@@ -143,11 +149,12 @@
     {#if !kept.length && !file.support.length}<p>{words.nothing}</p>{/if}
   {/if}
   {#snippet actions()}
-    <Button onclick={close}>{text.common.cancel}</Button>
+    {#if adding}<small role="status">{words.adding(name)}</small>{/if}
+    <Button disabled={adding} onclick={close}>{text.common.cancel}</Button>
     <Button
       kind="primary"
       icon="import"
-      disabled={!file || (!kept.length && !file.support.length)}
+      disabled={adding || !file || (!kept.length && !file.support.length)}
       onclick={add}
     >
       {words.add}

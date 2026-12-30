@@ -1437,6 +1437,7 @@ export const text = {
     skipped: (files: number) => `${count(files, 'file')} skipped`,
     more: (files: number) => `and ${number(files)} more`,
     add: 'Add',
+    adding: (name: string) => `Adding ${name}…`,
     nothing: 'Choose a system for at least one list.',
   },
 }
