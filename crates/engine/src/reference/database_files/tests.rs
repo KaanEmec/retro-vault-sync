@@ -255,15 +255,21 @@ fn added_files_stay_apart_from_the_project_database_and_each_is_removed_alone() 
     assert_eq!(files(&databases).unwrap().len(), 2);
     assert_eq!(fs::read_dir(&databases).unwrap().count(), 2);
 
-    let both = Reference::open_all(&project, &databases).unwrap();
+    let both = open_all(&project, &databases);
     let lists: Vec<String> = both.lists().unwrap().into_iter().map(|l| l.name).collect();
     assert_eq!(lists, ["Sega - Mega Drive - Genesis", "megadriv"]);
     remove(&databases, &first).unwrap();
-    let left = Reference::open_all(&project, &databases).unwrap();
+    let left = open_all(&project, &databases);
     let lists: Vec<String> = left.lists().unwrap().into_iter().map(|l| l.name).collect();
     assert_eq!(lists, ["megadriv"]);
     assert!(remove(&databases, "../games").is_err());
     assert!(!project.exists());
+}
+
+fn open_all(project: &Path, databases: &Path) -> Reference {
+    let (reference, broken) = Reference::open_all(project, databases);
+    assert!(broken.is_empty(), "{broken:?}");
+    reference
 }
 
 fn import(vault: &Vault, folder: &Path) {
@@ -315,7 +321,7 @@ fn removing_an_added_file_changes_no_title_and_no_edit() {
         &[("Moon Racer Turbo (USA)", &content(2))],
     );
     add(prepare(dir.path(), "other.dat", other.as_bytes()), &databases, &BTreeMap::new()).unwrap();
-    recognise(&vault, &Reference::open_all(&project, &databases).unwrap(), &()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let mut titles: Vec<String> = vault
         .catalog
         .releases(&vault.catalog.all_releases().unwrap())
@@ -328,7 +334,7 @@ fn removing_an_added_file_changes_no_title_and_no_edit() {
     let before = every_game(&vault);
 
     remove(&databases, &id).unwrap();
-    let left = Reference::open_all(&project, &databases).unwrap();
+    let left = open_all(&project, &databases);
     assert_eq!(left.lists().unwrap().len(), 1);
     assert!(vault.catalog.releases_to_look_up(&left.ids().unwrap()).unwrap().is_empty());
     recognise(&vault, &left, &()).unwrap();
@@ -391,4 +397,169 @@ fn a_console_named_with_its_maker_or_several_names_is_suggested() {
     for (name, system) in cases {
         assert_eq!(suggest(name), system, "{name}");
     }
+}
+
+fn title(vault: &Vault) -> String {
+    let games = vault.catalog.releases(&vault.catalog.all_releases().unwrap()).unwrap();
+    games[0].title().to_string()
+}
+
+fn snes_list(games: &[(&str, &[u8])]) -> String {
+    logiqx("Nintendo - Super Nintendo Entertainment System", "", games)
+}
+
+#[test]
+fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked() {
+    use crate::catalog::questions::QuestionState;
+    let dir = tempdir().unwrap();
+    let (source, databases) = (dir.path().join("source"), dir.path().join("databases"));
+    let project = dir.path().join("games.sqlite");
+    let content = |seed| rom::snes(seed, false);
+    write(&source, "snes/star hoper.sfc", &content(1));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &source);
+    // The first file knows the title only, from another dump.
+    let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    let open = |vault: &Vault| vault.catalog.questions(QuestionState::Open).unwrap();
+    let asked: Vec<i64> = open(&vault).iter().map(|q| q.id).collect();
+    assert_eq!(asked.len(), 1, "a similar title");
+    vault.catalog.answer(&asked, QuestionState::Accepted).unwrap();
+    assert_eq!(title(&vault), "Star Hopper");
+
+    // The second file knows the very file under another title.
+    let second = snes_list(&[("Hopper Deluxe (USA)", &content(1))]);
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    assert_eq!(title(&vault), "Star Hopper", "the person's yes stays");
+    let asked = open(&vault);
+    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
+    vault.catalog.answer(&[asked[0].id], QuestionState::Accepted).unwrap();
+    assert_eq!(title(&vault), "Hopper Deluxe");
+}
+
+#[test]
+fn a_name_match_of_the_first_database_survives_a_content_match_of_a_later_one() {
+    let dir = tempdir().unwrap();
+    let (source, databases) = (dir.path().join("source"), dir.path().join("databases"));
+    let project = dir.path().join("games.sqlite");
+    let content = |seed| rom::snes(seed, false);
+    write(&source, "snes/Star Hopper (Europe).sfc", &content(1));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &source);
+    let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    let found = || vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
+    assert_eq!(found().into_values().next().unwrap().database, "a.dat");
+    let second = snes_list(&[("Hopper Deluxe (USA)", &content(1))]);
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    let found = found().into_values().next().unwrap();
+    assert_eq!((found.database.as_str(), title(&vault).as_str()), ("a.dat", "Star Hopper"));
+}
+
+#[test]
+fn a_vault_used_with_other_files_on_another_computer_is_not_looked_up_again() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("source");
+    let project = dir.path().join("games.sqlite");
+    write(&source, "snes/Star Hopper (Europe).sfc", &rom::snes(1, false));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &source);
+    let computers = ["here", "there"].map(|name| dir.path().join(name));
+    for (computer, game) in computers.iter().zip(["Moon Racer (USA)", "High Tide (USA)"]) {
+        let list = snes_list(&[(game, b"another game")]);
+        fs::create_dir_all(computer).unwrap();
+        let file = format!("{game}.dat");
+        add(prepare(dir.path(), &file, list.as_bytes()), computer, &BTreeMap::new()).unwrap();
+    }
+    let [here, there] = computers.map(|computer| open_all(&project, &computer));
+    recognise(&vault, &here, &()).unwrap();
+    assert_eq!(vault.catalog.releases_to_look_up(&there.ids().unwrap()).unwrap().len(), 1);
+    recognise(&vault, &there, &()).unwrap();
+    for reference in [&here, &there] {
+        let ids = reference.ids().unwrap();
+        assert!(vault.catalog.releases_to_look_up(&ids).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_database_file_that_cant_be_read_is_left_out_and_the_others_are_used() {
+    let dir = tempdir().unwrap();
+    let databases = dir.path().join("databases");
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new())
+        .unwrap();
+    fs::write(databases.join("0002.sqlite"), b"not a database").unwrap();
+    let (reference, broken) = Reference::open_all(&dir.path().join("games.sqlite"), &databases);
+    assert_eq!(broken.len(), 1);
+    assert_eq!(reference.lists().unwrap().len(), 1);
+}
+
+#[test]
+fn added_files_keep_their_order_past_9999() {
+    let dir = tempdir().unwrap();
+    let databases = dir.path().join("databases");
+    fs::create_dir_all(&databases).unwrap();
+    let copy = |id: &str| fs::write(databases.join(format!("{id}.sqlite")), b"").unwrap();
+    copy("9999");
+    copy("0002");
+    let id =
+        add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new());
+    assert_eq!(id.unwrap(), "10000");
+    let names: Vec<String> = files(&databases)
+        .unwrap()
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["0002.sqlite", "9999.sqlite", "10000.sqlite"]);
+}
+
+/// `megabytes` of tiny games in one deflated member.
+fn deflate_bomb(path: &Path, megabytes: usize) {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(File::create(path).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .large_file(true);
+    zip.start_file("Nintendo - Game Boy.dat", options).unwrap();
+    let header =
+        "<?xml version=\"1.0\"?><datafile><header><name>Nintendo - Game Boy</name></header>";
+    zip.write_all(header.as_bytes()).unwrap();
+    let game =
+        b"<game name=\"a\"><rom name=\"a\" size=\"1\" crc=\"00000001\"/></game>".repeat(16 * 1024);
+    let mut written = 0;
+    while written < megabytes << 20 {
+        zip.write_all(&game).unwrap();
+        written += game.len();
+    }
+    zip.write_all(b"</datafile>").unwrap();
+    zip.finish().unwrap();
+}
+
+#[test]
+fn a_zip_member_that_unpacks_to_far_more_than_a_list_is_skipped() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("bomb.zip");
+    deflate_bomb(&path, 16);
+    let error = read(&path, &dir.path().join("databases"), &()).unwrap_err();
+    assert!(error.to_string().contains("unpacks to far more"), "{error}");
+}
+
+/// Measures a large bomb: `RVS_BOMB_MB=256 cargo test -p engine --release a_deflate_bomb --
+/// --ignored --nocapture`.
+#[test]
+#[ignore]
+fn a_deflate_bomb_stays_small_and_quick() {
+    let megabytes: usize = std::env::var("RVS_BOMB_MB").unwrap_or("256".into()).parse().unwrap();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("bomb.zip");
+    deflate_bomb(&path, megabytes);
+    println!("zip {} bytes, {megabytes} MB inside", fs::metadata(&path).unwrap().len());
+    let start = std::time::Instant::now();
+    let read = read(&path, &dir.path().join("databases"), &()).map(drop);
+    println!("{read:?} in {:.1?}", start.elapsed());
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    println!("{}", status.lines().find(|l| l.starts_with("VmHWM")).unwrap_or(""));
 }

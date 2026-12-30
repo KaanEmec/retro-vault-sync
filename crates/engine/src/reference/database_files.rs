@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use formats::dat::{self, Dat, Header};
@@ -98,8 +98,12 @@ pub fn files(folder: &Path) -> Result<Vec<PathBuf>> {
             found.push(path);
         }
     }
-    found.sort();
+    found.sort_by_key(|path| number(path));
     Ok(found)
+}
+
+fn number(path: &Path) -> u64 {
+    stem(&path.to_string_lossy()).parse().unwrap_or(u64::MAX)
 }
 
 /// Added files are numbered in the order they came.
@@ -128,6 +132,8 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
         .and_then(|()| db.execute_batch("BEGIN"))
         .map_err(failed)?;
     let mut reading = Reading::new(&db, &name);
+    // A zip says how large its members are, but it can lie. The budget counts what was read.
+    let mut unpacked = 0;
     if extension(&name) == "zip" {
         let broken = |e: zip::result::ZipError| Error::Invalid(format!("{name}: {e}"));
         let mut archive = zip::ZipArchive::new(File::open(path).at(path)?).map_err(broken)?;
@@ -139,7 +145,13 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
             progress.report("database-file", index as u64, total, &name);
             match archive.by_index(index) {
                 Ok(member) if member.is_dir() => {}
-                Ok(member) => reading.one(&name, BufReader::new(member))?,
+                Ok(member) => {
+                    let packed = member.compressed_size();
+                    let limit = (packed.saturating_mul(MAX_RATIO)).max(MIN_LIMIT);
+                    let left = MAX_UNPACKED.saturating_sub(unpacked).min(limit);
+                    let member = Capped { inner: member, left, read: &mut unpacked };
+                    reading.one(&name, BufReader::new(member))?;
+                }
                 // Such as a way of packing that the app doesn't read.
                 Err(e) => reading.skipped.push(Skipped { name, reason: e.to_string() }),
             }
@@ -169,6 +181,39 @@ const DETAILS: &str = "
       value TEXT NOT NULL
     );
     CREATE INDEX details_name ON details(name);";
+
+/// Real lists pack to between a tenth and a thirtieth: MAME's 0.289 list 1:17, the TOSEC pack
+/// at most 1:27. A member that unpacks to far more is a bomb.
+const MAX_RATIO: u64 = 100;
+/// A small member may pack better than a large one.
+const MIN_LIMIT: u64 = 1 << 20;
+/// All members of one zip together. The TOSEC pack holds 417 MB, MAME's list 327 MB.
+const MAX_UNPACKED: u64 = 2 << 30;
+
+/// Stops reading a member of a zip at its limit.
+struct Capped<'a, R> {
+    inner: R,
+    left: u64,
+    /// Of all members so far.
+    read: &'a mut u64,
+}
+
+impl<R: Read> Read for Capped<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            // Exactly at the limit is still fine.
+            return match self.inner.read(&mut [0])? {
+                0 => Ok(0),
+                _ => Err(std::io::Error::other("it unpacks to far more than a game list does")),
+            };
+        }
+        let most = buffer.len().min(usize::try_from(self.left).unwrap_or(usize::MAX));
+        let length = self.inner.read(&mut buffer[..most])?;
+        self.left -= length as u64;
+        *self.read += length as u64;
+        Ok(length)
+    }
+}
 
 /// The start of the name of a database that is being read.
 const STAGED: &str = ".adding-";
@@ -221,8 +266,8 @@ impl<'a> Reading<'a> {
         let console = console_name(name, header);
         let system = write::system_of(None, name).or_else(|| suggest(&console));
         let id = self.add_list(name, header, system)?;
-        // MAME and FBNeo name a set by a short code and describe it by its title. Other lists
-        // describe a game by its name.
+        // Titles come from descriptions: MAME and FBNeo name a set by a short code, and the
+        // description of a game in other lists is its name.
         let games = write::add_entries(self.db, id, true, list, None).map_err(failed)?;
         let (found, known) = self.consoles.entry(console.clone()).or_insert_with(|| {
             let found = Console { name: console.clone(), system: None, lists: 0, games: 0 };
@@ -349,8 +394,8 @@ pub fn add(
     };
     change().map_err(failed)?;
     db.close().map_err(|(_, e)| failed(e))?;
-    let last = files(folder)?.last().and_then(|path| stem(&path.to_string_lossy()).parse().ok());
-    let id = format!("{:04}", last.unwrap_or(0u32) + 1);
+    let last = files(folder)?.last().map_or(0, |path| number(path));
+    let id = format!("{:04}", last + 1);
     let path = folder.join(format!("{id}.sqlite"));
     prepared.staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
     Ok(id)
