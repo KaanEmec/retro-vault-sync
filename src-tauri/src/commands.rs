@@ -75,6 +75,9 @@ async fn run<T: Send + 'static>(
 }
 
 commands! {
+    arcade {
+        choose_arcade_list(path: Option<PathBuf>) -> ();
+    }
     computer {
         app_info() -> AppInfo;
         show_file(file_id: i64) -> ();
@@ -155,7 +158,7 @@ commands! {
     attention {
         attention(include_ignored: bool) -> Attention;
         answer_problem(problem_id: String, answer: Answer) -> ();
-        answer_questions(question_ids: Vec<i64>, answer: Answer) -> ();
+        answer_questions(question_ids: Vec<i64>, answer: Answer, game_id: Option<i64>) -> ();
         undo_answers() -> ();
         check_files(quick: bool) -> CheckResult;
     }

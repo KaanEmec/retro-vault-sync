@@ -3,11 +3,14 @@
 use crate::error::Result;
 use crate::state::App;
 use engine::catalog::files::Affected;
+use engine::catalog::operations::OperationKind;
+use engine::import::Report;
 use engine::locate::{self, Match, Wanted};
 use engine::system_files::{self as engine_files, Condition, Group, Row};
 use engine::vault::Vault;
 use formats::rules::{self, Target};
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 #[derive(Debug, Serialize)]
@@ -31,8 +34,8 @@ pub struct SystemFileDetails {
     pub bytes: Option<u64>,
     pub uses: Vec<Requirement>,
     pub examples: Vec<GameRef>,
-    /// The import report names files that were left out. The catalog keeps no such link.
-    pub left_out: Option<String>,
+    /// For settings: names of the files that no import took, because they can hold a login.
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -41,8 +44,6 @@ pub struct Requirement {
     pub role: String,
     pub emulator: Option<String>,
     pub region: Option<String>,
-    /// The rules know files by their content and not by a version.
-    pub version: Option<String>,
     pub required: Option<bool>,
     pub consequence: String,
 }
@@ -109,9 +110,12 @@ pub fn system_file_details(
             role: role(need.role).into(),
             emulator: need.emulator,
             region: need.region,
-            version: None,
             required: need.required,
             consequence: need.consequence,
+        };
+        let left_out = match details.row.group {
+            Group::Settings => logins(vault)?,
+            _ => Vec::new(),
         };
         Ok(SystemFileDetails {
             row: details.row.into(),
@@ -119,9 +123,27 @@ pub fn system_file_details(
             bytes: details.size,
             uses: details.uses.into_iter().map(requirement).collect(),
             examples: details.examples.iter().map(GameRef::from).collect(),
-            left_out: None,
+            left_out,
         })
     })
+}
+
+/// Settings that stayed at their sources, from the reports of all imports.
+fn logins(vault: &Vault) -> Result<Vec<String>> {
+    let mut names = BTreeSet::new();
+    for operation in vault.catalog.operations()? {
+        if operation.kind != OperationKind::Import {
+            continue;
+        }
+        let (.., report) = vault.catalog.operation(operation.id)?;
+        let report: Report =
+            report.and_then(|r| serde_json::from_value(r).ok()).unwrap_or_default();
+        let paths = report.notes.into_iter().filter(|note| note.code == "login");
+        names.extend(
+            paths.filter_map(|note| Some(note.path?.file_name()?.to_string_lossy().into_owned())),
+        );
+    }
+    Ok(names.into_iter().collect())
 }
 
 fn role(group: Group) -> &'static str {

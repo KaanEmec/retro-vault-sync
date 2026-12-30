@@ -1,10 +1,13 @@
 use super::*;
 use crate::export::{ExportRequest, plan_export, start_export};
 use crate::import::plan_import;
-use crate::operations::{continue_operation, discard_operation, discard_preview, stop_operation};
+use crate::operations::{
+    continue_operation, discard_operation, discard_preview, stop_operation, why,
+};
 use crate::report::{report, save_report};
 use crate::system_files::{check_file, system_file_details};
 use crate::vault::open_vault;
+use engine::catalog::operations::StopReason;
 use engine::export::Scope;
 use engine::locate::{Certainty, Wanted};
 use fixtures::Snapshot;
@@ -104,13 +107,44 @@ fn a_stopped_import_goes_on_where_it_was() {
     assert_eq!(stopped.state, OperationState::Interrupted);
     assert_eq!(stopped.games, 80);
     assert!(stopped.total_bytes > stopped.done_bytes);
+    assert_eq!(stopped.stopped.unwrap().reason, StopReason::Person);
     assert_eq!(desk.events("operation").pop().unwrap()["state"], "interrupted");
 
     let goes_on = continue_operation(&desk.app, started.id).unwrap();
     assert_eq!(goes_on.id, started.id);
-    is_done(&desk.finished(started.id));
+    let done = desk.finished(started.id);
+    is_done(&done);
+    assert_eq!((done.stopped, done.system), (None, None));
+    let copied = |event: &Value| event["state"] == "running" && event["system"] == "gba";
+    assert!(desk.events("operation").iter().any(copied));
     let page = crate::library::list_games(&desk.app, every_game(), 0, 1).unwrap();
     assert_eq!(page.total, 80);
+}
+
+#[test]
+fn a_copy_says_why_it_cannot_go_on() {
+    let desk = Desk::new();
+    many_games(&desk.path("source"));
+    let plan = desk.scan("source");
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let id = start_import(&desk.app, plan.scan_id, choices).unwrap().id;
+    stop_operation(&desk.app, id).unwrap();
+    desk.finished(id);
+    let vault = desk.app.vault().unwrap();
+    let reason = |error: engine::Error| why(&vault, id, &error.into()).reason;
+    let full = std::io::ErrorKind::StorageFull.into();
+    assert_eq!(reason(engine::Error::Io { path: "a".into(), source: full }), StopReason::DiskFull);
+    assert_eq!(reason(engine::Error::Invalid("odd".into())), StopReason::Other);
+
+    fs::rename(desk.path("source"), desk.path("elsewhere")).unwrap();
+    assert!(continue_operation(&desk.app, id).is_err());
+    let stopped = desk.finished(id).stopped.unwrap();
+    assert_eq!(stopped.reason, StopReason::DriveGone);
+    assert_eq!(Path::new(&stopped.detail), desk.path("source"));
+
+    fs::rename(desk.path("elsewhere"), desk.path("source")).unwrap();
+    continue_operation(&desk.app, id).unwrap();
+    is_done(&desk.finished(id));
 }
 
 #[test]
@@ -204,6 +238,10 @@ fn an_export_waits_for_answers_and_the_second_one_has_nothing_to_do() {
     let done = export(&desk, "es-de-linux", "card");
     is_done(&done);
     assert_eq!((done.games, done.place.as_str()), (3, "card"));
+    let again = report(&desk.app, done.id).unwrap().request.unwrap();
+    assert_eq!((again.target_id.as_str(), again.path), ("es-de-linux", desk.path("card")));
+    assert_eq!((again.scope.systems.len(), again.media.len()), (2, MediaType::ALL.len()));
+    assert!(again.answers.is_empty() && again.accepted_risks.is_empty());
     let mut request = everything(&desk, "es-de-linux", "card");
     request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
     assert_eq!(plan_export(&desk.app, request).unwrap().outcome, "up_to_date");
@@ -228,6 +266,23 @@ fn a_file_is_located_for_the_export_that_asks_for_it() {
     fixtures::write(&desk.path("attic"), "some.bin", b"invented");
     let (wanted, file) = (Wanted::SystemFile { id }, desk.path("attic/some.bin"));
     assert_eq!(check_file(app, wanted, file, here).unwrap().certainty, Certainty::Different);
+}
+
+#[test]
+fn what_nobody_knows_is_apart_from_the_warnings() {
+    let desk = Desk::new();
+    tree(
+        &desk.path("source"),
+        &[
+            ("ROMs/snes/Orbit.zip", &fixtures::zip(&[("Orbit.sfc", &rom::snes(1, false))])),
+            ("ES-DE/gamelists/", b""),
+        ],
+    );
+    desk.import("source", Some("vault"));
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "es-de-linux", "card")).unwrap();
+    assert!(plan.not_known.iter().any(|one| one.text.contains(".zip") && one.games == 1));
+    assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
 }
 
 #[test]

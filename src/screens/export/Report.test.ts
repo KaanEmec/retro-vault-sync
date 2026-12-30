@@ -47,11 +47,25 @@ test('lost edits come first in the report, with both values', async () => {
   await withReport({
     losses: [
       { kind: 'media', field: null, mediaKind: 'video', games: 21, example: null, detail: null },
-      { kind: 'edit', field: 'title', mediaKind: null, games: 23, example },
+      { kind: 'edit', field: 'title', mediaKind: null, games: 23, example, detail: null },
     ],
   })
   expect(screen.getByText('Not shown at the destination · 2').parentElement).toHaveTextContent(
     /Your edit · Title 23 games Bitstream Deluxe → Bitstream \(USA\)\s*Video 21 games$/,
+  )
+})
+
+test('what only changes or is one of several is not called lost', async () => {
+  const loss = { field: null, mediaKind: null, games: 2, example: null, detail: null }
+  await withReport({
+    losses: [
+      { ...loss, kind: 'alternate', mediaKind: 'cover' },
+      { ...loss, kind: 'changed', field: 'rating', detail: 'Shown in five steps' },
+      { ...loss, kind: 'changed', field: 'players' },
+    ],
+  })
+  expect(screen.getByText(/^Not shown at the destination/).parentElement).toHaveTextContent(
+    /only the main one shows.*Shown in five steps.*may look different/,
   )
 })
 
@@ -79,8 +93,19 @@ test('the report leads back to Export with the same choices', async () => {
   expect(headline()).toHaveTextContent('Already up to date')
 })
 
-test('after a restart the report still leads to the same place', async () => {
+test('after a restart the report leads to the same format, games and media', async () => {
   const { user } = await withReport({})
+  await user.click(button('Export again'))
+  await screen.findByRole('complementary')
+  expect(screen.getByText('ES-DE on Linux → /Games/Library')).toBeVisible()
+  expect(screen.getByText('Games · 8 selected')).toBeVisible()
+  expect(tick('Super Nintendo')).toBeChecked()
+  expect(tick('PlayStation')).not.toBeChecked()
+  expect(tick('Video')).not.toBeChecked()
+})
+
+test('a report without its request leads to the same place', async () => {
+  const { user } = await withReport({ request: null })
   await user.click(button('Export again'))
   expect(await screen.findByText('/Games/Library', { selector: 'b' })).toBeVisible()
   expect(screen.getByLabelText('Format')).toHaveDisplayValue('Choose')

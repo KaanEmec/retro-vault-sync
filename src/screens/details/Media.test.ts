@@ -174,3 +174,15 @@ test('the details open with the asked kind, also when the game lacks it', async 
   expect(await within(container).findByText('Video missing')).toBeVisible()
   expect(button('Add file', container)).toBeVisible()
 })
+
+test('the choice of a manual offers only what the vault takes', async () => {
+  const pickFile = vi.fn(async () => null)
+  const { user } = await openGame((world, api) => {
+    has('manual')(world)
+    Object.assign(api, { pickFile })
+  })
+  await user.click(button('Preview manual', panel()))
+  await user.click(button('Manage', panel()))
+  await user.click(button(/^Add a file|^Choose another file/))
+  expect(pickFile).toHaveBeenCalledWith(expect.any(String), ['pdf', 'cbz'])
+})

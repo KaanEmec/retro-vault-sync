@@ -1,12 +1,18 @@
 use super::*;
-use crate::attention::{Answer, answer_problem, attention, check_files};
+use crate::attention::{
+    Answer, answer_problem, answer_questions, attention, check_files, undo_answers,
+};
+use crate::database::{remove_game_database, use_game_database_file};
 use crate::details::{DetailChanges, add_media, game_details, save_details, set_main_media};
+use crate::export::plan_export;
 use crate::library::{
     all_systems, change_system, change_tags, delete_tag, game_ids, library_summary, list_games,
     remove_games, rename_tag, set_favorite, tags_of, undo_change,
 };
 use crate::pictures;
-use crate::system_files::{accept_files, check_file, find_missing_files};
+use crate::system_files::{
+    accept_files, check_file, find_missing_files, system_file_details, system_files,
+};
 use fixtures::bytes;
 use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
@@ -108,6 +114,12 @@ fn choosing_another_cover_changes_no_file() {
     assert_eq!(main.file_id, picture.file_id);
     assert!(before.len() >= 6);
     assert_eq!(digests(&desk.path("vault")), before);
+
+    fs::create_dir(desk.path("card")).unwrap();
+    let request = copying::everything(&desk, "es-de-linux", "card");
+    let covers = plan_export(&desk.app, request).unwrap().covers;
+    let shown: Vec<_> = covers.rows.iter().map(|row| (row.game.as_str(), row.chosen)).collect();
+    assert_eq!((covers.total, shown), (1, vec![("Orbit", true)]), "only what isn't as usual");
 }
 
 #[test]
@@ -205,4 +217,91 @@ fn systems_are_listed_without_a_vault() {
     let desk = Desk::new();
     assert!(all_systems(&desk.app).unwrap().iter().any(|system| system.id == "psx"));
     assert_eq!(library_summary(&desk.app).unwrap_err().kind, "refused");
+}
+
+#[test]
+fn a_game_says_which_list_knows_it_and_only_equal_content_is_a_known_good_copy() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    assert!(!library_summary(app).unwrap().game_database);
+    let orbit = id_of(&desk, "Orbit");
+    assert!(game_details(app, orbit).unwrap().recognised.is_none());
+
+    let content = rom::gba(1);
+    let entry = |name: &str, rom: String| format!(r#"<game name="{name}">{rom}</game>"#);
+    let equal = format!(
+        r#"<rom name="a.gba" size="{}" crc="{:08x}"/>"#,
+        content.len(),
+        crc32fast::hash(&content)
+    );
+    let other = r#"<rom name="b.gba" size="7" crc="00000007"/>"#.to_string();
+    let list = format!(
+        "<datafile><header><name>Nintendo - Game Boy Advance</name><version>v1</version></header>
+        {}{}</datafile>",
+        entry("Orbit (USA)", equal),
+        entry("Kite (Europe)", other)
+    );
+    fixtures::write(&desk.path("lists"), "no-intro/gba.dat", list.as_bytes());
+    gamedb::build(&desk.path("lists"), &desk.path("games.sqlite")).unwrap();
+    use_game_database_file(app, desk.path("games.sqlite")).unwrap();
+    let known = |id| game_details(app, id).unwrap().recognised;
+    desk.wait(|| known(orbit).is_some() && !app.hashing.is_running());
+    let found = known(orbit).unwrap();
+    assert_eq!((found.database.as_str(), found.version.as_str()), ("no-intro", "v1"));
+    assert!(found.verified && found.by != "name");
+    let by_name = known(id_of(&desk, "Kite"));
+    assert!(by_name.is_none_or(|found| !found.verified));
+
+    assert!(library_summary(app).unwrap().game_database);
+    remove_game_database(app).unwrap();
+    assert_eq!(desk.event_names().last().unwrap(), "library-changed");
+    assert!(known(orbit).is_some(), "what was recognised stays");
+}
+
+#[test]
+fn a_picture_without_a_game_gets_the_picked_one_and_can_go_back() {
+    let desk = Desk::new();
+    let app = &desk.app;
+    let source = desk.path("source");
+    library(&source);
+    let pictures = desk.path("pictures");
+    fixtures::write(&pictures, "Unknown Thing.png", &png(30, 40, [1, 9, 1]));
+    let request = ScanRequest { media_path: Some(pictures), ..request(&source) };
+    let plan = scan_source(app, request).unwrap();
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    desk.finished(start_import(app, plan.scan_id, choices).unwrap().id);
+    let open = || {
+        let groups = attention(app, false).unwrap().questions;
+        groups.into_iter().find(|group| group.kind == "unmatched-media")
+    };
+    let question = open().unwrap().questions.remove(0);
+    assert!(question.game.is_none() && question.incoming.file_id.is_some());
+    let answer = |game| answer_questions(app, vec![question.id], Answer::Accept, game);
+    assert_eq!(answer(None).unwrap_err().kind, "refused");
+    let kite = id_of(&desk, "Kite");
+    let pictures = || game_details(app, kite).unwrap().media.len();
+    let before = pictures();
+    answer(Some(kite)).unwrap();
+    assert_eq!((pictures(), open().is_none()), (before + 1, true));
+    undo_answers(app).unwrap();
+    assert_eq!((pictures(), open().unwrap().questions[0].game.is_none()), (before, true));
+}
+
+#[test]
+fn settings_name_the_files_that_no_import_took() {
+    let desk = Desk::new();
+    let folder = "system/configs/retroarch";
+    let preset = format!("{folder}/config/Snes9x/Orbit.cfg");
+    let secret = format!("{folder}/retroarch.cfg");
+    let files: [(&str, &[u8]); 4] = [
+        ("system/batocera.conf", b"system.language=en_US\n"),
+        ("roms/snes/Orbit.sfc", &rom::snes(1, false)),
+        (&preset, b"video_smooth = \"true\"\n"),
+        (&secret, b"cheevos_password = \"invented-word\"\n"),
+    ];
+    tree(&desk.path("source"), &files);
+    desk.import("source", Some("vault"));
+    let row = system_files(&desk.app).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
+    let details = system_file_details(&desk.app, row.unwrap().id, None).unwrap();
+    assert_eq!(details.left_out, ["retroarch.cfg"]);
 }

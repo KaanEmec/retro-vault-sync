@@ -24,7 +24,9 @@ import type {
   Operation,
   PlannedFileState,
   QuestionKind,
+  Recognised,
   SortKey,
+  Stopped,
   SystemFileCondition,
 } from './types'
 
@@ -101,6 +103,7 @@ const sort: Record<SortKey, string> = {
 
 const errors: Partial<Record<ApiError['kind'], string>> = {
   io: 'A file could not be read or written',
+  disk_full: 'The drive is full',
   catalog: 'The catalog could not be read or written',
   drive_offline: 'The drive is not connected',
   destination_offline: 'The drive is not connected',
@@ -238,6 +241,16 @@ export const text = {
     note: 'Tags help you filter the vault. They never start an export.',
     apply: 'Apply tags',
   },
+  manageTag: {
+    open: (tag: string) => `Manage the tag ${tag}`,
+    title: (tag: string) => `Tag ${tag}`,
+    name: 'Name',
+    merge: (tag: string) => `There is already a tag ${tag}. Both become one.`,
+    rename: 'Rename',
+    delete: 'Delete tag',
+    deleteText: (games: number) =>
+      `Deleting it takes the tag from ${count(games, 'game')}. The games stay in the vault.`,
+  },
   changeSystem: {
     title: (games: number) => `Change system of ${count(games, 'game')}`,
     text: 'The files move to the folder of the new system. Titles, edits, tags and media stay as they are.',
@@ -289,6 +302,24 @@ export const text = {
     checked: (time: string) => `Checked ${time}`,
     notChecked: 'Not checked yet',
     source: 'Source',
+    knownGood: 'Known good copy',
+    recognisedBy: {
+      sha1: 'Recognised by its content',
+      md5: 'Recognised by its content',
+      crc32: 'Recognised by its content',
+      serial: 'Recognised by its serial number',
+      name: 'Recognised by its file name',
+    } satisfies Record<Recognised['by'], string>,
+    databases: {
+      'no-intro': 'No-Intro',
+      redump: 'Redump',
+      mame: 'MAME',
+      arcade: 'Your arcade list',
+    } as Record<string, string>,
+    notRecognised: 'Not recognised',
+    notRecognisedText: 'No list has an entry for this game. Its name comes from the source.',
+    noDatabase: 'No game database installed',
+    noDatabaseText: 'The name comes from the source and its files.',
     relatedFiles: 'Related system files',
 
     media: 'Media',
@@ -424,7 +455,6 @@ export const text = {
     system: 'System',
     emulator: 'Emulator',
     region: 'Region',
-    version: 'Version',
     needed: 'Needed',
     required: { true: 'Required', false: 'Optional' } as Record<string, string>,
     inVault: 'In the vault',
@@ -441,7 +471,7 @@ export const text = {
       installation_needed: 'Install it on the device',
     } satisfies Record<Exclude<SystemFileCondition, 'verified'>, string>,
     locate: 'Locate file',
-    leftOut: 'Left out',
+    leftOut: 'Left out of imports, because it can hold a login',
     linked: (games: number) => count(games, 'linked game'),
     more: (games: number) => `and ${number(games)} more`,
   },
@@ -509,6 +539,10 @@ export const text = {
     useCurrent: 'Use the current file',
     vaultNow: 'In the vault',
     incoming: 'Incoming',
+    whichGame: 'Which game does it belong to?',
+    findGame: 'Find a game',
+    noGame: 'No matching games',
+    moreGames: (games: number) => `${number(games)} more. Type more of the title.`,
     groups: {
       'file-name-match': {
         title: 'Suggested matches',
@@ -534,16 +568,9 @@ export const text = {
       'unmatched-media': {
         title: 'Media without a certain game',
         accept: 'Link to this game',
-        reject: 'Not this game',
-        acceptAll: (items: number) => `Link all ${number(items)}`,
-        rejectAll: 'None of these',
-      },
-      system: {
-        title: 'Systems to confirm',
-        accept: 'Use this system',
-        reject: 'Not this system',
-        acceptAll: (items: number) => `Accept ${number(items)} suggested systems`,
-        rejectAll: 'None of these',
+        reject: 'Leave this picture out',
+        // Without `acceptAll`: every picture needs a game of its own.
+        rejectAll: 'Leave all of them out',
       },
     } satisfies Record<QuestionKind, object>,
   },
@@ -643,6 +670,9 @@ export const text = {
       files === 1
         ? `1 saved game was found. It stays on ${place} and will not be copied.`
         : `${number(files)} saved games were found. They stay on ${place} and will not be copied.`,
+    noDatabase: 'No game database installed',
+    noDatabaseText:
+      'Names come from the source and its files. You can add a database in Settings, before or after the import.',
     mediaMatches: 'Separate media folder',
     mediaMatchesText: 'Uncertain matches go to Needs attention.',
 
@@ -688,6 +718,38 @@ export const text = {
     lastFile: 'Last checked file',
     remaining: 'Still to copy',
     safe: 'Checked files are safe',
+    /** Why a copy ended early, and what to do next. `short` is for the list of all copies. */
+    stopped: {
+      person: () => ({
+        short: 'stopped by you',
+        title: 'You stopped this copy',
+        text: 'Continue whenever you like.',
+      }),
+      disk_full: () => ({
+        short: 'drive full',
+        title: 'The drive is full',
+        text: 'Free some space on the drive that this copy writes to, then continue.',
+      }),
+      drive_gone: (place) => ({
+        short: 'location not connected',
+        title: 'A location is not connected',
+        text: `${place} can’t be reached. Connect the card or drive, then continue.`,
+      }),
+      source_changed: (message) => ({
+        short: 'source changed',
+        title: 'The source can’t be read as before',
+        text: `${message} Bring the source back as it was and continue, or discard this copy and import again.`,
+      }),
+      other: (message) => ({
+        short: 'did not work',
+        title: 'Something did not work',
+        text: `${message} Continue to try again.`,
+      }),
+    } satisfies Record<Stopped['reason'], (detail: string) => Record<string, string>>,
+    ended: {
+      title: 'This copy ended without notice',
+      text: 'The app was closed, or the vault was disconnected.',
+    },
     resume: 'Continue from the last checked file',
     resumeText: 'The same location will be checked again before copying.',
     continue: 'Continue',
@@ -729,7 +791,7 @@ export const text = {
     written: 'Files written',
     updated: 'Files updated',
     identical: 'Already identical',
-    ended: 'Ended',
+    endedAt: 'Ended',
     skipped: (items: number) => `Skipped · ${number(items)}`,
     renamed: (items: number) => `Renamed · ${number(items)}`,
     losses: (items: number) => `Not shown at the destination · ${number(items)}`,
@@ -901,6 +963,11 @@ export const text = {
     alreadyThere: 'Already there',
     excluded: 'Left out',
     systemFiles: 'System files',
+    covers: 'Chosen covers',
+    coverChosen: 'Chosen by you',
+    coverOther: 'The main cover is missing or can’t be used',
+    notKnown: 'Not known',
+    andMore: (games: number) => `and ${count(games, 'more game')}`,
     includedMedia: 'Included media',
     reviewFiles: 'Review files',
     closeFirst: (product: string) => `Close ${product} before exporting.`,
@@ -932,15 +999,18 @@ export const text = {
     inProgress: 'In progress',
     reports: 'Reports',
     empty: 'No imports or exports yet.',
-    summary: ({ kind, state, games, doneBytes, totalBytes }: Operation) => {
+    summary: ({ kind, state, games, doneBytes, totalBytes, stopped }: Operation) => {
       const [name, doing, done] =
         kind === 'export'
           ? ['Export', 'Exporting', 'exported']
           : ['Import', 'Importing', 'imported']
+      const why = stopped
+        ? ` · ${text.operation.stopped[stopped.reason](stopped.detail).short}`
+        : ''
       const copied = `${totalBytes ? Math.floor((doneBytes / totalBytes) * 100) : 0}% copied`
       return {
         running: `${doing} ${count(games, 'game')} · ${copied}`,
-        interrupted: `${name} stopped · ${copied} · Continue or discard`,
+        interrupted: `${name} stopped · ${copied}${why} · Continue or discard`,
         partial: `${name} partly finished · ${count(games, 'game')}`,
         done: `${count(games, 'game')} ${done} and checked`,
         discarded: `${name} discarded · ${count(games, 'game')}`,
@@ -991,6 +1061,18 @@ export const text = {
     credits: { app: 'This app', data: 'Reference data', library: 'Libraries' },
     logs: 'Logs stay on this computer.',
     showLogs: 'Show logs',
+  },
+
+  arcade: {
+    title: 'Arcade list',
+    none: 'No arcade list chosen',
+    text: 'Arcade sets are compared with a DAT file for the version of your emulator. This app can’t ship one, so choose your own. The vault remembers it.',
+    unreadable: 'The arcade list can’t be read',
+    unreadableText:
+      'Arcade games are not compared with it. Connect its drive or choose the file again.',
+    choose: 'Choose arcade list',
+    other: 'Choose another list',
+    remove: 'Go on without a list',
   },
 
   gameDatabase: {

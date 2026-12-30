@@ -33,9 +33,13 @@ pub enum Error {
 impl From<rusqlite::Error> for Error {
     /// Damage can show up in any query, and the way out is always a backup.
     fn from(error: rusqlite::Error) -> Error {
-        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
         match error.sqlite_error_code() {
             Some(DatabaseCorrupt | NotADatabase) => Error::CatalogDamaged(error.to_string()),
+            Some(DiskFull) => Error::Io {
+                path: crate::catalog::FILE_NAME.into(),
+                source: std::io::ErrorKind::StorageFull.into(),
+            },
             _ => Error::Catalog(error),
         }
     }
@@ -49,5 +53,20 @@ pub trait IoPath<T> {
 impl<T> IoPath<T> for std::io::Result<T> {
     fn at(self, path: impl Into<PathBuf>) -> Result<T> {
         self.map_err(|source| Error::Io { path: path.into(), source })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_catalog_on_a_full_drive_says_that_the_drive_is_full() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        let limit = "PRAGMA max_page_count = 2; CREATE TABLE notes (text TEXT);";
+        db.execute_batch(limit).unwrap();
+        let full = db.execute("INSERT INTO notes VALUES (hex(zeroblob(99999)))", ()).unwrap_err();
+        let Error::Io { source, .. } = Error::from(full) else { panic!("another kind") };
+        assert_eq!(source.kind(), std::io::ErrorKind::StorageFull);
     }
 }

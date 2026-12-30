@@ -98,6 +98,9 @@ export interface Api {
   planImport(scanId: string, choices: T.ImportChoices): Promise<T.ImportPlan>
   /** A chosen `newVaultPath` is created first, and `onVaultChanged` tells before the answer. */
   startImport(scanId: string, choices: T.ImportChoices): Promise<T.Operation>
+  /** The person's own list of arcade sets, or none. The open vault remembers it, and before the
+   *  first import the new one will. Imports and exports planned from now on use it. */
+  chooseArcadeList(path: string | null): Promise<void>
 
   // Export
   drives(): Promise<T.Drive[]>
@@ -132,8 +135,9 @@ export interface Api {
   attention(includeIgnored: boolean): Promise<T.Attention>
   /** `accept` on a changed file takes it as it is now. */
   answerProblem(problemId: string, answer: T.Answer): Promise<void>
-  /** Questions answered together are undone together. */
-  answerQuestions(questionIds: number[], answer: T.Answer): Promise<void>
+  /** Questions answered together are undone together. `gameId` is the game that the person picked
+   *  for a picture without one. */
+  answerQuestions(questionIds: number[], answer: T.Answer, gameId?: number): Promise<void>
   undoAnswers(): Promise<void>
   /** Reads all files of the vault and reports `check` progress. `quick` compares only sizes
    *  and times. */
@@ -222,6 +226,7 @@ const tauri: Api = {
   cancelTask: (task) => invoke('cancel_task', { task }),
   planImport: (scanId, choices) => invoke('plan_import', { scanId, choices }),
   startImport: (scanId, choices) => invoke('start_import', { scanId, choices }),
+  chooseArcadeList: (path) => invoke('choose_arcade_list', { path }),
 
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
@@ -243,7 +248,8 @@ const tauri: Api = {
 
   attention: (includeIgnored) => invoke('attention', { includeIgnored }),
   answerProblem: (problemId, answer) => invoke('answer_problem', { problemId, answer }),
-  answerQuestions: (questionIds, answer) => invoke('answer_questions', { questionIds, answer }),
+  answerQuestions: (questionIds, answer, gameId) =>
+    invoke('answer_questions', { questionIds, answer, gameId }),
   undoAnswers: () => invoke('undo_answers'),
   checkFiles: (quick) => invoke('check_files', { quick }),
 

@@ -31,6 +31,15 @@ const covers = (world: World) => {
   })
 }
 
+const strayPictures = (world: World) => {
+  world.questions = [0, 1].map((i): Question => {
+    const incoming = { text: `stray ${i}.png`, field: null, fileId: 210, source: 'OLD CARD' }
+    const evidence = 'Its name leads to no single game.'
+    const kind = 'unmatched-media'
+    return { id: 2000 + i, kind, game: null, current: null, incoming, evidence, ignored: false }
+  })
+}
+
 test('problems and questions are two groups, and only problems are counted in the rail', async () => {
   await openAttention()
   const rows = within(problems()).getAllByRole('listitem')
@@ -167,4 +176,53 @@ test('a game of a problem is opened from its line', async () => {
   const [link] = await screen.findAllByRole('button', { name: 'Blue Meridian' })
   await user.click(link!)
   expect(await screen.findByRole('heading', { name: 'Blue Meridian' })).toBeVisible()
+})
+
+test('a picture without a game is linked to the one that the person finds', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  const answer = vi.spyOn(api, 'answerQuestions')
+  const group = within(questions()).getByRole('region', { name: 'Media without a certain game' })
+  expect(within(group).getByRole('button', { name: 'Leave all of them out' })).toBeVisible()
+  expect(within(group).queryByRole('button', { name: /^Link/ })).toBeNull()
+
+  await user.click(within(group).getAllByRole('button', { name: 'Review' })[0]!)
+  const link = await screen.findByRole('button', { name: 'Link to this game' })
+  expect(link).toBeDisabled()
+  await user.type(screen.getByRole('searchbox'), 'alpine')
+  await user.click(await screen.findByRole('button', { name: /^Alpine Run/ }))
+  expect(link).toBeEnabled()
+  await user.click(link)
+  expect(answer).toHaveBeenCalledWith([2000], 'accept', 21)
+  await waitFor(() => expect(within(questions()).queryByText('stray 0.png')).toBeNull())
+  expect(within(questions()).getAllByText('stray 1.png')[0]).toBeVisible()
+})
+
+test('of thousands of missing files a hundred are drawn at first', async () => {
+  const { user } = await openAttention({
+    arrange: (_, api) => {
+      const ask = api.attention
+      api.attention = async (ignored) => {
+        const answer = await ask(ignored)
+        const [first] = answer.problems
+        const problems = Array.from({ length: 3000 }, (_, i) => ({ ...first!, id: `lost-${i}` }))
+        return { ...answer, problems }
+      }
+    },
+  })
+  const rows = () => problems().querySelectorAll('ul > li').length
+  expect(rows()).toBe(100)
+  expect(problems()).toHaveTextContent('3,000')
+  await user.click(button('Show 100 more of 3,000'))
+  expect(rows()).toBe(200)
+})
+
+test('a check goes on while another place is open', async () => {
+  const { user, world } = await openAttention()
+  world.tick = 60
+  await user.click(button('Check files'))
+  await user.click(railItem('Settings'))
+  await user.click(railItem('Needs attention'))
+  expect(screen.getByRole('progressbar', { name: 'Checking files' })).toBeVisible()
+  await user.click(button('Stop'))
+  expect(await screen.findByRole('button', { name: 'Check files' })).toBeVisible()
 })

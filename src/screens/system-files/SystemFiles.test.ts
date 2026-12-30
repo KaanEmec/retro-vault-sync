@@ -109,7 +109,10 @@ test('a missing optional boot ROM is not counted as a problem', async () => {
 test('a settings file that was left out is named without its contents', async () => {
   const { user } = await openFiles()
   await user.click(file('snes9x.opt')!)
-  expect(await screen.findByText('retroarch.cfg holds a login and was left out.')).toBeVisible()
+  expect(
+    await screen.findByText(/^Left out of imports, because it can hold a login$/),
+  ).toBeVisible()
+  expect(await screen.findByText('retroarch.cfg')).toBeVisible()
 })
 
 test('a system heading or a warning opens the list filtered or at one file', async () => {
@@ -173,4 +176,18 @@ test('a linked game is opened in the vault', async () => {
   await waitFor(() =>
     expect(screen.getByRole('row', { name: new RegExp(`^${title},`) })).toHaveFocus(),
   )
+})
+
+test('closing the dialog ends a search through a folder, which shows how far it is', async () => {
+  const { user, world, api } = await openFiles()
+  world.tick = 5000
+  const cancel = vi.spyOn(api, 'cancelTask')
+  await user.click(screen.getByRole('button', { name: 'Look through a folder' }))
+  const dialog = screen.getByRole('dialog', { name: 'Look through a folder' })
+  await user.click(within(dialog).getByRole('button', { name: 'Look through a folder' }))
+  expect(await within(dialog).findByRole('progressbar')).toBeVisible()
+  expect(cancel).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(cancel).toHaveBeenCalledExactlyOnceWith('scan')
+  expect(world.tasks.size).toBe(0)
 })

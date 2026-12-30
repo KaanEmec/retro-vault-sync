@@ -4,7 +4,7 @@ import { extensions, MB, type MockGame } from './games'
 import { startOperation } from './operations'
 import { fail, mediaBytes, total, VAULT_PATH, vaultAt, type World } from './world'
 
-type ImportApi = Pick<Api, 'scanSource' | 'planImport' | 'startImport'>
+type ImportApi = Pick<Api, 'scanSource' | 'planImport' | 'startImport' | 'chooseArcadeList'>
 
 /** Sources of the preview. The path's last part chooses one. */
 const samples = ['Sunward', 'Golden Vista', 'Quiet Planet']
@@ -119,6 +119,8 @@ export function importApi(world: World): ImportApi {
       vaultPath,
       neededBytes,
       freeBytes,
+      gameDatabase: world.gameDatabase,
+      arcadeList: group.id === 'arcade' ? world.arcadeList : null,
       blockers,
     }
   }
@@ -140,12 +142,13 @@ export function importApi(world: World): ImportApi {
       })
       if (name.startsWith('Empty')) fail('source_empty', `${next.path} has no games.`)
       request = next
-      const unknown = !recognised[name] && !/\.\w+$/.test(name)
+      const system = name === 'Cabinet' ? 'arcade' : 'snes'
+      const unknown = !recognised[name] && system !== 'arcade' && !/\.\w+$/.test(name)
       return plan({
         groups: [
           {
-            id: unknown ? 'Family picks' : 'snes',
-            system: unknown ? null : 'snes',
+            id: unknown ? 'Family picks' : system,
+            system: unknown ? null : system,
             included: true,
           },
         ],
@@ -185,6 +188,7 @@ export function importApi(world: World): ImportApi {
           saves: ready.saves,
           steps: [],
           help: [],
+          request: null,
         },
         () => {
           const importId = operation.id
@@ -192,6 +196,11 @@ export function importApi(world: World): ImportApi {
         },
       )
       return operation
+    },
+    async chooseArcadeList(path) {
+      if (path && !path.endsWith('.dat')) fail('invalid', `${path} is not a list of arcade sets.`)
+      world.arcadeList = { path, readable: path !== null }
+      if (world.vault.state === 'open') world.changed()
     },
   }
 }

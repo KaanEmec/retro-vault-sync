@@ -13,6 +13,7 @@
   import BulkBar from './BulkBar.svelte'
   import FilterLine from './FilterLine.svelte'
   import GameTable from './GameTable.svelte'
+  import ManageTag from './ManageTag.svelte'
   import { list, type VaultPlace } from './list.svelte'
   import ViewSwitch from './ViewSwitch.svelte'
 
@@ -20,10 +21,15 @@
 
   const summary = $derived(app.summary!)
   const system = $derived(place.games.kind === 'system' ? place.games.system : null)
+  const tag = $derived.by(() => {
+    const { games } = place
+    return games.kind === 'tag' ? summary.tags.find((tag) => tag.id === games.tag) : undefined
+  })
+  let managing = $state(false)
   const title = $derived.by(() => {
     const { games } = place
     if (games.kind === 'system') return app.systemName(games.system)
-    if (games.kind === 'tag') return summary.tags.find((tag) => tag.id === games.tag)?.name ?? ''
+    if (games.kind === 'tag') return tag?.name ?? ''
     if (games.kind === 'favorites') return text.shell.favorites
     return games.kind === 'import' ? text.shell.lastImport : text.shell.allGames
   })
@@ -37,9 +43,11 @@
     // The summary is new after every change of the library.
     void summary
     const here = place
-    // What was typed for another list isn't searched here.
-    if (here !== list.place) clearTimeout(typing)
-    untrack(() => void list.open(here))
+    untrack(() => {
+      // What was typed for another list isn't searched here.
+      if (here !== list.place) clearTimeout(typing)
+      void list.open(here)
+    })
   })
 
   function search(value: string) {
@@ -95,6 +103,14 @@
             icon="chip"
             label={text.vault.systemFilesFor(title)}
             onclick={() => app.go({ name: 'system-files', system })}
+          />
+        {/if}
+        {#if tag}
+          <Button
+            kind="icon"
+            icon="edit"
+            label={text.manageTag.open(tag.name)}
+            onclick={() => (managing = true)}
           />
         {/if}
         <ViewSwitch />
@@ -156,6 +172,7 @@
     {/if}
   {/if}
 </div>
+{#if managing && tag}<ManageTag {tag} onclose={() => (managing = false)} />{/if}
 
 <style>
   /* In a very low window, such as at 200% zoom, the whole place scrolls. */

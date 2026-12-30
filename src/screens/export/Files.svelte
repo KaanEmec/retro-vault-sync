@@ -52,6 +52,31 @@
         <p class="mono">{plan.systemFiles.join(', ')}</p>
       </section>
     {/if}
+    {#if plan.covers.total}
+      <section class="part">
+        <div class="kicker">{text.export.covers} · {number(plan.covers.total)}</div>
+        <ul>
+          {#each plan.covers.rows as { game, cover, chosen }, i (i)}
+            <li>
+              <b>{game}</b>
+              <span class="mono">{cover}</span>
+              <small>{chosen ? text.export.coverChosen : text.export.coverOther}</small>
+            </li>
+          {/each}
+        </ul>
+        {#if plan.covers.total > plan.covers.rows.length}
+          <small>{text.export.andMore(plan.covers.total - plan.covers.rows.length)}</small>
+        {/if}
+      </section>
+    {/if}
+    {#if plan.notKnown.length}
+      <section class="part">
+        <div class="kicker">{text.export.notKnown}</div>
+        {#each plan.notKnown as { text: fact, games }, i (i)}
+          <p>{fact} · {text.common.games(games)}</p>
+        {/each}
+      </section>
+    {/if}
     <div class="line states">
       {#each states as option (option)}
         <Button aria-pressed={option === shown} onclick={() => (shown = option)}>

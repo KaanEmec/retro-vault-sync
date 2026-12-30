@@ -16,7 +16,36 @@ type Handlers = { [E in keyof Events]: Set<(payload: Events[E]) => void> }
 
 export const VAULT_PATH = '/Volumes/Archive/Retro Vault'
 
+/** What is plugged in at the start. */
+const drives: T.Drive[] = [
+  {
+    path: '/Volumes/RETRO',
+    name: 'RETRO',
+    kind: 'card',
+    fileSystem: 'exFAT',
+    online: true,
+    freeBytes: 6800 * MB,
+  },
+  {
+    path: '/Volumes/POCKET',
+    name: 'POCKET',
+    kind: 'card',
+    fileSystem: 'FAT32',
+    online: true,
+    freeBytes: 512 * MB,
+  },
+  {
+    path: '/Volumes/Studio/Retro',
+    name: 'Studio NAS',
+    kind: 'network',
+    fileSystem: null,
+    online: false,
+    freeBytes: null,
+  },
+]
+
 export class World {
+  drives = [...drives]
   games: MockGame[]
   vault: T.VaultState
   /** Paths the system dialogs answer with, in order. An empty list answers with a default. */
@@ -33,6 +62,8 @@ export class World {
   questions: T.Question[] = []
   undoAnswers: { answers: Map<string, T.Answer>; games: MockGame[] } | null = null
   lastCheck: T.CheckResult | null = null
+  gameDatabase = false
+  arcadeList: T.ArcadeList = { path: null, readable: false }
   reports: T.Report[] = []
   /** Milliseconds between two steps of long work. */
   tick = 400

@@ -3,7 +3,7 @@
   import { api } from '../../lib/api'
   import { app, type Place } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
-  import type { ImportPlan, TaskProgress } from '../../lib/types'
+  import type { ImportChoices, ImportPlan, TaskProgress } from '../../lib/types'
   import TaskHead from '../../parts/TaskHead.svelte'
   import ChooseSource from './ChooseSource.svelte'
   import Review from './Review.svelte'
@@ -27,7 +27,8 @@
   let turn = 0
   let ending: Promise<unknown> = Promise.resolve()
 
-  async function scan() {
+  /** `kept` are choices for the same source, made before it is read once more. */
+  async function scan(kept?: ImportChoices) {
     if (step === 'scan') cancel()
     const mine = ++turn
     step = 'scan'
@@ -43,8 +44,9 @@
     ending = result.catch(() => {})
     try {
       const found = await result
+      const next = kept ? await api.planImport(found.scanId, kept) : found
       if (mine !== turn) return
-      plan = found
+      plan = next
       step = 'review'
     } catch (error) {
       if (mine !== turn) return
@@ -101,9 +103,15 @@
     path={path!}
     {problem}
     onback={() => (step = 'choose')}
-    onretry={scan}
+    onretry={() => scan()}
     onlocate={locate}
   />
 {:else if plan}
-  <Review first={plan} {name} withMedia={mediaPath !== null} onback={() => (step = 'choose')} />
+  <Review
+    first={plan}
+    {name}
+    withMedia={mediaPath !== null}
+    onback={() => (step = 'choose')}
+    onlist={scan}
+  />
 {/if}

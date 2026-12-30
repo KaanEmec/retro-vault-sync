@@ -33,6 +33,11 @@ pub fn path(app: &App) -> PathBuf {
     app.folders.data.join("games.sqlite")
 }
 
+/// Whether imported games are compared with a game database.
+pub fn is_installed(app: &App) -> bool {
+    path(app).is_file()
+}
+
 pub fn game_database(app: &App) -> Result<GameDatabase> {
     let path = path(app);
     let lists = Reference::open(&path)?.lists()?;
@@ -82,6 +87,10 @@ pub fn remove_game_database(app: &Arc<App>) -> Result<()> {
 fn replace(app: &Arc<App>, work: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     app.hashing.stop();
     let done = work(&path(app));
+    if done.is_ok() {
+        // The lists say whether there is a database.
+        app.library_changed();
+    }
     crate::import::recognise_games(app);
     done
 }

@@ -275,3 +275,81 @@ test('ticked games that a restored backup does not have are forgotten', async ()
   expect(await screen.findByText('1 selected')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Export · 1' })).toBeVisible()
 })
+
+describe('a tag', () => {
+  async function manage(tag: string) {
+    const opened = await openApp()
+    await opened.user.click(railItem(tag))
+    await opened.user.click(await screen.findByRole('button', { name: `Manage the tag ${tag}` }))
+    return opened
+  }
+
+  test('gets another name and stays open', async () => {
+    const { user } = await manage('Travel')
+    const rename = screen.getByRole('button', { name: 'Rename' })
+    expect(rename).toBeDisabled()
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Holiday')
+    await user.click(rename)
+    expect(await screen.findByRole('heading', { name: 'Holiday' })).toBeVisible()
+    expect(railItem('Holiday')).toBeVisible()
+  })
+
+  test('with the name of another one becomes one with it, after saying so', async () => {
+    const { user, world } = await manage('Travel')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Starter')
+    expect(screen.getByText(/^There is already a tag Starter/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(await screen.findByRole('heading', { name: 'Starter' })).toBeVisible()
+    expect(world.tags.map((tag) => tag.name)).not.toContain('Travel')
+  })
+
+  test('is deleted without its games, and comes back with Undo', async () => {
+    const { user } = await manage('Travel')
+    await user.click(screen.getByRole('button', { name: 'Delete tag' }))
+    expect(await screen.findByText(/^42 games/)).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Travel/ })).toBeNull())
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(railItem('Travel')).toBeVisible())
+  })
+})
+
+test('what was typed just before another list opens is not searched there', async () => {
+  await openApp()
+  await summary(/^42 games/)
+  await fireEvent.input(search(), { target: { value: 'tide' } })
+  await fireEvent.click(railItem('Super Nintendo'))
+  await summary(/^8 games/)
+  await new Promise((done) => setTimeout(done, 200))
+  expect(await summary(/^8 games/)).toBeVisible()
+  expect(search()).toHaveValue('')
+})
+
+test('Shift after sorting ticks no range from the order before', async () => {
+  const { user } = await openApp()
+  await summary(/^42 games/)
+  await user.click(screen.getByLabelText('Select Afterglow'))
+  await user.click(screen.getByRole('button', { name: 'Region' }))
+  await waitFor(() => expect(titles()[1]).not.toBe('Afterglow'))
+  await user.keyboard('{Shift>}')
+  await user.click(screen.getByLabelText(`Select ${titles()[8]}`))
+  await user.keyboard('{/Shift}')
+  expect(await screen.findByText('2 selected')).toBeVisible()
+})
+
+test('clearing a search draws the rows in view, also far from the focused game', async () => {
+  const { user } = await openApp({ games: manyGames(1_000) })
+  await summary(/^1,000 games/)
+  await user.keyboard('{End}')
+  await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-rowindex', '1001'))
+  const scroller = document.querySelector('.scroller')!
+  scroller.scrollTop = 0
+  await fireEvent.scroll(scroller)
+  await waitFor(() => expect(titles()[0]).toBe('Action Squad'))
+  await user.type(search(), 'tide')
+  await waitFor(() => expect(titles()[0]).toBe('Tidepool'))
+  await user.clear(search())
+  await summary(/^1,000 games/)
+  await waitFor(() => expect(titles()[0]).toBe('Action Squad'))
+})

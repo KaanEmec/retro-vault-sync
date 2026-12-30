@@ -40,33 +40,6 @@ const mediaOf: Record<string, T.MediaType[]> = {
   folders: all,
 }
 
-const drives: T.Drive[] = [
-  {
-    path: '/Volumes/RETRO',
-    name: 'RETRO',
-    kind: 'card',
-    fileSystem: 'exFAT',
-    online: true,
-    freeBytes: 6800 * MB,
-  },
-  {
-    path: '/Volumes/POCKET',
-    name: 'POCKET',
-    kind: 'card',
-    fileSystem: 'FAT32',
-    online: true,
-    freeBytes: 512 * MB,
-  },
-  {
-    path: '/Volumes/Studio/Retro',
-    name: 'Studio NAS',
-    kind: 'network',
-    fileSystem: null,
-    online: false,
-    freeBytes: null,
-  },
-]
-
 export function exportApi(world: World): ExportApi {
   /** Games already in a library, by file name. A place can hold one library per product. */
   const installed: Record<string, Set<string>> = {
@@ -147,7 +120,7 @@ export function exportApi(world: World): ExportApi {
       total(fresh) +
       copied.reduce((sum, item) => sum + item.bytes, 0) +
       (fresh.length ? systemFiles.length * 524288 : 0)
-    const drive = drives.find((drive) => drive.path === request.path)
+    const drive = world.drives.find((drive) => drive.path === request.path)
     const freeBytes = drive ? (drive.freeBytes ?? 0) : 86 * 1024 * MB
 
     const blockers: T.ExportBlocker[] = []
@@ -200,6 +173,9 @@ export function exportApi(world: World): ExportApi {
         conflicting: conflicts.length,
       },
       conflicts,
+      covers: { total: 0, rows: [] },
+      notKnown: [],
+      arcadeList: chosen.some((game) => game.system === 'arcade') ? world.arcadeList : null,
     }
     plans.set(result.id, { plan: result, added: fresh, kept })
     return result
@@ -208,9 +184,9 @@ export function exportApi(world: World): ExportApi {
   const find = (id: string) => plans.get(id) ?? fail('invalid', `There is no plan ${id}`)
 
   return {
-    drives: async () => drives,
+    drives: async () => [...world.drives],
     async inspectDestination(path) {
-      const drive = drives.find((drive) => drive.path === path)
+      const drive = world.drives.find((drive) => drive.path === path)
       const prepared = path === '/Volumes/RETRO'
       return {
         path,
@@ -288,6 +264,7 @@ export function exportApi(world: World): ExportApi {
           saves: null,
           steps: [`Open ${target.productName} again to refresh its list.`],
           help: ['Check the game folder that is set in the software.'],
+          request: { ...request, answers: [], acceptedRisks: [] },
         },
         () => {
           const there = (installed[`${target.product} in ${request.path}`] ??= new Set())

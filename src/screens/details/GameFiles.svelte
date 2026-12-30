@@ -12,6 +12,13 @@
   let { game }: { game: GameDetails } = $props()
 
   const icon = $derived(usesDiscs(game.system) ? 'disc' : 'cart')
+  const known = $derived(game.recognised)
+  const list = $derived(
+    known &&
+      [text.details.databases[known.database] ?? known.database, known.list, known.version]
+        .filter(Boolean)
+        .join(' · '),
+  )
   const label = $derived.by(() => {
     const discs = (files: typeof game.files) => new Set(files.flatMap(({ disc }) => disc ?? []))
     const all = discs(game.files).size
@@ -23,6 +30,22 @@
 
 <div class="files">
   <Disclosure {icon} {label}>
+    <div class="file">
+      <Icon name={known?.verified ? 'verified' : known ? 'check' : 'unknown'} />
+      <div>
+        {#if known}
+          <b>{known.verified ? text.details.knownGood : text.details.recognisedBy[known.by]}</b>
+          {#if known.verified}<small>{text.details.recognisedBy[known.by]}</small>{/if}
+          <small>{list}</small>
+        {:else if app.summary?.gameDatabase}
+          <b>{text.details.notRecognised}</b>
+          <small>{text.details.notRecognisedText}</small>
+        {:else}
+          <b>{text.details.noDatabase}</b>
+          <small>{text.details.noDatabaseText}</small>
+        {/if}
+      </div>
+    </div>
     {#each game.files as file}
       <div class="file">
         <Icon name={icon} />

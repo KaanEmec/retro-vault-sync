@@ -1,5 +1,6 @@
 //! The list of games, and changes to several games at once.
 
+use crate::database;
 use crate::error::{Result, refused};
 use crate::state::App;
 use engine::catalog::edits::Edit;
@@ -82,6 +83,7 @@ pub struct LibrarySummary {
     pub systems: Vec<SystemCount>,
     pub tags: Vec<Tag>,
     pub regions: Vec<String>,
+    pub game_database: bool,
     pub last_change: Option<Change>,
 }
 
@@ -171,6 +173,7 @@ pub fn library_summary(app: &App) -> Result<LibrarySummary> {
             systems,
             tags: tags(catalog.tags()?),
             regions: catalog.regions()?,
+            game_database: database::is_installed(app),
             last_change: last_change(vault)?.map(|(change, _)| change),
         })
     })

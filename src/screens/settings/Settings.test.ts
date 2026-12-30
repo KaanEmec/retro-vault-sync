@@ -197,3 +197,25 @@ test('the offer beside an import is made until it is answered, and Not now ends 
   await new Promise((done) => setTimeout(done))
   expect(screen.queryByRole('region')).toBeNull()
 })
+
+test('a newer database is offered beside the installed one', async () => {
+  await openSettings((_, api) => {
+    const offer = { version: '2027.01', bytes: 2048, source: 'example.org' }
+    api.gameDatabase = async () => ({ installed: { version: '2026.12', bytes: 1024 }, offer })
+  })
+  expect(await database()).toHaveTextContent('2026.12 · 1 KB')
+  expect(await database()).toHaveTextContent('Newer version 2027.01 · 2 KB')
+  expect(button('Download')).toBeVisible()
+})
+
+test('after a restore the check of the files can be seen and stopped', async () => {
+  const { user, world } = await openSettings()
+  world.tick = 100
+  await user.click(await screen.findByRole('button', { name: /^Restore/ }))
+  await user.click(within(dialog()).getByRole('button', { name: /^Restore/ }))
+  await user.click(await screen.findByRole('button', { name: /^Needs attention/ }))
+  expect(await screen.findByRole('progressbar', { name: 'Checking files' })).toBeVisible()
+  await user.click(button('Stop'))
+  expect(await screen.findByRole('button', { name: 'Check files' })).toBeVisible()
+  expect(world.lastCheck).toBeNull()
+})

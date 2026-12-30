@@ -61,6 +61,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `scan`, `group`, `identify`, `hash` | Files of a source, then games, then system and fingerprints |
 | `copy` | One file into the vault: temporary name, compare, rename. The same bytes are stored once |
 | `reference` | The optional game database: lookups, download and install |
+| `arcade_list` | The person's own list of arcade sets, for import, export and BIOS archives |
 | `import` | `source` (read once), `plan`, `copy`, `again`, then `recognise` in the background |
 | `system_files`, `locate` | BIOS and settings, accepting a missing file |
 | `export` | `plan` (from `gather` and `layout` to `states`), `file_names`, `destination`, `artwork`, `lists`, `manifest`, `write`, `report`, `warnings` |

@@ -1,7 +1,7 @@
 <script lang="ts" module>
   /** What was typed and neither saved nor discarded, by vault and game. When the drive drops out
    *  for a moment the dialog goes away, and it comes back with these. */
-  const drafts = new Map<string, Record<string, string>>()
+  export const drafts = new Map<string, Record<string, string>>()
   const vault = () => (app.vault?.state === 'open' ? app.vault.vault.id : '')
   const keyOf = (game: number) => `${vault()} ${game}`
 

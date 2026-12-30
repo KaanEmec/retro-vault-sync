@@ -13,7 +13,7 @@ use crate::catalog::operations::{OperationKind, OperationState};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
-use crate::{Error, Result};
+use crate::{Error, Result, arcade_list};
 use formats::write;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -62,8 +62,10 @@ pub fn write(vault: &Vault, plan: Plan, progress: &dyn Progress) -> Result<(i64,
 
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
-    let stored = unfinished_export(vault, operation)?;
+    let mut stored = unfinished_export(vault, operation)?;
     check_same(&stored.identity)?;
+    // It only served the warnings, and those were answered.
+    stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
     let plan = plan(vault, stored.request, progress)?;
     ready(vault, &plan)?;
     run(vault, plan, (operation, stored.old_lists), true, progress)
@@ -255,6 +257,9 @@ impl<'a> Writer<'a> {
         report: &mut Report,
     ) -> Result<bool> {
         self.progress.check()?;
+        if let Some(game) = file.game {
+            self.progress.system(&self.plan.games[game].system);
+        }
         self.progress.report("copying", self.done, self.total, &file.path);
         let root = &self.plan.request.root;
         let sent = bytes.and_then(|bytes| {

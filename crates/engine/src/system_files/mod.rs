@@ -15,13 +15,15 @@ pub use sources::{Found, FoundSystemFile, Kept, add, find};
 use crate::catalog::files::{Affected, Problem, Status, StoredFile};
 use crate::catalog::system::{SettingsUse, SystemGroup};
 use crate::vault::Vault;
-use crate::{Error, Result};
+use crate::{Error, Result, arcade_list};
+use formats::arcade;
 use formats::bios::{self, Level, Need, Query, State};
 use formats::rules::Target;
 use formats::{players, systems};
 use serde::{Deserialize, Serialize};
 use sources::facts;
 use std::collections::BTreeSet;
+use std::slice::from_mut;
 
 formats::named_enum! {
     Group { Bios = "bios", Firmware = "firmware", Support = "support", Settings = "settings" }
@@ -190,7 +192,15 @@ pub(crate) fn entries(vault: &Vault, target: Option<&Target>) -> Result<Vec<Entr
             entry.confirm();
         }
     }
-    for wanted in target.map_or(Vec::new(), |target| wanted(target, &all_games)) {
+    let mut all_wanted = target.map_or(Vec::new(), |target| wanted(target, &all_games));
+    if all_games.iter().any(|(system, _)| arcade::has_sets(system))
+        && let Some(list) = arcade_list::of(&vault.catalog)?
+    {
+        for wanted in &mut all_wanted {
+            bios::add_members(from_mut(&mut wanted.need), &list);
+        }
+    }
+    for wanted in all_wanted {
         attach(wanted, &have, &mut entries);
     }
     entries.extend(settings_and_support(vault, &all_games)?);
