@@ -2,7 +2,8 @@
 //! takes no new scan.
 
 use super::again::Compared;
-use super::enrich::{Kind, Limit, Overwrite, Rule};
+use super::enrich::{Kind, Limit, Overwrite, Rule, Settle};
+use super::layout::details;
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
@@ -275,6 +276,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     };
 
     let mut brings_details = false;
+    let answers = choices.overwrite.answers();
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
         let group = &mut plan.groups[game.group];
@@ -312,9 +314,21 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             plan.staying_games += counts;
             continue;
         }
-        // What came from this source before and is described as then brings nothing new.
-        let is_as_before = known.is_some_and(|known| known.known.is_some() && !known.is_changed);
-        brings_details |= is_known && !is_as_before && !game.entries[0].fields.is_empty();
+        // The rules judge against what the game of the vault has. A game that the person
+        // accepted in Check matches isn't compared, so it counts as having nothing.
+        let release = selection::in_vault(game, system, choices, known);
+        let holds = release.and_then(|id| goal.compared?.holds.get(&id));
+        let settle = Settle { overwrite: &choices.overwrite, answers: &answers, game: game.key() };
+        // Kinds that the choices leave out still count, for the window to show their size.
+        let is_placed = |kind: MediaType| {
+            let had = holds.and_then(|holds| holds.media.get(&kind)).copied();
+            !is_known || settle.takes_media(kind, had.unwrap_or_default())
+        };
+        if is_known && !brings_details {
+            let fields = holds.map(|holds| &holds.fields);
+            brings_details =
+                settle.brings_details(&details(game, 0).0, fields.unwrap_or(&BTreeMap::new()));
+        }
         group.chosen += counts;
         group.question |= system.is_none();
         is_any_taken = true;
@@ -333,10 +347,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         if !choices.no_new_games {
             game.files().for_each(|(_, file)| note_lost(&file.path));
         }
-        for picture in game.media.iter().filter(|picture| choices.takes(picture.kind)) {
-            note_lost(&picture.file.path);
-        }
-        for picture in &game.media {
+        for picture in game.media.iter().filter(|picture| is_placed(picture.kind)) {
+            if choices.takes(picture.kind) {
+                note_lost(&picture.file.path);
+            }
             if seen_media.insert(picture.file.path.as_os_str()) {
                 add_media(&picture.file, picture.kind);
             }

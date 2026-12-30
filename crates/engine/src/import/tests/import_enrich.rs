@@ -726,3 +726,28 @@ fn undo_brings_back_what_the_source_remembered_before_the_import() {
     assert_eq!(titles(&vault), ["Orbit"]);
     assert_eq!(remembered(&source, &vault).unwrap().left_out, left_out);
 }
+
+#[test]
+fn the_plan_counts_what_the_rules_would_bring_so_overwrite_after_fill_gaps_or_undo_is_not_nothing_new()
+ {
+    let first = Card::new();
+    let (_vault_dir, vault) = orbit_in_vault(&first);
+    let second = second_card();
+    let source = second.read();
+    let fill = Choices { no_new_games: true, ..Choices::default() };
+    let overwrite = Choices { no_new_games: true, ..rule_for_all(Rule::Overwrite) };
+    let covers = |choices: &Choices| {
+        let plan = planned(&source, choices, Some(&vault));
+        let cover = plan.media.iter().find(|total| total.kind == MediaType::Cover);
+        (cover.map_or(0, |total| total.files), plan.blockers)
+    };
+    assert_eq!(covers(&fill), (0, vec![]), "the description fills a gap, the cover none");
+    start(&vault, &source, &fill, &()).unwrap();
+    assert_eq!(covers(&fill), (0, vec![Blocker::NothingNew]));
+
+    assert_eq!(covers(&overwrite), (1, vec![]), "another title and the cover come");
+    start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!(covers(&overwrite).1, [Blocker::NothingNew]);
+    undo(&vault, &undo_preview(&vault).unwrap().unwrap()).unwrap();
+    assert_eq!(covers(&overwrite), (1, vec![]));
+}

@@ -1,12 +1,13 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::enrich::{Brought, Kind, Settle};
+use super::enrich::{Brought, Had, Kind, Settle, had};
 use super::known::{Held, KnownFiles};
 use super::match_certainty::Matcher;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
 use crate::catalog::Catalog;
+use crate::catalog::edits::FieldValue;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::Status;
 use crate::catalog::questions::{NewQuestion, Proposal, UNMATCHED};
@@ -18,7 +19,8 @@ use crate::progress::Progress;
 use crate::reference::Reference;
 use crate::vault::Vault;
 use formats::arcade::has_sets;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use formats::model::{Field, MediaType};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// What a plan needs to know about the vault. It stays true until the vault changes.
@@ -33,6 +35,15 @@ pub struct Compared {
     pub(super) lost: HashMap<PathBuf, String>,
     /// The file of the vault with the bytes of a picture, video or manual of the source.
     pub(super) held: HashMap<PathBuf, i64>,
+    /// What the games of the vault that the source has hold, by release, so that a plan can
+    /// tell what the rules would bring them.
+    pub(super) holds: HashMap<i64, Holds>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(super) struct Holds {
+    pub media: HashMap<MediaType, Had>,
+    pub fields: BTreeMap<Field, FieldValue>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -123,6 +134,10 @@ pub(super) fn compare_with(
             None => false,
         };
         let same = releases_with(game, &found, &vault.catalog)?;
+        for release in known.iter().chain(&same) {
+            let holds = || Holds { media: had(release), fields: release.fields.clone() };
+            compared.holds.entry(release.id).or_insert_with(holds);
+        }
         if let Some(own) = own {
             let loose = source.loose.iter().filter(|loose| loose.game == Some(index));
             let loose = loose.map(|loose| &loose.file.path);
