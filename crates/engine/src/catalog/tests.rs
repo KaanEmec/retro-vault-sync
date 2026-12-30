@@ -252,6 +252,24 @@ fn a_catalog_from_before_not_the_same_was_kept_remembers_it_after_migrating() {
 }
 
 #[test]
+fn a_source_from_before_choices_were_remembered_remembers_them_after_migrating() {
+    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..3]).unwrap();
+    let source = catalog.add_source("es-de", None, "/games").unwrap();
+    catalog.migrate().unwrap();
+    assert_eq!(catalog.remembered_choices(source).unwrap(), sources::Remembered::default());
+
+    let remembered = sources::Remembered {
+        folders: [("Family picks".to_string(), Some("snes".to_string()))].into(),
+        left_out: ["gb/Pebble.gb".to_string()].into(),
+    };
+    catalog.remember_choices(source, &remembered).unwrap();
+    // Importing the source again keeps them until the import replaces them.
+    assert_eq!(catalog.add_source("es-de", None, "/games").unwrap(), source);
+    assert_eq!(catalog.remembered_choices(source).unwrap(), remembered);
+}
+
+#[test]
 fn a_failed_migration_step_keeps_the_old_schema() {
     let catalog = Catalog::in_memory().unwrap();
     let steps = [MIGRATIONS, &["CREATE TABLE extra (x); SELECT broken;"]].concat();
