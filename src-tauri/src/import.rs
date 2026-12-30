@@ -563,6 +563,12 @@ pub fn start_import(app: &Arc<App>, scan_id: String, choices: ImportChoices) -> 
         return Err(refused("This import isn't ready yet."));
     }
     if let Some(path) = &choices.new_vault_path {
+        // The import couldn't begin then, and the new vault would stay behind.
+        let chosen = &scan.source.request.chosen;
+        if let Err(error) = std::fs::metadata(chosen) {
+            let message = format!("{}: {error}", chosen.display());
+            return Err(ApiError::new("source_unreadable", message));
+        }
         let state = vault::create_vault(app, path.clone())?;
         if let Some(list) = &scan.arcade.path {
             app.read(|vault| Ok(vault.catalog.set_arcade_list(Some(list))?))?;

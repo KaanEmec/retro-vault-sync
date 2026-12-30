@@ -522,3 +522,17 @@ fn a_match_counts_only_as_check_matches_showed_it() {
         assert!(error.message.contains("Check matches again"), "{error:?}");
     }
 }
+
+#[test]
+fn a_new_vault_is_made_only_for_an_import_that_can_begin() {
+    let desk = Desk::with_games();
+    let source = desk.path("second");
+    library(&source);
+    let plan = desk.scan("second");
+    std::fs::rename(&source, desk.path("away")).unwrap();
+    let choices = ImportChoices { new_vault_path: Some(desk.path("fresh")), ..plan.choices };
+    let error = start_import(&desk.app, plan.scan_id, choices).unwrap_err();
+    assert_eq!(error.kind, "source_unreadable", "{error:?}");
+    assert!(!desk.path("fresh").exists());
+    assert_eq!(desk.app.vault().unwrap().root(), desk.path("vault"), "the vault stays open");
+}
