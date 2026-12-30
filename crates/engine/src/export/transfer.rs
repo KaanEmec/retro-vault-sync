@@ -1,11 +1,11 @@
 //! Puts single files in place, and keeps copies of the lists that change.
 
-use super::destination::within;
 use super::manifest::{
     Entry, Manifest, Owner, create, create_folders, remove_companion, temporary,
 };
 use super::states::in_the_way;
 use super::{PlannedFile, Reason, State, What};
+use crate::drive::within;
 use crate::durable::hand_over;
 use crate::error::IoPath;
 use crate::hash::{self, sha256_of};

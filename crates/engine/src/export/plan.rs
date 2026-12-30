@@ -4,7 +4,6 @@
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
-use super::destination::{drive_of, size_on_drive, usual_block};
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
@@ -15,11 +14,13 @@ use super::warnings::{Checker, Subject};
 use super::{Blocker, Plan, PlannedFile, PlannedGame, Reason, Request, Source, State, What};
 use crate::catalog::Catalog;
 use crate::catalog::files::FileHash;
+use crate::drive::{drive_of, size_on_drive, usual_block};
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
 use formats::model::{ExportGame, MediaType};
+use formats::paths::file_name;
 use formats::rules::{self, Target};
 use formats::systems;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -196,7 +197,7 @@ fn apart(drafts: &[Draft]) -> Vec<PlannedFile> {
             size: stored.size,
             game: Some(index),
             reason: Some(Reason::InstalledSeparately),
-            ..PlannedFile::new(super::layout::base_name(&stored.path), What::Game)
+            ..PlannedFile::new(file_name(&stored.path), What::Game)
         })
     });
     files.collect()

@@ -4,7 +4,7 @@ use crate::error::{Result, refused};
 use crate::names::place_name;
 use crate::state::{App, Open, lock};
 use crate::{import, log};
-use engine::export::destination;
+use engine::drive;
 use engine::vault::{self as engine_vault, Vault};
 use engine::{Error, backup, media};
 use serde::{Deserialize, Serialize};
@@ -132,7 +132,7 @@ pub fn restore_backup(app: &App, vault_path: PathBuf, backup_id: String) -> Resu
 pub fn vault_storage(app: &App) -> Result<VaultStorage> {
     let vault = app.vault()?;
     let games = vault.catalog.totals()?.iter().map(|total| total.games).sum();
-    let space = destination::drive_of(vault.root())?.space;
+    let space = drive::drive_of(vault.root())?.space;
     Ok(VaultStorage {
         games,
         bytes: vault.size()?,

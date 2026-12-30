@@ -4,10 +4,10 @@
 //! stop at any moment leaves at most one unfinished copy, and the last line names it. Later
 //! lines for the same path count as well, because the stop may have come before the rename.
 
-use super::destination::within;
-use super::file_names::{FileSystem, key};
 use crate::Result;
+use crate::drive::within;
 use crate::error::IoPath;
+use crate::file_names::{FileSystem, key};
 use crate::hash::{self, sha256_of};
 use crate::progress::Progress;
 use std::collections::HashMap;

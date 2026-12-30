@@ -1,6 +1,6 @@
-//! Names that the destination accepts.
+//! Names that a drive accepts.
 //!
-//! The planner passes the relative path of every file it wants to write. The answer is the
+//! An export or import passes the relative path of every file it wants to write. The answer is the
 //! path to write instead, and which files would land on each other.
 //! The same mapping must be applied to playlists, cue sheets and artwork.
 //! Names come from the files, never from an edited title.
@@ -58,13 +58,16 @@ impl FileSystem {
     }
 }
 
+/// For the vault: it moves between computers, so its names must fit on all of them.
+pub const ANY_DRIVE: &[FileSystem] = &[FileSystem::ExFat, FileSystem::Ntfs, FileSystem::Apfs];
+
 const NAME_LIMIT: usize = 255;
 /// Room kept for the file type, so that `Game.gb` and `Game.webp` are cut alike.
 const TYPE_ROOM: usize = 5;
 
 #[derive(Debug, Clone)]
 pub struct Planned {
-    /// Relative to the export root, with `/`.
+    /// Relative to the vault or the export root, with `/`.
     pub path: String,
     /// The name is part of how the game works (arcade sets, ScummVM, MSU-1).
     pub locked: bool,

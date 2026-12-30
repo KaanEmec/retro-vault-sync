@@ -2,9 +2,8 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
-use super::destination::{check_same, within};
 use super::journal::{self, ready};
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use super::manifest::Manifest;
 use super::plan::{incomplete, plan, present_games};
 use super::report::{Item, Report};
@@ -12,10 +11,12 @@ use super::states::in_the_way;
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
 use super::{Plan, PlannedFile, Reason, Source, State, What, lists, place};
 use crate::catalog::operations::OperationState;
+use crate::drive::{check_same, within};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result, arcade_list, hash};
+use formats::paths::file_name;
 use formats::write;
 use std::collections::BTreeSet;
 use std::fs;
@@ -353,7 +354,7 @@ impl<'a> Writer<'a> {
             }
             match remove_older(&self.plan.request.root, &mut self.manifest, &file, self.progress) {
                 Ok(older) => report.notes.extend(
-                    older.map(|older| (older, format!("Replaced by {}.", base_name(&file.path)))),
+                    older.map(|older| (older, format!("Replaced by {}.", file_name(&file.path)))),
                 ),
                 Err(error) => {
                     let reason = self.only_here(error)?;

@@ -3,7 +3,7 @@
 use crate::error::Result;
 use crate::names::place_name;
 use crate::state::App;
-use engine::export::destination::{self, drive_of};
+use engine::drive::{self, drive_of};
 use engine::export::place::{self, Problem};
 use formats::detect;
 use formats::rules::{self, Target};
@@ -61,7 +61,7 @@ pub struct Tried {
 }
 
 pub fn drives(_: &App) -> Result<Vec<Drive>> {
-    let drives = destination::drives()?.into_iter();
+    let drives = drive::drives()?.into_iter();
     Ok(drives
         .map(|drive| Drive {
             kind: match (drive.network, drive.removable) {

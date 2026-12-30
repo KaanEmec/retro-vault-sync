@@ -5,8 +5,6 @@ use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
 use formats::names::title_key;
-/// For the modules that still know it by this name.
-pub(super) use formats::paths::file_name as base_name;
 use formats::paths::{file_name, join, parent, resolve};
 use formats::rules::{DiscLayout, Target};
 use std::collections::BTreeSet;

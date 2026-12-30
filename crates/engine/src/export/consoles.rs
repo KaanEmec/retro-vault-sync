@@ -1,12 +1,12 @@
 //! Where this destination keeps each console. Launchers rename their folders, let settings
 //! move them, and link them to other drives.
 
-use super::destination::{link_out, resolved, within};
-use super::file_names::{self, FileSystem, Planned, key};
 use super::gather::Draft;
 use super::layout::split_type;
 use super::place::{Notice, Part};
 use super::{Blocker, Plan, PlannedFile, Reason, What};
+use crate::drive::{link_out, resolved, within};
+use crate::file_names::{self, FileSystem, Planned, key};
 use formats::minui::folder_tag;
 use formats::model::{ExportGame, Field, Moved};
 use formats::paths::file_name;

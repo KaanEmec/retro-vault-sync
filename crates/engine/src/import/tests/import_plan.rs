@@ -1,5 +1,5 @@
 use super::*;
-use crate::export::destination::{Drive, Space};
+use crate::drive::{Drive, Space};
 use crate::import::plan::{Blocker, Reason};
 use crate::testing::vault;
 use fixtures::{bytes, rom, tree, write};

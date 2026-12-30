@@ -1,8 +1,8 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
-use super::destination::{is_one_file, link_out, within};
 use super::states::in_the_way;
 use super::{PlannedGame, Reason, State};
+use crate::drive::{is_one_file, link_out, within};
 use crate::error::IoPath;
 use crate::{Error, Result};
 use formats::model::{ExportGame, Field, Fields, Note};

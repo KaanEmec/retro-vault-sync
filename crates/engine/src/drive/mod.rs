@@ -1,7 +1,7 @@
-//! What the app must know about a destination before writing, and again right before.
+//! Drives, and what must be known about a folder on one before writing, and again right before.
 
 use crate::error::IoPath;
-use crate::export::file_names::FileSystem;
+use crate::file_names::FileSystem;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
@@ -103,7 +103,7 @@ pub fn check_same(previewed: &Identity) -> Result<()> {
 }
 
 /// Whether an error is about one file, because the destination itself still answers.
-pub(super) fn is_one_file(error: &Error, root: &Path) -> bool {
+pub(crate) fn is_one_file(error: &Error, root: &Path) -> bool {
     matches!(error, Error::Io { .. }) && std::fs::read_dir(root).is_ok()
 }
 

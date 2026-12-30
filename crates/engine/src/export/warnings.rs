@@ -3,7 +3,7 @@
 //! What no source settles is kept apart in [`Checks::not_known`] and never warned about.
 
 use super::PlannedGame;
-use super::layout::{base_name, split_type};
+use super::layout::split_type;
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{FileHash, Status, StoredFile};
@@ -11,6 +11,7 @@ use crate::system_files::sources::facts;
 use formats::arcade::{self, Entry, SetList, Why};
 use formats::bios::{self, BiosFile, Found, Level, Need, Query, State};
 use formats::model::{ExportGame, Field};
+use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
@@ -121,7 +122,7 @@ impl<'a> Checker<'a> {
 
     /// An arcade set that is among the exported files. Call it for all of them first.
     pub fn add_set(&mut self, game: &PlannedGame) {
-        let name = base_name(&game.listed.entry);
+        let name = file_name(&game.listed.entry);
         self.sets.insert((game.system.clone(), split_type(name).0.to_string()));
         if game.needed {
             self.have.push((Found { name: name.into(), ..Found::default() }, None));
@@ -260,7 +261,7 @@ impl<'a> Checker<'a> {
 
     fn format(&mut self, subject: &Subject, emulator: Option<&str>) {
         let game = subject.game;
-        let kind = split_type(base_name(&game.listed.entry)).1.trim_start_matches('.');
+        let kind = split_type(file_name(&game.listed.entry)).1.trim_start_matches('.');
         // The dot in the name of a folder means nothing.
         if kind.is_empty() || !subject.starts_a_file {
             return;
@@ -292,7 +293,7 @@ impl<'a> Checker<'a> {
     /// Only a list of the sets that the emulator takes can tell. Nothing is said without one.
     fn arcade_set(&mut self, game: &PlannedGame, hashes: &[FileHash]) {
         let Some(list) = self.arcade.take() else { return };
-        let set = split_type(base_name(&game.listed.entry)).0;
+        let set = split_type(file_name(&game.listed.entry)).0;
         let entries = members(hashes);
         let version = format!("{} {}", list.name, list.version);
         let version = version.trim();
@@ -382,7 +383,7 @@ fn emulator(target: &Target, folder: &Folder, game: &ExportGame) -> Option<&'sta
 
 /// `scph5500.bin or scph5501.bin`.
 fn names(need: &Need) -> String {
-    let names: BTreeSet<&str> = need.files.iter().map(|file| base_name(&file.path)).collect();
+    let names: BTreeSet<&str> = need.files.iter().map(|file| file_name(&file.path)).collect();
     names.into_iter().collect::<Vec<_>>().join(" or ")
 }
 

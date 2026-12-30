@@ -1,11 +1,11 @@
 //! What is at the destination now, and what that means for a planned file.
 
-use super::destination::{is_one_file, link_out, within};
-use super::file_names::{FileSystem, key};
 use super::manifest::{Manifest, Owner};
 use super::{PlannedFile, Reason, Source, State, What};
 use crate::Result;
+use crate::drive::{is_one_file, link_out, within};
 use crate::error::IoPath;
+use crate::file_names::{FileSystem, key};
 use crate::hash::{self, sha256_of};
 use crate::progress::Progress;
 use formats::paths::{file_name, parent};

@@ -6,8 +6,6 @@
 pub mod artwork;
 mod assign;
 mod consoles;
-pub mod destination;
-pub mod file_names;
 mod gather;
 pub mod journal;
 mod layout;
@@ -27,7 +25,7 @@ mod transfer;
 pub mod warnings;
 pub mod write;
 
-use destination::{Identity, Space, size_on_drive};
+use crate::drive::{Identity, Space, size_on_drive};
 use formats::model::{ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};

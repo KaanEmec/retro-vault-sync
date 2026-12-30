@@ -4,7 +4,7 @@ use super::plan::{Choices, Saves};
 use super::source::Request;
 use super::stage;
 use crate::catalog::operations::{OperationKind, OperationState};
-use crate::export::destination::{Identity, identity};
+use crate::drive::{Identity, identity};
 use crate::system_files::Kept;
 use crate::vault::Vault;
 use crate::{Error, Result};

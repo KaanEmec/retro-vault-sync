@@ -5,7 +5,7 @@ use super::again::Compared;
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
 use crate::Result;
 use crate::catalog::releases::ReleaseKind;
-use crate::export::destination::{Drive, Space, check_apart, size_on_drive};
+use crate::drive::{Drive, Space, check_apart, size_on_drive};
 use formats::model::{MediaType, Note};
 use formats::systems;
 use serde::{Deserialize, Serialize};

@@ -4,7 +4,7 @@ use super::settings::{self, FoundSettings};
 use crate::catalog::files::{FileHash, FileKind};
 use crate::catalog::system::{SettingsUse, SystemGroup, SystemUse};
 use crate::copy;
-use crate::export::file_names::{self, FileSystem, Planned};
+use crate::file_names::{self, ANY_DRIVE, Planned};
 use crate::hash::{self, RAW};
 use crate::progress::Progress;
 use crate::scan::{self, FoundFile, Scan, note};
@@ -292,10 +292,9 @@ fn kept(vault: &Vault, id: i64, owner: &str, kind: &str) -> Result<Kept> {
     Ok(Kept { path, owner: owner.into(), kind: kind.into() })
 }
 
-/// A vault moves between computers, so its names must fit on all of them.
+/// The name in the vault.
 pub(crate) fn safe_name(path: &str) -> String {
     let planned = [Planned { path: path.into(), locked: false }];
-    let drives = [FileSystem::ExFat, FileSystem::Ntfs, FileSystem::Apfs];
-    let names = file_names::plan(&planned, &drives);
+    let names = file_names::plan(&planned, ANY_DRIVE);
     names.paths.into_iter().next().unwrap_or_else(|| path.into())
 }

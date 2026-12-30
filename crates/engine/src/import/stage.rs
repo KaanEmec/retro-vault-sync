@@ -5,10 +5,10 @@
 use super::known::Held;
 use super::source::SourceFile;
 use crate::catalog::files::{FileHash, FileKind, NewFile};
+use crate::drive::size_on_drive;
 use crate::durable;
 use crate::error::IoPath;
-use crate::export::destination::size_on_drive;
-use crate::export::file_names::{self, FileSystem, Planned};
+use crate::file_names::{self, ANY_DRIVE, Planned};
 use crate::hash;
 use crate::health::modified;
 use crate::progress::Progress;
@@ -22,8 +22,6 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 const CHUNK: usize = 1 << 20;
-/// Names must fit on every computer, because a vault moves between them.
-const ANY_DRIVE: &[FileSystem] = &[FileSystem::ExFat, FileSystem::Ntfs, FileSystem::Apfs];
 /// The files that are about to get their final name.
 const MOVES: &str = "moves.json";
 

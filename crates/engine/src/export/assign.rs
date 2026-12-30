@@ -1,13 +1,13 @@
 //! Gives every file its path at the destination.
 
-use super::destination::file_fits;
-use super::file_names::{self, FileSystem, Planned, key};
 use super::gather::Draft;
 use super::layout::{self, split_type};
 use super::media::{Choice, expected_size, is_picture, paths};
 use super::{PlannedFile, Reason, Source, State, What, artwork};
 use crate::Result;
 use crate::catalog::files::{Status, StoredFile};
+use crate::drive::file_fits;
+use crate::file_names::{self, FileSystem, Planned, key};
 use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::descriptors::{self, Kind};

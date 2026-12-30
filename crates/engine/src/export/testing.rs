@@ -1,6 +1,5 @@
 //! Exports to a temporary folder that counts as a FAT32 card.
 
-use super::destination::{Space, identity};
 use super::journal::begin;
 use super::place::{Look, name_rules};
 use super::plan::build;
@@ -10,6 +9,7 @@ use super::{Plan, PlannedFile, Request, Scope};
 use crate::Result;
 use crate::catalog::files::FileKind;
 use crate::catalog::releases::{NewRelease, Role};
+use crate::drive::{Space, identity};
 use crate::progress::Progress;
 use crate::testing::{game, part, put};
 use crate::vault::Vault;

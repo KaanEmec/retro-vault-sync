@@ -1,13 +1,12 @@
 //! Whether a folder can take an export, and what to know about the card in it.
 
-use super::Request;
-use super::destination::{
-    self, Drive, Identity, Space, check_apart, check_closed, drive_of, identity,
-};
-use super::file_names::FileSystem;
 use super::manifest::Manifest;
-use super::{Blocker, destination::usual_block};
+use super::{Blocker, Request};
 use crate::catalog::sources::SourcePlace;
+use crate::drive::{
+    self, Drive, Identity, Space, check_apart, check_closed, drive_of, identity, usual_block,
+};
+use crate::file_names::FileSystem;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::detect::{Found, detect};
@@ -232,7 +231,7 @@ pub(super) fn look(vault: &Vault, request: &Request, target: &Target) -> Result<
     let is_card = runs_on_card && same_place(&drive.mount, &request.root);
     let second = match is_card {
         false => None,
-        true => destination::drives()?.into_iter().find(|other| {
+        true => drive::drives()?.into_iter().find(|other| {
             let connected = other.removable && other.space.is_some() && other.mount != drive.mount;
             connected && recognise(&other.mount, target).is_some()
         }),

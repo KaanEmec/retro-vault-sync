@@ -8,7 +8,7 @@ use crate::state::{App, TaskReporter, lock};
 use crate::{database, log, vault};
 use engine::Error;
 use engine::catalog::operations::Reached;
-use engine::export::destination::{check_apart, drive_of};
+use engine::drive::{check_apart, drive_of};
 use engine::import::again::Compared;
 use engine::import::{self as engine_import, Choices, Goal, Lists, Request, Source};
 use engine::progress::Progress;

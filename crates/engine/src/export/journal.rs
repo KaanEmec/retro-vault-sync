@@ -1,11 +1,11 @@
 //! What the catalog keeps about an export: its number, how to continue it, and how to give it up.
 
-use super::destination::{Identity, check_closed, check_same};
 use super::manifest::Manifest;
 use super::report::Report;
 use super::transfer::OLD_LISTS;
 use super::{Plan, Request, place};
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::drive::{Identity, check_closed, check_same};
 use crate::vault::Vault;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};

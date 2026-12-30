@@ -9,8 +9,8 @@
 
 use crate::catalog::files::check_relative;
 use crate::catalog::{Catalog, FILE_NAME};
+use crate::drive::within;
 use crate::error::IoPath;
-use crate::export::destination::within;
 use crate::{Error, Result, backup, bin, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
