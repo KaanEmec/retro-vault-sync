@@ -6,7 +6,7 @@
 //! above and below are read as well, and never changed.
 
 use super::manifest::{Entry, FOLDER, Manifest, Owner};
-use super::places::{Places, above};
+use super::places::{OnDrive, Places, above};
 use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
@@ -95,8 +95,11 @@ impl Records {
         self.own[at].newest(below)
     }
 
-    pub fn open(&mut self, vault: &str) -> Result<()> {
-        self.own.iter_mut().try_for_each(|manifest| manifest.open(vault))
+    /// `drives` are those of the places, in their order.
+    pub fn open(&mut self, vault: &str, drives: &[OnDrive]) -> Result<()> {
+        let volume = |at| drives.get(at).map_or("", |on: &OnDrive| on.identity.volume.as_str());
+        let mut own = self.own.iter_mut().enumerate();
+        own.try_for_each(|(at, manifest)| manifest.open(vault, volume(at)))
     }
 
     /// `entry` has the path of the plan.
@@ -137,7 +140,7 @@ pub(super) fn records_around(folders: &BTreeSet<&Path>) -> impl Iterator<Item = 
     all.into_iter().filter(|folder| has_record(folder)).map(|folder| Manifest::load(folder, &[]))
 }
 
-fn has_record(folder: &Path) -> bool {
+pub(super) fn has_record(folder: &Path) -> bool {
     folder.join(FOLDER).is_dir()
 }
 

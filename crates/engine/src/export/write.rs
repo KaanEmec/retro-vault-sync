@@ -116,7 +116,7 @@ impl<'a> Writer<'a> {
         let rules = plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target));
         let rules: Vec<_> = rules.collect();
         let mut records = Records::load(&plan.places, &plan.target, &rules)?;
-        records.open(vault.id())?;
+        records.open(vault.id(), &plan.drives)?;
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.

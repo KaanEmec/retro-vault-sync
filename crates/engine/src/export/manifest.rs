@@ -3,6 +3,9 @@
 //! A text file with one line per file. A line is added just before a file gets its name, so a
 //! stop at any moment leaves at most one unfinished copy, and the last line names it. Later
 //! lines for the same path count as well, because the stop may have come before the rename.
+//!
+//! Its first line names the vault that wrote last and the drive it wrote on, so a copy of the
+//! card on another drive is known as one.
 
 use super::Reason;
 use crate::Result;
@@ -54,6 +57,8 @@ pub(super) struct Manifest {
     entries: HashMap<String, Vec<Entry>>,
     last: Option<String>,
     log: Option<File>,
+    /// The id of the drive it was written on. Records of earlier versions don't say.
+    written_on: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -89,10 +94,13 @@ impl Manifest {
             entries: HashMap::new(),
             last: None,
             log: None,
+            written_on: None,
         };
         // A line without its end was cut by a stop, and its file was never started.
         let complete = text.rfind('\n').map_or("", |end| &text[..end]);
         let is_old = complete.starts_with(OLD_HEADER);
+        let header = complete.lines().next().and_then(|line| line.strip_prefix(HEADER));
+        manifest.written_on = header.and_then(|header| header.split('\t').nth(2)).map(String::from);
         for entry in complete.lines().skip(1).filter_map(|line| parse(line, is_old)) {
             manifest.add(entry);
         }
@@ -134,8 +142,10 @@ impl Manifest {
     }
 
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
-    pub fn open(&mut self, vault: &str) -> Result<()> {
+    /// `volume` is the id of the drive.
+    pub fn open(&mut self, vault: &str, volume: &str) -> Result<()> {
         self.remove_unfinished()?;
+        self.written_on = Some(volume.into());
         let folder = within(&self.root, FOLDER)?;
         create_folders(&folder)?;
         // Without half a line at the end, and with this vault's name.
@@ -186,6 +196,10 @@ impl Manifest {
         Some(place.strip_prefix(&self.root).ok()?.to_str()?.replace('\\', "/"))
     }
 
+    pub fn written_on(&self) -> Option<&str> {
+        self.written_on.as_deref()
+    }
+
     pub fn forget(&mut self, path: &str) {
         self.entries.remove(&key(path, &self.rules));
     }
@@ -197,7 +211,9 @@ impl Manifest {
         let lines: String = entries.into_iter().map(line).collect();
         let new = self.path.with_extension("new");
         let mut file = create(&new)?;
-        file.write_all(format!("{HEADER}\t{vault}\n{lines}").as_bytes()).at(&new)?;
+        let drive =
+            self.written_on.as_ref().map(|volume| format!("\t{volume}")).unwrap_or_default();
+        file.write_all(format!("{HEADER}\t{vault}{drive}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
         remove_companion(&new);
         fs::rename(&new, &self.path).at(&self.path)
@@ -313,7 +329,8 @@ mod tests {
             let mut manifest = Manifest::load(card.path(), &[]).unwrap();
             let entry = manifest.newest("ROMs/gba/Orbit.gba").unwrap();
             assert_eq!((entry.size, &*entry.made_from, &*entry.games), (5, "bb", ""));
-            manifest.open("vault").unwrap();
+            manifest.open("vault", "card").unwrap();
         }
+        assert_eq!(Manifest::load(card.path(), &[]).unwrap().written_on(), Some("card"));
     }
 }
