@@ -174,7 +174,7 @@ impl<'a> Writer<'a> {
             files.filter(|(_, f)| wanted(f.what) && plan.is_written(f)).map(|(i, _)| i).collect()
         };
         for index in of_kind(&self.plan, |what| !matches!(what, What::Media(_) | What::List)) {
-            let bytes = self.bytes(index);
+            let bytes = self.keep_settings(index).and_then(|()| self.bytes(index));
             self.send_planned(index, bytes, report)?;
         }
         let media = of_kind(&self.plan, |what| matches!(what, What::Media(_)));
@@ -383,6 +383,16 @@ impl<'a> Writer<'a> {
         }
         places.folders().try_for_each(|folder| forget_oldest(folder, &self.kept_in))?;
         Ok(stale)
+    }
+
+    /// A settings file that is there is kept before it changes, as a list is.
+    fn keep_settings(&self, index: usize) -> Result<()> {
+        let file = &self.plan.files[index];
+        let is_there = || self.plan.places.within(&file.path).is_ok_and(|place| place.is_file());
+        match file.what == What::Settings && is_there() {
+            true => self.keep_old(&file.path),
+            false => Ok(()),
+        }
     }
 
     /// In the place that the list lies in.

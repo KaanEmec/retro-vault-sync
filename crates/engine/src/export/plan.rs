@@ -4,6 +4,7 @@
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
+use super::emulators;
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
@@ -76,7 +77,9 @@ pub(super) fn build(
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
         let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
-        let checker = Checker::new(catalog, target, arcade)?;
+        let consoles = request.emulators.consoles.iter();
+        let consoles = consoles.map(|(system, chosen)| (system.clone(), chosen.name.clone()));
+        let checker = Checker::new(catalog, target, arcade, consoles.collect())?;
         let hashes = set_hashes(catalog, &checker, &drafts)?;
         Ok((drafts, losses, checker, hashes))
     })?;
@@ -95,6 +98,12 @@ pub(super) fn build(
     for copy in system_files {
         let file = assigner.copy(&copy.path, What::SystemFile, &copy.file);
         if assigner.take(&file, "A system file") {
+            files.push(file);
+        }
+    }
+    for (path, stored) in emulators::settings_files(catalog, target, &request, &drafts)? {
+        let file = assigner.copy(&path, What::Settings, &stored);
+        if assigner.take(&file, "A settings file") {
             files.push(file);
         }
     }

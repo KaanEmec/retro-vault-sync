@@ -8,6 +8,7 @@ mod assign;
 pub mod check;
 mod consoles;
 pub mod destinations;
+pub mod emulators;
 mod gather;
 #[cfg(test)]
 mod given_up;
@@ -73,6 +74,35 @@ pub struct Request {
     /// DAT file of the arcade sets that the destination's emulator takes.
     #[serde(default)]
     pub arcade_list: Option<PathBuf>,
+    /// Emulators the person chose for consoles and games at this destination.
+    #[serde(default, skip_serializing_if = "Emulators::is_empty")]
+    pub emulators: Emulators,
+}
+
+/// The emulators chosen at one destination, as its target lists them. A game's choice comes
+/// before its console's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Emulators {
+    /// By console id.
+    pub consoles: BTreeMap<String, Chosen>,
+    /// By release id.
+    pub games: BTreeMap<i64, Chosen>,
+}
+
+impl Emulators {
+    pub fn is_empty(&self) -> bool {
+        self.consoles.is_empty() && self.games.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Chosen {
+    /// As the target lists it, such as `SwanStation` or `libretro/swanstation`.
+    pub name: String,
+    /// The set of the vault's kept settings that goes along, by its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
 }
 
 /// Whole consoles, with single games added and taken out.
@@ -189,6 +219,8 @@ pub struct PlannedFile {
 pub enum What {
     Game,
     SystemFile,
+    /// Kept settings of a chosen emulator.
+    Settings,
     /// An empty file the target needs, such as `.nomedia`.
     Marker,
     Media(MediaType),
