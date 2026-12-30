@@ -170,22 +170,78 @@ pub fn source(id: &str) -> Result<&'static Source> {
         .ok_or_else(|| Error::Invalid(format!("{id} is no database the app knows")))
 }
 
-/// The site of an address, without `www.`.
-pub fn host(url: &str) -> &str {
+/// The site of an address, in lower case and without `www.`.
+pub fn host(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?']).next().unwrap_or(rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-    let host = host.split(':').next().unwrap_or(host);
-    host.strip_prefix("www.").unwrap_or(host)
+    let host = host.split(':').next().unwrap_or(host).to_ascii_lowercase();
+    let host = host.trim_end_matches('.');
+    host.strip_prefix("www.").unwrap_or(host).to_string()
 }
 
 pub fn is_blocked(url: &str) -> bool {
-    BLOCKED.contains(&host(url))
+    BLOCKED.contains(&host(url).as_str())
+}
+
+/// Refuses an address that the app must not ask: one that isn't HTTPS, or a blocked site.
+fn allowed(url: &str) -> Result<()> {
+    // Plain HTTP only reaches the pretend sites of the tests.
+    if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1:") {
+        return Err(failed(url, "not an HTTPS address"));
+    }
+    if is_blocked(url) {
+        return Err(failed(url, "this site doesn't let apps download"));
+    }
+    Ok(())
+}
+
+/// Redirects followed for one request. GitHub sends a release asset on once.
+const MAX_HOPS: usize = 3;
+
+/// Sends one request and follows a few redirects, checking each address before asking it.
+fn call(
+    agent: &ureq::Agent,
+    head: bool,
+    url: &str,
+    headers: &[(&str, &str)],
+) -> Result<ureq::http::Response<ureq::Body>> {
+    let mut url = url.to_string();
+    for _ in 0..=MAX_HOPS {
+        allowed(&url)?;
+        let mut request = if head { agent.head(&url) } else { agent.get(&url) };
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request
+            .config()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .build()
+            .call()
+            .map_err(|e| failed(&url, e))?;
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Ok(response);
+        }
+        let location = response.headers().get("location").and_then(|v| v.to_str().ok());
+        let location = location.ok_or_else(|| failed(&url, "the site sent elsewhere"))?;
+        url = match location.strip_prefix('/') {
+            Some(path) => {
+                let (scheme, rest) = url.split_once("://").unwrap_or(("https", &url));
+                let site = rest.split('/').next().unwrap_or(rest);
+                format!("{scheme}://{site}/{path}")
+            }
+            None => location.to_string(),
+        };
+    }
+    Err(failed(&url, "the site sent elsewhere too often"))
 }
 
 /// One file to fetch.
 struct Remote {
     url: String,
+    /// What the app remembers it by: its address, or for MAME the address of the release.
+    key: String,
     /// The file's name, which says how to read it.
     name: String,
     /// What the site said the file was, when that is known before asking for it.
@@ -195,7 +251,10 @@ struct Remote {
 /// Whether `source` has anything for these consoles of the vault. Nothing is asked.
 pub fn is_offered(source: &Source, systems: &[String]) -> bool {
     match source.how {
-        How::Redump | How::Libretro => !per_console(source, systems).is_empty(),
+        How::Redump => !per_console(source, systems).is_empty(),
+        // Its lists name no games, so they bring nothing before J25.4 reads their details
+        // (D-86).
+        How::Libretro => false,
         How::Arcade | How::MameRelease => systems.iter().any(|s| arcade::has_sets(s)),
         How::Person => true,
     }
@@ -203,10 +262,9 @@ pub fn is_offered(source: &Source, systems: &[String]) -> bool {
 
 /// The lists of a per-console source for these consoles, each with the file name it gets.
 fn per_console(source: &Source, systems: &[String]) -> Vec<Remote> {
-    let at = |path: String, name: String| Remote {
-        url: source.address.replace("{}", &path),
-        name,
-        tag: None,
+    let at = |path: String, name: String| {
+        let url = source.address.replace("{}", &path);
+        Remote { key: url.clone(), url, name, tag: None }
     };
     match source.how {
         How::Redump => rows(LISTS)
@@ -249,27 +307,36 @@ fn encoded(part: &str) -> String {
         .collect()
 }
 
+/// What the app remembers of `source` for these consoles, asking no site.
+fn keys(source: &Source, systems: &[String]) -> Vec<String> {
+    if !is_offered(source, systems) || source.how == How::Person {
+        return Vec::new();
+    }
+    match source.how {
+        How::Arcade | How::MameRelease => vec![source.address.to_string()],
+        _ => per_console(source, systems).into_iter().map(|remote| remote.key).collect(),
+    }
+}
+
 /// What to fetch of `source` for these consoles. Only MAME's release is asked about first.
-fn remotes(source: &Source, systems: &[String]) -> Result<Vec<Remote>> {
+fn remotes(agent: &ureq::Agent, source: &Source, systems: &[String]) -> Result<Vec<Remote>> {
     if source.how == How::Person {
         return Err(Error::Refused(format!(
             "{} doesn't let apps download. Download it in the browser, then add the file.",
             source.name
         )));
     }
-    if is_blocked(source.address) {
-        return Err(failed(source.address, "this site doesn't let apps download"));
-    }
+    allowed(source.address)?;
     if !is_offered(source, systems) {
         return Ok(Vec::new());
     }
     Ok(match source.how {
         How::Arcade => {
             let extension = source.address.rsplit_once('.').map_or("", |(_, e)| e);
-            let name = format!("{}.{extension}", source.id);
-            vec![Remote { url: source.address.into(), name, tag: None }]
+            let (url, name) = (source.address.to_string(), format!("{}.{extension}", source.id));
+            vec![Remote { key: url.clone(), url, name, tag: None }]
         }
-        How::MameRelease => vec![release_asset(source.address)?],
+        How::MameRelease => vec![release_asset(agent, source.address)?],
         _ => per_console(source, systems),
     })
 }
@@ -287,15 +354,8 @@ struct Asset {
 }
 
 /// MAME's `-listxml` of the newest release, as `mame0289lx.zip`.
-fn release_asset(url: &str) -> Result<Remote> {
-    let response = agent(url)?
-        .get(url)
-        .header("Accept", "application/vnd.github+json")
-        .config()
-        .http_status_as_error(false)
-        .build()
-        .call()
-        .map_err(|e| failed(url, e))?;
+fn release_asset(agent: &ureq::Agent, url: &str) -> Result<Remote> {
+    let response = call(agent, false, url, &[("Accept", "application/vnd.github+json")])?;
     answered(url, response.status().as_u16())?;
     let mut body = String::new();
     let reader = response.into_body().into_reader();
@@ -303,7 +363,9 @@ fn release_asset(url: &str) -> Result<Remote> {
     let release: Release = serde_json::from_str(&body).map_err(|e| failed(url, e))?;
     let asset = release.assets.into_iter().find(|asset| asset.name.ends_with("lx.zip"));
     let asset = asset.ok_or_else(|| failed(url, "the newest release has no list"))?;
-    Ok(Remote { url: asset.url, name: asset.name, tag: Some(asset.id.to_string()) })
+    allowed(&asset.url)?;
+    let tag = Some(asset.id.to_string());
+    Ok(Remote { url: asset.url, key: url.into(), name: asset.name, tag })
 }
 
 /// Fails unless the site answered with the file.
@@ -325,17 +387,19 @@ fn tag_of(response: &ureq::http::Response<ureq::Body>) -> String {
 /// Ends a tag that is only a size, which can't tell two files apart.
 const SIZE: &str = "bytes";
 
-/// What the app remembers per source, in `downloads.json` beside the added files.
+/// What the app remembers of one added file, in `downloads.json` beside the added databases.
+/// The databases serve every vault on this computer, so each holds the lists of its own.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Known {
-    /// The day it last asked the site, as days since 1970.
+    /// What the site said the file was when it was added.
+    tag: String,
+    /// The day the app last asked the site, as days since 1970.
     asked: u64,
     changed: bool,
-    /// What the site said each file was when it was downloaded, by address.
-    files: BTreeMap<String, String>,
 }
 
-type Memory = BTreeMap<String, Known>;
+/// By source, then by the file's key.
+type Memory = BTreeMap<String, BTreeMap<String, Known>>;
 
 fn memory_of(folder: &Path) -> PathBuf {
     folder.join("downloads.json")
@@ -356,14 +420,35 @@ fn remember(folder: &Path, memory: &Memory) -> Result<()> {
     Ok(())
 }
 
+/// What the sites said of a download. [`database_files::add`] remembers it after the yes.
+#[derive(Debug)]
+pub struct Downloaded {
+    source: &'static str,
+    day: u64,
+    /// By the file's key.
+    tags: BTreeMap<String, String>,
+}
+
+impl Downloaded {
+    pub(super) fn remember(self, folder: &Path) -> Result<()> {
+        let mut memory = recall(folder);
+        let known = memory.entry(self.source.into()).or_default();
+        for (key, tag) in self.tags {
+            known.insert(key, Known { tag, asked: self.day, changed: false });
+        }
+        remember(folder, &memory)
+    }
+}
+
 /// Days since 1970, in UTC.
 pub fn today() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400)
 }
 
-/// Whether a list of a downloaded source changed on its site since it was downloaded, `None`
-/// for a source that was never downloaded. The site is asked at most once a day: the answer of
-/// the day's first question stands until the next day.
+/// Whether a list of `source` that was added for these consoles changed on its site since,
+/// `None` when none was added. Each list is asked about at most once a day: the answer of the
+/// day's first question stands until the next day, and a question that fails keeps the
+/// answer before it.
 pub fn check(
     source: &Source,
     systems: &[String],
@@ -372,53 +457,56 @@ pub fn check(
 ) -> Result<Option<bool>> {
     let mut memory = recall(folder);
     let Some(known) = memory.get_mut(source.id) else { return Ok(None) };
-    if known.asked == today {
-        return Ok(Some(known.changed));
+    let keys: Vec<String> =
+        keys(source, systems).into_iter().filter(|key| known.contains_key(key)).collect();
+    let due: Vec<String> = keys.iter().filter(|key| known[*key].asked != today).cloned().collect();
+    if keys.is_empty() {
+        return Ok(None);
     }
-    // Asked, also when the site doesn't answer.
-    known.asked = today;
-    known.changed = false;
-    let files = known.files.clone();
-    remember(folder, &memory)?;
-    let changed = ask(source, systems, &files)?;
-    memory.entry(source.id.into()).or_default().changed = changed;
-    remember(folder, &memory)?;
-    Ok(Some(changed))
+    if !due.is_empty() {
+        for key in &due {
+            known.get_mut(key).expect("kept above").asked = today;
+        }
+        // Asked, also when the site doesn't answer.
+        remember(folder, &memory)?;
+        let agent = agent(source.address)?;
+        for key in &due {
+            let now = tag_now(&agent, source, key);
+            let file = memory.get_mut(source.id).and_then(|known| known.get_mut(key));
+            let file = file.expect("kept above");
+            match now {
+                Ok(Some(tag)) => file.changed = tag != file.tag,
+                // A list that the site no longer has has nothing new.
+                Ok(None) => {}
+                Err(error) => {
+                    remember(folder, &memory)?;
+                    return Err(error);
+                }
+            }
+        }
+        remember(folder, &memory)?;
+    }
+    let known = &memory[source.id];
+    Ok(Some(keys.iter().any(|key| known[key].changed)))
 }
 
-/// Whether any file differs from what was downloaded, one request at a time.
-fn ask(source: &Source, systems: &[String], files: &BTreeMap<String, String>) -> Result<bool> {
-    for remote in remotes(source, systems)? {
-        let tag = match remote.tag {
-            Some(tag) => tag,
-            None => {
-                let url = &remote.url;
-                let response = agent(url)?
-                    .head(url)
-                    .config()
-                    .http_status_as_error(false)
-                    .build()
-                    .call()
-                    .map_err(|e| failed(url, e))?;
-                // A console that the site has no list for has nothing new.
-                if response.status() == 404 {
-                    continue;
-                }
-                answered(url, response.status().as_u16())?;
-                tag_of(&response)
-            }
-        };
-        if files.get(&remote.url) != Some(&tag) {
-            return Ok(true);
-        }
+/// What the site says the file of `key` is now, `None` when it has no such file.
+fn tag_now(agent: &ureq::Agent, source: &Source, key: &str) -> Result<Option<String>> {
+    if source.how == How::MameRelease {
+        return Ok(release_asset(agent, key)?.tag);
     }
-    Ok(false)
+    let response = call(agent, true, key, &[])?;
+    if response.status() == 404 {
+        return Ok(None);
+    }
+    answered(key, response.status().as_u16())?;
+    Ok(Some(tag_of(&response)))
 }
 
 /// Downloads `source` for these consoles of the vault into `folder`, the folder of added
 /// databases, and reads it as [`database_files::read`] reads a file from the computer. Call it
-/// only after the person said yes. Nothing is added before [`database_files::add`]. A stopped
-/// download is continued by the next call.
+/// only after the person said yes. Nothing is added or remembered before
+/// [`database_files::add`]. A stopped download is continued by the next call.
 pub fn download(
     source: &Source,
     systems: &[String],
@@ -426,7 +514,8 @@ pub fn download(
     today: u64,
     progress: &dyn Progress,
 ) -> Result<Prepared> {
-    let remotes = remotes(source, systems)?;
+    let agent = agent(source.address)?;
+    let remotes = remotes(&agent, source, systems)?;
     if remotes.is_empty() {
         return Err(Error::Refused(format!(
             "{} has nothing for the consoles in this vault.",
@@ -439,9 +528,9 @@ pub fn download(
         progress.check()?;
         progress.report("database-file", index as u64, remotes.len() as u64, &remote.name);
         let place = downloads.join(format!("{:08x}", crc32fast::hash(remote.url.as_bytes())));
-        let Some((path, tag)) = fetch(remote, &place, progress)? else { continue };
+        let Some((path, tag)) = fetch(&agent, remote, &place, progress)? else { continue };
         paths.push(path);
-        tags.insert(remote.url.clone(), remote.tag.clone().unwrap_or(tag));
+        tags.insert(remote.key.clone(), remote.tag.clone().unwrap_or(tag));
     }
     if paths.is_empty() {
         return Err(Error::Refused(format!(
@@ -452,19 +541,25 @@ pub fn download(
     let read = database_files::read_files(source.name, source.credit, &paths, folder, progress);
     // The staged database holds what was read. Only an unfinished download stays.
     for path in &paths {
-        fs::remove_file(path).at(path)?;
-        let _ = path.parent().map(fs::remove_dir);
+        discard(path.parent().unwrap_or(path))?;
     }
-    let prepared = read?;
-    let mut memory = recall(folder);
-    memory.insert(source.id.into(), Known { asked: today, changed: false, files: tags });
-    remember(folder, &memory)?;
+    let mut prepared = read?;
+    prepared.downloaded = Some(Downloaded { source: source.id, day: today, tags });
     Ok(prepared)
+}
+
+/// Removes what is left of one download.
+fn discard(place: &Path) -> Result<()> {
+    match fs::remove_dir_all(place) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e).at(place),
+        _ => Ok(()),
+    }
 }
 
 /// Fetches one file into `place`, continuing an unfinished one when the site still has the
 /// same file. Returns the file and what the site said it is, `None` when it has no such file.
 fn fetch(
+    agent: &ureq::Agent,
     remote: &Remote,
     place: &Path,
     progress: &dyn Progress,
@@ -474,31 +569,38 @@ fn fetch(
     let (part, said) = (place.join("download.part"), place.join("download.tag"));
     let mut have = fs::metadata(&part).map_or(0, |m| m.len());
     let before = fs::read_to_string(&said).unwrap_or_default();
-    let mut request = agent(url)?.get(url);
+    let mut headers = Vec::new();
     if remote.tag.is_some() {
-        request = request.header("Accept", "application/octet-stream");
+        headers.push(("Accept", "application/octet-stream".to_string()));
     }
     // Without a tag the app can't tell whether the rest belongs to the same file.
     if have > 0 && !before.is_empty() && !before.ends_with(SIZE) {
-        request = request.header("Range", &format!("bytes={have}-")).header("If-Range", &before);
+        headers.push(("Range", format!("bytes={have}-")));
+        headers.push(("If-Range", before.clone()));
     }
-    let response =
-        request.config().http_status_as_error(false).build().call().map_err(|e| failed(url, e))?;
+    let headers: Vec<(&str, &str)> = headers.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    let response = call(agent, false, url, &headers)?;
     if response.status() == 404 {
+        discard(place)?;
         return Ok(None);
     }
     answered(url, response.status().as_u16())?;
     let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
     let range = header("content-range").unwrap_or_default();
     let resumed = response.status() == 206 && range.starts_with(&format!("bytes {have}-"));
-    if response.status() == 206 && !resumed {
-        return Err(failed(url, "the site sent another part than asked"));
-    }
     let length: Option<u64> = header("content-length").and_then(|v| v.parse().ok());
     let total = match resumed {
         true => range.rsplit_once('/').and_then(|(_, total)| total.parse().ok()),
         false => length,
     };
+    if response.status() == 206 && !resumed {
+        discard(place)?;
+        return Err(failed(url, "the site sent another part than asked"));
+    }
+    if total.is_some_and(|total| total > MAX_DOWNLOAD) {
+        discard(place)?;
+        return Err(failed(url, "the file is far larger than any list"));
+    }
     let tag = if resumed { before } else { tag_of(&response) };
     if !resumed {
         have = 0;
@@ -526,7 +628,7 @@ fn fetch(
         have += read as u64;
         if have > MAX_DOWNLOAD || total.is_some_and(|total| have > total) {
             drop(file);
-            fs::remove_file(&part).at(&part)?;
+            discard(place)?;
             return Err(failed(url, "the file is larger than announced"));
         }
         file.write_all(&buffer[..read]).at(&part)?;
@@ -542,12 +644,12 @@ fn fetch(
     Ok(Some((path, tag)))
 }
 
-/// The name with an extension that says what the file is: Redump's address names a console
-/// and sends a zip.
+/// A name with an extension that says what the file is: Redump's address names a console and
+/// sends a zip. Only plain letters stay, so that a name from a site is never a path.
 fn named(name: &str, file: &Path) -> Result<String> {
-    // A name from a site stays in its folder.
-    let name = name.replace(['/', '\\'], "-");
-    let name = if name.starts_with('.') { format!("list{name}") } else { name };
+    let safe = |c: char| c.is_ascii_alphanumeric() || " ._()-".contains(c);
+    let name: String = name.chars().map(|c| if safe(c) { c } else { '_' }).collect();
+    let name = if name.is_empty() || name.starts_with('.') { format!("list{name}") } else { name };
     let mut magic = [0; 4];
     let zip = File::open(file).at(file)?.read_exact(&mut magic).is_ok() && magic == *b"PK\x03\x04";
     let lower = name.to_ascii_lowercase();
@@ -556,6 +658,6 @@ fn named(name: &str, file: &Path) -> Result<String> {
         false if ![".dat", ".xml", ".ini"].iter().any(|e| lower.ends_with(e)) => {
             format!("{name}.dat")
         }
-        _ => name.to_string(),
+        _ => name,
     })
 }

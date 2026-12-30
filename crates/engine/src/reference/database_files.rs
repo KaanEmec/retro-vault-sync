@@ -18,6 +18,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use tempfile::NamedTempFile;
 
+use super::database_sources::Downloaded;
 use super::write::{self, ListRow, SCHEMA};
 use crate::error::IoPath;
 use crate::progress::Progress;
@@ -38,6 +39,8 @@ pub struct Prepared {
     staged: NamedTempFile,
     /// The game lists of each console.
     lists: HashMap<String, Vec<i64>>,
+    /// What the sites said of the downloaded files, remembered once it is added.
+    pub(super) downloaded: Option<Downloaded>,
 }
 
 /// The lists of one console, as their names call it.
@@ -186,7 +189,8 @@ pub(crate) fn read_files(
     let consoles =
         consoles.into_values().map(|(console, games)| Console { games: games.len(), ..console });
     let name = name.to_string();
-    Ok(Prepared { name, consoles: consoles.collect(), support, skipped, staged, lists })
+    let consoles = consoles.collect();
+    Ok(Prepared { name, consoles, support, skipped, staged, lists, downloaded: None })
 }
 
 /// Details of sets by name, from support files. Only added files have them: the project's
@@ -432,6 +436,9 @@ pub fn add(
     let id = format!("{next:04}");
     let path = folder.join(format!("{id}.sqlite"));
     prepared.staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
+    if let Some(downloaded) = prepared.downloaded {
+        downloaded.remember(folder)?;
+    }
     Ok(id)
 }
 

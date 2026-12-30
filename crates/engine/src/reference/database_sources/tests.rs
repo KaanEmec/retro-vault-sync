@@ -14,6 +14,8 @@ struct Page {
     body: Vec<u8>,
     etag: String,
     status: u16,
+    /// Headers of an answer without a body, such as `Location`.
+    extra: String,
 }
 
 /// A pretend site on this computer. It records what it was asked and can cut off one answer.
@@ -56,13 +58,13 @@ impl Site {
                     );
                     continue;
                 };
-                if page.status != 200 {
+                if page.status != 200 || !page.extra.is_empty() {
+                    let (status, extra) = (page.status, &page.extra);
+                    let length =
+                        if extra.contains("Content-Length") { "" } else { "Content-Length: 0\r\n" };
                     let _ = stream.write_all(
-                        format!(
-                            "HTTP/1.1 {} Wait\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                            page.status
-                        )
-                        .as_bytes(),
+                        format!("HTTP/1.1 {status} X\r\n{extra}{length}Connection: close\r\n\r\n")
+                            .as_bytes(),
                     );
                     continue;
                 }
@@ -96,7 +98,14 @@ impl Site {
     }
 
     fn put(&self, path: &str, body: &[u8], etag: &str) {
-        let page = Page { body: body.to_vec(), etag: format!("\"{etag}\""), status: 200 };
+        let etag = format!("\"{etag}\"");
+        let page = Page { body: body.to_vec(), etag, status: 200, extra: String::new() };
+        self.pages.lock().unwrap().insert(path.into(), page);
+    }
+
+    /// An answer without a body.
+    fn answer(&self, path: &str, status: u16, extra: &str) {
+        let page = Page { body: Vec::new(), etag: String::new(), status, extra: extra.into() };
         self.pages.lock().unwrap().insert(path.into(), page);
     }
 
@@ -115,6 +124,16 @@ impl Site {
         let address = format!("{}{path}", self.base).leak();
         Source { address, ..source(id).unwrap().clone() }
     }
+}
+
+/// Adds a download as the person would, giving the arcade to a list without a console.
+fn keep(prepared: Prepared, folder: &Path) {
+    let answers = prepared
+        .consoles
+        .iter()
+        .map(|c| (c.name.clone(), Some(c.system.clone().unwrap_or("arcade".into()))))
+        .collect();
+    add(prepared, folder, &answers).unwrap();
 }
 
 fn systems(ids: &[&str]) -> Vec<String> {
@@ -221,7 +240,7 @@ fn a_request_names_only_the_app_and_its_version() {
     let dir = tempfile::tempdir().unwrap();
     *site.cut.lock().unwrap() = Some(40);
     assert!(download(&fbneo, &systems(&["arcade"]), dir.path(), 1, &()).is_err());
-    download(&fbneo, &systems(&["arcade"]), dir.path(), 1, &()).unwrap();
+    keep(download(&fbneo, &systems(&["arcade"]), dir.path(), 1, &()).unwrap(), dir.path());
     check(&fbneo, &systems(&["arcade"]), dir.path(), 2).unwrap();
     let requests = site.requests.lock().unwrap();
     assert_eq!(requests.len(), 3);
@@ -247,7 +266,9 @@ fn a_second_check_on_the_same_day_makes_no_request() {
     let vault = systems(&["psx"]);
 
     assert_eq!(check(&redump, &vault, dir.path(), 10).unwrap(), None, "never downloaded");
-    download(&redump, &vault, dir.path(), 10, &()).unwrap();
+    drop(download(&redump, &vault, dir.path(), 10, &()).unwrap());
+    assert_eq!(check(&redump, &vault, dir.path(), 10).unwrap(), None, "never added");
+    keep(download(&redump, &vault, dir.path(), 10, &()).unwrap(), dir.path());
     site.asked();
     assert_eq!(check(&redump, &vault, dir.path(), 10).unwrap(), Some(false));
     assert!(site.asked().is_empty(), "the download asked today");
@@ -269,7 +290,7 @@ fn a_site_that_asks_to_wait_is_not_asked_again_that_day() {
     let redump = site.source("redump", "/datfile/{}");
     let dir = tempfile::tempdir().unwrap();
     let vault = systems(&["psx"]);
-    download(&redump, &vault, dir.path(), 1, &()).unwrap();
+    keep(download(&redump, &vault, dir.path(), 1, &()).unwrap(), dir.path());
     site.refuse("/datfile/PSX", 429);
     site.asked();
     let error = check(&redump, &vault, dir.path(), 2).unwrap_err();
@@ -346,6 +367,7 @@ fn mames_list_comes_from_its_newest_release_and_only_for_a_vault_with_arcade_gam
             && requests[1].contains("application/octet-stream")
     );
 
+    keep(prepared, dir.path());
     // The release says whether the list changed, without fetching it.
     assert_eq!(check(&mame, &systems(&["arcade"]), dir.path(), 2).unwrap(), Some(false));
     assert_eq!(site.asked(), ["GET /releases/latest HTTP/1.1"]);
@@ -383,7 +405,126 @@ fn libretro_lists_come_only_from_its_own_folders_for_the_consoles_in_the_vault()
     let expected: Vec<String> =
         LIBRETRO_FOLDERS.iter().map(|folder| format!("{base}/{folder}/{snes}")).collect();
     assert_eq!(urls, expected);
-    assert!(!is_offered(libretro, &systems(&["arcade"])));
+    // Hidden until J25.4 reads its details (D-86).
+    assert!(!is_offered(libretro, &systems(&["snes"])));
+    let dir = tempfile::tempdir().unwrap();
+    let refused = download(libretro, &systems(&["snes"]), dir.path(), 1, &());
+    assert!(matches!(refused, Err(Error::Refused(_))));
     let shared = per_console(libretro, &systems(&["snes", "snes"]));
     assert_eq!(shared.len(), LIBRETRO_FOLDERS.len(), "a shared list is fetched once");
+}
+
+#[test]
+fn a_redirect_is_followed_only_to_an_https_site_that_allows_apps() {
+    let site = Site::start();
+    site.put(
+        "/fbneo.dat",
+        logiqx("FinalBurn Neo - Arcade Games", &[("orbitk", 3)]).as_bytes(),
+        "a",
+    );
+    site.answer("/moved", 302, "Location: /fbneo.dat\r\n");
+    let arcade = systems(&["arcade"]);
+    let dir = tempfile::tempdir().unwrap();
+    let prepared = download(&site.source("fbneo", "/moved"), &arcade, dir.path(), 1, &()).unwrap();
+    assert_eq!(prepared.consoles[0].games, 1);
+    assert_eq!(site.asked(), ["GET /moved HTTP/1.1", "GET /fbneo.dat HTTP/1.1"]);
+
+    // Refused before any request goes there.
+    for to in [
+        "https://github.com/mamedev/mame/releases/download/mame0289/mame0289lx.zip",
+        "https://WWW.TosecDev.org./downloads",
+        "http://lists.example/fbneo.dat",
+    ] {
+        site.answer("/moved", 302, &format!("Location: {to}\r\n"));
+        let error = download(&site.source("fbneo", "/moved"), &arcade, dir.path(), 1, &());
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("doesn't let apps") || error.contains("not an HTTPS"), "{error}");
+        assert_eq!(site.asked(), ["GET /moved HTTP/1.1"]);
+    }
+    site.answer("/loop", 302, "Location: /loop\r\n");
+    assert!(download(&site.source("fbneo", "/loop"), &arcade, dir.path(), 1, &()).is_err());
+    assert_eq!(site.asked().len(), MAX_HOPS + 1);
+}
+
+#[test]
+fn a_release_asset_on_a_blocked_site_is_refused() {
+    let site = Site::start();
+    let release = r#"{"assets":[{"id":7,"name":"mame0289lx.zip",
+        "url":"https://github.com/mamedev/mame/releases/download/mame0289/mame0289lx.zip"}]}"#;
+    site.put("/releases/latest", release.as_bytes(), "r");
+    let dir = tempfile::tempdir().unwrap();
+    let mame = site.source("mame", "/releases/latest");
+    let error = download(&mame, &systems(&["arcade"]), dir.path(), 1, &()).unwrap_err();
+    assert!(error.to_string().contains("doesn't let apps"), "{error}");
+    assert_eq!(site.asked(), ["GET /releases/latest HTTP/1.1"]);
+}
+
+#[test]
+fn each_vault_is_asked_only_about_the_lists_it_added() {
+    let site = Site::start();
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 1)]), "a");
+    site.put("/datfile/PS2", &redump("Sony - PlayStation 2", &[("Orbit Racer 2", 2)]), "b");
+    let lists = site.source("redump", "/datfile/{}");
+    // The added databases serve every vault on this computer.
+    let dir = tempfile::tempdir().unwrap();
+    let (one, two) = (systems(&["psx"]), systems(&["ps2"]));
+    keep(download(&lists, &one, dir.path(), 1, &()).unwrap(), dir.path());
+    keep(download(&lists, &two, dir.path(), 1, &()).unwrap(), dir.path());
+    site.asked();
+
+    assert_eq!(check(&lists, &one, dir.path(), 2).unwrap(), Some(false));
+    assert_eq!(site.asked(), ["HEAD /datfile/PSX HTTP/1.1"]);
+    assert_eq!(check(&lists, &two, dir.path(), 2).unwrap(), Some(false));
+    assert_eq!(site.asked(), ["HEAD /datfile/PS2 HTTP/1.1"]);
+    // A console whose list was never added is not asked about.
+    let three = systems(&["psx", "ps2", "saturn"]);
+    assert_eq!(check(&lists, &three, dir.path(), 3).unwrap(), Some(false));
+    let mut asked = site.asked();
+    asked.sort();
+    assert_eq!(asked, ["HEAD /datfile/PS2 HTTP/1.1", "HEAD /datfile/PSX HTTP/1.1"]);
+    assert_eq!(check(&lists, &systems(&["saturn"]), dir.path(), 4).unwrap(), None);
+    assert!(site.asked().is_empty());
+
+    site.put("/datfile/PS2", &redump("Sony - PlayStation 2", &[("Orbit Racer 2", 3)]), "c");
+    assert_eq!(check(&lists, &two, dir.path(), 5).unwrap(), Some(true));
+    assert_eq!(check(&lists, &one, dir.path(), 5).unwrap(), Some(false));
+}
+
+#[test]
+fn a_check_that_fails_keeps_a_known_update() {
+    let site = Site::start();
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 1)]), "a");
+    let lists = site.source("redump", "/datfile/{}");
+    let dir = tempfile::tempdir().unwrap();
+    let vault = systems(&["psx"]);
+    keep(download(&lists, &vault, dir.path(), 1, &()).unwrap(), dir.path());
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 2)]), "b");
+    assert_eq!(check(&lists, &vault, dir.path(), 2).unwrap(), Some(true));
+    // The site fails on the next day.
+    site.refuse("/datfile/PSX", 500);
+    assert!(check(&lists, &vault, dir.path(), 3).is_err());
+    assert_eq!(check(&lists, &vault, dir.path(), 3).unwrap(), Some(true));
+}
+
+#[test]
+fn a_file_announced_far_larger_than_any_list_is_refused_before_it_is_read() {
+    let site = Site::start();
+    site.answer("/fbneo.dat", 200, &format!("Content-Length: {}\r\n", MAX_DOWNLOAD + 1));
+    let dir = tempfile::tempdir().unwrap();
+    let fbneo = site.source("fbneo", "/fbneo.dat");
+    let error = download(&fbneo, &systems(&["arcade"]), dir.path(), 1, &()).unwrap_err();
+    assert!(error.to_string().contains("larger than any list"), "{error}");
+    assert!(!dir.path().join("downloads").read_dir().unwrap().any(|_| true));
+}
+
+#[test]
+fn a_name_from_a_site_never_becomes_a_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("download.part");
+    fs::write(&file, b"PK\x03\x04").unwrap();
+    for name in ["C:x lx.zip", "../../evil", "a/b\\c.dat", ""] {
+        let named = named(name, &file).unwrap();
+        assert!(!named.contains(['/', '\\', ':']) && !named.starts_with('.'), "{named}");
+        assert!(named.ends_with(".zip"), "{named}");
+    }
 }
