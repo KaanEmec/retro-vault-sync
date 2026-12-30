@@ -217,6 +217,7 @@ impl Catalog {
                 |r| r.get(0),
             )?[0];
             self.touch(&[release]);
+            self.look_up_again(release)?;
             for (i, part) in parts.iter().enumerate() {
                 self.insert_part(release, last + 1 + i, part)?;
             }
@@ -230,6 +231,7 @@ impl Catalog {
         check_relative(name)?;
         self.batch(|| {
             self.touch(&[release]);
+            self.look_up_again(release)?;
             self.execute(
                 "UPDATE release_files SET file_id = ?3 WHERE release_id = ?1 AND name = ?2",
                 (release, name, file),

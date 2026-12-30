@@ -16,6 +16,7 @@ use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::{Field, Fields};
 use formats::names::title_key;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::time::UNIX_EPOCH;
@@ -27,11 +28,11 @@ const STEP: usize = 64;
 /// `Error::Cancelled` when it was stopped; what it did so far is kept.
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let releases = if reference.is_available() { catalog.all_releases()? } else { Vec::new() };
-    for (index, chunk) in releases.chunks(STEP).enumerate() {
-        progress.check()?;
-        progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
-        look_up(vault, reference, chunk)?;
+    if reference.is_available() {
+        look_up_rest(vault, reference, progress)?;
+    } else {
+        // Files that are read now won't be looked up, so the next database starts over.
+        catalog.look_up_all_again()?;
     }
     let mut after = 0;
     loop {
@@ -42,12 +43,49 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
             progress.check()?;
             // A file that is gone or broken is the health check's matter.
             let Some(hashes) = hashes(vault, file, progress)? else { continue };
-            catalog.set_hashes(file.id, &hashes)?;
-            let users = catalog.releases_with_files(&[file.id])?;
-            let users: Vec<i64> = users.into_iter().map(|(_, release)| release).collect();
-            look_up(vault, reference, &users)?;
+            // Together, because a file that has its hashes is never looked at again.
+            catalog.batch(|| {
+                catalog.set_hashes(file.id, &hashes)?;
+                let users = catalog.releases_with_files(&[file.id])?;
+                let users: Vec<i64> = users.into_iter().map(|(_, release)| release).collect();
+                look_up(vault, reference, &users)
+            })?;
         }
     }
+}
+
+/// Looks up all games that weren't looked up in this database yet. Games whose files are still
+/// to be read get their turn after that.
+fn look_up_rest(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
+    let catalog = &vault.catalog;
+    let database = fingerprint(reference)?;
+    let releases = catalog.all_releases()?;
+    loop {
+        progress.check()?;
+        // In one transaction, because the person may change these games meanwhile.
+        let is_done = catalog.batch(|| {
+            let start = catalog.looked_up(&database)?;
+            let start = releases.partition_point(|id| *id <= start);
+            let chunk = &releases[start..releases.len().min(start + STEP)];
+            let Some(last) = chunk.last() else { return Ok(true) };
+            progress.report("recognise", start as u64, releases.len() as u64, "");
+            look_up(vault, reference, chunk)?;
+            catalog.set_looked_up(&database, *last)?;
+            Ok(false)
+        })?;
+        if is_done {
+            return Ok(());
+        }
+    }
+}
+
+/// Another one for every database, and for every version of the app, which may look better.
+fn fingerprint(reference: &Reference) -> Result<String> {
+    let lists = reference.lists()?;
+    let lists =
+        lists.iter().map(|list| [&list.source, &list.name, &list.version].map(String::as_str));
+    let text: Vec<String> = lists.map(|list| list.join("\t")).collect();
+    Ok(hash::hex(&Sha256::digest(format!("{}\n{}", crate::VERSION, text.join("\n")))))
 }
 
 fn hashes(

@@ -7,6 +7,7 @@
 mod compare;
 pub mod edits;
 pub mod files;
+mod looked_up;
 pub(crate) mod manage;
 pub mod operations;
 pub mod questions;

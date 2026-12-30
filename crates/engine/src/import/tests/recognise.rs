@@ -111,3 +111,72 @@ fn it_goes_on_where_it_stopped_and_reads_nothing_twice() {
     recognise(&vault, &none, &()).unwrap();
     assert_eq!(open(), 0);
 }
+
+/// Counts how often games are looked up in the database.
+#[derive(Default)]
+struct LookUps(std::sync::atomic::AtomicUsize);
+
+impl Progress for LookUps {
+    fn report(&self, stage: &str, _: u64, _: u64, _: &str) {
+        self.0.fetch_add(usize::from(stage == "recognise"), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn look_ups(vault: &Vault, reference: &Reference) -> usize {
+    let count = LookUps::default();
+    recognise(vault, reference, &count).unwrap();
+    count.0.into_inner()
+}
+
+#[test]
+fn an_unknown_game_is_looked_up_once_in_each_database() {
+    let (dir, old, new) = (tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap());
+    let content = rom::snes(1, false);
+    write(dir.path(), "snes/bad name.sfc", &content);
+    let other = ("no-intro/snes.dat", "Moon Garden (Japan)", "", &b"another dump"[..]);
+    let old = database(old.path(), &[other]);
+    // Databases are told apart by their lists, so this one has one more.
+    let games = [
+        ("no-intro/snes.dat", "Star Hopper (Europe)", "", &content[..]),
+        ("redump/psx.dat", "Sea Trip (Japan)", "", &b"a disc"[..]),
+    ];
+    let new = database(new.path(), &games);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    assert_eq!((look_ups(&vault, &old), look_ups(&vault, &old)), (1, 0));
+    assert_eq!(titles(&vault), ["bad name"]);
+    assert_eq!((look_ups(&vault, &new), look_ups(&vault, &new)), (1, 0));
+    assert_eq!(titles(&vault), ["Star Hopper"]);
+}
+
+#[test]
+fn a_game_that_changed_its_console_is_looked_up_again() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    write(dir.path(), "gb/Star Hoper.gb", &rom::gb(1));
+    let games = [("no-intro/snes.dat", "Star Hopper (Europe)", "", &b"another dump"[..])];
+    let reference = database(lists.path(), &games);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &reference, &()).unwrap();
+    let asked = || vault.catalog.questions(QuestionState::Open).unwrap().len();
+    assert_eq!(asked(), 0);
+    crate::manage::change_system(&vault, &[releases(&vault)[0].id], "snes").unwrap();
+    recognise(&vault, &reference, &()).unwrap();
+    assert_eq!(asked(), 1);
+}
+
+#[test]
+fn a_change_back_to_the_old_console_is_looked_up_again() {
+    let (dir, lists) = (tempdir().unwrap(), tempdir().unwrap());
+    write(dir.path(), "gb/Star Hoper.gb", &rom::gb(1));
+    let reference =
+        database(lists.path(), &[("no-intro/snes.dat", "Moon Garden (Japan)", "", &b"other"[..])]);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    recognise(&vault, &reference, &()).unwrap();
+    crate::manage::change_system(&vault, &[releases(&vault)[0].id], "snes").unwrap();
+    assert_eq!((look_ups(&vault, &reference), look_ups(&vault, &reference)), (1, 0));
+    let change = vault.catalog.last_change().unwrap().unwrap().id;
+    crate::manage::undo(&vault, change).unwrap();
+    assert_eq!((look_ups(&vault, &reference), look_ups(&vault, &reference)), (1, 0));
+}

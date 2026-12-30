@@ -119,6 +119,7 @@ impl Catalog {
         for (release, system) in systems {
             self.execute("UPDATE releases SET system = ?2 WHERE id = ?1", (release, system))?;
             self.touch(&[release]);
+            self.look_up_again(release)?;
         }
         Ok(())
     }

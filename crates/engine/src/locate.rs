@@ -322,7 +322,14 @@ impl Missing {
                     return Err(Error::Refused(text));
                 }
                 copy::put_back(vault, &stored, &path, &sha256, progress)?;
-                vault.catalog.set_hashes(stored.id, &hashes)
+                let catalog = &vault.catalog;
+                catalog.batch(|| {
+                    catalog.set_hashes(stored.id, &hashes)?;
+                    for (_, game) in catalog.releases_with_files(&[stored.id])? {
+                        catalog.look_up_again(game)?;
+                    }
+                    Ok(())
+                })
             }
             Expected::Part { game, name } => {
                 let wanted = safe_name(&format!("{}/{name}", folder_of(&game)));
