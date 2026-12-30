@@ -168,6 +168,15 @@ fn a_copy_stops_also_before_its_first_file() {
     stop_operation(&desk.app, id).unwrap();
     assert_eq!(desk.finished(id).stopped.unwrap().reason, StopReason::Person);
 
+    // Once it copies again, a crash must not show why it was stopped before.
+    let copies = move |vault: &Vault, copy: &Copy| {
+        copy.report("copying", 1, 2, "a.gba");
+        assert_eq!(vault.catalog.reached(id)?.unwrap().stopped, None);
+        Ok(vault.catalog.set_operation(id, OperationState::Done, &())?)
+    };
+    operations::start(&desk.app, Some(id), copies).unwrap();
+    is_done(&desk.finished(id));
+
     // A new one has no number yet.
     let app = desk.app.clone();
     let new = std::thread::spawn(move || operations::start(&app, None, compares));

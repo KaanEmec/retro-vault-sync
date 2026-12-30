@@ -301,10 +301,12 @@ impl Progress for Copy {
         let Some(id) = live.id else { return };
         let Ok((stored, ..)) = vault.catalog.operation(id) else { return };
         let operation = self.view(&live, stored);
-        if let Some(waiting) = live.waiting.take() {
+        if live.waiting.is_some() || live.reached.stopped.is_some() {
             // So that a crash doesn't leave a line without numbers or with an old reason.
             live.reached.stopped = None;
             let _ = vault.catalog.set_reached(id, &live.reached);
+        }
+        if let Some(waiting) = live.waiting.take() {
             let _ = waiting.send(Ok(operation.clone()));
         }
         drop((handle, live));
