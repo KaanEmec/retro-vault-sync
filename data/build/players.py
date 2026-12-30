@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Builds data/players.tsv (which emulator opens which file type) and
-data/android-players.tsv (Android emulators and how each is handed a game).
+"""Builds data/players.tsv (which emulator opens which file type), data/emulator-names.tsv
+(other names of the same emulators) and data/android-players.tsv (Android emulators and how
+each is handed a game).
 
 Usage, from the repository root: python3 -I data/build/players.py <cache folder>
 Missing inputs are downloaded into the cache folder at the pinned commits below.
 """
-import csv, io, os, re, sys, tarfile, urllib.request
+import collections, csv, io, os, re, sys, tarfile, urllib.request
 import xml.etree.ElementTree as ET
 
 ESDE = "https://gitlab.com/es-de/emulationstation-de/-/raw/6cfa6f8d830fe913e30112e9041d62bb185d4741/resources/systems/android"
@@ -17,7 +18,10 @@ INPUTS = {
 }
 SYSTEMS = {"genesis": "megadrive", "megacd": "segacd", "tg16": "pcengine", "tg-cd": "pcenginecd",
            "famicom": "nes", "sfc": "snes", "gamecube": "gc", "3ds": "n3ds"}
-DATABASES = {"Commodore - Amiga": "amiga", "MAME": "arcade", "FBNeo - Arcade Games": "arcade"}
+# Databases of arcade sets. The consoles that share them are asked for as "arcade".
+ARCADE = ("MAME", "FBNeo", "FB Alpha")
+# Cores of arcade sets that name no database.
+ARCADE_CORES = r"fbalpha|fbneo|mame"
 
 # Container support of standalone emulators, from their loaders and docs:
 # DuckStation util/cd_image.cpp, PCSX2 CDVD, PPSSPP Core/Loaders.cpp, Flycast linux-dist/main.cpp,
@@ -48,6 +52,42 @@ STANDALONE = [
 ]
 
 
+# Names that launchers use and the cores' info files don't have: other spellings, and builds for one device
+# that take the same games and BIOS files. Forks of their own stay unknown.
+ALIASES = {
+    "libretro/81": ["EightyOne", "zx81"],
+    "libretro/ep128emu_core": ["ep128emu"],
+    "libretro/fake08": ["Fake8"],
+    "libretro/fbneo": ["FinalBurn Neo", "fbn_minui", "fbneo_xtreme_amped", "km_fbneo_xtreme_amped"],
+    "libretro/flycast": ["flycast2021", "flycast2021le", "flycast_xtreme", "flycastvl"],
+    "libretro/gambatte": ["gambatte_gb", "gambatte_plus"],
+    "libretro/genesis_plus_gx": ["genesis_plus_gx_EX", "genesis_plus_gx_expanded", "genesisplusgx-expanded"],
+    "libretro/gpsp": ["gpsp_plus"],
+    "libretro/gw": ["Handheld Electronic"],
+    "libretro/mame2003_plus": ["mame078plus"],
+    "libretro/mame2010": ["mame0139"],
+    "libretro/mednafen_ngp": ["Beetle NeoPop", "B. NeoPop"],
+    "libretro/mednafen_wswan": ["Beetle Cygne", "B. Cygne"],
+    "libretro/nestopia": ["Nestopia UE"],
+    "libretro/vice_x64": ["VICE x64 Fast"],
+    "libretro/vice_x64sc": ["VICE x64sc Accurate"],
+    "libretro/x1": ["X Millennium"],
+    "libretro/yabasanshiro": ["yabasanshiro_libretro"],
+    "azahar": ["Azahar Shortcut"],
+    "dolphin": ["dolphin-gui"],
+    "eden": ["Eden Nightly"],
+    "melonds": ["melonDS Nightly"],
+    "oricutron": ["oricutron-atmos"],
+    "pcsx2": ["pcsx2-16", "pcsx2-nogui"],
+    "ppsspp": ["PPSSPPSDL", "PPSSPP 1.17.1 - OpenGL"],
+    "rpcs3": ["RPCS3 Directory", "RPCS3 Game Serial", "RPCS3 ISO", "RPCS3 Shortcut"],
+    "ryujinx": ["Ryubing"],
+    "shadps4": ["ShadPS4 Shortcut", "ShadPS4 Shortcuts", "shadPS4 Game Serial", "shadPS4 eboot.bin"],
+    "xenia-canary": ["xenia-manager"],
+    "xroar": ["XRoar CoCo 2 NTSC", "XRoar CoCo 2 PAL", "XRoar Dragon 32", "XRoar Dragon 64", "xroar-cocous"],
+}
+
+
 def fetch(cache, name):
     path = os.path.join(cache, name)
     if not os.path.exists(path):
@@ -72,12 +112,12 @@ def types(text, separator=r"[\s|,]+"):
 
 
 def cores(archive):
+    """The info file of each core: (core, info, consoles)."""
+    databases = collections.defaultdict(list)
     with open("data/systems.tsv", encoding="utf-8") as f:
-        databases = {}
         for r in csv.DictReader(f, delimiter="\t"):
             for db in filter(None, (r["libretro_db"] or "").split("; ")):
-                databases.setdefault(db, SYSTEMS.get(r["id"], r["id"]))
-    databases.update(DATABASES)
+                databases[db].append(SYSTEMS.get(r["id"], r["id"]))
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in sorted(tar.getmembers(), key=lambda m: m.name):
             if not (member.isfile() and member.name.endswith("_libretro.info")):
@@ -87,8 +127,10 @@ def cores(archive):
                 continue
             text = tar.extractfile(member).read().decode("utf-8", "replace")
             info = dict(re.findall(r'^(\w+)\s*=\s*"(.*)"', text, re.M))
-            systems = dict.fromkeys(databases[d] for d in info.get("database", "").split("|") if d in databases)
-            yield (f"libretro/{core}", "any", " ".join(systems), types(info.get("supported_extensions")), "")
+            systems = [s for d in info.get("database", "").split("|")
+                       for s in (["arcade"] if d.startswith(ARCADE) else databases.get(d, []))]
+            if re.match(ARCADE_CORES, core): systems.append("arcade")
+            yield core, info, " ".join(dict.fromkeys(systems))
 
 
 def retrobat_refusals(source):
@@ -140,9 +182,14 @@ def android(find_rules, systems):
 
 def main(cache):
     os.makedirs(cache, exist_ok=True)
-    rows = list(cores(fetch(cache, "core-info.tar.gz")))
+    known = list(cores(fetch(cache, "core-info.tar.gz")))
+    rows = [(f"libretro/{core}", "any", systems, types(info.get("supported_extensions")), "") for core, info, systems in known]
     rows += [(e, "any", s, yes, no) for e, s, yes, no in STANDALONE]
     rows += list(retrobat_refusals(fetch(cache, "retrobat-es_systems.cfg")))
+    names = {f"libretro/{core}": [info["corename"]] for core, info, _ in known if "corename" in info}
+    for emulator, others in ALIASES.items():
+        names.setdefault(emulator, []).extend(others)
+    write("emulator-names.tsv", ("emulator", "names"), [(e, " | ".join(n)) for e, n in names.items()])
     write("players.tsv", ("emulator", "list", "systems", "accepts", "refuses"), rows)
     found = android(fetch(cache, "es-find-android.xml"), fetch(cache, "es-systems-android.xml"))
     write("android-players.tsv", ("system", "label", "package", "activity", "access"), found)

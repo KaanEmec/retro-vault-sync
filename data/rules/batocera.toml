@@ -28,6 +28,7 @@ before = ["Quit EmulationStation on the device, or turn the device off and take 
 steps = ["On the device, choose Update gamelists in the game settings, or restart it."]
 help = [
   "Batocera shows only consoles that the device can run.",
+  "Batocera 42 calls three folders otherwise: odyssey2 is o2em, bbcmicro is bbc and astrocade is astrocde.",
   "If the device takes its games from another drive, export to that drive.",
 ]
 not_established = ["Whether WebP pictures and videos other than MP4 are shown."]

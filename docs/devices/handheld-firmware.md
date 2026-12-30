@@ -28,6 +28,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 20261129
 
 - Look on the card you copied to. The two cards are listed separately.
 
+### Not established
+
+- Which emulator starts the games of each console.
+
 ## CrossMix
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 1.3.0. [Rule file](../../data/rules/crossmix.toml).
@@ -53,6 +57,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 1.x. [Ru
 
 - BIOS files must be on the same card as the games.
 
+### Not established
+
+- Which emulator starts the games of each console.
+
 ## Koriki
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 1.7.2. [Rule file](../../data/rules/koriki.toml).
@@ -74,6 +82,10 @@ The rules name no step for this target.
 - Press SELECT in a game list and choose Refresh all roms.
 - Some consoles show up only after their package is installed on the device.
 - Games in subfolders show their file names.
+
+### Not established
+
+- Which emulator starts the games of each console.
 
 ## Onion
 

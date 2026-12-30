@@ -38,12 +38,19 @@ pub struct Folder {
     /// What a person can choose for one game, by the launcher's own names: `SwanStation`, or
     /// `libretro/swanstation` for an emulator with a core. Empty when the launcher has no such list.
     pub emulators: Vec<&'static str>,
+    /// Why there is no default emulator, or when it is another one. May be empty if there is a default.
+    pub emulator_note: &'static str,
+    /// Names of the folder in older versions, such as `gw before 8.4.1`.
+    pub former: Vec<&'static str>,
     exact_case: bool,
 }
 
 /// All folders of one launcher.
 #[derive(Debug)]
-pub struct FolderSet(Vec<Folder>);
+pub struct FolderSet {
+    folders: Vec<Folder>,
+    unsupported: Vec<(&'static str, &'static str)>,
+}
 
 pub fn all() -> &'static [System] {
     static SYSTEMS: LazyLock<Vec<System>> = LazyLock::new(|| {
@@ -111,20 +118,25 @@ pub fn every_folder() -> impl Iterator<Item = &'static Folder> {
 impl FolderSet {
     /// None means that the launcher doesn't support the console.
     pub fn for_system(&self, id: &str) -> Option<&Folder> {
-        self.0.iter().find(|f| f.system == id)
+        self.folders.iter().find(|f| f.system == id)
     }
 
     /// The consoles kept in a folder, the folder's own console first. With several, ask the person.
     pub fn for_folder(&self, name: &str) -> Vec<&'static System> {
         let name = letters(name);
         let mut found: Vec<&Folder> =
-            self.0.iter().filter(|f| f.names().any(|n| letters(n) == name)).collect();
+            self.folders.iter().filter(|f| f.names().any(|n| letters(n) == name)).collect();
         found.sort_by_key(|f| !f.note.is_empty());
         found.iter().filter_map(|f| get(f.system)).collect()
     }
 
+    /// Why the launcher starts no game of a console that its own list holds.
+    pub fn unsupported(&self, id: &str) -> Option<&'static str> {
+        self.unsupported.iter().find(|(system, _)| *system == id).map(|(_, why)| *why)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Folder> {
-        self.0.iter()
+        self.folders.iter()
     }
 
     fn parse(table: &'static str, exact_case: bool) -> FolderSet {
@@ -139,7 +151,9 @@ impl FolderSet {
             catalogue,
             note,
             emulators,
-        ]: [&'static str; 10]| Folder {
+            emulator_note,
+            former,
+        ]: [&'static str; 12]| Folder {
             system,
             name,
             also: list(also, ","),
@@ -150,9 +164,13 @@ impl FolderSet {
             catalogue,
             note,
             emulators: list(emulators, " | "),
+            emulator_note,
+            former: list(former, ","),
             exact_case,
         };
-        FolderSet(rows(table).map(folder).collect())
+        let (folders, others): (Vec<_>, Vec<_>) =
+            rows(table).map(folder).partition(|folder| !folder.name.is_empty());
+        FolderSet { folders, unsupported: others.iter().map(|f| (f.system, f.note)).collect() }
     }
 }
 
@@ -171,7 +189,8 @@ impl Folder {
 
     fn names(&self) -> impl Iterator<Item = &'static str> {
         let top = self.name.split('/').next();
-        [self.name].into_iter().chain(top).chain(self.also.iter().copied())
+        let former = self.former.iter().filter_map(|name| name.split(' ').next());
+        [self.name].into_iter().chain(top).chain(self.also.iter().copied()).chain(former)
     }
 }
 

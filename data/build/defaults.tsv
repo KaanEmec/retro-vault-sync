@@ -1,0 +1,14 @@
+system	sets	default_emulator	note
+openbor	onion crossmix trimui pakui	OpenBOR	
+n64	myminui	mupen64plus	
+n64dd	crossmix	mupen64plus	
+dreamcast	myminui	flycast	
+psp	myminui pakui	ppsspp	
+nds	myminui pakui	drastic	
+pico8	pakui	PICO-8	
+amiga	knulli		None. KNULLI sorts Amiga games by model into other folders.
+msx	knulli		None. KNULLI sorts MSX games by model into other folders.
+*	vault		None. RetroArch asks for a core on the first start, and plain folders have no emulator.
+*	miyoo-stock		Not known. Miyoo publishes no list.
+*	anbernic-stock		Not known. Anbernic publishes no list.
+*	garlicos		Not known. The card says it in CFW/config/coremapping.json.

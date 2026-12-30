@@ -11,6 +11,9 @@ runs_on = ["android"]
 version = "1.22.2"
 sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/menu/cbs/menu_cbs_ok.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/file_path_special.h",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/runtime_file.c",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
   "https://docs.libretro.com/guides/roms-playlists-thumbnails/",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_unix.c",

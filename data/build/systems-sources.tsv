@@ -6,7 +6,7 @@ emudeck-windows	https://github.com/EmuDeck/emudeck-we	a64e0c3fcdff2b511820d9f77a
 batocera	https://github.com/batocera-linux/batocera.linux	fe0c55834ab1541c40688d777a5fc2a9c8eb2728	LGPL-3.0	/package/batocera/**/es_systems.yml /package/batocera/**/*.emulator.yml /package/batocera/**/*.core.yml /python-src/batocera-launch/resources/defaults/config.yml /python-src/batocera-launch/resources/defaults/config-x86_64.yml
 knulli	https://github.com/knulli-cfw/knulli-linux	57afa662009641d181f57241bcc480119b131530	GPL-2.0-or-later	/package/emulationstation/knulli-es-system/es_systems.yml /package/system/knulli-configgen/configs/configgen-defaults.yml
 retrobat	https://github.com/RetroBat-Official/retrobat	fa66f6874a67acdb6f3674cbf60c4496d7f9fe26	LGPL-3.0, the project as a whole CC BY-NC-SA 4.0	/system/templates/emulationstation/es_systems.cfg
-retropie	https://github.com/RetroPie/RetroPie-Setup	506a49909ffcf5b10219b6abfd7f279740035785	GPL-3.0	/platforms.cfg /scriptmodules/libretrocores/*.sh /scriptmodules/emulators/*.sh
+retropie	https://github.com/RetroPie/RetroPie-Setup	506a49909ffcf5b10219b6abfd7f279740035785	GPL-3.0	/platforms.cfg /scriptmodules/libretrocores/*.sh /scriptmodules/emulators/*.sh /scriptmodules/ports/*.sh
 darkos	https://github.com/christianhaitian/dArkOS	03847ff9bfdec0b9224e1f0428a48fff0bd9f047	per component, no single licence	/Emulationstation/es_systems.cfg.rk3326 /Emulationstation/es_systems.cfg.rk3566
 rocknix	https://github.com/ROCKNIX/distribution	434bb0281d03eecbca42fcb17e7d8da65f0d2fbe	GPL-2.0	/config/emulators/*.conf /projects/ROCKNIX/packages/virtual/emulators/package.mk
 amberelec	https://github.com/AmberELEC/AmberELEC	66feb7579b600ed1bd38802b98d5b2521008d8b7	GPL-2.0-or-later	/packages/ui/emulationstation/config/es_systems.cfg
@@ -20,7 +20,7 @@ koriki	https://github.com/Rparadise-Team/Koriki	ede9c3bcefb10c791624ee8d6c612f28
 minui	https://github.com/shauninman/MinUI	dbf89435a5179788418ff3573042cf9c7e75d9e0	none stated	/skeleton/**/*.pak/launch.sh
 nextui	https://github.com/LoveRetro/NextUI	b6ec1343c0a2636ddaf2502fde52cff237c67377	PolyForm Noncommercial 1.0.0	/skeleton/**/*.pak/launch.sh
 myminui	https://github.com/Turro75/MyMinUI	2d73a4662cd5d07bbd1127a62394106b1f141de9	none stated	/skeleton/**/*.pak/launch.sh
-pakui	https://github.com/tenlevels/PakUI	52dc699f28fefa1489ddf9c9a7addd2163633271	empty licence file	/Emus/*/*.pak/launch.sh
+pakui	https://github.com/tenlevels/PakUI	52dc699f28fefa1489ddf9c9a7addd2163633271	empty licence file	/Emus/*/*.pak/launch.sh /Emus/*/core.txt
 muos	https://github.com/MustardOS/mustardos.github.io	e094162355f44cb3f6e58737eaa60304ea1a71e0	MIT	/_data/core_manifest/core.json
 anbernic-stock	https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification	9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4	none stated	/Tiny-scraper/tiny_scraper/systems.py
 garlicos	https://github.com/prosthetichead/GarlicPress	8b6f77811822993d060e4c2812c4b2f4946eef33	MIT	/models/Models.cs

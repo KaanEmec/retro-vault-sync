@@ -13,6 +13,9 @@ sources = [
   "https://github.com/libretro/Lakka-LibreELEC/blob/c8570b0fd8ceb0d295c3a0708984bc03dc78e456/packages/lakka/retroarch_base/retroarch/config/retroarch.cfg",
   "https://www.lakka.tv/doc/Accessing-Lakka-filesystem/",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/playlist.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/menu/cbs/menu_cbs_ok.c",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/file_path_special.h",
+  "https://github.com/libretro/RetroArch/blob/v1.22.2/runtime_file.c",
   "https://github.com/libretro/RetroArch/blob/v1.22.2/gfx/gfx_thumbnail_path.c",
 ]
 folders = "vault"

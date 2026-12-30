@@ -1,259 +1,259 @@
-system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators
-2-xl	2-xl								
-3do	3do								
-adam	adam								
-advision	advision								
-ags	ags								
-amiga	amiga								
-amiga1200	amiga1200								
-amigacd32	amigacd32								
-amstradcpc	amstradcpc								
-apfm1000	apfm1000								
-apple2	apple2								
-apple2gs	apple2gs								
-aquarius	aquarius								
-arcade	arcade								
-arcadia	arcadia								
-archimedes	archimedes								
-arduboy	arduboy								
-astrocde	astrocde								
-atari2600	atari2600								
-atari5200	atari5200								
-atari7800	atari7800								
-atari800	atari800								
-atarijaguar	atarijaguar								
-atarijaguarcd	atarijaguarcd								
-atarilynx	atarilynx								
-atarist	atarist								
-atarixe	atarixe								
-atom	atom								
-atomiswave	atomiswave								
-bbcmicro	bbcmicro								
-beena	beena								
-bennugd	bennugd								
-bk	bk								
-c128	c128								
-c64	c64								
-camplynx	camplynx								
-cassettevision	cassettevision								
-cave3rd	cave3rd								
-cbm2	cbm2								
-cdimono1	cdimono1								
-cdtv	cdtv								
-cgenie	cgenie								
-chailove	chailove								
-channelf	channelf								
-chihiro	chihiro								
-chip-8	chip-8								
-coco	coco								
-colecovision	colecovision								
-colortvgame	colortvgame								
-commanderx16	commanderx16								
-cps1	cps1								
-cps2	cps2								
-cps3	cps3								
-crvision	crvision								
-ctvboy	ctvboy								
-daphne	daphne								
-dice	dice								
-doom	doom								
-dos	dos								
-dragon32	dragon32								
-dreamcast	dreamcast								
-easyrpg	easyrpg								
-electron	electron								
-enterprise	enterprise								
-fbneo	fbneo								
-fds	fds								
-flash	flash								
-fm7	fm7								
-fmtowns	fmtowns								
-fpinball	fpinball								
-gaelco	gaelco								
-galaksija	galaksija								
-gamate	gamate								
-gameandwatch	gameandwatch								
-gamecom	gamecom								
-gamegear	gamegear								
-gameking	gameking								
-gamepock	gamepock								
-gametank	gametank								
-gb	gb								
-gba	gba								
-gbc	gbc								
-gc	gc								
-gmaster	gmaster								
-gp32	gp32								
-gx4000	gx4000								
-hbmame	hbmame								
-hikaru	hikaru								
-hng64	hng64								
-intellivision	intellivision								
-ios	ios								
-j2me	j2me								
-konami573	konami573								
-konamigq	konamigq								
-konamigv	konamigv								
-konamitwinkle	konamitwinkle								
-laser310	laser310								
-laseractive	laseractive								
-lcdgames	lcdgames								
-lindbergh	lindbergh								
-loopy	loopy								
-love	love								
-lowresnx	lowresnx								
-lutro	lutro								
-macintosh	macintosh								
-mame	mame								
-mastersystem	mastersystem								
-mc10	mc10								
-megadrive	megadrive								
-megaduck	megaduck								
-microvsn	microvsn								
-microw8	microw8								
-mkxp	mkxp								
-model1	model1								
-model2	model2								
-model3	model3								
-moto	moto								
-msx	msx								
-msx2	msx2								
-msxturbor	msxturbor								
-mtx512	mtx512								
-mugen	mugen								
-multivision	multivision								
-mz2000	mz2000								
-mz2500	mz2500								
-mz700	mz700								
-mz800	mz800								
-mz80k	mz80k								
-n3ds	n3ds								
-n64	n64								
-n64dd	n64dd								
-namco10	namco10								
-namco11	namco11								
-namco12	namco12								
-namco22	namco22								
-namco2x6	namco2x6								
-namco3xx	namco3xx								
-naomi	naomi								
-naomi2	naomi2								
-native32	native32								
-nds	nds								
-neogeo	neogeo								
-neogeocd	neogeocd								
-nes	nes								
-ngage	ngage								
-ngp	ngp								
-ngpc	ngpc								
-odyssey2	odyssey2								
-onscripter	onscripter								
-openbor	openbor								
-oric	oric								
-p2000t	p2000t								
-palm	palm								
-pc60	pc60								
-pc88	pc88								
-pc98	pc98								
-pcarcade	pcarcade								
-pcengine	pcengine								
-pcenginecd	pcenginecd								
-pcfx	pcfx								
-pcw	pcw								
-pdp1	pdp1								
-pegasus	pegasus								
-pet	pet								
-pgm	pgm								
-pgm2	pgm2								
-pico8	pico8								
-piece	piece								
-playdia	playdia								
-plus4	plus4								
-pokemini	pokemini								
-ps2	ps2								
-ps3	ps3								
-ps4	ps4								
-psp	psp								
-psvita	psvita								
-psx	psx								
-psxarcade	psxarcade								
-puzzlescript	puzzlescript								
-pv1000	pv1000								
-pv2000	pv2000								
-pyxel	pyxel								
-quake	quake								
-rx78	rx78								
-samcoupe	samcoupe								
-satellaview	satellaview								
-saturn	saturn								
-sc3000	sc3000								
-scummvm	scummvm								
-scv	scv								
-sega32x	sega32x								
-segaai	segaai								
-segacd	segacd								
-segapico	segapico								
-sg-1000	sg-1000								
-sgb	sgb								
-singe	singe								
-snes	snes								
-socrates	socrates								
-solarus	solarus								
-spectravideo	spectravideo								
-studio2	studio2								
-stv	stv								
-sufami	sufami								
-supergrafx	supergrafx								
-supervision	supervision								
-supracan	supracan								
-sv8000	sv8000								
-switch	switch								
-symbian	symbian								
-system32	system32								
-systemsp	systemsp								
-taitofx1	taitofx1								
-taitognet	taitognet								
-tecmotps	tecmotps								
-thumby	thumby								
-ti83	ti83								
-ti99	ti99								
-tic80	tic80								
-triforce	triforce								
-trs-80	trs-80								
-tutor	tutor								
-tvc	tvc								
-tvgames	tvgames								
-tvgc	tvgc								
-type-x	type-x								
-uzebox	uzebox								
-vc4000	vc4000								
-vectrex	vectrex								
-vg5000	vg5000								
-vic20	vic20								
-videopacplus	videopacplus								
-vircon32	vircon32								
-virtualboy	virtualboy								
-vis	vis								
-vmu	vmu								
-vpinball	vpinball								
-vsmile	vsmile								
-wasm4	wasm4								
-wii	wii								
-wiiu	wiiu								
-windows	windows								
-windows3x	windows3x								
-windows9x	windows9x								
-wonderswan	wonderswan								
-wonderswancolor	wonderswancolor								
-x1	x1								
-x68000	x68000								
-xbox	xbox								
-xbox360	xbox360								
-xboxone	xboxone								
-zeebo	zeebo								
-zmachine	zmachine								
-zn1	zn1								
-zn2	zn2								
-zx81	zx81								
-zxnext	zxnext								
-zxspectrum	zxspectrum								
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+2-xl	2-xl									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+3do	3do									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+adam	adam									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+advision	advision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ags	ags									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+amiga	amiga									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+amiga1200	amiga1200									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+amigacd32	amigacd32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+amstradcpc	amstradcpc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+apfm1000	apfm1000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+apple2	apple2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+apple2gs	apple2gs									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+aquarius	aquarius									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+arcade	arcade									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+arcadia	arcadia									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+archimedes	archimedes									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+arduboy	arduboy									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+astrocde	astrocde									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atari2600	atari2600									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atari5200	atari5200									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atari7800	atari7800									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atari800	atari800									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atarijaguar	atarijaguar									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atarijaguarcd	atarijaguarcd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atarilynx	atarilynx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atarist	atarist									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atarixe	atarixe									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atom	atom									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+atomiswave	atomiswave									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+bbcmicro	bbcmicro									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+beena	beena									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+bennugd	bennugd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+bk	bk									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+c128	c128									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+c64	c64									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+camplynx	camplynx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cassettevision	cassettevision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cave3rd	cave3rd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cbm2	cbm2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cdimono1	cdimono1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cdtv	cdtv									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cgenie	cgenie									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+chailove	chailove									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+channelf	channelf									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+chihiro	chihiro									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+chip-8	chip-8									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+coco	coco									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+colecovision	colecovision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+colortvgame	colortvgame									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+commanderx16	commanderx16									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cps1	cps1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cps2	cps2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+cps3	cps3									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+crvision	crvision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ctvboy	ctvboy									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+daphne	daphne									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+dice	dice									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+doom	doom									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+dos	dos									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+dragon32	dragon32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+dreamcast	dreamcast									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+easyrpg	easyrpg									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+electron	electron									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+enterprise	enterprise									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+fbneo	fbneo									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+fds	fds									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+flash	flash									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+fm7	fm7									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+fmtowns	fmtowns									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+fpinball	fpinball									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gaelco	gaelco									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+galaksija	galaksija									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gamate	gamate									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gameandwatch	gameandwatch									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gamecom	gamecom									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gamegear	gamegear									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gameking	gameking									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gamepock	gamepock									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gametank	gametank									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gb	gb									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gba	gba									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gbc	gbc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gc	gc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gmaster	gmaster									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gp32	gp32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+gx4000	gx4000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+hbmame	hbmame									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+hikaru	hikaru									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+hng64	hng64									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+intellivision	intellivision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ios	ios									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+j2me	j2me									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+konami573	konami573									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+konamigq	konamigq									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+konamigv	konamigv									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+konamitwinkle	konamitwinkle									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+laser310	laser310									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+laseractive	laseractive									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+lcdgames	lcdgames									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+lindbergh	lindbergh									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+loopy	loopy									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+love	love									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+lowresnx	lowresnx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+lutro	lutro									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+macintosh	macintosh									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mame	mame									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mastersystem	mastersystem									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mc10	mc10									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+megadrive	megadrive									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+megaduck	megaduck									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+microvsn	microvsn									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+microw8	microw8									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mkxp	mkxp									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+model1	model1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+model2	model2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+model3	model3									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+moto	moto									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+msx	msx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+msx2	msx2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+msxturbor	msxturbor									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mtx512	mtx512									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mugen	mugen									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+multivision	multivision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mz2000	mz2000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mz2500	mz2500									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mz700	mz700									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mz800	mz800									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+mz80k	mz80k									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+n3ds	n3ds									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+n64	n64									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+n64dd	n64dd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco10	namco10									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco11	namco11									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco12	namco12									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco22	namco22									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco2x6	namco2x6									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+namco3xx	namco3xx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+naomi	naomi									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+naomi2	naomi2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+native32	native32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+nds	nds									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+neogeo	neogeo									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+neogeocd	neogeocd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+nes	nes									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ngage	ngage									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ngp	ngp									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ngpc	ngpc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+odyssey2	odyssey2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+onscripter	onscripter									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+openbor	openbor									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+oric	oric									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+p2000t	p2000t									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+palm	palm									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pc60	pc60									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pc88	pc88									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pc98	pc98									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pcarcade	pcarcade									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pcengine	pcengine									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pcenginecd	pcenginecd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pcfx	pcfx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pcw	pcw									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pdp1	pdp1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pegasus	pegasus									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pet	pet									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pgm	pgm									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pgm2	pgm2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pico8	pico8									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+piece	piece									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+playdia	playdia									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+plus4	plus4									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pokemini	pokemini									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ps2	ps2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ps3	ps3									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ps4	ps4									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+psp	psp									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+psvita	psvita									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+psx	psx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+psxarcade	psxarcade									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+puzzlescript	puzzlescript									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pv1000	pv1000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pv2000	pv2000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+pyxel	pyxel									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+quake	quake									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+rx78	rx78									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+samcoupe	samcoupe									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+satellaview	satellaview									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+saturn	saturn									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sc3000	sc3000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+scummvm	scummvm									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+scv	scv									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sega32x	sega32x									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+segaai	segaai									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+segacd	segacd									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+segapico	segapico									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sg-1000	sg-1000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sgb	sgb									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+singe	singe									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+snes	snes									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+socrates	socrates									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+solarus	solarus									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+spectravideo	spectravideo									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+studio2	studio2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+stv	stv									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sufami	sufami									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+supergrafx	supergrafx									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+supervision	supervision									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+supracan	supracan									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+sv8000	sv8000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+switch	switch									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+symbian	symbian									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+system32	system32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+systemsp	systemsp									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+taitofx1	taitofx1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+taitognet	taitognet									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tecmotps	tecmotps									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+thumby	thumby									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ti83	ti83									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+ti99	ti99									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tic80	tic80									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+triforce	triforce									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+trs-80	trs-80									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tutor	tutor									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tvc	tvc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tvgames	tvgames									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+tvgc	tvgc									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+type-x	type-x									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+uzebox	uzebox									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vc4000	vc4000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vectrex	vectrex									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vg5000	vg5000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vic20	vic20									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+videopacplus	videopacplus									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vircon32	vircon32									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+virtualboy	virtualboy									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vis	vis									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vmu	vmu									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vpinball	vpinball									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+vsmile	vsmile									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+wasm4	wasm4									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+wii	wii									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+wiiu	wiiu									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+windows	windows									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+windows3x	windows3x									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+windows9x	windows9x									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+wonderswan	wonderswan									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+wonderswancolor	wonderswancolor									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+x1	x1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+x68000	x68000									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+xbox	xbox									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+xbox360	xbox360									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+xboxone	xboxone									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zeebo	zeebo									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zmachine	zmachine									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zn1	zn1									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zn2	zn2									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zx81	zx81									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zxnext	zxnext									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	
+zxspectrum	zxspectrum									None. RetroArch asks for a core on the first start, and plain folders have no emulator.	

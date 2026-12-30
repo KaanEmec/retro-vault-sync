@@ -34,7 +34,7 @@ No arcade DAT is shipped. The person opens one from a file. Licences checked on 
 
 ## Emulators
 
-`players.tsv` and `android-players.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68), ES-DE's Android rules (MIT, commit 6cfa6f8) and the loaders of the standalone emulators.
+`players.tsv`, `emulator-names.tsv` and `android-players.tsv` are built by `build/players.py` from libretro core info, RetroBat's system list (commit fa66f68), ES-DE's Android rules (MIT, commit 6cfa6f8) and the loaders of the standalone emulators.
 
 ## Game database
 
@@ -45,6 +45,8 @@ The database is not in this repository. `build/gamedb-download.sh` fetches the l
 `systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
+
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |

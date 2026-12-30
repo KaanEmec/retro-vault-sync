@@ -1,0 +1,312 @@
+target	list_system	list_name	system	folder	reason
+batocera			arcade	fbneo	This target has no general arcade folder.
+batocera			cps1	fbneo	FinalBurn Neo plays this board, so its games go there.
+batocera			cps2	fbneo	FinalBurn Neo plays this board, so its games go there.
+batocera			cps3	fbneo	FinalBurn Neo plays this board, so its games go there.
+batocera			pgm	fbneo	FinalBurn Neo plays this board, so its games go there.
+batocera	abuse	abuse			An engine for one game. It needs the files of that game
+batocera	bstone	bstone			An engine for one game. It needs the files of that game
+batocera	cannonball	cannonball			An engine for one game. It needs the files of that game
+batocera	catacomb	catacomb			An engine for one game. It needs the files of that game
+batocera	cavestory	cavestory			An engine for one game. It needs the files of that game
+batocera	cdogs	cdogs			An engine for one game. It needs the files of that game
+batocera	cgenius	cgenius			An engine for one game. It needs the files of that game
+batocera	devilutionx	devilutionx			An engine for one game. It needs the files of that game
+batocera	doom3	doom3			An engine for one game. It needs the files of that game
+batocera	dxx-rebirth	dxx-rebirth			An engine for one game. It needs the files of that game
+batocera	ecwolf	ecwolf			An engine for one game. It needs the files of that game
+batocera	eduke32	eduke32			An engine for one game. It needs the files of that game
+batocera	etlegacy	etlegacy			An engine for one game. It needs the files of that game
+batocera	fallout1-ce	fallout1-ce			An engine for one game. It needs the files of that game
+batocera	fallout2-ce	fallout2-ce			An engine for one game. It needs the files of that game
+batocera	flatpak	flatpak			Programs, not games
+batocera	fury	fury			An engine for one game. It needs the files of that game
+batocera	gb2players	gb2players	gb	gb	Another folder the launcher reads for this console. Games are written to one.
+batocera	gbc2players	gbc2players	gbc	gbc	Another folder the launcher reads for this console. Games are written to one.
+batocera	halflife	halflife			An engine for one game. It needs the files of that game
+batocera	hcl	hcl			An engine for one game. It needs the files of that game
+batocera	hurrican	hurrican			An engine for one game. It needs the files of that game
+batocera	ikemen	ikemen	mugen	mugen	Another folder the launcher reads for this console. Games are written to one.
+batocera	jazz2	jazz2			An engine for one game. It needs the files of that game
+batocera	jkdf2	jkdf2			An engine for one game. It needs the files of that game
+batocera	jknight	jknight			An engine for one game. It needs the files of that game
+batocera	library	library			A viewer for books and pictures outside the games folder.
+batocera	megadrive-msu	megadrive-msu	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+batocera	mohaa	mohaa			An engine for one game. It needs the files of that game
+batocera	moonlight	moonlight			Programs, not games
+batocera	mrboom	mrboom			An engine for one game. It needs the files of that game
+batocera	msx2+	msx2+	msx2	msx2	Another folder the launcher reads for this console. Games are written to one.
+batocera	odcommander	odcommander			An engine for one game. It needs the files of that game
+batocera	opengoal	opengoal			An engine for one game. It needs the files of that game
+batocera	openjazz	openjazz			An engine for one game. It needs the files of that game
+batocera	pc80	pc80	pc88	pc88	Another folder the launcher reads for this console. Games are written to one.
+batocera	ports	ports			Start scripts for one device. They don't work on another
+batocera	pygame	pygame			Not a console. Content of one program
+batocera	quake2	quake2			An engine for one game. It needs the files of that game
+batocera	quake3	quake3			An engine for one game. It needs the files of that game
+batocera	rawthrills	rawthrills			An engine for one game. It needs the files of that game
+batocera	raze	raze			An engine for one game. It needs the files of that game
+batocera	recordings	recordings			Recorded videos outside the games folder.
+batocera	reminiscence	reminiscence			An engine for one game. It needs the files of that game
+batocera	rickdangerous	xrick			An engine for one game. It needs the files of that game
+batocera	rott	rott			An engine for one game. It needs the files of that game
+batocera	rtcw	rtcw			An engine for one game. It needs the files of that game
+batocera	screenshots	imageviewer			Books and pictures
+batocera	sdlpop	sdlpop			An engine for one game. It needs the files of that game
+batocera	sgb-msu1	sgb-msu1	sgb	sgb	Another folder the launcher reads for this console. Games are written to one.
+batocera	snes-msu1	snes-msu1	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+batocera	sonic-mania	sonic-mania			An engine for one game. It needs the files of that game
+batocera	sonic3-air	sonic3-air			An engine for one game. It needs the files of that game
+batocera	sonicretro	sonicretro			An engine for one game. It needs the files of that game
+batocera	steam	steam			Shortcuts to games installed through a store
+batocera	superbroswar	superbroswar			An engine for one game. It needs the files of that game
+batocera	theforceengine	theforceengine			An engine for one game. It needs the files of that game
+batocera	themehospital	corsixth			An engine for one game. It needs the files of that game
+batocera	thextech	thextech			An engine for one game. It needs the files of that game
+batocera	tombraider	traider			An engine for one game. It needs the files of that game
+batocera	tyrian	tyrian			An engine for one game. It needs the files of that game
+batocera	uqm	uqm			An engine for one game. It needs the files of that game
+batocera	uzdoom	uzdoom			An engine for one game. It needs the files of that game
+batocera	vgmplay	vgmplay			Video and music
+batocera	windows_installers	windows_installers			Programs, not games
+batocera	zeldaclassic	zc210			An engine for one game. It needs the files of that game
+es-de-linux			pgm	fbneo	FinalBurn Neo plays this board, so its games go there.
+es-de-linux			singe	daphne	The LaserDisc emulator plays both.
+es-de-linux	amiga600	amiga600	amiga	amiga	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	android	android			Shortcuts to apps installed on one Android device
+es-de-linux	androidapps	androidapps			Shortcuts to apps installed on one Android device
+es-de-linux	androidgames	androidgames			Shortcuts to apps installed on one Android device
+es-de-linux	consolearcade	consolearcade	arcade	arcade	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	cps	cps	arcade	arcade	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	desktop	desktop			Programs, not games
+es-de-linux	emulators	emulators			Programs, not games
+es-de-linux	epic	epic			Shortcuts to games installed through a store
+es-de-linux	famicom	famicom	nes	nes	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	fba	fba	fbneo	fbneo	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	genesis	genesis	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	kodi	kodi			Programs, not games
+es-de-linux	laserdisc	laserdisc	daphne	daphne	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	lutris	lutris			Shortcuts to games installed through a store
+es-de-linux	mame-advmame	mame-advmame	mame	mame	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	mark3	mark3	mastersystem	mastersystem	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	megacd	megacd	segacd	segacd	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	megacdjp	megacdjp	segacd	segacd	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	megadrivejp	megadrivejp	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	mess	mess			Holds programs of many machines. Sort them by machine
+es-de-linux	msx1	msx1	msx	msx	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	naomigd	naomigd	naomi	naomi	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	neogeocdjp	neogeocdjp	neogeocd	neogeocd	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	pc	pc	dos	dos	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	ports	ports			Start scripts for one device. They don't work on another
+es-de-linux	saturnjp	saturnjp	saturn	saturn	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	sega32xjp	sega32xjp	sega32x	sega32x	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	sega32xna	sega32xna	sega32x	sega32x	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	sfc	sfc	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	snesna	snesna	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	steam	steam			Shortcuts to games installed through a store
+es-de-linux	tanodragon	tanodragon	dragon32	dragon32	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	tg-cd	tg-cd	pcenginecd	pcenginecd	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	tg16	tg16	pcengine	pcengine	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	to8	to8	moto	moto	Another folder the launcher reads for this console. Games are written to one.
+es-de-linux	videopac	videopac	odyssey2	odyssey2	Another folder the launcher reads for this console. Games are written to one.
+knulli			arcade	fbneo	This target has no general arcade folder.
+knulli			cps1	fbneo	FinalBurn Neo plays this board, so its games go there.
+knulli			cps2	fbneo	FinalBurn Neo plays this board, so its games go there.
+knulli			cps3	fbneo	FinalBurn Neo plays this board, so its games go there.
+knulli			pgm	fbneo	FinalBurn Neo plays this board, so its games go there.
+knulli	abuse	abuse			An engine for one game. It needs the files of that game
+knulli	amiga500	amiga500	amiga	amiga	Another folder the launcher reads for this console. Games are written to one.
+knulli	bstone	bstone			An engine for one game. It needs the files of that game
+knulli	cannonball	cannonball			An engine for one game. It needs the files of that game
+knulli	catacomb	catacomb			An engine for one game. It needs the files of that game
+knulli	cavestory	cavestory			An engine for one game. It needs the files of that game
+knulli	cdogs	cdogs			An engine for one game. It needs the files of that game
+knulli	cgenius	cgenius			An engine for one game. It needs the files of that game
+knulli	devilutionx	devilutionx			An engine for one game. It needs the files of that game
+knulli	doom3	doom3			An engine for one game. It needs the files of that game
+knulli	dxx-rebirth	dxx-rebirth			An engine for one game. It needs the files of that game
+knulli	ecwolf	ecwolf			An engine for one game. It needs the files of that game
+knulli	eduke32	eduke32			An engine for one game. It needs the files of that game
+knulli	emulators	emulators			Programs, not games
+knulli	etlegacy	etlegacy			An engine for one game. It needs the files of that game
+knulli	fallout1-ce	fallout1-ce			An engine for one game. It needs the files of that game
+knulli	fallout2-ce	fallout2-ce			An engine for one game. It needs the files of that game
+knulli	flatpak	flatpak			Programs, not games
+knulli	fury	fury			An engine for one game. It needs the files of that game
+knulli	gb2players	gb2players	gb	gb	Another folder the launcher reads for this console. Games are written to one.
+knulli	gbc2players	gbc2players	gbc	gbc	Another folder the launcher reads for this console. Games are written to one.
+knulli	gong	gong			Not a console. Content of one program
+knulli	halflife	xash3d_fwgs			An engine for one game. It needs the files of that game
+knulli	hcl	hcl			An engine for one game. It needs the files of that game
+knulli	hurrican	hurrican			An engine for one game. It needs the files of that game
+knulli	ikemen	ikemen	mugen	mugen	Another folder the launcher reads for this console. Games are written to one.
+knulli	jazz2	jazz2			An engine for one game. It needs the files of that game
+knulli	jkdf2	jkdf2			An engine for one game. It needs the files of that game
+knulli	jknight	jknight			An engine for one game. It needs the files of that game
+knulli	library	library			A viewer for books and pictures outside the games folder.
+knulli	megadrive-msu	msu-md	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+knulli	mohaa	mohaa			An engine for one game. It needs the files of that game
+knulli	moonlight	moonlight			Programs, not games
+knulli	mpv	mpv			Video and music
+knulli	mrboom	mrboom			An engine for one game. It needs the files of that game
+knulli	msx1	msx1	msx	msx	Another folder the launcher reads for this console. Games are written to one.
+knulli	msx2+	msx2+	msx2	msx2	Another folder the launcher reads for this console. Games are written to one.
+knulli	odcommander	odcommander			An engine for one game. It needs the files of that game
+knulli	openjazz	openjazz			An engine for one game. It needs the files of that game
+knulli	ports	ports			Start scripts for one device. They don't work on another
+knulli	pygame	pygame			Not a console. Content of one program
+knulli	quake2	quake2			An engine for one game. It needs the files of that game
+knulli	quake3	quake3			An engine for one game. It needs the files of that game
+knulli	raze	raze			An engine for one game. It needs the files of that game
+knulli	recordings	recordings			Recorded videos outside the games folder.
+knulli	reminiscence	reminiscence			An engine for one game. It needs the files of that game
+knulli	rickdangerous	xrick			An engine for one game. It needs the files of that game
+knulli	rott	rott			An engine for one game. It needs the files of that game
+knulli	rtcw	iortcw			An engine for one game. It needs the files of that game
+knulli	screenshots	imageviewer			Books and pictures
+knulli	sdlpop	sdlpop			An engine for one game. It needs the files of that game
+knulli	sgb-msu1	sgb-msu1	sgb	sgb	Another folder the launcher reads for this console. Games are written to one.
+knulli	snes-msu1	snes-msu1	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+knulli	sonic-mania	sonic-mania			An engine for one game. It needs the files of that game
+knulli	sonic3-air	sonic3-air			An engine for one game. It needs the files of that game
+knulli	sonicretro	sonicretro			An engine for one game. It needs the files of that game
+knulli	steam	steam			Shortcuts to games installed through a store
+knulli	superbroswar	superbroswar			An engine for one game. It needs the files of that game
+knulli	theforceengine	theforceengine			An engine for one game. It needs the files of that game
+knulli	themehospital	corsixth			An engine for one game. It needs the files of that game
+knulli	thextech	thextech			An engine for one game. It needs the files of that game
+knulli	tombraider	traider1			An engine for one game. It needs the files of that game
+knulli	tombraider	traider2			An engine for one game. It needs the files of that game
+knulli	tools	tools			Menus and tools of the launcher
+knulli	tyrian	tyrian			An engine for one game. It needs the files of that game
+knulli	uqm	uqm			An engine for one game. It needs the files of that game
+knulli	uzdoom	gzdoom			An engine for one game. It needs the files of that game
+knulli	vaixterm	vaixterm			Programs, not games
+knulli	vgmplay	vgmplay			Video and music
+knulli	windows_installers	windows_installers			Programs, not games
+knulli	zeldaclassic	zc210			An engine for one game. It needs the files of that game
+retrobat			arcade	fbneo	This target has no general arcade folder.
+retrobat			pgm	fbneo	FinalBurn Neo plays this board, so its games go there.
+retrobat	2ship	2ship			An engine for one game. It needs the files of that game
+retrobat	amazon	amazon			Shortcuts to games installed through a store
+retrobat	amiga4000	amiga4000	amiga1200	amiga1200	Another folder the launcher reads for this console. Games are written to one.
+retrobat	bstone	bstone			An engine for one game. It needs the files of that game
+retrobat	bsyndrome	bsyndrome			An engine for one game. It needs the files of that game
+retrobat	c16	c16	plus4	cplus4	Another folder the launcher reads for this console. Games are written to one.
+retrobat	cannonball	cannonball			An engine for one game. It needs the files of that game
+retrobat	cavestory	cavestory			An engine for one game. It needs the files of that game
+retrobat	cdogs	cdogs			An engine for one game. It needs the files of that game
+retrobat	cgenius	cgenius			An engine for one game. It needs the files of that game
+retrobat	devilutionx	devilutionx			An engine for one game. It needs the files of that game
+retrobat	dinothawr	dinothawr			An engine for one game. It needs the files of that game
+retrobat	doom3	doom3			An engine for one game. It needs the files of that game
+retrobat	dusklight	dusklight			An engine for one game. It needs the files of that game
+retrobat	eagames	eagames			Shortcuts to games installed through a store
+retrobat	ecwolf	ecwolf			An engine for one game. It needs the files of that game
+retrobat	eduke32	eduke32			An engine for one game. It needs the files of that game
+retrobat	epic	epic			Shortcuts to games installed through a store
+retrobat	exodos	exodos			A collection with its own launcher
+retrobat	exowin3x	exowin3x			A collection with its own launcher
+retrobat	exowin9x	exowin9x			A collection with its own launcher
+retrobat	gb2players	gb2players	gb	gb	Another folder the launcher reads for this console. Games are written to one.
+retrobat	gba2players	gba2players	gba	gba	Another folder the launcher reads for this console. Games are written to one.
+retrobat	gbc2players	gbc2players	gbc	gbc	Another folder the launcher reads for this console. Games are written to one.
+retrobat	gemrb	gemrb			An engine for one game. It needs the files of that game
+retrobat	ghostship	ghostship			An engine for one game. It needs the files of that game
+retrobat	gog	gog			Shortcuts to games installed through a store
+retrobat	halflife	halflife			An engine for one game. It needs the files of that game
+retrobat	ikemen	ikemen	mugen	mugen	Another folder the launcher reads for this console. Games are written to one.
+retrobat	karaoke	karaoke			Video and music
+retrobat	library	library			A viewer for books and pictures outside the games folder.
+retrobat	loopy	casloopy	loopy	loopy	The launcher still calls the console casloopy, but its folder was renamed.
+retrobat	megadrive-msu	megadrive-msu	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+retrobat	mess	mess			Holds programs of many machines. Sort them by machine
+retrobat	msx2+	msx2+	msx2	msx2	Another folder the launcher reads for this console. Games are written to one.
+retrobat	ndsmultiplayer	ndsmultiplayer	nds	nds	Another folder the launcher reads for this console. Games are written to one.
+retrobat	opengoal	opengoal			An engine for one game. It needs the files of that game
+retrobat	openjazz	openjazz			An engine for one game. It needs the files of that game
+retrobat	pdark	pdark			An engine for one game. It needs the files of that game
+retrobat	pinballfx	pinballfx			Shortcuts to installed pinball programs
+retrobat	pinballfx2	pinballfx2			Shortcuts to installed pinball programs
+retrobat	pinballfx3	pinballfx3			Shortcuts to installed pinball programs
+retrobat	pinballm	pinballm			Shortcuts to installed pinball programs
+retrobat	ports	ports			Start scripts for one device. They don't work on another
+retrobat	powerbomberman	powerbomberman			Content of one program.
+retrobat	quake2	quake2			An engine for one game. It needs the files of that game
+retrobat	raze	raze			An engine for one game. It needs the files of that game
+retrobat	recomp	recomp			Programs, not games
+retrobat	reminiscence	reminiscence			An engine for one game. It needs the files of that game
+retrobat	retrobat	retrobat			RetroBat's own menu outside the games folder.
+retrobat	rtcw	rtcw			An engine for one game. It needs the files of that game
+retrobat	screenshots	screenshots			Books and pictures
+retrobat	sgb-msu1	sgb-msu1	sgb	sgb	Another folder the launcher reads for this console. Games are written to one.
+retrobat	singe	actionmax	singe	singe	Another folder the launcher reads for this console. Games are written to one.
+retrobat	snes-msu1	snes-msu1	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+retrobat	soh	soh			An engine for one game. It needs the files of that game
+retrobat	sonic-mania	sonic-mania			An engine for one game. It needs the files of that game
+retrobat	sonic3-air	sonic3-air			An engine for one game. It needs the files of that game
+retrobat	sonicretro	sonicretro			An engine for one game. It needs the files of that game
+retrobat	starship	starship			An engine for one game. It needs the files of that game
+retrobat	steam	steam			Shortcuts to games installed through a store
+retrobat	superbroswar	superbroswar			An engine for one game. It needs the files of that game
+retrobat	theforceengine	theforceengine			An engine for one game. It needs the files of that game
+retrobat	themehospital	corsixth			An engine for one game. It needs the files of that game
+retrobat	tombraider	openlara			An engine for one game. It needs the files of that game
+retrobat	windows	Windows	windows	windows	The launcher writes its name for the console and the folder in different case.
+retrobat	zaccariapinball	zaccariapinball			Shortcuts to installed pinball programs
+retrobat	zeldaclassic	zeldaclassic			An engine for one game. It needs the files of that game
+retropie			amiga1200	amiga	One folder for all Amiga models.
+retropie			atarixe	atari800	The Atari XE runs Atari 800 programs, with the same emulator.
+retropie			cps1	fba	FinalBurn Neo plays this board, so its games go there.
+retropie			cps2	fba	FinalBurn Neo plays this board, so its games go there.
+retropie			cps3	fba	FinalBurn Neo plays this board, so its games go there.
+retropie			msx2	msx	One folder for MSX and MSX2. The emulator plays both.
+retropie			pgm	fba	FinalBurn Neo plays this board, so its games go there.
+retropie			singe	daphne	The LaserDisc emulator plays both.
+retropie	mame	mame-libretro	mame	mame	Another folder the launcher reads for this console. Games are written to one.
+retropie	mame	mame-mame4all	mame	mame	Another folder the launcher reads for this console. Games are written to one.
+retropie	mame-advmame	mame-advmame	mame	mame	Another folder the launcher reads for this console. Games are written to one.
+retropie	pc98	np2pi	pc98	pc98	Another folder the launcher reads for this console. Games are written to one.
+retropie	ports	ports			Start scripts for one device. They don't work on another
+rocknix			amiga1200	amiga	One folder for all Amiga models.
+rocknix			atarixe	atari800	The Atari XE runs Atari 800 programs, with the same emulator.
+rocknix			pgm	fbneo	FinalBurn Neo plays this board, so its games go there.
+rocknix			singe	daphne	The LaserDisc emulator plays both.
+rocknix	colecovision	colecovision	colecovision	coleco	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	famicom	famicom	nes	nes	Another folder the launcher reads for this console. Games are written to one.
+rocknix	fbneo	fbn	fbneo	fbneo	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	gbah	gbah	gba	gba	Another folder the launcher reads for this console. Games are written to one.
+rocknix	gbav	gbav	gba	gba	Another folder the launcher reads for this console. Games are written to one.
+rocknix	gbch	gbch	gbc	gbc	Another folder the launcher reads for this console. Games are written to one.
+rocknix	gbh	gbh	gb	gb	Another folder the launcher reads for this console. Games are written to one.
+rocknix	genesis	genesis	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+rocknix	genh	genh	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+rocknix	ggh	ggh			Hacks of Game Gear games. They go into the Game Gear folder.
+rocknix	heroic	heroic			Shortcuts to games installed through a store
+rocknix	idtech	idtech			The folder is outside the games folder and belongs to a program.
+rocknix	macintosh	macintosh	macintosh	mac	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	megacd	megacd	segacd	segacd	Another folder the launcher reads for this console. Games are written to one.
+rocknix	megadriveh	megadriveh	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+rocknix	megadrivejp	megadrive-japan	megadrive	megadrive	Another folder the launcher reads for this console. Games are written to one.
+rocknix	moonlight	moonlight			Programs, not games
+rocknix	mplayer	mplayer			Video and music
+rocknix	music	music			Video and music
+rocknix	ndsiware	ndsiware	nds	nds	Another folder the launcher reads for this console. Games are written to one.
+rocknix	nesh	nesh	nes	nes	Another folder the launcher reads for this console. Games are written to one.
+rocknix	odyssey2	odyssey2	odyssey2	odyssey	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	pc88	pc-8800	pc88	pc88	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	pc98	pc-9800	pc98	pc98	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	ports	ports			Start scripts for one device. They don't work on another
+rocknix	pspminis	pspminis	psp	psp	Another folder the launcher reads for this console. Games are written to one.
+rocknix	screenshots	imageviewer			Books and pictures
+rocknix	scummvm	scummvm			The folder is outside the games folder. The launcher fills it itself.
+rocknix	sfc	sfc	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+rocknix	snes-msu1	snesmsu1	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+rocknix	snesh	snesh	snes	snes	Another folder the launcher reads for this console. Games are written to one.
+rocknix	steam	steam			Shortcuts to games installed through a store
+rocknix	supergrafx	supergrafx	supergrafx	sgfx	The list has ROCKNIX's name for the console. Its games are in this folder.
+rocknix	tg-cd	tg16cd	pcenginecd	pcenginecd	Another folder the launcher reads for this console. Games are written to one.
+rocknix	tg16	tg16	pcengine	pcengine	Another folder the launcher reads for this console. Games are written to one.
+rocknix	tools	tools			Menus and tools of the launcher
+rocknix	videopac	videopac	odyssey2	odyssey	Another folder the launcher reads for this console. Games are written to one.
+rocknix	wiiware	wiiware	wii	wii	Another folder the launcher reads for this console. Games are written to one.
