@@ -9,7 +9,7 @@ use rusqlite::{Connection, params};
 
 pub const SCHEMA: &str = include_str!("schema.sql");
 /// Which list belongs to which console: `source, list, system, download`.
-const LISTS: &str = include_str!("../../../../data/gamedb/lists.tsv");
+pub(crate) const LISTS: &str = include_str!("../../../../data/gamedb/lists.tsv");
 
 /// The rows of a table with a header line.
 pub fn rows(table: &str) -> impl Iterator<Item = Vec<&str>> {
