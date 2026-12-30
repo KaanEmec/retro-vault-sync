@@ -45,6 +45,7 @@ fn slot(formats: &[&str], max: Option<[u32; 2]>, canvas: Option<[u32; 2]>) -> Me
         formats: formats.iter().map(|f| f.to_string()).collect(),
         max,
         canvas,
+        turned_into: Vec::new(),
     }
 }
 

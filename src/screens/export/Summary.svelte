@@ -74,6 +74,8 @@
       text={text.export.copyRunningText}
       action={openCopy}
     />
+  {:else if blocker.cause === 'other_folder'}
+    <Notice icon="drive" tone="bad" title={text.export.otherFolder} text={blocker.text} />
   {:else if blocker.cause === 'device_root'}
     <DeviceRoot example={blocker.example} />
   {:else if blocker.cause === 'file_too_large'}

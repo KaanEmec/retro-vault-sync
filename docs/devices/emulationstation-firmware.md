@@ -97,6 +97,30 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v1117202
 
 - Whether cards sold with cheap handhelds keep the name EASYROMS.
 
+## dArkOSRE for the R36S
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 03082026. [Rule file](../../data/rules/darkosre.toml).
+
+### Before you export
+
+- Start the device once with a new card. The EASYROMS drive appears only after that.
+- Quit EmulationStation before you turn the device off. Edits it hasn't saved can't be seen from this computer.
+- If the device has two cards, use the one it takes games from. The other one is ignored.
+
+### After the export
+
+- On the device, choose Update gamelists in the game settings, or restart it.
+
+### Games not showing up?
+
+- The firmware shows only consoles it has a folder for.
+- Leave the other files in the console folders alone. Some emulators need them.
+
+### Not established
+
+- Whether cards sold with cheap handhelds keep the name EASYROMS.
+- Whether its EmulationStation keeps other details than the one of dArkOS.
+
 ## EmuELEC
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: v4.8. [Rule file](../../data/rules/emuelec.toml).

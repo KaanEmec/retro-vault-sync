@@ -39,6 +39,8 @@ name = "image"
 from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
 path = "Roms/{folder}/Imgs/{dir}{stem}.png"
 formats = ["png"]
+# "Optimize Boxart" replaces each picture by a QOI file, which wins over every other type.
+turned_into = ["qoi"]
 max = [640, 480]
 
 [fields]

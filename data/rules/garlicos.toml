@@ -18,7 +18,10 @@ steps = [
 help = [
   "BIOS files must be on the same card as the games.",
 ]
-not_established = ["Which emulator starts the games of each console."]
+not_established = [
+  "Which emulator starts the games of each console.",
+  "Which half of the screen a theme leaves free for covers. They are centred.",
+]
 media_not_kept = [
   "back_cover",
   "physical_media",
@@ -35,6 +38,8 @@ media_not_kept = [
 [roms]
 path = "Roms/{folder}"
 subfolders = false
+# A second card can have the console folders directly in its root.
+or_in_root = true
 
 [[media]]
 name = "Imgs"
@@ -49,7 +54,6 @@ title = { name = "mame.csv", changed = "only arcade sets get a title; other game
 
 [options]
 title-file = "CFW/config/mame.csv"
-art-align = "right"
 
 [[detect]]
 all = ["CFW/skin/settings.json", "Roms"]

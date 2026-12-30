@@ -170,7 +170,7 @@ impl<'a> Writer<'a> {
         again: bool,
         progress: &'a dyn Progress,
     ) -> Result<Self> {
-        let rules = place::name_rules(&plan.file_system, plan.target);
+        let rules = place::name_rules(&plan.file_system, &plan.target);
         let mut manifest = Manifest::load(&plan.request.root, &rules)?;
         manifest.open(vault.id())?;
         let root = &plan.request.root;
@@ -363,21 +363,21 @@ impl<'a> Writer<'a> {
         let root = self.plan.request.root.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
         let device = self.plan.request.root_on_device.as_deref();
-        let rendered = lists::render(self.plan.target, &root, device, &games)?;
+        let rendered = lists::render(&self.plan.target, &root, device, &games)?;
         let lists::Rendered::Lists { lists, pending, .. } = rendered else {
             return Err(Error::Refused("the lists need the path that the device uses".into()));
         };
-        report.skipped.retain(|item| item.reason != Reason::UnreadableList);
+        let is_list = |item: &Item| lists.iter().any(|list| Some(&list.path) == item.path.as_ref());
+        report.skipped.retain(|item| !is_list(item));
         let mut all_there = true;
         for list in lists {
             let mut file = PlannedFile::new(&list.path, What::List);
             (file.state, file.size) = (list.state, list.bytes.len() as u64);
             match list.state {
-                State::Excluded => report.skipped.push(Item {
-                    title: None,
-                    path: Some(list.path),
-                    reason: Reason::UnreadableList,
-                }),
+                State::Excluded => {
+                    let reason = list.reason.unwrap_or(Reason::UnreadableList);
+                    report.skipped.push(Item { title: None, path: Some(list.path), reason });
+                }
                 State::New | State::Updated => {
                     let kept = match list.state {
                         State::Updated => keep_old(&root, &self.old_lists, &list.path),
@@ -406,7 +406,7 @@ impl<'a> Writer<'a> {
                     .target
                     .delete
                     .iter()
-                    .map(|path| write::place(self.plan.target, path, game))
+                    .map(|path| write::place(&self.plan.target, path, game))
             })
             .collect();
         for path in caches {

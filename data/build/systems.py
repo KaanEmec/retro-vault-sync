@@ -349,7 +349,7 @@ for row in NAMES.values():
 # Folder names that mean different consoles on different launchers.
 AMBIGUOUS = {
     "ngc": {"ngpc": "crossmix allium"},   # elsewhere people use it for GameCube
-    "pico": {"segapico": "batocera knulli arkos darkos emuelec",
+    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec",
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
 }
 
@@ -435,6 +435,7 @@ FOLDER_SETS = {
     "retropie": retropie,
     "arkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3326", exact=True),
     "darkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3566", exact=True),
+    "darkosre": lambda: es_systems("darkosre", "files/ROOTFS/etc/emulationstation/es_systems.cfg", exact=True),
     "rocknix": rocknix,
     "amberelec": lambda: es_systems("amberelec", "packages/ui/emulationstation/config/es_systems.cfg"),
     "emuelec": emuelec,

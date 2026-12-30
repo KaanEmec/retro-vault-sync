@@ -34,6 +34,8 @@ pub(super) struct Rivals {
     /// Position in the files.
     pub file: usize,
     pub paths: Vec<String>,
+    /// Those of them that the device makes out of our picture.
+    pub copies: Vec<String>,
 }
 
 impl<'a> Assigner<'a> {
@@ -143,8 +145,18 @@ impl<'a> Assigner<'a> {
             (None, None) => below[0].split('/').take(depth).collect::<Vec<_>>().join("/"),
         };
         if self.target.roms.hide_discs {
-            draft.game.hidden =
-                draft.placed.discs.iter().filter_map(|disc| final_path(disc)).collect();
+            let inside = format!("{}/", draft.placed.entry);
+            let is_listed = |path: &&str| {
+                let kind = split_type(base_name(path)).1;
+                let shown = draft.folder.is_some_and(|folder| folder.accepts(kind));
+                !kind.is_empty() && shown && !path.starts_with(&inside)
+            };
+            let others = draft.placed.files.iter().map(|(_, path)| path.as_str());
+            let is_started = |path: &&str| {
+                *path == draft.placed.entry || draft.placed.single_discs.iter().any(|d| d == path)
+            };
+            let others = others.filter(|path| !is_started(path)).filter(is_listed);
+            draft.game.hidden = others.filter_map(final_path).collect();
         }
         Ok(None)
     }
@@ -216,7 +228,11 @@ impl<'a> Assigner<'a> {
             for (choice, left_out) in
                 choices.chain(draft.left_out.iter().map(|choice| (choice, true)))
             {
-                let (path, others) = paths(self.target, choice, &draft.game.listed, shared);
+                let (path, mut others) = paths(self.target, choice, &draft.game.listed, shared);
+                let kinds = self.target.media[choice.slot].turned_into.iter();
+                let copies: Vec<String> =
+                    kinds.map(|kind| format!("{}.{kind}", split_type(&path).0)).collect();
+                others.extend(copies.iter().cloned());
                 let mut file = self.picture(&path, choice);
                 file.game = Some(index);
                 file.reason = if left_out {
@@ -234,7 +250,7 @@ impl<'a> Assigner<'a> {
                 draft.game.listed.media.push((choice.kind, path));
                 if self.take(&file, &draft.game.title) {
                     if !others.is_empty() {
-                        rivals.push(Rivals { file: files.len(), paths: others });
+                        rivals.push(Rivals { file: files.len(), paths: others, copies });
                     }
                     files.push(file);
                 }
