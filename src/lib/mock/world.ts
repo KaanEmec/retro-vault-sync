@@ -47,6 +47,8 @@ const drives: T.Drive[] = [
 
 export class World {
   drives = [...drives]
+  /** Skyscraper's cache, which the wizard offers. */
+  skyscraperCache: string | null = '/Users/you/.skyscraper/cache'
   games: MockGame[]
   vault: T.VaultState
   /** Paths the system dialogs answer with, in order. An empty list answers with a default. */

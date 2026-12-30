@@ -883,6 +883,28 @@ describe('media and details for games I have', () => {
     await heading('Are these the same games?')
   })
 
+  test('Skyscraper’s cache is offered, brings only media and details, and says why', async () => {
+    const { user } = await openApp()
+    await user.click(button('Import'))
+    await user.click(await screen.findByRole('button', { name: /^Skyscraper cache/ }))
+    await what('cache')
+    expect(screen.queryByRole('radio', { name: /^Everything|^Only a part/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
+    expect(screen.getByText(/only the very same file is taken without asking/)).toBeVisible()
+    expect(screen.getByText(/They never replace a picture you have/)).toBeVisible()
+    await user.click(next())
+    await heading('Are these the same games?')
+    expect(screen.getByText(/a name alone is never taken as sure/)).toBeVisible()
+  })
+
+  test('without Skyscraper’s cache the source page doesn’t name it', async () => {
+    const { user } = await openApp({ arrange: (world) => (world.skyscraperCache = null) })
+    await user.click(button('Import'))
+    // The cards come with the same answer.
+    await screen.findByRole('button', { name: /^RETRO/ })
+    expect(screen.queryByRole('button', { name: /^Skyscraper cache/ })).toBeNull()
+  })
+
   test('familiar games can be checked from the second page', async () => {
     const { user } = await arrive('/Volumes/BIG CARD', withDatabase)
     await user.click(button('Check them'))

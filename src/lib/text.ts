@@ -646,6 +646,8 @@ export const text = {
     file: 'Game file',
     fileText: 'Choose one game.',
     drop: 'Or drop a folder or file on this window.',
+    skyscraper: 'Skyscraper cache',
+    skyscraperText: 'Media and details that Skyscraper found. No game is added.',
     mediaFolder: 'Separate media folder',
     addMediaFolder: 'Add a separate media folder',
     removeMediaFolder: 'Remove the media folder',
@@ -744,6 +746,10 @@ export const text = {
     sortedOut: 'Familiar games are sorted out',
     lookAgain: 'Look again',
     saves: (place: string) => `Saved games stay on ${place}.`,
+    skyscraperFound:
+      'Skyscraper keeps the checksum of each game, so only the very same file is taken without asking. It doesn’t record how its sites found a game.',
+    skyscraperSmaller:
+      'Skyscraper may have made its pictures smaller. They never replace a picture you have.',
     gamesOnly: 'Game files only',
     gamesOnlyText: (product: string, ...items: string[]) =>
       `${product} libraries cannot be read in this version. ${list(items)} stay at the source.`,
@@ -857,6 +863,8 @@ export const text = {
       different: ['Different games', 'They only share a name, so they stay out.'],
     },
     noDatabase: 'Without the game database every match by name is “Can’t tell”.',
+    skyscraperMatches:
+      'Skyscraper doesn’t record how its sites found a game, so a name alone is never taken as sure.',
     titleOnly: 'Only the title matches',
     sameName: 'Same name, different game',
     open: (games: number) => `${number(games)} open`,

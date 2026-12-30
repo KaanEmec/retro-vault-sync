@@ -232,6 +232,10 @@
   {#if plan.arcadeList}
     <ArcadeList list={plan.arcadeList} onchange={() => wizard.update({})} />
   {/if}
+  {#if plan.source.product === 'skyscraper-cache'}
+    <p class="note"><Icon name="verified" />{text.import.skyscraperFound}</p>
+    <p class="note"><Icon name="image" />{text.import.skyscraperSmaller}</p>
+  {/if}
   {#if plan.saves && route !== 'media'}
     <p class="note"><Icon name="shield" />{text.import.saves(plan.saves.place)}</p>
   {/if}

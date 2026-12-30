@@ -396,6 +396,20 @@ fn question(found: &Found, message: String) -> ApiError {
     error
 }
 
+/// Skyscraper's cache on this computer, for the wizard to offer: the usual folder, or that of a
+/// build that follows the XDG folders. Only a folder with at least one platform counts.
+pub fn skyscraper_cache(_: &App) -> Result<Option<PathBuf>> {
+    let Some(home) = std::env::home_dir() else { return Ok(None) };
+    let cache =
+        std::env::var_os("XDG_CACHE_HOME").map_or_else(|| home.join(".cache"), PathBuf::from);
+    let places = [home.join(".skyscraper/cache"), cache.join("skyscraper")];
+    let holds_platform = |folder: &PathBuf| {
+        let platforms = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        platforms.into_iter().any(|platform| platform.path().join("db.xml").is_file())
+    };
+    Ok(places.into_iter().find(holds_platform))
+}
+
 /// `task` is a name from `TaskProgress`.
 pub fn cancel_task(app: &App, task: String) -> Result<()> {
     app.job(&task).cancel();
