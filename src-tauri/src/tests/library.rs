@@ -244,7 +244,7 @@ fn a_game_says_which_list_knows_it_and_only_equal_content_is_a_known_good_copy()
     let list = format!(
         "<datafile><header><name>Nintendo - Game Boy Advance</name><version>v1</version></header>
         {}{}</datafile>",
-        entry("Orbit (USA)", equal),
+        entry("Orbit (USA, Europe)", equal),
         entry("Kite (Europe)", other)
     );
     fixtures::write(&desk.path("lists"), "no-intro/gba.dat", list.as_bytes());
@@ -260,7 +260,7 @@ fn a_game_says_which_list_knows_it_and_only_equal_content_is_a_known_good_copy()
     save_details(app, orbit, DetailChanges { set, revert: Vec::new() }).unwrap();
     let differs = known(orbit).unwrap().differs;
     let differs: Vec<_> = differs.iter().map(|k| (k.field, k.value.as_str())).collect();
-    assert_eq!(differs, [(Field::Title, "Orbit"), (Field::Region, "USA")]);
+    assert_eq!(differs, [(Field::Title, "Orbit"), (Field::Region, "USA; Europe")]);
     let by_name = known(id_of(&desk, "Kite"));
     assert!(by_name.is_none_or(|found| !found.verified));
 

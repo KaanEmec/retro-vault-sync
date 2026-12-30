@@ -152,6 +152,37 @@ test('the details of a game and their dialogs', async () => {
   await expectClean('system files of a game')
 })
 
+test('the window closes with unsaved details', async () => {
+  let close = (): unknown => undefined
+  const { user } = await openApp({
+    arrange: (_, api) => {
+      api.onClose = async (ask) => {
+        close = ask
+        return () => {}
+      }
+    },
+  })
+  await click(user, 'Edit details')
+  await user.type(await screen.findByLabelText('Title'), ' Deluxe')
+  close()
+  await screen.findByRole('button', { name: 'Discard and close' })
+  await expectClean('close')
+})
+
+test('a game that a list has otherwise', async () => {
+  const { user } = await openApp({
+    arrange: (world) => {
+      world.gameDatabase = true
+      world.games[0]!.edits = { title: 'A race' }
+    },
+  })
+  await user.click(await screen.findByRole('row', { name: /^A race,/ }))
+  await heading('A race')
+  await click(user, /^ROM files/)
+  await screen.findByRole('button', { name: 'Use this title' })
+  await expectClean('title in the list')
+})
+
 test('locating a file or a folder of files', async () => {
   const { user } = await openVault()
   await goTo(user, 'System files')
@@ -169,11 +200,22 @@ test('locating a file or a folder of files', async () => {
 test('system files', async () => {
   const { user, api } = await openVault()
   await goTo(user, 'System files')
-  for (const { name } of await api.systemFiles()) {
+  const details = api.systemFileDetails
+  const files = await api.systemFiles()
+  for (const { name } of files) {
     await click(user, new RegExp(`^${name.replace('.', '\\.')}`))
     await screen.findByRole('complementary', { name })
     await expectClean(name)
   }
+  api.systemFileGames = async () => [{ id: 1, title: 'Alpine Run', system: 'snes' }]
+  api.systemFileDetails = async () => ({
+    ...(await details(files[0]!.id)),
+    games: 40,
+    examples: [{ id: 1, title: 'Alpine Run', system: 'snes' }],
+  })
+  app.go({ name: 'system-files', file: files[0]!.id, exportTarget: 'es-de' })
+  await click(user, 'Show all 40 games')
+  await expectClean('all games, on the way of an export')
   await click(user, 'Check files')
   await screen.findByText('Check complete')
   await user.selectOptions(screen.getByLabelText('File type'), 'Firmware')
@@ -461,4 +503,7 @@ test('an error over the window', async () => {
   app.fail({ kind: 'io', message: 'games/x.sfc: denied' })
   await screen.findByRole('alert')
   await expectClean('error')
+  app.fail({ kind: 'catalog', message: 'busy' }, () => {})
+  await screen.findByRole('button', { name: 'Try again' })
+  await expectClean('error with a retry')
 })
