@@ -66,3 +66,26 @@ fn a_cover_that_the_person_chose_goes_before_the_region() {
     vault.catalog.choose_main_media(japan.id, MediaType::Cover).unwrap();
     assert_eq!(exported(&vault), JAPAN);
 }
+
+/// The card holds one of the two. Reading it again takes nothing from the vault, and in a new
+/// vault the cover still says its region.
+#[test]
+fn covers_of_two_regions_survive_the_way_to_a_card_and_back() {
+    let folder = tempdir().unwrap();
+    let (_dir, vault, open) = asked(folder.path());
+    vault.catalog.answer(&open, QuestionState::Accepted).unwrap();
+    let before = covers(&vault);
+    assert_eq!(before.len(), 2);
+    let card = tempdir().unwrap();
+    let report = export(&vault, &request(&vault, "es-de-linux", card.path()));
+    let lost = "1 game has more than one cover. Only the main one shows.";
+    assert!(report.losses.iter().any(|loss| loss.text() == lost), "{:?}", report.losses);
+
+    assert_eq!(import(&vault, &read(card.path(), None)).questions, 0);
+    assert_eq!(covers(&vault), before);
+    let (_dir, other) = new_vault();
+    import(&other, &read(card.path(), None));
+    let [cover] = &covers(&other)[..] else { panic!("one cover") };
+    assert_eq!(cover.region.as_deref(), Some("Europe"));
+    assert_eq!(colour(&other.resolve(&cover.file.path).unwrap()), EUROPE);
+}

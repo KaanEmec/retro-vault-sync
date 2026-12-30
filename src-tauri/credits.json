@@ -6,6 +6,72 @@
   "kind": "app"
  },
  {
+  "name": "duckstation",
+  "licence": "CC BY-NC-ND 4.0, some files PolyForm Strict 1.0.0",
+  "url": "https://github.com/stenzek/duckstation",
+  "kind": "data"
+ },
+ {
+  "name": "pcsx2",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/PCSX2/pcsx2",
+  "kind": "data"
+ },
+ {
+  "name": "ppsspp",
+  "licence": "GPL-2.0-or-later",
+  "url": "https://github.com/hrydgard/ppsspp",
+  "kind": "data"
+ },
+ {
+  "name": "flycast",
+  "licence": "GPL-2.0",
+  "url": "https://github.com/flyinghead/flycast",
+  "kind": "data"
+ },
+ {
+  "name": "ymir",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/ymir-emu/Ymir",
+  "kind": "data"
+ },
+ {
+  "name": "dolphin",
+  "licence": "GPL-2.0-or-later, some parts under other licences",
+  "url": "https://github.com/dolphin-emu/dolphin",
+  "kind": "data"
+ },
+ {
+  "name": "cemu",
+  "licence": "MPL-2.0",
+  "url": "https://github.com/cemu-project/Cemu",
+  "kind": "data"
+ },
+ {
+  "name": "azahar",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/azahar-emu/azahar",
+  "kind": "data"
+ },
+ {
+  "name": "xemu",
+  "licence": "GPL-2.0",
+  "url": "https://github.com/xemu-project/xemu",
+  "kind": "data"
+ },
+ {
+  "name": "xenia-canary",
+  "licence": "BSD-3-Clause",
+  "url": "https://github.com/xenia-canary/xenia-canary",
+  "kind": "data"
+ },
+ {
+  "name": "ryujinx",
+  "licence": "MIT",
+  "url": "https://codeberg.org/Software_arch/Ryubing",
+  "kind": "data"
+ },
+ {
   "name": "es-de",
   "licence": "MIT",
   "url": "https://gitlab.com/es-de/emulationstation-de",
@@ -57,6 +123,12 @@
   "name": "darkos",
   "licence": "per component, no single licence",
   "url": "https://github.com/christianhaitian/dArkOS",
+  "kind": "data"
+ },
+ {
+  "name": "darkosre",
+  "licence": "none stated",
+  "url": "https://github.com/southoz/dArkOSRE-R36",
   "kind": "data"
  },
  {
@@ -169,7 +241,7 @@
  },
  {
   "name": "Recalbox BIOS list, facts only",
-  "licence": "none stated",
+  "licence": "own licence, no commercial use",
   "url": "https://gitlab.com/recalbox/recalbox",
   "kind": "data"
  },

@@ -320,6 +320,30 @@ fn an_export_waits_for_answers_and_the_second_one_has_nothing_to_do() {
     assert_eq!(plan_export(&desk.app, request).unwrap().outcome, "up_to_date");
 }
 
+/// Someone else's cover lies where the app wants to write its own.
+#[test]
+fn an_export_can_start_only_after_a_choice_about_a_cover_of_someone_else() {
+    let desk = Desk::with_games();
+    let place = "ES-DE/downloaded_media/gba/covers/Orbit (USA).png";
+    fixtures::write(&desk.path("card"), place, b"theirs");
+    let mut request = everything(&desk, "es-de-linux", "card");
+    let warnings = plan_export(&desk.app, request.clone()).unwrap().warnings;
+    request.accepted_risks = warnings.into_iter().map(|warning| warning.id).collect();
+    let plan = plan_export(&desk.app, request.clone()).unwrap();
+    assert_eq!((plan.outcome, plan.blockers.len()), ("blocked", 1), "{:?}", plan.blockers);
+    assert!(matches!(plan.blockers[0], Blocker::Conflicts { files: 1 }));
+    assert_eq!(start_export(&desk.app, plan.id).unwrap_err().kind, "refused");
+    assert_eq!(fs::read(desk.path("card").join(place)).unwrap(), b"theirs");
+    assert_eq!(fs::read_dir(desk.path("card")).unwrap().count(), 1, "nothing was written");
+
+    request.answers.push(ConflictAnswer { path: place.into(), action: Answer::Keep });
+    let plan = plan_export(&desk.app, request).unwrap();
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let id = start_export(&desk.app, plan.id).unwrap().id;
+    is_done(&desk.finished(id));
+    assert_eq!(fs::read(desk.path("card").join(place)).unwrap(), b"theirs");
+}
+
 #[test]
 fn an_updated_file_is_listed_with_its_size_before() {
     let desk = Desk::with_games();

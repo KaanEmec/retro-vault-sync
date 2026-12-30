@@ -20,7 +20,7 @@ use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use formats::names;
-use formats::paths::{file_name, join};
+use formats::paths::{extension, file_name, join};
 use formats::read::handheld;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -269,6 +269,9 @@ impl Source {
             candidate = identity.candidates.first().cloned().or_else(by_name);
             known = identity.system;
             reason = Some(identity.reason).filter(|reason| !reason.is_empty());
+        } else if game.parts.iter().any(|part| extension(&part.path) == "chd") {
+            // But only the disc says that it needs another file.
+            self.notes.extend(identify::identify(&tree.scan, game, &tree.consoles).notes);
         }
         let group = self.group(&system.folder, system.system.is_some(), known, candidate, reason);
         let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
