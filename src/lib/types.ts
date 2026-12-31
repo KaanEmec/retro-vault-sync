@@ -843,6 +843,14 @@ export interface ExportRequest {
   gameLists?: number[]
   /** A yes to switching the lists on in the launcher's settings, which changes them. */
   switchOnLists?: boolean
+  /** When the export updates a remembered destination. */
+  update?: UpdateRequest
+}
+
+export interface UpdateRequest {
+  destination: number
+  /** Games no longer chosen whose files the person agreed to remove. */
+  remove: number[]
 }
 
 export interface ExportTotal {
@@ -893,6 +901,8 @@ export interface ExportPlan {
   notKnown: NotKnown[]
   /** `null` when no arcade game is chosen. */
   arcadeList: ArcadeList | null
+  /** What changed since the last export to a remembered destination. */
+  update?: ExportUpdate
   /** Every game list of the vault, and what the chosen ones will be at the destination. */
   gameLists: ExportList[]
   /** The launcher's settings file, when it doesn't show some of the chosen lists yet. */
@@ -925,6 +935,31 @@ export interface ExportSwitch {
   names: string[]
   /** Before the launcher's first start it isn't there, and nothing can be switched on. */
   isThere: boolean
+}
+
+export interface ExportUpdate {
+  /** The remembered destination's name. */
+  destination: string
+  /** Games that aren't there yet. */
+  addedGames: number
+  /** Games that are there and change, also only in a list or by a new place. */
+  changedGames: number
+  /** Games with files there that nothing chosen needs: no longer chosen, or left at an old
+   *  place. They stay until the person says yes. */
+  leftOver: GoneGame[]
+}
+
+export interface GoneGame {
+  id: number
+  title: string
+  system: string
+  /** Still chosen, and the files are at an old place. */
+  chosen: boolean
+  /** Files that go with a yes. */
+  files: number
+  /** Files that someone changed there. They stay. */
+  changed: string[]
+  remove: boolean
 }
 
 export interface ExportDrive {

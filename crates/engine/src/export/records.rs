@@ -90,6 +90,11 @@ impl Records {
         Ok(Owner::Someone)
     }
 
+    /// The places' own records, by position. Not those above or below them.
+    pub fn own(&self) -> &[Manifest] {
+        &self.own
+    }
+
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         let (at, below) = self.places.split(path);
         self.own[at].newest(below)

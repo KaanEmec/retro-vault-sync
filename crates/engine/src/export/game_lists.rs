@@ -196,9 +196,13 @@ fn already_there(
     progress: &dyn Progress,
 ) -> Result<HashMap<i64, ExportGame>> {
     let chosen: HashSet<i64> = plan.games.iter().map(|game| game.release).collect();
+    // An update removes these, so no list may name them.
+    let removed: HashSet<i64> =
+        plan.gone.iter().filter(|game| game.remove).map(|game| game.release).collect();
     let lists = plan.game_lists.iter().filter(|list| list.path.is_some());
+    let ids = lists.flat_map(|list| &list.games).copied();
     let mut ids: Vec<i64> =
-        lists.flat_map(|list| &list.games).copied().filter(|id| !chosen.contains(id)).collect();
+        ids.filter(|id| !chosen.contains(id) && !removed.contains(id)).collect();
     ids.sort_unstable();
     ids.dedup();
     let target: &Target = &plan.target;

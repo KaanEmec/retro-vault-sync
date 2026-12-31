@@ -34,6 +34,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
         media: MediaType::ALL.to_vec(),
         answers: Vec::new(),
         accepted_risks: Vec::new(),
+        update: None,
         game_lists: Vec::new(),
         switch_on_lists: false,
     }
