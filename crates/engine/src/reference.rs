@@ -15,6 +15,7 @@ use crate::{Error, Result, hash};
 
 pub mod database_download;
 pub mod database_files;
+pub mod database_sources;
 #[cfg(test)]
 mod tests;
 pub mod write;

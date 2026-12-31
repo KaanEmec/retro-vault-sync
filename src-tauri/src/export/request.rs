@@ -48,11 +48,13 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         answers: request.answers.iter().map(|a| (a.path.clone(), a.answer.clone())).collect(),
         arcade_list,
         update: request.update.clone(),
+        game_lists: request.game_lists.clone(),
+        switch_on_lists: request.switch_on_lists,
     }
 }
 
-/// What the person chose for an earlier export. Conflicts and risks are asked about again,
-/// because the destination has changed since.
+/// What the person chose for an earlier export. Conflicts, risks and switching lists on are asked
+/// about again, because the destination has changed since.
 pub fn choices(request: Request) -> ExportRequest {
     let is_included = |kind: &MediaType| !request.without.contains(kind);
     ExportRequest {
@@ -67,5 +69,8 @@ pub fn choices(request: Request) -> ExportRequest {
         accepted_risks: Vec::new(),
         // Doing it again is a one-time export, and a yes to remove games counts once.
         update: None,
+        game_lists: request.game_lists,
+        // It changes the launcher's settings, so it is asked again.
+        switch_on_lists: false,
     }
 }

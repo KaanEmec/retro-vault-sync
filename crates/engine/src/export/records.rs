@@ -100,6 +100,13 @@ impl Records {
         self.own[at].newest(below)
     }
 
+    /// The newest file that the app put at each path of the places, with the position of its
+    /// place. Its path is below that place.
+    pub fn entries(&self) -> impl Iterator<Item = (usize, &Entry)> {
+        let own = self.own.iter().enumerate();
+        own.flat_map(|(at, manifest)| manifest.newest_all().map(move |entry| (at, entry)))
+    }
+
     pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {
         self.own.iter_mut().try_for_each(|manifest| manifest.open(vault, token))
     }

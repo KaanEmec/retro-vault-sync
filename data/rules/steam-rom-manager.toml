@@ -18,6 +18,7 @@ sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c",
 ]
 folders = "emudeck"
+game_lists = { none = "Steam ROM Manager's Manual parser takes no collections, and the app never writes Steam's own files." }
 lists = ["Emulation/steam-rom-manager/manifests/retro-vault-sync.json"]
 never_inside = ["config/loginusers.vdf"]
 most_games = 500

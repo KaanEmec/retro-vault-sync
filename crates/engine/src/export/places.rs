@@ -164,8 +164,8 @@ impl Places {
         }
     }
 
-    /// The planned path of a file below the folder at this position: the other way round.
-    pub(super) fn path(&self, at: usize, below: &str) -> String {
+    /// The path in the plan of one below the folder at this position.
+    pub(super) fn path_of(&self, at: usize, below: &str) -> String {
         match self.all[at].usual.as_str() {
             "" => below.into(),
             usual => format!("{usual}/{below}"),

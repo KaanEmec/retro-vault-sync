@@ -339,7 +339,20 @@ fn readable(places: &Places, path: &str) -> Result<PathBuf> {
     places.within(path).or_else(|error| leads_out().ok_or(error))
 }
 
-fn read(places: &Places, path: &str) -> Result<Option<Vec<u8>>> {
+/// The launcher's settings file that names the lists it shows, with its bytes when it is there.
+/// `None` when the target has none, or it is outside the chosen folder.
+pub(super) fn settings(
+    target: &Target,
+    places: &Places,
+) -> Result<Option<(String, Option<Vec<u8>>)>> {
+    let Some(path) = &target.game_lists.switch else { return Ok(None) };
+    if places.within(path).is_err() {
+        return Ok(None);
+    }
+    Ok(Some((path.clone(), read(places, path)?)))
+}
+
+pub(super) fn read(places: &Places, path: &str) -> Result<Option<Vec<u8>>> {
     bytes(&readable(places, path)?)
 }
 

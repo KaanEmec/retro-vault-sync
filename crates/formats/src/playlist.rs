@@ -169,6 +169,30 @@ pub fn render(
     }
 }
 
+/// A playlist of the person's own, with games of any console in its order. Each game has the
+/// name of its console in the libretro database beside it, which picks its pictures.
+pub fn render_list(target: &Target, root: &str, games: &[(&ExportGame, String)]) -> Vec<u8> {
+    let mut playlist = empty_playlist();
+    // Without this RetroArch shows the games by title.
+    playlist.insert("sort_mode".into(), json!(SORT_AS_LISTED));
+    let items = games.iter().map(|(game, database)| {
+        json!({
+            "path": device_path(target, root, &game.folder, &game.entry),
+            "label": game.fields.get(&Field::Title).filter(|t| !t.is_empty())
+                .map_or_else(|| file_stem(&game.entry), String::as_str),
+            "core_path": "DETECT",
+            "core_name": "DETECT",
+            "crc32": "00000000|crc",
+            "db_name": format!("{database}.lpl"),
+        })
+    });
+    playlist.insert("items".into(), Value::Array(items.collect()));
+    serde_json::to_string_pretty(&playlist).unwrap_or_default().into_bytes()
+}
+
+/// `sort_mode` that keeps the order of the file.
+const SORT_AS_LISTED: u32 = 2;
+
 /// Ludo's lists have a path, a name and a CRC32 per line and no header.
 fn render_ludo(games: &[Game], existing: Option<&[u8]>) -> Result<Vec<u8>, PlaylistError> {
     let text = std::str::from_utf8(existing.unwrap_or_default());

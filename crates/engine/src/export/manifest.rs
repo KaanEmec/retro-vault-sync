@@ -170,11 +170,6 @@ impl Manifest {
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
-    /// The newest line of every file that the app put here.
-    pub fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.values().filter_map(|entries| entries.last())
-    }
-
     /// A path as the drive tells names apart.
     pub fn key(&self, path: &str) -> String {
         key(path, &self.rules)
@@ -183,6 +178,11 @@ impl Manifest {
     /// The newest file that the app put at this path, whatever became of it.
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         self.entries.get(&key(path, &self.rules))?.last()
+    }
+
+    /// The newest entry at each path.
+    pub fn newest_all(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.values().filter_map(|entries| entries.last())
     }
 
     /// Starts adding lines. Another vault may have written here before, and its lines stay.

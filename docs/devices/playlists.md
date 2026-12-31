@@ -23,6 +23,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 6.1. [Ru
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - Windows and macOS can't read Lakka's drive. Never format it.
 
+### Game lists
+
+Each one goes to `playlists/{list}.lpl`, with the games that are there.
+
 ## Ludo
 
 Not tried. Runs on: Linux. Rules taken from version: 0.22.5. [Rule file](../../data/rules/ludo.toml).
@@ -35,6 +39,10 @@ Not tried. Runs on: Linux. Rules taken from version: 0.22.5. [Rule file](../../d
 
 - Ludo shows only consoles it has a core for.
 - Ludo reads its lists when it starts.
+
+### Game lists
+
+No source says whether Ludo shows a list that isn't named after a console.
 
 ## RetroArch from Flathub on Linux
 
@@ -50,6 +58,10 @@ Not tried. Runs on: Linux. Rules taken from version: 1.22.2. [Rule file](../../d
 - RetroArch reads its playlists when it starts.
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - A game with several discs is in the list once. Its core has to support playlists.
+
+### Game lists
+
+Each one goes to `.var/app/org.libretro.RetroArch/config/retroarch/playlists/{list}.lpl`, with the games that are there.
 
 ## RetroArch on Android
 
@@ -71,6 +83,10 @@ Not tried. Runs on: Android. Rules taken from version: 1.22.2. [Rule file](../..
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - A game with several discs is in the list once. Its core has to support playlists.
 
+### Game lists
+
+Each one goes to `RetroArch/playlists/{list}.lpl`, with the games that are there.
+
 ## RetroArch on Linux
 
 Not tried. Runs on: Linux. Rules taken from version: 1.22.2. [Rule file](../../data/rules/retroarch-linux.toml).
@@ -85,6 +101,10 @@ Not tried. Runs on: Linux. Rules taken from version: 1.22.2. [Rule file](../../d
 - RetroArch reads its playlists when it starts.
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - A game with several discs is in the list once. Its core has to support playlists.
+
+### Game lists
+
+Each one goes to `.config/retroarch/playlists/{list}.lpl`, with the games that are there.
 
 ### Not established
 
@@ -105,6 +125,10 @@ Not tried. Runs on: macOS. Rules taken from version: 1.22.2. [Rule file](../../d
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - A game with several discs is in the list once. Its core has to support playlists.
 
+### Game lists
+
+Each one goes to `Documents/RetroArch/playlists/{list}.lpl`, with the games that are there.
+
 ## RetroArch on Windows
 
 Not tried. Runs on: Windows. Rules taken from version: 1.22.2. [Rule file](../../data/rules/retroarch-windows.toml).
@@ -119,6 +143,10 @@ Not tried. Runs on: Windows. Rules taken from version: 1.22.2. [Rule file](../..
 - RetroArch reads its playlists when it starts.
 - RetroArch finds pictures by the title. A game renamed in RetroArch loses its picture.
 - A game with several discs is in the list once. Its core has to support playlists.
+
+### Game lists
+
+Each one goes to `playlists/{list}.lpl`, with the games that are there.
 
 ### Not established
 

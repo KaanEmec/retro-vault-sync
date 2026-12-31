@@ -10,6 +10,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/USERGUIDE.md",
 ]
 folders = "vault"
+game_lists = { none = "A plain folder has no lists." }
 bios = "bios"
 help = ["A game is named after its file. Titles and other details stay in the vault."]
 

@@ -50,6 +50,18 @@ const partsOf: Record<string, T.LibraryFolders> = {
 }
 const LOCAL_FREE = 86 * 1024 * MB
 
+/** Invented game lists of the vault, by game id. */
+const gameLists = [
+  { id: 1, name: 'Weekend', games: [22, 23, 12] },
+  { id: 2, name: 'Racing', games: [3, 25] },
+]
+/** Where each product keeps a list, if it can. */
+const listPlace: Record<string, (name: string) => string> = {
+  'es-de': (name) => `ES-DE/collections/custom-${name}.cfg`,
+  retroarch: (name) => `.config/retroarch/playlists/${name}.lpl`,
+  minui: (name) => `Collections/${name}.txt`,
+}
+
 export function exportApi(world: World): ExportApi {
   /** Games already in a library, by file name. A place can hold one library per product. */
   const installed: Record<string, Set<string>> = {
@@ -170,6 +182,33 @@ export function exportApi(world: World): ExportApi {
     }
     if (world.lastOperation?.state === 'running') blockers.push({ cause: 'busy' })
     const losses = lossesFor(target, ready, media)
+    const lists = gameLists.map(({ id, name, games }): T.ExportList => {
+      const isChosen = request.gameLists?.includes(id) ?? false
+      const place = isChosen ? listPlace[target.product]?.(name) : undefined
+      const why = isChosen && !place ? 'A plain folder has no lists.' : null
+      const members = games.map((id) => world.game(id))
+      const there = place ? members.filter((game) => isReady.has(game)) : []
+      const missing = place ? members.filter((game) => !isReady.has(game)) : []
+      return {
+        id,
+        name,
+        chosen: isChosen,
+        place: place ?? null,
+        why,
+        entries: there.length,
+        missing: missing.map((game) => ({
+          id: game.id,
+          title: titleOf(game),
+          reason: chosen.includes(game) ? 'The vault misses a file of this game.' : null,
+        })),
+      }
+    })
+    const named = lists.filter((list) => list.place).map((list) => list.name)
+    const settings = 'ES-DE/settings/es_settings.xml'
+    const switchLists =
+      target.product === 'es-de' && named.length
+        ? { place: settings, names: named, isThere: request.path !== '/Volumes/RETRO' }
+        : null
 
     const result: T.ExportPlan = {
       id: `plan-${plans.size + 1}`,
@@ -211,6 +250,8 @@ export function exportApi(world: World): ExportApi {
       covers: { total: 0, rows: [] },
       notKnown: [],
       arcadeList: chosen.some((game) => game.system === 'arcade') ? world.arcadeList : null,
+      gameLists: lists,
+      switch: switchLists,
     }
     plans.set(result.id, { plan: result, added: fresh, kept })
     return result

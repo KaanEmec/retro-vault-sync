@@ -14,6 +14,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "emudeck"
+game_lists = { none = "ES-DE keeps its collections in its own folder in the home folder, and the Emulation folder has no link to it. Export to ES-DE to send game lists." }
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
 saves = ["Emulation/saves"]

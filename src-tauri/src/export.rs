@@ -18,6 +18,7 @@ use crate::operations::{self, Copy, DiscardPreview, Operation};
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
 use engine::Error;
+use engine::catalog::game_lists::GameList;
 use engine::catalog::operations::Reached;
 use engine::catalog::search::SystemTotal;
 use engine::export::journal::{self, Leftover};
@@ -64,6 +65,12 @@ pub struct ExportRequest {
     /// When the export updates a remembered destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<Update>,
+    /// The person's game lists that go along, by id.
+    #[serde(default)]
+    pub game_lists: Vec<i64>,
+    /// A yes to switching them on in the launcher's settings.
+    #[serde(default)]
+    pub switch_on_lists: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +109,10 @@ pub struct ExportPlan {
     /// What changed since the last export to a remembered destination.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update: Option<ExportUpdate>,
+    /// Every game list of the vault, and what the chosen ones will be at the destination.
+    pub game_lists: Vec<ExportList>,
+    /// The launcher's settings file, when it doesn't show some of the chosen lists yet.
+    pub switch: Option<ExportSwitch>,
 }
 
 #[derive(Debug, Serialize)]
@@ -131,6 +142,40 @@ pub struct GoneGame {
     /// Files that someone changed there. They stay.
     pub changed: Vec<String>,
     pub remove: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportList {
+    pub id: i64,
+    pub name: String,
+    pub chosen: bool,
+    /// Where its file goes, as the person sees it.
+    pub place: Option<String>,
+    /// Why it can't go along.
+    pub why: Option<String>,
+    /// How many games its file names.
+    pub entries: usize,
+    pub missing: Vec<MissingGame>,
+}
+
+/// A game of a list that won't be at the destination. Without a reason the export can take it
+/// along.
+#[derive(Debug, Serialize)]
+pub struct MissingGame {
+    pub id: i64,
+    pub title: String,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSwitch {
+    pub place: String,
+    /// The chosen lists that it doesn't show yet.
+    pub names: Vec<String>,
+    /// Before the launcher's first start it isn't there, and nothing can be switched on.
+    pub is_there: bool,
 }
 
 /// Folders on one drive count together.
@@ -314,6 +359,12 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
             .as_ref()
             .map(|update| update_of(&vault, &plan, update))
             .transpose()?,
+        game_lists: game_lists(&plan, vault.catalog.game_lists()?),
+        switch: plan.switch.as_ref().map(|switch| ExportSwitch {
+            place: plan.places.shown(&switch.path),
+            names: switch.names.clone(),
+            is_there: switch.is_there,
+        }),
         request,
     };
     *lock(&app.planned) = Some(Arc::new(Planned { id, plan, blockers, changes }));
@@ -344,6 +395,30 @@ fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate
         changed_games: plan.changed.len(),
         left_over: gone.collect(),
     })
+}
+
+/// Every list of the vault in its order, so that the person can tick them here.
+fn game_lists(plan: &Plan, all: Vec<GameList>) -> Vec<ExportList> {
+    let row = |list: GameList| {
+        let planned = plan.game_lists.iter().find(|planned| planned.id == list.id);
+        let missing = planned.into_iter().flat_map(|planned| &planned.missing);
+        ExportList {
+            id: list.id,
+            chosen: planned.is_some(),
+            place: planned.and_then(|planned| planned.path.as_ref()).map(|p| plan.places.shown(p)),
+            why: planned.and_then(|planned| planned.why.clone()),
+            entries: planned.map_or(0, |planned| planned.entries),
+            missing: missing
+                .map(|game| MissingGame {
+                    id: game.release,
+                    title: game.title.clone(),
+                    reason: game.reason.as_ref().map(Reason::text),
+                })
+                .collect(),
+            name: list.name,
+        }
+    };
+    all.into_iter().map(row).collect()
 }
 
 fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {

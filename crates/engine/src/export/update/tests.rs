@@ -545,3 +545,24 @@ fn destination_update_never_takes_a_line_of_a_folder_that_lies_apart_now() {
     write(&card.vault, plan, &()).unwrap();
     assert!(pictures.join("gba/covers/Orbit.png").is_file());
 }
+
+#[test]
+fn destination_update_takes_a_removed_game_off_the_persons_game_lists() {
+    const WEEKEND: &str = "ES-DE/collections/custom-Weekend.cfg";
+    let card = remembered("es-de-linux");
+    let list = card.vault.catalog.new_list("Weekend", None).unwrap();
+    card.vault.catalog.add_to_list(list, &[card.orbit, card.kite]).unwrap();
+    let with_list = |remove: &[i64]| {
+        let request = Request { game_lists: vec![list], ..card.request(remove) };
+        planned(&card.vault, &on_device(&card.vault, request))
+    };
+    let listed = || fs::read_to_string(card.card.join(WEEKEND)).unwrap();
+    write(&card.vault, with_list(&[]), &()).unwrap();
+    card.leave_out(card.kite);
+    // Without a yes Kite stays, and so does its entry.
+    write(&card.vault, with_list(&[]), &()).unwrap();
+    assert!(listed().contains("Kite.gba") && card.has(KITE), "{}", listed());
+    write(&card.vault, with_list(&[card.kite]), &()).unwrap();
+    assert!(!card.has(KITE));
+    assert!(!listed().contains("Kite") && listed().contains("Orbit.gba"), "{}", listed());
+}

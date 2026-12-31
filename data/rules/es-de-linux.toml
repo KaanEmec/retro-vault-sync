@@ -14,6 +14,7 @@ sources = [
   "https://gitlab.com/es-de/emulationstation-de/-/blob/6cfa6f8d830fe913e30112e9041d62bb185d4741/es-app/src/FileData.cpp",
 ]
 folders = "es-de-linux"
+game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 close = ["es-de"]
 steps = ["Start ES-DE again."]
@@ -21,6 +22,7 @@ help = [
   "ES-DE reads its lists only when it starts.",
   "If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.",
   "ES-DE has no BIOS folder. Each emulator looks in its own.",
+  "A new game list shows only once it is switched on in ES-DE's game collection settings.",
 ]
 not_established = ["Where saves are. Each emulator uses its own folder."]
 

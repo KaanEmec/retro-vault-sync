@@ -4,6 +4,7 @@
 //! use, when one is needed at all, and which values go into other files.
 
 mod emulator;
+mod game_lists;
 mod handheld;
 mod kept;
 mod place;
@@ -11,6 +12,9 @@ mod steam;
 #[cfg(test)]
 mod tests;
 
+pub use game_lists::{
+    GameList, ListFile, NoPlace, list_place, render_game_lists, switch_on, switched_on,
+};
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
 pub use place::{media_place, place};
@@ -60,7 +64,7 @@ pub fn render(
     games: &[ExportGame],
     destination: &Destination,
 ) -> Result<Rendered, WriteError> {
-    let root = device_root(target, root_on_device)?;
+    let root = device_root(target, root_on_device, has_whole_paths(target))?;
     let mut games = games.to_vec();
     games.sort_by(|a, b| (&a.folder, &a.system, &a.entry).cmp(&(&b.folder, &b.system, &b.entry)));
     let mut out = Output::new(target, destination);
@@ -105,7 +109,7 @@ pub fn settle_titles(
     destination: &Destination,
     games: &mut [&mut ExportGame],
 ) -> Vec<Note> {
-    match (target.writer, device_root(target, root_on_device)) {
+    match (target.writer, device_root(target, root_on_device, has_whole_paths(target))) {
         (Writer::SteamRomManager, Ok(root)) => {
             steam::settle_titles(target, &root, destination, games)
         }
@@ -113,8 +117,14 @@ pub fn settle_titles(
     }
 }
 
-fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
-    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager) {
+/// Whether the lists of the consoles name each game with its whole path on the device.
+fn has_whole_paths(target: &Target) -> bool {
+    matches!(target.writer, Writer::Playlist | Writer::SteamRomManager)
+}
+
+/// The export root as the device names it, or nothing when `needed` is false.
+fn device_root(target: &Target, given: Option<&str>, needed: bool) -> Result<String, WriteError> {
+    if !needed {
         return Ok(String::new());
     }
     if let Some(root) = target.options.get("device-root") {

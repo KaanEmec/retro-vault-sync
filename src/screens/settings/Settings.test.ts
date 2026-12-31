@@ -345,3 +345,55 @@ test('a dropped list file opens in Settings, and cancelling adds nothing', async
   await noDialog()
   expect(world.databaseFiles).toEqual([])
 })
+
+test('a database is downloaded only after a yes and added like a file', async () => {
+  let answer = () => {}
+  const sites = new Promise<void>((done) => (answer = done))
+  const { user, world } = await openSettings((_, api) => {
+    const check = api.checkDatabase
+    api.checkDatabase = async (source) => {
+      await sites
+      return check(source)
+    }
+  })
+  world.tick = 5
+  await database()
+  await user.click(button('Download a database'))
+  // The list shows at once, and whether a list changed follows when the sites answer.
+  const list = await screen.findByRole('list', { name: 'Download' })
+  expect(list).toHaveTextContent('Disc Preservation List')
+  expect(list).toHaveTextContent('About 0.1 MB per console · Public domain · discs.example')
+  expect(list).not.toHaveTextContent('A newer version is on its site.')
+  answer()
+  expect(await within(list).findByText('A newer version is on its site.')).toBeVisible()
+  await user.click(button('Download Disc Preservation List?'))
+  expect(dialog()).toHaveTextContent('Licence')
+  expect(dialog()).toHaveTextContent('The request names only the app and its version.')
+  expect(world.downloads).toEqual([])
+  await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+  await user.click(button('Download Disc Preservation List?'))
+  expect(world.downloads).toEqual([])
+  await user.click(within(dialog()).getByRole('button', { name: 'Download' }))
+  expect(await screen.findByText('1,320 games for 1 system')).toBeVisible()
+  expect(world.downloads).toEqual(['redump'])
+  await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  await noDialog()
+  expect(world.databaseFiles).toEqual([{ 'Sony - PlayStation': 'psx' }])
+})
+
+test('a site that refuses apps opens in the browser and the person chooses the file', async () => {
+  const { user, world } = await openSettings()
+  world.tick = 5
+  await database()
+  await user.click(button('Download a database'))
+  const site = await screen.findByRole('list', { name: 'From its own site' })
+  expect(site).toHaveTextContent('Cartridge Archive')
+  expect(within(site).queryByRole('button', { name: /^Download/ })).toBeNull()
+  await user.click(button('Open cartridges.example in the browser'))
+  expect(await within(site).findByText('Opened in your browser.')).toHaveRole('status')
+  expect(world.opened).toEqual(['no-intro'])
+  world.picks = ['/Downloads/Cartridge Archive (2026-12-30).zip']
+  await user.click(button('Choose the downloaded file'))
+  expect(await screen.findByText('Cartridge Archive (2026-12-30).zip')).toBeVisible()
+  expect(world.downloads).toEqual([])
+})

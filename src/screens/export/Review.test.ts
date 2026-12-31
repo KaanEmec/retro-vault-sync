@@ -155,7 +155,7 @@ test('a list for Steam asks for the command that starts a game when none is know
   const { user } = await planned(({ request }) => {
     commands.push(request.launchCommand)
     if (request.launchCommand === '/usr/bin/mednafen') return {}
-    const why = request.launchCommand ? 'The program can\'t hold a quote.' : undefined
+    const why = request.launchCommand ? "The program can't hold a quote." : undefined
     return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example, why }] }
   })
   expect(summary()).toHaveTextContent('How does Steam start a game?')
@@ -375,4 +375,41 @@ test('an arcade list is asked for only with arcade games, and planned with at on
   expect(await screen.findByText('The arcade list can’t be read')).toBeVisible()
   await user.click(tick('Arcade'))
   await waitFor(() => expect(screen.queryByText('/Games/sets.dat')).toBeNull())
+})
+
+test('a game list names the games that will be there and offers the others', async () => {
+  const { user, api } = await openReview('ES-DE', 'Linux')
+  const plan = vi.spyOn(api, 'planExport')
+  await user.click(tick('Game Boy Advance'))
+  await user.click(tick('Weekend'))
+  await waitFor(() =>
+    expect(screen.getByText(/^2 games → ES-DE\/collections\/custom-Weekend.cfg/)).toBeVisible(),
+  )
+  expect(screen.getByText(/Bitstream isn't in this export\./)).toBeVisible()
+  await user.click(button('Export it too'))
+  await waitFor(() => expect(screen.getByText(/^3 games → /)).toBeVisible())
+  expect(screen.queryByText(/isn't in this export/)).toBeNull()
+  expect(plan.mock.lastCall![0].gameLists).toEqual([1])
+})
+
+test('switching a list on in ES-DE is a yes of its own', async () => {
+  const { user, api } = await openReview('ES-DE', 'Linux')
+  const plan = vi.spyOn(api, 'planExport')
+  expect(screen.queryByRole('checkbox', { name: /^Switch/ })).toBeNull()
+  await user.click(tick('Weekend'))
+  const yes = await screen.findByRole('checkbox', { name: 'Switch Weekend on in ES-DE' })
+  expect(yes).not.toBeChecked()
+  expect(plan.mock.lastCall![0].switchOnLists).toBe(false)
+  expect(
+    screen.getByText(/changes the launcher's settings in ES-DE\/settings\/es_settings.xml/),
+  ).toBeVisible()
+  await user.click(yes)
+  await waitFor(() => expect(plan.mock.lastCall![0].switchOnLists).toBe(true))
+  expect(tick('Switch Weekend on in ES-DE')).toBeChecked()
+})
+
+test('a target without lists says why', async () => {
+  const { user } = await openReview('Plain folders')
+  await user.click(tick('Racing'))
+  expect(await screen.findByText('A plain folder has no lists.')).toBeVisible()
 })

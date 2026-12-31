@@ -48,6 +48,10 @@ class ExportTask {
 
   private ticks = $state.raw<Record<string, Ticks>>({})
   leftOut = $state.raw<T.MediaType[]>([])
+  /** Ids of the game lists that go along. */
+  gameLists = $state.raw<number[]>([])
+  /** The separate yes to changing the launcher's settings, so that it shows the lists. */
+  switchOnLists = $state(false)
   private answers = $state.raw<T.ConflictAnswer[]>([])
   acceptedRisks = $state.raw<string[]>([])
   private deviceRoot = $state<string>()
@@ -128,6 +132,7 @@ class ExportTask {
     this.way = this.path = this.destination = this.product = this.targetId = null
     this.folders = this.picked = null
     this.leftOut = []
+    this.gameLists = []
     this.plan = this.sum = this.found = this.problem = null
     this.forgetAnswers()
   }
@@ -136,6 +141,7 @@ class ExportTask {
   private forgetAnswers() {
     this.answers = []
     this.acceptedRisks = []
+    this.switchOnLists = false
     this.deviceRoot = undefined
     this.launchCommand = undefined
   }
@@ -346,6 +352,26 @@ class ExportTask {
     }
   }
 
+  tickList(id: number, on: boolean) {
+    this.gameLists = on ? [...this.gameLists, id] : this.gameLists.filter((other) => other !== id)
+    this.changedChoice()
+  }
+
+  /** Takes along games of a list that weren't chosen. */
+  async addGames(games: number[]) {
+    try {
+      const found = Object.entries(await this.bySystem(games)).filter(([, ids]) => ids.length)
+      this.setTicks(Object.fromEntries(found.map(([id, ids]) => [id, this.changed(id, ids, true)])))
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  switchOn(on: boolean) {
+    this.switchOnLists = on
+    this.changedChoice()
+  }
+
   tickMedia(kind: T.MediaType, on: boolean) {
     this.leftOut = on ? this.leftOut.filter((other) => other !== kind) : [...this.leftOut, kind]
     this.changedChoice()
@@ -399,6 +425,8 @@ class ExportTask {
       media: kinds.filter((kind) => !this.leftOut.includes(kind)),
       answers: this.answers,
       acceptedRisks: this.acceptedRisks,
+      gameLists: this.gameLists,
+      switchOnLists: this.switchOnLists,
     }
   }
 
@@ -468,6 +496,7 @@ class ExportTask {
     this.deviceRoot = request.deviceRoot
     this.launchCommand = request.launchCommand
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
+    this.gameLists = request.gameLists ?? []
     await this.tickScope(request.scope)
     if (this.chosen) await this.review()
   }

@@ -311,6 +311,7 @@ pub(super) fn elsewhere(plan: &Plan) -> Vec<Notice> {
                 (Part::Pictures, file.game.map(|at| plan.games[at].listed.folder.as_str()))
             }
             What::List => (Part::Lists, of_list(file)),
+            What::GameList => (Part::Lists, None),
             What::Game => (Part::Games, None),
             What::SystemFile | What::Marker => (Part::SystemFiles, None),
         };

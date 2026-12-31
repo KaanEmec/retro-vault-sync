@@ -6,6 +6,7 @@
   import Notice from '../../parts/Notice.svelte'
   import Tick from '../../parts/Tick.svelte'
   import { firstBlocker } from './blockers'
+  import GameLists from './GameLists.svelte'
   import Summary from './Summary.svelte'
   import Systems from './Systems.svelte'
   import { task } from './task.svelte'
@@ -85,6 +86,7 @@
             <p>{text.export.noMedia}</p>
           {/each}
         </section>
+        <GameLists {plan} />
       {/if}
     </div>
     {#if plan}

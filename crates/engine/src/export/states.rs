@@ -147,6 +147,64 @@ impl<'a> Destination<'a> {
         Ok(())
     }
 
+    /// Compares one of the person's lists with the file that has its name there. Someone else's
+    /// file, and ours that someone changed since, wait for a yes.
+    pub fn judge_list(&mut self, file: &mut PlannedFile) -> Result<()> {
+        let compared = self.compare_list(file);
+        self.or_unreadable(file, compared)
+    }
+
+    fn compare_list(&mut self, file: &mut PlannedFile) -> Result<()> {
+        let records = self.records;
+        if let Some(name) = self.folder(parent(&file.path))?.file_instead.clone() {
+            file.state = State::Conflicting;
+            file.reason = Some(Reason::FileThere { name });
+            return Ok(());
+        }
+        let Some((place, found)) = self.look(&file.path)? else {
+            file.state = State::New;
+            return Ok(());
+        };
+        file.old_size = found.len();
+        if found.is_dir() {
+            (file.state, file.reason) = (State::Conflicting, Some(Reason::FolderThere));
+            return Ok(());
+        }
+        let Source::Bytes(bytes) = &file.source else { return Ok(()) };
+        let is_list = |entry: &Entry| entry.made_from == file.made_from;
+        (file.state, file.reason) =
+            match records.owner(&file.path, &place, &found, self.progress)? {
+                Owner::App(entry) if is_list(entry) && entry.is_for(&file.games) => {
+                    match entry.sha256 == sha256_of(bytes) {
+                        true => (State::Identical, None),
+                        false => (State::Updated, None),
+                    }
+                }
+                owner => {
+                    let shown = self.show(file.path.clone(), &place, &found, &mut file.shown)?;
+                    let by = match owner {
+                        _ if is_same(file, &shown) => None,
+                        Owner::App(entry) if is_list(entry) => {
+                            Some("Another list that the app exported")
+                        }
+                        Owner::App(_) => Some("A file that the app wrote for the games"),
+                        // The app wrote this list, and someone changed it since.
+                        Owner::Someone if records.newest(&file.path).is_some_and(is_list) => {
+                            (file.state, file.reason) =
+                                (State::Conflicting, Some(Reason::ChangedThere));
+                            return Ok(());
+                        }
+                        Owner::Someone => Some("A list that the app didn't write"),
+                    };
+                    match by {
+                        None => (State::Identical, None),
+                        Some(by) => (State::Conflicting, Some(Reason::NameTaken { by: by.into() })),
+                    }
+                }
+            };
+        Ok(())
+    }
+
     /// Finds the files that the device made out of our picture and shows instead of it. `copies`
     /// are their possible paths, the main one first.
     pub fn judge_copies(&mut self, file: &mut PlannedFile, copies: &[String]) -> Result<()> {

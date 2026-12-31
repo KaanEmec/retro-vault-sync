@@ -158,7 +158,7 @@ pub(super) fn compare(
     // The files that only games no longer chosen need, or only one chosen game, by game.
     let mut by_game: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
     for (at, manifest) in records.own().iter().enumerate() {
-        for entry in manifest.entries() {
+        for entry in manifest.newest_all() {
             let mut games = entry.games.split(' ').filter(|game| !game.is_empty()).peekable();
             let Some(first) = games.peek().copied() else { continue };
             if !games.clone().all(|game| game.starts_with(&ours)) {
@@ -168,7 +168,7 @@ pub(super) fn compare(
             let is_gone = games.clone().all(|game| !chosen.contains(game));
             let is_left = games.clone().all(|game| game == first) && included.contains(first);
             // A line of a folder that lies apart now would lead to another place's file.
-            let path = plan.places.path(at, &entry.path);
+            let path = plan.places.path_of(at, &entry.path);
             if !(is_gone || is_left)
                 || plan.places.split(&path).0 != at
                 || planned.contains(&(at, manifest.key(&entry.path)))
@@ -207,7 +207,7 @@ pub(super) fn compare(
         };
         for &(at, below) in files {
             progress.check()?;
-            let path = plan.places.path(at, below);
+            let path = plan.places.path_of(at, below);
             let place = plan.places.join(&path);
             let found = match fs::metadata(&place) {
                 Ok(found) if found.is_file() => found,

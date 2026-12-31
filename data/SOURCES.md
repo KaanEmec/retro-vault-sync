@@ -93,3 +93,15 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
 | garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |
 | libretro-database | https://github.com/libretro/libretro-database | ebd053693daaf0b355afad39ef9a0d4d0c892f2f | CC BY-SA 4.0 |
+
+## Ids at sites online
+
+`online-ids.tsv` gives each console's own id at the sites that the app asks online (J22.1). `build/online_ids.py` builds it from the files below, read on 2026-12-31, and prints where they disagree. Only facts are taken.
+
+- `screenscraper` comes from the tables of Skyscraper and of ES-DE, at the commit of the table above. Where both have an id and they differ, Skyscraper's names the board itself and is taken: Atomiswave 53, Naomi 56 and 64DD 122, where ES-DE has arcade or Nintendo 64. ScreenScraper's own list, `systemesListe.php`, needs a developer login, so the app checks the table against it when it first asks.
+- `libretro_thumbnails` keeps those libretro database names of `systems.tsv` that are folders of the libretro thumbnails. 19 names have no folder there, such as `Sony - PlayStation Portable (PSN)` and `Nintendo - Wii (Digital)`; the script prints them.
+
+| Source | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| skyscraper | https://github.com/Gemba/skyscraper | bcc67fd7ed8343194225d5287550dfdbf56e1390 | GPL-3.0 |
+| libretro-thumbnails | https://github.com/libretro-thumbnails/libretro-thumbnails | 135901b4649aaa237a6968b897061f1b2b098a87 | none stated |

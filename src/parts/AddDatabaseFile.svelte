@@ -2,18 +2,24 @@
   import { api } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { text } from '../lib/text'
-  import type { DatabaseFile, System, TaskProgress } from '../lib/types'
+  import type { DatabaseFile, DatabaseSource, System, TaskProgress } from '../lib/types'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
   import Progress from './Progress.svelte'
   import Select from './Select.svelte'
 
-  /** Reads a dropped or picked list file, shows what it brings and adds it after a yes. The
-   *  list of added files with Remove belongs to Settings later (J25.5). */
-  let { path, onclose }: { path: string; onclose: () => void } = $props()
+  /** Reads a dropped or picked list file, or downloads a database that the person said yes to,
+   *  shows what it brings and adds it after a yes. The list of added files with Remove belongs
+   *  to Settings later (J25.5). */
+  let {
+    path = '',
+    source = null,
+    onclose,
+  }: { path?: string; source?: DatabaseSource | null; onclose: () => void } = $props()
 
   const words = text.gameDatabase
-  const name = $derived(path.split(/[\\/]/).pop() ?? path)
+  const name = $derived(source?.name ?? path.split(/[\\/]/).pop() ?? path)
+  const busy = $derived(source ? words.downloadingSource(name) : words.reading(name))
   let file = $state.raw<DatabaseFile | null>(null)
   let progress = $state.raw<TaskProgress | null>(null)
   let systems = $state.raw<System[]>([])
@@ -30,7 +36,8 @@
         stop = await api.onTaskProgress((next) => {
           if (next.task === 'database-file') progress = next
         })
-        const [read, all] = await Promise.all([api.readDatabaseFile(path), api.allSystems()])
+        const reading = source ? api.downloadDatabase(source.id) : api.readDatabaseFile(path)
+        const [read, all] = await Promise.all([reading, api.allSystems()])
         if (closed) return
         systems = all
         file = read
@@ -97,13 +104,9 @@
 
 <Dialog title={words.addFileTitle} onclose={close}>
   {#if !file}
-    <Progress
-      label={words.reading(name)}
-      value={progress?.done ?? 0}
-      total={progress?.total ?? 0}
-    />
+    <Progress label={busy} value={progress?.done ?? 0} total={progress?.total ?? 0} />
     <small role="status">
-      {progress?.total ? words.readingProgress(progress.done, progress.total) : words.reading(name)}
+      {progress?.total ? words.readingProgress(progress.done, progress.total) : busy}
     </small>
   {:else}
     <p><b>{file.name}</b></p>

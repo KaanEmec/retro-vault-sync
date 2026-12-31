@@ -9,6 +9,7 @@ sources = [
   "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/tree/1eadfe01d13f4c4dbd2b840a1c019a8948507e31",
 ]
 folders = "garlicos"
+game_lists = { none = "GarlicOS has no collections of its own." }
 file_systems = ["FAT32"]
 bios = "BIOS"
 saves = ["Saves"]
