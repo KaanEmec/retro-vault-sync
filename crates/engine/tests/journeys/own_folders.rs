@@ -64,7 +64,6 @@ fn other_folder(plan: &Plan) -> Option<&str> {
     })
 }
 
-#[cfg(unix)]
 #[test]
 fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
     let (_dir, vault) = vault();
@@ -74,7 +73,7 @@ fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
     folders(&home, &["RetroPie/roms/gba", "RetroPie/BIOS"]);
     let theirs = b"<gameList><game><path>./Someone.gba</path><name>Someone</name><playcount>4</playcount></game></gameList>";
     tree(&opt, &[("gamelists/gba/gamelist.xml", theirs)]);
-    std::os::unix::fs::symlink(&opt, home.join(".emulationstation")).unwrap();
+    fixtures::link(&opt, &home.join(".emulationstation"));
     let before = Snapshot::take(&opt);
 
     let request = request(&vault, "retropie", &home);
@@ -122,7 +121,6 @@ fn the_list_of_the_device_itself_goes_into_the_new_one_beside_the_games() {
     assert!(!home.join("RetroPie/roms/gba/gamelist.xml").exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     let (_dir, vault) = vault();
@@ -133,7 +131,7 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     tree(&home, &[("ES-DE/gamelists/gba/gamelist.xml", b"<gameList/>")]);
     let own = ["Emulation/roms", "Emulation/storage/es-de", "Emulation/tools", "Emulation/bios"];
     folders(&card, &own);
-    std::os::unix::fs::symlink(&lists, card.join("Emulation/storage/es-de/gamelists")).unwrap();
+    fixtures::link(&lists, &card.join("Emulation/storage/es-de/gamelists"));
     let before = Snapshot::take(&home);
 
     let request = request(&vault, "emudeck", &card);
@@ -154,7 +152,7 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     // The home folder holds both when EmuDeck's settings there lead to these games.
     let inner = home.join("Games");
     folders(&inner, &own);
-    std::os::unix::fs::symlink(&lists, inner.join("Emulation/storage/es-de/gamelists")).unwrap();
+    fixtures::link(&lists, &inner.join("Emulation/storage/es-de/gamelists"));
     let roms = format!("romsPath=\"{}\"\n", inner.join("Emulation/roms").display());
     tree(&home, &[(".config/EmuDeck/settings.sh", roms.as_bytes())]);
     let plan = plan_export(&vault, &self::request(&vault, "emudeck", &inner));
@@ -162,7 +160,6 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     assert_eq!(plan.notices, [elsewhere(Part::Lists, &consoles, &lists, Some(&home))]);
 }
 
-#[cfg(unix)]
 #[test]
 fn only_the_console_behind_a_link_is_left_out() {
     let (_dir, vault) = vault();
@@ -170,7 +167,7 @@ fn only_the_console_behind_a_link_is_left_out() {
     let (share, usb) = (top.path().join("share"), top.path().join("usb"));
     folders(&share, &["roms", "system"]);
     folders(&usb, &["roms/gba"]);
-    std::os::unix::fs::symlink(usb.join("roms/gba"), share.join("roms/gba")).unwrap();
+    fixtures::link(&usb.join("roms/gba"), &share.join("roms/gba"));
     let request = request(&vault, "batocera", &share);
     let notice = elsewhere(Part::Games, &["gba"], &usb.join("roms/gba"), Some(&usb));
     assert_eq!(plan_export(&vault, &request).notices, [notice]);

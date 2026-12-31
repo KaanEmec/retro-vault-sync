@@ -428,12 +428,12 @@ fn only_pictures_inside_the_folders_of_the_scan_are_served() {
     let desk = Desk::new();
     let source = desk.path("source");
     library(&source);
-    let outside = desk.path("outside/Kite.png");
-    tree(&desk.path("outside"), &[("Kite.png", &png(60, 80, [9, 9, 9]))]);
+    let outside = desk.path("outside");
+    tree(&outside, &[("Kite (Europe).png", &png(60, 80, [9, 9, 9]))]);
     let covers = source.join("ES-DE/downloaded_media/gba/covers");
     tree(&covers, &[("Kite (Europe).png", b"<!doctype html><script></script>")]);
-    let screenshots = source.join("ES-DE/downloaded_media/gba/screenshots");
-    std::os::unix::fs::symlink(&outside, screenshots.join("Kite (Europe).png")).unwrap();
+    let titles = source.join("ES-DE/downloaded_media/gba/titlescreens");
+    fixtures::link(&outside, &titles);
     let plan = desk.scan("source");
     let scan = crate::import::scan(&desk.app, &plan.scan_id).unwrap();
     let at = |path: PathBuf| {
@@ -443,7 +443,7 @@ fn only_pictures_inside_the_folders_of_the_scan_are_served() {
     };
     assert_eq!(at(covers.join("Orbit (USA).png")), 200);
     assert_eq!(at(covers.join("Kite (Europe).png")), 404, "not a picture");
-    assert_eq!(at(screenshots.join("Kite (Europe).png")), 404, "a link to outside the source");
+    assert_eq!(at(titles.join("Kite (Europe).png")), 404, "a link to outside the source");
 }
 
 /// The vault's Orbit, and the key of Orbit (Europe) as Check matches showed it with it.

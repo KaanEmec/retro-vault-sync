@@ -299,7 +299,6 @@ fn the_settings_of_es_de_fill_in_its_folders_and_the_person_can_pick_others() {
     assert_eq!(export::choose(target, Part::Lists, &elsewhere), elsewhere);
 }
 
-#[cfg(unix)]
 #[test]
 fn the_lists_that_emudeck_links_to_the_home_folder_are_proposed_there() {
     let (_dir, vault) = vault();
@@ -311,7 +310,7 @@ fn the_lists_that_emudeck_links_to_the_home_folder_are_proposed_there() {
     folder(&card, "Emulation/bios");
     folder(&card, "Emulation/storage/es-de");
     let link = card.join("Emulation/storage/es-de/gamelists");
-    std::os::unix::fs::symlink(&lists, link).unwrap();
+    fixtures::link(&lists, &link);
     let proposals = propose(&vault, "emudeck", &card, None);
     assert_eq!(proposals[2].folder, Some(lists.canonicalize().unwrap()));
     assert!(proposals[2].is_apart && !proposals[1].is_apart);
@@ -320,17 +319,16 @@ fn the_lists_that_emudeck_links_to_the_home_folder_are_proposed_there() {
     assert!(lists.join("gba/gamelist.xml").is_file());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_in_a_picture_folder_that_leads_out_of_it_is_not_followed() {
     let (_dir, vault) = vault();
     let top = tempdir().unwrap();
     let [card, pictures, outside] =
         ["card", "pictures", "outside"].map(|name| folder(top.path(), name));
-    std::os::unix::fs::symlink(&outside, pictures.join("gba")).unwrap();
+    fixtures::link(&outside, &pictures.join("gba"));
     // One that leads from one place into another leaves its place, too.
     let lists = folder(top.path(), "lists");
-    std::os::unix::fs::symlink(card.join("ROMs"), lists.join("psx")).unwrap();
+    fixtures::link(&card.join("ROMs"), &lists.join("psx"));
     folder(&card, "ROMs");
     let folders = [(Part::Pictures, &*pictures), (Part::Lists, &*lists)];
     let request = apart(request(&vault, "es-de-linux", &card), &folders);
@@ -373,7 +371,8 @@ fn a_library_in_separate_folders_comes_back_without_news() {
     // An import takes the paths of the settings as they are.
     let file = home.join(".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json");
     let settings = fs::read_to_string(&file).unwrap();
-    fs::write(&file, settings.replace("/home/deck", home.to_str().unwrap())).unwrap();
+    let home_in_json = home.to_str().unwrap().replace('\\', "/");
+    fs::write(&file, settings.replace("/home/deck", &home_in_json)).unwrap();
     let had: Vec<_> = games(&vault).iter().map(shown).collect();
     let report = import(&vault, &read(&home, None));
     assert_eq!((report.games_added, report.files_written, report.questions), (0, 0, 0));
