@@ -67,11 +67,16 @@ test('an unknown field of a source is shown with the name of its source', async 
   expect(within(panel()).getByText('OLD CARD · ES-DE')).toBeVisible()
 })
 
-test('a detail that a database filled in says which database', async () => {
-  await openGame('Blue Meridian', { arrange: (_, api) => void api.fillDetails() })
-  expect(within(panel()).getByText('Invented House')).toBeVisible()
-  expect(within(panel()).getByText('From libretro-database')).toBeVisible()
+test('a detail that a database filled in says which database, once', async () => {
+  const { user } = await openGame('Blue Meridian', { arrange: (_, api) => void api.fillDetails() })
+  const publisher = within(panel()).getByText('Invented House').closest('dd')!
+  expect(publisher).toHaveTextContent('From libretro-database')
   expect(within(panel()).getAllByText('5 / 5')[0]).toBeVisible()
+  await user.click(within(panel()).getByRole('button', { name: 'More details' }))
+  const series = within(panel()).getByText('Invented Saga').closest('dl')!
+  expect(series.previousElementSibling).toHaveTextContent(/^From libretro-database$/)
+  const named = within(panel()).getAllByText(/libretro-database/)
+  expect(named).toHaveLength(2)
 })
 
 test('a new title is saved and the file keeps its name', async () => {
