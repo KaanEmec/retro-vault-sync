@@ -125,7 +125,7 @@ fn daijisho_player_template_gives_its_tags() {
         entry(&library, "psvita/Tide.dpt").extra.clone()
     };
     let id = ("vita_game_id".to_string(), "PCSX99999".to_string());
-    assert_eq!(tags(text), [id.clone()]);
+    assert_eq!(tags(text), std::slice::from_ref(&id));
     assert_eq!(tags("# DST\r\n[vita_game_id] PCSX99999\r\n...\r\n"), [id]);
     assert_eq!(tags("[vita_game_id] PCSX99999\n"), [], "the first line is missing");
 }
