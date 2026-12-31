@@ -167,7 +167,12 @@ pub(super) fn compare(
             on_card.extend(games.clone().filter(|game| chosen.contains(*game)));
             let is_gone = games.clone().all(|game| !chosen.contains(game));
             let is_left = games.clone().all(|game| game == first) && included.contains(first);
-            if !(is_gone || is_left) || planned.contains(&(at, manifest.key(&entry.path))) {
+            // A line of a folder that lies apart now would lead to another place's file.
+            let path = plan.places.path(at, &entry.path);
+            if !(is_gone || is_left)
+                || plan.places.split(&path).0 != at
+                || planned.contains(&(at, manifest.key(&entry.path)))
+            {
                 continue;
             }
             games.for_each(|game| by_game.entry(game).or_default().push((at, &entry.path)));

@@ -408,20 +408,43 @@ fn destination_update_without_a_mark_says_to_export_once_and_confirm_the_card() 
 }
 
 #[test]
-fn destination_update_that_stopped_before_the_vault_noted_the_new_token_goes_on() {
+fn destination_update_resumed_on_a_clone_of_an_older_state_is_refused() {
     let card = remembered("es-de-linux");
-    let old = token(&card);
     card.leave_out(card.kite);
     add(&card.vault, "Lantern");
+    // Update A stops after the card got its token.
     let plan = card.plan(&[card.kite]);
     let stop = Stop { at: 0, looks: AtomicU32::new(0) };
     assert!(write(&card.vault, plan, &stop).is_err());
-    // The card has the token of this export, and the vault didn't note it yet.
-    card.vault.catalog.pass_token(&token(&card), &old).unwrap();
+    let a = card.vault.catalog.operations().unwrap()[0].id;
+    let clone = card.card.with_file_name("clone");
+    copy_tree(&card.card, &clone);
+    // Update B writes the original card.
+    add(&card.vault, "Comet");
+    write(&card.vault, card.plan(&[]), &()).unwrap();
+    let latest = token(&card);
+    // The clone takes the original's place, and A goes on.
+    fs::remove_dir_all(&card.card).unwrap();
+    copy_tree(&clone, &card.card);
+    let resumed = resume(&card.vault, a, &());
+    assert!(matches!(resumed, Err(Error::Refused(_))), "{:?}", resumed.map(|r| r.games));
+    assert_eq!(token(&card), latest);
+}
+
+#[test]
+fn destination_update_that_stopped_before_the_card_got_its_token_asks_again() {
+    let card = remembered("es-de-linux");
+    let old = token(&card);
+    card.leave_out(card.kite);
+    let plan = card.plan(&[card.kite]);
+    let stop = Stop { at: 0, looks: AtomicU32::new(0) };
+    assert!(write(&card.vault, plan, &stop).is_err());
+    // The vault noted the new token, and the card kept the old one.
+    let record = card.record().replacen(&token(&card), &old, 1);
+    fs::write(card.card.join(RECORD), record).unwrap();
     let operation = card.vault.catalog.operations().unwrap()[0].id;
-    resume(&card.vault, operation, &()).unwrap();
-    assert!(!card.has(KITE) && card.has("ROMs/gba/Lantern.gba"));
-    assert!(card.plan(&[]).is_up_to_date());
+    assert!(matches!(resume(&card.vault, operation, &()), Err(Error::Refused(_))));
+    assert!(card.has(KITE));
 }
 
 #[test]
@@ -501,4 +524,24 @@ fn destination_update_removes_a_picture_in_a_folder_of_its_own() {
     assert!(pictures.join("gba/covers/Orbit.png").is_file());
     let record = fs::read_to_string(pictures.join(RECORD)).unwrap();
     assert!(!record.contains("Kite") && record.contains("Orbit"), "{record}");
+}
+
+#[test]
+fn destination_update_never_takes_a_line_of_a_folder_that_lies_apart_now() {
+    let card = remembered("es-de-linux");
+    // The pictures go to a folder of their own from now on. The root's record still has those
+    // that it held.
+    let pictures = card.card.with_file_name("pictures");
+    fs::create_dir(&pictures).unwrap();
+    let apart = |remove: &[i64]| {
+        let request = card.request(remove);
+        let request = Request { folders: [(Part::Pictures, pictures.clone())].into(), ..request };
+        planned(&card.vault, &on_device(&card.vault, request))
+    };
+    write(&card.vault, apart(&[]), &()).unwrap();
+    assert!(pictures.join("gba/covers/Orbit.png").is_file());
+    let plan = apart(&[card.orbit]);
+    assert!(plan.removed().is_empty(), "{:?}", plan.gone);
+    write(&card.vault, plan, &()).unwrap();
+    assert!(pictures.join("gba/covers/Orbit.png").is_file());
 }

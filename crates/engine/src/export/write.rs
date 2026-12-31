@@ -42,14 +42,6 @@ pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let mut stored = journal::open(vault, operation, &journal::UNFINISHED)?;
     stored.check_same()?;
-    // A stop between the card's new token and the vault's note of it. Only this export gave the
-    // card that token, so it is the destination's card.
-    let written = Header::Written { vault: vault.id().into(), token: stored.token.clone() };
-    if let (Some(update), Some(token)) = (&stored.request.update, &stored.token)
-        && header(&stored.request.root) == written
-    {
-        vault.catalog.set_token(update.destination, token)?;
-    }
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
     let plan = plan(vault, stored.request.clone(), progress)?;
@@ -133,11 +125,13 @@ impl<'a> Writer<'a> {
         let mut records = Records::load(&plan.places, &plan.target, &rules)?;
         let before = records.token().map(String::from);
         let token = stored.token.as_deref();
-        records.open(vault.id(), token)?;
-        // A remembered destination goes on being the card that was exported to.
+        // A remembered destination goes on being the card that was exported to. The vault notes
+        // the token first: a stop before the card has it leaves the card one behind, and then the
+        // person is asked, so no clone is ever taken for the card by itself.
         if let (Some(before), Some(token)) = (before, token) {
             vault.catalog.pass_token(&before, token)?;
         }
+        records.open(vault.id(), token)?;
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
             // Someone's file can stand under another type, or in a folder that can't be read.
