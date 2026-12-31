@@ -46,7 +46,7 @@ pub(super) enum Rendered {
     },
     /// The lists need to know where the device sees the root. Holds an example, and what was
     /// wrong with the answer.
-    DeviceRoot(&'static str, Option<&'static str>),
+    DeviceRoot(String, Option<&'static str>),
     /// The list needs a command that starts the games. Holds an example, and what was wrong with
     /// the answer.
     LaunchCommand(&'static str, Option<&'static str>),

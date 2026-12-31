@@ -66,7 +66,8 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
             }
         })
         .collect();
-    emulators.need_one_folder(texts.iter().flat_map(|(_, _, text)| text.lines()))?;
+    let lines = texts.iter().flat_map(|(_, _, text)| text.lines());
+    emulators.need_folders(found, lines, &mut library.notes)?;
     add_systems(found, &emulators, &mut library);
 
     let mut artwork = Artwork::default();

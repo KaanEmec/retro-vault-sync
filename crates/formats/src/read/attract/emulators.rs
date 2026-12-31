@@ -1,11 +1,12 @@
 //! `emulators/<name>.cfg`: where the games and the artwork of an emulator are.
 
 use super::super::card::child;
-use super::super::{ReadError, files_in, folders_in, note, read_file};
+use super::super::{ReadError, carry, files_in, folders_in, note, parts, read_file};
+use super::artwork::kind_of;
 use crate::attract;
 use crate::detect::Found;
 use crate::model::Note;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// In the list of file types, it stands for games that are folders.
@@ -21,11 +22,20 @@ pub(super) struct Emulator {
     types: Vec<String>,
     /// Label and folders, in the order in which the program looks.
     pub artwork: Vec<(String, Vec<PathBuf>)>,
-    /// A folder with games that isn't here, as the file names it.
-    missing: Option<String>,
+    /// The first folder with games that isn't here.
+    missing: Option<Elsewhere>,
+    /// Artwork folders of another computer.
+    artwork_elsewhere: Vec<Elsewhere>,
+    /// Artwork folders that would be on this one, but aren't.
+    artwork_missing: Vec<String>,
+    /// The emulator file.
+    file: PathBuf,
     /// The names in each folder with games, in lower case.
     names: Vec<HashMap<String, Vec<String>>>,
 }
+
+/// A folder as the emulator file names it, and one that is probably meant.
+type Elsewhere = (String, Option<PathBuf>);
 
 pub(super) struct Emulators(Vec<Emulator>);
 
@@ -57,28 +67,50 @@ impl Emulators {
         exact.or_else(|| self.0.iter().find(|e| e.name.eq_ignore_ascii_case(name)))
     }
 
-    /// When no list leads to a folder with games here, the library comes from another computer,
-    /// and the person has to say where the games are.
-    pub fn need_one_folder<'a>(
+    /// Asks for the folders that this computer doesn't have, of the emulators in these lines.
+    /// With games the first one that is here is enough, because a list says what it left out.
+    pub fn need_folders<'a>(
         &self,
+        found: &Found,
         lines: impl Iterator<Item = &'a str>,
+        notes: &mut Vec<Note>,
     ) -> Result<(), ReadError> {
-        let mut missing = None;
+        let mut seen = HashSet::new();
+        let mut used: Vec<&Emulator> = Vec::new();
         for line in lines {
             let values = attract::values(line);
-            let emulator = values.get(attract::EMULATOR).and_then(|name| self.get(name));
-            match emulator {
-                Some(emulator) if !emulator.games.is_empty() => return Ok(()),
-                Some(emulator) => missing = missing.or(emulator.missing.clone()),
-                None => {}
+            let Some(name) = values.get(attract::EMULATOR) else { continue };
+            if !seen.contains(name) {
+                seen.insert(name.clone());
+                used.extend(self.get(name));
             }
         }
-        match missing {
-            Some(configured) => {
-                Err(ReadError::FolderMissing { holds: "games", configured, suggestion: None })
-            }
-            None => Ok(()),
+        let missing = |holds, (configured, suggestion): &Elsewhere| ReadError::FolderMissing {
+            holds,
+            configured: configured.clone(),
+            suggestion: suggestion.clone(),
+        };
+        if used.iter().all(|emulator| emulator.games.is_empty())
+            && let Some(folder) = used.iter().find_map(|emulator| emulator.missing.as_ref())
+        {
+            return Err(missing("games", folder));
         }
+        // An empty path is the answer for leaving artwork out. There can be a folder for each
+        // label of each emulator, so it is asked only once.
+        let is_left_out = found.moved.values().any(|path| path.as_os_str().is_empty());
+        for emulator in used.iter().filter(|emulator| !emulator.games.is_empty()) {
+            let elsewhere = &emulator.artwork_elsewhere;
+            if let Some(folder) = elsewhere.first().filter(|_| !is_left_out) {
+                return Err(missing("artwork", folder));
+            }
+            let names = elsewhere.iter().map(|(name, _)| name).chain(&emulator.artwork_missing);
+            let names: Vec<&str> = names.map(String::as_str).collect();
+            if !names.is_empty() {
+                let text = format!("These artwork folders aren't here: {}.", names.join(", "));
+                notes.push(note("artwork-folder-missing", &emulator.file, text));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -110,34 +142,97 @@ impl Emulator {
             return None;
         }
         // Without a folder to work in, a relative path starts where the program does.
+        let root = found.root.as_path();
+        let mut is_start_here = true;
         let start = match value("workdir").replace("[emulator]", name) {
-            workdir if workdir.is_empty() => found.root.clone(),
-            // `../roms` below a folder that is missing here still leads somewhere.
-            workdir => locate(found, &found.root, &workdir)
-                .unwrap_or_else(|| join(&found.root, &workdir.replace('\\', "/"))),
+            workdir if workdir.is_empty() => root.to_path_buf(),
+            workdir => match locate(found, (root, true), &workdir) {
+                Place::Here(folder) => folder,
+                // `../roms` below a folder that is missing here can still lead somewhere.
+                _ => {
+                    is_start_here = false;
+                    join(root, &workdir.replace('\\', "/"))
+                }
+            },
         };
-        let place = |written: &String| locate(found, &start, &written.replace("[emulator]", name));
+        let place = |written: &str| locate(found, (&start, is_start_here), written);
+        let named = |written: String| written.replace("[emulator]", name);
         let mut emulator = Emulator {
             name: name.to_string(),
             systems: attract::list(value("system")),
             types: attract::list(value("romext")),
+            file: file.to_path_buf(),
             ..Emulator::default()
         };
-        for written in attract::list(value("rompath")) {
+        // How another computer names the folder of the library.
+        let mut library: Vec<String> = Vec::new();
+        for written in attract::list(value("rompath")).into_iter().map(named) {
             match place(&written) {
-                Some(folder) if !emulator.games.contains(&folder) => {
-                    emulator.names.push(names(&folder, &emulator.types));
-                    emulator.games.push(folder);
+                Place::Here(folder) => {
+                    if let Ok(inside) = folder.strip_prefix(root) {
+                        let parts = parts(&written);
+                        let above = parts.len().saturating_sub(inside.components().count());
+                        library = parts[..above].iter().map(|part| part.to_string()).collect();
+                    }
+                    if !emulator.games.contains(&folder) {
+                        emulator.names.push(names(&folder, &emulator.types));
+                        emulator.games.push(folder);
+                    }
                 }
-                Some(_) => {}
-                None => emulator.missing = emulator.missing.or(Some(written)),
+                Place::Missing(_) => emulator.missing = emulator.missing.or(Some((written, None))),
+                Place::Elsewhere(near) => {
+                    emulator.missing = emulator.missing.or(Some((written, near)));
+                }
             }
         }
         for (label, folders) in labels {
-            let folders = folders.iter().filter_map(place).collect();
-            emulator.artwork.push((label, folders));
+            let mut here = Vec::new();
+            for written in folders.into_iter().map(named) {
+                let start = parts(&written).into_iter().take(library.len());
+                let is_inside = !library.is_empty() && start.eq(&library);
+                match place(&written) {
+                    Place::Here(folder) => here.push(folder),
+                    // A folder of the library for which nobody has artwork yet.
+                    Place::Elsewhere(_) if is_inside => {}
+                    Place::Missing(path) if path.starts_with(root) => {}
+                    Place::Elsewhere(near) => emulator.artwork_elsewhere.push((written, near)),
+                    Place::Missing(_) => emulator.artwork_missing.push(written),
+                }
+            }
+            emulator.artwork.push((label, here));
         }
+        emulator.add_scraped(root);
         Some(emulator)
+    }
+
+    /// The program puts the artwork that it downloads into `scraper/<emulator>/<label>`, and
+    /// looks there after the folders of the emulator file, also for a label that isn't in it.
+    fn add_scraped(&mut self, root: &Path) {
+        let scraper = child(root, "scraper").and_then(|folder| child(&folder, &self.name));
+        let Some(scraper) = scraper else { return };
+        for (folder, path) in folders_in(&scraper) {
+            if folder.eq_ignore_ascii_case("overview") {
+                continue;
+            }
+            // The program shows the front there even for a label such as `boxback`.
+            let looks_here = |label: &str| {
+                let scraped = match label {
+                    label if label.contains("box") => "flyer",
+                    "banner" => "marquee",
+                    label => label,
+                };
+                folder.eq_ignore_ascii_case(scraped) && kind_of(label) == kind_of(&folder)
+                    || folder.eq_ignore_ascii_case("video") && label == "snap"
+            };
+            let mut is_known = false;
+            for (_, places) in self.artwork.iter_mut().filter(|(label, _)| looks_here(label)) {
+                is_known = true;
+                places.push(path.clone());
+            }
+            if !is_known {
+                self.artwork.push((folder, vec![path]));
+            }
+        }
     }
 
     /// The folder and the file of a game. When the game is nowhere, the file that would be it.
@@ -185,48 +280,82 @@ fn names(folder: &Path, types: &[String]) -> HashMap<String, Vec<String>> {
     names
 }
 
-/// A folder that a file of the program names, if it is here. The library may come from another
-/// computer, where it was in another place.
-fn locate(found: &Found, start: &Path, written: &str) -> Option<PathBuf> {
+enum Place {
+    Here(PathBuf),
+    /// It would be here on this computer, but it isn't.
+    Missing(PathBuf),
+    /// The path is one of another computer. Holds a folder that is probably meant.
+    Elsewhere(Option<PathBuf>),
+}
+
+/// A folder that an emulator file names. The library may come from another computer, where it
+/// was in another place. `start` is where a relative path begins, and whether that is known.
+fn locate(found: &Found, start: (&Path, bool), written: &str) -> Place {
     let written = written.trim();
     let root = found.root.as_path();
-    let real = |path: PathBuf| path.is_dir().then_some(path);
-    let answers =
-        found.moved.iter().filter_map(|(old, new)| super::super::carry(old, new, written));
-    if let Some(folder) =
-        found.moved.get(written).cloned().into_iter().chain(answers).find_map(real)
-    {
-        return Some(folder);
+    let real = |path: PathBuf| (path.is_absolute() && path.is_dir()).then_some(path);
+    let known = |path: PathBuf| match real(path.clone()) {
+        Some(folder) => Place::Here(folder),
+        None => Place::Missing(path),
+    };
+    let answers = found.moved.iter().filter_map(|(old, new)| carry(old, new, written));
+    let answers = found.moved.get(written).cloned().into_iter().chain(answers);
+    if let Some(folder) = answers.into_iter().find_map(real) {
+        return Place::Here(folder);
     }
     let slashed = written.replace('\\', "/");
     let slashed = slashed.trim_end_matches('/');
+    // The library is `~/.attract`, or on Windows the folder of the program, and then nobody
+    // knows where the home folder was.
+    let is_in_home = root.file_name().is_some_and(|name| name == ".attract");
+    let above = root.parent().unwrap_or(root);
+    // The longest end of the path that is a folder there.
+    let end = |base: &Path, parts: &[&str], least: usize| {
+        let mut starts = 0..(parts.len() + 1).saturating_sub(least);
+        starts.find_map(|start| real(join(base, &parts[start..].join("/"))))
+    };
+    let elsewhere = |path: &str| {
+        let parts = parts(path);
+        Place::Elsewhere(end(root, &parts, 1).or_else(|| end(above, &parts, 1)))
+    };
     if let Some(rest) = ["$HOME", "~"].iter().find_map(|home| slashed.strip_prefix(home)) {
-        // The library is `~/.attract`, whatever a copy of it is called.
         let rest = rest.trim_start_matches('/');
-        let inside = rest.strip_prefix(".attract").map(|rest| rest.trim_start_matches('/'));
-        return match inside {
-            Some(rest) => real(join(root, rest)),
-            None => real(join(root.parent()?, rest)),
+        return match rest.strip_prefix(".attract") {
+            Some(inside) if inside.is_empty() || inside.starts_with('/') => {
+                known(join(root, inside))
+            }
+            _ if is_in_home => known(join(above, rest)),
+            _ => elsewhere(rest),
         };
     }
     if let Some(rest) = slashed.strip_prefix("$PROGDIR") {
-        return real(join(root, rest.trim_start_matches('/')));
+        return known(join(root, rest));
+    }
+    // `%APPDATA%/roms`
+    if let Some((_, rest)) = slashed.strip_prefix('%').and_then(|rest| rest.split_once('%')) {
+        return elsewhere(rest);
     }
     let is_absolute = slashed.starts_with('/') || slashed.as_bytes().get(1) == Some(&b':');
     if !is_absolute {
-        return (!slashed.is_empty()).then(|| join(start, slashed)).and_then(real);
+        return match known(join(start.0, slashed)) {
+            Place::Missing(_) if !start.1 => elsewhere(slashed),
+            place => place,
+        };
     }
     // Only a path that means the same on this computer, which `/roms` on Windows doesn't.
-    let here = Some(PathBuf::from(written)).filter(|path| path.is_absolute()).and_then(real);
-    here.or_else(|| {
-        let parts: Vec<&str> = slashed.split('/').filter(|part| !part.is_empty()).collect();
-        // The longest end of the path that is a folder of the library, or of the one above.
-        let end = |base: &Path, least: usize| {
-            let starts = 0..(parts.len() + 1).saturating_sub(least);
-            starts.into_iter().find_map(|start| real(join(base, &parts[start..].join("/"))))
-        };
-        end(root, 1).or_else(|| end(root.parent()?, 2))
-    })
+    let here = PathBuf::from(written);
+    if let Some(folder) = real(here.clone()) {
+        return Place::Here(folder);
+    }
+    let parts = parts(slashed);
+    let beside = || end(above, &parts, 2).filter(|_| is_in_home);
+    if let Some(folder) = end(root, &parts, 1).or_else(beside) {
+        return Place::Here(folder);
+    }
+    match here.parent().is_some_and(|parent| parent.is_absolute() && parent.is_dir()) {
+        true => Place::Missing(here),
+        false => elsewhere(slashed),
+    }
 }
 
 /// `../roms/snes` below a folder, without the dots.

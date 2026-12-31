@@ -6,13 +6,15 @@
 
 use super::steam::{core, example, on_device};
 use super::{Output, WriteError, media_place, place, shown};
-use crate::attract::{self, Displays, Emulator, Game, merge_emulator, merge_list, merge_tags};
+use crate::attract::{
+    self, Displays, Emulator, Game, Name, merge_emulator, merge_list, merge_tags, same_letters,
+};
 use crate::model::{ExportGame, Field, Note};
-use crate::paths::{extension, file_stem, parent};
+use crate::paths::{extension, file_name, file_stem, parent};
 use crate::rules::Target;
 use crate::steam_srm::Command;
 use crate::systems;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The games that belong in one list, by the name that the program finds them by.
 type Named<'a> = BTreeMap<&'a str, &'a ExportGame>;
@@ -30,17 +32,75 @@ pub(super) fn launch(
         example: example(root),
         why,
     };
-    let is_missing = |game| out.read(&emulator_file(target, game)).is_none();
+    let is_missing = |game: &&ExportGame| out.read(&emulator_file(out, game).0).is_none();
+    // One of each console, because each look reads the folder.
+    let first = games.chunk_by(|a, b| a.folder == b.folder).map(|games| &games[0]);
+    let first: Vec<&ExportGame> = first.collect();
     match given {
         Some(given) => Command::parse(given).map(Some).map_err(|why| error(Some(why))),
-        None if games.iter().any(is_missing) => Err(error(None)),
+        None if first.iter().any(is_missing) => Err(error(None)),
         None => Ok(None),
     }
 }
 
-fn emulator_file(target: &Target, game: &ExportGame) -> String {
-    let path = target.options.get("emulator-file").map_or("", String::as_str);
-    place(target, path, game)
+fn emulator_file(out: &Output, game: &ExportGame) -> (String, Name) {
+    let path = out.target.options.get("emulator-file").map_or("", String::as_str);
+    spelled(out, place(out.target, path, game))
+}
+
+/// The path of a file with the name that the person gave it, such as `GBA.cfg` for `gba.cfg`.
+/// Beside a file that has the name exactly, one in other case stays another one.
+fn spelled(out: &Output, path: String) -> (String, Name) {
+    let folder = parent(&path);
+    let mut names = (out.destination.files)(folder);
+    names.retain(|name| same_letters(name, file_name(&path)));
+    let is_there = names.iter().any(|name| name == file_name(&path));
+    let any_case = names.len() < 2;
+    let path = match names.first().filter(|_| !is_there) {
+        Some(name) => format!("{folder}/{name}"),
+        None => path,
+    };
+    let text = file_stem(&path).to_string();
+    (path, Name { text, any_case })
+}
+
+/// The names in a folder, by the name in lower case.
+struct Spellings(HashMap<String, Vec<String>>);
+
+impl Spellings {
+    fn of(out: &Output, folder: &str) -> Spellings {
+        let mut names: HashMap<String, Vec<String>> = HashMap::new();
+        for name in (out.destination.files)(folder) {
+            names.entry(name.to_lowercase()).or_default().push(name);
+        }
+        Spellings(names)
+    }
+
+    /// The path with the name that the file has, where a file in other case is the same one.
+    fn of_file(&self, out: &Output, path: String) -> String {
+        let name = file_name(&path);
+        match self.0.get(&name.to_lowercase()) {
+            Some(there)
+                if !there.iter().any(|known| known == name) && out.read(&path).is_some() =>
+            {
+                format!("{}/{}", parent(&path), there[0])
+            }
+            _ => path,
+        }
+    }
+}
+
+/// Whether names that differ only in case are one file here, as on Windows and macOS. A file
+/// that is there also answers to its name in the other case.
+fn ignores_case(out: &Output, path: &str) -> bool {
+    let swap = |c: char| {
+        if c.is_ascii_lowercase() { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() }
+    };
+    let other: String = file_name(path).chars().map(swap).collect();
+    let names = (out.destination.files)(parent(path));
+    other != file_name(path)
+        && !names.contains(&other)
+        && (out.destination.read)(&format!("{}/{other}", parent(path))).is_some()
 }
 
 /// Everything for the games of one console folder.
@@ -53,14 +113,14 @@ pub(super) fn console<'a>(
     let target = out.target;
     let named = named(out, games);
     let Some(first) = named.values().next().copied() else { return };
-    let emulator_file = emulator_file(target, first);
-    let emulator = file_stem(&emulator_file);
-
+    let (emulator_file, emulator) = emulator_file(out, first);
     let Some(path) = out.active_list(first) else { return };
-    let romlist = file_stem(&path);
+    let (path, romlist) = spelled(out, path);
+    let any_case = ignores_case(out, &path);
     let listed: Vec<Game> =
         named.iter().map(|(name, game)| Game { name, fields: fields(target, game) }).collect();
-    if !change(out, &path, |old| merge_list(old, emulator, &listed)) {
+    note_other_emulators(out, &path, &emulator, &named);
+    if !change(out, &path, |old| merge_list(old, &emulator, &listed, any_case)) {
         return;
     }
     if let Some(tags) = target.field(Field::Favorite).and_then(|rule| rule.file.as_ref()) {
@@ -69,26 +129,57 @@ pub(super) fn console<'a>(
             Some((*name, game.fields.get(&Field::Favorite)? == "true"))
         };
         let marked: Vec<(&str, bool)> = named.iter().filter_map(marked).collect();
-        let path = place(target, tags, first);
+        // The program finds the file by the name of the list.
+        let path = place(target, &tags.replace("{folder}", &romlist.text), first);
+        let path = Spellings::of(out, parent(&path)).of_file(out, path);
         if marked.iter().any(|(_, is_favourite)| *is_favourite) || out.read(&path).is_some() {
-            change(out, &path, |old| merge_tags(old, emulator, &marked));
+            change(out, &path, |old| merge_tags(old, &emulator, &marked, any_case));
         }
     }
-    if let Some(texts) = target.field(Field::Description).and_then(|rule| rule.file.as_ref()) {
-        for game in named.values() {
-            let Some(text) = game.fields.get(&Field::Description) else { continue };
-            let path = place(target, texts, game);
-            // A description that the person cleared leaves an empty file.
-            if text.is_empty() && out.read(&path).is_none() {
-                continue;
-            }
-            let same = |old: &Vec<u8>| old.trim_ascii_end() == text.trim_end().as_bytes();
-            let old = out.read(&path).filter(same);
-            out.put(path, old.unwrap_or_else(|| format!("{text}\n").into_bytes()));
-        }
-    }
+    write_texts(out, &emulator, &named);
     write_emulator(out, root, command, &emulator_file, &named);
-    add_display(out, first, romlist);
+    add_display(out, first, &romlist);
+}
+
+/// The descriptions, each in a file of its own.
+fn write_texts(out: &mut Output, emulator: &Name, named: &Named) {
+    let target = out.target;
+    let rule = target.field(Field::Description).and_then(|rule| rule.file.as_ref());
+    let (Some(rule), Some(first)) = (rule, named.values().next()) else { return };
+    let texts = rule.replace("{folder}", &emulator.text);
+    let there = Spellings::of(out, parent(&place(target, &texts, first)));
+    for game in named.values() {
+        let Some(text) = game.fields.get(&Field::Description) else { continue };
+        let path = there.of_file(out, place(target, &texts, game));
+        let old = out.read(&path);
+        // A description that the person cleared leaves an empty file.
+        if text.is_empty() && old.is_none() {
+            continue;
+        }
+        let is_same = |old: &Vec<u8>| {
+            String::from_utf8_lossy(old).replace("\r\n", "\n").trim_end() == text.trim_end()
+        };
+        out.put(path, old.filter(is_same).unwrap_or_else(|| format!("{text}\n").into_bytes()));
+    }
+}
+
+/// The program shows a game once for each emulator that a list names for it.
+fn note_other_emulators(out: &mut Output, list: &str, emulator: &Name, named: &Named) {
+    let Some(old) = out.read(list) else { return };
+    let names: HashSet<&str> = named.keys().copied().collect();
+    let others = attract::listed_for_others(&String::from_utf8_lossy(&old), emulator, &names);
+    for (other, games) in others {
+        let games = if games == 1 { "1 game is".into() } else { format!("{games} games are") };
+        out.notes.push(Note {
+            code: "listed-twice".into(),
+            path: Some(list.into()),
+            text: format!(
+                "{games} in this list twice: for your emulator {other} and for {}. Remove the \
+                 lines that you don't want.",
+                emulator.text
+            ),
+        });
+    }
 }
 
 /// Leaves out the games that the program can't tell apart or can't find, and says so.
@@ -107,6 +198,9 @@ fn named<'a>(out: &mut Output, games: &[&'a ExportGame]) -> Named<'a> {
             left_out.push((game, "Attract-Mode doesn't look into subfolders".to_string()));
         } else if shown.stem.starts_with('#') {
             left_out.push((game, "Attract-Mode skips a line that starts with #".to_string()));
+        } else if shown.stem != attract::trimmed(shown.stem) {
+            let why = "Attract-Mode drops the space at the end of a name and can't find the file";
+            left_out.push((game, why.to_string()));
         } else if let Some(other) = named.get(shown.stem).copied() {
             // It starts the file with the shortest name.
             let is_first = game.entry.len() < other.entry.len();
@@ -172,6 +266,7 @@ fn write_emulator(
         }
     }
     let emulator = Emulator {
+        root,
         system: systems::get(&first.system).map_or(&first.folder, |system| system.name),
         games: on_device(root, &place(target, &target.roms.path, first)),
         types,
@@ -201,14 +296,17 @@ fn write_emulator(
     out.put(path.to_string(), text.into_bytes());
 }
 
-fn add_display(out: &mut Output, game: &ExportGame, romlist: &str) {
+fn add_display(out: &mut Output, game: &ExportGame, romlist: &Name) {
     let files = out.target.options.get("displays").map_or("", String::as_str);
     let path = files.split(' ').find(|path| out.read(path).is_some());
     let name = systems::get(&game.system).map_or(game.folder.as_str(), |system| system.name);
-    let added = path.and_then(|path| {
-        let old = String::from_utf8(out.read(path)?).ok()?;
-        Some((path, attract::add_display(&old, name, romlist), old))
-    });
+    let old = path.and_then(|path| Some((path, String::from_utf8(out.read(path)?))));
+    let old = match old {
+        Some((path, Err(_))) => return out.leave_alone(path.to_string()),
+        Some((path, Ok(old))) => Some((path, old)),
+        None => None,
+    };
+    let added = old.map(|(path, old)| (path, attract::add_display(&old, name, romlist), old));
     match added {
         Some((path, Displays::Added(text), _)) | Some((path, Displays::Same, text)) => {
             out.put(path.to_string(), text.into_bytes());

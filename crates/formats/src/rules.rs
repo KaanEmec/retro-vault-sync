@@ -143,6 +143,8 @@ pub struct Target {
 const OPTIONS: &[&str] = &[
     // What every device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
+    // A path that fits the target better than a home folder, for the question about the root.
+    "device-example",
     // Imgs folder and MinUI. With `console-config-needed`, the device shows no console without one.
     "console-config",
     "console-config-needed",

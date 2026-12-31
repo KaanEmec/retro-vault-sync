@@ -10,7 +10,7 @@
 
 use crate::model::Field;
 use crate::playlist::is_windows;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -42,6 +42,9 @@ pub const COLUMNS: [&str; 24] = [
     "DisplayHeight",
     "DisplayRefresh",
 ];
+
+/// What the program takes away around a value.
+const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
 
 /// What released versions write.
 const WRITTEN: usize = 21;
@@ -76,7 +79,7 @@ fn cells(line: &str) -> Vec<Cell<'_>> {
     loop {
         let (value, end) = quoted(rest).unwrap_or_else(|| {
             let end = rest.find(';').unwrap_or(rest.len());
-            (rest[..end].trim().to_string(), end)
+            (trimmed(&rest[..end]).to_string(), end)
         });
         cells.push(Cell { raw: &rest[..end], value });
         match rest.get(end + 1..) {
@@ -84,6 +87,11 @@ fn cells(line: &str) -> Vec<Cell<'_>> {
             None => return cells,
         }
     }
+}
+
+/// A name with a space at an end can't be written, because the program drops the space.
+pub fn trimmed(value: &str) -> &str {
+    value.trim_matches(SPACE)
 }
 
 /// A value in quotes and where it ends. `None` when it is raw: the program writes a title such
@@ -103,7 +111,7 @@ fn quoted(text: &str) -> Option<(String, usize)> {
                 let gap = after.len() - after.trim_start().len();
                 let ends = matches!(after[gap..].chars().next(), None | Some(';'));
                 let end = text.len() - after.len() + gap;
-                return ends.then(|| (value.trim().to_string(), end));
+                return ends.then(|| (trimmed(&value).to_string(), end));
             }
             c => value.push(c),
         }
@@ -150,6 +158,23 @@ pub fn shown_value(field: Field, value: &str) -> String {
     }
 }
 
+/// The name of a file as it is spelled there, such as that of an emulator.
+pub struct Name {
+    pub text: String,
+    /// No other file differs from it only in case, so another spelling means the same file.
+    pub any_case: bool,
+}
+
+impl Name {
+    fn is(&self, other: &str) -> bool {
+        self.text == other || self.any_case && same_letters(&self.text, other)
+    }
+}
+
+pub fn same_letters(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
 /// One game for a list.
 pub struct Game<'a> {
     /// The file name without its type. The program finds the file and the artwork by it.
@@ -159,16 +184,24 @@ pub struct Game<'a> {
 }
 
 /// The list with these games of an emulator in it. All other lines, and the columns that the
-/// vault has nothing for, keep their bytes.
-pub fn merge_list(existing: &str, emulator: &str, games: &[Game]) -> String {
+/// vault has nothing for, keep their bytes. `any_case` is for a disk on which names that differ
+/// only in case are one file.
+pub fn merge_list(existing: &str, emulator: &Name, games: &[Game], any_case: bool) -> String {
     let mut lines = Lines::of(existing);
     if lines.0.is_empty() {
         lines.push(&format!("#{}", COLUMNS[..WRITTEN].join(";")));
     }
-    let mut places: HashMap<(String, String), usize> = HashMap::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
+    let mut near: HashMap<String, usize> = HashMap::new();
     for (index, line) in lines.0.iter().enumerate() {
-        if let [name, _, emulator, ..] = &values(line)[..] {
-            places.entry((name.clone(), emulator.clone())).or_insert(index);
+        if let [name, _, other, ..] = &values(line)[..] {
+            if !emulator.is(other) {
+                continue;
+            }
+            places.entry(name.clone()).or_insert(index);
+            if any_case {
+                near.entry(name.to_lowercase()).or_insert(index);
+            }
         }
     }
     for game in games {
@@ -178,7 +211,8 @@ pub fn merge_list(existing: &str, emulator: &str, games: &[Game]) -> String {
             let is_missing = text.is_empty() && *field == Field::Title;
             (*column, *field, if is_missing { game.name.to_string() } else { text })
         });
-        match places.get(&(game.name.to_string(), emulator.to_string())) {
+        let line = places.get(game.name).or_else(|| near.get(&game.name.to_lowercase()));
+        match line {
             Some(&index) => {
                 let changed = changed_line(&lines.0[index], new);
                 if let Some(changed) = changed {
@@ -189,13 +223,32 @@ pub fn merge_list(existing: &str, emulator: &str, games: &[Game]) -> String {
                 let mut cells = vec![String::new(); WRITTEN];
                 cells[0] = written(game.name);
                 cells[1] = written(game.name);
-                cells[EMULATOR] = written(emulator);
+                cells[EMULATOR] = written(&emulator.text);
                 new.for_each(|(column, _, text)| cells[column] = written(&text));
                 lines.push(&cells.join(";"));
             }
         }
     }
     lines.0.concat()
+}
+
+/// How many of these games have a line for another emulator too, by its name.
+pub fn listed_for_others(
+    list: &str,
+    ours: &Name,
+    names: &HashSet<&str>,
+) -> BTreeMap<String, usize> {
+    let mut others = BTreeMap::new();
+    for line in list.lines().map(values) {
+        if let [name, _, emulator, ..] = &line[..]
+            && !emulator.is_empty()
+            && !ours.is(emulator)
+            && names.contains(name.as_str())
+        {
+            *others.entry(emulator.clone()).or_default() += 1;
+        }
+    }
+    others
 }
 
 /// The line with the new values, or `None` when it says the same already.
@@ -221,25 +274,29 @@ fn changed_line(line: &str, new: impl Iterator<Item = (usize, Field, String)>) -
 }
 
 /// The tag file with the favourites in it, and without the other games. A line with only a name
-/// already means each of them.
-pub fn merge_tags(existing: &str, emulator: &str, games: &[(&str, bool)]) -> String {
+/// already means each of them. `any_case` is as in [`merge_list`].
+pub fn merge_tags(
+    existing: &str,
+    emulator: &Name,
+    games: &[(&str, bool)],
+    any_case: bool,
+) -> String {
     let mut lines = Lines::of(existing);
-    let of = |name: &str, line: &[String]| {
-        matches!(line, [known, rest @ ..] if known == name
-            && rest.first().is_none_or(|known| known.is_empty() || known == emulator))
-    };
-    let others: HashSet<&str> =
-        games.iter().filter(|(_, is_favourite)| !is_favourite).map(|(name, _)| *name).collect();
-    lines.0.retain(|line| {
-        let line = values(line);
-        line.first().is_none_or(|name| !others.contains(name.as_str()) || !of(name, &line))
-    });
-    let known: HashSet<Vec<String>> = lines.0.iter().map(|line| values(line)).collect();
-    for (name, _) in games.iter().filter(|(_, is_favourite)| *is_favourite) {
-        let both = vec![name.to_string(), emulator.to_string()];
-        if !known.contains(&both) && !known.contains(&both[..1]) {
-            lines.push(&format!("{};{}", written(name), written(emulator)));
+    let plain = |name: &str| if any_case { name.to_lowercase() } else { name.to_string() };
+    // The name in a line that means a game of this emulator.
+    let of_ours = |line: &str| match &values(line)[..] {
+        [name, emulators @ ..] => {
+            let other = emulators.first().filter(|other| !other.is_empty());
+            other.is_none_or(|other| emulator.is(other)).then(|| plain(name))
         }
+        [] => None,
+    };
+    let part = |wanted: bool| games.iter().filter(move |(_, marked)| *marked == wanted);
+    let others: HashSet<String> = part(false).map(|(name, _)| plain(name)).collect();
+    lines.0.retain(|line| of_ours(line).is_none_or(|name| !others.contains(&name)));
+    let known: HashSet<String> = lines.0.iter().filter_map(|line| of_ours(line)).collect();
+    for (name, _) in part(true).filter(|(name, _)| !known.contains(&plain(name))) {
+        lines.push(&format!("{};{}", written(name), written(&emulator.text)));
     }
     lines.0.concat()
 }
@@ -268,6 +325,8 @@ pub fn list(value: &str) -> Vec<String> {
 /// What an emulator file needs so that the exported games start and show their artwork. Paths
 /// are as the device names them.
 pub struct Emulator<'a> {
+    /// The folder of the library.
+    pub root: &'a str,
     pub system: &'a str,
     pub games: String,
     /// File types with their dot.
@@ -309,8 +368,14 @@ fn artwork_line(label: &str, folder: &str) -> String {
 /// The person's emulator file with our folders and file types behind theirs. The program and
 /// everything else in it stay.
 pub fn merge_emulator(existing: &str, emulator: &Emulator) -> String {
+    let start = existing
+        .lines()
+        .filter_map(setting)
+        .any(|(key, value)| key == "workdir" && !value.is_empty());
+    let same_folder = |old: &str, new: &str| same_folder(&whole(old, emulator.root, !start), new);
+    let same_type = |old: &str, new: &str| old.eq_ignore_ascii_case(new);
     let mut lines = Lines::of(existing);
-    let mut add = |key: &str, wanted: &[String], same: fn(&str, &str) -> bool| {
+    let mut add = |key: &str, wanted: &[String], same: &dyn Fn(&str, &str) -> bool| {
         let found = lines.0.iter().enumerate().rev().find_map(|(index, line)| {
             let (known, value) = setting(line)?;
             (known == key).then(|| (index, list(value)))
@@ -328,8 +393,8 @@ pub fn merge_emulator(existing: &str, emulator: &Emulator) -> String {
             None => lines.push(&pair(key, &missing)),
         }
     };
-    add("rompath", std::slice::from_ref(&emulator.games), same_folder);
-    add("romext", &emulator.types, |old, new| old.eq_ignore_ascii_case(new));
+    add("rompath", std::slice::from_ref(&emulator.games), &same_folder);
+    add("romext", &emulator.types, &same_type);
     for (label, folder) in &emulator.artwork {
         let is_there = lines.0.iter().filter_map(|line| setting(line)).any(|(key, value)| {
             let (known, folders) = artwork(value);
@@ -343,6 +408,30 @@ pub fn merge_emulator(existing: &str, emulator: &Emulator) -> String {
         }
     }
     lines.0.concat()
+}
+
+/// The whole path of a folder of the library that is written in a shorter way. On Windows the
+/// library is the folder of the program, where a relative path starts, elsewhere `~/.attract`.
+fn whole(path: &str, root: &str, is_relative_to_program: bool) -> String {
+    let path = path.replace('\\', "/");
+    let below = |folder: &str, rest: &str| {
+        format!("{}/{}", folder.trim_end_matches(['/', '\\']), rest.trim_start_matches('/'))
+    };
+    if is_windows(root) {
+        let inside = path.strip_prefix("$PROGDIR");
+        let inside = inside.or_else(|| path.strip_prefix("./").filter(|_| is_relative_to_program));
+        let is_plain =
+            is_relative_to_program && !path.contains(':') && !path.starts_with(['/', '$', '%']);
+        return match inside.or(is_plain.then_some(path.as_str())) {
+            Some(inside) => below(root, inside),
+            None => path,
+        };
+    }
+    let inside = ["$HOME/.attract/", "~/.attract/"].iter().find_map(|home| path.strip_prefix(home));
+    match inside.filter(|_| root.trim_end_matches('/').ends_with("/.attract")) {
+        Some(inside) => below(root, inside),
+        None => path,
+    }
 }
 
 fn same_folder(old: &str, new: &str) -> bool {
@@ -365,7 +454,7 @@ pub enum Displays {
 
 /// Adds a display for a list at the end of the settings, with the layout of the last one, as the
 /// program does for a new display. No line that is there changes.
-pub fn add_display(existing: &str, name: &str, romlist: &str) -> Displays {
+pub fn add_display(existing: &str, name: &str, romlist: &Name) -> Displays {
     let unquoted = |value: &str| value.trim_matches('"').to_string();
     let (mut names, mut layout) = (HashSet::new(), None);
     for (key, value) in existing.lines().filter_map(setting) {
@@ -374,7 +463,7 @@ pub fn add_display(existing: &str, name: &str, romlist: &str) -> Displays {
             "display" | "list" => {
                 names.insert(unquoted(value).to_lowercase());
             }
-            "romlist" if unquoted(value) == romlist => return Displays::Same,
+            "romlist" if romlist.is(&unquoted(value)) => return Displays::Same,
             "layout" if !value.is_empty() => layout = Some(value),
             _ => {}
         }
@@ -387,7 +476,7 @@ pub fn add_display(existing: &str, name: &str, romlist: &str) -> Displays {
     let mut lines = Lines::of(existing);
     lines.push(&format!("display\t{name}"));
     let settings =
-        [("layout", layout), ("romlist", romlist), ("in_cycle", "yes"), ("in_menu", "yes")];
+        [("layout", layout), ("romlist", &romlist.text), ("in_cycle", "yes"), ("in_menu", "yes")];
     settings.iter().for_each(|(key, value)| lines.push(&format!("\t{}", pair(key, value))));
     lines.push(&format!("\t{}", pair("filter", "All")));
     lines.push(&format!("\t{}", pair("filter", "Favourites")));

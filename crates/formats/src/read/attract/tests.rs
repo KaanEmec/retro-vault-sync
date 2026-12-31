@@ -278,3 +278,136 @@ fn a_library_whose_games_are_elsewhere_asks_once_for_the_folder() {
     let keys: Vec<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
     assert_eq!(keys, ["gba/orbit.gba", "snes/moss.sfc"]);
 }
+
+#[test]
+fn artwork_that_the_program_downloaded_is_found_and_a_games_own_goes_first() {
+    let dir = library(&[
+        // The marquee has no line in the emulator file, and a box shows the flyer.
+        ("emulators/mame.cfg", &MAME.replace("artwork    marquee ", "artwork    boxart ")),
+        ("scraper/mame/wheel/lampqj.png", "own"),
+        ("scraper/mame/flyer/lampq.png", "flyer"),
+        ("scraper/mame/marquee/lampq.png", "marquee"),
+        ("scraper/mame/overview/lampq.txt", "A lamp."),
+        ("scraper/snes/video/Star Otter (USA).mp4", "second to the configured one"),
+        ("scraper/snes/fanart/Star Otter (USA).jpg", "fanart"),
+    ]);
+    let library = open(&dir);
+    let art = |kind, path: &str| (kind, path.to_string());
+    assert_eq!(
+        media(&library, &dir, "mame/lampqj.zip"),
+        [
+            art(MediaType::Cover, "scraper/mame/flyer/lampq.png"),
+            art(MediaType::Logo, "scraper/mame/wheel/lampqj.png"),
+            art(MediaType::Marquee, "scraper/mame/marquee/lampq.png"),
+        ]
+    );
+    let otter = media(&library, &dir, OTTER);
+    assert_eq!(otter[2..], [art(MediaType::Fanart, "scraper/snes/fanart/Star Otter (USA).jpg")]);
+    // The video that the program doesn't get to is said to be left.
+    assert_eq!(codes(&library), ["artwork-without-game"]);
+}
+
+#[test]
+fn a_video_of_the_program_is_the_snap_of_a_game_without_one() {
+    let dir = library(&[("scraper/mame/video/lampq.mp4", "video")]);
+    let library = open(&dir);
+    let video = (MediaType::Video, "scraper/mame/video/lampq.mp4".to_string());
+    assert_eq!(media(&library, &dir, "mame/lampqj.zip")[1..], [video]);
+}
+
+/// `mame.cfg` with these lines instead of its own artwork.
+fn mame(artwork: &str) -> String {
+    let end = MAME.find("artwork ").unwrap();
+    format!("{}{artwork}\n", &MAME[..end])
+}
+
+#[test]
+fn an_artwork_folder_of_another_computer_is_asked_for_and_can_be_left_out() {
+    let more = mame("artwork wheel /media/moss/art/wheel\nartwork flyer %APPDATA%\\flyer");
+    let dir = library(&[("emulators/mame.cfg", &more)]);
+    let mut found = detect(dir.path()).remove(0);
+    let ReadError::FolderMissing { holds, configured, .. } = read(&found).unwrap_err() else {
+        panic!("not asked")
+    };
+    assert_eq!((holds, configured.as_str()), ("artwork", "/media/moss/art/wheel"));
+    let art = tempfile::tempdir().unwrap();
+    fixtures::write(art.path(), "lampq.png", b"wheel");
+    found.moved.insert(configured, art.path().into());
+    let ReadError::FolderMissing { configured, .. } = read(&found).unwrap_err() else {
+        panic!("not asked for the other")
+    };
+    assert_eq!(configured, "%APPDATA%\\flyer");
+    found.moved.insert(configured, PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!(game(&library, "mame/lampq.zip").media[0].path, art.path().join("lampq.png"));
+    assert_eq!(codes(&library), ["artwork-folder-missing"]);
+    assert!(library.notes[0].text.contains("%APPDATA%\\flyer"));
+}
+
+#[test]
+fn an_artwork_folder_that_is_missing_on_this_computer_is_only_said() {
+    let near = tempfile::tempdir().unwrap();
+    let none = near.path().join("none").to_str().unwrap().to_string();
+    let wheels = mame(&format!("artwork wheel {none};art/mame/wheel"));
+    let dir = library(&[("emulators/mame.cfg", &wheels)]);
+    let library = open(&dir);
+    assert_eq!(game(&library, "mame/lampq.zip").media.len(), 1);
+    assert_eq!(codes(&library), ["artwork-folder-missing"]);
+    assert!(library.notes[0].text.contains(&none), "{:?}", library.notes);
+}
+
+#[test]
+fn nobody_is_asked_for_a_folder_of_the_library_that_was_never_made() {
+    for path in ["/home/ada/.attract/none", "art/none", "$HOME/.attract/none"] {
+        let dir = library(&[("emulators/mame.cfg", &mame(&format!("artwork wheel {path}")))]);
+        assert_eq!(open(&dir).notes, [], "{path}");
+    }
+}
+
+#[test]
+fn a_home_folder_is_known_only_above_a_library_in_its_usual_folder() {
+    for (folder, path) in
+        [("Attract", "~/games"), ("Attract", "$HOME/games"), ("Attract", "%APPDATA%\\games")]
+            .into_iter()
+            .chain([(".attract", "~/games"), ("Attract", "~/.attract/games")])
+    {
+        let outer = tempfile::tempdir().unwrap();
+        let root = outer.path().join(folder);
+        fixtures::write(&root, "attract.cfg", b"");
+        fixtures::write(&root, "romlists/a.txt", b"orbit;Orbit;x\n");
+        let emulator = format!("rompath {path}\nromext .zip\n");
+        fixtures::write(&root, "emulators/x.cfg", emulator.as_bytes());
+        let inside = path.contains(".attract");
+        let games = if inside { root.join("games") } else { outer.path().join("games") };
+        fixtures::write(&games, "orbit.zip", b"1");
+        let result = read(&detect(&root).remove(0));
+        if inside || folder == ".attract" {
+            assert_eq!(result.unwrap().entries[0].path, games.join("orbit.zip"));
+            continue;
+        }
+        let Err(ReadError::FolderMissing { configured, suggestion, .. }) = result else {
+            panic!("{path}: {result:?}")
+        };
+        assert_eq!((configured.as_str(), suggestion), (path, Some(games)));
+    }
+}
+
+#[test]
+fn an_answer_for_a_folder_named_after_the_emulator_is_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        ("attract.cfg", ""),
+        ("romlists/a.txt", "orbit;Orbit;gba\n"),
+        ("emulators/gba.cfg", "rompath /media/moss/[emulator]/roms\nromext .gba\n"),
+    ];
+    files.iter().for_each(|(path, text)| fixtures::write(dir.path(), path, text.as_bytes()));
+    let mut found = detect(dir.path()).remove(0);
+    let ReadError::FolderMissing { configured, .. } = read(&found).unwrap_err() else {
+        panic!("not asked")
+    };
+    assert_eq!(configured, "/media/moss/gba/roms");
+    let games = tempfile::tempdir().unwrap();
+    fixtures::write(games.path(), "orbit.gba", b"1");
+    found.moved.insert(configured, games.path().into());
+    assert_eq!(read(&found).unwrap().entries.len(), 1);
+}

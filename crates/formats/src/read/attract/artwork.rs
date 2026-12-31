@@ -1,5 +1,5 @@
 //! Attract-Mode finds artwork by name in the folders of a label: `snap/orbit.png` or a file in
-//! `snap/orbit/`. Without one for the game it takes that of the other name, then the parent's.
+//! `snap/orbit/`, and last where its own scraper puts them. Without one for the game it takes that of the other name, then the parent's.
 
 use super::super::card::{kind, stem};
 use super::super::{files_in, folders_in, note};
@@ -29,7 +29,7 @@ const LABELS: &[(MediaType, &[&str])] = &[
     (MediaType::Bezel, &["bezel", "bezels"]),
 ];
 
-fn kind_of(label: &str) -> (MediaType, bool) {
+pub(super) fn kind_of(label: &str) -> (MediaType, bool) {
     let plain: String = label.chars().filter(char::is_ascii_alphanumeric).collect();
     let plain = plain.to_lowercase();
     let known = LABELS.iter().find(|(_, labels)| labels.contains(&plain.as_str()));

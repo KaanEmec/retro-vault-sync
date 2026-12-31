@@ -52,6 +52,7 @@ media_not_kept = [
 ]
 
 [options]
+device-example = '/home/ada/.attract or D:\Attract'
 emulator-file = "emulators/{folder}.cfg"
 displays = "config/displays.cfg config/attract.cfg attract.cfg"
 

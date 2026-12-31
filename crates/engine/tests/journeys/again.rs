@@ -14,7 +14,16 @@ use std::fs;
 use std::path::Path;
 use tempfile::{TempDir, tempdir};
 
-const TARGETS: [&str; 6] = ["es-de-linux", "retroarch-linux", "batocera", "onion", "minui", "muos"];
+const TARGETS: [&str; 8] = [
+    "es-de-linux",
+    "retroarch-linux",
+    "batocera",
+    "onion",
+    "minui",
+    "muos",
+    "attract-mode",
+    "attract-mode-plus",
+];
 
 fn filled() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
@@ -350,5 +359,31 @@ fn files(folder: &Path) -> Vec<String> {
             names.push(entry.file_name().into_string().unwrap());
         }
     }
+    names.sort();
     names
+}
+
+/// On Windows and macOS `GBA.cfg` and `gba.cfg` are one file. Elsewhere the console is still the
+/// person's, and only a game that is spelled in another way would be another one.
+#[test]
+fn attract_mode_keeps_the_names_that_a_person_wrote_in_capitals() {
+    let (_dir, vault) = filled();
+    let card = tempdir().unwrap();
+    let list = b"#Name;Title;Emulator\nOrbit (World) (Rev 1);My Orbit;GBA;;1998\n";
+    let theirs: Files = &[
+        ("attract.cfg", b"display GBA\n\tlayout Moss\n\tromlist GBA\n"),
+        ("romlists/GBA.txt", list),
+        ("romlists/GBA.tag", b"Orbit (World) (Rev 1);GBA\n"),
+        ("emulators/GBA.cfg", b"executable mgba\nrompath roms/gba\nromext .gba\n"),
+    ];
+    tree(card.path(), theirs);
+    let mut request = request(&vault, "attract-mode", card.path());
+    request.scope.systems = vec!["gba".into()];
+    export(&vault, &request);
+    let names = |folder: &str| files(&card.path().join(folder));
+    assert_eq!(names("romlists"), ["GBA.tag", "GBA.txt"]);
+    assert_eq!(names("emulators"), ["GBA.cfg"]);
+    let text = |path: &str| fs::read_to_string(card.path().join(path)).unwrap();
+    assert_eq!(text("romlists/GBA.txt").matches("Orbit (World) (Rev 1);").count(), 1);
+    assert_eq!(text("attract.cfg"), "display GBA\n\tlayout Moss\n\tromlist GBA\n");
 }

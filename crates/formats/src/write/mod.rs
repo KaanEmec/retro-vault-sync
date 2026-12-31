@@ -35,7 +35,7 @@ pub struct Destination<'a> {
 pub enum WriteError {
     /// Only lists with absolute paths need it.
     #[error("{target} needs to know what the device calls the exported folder, such as {example}")]
-    DeviceRoot { target: String, example: &'static str, why: Option<&'static str> },
+    DeviceRoot { target: String, example: String, why: Option<&'static str> },
     /// The games need a program that starts them, and none is known.
     #[error("{target} needs the command that starts a game, such as {example}")]
     /// `why` says what was wrong with the command given.
@@ -52,8 +52,8 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `display-missing`, `emulator-left-out`, `not-started`, `own-command`,
-/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
+/// Codes of the notes: `display-missing`, `emulator-left-out`, `listed-twice`, `not-started`,
+/// `own-command`, `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -137,7 +137,12 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     } else {
         (|root| root.starts_with('/'), "/home/ada")
     };
-    let error = |why| WriteError::DeviceRoot { target: target.name.clone(), example, why };
+    let example = target.options.get("device-example").map_or(example, String::as_str);
+    let error = |why| WriteError::DeviceRoot {
+        target: target.name.clone(),
+        example: example.to_string(),
+        why,
+    };
     let root = given.filter(|root| fits(root)).ok_or(error(None))?;
     // Steam ROM Manager puts the program, which is below the root, in `"…"` for `sh`.
     let breaks: &[char] = match is_windows(root) {

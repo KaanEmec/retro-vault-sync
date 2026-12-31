@@ -292,7 +292,7 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
                 Blocker::ProgramOpen { name: name.clone() }
             }
             engine_export::Blocker::DeviceRoot { example, why } => {
-                Blocker::DeviceRoot { example: example.to_string(), why: why.map(str::to_string) }
+                Blocker::DeviceRoot { example, why: why.map(str::to_string) }
             }
             engine_export::Blocker::LaunchCommand { example, why } => {
                 let why = why.map(str::to_string);
