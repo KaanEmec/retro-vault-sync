@@ -5,6 +5,7 @@
 
 use super::super::{ReadError, is_personal, is_personal_by_name};
 use crate::detect::Found;
+use crate::paths::is_on_unknown_server;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
@@ -249,9 +250,16 @@ impl<'a> Places<'a> {
             "\\" if cfg!(windows) => self.root.ancestors().last().unwrap_or(self.root).into(),
             _ => PathBuf::from(volume),
         };
-        let here = (path.is_absolute() && path.is_dir()).then_some(path);
+        let is_here = path.is_absolute() && !self.is_unknown_server(&path) && path.is_dir();
+        let here = is_here.then_some(path);
         self.volumes.borrow_mut().insert(volume.to_string(), here.clone());
         here
+    }
+
+    /// A server that only LaunchBox names isn't contacted before the person chose a folder on it.
+    pub fn is_unknown_server(&self, share: &Path) -> bool {
+        let chosen = self.moved.values().map(PathBuf::as_path).chain([self.root]);
+        is_on_unknown_server(share, chosen.filter_map(|folder| folder.ancestors().last()))
     }
 }
 
