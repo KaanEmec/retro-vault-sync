@@ -85,6 +85,11 @@ pub fn product_name(id: &str) -> Option<&'static str> {
     PRODUCTS.iter().find(|product| product.id == id).map(|product| product.name.as_str())
 }
 
+/// Whether [`detect`] can find libraries of this product. Any folder can be read as plain folders.
+pub(crate) fn recognises(product: &str) -> bool {
+    product == "folders" || PRODUCTS.iter().any(|known| known.id == product)
+}
+
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
 /// Several results are a question for the person, see [`choose`]. There is always at least one
@@ -289,7 +294,7 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
 /// it. When several fit, the import asks.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
-    for target in rules::all() {
+    for target in rules::all().iter().filter(|target| recognises(&target.product)) {
         let Some(folders) = systems::folders(&target.folders) else { continue };
         let spelt = |name: &&String| {
             folders.iter().any(|f| f.name == **name || f.also.contains(&name.as_str()))

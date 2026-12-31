@@ -1,5 +1,6 @@
 //! Consoles, and the folder each launcher keeps them in. The tables are built by `data/build/systems.py`.
 
+use crate::{detect, rules};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -88,12 +89,12 @@ pub fn find(name: &str) -> Option<&'static System> {
     NAMES.get(&letters(name)).copied()
 }
 
-/// Whether any launcher or [`find`] knows a console by this name, even if they mean different ones.
+/// Whether [`find`] or a launcher that the app recognises knows a console by this name, even if
+/// they mean different ones.
 pub fn is_known(name: &str) -> bool {
     static NAMES: LazyLock<HashSet<String>> = LazyLock::new(|| {
         let named = |s: &System| [s.id, s.name].into_iter().chain(s.aliases.clone());
-        let sets = TABLES.iter().filter_map(|(set, ..)| folders(set));
-        let folders = sets.flat_map(FolderSet::iter).flat_map(Folder::names);
+        let folders = recognised_folders().flat_map(Folder::names);
         all().iter().flat_map(named).chain(folders).map(letters).collect()
     });
     NAMES.contains(&letters(name))
@@ -110,9 +111,24 @@ pub fn folders(set: &str) -> Option<&'static FolderSet> {
     SETS.get(set)
 }
 
-/// The folders of all launchers, for asking which consoles use a file type.
+/// The folders of all launchers.
 pub fn every_folder() -> impl Iterator<Item = &'static Folder> {
     TABLES.iter().filter_map(|(name, ..)| folders(name)).flat_map(FolderSet::iter)
+}
+
+/// The folders of the launchers that the app recognises, for asking what a name or a file type
+/// means in an import. The app never knows that it reads a library of one without any sign, so
+/// the table of that launcher serves only the export to it.
+pub fn recognised_folders() -> impl Iterator<Item = &'static Folder> {
+    static SETS: LazyLock<Vec<&FolderSet>> = LazyLock::new(|| {
+        let is_recognised = |set: &str| {
+            let mut targets = rules::all().iter().filter(|target| target.folders == set);
+            targets.any(|target| detect::recognises(&target.product))
+        };
+        let sets = TABLES.iter().filter(|(set, ..)| is_recognised(set));
+        sets.filter_map(|(set, ..)| folders(set)).collect()
+    });
+    SETS.iter().flat_map(|set| set.iter())
 }
 
 impl FolderSet {
@@ -237,7 +253,7 @@ macro_rules! tables {
         [$(($name, $exact_case, include_str!(concat!("../../../data/folders/", $name, ".tsv")))),*]
     };
 }
-static TABLES: [(&str, bool, &str); 34] = tables![
+static TABLES: [(&str, bool, &str); 37] = tables![
     "vault" false,
     "es-de-windows" true,
     "es-de-macos" true,
@@ -272,6 +288,9 @@ static TABLES: [(&str, bool, &str); 34] = tables![
     "anbernic-stock" false,
     "garlicos" false,
     "muos" false,
+    "lemuroid" false,
+    "neostation" false,
+    "console-launcher" false,
 ];
 
 #[cfg(test)]

@@ -28,7 +28,10 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
     if gamelist::has_no_form(target, game, field) {
         return Kept::Nothing;
     }
-    let by_list = || Dialect::of(&target.product).shown(field, value);
+    let by_list = || {
+        let value = target.field(field)?.known(value)?;
+        Dialect::of(&target.product).shown(field, &value)
+    };
     let there = match target.writer {
         _ if matches!(field, Field::Emulator | Field::Core) => {
             let mut game = game.clone();

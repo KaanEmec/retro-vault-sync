@@ -41,7 +41,7 @@ struct Update<'a> {
     /// Relative to the system folder.
     file: &'a str,
     /// Tag, field and the vault's value.
-    fields: Vec<(&'a str, Field, &'a str)>,
+    fields: Vec<(&'a str, Field, Cow<'a, str>)>,
     /// Tag and path relative to the system folder.
     media: Vec<(&'a str, Cow<'a, str>)>,
 }
@@ -57,8 +57,9 @@ fn update<'a>(
         .fields
         .iter()
         .filter(|(_, rule)| rule.file.is_none())
-        .filter_map(|(field, rule)| Some((rule.name.as_str(), *field, game.fields.get(field)?)))
-        .map(|(tag, field, value)| (tag, field, value.as_str()))
+        .filter_map(|(field, rule)| {
+            Some((rule.name.as_str(), *field, rule.known(game.fields.get(field)?)?))
+        })
         .collect();
     let moved = game.moved.games.clone();
     let roms = moved.unwrap_or_else(|| target.roms.path.replace("{folder}", folder));
