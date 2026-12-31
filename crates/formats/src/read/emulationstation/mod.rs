@@ -4,7 +4,7 @@
 
 mod choices;
 mod collections;
-mod files;
+pub(super) mod files;
 mod games;
 mod guess;
 mod layout;

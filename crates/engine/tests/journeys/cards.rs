@@ -364,6 +364,54 @@ fn minui_fork(sea: &str, art: [&str; 2], hacks: &str) -> Vec<(String, Is)> {
     files
 }
 
+/// Rating in percent, the date as far as it is known, and artwork that is also found by the file
+/// name of the game (pegasus.md; `PegasusMetadata.cpp` and `PegasusAssets.cpp` at 3702598).
+const PEGASUS_PSX: &str = "collection: PlayStation
+shortname: psx
+
+game: Voyage & Tide
+file: Sea/Voyage.m3u
+sort-by: Voyage
+release: 1998-10-03
+rating: 80%
+assets.boxFront: media/Sea/Voyage/boxFront.png
+";
+
+const PEGASUS_GBA: &str = "collection: Game Boy Advance
+shortname: gba
+
+game: Drift
+file: Hacks/Drift.gba
+
+game: Orbit & Moon
+file: Orbit (World) (Rev 1).gba
+release: 1998-04-12
+description: A fictional racer.
+assets.boxFront: media/Orbit (World) (Rev 1)/boxFront.png
+assets.logo: media/Orbit (World) (Rev 1)/logo.png
+assets.screenshot: media/Orbit (World) (Rev 1)/screenshot.png
+assets.video: media/Orbit (World) (Rev 1)/video.mp4
+";
+
+/// One file for each console beside its games, and a folder with artwork for each game
+/// (pegasus.md).
+fn pegasus() -> Vec<(String, Is)> {
+    let mut files = discs("roms/psx/Sea/Voyage");
+    files.extend(cartridges("roms/gba", "Hacks/"));
+    let orbit = "roms/gba/media/Orbit (World) (Rev 1)";
+    files.extend(named([
+        ("roms/psx/Sea/Voyage.m3u", Text(BESIDE)),
+        ("roms/psx/metadata.pegasus.txt", Text(PEGASUS_PSX)),
+        ("roms/gba/metadata.pegasus.txt", Text(PEGASUS_GBA)),
+        ("roms/psx/media/Sea/Voyage/boxFront.png", VOYAGE),
+        (&format!("{orbit}/boxFront.png"), ORBIT),
+        (&format!("{orbit}/screenshot.png"), Shows(SCREEN, Any)),
+        (&format!("{orbit}/logo.png"), Shows(LOGO, Any)),
+        (&format!("{orbit}/video.mp4"), Game(VIDEO.to_vec())),
+    ]));
+    files
+}
+
 /// RetroArch and Lakka: games where they are, playlists with whole paths, and a picture named
 /// after the title in `Named_Boxarts` (retroarch.md).
 fn retroarch(roms: &str, on_device: &str, lists: &str, thumbnails: &str) -> Vec<(String, Is)> {
@@ -608,6 +656,7 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        "pegasus" | "pegasus-android" => pegasus(),
         other => panic!("{other} has no tree from its card"),
     }
 }
@@ -639,7 +688,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 51, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 53, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
