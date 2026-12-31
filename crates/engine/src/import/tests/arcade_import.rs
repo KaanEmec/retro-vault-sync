@@ -230,3 +230,24 @@ fn a_title_with_other_capitals_than_its_file_is_kept() {
     import(&vault, &read(dir.path()));
     assert_eq!(by_file(&vault, "drift.gba").title(), "Drift");
 }
+
+/// Doom and Quake are consoles of their own in the table, for their engines.
+#[test]
+fn a_dos_game_named_like_a_console_stays_whole() {
+    let dir = tempdir().unwrap();
+    let files: [(&str, &[u8]); 5] = [
+        ("DOS/Doom/DOOM.EXE", b"x"),
+        ("DOS/Doom/DOOM.WAD", b"levels"),
+        ("DOS/Quake/QUAKE.EXE", b"y"),
+        ("DOS/Quake/ID1/PAK0.PAK", b"more levels"),
+        ("quake/Tide.pak", b"for its own console"),
+    ];
+    tree(dir.path(), &files);
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    let games = releases(&vault);
+    let mut found: Vec<_> =
+        games.iter().map(|game| (&*game.system, game.title(), game.parts.len())).collect();
+    found.sort();
+    assert_eq!(found, [("dos", "Doom", 2), ("dos", "Quake", 2), ("quake", "Tide", 1)]);
+}
