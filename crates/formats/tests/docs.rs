@@ -85,7 +85,7 @@ fn section(target: &Target) -> String {
 
 /// Every generated page, by its path from the repository root.
 fn pages() -> BTreeMap<String, String> {
-    let mut targets: Vec<&Target> = rules::all().iter().filter(|t| !t.only_read).collect();
+    let mut targets: Vec<&Target> = rules::all().iter().collect();
     targets.sort_by_key(|t| (family(t), t.name.to_lowercase()));
     let count = match targets.iter().filter(|t| t.tried.is_some()).count() {
         0 => "None of them has".into(),

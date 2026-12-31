@@ -1164,10 +1164,13 @@ export const text = {
     formatTitle: 'What will read this library?',
     detected: (name: string, place: string) =>
       `${name} detected on ${place}. You can change the format.`,
+    detectedOpen: (name: string, place: string) =>
+      `${name} detected on ${place}. Choose the version that will open it.`,
     evidence: (files: string) => `Found: ${files}`,
     chooseFormat: 'Choose the software that will open this folder.',
     choose: 'Choose',
     platform: 'Target platform',
+    version: 'Version',
     tried: 'Tried on a real device',
     untried: 'Not tried on a real device yet',
     triedWith: (version: string, device: string) => `Tried with version ${version} on ${device}`,

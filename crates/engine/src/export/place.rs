@@ -8,7 +8,7 @@ use crate::file_names::FileSystem;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::detect::{Found, detect};
-use formats::rules::Target;
+use formats::rules::{self, Target};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::Path;
@@ -212,12 +212,16 @@ pub(super) fn look(vault: &Vault, request: &Request, target: &'static Target) ->
     })
 }
 
-/// The target's own files in this folder, also inside another product such as EmuDeck.
+/// The product's own files in this folder, also inside another product such as EmuDeck. They can
+/// be of another version for the same devices, which the notices name then.
 fn recognise(root: &Path, target: &Target) -> Option<Found> {
     let mut found = detect(root);
     while let Some(this) = found.pop() {
         if this.product == target.product
-            && this.targets.contains(&target.id)
+            && this.targets.iter().any(|id| {
+                *id == target.id
+                    || rules::get(id).is_some_and(|other| other.runs_on == target.runs_on)
+            })
             && same_place(&this.root, root)
         {
             return Some(this);
@@ -280,7 +284,6 @@ fn same_place(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use formats::rules;
 
     fn drive(name: &str) -> Drive {
         Drive {
@@ -312,6 +315,23 @@ mod tests {
         assert!(found[1].text().contains("9.9") && found[1].text().contains("4.3.1-1"));
         assert_eq!(notices(onion, true, true, Some("4.3.1-1"), None), []);
         assert_eq!(notices(onion, true, true, Some("4.3.1-2"), None).len(), 1);
+    }
+
+    #[test]
+    fn a_share_of_another_version_than_the_chosen_one_is_noticed() {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in [("system/recalbox.conf", ""), ("system/.share.version", "10.0.7")] {
+            fixtures::write(dir.path(), path, text.as_bytes());
+        }
+        let notices = |id: &str| {
+            let target = rules::get(id).unwrap();
+            let version = recognise(dir.path(), target).unwrap().version;
+            notices(target, true, true, version.as_deref(), None)
+        };
+        assert_eq!(notices("recalbox-10.0"), []);
+        for id in ["recalbox-9", "recalbox-10.1"] {
+            assert!(matches!(&notices(id)[..], [Notice::OtherVersion { .. }]), "{id}");
+        }
     }
 
     #[test]

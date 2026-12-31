@@ -769,7 +769,14 @@ export interface Destination {
   fileSystem: string | null
   online: boolean
   freeBytes: number | null
-  detected: { targetId: string; name: string; version: string | null; evidence: string[] } | null
+  detected: {
+    /** `null` when several versions of the product fit, so the person chooses one. */
+    targetId: string | null
+    product: string
+    name: string
+    version: string | null
+    evidence: string[]
+  } | null
   problem: DestinationProblem | null
 }
 

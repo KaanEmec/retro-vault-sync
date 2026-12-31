@@ -231,6 +231,7 @@ export function exportApi(world: World): ExportApi {
         detected: prepared
           ? {
               targetId: 'es-de-linux',
+              product: 'es-de',
               name: 'ES-DE',
               version: '3.4.0',
               evidence: ['ES-DE/gamelists', 'ROMs'],

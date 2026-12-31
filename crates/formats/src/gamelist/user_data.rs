@@ -3,8 +3,11 @@
 //! version 9 still count.
 
 use super::dialect::{Dialect, Value};
-use super::{List, text};
-use std::collections::HashMap;
+use super::merge::DEVICE_FIELDS;
+use super::{List, ListError, text};
+use crate::model::{ExportGame, Field, Fields};
+use crate::rules::Target;
+use std::collections::{HashMap, HashSet};
 
 /// Path below the system folder, without `./`, to its `(name, value)` pairs in file order.
 pub type UserData = HashMap<String, Vec<(String, String)>>;
@@ -49,5 +52,145 @@ pub fn with_user_data(list: &mut List, data: &UserData, dialect: &Dialect) {
                 Value::Odd => entry.extra.push((name.clone(), raw.clone())),
             }
         }
+    }
+}
+
+/// Where the target keeps a field, when that is a file beside each list.
+fn file_beside_list(target: &Target, field: Field) -> Option<&str> {
+    target.field(field)?.file.as_deref().filter(|file| file.contains("{folder}"))
+}
+
+/// The file for user data of a target that has one, such as `roms/{folder}/gamelist-userdata.ini`.
+pub(crate) fn user_data_file(target: &Target) -> Option<&str> {
+    target.fields.keys().find_map(|field| file_beside_list(target, *field))
+}
+
+/// Whether the target keeps this value in its file for user data, and the file has no form for it.
+/// Nothing is escaped there, and the program trims the path.
+pub(crate) fn has_no_form(target: &Target, game: &ExportGame, field: Field) -> bool {
+    let breaks_line = ['\r', '\n'];
+    file_beside_list(target, field).is_some()
+        && (game.entry.contains(':')
+            || game.entry.contains(breaks_line)
+            || game.entry.trim() != game.entry
+            || game
+                .fields
+                .get(&field)
+                .is_some_and(|value| value.contains(',') || value.contains(breaks_line)))
+}
+
+/// The file for the user data of one system folder with these games in it.
+///
+/// Only the named values change, by the rules of [`super::render`]: what the device counted stays.
+/// A value that only `list` has counts as well, as the program reads both. Everything else keeps
+/// its bytes. Empty when there is no file and nothing to put into one.
+pub fn render_user_data(
+    target: &Target,
+    games: &[&ExportGame],
+    list: Option<&[u8]>,
+    existing: Option<&[u8]>,
+) -> Result<Vec<u8>, ListError> {
+    let dialect = Dialect::of(&target.product);
+    let mut in_list: HashMap<String, Fields> = HashMap::new();
+    if let Some(list) = list {
+        let entries = super::read(list, dialect)?.entries.into_iter();
+        let games = entries.filter(|entry| !entry.folder && !entry.superseded);
+        in_list.extend(games.map(|entry| (entry.file, entry.fields)));
+    }
+    let existing = existing.unwrap_or_default();
+    let old = text(existing)?;
+    let mut lines: Vec<String> = old.split_inclusive('\n').map(str::to_string).collect();
+    // The program reads from top to bottom, so the last line for a file counts.
+    let by_path = lines.iter().enumerate();
+    let by_path = by_path.filter_map(|(at, line)| Some((line.split_once(':')?.0.trim(), at)));
+    let by_path: HashMap<String, usize> = by_path.map(|(path, at)| (path.into(), at)).collect();
+    let mut added = String::new();
+    let mut seen = HashSet::new();
+    for game in games.iter().filter(|game| seen.insert(game.entry.as_str())) {
+        let line = by_path.get(&game.entry).map(|at| &mut lines[*at]);
+        let (start, rest) = match &line {
+            Some(line) => line.split_once(':').expect("found by its colon"),
+            None => (game.entry.as_str(), ""),
+        };
+        let values = rest.trim_end_matches(['\r', '\n']);
+        let end = if line.is_some() { &rest[values.len()..] } else { "\n" };
+        let mut pairs: Vec<&str> = values.split(',').filter(|_| !values.is_empty()).collect();
+        let before = pairs.clone();
+        let known = in_list.get(&game.entry);
+        let news = target.fields.iter().filter_map(|(field, rule)| {
+            file_beside_list(target, *field)?;
+            let value = game.fields.get(field).filter(|_| !has_no_form(target, game, *field))?;
+            Some((*field, rule.name.as_str(), value.as_str()))
+        });
+        let news: Vec<(&str, Option<String>)> = news
+            .filter_map(|(field, name, value)| {
+                let mut there = before.iter().filter_map(|pair| pair.split_once('='));
+                let there = there.rfind(|(other, _)| *other == name).map(|(_, raw)| raw);
+                let listed = known.and_then(|fields| fields.get(&field));
+                let new = change(dialect, (field, value), there, listed.map(String::as_str))?;
+                Some((name, new.map(|new| format!("{name}={new}"))))
+            })
+            .collect();
+        for (name, new) in &news {
+            let is_it = |pair: &&str| pair.split_once('=').is_some_and(|(other, _)| other == *name);
+            let at = pairs.iter().position(is_it).unwrap_or(pairs.len());
+            pairs.retain(|pair| !is_it(pair));
+            if let Some(new) = new {
+                pairs.insert(at, new);
+            }
+        }
+        if pairs == before {
+            continue;
+        }
+        let new = match pairs.is_empty() {
+            true => String::new(),
+            false => format!("{start}:{}{end}", pairs.join(",")),
+        };
+        match line {
+            Some(line) => *line = new,
+            None => added += &new,
+        }
+    }
+    let mut out = existing[..existing.len() - old.len()].to_vec();
+    out.extend(lines.concat().into_bytes());
+    if !added.is_empty() {
+        // Without any user data the program writes a single line break.
+        if out.trim_ascii().is_empty() {
+            out.clear();
+        } else if !out.ends_with(b"\n") {
+            out.push(b'\n');
+        }
+        out.extend(added.into_bytes());
+    }
+    // The program takes an empty file for a broken one.
+    if out.is_empty() && !existing.is_empty() {
+        out.push(b'\n');
+    }
+    Ok(out)
+}
+
+/// What becomes of one value: `None` when it stays, `Some(None)` when it goes.
+fn change(
+    dialect: &Dialect,
+    (field, value): (Field, &str),
+    there: Option<&str>,
+    listed: Option<&str>,
+) -> Option<Option<String>> {
+    let new = dialect.encode(field, value)?;
+    let old = match (there, listed) {
+        (Some(raw), _) => dialect.decode(field, raw),
+        (None, Some(value)) => Value::Known(value.to_string()),
+        (None, None) => Value::NotKnown,
+    };
+    let from_device = DEVICE_FIELDS.contains(&field) && matches!(old, Value::Known(_));
+    if from_device || old == Value::Known(value.to_string()) || there == Some(&*new) {
+        return None;
+    }
+    match (new.is_empty(), listed) {
+        (false, _) => Some(Some(new)),
+        (true, _) if old == Value::NotKnown => None,
+        // Without a value here, the one in the list would count again.
+        (true, Some(_)) => Some(Some(value.to_string())),
+        (true, None) => Some(None),
     }
 }

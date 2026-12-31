@@ -7,7 +7,6 @@ id = "recalbox-10.0"
 name = "Recalbox 10.0"
 product = "recalbox"
 writer = "gamelist"
-only_read = true
 runs_on = ["card"]
 version = "10.0.7"
 sources = [
@@ -29,6 +28,7 @@ steps = ["Start Recalbox. If it was running, let it read the lists again when it
 help = [
   "Recalbox shows only consoles that the board can run.",
   "Recalbox shows a picture only when the list names it. It doesn't look for one by file name.",
+  "Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.",
 ]
 not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
 
@@ -52,13 +52,13 @@ players = { name = "players" }
 release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
 rating = { name = "rating" }
 region = { name = "region" }
-favorite = { name = "favorite" }
-hidden = { name = "hidden" }
-play_count = { name = "playcount" }
-play_time = { name = "timeplayed" }
-last_played = { name = "lastplayed" }
-emulator = { name = "emulator", changed = "only an emulator and core that Recalbox lists for the console are used" }
-core = { name = "core", changed = "only an emulator and core that Recalbox lists for the console are used" }
+favorite = { name = "favorite", file = "roms/{folder}/gamelist-userdata.ini" }
+hidden = { name = "hidden", file = "roms/{folder}/gamelist-userdata.ini" }
+play_count = { name = "playcount", file = "roms/{folder}/gamelist-userdata.ini" }
+play_time = { name = "timeplayed", file = "roms/{folder}/gamelist-userdata.ini" }
+last_played = { name = "lastplayed", file = "roms/{folder}/gamelist-userdata.ini" }
+emulator = { name = "emulator", file = "roms/{folder}/gamelist-userdata.ini", changed = "only an emulator and core that Recalbox lists for the console are used" }
+core = { name = "core", file = "roms/{folder}/gamelist-userdata.ini", changed = "only an emulator and core that Recalbox lists for the console are used" }
 
 # The share names the version that last started from it. Without that file each version fits.
 [[detect]]

@@ -43,9 +43,6 @@ pub struct Target {
     /// Name of the software shared by its variants, such as `es-de`.
     pub product: String,
     pub writer: Writer,
-    /// The app reads its libraries, but can't write them right yet, so nobody is offered it.
-    #[serde(default)]
-    pub only_read: bool,
     /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`.
     pub runs_on: Vec<String>,
     /// Version the rules were taken from.
@@ -267,7 +264,8 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    /// Where the value goes instead of the game list.
+    /// Where the value goes instead of the game list: a settings file of `key=value` lines, or
+    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has.
     #[serde(default)]
     pub file: Option<String>,
 }

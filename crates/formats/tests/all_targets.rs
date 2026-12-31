@@ -88,7 +88,9 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
         add(path, "mine,Mine\n");
     }
     if let Some(path) = target.field(Field::Emulator).and_then(|rule| rule.file.as_ref()) {
-        add(path, "mine=1\n");
+        for game in games {
+            add(&place(target, path, game), "mine=1\n");
+        }
     }
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
@@ -248,6 +250,8 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
     if !target.media.iter().any(|slot| has_tag(&slot.name)) {
         return None;
     }
+    // Recalbox itself writes paths without `./`.
+    let start = if target.product == "recalbox" { "" } else { "./" };
     let text = |path: &str| String::from_utf8_lossy(&files[path]).into_owned();
     let mut lists: HashMap<String, String> = HashMap::new();
     for game in games {
@@ -256,7 +260,7 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
         let roms = place(target, &target.roms.path, game);
         for (_, path) in &game.media {
             let below = path.strip_prefix(&format!("{roms}/")).unwrap_or(path);
-            if !list.contains(&format!(">./{}<", below.replace('&', "&amp;"))) {
+            if !list.contains(&format!(">{start}{}<", below.replace('&', "&amp;"))) {
                 return Some(format!("no tag for {path}"));
             }
         }

@@ -7,7 +7,6 @@ id = "recalbox-9"
 name = "Recalbox 9"
 product = "recalbox"
 writer = "gamelist"
-only_read = true
 runs_on = ["card"]
 version = "9.2.3"
 sources = [
@@ -29,6 +28,7 @@ steps = ["Start Recalbox. If it was running, let it read the lists again when it
 help = [
   "Recalbox shows only consoles that the board can run.",
   "Recalbox shows a picture only when the list names it. It doesn't look for one by file name.",
+  "Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.",
 ]
 not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
 

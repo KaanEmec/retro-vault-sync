@@ -42,7 +42,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `rules` | `Target`, `all()`, `get(id)` from `data/rules/*.toml` |
 | `names` | No-Intro, Redump, TOSEC and GoodTools file names |
 | `descriptors` | M3U, CUE, GDI, CCD, MDS: references in, rewritten text out |
-| `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |
+| `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml`, with the file beside each list where Recalbox 10 keeps favorites and play counts |
 | `playlist` | RetroArch `.lpl` and Ludo `.csv` |
 | `minui`, `muos`, `imgs` | Their small list formats |
 | `steam_srm` | The list for Steam ROM Manager's Manual parser: titles, commands quoted for the computer with Steam |

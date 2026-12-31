@@ -14,6 +14,8 @@ pub struct Dialect {
     not_known: &'static [(Field, &'static str)],
     /// A `<path>` without `./` in front still leads to the game.
     pub(super) bare_paths: bool,
+    /// The program writes its paths without `./`.
+    pub(super) writes_bare_paths: bool,
     /// `\` separates folders.
     pub(super) backslashes: bool,
     /// Which one counts when a tag appears twice: the last one with a value, or the first.
@@ -62,6 +64,7 @@ static CLASSIC: Dialect = Dialect {
     media: &["image", "thumbnail"],
     not_known: &[DEVELOPER, PUBLISHER, GENRE, (Field::Players, "1")],
     bare_paths: false,
+    writes_bare_paths: false,
     backslashes: false,
     last_counts: false,
     any_case_flags: false,
@@ -175,6 +178,7 @@ static RECALBOX: Dialect = Dialect {
     tags: &[COMMON, FLAGS, EMULATOR, &[("region", Field::Region), ("timeplayed", Field::PlayTime)]],
     media: &["image", "thumbnail", "video", "box", "logo", "manual", "map", "maps", "tips"],
     not_known: &[(Field::Players, "1")],
+    writes_bare_paths: true,
     one_player_number: false,
     forgets_unknown_tags: true,
     ..RETROPIE

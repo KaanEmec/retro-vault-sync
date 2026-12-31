@@ -149,16 +149,15 @@ const RETROPIE_PSX: &str = r#"<?xml version="1.0"?>
 
 /// Recalbox's tags: `timeplayed`, a region by its name, and no `sortname` or `lang`
 /// (recalbox.md: Read). Up to 10.0 the cover is `thumbnail`, from 10.1 `box` beside `logo`.
-/// Recalbox also reads paths with `./` and the user fields in the list.
+/// Paths have no `./`. From 10.0 favourites and play times are in `gamelist-userdata.ini` (Write).
 const RECALBOX_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Sea/Voyage.m3u</path>
+		<path>Sea/Voyage.m3u</path>
 		<name>Voyage &amp; Tide</name>
 		<releasedate>19981003T000000</releasedate>
 		<rating>0.8</rating>
-		<favorite>true</favorite>
-		<{cover}>./media/boxes/Sea/Voyage.png</{cover}>
+{favorite}		<{cover}>media/boxes/Sea/Voyage.png</{cover}>
 	</game>
 </gameList>
 "#;
@@ -166,19 +165,18 @@ const RECALBOX_PSX: &str = r#"<?xml version="1.0"?>
 const RECALBOX_GBA: &str = r#"<?xml version="1.0"?>
 <gameList>
 	<game>
-		<path>./Hacks/Drift.gba</path>
+		<path>Hacks/Drift.gba</path>
 		<name>Drift</name>
 	</game>
 	<game>
-		<path>./Orbit (World) (Rev 1).gba</path>
+		<path>Orbit (World) (Rev 1).gba</path>
 		<name>Orbit &amp; Moon</name>
 		<desc>A fictional racer.</desc>
 		<releasedate>19980412T000000</releasedate>
 		<region>World</region>
-		<timeplayed>125</timeplayed>
-		<image>./media/images/Orbit (World) (Rev 1).png</image>
-		<{cover}>./media/boxes/Orbit (World) (Rev 1).png</{cover}>{logo}
-		<video>./media/videos/Orbit (World) (Rev 1).mp4</video>
+{timeplayed}		<image>media/images/Orbit (World) (Rev 1).png</image>
+		<{cover}>media/boxes/Orbit (World) (Rev 1).png</{cover}>{logo}
+		<video>media/videos/Orbit (World) (Rev 1).mp4</video>
 	</game>
 </gameList>
 "#;
@@ -267,14 +265,17 @@ fn beside_the_games(
 
 /// Recalbox: lists beside the games, and artwork in the scraper's folders of `media`, bound by
 /// tag only. Files that a playlist names never show up as games of their own (recalbox.md).
-fn recalbox(cover: &str) -> Vec<(String, Is)> {
+fn recalbox(cover: &str, has_user_data: bool) -> Vec<(String, Is)> {
     let (roms, orbit) = ("roms/", "Orbit (World) (Rev 1)");
     let logo = match cover {
-        "box" => format!("\n\t\t<logo>./media/wheels/{orbit}.png</logo>"),
+        "box" => format!("\n\t\t<logo>media/wheels/{orbit}.png</logo>"),
         _ => String::new(),
     };
+    let in_list = |tag: &str| if has_user_data { String::new() } else { format!("\t\t{tag}\n") };
     let leaked = |text: &str| -> &'static str {
-        text.replace("{cover}", cover).replace("{logo}", &logo).leak()
+        let text = text.replace("{cover}", cover).replace("{logo}", &logo);
+        let text = text.replace("{favorite}", &in_list("<favorite>true</favorite>"));
+        text.replace("{timeplayed}", &in_list("<timeplayed>125</timeplayed>")).leak()
     };
     let mut files = discs(&format!("{roms}psx/Sea/Voyage"));
     files.extend(cartridges(&format!("{roms}gba"), "Hacks/"));
@@ -287,6 +288,13 @@ fn recalbox(cover: &str) -> Vec<(String, Is)> {
         (&format!("{roms}gba/media/images/{orbit}.png"), Shows(SCREEN, Any)),
         (&format!("{roms}gba/media/videos/{orbit}.mp4"), Game(VIDEO.to_vec())),
     ]));
+    if has_user_data {
+        let time = "Orbit (World) (Rev 1).gba:timeplayed=125\n";
+        files.extend(named([
+            (&format!("{roms}psx/gamelist-userdata.ini"), Text("Sea/Voyage.m3u:favorite=true\n")),
+            (&format!("{roms}gba/gamelist-userdata.ini"), Text(time)),
+        ]));
+    }
     if cover == "box" {
         files.extend(named([(&format!("{roms}gba/media/wheels/{orbit}.png"), Shows(LOGO, Any))]));
     }
@@ -396,8 +404,9 @@ fn expected(target: &str) -> Vec<(String, Is)> {
         // arkos-family.md: `roms/`, and listed discs are hidden by default.
         "rocknix" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA_ALL, false),
         "knulli" => beside_the_games("roms/", KNULLI_PSX, BATOCERA_GBA_ALL, false),
-        "recalbox-9" | "recalbox-10.0" => recalbox("thumbnail"),
-        "recalbox-10.1" => recalbox("box"),
+        "recalbox-9" => recalbox("thumbnail", false),
+        "recalbox-10.0" => recalbox("thumbnail", true),
+        "recalbox-10.1" => recalbox("box", true),
         // retrobat.md: the tags, media and discs of Batocera.
         "retrobat" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA_ALL, false),
         // emulationstation-retropie.md: `~/RetroPie/roms`, and no `gametime`, `lang` or `region`.

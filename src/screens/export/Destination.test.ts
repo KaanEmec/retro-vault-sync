@@ -77,13 +77,47 @@ test('an Onion card is recognised without a question', async () => {
   const { user } = await openExport({
     arrange: (_, api) => {
       addOnion(api)
-      see(api, { detected: { targetId: 'onion', name: 'Onion', version: '4.3.1', evidence } })
+      see(api, {
+        detected: {
+          targetId: 'onion',
+          product: 'onion',
+          name: 'Onion',
+          version: '4.3.1',
+          evidence,
+        },
+      })
     },
   })
   await user.click(row(/POCKET/))
   await waitFor(() => expect(format()).toHaveDisplayValue('Onion'))
   expect(next()).toBeEnabled()
   expect(screen.queryByText('This card is not set up yet')).toBeNull()
+})
+
+test('a version that the card does not tell is asked for', async () => {
+  const versions = ['9', '10.0'].map((version) => ({
+    ...onion,
+    id: `recalbox-${version}`,
+    name: `Recalbox ${version}`,
+    product: 'recalbox',
+    productName: 'Recalbox',
+  }))
+  const evidence = ['system/recalbox.conf']
+  const { user } = await openExport({
+    arrange: (_, api) => {
+      const targets = api.exportTargets
+      api.exportTargets = async () => [...(await targets()), ...versions]
+      const open = { targetId: null, product: 'recalbox', name: 'Recalbox', version: null }
+      see(api, { detected: { ...open, evidence } })
+    },
+  })
+  await user.click(row(/POCKET/))
+  await screen.findByText('Recalbox detected on POCKET. Choose the version that will open it.')
+  expect(format()).toHaveDisplayValue('Recalbox')
+  expect(screen.getByLabelText('Version')).toHaveDisplayValue('Choose')
+  expect(next()).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText('Version'), '9')
+  await waitFor(() => expect(next()).toBeEnabled())
 })
 
 test('a card without files of its handheld gives the advice to start it there once', async () => {

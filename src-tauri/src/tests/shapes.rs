@@ -169,13 +169,20 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
     }
 }
 
-/// Until the writer for Recalbox keeps its user data where the device reads it.
 #[test]
-fn a_recalbox_share_is_recognised_and_not_offered_for_an_export() {
+fn the_version_of_recalbox_is_asked_for_when_the_share_does_not_tell_it() {
     let desk = Desk::with_games();
-    let share = [("system/recalbox.conf", &b""[..]), ("roms/gba/x.gba", b"x")];
-    tree(&desk.path("share"), &share);
-    let found = inspect_destination(&desk.app, desk.path("share")).unwrap();
-    assert_eq!((found.detected.is_none(), found.problem), (true, Some("unsupported")));
-    assert!(export_targets(&desk.app).unwrap().iter().all(|t| t.product != "recalbox"));
+    let detected = |version: Option<&[u8]>| {
+        tree(&desk.path("share"), &[("system/recalbox.conf", b""), ("roms/gba/x.gba", b"x")]);
+        if let Some(version) = version {
+            tree(&desk.path("share"), &[("system/.share.version", version)]);
+        }
+        let found = inspect_destination(&desk.app, desk.path("share")).unwrap();
+        assert_eq!(found.problem, None);
+        let detected = found.detected.unwrap();
+        assert_eq!(detected.product, "recalbox");
+        detected.target_id
+    };
+    assert_eq!(detected(None), None);
+    assert_eq!(detected(Some(b"10.0.7")).as_deref(), Some("recalbox-10.0"));
 }

@@ -36,7 +36,9 @@ pub struct Destination {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detected {
-    pub target_id: String,
+    /// `None` when several versions of the product fit and the person has to choose.
+    pub target_id: Option<String>,
+    pub product: String,
     pub name: String,
     pub version: Option<String>,
     pub evidence: Vec<String>,
@@ -89,19 +91,17 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         Some(_) => detect::detect(&path).into_iter().find(|found| found.product != "folders"),
         None => None,
     };
-    let found = found.map(|mut found| {
-        found.targets.retain(|id| rules::get(id).is_some_and(|target| !target.only_read));
-        found
-    });
     let is_unsupported = found.as_ref().is_some_and(|found| found.targets.is_empty());
     let detected = found.and_then(|found| {
         // The same signs can stand for several systems. This computer's own comes first.
-        let runs_here = |id: &&String| {
-            rules::get(id).is_some_and(|t| t.runs_on.iter().any(|os| os == std::env::consts::OS))
-        };
-        let target = found.targets.iter().find(runs_here).or(found.targets.first())?.clone();
+        let targets: Vec<&Target> = found.targets.iter().filter_map(|id| rules::get(id)).collect();
+        let runs_here = |t: &&&Target| t.runs_on.iter().any(|os| os == std::env::consts::OS);
+        let target = targets.iter().find(runs_here).or(targets.first())?;
+        // Versions for the same devices differ in what they read, so none is picked quietly.
+        let is_open = targets.iter().filter(|other| other.runs_on == target.runs_on).count() > 1;
         Some(Detected {
-            target_id: target,
+            target_id: (!is_open).then(|| target.id.clone()),
+            product: found.product,
             name: found.name,
             version: found.version,
             evidence: found.evidence,
@@ -130,7 +130,7 @@ pub fn problem_name(problem: Problem) -> &'static str {
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {
-    Ok(rules::all().iter().filter(|target| !target.only_read).map(target).collect())
+    Ok(rules::all().iter().map(target).collect())
 }
 
 pub fn target(target: &Target) -> ExportTarget {
