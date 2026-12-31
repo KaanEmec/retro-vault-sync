@@ -4,11 +4,15 @@
 
 mod media;
 mod places;
+mod platforms;
+
+pub(crate) use platforms::console_folders;
+pub use platforms::platform_there;
 
 use super::{ReadError, files_in, note, read_file};
 use crate::detect::Found;
 use crate::gamelist::xml;
-use crate::launchbox::{self as rules, GAME_FIELDS};
+use crate::launchbox::{self as rules, GAME_FIELDS, values};
 use crate::model::{
     Field, Fields, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
@@ -572,67 +576,16 @@ fn details(record: &Record) -> (Fields, Fields, Vec<(String, String)>) {
         if text.is_empty() || field == Field::Emulator {
             continue;
         }
-        let converted = match field {
-            Field::Genre => Some(list(text, ';')),
-            Field::Region => Some(regions(text)).filter(|regions| !regions.is_empty()),
-            Field::Players => players(text),
-            Field::ReleaseDate => text.get(..10).filter(|date| is_date(date)).map(str::to_string),
-            Field::LastPlayed => {
-                text.get(..19).filter(|time| is_date(&time[..10])).map(str::to_string)
-            }
-            Field::Rating if name == "StarRating" && fields.contains_key(&Field::Rating) => {
-                continue;
-            }
-            Field::Rating => rating(text),
-            Field::PlayCount | Field::PlayTime => Some(text.to_string()).filter(|n| n != "0"),
-            Field::Favorite | Field::Hidden | Field::Broken | Field::Completed => {
-                Some(text.to_lowercase())
-            }
-            _ => Some(value.clone()),
-        };
-        let Some(converted) = converted else { continue };
+        if name == "StarRating" && fields.contains_key(&Field::Rating) {
+            continue;
+        }
+        let Some(converted) = values::read(field, value) else { continue };
         if converted != *value {
             raw.insert(field, value.clone());
         }
         fields.insert(field, converted);
     }
     (fields, raw, extra)
-}
-
-fn list(text: &str, separator: char) -> String {
-    let items = text.split(separator).map(str::trim).filter(|item| !item.is_empty());
-    items.collect::<Vec<_>>().join("; ")
-}
-
-/// `North America, Japan` as `USA; Japan`.
-fn regions(text: &str) -> String {
-    let names = text.split(',').map(str::trim).filter(|name| !name.is_empty());
-    let regions = names.map(|name| rules::region(name).map_or(name, |region| region));
-    regions.collect::<Vec<_>>().join("; ")
-}
-
-fn players(text: &str) -> Option<String> {
-    match text.parse::<u32>().ok()? {
-        0 => None,
-        1 => Some("1".into()),
-        most => Some(format!("1-{most}")),
-    }
-}
-
-/// A user's rating of 0 to 5. 0 means unrated.
-fn rating(text: &str) -> Option<String> {
-    let stars: f64 = text.parse().ok().filter(|stars: &f64| *stars > 0.0 && *stars <= 5.0)?;
-    let rating = format!("{:.2}", stars / 5.0);
-    Some(rating.trim_end_matches('0').trim_end_matches('.').to_string())
-}
-
-fn is_date(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    bytes.len() == 10
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(at, b)| if at == 4 || at == 7 { *b == b'-' } else { b.is_ascii_digit() })
 }
 
 /// Whether an additional application is a disc of its game or another version of it, rather

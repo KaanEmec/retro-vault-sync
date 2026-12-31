@@ -225,6 +225,8 @@ pub struct ExportGame {
     /// Written media, relative to the export root, with `/`.
     pub media: Vec<(MediaType, String)>,
     pub moved: Moved,
+    /// What the launcher finds pictures by, when it isn't just the title.
+    pub picture_name: Option<String>,
 }
 
 /// Folders that a card's own settings name instead of the usual ones, relative to the export
@@ -233,6 +235,8 @@ pub struct ExportGame {
 pub struct Moved {
     pub games: Option<String>,
     pub pictures: Option<String>,
+    /// Name of a media slot and its folder.
+    pub slots: Vec<(String, String)>,
 }
 
 /// List files for one export. Paths are relative to the export root, with `/`.

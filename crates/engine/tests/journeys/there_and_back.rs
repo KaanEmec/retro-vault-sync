@@ -336,8 +336,14 @@ fn the_minui_family_muos_and_plain_folders_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn launchbox_loses_only_what_the_report_names() {
+    all_there_and_back(&["launchbox"]);
+}
+
+#[test]
 fn every_target_is_read_back_or_has_no_reader_yet() {
-    let tried = [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &["folders"]];
+    let tried =
+        [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &["folders", "launchbox"]];
     let tried = tried.concat();
     for target in rules::all() {
         let is_tried = tried.contains(&target.id.as_str());

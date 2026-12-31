@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 40 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 41 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -50,6 +50,12 @@ The app has rules to export to 40 targets. None of them has been tried on the re
 | [Onion](devices/handheld-firmware.md#onion) | a device's card or drive | 4.3.1-1 | Not tried |
 | [spruceOS](devices/handheld-firmware.md#spruceos) | a device's card or drive | 4.7.0 | Not tried |
 | [TrimUI stock](devices/handheld-firmware.md#trimui-stock) | a device's card or drive | 1.1.1 | Not tried |
+
+## [LaunchBox](devices/launchbox.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [LaunchBox](devices/launchbox.md#launchbox) | Windows | 13.x to 14.1 | Not tried |
 
 ## [MinUI and its relatives](devices/minui.md)
 

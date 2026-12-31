@@ -261,14 +261,14 @@ fn a_folder_with_artwork_comes_after_the_one_with_games() {
 }
 
 #[test]
-fn launchbox_is_recognised_and_read_without_rules_for_an_export() {
+fn launchbox_is_recognised_and_read_and_has_rules_for_an_export() {
     let library = library(signs_of("launchbox"));
     let game = "<LaunchBox><Game><ID>a1</ID><Title>Orbit</Title><Platform>Sega Genesis</Platform>\
                 <ApplicationPath>Games\\Orbit.md</ApplicationPath></Game></LaunchBox>";
     fixtures::write(library.path(), "Data/Platforms/Orbit.xml", game.as_bytes());
     fixtures::write(library.path(), "Games/Orbit.md", b"orbit");
     let found = first(library.path());
-    assert!(found.can_read && found.targets.is_empty());
+    assert!(found.can_read && found.targets.len() == 1);
     let [orbit] = &read::read(&found).unwrap().entries[..] else { panic!("one game") };
     assert_eq!(orbit.key, "Sega Genesis/Orbit.md");
 }

@@ -13,6 +13,7 @@ use formats::model::{ExportGame, Field, Moved};
 use formats::paths::file_name;
 use formats::read::es_de::folder_settings;
 use formats::read::handheld::{console_folders, lacks_console};
+use formats::read::launchbox::platform_there;
 use formats::rules::{Target, Writer};
 use formats::systems::{self, Folder};
 use formats::write;
@@ -151,6 +152,8 @@ struct Settings {
     moved: Moved,
     no_titles: bool,
     own_pictures: bool,
+    /// Media slots with a folder outside the chosen one, and that folder.
+    outside: Vec<(String, String)>,
 }
 
 /// Where the card's settings look for the games and pictures of a console. `listed` is any game
@@ -171,7 +174,15 @@ fn settings(
             return Settings::default();
         }
     };
+    let (mut slots, mut outside) = (Vec::new(), Vec::new());
+    for (slot, place) in settings.slots {
+        match place {
+            Ok(folder) => slots.push((slot, folder)),
+            Err(place) => outside.push((slot, place)),
+        }
+    }
     let paths = [Some(&settings.games), settings.pictures.as_ref()].into_iter().flatten();
+    let paths = paths.chain(slots.iter().map(|(_, folder)| folder));
     let planned: Vec<_> = paths.map(|path| Planned { path: path.clone(), locked: true }).collect();
     if let Some(index) = file_names::plan(&planned, rules).refused.first() {
         let problem = format!("the card can't have a folder {}", planned[*index].path);
@@ -179,14 +190,14 @@ fn settings(
         return Settings::default();
     }
     let no_titles = !target.lists.is_empty() && settings.list.is_none();
-    let moved = Moved { games: Some(settings.games), pictures: settings.pictures };
+    let moved = Moved { games: Some(settings.games), pictures: settings.pictures, slots };
     let game = ExportGame { moved: moved.clone(), ..listed.clone() };
     let lists: Vec<_> = target.lists.iter().map(|list| write::place(target, list, &game)).collect();
     let is_ours = |list: &String| lists.iter().any(|ours| ours.eq_ignore_ascii_case(list));
     if let Some(list) = settings.list.filter(|list| !lists.is_empty() && !is_ours(list)) {
         notices.push(Notice::MovedList { folder, list });
     }
-    Settings { moved, no_titles, own_pictures: settings.own_pictures }
+    Settings { moved, no_titles, own_pictures: settings.own_pictures, outside }
 }
 
 /// One console folder of the plan.
@@ -212,13 +223,17 @@ pub(super) fn settle(
     let mut known: HashMap<&str, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
     let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
+    let mut outside: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for draft in drafts.iter_mut().filter(|draft| draft.game.excluded.is_none()) {
         let Some(usual) = draft.folder else { continue };
         let listed = &mut draft.game.listed;
         let console = known.entry(usual.name).or_insert_with(|| {
-            let there = name_there(target, usual, &there, rules);
-            let new_name = || usual.name_in(version.unwrap_or_default());
-            listed.folder = there.unwrap_or_else(new_name).into();
+            let there = match target.writer {
+                Writer::Launchbox => platform_there(root, usual.system, usual.name),
+                _ => name_there(target, usual, &there, rules).map(String::from),
+            };
+            let new_name = || usual.name_in(version.unwrap_or_default()).into();
+            listed.folder = there.unwrap_or_else(new_name);
             let set_up = !lacks_console(root, target, &listed.folder);
             Console {
                 settings: settings(root, target, listed, rules, notices),
@@ -253,9 +268,24 @@ pub(super) fn settle(
             draft.choices.clear();
             own_pictures.insert(console.folder.clone());
         }
+        draft.choices.retain(|choice| {
+            let slot = &target.media[choice.slot].name;
+            let place = console.settings.outside.iter().find(|(name, _)| name == slot);
+            if let Some((_, place)) = place {
+                let folders = outside.entry(place.clone()).or_default();
+                folders.insert(console.folder.clone());
+            }
+            place.is_none()
+        });
     }
     notices.extend(no_titles.into_iter().map(|folder| Notice::NoTitles { folder }));
     notices.extend(own_pictures.into_iter().map(|folder| Notice::OwnPictures { folder }));
+    notices.extend(outside.into_iter().map(|(place, folders)| Notice::Elsewhere {
+        what: Part::Pictures,
+        folders: folders.into_iter().collect(),
+        place,
+        choose: None,
+    }));
 }
 
 /// Names of the folders directly in this one.

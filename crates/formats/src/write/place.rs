@@ -1,5 +1,6 @@
 //! Fills the placeholders of a rule file for one game.
 
+use crate::launchbox;
 use crate::minui::folder_tag;
 use crate::model::{ExportGame, Field, Moved};
 use crate::paths::{file_name, file_stem};
@@ -70,11 +71,11 @@ pub fn media_place(
     let below_games = slot.path.strip_prefix(&target.roms.path);
     let by_tag = target.writer == Writer::Gamelist && below_games.is_some();
     let stem = if shared && by_tag { shown.name } else { shown.stem };
-    let (moved, path) = match (&game.moved, below_games) {
-        (Moved { pictures: Some(moved), .. }, _) => {
-            (moved.as_str(), &slot.path[slot.path.rfind('/').unwrap_or(0)..])
-        }
-        (Moved { games: Some(moved), .. }, Some(rest)) => (moved.as_str(), rest),
+    let Moved { games, pictures, slots } = &game.moved;
+    let own = slots.iter().find(|(name, _)| *name == slot.name).map(|(_, folder)| folder);
+    let (moved, path) = match (own.or(pictures.as_ref()), games, below_games) {
+        (Some(moved), ..) => (moved.as_str(), &slot.path[slot.path.rfind('/').unwrap_or(0)..]),
+        (None, Some(moved), Some(rest)) => (moved.as_str(), rest),
         _ => ("", slot.path.as_str()),
     };
     moved.to_string() + &fill(target, path, game, outside_folder(target, game), stem, ext)
@@ -119,11 +120,15 @@ fn fill(
 }
 
 fn picture_title(target: &Target, game: &ExportGame) -> String {
+    if let Some(name) = &game.picture_name {
+        return name.clone();
+    }
     let title = game.fields.get(&Field::Title).filter(|title| !title.is_empty());
     let title = title.map_or(shown(target, &game.entry).stem, String::as_str);
     match target.product.as_str() {
         // Ludo keeps `"` in the name.
         "ludo" => title.split('"').map(thumbnail_name).collect::<Vec<_>>().join("\""),
+        "launchbox" => launchbox::file_name(title),
         "steam-rom-manager" => crate::steam_srm::title_of(game),
         _ => thumbnail_name(title),
     }

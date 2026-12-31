@@ -6,6 +6,7 @@
 mod emulator;
 mod handheld;
 mod kept;
+mod launchbox;
 mod place;
 mod steam;
 #[cfg(test)]
@@ -51,8 +52,9 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
-/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
+/// Codes of the notes: `emulator-left-out`, `no-emulator`, `not-started`, `other-file`,
+/// `other-platform`, `own-command`, `part-of-game`, `settings-file-missing`, `shared-picture`,
+/// `shared-title`, `title-kept`, `title-shortened`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -89,6 +91,7 @@ pub fn render(
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
         }
+        Writer::Launchbox => launchbox::lists(&mut out, &games),
         Writer::Folders => {}
     }
     out.settings(&games);
@@ -109,6 +112,7 @@ pub fn settle_titles(
         (Writer::SteamRomManager, Ok(root)) => {
             steam::settle_titles(target, &root, destination, games)
         }
+        (Writer::Launchbox, _) => launchbox::settle_titles(target, destination, games),
         _ => Vec::new(),
     }
 }

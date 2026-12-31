@@ -84,7 +84,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 
 ## LaunchBox tables
 
-LaunchBox has no rule file yet; the app reads LaunchBox libraries but doesn't write them. Its names are in `launchbox/`, and `crates/formats/src/launchbox.rs` reads them. Each table has a header line and tabs between the cells. The first row for a console, kind or region is the one an export uses.
+The names that LaunchBox uses are in `launchbox/`, and `crates/formats/src/launchbox.rs` reads them. Each table has a header line and tabs between the cells. The first row for a console, kind or region is the one an export uses.
 
 | Table | Columns |
 | --- | --- |
@@ -101,7 +101,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 
 | Key | Meaning |
 | --- | --- |
-| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager` or `folders` |
+| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `launchbox` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |

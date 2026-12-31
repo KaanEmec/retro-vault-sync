@@ -8,14 +8,6 @@
 # weak    only counts when no other product was recognised
 
 [[product]]
-id = "launchbox"
-name = "LaunchBox"
-
-[[product.sign]]
-all = ["Data/Platforms.xml", "Data/Platforms/*.xml"]
-version_file = "Core/LaunchBox.dll"
-
-[[product]]
 id = "playnite"
 name = "Playnite"
 

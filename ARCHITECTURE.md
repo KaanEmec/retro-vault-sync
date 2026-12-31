@@ -40,7 +40,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | --- | --- |
 | `systems` | System ids, names, marks. Folder name to system and back per target, from `data/systems.tsv` and `data/folders/*.tsv` |
 | `rules` | `Target`, `all()`, `get(id)` from `data/rules/*.toml` |
-| `launchbox` | LaunchBox's platforms, image types, region folders, file names and XML elements, from `data/launchbox/` |
+| `launchbox` | LaunchBox's platforms, image types, region folders, file names and XML elements, from `data/launchbox/`. `values` converts what a `<Game>` holds, and `document` changes its files and keeps the rest byte for byte |
 | `names` | No-Intro, Redump, TOSEC and GoodTools file names |
 | `descriptors` | M3U, CUE, GDI, CCD, MDS: references in, rewritten text out |
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |

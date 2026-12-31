@@ -29,7 +29,7 @@ impl Place {
 }
 
 /// A path as LaunchBox wrote it, split into its parts.
-enum Written<'a> {
+pub(super) enum Written<'a> {
     /// On a drive or share: `E:\` or `\\nas\games`, then the names below it. `\` is the drive that
     /// LaunchBox itself is on.
     Volume(String, Vec<&'a str>),
@@ -229,7 +229,7 @@ impl<'a> Places<'a> {
     }
 }
 
-fn split(written: &str) -> Written<'_> {
+pub(super) fn split(written: &str) -> Written<'_> {
     let written = written.trim();
     if written.is_empty() || written.contains("://") {
         return Written::NotAFile;

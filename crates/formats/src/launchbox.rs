@@ -2,6 +2,9 @@
 //! and the elements of its XML. The tables are in `data/launchbox/`, and `data/README.md`
 //! explains them. LaunchBox publishes no file schema; the sources are in `data/SOURCES.md`.
 
+pub(crate) mod document;
+pub(crate) mod values;
+
 use crate::model::{Field, MediaType};
 use crate::systems::{self, System};
 use std::sync::LazyLock;
