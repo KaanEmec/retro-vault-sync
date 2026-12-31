@@ -11,6 +11,7 @@ use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Rgba, RgbaImage};
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 #[cfg(test)]
 mod tests;
@@ -280,11 +281,16 @@ fn encode(picture: DynamicImage, ext: &str, original: &Path) -> Result<Vec<u8>> 
     Ok(bytes.into_inner())
 }
 
-/// A cache entry appears complete or not at all.
+/// A cache entry appears complete or not at all. Threads that made the same one take turns, and
+/// only the first writes it: Windows refuses to replace a file that another thread has open.
 fn store(folder: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     std::fs::create_dir_all(folder).at(folder)?;
     let mut file = tempfile::NamedTempFile::new_in(folder).at(folder)?;
     file.write_all(bytes).at(path)?;
-    file.persist(path).map_err(|e| e.error).at(path)?;
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    if !std::fs::read(path).is_ok_and(|stored| stored == bytes) {
+        file.persist(path).map_err(|e| e.error).at(path)?;
+    }
     Ok(())
 }

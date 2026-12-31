@@ -31,6 +31,8 @@
   const isShare = $derived(task.way === 'network' || drive?.kind === 'network')
   const software = $derived(products(task.targets))
   const variants = $derived(task.targets.filter((target) => target.product === task.product))
+  /** The variants are versions for the same devices, not platforms. */
+  const isByVersion = $derived(new Set(variants.map(({ runsOn }) => runsOn.join())).size === 1)
   /** A card without any known files, for software that only runs on its handheld. */
   const isUnprepared = $derived(
     destination?.problem === 'not_prepared' ||
@@ -169,11 +171,15 @@
       <div class="kicker">{text.export.formatKicker}</div>
       <h3>{text.export.formatTitle}</h3>
       {#if destination?.detected && !task.refusal}
-        {const { name, version, evidence } = $derived(destination.detected)}
+        {const { targetId, name, version, evidence, others } = $derived(destination.detected)}
         <p>
-          {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
+          {text.export[targetId ? 'detected' : 'detectedOpen'](
+            [name, version].filter(Boolean).join(' '),
+            destination.name,
+          )}
         </p>
         <small>{text.export.evidence(evidence.join(', '))}</small>
+        {#if others.length}<p>{text.export.others(...others)}</p>{/if}
       {:else}
         <p>{text.export.chooseFormat}</p>
       {/if}
@@ -194,7 +200,7 @@
       {#if variants.length > 1}
         <Select
           titled
-          label={text.export.platform}
+          label={isByVersion ? text.export.version : text.export.platform}
           value={task.targetId}
           options={[
             ...(task.target ? [] : [{ value: null, label: text.export.choose }]),

@@ -5,6 +5,7 @@
   import { errorText, text } from '../../lib/text'
   import type { ApiError } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Others from './Others.svelte'
 
   interface Props {
     name: string
@@ -17,7 +18,7 @@
   }
   let { name, path, problem, onback, onretry, onlocate }: Props = $props()
 
-  const { kind, folder } = $derived(problem as Partial<ApiError>)
+  const { kind, folder, others } = $derived(problem as Partial<ApiError>)
   const message = $derived(
     folder
       ? {
@@ -44,6 +45,7 @@
   <h2 {@attach arrive}>{message.title}</h2>
   <p>{message.text} {text.import.unchanged}</p>
   <p class="mono">{folder?.suggestion ?? path}</p>
+  <Others others={others ?? []} />
   <div class="actions">
     <Button kind="plain" icon="prev" onclick={onback}>{text.import.another}</Button>
     {#if folder}
