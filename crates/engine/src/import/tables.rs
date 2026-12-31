@@ -27,14 +27,12 @@ pub(super) fn read_while(path: &Path, copied: impl FnOnce()) -> Result<Database>
     let folder = tempfile::tempdir().at(std::env::temp_dir())?;
     let copy = folder.path().join("library.sqlite");
     let before = state(path);
-    let mut has_all = true;
     for (end, about) in FILES.iter().zip(before) {
         if end.is_empty() || about.is_some() {
             let (from, to) = (with_end(path, end), with_end(&copy, end));
             let mut from = match File::open(&from) {
-                // Its program has just taken in the changes.
+                // Its program has just taken in the changes, which shows below.
                 Err(error) if error.kind() == io::ErrorKind::NotFound && !end.is_empty() => {
-                    has_all = false;
                     continue;
                 }
                 file => file.at(&from)?,
@@ -44,7 +42,7 @@ pub(super) fn read_while(path: &Path, copied: impl FnOnce()) -> Result<Database>
         }
     }
     copied();
-    if !has_all || state(path) != before {
+    if state(path) != before {
         return Err(Error::Invalid(format!(
             "{} changed while it was read. Close the program that uses it, and try again.",
             path.display()
