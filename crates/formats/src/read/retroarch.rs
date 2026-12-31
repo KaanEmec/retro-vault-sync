@@ -395,11 +395,12 @@ impl<'a> Places<'a> {
 
     /// Where the folder of the first game from another device is now. Its playlist's base, or
     /// else the folder that all games of that device share, so that one answer is enough.
+    /// History alone asks nothing: see `merge`.
     fn question(&self, items: &[Item], placed: &[Place]) -> Option<ReadError> {
         let away: Vec<&Item> = items
             .iter()
             .zip(placed)
-            .filter(|(_, p)| **p == Place::Elsewhere)
+            .filter(|(item, p)| **p == Place::Elsewhere && item.kind != Kind::History)
             .map(|(i, _)| i)
             .collect();
         let first = away.first()?;
@@ -519,6 +520,23 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
             }
         }
     }
+    // History also names games started once from anywhere, such as a download folder. Only
+    // those in a folder of the playlists come in, so that no such folder is read whole.
+    let listed: Vec<PathBuf> = games
+        .iter()
+        .filter(|game| game.items.iter().any(|&i| items[i].kind != Kind::History))
+        .filter_map(|game| Some(game.path.parent()?.to_path_buf()))
+        .collect();
+    games.retain(|game| {
+        let is_listed = game.items.iter().any(|&i| items[i].kind != Kind::History)
+            || listed.iter().any(|folder| game.path.starts_with(folder));
+        if !is_listed {
+            let text = "RetroArch's history names a game outside the folders of its playlists. \
+                        Import its folder by itself to bring it in.";
+            notes.push(note("history-elsewhere", &game.path, text));
+        }
+        is_listed
+    });
     for game in &games {
         let mut members: Vec<&str> =
             game.items.iter().filter_map(|&i| items[i].member.as_deref()).collect();

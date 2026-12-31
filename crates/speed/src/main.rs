@@ -193,9 +193,10 @@ fn playlist_work(folder: &Path, results: &mut Results) -> Result<()> {
     playlists::write(&root);
     let mut found = detect(&root.join("RetroArch")).remove(0);
     found.moved.insert(r"D:\Games".into(), root.join("Games"));
-    let library = results.time("import: read RetroArch playlists of 50,000 games", 2000, 3, |_| {
-        Ok(formats::read::read(&found)?)
-    })?;
+    let library =
+        results.time("import: read RetroArch playlists of 50,000 games", 2000, 3, |_| {
+            Ok(formats::read::read(&found)?)
+        })?;
     expect("games in the playlists", library.entries.len(), playlists::GAMES)?;
     let favourites = library.entries.iter().filter(|e| e.fields.contains_key(&Field::Favorite));
     expect("favourites", favourites.count(), playlists::GAMES / 50)?;

@@ -286,21 +286,31 @@ fn write_list(dir: &TempDir, name: &str, list: &[u8]) {
 }
 
 #[test]
-fn history_brings_games_that_no_playlist_lists_and_a_favourite_without_database_its_folder() {
+fn history_brings_games_of_playlist_folders_and_a_favourite_without_database_its_folder() {
     let dir = setup();
+    write(dir.path(), "Games/snes/Tide.sfc", b"tide");
+    write(dir.path(), "Downloads/Far.sfc", b"far");
     write_list(&dir, &format!("{SNES}.lpl"), &local(&dir, &GAMES[..1]));
-    let history = local(&dir, &[("psx/Moon Rail.m3u", "Moon Rail", "", "")]);
-    write_list(&dir, "builtin/content_history.lpl", &history);
-    let favourite = local(&dir, &[("snes/pack.zip#Lamp Quest.sfc", "Lamp Quest", "", "")]);
+    let far = dir.path().join("Downloads/Far.sfc").to_string_lossy().into_owned();
+    let mut history: Value =
+        serde_json::from_slice(&local(&dir, &[("snes/Tide.sfc", "Tide", "", "")])).unwrap();
+    history["items"].as_array_mut().unwrap().push(json!({"path": far, "label": "Far"}));
+    history["items"].as_array_mut().unwrap().push(json!({"path": r"E:\Old\Gone.sfc"}));
+    write_list(&dir, "builtin/content_history.lpl", &serde_json::to_vec(&history).unwrap());
+    let favourite = local(&dir, &[("psx/Moon Rail.m3u", "Moon Rail", "", "")]);
     write_list(&dir, "builtin/content_favorites.lpl", &favourite);
-    write(dir.path(), "RetroArch/thumbnails/snes/Named_Snaps/Lamp Quest.png", b"png");
+    write(dir.path(), "RetroArch/thumbnails/psx/Named_Snaps/Moon Rail.png", b"png");
     let library = read(&found(&dir)).unwrap();
     let star = "snes/Star Otter & Friends (USA).sfc";
-    assert_eq!(keys(&library), ["psx/Moon Rail.m3u", star, "snes/pack.zip"]);
+    assert_eq!(keys(&library), ["psx/Moon Rail.m3u", star, "snes/Tide.sfc"]);
     assert_eq!(consoles(&library), [("psx", Some("psx")), ("snes", Some("snes"))]);
-    assert_eq!(field(&library, "snes/pack.zip", Field::Favorite), Some("true"));
-    let snap = dir.path().join("RetroArch/thumbnails/snes/Named_Snaps/Lamp Quest.png");
-    assert_eq!(entry(&library, "snes/pack.zip").media[0].path, snap);
+    assert_eq!(field(&library, "psx/Moon Rail.m3u", Field::Favorite), Some("true"));
+    let snap = dir.path().join("RetroArch/thumbnails/psx/Named_Snaps/Moon Rail.png");
+    assert_eq!(entry(&library, "psx/Moon Rail.m3u").media[0].path, snap);
+    let away = library.notes.iter().filter(|n| n.code == "history-elsewhere");
+    assert_eq!(away.map(|n| n.path.clone().unwrap()).collect::<Vec<_>>(), [dir.path().join(&far)]);
+    let gone = library.notes.iter().filter(|n| n.code == "entry-without-file");
+    assert_eq!(gone.count(), 1, "history from another device asks nothing");
 }
 
 #[test]

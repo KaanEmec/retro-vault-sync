@@ -23,12 +23,17 @@ pub fn write(root: &Path) {
             let name = format!("Game {game} (World)");
             fixtures::write(root, &format!("Games/{folder}/{name}.{kind}"), b"");
             if game % 2 == 0 {
-                let place = format!("RetroArch/thumbnails/{database}/Named_Boxarts/Game {game}.png");
+                let place =
+                    format!("RetroArch/thumbnails/{database}/Named_Boxarts/Game {game}.png");
                 fixtures::write(root, &place, b"");
             }
             if game % 10 == 0 {
                 let log = r#"{"runtime": "1:00:00", "last_played": "2024-05-06 07:08:09"}"#;
-                fixtures::write(root, &format!("RetroArch/playlists/logs/{name}.lrtl"), log.as_bytes());
+                fixtures::write(
+                    root,
+                    &format!("RetroArch/playlists/logs/{name}.lrtl"),
+                    log.as_bytes(),
+                );
             }
             let item = format!(
                 r#"{{"path": "D:\\Games\\{folder}\\{name}.{kind}", "label": "{name}", "core_path": "DETECT", "core_name": "DETECT", "crc32": "00000000|crc", "db_name": "{database}.lpl"}}"#
