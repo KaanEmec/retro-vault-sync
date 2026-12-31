@@ -33,6 +33,25 @@ pub fn extension(path: &str) -> String {
     name.rsplit_once('.').map_or(String::new(), |(_, extension)| extension.to_lowercase())
 }
 
+/// Whether a path names a folder on a server that nobody chose. Windows contacts a server only to
+/// say whether a file is there, and can send the person's sign-in along. A path from a list or
+/// from settings is text from anywhere, so ask this before the disk. `known` holds the folders
+/// that the person chose. This compares text and never touches the disk.
+pub fn is_on_unknown_server<'a>(path: &Path, known: impl IntoIterator<Item = &'a Path>) -> bool {
+    let is_slash = |char| char == '/' || char == '\\';
+    let parts = |path: &Path| -> Vec<String> {
+        let path = path.to_string_lossy().to_lowercase();
+        path.split(is_slash).filter(|part| !part.is_empty()).map(str::to_string).collect()
+    };
+    let is_on_server =
+        |path: &Path| path.to_string_lossy().chars().take_while(|&c| is_slash(c)).count() > 1;
+    cfg!(windows)
+        && is_on_server(path)
+        && !known
+            .into_iter()
+            .any(|folder| is_on_server(folder) && parts(path).starts_with(&parts(folder)))
+}
+
 /// `None` for a name that isn't Unicode.
 pub fn slashed(path: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> = path.iter().map(|part| part.to_str()).collect();
@@ -64,6 +83,20 @@ mod tests {
         assert_eq!(resolve("a", "./b").as_deref(), Some("a/b"));
         assert_eq!(resolve("a/c", "../b").as_deref(), Some("a/b"));
         assert_eq!(resolve("a", "../../b"), None);
+    }
+
+    #[test]
+    fn only_a_server_that_the_person_chose_is_known() {
+        let nas = [Path::new(r"\\nas\Games\"), Path::new(r"D:\RetroArch")];
+        let is_unknown = |path: &str| is_on_unknown_server(Path::new(path), nas);
+        for path in [r"\\192.0.2.1\x\Star.sfc", "//192.0.2.1/x", r"/\other\x", r"\\nas\Gamesroom\x"]
+        {
+            assert_eq!(is_unknown(path), cfg!(windows), "{path}");
+        }
+        for path in [r"\\nas\Games", "//NAS/games/snes/Star.sfc", r"C:\nas\x", r"\x", "/x", "x", ""]
+        {
+            assert!(!is_unknown(path), "{path}");
+        }
     }
 
     #[test]

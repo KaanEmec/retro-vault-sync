@@ -73,6 +73,7 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
     (&["config/loginusers.vdf"], "steam", "config"),
+    (&[".local/share/ludo/playlists/"], "ludo", ".local/share"),
     (&["snes/gamelist.xml", "nes/gamelist.xml"], "gamelists", "snes"),
     (&[".emulationstation/es_systems.cfg", "roms/snes/"], "emulationstation", "roms"),
 ];
@@ -194,7 +195,7 @@ fn pegasus_beside_another_launcher_is_named_only_for_its_settings() {
         &["config/game_dirs.txt", "pegasus-fe.exe"],
     ] {
         assert_eq!(beside("es-de", settings), ("es-de".into(), pegasus()), "{settings:?}");
-        // RetroArch's folder can't be read, and Pegasus can.
+        // Pegasus starts RetroArch, so its lists come first.
         let expected = ("pegasus".into(), vec!["retroarch".into()]);
         assert_eq!(beside("retroarch", settings), expected, "{settings:?}");
     }
@@ -448,9 +449,13 @@ fn readable(root: &Path) -> (Found, Vec<Found>) {
 
 #[test]
 fn of_two_launchers_one_is_taken_and_the_other_is_named() {
-    for (other, first, second) in
-        [("minui", "minui", "es-de"), ("onion", "onion", "es-de"), ("muos", "muos", "es-de")]
-    {
+    for (other, first, second) in [
+        ("minui", "minui", "es-de"),
+        ("onion", "onion", "es-de"),
+        ("muos", "muos", "es-de"),
+        ("retroarch", "es-de", "retroarch"),
+        ("ludo", "es-de", "ludo"),
+    ] {
         let card = library(signs_of("es-de"));
         add(card.path(), signs_of(other));
         let (taken, others) = readable(card.path());
@@ -475,7 +480,7 @@ fn romm_never_goes_before_another_launcher_and_is_named_beside_it() {
 
 #[test]
 fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
-    for other in ["retroarch", "playnite"] {
+    for other in ["steam", "playnite"] {
         let card = library(signs_of("es-de"));
         add(card.path(), signs_of(other));
         let (taken, others) = readable(card.path());
@@ -559,4 +564,18 @@ fn es_de_comes_before_launchbox_in_one_folder() {
     let library = library(signs_of("es-de"));
     add(library.path(), signs_of("launchbox"));
     assert_eq!(products(&detect(library.path())), ["es-de", "launchbox"]);
+}
+
+#[test]
+fn the_folder_of_one_of_two_installs_stands_for_its_own_target() {
+    let home = library(&[
+        ".config/retroarch/retroarch.cfg",
+        ".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg",
+        "ROMs/snes/Orbit.sfc",
+    ]);
+    let targets = |chosen: &str| first(&home.path().join(chosen)).targets;
+    assert_eq!(targets(".config/retroarch"), ["retroarch-linux"]);
+    assert_eq!(targets(".var/app/org.libretro.RetroArch"), ["retroarch-flatpak"]);
+    assert_eq!(targets("").len(), 2);
+    assert_eq!(targets("ROMs").len(), 2);
 }

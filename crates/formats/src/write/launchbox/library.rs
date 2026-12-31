@@ -379,6 +379,7 @@ impl<'a> Library<'a> {
     }
 
     /// Whether the file is on this computer.
+    /// Not on a server that only the list names: that one isn't asked.
     pub fn has(&self, file: &File) -> bool {
         let place = self.places.locate(&file.written);
         place.file().is_some_and(|path| self.places.is_there(path))

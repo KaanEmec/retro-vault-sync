@@ -189,7 +189,7 @@ type Question = (&'static str, String, Option<PathBuf>, Option<usize>);
 
 fn asked(found: &Found) -> Option<Question> {
     match read(found) {
-        Err(ReadError::FolderMissing { holds, configured, suggestion, games }) => {
+        Err(ReadError::FolderMissing { holds, configured, suggestion, games, .. }) => {
             Some((holds, configured, suggestion, games))
         }
         Ok(_) => None,
@@ -1113,4 +1113,27 @@ fn a_folder_with_a_person_s_own_files_never_comes_in_whole() {
     let (paths, codes) = brought("MS-DOS", &rows, &files);
     assert_eq!(paths, ["Me/downloads/DIG.EXE", "Me/Desktop/default.xex", "Me/Foam"]);
     assert_eq!(codes, ["root-folder", "not-a-file", "program-alone"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_server_is_contacted_only_when_the_person_chose_a_folder_on_it() {
+    let (_drive, root) = library("Nintendo Entertainment System", "", &[]);
+    let mut found = found(&root);
+    let is_unknown = |found: &Found, share: &str| {
+        super::places::Places::new(found).is_unknown_server(Path::new(share))
+    };
+    assert!(is_unknown(&found, r"\\nas\games"));
+    assert!(!is_unknown(&found, r"D:\"));
+    // An answer for one share says nothing about another.
+    found.moved.insert(r"\\nas\games".into(), r"\\new\games\old".into());
+    assert!(!is_unknown(&found, r"\\new\games"));
+    assert!(is_unknown(&found, r"\\nas\films"));
+    // Another folder on the share where LaunchBox itself is.
+    found.root = r"\\nas\films\LaunchBox".into();
+    assert!(!is_unknown(&found, r"\\nas\films"));
+    // An export has no answers of the person.
+    let places = super::places::Places::at(Path::new(r"D:\LaunchBox"));
+    assert!(places.is_unknown_server(Path::new(r"\\nas\games")));
+    assert!(places.locate(r"\\nas\games\Orbit.gba").file().is_none());
 }

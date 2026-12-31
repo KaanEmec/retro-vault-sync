@@ -509,7 +509,7 @@ const LAUNCHBOX_PSX: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
     <LaunchBox>\r\n  \
     <Game>\r\n    \
     <ApplicationPath>Games\\Sony Playstation\\Sea\\Voyage.m3u</ApplicationPath>\r\n    \
-    <ID>0be877b4-d3e5-8270-a613-861b97d7e281</ID>\r\n    \
+    <ID>2ea23b6a-cd73-85c7-b4c8-42c481f723f5</ID>\r\n    \
     <Platform>Sony Playstation</Platform>\r\n    \
     <Title>Voyage &amp; Tide</Title>\r\n    \
     <Favorite>true</Favorite>\r\n    \
@@ -522,13 +522,13 @@ const LAUNCHBOX_GBA: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
     <LaunchBox>\r\n  \
     <Game>\r\n    \
     <ApplicationPath>Games\\Nintendo Game Boy Advance\\Hacks\\Drift.gba</ApplicationPath>\r\n    \
-    <ID>e65909d6-7acc-88aa-b18d-f0b24e2a2931</ID>\r\n    \
+    <ID>04815615-c3c9-8db8-a49f-4fa0f3f3fd04</ID>\r\n    \
     <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
     <Title>Drift</Title>\r\n  \
     </Game>\r\n  \
     <Game>\r\n    \
     <ApplicationPath>Games\\Nintendo Game Boy Advance\\Orbit (World) (Rev 1).gba</ApplicationPath>\r\n    \
-    <ID>35c71a01-af5c-8d4c-a533-05132fe6b4ed</ID>\r\n    \
+    <ID>53d408f8-0089-8e16-95a1-56d9fb1d3804</ID>\r\n    \
     <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
     <Title>Orbit &amp; Moon</Title>\r\n    \
     <Notes>A fictional racer.</Notes>\r\n    \

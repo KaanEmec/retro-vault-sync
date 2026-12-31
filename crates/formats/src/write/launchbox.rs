@@ -326,8 +326,8 @@ fn notes(out: &mut Output, library: &Library, games: &[&ExportGame], found: &[Is
                          and the game isn't copied a second time."
                     ),
                     false => format!(
-                        "LaunchBox has this game already and starts it from {written}, which isn't \
-                         there now. That stays, so it doesn't use the file of this export."
+                        "LaunchBox has this game already and starts it from {written}, where the \
+                         app doesn't find it. That stays, so it doesn't use the file of this export."
                     ),
                 };
                 if let Is::Known(_) = is {
