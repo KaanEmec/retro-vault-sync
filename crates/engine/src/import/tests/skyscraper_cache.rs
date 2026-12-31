@@ -394,3 +394,30 @@ fn a_removed_picture_goes_to_the_bin_when_the_app_closes() {
     assert_eq!(count(&after), count(&game) - 1, "the same bytes don't come back");
 }
 
+/// A detail's value that the person removed doesn't come in again, also by Overwrite.
+#[test]
+fn a_removed_value_is_not_brought_by_the_next_import() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let orbit = release(&vault, "Orbit").id;
+    let theirs = "Invented story of Orbit & friends.";
+    vault.catalog.remove_value(orbit, Field::Description, theirs).unwrap();
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!(release(&vault, "Orbit").shown(Field::Description), Some("Mine."));
+}
+
+/// D-102 compares pixels: one as large as the main picture doesn't replace it, and neither does
+/// any picture when the main one can't be read.
+#[test]
+fn a_skyscraper_cache_picture_of_the_same_size_or_against_an_unreadable_one_stays_beside() {
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    let (_dir, source) = cache();
+    for cover in [png(800, 600, [1, 2, 3]), b"no picture at all".to_vec()] {
+        let (_card, _vault_dir, vault) = vault_with(&cover, &png(64, 36, [4, 5, 6]));
+        let old = main_file(&release(&vault, "Orbit"), MediaType::Cover);
+        assert!(old.is_some());
+        start(&vault, &source, &overwrite, &()).unwrap();
+        assert_eq!(main_file(&release(&vault, "Orbit"), MediaType::Cover), old);
+    }
+}
