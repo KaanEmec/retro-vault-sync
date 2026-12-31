@@ -378,7 +378,9 @@ fn destination_update_removes_a_file_only_while_its_line_is_for_the_games_that_g
     // Since the plan, a chosen game's file came to the same name, where case doesn't count.
     fixtures::write(&card.card, KITE, b"another game");
     let sha256 = crate::hash::sha256_of(b"another game");
-    append(&card, &format!("{sha256}\t12\t0\t\t{}\tROMs/gba/KITE.gba", game_of(&card, ORBIT)));
+    let line =
+        format!("{sha256}\t12\t0\t\t{}\tes-de-linux\tROMs/gba/KITE.gba", game_of(&card, ORBIT));
+    append(&card, &line);
     let (_, report) = write(&card.vault, plan, &()).unwrap();
     assert_eq!(fs::read(card.card.join(KITE)).unwrap(), b"another game");
     assert!(report.skipped.iter().any(|item| item.path.as_deref() == Some(KITE)));
@@ -507,7 +509,7 @@ fn destination_update_keeps_the_files_of_no_game() {
     let card = remembered("es-de-linux");
     card.leave_out(card.kite);
     fixtures::write(&card.card, BIOS, b"bios");
-    append(&card, &format!("{}\t4\t0\t\t\t{BIOS}", crate::hash::sha256_of(b"bios")));
+    append(&card, &format!("{}\t4\t0\t\t\t\t{BIOS}", crate::hash::sha256_of(b"bios")));
     let plan = card.plan(&[card.kite]);
     assert_eq!(plan.removed(), BTreeSet::from([KITE, KITE_COVER]));
     write(&card.vault, plan, &()).unwrap();

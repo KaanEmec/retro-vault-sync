@@ -87,6 +87,7 @@ pub(super) fn put(
         mtime: 0,
         made_from: file.made_from.clone(),
         games: file.games.clone(),
+        apps: String::new(),
     })?;
     let filled = fill(&copy, bytes, &sha256, progress).and_then(|()| {
         checking();
@@ -171,8 +172,12 @@ fn in_use(
     };
     let is_same = |entry: &Entry| path == file.path && entry.made_from == file.made_from;
     Ok(match records.owner(path, place, &found, progress)? {
-        Owner::App(entry) if is_same(entry) || entry.is_for(&file.games) => None,
-        owner => Some(owner.reason()),
+        Owner::App(entry)
+            if is_same(entry) || entry.is_for(&file.games) && records.serves(entry) =>
+        {
+            None
+        }
+        owner => Some(records.reason(&owner)),
     })
 }
 

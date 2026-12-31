@@ -5,18 +5,21 @@
 //! two memory cards, or a home folder and the lists inside it. So the records of the folders
 //! above and below are read as well, and never changed.
 
-use super::manifest::{Entry, FOLDER, Manifest, Owner};
+use super::Reason;
+use super::manifest::{Entry, FOLDER, Manifest, Owner, with_app};
 use super::places::{Places, above};
 use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
-use formats::rules::Target;
+use formats::rules::{self, Target};
 use std::collections::BTreeSet;
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Records {
     places: Places,
+    /// The id of the app that the export is for.
+    app: String,
     /// In the order of the places.
     own: Vec<Manifest>,
     others: Vec<Other>,
@@ -63,7 +66,7 @@ impl Records {
                 others.extend(manifest.map(|manifest| Other { at: 0, below, above, manifest }));
             }
         }
-        Ok(Records { places: places.clone(), own, others })
+        Ok(Records { places: places.clone(), app: target.id.clone(), own, others })
     }
 
     /// Whether the file that is there now has bytes from the app, whichever export wrote them.
@@ -116,11 +119,36 @@ impl Records {
         self.own.first().and_then(Manifest::token)
     }
 
-    /// `entry` has the path of the plan.
+    /// Whether the app of this export may take a file of the app as its own.
+    pub fn serves(&self, entry: &Entry) -> bool {
+        entry.serves(&self.app)
+    }
+
+    /// Why a file that is there stays until the person says otherwise.
+    pub fn reason(&self, owner: &Owner) -> Reason {
+        match owner {
+            Owner::App(entry) if !self.serves(entry) => {
+                let app = entry.apps().and_then(|mut apps| apps.next()).unwrap_or_default();
+                let by = rules::get(app).map_or(app, |target| &target.name);
+                Reason::NameTaken { by: by.to_string() }
+            }
+            owner => owner.reason(),
+        }
+    }
+
+    /// `entry` has the path of the plan. The apps that needed the file before still do.
     pub fn intend(&mut self, entry: Entry) -> Result<()> {
         let (at, below) = self.places.split(&entry.path);
+        let before = self.own[at].newest(below).map_or("", |entry| entry.apps.as_str());
+        let apps = with_app(before, &self.app);
         let path = below.to_string();
-        self.own[at].intend(Entry { path, ..entry })
+        self.own[at].intend(Entry { path, apps, ..entry })
+    }
+
+    /// Notes that the app of this export needs the file that the app put at this path.
+    pub fn note_app(&mut self, path: &str) {
+        let (at, below) = self.places.split(path);
+        self.own[at].note_app(below, &self.app);
     }
 
     pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {

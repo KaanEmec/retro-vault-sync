@@ -304,7 +304,8 @@ fn grow_record(vault: &Vault, card: &Path) -> Result<()> {
     for line in 0..FILES - lines {
         let (id, added_at) = &games[line as usize % games.len()];
         let game = format!("{}/{id}/{added_at}", vault.id());
-        text.push_str(&format!("{:064}\t1\t0\t\t{game}\tROMs/more/{id}/{line}.bin\n", 0));
+        let line = format!("{:064}\t1\t0\t\t{game}\tes-de-linux\tROMs/more/{id}/{line}.bin\n", 0);
+        text.push_str(&line);
     }
     fs::write(record, text)?;
     Ok(())

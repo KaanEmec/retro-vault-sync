@@ -134,12 +134,14 @@ impl<'a> Destination<'a> {
                     file.size = entry.size;
                     (State::Identical, None)
                 }
-                Owner::App(entry) if entry.is_for(&file.games) => (State::Updated, None),
+                Owner::App(entry) if entry.is_for(&file.games) && records.serves(entry) => {
+                    (State::Updated, None)
+                }
                 owner => {
                     let shown = self.show(file.path.clone(), &place, &found, &mut file.shown)?;
                     match is_same(file, &shown) {
                         true => (State::Identical, None),
-                        false => (State::Conflicting, Some(owner.reason())),
+                        false => (State::Conflicting, Some(records.reason(&owner))),
                     }
                 }
             }
@@ -174,7 +176,9 @@ impl<'a> Destination<'a> {
         let is_list = |entry: &Entry| entry.made_from == file.made_from;
         (file.state, file.reason) =
             match records.owner(&file.path, &place, &found, self.progress)? {
-                Owner::App(entry) if is_list(entry) && entry.is_for(&file.games) => {
+                Owner::App(entry)
+                    if is_list(entry) && entry.is_for(&file.games) && records.serves(entry) =>
+                {
                     match entry.sha256 == sha256_of(bytes) {
                         true => (State::Identical, None),
                         false => (State::Updated, None),
@@ -260,7 +264,9 @@ impl<'a> Destination<'a> {
             match owner {
                 // An export stopped before it could remove the older one.
                 Owner::App(entry)
-                    if file.state == State::Identical && entry.is_for(&file.games) =>
+                    if file.state == State::Identical
+                        && entry.is_for(&file.games)
+                        && records.serves(entry) =>
                 {
                     file.replaces = Some(other.clone());
                     file.state = State::Updated;
@@ -273,7 +279,7 @@ impl<'a> Destination<'a> {
                     file.size = entry.size;
                     file.state = State::Identical;
                 }
-                Owner::App(entry) if entry.is_for(&file.games) => {
+                Owner::App(entry) if entry.is_for(&file.games) && records.serves(entry) => {
                     file.old_size = found.len();
                     file.replaces = Some(other.clone());
                     file.state = State::Updated;
@@ -282,7 +288,7 @@ impl<'a> Destination<'a> {
                     file.old_size = found.len();
                     file.replaces = Some(other.clone());
                     file.state = State::Conflicting;
-                    file.reason = Some(owner.reason());
+                    file.reason = Some(records.reason(&owner));
                     self.show(other.clone(), &place, &found, &mut file.shown)?;
                 }
             }

@@ -226,6 +226,9 @@ impl<'a> Writer<'a> {
         });
         (report.games, report.games_added) =
             games.fold((0, 0), |(all, new), (_, game)| (all + 1, new + usize::from(game.is_new)));
+        // The files that were there already are this app's, too.
+        let identical = self.plan.files.iter().filter(|file| file.state == State::Identical);
+        identical.for_each(|file| self.records.note_app(&file.path));
         self.records.save(self.vault.id())
     }
 
@@ -400,7 +403,10 @@ impl<'a> Writer<'a> {
                         all_there = false;
                     }
                 }
-                State::Identical => _ = written.insert(list.path),
+                State::Identical => {
+                    self.records.note_app(&list.path);
+                    written.insert(list.path);
+                }
                 State::Conflicting => {}
             }
         }
@@ -450,6 +456,7 @@ impl<'a> Writer<'a> {
         let mut ours = Vec::new();
         for file in files {
             if file.state == State::Identical {
+                self.records.note_app(&file.path);
                 ours.push(file);
             } else if self.plan.is_written(&file) {
                 let kept = match file.state {

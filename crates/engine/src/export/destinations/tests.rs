@@ -83,8 +83,13 @@ fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered_an
     let header = format!("retro-vault-sync manifest 2\t{}", vault.id());
     let record = card.join(".retro-vault-sync/manifest.tsv");
     let text = fs::read_to_string(&record).unwrap();
-    let (_, lines) = text.split_once('\n').unwrap();
-    fs::write(&record, format!("{header}\n{lines}")).unwrap();
+    // Its lines didn't say which apps need a file.
+    let lines = text.lines().skip(1).map(|line| {
+        let mut cells: Vec<&str> = line.splitn(7, '\t').collect();
+        cells.remove(5);
+        cells.join("\t") + "\n"
+    });
+    fs::write(&record, format!("{header}\n{}", lines.collect::<String>())).unwrap();
     let root = vault.root().to_path_buf();
     drop(vault);
     let old = Connection::open(root.join("library.sqlite")).unwrap();
