@@ -7,6 +7,10 @@ const HANDHELDS: &str = include_str!("data/handheld-folders.tsv");
 /// Written by `data/build/crosswalk.py`.
 const CROSSWALK: &str = include_str!("../../../data/build/crosswalk-differences.tsv");
 
+/// Recalbox's own list of console folders, and the folders that we leave out with a reason.
+const RECALBOX: &str = include_str!("data/recalbox-folders.txt");
+const LEFT_OUT: &str = include_str!("../../../data/build/left-out.tsv");
+
 /// Where our tables differ from the research on purpose: target, console, research, ours, why.
 const DIFFERENCES: [(&str, &str, &str, &str, &str); 8] = [
     ("nextui", "pcenginecd", "-", "PCE", "the PCE emulator also plays discs"),
@@ -103,6 +107,26 @@ fn folders_exist_for_every_target_and_are_never_empty() {
     }
     assert!(folders("no-such-launcher").is_none());
     assert!(set("minui").for_system("dreamcast").is_none());
+}
+
+#[test]
+fn every_recalbox_console_has_a_vault_console_or_a_listed_reason() {
+    let reasons: Vec<&str> =
+        LEFT_OUT.lines().skip(1).filter_map(|line| line.split('\t').next()).collect();
+    let reasons: Vec<&str> = reasons.iter().flat_map(|names| names.split(',')).collect();
+    let folders = RECALBOX.lines().filter(|line| !line.starts_with('#'));
+    assert_eq!(folders.clone().count(), 184);
+    for folder in folders {
+        // A port has a folder of its own in `ports`. The picture viewer shows `screenshots`.
+        let folder = folder.strip_prefix("%ROOT%/").unwrap_or(folder).trim_start_matches('/');
+        let first = folder.split('/').next().unwrap();
+        let last = folder.rsplit('/').next().unwrap();
+        let has_reason = reasons.contains(&first) || reasons.contains(&last);
+        assert!(!consoles("recalbox", folder).is_empty() || has_reason, "{folder}");
+    }
+    assert_eq!(consoles("recalbox", "pico"), ["segapico"]);
+    assert_eq!(consoles("recalbox", "64dd"), ["n64dd"]);
+    assert_eq!(consoles("recalbox", "segacd"), ["segacd"]);
 }
 
 #[test]
