@@ -91,10 +91,8 @@ fn games_stay_behind_where_the_server_looks_in_other_folders() {
                   snes: \"roms/{platform}/{region}/{game}\"\n";
     let server = server(config, &["roms/snes/USA/Theirs.sfc"]);
     let plan = plan_export(&vault, &request(&vault, "romm", server.path()));
-    let left = |title: &str| {
-        let game = plan.games.iter().find(|game| game.listed.entry.contains(title)).unwrap();
-        game.excluded.clone()
+    let left = |system: &str| {
+        plan.games.iter().find(|game| game.system == system).unwrap().excluded.clone()
     };
-    assert_eq!(left("Star Otter"), Some(Reason::NotSetUp));
-    assert_eq!(left("Moon Couriers"), None);
+    assert_eq!((left("snes"), left("psx")), (Some(Reason::NotSetUp), None));
 }
