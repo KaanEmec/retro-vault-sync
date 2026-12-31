@@ -12,6 +12,7 @@ pub mod lutris;
 pub mod minui;
 pub mod muos;
 pub mod openemu;
+pub mod pegasus;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -60,6 +61,7 @@ fn reader(product: &str) -> Option<Reader> {
         // The caller reads their databases, and `database::read_tables` the rest.
         "openemu" => openemu::read,
         "lutris" => lutris::read,
+        "pegasus" => pegasus::read,
         _ => return None,
     })
 }

@@ -17,6 +17,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "code")]
 pub enum Notice {
+    /// The launcher takes nothing but the games. It is the first notice.
+    OnlyGames,
     /// The card has none of the target's files, as if its handheld never started with it.
     NotPrepared,
     /// The device can't read a card in this format.
@@ -52,6 +54,8 @@ pub enum Notice {
     HiddenLists { folders: Vec<String>, place: String },
     /// The launcher doesn't look so deep into folders, so these games lie higher up.
     Flattened { games: usize, depth: u32 },
+    /// The app put these games there before under another name. It deletes nothing by itself.
+    OtherNames { games: usize },
     /// More games than the launcher handles well.
     ManyGames { games: usize, most: usize },
 }
@@ -79,6 +83,7 @@ impl Part {
 impl Notice {
     pub fn text(&self) -> String {
         match self {
+            Notice::OnlyGames => "Titles and artwork stay in your vault.".into(),
             Notice::NotPrepared => "This card has no files of the chosen system. Start the \
                  handheld with it once, or check that this is the right card."
                 .into(),
@@ -133,6 +138,13 @@ impl Notice {
                 };
                 format!("The device finds games only {depth} {folders} deep. {moved} higher up.")
             }
+            Notice::OtherNames { games: 1 } => "1 game is there under another name as well, from \
+                 an earlier export. That file stays, so the game shows up twice."
+                .into(),
+            Notice::OtherNames { games } => format!(
+                "{games} games are there under another name as well, from an earlier export. \
+                 Those files stay, so the games show up twice."
+            ),
             Notice::ManyGames { games, most } => format!(
                 "You chose {games} games. This launcher gets slow with more than {most}, so \
                  choose your favourites or a few consoles."

@@ -270,6 +270,24 @@
   "kind": "data"
  },
  {
+  "name": "lemuroid",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/Swordfish90/Lemuroid",
+  "kind": "data"
+ },
+ {
+  "name": "neostation",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/misobadev/neostation-frontend",
+  "kind": "data"
+ },
+ {
+  "name": "console-launcher",
+  "licence": "none stated",
+  "url": "https://github.com/likeich/console-launcher",
+  "kind": "data"
+ },
+ {
   "name": "libretro-database",
   "licence": "CC BY-SA 4.0",
   "url": "https://github.com/libretro/libretro-database",

@@ -48,6 +48,8 @@ class ExportTask {
 
   private ticks = $state.raw<Record<string, Ticks>>({})
   leftOut = $state.raw<T.MediaType[]>([])
+  /** Games get the names that the game database has for them. */
+  databaseNames = $state(false)
   private answers = $state.raw<T.ConflictAnswer[]>([])
   acceptedRisks = $state.raw<string[]>([])
   private deviceRoot = $state<string>()
@@ -138,6 +140,7 @@ class ExportTask {
     this.acceptedRisks = []
     this.deviceRoot = undefined
     this.launchCommand = undefined
+    this.databaseNames = false
   }
 
   // -------------------------------------------------------------- Destination
@@ -383,6 +386,11 @@ class ExportTask {
     this.changedChoice()
   }
 
+  tickDatabaseNames(on: boolean) {
+    this.databaseNames = on
+    this.changedChoice()
+  }
+
   private request(): T.ExportRequest {
     const all = Object.entries(this.ticks)
     const whole = all.filter(([, ticks]) => ticks.whole)
@@ -399,6 +407,7 @@ class ExportTask {
         removed: whole.flatMap(([, ticks]) => [...ticks.except]),
       },
       media: kinds.filter((kind) => !this.leftOut.includes(kind)),
+      databaseNames: this.databaseNames,
       answers: this.answers,
       acceptedRisks: this.acceptedRisks,
     }
@@ -469,6 +478,7 @@ class ExportTask {
     await this.findFolders()
     this.deviceRoot = request.deviceRoot
     this.launchCommand = request.launchCommand
+    this.databaseNames = request.databaseNames ?? false
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
     await this.tickScope(request.scope)
     if (this.chosen) await this.review()

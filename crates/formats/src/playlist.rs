@@ -211,7 +211,7 @@ pub(crate) fn is_windows(path: &str) -> bool {
 }
 
 /// Windows ignores case and takes both separators.
-fn same_path(path: &str) -> String {
+pub(crate) fn same_path(path: &str) -> String {
     if is_windows(path) { path.replace('\\', "/").to_lowercase() } else { path.to_string() }
 }
 
