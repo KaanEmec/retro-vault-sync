@@ -74,16 +74,16 @@ export interface Api {
   /** Removes one from the game. A picture's file stays in the vault until the app closes. No
    *  import brings it back. */
   removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
-  /** Takes back a choice or removal of alternatives, also one for ticked games, while it is the
-   *  last change. */
+  /** Takes back a removal of alternatives until the app closes, or a choice while it is the last
+   *  change. */
   undoAlternative(change: number): Promise<void>
   /** The libraries, and for pictures the regions, that ticked games have something from. */
   choiceOptions(gameIds: number[], kind: T.AlternativeKind): Promise<T.ChoiceOption[]>
   /** What `applyChoice` would do. Nothing changes. */
   previewChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
-  /** Uses the picture or value from `among` for ticked games, as one change to undo. Games
-   *  where the person chose one themselves stay as they are. */
-  applyChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
+  /** Uses the picture or value from `among` for ticked games, as one change for `undoChange`.
+   *  Games where the person chose one themselves stay as they are. */
+  applyChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<void>
 
   // Several games
   setFavorite(gameIds: number[], favorite: boolean): Promise<void>

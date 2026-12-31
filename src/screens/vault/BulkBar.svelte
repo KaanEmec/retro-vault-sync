@@ -26,7 +26,9 @@
 <!-- Both texts stay in the page while empty, so that screen readers announce what appears. -->
 <div class={['bulk', { filled: change }]}>
   <span role="status">
-    {#if change}{text.vault.changed[change.action](change.games)}{/if}
+    {#if change}
+      {change.action === 'choices' ? list.said : text.vault.changed[change.action](change.games)}
+    {/if}
   </span>
   {#if change}
     <Button kind="link" icon="undo" onclick={() => list.undo()}>{text.common.undo}</Button>

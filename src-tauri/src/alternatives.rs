@@ -1,6 +1,6 @@
 //! A game's alternatives of one kind of picture or one detail: the person chooses the one in use
 //! and removes those they don't want, for one game or for ticked games (J22.8, D-101, D-111).
-//! A removed picture keeps its file in the vault.
+//! A removed picture keeps its file in the vault until the app closes (D-119).
 
 use crate::details::source_name;
 use crate::error::{Result, refused};
@@ -61,7 +61,7 @@ pub struct ChoiceGame {
     pub title: String,
 }
 
-/// What choosing for ticked games does, before or after.
+/// What choosing for ticked games would do.
 #[derive(Debug, Serialize)]
 pub struct ChoiceCounts {
     /// The games that use another one, by name.
@@ -72,8 +72,6 @@ pub struct ChoiceCounts {
     pub own: u64,
     /// Games that have none from it.
     pub none: u64,
-    /// The change that `undo_alternative` takes back, once it is made.
-    pub change: Option<i64>,
 }
 
 /// A game's alternatives after a choice or a removal, and the change that `undo_alternative`
@@ -85,8 +83,7 @@ pub struct Chosen {
 }
 
 /// Changes that Undo of this screen takes back.
-const UNDONE_HERE: [&str; 5] =
-    ["main_media", "choose_value", "remove_media", "remove_value", "choose_for_games"];
+const UNDONE_HERE: [&str; 4] = ["main_media", "choose_value", "remove_media", "remove_value"];
 
 pub fn alternatives(app: &App, game_id: i64, kind: Kind) -> Result<Vec<Alternative>> {
     app.read(|vault| list(vault, game_id, kind))
@@ -155,15 +152,15 @@ fn chosen(vault: &Vault, game_id: i64, kind: Kind, before: Option<i64>) -> Resul
     Ok(Chosen { alternatives: list(vault, game_id, kind)?, change })
 }
 
-/// Takes back a choice or removal of this screen, also one for ticked games, while it is the
-/// last change.
+/// Takes back a removal of this screen until the app closes, or a choice while it is the last
+/// change.
 pub fn undo_alternative(app: &App, change: i64) -> Result<()> {
     app.change(|vault| {
-        let last = vault.catalog.last_change()?;
-        let last =
-            last.filter(|last| last.id == change && UNDONE_HERE.contains(&last.action.as_str()));
-        let last = last.ok_or_else(|| refused("This change can no longer be undone."))?;
-        Ok(manage::undo(vault, last.id)?)
+        let mut changes = vault.catalog.changes()?.into_iter();
+        if !changes.any(|one| one.id == change && UNDONE_HERE.contains(&one.action.as_str())) {
+            return Err(refused("This change can no longer be undone."));
+        }
+        Ok(manage::undo(vault, change)?)
     })
 }
 
@@ -216,29 +213,22 @@ pub fn preview_choice(
             }
             (Kind::Detail(_), Among::Region(_)) => return Err(mismatch()),
         };
-        let change = last_change(vault)?.filter(|_| !counts.changes.is_empty());
-        Ok(ChoiceCounts { change, ..choice_counts(vault, counts)? })
+        choice_counts(vault, counts)
     })
 }
 
 /// Uses the picture or value of `among` for the ticked games, as one change that
-/// `undo_alternative` takes back. It is no rule that later imports follow.
-pub fn apply_choice(
-    app: &App,
-    game_ids: Vec<i64>,
-    kind: Kind,
-    among: Among,
-) -> Result<ChoiceCounts> {
+/// `library::undo_change` takes back. It is no rule that later imports follow.
+pub fn apply_choice(app: &App, game_ids: Vec<i64>, kind: Kind, among: Among) -> Result<()> {
     app.change(|vault| {
-        let counts = match (kind, &among) {
+        match (kind, &among) {
             (Kind::Media(kind), _) => vault.catalog.choose_media_for(&game_ids, kind, &among)?,
             (Kind::Detail(field), Among::Source(source)) => {
                 vault.catalog.choose_values_for(&game_ids, field, *source)?
             }
             (Kind::Detail(_), Among::Region(_)) => return Err(mismatch()),
         };
-        let change = last_change(vault)?.filter(|_| !counts.changes.is_empty());
-        Ok(ChoiceCounts { change, ..choice_counts(vault, counts)? })
+        Ok(())
     })
 }
 
@@ -311,7 +301,6 @@ fn choice_counts(vault: &Vault, counts: ForGames) -> Result<ChoiceCounts> {
         already: counts.already.len() as u64,
         own: counts.own.len() as u64,
         none: counts.none.len() as u64,
-        change: None,
     })
 }
 

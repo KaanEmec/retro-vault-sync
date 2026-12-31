@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/svelte'
 import type { World } from '../../lib/mock'
 import { openApp } from '../../open-app'
+import { pickedOf } from './picked.svelte'
 
 // Choosing among a game's pictures and values, and for ticked games (J22.8).
 
@@ -90,7 +91,57 @@ test('a detail with two values opens them, and one click or Delete works on each
   expect(within(panel()).queryByRole('group', { name: /^Genre ·/ })).toBeNull()
 })
 
-test('for ticked games it counts first, uses the choice and Undo takes it back', async () => {
+test('a removal can still be undone after other changes and on coming back to the game', async () => {
+  const { user, api } = await openAlpine()
+  const cover = { of: 'media', name: 'cover' } as const
+  await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  await user.click(within(panel()).getByRole('button', { name: /^Remove cover 2 of 2/ }))
+  await status(/^Cover 2 of 2 · .* removed\.$/)
+
+  await user.click(screen.getByRole('row', { name: /^Afterglow,/ }))
+  await within(panel()).findByRole('heading', { name: 'Afterglow' })
+  expect(within(panel()).queryByText(/removed\.$/)).toBeNull()
+  await api.setFavorite([ALPINE], true)
+  await user.click(screen.getByRole('row', { name: /^Alpine Run,/ }))
+  await status(/^Cover 2 of 2 · .* removed\.$/)
+  await user.click(within(panel()).getByRole('button', { name: /^Undo · Cover 2 of 2/ }))
+  await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  expect(await api.alternatives(ALPINE, cover)).toHaveLength(2)
+})
+
+test('several removals are undone one after the other, the last one first', async () => {
+  const { api } = await openApp()
+  const undone = vi.spyOn(api, 'undoAlternative').mockResolvedValue()
+  const picked = pickedOf(ALPINE, { of: 'media', name: 'cover' })
+  const made = (change: number) => Promise.resolve({ alternatives: [], change })
+  const say = (name: string) => () => ({ said: name, detail: '', back: `${name} is back.` })
+  await picked.remove(made(1), say('One'))
+  await picked.remove(made(2), say('Two'))
+  await picked.choose(made(3), say('Three'))
+  await picked.undo()
+  expect([picked.undone, picked.last?.said]).toEqual(['Undone. Three is back.', 'Two'])
+  await picked.undo()
+  await picked.undo()
+  expect(undone.mock.calls).toEqual([[3], [2], [1]])
+  expect(picked.last).toBeUndefined()
+})
+
+test('a removal ends Undo of the choice before it', async () => {
+  const { user } = await openAlpine()
+  const strip = await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  const first = within(strip).getByRole('button', { name: /^Cover 1 of 2/ })
+  await user.click(within(strip).getByRole('button', { name: /^Cover 2 of 2/ }))
+  await status(/^Cover 2 of 2 · .* is in use now\.$/)
+  first.focus()
+  await user.keyboard('{Delete}')
+  await status(/^Cover 1 of 2 · .* removed\.$/)
+  await user.click(within(panel()).getByRole('button', { name: /^Undo · Cover 1 of 2/ }))
+  await status(/^Undone\. Cover 1 of 2 · .* is back\.$/)
+  // The removal ended Undo of the choice before it.
+  expect(within(panel()).queryByRole('button', { name: /^Undo · Cover/ })).toBeNull()
+})
+
+test('for ticked games it counts first, and Undo in the vault takes the choice back', async () => {
   const { user, api } = await openApp()
   await screen.findByText(/^42 games/)
   await user.click(screen.getByLabelText('Select Afterglow'))
@@ -104,10 +155,38 @@ test('for ticked games it counts first, uses the choice and Undo takes it back',
   )
   await dialog.findByText(/^2 games · Afterglow, Alpine Run$|^2 games · Alpine Run, Afterglow$/)
   await user.click(dialog.getByRole('button', { name: 'Use it for 2 games' }))
-  await dialog.findByText(/^2 games now use the cover from skyscraper · Skyscraper cache\./)
+  // The dialog is gone, and the vault says what it did.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const said = await screen.findByText(
+    /^2 games now use the cover from skyscraper · Skyscraper cache\.$/,
+  )
+  expect(said).toHaveAttribute('role', 'status')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More' })).toHaveFocus())
   const cover = { of: 'media', name: 'cover' } as const
   expect((await api.alternatives(ALPINE, cover))[1]!.current).toBe(true)
-  await user.click(dialog.getByRole('button', { name: 'Undo' }))
-  await dialog.findByText(/^Back as it was/)
+  const undo = screen.getByRole('button', { name: 'Undo' })
+  undo.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull())
   expect((await api.alternatives(ALPINE, cover))[0]!.current).toBe(true)
+})
+
+test('the note in the vault counts the ticked games that stay as they are', async () => {
+  const { user } = await openApp({
+    arrange: (world: World) => {
+      world.game(ALPINE).media = []
+    },
+  })
+  await screen.findByText(/^42 games/)
+  await user.click(screen.getByLabelText('Select Afterglow'))
+  await user.click(screen.getByLabelText('Select Alpine Run'))
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('button', { name: /^Choose what is used/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Choose what 2 games use' }))
+  await user.selectOptions(
+    await dialog.findByLabelText('Use the one from'),
+    'skyscraper · Skyscraper cache',
+  )
+  await user.click(await dialog.findByRole('button', { name: 'Use it for 1 game' }))
+  await screen.findByText(/^1 game now uses.* Unchanged: 1 game with none\.$/)
 })

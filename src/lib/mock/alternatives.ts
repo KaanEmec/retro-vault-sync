@@ -28,7 +28,8 @@ const SOURCES: T.ChoiceOption[] = [
 export function alternativesApi(world: World): AlternativesApi {
   /** By `<game>:<kind>`, made on first use. */
   let lists = new Map<string, T.Alternative[]>()
-  let undo: { change: number; lists: Map<string, T.Alternative[]> } | null = null
+  /** What Undo puts back, by change: every removal, and the last choice. */
+  const undos = new Map<number, { isRemoval: boolean; back: () => void }>()
   let changes = 0
   const key = (gameId: number, kind: T.AlternativeKind) => `${gameId}:${kind.of}:${kind.name}`
 
@@ -98,15 +99,39 @@ export function alternativesApi(world: World): AlternativesApi {
       ? alternative.region === among.region
       : alternative.source === SOURCES.find((source) => same(source.among, among))?.name
 
-  function change(gameId: number, kind: T.AlternativeKind, next: T.Alternative[]): T.Chosen {
-    undo = { change: ++changes, lists: new Map(lists) }
-    lists = new Map(lists).set(key(gameId, kind), next)
+  /** Another change ends Undo of the last one, but not of a removal. */
+  function forgetChoice() {
+    world.undo = null
+    for (const [change, { isRemoval }] of undos) if (!isRemoval) undos.delete(change)
+  }
+
+  function change(
+    gameId: number,
+    kind: T.AlternativeKind,
+    next: T.Alternative[],
+    gone?: T.Alternative,
+  ): T.Chosen {
+    const at = key(gameId, kind)
+    const before = lists.get(at)!
+    // A removed one comes back in its place, in use again unless another was chosen since.
+    const restored = () => {
+      const all = lists.get(at)!
+      const isUsed = gone!.current && !all.some((one) => one.current && one.chosen)
+      const others = isUsed ? all.map((one) => ({ ...one, current: false })) : all
+      return others.toSpliced(before.indexOf(gone!), 0, { ...gone!, current: isUsed })
+    }
+    forgetChoice()
+    undos.set(++changes, {
+      isRemoval: !!gone,
+      back: () => lists.set(at, gone ? restored() : before),
+    })
+    lists.set(at, next)
     world.changed()
     return { alternatives: next, change: changes }
   }
 
   function counts(gameIds: number[], kind: T.AlternativeKind, among: T.Among): T.ChoiceCounts {
-    const result: T.ChoiceCounts = { changes: [], already: 0, own: 0, none: 0, change: null }
+    const result: T.ChoiceCounts = { changes: [], already: 0, own: 0, none: 0 }
     for (const id of gameIds) {
       const all = list(id, kind)
       const found = all.find((alternative) => fits(alternative, among))
@@ -155,12 +180,13 @@ export function alternativesApi(world: World): AlternativesApi {
       const next = gone.current ? left[0] : undefined
       const used = (alternative: T.Alternative) =>
         alternative === next ? { ...alternative, current: true, chosen: false } : alternative
-      return change(gameId, kind, left.map(used))
+      return change(gameId, kind, left.map(used), gone)
     },
     async undoAlternative(change) {
-      if (undo?.change !== change) fail('refused', 'This change can no longer be undone.')
-      lists = undo.lists
-      undo = null
+      const undo = undos.get(change)
+      if (!undo) fail('refused', 'This change can no longer be undone.')
+      undo.back()
+      undos.delete(change)
       world.changed()
     },
     choiceOptions: async (gameIds, kind) => {
@@ -186,10 +212,17 @@ export function alternativesApi(world: World): AlternativesApi {
         })
         lists.set(key(id, kind), all.map(used))
       }
-      if (!result.changes.length) return result
-      undo = { change: ++changes, lists: before }
+      const games = result.changes.length
+      if (!games) return
+      forgetChoice()
+      const back = () => (lists = before)
+      world.undo = {
+        change: { action: 'choices', games },
+        games: world.games,
+        tags: world.tags,
+        back,
+      }
       world.changed()
-      return { ...result, change: changes }
     },
   }
 }

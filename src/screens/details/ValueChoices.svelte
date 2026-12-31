@@ -7,7 +7,7 @@
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import PickNote from './PickNote.svelte'
-  import { fromOf, Picked } from './picked.svelte'
+  import { fromOf, pickedOf } from './picked.svelte'
   import { fieldText } from './values'
 
   /** A detail's values, each with where it came from (J22.8). One click uses another, the bin
@@ -15,10 +15,14 @@
   let { game, field }: { game: GameDetails; field: Field } = $props()
 
   let all = $state.raw<Alternative[]>([])
-  const picked = new Picked()
   let list = $state<HTMLElement>()
   const name = $derived(text.fields[field])
   const of = $derived({ of: 'detail', name: field } as const)
+  const picked = $derived(pickedOf(game.id, of))
+  $effect(() => {
+    const left = picked
+    return () => left.leave()
+  })
 
   $effect(() => {
     let current = true
@@ -36,7 +40,7 @@
   async function use(value: Alternative) {
     if (value.current) return
     const was = all.find((other) => other.current)
-    const after = await picked.run(api.chooseAlternative(game.id, of, value.pick), () => ({
+    const after = await picked.choose(api.chooseAlternative(game.id, of, value.pick), () => ({
       said: text.choose.valueInUse(name, from(value)),
       detail: text.choose.valueOther,
       back: was ? text.choose.valueAgain(name, fieldText(field, was.value)) : '',
@@ -46,7 +50,7 @@
 
   async function remove(value: Alternative) {
     const at = all.indexOf(value)
-    const after = await picked.run(api.removeAlternative(game.id, of, value.pick), () => ({
+    const after = await picked.remove(api.removeAlternative(game.id, of, value.pick), () => ({
       said: text.choose.valueRemoved(name, from(value)),
       detail: text.choose.removedValue,
       back: text.choose.valueBack(name, from(value)),
@@ -63,6 +67,8 @@
   async function undo() {
     await picked.undo()
     all = await api.alternatives(game.id, of).catch((error) => (app.fail(error), all))
+    // Focus stays on Undo while there is more to undo.
+    if (picked.last) return
     await tick()
     list?.querySelector<HTMLElement>('.value[aria-pressed="true"]')?.focus()
   }

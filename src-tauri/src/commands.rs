@@ -153,7 +153,7 @@ commands! {
         undo_alternative(change: i64) -> ();
         choice_options(game_ids: Vec<i64>, kind: Kind) -> Vec<ChoiceOption>;
         preview_choice(game_ids: Vec<i64>, kind: Kind, among: Among) -> ChoiceCounts;
-        apply_choice(game_ids: Vec<i64>, kind: Kind, among: Among) -> ChoiceCounts;
+        apply_choice(game_ids: Vec<i64>, kind: Kind, among: Among) -> ();
     }
     system_files {
         system_files(export_target: Option<String>) -> Vec<SystemFileRow>;

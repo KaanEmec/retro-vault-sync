@@ -71,7 +71,14 @@ export class World {
     },
   ]
   /** What `undoChange` puts back. */
-  undo: { change: T.Change; games: MockGame[]; tags: World['tags']; id?: number } | null = null
+  undo: {
+    change: T.Change
+    games: MockGame[]
+    tags: World['tags']
+    id?: number
+    /** What a choice for ticked games also puts back. */
+    back?: () => void
+  } | null = null
   /** Runs of Fill in details so far, each one's change id. */
   fills = 0
   /** System files the person added. */

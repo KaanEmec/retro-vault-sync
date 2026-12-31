@@ -531,7 +531,7 @@ export const text = {
     // For ticked games.
     menu: 'Choose what is used',
     menuText: 'Use the picture or detail from one library or region',
-    title: (games: number) => `Choose what ${count(games, 'game')} use`,
+    title: (games: number) => `Choose what ${count(games, 'game')} ${games === 1 ? 'uses' : 'use'}`,
     intro:
       'Where a ticked game has one that fits, it uses that one from now on. Nothing is removed: the others stay beside it, and you can still change each game.',
     kind: 'Picture or detail',
@@ -549,9 +549,15 @@ export const text = {
     nothing: (what: string) => `None of the ticked games has a ${what.toLowerCase()}`,
     apply: (games: number) => (games ? `Use it for ${count(games, 'game')}` : 'Nothing to change'),
     applied: (games: number, what: string, from: string) =>
-      `${count(games, 'game')} now use the ${what.toLowerCase()} from ${from}.`,
-    appliedRest: 'The others stay beside it.',
-    undoneAll: 'Back as it was. The ticked games use what they used before.',
+      `${count(games, 'game')} now ${games === 1 ? 'uses' : 'use'} the ${what.toLowerCase()} from ${from}.`,
+    /** The games that stay as they are, if any. */
+    unchanged: (own: number, none: number) => {
+      const games = [
+        own && `${count(own, 'game')} where you chose one yourself`,
+        none && `${count(none, 'game')} with none`,
+      ].filter(Boolean)
+      return games.length ? `Unchanged: ${games.join(', ')}.` : ''
+    },
   },
   start: {
     title: 'Bring your games together',

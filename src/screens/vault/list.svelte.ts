@@ -56,6 +56,8 @@ class GameList {
   sought = $state(false)
   /** The last change to several games was made here, so the list offers to undo it. */
   canUndo = $state(false)
+  /** What the last choice for ticked games did. */
+  said = $state('')
 
   /** Where the person was before searching and filtering. */
   private before: Position | null = null
@@ -242,10 +244,12 @@ class GameList {
     this.set(await api.gameIds(this.query), true)
   }
 
-  /** Waits for a change to several games and then offers to undo it. */
-  async change(work: Promise<void>) {
+  /** Waits for a change to several games and then offers to undo it. `said` is the line for a
+   *  choice of what is used, which its action and count alone don't tell. */
+  async change(work: Promise<void>, said = '') {
     try {
       await work
+      this.said = said
       this.canUndo = true
     } catch (error) {
       app.fail(error)

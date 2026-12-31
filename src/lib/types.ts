@@ -258,7 +258,7 @@ export interface LibrarySummary {
 }
 
 export interface Change {
-  action: 'favorite' | 'tags' | 'system' | 'details'
+  action: 'favorite' | 'tags' | 'system' | 'details' | 'choices'
   games: number
 }
 
@@ -477,7 +477,7 @@ export interface ChoiceGame {
   title: string
 }
 
-/** What a choice for ticked games does: before it with `previewChoice`, after with `applyChoice`. */
+/** What a choice for ticked games would do. */
 export interface ChoiceCounts {
   /** The games that use another one. */
   changes: ChoiceGame[]
@@ -487,8 +487,6 @@ export interface ChoiceCounts {
   own: number
   /** Games that have none from it. */
   none: number
-  /** The change for `undoAlternative`, once it is made. */
-  change: number | null
 }
 
 export interface RemovalPreview {

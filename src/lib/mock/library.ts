@@ -241,6 +241,7 @@ export function libraryApi(world: World): LibraryApi {
       if (!world.undo) return
       world.games = world.undo.games
       world.tags = world.undo.tags
+      world.undo.back?.()
       world.undo = null
       world.changed()
     },

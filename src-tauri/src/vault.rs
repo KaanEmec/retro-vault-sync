@@ -163,7 +163,7 @@ pub fn export_json(app: &App, path: PathBuf) -> Result<()> {
 }
 
 /// Makes `result` what the window shows, and closes the vault from before.
-fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultState> {
+pub(crate) fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultState> {
     app.refuse_while_copying()?;
     let (state, vault) = match result {
         Ok(vault) => (VaultState::Open { vault: info(&vault) }, Some(vault)),

@@ -4,20 +4,23 @@
   import Icon from '../../parts/Icon.svelte'
   import type { Picked } from './picked.svelte'
 
-  /** What the last choice or removal did, with Undo, or what Undo just did. The region stays in
-   *  the page while empty, so that screen readers announce what appears. */
+  /** What the last choice or removal did, or what Undo just did, with Undo while there is more to
+   *  undo. The region stays in the page while empty, so that screen readers announce what
+   *  appears. */
   let { picked, onundo }: { picked: Picked; onundo: () => void } = $props()
+  const last = $derived(picked.last)
+  const said = $derived(picked.undone || last?.said)
 </script>
 
-<div class={['note', { filled: picked.said }]} role="status">
-  {#if picked.said}
-    <Icon name={picked.change === null ? 'undo' : 'check'} size={14} />
+<div class={['note', { filled: said }]} role="status">
+  {#if said}
+    <Icon name={picked.undone ? 'undo' : 'check'} size={14} />
     <span>
-      <b>{picked.said}</b>
-      {#if picked.detail}<small>{picked.detail}</small>{/if}
+      <b>{said}</b>
+      {#if last?.detail && !picked.undone}<small>{last.detail}</small>{/if}
     </span>
-    {#if picked.change !== null}
-      <Button kind="link" icon="undo" aria-label={text.choose.undo(picked.said)} onclick={onundo}>
+    {#if last}
+      <Button kind="link" icon="undo" aria-label={text.choose.undo(last.said)} onclick={onundo}>
         {text.common.undo}
       </Button>
     {/if}

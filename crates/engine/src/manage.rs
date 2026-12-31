@@ -108,7 +108,7 @@ pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Resul
 /// (D-119). Undo of a removal ends here. Without a bin the files stay until the next time.
 pub fn bin_removed_media(vault: &Vault) -> Result<()> {
     if vault.catalog.removed_files()?.is_empty() {
-        return Ok(());
+        return vault.catalog.forget_removals();
     }
     let _one = start(vault)?;
     let files = vault.catalog.removed_files()?;
@@ -121,7 +121,8 @@ pub fn bin_removed_media(vault: &Vault) -> Result<()> {
     }
     let files = Some(files.iter().map(|file| file.id).collect());
     let removal = Removing { games: Vec::new(), folder, files, import: None };
-    remove_with(vault, moves, removal)
+    remove_with(vault, moves, removal)?;
+    vault.catalog.forget_removals()
 }
 
 fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -> Result<()> {

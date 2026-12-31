@@ -8,17 +8,21 @@
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import PickNote from './PickNote.svelte'
-  import { fromOf, Picked } from './picked.svelte'
+  import { fromOf, pickedOf } from './picked.svelte'
 
   /** A game's pictures of one kind side by side, when it has more than one (J22.8). One click
    *  uses another, the bin removes one. */
   let { game, kind }: { game: GameDetails; kind: MediaType } = $props()
 
   let all = $state.raw<Alternative[]>([])
-  const picked = new Picked()
   let strip = $state<HTMLElement>()
   const name = $derived(mediaName(kind, game.system))
   const of = $derived({ of: 'media', name: kind } as const)
+  const picked = $derived(pickedOf(game.id, of))
+  $effect(() => {
+    const left = picked
+    return () => left.leave()
+  })
   const inUse = $derived(all.find((picture) => picture.current))
 
   $effect(() => {
@@ -42,7 +46,7 @@
   async function use(picture: Alternative) {
     if (picture.current) return
     const was = inUse
-    const after = await picked.run(api.chooseAlternative(game.id, of, picture.pick), () => ({
+    const after = await picked.choose(api.chooseAlternative(game.id, of, picture.pick), () => ({
       said: text.choose.nowInUse(nameOf(picture)),
       detail: text.choose.others,
       back: was ? text.choose.inUseAgain(nameOf(was)) : '',
@@ -53,7 +57,7 @@
   async function remove(picture: Alternative) {
     const at = all.indexOf(picture)
     const said = nameOf(picture)
-    const after = await picked.run(api.removeAlternative(game.id, of, picture.pick), (left) => {
+    const after = await picked.remove(api.removeAlternative(game.id, of, picture.pick), (left) => {
       const now = picture.current ? left.find((other) => other.current) : undefined
       return {
         said: text.choose.removed(said, now ? nameOf(now, left) : null),
@@ -73,6 +77,8 @@
   async function undo() {
     await picked.undo()
     all = await api.alternatives(game.id, of).catch((error) => (app.fail(error), all))
+    // Focus stays on Undo while there is more to undo.
+    if (picked.last) return
     await tick()
     strip?.querySelector<HTMLElement>('.thumb[aria-pressed="true"]')?.focus()
   }

@@ -1,7 +1,8 @@
 //! A game's alternatives: the pictures of a kind beside the main one, and what its sources and
 //! game databases said of a detail beside the value it shows. The person chooses which one is
 //! used and deletes those they don't want (D-101, D-111). Deleting keeps every file and value in
-//! the vault, and no import brings a deleted one back. Each is one change that Undo takes back.
+//! the vault, and no import brings a deleted one back. Each is one change that Undo takes back, a
+//! deletion until the app closes, whatever was changed since (D-119).
 
 use super::edits::FieldValue;
 use super::files::{StoredFile, stored_file};
@@ -238,15 +239,25 @@ impl Catalog {
     }
 
     /// Puts back what [`Catalog::remove_media`] and [`Catalog::remove_value`] deleted, a main
-    /// file as the main one again.
+    /// file as the main one again, unless the person chose another one since.
     pub(super) fn restore_removed(
         &self,
         media: &[MediaLink],
         values: &[(i64, Field, String)],
     ) -> Result<()> {
         for link in media {
-            let id = self.insert(
-                "INSERT INTO media (release_id, file_id, kind, region, language, disc, source_id)
+            let there = self.rows(
+                "SELECT 1 FROM releases, files WHERE releases.id = ?1 AND files.id = ?2",
+                (link.release, link.file),
+                |_| Ok(()),
+            )?;
+            if there.is_empty() {
+                return Err(Error::Refused("this change can no longer be undone".into()));
+            }
+            // It is there already when the person made a screenshot with this file the cover.
+            self.execute(
+                "INSERT OR IGNORE INTO media
+                   (release_id, file_id, kind, region, language, disc, source_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 (
                     link.release,
@@ -258,7 +269,13 @@ impl Catalog {
                     link.source,
                 ),
             )?;
-            if link.is_main {
+            let main = self.main_media(link.release, link.kind)?;
+            if link.is_main && !main.is_some_and(|(_, chosen)| chosen) {
+                let id = self.rows(
+                    "SELECT id FROM media WHERE release_id = ?1 AND kind = ?2 AND file_id = ?3",
+                    (link.release, link.kind.as_str(), link.file),
+                    |r| r.get(0),
+                )?[0];
                 self.set_main_media(link.release, link.kind, Some((id, link.chosen)))?;
             }
             self.execute(
@@ -692,6 +709,95 @@ mod tests {
         undo(&catalog);
         let count = |game| catalog.releases(&[game]).unwrap()[0].media.len();
         assert_eq!((count(id), count(other)), (2, 1));
+    }
+
+    /// D-119: a removal can be undone until the app closes, whatever else was changed since.
+    #[test]
+    fn every_removal_can_be_undone_after_other_changes() {
+        let (catalog, id) = orbit();
+        let covers: Vec<i64> = ["one", "two", "three", "four"]
+            .iter()
+            .map(|name| {
+                let path = format!("media/snes/covers/{name}.png");
+                let file = listed_file(&catalog, FileKind::Media, &path, 1);
+                catalog.add_media(id, &media(file, MediaType::Cover)).unwrap();
+                file
+            })
+            .collect();
+        let linked = || catalog.releases(&[id]).unwrap().remove(0).media;
+        let link = |file| linked().iter().find(|m| m.file.id == file).unwrap().id;
+        let main = || linked().iter().find(|m| m.is_main).unwrap().file.id;
+        let last = || catalog.last_change().unwrap().unwrap().id;
+
+        let mut removals = Vec::new();
+        for file in [covers[0], covers[1]] {
+            catalog.remove_media(link(file)).unwrap();
+            removals.push(last());
+        }
+        catalog.remove_value(id, Field::Genre, "Shooter").unwrap();
+        removals.push(last());
+        catalog.edit(&[id], Field::Title, &Edit::Set("Orbit 2".into())).unwrap();
+        let edit = last();
+        catalog.undo(removals[1]).unwrap();
+        assert_eq!(main(), covers[1], "in use again");
+        catalog.undo(removals[2]).unwrap();
+        assert_eq!(values(&catalog, id).len(), 3);
+        assert_eq!(last(), edit, "the last change can still be undone");
+
+        catalog.choose_main_media(link(covers[3]), MediaType::Cover).unwrap();
+        catalog.undo(removals[0]).unwrap();
+        assert_eq!((linked().len(), main()), (4, covers[3]), "the later choice stays");
+        catalog.undo(last()).unwrap();
+        assert_eq!(main(), covers[1]);
+        assert!(catalog.changes().unwrap().is_empty());
+        assert!(matches!(catalog.undo(removals[0]), Err(Error::Refused(_))));
+    }
+
+    #[test]
+    fn a_removal_from_a_game_that_is_gone_is_refused() {
+        let (catalog, id) = orbit();
+        for name in ["one", "two"] {
+            let path = format!("media/snes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            catalog.add_media(id, &media(file, MediaType::Cover)).unwrap();
+        }
+        let main = catalog.main_media(id, MediaType::Cover).unwrap().unwrap().0;
+        catalog.remove_media(main).unwrap();
+        let removal = catalog.last_change().unwrap().unwrap().id;
+        catalog.remove(&[id], &[]).unwrap();
+        assert!(matches!(catalog.undo(removal), Err(Error::Refused(_))));
+    }
+
+    /// The vault's own Undo takes a choice for ticked games back as a whole, long after its
+    /// dialog closed.
+    #[test]
+    fn one_undo_takes_back_a_choice_for_every_ticked_game() {
+        let (_dir, vault) = crate::testing::vault();
+        let catalog = &vault.catalog;
+        let card = catalog.add_source("es-de", None, "/card").unwrap();
+        let cache = catalog.add_source("skyscraper-cache", None, "/cache").unwrap();
+        let mut games = Vec::new();
+        for title in ["Orbit", "Comet", "Kite"] {
+            let id = catalog.add_release(&game("snes", title)).unwrap();
+            for source in [card, cache] {
+                let path = format!("media/snes/covers/{title} {source}.png");
+                let file = listed_file(catalog, FileKind::Media, &path, 1);
+                let new = NewMedia { source: Some(source), ..media(file, MediaType::Cover) };
+                catalog.add_media(id, &new).unwrap();
+            }
+            games.push(id);
+        }
+        let mains = || -> Vec<_> {
+            games.iter().map(|&id| catalog.main_media(id, MediaType::Cover).unwrap()).collect()
+        };
+        let before = mains();
+        catalog.choose_media_for(&games, MediaType::Cover, &Among::Source(cache)).unwrap();
+        assert!(mains().iter().zip(&before).all(|(now, before)| now != before));
+        let change = catalog.last_change().unwrap().unwrap();
+        assert_eq!((change.action.as_str(), change.games), ("choose_for_games", 3));
+        crate::manage::undo(&vault, change.id).unwrap();
+        assert_eq!(mains(), before);
+        assert_eq!(catalog.last_change().unwrap(), None);
     }
 
     #[test]

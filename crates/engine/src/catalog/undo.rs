@@ -1,4 +1,5 @@
-//! Taking back the person's last change.
+//! Taking back the person's last change, and each picture or value they removed until the app
+//! closes (D-119).
 
 use super::alternatives::MediaLink;
 use super::edits::{FieldValue, MainMedia};
@@ -53,12 +54,17 @@ impl Before {
     }
 }
 
+/// Removals among a game's alternatives. Nothing that happens later collides with their Undo, so
+/// each is kept until the app closes, while any other change is only kept until the next one.
+const REMOVALS: &str = "('remove_media', 'remove_value')";
+
 /// The change that Undo would take back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     pub id: i64,
     /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers`,
-    /// `system`, `database_details`, `choose_value`, `remove_media` or `remove_value`.
+    /// `system`, `database_details`, `choose_value`, `choose_for_games`, `remove_media`
+    /// or `remove_value`.
     pub action: String,
     /// Games that Undo would change.
     pub games: u64,
@@ -79,27 +85,38 @@ impl Catalog {
     }
 
     /// Must run with every change that a later Undo would collide with: an import that
-    /// updates details, removing a game, renaming a tag.
+    /// updates details, removing a game, renaming a tag. Removals stay.
     pub(crate) fn forget_undo(&self) -> Result<()> {
-        self.execute("DELETE FROM last_change", [])?;
+        self.execute(&format!("DELETE FROM last_change WHERE action NOT IN {REMOVALS}"), [])?;
+        Ok(())
+    }
+
+    /// Ends Undo of the removals, as the app closes.
+    pub(crate) fn forget_removals(&self) -> Result<()> {
+        self.execute(&format!("DELETE FROM last_change WHERE action IN {REMOVALS}"), [])?;
         Ok(())
     }
 
     pub fn last_change(&self) -> Result<Option<Change>> {
-        let found = self.rows("SELECT id, action, before FROM last_change", [], |r| {
-            let before: Before = from_json(&r.get::<_, String>(2)?)?;
-            Ok(Change { id: r.get(0)?, action: r.get(1)?, games: before.games() })
-        })?;
-        Ok(found.into_iter().next())
+        Ok(self.changes()?.pop())
     }
 
-    /// Takes back the last change. `change` is its id, so that an old Undo button can't
-    /// take back something newer. A change of system also moved files, so the window calls
-    /// `manage::undo`.
+    /// The changes that Undo can still take back: the removals, and the last change.
+    pub fn changes(&self) -> Result<Vec<Change>> {
+        self.rows("SELECT id, action, before FROM last_change ORDER BY id", [], |r| {
+            let before: Before = from_json(&r.get::<_, String>(2)?)?;
+            Ok(Change { id: r.get(0)?, action: r.get(1)?, games: before.games() })
+        })
+    }
+
+    /// Takes back the last change, or an earlier removal. `change` is its id, so that an old
+    /// Undo button can't take back something newer. A change of system also moved files, so the
+    /// window calls `manage::undo`.
     pub(crate) fn undo(&self, change: i64) -> Result<()> {
         self.batch(|| {
             self.restore(&self.before(change)?)?;
-            self.forget_undo()
+            self.execute("DELETE FROM last_change WHERE id = ?1", [change])?;
+            Ok(())
         })
     }
 
