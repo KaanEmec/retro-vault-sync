@@ -44,9 +44,9 @@ pub fn read(bytes: &[u8]) -> Result<Map<String, Value>, PlaylistError> {
 /// Six lines per game, then up to five lines such as `sort_mode = "0"`.
 fn read_old_format(text: &str) -> Result<Map<String, Value>, PlaylistError> {
     let lines: Vec<&str> = text.lines().collect();
-    let games = lines.chunks_exact(6);
+    let (games, rest) = lines.as_chunks::<6>();
     let mut playlist = empty_playlist();
-    for line in games.remainder().iter().filter(|line| !line.is_empty()) {
+    for line in rest.iter().filter(|line| !line.is_empty()) {
         let (key, value) = line
             .strip_suffix('"')
             .and_then(|line| line.split_once(" = \""))

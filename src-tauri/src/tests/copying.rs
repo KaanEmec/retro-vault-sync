@@ -218,7 +218,8 @@ fn a_copy_that_cannot_begin_says_why_and_blocks_nothing() {
     let plan = plan_export(&desk.app, request).unwrap();
     fs::remove_dir(desk.path("card")).unwrap();
     let before = operations(&desk.app).unwrap().len();
-    assert_eq!(start_export(&desk.app, plan.id).unwrap_err().kind, "destination_offline");
+    let error = start_export(&desk.app, plan.id).unwrap_err();
+    assert_eq!(error.kind, "destination_offline", "{}", error.message);
     assert_eq!(operations(&desk.app).unwrap().len(), before);
     assert!(!desk.app.is_copying());
 }

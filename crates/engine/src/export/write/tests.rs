@@ -586,6 +586,8 @@ fn export_write_on_a_card_pulled_at_any_step_goes_on_once_it_is_back() {
     let (mut finished, mut pulled) = (false, 0);
     for at in [0, 1, 2, 5, 9, 13, 17, 21, 25, 200] {
         let (dir, vault, card) = library();
+        fs::remove_dir(&card).unwrap();
+        fixtures::drive(&card);
         let vault_roms = Snapshot::take(&vault.root().join("roms"));
         let away = dir.path().join("in a pocket");
         let request = whole("onion", &card, &SYSTEMS);

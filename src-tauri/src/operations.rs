@@ -194,8 +194,10 @@ struct Ended(Arc<App>);
 
 impl Drop for Ended {
     fn drop(&mut self) {
-        lock(&self.0.copying).take();
+        // Claimed while this still counts as copying. An export planned between the two would be
+        // refused, because the games changed after its plan.
         import::recognise_games(&self.0);
+        lock(&self.0.copying).take();
     }
 }
 
