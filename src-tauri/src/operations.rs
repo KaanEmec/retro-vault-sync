@@ -119,10 +119,12 @@ impl App {
         }
     }
 
-    /// Before the window goes: nothing is left half done.
+    /// Before the window goes: nothing is left half done, and removed pictures go to the
+    /// computer's bin (D-119).
     pub fn shut_down(&self) {
         self.stop_copying();
         self.download.cancel();
+        crate::vault::bin_removed_media(self);
         self.close_vault();
     }
 }

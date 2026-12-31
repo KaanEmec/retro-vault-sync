@@ -103,6 +103,27 @@ pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Resul
     remove_with(vault, moves, removal)
 }
 
+/// Puts the files of pictures that the person removed, and that nothing else uses, into the
+/// computer's bin: as the app closes, or as it opens the vault after it didn't close cleanly
+/// (D-119). Undo of a removal ends here. Without a bin the files stay until the next time.
+pub fn bin_removed_media(vault: &Vault) -> Result<()> {
+    if vault.catalog.removed_files()?.is_empty() {
+        return Ok(());
+    }
+    let _one = start(vault)?;
+    let files = vault.catalog.removed_files()?;
+    let folder = format!("Removed pictures {}", vault.catalog.time_for_name(0)?);
+    let mut moves = Vec::new();
+    for file in &files {
+        if vault.resolve(&file.path)?.exists() {
+            moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
+        }
+    }
+    let files = Some(files.iter().map(|file| file.id).collect());
+    let removal = Removing { games: Vec::new(), folder, files, import: None };
+    remove_with(vault, moves, removal)
+}
+
 fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -> Result<()> {
     let staged = vault.resolve(&removal.folder)?;
     let has_files = !moves.is_empty();

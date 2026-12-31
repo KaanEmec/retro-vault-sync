@@ -351,10 +351,10 @@ fn a_removed_skyscraper_cache_picture_is_not_asked_about_again() {
         Answered { kind: Kind::Media(MediaType::Cover), game: Some(key), answer: Answer::TakeNew };
     let answered = Overwrite { all: Rule::Ask, answers: vec![take], ..Overwrite::default() };
     start(&vault, &source, &media_only(answered), &()).unwrap();
-    let covers = release(&vault, "Orbit").media.iter().filter(|m| m.kind == MediaType::Cover).count();
+    let covers =
+        release(&vault, "Orbit").media.iter().filter(|m| m.kind == MediaType::Cover).count();
     assert_eq!(covers, 1);
 }
-
 
 /// Removing a game takes the files of its removed pictures along.
 #[test]
@@ -369,5 +369,28 @@ fn a_removed_game_takes_its_removed_pictures_along() {
     vault.catalog.remove_media(fanart.id).unwrap();
     crate::manage::remove(&vault, &[game.id]).unwrap();
     assert!(!path.exists(), "its file went to the bin with the game");
+}
+
+/// D-119: when the app closes, a removed picture that nothing else uses goes to the computer's
+/// bin, its removal can no longer be undone, and the same bytes don't come back.
+#[test]
+fn a_removed_picture_goes_to_the_bin_when_the_app_closes() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let game = release(&vault, "Orbit");
+    let fanart = game.media.iter().find(|m| m.kind == MediaType::Fanart && !m.is_main).unwrap();
+    let path = vault.resolve(&fanart.file.path).unwrap();
+    let files = vault.catalog.file_count().unwrap();
+    vault.catalog.remove_media(fanart.id).unwrap();
+    crate::manage::bin_removed_media(&vault).unwrap();
+    assert!(!path.exists());
+    assert_eq!(vault.catalog.file_count().unwrap(), files - 1);
+    assert_eq!(vault.catalog.last_change().unwrap(), None, "no Undo of the removal is left");
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let after = release(&vault, "Orbit");
+    let count = |game: &Release| game.media.iter().filter(|m| m.kind == MediaType::Fanart).count();
+    assert_eq!(count(&after), count(&game) - 1, "the same bytes don't come back");
 }
 

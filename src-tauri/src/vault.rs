@@ -179,7 +179,20 @@ fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultSt
     app.close_vault();
     let waiting = matches!(state, VaultState::DriveOffline { .. }).then(|| path.to_path_buf());
     *lock(&app.open) = Open { vault, waiting, last_backup_check: None };
+    // What the app couldn't put into the bin when it last closed.
+    bin_removed_media(app);
     Ok(state)
+}
+
+/// Puts the files of pictures that the person removed into the computer's bin. A failure only
+/// leaves them for the next time.
+pub fn bin_removed_media(app: &App) {
+    let binned = app.read(|vault| Ok(engine::manage::bin_removed_media(vault)?));
+    if let Err(error) = binned
+        && error.kind != "refused"
+    {
+        crate::log::failure(app, "bin_removed_media", &error);
+    }
 }
 
 /// The screen for a vault that doesn't open, or `None` when it is just an error.

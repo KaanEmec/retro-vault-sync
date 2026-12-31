@@ -4,6 +4,7 @@
 //! the vault, and no import brings a deleted one back. Each is one change that Undo takes back.
 
 use super::edits::FieldValue;
+use super::files::{StoredFile, stored_file};
 use super::undo::Before;
 use super::{CHUNK, Catalog, id_list, named};
 use crate::{Error, Result};
@@ -190,8 +191,10 @@ impl Catalog {
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
             self.ensure_main_media(link.release, link.kind)?;
             self.execute(
-                "INSERT OR IGNORE INTO removed_media (release_id, file_id, kind) VALUES (?1, ?2, ?3)",
-                (link.release, link.file, link.kind.as_str()),
+                "INSERT INTO removed_media (release_id, kind, content, file_id)
+                 SELECT ?1, ?2, coalesce(sha256, 'file:' || id), id FROM files WHERE id = ?3
+                 ON CONFLICT DO UPDATE SET file_id = excluded.file_id",
+                (link.release, link.kind.as_str(), link.file),
             )?;
             self.touch(&[link.release]);
             let release = link.release;
@@ -201,7 +204,24 @@ impl Catalog {
         })
     }
 
-    /// Whether the person deleted this file from the game's media of this kind.
+    /// The files of removed pictures that nothing uses, for the computer's bin (D-119).
+    pub(crate) fn removed_files(&self) -> Result<Vec<StoredFile>> {
+        self.rows(
+            "SELECT DISTINCT files.* FROM removed_media r JOIN files ON files.id = r.file_id
+             WHERE NOT EXISTS (SELECT 1 FROM media o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM release_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               AND files.id NOT IN (SELECT json_extract(proposal, '$.file') FROM questions
+                 WHERE json_extract(proposal, '$.file') IS NOT NULL)
+             ORDER BY files.path",
+            [],
+            stored_file,
+        )
+    }
+
+    /// Whether the person removed this file, or the same bytes, from the game's media of
+    /// this kind.
     pub(crate) fn is_removed_media(
         &self,
         release: i64,
@@ -209,7 +229,8 @@ impl Catalog {
         kind: MediaType,
     ) -> Result<bool> {
         let found = self.rows(
-            "SELECT 1 FROM removed_media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
+            "SELECT 1 FROM removed_media r JOIN files f ON f.id = ?2
+             WHERE r.release_id = ?1 AND r.kind = ?3 AND r.content = coalesce(f.sha256, 'file:' || f.id)",
             (release, file, kind.as_str()),
             |_| Ok(()),
         )?;
@@ -241,8 +262,8 @@ impl Catalog {
                 self.set_main_media(link.release, link.kind, Some((id, link.chosen)))?;
             }
             self.execute(
-                "DELETE FROM removed_media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
-                (link.release, link.file, link.kind.as_str()),
+                "DELETE FROM removed_media WHERE release_id = ?1 AND kind = ?2 AND file_id = ?3",
+                (link.release, link.kind.as_str(), link.file),
             )?;
             self.touch(&[link.release]);
         }
@@ -335,13 +356,12 @@ impl Catalog {
         let mut picks = Vec::new();
         for &release in releases {
             let records = self.records(release)?;
-            let record = records.iter().find(|(id, r)| *id == source && r.fields.contains_key(&field));
+            let record =
+                records.iter().find(|(id, r)| *id == source && r.fields.contains_key(&field));
             let current = self.field(release, field)?;
             match record.map(|(_, record)| (&record.fields[&field], record)) {
                 None => counts.none.push(release),
-                Some((value, _)) if current.shown() == Some(value) => {
-                    counts.already.push(release)
-                }
+                Some((value, _)) if current.shown() == Some(value) => counts.already.push(release),
                 Some(_) if current.is_personal() => counts.own.push(release),
                 Some((value, record)) => {
                     counts.changes.push(release);
@@ -657,7 +677,6 @@ mod tests {
         assert!(listed.contains(&"Action".to_string()), "the cache's value stays: {listed:?}");
     }
 
-
     #[test]
     fn undoing_a_removal_after_another_picture_was_added_keeps_both() {
         let (catalog, id) = orbit();
@@ -675,7 +694,6 @@ mod tests {
         assert_eq!((count(id), count(other)), (2, 1));
     }
 
-
     #[test]
     fn the_last_picture_of_a_kind_is_not_removed_here() {
         let (catalog, id) = orbit();
@@ -684,5 +702,4 @@ mod tests {
         assert!(matches!(catalog.remove_media(only), Err(Error::Refused(_))));
         assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 1);
     }
-
 }

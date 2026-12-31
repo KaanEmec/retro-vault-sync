@@ -146,12 +146,17 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
     // What the person deleted among a game's alternatives, so that no import brings it back: a
     // picture by its file and kind, a detail by its value. Both stay in the vault (J22.8).
+    // A removed picture is known by its file's SHA-256, or `file:<id>` without one, so that the
+    // same bytes are known again after its file went to the computer's bin. `file_id` is the
+    // file until then: when the app closes (D-119).
     "CREATE TABLE removed_media (
        release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
-       file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        kind TEXT NOT NULL,
-       PRIMARY KEY (release_id, file_id, kind)
+       content TEXT NOT NULL,
+       file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+       PRIMARY KEY (release_id, kind, content)
      ) WITHOUT ROWID;
+     CREATE INDEX removed_media_file ON removed_media(file_id) WHERE file_id IS NOT NULL;
      CREATE TABLE removed_values (
        release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
        field TEXT NOT NULL,
