@@ -654,3 +654,11 @@ fn is_list(name: &str) -> bool {
             "miyoogamelist.xml" | "systeminfo.txt" | "_info.txt" | "map.txt" | "noload.txt"
         )
 }
+
+#[test]
+fn metadata_files_of_pegasus_are_no_unknown_files() {
+    for name in ["metadata.pegasus.txt", "Metadata.txt", "snes.metadata.pegasus.txt"] {
+        assert!(is_list(name), "{name}");
+    }
+    assert!(!is_list("mymetadata.txt"));
+}

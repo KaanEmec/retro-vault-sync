@@ -13,6 +13,8 @@ pub use merge::{Merged, NotText, render};
 
 use crate::gamelist::players;
 use crate::model::{Field, MediaType};
+use crate::paths;
+use crate::systems::{self, System};
 use std::ops::Range;
 
 /// One key with its values.
@@ -111,11 +113,55 @@ impl Metadata {
         })
     }
 
-    fn blocks(&self) -> impl Iterator<Item = &[Entry]> {
-        let opens = |entry: &Entry| entry.key == "game" || entry.key == "collection";
-        let first = self.entries.iter().position(opens).unwrap_or(self.entries.len());
-        self.entries[first..].chunk_by(move |_, next| !opens(next))
+    /// Lines above the first collection and game, which Pegasus gives to nobody.
+    pub fn above(&self) -> &[Entry] {
+        &self.entries[..self.first_block()]
     }
+
+    fn first_block(&self) -> usize {
+        self.entries.iter().position(Entry::opens).unwrap_or(self.entries.len())
+    }
+
+    fn blocks(&self) -> impl Iterator<Item = &[Entry]> {
+        self.entries[self.first_block()..].chunk_by(|_, next| !next.opens())
+    }
+}
+
+impl Entry {
+    fn opens(&self) -> bool {
+        self.key == "game" || self.key == "collection"
+    }
+}
+
+/// The console of a collection, by its short name or its name.
+pub(crate) fn console(collection: &[Entry]) -> Option<&'static System> {
+    ["shortname", "collection"].iter().find_map(|key| {
+        systems::find(collection.iter().find(|entry| entry.key == *key)?.values.first()?)
+    })
+}
+
+/// A file as a metadata file in `folder` writes it, below the export root. `None` when it leads
+/// out of that.
+pub(crate) fn file_in(folder: &str, written: &str) -> Option<String> {
+    let slashed = written.replace('\\', "/");
+    match is_whole(&slashed) {
+        // The device's own root isn't known, but the console folder is.
+        true => paths::resolve(folder, after_folder(&slashed, paths::file_name(folder))?),
+        false => paths::resolve(folder, &slashed),
+    }
+}
+
+/// Whether a path starts at a drive or at the root of a device.
+pub(crate) fn is_whole(written: &str) -> bool {
+    let rest = written.strip_prefix(|c: char| c.is_ascii_alphabetic());
+    let rest = rest.and_then(|rest| rest.strip_prefix(':')).unwrap_or(written);
+    rest.starts_with(['/', '\\'])
+}
+
+/// What follows the folder of this name in a path with `/` in it.
+pub(crate) fn after_folder<'a>(slashed: &'a str, name: &str) -> Option<&'a str> {
+    let folder = format!("/{}/", name.to_ascii_lowercase());
+    Some(&slashed[slashed.to_ascii_lowercase().rfind(&folder)? + folder.len()..])
 }
 
 impl<'a> Game<'a> {
@@ -209,13 +255,25 @@ fn release_date(raw: &str) -> Option<String> {
     if parts.len() > 3 || parts[0].len() != 4 || !parts.iter().all(is_number) {
         return None;
     }
+    let year: u32 = parts[0].parse().ok()?;
     let mut date = parts[0].to_string();
-    for (part, most) in parts[1..].iter().zip([12, 31]) {
+    let mut most = 12;
+    for part in &parts[1..] {
         let number: u32 =
             part.parse().ok().filter(|n| part.len() <= 2 && (1..=most).contains(n))?;
         date += &format!("-{number:02}");
+        most = days(year, number);
     }
     Some(date)
+}
+
+fn days(year: u32, month: u32) -> u32 {
+    let is_leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
+    match month {
+        2 => 28 + u32::from(is_leap),
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
 }
 
 /// `86%` or `0.86`.
@@ -286,7 +344,10 @@ fn text_lines(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n").replace("\\n", "\\\\n");
     // A backslash before the line break would turn it into the two characters.
     let text = text.replace("\\\n", "\\ \n");
-    let blank: &[char] = &[' ', '\t'];
+    // Pegasus ends the text at a line of any kind of space, such as U+00A0.
+    let lines = text.split('\n').map(|line| if line.trim().is_empty() { "" } else { line });
+    let text = lines.collect::<Vec<_>>().join("\n");
+    let blank = |c: char| c.is_whitespace() && c != '\n';
     let parts: Vec<&str> = text.split("\n\n").map(|part| part.trim_matches(blank)).collect();
     if parts.contains(&".") {
         // On a line of its own it would be an empty line.

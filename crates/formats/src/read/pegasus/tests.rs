@@ -219,8 +219,80 @@ fn a_pegasus_game_with_several_files_and_one_without_any() {
     assert_eq!(field(&library.unfiled[0], Field::Rating), "0.5");
     assert_eq!(notes(&library, "several-files").len(), 1);
     assert_eq!(notes(&library, "entry-twice").len(), 1);
-    assert_eq!(notes(&library, "entry-without-file").len(), 2);
+    // The last one leads out of the chosen folder.
+    let missing = notes(&library, "entry-without-file");
+    assert!(missing.len() == 3 && missing[2].contains("../Else.sfc"), "{missing:?}");
+    // In the library, but not in this console.
+    let library = read(dir.path());
     assert_eq!(notes(&library, "entry-outside").len(), 1);
+}
+
+/// Windows and most cards don't tell capitals apart, and a key is the name on the disk.
+#[test]
+fn a_pegasus_entry_in_other_capitals_keeps_its_details_and_artwork() {
+    let list = "game: Tide\nfile: SUB/tide.SFC\nrating: 50%\nassets.logo: ART/Logo.png\n";
+    let dir = library(&[
+        ("snes/metadata.pegasus.txt", list),
+        ("snes/sub/Tide.sfc", "1"),
+        ("snes/art/logo.png", "p"),
+        ("snes/media/sub/Tide/boxFront.png", "p"),
+    ]);
+    let library = read(dir.path());
+    assert_eq!(keys(&library), ["snes/sub/Tide.sfc"]);
+    let tide = entry(&library, "snes/sub/Tide.sfc");
+    assert_eq!(tide.path, dir.path().join("snes/sub/Tide.sfc"));
+    assert_eq!(field(tide, Field::Rating), "0.5");
+    let expected = [(MediaType::Logo, "logo.png"), (MediaType::Cover, "boxFront.png")];
+    assert_eq!(media(tide), expected.map(|(kind, name)| (kind, name.to_string())));
+}
+
+#[test]
+fn the_exact_name_wins_where_the_disk_tells_capitals_apart() {
+    let list = "game: Low\nfile: tide.sfc\n\ngame: High\nfile: Tide.sfc\n";
+    let dir = library(&[
+        ("snes/metadata.pegasus.txt", list),
+        ("snes/Tide.sfc", "1"),
+        ("snes/tide.sfc", "2"),
+    ]);
+    let library = read(dir.path());
+    if std::fs::read_dir(dir.path().join("snes")).unwrap().count() == 2 {
+        // One file here, which the first entry has.
+        assert_eq!((keys(&library).len(), notes(&library, "entry-twice").len()), (1, 1));
+        return;
+    }
+    assert_eq!(field(entry(&library, "snes/tide.sfc"), Field::Title), "Low");
+    assert_eq!(field(entry(&library, "snes/Tide.sfc"), Field::Title), "High");
+}
+
+#[test]
+fn a_portable_pegasus_names_its_favourites_as_seen_from_its_settings() {
+    let dir = library(&[
+        ("p/config/game_dirs.txt", "\u{feff}../roms/snes\n"),
+        ("p/config/favorites.txt", "# x\n../roms/snes/Orbit.sfc\n../../secret/Other.sfc\n"),
+        ("p/roms/snes/metadata.pegasus.txt", "game: Orbit\nfile: Orbit.sfc\n"),
+        ("p/roms/snes/Orbit.sfc", "1"),
+        ("secret/Other.sfc", "2"),
+    ]);
+    let library = read(&dir.path().join("p"));
+    assert_eq!(keys(&library), ["snes/Orbit.sfc"]);
+    assert_eq!(field(entry(&library, "snes/Orbit.sfc"), Field::Favorite), "true");
+    assert_eq!(notes(&library, "folder-missing"), [""; 0]);
+    let outside = notes(&library, "favourite-without-file");
+    assert!(outside.len() == 1 && outside[0].contains("secret"), "{outside:?}");
+}
+
+#[test]
+fn pegasus_lines_above_the_first_collection_get_a_note() {
+    let dir = library(&[
+        (
+            "snes/metadata.pegasus.txt",
+            "launch: lost\nx-theme: mine\ngame: Orbit\nfile: Orbit.sfc\n",
+        ),
+        ("snes/Orbit.sfc", "1"),
+    ]);
+    let library = read(dir.path());
+    let skipped = notes(&library, "skipped-lines");
+    assert!(skipped.len() == 1 && skipped[0].ends_with(": launch, x-theme."), "{skipped:?}");
 }
 
 #[test]

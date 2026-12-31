@@ -82,6 +82,28 @@ fn a_metadata_txt_beside_ours_stays_and_its_collection_starts_our_games() {
 }
 
 #[test]
+fn a_new_game_below_another_collection_too_is_named() {
+    let theirs = "collection: Best ones\n\ncollection: Super Nintendo\nlaunch: go\n";
+    let mut card = Card::with(&[(LIST, theirs)]);
+    let rendered = card.update("pegasus", None, &[titled("Orbit.sfc", "Orbit")]);
+    assert_eq!(card.text(LIST), format!("{theirs}\ngame: Orbit\nfile: Orbit.sfc\n"));
+    assert_eq!(codes(&rendered), ["other-collection"]);
+    assert!(rendered.notes[0].text.contains("in Best ones,"), "{:?}", rendered.notes);
+}
+
+/// Before the export too, because nothing starts without it.
+#[test]
+fn the_person_hears_about_the_launch_line_before_the_export() {
+    for id in ["pegasus", "pegasus-android"] {
+        let target = target(id);
+        assert!(target.before.iter().any(|text| text.contains("launch line")), "{id}");
+        let example = target.help.iter().find_map(|text| text.split_once(" launch: "));
+        let (_, example) = example.unwrap_or_else(|| panic!("{id} has no example"));
+        assert!(example.contains("{file.path}"), "{id}");
+    }
+}
+
+#[test]
 fn a_file_of_pegasus_in_another_encoding_is_left_alone() {
     let mut card = Card::default();
     card.0.insert(LIST.into(), b"game: Oc\xe9an\n".to_vec());
@@ -103,6 +125,12 @@ fn our_folders_join_those_in_the_settings_of_pegasus() {
     let mut card = Card::with(&[("config/game_dirs.txt", mine)]);
     card.update("pegasus", Some(r"D:\Games"), &games);
     assert_eq!(card.text("config/game_dirs.txt"), format!("{mine}D:/Games/roms/gba\r\n"));
+
+    // An editor put a byte order mark before the first folder.
+    let mine = "\u{feff}/home/ada/roms/gba\n/home/ada/roms/snes\n";
+    let mut card = Card::with(&[(settings, mine)]);
+    card.update("pegasus", Some("/home/ada"), &games);
+    assert_eq!(card.text(settings), mine);
 
     // Pegasus was started here, but nobody chose a folder yet.
     let mut card = Card::with(&[("pegasus-frontend/settings.txt", "")]);

@@ -30,15 +30,22 @@ folder_lists = [
   "Library/Preferences/pegasus-frontend/game_dirs.txt",
 ]
 close = ["pegasus-fe.exe", "pegasus-fe"]
+before = [
+  "The export can't know which program starts your games. They show up in Pegasus, but start only after you add a launch line to the metadata.pegasus.txt of each console. Lines that are there stay.",
+]
 steps = [
   "If Pegasus doesn't show the new consoles, add each folder in roms to its game directories in the settings.",
   "Start Pegasus again, or reload the games in its menu.",
-  "To start games, write a launch line below the collection line in each metadata.pegasus.txt. The next export keeps it.",
+]
+list_steps = [
+  "Where a metadata.pegasus.txt has no launch line, write one below its collection line. Without it the games don't start.",
 ]
 help = [
+  'An example of a launch line: launch: retroarch -L snes9x_libretro "{file.path}"',
   "Pegasus looks for metadata.pegasus.txt only in the folders in its settings, not in the folders below them.",
   "Pegasus shows only the highest number of players, and the first of January for a year alone. The file has what the vault has.",
   "If a metadata.txt lies beside our file and has one collection, the games join it and use its launch line.",
+  "Favourites are set in Pegasus itself, so the export leaves them out.",
   "Pegasus has no BIOS folder. Each emulator looks in its own.",
 ]
 not_established = [

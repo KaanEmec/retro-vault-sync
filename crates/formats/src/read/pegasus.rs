@@ -5,6 +5,7 @@
 mod tests;
 
 use super::card::{can_be_game, files_below, kind, relative, stem, without_tracks};
+use super::emulationstation::files::Files;
 use super::{ReadError, files_in, folders_in, holds_games, key, note, read_file, system_of};
 use crate::detect::Found;
 use crate::model::{
@@ -32,6 +33,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     if folders.is_empty() {
         folders = game_folders(&found.root);
     }
+    reader.allow(&folders);
     for folder in &folders {
         reader.folder(folder);
     }
@@ -91,6 +93,10 @@ fn game_folders(root: &Path) -> Vec<PathBuf> {
 
 struct Reader<'a> {
     found: &'a Found,
+    /// The chosen folder and the game folders. A list is text from anywhere, so nothing that it
+    /// names is followed out of them.
+    bases: Vec<PathBuf>,
+    files: Files,
     library: SourceLibrary,
     /// By key, so that each game is there once.
     entries: BTreeMap<String, SourceEntry>,
@@ -120,7 +126,20 @@ impl<'a> Reader<'a> {
             version: found.version.clone(),
             ..SourceLibrary::default()
         };
-        Reader { found, library, entries: BTreeMap::new(), genres: HashSet::new() }
+        Reader {
+            found,
+            bases: vec![found.root.clone()],
+            files: Files::new(&[&found.root]),
+            library,
+            entries: BTreeMap::new(),
+            genres: HashSet::new(),
+        }
+    }
+
+    /// The person's own settings can name folders outside the chosen one.
+    fn allow(&mut self, folders: &[PathBuf]) {
+        self.bases.extend_from_slice(folders);
+        self.files = Files::new(&self.bases.iter().map(PathBuf::as_path).collect::<Vec<_>>());
     }
 
     /// The folders that `game_dirs.txt` names.
@@ -134,12 +153,13 @@ impl<'a> Reader<'a> {
             }
         };
         let mut folders = Vec::new();
-        for line in String::from_utf8_lossy(&bytes).lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            match self.here(line).filter(|folder| folder.is_dir()) {
+        for line in lines(&bytes) {
+            let there = Path::new(&line);
+            let folder = match there.is_absolute() && there.is_dir() {
+                true => Some(there.to_path_buf()),
+                false => self.here(settings, &line),
+            };
+            match folder.filter(|folder| folder.is_dir()) {
                 Some(folder) if folders.contains(&folder) => {}
                 Some(folder) => folders.push(folder),
                 None => {
@@ -151,19 +171,20 @@ impl<'a> Reader<'a> {
         folders
     }
 
-    /// A whole path from the settings. One of another computer leads to the longest end of it
-    /// that is below the chosen folder.
-    fn here(&self, written: &str) -> Option<PathBuf> {
-        let path = PathBuf::from(written);
-        if path.is_absolute() && path.exists() {
-            return Some(path);
+    /// A path from the settings. A portable Pegasus writes it as seen from their folder. A whole
+    /// one of another computer leads to the longest end of it that is below the chosen folder.
+    fn here(&mut self, settings: &Path, written: &str) -> Option<PathBuf> {
+        if !pegasus::is_whole(written) {
+            return self.files.find(settings, &written.replace('\\', "/"));
         }
-        let parts: Vec<&str> = written.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
-        if parts.contains(&"..") {
-            return None;
-        }
-        let ends = (0..parts.len()).map(|skip| self.found.root.join(parts[skip..].join("/")));
-        ends.into_iter().find(|path| path.exists())
+        let own = self.on_this_computer(written);
+        own.or_else(|| self.files.find_device(&self.found.root, written))
+    }
+
+    fn on_this_computer(&mut self, whole: &str) -> Option<PathBuf> {
+        self.bases.iter().find_map(|base| {
+            self.files.find(base, Path::new(whole).strip_prefix(base).ok()?.to_str()?)
+        })
     }
 
     fn folder(&mut self, folder: &Path) {
@@ -220,6 +241,16 @@ impl<'a> Reader<'a> {
         let name = file_name(folder);
         let own = system_of(self.found, &name);
         let named: BTreeSet<&String> = files.iter().flat_map(|f| &f.consoles).flatten().collect();
+        let lost: BTreeSet<&str> =
+            files.iter().flat_map(|f| f.metadata.above()).map(|entry| entry.key.as_str()).collect();
+        if !lost.is_empty() {
+            let text = format!(
+                "Pegasus doesn't use lines above the first collection or game, and neither does \
+                 the import: {}.",
+                Vec::from_iter(lost).join(", ")
+            );
+            self.library.notes.push(note("skipped-lines", folder, text));
+        }
         if own.is_none() && named.len() > 1 {
             self.add_consoles_below(folder, files);
         } else {
@@ -232,7 +263,8 @@ impl<'a> Reader<'a> {
                 let is_folder = |e: &&Entry| matches!(&*e.key, "directory" | "directories");
                 for written in collection.iter().filter(is_folder).flat_map(|e| &e.values) {
                     let Some(more) = self.file(folder, written).filter(|path| path.is_dir()) else {
-                        let text = format!("It names the folder {written}, which isn't there.");
+                        let text =
+                            format!("It names the folder {written}, which isn't in this library.");
                         self.library.notes.push(note("folder-missing", &file.path, text));
                         continue;
                     };
@@ -302,23 +334,15 @@ impl<'a> Reader<'a> {
         self.library.systems.push(SourceSystem { folder, path: path.into(), system });
     }
 
-    /// A path as a metadata file writes it. The file doesn't have to be there.
-    fn file(&self, folder: &Path, written: &str) -> Option<PathBuf> {
-        let slashed = written.replace('\\', "/");
-        let joined = [written, &slashed].map(|written| plain(&folder.join(written)));
-        if let Some(there) = joined.iter().flatten().find(|path| path.exists()) {
-            return Some(there.clone());
-        }
-        let is_whole = slashed.starts_with('/') || slashed.get(1..3) == Some(":/");
-        match is_whole {
+    /// What a metadata file names, spelled as on the disk.
+    fn file(&mut self, folder: &Path, written: &str) -> Option<PathBuf> {
+        if pegasus::is_whole(written) {
+            let there = self.on_this_computer(written);
             // From another computer: what follows the folder's name.
-            true => {
-                let name = format!("/{}/", file_name(folder));
-                let at = slashed.rfind(&name)?;
-                plain(&folder.join(&slashed[at + name.len()..]))
-            }
-            false => joined.into_iter().last()?,
+            return there.or_else(|| self.files.find(folder, &relative_to(folder, written)?));
         }
+        let there = self.files.find(folder, written);
+        there.or_else(|| self.files.find(folder, &written.replace('\\', "/")))
     }
 
     /// The entry for a file in one of the console folders.
@@ -341,17 +365,16 @@ impl<'a> Reader<'a> {
         for written in game.files() {
             let path = self.file(folder, written);
             match path {
-                Some(path) if path.exists() => there.push(path),
-                _ if pegasus::is_address(written) => {
+                Some(path) => there.push(path),
+                None if pegasus::is_address(written) => {
                     let text = format!("{title} starts {written}, which is no file.");
                     say("entry-without-file", text);
                 }
-                path => {
-                    say(
-                        "entry-without-file",
-                        format!("{title} names {written}, which isn't there."),
-                    );
-                    missing.extend(path);
+                None => {
+                    let text = format!("{title} names {written}, which isn't in this library.");
+                    say("entry-without-file", text);
+                    let written = relative_to(folder, written);
+                    missing.extend(written.and_then(|written| plain(&folder.join(written))));
                 }
             }
         }
@@ -372,8 +395,10 @@ impl<'a> Reader<'a> {
         let paths = if is_unfiled { missing.into_iter().take(1).collect() } else { there };
         for path in paths {
             let Some(mut entry) = self.entry(&path) else {
-                let text = "The list names a game outside its console folder.";
-                self.library.notes.push(note("entry-outside", &path, text));
+                if !is_unfiled {
+                    let text = "The list names a game outside its console folder.";
+                    self.library.notes.push(note("entry-outside", &path, text));
+                }
                 continue;
             };
             if self.entries.contains_key(&entry.key) {
@@ -447,7 +472,7 @@ impl<'a> Reader<'a> {
                 to.extra.push((entry.key.clone(), written.clone()));
                 format!("{written} is on the web, so it isn't imported.")
             } else {
-                format!("The list names {written:?}, which isn't there.")
+                format!("The list names {written:?}, which isn't in this library.")
             };
             self.library.notes.push(note("media-without-file", &to.path, text));
         }
@@ -505,8 +530,7 @@ impl<'a> Reader<'a> {
                 own.chain(games.flat_map(|game| game.files().collect::<Vec<_>>())).collect();
             let mut list = SourceCollection { name: name.into(), ..SourceCollection::default() };
             for written in listed {
-                let path = self.file(folder, written).filter(|path| path.exists());
-                match path.and_then(|path| self.entry(&path)) {
+                match self.file(folder, written).and_then(|path| self.entry(&path)) {
                     Some(entry) if list.entries.contains(&entry.key) => {}
                     Some(entry) => list.entries.push(entry.key),
                     None => list.missing.push(written.into()),
@@ -526,11 +550,8 @@ impl<'a> Reader<'a> {
     fn favourites(&mut self, settings: &Path) {
         let list = settings.join("favorites.txt");
         let Ok(bytes) = read_file(&list) else { return };
-        for line in String::from_utf8_lossy(&bytes).lines().map(str::trim) {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let Some(entry) = self.here(line).and_then(|path| self.entry(&path)) else {
+        for line in lines(&bytes) {
+            let Some(entry) = self.here(settings, &line).and_then(|path| self.entry(&path)) else {
                 let text = format!("It names {line}, which isn't one of the games here.");
                 self.library.notes.push(note("favourite-without-file", &list, text));
                 continue;
@@ -538,6 +559,23 @@ impl<'a> Reader<'a> {
             let entry = self.entries.entry(entry.key.clone()).or_insert(entry);
             entry.fields.insert(Field::Favorite, "true".into());
         }
+    }
+}
+
+/// The lines of a file with settings, without its comments.
+fn lines(bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let lines = text.strip_prefix('\u{feff}').unwrap_or(&text).lines().map(str::trim);
+    lines.filter(|line| !line.is_empty() && !line.starts_with('#')).map(Into::into).collect()
+}
+
+/// A path as seen from the folder of a metadata file, with `/` in it. The device's own root isn't
+/// known, but the folder's name is. `None` for a whole path without it.
+fn relative_to(folder: &Path, written: &str) -> Option<String> {
+    let slashed = written.replace('\\', "/");
+    match pegasus::is_whole(written) {
+        true => pegasus::after_folder(&slashed, &file_name(folder)).map(Into::into),
+        false => Some(slashed),
     }
 }
 

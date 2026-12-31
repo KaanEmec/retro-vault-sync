@@ -52,8 +52,8 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `other-list`, `own-command`,
-/// `settings-file-missing`, `shared-entry`, `shared-picture`, `shared-title`,
+/// Codes of the notes: `emulator-left-out`, `not-started`, `other-collection`, `other-list`,
+/// `own-command`, `settings-file-missing`, `shared-entry`, `shared-picture`, `shared-title`,
 /// `title-shortened`.
 pub fn render(
     target: &Target,

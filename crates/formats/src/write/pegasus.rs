@@ -23,8 +23,12 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
     }
     let collection = collection(games[0], &others);
     let old = out.read(&path);
-    let Ok(Merged { bytes, joined }) =
-        pegasus::render(target, &folder, &collection, games, old.as_deref())
+    let is_there = |file: &str| {
+        let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
+        (out.destination.files)(folder).iter().any(|there| there == name)
+    };
+    let Ok(Merged { bytes, joined, also_in }) =
+        pegasus::render(target, &folder, &collection, games, old.as_deref(), &is_there)
     else {
         return out.leave_alone(path);
     };
@@ -33,13 +37,22 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
         let text = format!("The list has this file as a part of {title}, and that stays so.");
         out.note("shared-entry", &folder, games[index], text);
     }
-    let mut named: HashMap<&str, &str> = HashMap::new();
+    if !also_in.is_empty() {
+        let text = format!(
+            "New games in this list are also in {}, because Pegasus puts a game into every \
+             collection above it.",
+            also_in.join(" and ")
+        );
+        out.note("other-collection", &folder, games[0], text);
+    }
+    let mut named: HashMap<String, &str> = HashMap::new();
     for (name, other) in &others {
         let files = other.games().flat_map(|game| game.files().collect::<Vec<_>>());
-        named.extend(files.map(|file| (file.trim_start_matches("./"), name.as_str())));
+        let files = files.filter_map(|file| pegasus::file_in(&folder, file));
+        named.extend(files.map(|file| (file.to_lowercase(), name.as_str())));
     }
     for game in games {
-        if let Some(name) = named.get(game.entry.as_str()) {
+        if let Some(name) = named.get(&format!("{folder}/{}", game.entry).to_lowercase()) {
             let text = format!(
                 "{name} beside it names this game too and stays as it is. Pegasus may show the \
                  details from there."
@@ -85,7 +98,8 @@ pub(super) fn add_folders(out: &mut Output, root: &str, list: &str, games: &[&Ex
     let old = out.read(list).unwrap_or_default();
     let Ok(text) = std::str::from_utf8(&old) else { return out.leave_alone(list.into()) };
     let same = |line: &str| same_path(line.trim().trim_end_matches(['/', '\\']));
-    let mut known: BTreeSet<String> = text.lines().map(same).collect();
+    let without_mark = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut known: BTreeSet<String> = without_mark.lines().map(same).collect();
     let line_end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut new = text.to_string();
     for game in games {
