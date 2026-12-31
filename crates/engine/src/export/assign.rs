@@ -112,13 +112,10 @@ impl<'a> Assigner<'a> {
         }
         let Some((entry, copy)) = self.others.copy_of(draft.game.release) else { return false };
         let base = place(self.target, &self.target.roms.path, &draft.game.listed);
-        let below = format!("{}/", apps::whole(self.there.0, &base));
-        let below = |path: &'_ str| path.strip_prefix(&below).map(String::from);
-        let (Some(entry), Some(paths)) =
-            (below(entry), copy.iter().map(|f| below(&f.path)).collect::<Option<Vec<_>>>())
-        else {
-            return false;
-        };
+        let folder = format!("{}/", apps::whole(self.there.0, &base));
+        let below = |path: &str| path.strip_prefix(&folder).map(String::from);
+        let paths: Option<Vec<String>> = copy.iter().map(|file| below(&file.path)).collect();
+        let (Some(entry), Some(paths)) = (below(entry), paths) else { return false };
         for (path, other) in paths.into_iter().zip(copy) {
             let path = format!("{base}/{path}");
             let file = PlannedFile {
