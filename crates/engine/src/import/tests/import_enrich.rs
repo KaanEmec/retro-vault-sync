@@ -488,8 +488,8 @@ fn undo_brings_back_every_detail_and_main_picture_and_takes_away_what_the_import
     let first = Card::new();
     let (_vault_dir, vault) = orbit_in_vault(&first);
     let before = looks(&release(&vault, "Orbit"));
-    let (files_before, paths_before) =
-        (vault.catalog.file_count().unwrap(), Snapshot::take(vault.root()));
+    let files = || ["roms", "media"].map(|folder| Snapshot::take(&vault.root().join(folder)));
+    let (files_before, paths_before) = (vault.catalog.file_count().unwrap(), files());
     let second = second_card();
     let card_before = second.snapshot();
     let report = start(&vault, &second.read(), &rule_for_all(Rule::Overwrite), &()).unwrap();
@@ -513,10 +513,10 @@ fn undo_brings_back_every_detail_and_main_picture_and_takes_away_what_the_import
     assert_eq!(looks(&release(&vault, "Orbit")), before);
     assert!(!vault.resolve(&new_cover).unwrap().exists(), "the new cover went to the bin");
     assert_eq!(vault.catalog.file_count().unwrap(), files_before);
-    let diff = paths_before.diff(&Snapshot::take(vault.root()));
-    let is_game_or_media = |path: &&String| path.starts_with("roms/") || path.starts_with("media/");
-    let moved: Vec<_> = diff.added.iter().chain(&diff.removed).filter(is_game_or_media).collect();
-    assert!(moved.is_empty(), "{moved:?}");
+    for (before, after) in paths_before.iter().zip(files()) {
+        let diff = before.diff(&after);
+        assert!(diff.added.is_empty() && diff.removed.is_empty(), "{diff:?}");
+    }
     assert!(card_before.diff(&second.snapshot()).is_empty(), "the source is untouched");
     assert_eq!(undo_preview(&vault).unwrap(), None, "nothing is left to undo");
 }
