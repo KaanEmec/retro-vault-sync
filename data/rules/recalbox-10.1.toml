@@ -7,6 +7,7 @@ id = "recalbox-10.1"
 name = "Recalbox 10.1 or later"
 product = "recalbox"
 writer = "gamelist"
+only_read = true
 runs_on = ["card"]
 version = "10.1.2"
 sources = [

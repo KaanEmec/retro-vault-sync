@@ -10,7 +10,7 @@ use super::recalbox;
 use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
-use crate::model::{Field, SourceEntry, SourceLibrary, SourceMedia};
+use crate::model::{Field, Fields, SourceEntry, SourceLibrary, SourceMedia};
 use crate::paths::file_stem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -66,7 +66,8 @@ pub(super) fn read(
             };
             choices.apply(&system.name, &relative, &mut game);
             if product == "recalbox" {
-                recalbox::overrides(&system.path, &system.name, &relative, files, &mut game);
+                let (home, path, name) = (&layout.home, &system.path, &system.name);
+                recalbox::overrides(home, path, name, &relative, files, &mut game, library);
             }
             for (tag, written) in &entry.media {
                 let Some(path) = media_file(layout, product, system, written, files) else {
@@ -92,7 +93,7 @@ pub(super) fn read(
                 library.unfiled.push(game);
             }
         }
-        join_hidden_discs(&mut games, product == "recalbox", files, &mut removed);
+        join_hidden_discs(&mut games, product == "recalbox", files, library, &mut removed);
         library.entries.append(&mut games);
     }
     removed
@@ -277,11 +278,13 @@ impl Choices {
 
 /// A launcher without a filter for disc files lists them beside their playlist, so people hide
 /// them. Those entries are part of the game, not games of their own. Recalbox leaves out every
-/// file that a playlist or cue sheet names, hidden or not.
+/// file that a playlist or cue sheet names, hidden or not. So a disc there can have been a game
+/// with details of its own, which fill what the game doesn't have.
 fn join_hidden_discs(
     games: &mut Vec<SourceEntry>,
     all: bool,
     files: &mut Files,
+    library: &mut SourceLibrary,
     removed: &mut Removed,
 ) {
     let mut owners = Removed::new();
@@ -304,9 +307,41 @@ fn join_hidden_discs(
                     game.media.push(media);
                 }
             }
+            if all {
+                let left = fill_from_disc(game, disc.fields, disc.raw);
+                if !left.is_empty() {
+                    let text = format!(
+                        "This disc has details that differ from those of its game {}. They aren't \
+                         taken over: {}.",
+                        game.key,
+                        left.join(", ")
+                    );
+                    library.notes.push(note("disc-details-left-out", &disc.path, text));
+                }
+            }
         }
         removed.insert(disc.path, owner);
     }
+}
+
+/// Returns the names of the details where the game has another value.
+fn fill_from_disc(game: &mut SourceEntry, fields: Fields, mut raw: Fields) -> Vec<String> {
+    let mut left = Vec::new();
+    for (field, value) in fields {
+        // These say something about the disc alone.
+        if matches!(field, Field::Title | Field::Hidden) {
+            continue;
+        }
+        match game.fields.get(&field) {
+            None => {
+                game.fields.insert(field, value);
+                game.raw.extend(raw.remove_entry(&field));
+            }
+            Some(own) if *own != value => left.push(field.as_str().replace('_', " ")),
+            Some(_) => {}
+        }
+    }
+    left
 }
 
 /// The files a playlist or cue sheet names, and those that these name.

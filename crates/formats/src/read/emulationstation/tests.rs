@@ -41,7 +41,9 @@ fn extra(game: &SourceEntry, name: &str) -> Option<String> {
 
 /// Kind, path below `root` and whether the kind is a guess.
 fn media(game: &SourceEntry, root: &Path) -> Vec<(MediaType, String, bool)> {
-    let below = |path: &Path| path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+    let below = |path: &Path| {
+        path.strip_prefix(root).unwrap().to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")
+    };
     game.media.iter().map(|m| (m.kind, below(&m.path), m.guessed)).collect()
 }
 

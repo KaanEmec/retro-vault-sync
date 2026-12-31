@@ -202,3 +202,140 @@ fn a_roms_folder_alone_is_read_too() {
     assert_eq!(keys(&got), ["gb/V.gb"]);
     assert_eq!(field(&got.entries[0], Field::Favorite), Some("true"));
 }
+
+#[test]
+fn a_manual_or_logo_from_another_scraper_does_not_settle_the_version() {
+    let tags =
+        "<manual>V.pdf</manual><logo>V.png</logo><map>V.png</map><thumbnail>V.png</thumbnail>";
+    let list = games(&game("V.gb", tags));
+    let files = [("roms/gb/gamelist.xml", &*list), ("roms/gb/V.pdf", "x"), ("roms/gb/V.png", "x")];
+    let (_card, found) = detected(&files);
+    let got = read(&found).unwrap();
+    assert_eq!((got.version.as_deref(), noted(&got, "version-unknown").len()), (None, 1));
+
+    for tags in ["<box>V.png</box>", "<maps><map path=\"V.png\"/></maps>", "<tips>V.pdf</tips>"] {
+        let list = games(&game("V.gb", tags));
+        let (_card, found) = detected(&[("roms/gb/gamelist.xml", &list), files[1], files[2]]);
+        let got = read(&found).unwrap();
+        assert_eq!(got.version.as_deref(), Some("10.1 or later"), "{tags}");
+        assert!(noted(&got, "version-unknown").is_empty(), "{tags}");
+    }
+}
+
+#[test]
+fn options_that_only_recalbox_has_are_kept_and_others_are_named_without_their_values() {
+    let own = "psx.shaders=crt\nglobal.hdmode=1\npsx.widescreenmode=1\nglobal.showfps=1\n\
+               psx.args=--secret\nglobal.retroachievements.password=secret\nsnes.odd=secret\n";
+    let list = games(&format!("{}{}", game("Sea/A.chd", ""), game("Sea/B.chd", "")));
+    let card = card(&[
+        ("roms/psx/Sea/A.chd", "x"),
+        ("roms/psx/Sea/B.chd", "x"),
+        ("roms/psx/Sea/.recalbox.conf", own),
+        ("roms/psx/gamelist.xml", &list),
+    ]);
+    let found = library("recalbox", card.path());
+    for game in &found.entries {
+        let kept: Vec<_> = game.extra.iter().map(|(name, value)| (&**name, &**value)).collect();
+        assert_eq!(
+            kept,
+            [("shaders", "crt"), ("hdmode", "1"), ("widescreenmode", "1"), ("showfps", "1")]
+        );
+    }
+    assert_eq!(
+        noted(&found, "settings-left-out"),
+        [".recalbox.conf has settings that aren't kept: args, retroachievements.password."],
+        "once, not for each game"
+    );
+    assert!(!serde_json::to_string(&found).unwrap().contains("secret"));
+}
+
+#[test]
+fn settings_above_the_consoles_count_except_for_the_emulator() {
+    let card = card(&[
+        ("roms/.recalbox.conf", "global.ratio=16/9\nglobal.smooth=1\nsnes.core=other\n"),
+        ("roms/snes/.recalbox.conf", "global.smooth=0\n"),
+        ("roms/snes/A.zip", "x"),
+        ("roms/snes/gamelist.xml", &games(&game("A.zip", "<core>snes9x</core>"))),
+    ]);
+    let found = library("recalbox", card.path());
+    let game = &found.entries[0];
+    assert_eq!(extra(game, "ratio").as_deref(), Some("16/9"));
+    assert_eq!(extra(game, "smooth").as_deref(), Some("0"));
+    assert_eq!(field(game, Field::Core), Some("snes9x"));
+}
+
+#[test]
+fn details_of_a_disc_go_to_its_game_and_what_differs_is_noted() {
+    let list = games(&format!(
+        "{}{}{}",
+        game("Voy.m3u", "<name>Voyage</name><rating>0.5</rating>"),
+        game(
+            "Voy (Disc 1).chd",
+            "<name>Voyage D1</name><playcount>9</playcount><desc>mine</desc><rating>0.80</rating>"
+        ),
+        game("Voy (Disc 2).chd", "<hidden>true</hidden><desc>mine</desc>"),
+    ));
+    let card = card(&[
+        ("roms/psx/Voy.m3u", "Voy (Disc 1).chd\nVoy (Disc 2).chd\n"),
+        ("roms/psx/Voy (Disc 1).chd", "x"),
+        ("roms/psx/Voy (Disc 2).chd", "x"),
+        ("roms/psx/gamelist.xml", &list),
+        ("roms/psx/gamelist-userdata.ini", "Voy (Disc 1).chd:favorite=true,timeplayed=500\n"),
+    ]);
+    let found = library("recalbox", card.path());
+    let [game] = &found.entries[..] else { panic!("{:?}", found.entries) };
+    let fields: Vec<_> = game.fields.iter().map(|(field, value)| (*field, &**value)).collect();
+    let expected = [
+        (Field::Title, "Voyage"),
+        (Field::Description, "mine"),
+        (Field::Rating, "0.5"),
+        (Field::Favorite, "true"),
+        (Field::PlayCount, "9"),
+        (Field::PlayTime, "500"),
+    ];
+    assert_eq!(fields, expected);
+    let notes = noted(&found, "disc-details-left-out");
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].ends_with("taken over: rating."), "{}", notes[0]);
+}
+
+#[test]
+fn each_port_has_a_list_of_its_own() {
+    let list = games(&game("doom1.wad", "<name>Pit</name><favorite>true</favorite>"));
+    let card = card(&[
+        ("roms/ports/Pit/doom1.wad", "x"),
+        ("roms/ports/Pit/gamelist.xml", &list),
+        ("roms/ports/Empty/x.pak", "x"),
+        ("roms/ports/readme.txt", "x"),
+    ]);
+    let found = library("recalbox", card.path());
+    let folders: Vec<_> = found.systems.iter().map(|s| (&*s.folder, &s.system)).collect();
+    assert_eq!(folders, [("ports", &None)], "one question for all ports");
+    assert_eq!(keys(&found), ["ports/Pit/doom1.wad"]);
+    assert_eq!(field(&found.entries[0], Field::Favorite), Some("true"));
+}
+
+#[test]
+fn an_empty_value_in_the_ini_file_takes_back_the_one_in_the_list() {
+    let tags = "<favorite>true</favorite><emulator>libretro</emulator><core>snes9x</core>";
+    let card = card(&[
+        ("roms/snes/A.zip", "x"),
+        ("roms/snes/gamelist.xml", &games(&game("A.zip", tags))),
+        ("roms/snes/gamelist-userdata.ini", "A.zip:favorite=,emulator=,core=\r\n"),
+    ]);
+    assert!(library("recalbox", card.path()).entries[0].fields.is_empty());
+}
+
+#[test]
+fn the_share_on_an_external_drive_is_found_from_the_drive() {
+    let card = card(&[
+        ("recalbox/system/recalbox.conf", ""),
+        ("recalbox/system/.share.version", "10.0.7"),
+        ("recalbox/roms/gb/V.gb", "x"),
+    ]);
+    let found = detect(card.path()).remove(0);
+    assert_eq!(
+        (found.root, found.targets),
+        (card.path().join("recalbox"), vec!["recalbox-10.0".into()])
+    );
+}

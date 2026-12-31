@@ -68,6 +68,17 @@ pub(super) fn find(
                 path: path.clone(),
                 system,
             });
+            // Each port of Recalbox is a system with a list of its own.
+            if product == "recalbox" && name == "ports" {
+                for port in files::sorted(&path) {
+                    let Some(path) = files.find(&path, &port).filter(|path| path.is_dir()) else {
+                        continue;
+                    };
+                    let list = self::list(layout, &port, &path, files, library);
+                    let folder = format!("{folder}/{port}");
+                    found.push(Found { name: port, folder, path, list });
+                }
+            }
             found.push(Found { name, folder, path, list });
         }
     }

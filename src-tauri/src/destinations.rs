@@ -89,6 +89,10 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         Some(_) => detect::detect(&path).into_iter().find(|found| found.product != "folders"),
         None => None,
     };
+    let found = found.map(|mut found| {
+        found.targets.retain(|id| rules::get(id).is_some_and(|target| !target.only_read));
+        found
+    });
     let is_unsupported = found.as_ref().is_some_and(|found| found.targets.is_empty());
     let detected = found.and_then(|found| {
         // The same signs can stand for several systems. This computer's own comes first.
@@ -126,7 +130,7 @@ pub fn problem_name(problem: Problem) -> &'static str {
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {
-    Ok(rules::all().iter().map(target).collect())
+    Ok(rules::all().iter().filter(|target| !target.only_read).map(target).collect())
 }
 
 pub fn target(target: &Target) -> ExportTarget {

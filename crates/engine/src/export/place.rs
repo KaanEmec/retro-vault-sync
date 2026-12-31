@@ -239,7 +239,15 @@ fn notices(
         notices.push(Notice::NotPrepared);
     }
     notices.extend(second.map(|drive| Notice::SecondCard { name: drive.name }));
-    if let Some(found) = version.filter(|found| !target.version.contains(found)) {
+    // `10 or later` can be the version of the rules, and `9.2.3-Pulstar` is 9.2.3 by its name.
+    let is_named = |rest: &str| {
+        rest.strip_prefix('-').is_some_and(|name| name.starts_with(char::is_alphabetic))
+    };
+    let same = |found: &str| {
+        target.version.contains(found.trim_end_matches(" or later"))
+            || found.strip_prefix(&target.version).is_some_and(is_named)
+    };
+    if let Some(found) = version.filter(|found| !same(found)) {
         let rules = target.version.clone();
         notices.push(Notice::OtherVersion { found: found.into(), rules });
     }
@@ -303,6 +311,15 @@ mod tests {
         assert!(found[0].text().contains("GAMES2"));
         assert!(found[1].text().contains("9.9") && found[1].text().contains("4.3.1-1"));
         assert_eq!(notices(onion, true, true, Some("4.3.1-1"), None), []);
+        assert_eq!(notices(onion, true, true, Some("4.3.1-2"), None).len(), 1);
+    }
+
+    #[test]
+    fn a_version_with_its_name_or_an_open_one_is_no_other_version() {
+        let of = |id: &str, found| notices(rules::get(id).unwrap(), true, true, Some(found), None);
+        assert_eq!(of("recalbox-9", "9.2.3-Pulstar"), []);
+        assert_eq!(of("recalbox-10.0", "10 or later"), []);
+        assert_eq!(of("recalbox-9", "9.1-Pulstar").len(), 1);
     }
 
     #[test]

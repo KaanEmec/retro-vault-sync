@@ -2,15 +2,44 @@
 //! folders and single games, and the version that last started from the share.
 
 use super::super::{note, read_file};
-use super::choices::KEPT;
 use super::files::Files;
 use crate::gamelist::{self, Dialect, List};
-use crate::model::{Field, SourceEntry, SourceLibrary};
+use crate::model::{Field, Note, SourceEntry, SourceLibrary};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Tags that Recalbox writes from 10.1 on. `map` comes from `maps`.
-const SINCE_10_1: [&str; 5] = ["box", "logo", "manual", "map", "tips"];
+/// Tags that Recalbox writes from 10.1 on and no other program or scraper does. `logo`, `manual`
+/// and a plain `map` are in lists of others too.
+const SINCE_10_1: [&str; 3] = ["box", "maps", "tips"];
+
+/// What `Emulator.py` reads of a game's settings, without paths, commands, names and passwords.
+const OPTIONS: [&str; 23] = [
+    "emulator",
+    "core",
+    "ratio",
+    "videomode",
+    "shaders",
+    "shaderset",
+    "smooth",
+    "rewind",
+    "autosave",
+    "integerscale",
+    "hdmode",
+    "widescreenmode",
+    "showfps",
+    "vulkandriver",
+    "quitpresstwice",
+    "recalboxoverlays",
+    "runahead",
+    "reducelatency",
+    "rumble",
+    "forcefeedback",
+    "autoblitter",
+    "crthandheldformat",
+    "translate",
+];
+
+const LEFT_OUT: &str = "settings-left-out";
 
 /// Adds the user data beside the list, which wins over it, and gives checksums one form. What the
 /// list shows about the version goes into `library.version` when the share names none.
@@ -28,8 +57,9 @@ pub(super) fn list(list: &mut List, system: &Path, files: &mut Files, library: &
     for entry in &mut list.entries {
         checksums(&mut entry.extra);
     }
-    let tags = list.entries.iter().flat_map(|entry| &entry.media);
-    let newer = tags.clone().any(|(tag, _)| SINCE_10_1.contains(&tag.as_str()));
+    // `maps` holds elements, so it is among the extras.
+    let mut tags = list.entries.iter().flat_map(|entry| entry.media.iter().chain(&entry.extra));
+    let newer = tags.any(|(tag, _)| SINCE_10_1.contains(&tag.as_str()));
     let version = &mut library.version;
     if newer && !version.as_deref().is_some_and(named) {
         *version = Some("10.1 or later".into());
@@ -75,15 +105,22 @@ fn checksums(extra: &mut Vec<(String, String)>) {
 
 /// `.recalbox.conf` in each folder from the system folder to the game's, then
 /// `<file>.recalbox.conf`. A deeper file wins, and `psx.ratio` wins over `global.ratio`. They also
-/// win over the lists, as in `EmulatorManager.cpp`.
+/// win over the lists, as in `EmulatorManager.cpp`. Files above the system folder count too, but
+/// not for the emulator: only `configOverriding.py` starts at the root.
 pub(super) fn overrides(
+    home: &Path,
     system: &Path,
     name: &str,
     file: &str,
     files: &mut Files,
     game: &mut SourceEntry,
+    library: &mut SourceLibrary,
 ) {
-    let mut chain = vec![files.find(system, ".recalbox.conf")];
+    let above = system.ancestors().skip(1).take_while(|folder| folder.starts_with(home));
+    let mut chain: Vec<_> = above.map(|folder| files.find(folder, ".recalbox.conf")).collect();
+    chain.reverse();
+    let only_options = chain.len();
+    chain.push(files.find(system, ".recalbox.conf"));
     let mut folder = system.to_path_buf();
     let parts: Vec<&str> = file.split('/').collect();
     for part in &parts[..parts.len() - 1] {
@@ -92,7 +129,9 @@ pub(super) fn overrides(
     }
     chain.push(files.find(system, &format!("{file}.recalbox.conf")));
     let (mut own, mut global) = (HashMap::new(), HashMap::new());
-    for path in chain.into_iter().flatten().filter(|path| path.is_file()) {
+    for (level, path) in chain.into_iter().enumerate() {
+        let Some(path) = path.filter(|path| path.is_file()) else { continue };
+        let mut left_out = Vec::new();
         let bytes = read_file(&path).unwrap_or_default();
         for line in String::from_utf8_lossy(&bytes).lines() {
             let line = line.trim();
@@ -101,21 +140,31 @@ pub(super) fn overrides(
                 continue;
             };
             let Some((scope, option)) = key.trim().split_once('.') else { continue };
-            let (Some(option), value) = (KEPT.iter().find(|kept| **kept == option), value.trim())
-            else {
+            let value = value.trim();
+            if value.is_empty() || scope != "global" && scope != name {
+                continue;
+            }
+            let Some(option) = OPTIONS.iter().find(|kept| **kept == option) else {
+                left_out.push(option.to_string());
                 continue;
             };
-            if value.is_empty() {
+            if level < only_options && matches!(*option, "emulator" | "core") {
                 continue;
             }
             match scope {
                 "global" => global.insert(*option, value.to_string()),
-                _ if scope == name => own.insert(*option, value.to_string()),
-                _ => None,
+                _ => own.insert(*option, value.to_string()),
             };
         }
+        // A folder's file is read for each of its games.
+        let is_noted = |note: &Note| note.code == LEFT_OUT && note.path.as_ref() == Some(&path);
+        if !left_out.is_empty() && !library.notes.iter().any(is_noted) {
+            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into());
+            let text = format!("{name} has settings that aren't kept: {}.", left_out.join(", "));
+            library.notes.push(note(LEFT_OUT, &path, text));
+        }
     }
-    for option in KEPT {
+    for option in OPTIONS {
         let Some(value) = own.get(option).or(global.get(option)) else { continue };
         match option {
             "emulator" => game.fields.insert(Field::Emulator, value.clone()),

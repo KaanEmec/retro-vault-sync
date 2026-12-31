@@ -43,6 +43,9 @@ pub struct Target {
     /// Name of the software shared by its variants, such as `es-de`.
     pub product: String,
     pub writer: Writer,
+    /// The app reads its libraries, but can't write them right yet, so nobody is offered it.
+    #[serde(default)]
+    pub only_read: bool,
     /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`.
     pub runs_on: Vec<String>,
     /// Version the rules were taken from.
