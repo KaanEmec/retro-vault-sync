@@ -88,8 +88,8 @@ fn a_renamed_platform_is_found_by_its_scrape_as_then_by_its_name() {
 #[test]
 fn launchbox_s_alternate_names_are_found_without_asking() {
     assert_eq!(ALTERNATES.len(), 431);
-    assert!(ALTERNATES.iter().all(|row| row.iter().all(|cell| !cell.trim().is_empty())));
-    assert_eq!(alternate("ms xbox"), Some("Microsoft Xbox"));
+    assert!(ALTERNATES.iter().all(|[platform, name, _]| !platform.is_empty() && !name.is_empty()));
+    assert_eq!(alternate("ms xbox").unwrap()[0], "Microsoft Xbox");
     assert_eq!(id(system("MS Xbox", None)), Some("xbox"));
     assert_eq!(id(system("Studio II", None)), Some("studio2"));
     assert_eq!(id(system("NEC PC Engine", None)), Some("pcengine"));
@@ -99,9 +99,29 @@ fn launchbox_s_alternate_names_are_found_without_asking() {
     // An alternate of two platforms is no answer.
     assert_eq!(alternate("NES/Famicom"), None);
     // A loose alternate that a folder name contradicts is asked.
-    assert_eq!(alternate("MSX 2"), Some("Microsoft MSX"));
+    assert_eq!(alternate("MSX 2").unwrap()[0], "Microsoft MSX");
     assert_eq!(id(system("MSX 2", None)), None);
     assert_eq!(id(system("Super Game Boy", None)), None);
+}
+
+/// LaunchBox lists these under a platform that is another console in the vault, or under one of
+/// several that they could mean.
+#[test]
+fn an_alternate_name_of_another_console_leads_to_that_one_or_is_asked() {
+    for name in ["Tandy TRS-80 Color Computer", "Tandy TRS-80 Color", "TRS-80 Color Computer"] {
+        assert_eq!(id(system(name, None)), Some("coco"), "{name}");
+    }
+    assert_eq!(id(system("TRS-80", None)), Some("trs-80"));
+    for name in ["Windows 3.1", "Microsoft Windows 3.11", "win16", "Windows 3.X"] {
+        assert_eq!(id(system(name, None)), Some("windows3x"), "{name}");
+    }
+    assert_eq!(id(system("Windows 95", None)), Some("windows"));
+    for name in ["CD", "Nintendo", "Atari", "Commodore", "Philips", "Tandy", "Amstrad"] {
+        assert_eq!(id(system(name, None)), None, "{name}");
+    }
+    for [_, name, console] in ALTERNATES.iter().filter(|row| !row[2].is_empty()) {
+        assert!(*console == "ask" || systems::get(console).is_some(), "{name}: {console}");
+    }
 }
 
 #[test]
@@ -178,15 +198,6 @@ fn every_region_folder_has_a_vault_region() {
     assert_eq!(region_folder("USA"), Some("North America"));
     assert_eq!(region_folder("Netherlands"), Some("Holland"));
     assert_eq!(region_folder("Taiwan"), None);
-}
-
-#[test]
-fn art_of_platforms_and_caches_is_no_platform() {
-    assert!(is_platform_image_folder("Sony Playstation"));
-    for folder in ["Platforms", "Playlists", "Platform Categories", "Media Packs", "Cache-Resized"]
-    {
-        assert!(!is_platform_image_folder(folder), "{folder}");
-    }
 }
 
 #[test]

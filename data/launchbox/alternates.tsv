@@ -1,9 +1,9 @@
-platform	alternate
+platform	alternate	system
 RCA Studio II	Studio II
 Nintendo Famicom Disk System	NES/Famicom
 Nintendo Game & Watch	Game and Watch
 Microsoft Xbox	MS Xbox
-Tandy TRS-80	Tandy
+Tandy TRS-80	Tandy	ask
 PC Engine SuperGrafx	NEC SuperGrafx
 EACA EG2000 Colour Genie	EG2000 Color Genie
 Mattel Aquarius	Aquarius
@@ -81,7 +81,7 @@ Sega Genesis	Sega Mega Drive
 Dragon 32/64	Dragon 32-64
 Commodore 64	C64
 Commodore Amiga CD32	Amiga CD32
-Amstrad CPC	Amstrad
+Amstrad CPC	Amstrad	ask
 Magnavox Odyssey 2	Magnavox Odyssey ²
 SNK Neo Geo CD	NGCD
 SNK Neo Geo CD	SNK NeoGeo CD
@@ -125,7 +125,7 @@ Windows	Microsoft Windows 8.1
 Web Browser	Browser
 Windows	Microsoft Windows ME
 SNK Neo Geo AES	Advanced Entertainment System
-Atari 2600	Atari
+Atari 2600	Atari	ask
 Commodore 64	Comm. 64
 Sony Playstation 2	Play Station 2
 Windows	Microsoft Windows 10
@@ -172,15 +172,15 @@ Fujitsu FM-7	FM7
 Commodore VIC-20	VIC-20
 Magnavox Odyssey 2	Odyssey ²
 Philips CD-i	CD-i
-Tandy TRS-80	Tandy TRS-80 Color Computer
-Commodore 64	Commodore
+Tandy TRS-80	Tandy TRS-80 Color Computer	coco
+Commodore 64	Commodore	ask
 Apogee BK-01	Apogey BK01
-Windows	Microsoft Windows 3.0
+Windows	Microsoft Windows 3.0	windows3x
 Atari 5200	SuperSystem
 Atari 5200	Atari 5200 SuperSystem
 Aamber Pegasus	Pegasus
 Camputers Lynx	Camputers
-Windows	Windows 3.0
+Windows	Windows 3.0	windows3x
 NEC TurboGrafx-16	NEC TurboGrafx
 Oric Atmos	Atmos
 Atari 7800	Atari ProSystem
@@ -207,7 +207,7 @@ Nintendo Entertainment System	Famicom
 Nintendo Entertainment System	NES/Famicom
 Nintendo GameCube	Nintendo Game Cube
 Nintendo Famicom Disk System	Famicom Disk System
-Windows	Win16
+Windows	Win16	windows3x
 SAM Coupé	Coupé
 Windows	Microsoft Windows 8
 Web Browser	Internet Explorer
@@ -293,10 +293,10 @@ SNK Neo Geo CD	Neo-Geo CD
 Windows	Windows 8.1
 Sega SG-1000	SG1000
 Microsoft MSX	MSX 2+
-Tandy TRS-80	Tandy TRS-80 Color
+Tandy TRS-80	Tandy TRS-80 Color	coco
 SNK Neo Geo AES	Neo Geo
 Nintendo Game & Watch	Game & Watch
-Windows	Windows 3.1
+Windows	Windows 3.1	windows3x
 Sony Playstation 2	Sony Play Station 2
 SNK Neo Geo AES	SNK NeoGeo
 Tiger Game.com	Tiger Game com
@@ -318,7 +318,7 @@ Nintendo Game Boy Color	Nintendo GBC
 Microsoft MSX2	MSX2
 Philips CD-i	Compact Disc Interactive
 Apogee BK-01	Apogee BK01
-Windows	Microsoft Windows 3.11
+Windows	Microsoft Windows 3.11	windows3x
 Sinclair ZX Spectrum	Spectrum
 SNK Neo Geo Pocket Color	NeoGeo Color
 Atari 5200	5200
@@ -350,7 +350,7 @@ Fairchild Channel F	Channel F
 Amstrad CPC	Colour Personal Computer
 Fujitsu FM Towns Marty	FM Towns Marty
 Microsoft MSX	MSX
-Philips CD-i	Philips
+Philips CD-i	Philips	ask
 GamePark GP32	GamePark 32
 Microsoft MSX	MSX Laserdisc
 Bally Astrocade	Bally Professional Arcade
@@ -369,7 +369,7 @@ NEC TurboGrafx-CD	PC Engine CD
 Super Nintendo Entertainment System	Super Famicom
 Sony Playstation	Sony Play Station
 Super Nintendo Entertainment System	SNES
-Sega CD	CD
+Sega CD	CD	ask
 Nintendo 64DD	Nintendo 64
 SNK Neo Geo Pocket Color	SNK Neo-Geo Pocket Color
 Windows	Microsoft Windows
@@ -382,8 +382,8 @@ WonderSwan	Bandai WonderSwan
 Tapwave Zodiac	Zodiac 2
 Nintendo Game & Watch	Nintendo Game and Watch
 Sega ST-V	ST-V
-Windows	Microsoft Windows 3.1
-Nintendo Entertainment System	Nintendo
+Windows	Microsoft Windows 3.1	windows3x
+Nintendo Entertainment System	Nintendo	ask
 Casio PV-1000	PV-1000
 Emerson Arcadia 2001	Emerson Arcadia
 Commodore 64	Comm 64
@@ -399,7 +399,7 @@ PC Engine SuperGrafx	SuperGrafx
 Amstrad CPC	Color Personal Computer
 MS-DOS	IBM DOS
 Taito Type X	Type X
-Windows	Windows 3.11
+Windows	Windows 3.11	windows3x
 Sony Playstation 2	Playstation 2
 SNK Neo Geo AES	SNK Neo-Geo AES
 Sony Playstation 2	PS2

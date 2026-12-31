@@ -28,8 +28,9 @@ static PLATFORMS: LazyLock<Vec<Platform>> = LazyLock::new(|| {
         .collect()
 });
 
-/// LaunchBox's other names for its platforms, as `[platform, alternate]`.
-static ALTERNATES: LazyLock<Vec<[&str; 2]>> =
+/// LaunchBox's other names for its platforms, as `[platform, alternate, system]`. The system is
+/// empty when it is the platform's.
+static ALTERNATES: LazyLock<Vec<[&str; 3]>> =
     LazyLock::new(|| rows(include_str!("../../../data/launchbox/alternates.tsv")).collect());
 
 static IMAGES: LazyLock<Vec<(&str, MediaType)>> = LazyLock::new(|| {
@@ -60,7 +61,8 @@ pub fn platform(name: &str) -> Option<&'static Platform> {
 /// its `ScrapeAs`, so that is tried first. Another name is looked up like a folder name, which
 /// finds names such as `Sega Mega Drive`, and among LaunchBox's alternate names, such as `PSX`.
 /// Some alternates are loose, such as `MSX 2` for `Microsoft MSX`, so when the two lookups find
-/// different consoles the person is asked. `None` means: ask the person.
+/// different consoles the person is asked. For the wrong ones the table has the right console,
+/// or `ask`, such as for `CD`. `None` means: ask the person.
 pub fn system(name: &str, scrape_as: Option<&str>) -> Option<&'static System> {
     let mut names = scrape_as.into_iter().chain([name]).filter(|n| !n.trim().is_empty());
     names.find_map(|name| {
@@ -68,9 +70,12 @@ pub fn system(name: &str, scrape_as: Option<&str>) -> Option<&'static System> {
             Some(platform) => platform.system.and_then(systems::get),
             None => systems::find(&clean(name)),
         };
-        let Some(own) = alternate(name).filter(|_| platform(name).is_none()) else {
+        let Some([own, _, system]) = alternate(name).filter(|_| platform(name).is_none()) else {
             return by_name(name);
         };
+        if !system.is_empty() {
+            return systems::get(system);
+        }
         match (by_name(own), systems::find(&clean(name))) {
             (by_alternate, None) => by_alternate,
             (Some(a), Some(b)) if a.id == b.id => Some(a),
@@ -79,13 +84,13 @@ pub fn system(name: &str, scrape_as: Option<&str>) -> Option<&'static System> {
     })
 }
 
-/// LaunchBox's own name for one of its alternate names. `None` also when the name is an
-/// alternate of several platforms, such as `NES/Famicom`.
-pub fn alternate(name: &str) -> Option<&'static str> {
+/// The row of an alternate name. `None` also when the name is an alternate of several platforms,
+/// such as `NES/Famicom`.
+fn alternate(name: &str) -> Option<&'static [&'static str; 3]> {
     let name = clean(name);
-    let mut platforms = ALTERNATES.iter().filter(|[_, alternate]| clean(alternate) == name);
-    let [platform, _] = platforms.next()?;
-    platforms.all(|[other, _]| other == platform).then_some(*platform)
+    let mut rows = ALTERNATES.iter().filter(|[_, alternate, _]| clean(alternate) == name);
+    let row = rows.next()?;
+    rows.all(|[other, ..]| *other == row[0]).then_some(row)
 }
 
 /// LaunchBox's name for a vault console, for an export.
@@ -126,14 +131,6 @@ pub fn region(folder: &str) -> Option<&'static str> {
 /// The region folder an export uses for a vault region.
 pub fn region_folder(region: &str) -> Option<&'static str> {
     REGIONS.iter().find(|[_, r]| *r == region).map(|[folder, _]| *folder)
-}
-
-/// Folders in `Images/` that hold no platform's games: art of platforms, playlists and
-/// categories, and caches LaunchBox makes itself.
-pub fn is_platform_image_folder(name: &str) -> bool {
-    const OTHERS: [&str; 4] = ["platforms", "playlists", "platform categories", "media packs"];
-    let name = name.to_lowercase();
-    !OTHERS.contains(&name.as_str()) && !name.starts_with("cache-")
 }
 
 /// A title or platform name as LaunchBox puts it into a file name: `< > : " / \ | ? *`,
