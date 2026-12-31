@@ -261,7 +261,7 @@ pub(super) fn lists(out: &mut Output, games: &[&ExportGame]) {
         let emulator = emulators.as_ref().and_then(|rows| emulator(rows, name));
         let listed = Listed::read(&document);
         let found = listed.find(out.target, games);
-        let mut without_emulator = 0;
+        let mut lacks_emulator = false;
         for (game, is) in games.iter().zip(found) {
             match is {
                 Is::There(index) | Is::ByName(index) => {
@@ -289,15 +289,15 @@ pub(super) fn lists(out: &mut Output, games: &[&ExportGame]) {
                         note(out, "other-platform", game, text);
                         continue;
                     }
-                    without_emulator += usize::from(emulator.is_none());
+                    lacks_emulator |= emulator.is_none();
                     add(out.target, &mut document, game, name, &id, emulator.as_deref());
                 }
             }
         }
-        if without_emulator > 0 {
+        if lacks_emulator {
             let text = format!(
-                "LaunchBox has no emulator for {name}, so its {without_emulator} new games don't \
-                 start yet. Add one there for this platform, close LaunchBox and export again."
+                "LaunchBox has no emulator for {name}, so its new games don't start yet. Add one \
+                 there for this platform, close LaunchBox and export again."
             );
             let path = Some(list.clone().into());
             out.notes.push(Note { code: "no-emulator".into(), path, text });

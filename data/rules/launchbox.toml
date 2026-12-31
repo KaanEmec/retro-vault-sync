@@ -55,7 +55,7 @@ media_not_kept = ["mix", "bezel", "map", "other"]
 path = "Games/{folder}"
 
 [fields]
-title = { name = "Title", changed = "a game that you added in LaunchBox keeps the title it has there" }
+title = { name = "Title" }
 sort_title = { name = "SortTitle" }
 description = { name = "Notes" }
 developer = { name = "Developer" }

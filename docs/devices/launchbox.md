@@ -8,6 +8,10 @@
 
 Not tried. Runs on: Windows. Rules taken from version: 13.x to 14.1. [Rule file](../../data/rules/launchbox.toml).
 
+### Before you export
+
+- Close LaunchBox and Big Box. They write their lists when they close.
+
 ### After the export
 
 - Start LaunchBox again.
