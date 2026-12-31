@@ -208,6 +208,19 @@ test('an edited title changes only when the person takes the new one', async () 
   expect(await screen.findByRole('button', { name: 'Fill in: Players' })).toBeVisible()
 })
 
+test('a game known by its set name says so, not that its checksum is known', async () => {
+  const { user } = await lookUp([ION_RACER, SOLAR_CREST], (world) => {
+    world.verdicts[ION_RACER] = 'known'
+  })
+  await user.click(button('Start looking up'))
+  await results(2)
+  await user.click(button('Known 1'))
+  const found = screen.getByRole('region', { name: 'Ion Racer' })
+  expect(found).toHaveTextContent('Known to the game databases')
+  expect(found).toHaveTextContent('not by its checksum')
+  expect(within(found).getByRole('button', { name: 'Undo: Players' })).toBeVisible()
+})
+
 test('a different cover found by checksum comes beside the game’s own, which stays main', async () => {
   const { user, world } = await lookUp([ION_RACER])
   await user.click(button('Start looking up'))

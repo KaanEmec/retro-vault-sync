@@ -11,10 +11,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
 use formats::names;
 
 use crate::catalog::lookups::{Found, FoundField, How, LookupPlan, LookupState, Take};
+use crate::catalog::matches::ANSWER;
 use crate::online_sources::{LIBRETRO_THUMBNAILS, Online, Outcome, find_thumbnails, screenscraper};
 use crate::progress::Progress;
 use crate::reference::{Reference, database_details};
@@ -110,13 +112,15 @@ fn fill_details(
         let filled: HashSet<(Field, i64)> = (catalog.fill_found(&found)?.into_iter())
             .flat_map(|(field, releases)| releases.into_iter().map(move |r| (field, r)))
             .collect();
+        let mut by_game: HashMap<i64, Vec<_>> = HashMap::new();
+        for one in &found {
+            by_game.entry(one.release).or_default().push(one);
+        }
         for &release in &plan.games {
             let Some(game) = games.get(&release) else { continue };
             let matched = matches.get(&release).filter(|found| found.algo != "name");
-            let mut fields: Vec<FoundField> = (found.iter())
-                .filter(|found| {
-                    found.release == release && filled.contains(&(found.field, release))
-                })
+            let mut fields: Vec<FoundField> = (by_game.get(&release).into_iter().flatten())
+                .filter(|found| filled.contains(&(found.field, release)))
                 .filter_map(|found| {
                     let (by, value) = found.values.first()?.clone();
                     let before = Some(Default::default());
@@ -124,7 +128,7 @@ fn fill_details(
                 })
                 .collect();
             // An arcade entry is a set name, which names no title.
-            if let Some(matched) = matched.filter(|found| found.database != "arcade") {
+            if let Some(matched) = matched.filter(|_| !has_sets(&game.system)) {
                 let mut entry = names::parse(&format!("{}.rom", matched.entry), false).fields();
                 let title = entry.remove(&Field::Title).unwrap_or_default();
                 if !title.is_empty() && game.title() != title {
@@ -138,7 +142,11 @@ fn fill_details(
                     });
                 }
             }
-            let how = matched.map(|_| How::SameFile);
+            let how = match matched {
+                Some(matched) if matched.algo != ANSWER => Some(How::SameFile),
+                Some(_) => Some(How::Known),
+                None => (!fields.is_empty()).then_some(How::Known),
+            };
             catalog.keep_found(
                 lookup,
                 release,
@@ -157,8 +165,7 @@ pub fn choose(vault: &Vault, release: i64, choice: &Choice) -> Result<()> {
     let gone = || Error::Refused("this lookup can no longer be changed".into());
     let lookup = lookup.ok_or_else(gone)?;
     catalog.batch(|| {
-        for (_, site, mut found) in catalog.found(lookup.id)?.into_iter().filter(|f| f.0 == release)
-        {
+        for (site, mut found) in catalog.found_for(lookup.id, release)? {
             match choice {
                 Choice::Picture { id, take } => {
                     if let Some(picture) = found.pictures.iter_mut().find(|p| p.id == *id) {

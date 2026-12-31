@@ -123,9 +123,10 @@ export const find = {
     `${count(n, 'game')} not asked yet. The results grow as the queue goes on.`,
   showProgress: 'Show progress',
   show: 'Show',
-  tabs: ['All', 'Same file', 'Can’t tell', 'Nothing found', 'Not asked yet'],
+  tabs: ['All', 'Same file', 'Known', 'Can’t tell', 'Nothing found', 'Not asked yet'],
   verdicts: {
     same_file: 'Same file',
+    known: 'Known to the game databases',
     same_name: 'Can’t tell · same full name',
     title_only: 'Can’t tell · only the title matches',
     nothing: 'Nothing found',
@@ -133,6 +134,8 @@ export const find = {
   } satisfies Record<Verdict, string>,
   sameFileWhy:
     'The game database knows this file by its checksum, and what was found has its full name. Missing pictures and empty details were filled in.',
+  knownWhy:
+    'The game databases know this game by its set name or by your earlier answer, not by its checksum. Its empty details were filled in.',
   sameNameWhy: (site: string) =>
     `${site} has a picture with this game’s whole name, but nothing says it is this file. Nothing of it is in your vault before you answer.`,
   titleOnlyWhy: (site: string) =>

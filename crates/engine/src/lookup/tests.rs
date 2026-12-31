@@ -6,7 +6,8 @@ use formats::model::{Field, MediaType};
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
-use crate::catalog::lookups::{LookupPlan, LookupState, Placed, Take};
+use crate::catalog::lookups::{FoundPicture, LookupPlan, LookupState, Placed, Take};
+use crate::catalog::matches::Match;
 use crate::catalog::questions::QuestionState;
 use crate::online_sources::thumbnails::tests::{NoKeys, SNES, cover, game, page, pretend, setup};
 use crate::reference::database_files::{add, files, read_files};
@@ -145,6 +146,10 @@ fn a_found_cover_leaves_comes_beside_or_becomes_main_as_the_person_chooses() {
     assert_eq!(covers(&vault, orbit), [(own, true)]);
     choose(&vault, orbit, &take(Take::Beside)).unwrap();
     assert_eq!(covers(&vault, orbit), [(own, true), (found, false)]);
+    // Made main in the results it is still the lookup's, unlike one chosen elsewhere since.
+    choose(&vault, orbit, &take(Take::Main)).unwrap();
+    undo(&vault).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, true)]);
 }
 
 #[test]
@@ -381,4 +386,135 @@ fn a_vault_from_before_lookups_opens_and_looks_up() {
     start(&vault, &plan(&[orbit], &[MediaType::Cover], false)).unwrap();
     run(&vault, &sources, &()).unwrap();
     assert_eq!(covers(&vault, orbit).len(), 1);
+}
+
+#[test]
+fn a_found_picture_and_a_choice_read_only_their_own_game() {
+    let (_dir, vault, _, _) = setup();
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let other = game(&vault, "b.sfc", Some("Tidal Drift (USA)"));
+    let lookup = start(&vault, &plan(&[orbit, other], &[MediaType::Cover], false)).unwrap();
+    // What the other game has can't be read, so any reading of the whole lookup fails.
+    let direct = rusqlite::Connection::open(vault.root().join("library.sqlite")).unwrap();
+    let unreadable = "INSERT INTO found_games (lookup_id, release_id, site, found)
+                      VALUES (?1, ?2, 'a', '?')";
+    direct.execute(unreadable, (lookup, other)).unwrap();
+    drop(direct);
+    assert!(vault.catalog.found(lookup).is_err());
+
+    let picture = FoundPicture {
+        kind: MediaType::Cover,
+        how: How::SameName,
+        id: "a.png".into(),
+        file: None,
+        region: None,
+        source: None,
+        beside: false,
+        main_before: None,
+        question: None,
+        earlier: false,
+        made_main: false,
+    };
+    let site = LIBRETRO_THUMBNAILS.id;
+    vault.catalog.add_found(lookup, orbit, site, Some(&picture)).unwrap();
+    vault.catalog.add_found(lookup, orbit, site, None).unwrap();
+    let found = vault.catalog.found_for(lookup, orbit).unwrap();
+    assert_eq!(found[0].1.pictures, [picture]);
+    choose(&vault, orbit, &Choice::Picture { id: "a.png".into(), take: Take::Leave }).unwrap();
+}
+
+#[test]
+fn a_match_by_name_that_the_person_accepted_fills_details_but_its_cover_still_asks() {
+    let (dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        (format!("{SNES}/Named_Boxarts/"), page(&["Orbit Racer (USA)"])),
+        (format!("{SNES}/Named_Boxarts/Orbit Racer (USA).png"), cover()),
+    ]);
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let matched = vault.catalog.matches(&[orbit]).unwrap().remove(&orbit).unwrap();
+    let answered = Match { algo: ANSWER.into(), verified: false, ..matched };
+    vault.catalog.set_match(orbit, &answered).unwrap();
+    let reference = reference(dir.path(), true);
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    start(&vault, &plan(&[orbit], &[MediaType::Cover], true)).unwrap();
+    run(&vault, &sources, &()).unwrap();
+
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    let found = vault.catalog.found(lookup.id).unwrap();
+    let how: Vec<Option<How>> = found.iter().map(|(_, _, found)| found.how).collect();
+    assert_eq!(how, [Some(How::Known), Some(How::SameName)], "nothing knows its checksum");
+    assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap().shown(), Some("Racing"));
+    assert!(covers(&vault, orbit).is_empty(), "only a match by checksum adds by itself (D-111)");
+    assert!(found[1].2.pictures[0].question.is_some());
+}
+
+#[test]
+fn an_arcade_game_is_known_by_its_set_name_which_is_never_offered_as_its_title() {
+    let (dir, vault, online, lists) = setup();
+    let lists_of = dir.path().join("lists");
+    fixtures::write(&lists_of, "nplayers.ini", b"[NPlayers]\norbitk=2P alt\nmoonr=2P alt\n");
+    let databases = dir.path().join("databases");
+    let prepared =
+        crate::reference::database_files::read(&lists_of.join("nplayers.ini"), &databases, &());
+    add(prepared.unwrap(), &databases, &BTreeMap::new(), None).unwrap();
+    let mut games = Vec::new();
+    for (file, title) in [("orbitk.zip", "Orbit Kite"), ("moonr.zip", "Moon Racer")] {
+        let mut new = crate::testing::game("arcade", title);
+        let path = format!("roms/arcade/{file}");
+        let rom = crate::testing::put(&vault, FileKind::Rom, &path, file.as_bytes());
+        new.parts.push(crate::testing::part(file, rom, crate::catalog::releases::Role::Entry));
+        games.push(vault.catalog.add_release(&new).unwrap());
+    }
+    // One is also in a list that the person added, by its checksum.
+    let matched = Match {
+        database: "mame".into(),
+        list: "MAME".into(),
+        version: "1".into(),
+        entry: "moonr".into(),
+        algo: "crc32".into(),
+        verified: true,
+    };
+    vault.catalog.set_match(games[1], &matched).unwrap();
+    let reference = reference(dir.path(), false);
+    let sources = Sources { online: &online, server: "", lists: &lists, reference: &reference };
+    let details = LookupPlan { games: games.clone(), details: true, ..LookupPlan::default() };
+    start(&vault, &details).unwrap();
+    run(&vault, &sources, &()).unwrap();
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    let found = vault.catalog.found(lookup.id).unwrap();
+    let how: Vec<Option<How>> = found.iter().map(|(_, _, found)| found.how).collect();
+    assert_eq!(how, [Some(How::Known), Some(How::SameFile)]);
+    for (_, _, found) in &found {
+        let fields: Vec<Field> = found.fields.iter().map(|field| field.field).collect();
+        assert_eq!(fields, [Field::Players]);
+    }
+}
+
+#[test]
+fn undo_leaves_what_an_import_or_the_person_said_since() {
+    use crate::catalog::edits::Imported;
+    let (dir, vault, online, lists) = setup();
+    let games = [
+        game(&vault, "a.sfc", Some("Orbit Racer (USA)")),
+        game(&vault, "b.sfc", Some("Orbit Racer (USA)")),
+    ];
+    let reference = reference(dir.path(), true);
+    let sources = Sources { online: &online, server: "", lists: &lists, reference: &reference };
+    let details = LookupPlan { games: games.to_vec(), details: true, ..LookupPlan::default() };
+    start(&vault, &details).unwrap();
+    run(&vault, &sources, &()).unwrap();
+    let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let brought = Imported {
+        source: Some(source),
+        values: [(Field::Genre, "Racing".to_string())].into(),
+        ..Imported::default()
+    };
+    vault.catalog.merge_fields(games[0], &brought).unwrap();
+    vault.catalog.edit(&[games[1]], Field::Genre, &Edit::Set("Kart".into())).unwrap();
+
+    undo(&vault).unwrap();
+    let genre = |game| vault.catalog.field(game, Field::Genre).unwrap();
+    assert_eq!((genre(games[0]).shown(), genre(games[0]).source), (Some("Racing"), Some(source)));
+    assert_eq!((genre(games[1]).shown(), genre(games[1]).imported), (Some("Kart"), None));
 }

@@ -123,7 +123,7 @@ export function findApi(world: World, answer: Api['answerQuestions']): FindApi {
       pictures: [],
       credits: [],
     }
-    if (lookup.thumbnails && verdict !== 'nothing') {
+    if (lookup.thumbnails && !['nothing', 'known'].includes(verdict)) {
       for (const kind of request.kinds) {
         const beside = has.includes(kind)
         if (beside && (kind !== 'cover' || !sure)) continue
@@ -145,7 +145,7 @@ export function findApi(world: World, answer: Api['answerQuestions']): FindApi {
         else found.questions = [50_000 + game.id]
       }
     }
-    if (request.details && sure) {
+    if (request.details && (sure || verdict === 'known')) {
       for (const field of DETAILS.filter((field) => shown(game, field) === null)) {
         const value = { genre: 'Action', players: '1-2', developer: 'Invented Studio' }[
           field as string

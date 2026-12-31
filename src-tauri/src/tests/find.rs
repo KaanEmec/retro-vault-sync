@@ -3,10 +3,11 @@ use crate::database::{add_database_file, read_database_file};
 use crate::details::{DetailChanges, game_details, save_details};
 use crate::find::{
     FoundChoice, LookupRequest, LookupStatus, answer_online_source, choose_found, continue_lookup,
-    lookup_results, lookup_setup, lookup_status, online_sources, start_lookup, undo_lookup,
+    lookup_results, lookup_setup, lookup_status, online_sources, start_lookup, stop_lookup,
+    undo_lookup,
 };
 use crate::library::list_games;
-use engine::catalog::lookups::LookupState;
+use engine::catalog::lookups::{Found, FoundPicture, How, LookupPlan, LookupState};
 use formats::model::{Field, MediaType};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -115,4 +116,73 @@ fn a_lookup_that_ran_when_the_app_closed_shows_so_and_continues() {
     assert_eq!(lookup_status(&desk.app).unwrap().unwrap().state, "closed");
     continue_lookup(&desk.app).unwrap();
     ended(&desk);
+}
+
+#[test]
+fn a_game_counts_once_every_site_was_asked_and_as_one_to_check_while_a_picture_asks() {
+    let (desk, kite) = with_database();
+    let site = "libretro-thumbnails";
+    let plan = LookupPlan {
+        games: vec![kite],
+        kinds: vec![MediaType::Logo],
+        sites: vec![site.into()],
+        ..LookupPlan::default()
+    };
+    let lookup = desk.app.read(|vault| Ok(vault.catalog.start_lookup(&plan)?)).unwrap();
+    let by_checksum = Found { how: Some(How::SameFile), ..Found::default() };
+    let keep = |site: &str, found: &Found| {
+        desk.app.read(|vault| Ok(vault.catalog.keep_found(lookup, kite, site, found)?)).unwrap();
+    };
+    keep("databases", &by_checksum);
+    let status = || lookup_status(&desk.app).unwrap().unwrap();
+    assert_eq!((status().same_file, status().to_check), (0, 0));
+    assert_eq!(lookup_results(&desk.app).unwrap()[0].verdict, "queued");
+
+    // The database knows the file, but the site has only a picture with the same title.
+    let picture = FoundPicture {
+        kind: MediaType::Logo,
+        how: How::TitleOnly,
+        id: "a.png".into(),
+        file: None,
+        region: None,
+        source: None,
+        beside: false,
+        main_before: None,
+        question: None,
+        earlier: false,
+        made_main: false,
+    };
+    keep(site, &Found { how: Some(How::TitleOnly), pictures: vec![picture], fields: Vec::new() });
+    desk.app.read(|vault| Ok(vault.catalog.finish_lookup(site, kite)?)).unwrap();
+    assert_eq!((status().same_file, status().to_check), (0, 1));
+    assert_eq!(lookup_results(&desk.app).unwrap()[0].verdict, "title_only");
+}
+
+#[test]
+fn a_lookup_stopped_while_a_site_asked_to_wait_shows_no_error() {
+    use std::io::{Read, Write};
+    let (desk, kite) = with_database();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let answer = "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\n\
+                      Content-Length: 0\r\nConnection: close\r\n\r\n";
+        stream.write_all(answer.as_bytes()).unwrap();
+    });
+    *crate::state::lock(&desk.app.looking.server) = url;
+    answer_online_source(&desk.app, "libretro-thumbnails".into(), true).unwrap();
+    let request = LookupRequest {
+        games: vec![kite],
+        kinds: vec![MediaType::Logo],
+        details: false,
+        scope: "one".into(),
+    };
+    start_lookup(&desk.app, request).unwrap();
+    let status = || lookup_status(&desk.app).unwrap().unwrap();
+    desk.wait(|| status().state == "waiting");
+    assert!(status().sites[0].waits_until.is_some());
+    stop_lookup(&desk.app).unwrap();
+    assert_eq!((status().state, status().error), ("stopped", None));
 }

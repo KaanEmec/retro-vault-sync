@@ -51,6 +51,9 @@ pub struct Lookup {
 pub enum How {
     /// By its checksum: the same file.
     SameFile,
+    /// By the set name of an arcade game, or by a match that the person accepted before. Only
+    /// the databases find so, and only details.
+    Known,
     /// By the whole name with region. Can't tell; answered together per console.
     SameName,
     /// By the title only. Can't tell; answered one by one.
@@ -182,10 +185,9 @@ impl Catalog {
     ) -> Result<()> {
         self.batch(|| {
             let mut found = self
-                .found(lookup)?
+                .found_for(lookup, release)?
                 .into_iter()
-                .find(|(r, s, _)| *r == release && s == site)
-                .map(|(_, _, found)| found)
+                .find_map(|(from, found)| (from == site).then_some(found))
                 .unwrap_or_default();
             if let Some(picture) = picture.filter(|p| found.pictures.iter().all(|f| f.id != p.id)) {
                 found.pictures.push(picture.clone());
@@ -202,6 +204,16 @@ impl Catalog {
              ORDER BY release_id, site",
             [lookup],
             |r| Ok((r.get(0)?, r.get(1)?, from_json(&r.get::<_, String>(2)?)?)),
+        )
+    }
+
+    /// What each site found for one game of a lookup, without reading the other games.
+    pub fn found_for(&self, lookup: i64, release: i64) -> Result<Vec<(String, Found)>> {
+        self.rows(
+            "SELECT site, found FROM found_games WHERE lookup_id = ?1 AND release_id = ?2
+             ORDER BY site",
+            (lookup, release),
+            |r| Ok((r.get(0)?, from_json(&r.get::<_, String>(1)?)?)),
         )
     }
 
@@ -322,9 +334,19 @@ impl Catalog {
                     Ok(Some(current))
                 }
                 (false, Some(before)) => {
-                    // A value that the person changed since stays.
-                    if current.shown() == Some(found.value.as_str()) {
-                        self.put_field(release, found.field, before)?;
+                    // A value that the person changed or an import brought since stays.
+                    let value = Some(&found.value);
+                    if !found.gap && current.edited.as_ref() == value {
+                        let (edited, cleared) = (before.edited.clone(), before.cleared);
+                        let value = FieldValue { edited, cleared, ..current };
+                        self.put_field(release, found.field, &value)?;
+                    } else if found.gap
+                        && current.imported.as_ref() == value
+                        && current.source.is_none()
+                    {
+                        let (edited, cleared) = (current.edited, current.cleared);
+                        let value = FieldValue { edited, cleared, ..before.clone() };
+                        self.put_field(release, found.field, &value)?;
                     }
                     Ok(None)
                 }

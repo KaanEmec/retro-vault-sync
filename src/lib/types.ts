@@ -1501,7 +1501,7 @@ export interface SiteProgress {
   waitsUntil: string | null
 }
 
-export type Verdict = 'same_file' | 'same_name' | 'title_only' | 'nothing' | 'queued'
+export type Verdict = 'same_file' | 'known' | 'same_name' | 'title_only' | 'nothing' | 'queued'
 
 export interface FoundGame {
   id: number

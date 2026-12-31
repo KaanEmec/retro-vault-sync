@@ -144,7 +144,7 @@ pub struct FoundGame {
     pub title: String,
     pub system: String,
     pub region: Option<String>,
-    /// `same_file`, `same_name`, `title_only`, `nothing` or `queued`.
+    /// `same_file`, `known`, `same_name`, `title_only`, `nothing` or `queued`.
     pub verdict: &'static str,
     /// The person's answer to a match by name: `yes` or `no`.
     pub answer: Option<&'static str>,
@@ -420,13 +420,24 @@ fn work(app: &App, stop: &AtomicBool) -> Result<()> {
     let sources =
         Sources { online: &online, server: &server, lists: &lists, reference: &reference };
     let progress = Reporter { app, stop, last: Mutex::new(None) };
+    let lookup = vault.catalog.lookup()?;
+    // The details of games that are still being recognised, such as after a database was
+    // added, would quietly stay empty.
+    while lookup.as_ref().is_some_and(|l| l.plan.details) && app.hashing.is_running() {
+        if progress.cancelled() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     loop {
         match lookup::run(&vault, &sources, &progress) {
             Ok(outcome) => {
                 let Some(until) = outcome.waits_until else { return Ok(()) };
                 send(app);
                 while seconds_now() < until {
-                    progress.check()?;
+                    if progress.cancelled() {
+                        return Ok(());
+                    }
                     std::thread::sleep(Duration::from_millis(200));
                 }
             }
@@ -523,23 +534,24 @@ fn status(app: &App) -> Result<Option<LookupStatus>> {
     })
 }
 
-/// Each game's verdict: the surest any site found, or `queued` while a site still waits to be
-/// asked about it.
+/// Each game's verdict: `queued` while a site still waits to be asked about it, else the least
+/// sure of what was found, so that a game with a question is among those to check.
 fn verdicts(
     lookup: &Lookup,
     found: &[(i64, String, Found)],
     queued: &HashSet<i64>,
 ) -> HashMap<i64, &'static str> {
-    let mut best: HashMap<i64, How> = HashMap::new();
-    for (release, how) in found.iter().filter_map(|(release, _, found)| Some((release, found.how?)))
-    {
-        let surest = best.entry(*release).or_insert(how);
-        *surest = (*surest).min(how);
+    let mut least: HashMap<i64, Option<How>> = HashMap::new();
+    for (release, _, found) in found {
+        let how = found.pictures.iter().map(|picture| picture.how).chain(found.how).max();
+        let known = least.entry(*release).or_default();
+        *known = (*known).max(how);
     }
     let details_done = !lookup.plan.details || found.iter().any(|(_, site, _)| site == DATABASES);
-    let verdict = |game: &i64| match best.get(game) {
-        Some(How::SameFile) => "same_file",
+    let verdict = |game: &i64| match least.get(game).copied().flatten() {
         _ if queued.contains(game) || !details_done => "queued",
+        Some(How::SameFile) => "same_file",
+        Some(How::Known) => "known",
         Some(How::SameName) => "same_name",
         Some(How::TitleOnly) => "title_only",
         None => "nothing",

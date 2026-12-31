@@ -29,10 +29,11 @@
 
   const THUMBNAILS = 'libretro thumbnails'
   const siteName = (id: string) => (id === 'databases' ? find.databasesName : THUMBNAILS)
-  const ORDER: Verdict[] = ['same_file', 'same_name', 'title_only', 'nothing', 'queued']
+  const ORDER: Verdict[] = ['same_file', 'known', 'same_name', 'title_only', 'nothing', 'queued']
   const TABS: (Verdict[] | null)[] = [
     null,
     ['same_file'],
+    ['known'],
     ['same_name', 'title_only'],
     ['nothing'],
     ['queued'],
@@ -148,6 +149,7 @@
     const site = siteName(one.pictures[0]?.site ?? 'databases')
     return {
       same_file: find.sameFileWhy,
+      known: find.knownWhy,
       same_name: find.sameNameWhy(site),
       title_only: find.titleOnlyWhy(site),
       nothing: find.nothingWhy,
@@ -216,16 +218,19 @@
       {const count = $derived(
         games.filter((one) => !TABS[i] || TABS[i]!.includes(one.verdict)).length,
       )}
-      <Button
-        kind="plain"
-        aria-pressed={tab === i}
-        onclick={() => {
-          tab = i
-          chosenId = null
-        }}
-      >
-        {name} <small>{count}</small>
-      </Button>
+      <!-- Rare, so it shows only with games in it. -->
+      {#if count || !TABS[i]?.includes('known')}
+        <Button
+          kind="plain"
+          aria-pressed={tab === i}
+          onclick={() => {
+            tab = i
+            chosenId = null
+          }}
+        >
+          {name} <small>{count}</small>
+        </Button>
+      {/if}
     {/each}
   </div>
 

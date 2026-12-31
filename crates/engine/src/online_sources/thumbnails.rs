@@ -20,6 +20,7 @@ use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
 use super::{LIBRETRO_THUMBNAILS, Online, Outcome, encoded, screenscraper, work_through};
 use crate::catalog::files::FileKind;
 use crate::catalog::lookups::{FoundPicture, How};
+use crate::catalog::matches::ANSWER;
 use crate::catalog::questions::{NAME_MATCH, NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::error::IoPath;
@@ -248,12 +249,12 @@ fn keep(
 }
 
 /// The name to look for, and whether the game database gave it from the file's content: its
-/// checksum or serial. Else the file's own name, or the title. The arcade databases name a game
+/// checksum or serial, not a match by name, also one that the person accepted. Else the file's own name, or the title. The arcade databases name a game
 /// by its set, such as `sf2`, and the thumbnails by its description, which is the title that
 /// the database gave; an edited title isn't used.
 fn name_of(vault: &Vault, game: &Release) -> Result<(String, bool)> {
     if let Some(found) = vault.catalog.matches(&[game.id])?.remove(&game.id) {
-        let by_content = found.algo != "name";
+        let by_content = !matches!(found.algo.as_str(), "name" | ANSWER);
         if !matches!(found.database.as_str(), "arcade" | "mame") {
             return Ok((found.entry, by_content));
         }
