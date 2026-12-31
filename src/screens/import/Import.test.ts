@@ -129,6 +129,52 @@ describe('source', () => {
     expect(scanSource).not.toHaveBeenCalled()
   })
 
+  test('a card with two launchers names the other one, and one click reads it instead', async () => {
+    const { user, api } = await arrive('/Volumes/SHARED CARD')
+    expect(screen.getByText('1 system, 3 games · ES-DE 3.4.0')).toBeVisible()
+    const others = within(screen.getByRole('group', { name: 'Other launchers here' }))
+    expect(others.getByText('MinUI was recognised here too')).toBeVisible()
+    // One that the app can't read is named and has nothing to click.
+    expect(others.getByText('RetroArch was recognised here too')).toBeVisible()
+    expect(others.getAllByRole('button')).toHaveLength(1)
+
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(others.getByRole('button', { name: 'Read MinUI instead' }))
+    await screen.findByText('1 system, 1 game · MinUI')
+    const library = { product: 'minui', root: '/Volumes/SHARED CARD' }
+    const request = { path: '/Volumes/SHARED CARD', mediaPath: null, library }
+    expect(scanSource).toHaveBeenLastCalledWith(request)
+    expect(button('Read ES-DE instead')).toBeVisible()
+    expect(screen.queryByText('MinUI was recognised here too')).toBeNull()
+
+    // Another reading of the same source keeps the launcher, and another source forgets it.
+    wizard.setMediaPath('/Games/Covers')
+    await user.click(button('Back'))
+    wizard.setMediaPath(null)
+    await screen.findByText('1 system, 1 game · MinUI')
+    expect(scanSource).toHaveBeenLastCalledWith(request)
+    wizard.choose('/Volumes/OLD CARD')
+    await what('OLD CARD')
+    expect(scanSource).toHaveBeenLastCalledWith({ path: '/Volumes/OLD CARD', mediaPath: null })
+    expect(screen.queryByRole('group', { name: 'Other launchers here' })).toBeNull()
+  })
+
+  test('when the first launcher has a problem, the other one can still be read', async () => {
+    const { user } = await read('/Volumes/SHARED CARD', (_, api) => {
+      const { scanSource } = api
+      const root = '/Volumes/SHARED CARD/Handheld'
+      const other = { product: 'minui', name: 'MinUI', root, place: 'Handheld', canRead: true }
+      api.scanSource = async (request) => {
+        if (request.library) return scanSource(request)
+        throw { kind: 'source_empty', message: 'Nothing.', others: [other] }
+      }
+    })
+    await heading('Nothing found')
+    await user.click(button('Read MinUI in Handheld instead'))
+    await what('SHARED CARD')
+    expect(screen.getByText('1 system, 1 game · MinUI')).toBeVisible()
+  })
+
   test('reading says what it found so far', async () => {
     await read('/Volumes/OLD CARD', (world) => (world.tick = 40))
     expect(await heading('Reading OLD CARD')).toHaveFocus()

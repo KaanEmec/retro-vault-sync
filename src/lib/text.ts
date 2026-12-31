@@ -28,6 +28,7 @@ import type {
   LibraryPart,
   MediaType,
   Operation,
+  OtherLibrary,
   PlannedFileState,
   QuestionKind,
   Recognised,
@@ -39,6 +40,9 @@ import type {
 /** `a, b and c`. */
 const list = (parts: string[]) =>
   parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+
+/** A launcher in a folder, with its place when that is another one. */
+const launcher = ({ name, place }: OtherLibrary) => (place ? `${name} in ${place}` : name)
 
 /** What a backup doesn't have yet. */
 const added = ({ games, pictures, systemFiles }: Later) => [
@@ -708,6 +712,13 @@ export const text = {
     format: (product: string, version: string | null) =>
       version ? `${product} ${version}` : product,
     evidence: (...evidence: string[]) => `Recognised by ${evidence.join(', ')}`,
+    others: 'Other launchers here',
+    other: (other: OtherLibrary) => `${launcher(other)} was recognised here too`,
+    otherText: (other: OtherLibrary) =>
+      other.canRead
+        ? 'Its game lists, favourites and artwork are not part of this reading.'
+        : 'Its libraries cannot be read in this version.',
+    readOther: (other: OtherLibrary) => `Read ${launcher(other)} instead`,
     bar: {
       new: 'New',
       notInVault: 'Not in your vault',
@@ -1165,6 +1176,8 @@ export const text = {
     detected: (name: string, place: string) =>
       `${name} detected on ${place}. You can change the format.`,
     evidence: (files: string) => `Found: ${files}`,
+    others: (others: OtherLibrary[]) =>
+      `Also recognised here: ${list(others.map(launcher))}. This export writes only for the format you choose.`,
     chooseFormat: 'Choose the software that will open this folder.',
     choose: 'Choose',
     platform: 'Target platform',

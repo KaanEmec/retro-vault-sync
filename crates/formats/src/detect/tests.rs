@@ -323,3 +323,57 @@ fn looking_changes_nothing() {
         assert!(before.diff(&Snapshot::take(card.path())).is_empty(), "{paths:?}");
     }
 }
+
+fn readable(root: &Path) -> (Found, Vec<Found>) {
+    choose(detect(root), |found| found.can_read)
+}
+
+#[test]
+fn of_two_launchers_one_is_taken_and_the_other_is_named() {
+    for (other, first, second) in
+        [("minui", "minui", "es-de"), ("onion", "onion", "es-de"), ("muos", "muos", "es-de")]
+    {
+        let card = library(signs_of("es-de"));
+        add(card.path(), signs_of(other));
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (first, vec![second]));
+        assert!(others[0].can_read && others[0].root == card.path());
+    }
+}
+
+#[test]
+fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
+    for other in ["retroarch", "launchbox"] {
+        let card = library(signs_of("es-de"));
+        add(card.path(), signs_of(other));
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), ("es-de", vec![other]));
+        assert!(!others[0].can_read);
+    }
+}
+
+#[test]
+fn launchers_in_folders_of_their_own_are_named_too() {
+    let shelf = tempfile::tempdir().unwrap();
+    add(&shelf.path().join("Card"), signs_of("onion"));
+    add(&shelf.path().join("Computer"), signs_of("es-de"));
+    let (taken, others) = readable(shelf.path());
+    assert_eq!((&*taken.product, taken.root), ("onion", shelf.path().join("Card")));
+    assert_eq!(products(&others), ["es-de"]);
+    assert_eq!(others[0].root, shelf.path().join("Computer"));
+}
+
+#[test]
+fn a_folder_with_one_launcher_has_no_others() {
+    for (paths, product, _) in SIGNATURES {
+        let card = library(paths);
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (*product, vec![]), "{paths:?}");
+    }
+    // Recalbox can't be read here yet, and the lists in its folders are its own.
+    let card = library(&["system/recalbox.conf", "roms/snes/gamelist.xml", "roms/snes/Orbit.sfc"]);
+    let (taken, others) = readable(card.path());
+    assert_eq!((&*taken.product, products(&others)), ("recalbox", vec![]));
+    let shelf = library(&["Shelf/Voyage.m3u"]);
+    assert_eq!(readable(shelf.path()).0.product, "folders");
+}

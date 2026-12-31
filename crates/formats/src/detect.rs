@@ -84,8 +84,8 @@ pub fn product_name(id: &str) -> Option<&'static str> {
 
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
-/// Several results with the same `root` are a question, because the signs fit each of them. There is
-/// always at least one result, because any folder can be read as plain folders.
+/// Several results are a question for the person, see [`choose`]. There is always at least one
+/// result, because any folder can be read as plain folders.
 pub fn detect(chosen: &Path) -> Vec<Found> {
     let mut probe = Probe::default();
     let mut candidates = Vec::new();
@@ -100,6 +100,23 @@ pub fn detect(chosen: &Path) -> Vec<Found> {
         found.extend(plain_folders(&mut probe, chosen, found.is_empty()));
     }
     found
+}
+
+/// The first launcher among the results of [`detect`] that `fits`, and the other launchers, for the
+/// person to take instead. When none fits, the first result is the best there is.
+pub fn choose(mut found: Vec<Found>, fits: impl Fn(&Found) -> bool) -> (Found, Vec<Found>) {
+    // Plain folders are what is left without a launcher, and game lists in the folders of one
+    // that can't be read are its own.
+    let is_own = |weak: &Found, all: &[Found]| {
+        let mut others = all.iter().filter(|other| !is_weak(other));
+        is_weak(weak) && others.any(|other| holds(other, weak))
+    };
+    let all = found.clone();
+    let is_launcher = |one: &Found| one.product != "folders" && !is_own(one, &all);
+    let first = found.iter().position(|one| is_launcher(one) && fits(one)).unwrap_or(0);
+    let chosen = found.remove(first);
+    found.retain(is_launcher);
+    (chosen, found)
 }
 
 /// Folders directly below, without links and hidden ones.
@@ -166,6 +183,11 @@ fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
 
 fn product(found: &Found) -> &'static Product {
     PRODUCTS.iter().find(|p| p.id == found.product).expect("every candidate comes from the list")
+}
+
+/// Plain folders are in no list and hold nothing.
+fn is_weak(found: &Found) -> bool {
+    found.product == "folders" || product(found).weak
 }
 
 fn holds(outer: &Found, inner: &Found) -> bool {

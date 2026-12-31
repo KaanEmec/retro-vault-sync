@@ -5,6 +5,7 @@ mod copying;
 mod database;
 mod end_to_end;
 mod folders;
+mod launchers;
 mod library;
 mod shapes;
 mod vault;
@@ -109,7 +110,7 @@ pub fn library(root: &Path) {
 }
 
 pub fn request(path: &Path) -> ScanRequest {
-    ScanRequest { path: path.into(), media_path: None, folders: Default::default() }
+    ScanRequest { path: path.into(), media_path: None, folders: Default::default(), library: None }
 }
 
 pub fn every_game() -> GameQuery {

@@ -327,6 +327,7 @@ describe('import', () => {
     ['/Games/LaunchBox', 'What do you want from LaunchBox?'],
     ['/Games/Cabinet', 'What do you want from Cabinet?'],
     ['/Games/Media collection', 'What do you want from Media collection?'],
+    ['/Volumes/SHARED CARD', 'What do you want from SHARED CARD?'],
   ])('of %s', async (path, title) => {
     await choose(path)
     await heading(title)
@@ -414,6 +415,13 @@ describe('export', () => {
     await screen.findByText(/^ES-DE 3\.4\.0 detected/)
     await screen.findByText('Folders')
     await expectClean('a prepared card')
+    opened.world.picks = ['/Volumes/SHARED CARD']
+    await click(user, /^Local folder/)
+    await screen.findByText(/^Also recognised here/)
+    await expectClean('a card with several launchers')
+    await click(user, /RETRO/)
+    await screen.findByText(/detected on RETRO/)
+    await screen.findByText('Folders')
     opened.world.picks = ['/Volumes/Studio/Retro/media']
     await click(user, 'Change the folder: Media')
     await screen.findByText(/Connect its drive/)
