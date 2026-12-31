@@ -9,6 +9,7 @@ use formats::names;
 use formats::names::title_key;
 use formats::paths::{file_name, join, parent, resolve};
 use formats::rules::{DiscLayout, Target};
+use formats::write;
 use std::collections::BTreeSet;
 
 /// Names that say nothing about the game. Two such games in one folder would be one file.
@@ -31,6 +32,13 @@ pub(super) struct Placed {
 }
 
 impl Placed {
+    /// What starts a game that is a whole folder, as in [`ExportGame::starts`].
+    pub fn starts(&self) -> Option<String> {
+        let files = || self.files.iter().map(|(_, path)| path.as_str());
+        let is_folder = self.playlist.is_none() && files().all(|path| path != self.entry);
+        is_folder.then(|| write::start_of(&self.entry, files()).unwrap_or_default().to_string())
+    }
+
     /// Puts all files into a folder below the console folder.
     pub fn move_into(&mut self, folder: &str) {
         let files = self.files.iter_mut().map(|(_, path)| path);

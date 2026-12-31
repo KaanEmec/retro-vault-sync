@@ -153,6 +153,11 @@ impl<'a> Assigner<'a> {
             // A folder, which has the name that its files got.
             (None, None) => below[0].split('/').take(depth).collect::<Vec<_>>().join("/"),
         };
+        if let Some(starts) = &mut draft.game.listed.starts
+            && let Some(path) = final_path(starts)
+        {
+            *starts = path;
+        }
         if self.target.roms.hide_discs {
             let inside = format!("{}/", draft.placed.entry);
             let is_listed = |path: &&str| {

@@ -634,3 +634,47 @@ fn a_line_end_of_windows_in_a_description_is_no_change() {
     let kept = crate::launchbox::values::shown(Field::Description, "One.\r\nTwo.");
     assert_eq!(kept.as_deref(), Some("One.\r\nTwo."));
 }
+
+/// A game from `Digger/DIG.EXE` with its other files is a folder in the vault.
+#[test]
+fn a_game_that_is_a_folder_starts_with_the_program_in_it() {
+    let digger = |starts: &str| ExportGame {
+        starts: Some(starts.into()),
+        ..on("dos", "MS-DOS", "Digger", &[(Field::Title, "Digger"), (Field::Developer, "Moss")])
+    };
+    let own = "<CommandLine>-x</CommandLine><RootFolder>..\\dos\\Digger</RootFolder>\
+               <Developer>Moss</Developer>";
+    let platforms = format!("<LaunchBox>{}</LaunchBox>", row("MS-DOS", ""));
+    let path = "Data/Platforms/MS-DOS.xml";
+    // The person has it already, in our folder or their own. Nothing of it changes.
+    for file in [r"Games\MS-DOS\Digger\bin\DIG.EXE", r"..\dos\Digger\DIG.EXE"] {
+        let list = list_of(&[(ID, "Digger", file, own)]);
+        let files = there(&[(path, &list), ("Data/Platforms.xml", &platforms)]);
+        assert_eq!(after(&files, &[digger("Digger/OTHER.EXE")]), files, "{file}");
+    }
+
+    let files = there(&[("Data/Platforms.xml", &platforms)]);
+    let written = after(&files, &[digger("Digger/DIG.EXE")]);
+    let list = &written[path];
+    assert!(list.contains(r"<ApplicationPath>Games\MS-DOS\Digger\DIG.EXE</ApplicationPath>"));
+    assert!(list.contains(r"<RootFolder>Games\MS-DOS\Digger</RootFolder>"), "{list}");
+    // The person chooses another program there.
+    let mut chosen = written.clone();
+    chosen.insert(path.into(), list.replace("DIG.EXE", "DIGVGA.EXE"));
+    assert_eq!(after(&chosen, &[digger("Digger/DIG.EXE")]), chosen);
+    assert_eq!(codes(&export(&files, &[digger("")])), ["not-started", "no-emulator"]);
+}
+
+#[test]
+fn the_program_of_a_folder_is_known_by_its_name_or_alone() {
+    let start = |files: &[&'static str]| crate::write::start_of("x/Tide", files.iter().copied());
+    assert_eq!(
+        start(&["x/Tide/a.dat", "x/Tide/SETUP.EXE", "x/Tide/tide.exe"]),
+        Some("x/Tide/tide.exe")
+    );
+    assert_eq!(start(&["x/Tide/GO.BAT", "x/Tide/dosbox/DOSBox.exe"]), Some("x/Tide/GO.BAT"));
+    assert_eq!(start(&["x/Tide/ONE.EXE", "x/Tide/TWO.EXE"]), None);
+    let eboot = "x/Tide/PS3_GAME/USRDIR/EBOOT.BIN";
+    assert_eq!(start(&["x/Tide/PS3_GAME/ICON0.PNG", eboot]), Some(eboot));
+    assert_eq!(start(&["x/Tide/code/orbit.rpx"]), Some("x/Tide/code/orbit.rpx"));
+}

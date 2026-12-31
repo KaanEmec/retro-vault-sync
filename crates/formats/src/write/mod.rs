@@ -15,7 +15,7 @@ mod tests;
 
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
-pub use place::{media_place, place};
+pub use place::{media_place, place, start_of};
 
 use crate::gamelist::{self, Dialect};
 use crate::model::{ExportGame, Field, Note, Rendered};

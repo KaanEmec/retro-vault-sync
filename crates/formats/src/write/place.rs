@@ -45,6 +45,31 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
     Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem, is_folder: true }
 }
 
+/// The file that starts a game which is a whole folder. An installed game of a console has a file
+/// with a known name. Of programs, it is the one with the name of the folder, or the only one that
+/// lies directly in it.
+pub fn start_of<'a>(folder: &str, files: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let below = |path: &'a str| path.strip_prefix(folder)?.strip_prefix('/');
+    let files: Vec<(&str, String)> =
+        files.filter_map(|path| Some((path, below(path)?.to_lowercase()))).collect();
+    let known = |name: &str| match name {
+        "eboot.bin" | "usrdir/eboot.bin" | "ps3_game/usrdir/eboot.bin" => true,
+        "default.xex" | "default.xbe" => true,
+        name => name.starts_with("code/") && name.ends_with(".rpx"),
+    };
+    if let Some((path, _)) = files.iter().find(|(_, name)| known(name)) {
+        return Some(path);
+    }
+    let is_program = |name: &str| {
+        !name.contains('/')
+            && ["exe", "com", "bat", "scummvm"].contains(&name.rsplit('.').next().unwrap_or(""))
+    };
+    let programs: Vec<_> = files.iter().filter(|(_, name)| is_program(name)).collect();
+    let own = file_name(folder).to_lowercase();
+    let named = programs.iter().find(|(_, name)| file_stem(name) == own);
+    named.or(programs.first().filter(|_| programs.len() == 1)).map(|(path, _)| *path)
+}
+
 /// Where a list or another file for a game's console belongs, relative to the export root.
 pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
     let stem = shown(target, &game.entry).stem;

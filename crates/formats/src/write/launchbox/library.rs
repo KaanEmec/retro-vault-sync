@@ -14,7 +14,7 @@ use crate::paths::file_stem;
 use crate::read::launchbox::{Places, below, full_path, platform_name};
 use crate::rules::Target;
 use crate::systems;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(super) const PLATFORMS: &str = "Data/Platforms.xml";
 const LISTS: &str = "Data/Platforms";
@@ -62,6 +62,15 @@ pub(super) struct File {
     pub written: String,
     /// Its whole path in one form, for comparing.
     path: String,
+}
+
+impl File {
+    /// Whether it is the game at this whole path, or lies in it when that is a folder.
+    fn is_at(&self, path: &str, game: &ExportGame) -> bool {
+        self.path
+            .strip_prefix(path)
+            .is_some_and(|rest| rest.is_empty() || game.starts.is_some() && rest.starts_with('\\'))
+    }
 }
 
 struct Platform {
@@ -176,7 +185,7 @@ impl<'a> Library<'a> {
         let mut order: Vec<usize> = (0..games.len()).collect();
         order.sort_by_key(|at| (&games[*at].system, &games[*at].entry));
 
-        let mut by_file: HashMap<&str, Vec<Spot>> = HashMap::new();
+        let mut by_file: BTreeMap<&str, Vec<Spot>> = BTreeMap::new();
         let mut by_id: HashMap<String, Vec<Spot>> = HashMap::new();
         for spot in self.spots() {
             let entry = self.entry(spot);
@@ -196,20 +205,30 @@ impl<'a> Library<'a> {
             let ids = own_ids(games[at]).map_while(|id| by_id.get(&id));
             ids.flatten().copied().collect::<Vec<Spot>>()
         };
-        let has_path = |at: usize, spot: &Spot| paths[at].contains(&self.entry(*spot).file.path);
+        let has_path = |at: usize, spot: &Spot| {
+            paths[at].iter().any(|path| self.entry(*spot).file.is_at(path, games[at]))
+        };
+        let at_path = |at: usize, path: &String| {
+            let mut spots: Vec<Spot> =
+                by_file.get(&**path).into_iter().flatten().copied().collect();
+            if games[at].starts.is_some() {
+                let inside = format!("{path}\\");
+                let below = by_file.range(&*inside..);
+                let below = below.take_while(|(file, _)| file.starts_with(&inside));
+                spots.extend(below.flat_map(|(_, spots)| spots));
+            }
+            spots
+        };
         let has_name = |at: usize, spot: &Spot| {
-            is_same(last(&self.entry(*spot).file.written), last(&games[at].entry))
+            let file = &self.entry(*spot).file.written;
+            match games[at].starts {
+                Some(_) => folders_of(file).any(|folder| folder == name_of(games[at])),
+                None => is_same(last(file), last(&games[at].entry)),
+            }
         };
         let ways: [&dyn Fn(usize) -> Vec<Spot>; 3] = [
             &|at| with_id(at).into_iter().filter(|spot| has_path(at, spot)).collect(),
-            &|at| {
-                paths[at]
-                    .iter()
-                    .filter_map(|path| by_file.get(&**path))
-                    .flatten()
-                    .copied()
-                    .collect()
-            },
+            &|at| paths[at].iter().flat_map(|path| at_path(at, path)).collect(),
             &|at| with_id(at).into_iter().filter(|spot| has_name(at, spot)).collect(),
         ];
         let mut found: Vec<Option<Is>> = vec![None; games.len()];
@@ -231,16 +250,24 @@ impl<'a> Library<'a> {
 
         // What is left can only be known by its name and title together.
         let mut by_name: HashMap<String, Vec<(Spot, Option<&File>)>> = HashMap::new();
+        let has_folders = games.iter().any(|game| game.starts.is_some());
+        let names = |file: &File| {
+            let folders = folders_of(&file.written).filter(|_| has_folders);
+            folders.chain([bare_name(&file.written)]).collect::<Vec<_>>()
+        };
         for spot in self.spots().filter(|spot| !taken.contains(spot)) {
-            let name = bare_name(&self.entry(spot).file.written);
-            by_name.entry(name).or_default().push((spot, None));
+            for name in names(&self.entry(spot).file) {
+                by_name.entry(name).or_default().push((spot, None));
+            }
         }
         for (spot, file) in self.parts() {
-            by_name.entry(bare_name(&file.written)).or_default().push((spot, Some(file)));
+            for name in names(file) {
+                by_name.entry(name).or_default().push((spot, Some(file)));
+            }
         }
         let ours = |game: &ExportGame| {
             let usual = consoles[game.system.as_str()].usual;
-            (bare_name(&game.entry), names::title_key(title(game)), usual)
+            (name_of(game), names::title_key(title(game)), usual)
         };
         let mut sharing: HashMap<(String, String, &str), usize> = HashMap::new();
         for at in order.iter().filter(|at| found[**at].is_none()) {
@@ -342,13 +369,13 @@ impl<'a> Library<'a> {
         file: &File,
     ) -> Option<String> {
         let mut paths = self.paths(game, console).into_iter();
-        paths.find(|(path, _)| *path == file.path).map(|(_, games)| games)
+        paths.find(|(path, _)| file.is_at(path, game)).map(|(_, games)| games)
     }
 
     /// Whether this is where the export puts the game.
     pub fn is_file_of(&self, game: &ExportGame, file: &File) -> bool {
         let own = place(self.target, &self.target.roms.path, game);
-        full_path(self.places.root, &format!("{own}/{}", game.entry)) == file.path
+        file.is_at(&full_path(self.places.root, &format!("{own}/{}", game.entry)), game)
     }
 
     /// Whether the file is on this computer.
@@ -423,4 +450,19 @@ fn bare_name(path: &str) -> String {
     let name = last(path);
     let bare = names::disc_name(name).map(|disc| disc.rest);
     bare.unwrap_or_else(|| file_stem(name).to_string()).to_lowercase()
+}
+
+/// The bare name of a game's file, or its folder with a `/`.
+fn name_of(game: &ExportGame) -> String {
+    match game.starts {
+        Some(_) => format!("{}/", last(&game.entry).to_lowercase()),
+        None => bare_name(&game.entry),
+    }
+}
+
+/// The folders that can be the whole game of a file, which is as deep as
+/// `Orbit/PS3_GAME/USRDIR/EBOOT.BIN`. LaunchBox can also have the folder itself.
+fn folders_of(file: &str) -> impl Iterator<Item = String> {
+    let names = file.rsplit(['\\', '/']).filter(|name| !name.is_empty() && *name != "..");
+    names.take(4).map(|name| format!("{}/", name.to_lowercase()))
 }

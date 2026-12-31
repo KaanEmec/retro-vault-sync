@@ -227,6 +227,9 @@ pub struct ExportGame {
     pub folder: String,
     /// Launched file relative to the system's ROM folder, with `/`.
     pub entry: String,
+    /// For a game that is a whole folder: the file in it that starts the game, relative like
+    /// `entry`. Empty when the names of its files don't tell which one that is.
+    pub starts: Option<String>,
     /// Vault values. Writers convert them with the target's rules.
     pub fields: Fields,
     /// Written media, relative to the export root, with `/`.

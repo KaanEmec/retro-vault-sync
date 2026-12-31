@@ -32,9 +32,10 @@ fn is_same(one: &str, other: &str) -> bool {
     one.to_lowercase() == other.to_lowercase()
 }
 
-/// The file of a game as LaunchBox writes it, seen from its own folder.
+/// The file that starts a game as LaunchBox writes it, seen from its own folder.
 fn path(target: &Target, game: &ExportGame) -> String {
-    format!("{}/{}", place(target, &target.roms.path, game), game.entry).replace('/', "\\")
+    let starts = game.starts.as_ref().filter(|file| !file.is_empty()).unwrap_or(&game.entry);
+    format!("{}/{starts}", place(target, &target.roms.path, game)).replace('/', "\\")
 }
 
 /// The IDs for a game that LaunchBox doesn't have yet. They are made from its file in the vault's
@@ -341,6 +342,11 @@ fn notes(out: &mut Output, library: &Library, games: &[&ExportGame], found: &[Is
                 note(out, "part-of-game", game, text);
             }
             Is::New { beside, .. } => {
+                if game.starts.as_ref().is_some_and(String::is_empty) {
+                    let text = "This game is a folder, and LaunchBox can't start one. Choose the \
+                                file that starts it in LaunchBox. The next export keeps your choice.";
+                    note(out, "not-started", game, text.into());
+                }
                 if let Some(other) = beside.map(|spot| library.entry(spot)) {
                     let text = format!(
                         "LaunchBox also has {}, which starts {}. Nothing says that they are the \
@@ -466,12 +472,16 @@ fn add(
     emulator: Option<&str>,
 ) {
     let file = path(target, game);
+    // An import takes the whole folder then, and not the program alone.
+    let whole = ExportGame { starts: None, ..game.clone() };
+    let whole = game.starts.as_ref().map(|_| path(target, &whole)).unwrap_or_default();
     let title = written_title(game);
     let mut elements = vec![
         ("ApplicationPath", file.as_str()),
         ("Emulator", emulator.unwrap_or_default()),
         ("ID", id),
         ("Platform", platform),
+        ("RootFolder", whole.as_str()),
         ("Title", title.as_str()),
     ];
     let details: BTreeMap<&str, String> = details(target, game)

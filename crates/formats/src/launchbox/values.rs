@@ -61,10 +61,11 @@ pub(crate) fn write(field: Field, value: &str) -> Option<String> {
 pub(crate) fn shown(field: Field, value: &str) -> Option<String> {
     let text = write(field, value)?;
     // A line can end with or without `\r`.
-    if text.is_empty() || text == value.replace('\r', "") {
+    let is_same = |shown: &String| *shown == value.replace('\r', "");
+    if text.is_empty() {
         return Some(value.to_string());
     }
-    read(field, &text)
+    read(field, &text).map(|shown| if is_same(&shown) { value.to_string() } else { shown })
 }
 
 /// A list with `;` between the items.

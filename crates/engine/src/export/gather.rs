@@ -196,6 +196,7 @@ fn draft(
         system: release.system.clone(),
         folder: folder.map_or("", |folder| folder.name).into(),
         entry: placed.entry.clone(),
+        starts: placed.starts(),
         fields: fields(release),
         ..ExportGame::default()
     };
