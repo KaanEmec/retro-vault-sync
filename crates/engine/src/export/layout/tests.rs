@@ -64,6 +64,7 @@ fn a_playlist_and_its_discs_follow_the_layout_of_the_target() {
         (DiscLayout::Hidden, "Voyage.m3u", ".multi-disc/Voyage/D1/Day.cue"),
         (DiscLayout::FolderAsFile, "Voyage.m3u/Voyage.m3u", "Voyage.m3u/D1/Day.cue"),
         (DiscLayout::OwnFolder, "Voyage/Voyage.m3u", "Voyage/D1/Day.cue"),
+        (DiscLayout::OneFolder, "Voyage/Voyage.m3u", "Voyage/D1/Day.cue"),
     ] {
         let placed = place(&two_discs(), layout, true);
         assert_eq!(placed.entry, playlist, "{layout:?}");

@@ -1,0 +1,195 @@
+//! What RomM's `config.yml` says about the folders in its library.
+//!
+//! `filesystem.structure` holds templates such as `roms/{platform}/{game}`, which RomM calls
+//! structure A. In structure B, `{platform}/roms/{game}`, no folder holds the console folders
+//! alone, so an export has no place for them. `system.platforms` gives folders another name.
+
+use crate::read::read_file;
+use crate::systems::{self, Folder};
+use std::collections::BTreeMap;
+use std::path::Path;
+use yaml_rust2::{Yaml, YamlLoader};
+
+/// Below the library, or beside it as in RomM's own example for Docker.
+const CONFIG: [&str; 3] = ["config/config.yml", "config.yml", "../config/config.yml"];
+const USUAL: &str = "roms/{platform}/{game}";
+
+/// Where RomM looks for games. Names of folders are compared as RomM does, without case.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Layout {
+    /// The folder with the console folders, relative to the library. Empty for the library itself.
+    pub games: String,
+    /// Console folders with templates of their own, and whether RomM finds games directly in them.
+    own: BTreeMap<String, bool>,
+    /// The other console folders.
+    others: bool,
+    excluded: Vec<String>,
+    /// Console folders by name, with RomM's name for the console.
+    named: BTreeMap<String, String>,
+}
+
+/// A template, as far as an export needs it.
+struct Template {
+    /// The folder with the console folders.
+    games: String,
+    /// What lies between the console folder and the games.
+    between: Vec<String>,
+}
+
+impl Layout {
+    /// Reads the settings of the library in `root`. The error says why games can't go there.
+    pub fn read(root: &Path) -> Result<Layout, String> {
+        let config = CONFIG.iter().map(|name| root.join(name)).find(|file| file.is_file());
+        let yaml = match &config {
+            None => Yaml::BadValue,
+            Some(file) => {
+                let unreadable =
+                    |problem| format!("{} can't be read: {problem}.", file.display());
+                let bytes = read_file(file).map_err(unreadable)?;
+                let text = String::from_utf8_lossy(&bytes);
+                let read = YamlLoader::load_from_str(text.trim_start_matches('\u{feff}'));
+                let mut read = read.map_err(|problem| unreadable(problem.to_string()))?;
+                if read.is_empty() { Yaml::BadValue } else { read.swap_remove(0) }
+            }
+        };
+        let system = &yaml["system"];
+        let mut named = lower_case(&system["versions"]);
+        named.extend(lower_case(&system["platforms"]));
+        let named = named.into_iter().filter_map(|(name, to)| Some((name, to.as_str()?.into())));
+        let named: BTreeMap<String, String> = named.collect();
+
+        let mut structure = lower_case(&yaml["filesystem"]["structure"]);
+        let default = match structure.remove("default") {
+            Some(declared) => templates(declared, None),
+            None => vec![on_disk(root, &yaml["filesystem"], &named)?],
+        };
+        let Some(template) =
+            default.iter().find(|template| template.between.is_empty()).or(default.first())
+        else {
+            return Err("RomM's config.yml has a folder structure that RomM doesn't accept.".into());
+        };
+        let games = template.games.clone();
+        let others = template.between.is_empty();
+        structure.remove("firmware");
+        let own = structure.into_iter().map(|(folder, declared)| {
+            let direct = templates(declared, Some(&folder)).iter().any(|t| t.between.is_empty());
+            (folder, direct)
+        });
+        let own: BTreeMap<String, bool> = own.collect();
+        if !others && !own.values().any(|direct| *direct) {
+            let between = template.between.join("/");
+            return Err(match games.is_empty() {
+                true => structure_b(&between),
+                false => format!(
+                    "RomM's config.yml expects more folders between a console and its games: \
+                     {between}. The export puts games directly into the folder of their console, \
+                     where this server doesn't look."
+                ),
+            });
+        }
+        let excluded = yaml["exclude"]["platforms"].as_vec().into_iter().flatten();
+        let excluded = excluded.filter_map(|name| Some(name.as_str()?.into())).collect();
+        Ok(Layout { games, own, others, excluded, named })
+    }
+
+    /// The folder that this server has for a console. `there` are the folders it has now. `None`
+    /// when it has none, and the console gets RomM's usual name.
+    pub fn console_folder(&self, usual: &Folder, there: &[String]) -> Option<String> {
+        let is_for = |name: &str| match self.named.get(&name.to_lowercase()) {
+            Some(console) => usual.names().any(|known| known.eq_ignore_ascii_case(console)),
+            None => usual.names().any(|known| known.eq_ignore_ascii_case(name)),
+        };
+        let mut fitting: Vec<&String> = there.iter().filter(|name| is_for(name)).collect();
+        // RomM's usual name first, then the names that the person gave, then the others it takes.
+        fitting.sort_by_key(|name| {
+            (!name.eq_ignore_ascii_case(usual.name), !self.named.contains_key(&name.to_lowercase()))
+        });
+        let not_made_yet = || self.named.keys().find(|name| is_for(name));
+        fitting.first().copied().or_else(not_made_yet).cloned()
+    }
+
+    /// Whether RomM lists the games that lie directly in this console folder.
+    pub fn shows(&self, folder: &str) -> bool {
+        !self.excluded.iter().any(|name| name == folder)
+            && *self.own.get(&folder.to_lowercase()).unwrap_or(&self.others)
+    }
+}
+
+/// The layout when `config.yml` declares none. RomM up to 5.2 had two settings for the names of
+/// the folders and looked at the library for the rest, and newer versions still follow them.
+fn on_disk(
+    root: &Path,
+    filesystem: &Yaml,
+    named: &BTreeMap<String, String>,
+) -> Result<Template, String> {
+    let folder = filesystem["roms_folder"].as_str().unwrap_or("roms");
+    let folder = folder.trim_matches('/');
+    let inside: Vec<String> = match root.join(folder).is_dir() {
+        true => Vec::new(),
+        false => {
+            let folders = std::fs::read_dir(root).into_iter().flatten().flatten();
+            let folders = folders.filter(|entry| entry.path().join(folder).is_dir());
+            folders.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
+        }
+    };
+    let is_console = |name: &String| {
+        named.contains_key(&name.to_lowercase()) || systems::is_known(name)
+    };
+    match inside.first() {
+        Some(_) if inside.iter().any(is_console) => Err(structure_b(folder)),
+        Some(library) => Err(format!(
+            "The games of this server lie in {library}/{folder}. Choose the folder {library} \
+             instead."
+        )),
+        None => {
+            let games = if folder == "." { String::new() } else { folder.to_string() };
+            Ok(Template { games, between: Vec::new() })
+        }
+    }
+}
+
+fn structure_b(between: &str) -> String {
+    format!(
+        "This server keeps its games in a folder {between} inside the folder of each console \
+         (RomM's structure B). The app can only export to the usual structure, {USUAL}."
+    )
+}
+
+/// The templates that RomM accepts. One of a console can have the folder's own name in it.
+fn templates(declared: &Yaml, console: Option<&str>) -> Vec<Template> {
+    let several = declared.as_vec().map_or(std::slice::from_ref(declared), Vec::as_slice);
+    let parse = |template: &Yaml| {
+        let parts: Vec<&str> = template.as_str()?.split('/').filter(|p| !p.is_empty()).collect();
+        let is_macro = |part: &str, name: &str| {
+            let inner = part.strip_prefix('{').and_then(|part| part.strip_suffix('}'));
+            inner.is_some_and(|inner| inner.trim() == name)
+        };
+        let (game, parts) = parts.split_last()?;
+        let at = parts.iter().position(|part| {
+            is_macro(part, "platform") || console.is_some_and(|c| c.eq_ignore_ascii_case(part))
+        })?;
+        let (above, between) = (&parts[..at], &parts[at + 1..]);
+        let is_valid = is_macro(game, "game")
+            && !above.iter().any(|part| part.contains(['{', '}']))
+            && !parts.iter().any(|part| [".", ".."].contains(part));
+        is_valid.then(|| Template {
+            games: above.join("/"),
+            between: between.iter().map(|part| part.to_string()).collect(),
+        })
+    };
+    several.iter().filter_map(parse).collect()
+}
+
+/// The entries of a block. RomM compares these keys without case.
+fn lower_case(block: &Yaml) -> BTreeMap<String, &Yaml> {
+    let entries = block.as_hash().into_iter().flatten();
+    let key = |key: &Yaml| match key {
+        // `3do` is a text and `64` a number.
+        Yaml::Integer(number) => Some(number.to_string()),
+        other => Some(other.as_str()?.to_lowercase()),
+    };
+    entries.filter_map(|(name, value)| Some((key(name)?, value))).collect()
+}
+
+#[cfg(test)]
+mod tests;

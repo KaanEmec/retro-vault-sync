@@ -22,6 +22,12 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
     let split = |path: &'a str| path.split_at(path.rfind('/').map_or(0, |at| at + 1));
     let (dir, name) = split(entry);
     let (above, folder) = split(dir.trim_end_matches('/'));
+    if target.roms.discs == DiscLayout::OneFolder
+        && let Some((game, _)) = entry.split_once('/')
+    {
+        // Pictures have the whole name, even of the folder `Voyage v1.1`.
+        return Shown { path: game, dir: "", name: game, stem: game };
+    }
     let stands_for_game = match target.roms.discs {
         // `Voyage.m3u/Voyage.m3u`
         DiscLayout::FolderAsFile => folder == name,
@@ -29,7 +35,7 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
         DiscLayout::OwnFolder => {
             [".m3u", ".cue"].iter().any(|kind| name.strip_suffix(kind) == Some(folder))
         }
-        DiscLayout::Beside | DiscLayout::Hidden => false,
+        DiscLayout::Beside | DiscLayout::Hidden | DiscLayout::OneFolder => false,
     };
     if !stands_for_game {
         return Shown { path: entry, dir, name, stem: file_stem(name) };

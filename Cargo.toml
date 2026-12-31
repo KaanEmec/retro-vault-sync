@@ -42,6 +42,7 @@ unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
 uuid = { version = "1", features = ["v4"] }
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+yaml-rust2 = { version = "0.10", default-features = false }
 zip = { version = "6", default-features = false, features = ["deflate"] }
 
 [profile.dev]

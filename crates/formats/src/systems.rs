@@ -200,7 +200,8 @@ impl Folder {
         known.next().map_or(self.name, |(name, _)| name)
     }
 
-    fn names(&self) -> impl Iterator<Item = &'static str> {
+    /// Every name the launcher takes for the folder.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> {
         let top = self.name.split('/').next();
         let names = [self.name].into_iter().chain(top).chain(self.also.iter().copied());
         names.chain(self.former_names())

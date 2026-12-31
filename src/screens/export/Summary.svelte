@@ -41,8 +41,10 @@
     ['ready', 'warnings'].includes(plan.outcome) && !task.planning && !task.starting,
   )
 
-  /** Handheld software can't be open on this computer. */
-  const runsHere = $derived(plan.target.runsOn.some((system) => system !== 'card'))
+  /** The software of a handheld or a server can't be open on this computer. */
+  const runsHere = $derived(
+    plan.target.runsOn.some((system) => !['card', 'server'].includes(system)),
+  )
 
   const names = ({ examples, games }: ExportWarning) =>
     text.export.affected(examples.map((game) => game.title).join(', '), games - examples.length)

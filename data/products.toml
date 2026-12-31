@@ -179,18 +179,6 @@ name = "Steam"
 [[product.sign]]
 all = ["config/loginusers.vdf"]
 
-[[product]]
-id = "romm"
-name = "RomM"
-
-[[product.sign]]
-all = ["config/config.yml", "roms"]
-contains = { "config/config.yml" = "filesystem:" }
-
-[[product.sign]]
-all = ["config.yml", "roms"]
-contains = { "config.yml" = "filesystem:" }
-
 # Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
 id = "retroarch"

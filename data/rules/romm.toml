@@ -1,0 +1,88 @@
+# The export root is the library folder of the server, the one that holds `roms`. `config.yml` can give the games
+# another folder and the consoles other names. `src/romm.rs` in `crates/formats` reads it.
+# RomM takes every folder beside the games for a game, except those with the names of the media folders below. A game with
+# several files needs a folder of its own, and a game with one file must not have one.
+# It reads artwork by the tags of the list. It has a folder but no tag for bezels, and nothing for maps.
+# Its folder for logos is newer than 5.5.2, which would show it as a game, so logos go where ES-DE keeps them.
+id = "romm"
+name = "RomM"
+product = "romm"
+writer = "gamelist"
+runs_on = ["server"]
+version = "5.5.2"
+sources = [
+  "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/backend/config/config_manager.py",
+  "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/backend/handler/metadata/gamelist_handler.py",
+  "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/backend/utils/platform_slugs.py",
+  "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/examples/config.es-de.example.yml",
+  "https://docs.romm.app/latest/getting-started/folder-structure/",
+]
+folders = "romm"
+lists = ["roms/{folder}/gamelist.xml"]
+before = [
+  "Choose the library folder of the server, the one that holds `roms`. Docker knows it as `/romm/library`.",
+  "If `config.yml` isn't in that folder or in `config` beside it, check that RomM has no other folder structure set in it.",
+]
+steps = [
+  "In RomM's `config.yml`, put `gamelist` first in `scan.priority.metadata` and in `scan.priority.artwork`. Otherwise the titles and pictures of online sources win over yours.",
+  "In RomM, open Scan, choose the gamelist source and run a Quick scan. For games it already has, run Update metadata.",
+]
+help = [
+  "A list in `config.yml` replaces RomM's own, so name the other sources after `gamelist` if you still want them.",
+  "RomM shows covers, screenshots and manuals. For the other pictures and videos, add their kinds to `scan.media` in `config.yml`.",
+  "Play counts, favorites and your own ratings belong to a user of the server. They can't be sent as files.",
+  "System files aren't copied. Upload them in RomM, or put them into `bios` in a folder named like the console's.",
+  "An arcade game with a disk image appears twice, because RomM takes the folder with the image for a game too.",
+]
+not_established = ["Whether a running server shows everything that this export writes."]
+
+media = [
+  { name = "cover", from = ["cover"], path = "roms/{folder}/covers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "backcover", from = ["back_cover"], path = "roms/{folder}/backcovers/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "box3d", from = ["box_3d"], path = "roms/{folder}/3dboxes/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "physicalmedia", from = ["physical_media"], path = "roms/{folder}/physicalmedia/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "screenshot", from = ["screenshot"], path = "roms/{folder}/screenshots/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "title_screen", from = ["title_screen"], path = "roms/{folder}/titlescreens/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "marquee", from = ["logo", "marquee"], path = "roms/{folder}/marquees/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "fanart", from = ["fanart"], path = "roms/{folder}/fanart/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "miximage", from = ["mix"], path = "roms/{folder}/miximages/{dir}{stem}.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/videos/{dir}{stem}.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/manuals/{dir}{stem}.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["bezel", "map", "other"]
+
+[roms]
+path = "roms/{folder}"
+discs = "one-folder"
+subfolders = false
+
+[fields]
+title = { name = "name" }
+sort_title = { name = "sortname" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+series = { name = "family" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region" }
+language = { name = "lang" }
+
+[[detect]]
+all = ["config/config.yml", "roms"]
+contains = { "config/config.yml" = "filesystem:" }
+
+[[detect]]
+all = ["config.yml", "roms"]
+contains = { "config.yml" = "filesystem:" }
+
+# A library with the games in `snes/roms`. The export says why it can't use that one.
+[[detect]]
+all = ["config/config.yml", "*/roms"]
+contains = { "config/config.yml" = "filesystem:" }
+
+[[detect]]
+all = ["config.yml", "*/roms"]
+contains = { "config.yml" = "filesystem:" }
