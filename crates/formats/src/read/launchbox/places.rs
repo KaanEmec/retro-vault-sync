@@ -11,7 +11,7 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
-pub(super) enum Place {
+pub(crate) enum Place {
     Here(PathBuf),
     /// On a drive or share that isn't here, or that the person left out.
     Away(String),
@@ -42,7 +42,7 @@ pub(super) enum Written<'a> {
 /// The names in a folder by their lower-case form.
 type Names = HashMap<String, Vec<OsString>>;
 
-pub(super) struct Places<'a> {
+pub(crate) struct Places<'a> {
     pub root: &'a Path,
     moved: &'a BTreeMap<String, PathBuf>,
     /// The drives and shares looked for so far. An unreachable share answers slowly.
@@ -54,6 +54,13 @@ impl<'a> Places<'a> {
     pub fn new(found: &'a Found) -> Places<'a> {
         let (volumes, folders) = Default::default();
         Places { root: &found.root, moved: &found.moved, volumes, folders }
+    }
+
+    /// For an export, which has no answers of a person about drives.
+    pub fn at(root: &'a Path) -> Places<'a> {
+        static NONE: BTreeMap<String, PathBuf> = BTreeMap::new();
+        let (volumes, folders) = Default::default();
+        Places { root, moved: &NONE, volumes, folders }
     }
 
     pub fn locate(&self, written: &str) -> Place {

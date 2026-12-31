@@ -37,6 +37,11 @@ impl Record {
         self.value(name).map_or("", |value| &value.text)
     }
 
+    /// Whether it has nothing else, as in a row that an export added.
+    pub fn has_only(&self, name: &str) -> bool {
+        self.values.iter().all(|value| value.name == name)
+    }
+
     pub fn is(&self, name: &str) -> bool {
         self.get(name).trim().eq_ignore_ascii_case("true")
     }
@@ -55,6 +60,10 @@ impl Document {
         let has_mark = text.starts_with(MARK);
         if has_mark {
             text.drain(..MARK.len_utf8());
+        }
+        // Its other letters would be read wrong, and written so.
+        if !is_utf8(&text) {
+            return None;
         }
         // Only the records. A large platform has millions of elements in them.
         let top = xml::elements_to(&text, 2).ok()?;
@@ -156,6 +165,18 @@ impl Document {
         out += &self.text[done..];
         out.into_bytes()
     }
+}
+
+/// Whether the first line says so, or says nothing.
+fn is_utf8(text: &str) -> bool {
+    let line = text.strip_prefix("<?xml").and_then(|text| text.split_once("?>"));
+    let said = line.and_then(|(line, _)| line.split_once("encoding"));
+    let said = said.map(|(_, said)| said.trim_matches(|c: char| c == '=' || c.is_whitespace()));
+    said.is_none_or(|said| {
+        let name = said.get(1..).unwrap_or_default();
+        let name = name.split(['"', '\'']).next().unwrap_or_default();
+        name.eq_ignore_ascii_case("utf-8")
+    })
 }
 
 fn node(name: &str, value: &str) -> String {

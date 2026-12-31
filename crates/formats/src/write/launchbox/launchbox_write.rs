@@ -5,10 +5,13 @@ use crate::model::{ExportGame, Field, MediaType, Rendered};
 use crate::rules;
 use crate::write::{Destination, media_place, render, settle_titles};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 type Files = BTreeMap<String, String>;
 
 const LIST: &str = "Data/Platforms/Sony Playstation.xml";
+/// LaunchBox's own folder on this computer. Nothing there is read.
+const ROOT: &str = if cfg!(windows) { r"D:\Apps\LaunchBox" } else { "/mnt/apps/LaunchBox" };
 const ID: &str = "22222222-2222-4222-8222-222222222222";
 
 /// A game with elements that the app doesn't know, one of them empty, as LaunchBox writes it.
@@ -50,7 +53,7 @@ fn export(files: &Files, games: &[ExportGame]) -> Rendered {
         let below = |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(Into::into);
         files.keys().filter_map(below).filter(|name: &String| !name.contains('/')).collect()
     };
-    let destination = Destination { read: &read, files: &names };
+    let destination = Destination { root: Path::new(ROOT), read: &read, files: &names };
     let mut games = games.to_vec();
     let mut settled: Vec<&mut ExportGame> = games.iter_mut().collect();
     let mut notes = settle_titles(target, None, &destination, &mut settled);
@@ -264,7 +267,7 @@ fn pictures_are_named_after_the_title_in_launchbox_or_the_id_of_a_shared_one() {
     let cover = target.media.iter().find(|slot| slot.from == [MediaType::Cover]).unwrap();
     let files = there(&[(LIST, EDITED), ("Data/Platforms.xml", PLATFORMS)]);
     let read = |path: &str| files.get(path).map(|text| text.clone().into_bytes());
-    let destination = Destination { read: &read, files: &|_| Vec::new() };
+    let destination = Destination { root: Path::new(ROOT), read: &read, files: &|_| Vec::new() };
     let title = |title: &str| [(Field::Title, title.to_string())].into();
     let long = "Tide ".repeat(60);
     let mut games = [

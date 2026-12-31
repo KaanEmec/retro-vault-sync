@@ -5,17 +5,19 @@
 //! its title, because their own pictures are named after it. LaunchBox finds pictures by the title
 //! or the ID, so `settle_titles` settles both before the pictures get their names.
 
-use super::{Destination, Output, place};
+mod library;
+
+use super::{Destination, Output, Settled, place};
 use crate::launchbox::document::{Document, Record};
 use crate::launchbox::{self, values};
 use crate::model::{ExportGame, Field, Note};
-use crate::names;
-use crate::paths::{file_name, file_stem, resolve};
+use crate::paths::{file_name, file_stem};
+use crate::read::launchbox::platform_name;
 use crate::rules::Target;
 use crate::systems;
+use library::{File, Is, Library, List, PLATFORMS};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-const PLATFORMS: &str = "Data/Platforms.xml";
 const PARENTS: &str = "Data/Parents.xml";
 const EMULATORS: &str = "Data/Emulators.xml";
 
@@ -26,91 +28,8 @@ const FROM_PLAYING: [Field; 4] =
 /// Bytes of a title in the name of a picture. Drives take 255 for the whole name.
 const LONGEST: usize = 180;
 
-/// What one platform file already has.
-struct Listed {
-    /// Position in the file, ID, title and started file of each game.
-    games: Vec<(usize, String, String, String)>,
-    /// Files that belong to one of the games as its disc, version or tool.
-    parts: HashMap<String, String>,
-}
-
-/// What a game of the export is in the file.
-#[derive(Clone, Copy, PartialEq)]
-enum Is {
-    /// Position in `Listed::games`.
-    There(usize),
-    /// The same, but it starts a file of the same name in another place.
-    ByName(usize),
-    /// A disc, version or tool of another game there.
-    Part,
-    New,
-}
-
-impl Listed {
-    fn read(document: &Document) -> Listed {
-        let mut listed = Listed { games: Vec::new(), parts: HashMap::new() };
-        let mut titles = HashMap::new();
-        for (at, record) in document.records().enumerate() {
-            let text = |name: &str| record.get(name).trim().to_string();
-            match record.name.as_str() {
-                "Game" => {
-                    titles.insert(text("ID").to_lowercase(), text("Title"));
-                    listed.games.push((at, text("ID"), text("Title"), text("ApplicationPath")));
-                }
-                "AdditionalApplication" => {
-                    listed.parts.insert(key(&text("ApplicationPath")), text("GameID"));
-                }
-                _ => {}
-            }
-        }
-        for game in listed.parts.values_mut() {
-            *game = titles.get(&game.to_lowercase()).cloned().unwrap_or_default();
-        }
-        listed
-    }
-
-    /// Finds the games of one platform by the file they start or the ID that an export gave them,
-    /// then by the file's name alone. A name counts only when it means one game on both sides.
-    fn find(&self, target: &Target, games: &[&ExportGame]) -> Vec<Is> {
-        let mut by_file = HashMap::new();
-        let mut by_id = HashMap::new();
-        for (index, (_, id, _, file)) in self.games.iter().enumerate() {
-            by_file.entry(key(file)).or_insert(index);
-            by_id.entry(id.to_lowercase()).or_insert(index);
-        }
-        let mut found: Vec<Is> = games
-            .iter()
-            .map(|game| {
-                let file = key(&path(target, game));
-                let there = by_file.get(&file).or_else(|| by_id.get(&new_id(game)));
-                match there {
-                    Some(index) => Is::There(*index),
-                    None if self.parts.contains_key(&file) => Is::Part,
-                    None => Is::New,
-                }
-            })
-            .collect();
-        let mut ours: HashMap<String, Vec<usize>> = HashMap::new();
-        for (index, game) in games.iter().enumerate().filter(|(at, _)| found[*at] == Is::New) {
-            ours.entry(bare_name(&game.entry)).or_default().push(index);
-        }
-        let taken: HashSet<usize> = found
-            .iter()
-            .filter_map(|is| if let Is::There(at) = is { Some(*at) } else { None })
-            .collect();
-        let mut theirs: HashMap<String, Vec<usize>> = HashMap::new();
-        for (index, (.., file)) in self.games.iter().enumerate() {
-            if !taken.contains(&index) {
-                theirs.entry(bare_name(file)).or_default().push(index);
-            }
-        }
-        for (name, ours) in ours {
-            if let ([ours], Some([theirs])) = (&ours[..], theirs.get(&name).map(Vec::as_slice)) {
-                found[*ours] = Is::ByName(*theirs);
-            }
-        }
-        found
-    }
+fn is_same(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.to_lowercase()
 }
 
 /// The file of a game as LaunchBox writes it, seen from its own folder.
@@ -118,27 +37,20 @@ fn path(target: &Target, game: &ExportGame) -> String {
     format!("{}/{}", place(target, &target.roms.path, game), game.entry).replace('/', "\\")
 }
 
-/// A path in one form. One that leads out of LaunchBox's folder stays as it is written.
-fn key(path: &str) -> String {
-    let slashed = path.replace('\\', "/");
-    resolve("", &slashed).unwrap_or(slashed).to_lowercase()
+/// The IDs for a game that LaunchBox doesn't have yet. They are made from its file in the vault's
+/// console, so that every export gives the same ones. The first is good unless a person made that
+/// game start another file.
+fn own_ids(game: &ExportGame) -> impl Iterator<Item = String> {
+    let file = format!("{}/{}", game.system, game.entry).to_lowercase();
+    (1..).map(move |number| {
+        new_id(&if number == 1 { file.clone() } else { format!("{file}|{number}") })
+    })
 }
 
-/// A file name without its type and disc number, so that a playlist finds the game that starts
-/// with the first of its discs.
-fn bare_name(path: &str) -> String {
-    let path = path.replace('\\', "/");
-    let name = file_name(&path);
-    let bare = names::disc_name(name).map(|disc| disc.rest);
-    bare.unwrap_or_else(|| file_stem(name).to_string()).to_lowercase()
-}
-
-/// The ID of a game that LaunchBox doesn't have yet. It is made from the game's file, so that
-/// every export gives the same one.
-fn new_id(game: &ExportGame) -> String {
+fn new_id(text: &str) -> String {
     // FNV-1a with 128 bits.
     let mut hash: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    for byte in format!("{}/{}", game.folder, game.entry).to_lowercase().bytes() {
+    for byte in text.bytes() {
         hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000_0000_0100_0000_0000_0000_0000_013b);
     }
     // The marks of an ID that a program made in its own way (RFC 9562, version 8).
@@ -157,9 +69,38 @@ fn title(game: &ExportGame) -> &str {
     title.filter(|title| !title.trim().is_empty()).unwrap_or(file_stem(file_name(&game.entry)))
 }
 
-/// Whether an export added the game that has this ID in LaunchBox.
-fn is_ours(id: &str, game: &ExportGame) -> bool {
-    id.trim().eq_ignore_ascii_case(&new_id(game))
+/// The platform of each game: the one that has it already, or for a new game the one with most of
+/// the vault's games. Only a console without a platform gets a new one.
+pub(super) fn settle_folders(
+    target: &Target,
+    destination: &Destination,
+    games: &[&ExportGame],
+) -> Vec<Settled> {
+    let library = Library::read(target, destination);
+    let found = library.find(games);
+    let consoles = library.consoles(games);
+    let mut filled: HashMap<String, usize> = HashMap::new();
+    for spot in found.iter().filter_map(Is::spot) {
+        *filled.entry(library.lists[spot.list].folder.to_lowercase()).or_default() += 1;
+    }
+    let settled = games.iter().zip(&found).map(|(game, is)| {
+        let console = &consoles[game.system.as_str()];
+        if let (Some(spot), Some(file)) = (is.spot(), library.file(is)) {
+            let games = library.games_folder(game, console, file);
+            let is_elsewhere = games.is_none() && library.has(file);
+            return Settled {
+                folder: library.lists[spot.list].folder.clone(),
+                games,
+                is_elsewhere,
+            };
+        }
+        let games_in = |folder: &str| filled.get(&folder.to_lowercase()).copied().unwrap_or(0);
+        // The last of the best is taken, and the first should be.
+        let choices = console.choices().into_iter().rev();
+        let folder = choices.max_by_key(|folder| games_in(folder)).unwrap_or(&game.folder);
+        Settled { folder: folder.to_string(), games: None, is_elsewhere: false }
+    });
+    settled.collect()
 }
 
 /// Gives each game that the person added its title in LaunchBox, and the pictures of every game a
@@ -169,54 +110,52 @@ pub(super) fn settle_titles(
     destination: &Destination,
     games: &mut [&mut ExportGame],
 ) -> Vec<Note> {
-    let mut notes = Vec::new();
-    games.sort_by(|a, b| (&a.folder, &a.entry).cmp(&(&b.folder, &b.entry)));
-    for games in games.chunk_by_mut(|a, b| a.folder == b.folder) {
-        let list = target.lists.first().map(|list| place(target, list, games[0]));
-        let bytes = list.and_then(|list| (destination.read)(&list));
-        let Some(document) = Document::parse(bytes) else { continue };
-        let listed = Listed::read(&document);
-        let views: Vec<&ExportGame> = games.iter().map(|game| &**game).collect();
-        let found = listed.find(target, &views);
-        let mut sharing: HashMap<String, usize> = HashMap::new();
-        let mut count = |title: &str| {
-            *sharing.entry(launchbox::file_name(title).to_lowercase()).or_default() += 1;
-        };
-        let mut ours = HashSet::new();
-        for (game, is) in views.iter().zip(&found) {
-            match is {
-                Is::There(index) if is_ours(&listed.games[*index].1, game) => {
-                    ours.insert(*index);
-                }
-                Is::New => {}
-                _ => continue,
+    let library = Library::read(target, destination);
+    let views: Vec<&ExportGame> = games.iter().map(|game| &**game).collect();
+    let found = library.find(&views);
+    let mut sharing: HashMap<(String, String), usize> = HashMap::new();
+    let key = |folder: &str, title: &str| {
+        (folder.to_lowercase(), launchbox::file_name(title).to_lowercase())
+    };
+    let mut ours = HashSet::new();
+    for (game, is) in views.iter().zip(&found) {
+        match is {
+            Is::There(spot) if library.is_ours(*spot, game) => {
+                ours.insert(*spot);
             }
-            count(title(game));
+            Is::New { .. } => {}
+            _ => continue,
         }
-        let others = listed.games.iter().enumerate().filter(|(index, _)| !ours.contains(index));
-        others.for_each(|(_, (_, _, title, _))| count(title));
-        for (game, is) in games.iter_mut().zip(found) {
-            let mut id = new_id(game);
-            if let Is::There(index) | Is::ByName(index) = is
-                && !ours.contains(&index)
-            {
-                let (_, own_id, own_title, _) = &listed.games[index];
-                id.clone_from(own_id);
-                if !own_title.is_empty() && own_title != title(game) {
+        *sharing.entry(key(&game.folder, title(game))).or_default() += 1;
+    }
+    for spot in library.spots().filter(|spot| !ours.contains(spot)) {
+        let folder = &library.lists[spot.list].folder;
+        *sharing.entry(key(folder, &library.entry(spot).title)).or_default() += 1;
+    }
+    let mut notes = Vec::new();
+    for (game, is) in games.iter_mut().zip(found) {
+        let id = match is {
+            Is::New { id, .. } => id,
+            Is::Part(..) => own_ids(game).next().unwrap_or_default(),
+            Is::There(spot) | Is::Known(spot) => {
+                let entry = library.entry(spot);
+                if !ours.contains(&spot) && !entry.title.is_empty() && entry.title != title(game) {
                     let text = format!(
-                        "LaunchBox has this game as {own_title}, and it keeps that title. Its \
-                         pictures there are named after it."
+                        "LaunchBox has this game as {}, and it keeps that title. Its pictures \
+                         there are named after it.",
+                        entry.title
                     );
                     let folder = place(target, &target.roms.path, game);
                     let path = Some(format!("{folder}/{}", game.entry).into());
                     notes.push(Note { code: "title-kept".into(), path, text });
-                    game.fields.insert(Field::Title, own_title.clone());
+                    game.fields.insert(Field::Title, entry.title.clone());
                 }
+                entry.id.clone()
             }
-            let name = launchbox::file_name(title(game));
-            let is_shared = sharing.get(&name.to_lowercase()).is_some_and(|count| *count > 1);
-            game.picture_name = Some(picture_name(name, &id, is_shared));
-        }
+        };
+        let is_shared =
+            sharing.get(&key(&game.folder, title(game))).is_some_and(|count| *count > 1);
+        game.picture_name = Some(picture_name(launchbox::file_name(title(game)), &id, is_shared));
     }
     notes
 }
@@ -230,87 +169,107 @@ fn picture_name(mut name: String, id: &str, is_shared: bool) -> String {
     format!("{}.{id}", name.trim_end())
 }
 
+/// A platform file that gets games.
+struct Touched {
+    /// The platform's name as its row has it.
+    name: String,
+    emulator: Result<String, &'static str>,
+    has_new: bool,
+}
+
 /// All platform files with their games, and the rows for new platforms.
 pub(super) fn lists(out: &mut Output, games: &[&ExportGame]) {
-    let lists = games.chunk_by(|a, b| a.folder == b.folder);
-    let lists = lists.filter_map(|games| Some((out.active_list(games[0])?, games)));
-    let lists: Vec<(String, &[&ExportGame])> = lists.collect();
+    let list_of = |game: &ExportGame| {
+        out.target.lists.first().map(|list| place(out.target, list, game)).unwrap_or_default()
+    };
     let Some(mut platforms) = Document::parse(out.read(PLATFORMS)) else {
         // Nobody can tell which platforms there are.
+        let lists: Vec<String> = games.iter().map(|game| list_of(game)).collect();
         out.leave_alone(PLATFORMS.into());
-        return lists.into_iter().for_each(|(list, _)| out.leave_alone(list));
+        return lists.into_iter().for_each(|list| out.leave_alone(list));
     };
-    let mut parents = Document::parse(out.read(PARENTS));
-    let platform_names: Vec<String> =
-        with_name(&platforms, "Platform").map(|row| row.get("Name").trim().to_string()).collect();
+    let mut library = Library::read(out.target, out.destination);
+    let found = library.find(games);
+    let mut by_folder: HashMap<&str, Option<usize>> = HashMap::new();
+    for game in games {
+        by_folder.entry(&game.folder).or_insert_with(|| {
+            let path = list_of(game);
+            if library.unreadable.iter().any(|list| is_same(list, &path)) {
+                return None;
+            }
+            let there = library.lists.iter().position(|list| is_same(&list.folder, &game.folder));
+            there.or_else(|| {
+                library.lists.push(List::new(path, game.folder.clone()));
+                Some(library.lists.len() - 1)
+            })
+        });
+    }
+    for list in &library.unreadable {
+        out.leave_alone(list.clone());
+    }
+    notes(out, &library, games, &found);
+    let rows: Vec<Row> = with_name(&platforms, "Platform").map(Row::new).collect();
     let emulators = Document::parse(out.read(EMULATORS));
-    let mut elsewhere = None;
-    for (list, games) in lists {
-        let Some(mut document) = Document::parse(out.read(&list)) else {
-            out.leave_alone(list);
-            continue;
+    let mut touched: BTreeMap<usize, Touched> = BTreeMap::new();
+    for (game, is) in games.iter().zip(found) {
+        let list = match is.spot() {
+            Some(spot) => spot.list,
+            None => match by_folder[game.folder.as_str()] {
+                Some(list) => list,
+                None => continue,
+            },
         };
-        let folder = &games[0].folder;
-        let is_it = |name: &str| launchbox::file_name(name).eq_ignore_ascii_case(folder);
-        let row = platform_names.iter().find(|name| is_it(name));
-        // The folder's name lacks characters such as `/`.
-        let known = launchbox::platforms().iter().map(|platform| platform.name);
-        let mut known = known.chain(systems::all().iter().map(|system| system.name));
-        let name = row.map(String::as_str).or_else(|| known.find(|name| is_it(name)));
-        let name = name.unwrap_or(folder);
-        let emulator = emulators.as_ref().and_then(|rows| emulator(rows, name));
-        let listed = Listed::read(&document);
-        let found = listed.find(out.target, games);
-        let mut lacks_emulator = false;
-        for (game, is) in games.iter().zip(found) {
-            match is {
-                Is::There(index) | Is::ByName(index) => {
-                    let (at, _, _, file) = &listed.games[index];
-                    update(out.target, &mut document, *at, game, emulator.as_deref());
-                    if let Is::ByName(_) = is {
-                        let text = format!(
-                            "LaunchBox has this game already and starts it from {file}. That \
-                             stays, so it doesn't use the file of this export."
-                        );
-                        note(out, "other-file", game, text);
-                    }
-                }
-                Is::Part => {
-                    let whole = &listed.parts[&key(&path(out.target, game))];
-                    let text =
-                        format!("LaunchBox has this file as a part of {whole}. It stays so.");
-                    note(out, "part-of-game", game, text);
-                }
-                Is::New => {
-                    let elsewhere = elsewhere.get_or_insert_with(|| ids_by_list(out));
-                    let id = new_id(game);
-                    if let Some(other) = elsewhere.get(&id).filter(|other| **other != list) {
-                        let text = format!("LaunchBox has this game in {other}. It stays there.");
-                        note(out, "other-platform", game, text);
-                        continue;
-                    }
-                    lacks_emulator |= emulator.is_none();
-                    add(out.target, &mut document, game, name, &id, emulator.as_deref());
-                }
+        let touched = touched.entry(list).or_insert_with(|| {
+            let name = name_of(&library.lists[list].folder, &rows);
+            Touched { emulator: emulator(emulators.as_ref(), &name), name, has_new: false }
+        });
+        let emulator = touched.emulator.as_deref().ok();
+        match is {
+            Is::There(spot) => {
+                let how = match library.is_ours(spot, game) {
+                    true => Change::Whole { emulator },
+                    false => Change::Details,
+                };
+                let at = library.entry(spot).at;
+                update(out.target, &mut library.lists[list].document, at, game, how);
+            }
+            Is::Known(spot) => {
+                let at = library.entry(spot).at;
+                update(out.target, &mut library.lists[list].document, at, game, Change::Empty);
+            }
+            Is::Part(..) => {}
+            Is::New { id, .. } => {
+                let document = &mut library.lists[list].document;
+                add(out.target, document, game, &touched.name, &id, emulator);
+                touched.has_new = true;
             }
         }
-        if lacks_emulator {
+    }
+    let mut parents = Document::parse(out.read(PARENTS));
+    for (list, documents) in library.lists.into_iter().enumerate() {
+        let Some(Touched { name, emulator, has_new }) = touched.remove(&list) else { continue };
+        if let (true, Err(why)) = (has_new, emulator) {
             let text = format!(
-                "LaunchBox has no emulator for {name}, so its new games don't start yet. Add one \
-                 there for this platform, close LaunchBox and export again."
+                "LaunchBox has {why} for {name}, so its new games don't start yet. Set one there \
+                 for this platform, close LaunchBox and export again."
             );
-            let path = Some(list.clone().into());
+            let path = Some(documents.path.clone().into());
             out.notes.push(Note { code: "no-emulator".into(), path, text });
         }
-        out.put(list, document.finish());
-        if row.is_some() {
-            continue;
+        out.put(documents.path, documents.document.finish());
+        let row = rows.iter().find(|row| is_same(&row.name, &platform_name(&name)));
+        if row.is_none() {
+            platforms.add("Platform", &[("Name", &name)]);
         }
-        platforms.add("Platform", &[("Name", name)]);
-        if let Some(parents) = &mut parents {
-            let is_there = |row: Record| row.get("PlatformName").trim().eq_ignore_ascii_case(name);
-            if !parents.records().any(is_there) {
-                parents.add("Parent", &[("PlatformName", name)]);
+        // An earlier export added the row, but could not read the parents.
+        if row.is_none_or(|row| row.is_bare)
+            && let Some(parents) = &mut parents
+        {
+            let is_it = |row: Record| {
+                is_same(&platform_name(row.get("PlatformName")), &platform_name(&name))
+            };
+            if !parents.records().any(is_it) {
+                parents.add("Parent", &[("PlatformName", &name)]);
             }
         }
     }
@@ -319,6 +278,89 @@ pub(super) fn lists(out: &mut Output, games: &[&ExportGame]) {
         None => out.leave_alone(PARENTS.into()),
     }
     put_shared(out, PLATFORMS, platforms);
+}
+
+/// A row of a platform.
+struct Row {
+    /// As it is written, which its games repeat.
+    written: String,
+    name: String,
+    /// It has nothing but the name, as an export adds it.
+    is_bare: bool,
+}
+
+impl Row {
+    fn new(record: Record) -> Row {
+        let written = record.get("Name").trim().to_string();
+        Row { name: platform_name(&written), written, is_bare: record.has_only("Name") }
+    }
+}
+
+/// The name of the platform with this folder. The folder lacks characters such as `/`.
+fn name_of(folder: &str, rows: &[Row]) -> String {
+    let is_it = |name: &str| is_same(&launchbox::file_name(name), folder);
+    if let Some(row) = rows.iter().find(|row| is_it(&row.name)) {
+        return row.written.clone();
+    }
+    let known = launchbox::platforms().iter().map(|platform| platform.name);
+    let mut known = known.chain(systems::all().iter().map(|system| system.name));
+    known.find(|name| is_it(name)).unwrap_or(folder).to_string()
+}
+
+/// Says what LaunchBox keeps in another way than the export would, and what it now has twice.
+fn notes(out: &mut Output, library: &Library, games: &[&ExportGame], found: &[Is]) {
+    let consoles = library.consoles(games);
+    let mut several = HashSet::new();
+    for (game, is) in games.iter().zip(found) {
+        match is {
+            Is::There(_) | Is::Known(_) => {
+                let Some(file) = library.file(is).filter(|file| !library.is_file_of(game, file))
+                else {
+                    continue;
+                };
+                let File { written, .. } = file;
+                let mut text = match library.has(file) {
+                    true => format!(
+                        "LaunchBox has this game already and starts it from {written}. That stays, \
+                         and the game isn't copied a second time."
+                    ),
+                    false => format!(
+                        "LaunchBox has this game already and starts it from {written}, which isn't \
+                         there now. That stays, so it doesn't use the file of this export."
+                    ),
+                };
+                if let Is::Known(_) = is {
+                    text += " It has the same file name and title, so only details that are empty \
+                             there are filled in.";
+                }
+                note(out, "other-file", game, text);
+            }
+            Is::Part(spot, _) => {
+                let whole = &library.entry(*spot).title;
+                let text = format!("LaunchBox has this file as a part of {whole}. It stays so.");
+                note(out, "part-of-game", game, text);
+            }
+            Is::New { beside, .. } => {
+                if let Some(other) = beside.map(|spot| library.entry(spot)) {
+                    let text = format!(
+                        "LaunchBox also has {}, which starts {}. Nothing says that they are the \
+                         same game, so this one is added beside it.",
+                        other.title, other.file.written
+                    );
+                    note(out, "same-file-name", game, text);
+                }
+                let choices = consoles[game.system.as_str()].choices();
+                if choices.len() > 1 && several.insert((&game.system, &game.folder)) {
+                    let text = format!(
+                        "LaunchBox has several platforms for this console: {}. New games go to {}.",
+                        choices.join(", "),
+                        game.folder
+                    );
+                    note(out, "several-platforms", game, text);
+                }
+            }
+        }
+    }
 }
 
 fn note(out: &mut Output, code: &str, game: &ExportGame, text: String) {
@@ -337,28 +379,23 @@ fn with_name<'a>(document: &'a Document, name: &'a str) -> impl Iterator<Item = 
     document.records().filter(move |record| record.name == name)
 }
 
-/// The ID of the emulator that LaunchBox starts a platform's games with.
-fn emulator(emulators: &Document, platform: &str) -> Option<String> {
-    let is_ours = |row: &Record| row.get("Platform").trim().eq_ignore_ascii_case(platform);
-    let rows: Vec<Record> = with_name(emulators, "EmulatorPlatform").filter(is_ours).collect();
-    let row =
-        rows.iter().find(|row| row.is("Default")).or(rows.first().filter(|_| rows.len() == 1));
-    row.map(|row| row.get("Emulator").trim().to_string()).filter(|id| !id.is_empty())
-}
-
-/// The platform file of every game in LaunchBox, by ID. A person can move a game to another
-/// platform, and LaunchBox must not get its ID twice.
-fn ids_by_list(out: &Output) -> HashMap<String, String> {
-    let mut found = HashMap::new();
-    let folder = "Data/Platforms";
-    for name in (out.destination.files)(folder) {
-        let list = format!("{folder}/{name}");
-        let bytes = (out.destination.read)(&list).unwrap_or_default();
-        let text = String::from_utf8_lossy(&bytes);
-        let ids = text.split("<ID>").skip(1).filter_map(|rest| rest.split_once("</ID>"));
-        found.extend(ids.map(|(id, _)| (id.trim().to_lowercase(), list.clone())));
-    }
-    found
+/// The ID of the emulator that LaunchBox starts a platform's games with, or what is there instead.
+fn emulator(emulators: Option<&Document>, platform: &str) -> Result<String, &'static str> {
+    let is_ours = |row: &Record| {
+        is_same(&platform_name(row.get("Platform")), &platform_name(platform))
+            && !row.get("Emulator").trim().is_empty()
+    };
+    let rows = emulators.into_iter().flat_map(|rows| with_name(rows, "EmulatorPlatform"));
+    let rows: Vec<Record> = rows.filter(is_ours).collect();
+    let row = match &rows[..] {
+        [] => return Err("no emulator"),
+        [row] => row,
+        rows => rows
+            .iter()
+            .find(|row| row.is("Default"))
+            .ok_or("several emulators and no default one")?,
+    };
+    Ok(row.get("Emulator").trim().to_string())
 }
 
 /// Element, field and new text of the details that the target keeps.
@@ -373,14 +410,20 @@ fn details<'a>(
     })
 }
 
+/// What an export changes in a game that is there.
+#[derive(Clone, Copy, PartialEq)]
+enum Change<'a> {
+    /// Also the title, and an emulator when it has none: an export added the game.
+    Whole {
+        emulator: Option<&'a str>,
+    },
+    Details,
+    /// Only the details that it lacks.
+    Empty,
+}
+
 /// Changes the details that differ from the vault's. Everything else in the record stays.
-fn update(
-    target: &Target,
-    document: &mut Document,
-    at: usize,
-    game: &ExportGame,
-    emulator: Option<&str>,
-) {
+fn update(target: &Target, document: &mut Document, at: usize, game: &ExportGame, how: Change) {
     let record = document.record(at);
     for (element, field, value, new) in details(target, game) {
         let mut text = record.get(element);
@@ -392,8 +435,8 @@ fn update(
         let new = if new == "false" && old.is_none() { String::new() } else { new };
         let same = text.replace('\r', "") == new
             || old.as_ref().is_some_and(|old| old.replace('\r', "") == value.replace('\r', ""));
-        if same || old.is_some() && FROM_PLAYING.contains(&field) || old.is_none() && new.is_empty()
-        {
+        let stays = how == Change::Empty || FROM_PLAYING.contains(&field);
+        if same || old.is_some() && stays || old.is_none() && new.is_empty() {
             continue;
         }
         document.set(at, &record, element, &new);
@@ -403,9 +446,7 @@ fn update(
             document.set(at, &record, "StarRating", whole);
         }
     }
-    if !is_ours(record.get("ID"), game) {
-        return;
-    }
+    let Change::Whole { emulator } = how else { return };
     let title = written_title(game);
     if record.get("Title").trim() != title.trim() {
         document.set(at, &record, "Title", &title);

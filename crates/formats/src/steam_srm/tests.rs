@@ -6,6 +6,7 @@ use crate::model::{MediaType, Rendered};
 use crate::rules::{self, Target};
 use crate::write::{Destination, WriteError, media_place, render};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const LIST: &str = "Emulation/steam-rom-manager/manifests/retro-vault-sync.json";
 const RETROARCH: &str = "Emulation/tools/launchers/retroarch.sh";
@@ -36,7 +37,13 @@ fn export(
         let below = |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(String::from);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    render(target(), Some(root), command, games, &Destination { read: &read, files: &names })
+    render(
+        target(),
+        Some(root),
+        command,
+        games,
+        &Destination { root: Path::new(""), read: &read, files: &names },
+    )
 }
 
 /// The list's entries, without the keys that only the app reads.

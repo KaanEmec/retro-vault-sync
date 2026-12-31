@@ -8,25 +8,6 @@ use crate::read::handheld::ConsoleFolders;
 use crate::rules::Target;
 use std::path::Path;
 
-/// The folder name of the platform that holds a console's games already, perhaps under a name
-/// that the person gave it. `usual` is the one of an export. `None` when there is none, or when
-/// several could be meant.
-pub fn platform_there(root: &Path, system: &str, usual: &str) -> Option<String> {
-    let rows = rows(root);
-    if rows.iter().any(|(name, _)| is_same(name, usual)) {
-        return Some(usual.into());
-    }
-    // The platform of several consoles, such as `Arcade`, counts for the one it is named after.
-    let mut known = rules::platforms().iter().filter(|platform| is_same(platform.name, usual));
-    let system = known.find_map(|platform| platform.system).unwrap_or(system);
-    let mut fitting = rows.iter().filter(|(name, row)| {
-        let scrape_as = Some(row.scrape_as.as_str()).filter(|name| !name.is_empty());
-        rules::system(name, scrape_as).is_some_and(|found| found.id == system)
-    });
-    let (name, _) = fitting.next()?;
-    fitting.next().is_none().then(|| rules::file_name(name))
-}
-
 /// The folders that LaunchBox uses for a platform. `None` when it doesn't have the platform.
 pub(crate) fn console_folders(
     root: &Path,
@@ -75,7 +56,7 @@ fn is_same(name: &str, folder: &str) -> bool {
 }
 
 /// A path as LaunchBox writes it, relative to its folder and with `/`, when it is in there.
-fn below(root: &Path, written: &str) -> Option<String> {
+pub(crate) fn below(root: &Path, written: &str) -> Option<String> {
     let (volume, parts) = match places::split(written) {
         Written::Relative(parts) => return resolve("", &parts.join("/")),
         Written::Native(path) => return slashed(path.strip_prefix(root).ok()?),
@@ -86,4 +67,31 @@ fn below(root: &Path, written: &str) -> Option<String> {
     let is_below = above.len() <= parts.len()
         && above.iter().zip(&parts).all(|(a, b)| a.eq_ignore_ascii_case(b));
     (of_root == volume && is_below).then(|| resolve("", &parts[above.len()..].join("/")))?
+}
+
+/// The whole path of a file that LaunchBox starts, so that every way to write it gives the same:
+/// in lower case, with `\\`, and with the drive.
+pub(crate) fn full_path(root: &Path, written: &str) -> String {
+    let split = |path| match places::split(path) {
+        Written::Volume(volume, parts) => (volume, parts),
+        Written::Native(_) => ("/".into(), places::parts(path)),
+        Written::Relative(parts) => (String::new(), parts),
+        Written::NotAFile => (String::new(), vec![path]),
+    };
+    let root = root.to_string_lossy();
+    let (of_root, mut path) = split(&root);
+    let (volume, parts) = split(written);
+    if !volume.is_empty() {
+        path.clear();
+    }
+    for part in parts {
+        if part != ".." || path.last().is_none_or(|last| *last == "..") {
+            path.push(part);
+        } else {
+            path.pop();
+        }
+    }
+    // `\` is the drive that LaunchBox is on.
+    let volume = if volume.is_empty() || volume == "\\" { of_root } else { volume };
+    format!("{volume}{}", path.join("\\")).to_lowercase()
 }

@@ -122,7 +122,7 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
             |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    let destination = Destination { read: &read, files: &names };
+    let destination = Destination { root: Path::new(""), read: &read, files: &names };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
     render(target, Some(root), Some(command), games, &destination).unwrap()

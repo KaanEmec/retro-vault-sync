@@ -6,8 +6,8 @@ mod media;
 mod places;
 mod platforms;
 
-pub(crate) use platforms::console_folders;
-pub use platforms::platform_there;
+pub(crate) use places::Places;
+pub(crate) use platforms::{below, console_folders, full_path};
 
 use super::{ReadError, files_in, folders_in, note, read_file};
 use crate::descriptors::{self, Kind};
@@ -20,7 +20,7 @@ use crate::model::{
 use crate::names;
 use crate::paths::slashed;
 use media::{Names, Shelf};
-use places::{Place, Places};
+use places::Place;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -362,7 +362,7 @@ fn records(path: &Path, notes: &mut Vec<Note>) -> Vec<Record> {
 }
 
 /// Some files escape `&` twice in platform names.
-fn platform_name(name: &str) -> String {
+pub(crate) fn platform_name(name: &str) -> String {
     name.trim().replace("&amp;", "&")
 }
 

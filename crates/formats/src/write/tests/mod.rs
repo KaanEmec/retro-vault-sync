@@ -25,7 +25,14 @@ impl Card {
                 |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
             self.0.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
         };
-        render(target, root, None, games, &Destination { read: &read, files: &files }).unwrap()
+        render(
+            target,
+            root,
+            None,
+            games,
+            &Destination { root: Path::new(""), read: &read, files: &files },
+        )
+        .unwrap()
     }
 
     /// Writes the lists, and checks that writing them again changes nothing.

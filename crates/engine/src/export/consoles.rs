@@ -3,6 +3,7 @@
 
 use super::gather::Draft;
 use super::layout::split_type;
+use super::lists;
 use super::place::{Notice, Part};
 use super::places::Places;
 use super::{Blocker, Plan, PlannedFile, Reason, What};
@@ -13,7 +14,6 @@ use formats::model::{ExportGame, Field, Moved};
 use formats::paths::file_name;
 use formats::read::es_de::{folder_settings, taken_by_name};
 use formats::read::handheld::{console_folders, lacks_console};
-use formats::read::launchbox::platform_there;
 use formats::rules::{Target, Writer};
 use formats::systems::{self, Folder};
 use formats::write;
@@ -225,20 +225,30 @@ pub(super) fn settle(
     let root = places.root();
     let above = target.roms.path.strip_suffix("{folder}");
     let there = above.map(|above| folders_in(&places.join(above))).unwrap_or_default();
-    let mut known: HashMap<&str, Console> = HashMap::new();
+    let mut known: HashMap<String, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
     let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
     let mut outside: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for draft in drafts.iter_mut().filter(|draft| draft.game.excluded.is_none()) {
-        let Some(usual) = draft.folder else { continue };
+    let mut drafts: Vec<(&'static Folder, &mut Draft)> = drafts
+        .iter_mut()
+        .filter(|draft| draft.game.excluded.is_none())
+        .filter_map(|draft| Some((draft.folder?, draft)))
+        .collect();
+    for (usual, draft) in &mut drafts {
+        draft.game.listed.folder = usual.name_in(version.unwrap_or_default()).into();
+    }
+    let listed: Vec<&ExportGame> = drafts.iter().map(|(_, draft)| &draft.game.listed).collect();
+    let mut settled = lists::settle_folders(target, places, &listed).map(Vec::into_iter);
+    for (usual, draft) in drafts {
+        let own = settled.as_mut().and_then(Iterator::next);
         let listed = &mut draft.game.listed;
-        let console = known.entry(usual.name).or_insert_with(|| {
-            let there = match target.writer {
-                Writer::Launchbox => platform_there(root, usual.system, usual.name),
-                _ => name_there(target, usual, &there, rules).map(String::from),
-            };
-            let new_name = || usual.name_in(version.unwrap_or_default()).into();
-            listed.folder = there.unwrap_or_else(new_name);
+        let name = own.as_ref().map_or(usual.name, |own| &own.folder).to_string();
+        let console = known.entry(name).or_insert_with_key(|name| {
+            if own.is_some() {
+                listed.folder.clone_from(name);
+            } else if let Some(there) = name_there(target, usual, &there, rules) {
+                listed.folder = there.into();
+            }
             let set_up = !lacks_console(root, target, &listed.folder);
             Console {
                 settings: settings(root, target, listed, rules, notices),
@@ -248,6 +258,11 @@ pub(super) fn settle(
         });
         listed.folder.clone_from(&console.folder);
         listed.moved = console.settings.moved.clone();
+        if let Some(own) = own {
+            // A BIOS set has to lie beside the games that need it.
+            draft.starts_elsewhere = own.is_elsewhere && !draft.game.needed;
+            listed.moved.games = own.games.or(listed.moved.games.take());
+        }
         draft.game.folder = Some(console.folder.clone());
         draft.game.excluded.clone_from(&console.excluded);
         let games = write::place(target, &target.roms.path, listed);
