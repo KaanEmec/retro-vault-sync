@@ -413,3 +413,27 @@ test('a target without lists says why', async () => {
   await user.click(tick('Racing'))
   expect(await screen.findByText('A plain folder has no lists.')).toBeVisible()
 })
+
+test('an update says what came back from the destination and what could not', async () => {
+  const update = {
+    destination: 'Handheld',
+    addedGames: 0,
+    changedGames: 0,
+    leftOver: [],
+    changesBack: {
+      favourites: 2,
+      played: 1,
+      questions: 1,
+      cannot: ['play_time' as const],
+      unreadable: ['/Games/Library/roms/gba/gamelist.xml'],
+    },
+  }
+  await planned(() => ({ update }))
+  const back = within(screen.getByText('Back from Handheld').parentElement!)
+  expect(back.getByText('2 games with a changed favourite mark')).toBeVisible()
+  expect(back.getByText('1 game played there')).toBeVisible()
+  expect(back.getByText('1 change to look at in Needs attention')).toBeVisible()
+  const list = '/Games/Library/roms/gba/gamelist.xml'
+  expect(back.getByText(`${list} can't be read, so nothing came back from it.`)).toBeVisible()
+  expect(back.getByText("Handheld can't give back: time played")).toBeVisible()
+})

@@ -3,6 +3,7 @@
   import { text } from '../../lib/text'
   import type { ExportPlan } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import ChangesBack from './ChangesBack.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Tick from '../../parts/Tick.svelte'
   import { firstBlocker } from './blockers'
@@ -95,6 +96,9 @@
           {/each}
         </section>
         <GameLists {plan} />
+        {#if plan.update}
+          <ChangesBack update={plan.update} />
+        {/if}
       {/if}
     </div>
     {#if plan}

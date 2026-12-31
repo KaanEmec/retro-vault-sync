@@ -7,6 +7,7 @@ use crate::state::App;
 use engine::Error;
 use engine::export::plan::plan;
 use engine::export::{Plan, Request};
+use engine::progress::Progress;
 use engine::vault::Vault;
 use formats::arcade::has_sets;
 use formats::model::MediaType;
@@ -14,13 +15,18 @@ use std::path::{Path, PathBuf};
 
 /// A list of arcade sets only helps with warnings, so an export goes on without one that can't
 /// be read any more.
-pub fn make_plan(app: &App, vault: &Vault, request: &ExportRequest) -> Result<(Plan, ArcadeList)> {
+pub fn make_plan(
+    app: &App,
+    vault: &Vault,
+    request: &ExportRequest,
+    progress: &dyn Progress,
+) -> Result<(Plan, ArcadeList)> {
     let has_arcade = vault.catalog.totals()?.iter().any(|total| has_sets(&total.system));
     let path = if has_arcade { arcade::chosen(app)? } else { None };
     let list = ArcadeList { readable: path.is_some(), path: path.clone() };
-    match plan(vault, engine_request(request, path.clone()), &()) {
+    match plan(vault, engine_request(request, path.clone()), progress) {
         Err(error) if path.is_some_and(|path| is_about(&error, &path)) => {
-            let plan = plan(vault, engine_request(request, None), &())?;
+            let plan = plan(vault, engine_request(request, None), progress)?;
             Ok((plan, ArcadeList { readable: false, ..list }))
         }
         plan => Ok((plan?, list)),

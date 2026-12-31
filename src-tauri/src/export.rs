@@ -21,7 +21,7 @@ use engine::Error;
 use engine::catalog::game_lists::GameList;
 use engine::catalog::operations::Reached;
 use engine::catalog::search::SystemTotal;
-use engine::export::changes_back;
+use engine::export::changes_back::{self, Brought};
 use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
@@ -128,6 +128,23 @@ pub struct ExportUpdate {
     /// Games with files there that nothing chosen needs: no longer chosen, or left at an old
     /// place. They stay until the person says yes.
     pub left_over: Vec<GoneGame>,
+    /// What came back from the destination before this review.
+    pub changes_back: ChangesBack,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesBack {
+    /// Games whose favourite mark came back.
+    pub favourites: usize,
+    /// Games with plays or play time added, or played later than the vault knew.
+    pub played: usize,
+    /// New questions in Needs attention: titles changed there, favourites against an edit.
+    pub questions: usize,
+    /// What the destination can't give back.
+    pub cannot: Vec<Field>,
+    /// Lists there that couldn't be read, as the person names them.
+    pub unreadable: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -298,10 +315,44 @@ pub fn export_total(app: &App, request: ExportRequest) -> Result<ExportTotal> {
 }
 
 pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
     let vault = app.vault()?;
     let changes = app.changes.load(Ordering::Relaxed);
-    let (plan, arcade_list) = request::make_plan(app, &vault, &request)?;
+    let (plan, arcade_list) = request::make_plan(app, &vault, &request, &())?;
+    review(app, &vault, request, (plan, arcade_list), changes, None)
+}
+
+/// Reviews the update of a remembered destination like any export, once what changed there is
+/// in the vault. Refused when the card at its place isn't the one that it was written to last.
+/// The plan is made again only when the vault changed.
+pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
+    let vault = app.vault()?;
+    let request = update::request(&vault, destination_id)?;
+    let request = ExportRequest { update: request.update.clone(), ..request::choices(request) };
+    let (planned, brought) = app.run_task("update", |progress| {
+        let planned = request::make_plan(app, &vault, &request, progress)?;
+        let brought = changes_back::from_plan(&vault, &planned.0, progress)?;
+        if !brought.changed_vault() {
+            return Ok((planned, brought));
+        }
+        Ok((request::make_plan(app, &vault, &request, progress)?, brought))
+    })?;
+    if brought.changed_vault() {
+        app.library_changed();
+    }
+    let changes = app.changes.load(Ordering::Relaxed);
+    review(app, &vault, request, planned, changes, Some(brought))
+}
+
+/// What the window shows of a plan. It keeps the plan for the export.
+fn review(
+    app: &App,
+    vault: &Vault,
+    request: ExportRequest,
+    (plan, arcade_list): (Plan, ArcadeList),
+    changes: u64,
+    brought: Option<Brought>,
+) -> Result<ExportPlan> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
     let blockers = blockers(app, &plan, &request.accepted_risks);
     let rows = system_files::rows(&vault, Some(&plan.target))?;
@@ -362,7 +413,7 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         update: request
             .update
             .as_ref()
-            .map(|update| update_of(&vault, &plan, update))
+            .map(|update| update_of(vault, &plan, update, brought.unwrap_or_default()))
             .transpose()?,
         game_lists: game_lists(&plan, vault.catalog.game_lists()?),
         switch: plan.switch.as_ref().map(|switch| ExportSwitch {
@@ -376,18 +427,12 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     Ok(answer)
 }
 
-/// Reviews the update of a remembered destination like any export, once what changed there is
-/// in the vault. Refused when the card at its place isn't the one that it was written to last.
-pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
-    let vault = app.vault()?;
-    changes_back::bring(&vault, destination_id, &())?;
-    app.library_changed();
-    let request = app.read(|vault| Ok(update::request(vault, destination_id)?))?;
-    let update = request.update.clone();
-    plan_export(app, ExportRequest { update, ..request::choices(request) })
-}
-
-fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate> {
+fn update_of(
+    vault: &Vault,
+    plan: &Plan,
+    update: &Update,
+    brought: Brought,
+) -> Result<ExportUpdate> {
     let gone = plan.gone.iter().map(|game| GoneGame {
         id: game.release,
         title: game.title.clone(),
@@ -402,6 +447,13 @@ fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate
         added_games: plan.added.len(),
         changed_games: plan.changed.len(),
         left_over: gone.collect(),
+        changes_back: ChangesBack {
+            favourites: brought.favourites,
+            played: brought.played,
+            questions: brought.questions,
+            cannot: brought.cannot,
+            unreadable: brought.unreadable,
+        },
     })
 }
 

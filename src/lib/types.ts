@@ -999,6 +999,21 @@ export interface ExportUpdate {
   /** Games with files there that nothing chosen needs: no longer chosen, or left at an old
    *  place. They stay until the person says yes. */
   leftOver: GoneGame[]
+  /** What came back from the destination before this review. */
+  changesBack: ChangesBack
+}
+
+export interface ChangesBack {
+  /** Games whose favourite mark came back. */
+  favourites: number
+  /** Games with plays or play time added, or played later than the vault knew. */
+  played: number
+  /** New questions in Needs attention: titles changed there, favourites against an edit. */
+  questions: number
+  /** What the destination can't give back. */
+  cannot: Field[]
+  /** Lists there that couldn't be read, as the person names them. */
+  unreadable: string[]
 }
 
 export interface GoneGame {

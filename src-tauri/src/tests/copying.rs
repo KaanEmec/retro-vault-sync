@@ -1,6 +1,6 @@
 use super::*;
 use crate::export::{
-    Blocker, ConflictAnswer, ExportRequest, plan_export, planned_files, start_export,
+    Blocker, ConflictAnswer, ExportRequest, plan_export, plan_update, planned_files, start_export,
 };
 use crate::import::plan_import;
 use crate::operations::{
@@ -10,6 +10,7 @@ use crate::report::{report, save_report};
 use crate::system_files::{check_file, system_file_details, system_files};
 use crate::vault::open_vault;
 use engine::catalog::operations::{OperationKind, Reached, StopReason};
+use engine::export::destinations::remember_export;
 use engine::export::{Answer, Scope, State};
 use engine::locate::{Certainty, Wanted};
 use engine::progress::Progress;
@@ -18,6 +19,7 @@ use fixtures::Snapshot;
 use formats::model::MediaType;
 use serde_json::json;
 use std::fs;
+use std::path::PathBuf;
 
 pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
     let summary = crate::library::library_summary(&desk.app).unwrap();
@@ -527,4 +529,40 @@ fn size_games_and_losses_follow_the_ticked_consoles_and_media() {
     assert!(!covers_lost(&plan("minui", &|request| request
         .media
         .retain(|kind| *kind != MediaType::Cover))));
+}
+
+/// The list of the first console at an ES-DE card.
+fn first_list(card: &Path) -> PathBuf {
+    let mut lists: Vec<PathBuf> = fs::read_dir(card.join("ES-DE/gamelists"))
+        .unwrap()
+        .map(|folder| folder.unwrap().path().join("gamelist.xml"))
+        .filter(|list| list.is_file())
+        .collect();
+    lists.sort();
+    lists.remove(0)
+}
+
+#[test]
+fn an_update_review_shows_what_came_back_from_the_destination() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let done = export(&desk, "es-de-linux", "card");
+    let vault = desk.app.vault().unwrap();
+    let destination = remember_export(&vault, done.id, "Card").unwrap();
+    let list = first_list(&desk.path("card"));
+    let text = fs::read_to_string(&list).unwrap();
+    fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
+
+    let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    let back = &update.changes_back;
+    assert_eq!((back.favourites, back.played, back.questions), (1, 0, 0), "{back:?}");
+    assert!(back.unreadable.is_empty() && back.cannot.is_empty(), "{back:?}");
+    let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    assert_eq!(again.changes_back.favourites, 0);
+
+    // A damaged list is named, and nothing comes back from it.
+    fs::write(&list, "<gameList><game><path>./Broken").unwrap();
+    let damaged = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    let unreadable = &damaged.changes_back.unreadable;
+    assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
