@@ -207,7 +207,7 @@ mod es_de_read {
 
         let mut found = files.found("home");
         let error = crate::read::read(&found).unwrap_err();
-        let ReadError::FolderMissing { holds, configured, suggestion } = error else {
+        let ReadError::FolderMissing { holds, configured, suggestion, .. } = error else {
             panic!("{error}")
         };
         assert_eq!((holds, configured.as_str(), suggestion), ("games", "/home/gone/ROMs", None));
