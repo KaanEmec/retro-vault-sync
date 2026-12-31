@@ -101,6 +101,7 @@ impl Catalog {
                 ),
             )?;
             self.take_token(id, token)?;
+            self.note_vault_values(id, &self.scope_of(choice)?)?;
             Ok(id)
         })
     }

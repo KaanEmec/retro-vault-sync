@@ -19,6 +19,10 @@ pub const UNMATCHED: &str = "unmatched-media";
 /// others, as the main one only when its kind has none.
 pub const NAME_MATCH: &str = "online-name-match";
 
+/// The group of titles that someone changed at a remembered destination. A yes makes the title
+/// the person's own, and the value that came in stays underneath.
+pub const DESTINATION_TITLE: &str = "destination-title";
+
 formats::named_enum! {
     QuestionState {
         Open = "open",
@@ -178,6 +182,13 @@ impl Catalog {
                     source: *source,
                     ..current.clone()
                 };
+                before.fields.push((release, *field, current));
+                self.put_field(release, *field, &value)
+            }
+            Proposal::Field { field, value, .. } if question.group == DESTINATION_TITLE => {
+                let current = self.field(release, *field)?;
+                let value =
+                    FieldValue { edited: Some(value.clone()), cleared: false, ..current.clone() };
                 before.fields.push((release, *field, current));
                 self.put_field(release, *field, &value)
             }

@@ -16,6 +16,7 @@ pub mod operations;
 pub mod questions;
 pub mod releases;
 pub mod search;
+pub mod seen;
 pub mod sources;
 pub mod system;
 pub mod tags;
@@ -112,6 +113,17 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        PRIMARY KEY (site, asked)
      ) WITHOUT ROWID;
      CREATE INDEX online_misses_until ON online_misses(until);",
+    // What each remembered destination showed of a game when its changes were last brought
+    // back, so that what was played there is added once. Empty where it can't give it back.
+    "CREATE TABLE destination_seen (
+       destination_id INTEGER NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       favorite INTEGER,
+       play_count INTEGER,
+       play_time INTEGER,
+       PRIMARY KEY (destination_id, release_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX destination_seen_release ON destination_seen(release_id);",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

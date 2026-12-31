@@ -39,6 +39,12 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
     Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem }
 }
 
+/// How a list names a game: its launched file, or the folder that stands for it, relative to the
+/// console folder.
+pub fn listed_as<'a>(target: &Target, entry: &'a str) -> &'a str {
+    shown(target, entry).path
+}
+
 /// Where a list or another file for a game's console belongs, relative to the export root.
 pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
     let stem = shown(target, &game.entry).stem;
