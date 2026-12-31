@@ -44,7 +44,7 @@ cps3	cps3									None. RomM keeps games for its web page and for other devices,
 crvision	creativision	crvision								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 daphne	daphne	laserdisc								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 dice	dice									None. RomM keeps games for its web page and for other devices, which choose the emulator.	
-doom	doom	prboom								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
+doom	doom	gzdoom,prboom								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 dos	dos									None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 dragon32	dragon-32-slash-64	dragon32								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 dreamcast	dc	dreamcast								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
@@ -182,7 +182,7 @@ vsmile	vsmile									None. RomM keeps games for its web page and for other devi
 wasm4	wasm-4	wasm4								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 wii	wii	wiiware								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 wiiu	wiiu									None. RomM keeps games for its web page and for other devices, which choose the emulator.	
-windows	win	windows								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
+windows	win	pc,windows								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 windows3x	win3x	windows3x								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 windows9x	win9x	windows9x								None. RomM keeps games for its web page and for other devices, which choose the emulator.	
 wonderswan	wonderswan	wswan								None. RomM keeps games for its web page and for other devices, which choose the emulator.	

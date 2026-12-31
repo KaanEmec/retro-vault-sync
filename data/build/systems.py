@@ -341,7 +341,7 @@ def romm():
     aliases = re.findall(r'^    "([^"]+)": UPS\.(\w+),', read(paths("romm", "backend/utils/platform_aliases.py")[0]), re.M)
     main, others = [], {}
     for slug in slugs.values():
-        names = [slug, *(name for name, platform in aliases if slugs[platform] == slug and name not in LEFT_OUT)]
+        names = [slug, *(name for name, platform in aliases if slugs[platform] == slug and (name not in LEFT_OUT or name in ROMM_NAMES))]
         consoles = {name: resolve("romm", name)[0] for name in names if resolve("romm", name)}
         if not consoles or slug in ROMM_OTHERS: continue
         console = consoles.get(slug) or next(iter(consoles.values()))
@@ -375,8 +375,12 @@ AMBIGUOUS = {
     "browser": {"flash": "romm"},   # elsewhere it may hold anything
 }
 
+# RomM's platform_aliases.py says what these mean. Elsewhere they are DOS and an engine for one game.
+ROMM_NAMES = {"pc": "windows", "gzdoom": "doom"}
+
 def resolve(target, name):
     n = tag(name)
+    if target == "romm" and n in ROMM_NAMES: return [ROMM_NAMES[n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
 
@@ -531,7 +535,7 @@ def main():
         write(f"folders/{target}.tsv", COLUMNS, [[{**row, "system": i}[c] for c in COLUMNS] for i, row in sorted(rows.items())])
     rows = []
     for console, row in sorted(NAMES.items()):
-        met = (n for n, owners in aliases.items() if owners == {console} and n not in unclear and n not in AMBIGUOUS)
+        met = (n for n, owners in aliases.items() if owners == {console} and n not in unclear and n not in {**AMBIGUOUS, **ROMM_NAMES})
         mine = row["aliases"].split(",") + sorted(met)
         row["aliases"] = ",".join(dict.fromkeys(n for n in mine if n and n != console))
         rows.append([row[c] for c in ("id", "name", "mark", "libretro_db", "aliases")])
