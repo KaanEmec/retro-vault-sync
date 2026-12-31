@@ -430,7 +430,7 @@ fn a_question_about_one_of_two_equal_paths_names_the_right_folder() {
     let plan = plan_export(&vault, &request);
     let asked: Vec<_> = plan.files.iter().filter(|f| f.state == State::Conflicting).collect();
     assert_eq!(asked.len(), 1);
-    assert_eq!(plan.places.shown(&asked[0].path), art.join(ORBIT).display().to_string());
+    assert_eq!(Path::new(&plan.places.shown(&asked[0].path)), art.join(ORBIT));
     export(&vault, &says_yes(&plan, &request));
     assert_eq!(fs::read(card.join(ORBIT)).unwrap(), b"at the root");
     assert_ne!(fs::read(art.join(ORBIT)).unwrap(), b"among the pictures");
