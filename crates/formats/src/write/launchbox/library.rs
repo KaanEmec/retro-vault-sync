@@ -2,7 +2,8 @@
 //!
 //! A person's game can lie anywhere and in a platform with any name. It is the vault's game when
 //! it starts the same file, or when an export gave it its ID and its file still has the name.
-//! The name of a file alone says too little: a hack often has the name of the original.
+//! The name of a file alone says too little: a hack often has the name of the original, and a
+//! manual that of its game.
 
 use super::super::{Destination, place};
 use super::{is_same, own_ids, title};
@@ -10,7 +11,7 @@ use crate::launchbox::document::Document;
 use crate::launchbox::{self as rules};
 use crate::model::ExportGame;
 use crate::names;
-use crate::paths::file_stem;
+use crate::paths::{extension, file_stem};
 use crate::read::launchbox::{Places, below, full_path, platform_name};
 use crate::rules::Target;
 use crate::systems;
@@ -185,6 +186,7 @@ impl<'a> Library<'a> {
         let mut order: Vec<usize> = (0..games.len()).collect();
         order.sort_by_key(|at| (&games[*at].system, &games[*at].entry));
 
+        // In the order of their paths, so that all in one folder are beside each other.
         let mut by_file: BTreeMap<&str, Vec<Spot>> = BTreeMap::new();
         let mut by_id: HashMap<String, Vec<Spot>> = HashMap::new();
         for spot in self.spots() {
@@ -208,16 +210,17 @@ impl<'a> Library<'a> {
         let has_path = |at: usize, spot: &Spot| {
             paths[at].iter().any(|path| self.entry(*spot).file.is_at(path, games[at]))
         };
-        let at_path = |at: usize, path: &String| {
-            let mut spots: Vec<Spot> =
-                by_file.get(&**path).into_iter().flatten().copied().collect();
-            if games[at].starts.is_some() {
-                let inside = format!("{path}\\");
-                let below = by_file.range(&*inside..);
-                let below = below.take_while(|(file, _)| file.starts_with(&inside));
-                spots.extend(below.flat_map(|(_, spots)| spots));
+        let starts = |at: usize| paths[at].iter().map(move |path| start_in(path, games[at]));
+        // A folder can have several games in it, such as an expansion.
+        let in_folder = |at: usize, path: &String| {
+            if games[at].starts.is_none() {
+                return Vec::new();
             }
-            spots
+            let inside = format!("{path}\\");
+            let below = by_file.range(&*inside..);
+            let below = below.take_while(|(file, _)| file.starts_with(&inside));
+            let below = below.flat_map(|(_, spots)| spots.iter().copied());
+            below.filter(|spot| self.is_like(*spot, games[at])).collect::<Vec<Spot>>()
         };
         let has_name = |at: usize, spot: &Spot| {
             let file = &self.entry(*spot).file.written;
@@ -226,9 +229,10 @@ impl<'a> Library<'a> {
                 None => is_same(last(file), last(&games[at].entry)),
             }
         };
-        let ways: [&dyn Fn(usize) -> Vec<Spot>; 3] = [
+        let ways: [&dyn Fn(usize) -> Vec<Spot>; 4] = [
             &|at| with_id(at).into_iter().filter(|spot| has_path(at, spot)).collect(),
-            &|at| paths[at].iter().flat_map(|path| at_path(at, path)).collect(),
+            &|at| starts(at).filter_map(|path| by_file.get(&*path)).flatten().copied().collect(),
+            &|at| paths[at].iter().flat_map(|path| in_folder(at, path)).collect(),
             &|at| with_id(at).into_iter().filter(|spot| has_name(at, spot)).collect(),
         ];
         let mut found: Vec<Option<Is>> = vec![None; games.len()];
@@ -243,8 +247,8 @@ impl<'a> Library<'a> {
                 }
             }
         }
-        for (found, paths) in found.iter_mut().zip(&paths).filter(|(found, _)| found.is_none()) {
-            let part = paths.iter().find_map(|path| part_by_file.get(&**path));
+        for (at, found) in found.iter_mut().enumerate().filter(|(_, found)| found.is_none()) {
+            let part = starts(at).find_map(|path| part_by_file.get(&*path));
             *found = part.map(|(spot, file)| Is::Part(*spot, (*file).clone()));
         }
 
@@ -283,8 +287,14 @@ impl<'a> Library<'a> {
             let lists = &consoles[game.system.as_str()].lists;
             let there = by_name.get(&ours.0).into_iter().flatten().copied();
             let there: Vec<_> = there.filter(|(spot, _)| lists.contains(&spot.list)).collect();
-            let has_title = |spot: &Spot| names::title_key(&self.entry(*spot).title) == ours.1;
-            let mut same = there.iter().filter(|(spot, _)| has_title(spot));
+            let is_it = |(spot, part): &&(Spot, Option<&File>)| {
+                let file = part.unwrap_or(&self.entry(*spot).file);
+                names::title_key(&self.entry(*spot).title) == ours.1
+                    && is_named_like(&file.written, game)
+                    && !self.is_empty(file)
+                    && (part.is_none() || self.has(file))
+            };
+            let mut same = there.iter().filter(is_it);
             if sharing[&ours] == 1
                 && let Some((spot, part)) = same.next()
                 && same.all(|(other, _)| other == spot)
@@ -378,11 +388,24 @@ impl<'a> Library<'a> {
         file.is_at(&full_path(self.places.root, &format!("{own}/{}", game.entry)), game)
     }
 
-    /// Whether the file is on this computer.
-    /// Not on a server that only the list names: that one isn't asked.
+    /// Whether the file is on this computer and has something in it. Not on a server that only the
+    /// list names: that one isn't asked.
     pub fn has(&self, file: &File) -> bool {
         let place = self.places.locate(&file.written);
-        place.file().is_some_and(|path| self.places.is_there(path))
+        place.file().is_some_and(|path| self.places.is_there(path)) && !self.is_empty(file)
+    }
+
+    fn is_empty(&self, file: &File) -> bool {
+        let place = self.places.locate(&file.written);
+        let found = place.file().and_then(|path| path.metadata().ok());
+        found.is_some_and(|found| found.is_file() && found.len() == 0)
+    }
+
+    /// Whether a game in the folder of this one has its title and starts a program too.
+    fn is_like(&self, spot: Spot, game: &ExportGame) -> bool {
+        let entry = self.entry(spot);
+        names::title_key(&entry.title) == names::title_key(title(game))
+            && is_named_like(&entry.file.written, game)
     }
 }
 
@@ -466,4 +489,28 @@ fn name_of(game: &ExportGame) -> String {
 fn folders_of(file: &str) -> impl Iterator<Item = String> {
     let names = file.rsplit(['\\', '/']).filter(|name| !name.is_empty() && *name != "..");
     names.take(4).map(|name| format!("{}/", name.to_lowercase()))
+}
+
+/// The whole path of what starts a game that has this whole path.
+fn start_in(path: &str, game: &ExportGame) -> String {
+    let inside = game.starts.as_ref().and_then(|starts| starts.strip_prefix(&game.entry));
+    path.to_string() + &inside.unwrap_or_default().replace('/', "\\").to_lowercase()
+}
+
+/// Whether a file with the bare name of the game can be it. A manual or a tool often has that too.
+fn is_named_like(written: &str, game: &ExportGame) -> bool {
+    let (theirs, ours) = (last(written), last(&game.entry));
+    let kind = extension(theirs);
+    if let Some(starts) = &game.starts {
+        return is_same(theirs, ours)
+            || kind == extension(starts)
+            || ["exe", "com", "bat", "cmd", "lnk", "scummvm", "svm"].contains(&kind.as_str());
+    }
+    let is_first =
+        |disc: names::DiscName| disc.disc == 1 && disc.side.is_none_or(|side| side == 'A');
+    if extension(ours) == "m3u" && names::disc_name(theirs).is_some_and(is_first) {
+        return true;
+    }
+    is_same(file_stem(theirs), file_stem(ours))
+        && (kind == extension(ours) || ["zip", "7z", "rar"].contains(&kind.as_str()))
 }

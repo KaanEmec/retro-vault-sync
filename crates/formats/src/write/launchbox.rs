@@ -323,7 +323,7 @@ fn notes(out: &mut Output, library: &Library, games: &[&ExportGame], found: &[Is
                 let mut text = match library.has(file) {
                     true => format!(
                         "LaunchBox has this game already and starts it from {written}. That stays, \
-                         and the game isn't copied a second time."
+                         and the game isn't copied a second time. The contents weren't compared."
                     ),
                     false => format!(
                         "LaunchBox has this game already and starts it from {written}, where the \
@@ -336,9 +336,17 @@ fn notes(out: &mut Output, library: &Library, games: &[&ExportGame], found: &[Is
                 }
                 note(out, "other-file", game, text);
             }
-            Is::Part(spot, _) => {
+            Is::Part(spot, file) => {
                 let whole = &library.entry(*spot).title;
-                let text = format!("LaunchBox has this file as a part of {whole}. It stays so.");
+                let mut text =
+                    format!("LaunchBox has this file as a part of {whole}. It stays so.");
+                if !library.is_file_of(game, file) {
+                    text += &format!(
+                        " LaunchBox starts it from {}, so it isn't copied a second time. The \
+                         contents weren't compared.",
+                        file.written
+                    );
+                }
                 note(out, "part-of-game", game, text);
             }
             Is::New { beside, .. } => {

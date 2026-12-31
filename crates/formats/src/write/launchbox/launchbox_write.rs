@@ -47,13 +47,17 @@ fn there(files: &[(&str, &str)]) -> Files {
 }
 
 fn export(files: &Files, games: &[ExportGame]) -> Rendered {
+    export_to(Path::new(ROOT), files, games)
+}
+
+fn export_to(root: &Path, files: &Files, games: &[ExportGame]) -> Rendered {
     let target = rules::get("launchbox").unwrap();
     let read = |path: &str| files.get(path).map(|text| text.clone().into_bytes());
     let names = |folder: &str| {
         let below = |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(Into::into);
         files.keys().filter_map(below).filter(|name: &String| !name.contains('/')).collect()
     };
-    let destination = Destination { root: Path::new(ROOT), read: &read, files: &names };
+    let destination = Destination { root, read: &read, files: &names };
     let mut games = games.to_vec();
     let settled = settle_folders(target, &destination, &games.iter().collect::<Vec<_>>());
     for (game, settled) in games.iter_mut().zip(settled.unwrap()) {
@@ -68,8 +72,12 @@ fn export(files: &Files, games: &[ExportGame]) -> Rendered {
 
 /// The files after an export, and after a second one that changes nothing.
 fn after(files: &Files, games: &[ExportGame]) -> Files {
+    after_in(Path::new(ROOT), files, games)
+}
+
+fn after_in(root: &Path, files: &Files, games: &[ExportGame]) -> Files {
     let write = |files: &Files| {
-        let rendered = export(files, games);
+        let rendered = export_to(root, files, games);
         assert_eq!(rendered.unreadable, [""; 0]);
         let texts = rendered.files.into_iter().map(|(p, b)| (p, String::from_utf8(b).unwrap()));
         let mut files = files.clone();
@@ -396,7 +404,7 @@ fn a_hack_with_the_file_name_of_the_original_keeps_its_details() {
 #[test]
 fn a_game_known_by_its_file_name_and_title_gets_only_what_it_lacks() {
     let own = "<Developer>Fan</Developer><Notes></Notes>";
-    let list = list_of(&[(ID, "The Orbit!", r"..\Roms\Orbit.cue", own)]);
+    let list = list_of(&[(ID, "The Orbit!", r"..\Roms\Orbit.chd", own)]);
     let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
     let fields =
         [(Field::Title, "Orbit"), (Field::Developer, "Moss"), (Field::Description, "A moon.")];
@@ -407,8 +415,8 @@ fn a_game_known_by_its_file_name_and_title_gets_only_what_it_lacks() {
 
     // Two of them: nobody can tell which one it is.
     let two = list_of(&[
-        (ID, "Orbit", r"..\Roms\Orbit.cue", ""),
-        ("b2", "Orbit", r"..\Old\Orbit.cue", ""),
+        (ID, "Orbit", r"..\Roms\Orbit.chd", ""),
+        ("b2", "Orbit", r"..\Old\Orbit.chd", ""),
     ]);
     let files = there(&[(LIST, &two), ("Data/Platforms.xml", PLATFORMS)]);
     assert_eq!(count(&after(&files, &games)[LIST]), 3);
@@ -504,8 +512,77 @@ fn a_version_outside_launchbox_is_found_like_a_game() {
     let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
     let title = [(Field::Title, "Orbit")];
     let games = [game("Orbit (USA).chd", &title), game("Orbit (Japan).chd", &title)];
-    assert_eq!(codes(&export(&files, &games)), ["part-of-game", "other-file"]);
-    assert_eq!(after(&files, &games), files);
+    let drive = tempfile::tempdir().unwrap();
+    let root = &drive.path().join("LaunchBox");
+    for name in ["USA", "Japan"] {
+        fixtures::write(drive.path(), &format!("Roms/Orbit ({name}).chd"), b"disc");
+    }
+    let rendered = export_to(root, &files, &games);
+    assert_eq!(codes(&rendered), ["part-of-game", "other-file"]);
+    assert!(rendered.notes[0].text.contains("isn't copied"), "{}", rendered.notes[0].text);
+    assert_eq!(after_in(root, &files, &games), files);
+    // The drive with the version is away, so the game comes with the export.
+    assert_eq!(count(&after(&files, &games)[LIST]), 2);
+}
+
+#[test]
+fn a_manual_or_tool_with_the_name_of_a_game_is_not_that_game() {
+    let drive = tempfile::tempdir().unwrap();
+    let root = &drive.path().join("LaunchBox");
+    for (file, content, is_it) in [
+        ("Orbit.pdf", "manual", false),
+        ("Orbit.exe", "editor", false),
+        ("Orbit (Disc 2).chd", "other disc", false),
+        ("Orbit.chd", "", false),
+        ("Orbit.chd", "disc", true),
+        ("Orbit.zip", "archive", true),
+    ] {
+        fixtures::write(drive.path(), &format!("Roms/{file}"), content.as_bytes());
+        let theirs = format!(r"..\Roms\{file}");
+        let part = format!(
+            "<AdditionalApplication><GameID>{ID}</GameID><ApplicationPath>{theirs}\
+             </ApplicationPath></AdditionalApplication></LaunchBox>"
+        );
+        let own = list_of(&[(ID, "Orbit", &theirs, "")]);
+        let with_part = list_of(&[(ID, "Orbit", r"..\Roms\Orbit Kaizo.chd", "")])
+            .replace("</LaunchBox>", &part);
+        for list in [own, with_part] {
+            let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+            let written = after_in(root, &files, &[game("Orbit.chd", &[(Field::Title, "Orbit")])]);
+            assert_eq!(count(&written[LIST]), if is_it { 1 } else { 2 }, "{file} in {list}");
+        }
+    }
+    // A playlist is the game that starts its first disc.
+    for (disc, games) in [(1, 1), (2, 2)] {
+        let list = list_of(&[(ID, "Orbit", &format!(r"..\Roms\Orbit (Disc {disc}).chd"), "")]);
+        let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+        let written = after(&files, &[game("Orbit.m3u", &[(Field::Title, "Orbit")])]);
+        assert_eq!(count(&written[LIST]), games, "disc {disc}");
+    }
+}
+
+#[test]
+fn another_game_in_the_folder_of_a_game_keeps_its_details() {
+    let platforms = format!("<LaunchBox>{}</LaunchBox>", row("Windows", ""));
+    let path = "Data/Platforms/Windows.xml";
+    let fields = [(Field::Title, "Tide"), (Field::Developer, "Moss")];
+    let tide = [ExportGame {
+        starts: Some("Tide/tide.exe".into()),
+        ..on("windows", "Windows", "Tide", &fields)
+    }];
+    let reef = ("m", "Reef: The Expansion", r"Games\Windows\Tide\reef.exe", "<Notes>Mine.</Notes>");
+    let reef_entry = list_of(&[reef]).replace("<LaunchBox>", "").replace("</LaunchBox>", "");
+    let own = ("t", "Tide", r"Games\Windows\Tide\tide.exe", "");
+    let chosen = ("t", "Tide", r"Games\Windows\Tide\bin\tide64.exe", "");
+    for (games, expected) in
+        [(vec![reef, own], 2), (vec![own, reef], 2), (vec![reef, chosen], 2), (vec![reef], 2)]
+    {
+        let list = list_of(&games);
+        let files = there(&[(path, &list), ("Data/Platforms.xml", &platforms)]);
+        let list = &after(&files, &tide)[path];
+        assert!(list.contains(&reef_entry), "{list}");
+        assert_eq!((count(list), list.matches("Moss").count()), (expected, 1), "{list}");
+    }
 }
 
 #[test]
