@@ -1,6 +1,7 @@
-use super::parse::{Mount, is_program, mounts, tasklist, without_login};
+use super::parse::{Mount, is_program, mounts, without_login};
 use super::*;
 use std::fs;
+use std::process::Stdio;
 use tempfile::tempdir;
 
 #[test]
@@ -99,28 +100,26 @@ fn a_destination_that_is_holds_or_lies_in_a_protected_folder_is_refused() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_destination_that_links_into_the_vault_is_refused() {
-    use std::os::unix::fs::symlink;
     let folder = tempdir().unwrap();
     let vault = folder.path().join("vault");
     let card = folder.path().join("card");
     fs::create_dir_all(vault.join("roms")).unwrap();
     fs::create_dir(&card).unwrap();
-    symlink(vault.join("roms"), folder.path().join("shortcut")).unwrap();
+    fixtures::link(&vault.join("roms"), &folder.path().join("shortcut"));
     let protected = [vault.clone()];
     assert!(check_apart(&folder.path().join("shortcut"), &protected).is_err());
     assert!(check_apart(&folder.path().join("shortcut/gba"), &protected).is_err());
 
     // A link inside the destination is caught right before writing, even when new.
     assert_eq!(within(&card, "roms/a.gb").unwrap(), card.join("roms/a.gb"));
-    symlink(&vault, card.join("roms")).unwrap();
+    fixtures::link(&vault, &card.join("roms"));
     assert!(within(&card, "roms/a.gb").is_err());
-    symlink(folder.path().join("nowhere"), card.join("dangling")).unwrap();
+    fixtures::link(&folder.path().join("nowhere"), &card.join("dangling"));
     assert!(within(&card, "dangling").is_err());
     fs::create_dir(card.join("real")).unwrap();
-    symlink(card.join("real"), card.join("alias")).unwrap();
+    fixtures::link(&card.join("real"), &card.join("alias"));
     within(&card, "alias/a.gb").unwrap();
 }
 
@@ -132,14 +131,21 @@ fn a_path_that_climbs_out_of_the_destination_is_refused() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_running_launcher_must_be_closed_first() {
     let folder = tempdir().unwrap();
     let name = format!("frontend-{}", std::process::id());
-    let program = folder.path().join(&name);
+    #[cfg(unix)]
+    let (program, wait) = (folder.path().join(&name), &["30"]);
+    #[cfg(unix)]
     std::os::unix::fs::symlink("/bin/sleep", &program).unwrap();
-    let mut child = std::process::Command::new(&program).arg("30").spawn().unwrap();
+    // Windows has no `sleep`, but `ping` waits a second between two calls.
+    #[cfg(windows)]
+    let (program, wait) = (folder.path().join(format!("{name}.exe")), &["-n", "30", "127.0.0.1"]);
+    #[cfg(windows)]
+    fs::copy(r"C:\Windows\System32\PING.EXE", &program).unwrap();
+    let mut child =
+        std::process::Command::new(&program).args(wait).stdout(Stdio::null()).spawn().unwrap();
     let running = check_closed(std::slice::from_ref(&name));
     child.kill().unwrap();
     child.wait().unwrap();
@@ -154,9 +160,6 @@ fn a_program_is_found_by_its_name_on_every_system() {
     assert!(is_program("/Applications/ES-DE.app/Contents/MacOS/es-de", "ES-DE"));
     assert!(is_program("/Applications/RetroArch.app/Contents/MacOS/bin", "retroarch"));
     assert!(!is_program("retroarch-assets", "retroarch"));
-    let listed =
-        tasklist("\"System\",\"4\",\"Services\"\r\n\"LaunchBox.exe\",\"812\",\"Console\"\r\n");
-    assert_eq!(listed, ["System", "LaunchBox.exe"]);
 }
 
 #[test]

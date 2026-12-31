@@ -27,7 +27,7 @@ pub struct Text {
 impl Text {
     pub fn decode(bytes: &[u8]) -> Text {
         let utf16 = |encoding, unit: fn([u8; 2]) -> u16| {
-            let units = bytes[2..].chunks_exact(2).map(|c| unit([c[0], c[1]]));
+            let units = bytes[2..].as_chunks().0.iter().map(|c| unit(*c));
             Text {
                 text: char::decode_utf16(units)
                     .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))

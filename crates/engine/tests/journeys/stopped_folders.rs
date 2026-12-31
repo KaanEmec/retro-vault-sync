@@ -192,7 +192,8 @@ fn a_folder_that_goes_or_is_replaced_in_the_middle_harms_nobody() {
     let goes = |at: u32, away: usize, is_replaced: bool| {
         let (_dir, vault) = vault();
         let top = tempdir().unwrap();
-        let there = ["card", "pictures", "lists"].map(|name| folder(top.path(), name));
+        let there = ["card", "pictures", "lists"].map(|name| top.path().join(name));
+        there.iter().for_each(|folder| fixtures::drive(folder));
         fixtures::write(&there[1], "gba/covers/Mine.png", b"theirs");
         let folders = [(Part::Pictures, &*there[1]), (Part::Lists, &*there[2])];
         let request = apart(request(&vault, "es-de-linux", &there[0]), &folders);

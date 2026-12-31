@@ -1,5 +1,6 @@
 use crate::detect::Found;
 use crate::model::{Field, MediaType, SourceEntry, SourceLibrary};
+use crate::paths::slashed;
 use crate::read::{ReadError, read};
 use fixtures::{Snapshot, tree, write};
 use std::path::Path;
@@ -40,7 +41,7 @@ fn extra(game: &SourceEntry, name: &str) -> Option<String> {
 
 /// Kind, path below `root` and whether the kind is a guess.
 fn media(game: &SourceEntry, root: &Path) -> Vec<(MediaType, String, bool)> {
-    let below = |path: &Path| path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+    let below = |path: &Path| slashed(path.strip_prefix(root).unwrap()).unwrap();
     game.media.iter().map(|m| (m.kind, below(&m.path), m.guessed)).collect()
 }
 
