@@ -18,6 +18,7 @@ sources = [
   "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/Paths.cpp",
   "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/AppSettings.cpp",
   "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/README.md",
+  "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/src/com/duo/launcher/Library.java",
   "https://pegasus-frontend.org/docs/user-guide/meta-files/",
   "https://pegasus-frontend.org/docs/user-guide/meta-assets/",
   "https://pegasus-frontend.org/docs/user-guide/platform-android/",
@@ -43,7 +44,7 @@ help = [
   "With Android 10 or later it often needs {file.documenturi} instead of a path.",
   "Favourites are set in Pegasus itself, so the export leaves them out.",
   "Covers can also appear in the gallery of the phone. An empty file .nomedia in the media folder of a console keeps them out.",
-  "DuoLauncher reads these files too. It looks for the games by itself, up to three folders below a folder Roms, and needs no launch line.",
+  "DuoLauncher reads these files too. It looks for the games by itself, up to three folders below roms, and needs no launch line.",
 ]
 not_established = [
   "Which file wins when metadata.txt and metadata.pegasus.txt name the same game. The report names these games.",

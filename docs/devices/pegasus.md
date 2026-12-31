@@ -61,7 +61,7 @@ Not tried. Runs on: Android. Rules taken from version: alpha16-113. [Rule file](
 - With Android 10 or later it often needs {file.documenturi} instead of a path.
 - Favourites are set in Pegasus itself, so the export leaves them out.
 - Covers can also appear in the gallery of the phone. An empty file .nomedia in the media folder of a console keeps them out.
-- DuoLauncher reads these files too. It looks for the games by itself, up to three folders below a folder Roms, and needs no launch line.
+- DuoLauncher reads these files too. It looks for the games by itself, up to three folders below roms, and needs no launch line.
 
 ### Not established
 
