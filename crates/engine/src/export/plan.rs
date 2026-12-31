@@ -140,6 +140,8 @@ pub(super) fn build(
         blockers,
         request,
         gone: Vec::new(),
+        added: Vec::new(),
+        changed: Vec::new(),
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();
@@ -152,7 +154,7 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
-    plan.gone = update::gone(vault, &plan, &records, progress)?;
+    update::compare(vault, &mut plan, &records, progress)?;
     plan.notices.extend(update::notice(&plan));
     plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {

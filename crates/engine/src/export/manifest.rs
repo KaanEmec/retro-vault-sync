@@ -175,6 +175,11 @@ impl Manifest {
         self.entries.values().filter_map(|entries| entries.last())
     }
 
+    /// A path as the drive tells names apart.
+    pub fn key(&self, path: &str) -> String {
+        key(path, &self.rules)
+    }
+
     /// The newest file that the app put at this path, whatever became of it.
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         self.entries.get(&key(path, &self.rules))?.last()

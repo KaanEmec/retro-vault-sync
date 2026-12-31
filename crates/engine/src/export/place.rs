@@ -51,8 +51,8 @@ pub enum Notice {
     Flattened { games: usize, depth: u32 },
     /// More games than the launcher handles well.
     ManyGames { games: usize, most: usize },
-    /// Games that are no longer chosen stay, because the launcher's lists are its menu and would
-    /// still show them without their files.
+    /// Files that nothing chosen needs stay, because the launcher's lists are its menu and would
+    /// still show their games without them.
     StayListed { games: usize },
 }
 
@@ -133,9 +133,10 @@ impl Notice {
                  choose your favourites or a few consoles."
             ),
             Notice::StayListed { games } => format!(
-                "{} no longer chosen. The app can't take them off this launcher's lists yet, so \
-                 their files stay.",
-                if *games == 1 { "1 game is".into() } else { format!("{games} games are") }
+                "{} files that nothing chosen needs. The app can't take {} off this launcher's \
+                 lists yet, so the files stay.",
+                if *games == 1 { "1 game has".into() } else { format!("{games} games have") },
+                if *games == 1 { "it" } else { "them" }
             ),
         }
     }

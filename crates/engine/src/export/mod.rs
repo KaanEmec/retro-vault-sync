@@ -134,6 +134,10 @@ pub struct Plan {
     /// For an update: the games that the card's record lists for this vault and that are no
     /// longer chosen.
     pub gone: Vec<Gone>,
+    /// For an update: chosen games that are new at the destination, by position in `games`.
+    pub added: Vec<usize>,
+    /// For an update: chosen games that are there and change, by position in `games`.
+    pub changed: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

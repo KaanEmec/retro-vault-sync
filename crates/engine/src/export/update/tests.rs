@@ -1,16 +1,18 @@
 use super::*;
+use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
 use crate::catalog::operations::OperationState;
+use crate::catalog::releases::{NewRelease, Role};
 use crate::export::destinations::remember_export;
 use crate::export::journal::begin;
-use crate::export::place::Notice;
+use crate::export::place::{Notice, Part};
 use crate::export::plan::build;
 use crate::export::testing::{file, look, on_device, one_file, planned, restarted, whole, write};
 use crate::export::write::resume;
 use crate::export::{Reason, Request, State};
-use crate::testing::{media, put, vault};
+use crate::testing::{game, media, part, put, vault};
 use fixtures::{Snapshot, png};
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tempfile::TempDir;
@@ -33,11 +35,22 @@ struct Card {
 /// Two games of the Game Boy Advance with covers, exported to a card that the vault remembers
 /// with the rule "all of the Game Boy Advance". Kite has a save beside it.
 fn remembered(target: &str) -> Card {
+    remembered_with(target, false)
+}
+
+/// The same, with the pictures in a folder of their own when `pictures_apart`.
+fn remembered_with(target: &str, pictures_apart: bool) -> Card {
     let (dir, vault) = vault();
     let [orbit, kite] = ["Orbit", "Kite"].map(|title| add(&vault, title));
     let card = dir.path().join("card");
     fs::create_dir(&card).unwrap();
-    let request = on_device(&vault, whole(target, &card, &["gba"]));
+    let mut request = whole(target, &card, &["gba"]);
+    if pictures_apart {
+        let pictures = dir.path().join("pictures");
+        fs::create_dir(&pictures).unwrap();
+        request.folders = [(Part::Pictures, pictures)].into();
+    }
+    let request = on_device(&vault, request);
     let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
     let destination = remember_export(&vault, operation, "Handheld").unwrap();
     fixtures::write(&card, SAVE, b"a save");
@@ -79,8 +92,9 @@ impl Card {
     }
 }
 
-fn titles<'a>(games: impl IntoIterator<Item = &'a PlannedGame>) -> Vec<&'a str> {
-    games.into_iter().map(|game| game.title.as_str()).collect()
+/// The titles of the games at these positions.
+fn titles<'a>(plan: &'a Plan, games: &[usize]) -> Vec<&'a str> {
+    games.iter().map(|game| plan.games[*game].title.as_str()).collect()
 }
 
 #[test]
@@ -89,7 +103,7 @@ fn destination_update_without_changes_writes_nothing() {
     let before = Snapshot::take(&card.card);
     let plan = card.plan(&[]);
     assert!(plan.is_up_to_date(), "{:#?}", plan.files);
-    assert_eq!((plan.gone.len(), plan.changed().len()), (0, 0));
+    assert_eq!((plan.gone.len(), plan.added.len(), plan.changed.len()), (0, 0, 0));
     let (_, report) = write(&card.vault, plan, &()).unwrap();
     assert_eq!((report.files_written, report.files_updated), (0, 0));
     assert!(before.diff(&Snapshot::take(&card.card)).is_empty());
@@ -107,12 +121,14 @@ fn destination_update_lists_added_changed_and_no_longer_chosen_games() {
     card.leave_out(card.kite);
 
     let plan = card.plan(&[]);
-    assert_eq!(titles(plan.included().filter(|game| game.is_new)), ["Lantern"]);
-    assert_eq!(titles(plan.changed()), ["Orbit"]);
+    assert_eq!(titles(&plan, &plan.added), ["Lantern"]);
+    assert_eq!(titles(&plan, &plan.changed), ["Orbit"]);
     let gone = Gone {
         release: card.kite,
         title: "Kite".into(),
         system: "gba".into(),
+        chosen: false,
+        key: game_of(&card, KITE),
         files: vec![KITE_COVER.into(), KITE.into()],
         changed: Vec::new(),
         remove: false,
@@ -317,4 +333,172 @@ fn destination_update_leaves_the_files_of_a_game_that_left_the_vault() {
     assert!(plan.gone.is_empty() && plan.is_up_to_date(), "{:?}", plan.gone);
     write(&card.vault, plan, &()).unwrap();
     assert!(card.has(KITE) && card.has(KITE_COVER));
+}
+
+/// The line that the card's record has for a path.
+fn line(card: &Card, path: &str) -> String {
+    let record = card.record();
+    let found = record.lines().find(|line| line.ends_with(&format!("\t{path}")));
+    found.unwrap_or_else(|| panic!("{path} isn't in {record}")).to_string()
+}
+
+/// How the card's record names the game of a path.
+fn game_of(card: &Card, path: &str) -> String {
+    line(card, path).split('\t').nth(4).unwrap().to_string()
+}
+
+fn append(card: &Card, line: &str) {
+    let record = card.record() + line + "\n";
+    fs::write(card.card.join(RECORD), record).unwrap();
+}
+
+#[test]
+fn destination_update_offers_no_file_whose_name_a_chosen_game_takes_where_case_doesnt_count() {
+    // The card is FAT32, so `KITE.gba` takes the place of `Kite.gba`.
+    let card = remembered("es-de-linux");
+    card.leave_out(card.kite);
+    let rom = put(&card.vault, FileKind::Rom, "roms/gba/loud/KITE.gba", b"gba KITE");
+    let release =
+        NewRelease { parts: vec![part("KITE.gba", rom, Role::Entry)], ..game("gba", "KITE") };
+    card.vault.catalog.add_release(&release).unwrap();
+    let plan = card.plan(&[card.kite]);
+    assert_eq!(file(&plan, "ROMs/gba/KITE.gba").state, State::Conflicting);
+    // Its cover stays, because KITE has none.
+    assert_eq!(plan.removed(), BTreeSet::from([KITE_COVER]), "{:?}", plan.gone);
+}
+
+#[test]
+fn destination_update_removes_a_file_only_while_its_line_is_for_the_games_that_go() {
+    let card = remembered("es-de-linux");
+    card.leave_out(card.kite);
+    let plan = card.plan(&[card.kite]);
+    // Since the plan, a chosen game's file came to the same name, where case doesn't count.
+    fixtures::write(&card.card, KITE, b"another game");
+    let sha256 = crate::hash::sha256_of(b"another game");
+    append(&card, &format!("{sha256}\t12\t0\t\t{}\tROMs/gba/KITE.gba", game_of(&card, ORBIT)));
+    let (_, report) = write(&card.vault, plan, &()).unwrap();
+    assert_eq!(fs::read(card.card.join(KITE)).unwrap(), b"another game");
+    assert!(report.skipped.iter().any(|item| item.path.as_deref() == Some(KITE)));
+    assert!(!card.has(KITE_COVER));
+}
+
+#[test]
+fn destination_update_counts_a_game_with_only_a_new_title_as_changed() {
+    let card = remembered("es-de-linux");
+    let title = Edit::Set("Orbit Deluxe".into());
+    card.vault.catalog.edit(&[card.orbit], Field::Title, &title).unwrap();
+    let plan = card.plan(&[]);
+    assert_eq!(titles(&plan, &plan.changed), ["Orbit Deluxe"]);
+    assert!(plan.added.is_empty());
+}
+
+#[test]
+fn destination_update_without_a_mark_says_to_export_once_and_confirm_the_card() {
+    let card = remembered("es-de-linux");
+    // As a card from before remembered destinations has it.
+    let record = card.record().replacen(&format!("\t{}\n", token(&card)), "\n", 1);
+    fs::write(card.card.join(RECORD), record).unwrap();
+    let request = card.request(&[]);
+    let Err(Error::Refused(why)) =
+        build(&card.vault, request.clone(), look(&request, "msdos"), &())
+    else {
+        panic!("it went on")
+    };
+    assert!(why.contains("Export to it once"), "{why}");
+}
+
+#[test]
+fn destination_update_that_stopped_before_the_vault_noted_the_new_token_goes_on() {
+    let card = remembered("es-de-linux");
+    let old = token(&card);
+    card.leave_out(card.kite);
+    add(&card.vault, "Lantern");
+    let plan = card.plan(&[card.kite]);
+    let stop = Stop { at: 0, looks: AtomicU32::new(0) };
+    assert!(write(&card.vault, plan, &stop).is_err());
+    // The card has the token of this export, and the vault didn't note it yet.
+    card.vault.catalog.pass_token(&token(&card), &old).unwrap();
+    let operation = card.vault.catalog.operations().unwrap()[0].id;
+    resume(&card.vault, operation, &()).unwrap();
+    assert!(!card.has(KITE) && card.has("ROMs/gba/Lantern.gba"));
+    assert!(card.plan(&[]).is_up_to_date());
+}
+
+#[test]
+fn destination_update_counts_a_game_at_a_new_place_as_changed_and_offers_its_old_copy() {
+    const OLD: &str = "ROMs/gba/Orbit (old).gba";
+    let card = remembered("es-de-linux");
+    // The last export named the game otherwise.
+    fs::rename(card.card.join(ORBIT), card.card.join(OLD)).unwrap();
+    let record = card.record().replace(&format!("\t{ORBIT}\n"), &format!("\t{OLD}\n"));
+    fs::write(card.card.join(RECORD), record).unwrap();
+
+    let plan = card.plan(&[]);
+    assert_eq!((titles(&plan, &plan.added), titles(&plan, &plan.changed)), (vec![], vec!["Orbit"]));
+    let gone = &plan.gone[0];
+    assert_eq!((plan.gone.len(), gone.chosen, &gone.files[..]), (1, true, &[OLD.to_string()][..]));
+    assert!(plan.removed().is_empty());
+    write(&card.vault, plan, &()).unwrap();
+    assert!(card.has(OLD) && card.has(ORBIT));
+
+    let plan = card.plan(&[card.orbit]);
+    assert_eq!(plan.removed(), BTreeSet::from([OLD]));
+    write(&card.vault, plan, &()).unwrap();
+    assert!(!card.has(OLD) && card.has(ORBIT) && card.has(KITE));
+    assert!(card.has("ES-DE/downloaded_media/gba/covers/Orbit.png"));
+    assert!(card.plan(&[card.orbit]).gone.is_empty());
+}
+
+#[test]
+fn destination_update_refuses_a_destination_with_several_apps() {
+    let card = remembered("es-de-linux");
+    let found = card.vault.catalog.destination(card.destination).unwrap();
+    let other = Request { target: "retroarch-linux".into(), ..found.apps[0].clone() };
+    let apps = [found.apps[0].clone(), other];
+    let place = card.card.with_file_name("other");
+    let catalog = &card.vault.catalog;
+    let id = catalog.add_destination("Two", &found.volume, &place, None, &apps, &found.choice);
+    assert!(matches!(request(&card.vault, id.unwrap()), Err(Error::Refused(_))));
+}
+
+#[test]
+fn destination_update_keeps_a_file_that_a_chosen_game_shares() {
+    let card = remembered("es-de-linux");
+    card.leave_out(card.kite);
+    let cover = line(&card, KITE_COVER);
+    let both = format!("{} {}", game_of(&card, KITE), game_of(&card, ORBIT));
+    let shared = cover.replacen(&game_of(&card, KITE), &both, 1);
+    fs::write(card.card.join(RECORD), card.record().replace(&cover, &shared)).unwrap();
+    let plan = card.plan(&[card.kite]);
+    assert_eq!(plan.removed(), BTreeSet::from([KITE]));
+    write(&card.vault, plan, &()).unwrap();
+    assert!(!card.has(KITE) && card.has(KITE_COVER));
+}
+
+#[test]
+fn destination_update_keeps_the_files_of_no_game() {
+    const BIOS: &str = "bios/gba_bios.bin";
+    let card = remembered("es-de-linux");
+    card.leave_out(card.kite);
+    fixtures::write(&card.card, BIOS, b"bios");
+    append(&card, &format!("{}\t4\t0\t\t\t{BIOS}", crate::hash::sha256_of(b"bios")));
+    let plan = card.plan(&[card.kite]);
+    assert_eq!(plan.removed(), BTreeSet::from([KITE, KITE_COVER]));
+    write(&card.vault, plan, &()).unwrap();
+    assert!(card.has(BIOS) && card.has("ES-DE/gamelists/gba/gamelist.xml"));
+}
+
+#[test]
+fn destination_update_removes_a_picture_in_a_folder_of_its_own() {
+    let card = remembered_with("es-de-linux", true);
+    let pictures = card.card.with_file_name("pictures");
+    assert!(pictures.join("gba/covers/Kite.png").is_file());
+    card.leave_out(card.kite);
+    let plan = card.plan(&[card.kite]);
+    assert_eq!(plan.removed(), BTreeSet::from([KITE, KITE_COVER]));
+    write(&card.vault, plan, &()).unwrap();
+    assert!(!pictures.join("gba/covers/Kite.png").exists() && !card.has(KITE));
+    assert!(pictures.join("gba/covers/Orbit.png").is_file());
+    let record = fs::read_to_string(pictures.join(RECORD)).unwrap();
+    assert!(!record.contains("Kite") && record.contains("Orbit"), "{record}");
 }

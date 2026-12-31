@@ -1,27 +1,31 @@
 //! Updating a remembered destination: an export of the games that its rules choose now, compared
 //! with what the card's own record says that the app left there.
 //!
-//! A game that is no longer chosen stays until the person says yes. Then only the files go that
-//! the card's record lists for that game of this vault alone, as the app left them. What the
-//! vault's Activity says it wrote counts for nothing: a clone or a card set up again holds other
-//! files. Saves never are in the record, so they stay. The game's entry stays in a list that only
-//! describes the files, because launchers hide an entry without its file and it keeps what was
-//! played. Where the list is the launcher's menu, as RetroArch's playlists, nothing is removed.
+//! A game that is no longer chosen stays until the person says yes, and so do the files of a
+//! chosen game at a place that it no longer has, such as after a rename. Then only the files go
+//! that the card's record lists for those games of this vault alone, as the app left them. What
+//! the vault's Activity says it wrote counts for nothing: a clone or a card set up again holds
+//! other files. Saves never are in the record, so they stay. The game's entry stays in a list that
+//! only describes the files, because launchers hide an entry without its file and it keeps what
+//! was played. Where the list is the launcher's menu, as RetroArch's playlists, nothing is
+//! removed (D-90).
 //!
 //! The drive alone doesn't prove the card, because a clone has the same id (D-83). So the card at
 //! the root has to carry the token of the destination's last export before anything is planned
 //! or written.
 
-use super::manifest::{Header, Owner, header};
+use super::manifest::{Entry, Header, Owner, header};
 use super::records::Records;
-use super::{Plan, PlannedGame, place};
+use super::{Plan, Source, What, place};
 use crate::catalog::releases::ReleaseKind;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::gamelist::{self, Dialect};
 use formats::rules::Writer;
+use formats::write;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 
@@ -36,13 +40,18 @@ pub struct Update {
     pub remove: Vec<i64>,
 }
 
-/// A game of this vault that the card's record lists and that is no longer chosen.
+/// A game of this vault with files at the destination that nothing planned needs: it is no longer
+/// chosen, or they are at a place that it no longer has.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gone {
     pub release: i64,
     pub title: String,
     pub system: String,
-    /// Its files as the app left them, which nothing chosen needs. Planned paths.
+    /// Still chosen, and these files are at an old place.
+    pub chosen: bool,
+    /// How the card's record names the game.
+    pub key: String,
+    /// Its files as the app left them, which nothing else needs. Planned paths.
     pub files: Vec<String>,
     /// Its files that someone changed since. They stay.
     pub changed: Vec<String>,
@@ -53,8 +62,10 @@ pub struct Gone {
 /// An update of a remembered destination: its app with the games that its rules choose now.
 pub fn request(vault: &Vault, destination: i64) -> Result<super::Request> {
     let found = vault.catalog.destination(destination)?;
-    let app = found.apps.into_iter().next();
-    let app = app.ok_or_else(|| Error::Refused("this destination has no app".into()))?;
+    // Several apps at one place come with J23.4. Until then none may be left behind unnoticed.
+    let [app] = <[super::Request; 1]>::try_from(found.apps).map_err(|_| {
+        Error::Refused("an update can't take a destination with several apps yet".into())
+    })?;
     let scope = vault.catalog.scope_of(&found.choice)?;
     let update = Some(Update { destination, remove: Vec::new() });
     Ok(super::Request { scope, update, answers: Default::default(), ..app })
@@ -69,27 +80,31 @@ pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> 
         Header::Written { vault: by, token } if by == vault.id() => token,
         _ => None,
     };
-    if token.is_none() || token != destination.token || request.root != destination.root {
+    let name = &destination.name;
+    if token.is_some() && token == destination.token && request.root == destination.root {
+        return Ok(());
+    }
+    // D-90: a card from before v1.5, or one that was exported to and not confirmed since.
+    let is_ours =
+        matches!(header(&request.root), Header::Written { vault: by, .. } if by == vault.id());
+    if is_ours
+        && request.root == destination.root
+        && (token.is_none() || destination.token.is_none())
+    {
         return Err(Error::Refused(format!(
-            "This folder doesn't hold the card that {} was written to last. It may be a copy. \
-             Choose it again, so that the app can ask which card it is.",
-            destination.name
+            "This card carries no mark that proves it is {name}. Export to it once, then confirm \
+             that it is {name}."
         )));
     }
-    Ok(())
+    Err(Error::Refused(format!(
+        "This folder doesn't hold the card that {name} was written to last. It may be a copy. \
+         Choose it again, so that the app can ask which card it is."
+    )))
 }
 
 impl Plan {
-    /// Chosen games that are at the destination already and get a new or changed file.
-    pub fn changed(&self) -> Vec<&PlannedGame> {
-        let written = self.files.iter().filter(|file| self.is_written(file));
-        let games: BTreeSet<usize> = written.filter_map(|file| file.game).collect();
-        let games = games.into_iter().map(|game| &self.games[game]);
-        games.filter(|game| !game.is_new && !game.needed && game.excluded.is_none()).collect()
-    }
-
-    /// Files that go because the person said yes. One that another game no longer chosen has as
-    /// well goes only with that one.
+    /// Files that go because the person said yes. One that another game has as well goes only
+    /// with that one.
     pub fn removed(&self) -> BTreeSet<&str> {
         let paths = |remove| {
             let games = self.gone.iter().filter(move |game| game.remove == remove);
@@ -98,36 +113,69 @@ impl Plan {
         let staying: HashSet<&str> = paths(false).collect();
         paths(true).filter(|path| !staying.contains(path)).collect()
     }
+
+    /// Whether a line of the record is only for games whose files the person agreed to remove.
+    pub(super) fn may_remove(&self, entry: &Entry) -> bool {
+        let removed = || self.gone.iter().filter(|game| game.remove).map(|game| &game.key);
+        let mut games = entry.games.split(' ').filter(|game| !game.is_empty()).peekable();
+        games.peek().is_some() && games.all(|game| removed().any(|key| key == game))
+    }
 }
 
-/// The games of this vault that the card's own records list and that the plan doesn't have. Reads
-/// every record line once, and looks only at the files of those games.
-pub(super) fn gone(
+/// Compares the plan with what the card's own records say the app left there: which games are
+/// new and which change, and the files that nothing planned needs. Reads every record line once,
+/// and looks only at the files of those games.
+pub(super) fn compare(
     vault: &Vault,
-    plan: &Plan,
+    plan: &mut Plan,
     records: &Records,
     progress: &dyn Progress,
-) -> Result<Vec<Gone>> {
-    let Some(update) = &plan.request.update else { return Ok(Vec::new()) };
+) -> Result<()> {
+    let Some(remove) = plan.request.update.as_ref().map(|update| update.remove.clone()) else {
+        return Ok(());
+    };
     let ours = format!("{}/", vault.id());
-    let chosen: HashSet<String> =
-        plan.games.iter().map(|game| format!("{ours}{}/{}", game.release, game.added_at)).collect();
-    let planned: HashSet<&str> = plan.files.iter().map(|file| file.path.as_str()).collect();
-    // The files that only games no longer chosen need, by game.
+    let key_of = |game: &super::PlannedGame| format!("{ours}{}/{}", game.release, game.added_at);
+    let chosen: HashSet<String> = plan.games.iter().map(key_of).collect();
+    // A game that stays behind, such as one with a file missing in the vault, may have its last
+    // copy at the destination.
+    let included: HashSet<String> =
+        plan.games.iter().filter(|game| game.excluded.is_none()).map(key_of).collect();
+    // As the drive tells names apart: where case doesn't count, `KITE.gba` is `Kite.gba`.
+    let planned: HashSet<(usize, String)> = plan
+        .files
+        .iter()
+        .flat_map(|file| {
+            let paths = [Some(&file.path), file.planned_as.as_ref(), file.replaces.as_ref()];
+            paths.into_iter().flatten().chain(&file.old_copies)
+        })
+        .map(|path| {
+            let (at, below) = plan.places.split(path);
+            (at, records.own()[at].key(below))
+        })
+        .collect();
+    let mut on_card: HashSet<&str> = HashSet::new();
+    // The files that only games no longer chosen need, or only one chosen game, by game.
     let mut by_game: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
     for (at, manifest) in records.own().iter().enumerate() {
         for entry in manifest.entries() {
             let mut games = entry.games.split(' ').filter(|game| !game.is_empty()).peekable();
-            let is_gone = |game: &str| game.starts_with(&ours) && !chosen.contains(game);
-            if games.peek().is_none() || !games.clone().all(is_gone) {
+            let Some(first) = games.peek().copied() else { continue };
+            if !games.clone().all(|game| game.starts_with(&ours)) {
                 continue;
             }
-            if planned.contains(plan.places.path(at, &entry.path).as_str()) {
+            on_card.extend(games.clone().filter(|game| chosen.contains(*game)));
+            let is_gone = games.clone().all(|game| !chosen.contains(game));
+            let is_left = games.clone().all(|game| game == first) && included.contains(first);
+            if !(is_gone || is_left) || planned.contains(&(at, manifest.key(&entry.path))) {
                 continue;
             }
             games.for_each(|game| by_game.entry(game).or_default().push((at, &entry.path)));
         }
     }
+    let news = news(plan, &on_card, &key_of)?;
+    (plan.added, plan.changed) = news;
+
     // Only games that are still in the vault. After a restore from a backup another game can
     // have the same id, so the time it came in has to match as well.
     let ids = by_game.keys().filter_map(|game| game[ours.len()..].split('/').next()?.parse().ok());
@@ -140,12 +188,14 @@ pub(super) fn gone(
     let can_remove = !matches!(plan.target.writer, Writer::Playlist | Writer::SteamRomManager);
     let mut gone = Vec::new();
     for release in found.into_iter().filter(|release| release.kind != ReleaseKind::Orphan) {
-        let game = format!("{ours}{}/{}", release.id, release.added_at);
-        let Some(files) = by_game.get(game.as_str()) else { continue };
+        let key = format!("{ours}{}/{}", release.id, release.added_at);
+        let Some(files) = by_game.get(key.as_str()) else { continue };
         let mut one = Gone {
             release: release.id,
             title: release.title().into(),
             system: release.system.clone(),
+            chosen: chosen.contains(&key),
+            key,
             files: Vec::new(),
             changed: Vec::new(),
             remove: false,
@@ -173,15 +223,67 @@ pub(super) fn gone(
         }
         one.files.sort();
         one.changed.sort();
-        one.remove = can_remove && !one.files.is_empty() && update.remove.contains(&one.release);
+        one.remove = can_remove && !one.files.is_empty() && remove.contains(&one.release);
         gone.push(one);
     }
     gone.sort_by(|a, b| (&a.title, a.release).cmp(&(&b.title, b.release)));
-    Ok(gone)
+    plan.gone = gone;
+    Ok(())
 }
 
-/// Why games that are no longer chosen can't go: the launcher's lists are its menu and would
-/// still show them.
+/// The games that are new at the destination and those that change, by position. A game that
+/// gets a new place there, after a rename, changes. So does one whose entry in a list changes.
+fn news(
+    plan: &Plan,
+    on_card: &HashSet<&str>,
+    key_of: &dyn Fn(&super::PlannedGame) -> String,
+) -> Result<(Vec<usize>, Vec<usize>)> {
+    let mut changed: BTreeSet<usize> = BTreeSet::new();
+    let written = plan.files.iter().filter(|file| plan.is_written(file));
+    changed.extend(written.clone().filter_map(|file| file.game));
+    for list in written.filter(|file| file.what == What::List) {
+        changed.extend(in_changed_list(plan, &list.path, &list.source)?);
+    }
+    let (mut added, mut news) = (Vec::new(), Vec::new());
+    for (at, game) in plan.games.iter().enumerate() {
+        if game.excluded.is_some() || game.needed {
+            continue;
+        }
+        if game.is_new && !on_card.contains(key_of(game).as_str()) {
+            added.push(at);
+        } else if game.is_new || changed.contains(&at) {
+            news.push(at);
+        }
+    }
+    Ok((added, news))
+}
+
+/// The games whose entry is different in the new list. Every game in it, when the list can't be
+/// compared entry by entry.
+fn in_changed_list(plan: &Plan, path: &str, new: &Source) -> Result<Vec<usize>> {
+    let target = &plan.target;
+    let in_list = |game: &super::PlannedGame| {
+        target.lists.iter().any(|list| write::place(target, list, &game.listed) == path)
+    };
+    let games = plan.games.iter().enumerate().filter(|(_, game)| in_list(game));
+    let entries = |bytes: &[u8]| {
+        let list = gamelist::read(bytes, Dialect::of(&target.product)).ok()?;
+        let entries = list.entries.into_iter().filter(|entry| !entry.superseded && !entry.folder);
+        Some(entries.map(|entry| (entry.file.clone(), entry)).collect::<HashMap<_, _>>())
+    };
+    let old = fs::read(plan.places.within(path)?).ok();
+    let compared = match (target.writer, old, new) {
+        (Writer::Gamelist, Some(old), Source::Bytes(new)) => entries(&old).zip(entries(new)),
+        _ => None,
+    };
+    let Some((old, new)) = compared else { return Ok(games.map(|(at, _)| at).collect()) };
+    let is_changed =
+        |game: &super::PlannedGame| old.get(&game.listed.entry) != new.get(&game.listed.entry);
+    Ok(games.filter(|(_, game)| is_changed(game)).map(|(at, _)| at).collect())
+}
+
+/// Why files that nothing chosen needs can't go: the launcher's lists are its menu and would
+/// still show their games.
 pub(super) fn notice(plan: &Plan) -> Option<place::Notice> {
     let stay = matches!(plan.target.writer, Writer::Playlist | Writer::SteamRomManager);
     let games = plan.gone.iter().filter(|game| !game.files.is_empty()).count();
