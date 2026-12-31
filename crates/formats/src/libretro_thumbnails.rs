@@ -4,7 +4,7 @@
 //! Here are the rules of the names and of the server's lists. The engine asks the server.
 
 use crate::model::MediaType;
-use crate::names::{self, title_key};
+use crate::names::{self, Flag, title_key};
 use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
@@ -38,8 +38,10 @@ pub fn read_list(page: &str) -> Vec<String> {
         let target = target.split(['?', '#']).next().unwrap_or_default();
         let name = percent_decoded(target.rsplit('/').next().unwrap_or_default());
         // A name with a character that the thumbnails replace, such as `/`, is no picture of
-        // theirs, and could lead out of a folder.
-        let is_theirs = |name: &&str| !name.is_empty() && thumbnail_name(name) == *name;
+        // theirs, and could lead out of a folder. Nor is one with a control character.
+        let is_theirs = |name: &&str| {
+            !name.is_empty() && thumbnail_name(name) == *name && !name.contains(char::is_control)
+        };
         if let Some(name) = name.strip_suffix(".png").filter(is_theirs) {
             names.push(name.to_string());
         }
@@ -78,21 +80,24 @@ impl List {
     }
 
     /// The picture of a game known as `name`: the one with its whole name, or else one with the
-    /// same title, of its own region if there is one, and with the fewest other tags.
+    /// same title: a beta, prototype, demo or sample last, then one of its own region, then
+    /// one with the fewest other tags.
     pub fn find(&self, name: &str) -> Option<(&str, Found)> {
         let name = thumbnail_name(name);
         if let Some(whole) = self.names.get(&name) {
             return Some((whole, Found::Name));
         }
         let regions = names::parse(&format!("{name}.png"), false).regions;
-        let shared = |other: &str| {
-            let other = names::parse(&format!("{other}.png"), false).regions;
-            other.iter().filter(|region| regions.contains(region)).count()
+        // Smaller is better.
+        let rank = |other: &String| {
+            let other_name = names::parse(&format!("{other}.png"), false);
+            let early = [Flag::Alpha, Flag::Beta, Flag::Proto, Flag::Demo, Flag::Sample];
+            let is_early = other_name.flags.iter().any(|(flag, _)| early.contains(flag));
+            let shared = other_name.regions.iter().filter(|r| regions.contains(r)).count();
+            let tags = other.matches(['(', '[']).count();
+            (is_early, std::cmp::Reverse(shared), tags, other.clone())
         };
-        let same = self.titles.get(&short(&name))?;
-        let best = same
-            .iter()
-            .max_by(|a, b| shared(a).cmp(&shared(b)).then(b.len().cmp(&a.len())).then(b.cmp(a)))?;
+        let best = self.titles.get(&short(&name))?.iter().min_by_key(|other| rank(other))?;
         Some((best, Found::Title))
     }
 }

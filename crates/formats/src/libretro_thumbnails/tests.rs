@@ -12,6 +12,8 @@ fn libretro_thumbnails_read_the_pictures_that_a_folder_lists() {
         [
             "Café Rally (France)",
             "Comet Courier, The - Night Run (Europe)",
+            "Glider (EU) (Rev 1)",
+            "Glider (Netherlands, Belgium)",
             "Moon Harbour (USA)",
             "Orbit Racer (Europe)",
             "Orbit Racer (Japan) (Beta)",
@@ -25,7 +27,8 @@ fn libretro_thumbnails_read_the_pictures_that_a_folder_lists() {
     // Single quotes, a whole address and a query lead to the same names.
     let page = "<a href='/Sega%20-%20Saturn/Named_Snaps/Orbit%20Racer%20(USA).png?x=1'>x</a>\
                 <a href=\"Orbit%20Racer%20(USA).png\">x</a><a href=other.png>y</a>\
-                <a href=\"..%2F..%2Fescape.png\">z</a><a href=\"a%5Cb.png\">z</a>";
+                <a href=\"..%2F..%2Fescape.png\">z</a><a href=\"a%5Cb.png\">z</a>\
+                <a href=\"Bell%07%20(USA).png\">z</a><a href=\"Tab%09(USA).png\">z</a>";
     assert_eq!(read_list(page), ["Orbit Racer (USA)"]);
 }
 
@@ -52,16 +55,17 @@ fn libretro_thumbnails_find_a_game_by_its_whole_name_first() {
 #[test]
 fn libretro_thumbnails_find_a_game_by_its_title_only_as_such() {
     let list = list();
-    // Its own region first, then the fewest other tags.
-    assert_eq!(
-        list.find("Orbit Racer (Japan)"),
-        Some(("Orbit Racer (Japan) (Beta)", Found::Title))
-    );
+    // A beta, prototype, demo or sample last, then its own region, then the fewest other tags.
+    assert_eq!(list.find("Orbit Racer (Japan)"), Some(("Orbit Racer (Europe)", Found::Title)));
+    assert_eq!(list.find("Glider (Japan)"), Some(("Glider (Netherlands, Belgium)", Found::Title)));
+    let only = List::new(vec!["Kite (Japan) (Proto)".into(), "Kite (Japan) (Demo)".into()]);
+    assert_eq!(only.find("Kite (USA)"), Some(("Kite (Japan) (Demo)", Found::Title)));
     assert_eq!(list.find("Orbit Racer (USA) (Rev 2)"), Some(("Orbit Racer (USA)", Found::Title)));
-    assert_eq!(list.find("Orbit Racer (Brazil)"), Some(("Orbit Racer (USA)", Found::Title)));
+    // Without one, the first of those with the fewest tags.
+    assert_eq!(list.find("Orbit Racer (Brazil)"), Some(("Orbit Racer (Europe)", Found::Title)));
     assert_eq!(list.find("Tidal Drift (Europe)"), Some(("Tidal Drift (USA)", Found::Title)));
     // A file name without tags, an article in front, punctuation and case.
-    assert_eq!(list.find("orbit racer"), Some(("Orbit Racer (USA)", Found::Title)));
+    assert_eq!(list.find("orbit racer"), Some(("Orbit Racer (Europe)", Found::Title)));
     let courier = "The Comet Courier: Night Run";
     let found = Some(("Comet Courier, The - Night Run (Europe)", Found::Title));
     assert_eq!(list.find(courier), found);
