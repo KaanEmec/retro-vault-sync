@@ -214,6 +214,13 @@ describe('source', () => {
     })
   })
 
+  test('a library that has nothing without its games offers no way on without them', async () => {
+    await read('/Games/Games moved')
+    await heading('Where are the games?')
+    expect(button('Choose folder')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Go on without/ })).toBeNull()
+  })
+
   test('a folder dropped on the window is read', async () => {
     const { world } = await openApp()
     world.emit('drop', ['/Volumes/OLD CARD'])

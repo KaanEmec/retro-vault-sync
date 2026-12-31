@@ -98,10 +98,12 @@ fn launchbox_s_alternate_names_are_found_without_asking() {
     assert_eq!(id(system("Nintendo 64", None)), Some("n64"));
     // An alternate of two platforms is no answer.
     assert_eq!(alternate("NES/Famicom"), None);
-    // A loose alternate that a folder name contradicts is asked.
+    // For a loose alternate the table has the right console.
     assert_eq!(alternate("MSX 2").unwrap()[0], "Microsoft MSX");
-    assert_eq!(id(system("MSX 2", None)), None);
-    assert_eq!(id(system("Super Game Boy", None)), None);
+    let loose = [("MSX 2", "msx2"), ("MSX 2+", "msx2"), ("Videopac+", "videopacplus")];
+    for (name, console) in loose {
+        assert_eq!(id(system(name, None)), Some(console), "{name}");
+    }
 }
 
 /// LaunchBox lists these under a platform that is another console in the vault, or under one of
@@ -115,8 +117,17 @@ fn an_alternate_name_of_another_console_leads_to_that_one_or_is_asked() {
     for name in ["Windows 3.1", "Microsoft Windows 3.11", "win16", "Windows 3.X"] {
         assert_eq!(id(system(name, None)), Some("windows3x"), "{name}");
     }
-    assert_eq!(id(system("Windows 95", None)), Some("windows"));
-    for name in ["CD", "Nintendo", "Atari", "Commodore", "Philips", "Tandy", "Amstrad"] {
+    for name in ["95", "98", "ME"] {
+        assert_eq!(id(system(&format!("Windows {name}"), None)), Some("windows9x"), "{name}");
+        let long = format!("Microsoft Windows {name}");
+        assert_eq!(id(system(&long, None)), Some("windows9x"), "{name}");
+    }
+    assert_eq!(id(system("Windows XP", None)), Some("windows"));
+    for name in ["Super Game Boy", "Nintendo Super Game Boy", "Nintendo Super Gameboy"] {
+        assert_eq!(id(system(name, None)), Some("sgb"), "{name}");
+    }
+    for name in ["ArcadePC", "CD", "Nintendo", "Atari", "Commodore", "Philips", "Tandy", "Amstrad"]
+    {
         assert_eq!(id(system(name, None)), None, "{name}");
     }
     for [_, name, console] in ALTERNATES.iter().filter(|row| !row[2].is_empty()) {

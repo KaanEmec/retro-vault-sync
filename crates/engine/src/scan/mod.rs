@@ -1,10 +1,12 @@
 //! Lists the files of a source. It only reads, and it never follows a link out of the source.
 
 pub(crate) mod archive;
+mod listed;
 #[cfg(test)]
 mod tests;
 
 pub use archive::Member;
+pub use listed::Listed;
 
 use crate::error::IoPath;
 use crate::progress::Progress;
@@ -27,6 +29,8 @@ pub struct Scan {
     pub files: Vec<FoundFile>,
     /// What was left out or can't be used, and why.
     pub notes: Vec<Note>,
+    /// When only listed files were read: the other files beside them.
+    pub unlisted: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +69,11 @@ impl Scan {
 
 /// Lists everything below `root`. Problems with single files become notes.
 pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
+    scan_only(root, None, progress)
+}
+
+/// Like [`scan`]. In a folder that holds other things as well, `listed` says what is read.
+pub fn scan_only(root: &Path, listed: Option<&Listed>, progress: &dyn Progress) -> Result<Scan> {
     // `./a//b` and `a/./b` are the same source.
     let root: PathBuf = root.components().collect();
     let real_root = fs::canonicalize(&root).at(&root)?;
@@ -72,9 +81,15 @@ pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
     let started = SystemTime::now();
     let mut walk = Walk {
         real_root: real_root.clone(),
-        scan: Scan { root, files: Vec::new(), notes: Vec::new() },
+        scan: Scan {
+            root,
+            files: Vec::new(),
+            notes: Vec::new(),
+            unlisted: listed.is_some().then(Vec::new),
+        },
         trail: BTreeSet::new(),
         links: 0,
+        listed,
         progress,
     };
     walk.folder("", &real_root)?;
@@ -106,6 +121,8 @@ struct Walk<'a> {
     /// Real folders from the root to the current one.
     trail: BTreeSet<PathBuf>,
     links: usize,
+    /// Without it, everything is read.
+    listed: Option<&'a Listed>,
     progress: &'a dyn Progress,
 }
 
@@ -143,6 +160,11 @@ impl Walk<'_> {
             return Ok(());
         }
         let path = join(folder, name);
+        if self.listed.is_some_and(|listed| !listed.takes(&path)) {
+            let is_file = child.file_type().is_ok_and(|kind| kind.is_file());
+            self.scan.unlisted.get_or_insert_default().extend(is_file.then_some(path));
+            return Ok(());
+        }
         if is_key_file(name) {
             self.note_keys(&path);
             return Ok(());

@@ -9,7 +9,7 @@ mod platforms;
 pub(crate) use platforms::console_folders;
 pub use platforms::platform_there;
 
-use super::{ReadError, files_in, note, read_file};
+use super::{ReadError, files_in, folders_in, note, read_file};
 use crate::detect::Found;
 use crate::gamelist::xml;
 use crate::launchbox::{self as rules, GAME_FIELDS, values};
@@ -111,17 +111,21 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     for game in &games {
         by_platform.entry(&game.platform).or_default().push(game);
     }
+    let programs = programs(&games, &places);
     let mut keys: HashMap<String, String> = HashMap::new();
     let empty = PlatformRow::default();
     for (platform, games) in &by_platform {
         let row = platforms.get(&platform.to_lowercase()).unwrap_or(&empty);
         let scrape_as = Some(row.scrape_as.as_str()).filter(|s| !s.is_empty());
         let system = rules::system(platform, scrape_as).map(|system| system.id.to_string());
-        let started: Vec<Place> =
-            games.iter().flat_map(|game| game.started()).map(|file| places.locate(file)).collect();
-        let files: Vec<&Path> =
-            started.iter().filter_map(Place::file).filter(|path| path.is_file()).collect();
-        let folders = places::folders(&files, root);
+        let context = Context { places: &places, programs: &programs };
+        let mut left_out = LeftOut::default();
+        let started: Vec<Vec<Started>> = games
+            .iter()
+            .map(|game| context.started(game, &mut left_out, &mut library.notes))
+            .collect();
+        let files: Vec<&Path> = started.iter().flatten().map(|file| &*file.path).collect();
+        let folders = places::folders(&files);
         let systems: Vec<SourceSystem> = folders
             .iter()
             .enumerate()
@@ -145,24 +149,31 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
             })
             .collect();
         let shelf = Shelf::new(&places, platform, row);
-        let media = shelf.hand_out(platform, &names, &mut library.notes);
+        let media = shelf.hand_out(platform, &names, &mut library.loose, &mut library.notes);
         let default = defaults.get(&platform.to_lowercase());
-        for (game, media) in games.iter().zip(media) {
+        for ((game, started), found) in games.iter().zip(started).zip(media) {
             let emulator = game.record.get("Emulator").to_lowercase();
             let chosen = (!emulator.is_empty() && default != Some(&emulator))
                 .then(|| emulators.get(&emulator))
                 .flatten();
             let core = cores.get(&(emulator.clone(), platform.to_lowercase()));
-            let context = Context { places: &places, systems: &systems };
-            let added = context.add(game, media, chosen.zip(Some(core)), &mut library);
+            let media = context.media(game, found, &mut left_out, &mut library.notes);
+            let whole = whole_entry(game, media, chosen.zip(Some(core)));
+            let added = context.add(whole, editions(started), &systems, &mut library);
             if let Some(key) = added {
                 keys.insert(game.record.get("ID").to_lowercase(), key);
             }
         }
+        let music = row.values.get("MusicFolder").and_then(|written| places.artwork(written));
+        let music =
+            music.unwrap_or_else(|| places.below(root, &["Music", &rules::file_name(platform)]));
+        left_out.has_music |= !(files_in(&music).is_empty() && folders_in(&music).is_empty());
+        left_out.note(platform, &games[0].list, &mut library.notes);
+        library.listed_only.extend(systems.iter().map(|system| system.path.clone()));
         library.systems.extend(systems);
     }
-    let shared = shared_folders(&mut library);
-    library.notes.extend(shared);
+    let same = same_files(&library.entries);
+    library.notes.extend(same);
     playlists(&data.join("Playlists"), &keys, &mut library);
     Ok(library)
 }
@@ -273,10 +284,14 @@ fn games(folder: &Path, notes: &mut Vec<Note>) -> Vec<Game> {
                 rows.push(record);
             }
         }
+        let mut without_game = 0;
         for record in rows {
             // The rows of controllers spell it differently.
             let id = [record.get("GameID"), record.get("GameId")].concat().to_lowercase();
-            let Some(&at) = by_id.get(&id) else { continue };
+            let Some(&at) = by_id.get(&id) else {
+                without_game += usize::from(record.name == "AdditionalApplication");
+                continue;
+            };
             let game = &mut games[at];
             match record.name.as_str() {
                 "AdditionalApplication" if launched(&record) || is_document(&record) => {
@@ -297,6 +312,13 @@ fn games(folder: &Path, notes: &mut Vec<Note>) -> Vec<Game> {
                     game.others.push((record.name, text.join("; ")));
                 }
             }
+        }
+        if without_game > 0 {
+            let text = format!(
+                "Discs, versions and documents of a game that isn't in this list: \
+                 {without_game}. They are left out."
+            );
+            notes.push(note("without-game", &path, text));
         }
     }
     games
@@ -339,16 +361,74 @@ fn platform_name(name: &str) -> String {
 struct Started<'a> {
     /// The row of a disc or version. `None` for the file of the game itself.
     app: Option<&'a Record>,
+    /// What says which version it is. LaunchBox lists the file of the game itself again, and
+    /// that row fits those of the other discs.
+    row: &'a Record,
     path: PathBuf,
     disc: Option<Disc>,
+    is_there: bool,
 }
 
 /// The number of a disc and its side: 0 for none, 1 for A and 2 for B.
 type Disc = (u32, u8);
 
+/// What gets one note for a whole platform.
+#[derive(Default)]
+struct LeftOut {
+    /// Videos and manuals that a game names, but that aren't there.
+    media: Vec<String>,
+    /// Programs that came in without the files beside them.
+    programs: Vec<PathBuf>,
+    has_music: bool,
+}
+
+impl LeftOut {
+    fn note(self, platform: &str, list: &Path, notes: &mut Vec<Note>) {
+        if let Some(first) = self.media.first() {
+            let text = format!(
+                "Videos and manuals that games of {platform} name, but that aren't there: {}, \
+                 such as {first}.",
+                self.media.len()
+            );
+            notes.push(note("media-missing", list, text));
+        }
+        if let Some(first) = self.programs.first() {
+            let text = format!(
+                "Games of {platform} that start with a program: {}, such as {}. Only this file \
+                 of each came in. If one needs the files beside it, import its folder by itself.",
+                self.programs.len(),
+                first.display()
+            );
+            notes.push(note("program-alone", list, text));
+        }
+        if self.has_music {
+            let text = format!("LaunchBox has music for {platform}. The vault can't keep music.");
+            notes.push(note("music-left-out", list, text));
+        }
+    }
+}
+
+/// The programs that LaunchBox starts, with the ID of their game.
+fn programs<'a>(games: &'a [Game], places: &Places) -> Vec<(PathBuf, &'a str)> {
+    let of_game = |game: &'a Game| {
+        let programs = game.started().filter(|written| is_program(written));
+        programs.map(|written| (written, game.record.get("ID"))).collect::<Vec<_>>()
+    };
+    let programs = games.iter().flat_map(of_game);
+    programs
+        .filter_map(|(written, id)| Some((places.locate(written).file()?.to_path_buf(), id)))
+        .collect()
+}
+
+fn is_program(path: &str) -> bool {
+    let file_type = path.rsplit_once('.').map_or("", |(_, file_type)| file_type).trim();
+    let types = ["exe", "com", "bat", "cmd", "conf", "scummvm", "svm"];
+    types.iter().any(|known| known.eq_ignore_ascii_case(file_type))
+}
+
 struct Context<'a> {
     places: &'a Places<'a>,
-    systems: &'a [SourceSystem],
+    programs: &'a [(PathBuf, &'a str)],
 }
 
 impl Context<'_> {
@@ -356,49 +436,26 @@ impl Context<'_> {
     /// first one.
     fn add(
         &self,
-        game: &Game,
-        media: Vec<SourceMedia>,
-        emulator: Option<(&Emulator, Option<&String>)>,
+        whole: SourceEntry,
+        editions: Vec<Vec<Started>>,
+        systems: &[SourceSystem],
         library: &mut SourceLibrary,
     ) -> Option<String> {
-        let (mut fields, raw, mut extra) = details(&game.record);
-        if !game.alt_names.is_empty() {
-            fields.insert(Field::AltTitles, game.alt_names.join("; "));
-        }
-        extra.extend(game.others.iter().cloned());
-        if let Some((emulator, core)) = emulator {
-            match (emulator.is_retroarch, core) {
-                (true, Some(core)) => {
-                    fields.insert(Field::Emulator, "libretro".into());
-                    fields.insert(Field::Core, core.clone());
-                }
-                (true, None) => {
-                    fields.insert(Field::Emulator, "libretro".into());
-                }
-                (false, _) => {
-                    fields.insert(Field::Emulator, emulator.title.clone());
-                }
-            }
-        }
-        let title = fields.get(&Field::Title).cloned();
-        let media = self.media(game, media, &mut library.notes);
-        let mut whole = Some(SourceEntry { fields, raw, extra, media, ..SourceEntry::default() });
+        let title = whole.fields.get(&Field::Title).cloned();
+        let mut whole = Some(whole);
         let mut first = None;
-        for files in editions(game, self.started(game, &mut library.notes)) {
+        for files in editions {
             let discs: Vec<(u32, PathBuf)> =
                 files.iter().filter_map(|file| Some((file.disc?.0, file.path.clone()))).collect();
             // A disc that isn't there can't lead the others.
-            let (here, gone): (Vec<_>, Vec<_>) =
-                files.into_iter().partition(|file| file.path.exists());
+            let (here, gone): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| file.is_there);
             for (at, file) in here.iter().chain(&gone).enumerate() {
-                let Some((system, key)) = self.key(&file.path) else {
-                    let text = "LaunchBox starts this game from a folder that holds more than \
-                                games, such as the LaunchBox folder itself. It is left out.";
-                    library.notes.push(note("entry-outside", &file.path, text));
+                let Some((system, key)) = key(systems, &file.path) else {
+                    let text = "The name of this game's file isn't valid text.";
+                    library.notes.push(note("unreadable", &file.path, text));
                     continue;
                 };
-                let is_there = at < here.len();
-                if !is_there {
+                if !file.is_there {
                     let text = "LaunchBox names a game that isn't there.";
                     library.notes.push(note("entry-without-file", &file.path, text));
                     // The game knows which of its discs is missing.
@@ -410,12 +467,11 @@ impl Context<'_> {
                     Some(whole) => whole,
                     None => file.app.map_or_else(SourceEntry::default, |app| {
                         let (mut fields, raw, extra) = details(app);
-                        if at == 0 {
-                            // Another version of the game, such as another region.
-                            fields.extend(title.clone().map(|title| (Field::Title, title)));
-                        } else {
+                        if at > 0 {
                             fields.clear();
                         }
+                        // Another disc, or another version such as another region.
+                        fields.extend(title.clone().map(|title| (Field::Title, title)));
                         SourceEntry { fields, raw, extra, ..SourceEntry::default() }
                     }),
                 };
@@ -426,7 +482,7 @@ impl Context<'_> {
                 entry.key = key;
                 entry.folder = system.folder.clone();
                 first.get_or_insert(entry.key.clone());
-                if is_there {
+                if file.is_there {
                     library.entries.push(entry);
                 } else {
                     library.unfiled.push(entry);
@@ -437,19 +493,35 @@ impl Context<'_> {
     }
 
     /// The files of a game that can come in, each once. The others get a note.
-    fn started<'a>(&self, game: &'a Game, notes: &mut Vec<Note>) -> Vec<Started<'a>> {
+    fn started<'a>(
+        &self,
+        game: &'a Game,
+        left_out: &mut LeftOut,
+        notes: &mut Vec<Note>,
+    ) -> Vec<Started<'a>> {
         let mut started: Vec<Started> = Vec::new();
-        let mut left_out = HashSet::new();
+        let mut noted = HashSet::new();
         let apps = game.apps.iter().filter(|app| launched(app)).map(|app| (Some(app), app));
-        for (app, record) in std::iter::once((None, &game.record)).chain(apps) {
-            let written = record.get("ApplicationPath");
+        for (app, row) in std::iter::once((None, &game.record)).chain(apps) {
+            let written = row.get("ApplicationPath");
             let disc = app.and_then(disc_of);
             let (code, text) = match self.places.locate(written) {
                 Place::Here(path) => {
-                    // LaunchBox lists the first disc again, and then says its number.
+                    let is_there = self.places.is_there(&path);
+                    let whole = is_there.then(|| self.whole_folder(game, &path)).flatten();
+                    let is_alone = is_there && whole.is_none() && is_program(written);
+                    let path = whole.unwrap_or(path);
                     match started.iter_mut().find(|known| known.path == path) {
-                        Some(known) => known.disc = known.disc.or(disc),
-                        None => started.push(Started { app, path, disc }),
+                        Some(known) => {
+                            known.disc = known.disc.or(disc);
+                            if known.app.is_none() {
+                                known.row = row;
+                            }
+                        }
+                        None => {
+                            left_out.programs.extend(is_alone.then(|| path.clone()));
+                            started.push(Started { app, row, path, disc, is_there });
+                        }
                     }
                     continue;
                 }
@@ -464,11 +536,12 @@ impl Context<'_> {
                     format!("LaunchBox starts this game with {written}, which is no file."),
                 ),
             };
-            if left_out.insert(written.to_lowercase()) {
+            if noted.insert(written.to_lowercase()) {
                 let text = format!("{}: {text}", game.record.get("Title"));
                 notes.push(note(code, &game.list, text));
             }
         }
+        number_by_name(&mut started);
         let is_first = |file: &Started| file.disc.is_some_and(|(disc, _)| disc == 1);
         let has_discs = started.iter().any(|file| file.disc.is_some());
         if has_discs && !started.iter().any(is_first) {
@@ -481,12 +554,42 @@ impl Context<'_> {
         started
     }
 
-    /// The deepest system folder that holds a file, and the key of the file in it.
-    fn key(&self, path: &Path) -> Option<(&SourceSystem, String)> {
-        let holding = self.systems.iter().filter(|system| path.starts_with(&system.path));
-        let system = holding.max_by_key(|system| system.path.components().count())?;
-        let inside = slashed(path.strip_prefix(&system.path).ok()?)?;
-        Some((system, format!("{}/{inside}", system.folder)))
+    /// The folder that is the whole game, when a file in it only starts it: an installed game
+    /// of a console, or a program in a folder that LaunchBox or its name gives to this game.
+    fn whole_folder(&self, game: &Game, file: &Path) -> Option<PathBuf> {
+        let name =
+            |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let above = |levels: usize| file.ancestors().nth(levels);
+        let folder_name = above(1).map(name)?;
+        let file_name = name(file);
+        let folder = match file_name.as_str() {
+            "eboot.bin" if folder_name == "usrdir" => {
+                // `Orbit/PS3_GAME/USRDIR` on a disc, `NPEB00000/USRDIR` for an installed game.
+                let is_disc = above(2).is_some_and(|folder| name(folder) == "ps3_game");
+                above(if is_disc { 3 } else { 2 })
+            }
+            "eboot.bin" | "default.xex" | "default.xbe" => above(1),
+            title if title.ends_with(".rpx") && folder_name == "code" => above(2),
+            // `Voyage.m3u/Voyage.m3u`
+            title if title == folder_name => above(1),
+            title if is_program(title) => {
+                let written = game.record.get("RootFolder");
+                let own = self.places.locate(written).file().map(Path::to_path_buf);
+                let own = own.filter(|folder| file.starts_with(folder) && file != folder);
+                let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
+                let by_name = above(1).filter(|_| stem == folder_name).map(Path::to_path_buf);
+                let id = game.record.get("ID");
+                let holds_others = |folder: &PathBuf| {
+                    self.programs.iter().any(|(path, of)| *of != id && path.starts_with(folder))
+                };
+                return own
+                    .or(by_name)
+                    .filter(|folder| !self.places.root.starts_with(folder))
+                    .filter(|folder| folder.parent().is_some() && !holds_others(folder));
+            }
+            _ => None,
+        };
+        folder.filter(|folder| !self.places.root.starts_with(folder)).map(Path::to_path_buf)
     }
 
     /// The media that the game itself names, those found by name, and its documents.
@@ -494,16 +597,23 @@ impl Context<'_> {
         &self,
         game: &Game,
         found: Vec<SourceMedia>,
+        left_out: &mut LeftOut,
         notes: &mut Vec<Note>,
     ) -> Vec<SourceMedia> {
         use crate::model::MediaType::{Manual, Video};
         // A path in the game wins when its file is there.
-        let own = [("ManualPath", Manual), ("VideoPath", Video), ("ThemeVideoPath", Video)];
-        let own = own.into_iter().filter_map(|(name, kind)| {
-            let place = self.places.locate(game.record.get(name));
-            place.file().filter(|file| file.is_file()).map(|file| media::listed(file, kind))
-        });
-        let mut all: Vec<SourceMedia> = own.collect();
+        let mut all: Vec<SourceMedia> = Vec::new();
+        for (name, kind) in
+            [("ManualPath", Manual), ("VideoPath", Video), ("ThemeVideoPath", Video)]
+        {
+            let written = game.record.get(name);
+            match self.places.locate(written).file().filter(|file| file.is_file()) {
+                Some(file) => all.push(media::listed(file, kind)),
+                None if written.is_empty() => {}
+                None => left_out.media.push(written.to_string()),
+            }
+        }
+        left_out.has_music |= !game.record.get("MusicPath").is_empty();
         for picture in found {
             if !all.iter().any(|known| known.path == picture.path) {
                 all.push(picture);
@@ -523,23 +633,85 @@ impl Context<'_> {
     }
 }
 
+/// What LaunchBox says about a game as a whole.
+fn whole_entry(
+    game: &Game,
+    media: Vec<SourceMedia>,
+    emulator: Option<(&Emulator, Option<&String>)>,
+) -> SourceEntry {
+    let (mut fields, raw, mut extra) = details(&game.record);
+    if !game.alt_names.is_empty() {
+        fields.insert(Field::AltTitles, game.alt_names.join("; "));
+    }
+    extra.extend(game.others.iter().cloned());
+    if let Some((emulator, core)) = emulator {
+        match (emulator.is_retroarch, core) {
+            (true, Some(core)) => {
+                fields.insert(Field::Emulator, "libretro".into());
+                fields.insert(Field::Core, core.clone());
+            }
+            (true, None) => {
+                fields.insert(Field::Emulator, "libretro".into());
+            }
+            (false, _) => {
+                fields.insert(Field::Emulator, emulator.title.clone());
+            }
+        }
+    }
+    SourceEntry { fields, raw, extra, media, ..SourceEntry::default() }
+}
+
+/// The deepest system folder that holds a file, and the key of the file in it.
+fn key<'a>(systems: &'a [SourceSystem], path: &Path) -> Option<(&'a SourceSystem, String)> {
+    let holding = systems.iter().filter(|system| path.starts_with(&system.path));
+    let system = holding.max_by_key(|system| system.path.components().count())?;
+    let inside = slashed(path.strip_prefix(&system.path).ok()?)?;
+    Some((system, format!("{}/{inside}", system.folder)))
+}
+
+/// LaunchBox leaves the number of a disc out when it doesn't know it. The name tells it when
+/// another file of the game differs only in that.
+fn number_by_name(started: &mut [Started]) {
+    let named = |file: &Started| {
+        let name = file.path.file_name()?.to_string_lossy();
+        // `(Part 2)` can be an episode.
+        let is_disc =
+            ["disc", "disk", "side"].iter().any(|word| name.to_lowercase().contains(word));
+        let disc = names::disc_name(&name).filter(|_| is_disc)?;
+        let side = disc.side.map_or(0, |side| if side.eq_ignore_ascii_case(&'b') { 2 } else { 1 });
+        Some(((disc.rest.to_lowercase(), file_type(&file.path)), (disc.disc, side)))
+    };
+    let names: Vec<_> = started.iter().map(named).collect();
+    for (at, file) in started.iter_mut().enumerate().filter(|(_, file)| file.disc.is_none()) {
+        let Some((name, disc)) = &names[at] else { continue };
+        let is_other = |(rest, other): &(_, Disc)| rest == name && other != disc;
+        if names.iter().flatten().any(is_other) {
+            file.disc = Some(*disc);
+        }
+    }
+}
+
+fn file_type(path: &Path) -> String {
+    path.extension().unwrap_or_default().to_string_lossy().to_lowercase()
+}
+
 /// The files of a game as separate games for the vault: discs that belong together, and each
 /// other version. The one with the file of the game itself comes first.
-fn editions<'a>(game: &Game, started: Vec<Started<'a>>) -> Vec<Vec<Started<'a>>> {
+fn editions<'a>(started: Vec<Started<'a>>) -> Vec<Vec<Started<'a>>> {
     let discs: Vec<Disc> = started.iter().filter_map(|file| file.disc).collect();
-    // Two dumps of one disc have the same number. Then their versions tell which belong together.
+    // Two dumps of one disc have the same number. Then their versions and file types tell which
+    // belong together.
     let is_one_set = discs.iter().collect::<HashSet<_>>().len() == discs.len();
     let edition = |file: &Started| {
         if is_one_set {
             return String::new();
         }
-        let record = file.app.unwrap_or(&game.record);
-        let name = match record.get("Version") {
+        let name = match file.row.get("Version") {
             "" => file.path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             version => format!("{version}.disc"),
         };
         let rest = names::disc_name(&name).map_or(name, |disc| disc.rest);
-        format!("{rest} {}", record.get("Region")).to_lowercase()
+        format!("{rest} {} {}", file.row.get("Region"), file_type(&file.path)).to_lowercase()
     };
     let mut editions: Vec<(Option<String>, Vec<Started>)> = Vec::new();
     for file in started {
@@ -608,26 +780,25 @@ fn disc_of(app: &Record) -> Option<Disc> {
     number.or((side > 0).then_some(1)).map(|number| (number, side))
 }
 
-/// Two platforms whose games lie in the same folder can't be told apart by it.
-fn shared_folders(library: &mut SourceLibrary) -> Vec<Note> {
-    let mut seen: HashMap<PathBuf, usize> = HashMap::new();
-    let mut shared = HashSet::new();
-    for (at, system) in library.systems.iter().enumerate() {
-        if let Some(&first) = seen.get(&system.path) {
-            shared.extend([first, at]);
+/// Two games can start the same file, such as a disc that is also a game of its own.
+fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
+    let title = |entry: &SourceEntry| {
+        entry.fields.get(&Field::Title).cloned().unwrap_or_else(|| entry.key.clone())
+    };
+    let mut seen: HashMap<&Path, &SourceEntry> = HashMap::new();
+    let mut notes = Vec::new();
+    for entry in entries {
+        if let Some(first) = seen.get(&*entry.path) {
+            let text = format!(
+                "{} and {} start the same file, so they come in as one game.",
+                title(first),
+                title(entry)
+            );
+            notes.push(note("same-file", &entry.path, text));
         } else {
-            seen.insert(system.path.clone(), at);
+            seen.insert(&entry.path, entry);
         }
     }
-    let mut notes = Vec::new();
-    for &at in &shared {
-        let system = &mut library.systems[at];
-        system.system = None;
-        let text = "Games of several LaunchBox platforms lie in this folder.";
-        notes.push(note("shared-folder", &system.path, text));
-    }
-    notes.sort_by(|a, b| a.path.cmp(&b.path));
-    notes.dedup_by(|a, b| a.path == b.path);
     notes
 }
 

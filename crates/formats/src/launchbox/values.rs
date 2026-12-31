@@ -16,7 +16,7 @@ pub(crate) fn read(field: Field, text: &str) -> Option<String> {
         Field::Players => players(trimmed),
         Field::ReleaseDate => trimmed.get(..10).filter(|date| is_date(date)).map(str::to_string),
         Field::LastPlayed => {
-            trimmed.get(..19).filter(|time| is_date(&time[..10])).map(str::to_string)
+            trimmed.get(..19).filter(|time| time.get(..10).is_some_and(is_date)).map(str::to_string)
         }
         Field::Rating => rating(trimmed),
         Field::PlayCount | Field::PlayTime => Some(trimmed.to_string()).filter(|n| n != "0"),
