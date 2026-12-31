@@ -2,6 +2,7 @@ use super::*;
 use crate::catalog::files::{FileKind, Status};
 use crate::catalog::operations::OperationState;
 use crate::export::destinations::remember_export;
+use crate::export::journal::begin;
 use crate::export::manifest::Manifest;
 use crate::export::plan::{self, build};
 use crate::export::testing::{look, one_file, whole};
@@ -581,6 +582,12 @@ fn several_apps_stopped_in_the_first_app_go_on_each_by_itself() {
     assert_eq!(states, [OperationState::Interrupted; 2]);
     assert!(!card.has(PLAYLIST));
 
+    // Alone before ES-DE, RetroArch would write its own copy of a game on several discs.
+    let before = Snapshot::take(&card.card);
+    let refused = resume(&card.vault, retroarch.id, &());
+    let Err(Error::Refused(why)) = refused else { panic!("{:?}", refused.map(|r| r.games)) };
+    assert!(why.contains("ES-DE on Linux"), "{why}");
+    assert!(before.diff(&Snapshot::take(&card.card)).is_empty());
     resume(&card.vault, es_de.id, &()).unwrap();
     resume(&card.vault, retroarch.id, &()).unwrap();
     assert!(card.has(PLAYLIST) && card.text(PLAYLIST).contains("Lantern.gba"));

@@ -437,3 +437,10 @@ test('an update says what came back from the destination and what could not', as
   expect(back.getByText(`${list} can’t be read, so nothing came back from it.`)).toBeVisible()
   expect(back.getByText('Handheld can’t give back: time played')).toBeVisible()
 })
+
+test('the review of a later app of a destination shows nothing about what came back', async () => {
+  const update = { destination: 'Handheld', addedGames: 0, changedGames: 0, leftOver: [] }
+  await planned(() => ({ update }))
+  expect(screen.getByText('MinUI → /Games/Library')).toBeVisible()
+  expect(screen.queryByText('Back from Handheld')).toBeNull()
+})

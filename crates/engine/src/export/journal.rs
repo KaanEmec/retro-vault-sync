@@ -31,6 +31,10 @@ pub(super) struct Stored {
     /// copied before a later export is told apart. Exports of earlier versions have none.
     #[serde(default)]
     pub token: Option<String>,
+    /// The exports of the apps at the same destination that were begun with this one and are
+    /// written before it. It goes on only once they are done, as it may need their files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<i64>,
 }
 
 impl Stored {
@@ -42,6 +46,7 @@ impl Stored {
             apart: plan.drives[1..].iter().map(|on| on.identity.clone()).collect(),
             kept_in: format!("{KEPT}/{vault}-{}", Uuid::new_v4().simple()),
             token: Some(Uuid::new_v4().simple().to_string()),
+            earlier: Vec::new(),
         }
     }
 
@@ -57,8 +62,13 @@ impl Stored {
 
 /// Notes a new export, so that it has a number at once. [`super::write::run`] does the work.
 pub fn begin(vault: &Vault, plan: &Plan) -> Result<i64> {
+    begin_after(vault, plan, &[])
+}
+
+/// The same for an app whose export goes on only after these.
+pub(super) fn begin_after(vault: &Vault, plan: &Plan, earlier: &[i64]) -> Result<i64> {
     ready(vault, plan)?;
-    let stored = Stored::new(vault, plan);
+    let stored = Stored { earlier: earlier.to_vec(), ..Stored::new(vault, plan) };
     let place = plan.request.root.to_string_lossy();
     vault.catalog.start_operation(OperationKind::Export, &place, &plan.target.name, &stored)
 }
@@ -73,6 +83,22 @@ pub(super) fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
     // Time has passed, and another card may be at the place now.
     super::update::check_card(vault, &plan.request)?;
     check_closed(&plan.target.close)
+}
+
+/// Fails while an export of an app that is written before this one, at the same destination,
+/// hasn't finished: alone, this one would write its own copies of what that one shares.
+pub fn check_earlier(vault: &Vault, operation: i64) -> Result<()> {
+    let stored = open(vault, operation, &UNFINISHED)?;
+    for earlier in stored.earlier {
+        let (found, ..) = vault.catalog.operation(earlier)?;
+        if UNFINISHED.contains(&found.state) {
+            return Err(Error::Refused(format!(
+                "Continue the export of {} first, or discard it.",
+                found.product
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Fails as going on would when the card at the place of a remembered destination isn't the one

@@ -9,7 +9,7 @@
 //! and a list or other file of its own blocks the export. The record says which apps need each
 //! file, so a file goes only once no app at the destination needs it.
 
-use super::journal::{begin, ready};
+use super::journal::{begin_after, ready};
 use super::manifest::Manifest;
 use super::place::{self, Look, Notice, name_rules};
 use super::places::{Places, common_rules};
@@ -102,7 +102,11 @@ pub fn begin_all(vault: &Vault, together: &Together) -> Result<Vec<i64>> {
     for plan in &together.plans {
         ready(vault, plan)?;
     }
-    together.plans.iter().map(|plan| begin(vault, plan)).collect()
+    let mut operations = Vec::new();
+    for plan in &together.plans {
+        operations.push(begin_after(vault, plan, &operations)?);
+    }
+    Ok(operations)
 }
 
 /// Writes the plans that [`begin_all`] noted. `next` hears of each export before it is written.

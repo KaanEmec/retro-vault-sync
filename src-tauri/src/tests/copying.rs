@@ -781,3 +781,54 @@ fn an_update_review_stopped_after_changes_came_back_says_that_the_library_change
     assert!(plan_update(&desk.app, destination).is_err());
     assert!(desk.app.changes.load(Ordering::Relaxed) > before);
 }
+
+/// A program that the list of running programs shows as RetroArch, until it is dropped.
+struct Open(std::process::Child);
+
+impl Open {
+    fn retroarch(folder: &Path) -> Open {
+        // A copy of `sleep` with the name, as macOS lists the file's name and not the first
+        // argument.
+        let program = folder.join("retroarch");
+        fs::copy("/bin/sleep", &program).unwrap();
+        Open(std::process::Command::new(program).arg("30").spawn().unwrap())
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        _ = self.0.kill();
+        _ = self.0.wait();
+    }
+}
+
+#[test]
+fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
+    let (desk, destination) = card_with_two_apps();
+    let review = plan_update(&desk.app, destination).unwrap();
+    let review = plan_export(&desk.app, accepting(&review)).unwrap();
+    let vault = desk.app.vault().unwrap();
+    let token = vault.catalog.destination(destination).unwrap().token;
+    let count = operations::operations(&desk.app).unwrap().len();
+    let before = Snapshot::take(&desk.path("card"));
+    fs::create_dir(desk.path("programs")).unwrap();
+    // RetroArch, the second app's launcher, is opened after the review. Others see it too, so
+    // it is open only as long as needed.
+    let refused = {
+        let _open = Open::retroarch(&desk.path("programs"));
+        start_export(&desk.app, review.id.clone())
+    };
+    let refused = refused.unwrap_err();
+    assert!(refused.message.contains("retroarch"), "{refused:?}");
+    assert!(!desk.app.is_copying());
+    assert_eq!(operations::operations(&desk.app).unwrap().len(), count);
+    assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
+    assert_eq!(vault.catalog.destination(destination).unwrap().token, token);
+
+    // Closed, the same review writes both.
+    let started = start_export(&desk.app, review.id).unwrap();
+    desk.finished(started.id);
+    let all = operations::operations(&desk.app).unwrap();
+    assert_eq!(all.len(), count + 2);
+    assert!(all.iter().all(|one| one.state == OperationState::Done), "{all:?}");
+}

@@ -788,8 +788,10 @@ fn reached(plan: &Plan) -> Reached {
 }
 
 pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
-    // Another card at a remembered destination's place is a question for the person, at once.
-    // Anything else the copy meets as it goes on, and Activity names it.
+    // An app's export after one that hasn't finished, and another card at a remembered
+    // destination's place, are for the person at once. Anything else the copy meets as it goes
+    // on, and Activity names it.
+    app.read(|vault| Ok(journal::check_earlier(vault, operation)?))?;
     let checked = app.read(|vault| Ok(journal::check_card(vault, operation)?));
     if let Err(error) = checked
         && error.card.is_some()

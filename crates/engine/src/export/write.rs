@@ -45,6 +45,7 @@ pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -
 
 /// Continues at the same destination. Files that arrived are recognised and not sent again.
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
+    journal::check_earlier(vault, operation)?;
     let mut stored = journal::open(vault, operation, &journal::UNFINISHED)?;
     stored.check_same()?;
     // It only served the warnings, and those were answered.
