@@ -1,11 +1,13 @@
 //! Fills empty details of the games from the game databases: genre, year, players, developer,
-//! publisher and series. A game is found by the entry it was recognised as and by the name of
-//! its file, so an arcade game by its set name. Only empty fields are filled: a value of an
+//! publisher and series. A game is found by the entry it was recognised as, and an arcade game
+//! by its set name, which is the same in every arcade list. A file name alone never fills a
+//! detail: the game may be another than its name says. Only empty fields are filled: a value of an
 //! imported library, an edit and a field that the person cleared all stay. Where databases
 //! differ, the first one in the order of [`Reference`] gives the value and the others are kept.
 
 use std::collections::BTreeMap;
 
+use formats::arcade::has_sets;
 use formats::model::Field;
 use formats::paths::file_stem;
 
@@ -45,11 +47,13 @@ pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -
             progress.check()?;
             progress.report("details", index as u64, games.len() as u64, "");
         }
-        let file = file_stem(&game.file);
-        let entry = game.entry.as_deref().filter(|entry| *entry != file);
-        let names: Vec<&str> = entry.into_iter().chain([file]).collect();
+        let name = match has_sets(&game.system) {
+            true => Some(file_stem(&game.file)),
+            false => game.entry.as_deref(),
+        };
+        let Some(name) = name else { continue };
         let mut values: BTreeMap<Field, Vec<(String, String)>> = BTreeMap::new();
-        for detail in reference.details(&game.system, &names)? {
+        for detail in reference.details(&game.system, &[name])? {
             if let Some((field, value)) = value_of(&detail.key, &detail.value)
                 && game.empty.contains(&field)
             {
@@ -60,10 +64,8 @@ pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -
         found.extend(values.into_iter().map(|(field, values)| Found { release, field, values }));
     }
     progress.check()?;
-    let fields = catalog.fill_from_databases(&found)?;
-    let mut games: Vec<i64> = found.iter().map(|found| found.release).collect();
-    games.dedup();
-    Ok(Filled { games: games.len(), fields })
+    let (games, fields) = catalog.fill_from_databases(&found)?;
+    Ok(Filled { games, fields })
 }
 
 /// The field and the value in the app's form, for a detail as a list writes it: libretro's

@@ -21,15 +21,16 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
     let fields: Vec<String> = FIELDS.iter().map(|field| format!("'{field}'")).collect();
     let db = rusqlite::Connection::open(vault.root().join(engine::catalog::FILE_NAME))?;
     db.execute(&format!("DELETE FROM release_fields WHERE field IN ({})", fields.join(", ")), [])?;
-    drop(db);
 
-    // One list in libretro's shape for each console, naming each game by its file.
+    // One list in libretro's shape for each console, naming each game by its file, and each
+    // game recognised as the entry of its name.
     let list_of = |system: &str| {
         let row = LISTS.lines().map(|line| line.split('\t').collect::<Vec<_>>());
         row.filter(|row| row.len() > 2 && row[2] == system).map(|row| row[1].to_string()).next()
     };
     let mut lists: BTreeMap<String, String> = BTreeMap::new();
     let mut known = 0;
+    let insert = db.unchecked_transaction()?;
     for game in catalog.unfilled(&FIELDS)? {
         let Some(list) = list_of(&game.system) else { continue };
         let text = lists
@@ -42,8 +43,15 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
              rom ( crc 00000001 )\n)\n",
             file_stem(&game.file)
         )?;
+        insert.execute(
+            "INSERT OR REPLACE INTO matches (release_id, database, list, version, entry, algo,
+               verified) VALUES (?1, 'speed', ?2, '1', ?3, 'sha1', 1)",
+            (game.release, &list, file_stem(&game.file)),
+        )?;
         known += 1;
     }
+    insert.commit()?;
+    drop(db);
     let members: Vec<(String, &[u8])> =
         lists.iter().map(|(list, text)| (format!("{list}.dat"), text.as_bytes())).collect();
     let members: Vec<(&str, &[u8])> =

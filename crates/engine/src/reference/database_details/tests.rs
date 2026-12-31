@@ -14,22 +14,23 @@ use fixtures::write;
 use tempfile::{TempDir, tempdir};
 
 /// libretro's lists for one console, one per kind of detail, as libretro-database has them.
+/// Moon Racer has another genre and developer than Orbit Kite.
 fn libretro(folder: &Path) -> Vec<std::path::PathBuf> {
     let console = "Nintendo - Super Nintendo Entertainment System";
     let lists = [
-        ("genre", "genre \"Shoot'em Up\""),
-        ("releaseyear", "releaseyear \"1991\""),
-        ("maxusers", "users 2"),
-        ("developer", "developer \"Nobody\""),
-        ("publisher", "publisher \"Somebody\""),
-        ("franchise", "franchise \"Orbit\""),
+        ("genre", "genre \"Shoot'em Up\"", "genre \"Racing\""),
+        ("releaseyear", "releaseyear \"1991\"", "releaseyear \"1991\""),
+        ("maxusers", "users 2", "users 2"),
+        ("developer", "developer \"Nobody\"", "developer \"Racers Inc\""),
+        ("publisher", "publisher \"Somebody\"", "publisher \"Somebody\""),
+        ("franchise", "franchise \"Orbit\"", "franchise \"Orbit\""),
     ];
     let mut paths = Vec::new();
-    for (kind, detail) in lists {
+    for (kind, kite, racer) in lists {
         let text = format!(
             "clrmamepro (\n\tname \"{console}\"\n)\n\ngame (\n\tcomment \"Orbit Kite (USA)\"\n\
-             \t{detail}\n\trom ( crc 0000000A )\n)\n\ngame (\n\tcomment \"Moon Racer (Europe)\"\n\
-             \t{detail}\n\trom ( crc 0000000B )\n)\n"
+             \t{kite}\n\trom ( crc 0000000A )\n)\n\ngame (\n\tcomment \"Moon Racer (Europe)\"\n\
+             \t{racer}\n\trom ( crc 0000000B )\n)\n"
         );
         let name = format!("{console} ({kind}).dat");
         write(folder, &name, text.as_bytes());
@@ -68,6 +69,19 @@ fn add_game(vault: &Vault, system: &str, file: &str) -> i64 {
     catalog.add_release(&release).unwrap()
 }
 
+/// Recognises a game as an entry of a list, as a match by content does.
+fn recognised(vault: &Vault, release: i64, entry: &str) {
+    let entry = Match {
+        database: "no-intro".into(),
+        list: "Nintendo - Super Nintendo Entertainment System".into(),
+        version: "1".into(),
+        entry: entry.into(),
+        algo: "sha1".into(),
+        verified: true,
+    };
+    vault.catalog.set_match(release, &entry).unwrap();
+}
+
 fn shown(vault: &Vault, release: i64, field: Field) -> Option<String> {
     vault.catalog.field(release, field).unwrap().shown().map(String::from)
 }
@@ -87,33 +101,77 @@ fn setup() -> (TempDir, TempDir, Vault) {
 }
 
 #[test]
-fn a_console_game_gets_every_detail_from_libretro_by_its_entry_or_its_file_name() {
+fn a_console_game_gets_every_detail_of_the_entry_it_was_recognised_as() {
     let (dir, _vault_dir, vault) = setup();
     add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
     // Recognised as a No-Intro entry, whatever its file is called.
     let kite = add_game(&vault, "snes", "kite.sfc");
-    let entry = Match {
-        database: "no-intro".into(),
-        list: "Nintendo - Super Nintendo Entertainment System".into(),
-        version: "1".into(),
-        entry: "Orbit Kite (USA)".into(),
-        algo: "sha1".into(),
-        verified: true,
-    };
-    vault.catalog.set_match(kite, &entry).unwrap();
+    recognised(&vault, kite, "Orbit Kite (USA)");
+    // A file name alone fills nothing: the file may be another game than its name says.
     let racer = add_game(&vault, "snes", "Moon Racer (Europe).sfc");
-    // Another console's game of that name is not it.
-    let other = add_game(&vault, "megadrive", "Moon Racer (Europe).md");
+    // Another console's game of that entry is not it.
+    let other = add_game(&vault, "megadrive", "Orbit Kite (USA).md");
+    recognised(&vault, other, "Orbit Kite (USA)");
 
     let filled = fill(&vault.catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled, Filled { games: 2, fields: 12 });
+    assert_eq!(filled, Filled { games: 1, fields: 6 });
     let all = some(&["Shoot'em Up", "1991", "1-2", "Nobody", "Somebody", "Orbit"]);
     assert_eq!(all_shown(&vault, kite), all);
-    assert_eq!(all_shown(&vault, racer), all);
+    assert_eq!(all_shown(&vault, racer), some(&["", "", "", "", "", ""]));
     assert_eq!(all_shown(&vault, other), some(&["", "", "", "", "", ""]));
     let values = vault.catalog.database_values(kite).unwrap();
     assert_eq!(values[&Field::Genre], [("libretro-database".into(), "Shoot'em Up".into())]);
     assert_eq!(values.len(), 6);
+}
+
+#[test]
+fn a_recognised_game_gets_nothing_from_the_entry_its_file_name_points_to() {
+    let (dir, _vault_dir, vault) = setup();
+    add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
+    let game = add_game(&vault, "snes", "Moon Racer (Europe).sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
+    fill(&vault.catalog, &reference(dir.path()), &()).unwrap();
+    let values = vault.catalog.database_values(game).unwrap();
+    assert_eq!(shown(&vault, game, Field::Developer).as_deref(), Some("Nobody"));
+    assert_eq!(values[&Field::Developer].len(), 1, "{values:?}");
+    assert_eq!(shown(&vault, game, Field::Genre).as_deref(), Some("Shoot'em Up"));
+}
+
+#[test]
+fn a_new_match_drops_the_details_of_the_entry_before_and_the_next_run_fills_the_new_ones() {
+    let (dir, _vault_dir, vault) = setup();
+    add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
+    let catalog = &vault.catalog;
+    let game = add_game(&vault, "snes", "racer.sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
+    catalog.edit(&[game], Field::Series, &Edit::Set("Mine".into())).unwrap();
+    fill(catalog, &reference(dir.path()), &()).unwrap();
+    assert_eq!(shown(&vault, game, Field::Developer).as_deref(), Some("Nobody"));
+
+    recognised(&vault, game, "Moon Racer (Europe)");
+    assert_eq!(shown(&vault, game, Field::Developer), None);
+    assert_eq!(shown(&vault, game, Field::Series).as_deref(), Some("Mine"), "an edit stays");
+    assert!(catalog.database_values(game).unwrap().is_empty());
+    fill(catalog, &reference(dir.path()), &()).unwrap();
+    assert_eq!(shown(&vault, game, Field::Developer).as_deref(), Some("Racers Inc"));
+    assert_eq!(shown(&vault, game, Field::Genre).as_deref(), Some("Racing"));
+}
+
+#[test]
+fn a_library_that_brings_a_filled_in_value_makes_it_its_own_and_undo_leaves_it() {
+    let (dir, _vault_dir, vault) = setup();
+    add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
+    let catalog = &vault.catalog;
+    let game = add_game(&vault, "snes", "kite.sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
+    fill(catalog, &reference(dir.path()), &()).unwrap();
+    let change = catalog.last_change().unwrap().unwrap();
+    let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+    catalog.merge_fields(game, &details(Some(source), &[(Field::Developer, "Nobody")])).unwrap();
+    assert_eq!(catalog.field(game, Field::Developer).unwrap().source, Some(source));
+    assert_eq!(catalog.last_change().unwrap(), None, "the filling can no longer be undone");
+    assert!(catalog.undo(change.id).is_err());
+    assert_eq!(shown(&vault, game, Field::Developer).as_deref(), Some("Nobody"));
 }
 
 #[test]
@@ -122,6 +180,7 @@ fn an_imported_value_an_edit_and_a_cleared_field_stay_as_they_are() {
     add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
     let catalog = &vault.catalog;
     let game = add_game(&vault, "snes", "Orbit Kite (USA).sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
     let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
     catalog.merge_fields(game, &details(Some(source), &[(Field::Genre, "Racing")])).unwrap();
     catalog.edit(&[game], Field::Developer, &Edit::Set("My Studio".into())).unwrap();
@@ -152,6 +211,8 @@ fn undo_empties_exactly_the_fields_that_the_run_filled() {
     let game = add_game(&vault, "snes", "Orbit Kite (USA).sfc");
     let untouched = add_game(&vault, "snes", "Star Hopper (USA).sfc");
     let racer = add_game(&vault, "snes", "Moon Racer (Europe).sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
+    recognised(&vault, racer, "Moon Racer (Europe)");
     let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
     catalog.merge_fields(game, &details(Some(source), &[(Field::Genre, "Racing")])).unwrap();
     catalog.edit(&[game], Field::Developer, &Edit::Set("My Studio".into())).unwrap();
@@ -164,11 +225,11 @@ fn undo_empties_exactly_the_fields_that_the_run_filled() {
     let filled = fill(catalog, &reference(dir.path()), &()).unwrap();
     assert_eq!(filled, Filled { games: 2, fields: 10 });
     // The list and search show the genre at once.
-    let shooters = || {
-        let filter = Filter { text: "shoot".into(), ..Filter::default() };
+    let racing = || {
+        let filter = Filter { text: "racing".into(), ..Filter::default() };
         catalog.list(&filter, Sort::Title, false, 0, 10).unwrap().total
     };
-    assert_eq!(shooters(), 1);
+    assert_eq!(racing(), 2);
     let change = catalog.last_change().unwrap().unwrap();
     assert_eq!((change.action.as_str(), change.games), ("database_details", 2));
     catalog.undo(change.id).unwrap();
@@ -179,7 +240,7 @@ fn undo_empties_exactly_the_fields_that_the_run_filled() {
         .collect();
     assert_eq!(after, before);
     assert!(catalog.database_values(game).unwrap().is_empty());
-    assert_eq!(shooters(), 0);
+    assert_eq!(racing(), 1);
 
     // Filled again, the values come back; an edit after the run can't be undone over.
     fill(catalog, &reference(dir.path()), &()).unwrap();
@@ -290,6 +351,7 @@ fn a_stopped_run_fills_nothing() {
     let (dir, _vault_dir, vault) = setup();
     add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
     let game = add_game(&vault, "snes", "Orbit Kite (USA).sfc");
+    recognised(&vault, game, "Orbit Kite (USA)");
     assert!(fill(&vault.catalog, &reference(dir.path()), &Stopped).is_err());
     assert_eq!(all_shown(&vault, game), some(&["", "", "", "", "", ""]));
     assert_eq!(vault.catalog.last_change().unwrap(), None);
