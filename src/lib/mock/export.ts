@@ -3,6 +3,7 @@ import type * as T from '../types'
 import { MB, shown, systems, titleOf, type MockGame } from './games'
 import { membersOf } from './game-lists'
 import { startOperation } from './operations'
+import { backUp } from './saves'
 import { gamesNeeding, systemFileRows } from './system-files'
 import { fail, mediaBytes, reference, total, type MockDestination, type World } from './world'
 
@@ -524,9 +525,11 @@ export function exportApi(world: World): ExportApi {
       if (came) [world.undo, world.backChange] = [null, ++world.fills]
       const changesBack = { ...back, change: came ? world.backChange : null }
       const answer = plan(request)
+      const played = world.games[0]
+      const save = played && { id: played.id, title: titleOf(played), system: played.system }
       return {
         ...answer,
-        update: { ...answer.update!, changesBack },
+        update: { ...answer.update!, changesBack, saves: backUp(world, id, name, save) },
         ...(others.length && { apps: others.map((other) => plan(other)) }),
       }
     },

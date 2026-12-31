@@ -230,6 +230,7 @@ impl Catalog {
                AND NOT EXISTS (SELECT 1 FROM release_files o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM saves o WHERE o.file_id = files.id)
                AND files.id NOT IN (SELECT json_extract(proposal, '$.file') FROM questions
                  WHERE json_extract(proposal, '$.file') IS NOT NULL
                    AND state IN (?1, ?2))

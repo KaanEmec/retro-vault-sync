@@ -257,6 +257,7 @@ fn a_crash_after_the_files_reached_the_bin_finishes_the_removal() {
             folder: folder.clone(),
             files: None,
             import: None,
+            saves: None,
         }),
     };
     crash_after(&vault, &journal, 2);

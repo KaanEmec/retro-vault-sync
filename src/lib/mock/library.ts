@@ -3,6 +3,7 @@ import type * as T from '../types'
 import { art } from './art'
 import { gameListsOf } from './game-lists'
 import { mediaKinds, otherSystems, shown, systems, titleOf, type MockGame } from './games'
+import { savesOf } from './saves'
 import { systemFileRows } from './system-files'
 import { fail, mediaBytes, systemName, total, type World } from './world'
 
@@ -117,6 +118,7 @@ export function libraryApi(world: World): LibraryApi {
       media: mediaFiles(game),
       files: files(game),
       systemFiles: systemFileRows(world).filter((file) => file.systems.includes(game.system)),
+      saves: savesOf(world, game.id),
     }
   }
 

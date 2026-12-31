@@ -7,7 +7,7 @@ use crate::identify;
 use crate::progress::Progress;
 use crate::scan::{Scan, scan};
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
-use formats::paths::{join, slashed};
+use formats::paths::{join, parent, slashed};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -64,8 +64,9 @@ impl Tree {
     }
 
     pub fn is_save(&self, path: &str) -> bool {
-        self.scan.find(path).is_some_and(|file| saves::is_save(path, file.size))
-            || self.saves.contains(&self.scan.full_path(path))
+        self.scan.find(path).is_some_and(|file| {
+            saves::is_save(path, file.size) && !parent(path).split('/').any(saves::is_private)
+        }) || self.saves.contains(&self.scan.full_path(path))
     }
 
     /// The record of a game that no list mentions.

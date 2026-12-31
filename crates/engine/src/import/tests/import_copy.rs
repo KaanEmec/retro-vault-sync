@@ -584,3 +584,205 @@ fn system_files_and_overrides_arrive_without_any_password() {
     let again = planned(&read(dir.path()), &Choices::default(), Some(&vault));
     assert_eq!((again.needed_bytes, again.blockers.len()), (0, 1));
 }
+
+#[test]
+fn import_copies_the_saves_of_a_handheld_into_the_vault_and_leaves_the_card_as_it_was() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            (".userdata/shared/GB-gambatte/Orbit.gb.st0", b"orbit state"),
+            (".userdata/shared/game_logs.sqlite", b""),
+        ],
+    );
+    let before = Snapshot::take(&card);
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    let report = import(&vault, &source);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+    let saves = report.saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 2));
+    let games = vault.catalog.releases(&vault.catalog.all_releases().unwrap()).unwrap();
+    let orbit = games.iter().find(|game| game.title() == "Orbit").unwrap();
+    let mut copies: Vec<_> = vault
+        .catalog
+        .save_copies(orbit.id)
+        .unwrap()
+        .into_iter()
+        .map(|copy| {
+            (copy.name, copy.kind.as_str(), fs::read(vault.resolve(&copy.path).unwrap()).unwrap())
+        })
+        .collect();
+    copies.sort();
+    assert_eq!(
+        copies,
+        [
+            ("Orbit.gb.sav".to_string(), "save", b"orbit battery".to_vec()),
+            ("Orbit.gb.st0".to_string(), "state", b"orbit state".to_vec()),
+        ]
+    );
+
+    // The same saves again add nothing. A changed one comes as a new copy beside the old one.
+    write(&card, "Saves/GB/Orbit.gb.sav", b"orbit battery, later");
+    let again = import(&vault, &read(&card));
+    assert_eq!(again.saves.unwrap().in_vault, 2);
+    assert_eq!(vault.catalog.save_copies(orbit.id).unwrap().len(), 3);
+}
+
+/// A card whose games the vault has all is still imported for its saves.
+#[test]
+fn an_import_brings_changed_saves_of_known_games_and_links_those_of_games_that_come_later() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            ("Saves/GB/Kite.gb.sav", b"kite battery"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    let copies = |title: &str| {
+        let game = releases(&vault).into_iter().find(|game| game.title() == title).unwrap();
+        vault.catalog.save_copies(game.id).unwrap().len()
+    };
+    // Only a part: Orbit. The save of Kite comes too, without a game.
+    let orbit = source.games.iter().find(|game| game.name.contains("Orbit")).unwrap();
+    let picked = Some([orbit.key().to_string()].into());
+    start(&vault, &source, &Choices { picked, ..Choices::default() }, &()).unwrap();
+    assert_eq!((titles(&vault), copies("Orbit")), (vec!["Orbit".to_string()], 1));
+
+    let report = import(&vault, &read(&card));
+    assert_eq!((report.saves.unwrap().in_vault, copies("Orbit"), copies("Kite")), (2, 1, 1));
+
+    // Undo takes the games away, and the saves find them again with the next import.
+    let seen = super::super::undo::undo_preview(&vault).unwrap().unwrap();
+    super::super::undo::undo(&vault, &seen).unwrap();
+    assert_eq!(titles(&vault), ["Orbit"]);
+    import(&vault, &read(&card));
+    assert_eq!((copies("Orbit"), copies("Kite")), (1, 1));
+
+    write(&card, "Saves/GB/Kite.gb.sav", b"kite battery, later");
+    let source = read(&card);
+    assert_eq!(planned(&source, &Choices::default(), Some(&vault)).blockers, []);
+    import(&vault, &source);
+    assert_eq!(copies("Kite"), 2);
+    // Nothing ticked is nothing to import, with saves or without.
+    let none = Choices { picked: Some(Default::default()), ..Choices::default() };
+    let blockers = planned(&source, &none, Some(&vault)).blockers;
+    assert_eq!(blockers, [super::super::plan::Blocker::NothingNew]);
+}
+
+#[test]
+fn a_saved_game_that_an_import_cant_copy_is_named_in_the_report() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    tree(&dir.path().join("ROMs/psx"), &[("Voyage.srm", b"battery"), ("Voyage.state1", b"state")]);
+    let source = read_a(dir.path());
+    let (_vault_dir, vault) = vault();
+    // The vault's drive refuses the copy's folder.
+    let sha256 = crate::hash::sha256_of(b"battery");
+    write(vault.root(), &format!("saves/{}", &sha256[..2]), b"in the way");
+    let leave = Choices { leave_states: true, ..Choices::default() };
+    let report = start(&vault, &source, &leave, &()).unwrap();
+    let saves = report.saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault, saves.states_left), (2, 0, 1));
+    assert_eq!(report.failed.len(), 1);
+    assert!(report.failed[0].name.ends_with("Voyage.srm"), "{:?}", report.failed);
+}
+
+/// Batocera keeps programs of the desktop, with their logins, in a folder among the saves.
+#[test]
+fn an_import_from_batocera_leaves_private_files_and_unsettled_folders_and_names_them() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("share");
+    let var = "saves/flatpak/data/.var/app";
+    let list = "<gameList><game><path>./Orbit.gba</path><name>Orbit</name></game></gameList>";
+    tree(
+        &card,
+        &[
+            ("batocera.conf", b"system.language=en_US\n"),
+            ("system/batocera.conf", b"system.language=en_US\n"),
+            ("roms/gba/Orbit.gba", &rom::gb(1)),
+            ("roms/gba/gamelist.xml", list.as_bytes()),
+            ("saves/gba/Orbit.srm", b"battery"),
+            (&format!("{var}/com.example.Shop/config/loginusers.vdf"), b"invented-word"),
+            (&format!("{var}/org.example.browser/logins.json"), b"{}"),
+            ("saves/psx/duckstation/memcards/x.mcd", b"standalone"),
+            ("saves/switch/prod.keys", b"master_key_00 = 00112233\n"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    assert_eq!(source.library.product, "batocera");
+    let excluded = planned(&source, &Choices::default(), Some(&vault)).excluded;
+    let keys = excluded.iter().find(|one| one.reason.as_str() == "key").unwrap();
+    assert_eq!(keys.examples, ["prod.keys"]);
+    let saves = import(&vault, &source).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (1, 1));
+    assert_eq!(saves.left_out, ["saves/flatpak", "saves/psx/duckstation"]);
+    let files = vault.catalog.files_after(0, 100).unwrap();
+    let kept: Vec<_> = files.iter().filter(|file| file.path.starts_with("saves/")).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+}
+
+#[test]
+fn an_import_never_counts_a_save_as_in_the_vault_that_isnt_and_brings_back_a_lost_file() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            ("Saves/GB/Kite.gb.sav", b"kite battery"),
+        ],
+    );
+    let (_vault_dir, mut vault) = vault();
+    vault.bin = fixtures::bin;
+    import(&vault, &read(&card));
+    let copies = |title: &str| {
+        let game = releases(&vault).into_iter().find(|game| game.title() == title).unwrap();
+        vault.catalog.save_copies(game.id).unwrap()
+    };
+    let orbit = vault.resolve(&copies("Orbit")[0].path).unwrap();
+    fs::remove_file(&orbit).unwrap();
+    crate::manage::remove_save_copies(&vault, &[copies("Kite")[0].id]).unwrap();
+    let saves = import(&vault, &read(&card)).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 1));
+    assert_eq!(fs::read(&orbit).unwrap(), b"orbit battery");
+    assert!(copies("Kite").is_empty());
+}
+
+#[test]
+fn an_import_links_the_memory_card_of_each_disc_without_a_playlist() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    let psx = dir.path().join("ROMs/psx");
+    tree(
+        &psx,
+        &[
+            ("Comet (Disc 1).chd", b"comet one"),
+            ("Comet (Disc 2).chd", b"comet two"),
+            ("Comet (Disc 1).srm", b"card one"),
+            ("Comet (Disc 2).srm", b"card two"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read_a(dir.path()));
+    let comets = releases(&vault).into_iter().filter(|game| game.title() == "Comet");
+    let copies: Vec<_> =
+        comets.flat_map(|game| vault.catalog.save_copies(game.id).unwrap()).collect();
+    assert_eq!(copies.iter().map(|copy| copy.newest).collect::<Vec<_>>(), [true, true]);
+}

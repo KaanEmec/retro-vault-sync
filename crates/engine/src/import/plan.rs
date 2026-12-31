@@ -56,6 +56,9 @@ pub struct Choices {
     /// import never brings more than the person saw. Set when the import starts.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub same_files: BTreeSet<String>,
+    /// Save states stay at the source: only battery saves and memory cards are copied.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub leave_states: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +81,7 @@ impl Default for Choices {
             picked: None,
             left_out: BTreeSet::new(),
             same_files: BTreeSet::new(),
+            leave_states: false,
         }
     }
 }
@@ -247,6 +251,22 @@ pub struct Saves {
     pub files: usize,
     /// The folder that holds all of them.
     pub place: PathBuf,
+    /// How many of them the vault holds a copy of after the import.
+    #[serde(default, rename = "inVault")]
+    pub in_vault: usize,
+    /// Places that may hold saves too, and whose files stay there: nothing settles what they
+    /// hold, or they are links or can't be read.
+    #[serde(default, rename = "leftOut")]
+    pub left_out: Vec<String>,
+    /// How many of them are save states.
+    #[serde(default)]
+    pub states: usize,
+    /// How many save states stay there, because the person said so.
+    #[serde(default, rename = "statesLeft")]
+    pub states_left: usize,
+    /// What the copies take, without the states when they stay there.
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 /// Where the games would go.
@@ -500,14 +520,20 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);
     let pictures = plan.media.iter().filter(|m| choices.takes(m.kind));
-    plan.needed_bytes = game_bytes + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes;
+    let save_bytes = plan.saves.as_ref().map_or(0, |saves| saves.bytes);
+    plan.needed_bytes =
+        game_bytes + pictures.clone().map(|m| m.bytes).sum::<u64>() + system_bytes + save_bytes;
     plan.missing_bytes = plan.needed_bytes.saturating_sub(plan.free_bytes.unwrap_or(u64::MAX));
     // Such as a folder whose files were all BIOS files.
     plan.groups.retain(|group| group.games > 0 || group.bytes > 0);
     let has_news = plan.new_games + plan.changed_games + plan.restored.len() > 0
         || pictures.count() > 0
         || system_bytes > 0
-        || brings_details;
+        || brings_details
+        // A save that was played on keeps its name and mostly its size, so only the copy finds
+        // out whether one is new.
+        || plan.saves.as_ref().is_some_and(|saves| saves.files > saves.states_left)
+            && choices.picked.as_ref().is_none_or(|picked| !picked.is_empty());
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
         (plan.groups.iter().any(|group| group.question), Blocker::Question),
@@ -586,7 +612,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         system_files: Vec::new(),
         settings: Vec::new(),
         excluded: Vec::new(),
-        saves: saves(source),
+        saves: saves(source, choices),
         notes: other_notes(source),
         vault_path: goal.vault.map(Path::to_path_buf),
         needed_bytes: 0,
@@ -597,13 +623,28 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
     }
 }
 
-pub(super) fn saves(source: &Source) -> Option<Saves> {
-    let (first, rest) = source.saves.split_first()?;
-    let mut place = first.parent()?;
-    while !rest.iter().all(|save| save.starts_with(place)) {
+pub(super) fn saves(source: &Source, choices: &Choices) -> Option<Saves> {
+    let root = PathBuf::from(source.root());
+    if source.saves.is_empty() && source.saves_left.is_empty() {
+        return None;
+    }
+    let mut place = source.saves.first().map_or(Some(&*root), |first| first.parent())?;
+    while !source.saves.iter().all(|save| save.starts_with(place)) {
         place = place.parent()?;
     }
-    Some(Saves { files: source.saves.len(), place: place.into() })
+    let (mut states, mut states_left, mut bytes) = (0, 0, 0);
+    for (path, size) in source.saves.iter().zip(&source.save_sizes) {
+        let is_state = super::saves::is_state(&super::saves::below(&root, path));
+        states += usize::from(is_state);
+        if is_state && choices.leave_states {
+            states_left += 1;
+        } else {
+            bytes += size;
+        }
+    }
+    let (files, place) = (source.saves.len(), place.into());
+    let left_out = source.saves_left.clone();
+    Some(Saves { files, place, in_vault: 0, states, states_left, bytes, left_out })
 }
 
 /// Notes that `saves` and `excluded` don't cover, and those about logins: the vault goes on

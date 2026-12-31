@@ -7,7 +7,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 formats::named_enum! {
-    FileKind { Rom = "rom", Media = "media", Bios = "bios", Settings = "settings" }
+    FileKind {
+        Rom = "rom",
+        Media = "media",
+        Bios = "bios",
+        Settings = "settings",
+        /// A copy of a saved game, of [`super::saves`].
+        Save = "save",
+    }
 }
 
 formats::named_enum! {

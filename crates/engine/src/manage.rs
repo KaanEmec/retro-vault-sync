@@ -43,6 +43,15 @@ struct Removing {
     /// The import that is taken back together with the games it added.
     #[serde(default)]
     import: Option<i64>,
+    /// Copies of saves that leave the vault, by a backup that is taken back or by their ids.
+    #[serde(default)]
+    saves: Option<SavesGone>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+enum SavesGone {
+    Backup(i64),
+    Copies(Vec<i64>),
 }
 
 /// What removing games means for the files.
@@ -81,7 +90,8 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
             moves.push((used.file.path, to));
         }
     }
-    let removal = Removing { games: games.to_vec(), folder, files: None, import: None };
+    let removal =
+        Removing { games: games.to_vec(), folder, files: None, import: None, saves: None };
     remove_with(vault, moves, removal)
 }
 
@@ -150,8 +160,54 @@ fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -
     })
 }
 
+/// Takes back a backup of saves: the copies that it added leave the vault, their files to the
+/// computer's bin unless something else uses them. Only the latest backup can be taken back.
+pub fn undo_backup(vault: &Vault, backup: i64) -> Result<()> {
+    let _one = start(vault)?;
+    if vault.catalog.last_backup()? != Some(backup) {
+        return Err(Error::Refused("a later backup of saves came after this one".into()));
+    }
+    vault.catalog.check_undo_backup(backup)?;
+    let (_, files) = vault.catalog.backup_files(backup)?;
+    let folder = format!("Undone backup {}", vault.catalog.time_for_name(0)?);
+    remove_saves(vault, files, folder, SavesGone::Backup(backup))
+}
+
+/// Removes copies of saves that the person no longer wants. Their files go to the computer's
+/// bin unless something else uses them.
+pub fn remove_save_copies(vault: &Vault, copies: &[i64]) -> Result<()> {
+    let _one = start(vault)?;
+    let files = vault.catalog.files_only_of(copies)?;
+    let folder = format!("Removed saves {}", vault.catalog.time_for_name(0)?);
+    remove_saves(vault, files, folder, SavesGone::Copies(copies.to_vec()))
+}
+
+fn remove_saves(
+    vault: &Vault,
+    files: Vec<StoredFile>,
+    folder: String,
+    gone: SavesGone,
+) -> Result<()> {
+    let mut moves = Vec::new();
+    for file in &files {
+        if vault.resolve(&file.path)?.exists() {
+            moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
+        }
+    }
+    let files = Some(files.iter().map(|file| file.id).collect());
+    let removal = Removing { games: Vec::new(), folder, files, import: None, saves: Some(gone) };
+    remove_with(vault, moves, removal)
+}
+
 /// Takes the games and their files out of the catalog, and an import's changes back.
 fn forget(vault: &Vault, removal: &Removing) -> Result<()> {
+    if let Some(gone) = &removal.saves {
+        let files = removal.files.as_deref().unwrap_or_default();
+        return match gone {
+            SavesGone::Backup(backup) => vault.catalog.undo_backup(*backup, files),
+            SavesGone::Copies(copies) => vault.catalog.remove_copies(copies, files),
+        };
+    }
     if let Some(operation) = removal.import {
         vault.catalog.undo_import_changes(operation)?;
         // In the same transaction, so that the report never says otherwise.

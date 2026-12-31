@@ -11,6 +11,7 @@ import type { MockGame } from './games'
 import { importApi } from './import'
 import { libraryApi } from './library'
 import { earlierReport, operationsApi } from './operations'
+import { savesApi } from './saves'
 import { systemFilesApi } from './system-files'
 import { fail, total, VAULT_PATH, vaultAt, World } from './world'
 
@@ -33,6 +34,7 @@ export function createMock(games?: MockGame[]): { api: Api; world: World } {
     ...exportApi(world),
     ...operationsApi(world),
     ...attention,
+    ...savesApi(world),
     ...databaseApi(world),
     ...findApi(world, attention.answerQuestions),
     async cancelTask(name) {

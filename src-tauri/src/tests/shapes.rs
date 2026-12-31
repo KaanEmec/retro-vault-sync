@@ -157,6 +157,7 @@ fn an_export_sends_the_shapes_of_the_border() {
     let update = plan.update.unwrap();
     check("ExportUpdate", &update);
     check("ChangesBack", update.changes_back.as_ref().unwrap());
+    check("SavesBackup", update.saves.as_ref().unwrap());
     check("GoneGame", &update.left_over[0]);
 
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.

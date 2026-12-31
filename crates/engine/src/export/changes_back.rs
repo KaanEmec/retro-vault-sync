@@ -62,6 +62,9 @@ pub struct Brought {
 /// The lists at a destination that give changes back.
 pub struct Lists {
     apps: Vec<AppLists>,
+    /// The other names that the card's record gives games, which their saves may have. For
+    /// [`super::saves::back_up`], so that the record is read once.
+    pub old_names: Vec<super::saves::NameThere>,
 }
 
 /// The lists of one app, and the games that come back from them.
@@ -109,10 +112,14 @@ pub fn from_plans(vault: &Vault, plans: &[Plan], progress: &dyn Progress) -> Res
 impl Lists {
     /// Reads the card's record and the lists that each game comes back from.
     pub fn read(vault: &Vault, plans: &[Plan], progress: &dyn Progress) -> Result<Lists> {
-        let mut lists = Lists { apps: Vec::new() };
+        let mut lists = Lists { apps: Vec::new(), old_names: Vec::new() };
         let mut given: HashSet<i64> = HashSet::new();
         for (at, plan) in plans.iter().enumerate() {
             let target = &*plan.target;
+            let rules: Vec<_> =
+                plan.drives.iter().map(|on| place::name_rules(&on.file_system, target)).collect();
+            let records = Records::load(&plan.places, target, &rules, None)?;
+            lists.old_names.extend(super::saves::old_names(vault, plan, &records));
             if readable(target).is_empty() {
                 continue;
             }
@@ -124,9 +131,6 @@ impl Lists {
                 continue;
             }
             let mut app = AppLists { plan: at, games, ours: HashSet::new(), files: HashMap::new() };
-            let rules: Vec<_> =
-                plan.drives.iter().map(|on| place::name_rules(&on.file_system, target)).collect();
-            let records = Records::load(&plan.places, target, &rules, None)?;
             let ours = format!("{}/", vault.id());
             for manifest in records.own() {
                 let games = manifest.newest_all().flat_map(|entry| entry.games.split(' '));

@@ -99,7 +99,16 @@ pub fn opens(product: &str, system: &str, emulator: &str, file_type: &str) -> An
 /// `Beetle PSX`, `retroarch/mgba_rumble` or `DuckStation (Standalone)`. `None` when no
 /// emulator known for this console has that name. `arcade` stands for every arcade board.
 pub fn emulator_id(system: &str, name: &str) -> Option<&'static str> {
-    let is_for = |id: &&str| plays(id, system) || is_listed(system, name);
+    find(name, |id| plays(id, system) || is_listed(system, name))
+}
+
+/// Whether an emulator of any console has this name.
+pub fn is_emulator(name: &str) -> bool {
+    find(name, |_| true).is_some()
+}
+
+fn find(name: &str, is_for: impl Fn(&str) -> bool) -> Option<&'static str> {
+    let is_for = |id: &&str| is_for(id);
     let known = |is_core, name: &str| names().get(&(is_core, letters(name))).copied();
     let (is_core, bare) = split(name);
     if let Some(id) = known(is_core, bare).filter(|id| *id == name).filter(is_for) {

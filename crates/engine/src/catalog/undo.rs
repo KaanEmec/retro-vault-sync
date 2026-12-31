@@ -8,7 +8,7 @@ use super::matches::Match;
 use super::questions::{NewQuestion, QuestionState};
 use super::releases::NewMedia;
 use super::sources::Remembered;
-use super::{Catalog, from_json, id_list, to_json};
+use super::{Catalog, from_json, id_list, named, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,8 @@ pub(super) struct Before {
     pub filled: Vec<(Field, Vec<i64>)>,
     /// Questions that the change asked. They go with it.
     pub asked: Vec<i64>,
+    /// The newest copy that each save had, by its slot.
+    pub newest_saves: Vec<(String, Option<i64>)>,
     /// Links of media that the person deleted.
     pub removed_media: Vec<MediaLink>,
     /// Values that the person deleted from a detail's alternatives.
@@ -139,14 +141,24 @@ impl Catalog {
         for (name, had, releases) in before.tags.iter().rev() {
             self.put_tag(releases, name, *had)?;
         }
+        let mut lost: Vec<(i64, MediaType)> = Vec::new();
         for &media in &before.added_media {
-            self.execute("DELETE FROM media WHERE id = ?1", [media])?;
+            let sql = "DELETE FROM media WHERE id = ?1 RETURNING release_id, kind";
+            lost.extend(
+                self.rows(sql, [media], |r| Ok((r.get(0)?, named(r, "kind", MediaType::parse)?)))?,
+            );
         }
         for (release, kind, main) in before.main_media.iter().rev() {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);
         }
+        // One that took the place of a removed picture leaves it to another.
+        for (release, kind) in lost {
+            self.ensure_main_media(release, kind)?;
+            self.touch(&[release]);
+        }
         self.unfill(&before.filled)?;
+        self.put_newest(&before.newest_saves)?;
         self.put_systems(before.systems.iter().map(|(&id, system)| (id, system.as_str())))?;
         for (release, found) in before.matches.iter().rev() {
             match found {
@@ -468,6 +480,7 @@ impl Catalog {
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM saves o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM questions o
                  WHERE json_extract(o.proposal, '$.file') = files.id AND o.id NOT IN asked
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))",

@@ -246,7 +246,14 @@ describe('what to import', () => {
     const { user } = await arrive('/Volumes/OLD CARD')
     expect(steps()).toEqual(['Source', 'What to import'])
     expect(screen.getByRole('radio', { name: /^Everything/ })).toBeChecked()
-    expect(screen.getByText('Saved games stay on OLD CARD.')).toBeVisible()
+    const saves = 'Saved games on OLD CARD are copied into the vault too. Nothing there changes.'
+    expect(screen.getByText(saves)).toBeVisible()
+    // The save state can stay there.
+    const states = screen.getByRole('switch', { name: 'Copy the 1 save state too' })
+    expect(states).toBeChecked()
+    states.focus()
+    await user.keyboard(' ')
+    await waitFor(() => expect(states).not.toBeChecked())
     await user.click(start())
     await user.click(await screen.findByRole('button', { name: 'View imported games' }))
     expect(await screen.findByText(/^3 games ·/)).toBeVisible()
@@ -373,6 +380,9 @@ describe('what to import', () => {
     expect(screen.queryByRole('radio', { name: /^Everything/ })).toBeNull()
     expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
     expect(part('In your vault')).toBe('3')
+    // Its saves may have changed since, so they come again and are named here too.
+    expect(screen.getByText(/^Saved games on OLD CARD are copied into the vault/)).toBeVisible()
+    expect(next()).toBeEnabled()
   })
 
   test('a collection that brings back lost files says how many', async () => {

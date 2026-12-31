@@ -10,6 +10,7 @@ use super::layout::{numbered, part_paths};
 use super::match_certainty::{Matcher, Verdict};
 use super::pictures::{self, Loose};
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
+use super::saves;
 use super::selection;
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
@@ -221,7 +222,22 @@ impl<'a> Run<'a> {
         self.commit()?;
         self.system_files()?;
 
-        self.report.saves = plan::saves(self.source);
+        self.report.saves = plan::saves(self.source, self.choices);
+        if let Some(saves) = &mut self.report.saves {
+            let names = saves::names(self.source, &self.entries, self.choices);
+            let quiet = Quiet(self.meter.progress);
+            let states = !self.choices.leave_states;
+            let (vault, source) = (self.vault, self.source);
+            let backup = saves::back_up(vault, source, self.source_id, names, states, &quiet)?;
+            saves.in_vault = backup.in_vault;
+            let detail = match backup.missing_bytes {
+                0 => "this saved game couldn't be read or copied into the vault".to_string(),
+                more => format!("the vault's drive needs {more} more bytes for the saved games"),
+            };
+            let failed = backup.unreadable.into_iter();
+            let failed = failed.map(|name| ReportItem { name, detail: detail.clone() });
+            self.report.failed.extend(failed);
+        }
         self.report.notes = plan::other_notes(self.source);
         let catalog = &self.vault.catalog;
         catalog.batch(|| {

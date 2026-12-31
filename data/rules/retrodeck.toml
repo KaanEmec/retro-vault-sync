@@ -21,7 +21,21 @@ console_emulator = "list"
 game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, order = "ES-DE sorts the games of a collection by title, so the order of the list is lost." }
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
-saves = ["retrodeck/saves", "retrodeck/states"]
+saves = [
+  "retrodeck/saves",
+  "retrodeck/saves/PSP/PPSSPP-SA",
+  "retrodeck/saves/gc/dolphin",
+  "retrodeck/saves/mame-sa/diff",
+  "retrodeck/saves/mame-sa/hiscore",
+  "retrodeck/saves/mame-sa/nvram",
+  "retrodeck/saves/nds/melonds",
+  "retrodeck/saves/ps2/pcsx2/memcards",
+  "retrodeck/saves/ps3/rpcs3",
+  "retrodeck/saves/psx/duckstation/memcards",
+  "retrodeck/states",
+]
+# The other emulators keep a whole console's memory there, with its settings and accounts.
+saves_unconfirmed = ["retrodeck/saves/*/*"]
 kept_at_home = ["retrodeck/ES-DE", "retrodeck/bios"]
 retroarch = ".var/app/net.retrodeck.retrodeck/config/retroarch"
 close = ["es-de"]

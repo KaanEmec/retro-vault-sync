@@ -23,6 +23,7 @@ mod operations;
 mod pictures;
 mod report;
 mod review;
+mod saves;
 mod state;
 mod system_files;
 #[cfg(test)]

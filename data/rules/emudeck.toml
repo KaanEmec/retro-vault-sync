@@ -18,7 +18,23 @@ console_emulator = "list"
 game_lists = { none = "ES-DE keeps its collections in its own folder in the home folder, and the Emulation folder has no link to it. Export to ES-DE to send game lists." }
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
-saves = ["Emulation/saves"]
+saves = [
+  "Emulation/saves",
+  "Emulation/saves/duckstation/saves",
+  "Emulation/saves/duckstation/states",
+  "Emulation/saves/melonds/saves",
+  "Emulation/saves/melonds/states",
+  "Emulation/saves/mgba/saves",
+  "Emulation/saves/mgba/states",
+  "Emulation/saves/pcsx2/saves",
+  "Emulation/saves/pcsx2/states",
+  "Emulation/saves/ppsspp/saves",
+  "Emulation/saves/ppsspp/states",
+  "Emulation/saves/retroarch/saves",
+  "Emulation/saves/retroarch/states",
+]
+# The other emulators keep a whole console's memory there, with its settings and accounts.
+saves_unconfirmed = ["Emulation/saves/*"]
 kept_at_home = ["Emulation/storage/es-de", "Emulation/tools", "Emulation/bios"]
 retroarch = ".var/app/org.libretro.RetroArch/config/retroarch"
 close = ["es-de"]

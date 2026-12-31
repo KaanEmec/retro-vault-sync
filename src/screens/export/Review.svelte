@@ -10,6 +10,7 @@
   import GameLists from './GameLists.svelte'
   import LeftOver from './LeftOver.svelte'
   import ListReview from './ListReview.svelte'
+  import SavesBack from './SavesBack.svelte'
   import Summary from './Summary.svelte'
   import Systems from './Systems.svelte'
   import { task } from './task.svelte'
@@ -17,6 +18,8 @@
   const plan = $derived(task.plan)
   /** What came back, first in the review because it is in the vault already. */
   const back = $derived(task.back ?? plan?.update?.changesBack)
+  /** The saves that came with it. A plan made again after a tick doesn't have them. */
+  const saves = $derived(task.saves ?? plan?.update?.saves)
   const name = $derived(task.chosenRemembered?.name ?? plan?.update?.destination ?? '')
   /** The other apps of a destination, written after this one. */
   const others = $derived(plan?.apps?.map((one) => one.target.productName) ?? [])
@@ -95,6 +98,15 @@
           {back}
           undone={task.backUndone}
           onundo={task.updating ? () => task.undoBack() : undefined}
+        />
+      {/if}
+      {#if saves && plan?.update}
+        <SavesBack
+          destination={plan.update.destination}
+          {saves}
+          undone={task.savesUndone}
+          onundo={() => task.undoSaves(saves)}
+          onstates={(on) => task.keepStates(saves, on)}
         />
       {/if}
       {#if others.length && plan}

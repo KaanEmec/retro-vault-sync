@@ -199,6 +199,13 @@ export interface Api {
   /** Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
    *  back. */
   forgetDestination(destinationId: number): Promise<void>
+  /** Takes back one backup of saves of an update: its copies leave the vault, to the computer's
+   *  bin. Refused when a later backup came after it. */
+  undoSaveBackup(backupId: number): Promise<void>
+  /** Removes one copy of a save from the vault. Its file goes to the computer's bin. */
+  removeSaveCopy(copyId: number): Promise<void>
+  /** Whether the next updates of a destination back up save states too. */
+  setSaveStates(destinationId: number, states: boolean): Promise<void>
   /** Adds the app of an export in Activity to the remembered destination at its place, such as
    *  RetroArch beside ES-DE. Refused as `other_card` when the card there carries another mark. */
   addDestinationApp(destinationId: number, operationId: number): Promise<void>
@@ -393,6 +400,9 @@ const tauri: Api = {
   undoChangesBack: (changeId) => invoke('undo_changes_back', { changeId }),
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
+  undoSaveBackup: (backupId) => invoke('undo_save_backup', { backupId }),
+  removeSaveCopy: (copyId) => invoke('remove_save_copy', { copyId }),
+  setSaveStates: (destinationId, states) => invoke('set_save_states', { destinationId, states }),
   newGameList: (name, rule, gameIds) => invoke('new_game_list', { name, rule, gameIds }),
   renameGameList: (listId, name) => invoke('rename_game_list', { listId, name }),
   deleteGameList: (listId) => invoke('delete_game_list', { listId }),

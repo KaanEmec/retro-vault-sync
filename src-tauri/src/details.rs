@@ -9,6 +9,7 @@ use engine::catalog::files::Status;
 use engine::catalog::matches::Match;
 use engine::catalog::questions::QuestionState;
 use engine::catalog::releases::{Media, Part, Release, Role};
+use engine::catalog::saves::SaveCopy;
 use engine::catalog::sources::Source;
 use engine::locate::Wanted;
 use engine::media;
@@ -46,6 +47,8 @@ pub struct GameDetails {
     pub media: Vec<MediaFile>,
     pub files: Vec<GameFile>,
     pub system_files: Vec<SystemFileRow>,
+    /// Copies of its saves that came from devices and sources, the latest backup first.
+    pub saves: Vec<SaveCopy>,
 }
 
 /// The entry of a list that the game was recognised as.
@@ -210,6 +213,7 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
         media: game.media.iter().map(|media| media_file(media, name_of(media.source))).collect(),
         files: game.parts.iter().map(|part| game_file(part, origin.clone())).collect(),
         system_files: system_files::of_system(vault, &game.system)?,
+        saves: vault.catalog.save_copies(game.id)?,
     })
 }
 

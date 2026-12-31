@@ -64,6 +64,8 @@ pub enum Proposal {
     /// by
     /// [`crate::online_sources::screenscraper::answer`].
     Fetched { path: String, kind: MediaType, region: Option<String>, source: Option<i64> },
+    /// Make a copy of a save the newest one. Both copies stay either way.
+    Save { copy: i64 },
     /// Another entry of a game database, with the title, region and revision that it gives.
     /// They replace only guesses: the person's edits and a library's values stay.
     Match { matched: Match, values: Fields },
@@ -273,6 +275,7 @@ impl Catalog {
             Proposal::Fetched { .. } => {
                 Err(Error::Refused("a fetched picture is stored before it is linked".into()))
             }
+            Proposal::Save { copy } => self.make_newest(*copy, before),
         }
     }
 }

@@ -20,7 +20,7 @@ pub mod match_certainty;
 mod pictures;
 pub mod plan;
 pub mod recognise;
-mod saves;
+pub(crate) mod saves;
 pub mod selection;
 pub mod source;
 mod stage;

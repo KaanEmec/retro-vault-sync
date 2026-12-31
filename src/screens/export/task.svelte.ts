@@ -90,6 +90,9 @@ class ExportTask {
   /** What came back before the review of the update, and whether it was undone. */
   back = $state.raw<T.ChangesBack | null>(null)
   backUndone = $state(false)
+  /** The saves that the vault got with it, and whether that was undone. */
+  saves = $state.raw<T.SavesBackup | null>(null)
+  savesUndone = $state(false)
   /** Games no longer chosen whose files the person agreed to remove. */
   remove = $state.raw<number[]>([])
   /** What step 1 says after Forget or a move. */
@@ -176,8 +179,9 @@ class ExportTask {
   private reset(place: ExportPlace) {
     this.place = place
     this.step = 'destination'
-    this.rememberedId = this.back = this.base = this.before = this.said = this.dialog = null
-    this.otherApp = this.updating = false
+    this.rememberedId = this.back = this.saves = this.base = this.before = null
+    this.said = this.dialog = null
+    this.otherApp = this.updating = this.savesUndone = false
     this.remove = []
     this.way = this.path = this.destination = this.product = this.targetId = null
     this.folders = this.picked = null
@@ -420,9 +424,10 @@ class ExportTask {
     this.before ??= this.ticks
     this.updating = true
     this.step = 'review'
-    this.backUndone = false
+    this.backUndone = this.savesUndone = false
     this.remove = []
     this.plan = this.sum = this.plannedSum = this.problem = this.back = this.base = null
+    this.saves = null
     this.forgetAnswers()
     this.planning = true
     try {
@@ -431,6 +436,7 @@ class ExportTask {
       const { request } = plan
       this.base = request
       this.back = plan.update?.changesBack ?? null
+      this.saves = plan.update?.saves ?? null
       this.path = request.path
       this.targetId = request.targetId
       this.product = this.target?.product ?? null
@@ -453,7 +459,7 @@ class ExportTask {
 
   private leaveUpdate() {
     this.updating = false
-    this.base = this.back = this.plan = this.problem = null
+    this.base = this.back = this.saves = this.plan = this.problem = null
     this.way = this.path = this.destination = null
     this.chooseTarget(null)
     this.leftOut = []
@@ -479,6 +485,26 @@ class ExportTask {
     try {
       await api.undoChangesBack(change)
       this.backUndone = true
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** Takes back the copies of saves that this review brought. */
+  async undoSaves({ backupId }: T.SavesBackup) {
+    try {
+      await api.undoSaveBackup(backupId!)
+      this.savesUndone = true
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** Whether the next updates of the destination bring save states too. */
+  async keepStates(saves: T.SavesBackup, states: boolean) {
+    try {
+      await api.setSaveStates(saves.destinationId, states)
+      this.saves = { ...saves, states }
     } catch (error) {
       app.fail(error)
     }

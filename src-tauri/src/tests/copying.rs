@@ -654,6 +654,94 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
 
+#[test]
+fn an_update_review_backs_up_the_saves_on_the_card_and_shows_them_in_game_details() {
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
+    let card = desk.path("card");
+    // RetroArch names a battery save after the game's file.
+    let consoles = fs::read_dir(card.join("ROMs")).unwrap().map(|entry| entry.unwrap().path());
+    let mut games: Vec<PathBuf> = consoles
+        .flat_map(|console| fs::read_dir(console).unwrap().map(|entry| entry.unwrap().path()))
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"))
+        .collect();
+    games.sort();
+    let stem = games[0].file_stem().unwrap().to_string_lossy().into_owned();
+    fixtures::write(&card, &format!(".config/retroarch/saves/{stem}.srm"), b"a battery save");
+    let before = Snapshot::take(&card);
+
+    let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+    let saves = update.saves.unwrap();
+    assert_eq!((saves.found, saves.copies.len(), saves.states), (1, 1, true));
+    let game = saves.copies[0].game_id.unwrap();
+    assert!(saves.copies[0].title.is_some());
+    let copies = crate::details::game_details(&desk.app, game).unwrap().saves;
+    assert_eq!((copies.len(), copies[0].name.as_str()), (1, format!("{stem}.srm").as_str()));
+    super::shapes::check("BackedUp", &saves.copies[0]);
+    super::shapes::check("SaveCopy", &copies[0]);
+
+    // Nothing new the next time, so nothing to undo.
+    let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    assert_eq!(again.saves.unwrap().backup_id, None);
+    let changes = desk.app.changes.load(Ordering::Relaxed);
+    // Only the latest backup can be undone. The engine's tests take one back, with a bin.
+    let later = saves.backup_id.unwrap() + 1;
+    assert!(crate::saves::undo_save_backup(&desk.app, later).is_err());
+    // The review stays good: no plan holds copies of saves.
+    assert_eq!(desk.app.changes.load(Ordering::Relaxed), changes);
+    assert_eq!(crate::details::game_details(&desk.app, game).unwrap().saves.len(), 1);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+}
+
+#[test]
+fn a_save_put_back_to_an_older_copy_is_a_question_in_needs_attention() {
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
+    let card = desk.path("card");
+    let saves = card.join(".config/retroarch/saves");
+    let games = fs::read_dir(card.join("ROMs")).unwrap().map(|entry| entry.unwrap().path());
+    let games = games.flat_map(|console| fs::read_dir(console).unwrap().map(|e| e.unwrap().path()));
+    let mut games: Vec<PathBuf> = games
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"))
+        .collect();
+    games.sort();
+    let save = saves.join(format!("{}.srm", games[0].file_stem().unwrap().to_string_lossy()));
+    let mut game = None;
+    for bytes in [&b"level 1"[..], b"level 2", b"level 1"] {
+        fixtures::write(&saves, save.file_name().unwrap().to_str().unwrap(), bytes);
+        let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
+        game = game.or(update.saves.unwrap().copies.first().and_then(|copy| copy.game_id));
+    }
+    let game = game.unwrap();
+    let newest = || {
+        let copies = crate::details::game_details(&desk.app, game).unwrap().saves;
+        copies.iter().map(|copy| copy.newest).collect::<Vec<bool>>()
+    };
+    assert_eq!(newest(), [true, false]);
+
+    let attention = crate::attention::attention(&desk.app, false).unwrap();
+    let group = attention.questions.iter().find(|group| group.kind == "save").unwrap();
+    let question = &group.questions[0];
+    assert_eq!(question.game.as_ref().map(|game| game.id), Some(game));
+    let sources =
+        (question.current.as_ref().unwrap().source.as_deref(), question.incoming.source.as_deref());
+    assert_eq!(sources, (Some("Card"), Some("Card")));
+    assert!(
+        question
+            .current
+            .as_ref()
+            .unwrap()
+            .text
+            .starts_with(save.file_name().unwrap().to_str().unwrap())
+    );
+    // A much smaller save is told from the one that was played.
+    assert!(question.incoming.text.ends_with(", 7 bytes"), "{}", question.incoming.text);
+    super::shapes::check("Question", question);
+
+    let accept = crate::attention::Answer::Accept;
+    crate::attention::answer_questions(&desk.app, vec![question.id], accept, None).unwrap();
+    assert_eq!(newest(), [false, true]);
+}
+
 /// The card of `remembered_card` with a second app beside ES-DE.
 fn card_with_two_apps(second: &str) -> (Desk, i64) {
     let (desk, destination) = remembered_card();
@@ -732,6 +820,73 @@ fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
     // The card is the destination's, and the next review has nothing to do.
     let again = plan_update(&desk.app, destination).unwrap();
     assert!(all_up_to_date(&again), "{:?} {:?}", again.files, again.apps[0].files);
+}
+
+/// D-113, on a card with two apps, by the commands that the window calls.
+#[test]
+fn an_update_with_only_new_saves_offers_them_and_an_update_that_stops_and_goes_on_keeps_them() {
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
+    let card = desk.path("card");
+    let update = |desk: &Desk| {
+        let review = plan_update(&desk.app, destination).unwrap();
+        let start = plan_export(&desk.app, accepting(&review)).unwrap();
+        (review, start_export(&desk.app, start.id).unwrap().id)
+    };
+    let (_, first) = update(&desk);
+    desk.finished(first);
+    let waiting = || crate::destinations::destinations_waiting(&desk.app).unwrap();
+    assert_eq!(waiting(), 0);
+
+    let games = fs::read_dir(card.join("ROMs/gba")).unwrap().map(|entry| entry.unwrap().path());
+    let mut games: Vec<PathBuf> =
+        games.filter(|path| path.is_file() && path.extension().unwrap() != "xml").collect();
+    games.sort();
+    let stem = games[0].file_stem().unwrap().to_string_lossy().into_owned();
+    let save = format!(".config/retroarch/saves/{stem}.srm");
+    fixtures::write(&card, &save, b"level 1");
+    let before = Snapshot::take(&card);
+    let review = plan_update(&desk.app, destination).unwrap();
+    assert!(all_up_to_date(&review));
+    let saves = review.update.unwrap().saves.unwrap();
+    assert_eq!((saves.copies.len(), saves.backup_id.is_some()), (1, true));
+    // The copies are the destination's, once.
+    assert!(review.apps[0].update.as_ref().unwrap().saves.is_none());
+    assert_eq!(waiting(), 0);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+
+    // A new save and a changed title: Stop as it begins, then Continue.
+    let vault = desk.app.vault().unwrap();
+    let all = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = engine::catalog::edits::Edit::Set("Renamed".into());
+    vault.catalog.edit(&all, formats::model::Field::Title, &title).unwrap();
+    fixtures::write(&card, &save, b"level 2");
+    // Another thread presses Stop, as the window does, because Stop waits for the copy to end.
+    let (starts, started) = channel();
+    let app = desk.app.clone();
+    let stopper = std::thread::spawn(move || {
+        started.recv().unwrap();
+        app.stop_copying();
+    });
+    let first = std::sync::atomic::AtomicBool::new(true);
+    desk.on_event(move |_, name, _| {
+        if name == "operation" && first.swap(false, Ordering::SeqCst) {
+            starts.send(()).unwrap();
+            sleep(Duration::from_millis(200));
+        }
+    });
+    let (review, id) = update(&desk);
+    let saves = review.update.unwrap().saves.unwrap();
+    assert_eq!(saves.copies.len(), 1);
+    let game = saves.copies[0].game_id.unwrap();
+    stopper.join().unwrap();
+    assert_eq!(desk.finished(id).state, OperationState::Interrupted);
+    continue_operation(&desk.app, id).unwrap();
+    assert_eq!(desk.finished(id).state, OperationState::Done);
+    let copies = || crate::details::game_details(&desk.app, game).unwrap().saves;
+    assert_eq!(copies().len(), 2);
+    assert_eq!(fs::read(card.join(&save)).unwrap(), b"level 2");
+    let again = plan_update(&desk.app, destination).unwrap().update.unwrap().saves.unwrap();
+    assert_eq!((again.backup_id, copies().len()), (None, 2));
 }
 
 /// Whether no app has a file to write.

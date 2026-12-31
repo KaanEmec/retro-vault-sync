@@ -30,6 +30,7 @@ mod records;
 pub mod report;
 #[cfg(test)]
 mod safety;
+pub mod saves;
 mod states;
 #[cfg(test)]
 mod testing;

@@ -83,6 +83,11 @@ pub struct Target {
     /// beside the games. The app never changes a file there that it didn't write.
     #[serde(default)]
     pub saves: Vec<String>,
+    /// Folders among `saves` where no source settles which saves they hold. A backup leaves
+    /// them out and says so, apart from the folders that `saves` names inside them. `*` stands
+    /// for any one folder name.
+    #[serde(default)]
+    pub saves_unconfirmed: Vec<String>,
     /// Folder of RetroArch's settings, for products that come with RetroArch.
     #[serde(default)]
     pub retroarch: Option<String>,
@@ -481,6 +486,7 @@ impl Target {
         target.roms.path = find(&self.roms.path).unwrap_or(target.roms.path);
         target.lists = all(&self.lists);
         target.saves = all(&self.saves);
+        target.saves_unconfirmed = all(&self.saves_unconfirmed);
         target.bios = self.bios.as_deref().and_then(find);
         target.media.retain_mut(|slot| find(&slot.path).map(|path| slot.path = path).is_some());
         target

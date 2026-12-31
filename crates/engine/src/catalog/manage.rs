@@ -43,6 +43,7 @@ impl Catalog {
                OR EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id
                  AND (o.release_id IS NULL OR o.release_id NOT IN chosen))
                OR EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               OR EXISTS (SELECT 1 FROM saves o WHERE o.file_id = files.id)
                OR files.id IN (SELECT file_id FROM asked
                  WHERE release_id IS NULL OR release_id NOT IN chosen)
                OR EXISTS (SELECT 1 FROM removed_media o

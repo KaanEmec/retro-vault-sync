@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/svelte'
 import { vi, type MockInstance } from 'vitest'
 import { app } from '../../lib/app.svelte'
 import { titleOf } from '../../lib/mock/games'
+import { savesOf } from '../../lib/mock/saves'
 import type { MockDestination, World } from '../../lib/mock/world'
 import { openApp } from '../../open-app'
 import { openExport } from './open-export'
@@ -475,4 +476,36 @@ test('the report of another app at a remembered place offers to add it', async (
   const said = await screen.findByText('ES-DE was added to Library.')
   expect(said.closest('[aria-live]')).not.toBeNull()
   expect(world.destinations[0]!.apps).toEqual(['minui', 'es-de-linux'])
+})
+
+test('an update with only new saves shows them, and keeps them when a tick plans it again', async () => {
+  const { user, world, api } = await openExport({
+    arrange: (world) =>
+      world.destinations.push({
+        id: 2,
+        name: 'Living room',
+        path: '/Games/Library',
+        apps: ['es-de-linux', 'retroarch-linux'],
+        otherMark: false,
+        scope: { systems: ['megadrive'], added: [], removed: [] },
+        there: ids(world, 'megadrive'),
+      }),
+  })
+  await user.click(row(/^Living room/))
+  await user.click(button('Review update'))
+  const saves = () => screen.findByRole('region', { name: 'Saves from Living room' })
+  expect(within(await saves()).getByText('1 save copied into the vault')).toBeVisible()
+  expect(screen.getAllByRole('region', { name: 'Saves from Living room' })).toHaveLength(1)
+
+  const planned = vi.spyOn(api, 'planExport')
+  const states = { name: 'Back up save states too' }
+  await user.click(within(await saves()).getByRole('checkbox', states))
+  await user.click(screen.getByRole('checkbox', { name: 'Cover' }))
+  await waitFor(() => expect(planned).toHaveBeenCalled())
+  expect(within(await saves()).getByText('1 save copied into the vault')).toBeVisible()
+  expect(within(await saves()).getByRole('checkbox', states)).not.toBeChecked()
+
+  await user.click(within(await saves()).getByRole('button', { name: 'Undo this backup' }))
+  expect(await within(await saves()).findByText(/^The backup was taken back/)).toBeVisible()
+  expect(savesOf(world, world.games[0]!.id)).toEqual([])
 })

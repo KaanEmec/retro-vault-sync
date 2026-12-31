@@ -15,6 +15,7 @@ game_lists = { none = "muOS keeps a list as one file for each game, named by a c
 file_systems = ["exFAT", "FAT32", "ext4"]
 bios = "MUOS/bios"
 saves = ["MUOS/save", "MUOS/pickles"]
+saves_unconfirmed = ["MUOS/pickles"]
 list_steps = [
   "Restart the device to see changed titles.",
 ]

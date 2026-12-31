@@ -203,7 +203,12 @@ fn counts(report: &Report) -> Vec<String> {
         format!("Renamed: {}", report.renamed.len()),
         format!("Failed: {}", report.failed.len()),
     ];
-    lines.extend(report.saves.as_ref().map(|saves| format!("Saved games left: {}", saves.files)));
+    let saves = report.saves.as_ref();
+    lines.extend(saves.map(|saves| format!("Saved games found: {}", saves.files)));
+    lines.extend(saves.map(|saves| format!("Saved games in the vault: {}", saves.in_vault)));
+    lines.extend(saves.map(|saves| format!("Save states left there: {}", saves.states_left)));
+    let left_out = saves.map(|saves| saves.left_out.len()).filter(|places| *places > 0);
+    lines.extend(left_out.map(|places| format!("Places with other saves left there: {places}")));
     lines
 }
 
@@ -229,6 +234,7 @@ fn with_names(report: &Report) -> String {
     lines.extend(counts(report));
     if let Some(saves) = &report.saves {
         lines.push(format!("Saved games: {}", saves.place.display()));
+        lines.extend(saves.left_out.iter().map(|place| format!("Not copied from: {place}")));
     }
     for (title, items) in [
         ("Failed", &report.failed),

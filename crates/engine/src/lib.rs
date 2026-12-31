@@ -24,6 +24,7 @@ pub mod new_version;
 pub mod online_sources;
 pub mod progress;
 pub mod reference;
+pub mod saves;
 pub mod scan;
 pub mod system_files;
 #[cfg(test)]

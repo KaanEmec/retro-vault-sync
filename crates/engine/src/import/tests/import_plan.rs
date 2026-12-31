@@ -24,7 +24,7 @@ fn an_es_de_library_is_one_game_with_the_size_of_its_files() {
 }
 
 #[test]
-fn saved_games_are_listed_and_never_copied() {
+fn saved_games_are_listed_and_copied_apart_from_the_games() {
     let dir = tempdir().unwrap();
     fixtures::layout_a(dir.path());
     let card = bytes(5, 131_072);
@@ -46,7 +46,11 @@ fn saved_games_are_listed_and_never_copied() {
 
     let (_vault_dir, vault) = vault();
     import(&vault, &source);
-    assert_eq!(vault.catalog.file_count().unwrap(), 8, "six game files and two covers");
+    // Saves with the same bytes are stored once.
+    let files = vault.catalog.file_count().unwrap();
+    assert_eq!(files, 12, "six game files, two covers and four saves");
+    let voyage = vault.catalog.all_releases().unwrap()[0];
+    assert_eq!(vault.catalog.save_copies(voyage).unwrap().len(), 4, "the cards are no one's");
 }
 
 #[test]
@@ -341,4 +345,28 @@ fn titles_in_the_menu_cache_of_a_handheld_are_read_without_touching_it() {
     assert!(before.diff(&fixtures::Snapshot::take(dir.path())).is_empty());
     assert_eq!(super::super::plan::title(&source.games[0]), "Orbit of Tides");
     assert!(source.unknown.is_empty(), "{:?}", source.unknown);
+}
+
+#[test]
+fn saves_count_in_the_space_an_import_needs_and_save_states_can_stay() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    let saves: [(&str, &[u8]); 2] = [("Voyage.srm", &[1; 1000]), ("Voyage.state1", &[2; 5000])];
+    tree(&dir.path().join("ROMs/psx"), &saves);
+    let source = read_a(dir.path());
+    let all = planned(&source, &Choices::default(), None);
+    let found = all.saves.clone().unwrap();
+    assert_eq!((found.files, found.states, found.bytes), (2, 1, 6000));
+    let leave = Choices { leave_states: true, ..Choices::default() };
+    let without = planned(&source, &leave, None);
+    assert_eq!(without.saves.unwrap().bytes, 1000);
+    assert_eq!(all.needed_bytes - without.needed_bytes, 5000);
+
+    let (_vault_dir, vault) = vault();
+    let report = start(&vault, &source, &leave, &()).unwrap();
+    assert_eq!(report.saves.unwrap().in_vault, 1);
+    let voyage = vault.catalog.all_releases().unwrap()[0];
+    let copies = vault.catalog.save_copies(voyage).unwrap();
+    let names: Vec<&str> = copies.iter().map(|copy| copy.name.as_str()).collect();
+    assert_eq!(names, ["Voyage.srm"]);
 }

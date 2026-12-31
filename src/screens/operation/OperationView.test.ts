@@ -89,7 +89,56 @@ test('a finished import says what was added and leads to the games', async () =>
 
 test('the message about saved games comes again at the end', async () => {
   await importing()
-  expect(await screen.findByText('2 saved games stay on OLD CARD. Keep that card.')).toBeVisible()
+  const message = '2 saved games from OLD CARD are in the vault now. Nothing there changed.'
+  expect(await screen.findByText(message)).toBeVisible()
+})
+
+const saves = {
+  files: 5,
+  place: 'OLD CARD',
+  inVault: 3,
+  states: 2,
+  statesLeft: 2,
+  bytes: 24_576,
+  leftOut: [] as string[],
+}
+
+test('save states that the person left behind are not taken for saves that failed', async () => {
+  await withReport({ state: 'done' }, { saves })
+  expect(await screen.findByText('Saved games are in the vault')).toBeVisible()
+  const message = /^3 saved games from OLD CARD are in the vault now\. Nothing there changed\. 2 /
+  expect(screen.getByText(message)).toBeVisible()
+  expect(screen.queryByText(/couldn’t be copied/)).toBeNull()
+})
+
+test('a save that could not be copied says to keep the card', async () => {
+  await withReport({ state: 'partial' }, { saves: { ...saves, inVault: 2 } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(
+    screen.getByText(
+      /^2 of 3 saved games from OLD CARD are in the vault now\. 1 isn’t: it couldn’t/,
+    ),
+  ).toBeVisible()
+})
+
+test('nothing says that saves are in the vault when only save states were found and left', async () => {
+  await withReport({ state: 'done' }, { saves: { ...saves, files: 2, inVault: 0 } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(screen.queryByText('Saved games are in the vault')).toBeNull()
+})
+
+test('folders that were left out say to keep the card, though every other save is there', async () => {
+  const leftOut = ['saves/psx/duckstation']
+  await withReport({ state: 'done' }, { saves: { ...saves, leftOut } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(screen.getByText(/nothing was copied from them: saves\/psx\/duckstation\.$/)).toBeVisible()
+  expect(screen.queryByText('Saved games are in the vault')).toBeNull()
+})
+
+test('undo of an import says that the copies of saves stay', async () => {
+  await withReport({ state: 'done' }, { saves, undo: 'undone' })
+  expect(await screen.findByText(/The copies of saved games .* stay in the vault\.$/)).toBeVisible()
+  expect(screen.queryByText('Your vault is as it was before.')).toBeNull()
 })
 
 test('a copy that still compares files can be stopped', async () => {

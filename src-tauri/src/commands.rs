@@ -210,6 +210,11 @@ commands! {
         discard_preview(operation_id: i64) -> DiscardPreview;
         discard_operation(operation_id: i64) -> ();
     }
+    saves {
+        undo_save_backup(backup_id: i64) -> ();
+        remove_save_copy(copy_id: i64) -> ();
+        set_save_states(destination_id: i64, states: bool) -> ();
+    }
     report {
         report(operation_id: i64) -> Report;
         save_report(operation_id: i64, path: PathBuf, anonymous: bool) -> ();

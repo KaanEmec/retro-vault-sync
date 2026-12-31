@@ -356,7 +356,40 @@ fn update_work(
     })?;
     let gone = together.plans.iter().flat_map(|plan| &plan.gone);
     let files: usize = gone.clone().map(|game| game.files.len()).sum();
-    expect("games and files no longer chosen, once", (gone.count(), files), wanted)
+    expect("games and files no longer chosen, once", (gone.count(), files), wanted)?;
+    saves_work(vault, card, &together.plans, results)
+}
+
+/// RetroArch keeps a battery save of 10,000 games. The backup links each one by the names of
+/// every game of the card, copies them, and the next time finds nothing new. Another 100 have no
+/// game, so each time the names of all games are gone through for them again.
+fn saves_work(
+    vault: &Vault,
+    card: &Path,
+    plans: &[export::Plan],
+    results: &mut Results,
+) -> Result<()> {
+    let games = plans[0].files.iter().filter(|file| file.what == export::What::Game);
+    let stems: BTreeSet<&str> = games.map(|file| formats::paths::file_stem(&file.path)).collect();
+    let folder = card.join(".config/retroarch/saves");
+    fs::create_dir_all(&folder)?;
+    let strangers: Vec<String> = (0..100).map(|n| format!("No game of the vault {n}")).collect();
+    let saves = stems.len().min(10_000) + strangers.len();
+    let stems = strangers.iter().map(String::as_str).chain(stems);
+    for (at, stem) in stems.take(saves).enumerate() {
+        fs::write(folder.join(format!("{stem}.srm")), fixtures::bytes(at as u64, 8192))?;
+    }
+    // An update review reads the card's record for the changes that come back, and the saves
+    // use it too.
+    let old = export::changes_back::Lists::read(vault, plans, &())?.old_names;
+    let back = results.time("saves: back up 10,000 of 100,000 games", 60_000, 1, |_| {
+        Ok(export::saves::back_up(vault, plans, &old, &())?)
+    })?;
+    expect("saves copied", back.backup.recorded.copies.len(), saves)?;
+    let again = results.time("saves: look again, nothing new", 30_000, 2, |_| {
+        Ok(export::saves::back_up(vault, plans, &old, &())?)
+    })?;
+    expect("saves copied again", (again.backup.found, again.backup.recorded.backup), (saves, None))
 }
 
 /// Every chosen game was played on the card and is a favourite there. Its lists are read apart

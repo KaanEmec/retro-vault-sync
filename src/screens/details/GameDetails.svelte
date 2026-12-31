@@ -17,6 +17,7 @@
   import TagDialog from '../vault/TagDialog.svelte'
   import EditDetails, { hasDraft } from './EditDetails.svelte'
   import GameFiles from './GameFiles.svelte'
+  import GameSaves from './GameSaves.svelte'
   import { find } from '../find/words'
   import Gallery from './Gallery.svelte'
   import ManageMedia from './ManageMedia.svelte'
@@ -210,6 +211,7 @@
     </div>
     <div class="related">
       {#key game.id}<GameFiles {game} onchange={show} />{/key}
+      <GameSaves {game} onchange={show} />
       <div class="export">
         <Button icon="export" onclick={() => game && app.go({ name: 'export', games: [game.id] })}>
           {text.details.exportGame}
