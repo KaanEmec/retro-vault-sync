@@ -124,6 +124,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "muos" => &["MUOS/info/catalogue/"],
         "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
         "pegasus" => &["pegasus-frontend/settings.txt"],
+        "cannoli" => &["Config/cannoli.db"],
         _ => &[],
     }
 }
@@ -314,7 +315,7 @@ const HANDHELDS: [&str; 9] = [
     "garlicos",
     "anbernic-stock",
 ];
-const MINUI_AND_MUOS: [&str; 5] = ["minui", "nextui", "myminui", "pakui", "muos"];
+const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
 const PEGASUS: [&str; 2] = ["pegasus", "pegasus-android"];
 
 #[test]

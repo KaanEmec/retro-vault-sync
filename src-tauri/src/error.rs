@@ -1,7 +1,9 @@
+use crate::names::place_name;
 use engine::Error;
+use formats::detect::Found;
 use serde::Serialize;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
@@ -11,7 +13,36 @@ pub struct ApiError {
     pub kind: &'static str,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub folder: Option<FolderQuestion>,
+    pub folder: Option<Box<FolderQuestion>>,
+    /// With a problem of a source: the other launchers in its folder, to read instead.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<OtherLibrary>,
+}
+
+/// A launcher that was recognised beside the one that is read or proposed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherLibrary {
+    pub product: String,
+    pub name: String,
+    pub root: PathBuf,
+    /// The name of its folder, when it is in another one.
+    pub place: Option<String>,
+    pub can_read: bool,
+}
+
+impl OtherLibrary {
+    /// `root` is the folder of the one that is read or proposed.
+    pub fn beside(root: &Path, others: Vec<Found>) -> Vec<OtherLibrary> {
+        let others = others.into_iter().map(|other| OtherLibrary {
+            place: (other.root != root).then(|| place_name(&other.root)),
+            product: other.product,
+            name: other.name,
+            root: other.root,
+            can_read: other.can_read,
+        });
+        others.collect()
+    }
 }
 
 /// With `source_folder_missing`: a folder that the source's settings name and that isn't here.
@@ -24,7 +55,7 @@ pub struct FolderQuestion {
 
 impl ApiError {
     pub fn new(kind: &'static str, message: impl Into<String>) -> ApiError {
-        ApiError { kind, message: message.into(), folder: None }
+        ApiError { kind, message: message.into(), folder: None, others: Vec::new() }
     }
 }
 

@@ -179,10 +179,7 @@ impl Source {
         lists: Lists,
         progress: &dyn Progress,
     ) -> Result<Source> {
-        let volume = match volume_name(request.folder()) {
-            Some(_) => drive::volume(request.folder())?,
-            None => Volume::default(),
-        };
+        let volume = volume(request.folder())?;
         let mut source = Source {
             volume,
             notes: library.notes.clone(),
@@ -576,6 +573,14 @@ impl Source {
         self.saves.clear();
         self.unknown.clear();
         self.notes.retain(|note| note.path.as_ref() == Some(&chosen));
+    }
+}
+
+/// The drive of a source, if it can be unplugged.
+pub(super) fn volume(folder: &Path) -> Result<Volume> {
+    match volume_name(folder) {
+        Some(_) => drive::volume(folder),
+        None => Ok(Volume::default()),
     }
 }
 

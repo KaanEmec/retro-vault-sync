@@ -308,6 +308,12 @@ def pakui():
     cores["THIRTYTWOX"] = cores.pop("THIRTYWOX")   # misspelt in the list
     return [e._replace(emulator=e.emulator or cores.get(e.folder[e.folder.rindex("(") + 1:-1], "")) for e in minui("pakui")]
 
+def cannoli():
+    """Folders are plain tags. A console without a core opens in an app on the device."""
+    platforms = json.loads(read(paths("cannoli", "app/src/main/assets/platforms.json")[0]))
+    core = lambda platform: platform.get("core", "").replace("_libretro", "")
+    return [Entry(tag, [tag], "", f"libretro/{core(p)}" if core(p) else "") for tag, p in platforms.items()]
+
 def muos():
     """Any alias works as a folder name. The artwork folder has its own name."""
     def default(m):
@@ -353,8 +359,12 @@ AMBIGUOUS = {
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
 }
 
+# A name that one launcher alone uses for another console: its PC games are Windows games, for GameNative and GameHub.
+OWN_NAMES = {("cannoli", "pc"): "windows"}
+
 def resolve(target, name):
     n = tag(name)
+    if (target, n) in OWN_NAMES: return [OWN_NAMES[target, n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
 
@@ -448,6 +458,7 @@ FOLDER_SETS = {
     "nextui": lambda: minui("nextui"),
     "myminui": lambda: minui("myminui"),
     "pakui": pakui,
+    "cannoli": cannoli,
     "spruceos": spruceos,
     "allium": allium,
     "koriki": koriki,
