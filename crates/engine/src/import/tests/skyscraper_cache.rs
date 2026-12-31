@@ -219,7 +219,8 @@ fn the_plan_counts_what_a_smaller_skyscraper_cache_picture_does() {
 fn undo_takes_back_exactly_what_a_skyscraper_cache_import_brought() {
     let (_card, _vault_dir, vault) = vault_with_games();
     let before = (release(&vault, "Orbit"), release(&vault, "Star Hopper"));
-    let (files, paths) = (vault.catalog.file_count().unwrap(), Snapshot::take(vault.root()));
+    let folders = || ["roms", "media"].map(|folder| Snapshot::take(&vault.root().join(folder)));
+    let (files, paths) = (vault.catalog.file_count().unwrap(), folders());
     let (_dir, source) = cache();
     let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
     let report = start(&vault, &source, &overwrite, &()).unwrap();
@@ -231,10 +232,10 @@ fn undo_takes_back_exactly_what_a_skyscraper_cache_import_brought() {
     undo(&vault, &preview).unwrap();
     assert_eq!((release(&vault, "Orbit"), release(&vault, "Star Hopper")), before);
     assert_eq!(vault.catalog.file_count().unwrap(), files);
-    let diff = paths.diff(&Snapshot::take(vault.root()));
-    let is_game_or_media = |path: &&String| path.starts_with("roms/") || path.starts_with("media/");
-    let moved: Vec<_> = diff.added.iter().chain(&diff.removed).filter(is_game_or_media).collect();
-    assert!(moved.is_empty(), "{moved:?}");
+    for (before, after) in paths.iter().zip(folders()) {
+        let diff = before.diff(&after);
+        assert!(diff.added.is_empty() && diff.removed.is_empty(), "{diff:?}");
+    }
     assert_eq!(undo_preview(&vault).unwrap(), None, "nothing is left to undo");
 }
 
