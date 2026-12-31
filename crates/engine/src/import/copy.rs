@@ -8,7 +8,7 @@ use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
 use super::match_certainty::{Matcher, Verdict};
-use super::pictures::Loose;
+use super::pictures::{Loose, listed_type};
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
 use super::selection;
 use super::source::{FoundGame, Source, SourceFile};
@@ -29,7 +29,7 @@ use crate::vault::{Vault, media_folder};
 use crate::{Error, Result};
 use formats::arcade::has_sets;
 use formats::model::MediaType;
-use formats::paths::{extension, stem};
+use formats::paths::stem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -558,7 +558,7 @@ impl<'a> Run<'a> {
             && new[index].lost.is_none()
         {
             let folder = media_folder(system, kind);
-            let kind = extension(&file.name());
+            let kind = listed_type(&file.path).map_or_else(String::new, |(_, kind)| kind);
             let mut paths = self.stage.choose(|number| Wanted {
                 files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
                 own_folder: None,

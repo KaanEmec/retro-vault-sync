@@ -1,0 +1,74 @@
+# The export root is the folder with `romlists` and `emulators`: `~/.attract` on Linux and macOS,
+# the folder of the program on Windows.
+# A list has a line for each game with the name of its file without the type, so a game is found by
+# its name only, directly in the folder of its console. The columns count by position.
+# Emulator files hold whole paths. Play counts are in `stats/`, which belongs to the program.
+id = "attract-mode"
+name = "Attract-Mode"
+product = "attract-mode"
+writer = "attract-mode"
+runs_on = ["linux", "windows", "macos"]
+version = "2.7.0"
+sources = [
+  "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",
+  "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_romlist.cpp",
+  "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_settings.cpp",
+]
+folders = "es-de-linux"
+lists = ["romlists/{folder}.txt"]
+close = ["attract", "attract.exe"]
+steps = ["Start Attract-Mode again."]
+help = [
+  "Each new list gets a display of its own, with the layout of the last display in the settings. Without one, add a display for each list yourself.",
+  "A new emulator file starts games with the command you entered. An emulator file that was there keeps its own command.",
+  "Generate Collection/Romlist makes a list again from the files and loses the details of the export.",
+]
+not_established = [
+  "Whether every layout shows the artwork of all five labels. A layout chooses its own.",
+]
+
+media = [
+  { name = "snap", from = ["screenshot", "title_screen"], path = "artwork/{folder}/snap/{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "snap", from = ["video"], path = "artwork/{folder}/snap/{stem}.{ext}", formats = ["mp4", "mkv", "avi", "webm", "mov", "m4v"] },
+  { name = "wheel", from = ["logo"], path = "artwork/{folder}/wheel/{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "marquee", from = ["marquee"], path = "artwork/{folder}/marquee/{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "flyer", from = ["cover"], path = "artwork/{folder}/flyer/{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "fanart", from = ["fanart"], path = "artwork/{folder}/fanart/{stem}.{ext}", formats = ["png", "jpg"] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "mix",
+  "bezel",
+  "map",
+  "manual",
+  "other",
+]
+
+[options]
+device-example = '/home/ada/.attract or D:\Attract'
+emulator-file = "emulators/{folder}.cfg"
+displays = "attract.cfg"
+
+[roms]
+path = "roms/{folder}"
+subfolders = false
+
+[fields]
+title = { name = "Title" }
+alt_titles = { name = "AltTitle" }
+description = { name = "overview", file = "scraper/{folder}/overview/{stem}.txt" }
+publisher = { name = "Manufacturer" }
+genre = { name = "Category" }
+series = { name = "Series" }
+# One number, the most that can play. `1-4` is `4` there and comes back as `1-4`.
+players = { name = "Players" }
+release_date = { name = "Year", changed = "only the year" }
+region = { name = "Region" }
+language = { name = "Language" }
+favorite = { name = "Favourite", file = "romlists/{folder}.tag" }
+
+[[detect]]
+all = ["romlists/*.txt", "emulators/*.cfg"]
+none = ["config/attract.cfg", "config/displays.cfg"]

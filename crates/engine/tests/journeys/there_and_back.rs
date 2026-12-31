@@ -139,6 +139,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
         "pegasus" => &["pegasus-frontend/settings.txt"],
         "cannoli" => &["Config/cannoli.db"],
+        "attract-mode" => &["attract.cfg"],
         _ => &[],
     }
 }
@@ -347,6 +348,7 @@ const HANDHELDS: [&str; 9] = [
 ];
 const CABINETS: [&str; 2] = ["hyperspin", "retrofe"];
 const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
+const DESKTOP: [&str; 2] = ["attract-mode", "attract-mode-plus"];
 const RETROARCH: [&str; 7] = [
     "retroarch-windows",
     "retroarch-macos",
@@ -386,6 +388,11 @@ fn cabinet_launchers_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn desktop_launchers_lose_only_what_the_report_names() {
+    all_there_and_back(&DESKTOP);
+}
+
+#[test]
 fn retroarch_lakka_and_ludo_lose_only_what_the_report_names() {
     // Ludo keeps the `"` of a title in the name of its picture, which no Windows drive can hold.
     let targets = if cfg!(windows) { &RETROARCH[..6] } else { &RETROARCH[..] };
@@ -411,12 +418,13 @@ fn every_target_is_read_back_or_has_no_reader_yet() {
         &MINUI_AND_MUOS,
         &RETROARCH,
         &CABINETS,
-        &ANDROID_LAUNCHERS,
+        &DESKTOP,
         &PEGASUS,
-        &["folders"],
     ];
-    let tried = tried.concat();
-    for target in rules::all() {
+    let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders"]].concat();
+    // OpenEmu's library is read, but what an export makes for it is a plain folder to drag into
+    // its window. `cards.rs` has that one.
+    for target in rules::all().iter().filter(|target| target.id != "openemu") {
         let is_tried = tried.contains(&target.id.as_str());
         assert_eq!(is_tried, read::can_read(&target.product), "{}", target.id);
     }

@@ -7,7 +7,7 @@ use crate::progress::Progress;
 use formats::descriptors::{self, Reference};
 use formats::names;
 use formats::paths::{extension, file_name, join, parent, resolve, stem};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const MAX_DEPTH: usize = 8;
 /// Far above any real playlist or sheet.
@@ -270,7 +270,10 @@ impl Grouping<'_> {
             }
             discs.sort();
             let distinct = discs.windows(2).all(|two| (two[0].0, two[0].1) != (two[1].0, two[1].1));
-            if discs.len() < 2 || !distinct {
+            let entries = discs.iter().filter_map(|disc| Some(&games[disc.2].as_ref()?.entry));
+            let consoles: BTreeSet<&String> =
+                entries.filter_map(|entry| self.consoles.get(entry)).collect();
+            if discs.len() < 2 || !distinct || consoles.len() > 1 {
                 continue;
             }
             let numbers: Vec<u32> = discs.iter().map(|disc| disc.0).collect();

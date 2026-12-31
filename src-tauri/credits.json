@@ -90,6 +90,18 @@
   "kind": "data"
  },
  {
+  "name": "openemu",
+  "licence": "BSD-3-Clause",
+  "url": "https://github.com/OpenEmu/OpenEmu",
+  "kind": "data"
+ },
+ {
+  "name": "lutris",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/lutris/lutris",
+  "kind": "data"
+ },
+ {
   "name": "es-de",
   "licence": "MIT",
   "url": "https://gitlab.com/es-de/emulationstation-de",

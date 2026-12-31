@@ -194,6 +194,11 @@ const CORRECTIONS: &[Correction] = &[
         added: &[Developer, Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
         source: "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
     },
+    Correction {
+        products: "attract-mode",
+        added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",
+    },
 ];
 
 /// `https://github.com/owner/name`

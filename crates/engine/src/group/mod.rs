@@ -19,7 +19,8 @@ use formats::model::Note;
 use formats::paths::parent;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Folders that belong to one console, as `path in the source -> console id`.
+/// Folders that belong to one console, as `path in the source -> console id`, and files that a
+/// launcher lists for one.
 pub type Consoles = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq)]

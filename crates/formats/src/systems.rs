@@ -254,7 +254,7 @@ macro_rules! tables {
         [$(($name, $exact_case, include_str!(concat!("../../../data/folders/", $name, ".tsv")))),*]
     };
 }
-static TABLES: [(&str, bool, &str); 40] = tables![
+static TABLES: [(&str, bool, &str); 41] = tables![
     "vault" false,
     "es-de-windows" true,
     "es-de-macos" true,
@@ -291,6 +291,7 @@ static TABLES: [(&str, bool, &str); 40] = tables![
     "muos" false,
     "hyperspin" false,
     "retrofe" false,
+    "openemu" false,
     "lemuroid" false,
     "neostation" false,
     "console-launcher" false,

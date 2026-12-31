@@ -3,6 +3,7 @@
 //! The formats have modules of their own. Here is what the rule files add: which list is in
 //! use, when one is needed at all, and which values go into other files.
 
+mod attract;
 mod emulator;
 mod handheld;
 mod kept;
@@ -32,13 +33,16 @@ pub struct Destination<'a> {
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// Names of the files directly in a folder.
     pub files: &'a dyn Fn(&str) -> Vec<String>,
+    /// Whether the file that the export puts at the first path has the same bytes as the one
+    /// that is at the second. False when nobody can say.
+    pub same: &'a dyn Fn(&str, &str) -> bool,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum WriteError {
     /// Only lists with absolute paths need it.
     #[error("{target} needs to know what the device calls the exported folder, such as {example}")]
-    DeviceRoot { target: String, example: &'static str, why: Option<&'static str> },
+    DeviceRoot { target: String, example: String, why: Option<&'static str> },
     /// The games need a program that starts them, and none is known.
     #[error("{target} needs the command that starts a game, such as {example}")]
     /// `why` says what was wrong with the command given.
@@ -55,10 +59,11 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `other-collection`, `other-folder`,
-/// `other-game`, `other-list`, `other-path`, `own-command`, `own-menu`, `renamed-console`,
-/// `settings-file-missing`, `shared-entry`, `shared-name`, `shared-picture`, `shared-title`,
-/// `title-shortened`, `unlisted-name`, `unused-user-data`, `value-left-out`.
+/// Codes of the notes: `display-missing`, `emulator-left-out`, `kept-line`, `listed-twice`,
+/// `not-started`, `other-collection`, `other-folder`, `other-game`, `other-list`, `other-path`,
+/// `own-command`, `own-menu`, `renamed-console`, `settings-file-missing`, `shared-entry`,
+/// `shared-name`, `shared-picture`, `shared-title`, `title-shortened`, `unlisted-name`,
+/// `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -77,6 +82,7 @@ pub fn render(
     let mut out = Output::new(target, destination);
     let command = match target.writer {
         Writer::SteamRomManager => Some(steam::launch(target, &root, launch_command, &out)?),
+        Writer::AttractMode => attract::launch(target, &root, launch_command, &out, &games)?,
         _ => None,
     };
     for game in &mut games {
@@ -108,6 +114,9 @@ pub fn render(
             }
         }),
         Writer::Retrofe => folders.for_each(|games| retrofe::collection(&mut out, games)),
+        Writer::AttractMode => {
+            folders.for_each(|games| attract::console(&mut out, &root, command.as_ref(), games))
+        }
         Writer::Pegasus => {
             folders.for_each(|games| pegasus::metadata(&mut out, games));
             if let Some(list) = folder_list {
@@ -152,7 +161,10 @@ fn leads_to(written: &str, ours: &str) -> bool {
 }
 
 fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
-    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager | Writer::Pegasus) {
+    if !matches!(
+        target.writer,
+        Writer::Playlist | Writer::SteamRomManager | Writer::Pegasus | Writer::AttractMode
+    ) {
         return Ok(String::new());
     }
     if let Some(root) = target.options.get("device-root") {
@@ -170,7 +182,12 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     } else {
         (|root| root.starts_with('/'), "/home/ada")
     };
-    let error = |why| WriteError::DeviceRoot { target: target.name.clone(), example, why };
+    let example = target.options.get("device-example").map_or(example, String::as_str);
+    let error = |why| WriteError::DeviceRoot {
+        target: target.name.clone(),
+        example: example.to_string(),
+        why,
+    };
     let root = given.filter(|root| fits(root)).ok_or(error(None))?;
     // Steam ROM Manager puts the program, which is below the root, in `"…"` for `sh`.
     let breaks: &[char] = match is_windows(root) {
@@ -180,6 +197,12 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     if target.writer == Writer::SteamRomManager && root.contains(breaks) {
         return Err(error(Some(
             "Steam's command can't hold the characters \" $ ` \\ of this path.",
+        )));
+    }
+    // Attract-Mode splits a setting with several folders there.
+    if target.writer == Writer::AttractMode && root.contains(';') {
+        return Err(error(Some(
+            "Attract-Mode's settings can't hold the character ; of this path.",
         )));
     }
     Ok(root.to_string())

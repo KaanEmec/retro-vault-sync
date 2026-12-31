@@ -8,6 +8,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `products.toml` | Signs of products the app recognises but can't write for |
 | `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
+| `library-systems.tsv` | What OpenEmu and Lutris call a console in their databases, with the vault's console for each. `note` says why `system` is empty: then the game file decides |
 | `launchbox/*.tsv` | LaunchBox's platforms and their alternate names, image types and region folders, with the vault's console, kind and region for each. [LaunchBox tables](#launchbox-tables) explains them |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
@@ -104,7 +105,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 
 | Key | Meaning |
 | --- | --- |
-| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin`, `retrofe`, `pegasus` or `folders` |
+| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin`, `retrofe`, `pegasus`, `attract-mode` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing. `roms.name_from_database` means that the launcher finds artwork by itself, so the export offers the names of the game database |
 | `own_names` | Each person names the consoles, as in HyperSpin. An export then looks for the name of a console among the lists and pictures too, not only among the games |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |

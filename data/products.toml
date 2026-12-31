@@ -164,6 +164,46 @@ version = "before 3.0"
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
 
+# A first start makes the settings before there is any list.
+[[product]]
+id = "attract-mode"
+name = "Attract-Mode"
+
+[[product.sign]]
+all = ["attract.cfg", "romlists", "emulators"]
+
+# The home folder, OpenEmu's own or the library's, which a person can move.
+[[product]]
+id = "openemu"
+name = "OpenEmu"
+
+[[product.sign]]
+all = ["Library/Application Support/OpenEmu/Game Library/Library.storedata"]
+
+[[product.sign]]
+all = ["Game Library/Library.storedata"]
+
+[[product.sign]]
+all = ["Library.storedata", "roms"]
+
+[[product.sign]]
+all = ["Library.storedata", "Artwork"]
+
+# The home folder or Lutris's data folder. The settings of its games are in `.config`.
+[[product]]
+id = "lutris"
+name = "Lutris"
+places = [".config"]
+
+[[product.sign]]
+all = [".local/share/lutris/pga.db"]
+
+[[product.sign]]
+all = [".var/app/net.lutris.Lutris/data/lutris/pga.db"]
+
+[[product.sign]]
+all = ["pga.db"]
+
 [[product]]
 id = "steam-rom-manager"
 name = "Steam ROM Manager"

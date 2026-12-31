@@ -103,6 +103,15 @@ impl Tree {
                 None => {}
             }
         }
+        // Discs of two consoles that lie in one folder with the same name are two games.
+        for entry in &library.entries {
+            let path = entry.path.strip_prefix(root).ok().and_then(slashed);
+            if let (Some(path), Some(system)) = (path, &entry.system)
+                && scan.find(&path).is_some()
+            {
+                consoles.insert(path, system.clone());
+            }
+        }
         let mut apart = Vec::new();
         let mut discs: Vec<DiscSet> = Vec::new();
         for entry in library.entries.iter().filter(|entry| entry.path.starts_with(root)) {
@@ -143,8 +152,8 @@ impl Tree {
     ) -> Vec<String> {
         let listed = library.entries.iter().filter_map(|entry| {
             let path = self.relative(&entry.path)?;
-            self.system_for(entry, library)?.system.as_deref().filter(|s| has_sets(s))?;
-            Some(path)
+            let system = entry.system.clone().or(self.system_for(entry, library)?.system)?;
+            has_sets(&system).then_some(path)
         });
         let listed: Vec<String> = listed.chain(known.iter().cloned()).collect();
         let folders: HashSet<&str> = listed.iter().map(|path| parent(path)).collect();

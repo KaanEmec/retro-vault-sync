@@ -10,6 +10,7 @@ mod import_plan;
 mod import_repair;
 mod import_safety;
 mod match_certainty;
+mod openemu_lutris;
 mod recognise;
 
 use super::plan::GroupChoice;

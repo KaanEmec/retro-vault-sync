@@ -331,7 +331,13 @@ impl<'a> Writer<'a> {
     fn lists(&mut self, report: &mut Report) -> Result<BTreeSet<String>> {
         let places = self.plan.places.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
-        let rendered = lists::render(&self.plan.target, &places, &self.plan.request, &games)?;
+        let rendered = lists::render(
+            &self.plan.target,
+            &places,
+            &self.plan.request,
+            &games,
+            &self.plan.files,
+        )?;
         let lists::Rendered::Lists { lists, pending, .. } = rendered else {
             return Err(Error::Refused("the lists need an answer that the plan asked for".into()));
         };

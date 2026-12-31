@@ -5,6 +5,7 @@
 //! never come from our writers or rule files.
 
 mod again;
+mod attract;
 mod cards;
 mod chain;
 mod devices;
