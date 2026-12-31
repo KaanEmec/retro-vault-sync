@@ -58,6 +58,8 @@ pub struct ExportRequest {
     pub launch_command: Option<String>,
     pub scope: Scope,
     pub media: Vec<MediaType>,
+    #[serde(default)]
+    pub database_names: bool,
     pub answers: Vec<ConflictAnswer>,
     pub accepted_risks: Vec<String>,
 }

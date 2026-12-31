@@ -1,18 +1,18 @@
 folders	reason
 android,androidapps,androidgames	Shortcuts to apps installed on one Android device
-steam,epic,lutris,heroic,gog,amazon,eagames	Shortcuts to games installed through a store
+steam,epic,lutris,heroic,gog,amazon,eagames,xcloud	Shortcuts to games installed through a store
 pinballfx,pinballfx2,pinballfx3,pinballm,zaccariapinball	Shortcuts to installed pinball programs
 ports,portmaster,ports_scripts,a30ports,opt,usr	Start scripts for one device. They don't work on another
 desktop,emulators,kodi,flatpak,moonlight,recomp,windows_installers,vaixterm	Programs, not games
 tools,storage,homebrew,native,sh,pak,custom,rnd,bitpal,gt_games	Menus and tools of the launcher
 apps,app,scripts,external	Menus and tools of the launcher
 videos,video,movies,media,music,mplayer,mpv,ffmpeg,mv,gme,vgmplay,karaoke,gamemusic,cdg	Video and music
-books,screenshots	Books and pictures
+books,ebook,screenshots	Books and pictures
 mess	Holds programs of many machines. Sort them by machine
 exodos,exowin3x,exowin9x	A collection with its own launcher
 captpower,videodriver,msxlaserdisc	Video games on one target only, with files of their own kind
 gong,pygame,build,gs,build,redshift	Not a console. Content of one program
-2048,2ship,abuse,bstone,bsyndrome,cannonball,catacomb,cavestory,nxengine,cdogs,cgenius,corsixth,crisp,devilutionx,dinothawr,doom3,dreamm,dusklight,dxx-rebirth,ecwolf,eduke32,etlegacy,fallout1-ce,fallout2-ce,flashback,fury,gemrb,ghostship,gzdoom,halflife,hcl,hurrican,iortcw,jazz2,jkdf2,jknight,mohaa,mrboom,odcommander,opengoal,openjazz,openlara,pb,pdark,primehack,quake2,quake3,rawthrills,raze,reminiscence,rott,rtcw,sdlpop,soh,sonic-mania,sonic3-air,sonicretro,starship,superbroswar,theforceengine,thextech,traider,traider1,traider2,tyrian,uqm,uzdoom,wolf,wolf3d,wolfenstein3d,xash3d_fwgs,xrick,zc210,zeldaclassic,zquest	An engine for one game. It needs the files of that game
+2048,2ship,abuse,bstone,bsyndrome,cannonball,catacomb,cavestory,nxengine,cdogs,cgenius,corsixth,crisp,devilutionx,dinothawr,doom3,dreamm,dusklight,dxx-rebirth,ecwolf,eduke32,etlegacy,fallout1-ce,fallout2-ce,flashback,fury,gemrb,ghostship,gzdoom,halflife,hcl,hurrican,idtech,iortcw,jazz2,jkdf2,jknight,mohaa,mrboom,odcommander,opengoal,openjazz,openlara,pb,pdark,primehack,quake2,quake3,rawthrills,raze,reminiscence,rott,rtcw,sdlpop,soh,sonic-mania,sonic3-air,sonicretro,starship,superbroswar,theforceengine,thextech,traider,traider1,traider2,tyrian,uqm,uzdoom,wolf,wolf3d,wolfenstein3d,xash3d_fwgs,xrick,zc210,zeldaclassic,zquest	An engine for one game. It needs the files of that game
 240ptestsuite	A test program for screens
 aleck64,exl100,namcos23,pcv2,sordm5	A console without an id in the vault yet. The person chooses one on import
 sharpmz	Holds games of several Sharp MZ models, which are consoles of their own

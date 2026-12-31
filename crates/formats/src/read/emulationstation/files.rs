@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 /// The names in one folder, by their lower case form.
 type Names = HashMap<String, Vec<String>>;
 
-pub(super) struct Files {
+pub(in crate::read) struct Files {
     /// Canonical folders that nothing may lead out of.
     bases: Vec<PathBuf>,
     listed: HashMap<PathBuf, Names>,

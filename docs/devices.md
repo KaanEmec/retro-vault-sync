@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 45 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 54 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -39,7 +39,14 @@ The app has rules to export to 45 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Beacon](devices/folders.md#beacon) | Android | unknown | Not tried |
+| [Console Launcher](devices/folders.md#console-launcher) | Android | 2.0.0-beta.8.9 | Not tried |
+| [Lemuroid](devices/folders.md#lemuroid) | Android | 1.17.0 | Not tried |
+| [NeoStation](devices/folders.md#neostation) | Android, Windows, Linux, macOS | 1.0.0-rc.2 | Not tried |
 | [Plain folders](devices/folders.md#plain-folders) | Windows, macOS, Linux, Android, a device's card or drive | 1 | Not tried |
+| [RESET Collection](devices/folders.md#reset-collection) | Android | 2.0 | Not tried |
+| [RetroFrame](devices/folders.md#retroframe) | Android | 0.22.0 | Not tried |
+| [RGLauncher (Anbernic)](devices/folders.md#rglauncher-anbernic) | Android | unknown | Not tried |
 
 ## [Handheld firmware with picture folders](devices/handheld-firmware.md)
 
@@ -70,6 +77,13 @@ The app has rules to export to 45 targets. None of them has been tried on the re
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
 | [muOS](devices/muos.md#muos) | a device's card or drive | 2612 | Not tried |
+
+## [Pegasus](devices/pegasus.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [Pegasus](devices/pegasus.md#pegasus) | Windows, macOS, Linux | alpha16-113 | Not tried |
+| [Pegasus on Android](devices/pegasus.md#pegasus-on-android) | Android | alpha16-113 | Not tried |
 
 ## [Players with playlists](devices/playlists.md)
 

@@ -369,6 +369,11 @@ impl Report {
         Ok(report.and_then(|report| serde_json::from_value(report).ok()))
     }
 
+    /// What the person has to know before anything else.
+    pub fn first_line(&self) -> Option<String> {
+        self.notices.contains(&Notice::OnlyGames).then(|| Notice::OnlyGames.text())
+    }
+
     /// Text for a bug report, without titles, file names and paths.
     pub fn without_names(&self) -> String {
         let mut lines = vec![
