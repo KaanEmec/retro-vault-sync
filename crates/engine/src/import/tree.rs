@@ -4,14 +4,16 @@ use super::arcade;
 use super::saves;
 use super::source::Lists;
 use crate::Result;
-use crate::group::{self, Consoles, DiscSet, Game, Grouped};
+use crate::group::discs::MAX_SHEET;
+use crate::group::{self, Consoles, DiscSet, Game, Grouped, Role};
 use crate::identify;
 use crate::progress::Progress;
 use crate::scan::{Listed, Scan, note, scan_only};
 use formats::arcade::{has_sets, known_dependency};
+use formats::descriptors;
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
-use formats::paths::{file_name, join, parent, slashed, stem};
-use std::collections::HashSet;
+use formats::paths::{extension, file_name, join, parent, resolve, slashed, stem};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(super) struct Tree {
@@ -57,6 +59,9 @@ impl Tree {
                     found_more |=
                         listed.add(&part.name) | listed.add(&join(&game.folder, &part.name));
                 }
+            }
+            for sheet in tree.sheets_of_tracks(library) {
+                found_more |= listed.add(&sheet);
             }
             for set in tree.needed_sets(library, &needed, lists) {
                 found_more |= listed.add(&set);
@@ -156,6 +161,42 @@ impl Tree {
                 || folders.contains(parent(path)) && known_dependency(&set).is_some()
         };
         self.scan.unlisted.iter().flatten().filter(is_needed).cloned().collect()
+    }
+
+    /// Sheets that no list names, but that name a listed track: a list can start `track01.bin`
+    /// of a disc with a `disc.gdi`.
+    fn sheets_of_tracks(&self, library: &SourceLibrary) -> Vec<String> {
+        let is_sheet = |path: &&String| matches!(extension(path).as_str(), "cue" | "gdi");
+        let mut sheets: Vec<&String> =
+            self.scan.unlisted.iter().flatten().filter(is_sheet).collect();
+        // A disc can have both. Only a GDI knows where the tracks of a Dreamcast disc lie.
+        sheets.sort_by_key(|path| extension(path) != "gdi");
+        let mut sheet_of: HashMap<String, &String> = HashMap::new();
+        for sheet in sheets {
+            for track in self.tracks_of(sheet) {
+                sheet_of.entry(track).or_insert(sheet);
+            }
+        }
+        let has_sheet = |game: &Game| game.parts.iter().any(|part| part.role == Role::Descriptor);
+        let find = |entry: &SourceEntry| {
+            let path = self.relative(&entry.path)?;
+            let sheet = sheet_of.get(&path.to_lowercase())?;
+            let game = self.grouped.launched(&self.scan, &path)?;
+            (!has_sheet(&game)).then(|| sheet.to_string())
+        };
+        library.entries.iter().filter_map(find).collect()
+    }
+
+    /// The files that a sheet names, in lower case.
+    fn tracks_of(&self, sheet: &str) -> Vec<String> {
+        let full = self.scan.full_path(sheet);
+        let is_sheet = std::fs::metadata(&full).is_ok_and(|file| file.len() <= MAX_SHEET);
+        let bytes = is_sheet.then(|| std::fs::read(&full).ok()).flatten().unwrap_or_default();
+        let kind = descriptors::kind_of(sheet);
+        let tracks = kind.and_then(|kind| descriptors::parse(kind, file_name(sheet), &bytes).ok());
+        let tracks = tracks.unwrap_or_default();
+        let tracks = tracks.iter().filter_map(|track| resolve(parent(sheet), &track.path()));
+        tracks.map(|track| track.to_lowercase()).collect()
     }
 
     /// The system that an entry names. Its folder can lie in the folder of another system.

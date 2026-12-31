@@ -4,6 +4,10 @@
 use crate::support::*;
 use engine::catalog::releases::Release;
 use engine::import::{Choices, Source};
+#[cfg(windows)]
+use engine::import::{Lists, Request};
+#[cfg(windows)]
+use engine::reference::Reference;
 use fixtures::{Snapshot, png};
 use formats::model::{Field, MediaType};
 use tempfile::{TempDir, tempdir};
@@ -358,4 +362,92 @@ fn a_disc_on_another_drive_keeps_its_title_and_a_missing_one_is_no_game() {
     assert_eq!(titles, ["Quest", "Quest"]);
     let codes: Vec<&str> = library.notes.iter().map(|note| note.code.as_str()).collect();
     assert_eq!(codes, ["entry-without-file"]);
+}
+
+/// The second folder of "Sony Playstation" once had the name of the next console.
+#[cfg(windows)]
+#[test]
+fn games_of_one_platform_on_two_drives_keep_their_console() {
+    let one =
+        game_row("a1", "Tide", r"E:\psx\Tide.chd") + &game_row("a2", "Sea", r"F:\psx\Sea.chd");
+    let two = game_row("b1", "Orbit", r"E:\ps2\Orbit.iso");
+    let lists = [("Sony Playstation", one), ("Sony Playstation 2", two)];
+    let drive = drive_with(&lists, &["E/psx/Tide.chd", "F/psx/Sea.chd", "E/ps2/Orbit.iso"]);
+    let mut found = formats::detect::detect(&drive.path().join("LaunchBox")).remove(0);
+    found.moved.insert(r"E:\".into(), drive.path().join("E"));
+    // Windows takes this form of a path as another drive.
+    let other = format!(r"\\?\{}", drive.path().join("F").display());
+    found.moved.insert(r"F:\".into(), other.into());
+    let request = Request { chosen: drive.path().join("LaunchBox"), found, media: None };
+    let lists = Lists { reference: &Reference::none(), arcade: &[] };
+    let source = Source::read(request, lists, &()).unwrap();
+    let expected = [("ps2", "Orbit.iso"), ("psx", "Sea.chd"), ("psx", "Tide.chd")];
+    assert_eq!(comes_in(&source), pairs(&expected));
+}
+
+/// LaunchBox can list a track, and the sheet that names the others has any name.
+#[test]
+fn a_listed_track_brings_the_sheet_that_names_it() {
+    let list = game_row("a1", "Sky", r"..\Roms\Sky\track01.bin")
+        + &game_row("a2", "Sea", r"..\Roms\Sea\one.bin");
+    let files = [
+        "Roms/Sky/track01.bin",
+        "Roms/Sky/track02.raw",
+        "Roms/Sea/one.bin",
+        "Roms/Sea/two.bin",
+        "Roms/Sea/other.bin",
+    ];
+    let drive = drive_with(&[("Sega Dreamcast", list)], &files);
+    let sheet = |path: &str, text: &str| fixtures::write(drive.path(), path, text.as_bytes());
+    let cue = |names: &[&str]| {
+        let track = |(at, name): (usize, &&str)| {
+            format!(
+                "FILE \"{name}\" BINARY\n  TRACK 0{} MODE1/2352\n    INDEX 01 00:00:00\n",
+                at + 1
+            )
+        };
+        names.iter().enumerate().map(track).collect::<String>()
+    };
+    sheet("Roms/Sky/disc.gdi", "2\n1 0 4 2352 track01.bin 0\n2 450 0 2352 track02.raw 0\n");
+    // The same disc once more, for another emulator.
+    sheet("Roms/Sky/a.cue", &cue(&["track01.bin", "track02.raw"]));
+    sheet("Roms/Sea/disc.cue", &cue(&["ONE.bin", "two.bin"]));
+    sheet("Roms/Sea/a.cue", &cue(&["other.bin"]));
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let (_dir, vault) = new_vault();
+    import(&vault, &source);
+    let parts = |title: &str| -> Vec<String> {
+        game(&vault, title).parts.iter().map(|part| part.name.clone()).collect()
+    };
+    assert_eq!(parts("Sky"), ["disc.gdi", "track01.bin", "track02.raw"]);
+    assert_eq!(parts("Sea"), ["disc.cue", "one.bin", "two.bin"]);
+    assert_eq!(games(&vault).len(), 2);
+}
+
+#[test]
+fn a_listed_playlist_brings_discs_that_lie_outside_its_folder() {
+    let list = game_row("a1", "Quest", r"..\Roms\m3u\Quest.m3u");
+    let files = ["Roms/discs/A.chd", "Roms/discs/B.chd", "Roms/discs/Other.chd"];
+    let drive = drive_with(&[("Sony Playstation", list)], &files);
+    fixtures::write(drive.path(), "Roms/m3u/Quest.m3u", b"../discs/A.chd\r\n..\\discs\\b.chd\r\n");
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert!(!codes(&source).contains(&"missing-part"), "{:?}", source.notes);
+    let (_dir, vault) = new_vault();
+    import(&vault, &source);
+    let parts: Vec<String> =
+        game(&vault, "Quest").parts.iter().map(|part| part.name.clone()).collect();
+    assert_eq!(parts, ["m3u/Quest.m3u", "discs/A.chd", "discs/B.chd"]);
+}
+
+#[test]
+fn the_first_of_two_platforms_with_one_file_gives_the_console() {
+    let arcade = game_row("a1", "Orbit", r"..\Roms\orbit.zip");
+    let own = game_row("b1", "Orbit too", r"..\Roms\orbit.zip");
+    let drive = drive_with(&[("Arcade", arcade), ("SNK Neo Geo MVS", own)], &["Roms/orbit.zip"]);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let note = source.notes.iter().find(|note| note.code == "same-file").unwrap();
+    assert!(note.text.ends_with("one game of Arcade, not of SNK Neo Geo MVS."), "{}", note.text);
+    let (_dir, vault) = new_vault();
+    import(&vault, &source);
+    assert_eq!(game(&vault, "Orbit").system, "arcade");
 }

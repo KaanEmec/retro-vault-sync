@@ -103,6 +103,12 @@ impl<'a> Places<'a> {
         path
     }
 
+    /// Whether a folder is or holds the LaunchBox folder or a drive, so it is no game.
+    pub fn is_shared(&self, folder: &Path) -> bool {
+        let holds = |base: &Path| base.starts_with(folder);
+        folder.parent().is_none() || holds(self.root) || self.moved.values().any(|base| holds(base))
+    }
+
     /// Whether a path leads to a file or folder. Asking Windows for each one is slow.
     pub fn is_there(&self, path: &Path) -> bool {
         let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
@@ -264,18 +270,26 @@ fn split(written: &str) -> Written<'_> {
     Written::Relative(parts(written))
 }
 
-fn parts(text: &str) -> Vec<&str> {
+pub(super) fn parts(text: &str) -> Vec<&str> {
     text.split(['\\', '/']).filter(|part| !part.is_empty() && *part != ".").collect()
 }
 
 /// The folders that hold the games of one platform: the deepest one for all its games on a
 /// drive. Other things can lie there too.
-pub(super) fn folders(files: &[&Path]) -> Vec<PathBuf> {
+pub(super) fn folders(files: &[PathBuf]) -> Vec<PathBuf> {
     let mut drives: BTreeMap<Option<Component>, Vec<&Path>> = BTreeMap::new();
     for folder in files.iter().filter_map(|file| file.parent()) {
         drives.entry(folder.components().next()).or_default().push(folder);
     }
     drives.values().filter_map(|folders| common(folders)).collect()
+}
+
+/// The drive or share of a folder, such as `F:`.
+pub(super) fn drive(folder: &Path) -> String {
+    folder.components().next().map_or_else(String::new, |drive| {
+        let drive = drive.as_os_str().to_string_lossy();
+        drive.trim_start_matches(r"\\?\").to_string()
+    })
 }
 
 fn common(folders: &[&Path]) -> Option<PathBuf> {
