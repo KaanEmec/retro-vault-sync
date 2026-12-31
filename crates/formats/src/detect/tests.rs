@@ -444,3 +444,12 @@ fn one_place_that_fits_two_names_is_not_two_launchers() {
     let (_, others) = choose(detect(&card), |found| found.product == "es-de");
     assert_eq!(products(&others), ["arkos"]);
 }
+
+#[test]
+fn es_de_comes_before_launchbox_in_one_folder() {
+    let library = library(&["ES-DE/settings/es_settings.xml"]);
+    add(library.path(), signs_of("launchbox"));
+    let found = detect(library.path());
+    let products: Vec<&str> = found.iter().map(|one| one.product.as_str()).collect();
+    assert_eq!(products, ["es-de", "launchbox"]);
+}
