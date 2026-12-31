@@ -2,8 +2,7 @@
 # The only source is a guide by a user: a person chooses the folder of each console. For pictures, the
 # guide lets Skraper write a game list and a folder `images` into each console folder, as for Recalbox,
 # and wants the console folders in the card's root. The export doesn't write those, so it keeps the
-# folder `ROMs` of the guide's own steps for games. In the root, a console folder such as `android`
-# would be Android's own.
+# folder `ROMs` of the guide's own steps for games.
 # Nothing says that it looks into subfolders, so all games lie directly in the console folder.
 id = "rglauncher"
 name = "RGLauncher (Anbernic)"
