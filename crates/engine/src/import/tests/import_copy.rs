@@ -573,3 +573,50 @@ fn system_files_and_overrides_arrive_without_any_password() {
     let again = planned(&read(dir.path()), &Choices::default(), Some(&vault));
     assert_eq!((again.needed_bytes, again.blockers.len()), (0, 1));
 }
+
+#[test]
+fn import_copies_the_saves_of_a_handheld_into_the_vault_and_leaves_the_card_as_it_was() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            (".userdata/shared/GB-gambatte/Orbit.gb.st0", b"orbit state"),
+            (".userdata/shared/game_logs.sqlite", b""),
+        ],
+    );
+    let before = Snapshot::take(&card);
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    let report = import(&vault, &source);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+    let saves = report.saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 2));
+    let games = vault.catalog.releases(&vault.catalog.all_releases().unwrap()).unwrap();
+    let orbit = games.iter().find(|game| game.title() == "Orbit").unwrap();
+    let mut copies: Vec<_> = vault
+        .catalog
+        .save_copies(orbit.id)
+        .unwrap()
+        .into_iter()
+        .map(|copy| (copy.name, copy.kind.as_str(), fs::read(vault.resolve(&copy.path).unwrap()).unwrap()))
+        .collect();
+    copies.sort();
+    assert_eq!(
+        copies,
+        [
+            ("Orbit.gb.sav".to_string(), "save", b"orbit battery".to_vec()),
+            ("Orbit.gb.st0".to_string(), "state", b"orbit state".to_vec()),
+        ]
+    );
+
+    // The same saves again add nothing. A changed one comes as a new copy beside the old one.
+    write(&card, "Saves/GB/Orbit.gb.sav", b"orbit battery, later");
+    let again = import(&vault, &read(&card));
+    assert_eq!(again.saves.unwrap().in_vault, 2);
+    assert_eq!(vault.catalog.save_copies(orbit.id).unwrap().len(), 3);
+}

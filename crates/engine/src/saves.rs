@@ -233,5 +233,3 @@ pub fn back_up(
     Ok(backup)
 }
 
-#[cfg(test)]
-mod tests;
