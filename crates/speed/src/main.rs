@@ -294,7 +294,7 @@ fn update_work(
     let files: usize = update.gone.iter().map(|game| game.files.len()).sum();
     let wanted = (imported.len(), 2 * imported.len());
     expect("games and files no longer chosen", (update.gone.len(), files), wanted)?;
-    changes_back_work(vault, card, &update, results)
+    changes_back_work(vault, card, (&request, &update), results)
 }
 
 /// Every chosen game was played on the card and is a favourite there. Its lists are read apart
@@ -302,7 +302,7 @@ fn update_work(
 fn changes_back_work(
     vault: &Vault,
     card: &Path,
-    update: &export::Plan,
+    (request, update): (&export::Request, &export::Plan),
     results: &mut Results,
 ) -> Result<()> {
     let mut files: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
@@ -353,7 +353,25 @@ fn changes_back_work(
     let again = results.time("changes back: compare 100,000 games again", 30_000, 2, |_| {
         Ok(export::changes_back::take(vault, update, &read, &())?)
     })?;
-    expect("games played again", (again.favourites, again.played, again.questions), (0, 0, 0))
+    expect("games played again", (again.favourites, again.played, again.questions), (0, 0, 0))?;
+
+    // Played once more. The review of the update plans, brings back and plans again, as the
+    // window does.
+    for path in lists.keys() {
+        let place = card.join(path);
+        let text = fs::read_to_string(&place)?;
+        fs::write(place, text.replace("<playcount>2</playcount>", "<playcount>3</playcount>"))?;
+    }
+    let name = "update review: plan, bring back, plan again";
+    let brought = results.time(name, 180_000, 1, |_| {
+        let plan = export::plan::plan(vault, request.clone(), &())?;
+        let brought = export::changes_back::from_plan(vault, &plan, &())?;
+        if brought.changed_vault() {
+            export::plan::plan(vault, request.clone(), &())?;
+        }
+        Ok(brought)
+    })?;
+    expect("games played once more", brought.played, games)
 }
 
 /// Adds lines for files of every game to the card's record, up to a million. Few of them are

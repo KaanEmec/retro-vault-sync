@@ -355,7 +355,7 @@ fn review(
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
     let blockers = blockers(app, &plan, &request.accepted_risks);
-    let rows = system_files::rows(&vault, Some(&plan.target))?;
+    let rows = system_files::rows(vault, Some(&plan.target))?;
     let warnings: Vec<ExportWarning> =
         plan.checks.warnings.iter().map(|found| warning(&plan, found, &rows)).collect();
     let conflicts: Vec<Conflict> = conflicts(&plan).collect();
@@ -400,7 +400,7 @@ fn review(
             plan.files.iter().filter(|f| f.renamed_from.is_some()).count(),
         ),
         warnings,
-        covers: covers::covers(&vault, &plan)?,
+        covers: covers::covers(vault, &plan)?,
         not_known: plan
             .checks
             .not_known
