@@ -6,13 +6,16 @@ use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
 use crate::{Error, Result};
-use formats::model::{Field, MediaType};
+use formats::model::{Field, Fields, MediaType};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 
 /// The group of pictures that nobody could place. Linking one doesn't make it the main one
 /// of a game that has another.
 pub const UNMATCHED: &str = "unmatched-media";
+/// Games that a changed database would match differently. Settings asks about them right
+/// after the change, so they never wait in Needs attention, also when they were kept (D-103).
+pub const DATABASE_UPDATE: &str = "database-update";
 
 /// The group of what a site online suggests for a game that it found only by name. A yes never
 /// replaces anything: a detail is filled only while it is empty, and a picture comes beside the
@@ -63,6 +66,9 @@ pub enum Proposal {
     Fetched { path: String, kind: MediaType, region: Option<String>, source: Option<i64> },
     /// Make a copy of a save the newest one. Both copies stay either way.
     Save { copy: i64 },
+    /// Another entry of a game database, with the title, region and revision that it gives.
+    /// They replace only guesses: the person's edits and a library's values stay.
+    Match { matched: Match, values: Fields },
 }
 
 #[derive(Debug, Clone)]
@@ -124,13 +130,44 @@ impl Catalog {
         Ok(!found.is_empty())
     }
 
-    /// Questions in one state, group by group.
+    /// Whether the person said yes to a title for the game, which made its match theirs.
+    pub fn accepted_title(&self, release: i64) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM questions WHERE release_id = ?1 AND state = 'accepted'
+               AND grp IN ('file-name-match', 'database-match') LIMIT 1",
+            [release],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
+    }
+
+    /// Questions in one state, group by group, for Needs attention: without those of
+    /// [`DATABASE_UPDATE`].
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {
         self.rows(
-            "SELECT * FROM questions WHERE state = ?1 ORDER BY grp, id",
-            [state.as_str()],
+            "SELECT * FROM questions WHERE state = ?1 AND grp != ?2 ORDER BY grp, id",
+            [state.as_str(), DATABASE_UPDATE],
             question,
         )
+    }
+
+    /// The open questions of [`DATABASE_UPDATE`], game by game.
+    pub fn database_updates(&self) -> Result<Vec<Question>> {
+        self.rows(
+            "SELECT * FROM questions WHERE state = 'open' AND grp = ?1 ORDER BY release_id, id",
+            [DATABASE_UPDATE],
+            question,
+        )
+    }
+
+    /// Forgets what a database change asked about a game and nobody answered: a newer look-up
+    /// replaces it.
+    pub(crate) fn forget_database_updates(&self, release: i64) -> Result<()> {
+        self.execute(
+            "DELETE FROM questions WHERE state = 'open' AND grp = ?1 AND release_id = ?2",
+            (DATABASE_UPDATE, release),
+        )?;
+        Ok(())
     }
 
     /// Notes which game a question is about, once the person has picked it.
@@ -203,11 +240,7 @@ impl Catalog {
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
                     before.matches.push((release, self.matches(&[release])?.remove(&release)));
-                    let mut matched = matched.clone();
-                    if matched.algo == "name" {
-                        matched.algo = ANSWER.into();
-                    }
-                    self.set_match(release, &matched)?;
+                    self.set_match(release, &accepted(matched))?;
                 }
                 let value = FieldValue {
                     imported: Some(value.clone()),
@@ -217,6 +250,20 @@ impl Catalog {
                 };
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
+            }
+            Proposal::Match { matched, values } => {
+                before.matches.push((release, self.matches(&[release])?.remove(&release)));
+                self.set_match(release, &accepted(matched))?;
+                for (&field, value) in values {
+                    let current = self.field(release, field)?;
+                    if current.is_personal() || current.source.is_some() {
+                        continue;
+                    }
+                    before.fields.push((release, field, current.clone()));
+                    let value = FieldValue { imported: Some(value.clone()), raw: None, ..current };
+                    self.put_field(release, field, &value)?;
+                }
+                Ok(())
             }
             Proposal::Media(new)
                 if question.group == UNMATCHED || is_name_match(&question.group) =>
@@ -230,7 +277,18 @@ impl Catalog {
             Proposal::Save { copy } => self.make_newest(*copy, before),
         }
     }
+}
 
+/// A match by name that the person said yes to counts as their answer.
+fn accepted(matched: &Match) -> Match {
+    let mut matched = matched.clone();
+    if matched.algo == "name" {
+        matched.algo = ANSWER.into();
+    }
+    matched
+}
+
+impl Catalog {
     /// Whether a question about this subject was asked, whatever its answer.
     pub(crate) fn is_asked(&self, subject: &str) -> Result<bool> {
         let found: Vec<i64> =

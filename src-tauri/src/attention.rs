@@ -261,7 +261,7 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
 fn picture(proposal: &Proposal) -> Option<i64> {
     match proposal {
         Proposal::Media(media) => Some(media.file),
-        Proposal::Field { .. } | Proposal::Fetched { .. } | Proposal::Save { .. } => None,
+        Proposal::Field { .. } | Proposal::Fetched { .. } | Proposal::Match { .. } | Proposal::Save { .. } => None,
     }
 }
 
@@ -300,6 +300,16 @@ fn question(
             // The window shows both as a suggested match.
             let kind = if from_database { FILE_NAME_MATCH } else { "field" };
             (kind, current, incoming, evidence)
+        }
+        // Settings asks these, right after a database changed (D-103).
+        Proposal::Match { values, .. } => {
+            let incoming = QuestionSide {
+                text: values.get(&Field::Title).cloned().unwrap_or_default(),
+                field: Some(Field::Title),
+                file_id: None,
+                source: Some("Game database".into()),
+            };
+            ("field", None, incoming, "A changed game database knows the file by this title.")
         }
         Proposal::Media(NewMedia { file, kind, source: from, .. }) => {
             let current = game.and_then(|game| main_picture(game, kind, &source));

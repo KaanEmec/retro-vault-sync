@@ -4,6 +4,7 @@
 //! library.sqlite   the catalog
 //! roms/<system>/   bios/<system>/   configs/<emulator>/<preset>/   media/<system>/<kind>/
 //! backups/         snapshots of the catalog
+//! databases/       game databases that the person added
 //! cache/           can be deleted at any time
 //! ```
 
@@ -11,6 +12,7 @@ use crate::catalog::files::check_relative;
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::drive::within;
 use crate::error::IoPath;
+use crate::reference::database_files;
 use crate::{Error, Result, backup, bin, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
@@ -18,7 +20,8 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-/// Folders with managed files. `backups` and `cache` hold nothing the catalog lists.
+/// Folders with managed files. `backups`, `databases` and `cache` hold nothing the catalog
+/// lists.
 pub const FILE_FOLDERS: [&str; 5] = ["roms", "bios", "configs", "media", "saves"];
 const LOCK_NAME: &str = ".vault.lock";
 
@@ -121,10 +124,11 @@ impl Vault {
         Ok(place)
     }
 
-    /// Bytes of all managed files, the catalog, its backups and the cache.
+    /// Bytes of all managed files, the catalog, its backups, the added databases and the cache.
     pub fn size(&self) -> Result<u64> {
         let mut bytes = self.catalog.file_bytes()?;
-        let mut folders = vec![self.root.join("backups"), self.root.join("cache")];
+        let mut folders =
+            ["backups", database_files::FOLDER, "cache"].map(|f| self.root.join(f)).to_vec();
         for entry in fs::read_dir(&self.root).at(&self.root)?.flatten() {
             bytes +=
                 entry.metadata().map_or(0, |about| if about.is_file() { about.len() } else { 0 });
