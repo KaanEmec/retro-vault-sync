@@ -5,6 +5,7 @@
 //! [`report::Report`] says what the destination won't show, before and after.
 pub mod artwork;
 mod assign;
+pub mod changes_back;
 pub mod check;
 mod consoles;
 pub mod destinations;

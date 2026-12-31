@@ -1,0 +1,293 @@
+use super::*;
+use crate::catalog::edits::Edit;
+use crate::catalog::questions::QuestionState;
+use crate::export::destinations::remember_export;
+use crate::export::testing::{on_device, one_file, planned, whole, write};
+use crate::testing::vault;
+use fixtures::Snapshot;
+use std::fs;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+
+const LIST: &str = "roms/gba/gamelist.xml";
+
+struct Card {
+    _dir: TempDir,
+    vault: Vault,
+    card: PathBuf,
+    destination: i64,
+    kite: i64,
+    orbit: i64,
+}
+
+/// Two games of the Game Boy Advance exported to a ROCKNIX card that the vault remembers.
+fn remembered() -> Card {
+    remembered_at("rocknix")
+}
+
+fn remembered_at(target: &str) -> Card {
+    let (dir, vault) = vault();
+    let [kite, orbit] = ["Kite", "Orbit"]
+        .map(|title| vault.catalog.add_release(&one_file(&vault, "gba", title, "gba")).unwrap());
+    let card = dir.path().join("card");
+    let destination = export_to(&vault, &card, target, "Handheld");
+    Card { _dir: dir, vault, card, destination, kite, orbit }
+}
+
+/// Exports the Game Boy Advance to a new folder and remembers it.
+fn export_to(vault: &Vault, card: &Path, target: &str, name: &str) -> i64 {
+    fs::create_dir_all(card).unwrap();
+    let request = on_device(vault, whole(target, card, &["gba"]));
+    let (operation, _) = write(vault, planned(vault, &request), &()).unwrap();
+    remember_export(vault, operation, name).unwrap()
+}
+
+impl Card {
+    fn bring(&self) -> Brought {
+        bring(&self.vault, self.destination, &()).unwrap()
+    }
+
+    /// Brings the changes back, then updates the card as the window does.
+    fn update(&self) -> Brought {
+        update_card(&self.vault, self.destination)
+    }
+
+    fn shown(&self, game: i64, field: Field) -> Option<String> {
+        self.vault.catalog.field(game, field).unwrap().shown().map(String::from)
+    }
+
+    fn list(&self) -> String {
+        fs::read_to_string(self.card.join(LIST)).unwrap()
+    }
+}
+
+fn update_card(vault: &Vault, destination: i64) -> Brought {
+    let brought = bring(vault, destination, &()).unwrap();
+    let request = update::request(vault, destination).unwrap();
+    write(vault, planned(vault, &request), &()).unwrap();
+    brought
+}
+
+/// Sets a value in the entry of a game in a list, as the launcher does while playing.
+fn play(card: &Path, list: &str, file: &str, tag: &str, value: &str) {
+    let place = card.join(list);
+    let text = fs::read_to_string(&place).unwrap();
+    let mut games: Vec<String> = text.split("</game>").map(String::from).collect();
+    let game = games.iter_mut().find(|game| game.contains(&format!("<path>./{file}</path>")));
+    let game = game.unwrap_or_else(|| panic!("{file} isn't in {text}"));
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    match game.find(&open) {
+        Some(start) => {
+            let end = game[start..].find(&close).unwrap() + start;
+            game.replace_range(start + open.len()..end, value);
+        }
+        None => game.push_str(&format!("\t{open}{value}{close}\n\t")),
+    }
+    fs::write(place, games.join("</game>")).unwrap();
+}
+
+#[test]
+fn changes_back_a_favourite_set_on_the_handheld_is_in_the_vault_after_an_update() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    let brought = card.update();
+    assert_eq!((brought.favourites, brought.played, brought.titles), (1, 0, 0));
+    assert_eq!(card.shown(card.kite, Field::Favorite).as_deref(), Some("true"));
+    assert!(card.vault.catalog.field(card.kite, Field::Favorite).unwrap().is_personal());
+    assert_eq!(card.shown(card.orbit, Field::Favorite), None);
+    assert!(card.list().contains("<favorite>true</favorite>"), "{}", card.list());
+
+    // Taken off there, it is taken off in the vault. The launcher leaves out a mark that is off.
+    let list = card.list().replace("<favorite>true</favorite>", "");
+    fs::write(card.card.join(LIST), list).unwrap();
+    assert_eq!(card.update().favourites, 1);
+    assert_eq!(card.shown(card.kite, Field::Favorite).as_deref(), Some("false"));
+}
+
+#[test]
+fn changes_back_a_favourite_taken_off_in_the_vault_stays_off() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    card.update();
+    card.vault.catalog.edit(&[card.kite], Field::Favorite, &Edit::Set("false".into())).unwrap();
+    // The card keeps the mark that it had, and nothing changed there since.
+    assert_eq!(card.update().favourites, 0);
+    assert_eq!(card.shown(card.kite, Field::Favorite).as_deref(), Some("false"));
+}
+
+#[test]
+fn changes_back_two_updates_in_a_row_count_the_same_play_time_once() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "playcount", "3");
+    play(&card.card, LIST, "Kite.gba", "gametime", "600");
+    play(&card.card, LIST, "Kite.gba", "lastplayed", "20261230T201500");
+    assert_eq!(card.update().played, 1);
+    let counts = |card: &Card| {
+        let fields = [Field::PlayCount, Field::PlayTime, Field::LastPlayed];
+        let [count, time, last] = fields.map(|field| card.shown(card.kite, field).unwrap());
+        (count, time, last)
+    };
+    let first = ("3".to_string(), "600".to_string(), "2026-12-30T20:15:00".to_string());
+    assert_eq!(counts(&card), first);
+    assert_eq!(card.update().played, 0);
+    assert_eq!(counts(&card), first);
+
+    // Played again: only what was played since counts.
+    play(&card.card, LIST, "Kite.gba", "playcount", "5");
+    play(&card.card, LIST, "Kite.gba", "gametime", "900");
+    card.update();
+    assert_eq!((counts(&card).0, counts(&card).1), ("5".into(), "900".into()));
+
+    // A reset or a card from a backup counts lower. It takes nothing away, and what is played
+    // after it counts.
+    play(&card.card, LIST, "Kite.gba", "playcount", "1");
+    play(&card.card, LIST, "Kite.gba", "gametime", "100");
+    assert_eq!(card.update().played, 0);
+    assert_eq!((counts(&card).0, counts(&card).1), ("5".into(), "900".into()));
+    play(&card.card, LIST, "Kite.gba", "playcount", "2");
+    play(&card.card, LIST, "Kite.gba", "gametime", "160");
+    card.update();
+    assert_eq!((counts(&card).0, counts(&card).1), ("6".into(), "960".into()));
+}
+
+#[test]
+fn changes_back_adds_up_the_plays_of_two_destinations() {
+    let card = remembered();
+    let other = card.card.with_file_name("other");
+    let second = export_to(&card.vault, &other, "rocknix", "Second handheld");
+    play(&card.card, LIST, "Kite.gba", "playcount", "3");
+    play(&other, LIST, "Kite.gba", "playcount", "2");
+    card.update();
+    update_card(&card.vault, second);
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("5"));
+    // Each card keeps its own count, and the next updates add nothing.
+    card.update();
+    update_card(&card.vault, second);
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("5"));
+
+    // A game that comes to a card later starts there with the vault's count.
+    let third = card.card.with_file_name("third");
+    let later = export_to(&card.vault, &third, "rocknix", "Third handheld");
+    assert!(fs::read_to_string(third.join(LIST)).unwrap().contains("<playcount>5</playcount>"));
+    play(&third, LIST, "Kite.gba", "playcount", "6");
+    update_card(&card.vault, later);
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("6"));
+}
+
+#[test]
+fn changes_back_an_edited_title_in_the_vault_is_never_replaced_without_a_question() {
+    let card = remembered();
+    card.vault.catalog.edit(&[card.kite], Field::Title, &Edit::Set("My Kite".into())).unwrap();
+    // The card still shows the title from before the edit. The export made it, so it is no
+    // change.
+    assert_eq!(card.bring().titles, 0);
+    card.update();
+    assert!(card.list().contains("<name>My Kite</name>"), "{}", card.list());
+
+    play(&card.card, LIST, "Kite.gba", "name", "Kite DX");
+    play(&card.card, LIST, "Orbit.gba", "name", "Orbit Deluxe");
+    assert_eq!(card.bring().titles, 2);
+    assert_eq!(card.shown(card.kite, Field::Title).as_deref(), Some("My Kite"));
+    assert_eq!(card.shown(card.orbit, Field::Title).as_deref(), Some("Orbit"));
+    // The same title is asked about once.
+    assert_eq!(card.bring().titles, 0);
+
+    let asked = card.vault.catalog.questions(QuestionState::Open).unwrap();
+    let kite = asked.iter().find(|question| question.release == Some(card.kite)).unwrap();
+    assert_eq!(kite.group, DESTINATION_TITLE);
+    card.vault.catalog.answer(&[kite.id], QuestionState::Accepted).unwrap();
+    let title = card.vault.catalog.field(card.kite, Field::Title).unwrap();
+    assert_eq!((title.shown(), title.imported.as_deref()), (Some("Kite DX"), Some("Kite")));
+}
+
+#[test]
+fn changes_back_a_title_that_the_export_shortened_is_no_change() {
+    let card = remembered_at("minui");
+    let long = "Kite ".repeat(60);
+    let long = long.trim();
+    card.vault.catalog.edit(&[card.kite], Field::Title, &Edit::Set(long.into())).unwrap();
+    card.update();
+    let map = fs::read_to_string(card.card.join("Roms/Game Boy Advance (GBA)/map.txt"));
+    assert!(map.as_ref().is_ok_and(|map| map.contains("Kite") && !map.contains(long)), "{map:?}");
+    let brought = card.bring();
+    assert_eq!(brought.titles, 0);
+    let cannot = [Field::Favorite, Field::PlayCount, Field::PlayTime, Field::LastPlayed];
+    assert_eq!(brought.cannot, cannot);
+}
+
+#[test]
+fn changes_back_never_takes_a_game_that_the_cards_record_doesnt_name_for_this_vault() {
+    let card = remembered();
+    // The record names Kite's file for another vault, as after an export from it.
+    let record = card.card.join(".retro-vault-sync/manifest.tsv");
+    let text = fs::read_to_string(&record).unwrap();
+    let kite = format!("{}/{}/", card.vault.id(), card.kite);
+    let other = "00000000-0000-0000-0000-000000000000/1/";
+    fs::write(&record, text.replace(&kite, other)).unwrap();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    play(&card.card, LIST, "Kite.gba", "playcount", "4");
+    play(&card.card, LIST, "Orbit.gba", "favorite", "true");
+    let brought = card.bring();
+    assert_eq!((brought.favourites, brought.played), (1, 0));
+    assert_eq!(card.shown(card.kite, Field::Favorite), None);
+    assert_eq!(card.shown(card.kite, Field::PlayCount), None);
+    assert_eq!(card.shown(card.orbit, Field::Favorite).as_deref(), Some("true"));
+}
+
+#[test]
+fn changes_back_reads_the_card_and_never_writes_there() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    let before = Snapshot::take(&card.card);
+    card.bring();
+    assert!(before.diff(&Snapshot::take(&card.card)).is_empty());
+}
+
+#[test]
+fn changes_back_never_reads_a_clone_as_the_destination() {
+    let card = remembered();
+    // The record at the place names another export: a clone of the card from before.
+    let record = card.card.join(".retro-vault-sync/manifest.tsv");
+    let token = card.vault.catalog.destination(card.destination).unwrap().token.unwrap();
+    let text = fs::read_to_string(&record).unwrap().replacen(&token, "0123456789abcdef", 1);
+    fs::write(&record, text).unwrap();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    let refused = bring(&card.vault, card.destination, &());
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    assert_eq!(card.shown(card.kite, Field::Favorite), None);
+}
+
+#[test]
+fn changes_back_is_one_change_that_undo_takes_back() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    play(&card.card, LIST, "Orbit.gba", "playcount", "2");
+    card.bring();
+    let change = card.vault.catalog.last_change().unwrap().unwrap();
+    assert_eq!((change.action.as_str(), change.games), ("changes_back", 2));
+    crate::manage::undo(&card.vault, change.id).unwrap();
+    assert_eq!(card.shown(card.kite, Field::Favorite), None);
+    assert_eq!(card.shown(card.orbit, Field::PlayCount), None);
+    // What was taken back doesn't come again by itself.
+    card.bring();
+    assert_eq!(card.shown(card.kite, Field::Favorite), None);
+    assert_eq!(card.shown(card.orbit, Field::PlayCount), None);
+}
+
+#[test]
+fn changes_back_says_what_a_destination_cant_give_back() {
+    let all = BACK.to_vec();
+    assert_eq!(remembered().bring().cannot, []);
+    assert_eq!(remembered_at("onion").bring().cannot, &all[..4]);
+    assert_eq!(remembered_at("retroarch-linux").bring().cannot, all);
+}
+
+#[test]
+fn changes_back_names_a_list_that_cant_be_read_and_takes_nothing_from_it() {
+    let card = remembered();
+    fs::write(card.card.join(LIST), "<gameList><game><path>./Kite.gba").unwrap();
+    let brought = card.bring();
+    assert_eq!(brought.unreadable.len(), 1, "{brought:?}");
+    assert!(brought.unreadable[0].ends_with("gamelist.xml"), "{brought:?}");
+    assert_eq!(card.vault.catalog.last_change().unwrap(), None);
+}
