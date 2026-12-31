@@ -528,8 +528,7 @@ fn a_destination_remembered_before_waiting_was_counted_starts_with_the_games_tha
     drop(vault);
     let at = MIGRATIONS.iter().position(|step| step.contains("TABLE destination_games")).unwrap();
     let old = Connection::open(root.join("library.sqlite")).unwrap();
-    old.execute_batch("DROP TABLE destination_games; ALTER TABLE destinations DROP exported_at;")
-        .unwrap();
+    old.execute_batch("DROP TABLE destination_games; DROP TABLE destination_exports;").unwrap();
     old.execute_batch(MIGRATIONS[at]).unwrap();
     drop(old);
 

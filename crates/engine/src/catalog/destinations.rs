@@ -70,6 +70,9 @@ pub enum Rule {
     },
 }
 
+const SELECT: &str = "SELECT destinations.*, exported_at FROM destinations
+                      LEFT JOIN destination_exports ON destination_id = id";
+
 fn destination(r: &Row) -> rusqlite::Result<Destination> {
     Ok(Destination {
         id: r.get("id")?,
@@ -130,11 +133,11 @@ impl Catalog {
 
     /// Every remembered destination, in the order they were remembered.
     pub fn destinations(&self) -> Result<Vec<Destination>> {
-        self.rows("SELECT * FROM destinations ORDER BY id", [], destination)
+        self.rows(&format!("{SELECT} ORDER BY id"), [], destination)
     }
 
     pub fn destination(&self, id: i64) -> Result<Destination> {
-        let found = self.rows("SELECT * FROM destinations WHERE id = ?1", [id], destination)?;
+        let found = self.rows(&format!("{SELECT} WHERE id = ?1"), [id], destination)?;
         found.into_iter().next().ok_or_else(gone)
     }
 
@@ -255,8 +258,9 @@ impl Catalog {
                  WHERE {CHOSEN} AND EXISTS (SELECT 1 FROM destinations WHERE id = ?1)"
             );
             self.execute(&sql, chosen_params(id, scope))?;
-            let sql = "UPDATE destinations
-                       SET exported_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1";
+            let sql = "INSERT OR REPLACE INTO destination_exports (destination_id, exported_at)
+                       SELECT ?1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                       WHERE EXISTS (SELECT 1 FROM destinations WHERE id = ?1)";
             self.execute(sql, [id])?;
             Ok(())
         })

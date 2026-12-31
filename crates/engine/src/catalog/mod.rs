@@ -155,7 +155,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
      CREATE INDEX destination_games_release ON destination_games(release_id);
      INSERT INTO destination_games (destination_id, release_id)
        SELECT destination_id, release_id FROM destination_seen;
-     ALTER TABLE destinations ADD COLUMN exported_at TEXT;",
+     CREATE TABLE destination_exports (
+       destination_id INTEGER PRIMARY KEY REFERENCES destinations(id) ON DELETE CASCADE,
+       exported_at TEXT NOT NULL
+     );",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
@@ -255,7 +258,10 @@ impl Catalog {
         let value = result?;
         let touched = Vec::from_iter(touched);
         self.refresh_listing(&touched)?;
-        self.note_changed(&touched)?;
+        // One that isn't brought up to date yet, such as in a test, has no destinations to tell.
+        if !self.is_older()? {
+            self.note_changed(&touched)?;
+        }
         tx.commit()?;
         Ok(value)
     }
