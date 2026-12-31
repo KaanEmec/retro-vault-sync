@@ -89,7 +89,8 @@ test('a finished import says what was added and leads to the games', async () =>
 
 test('the message about saved games comes again at the end', async () => {
   await importing()
-  expect(await screen.findByText('2 saved games stay on OLD CARD. Keep that card.')).toBeVisible()
+  const message = '2 saved games from OLD CARD are in the vault now. Nothing there changed.'
+  expect(await screen.findByText(message)).toBeVisible()
 })
 
 test('a copy that still compares files can be stopped', async () => {

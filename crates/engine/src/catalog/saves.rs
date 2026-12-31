@@ -92,13 +92,14 @@ pub(crate) struct Undo {
     seen: Vec<(String, Option<String>)>,
 }
 
-const COPIES: &str = "SELECT saves.*, save_backups.came_from, save_backups.at, files.size, files.path,
+const COPIES: &str =
+    "SELECT saves.*, save_backups.came_from, save_backups.at, files.size, files.path,
        EXISTS (SELECT 1 FROM questions q WHERE q.subject = 'save-changed:' || saves.id
                AND q.state = 'open') AS asked
      FROM saves JOIN save_backups ON save_backups.id = saves.backup_id
        JOIN files ON files.id = saves.file_id";
 
-fn copy(r: &Row) -> rusqlite::Result<SaveCopy> {
+fn save_copy(r: &Row) -> rusqlite::Result<SaveCopy> {
     Ok(SaveCopy {
         id: r.get("id")?,
         release: r.get("release_id")?,
@@ -119,11 +120,10 @@ fn copy(r: &Row) -> rusqlite::Result<SaveCopy> {
 impl Catalog {
     /// The fingerprint of each save as a place showed it last, by where it was found.
     pub(crate) fn seen_saves(&self, origin: &str) -> Result<HashMap<String, String>> {
-        let found = self.rows(
-            "SELECT path, sha256 FROM save_seen WHERE origin = ?1",
-            [origin],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let found =
+            self.rows("SELECT path, sha256 FROM save_seen WHERE origin = ?1", [origin], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
         Ok(found.into_iter().collect())
     }
 
@@ -219,11 +219,10 @@ impl Catalog {
     }
 
     fn newest(&self, slot: &str) -> Result<Option<(i64, String)>> {
-        let found = self.rows(
-            "SELECT id, sha256 FROM saves WHERE slot = ?1 AND newest",
-            [slot],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let found =
+            self.rows("SELECT id, sha256 FROM saves WHERE slot = ?1 AND newest", [slot], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
         Ok(found.into_iter().next())
     }
 
@@ -259,13 +258,17 @@ impl Catalog {
         self.rows(
             &format!("{COPIES} WHERE saves.release_id = ?1 ORDER BY saves.id DESC"),
             [release],
-            copy,
+            save_copy,
         )
     }
 
     /// The copies that a backup brought, in order.
     pub fn backup_copies(&self, backup: i64) -> Result<Vec<SaveCopy>> {
-        self.rows(&format!("{COPIES} WHERE saves.backup_id = ?1 ORDER BY saves.id"), [backup], copy)
+        self.rows(
+            &format!("{COPIES} WHERE saves.backup_id = ?1 ORDER BY saves.id"),
+            [backup],
+            save_copy,
+        )
     }
 
     /// The copies that the questions of a backup are about, in order.
@@ -287,10 +290,26 @@ impl Catalog {
             })
             .collect();
         self.rows(
-            &format!("{COPIES} WHERE saves.id IN (SELECT value FROM json_each(?1)) ORDER BY saves.id"),
+            &format!(
+                "{COPIES} WHERE saves.id IN (SELECT value FROM json_each(?1)) ORDER BY saves.id"
+            ),
             [id_list(&ids)],
-            copy,
+            save_copy,
         )
+    }
+
+    /// A copy that a question asks about, with the newest copy of its save.
+    pub fn copy_and_newest(&self, copy: i64) -> Result<Option<(SaveCopy, Option<SaveCopy>)>> {
+        let mut asked = self.rows(&format!("{COPIES} WHERE saves.id = ?1"), [copy], save_copy)?;
+        let Some(asked) = asked.pop() else { return Ok(None) };
+        let newest = self.rows(
+            &format!(
+                "{COPIES} WHERE saves.newest AND saves.slot = (SELECT slot FROM saves WHERE id = ?1)"
+            ),
+            [copy],
+            save_copy,
+        )?;
+        Ok(Some((asked, newest.into_iter().next())))
     }
 
     /// The backup that Undo can take back: the latest one. `None` when there is none.
@@ -380,11 +399,10 @@ impl Catalog {
             )?;
             self.forget_copies(copies)?;
             for slot in slots {
-                let latest = self.rows(
-                    "SELECT max(id) FROM saves WHERE slot = ?1",
-                    [&slot],
-                    |r| r.get::<_, Option<i64>>(0),
-                )?;
+                let latest =
+                    self.rows("SELECT max(id) FROM saves WHERE slot = ?1", [&slot], |r| {
+                        r.get::<_, Option<i64>>(0)
+                    })?;
                 self.set_newest(&slot, latest.into_iter().flatten().next())?;
             }
             self.drop_files(files)
@@ -417,16 +435,18 @@ impl Catalog {
     /// Whether updates of a destination back up save states too. They do unless the person said
     /// no.
     pub fn save_states(&self, destination: i64) -> Result<bool> {
-        let found = self.rows(
-            "SELECT save_states FROM destinations WHERE id = ?1",
-            [destination],
-            |r| r.get(0),
-        )?;
+        let found =
+            self.rows("SELECT save_states FROM destinations WHERE id = ?1", [destination], |r| {
+                r.get(0)
+            })?;
         Ok(found.into_iter().next().unwrap_or(true))
     }
 
     pub fn set_save_states(&self, destination: i64, states: bool) -> Result<()> {
-        self.execute("UPDATE destinations SET save_states = ?2 WHERE id = ?1", (destination, states))?;
+        self.execute(
+            "UPDATE destinations SET save_states = ?2 WHERE id = ?1",
+            (destination, states),
+        )?;
         Ok(())
     }
 }

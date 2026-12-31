@@ -248,7 +248,7 @@ pub struct Saves {
     /// The folder that holds all of them.
     pub place: PathBuf,
     /// How many of them the vault holds a copy of after the import.
-    #[serde(default)]
+    #[serde(default, rename = "inVault")]
     pub in_vault: usize,
 }
 

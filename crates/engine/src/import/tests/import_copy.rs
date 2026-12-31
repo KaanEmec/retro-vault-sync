@@ -603,7 +603,9 @@ fn import_copies_the_saves_of_a_handheld_into_the_vault_and_leaves_the_card_as_i
         .save_copies(orbit.id)
         .unwrap()
         .into_iter()
-        .map(|copy| (copy.name, copy.kind.as_str(), fs::read(vault.resolve(&copy.path).unwrap()).unwrap()))
+        .map(|copy| {
+            (copy.name, copy.kind.as_str(), fs::read(vault.resolve(&copy.path).unwrap()).unwrap())
+        })
         .collect();
     copies.sort();
     assert_eq!(

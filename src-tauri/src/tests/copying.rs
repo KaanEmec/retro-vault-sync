@@ -588,6 +588,39 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
 
+#[test]
+fn an_update_review_backs_up_the_saves_on_the_card_and_undo_takes_them_back() {
+    let (desk, destination) = card_with_two_apps();
+    let card = desk.path("card");
+    // RetroArch names a battery save after the game's file.
+    let console = fs::read_dir(card.join("ROMs")).unwrap().next().unwrap().unwrap().path();
+    let mut games: Vec<PathBuf> =
+        fs::read_dir(&console).unwrap().map(|entry| entry.unwrap().path()).collect();
+    games.retain(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"));
+    games.sort();
+    let stem = games[0].file_stem().unwrap().to_string_lossy().into_owned();
+    fixtures::write(&card, &format!(".config/retroarch/saves/{stem}.srm"), b"a battery save");
+    let before = Snapshot::take(&card);
+
+    let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+    let saves = update.saves.unwrap();
+    assert_eq!((saves.found, saves.copies.len(), saves.states), (1, 1, true));
+    let game = saves.copies[0].game_id.unwrap();
+    assert!(saves.copies[0].title.is_some());
+    let copies = crate::details::game_details(&desk.app, game).unwrap().saves;
+    assert_eq!((copies.len(), copies[0].name.as_str()), (1, format!("{stem}.srm").as_str()));
+    super::shapes::check("BackedUp", &saves.copies[0]);
+    super::shapes::check("SaveCopy", &copies[0]);
+
+    // Nothing new the next time, so nothing to undo.
+    let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
+    assert_eq!(again.saves.unwrap().backup_id, None);
+    crate::saves::undo_save_backup(&desk.app, saves.backup_id.unwrap()).unwrap();
+    assert!(crate::details::game_details(&desk.app, game).unwrap().saves.is_empty());
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+}
+
 /// The card of `remembered_card` with RetroArch beside ES-DE.
 fn card_with_two_apps() -> (Desk, i64) {
     let (desk, destination) = remembered_card();

@@ -543,7 +543,7 @@ describe('a copy', () => {
           skipped: [item],
           renamed: [item],
           losses,
-          saves: { files: 2, place: 'OLD CARD' },
+          saves: { files: 2, place: 'OLD CARD', inVault: 2 },
           help: ['Check the game folder.'],
           steps: ['Open ES-DE.'],
           operation: { ...report!.operation, id: 7, place: 'OLD CARD', games: 3, ...change },

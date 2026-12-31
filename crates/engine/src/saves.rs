@@ -232,4 +232,3 @@ pub fn back_up(
     backup.recorded = vault.catalog.record_backup(origin, came_from, &found)?;
     Ok(backup)
 }
-

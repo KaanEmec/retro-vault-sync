@@ -336,6 +336,8 @@ export interface GameDetails {
   media: MediaFile[]
   files: GameFile[]
   systemFiles: SystemFileRow[]
+  /** Copies of its saves from devices and sources, the latest backup first. */
+  saves: SaveCopy[]
 }
 
 /** The entry of a game database or arcade list that a game was recognised as. */
@@ -606,7 +608,7 @@ export interface ImportPlan {
   /** Files that aren't copied, by reason. */
   excluded: ExcludedFiles[]
   /** Saved games found in the source. They stay there. */
-  saves: { files: number; place: string } | null
+  saves: { files: number; place: string; inVault: number } | null
   vaultPath: string
   neededBytes: number
   freeBytes: number
@@ -1028,6 +1030,71 @@ export interface ExportUpdate {
   /** What came back from the destination before this review. Only in the review of its first
    *  app, as it is the whole destination's. */
   changesBack?: ChangesBack
+  /** The saves there that came into the vault before this review, as `changesBack`. */
+  saves?: SavesBackup
+}
+
+/** What the backup of saves at the start of an update review did (D-113). */
+export interface SavesBackup {
+  destinationId: number
+  /** What Undo takes back. `null` when nothing new came. */
+  backupId: number | null
+  /** The copies that came into the vault. */
+  copies: BackedUp[]
+  /** Copies of saves that changed here and at another place since. Both stay, and a question in
+   *  Needs attention asks which is newer. */
+  asked: BackedUp[]
+  /** Saves that are there, changed or not. */
+  found: number
+  /** Whether save states come along. */
+  states: boolean
+  /** Save states left there, as the person asked. */
+  statesLeft: number
+  /** Files that couldn't be read. */
+  unreadable: string[]
+  /** Games whose saves there have an older name, which the update changes. */
+  renamed: RenamedSave[]
+  /** Folders left out, because no source settles which saves they hold. */
+  leftOut: string[]
+}
+
+export interface BackedUp {
+  id: number
+  gameId: number | null
+  /** `null` for a memory card or a save of no single game. */
+  title: string | null
+  name: string
+  kind: SaveKind
+}
+
+export interface RenamedSave {
+  gameId: number
+  title: string
+  save: string
+}
+
+/** `save` is battery memory or a memory card, `state` a save state. */
+export type SaveKind = 'save' | 'state'
+
+/** One copy of a save in the vault. */
+export interface SaveCopy {
+  id: number
+  release: number | null
+  system: string
+  kind: SaveKind
+  name: string
+  foundAt: string
+  /** The destination or source, by the name it had then. */
+  cameFrom: string
+  broughtAt: string
+  /** The backup that brought it. */
+  backup: number
+  size: number
+  path: string
+  /** The latest of its save, as far as the app can tell. */
+  newest: boolean
+  /** A question asks whether it is newer than the newest one. */
+  asked: boolean
 }
 
 export interface ChangesBack {
@@ -1227,7 +1294,7 @@ export interface Report {
   renamed: ReportItem[]
   failed: ReportItem[]
   losses: Loss[]
-  saves: { files: number; place: string } | null
+  saves: { files: number; place: string; inVault: number } | null
   /** What to do at the destination, three at most. */
   steps: string[]
   /** For "Games not showing up?". */
@@ -1294,7 +1361,7 @@ export interface QuestionGroup {
 }
 
 /** Kinds of the catalog's `questions` table. */
-export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'file-name-match'
+export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'file-name-match' | 'save'
 
 export interface Question {
   id: number

@@ -3,6 +3,7 @@ import type * as T from '../types'
 import { MB, shown, systems, titleOf, type MockGame } from './games'
 import { membersOf } from './game-lists'
 import { startOperation } from './operations'
+import { backUp } from './saves'
 import { gamesNeeding, systemFileRows } from './system-files'
 import { fail, mediaBytes, reference, total, type World } from './world'
 
@@ -381,12 +382,19 @@ export function exportApi(world: World): ExportApi {
         update: { destination: id, remove: [] },
       }
       const changesBack = { favourites: 0, played: 0, questions: 0, cannot: [], unreadable: [] }
+      const first = world.games[0]
       const update = {
         destination: name,
         addedGames: 0,
         changedGames: 0,
         leftOver: [],
         changesBack,
+        saves: backUp(
+          world,
+          id,
+          name,
+          first && { id: first.id, title: titleOf(first), system: first.system },
+        ),
       }
       return { ...plan(request), update }
     },

@@ -89,7 +89,8 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
             moves.push((used.file.path, to));
         }
     }
-    let removal = Removing { games: games.to_vec(), folder, files: None, import: None, saves: None };
+    let removal =
+        Removing { games: games.to_vec(), folder, files: None, import: None, saves: None };
     remove_with(vault, moves, removal)
 }
 
@@ -149,7 +150,12 @@ pub fn remove_save_copies(vault: &Vault, copies: &[i64]) -> Result<()> {
     remove_saves(vault, files, folder, SavesGone::Copies(copies.to_vec()))
 }
 
-fn remove_saves(vault: &Vault, files: Vec<StoredFile>, folder: String, gone: SavesGone) -> Result<()> {
+fn remove_saves(
+    vault: &Vault,
+    files: Vec<StoredFile>,
+    folder: String,
+    gone: SavesGone,
+) -> Result<()> {
     let mut moves = Vec::new();
     for file in &files {
         if vault.resolve(&file.path)?.exists() {

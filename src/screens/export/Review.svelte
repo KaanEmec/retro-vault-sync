@@ -9,6 +9,7 @@
   import { firstBlocker } from './blockers'
   import GameLists from './GameLists.svelte'
   import ListReview from './ListReview.svelte'
+  import SavesBack from './SavesBack.svelte'
   import Summary from './Summary.svelte'
   import Systems from './Systems.svelte'
   import { task } from './task.svelte'
@@ -98,6 +99,9 @@
         <GameLists {plan} />
         {#if plan.update?.changesBack}
           <ChangesBack destination={plan.update.destination} back={plan.update.changesBack} />
+        {/if}
+        {#if plan.update?.saves}
+          <SavesBack destination={plan.update.destination} saves={plan.update.saves} />
         {/if}
       {/if}
     </div>

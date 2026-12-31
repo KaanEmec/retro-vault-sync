@@ -9,6 +9,7 @@ import type { MockGame } from './games'
 import { importApi } from './import'
 import { libraryApi } from './library'
 import { earlierReport, operationsApi } from './operations'
+import { savesApi } from './saves'
 import { systemFilesApi } from './system-files'
 import { fail, total, VAULT_PATH, vaultAt, World } from './world'
 
@@ -29,6 +30,7 @@ export function createMock(games?: MockGame[]): { api: Api; world: World } {
     ...exportApi(world),
     ...operationsApi(world),
     ...attentionApi(world),
+    ...savesApi(world),
     ...databaseApi(world),
     async cancelTask(name) {
       for (const task of world.tasks) if (task.name === name) world.tasks.delete(task)

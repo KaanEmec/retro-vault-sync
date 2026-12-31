@@ -86,9 +86,11 @@
   {#if report.saves}
     <Notice
       icon="shield"
-      tone="warn"
-      title={text.operation.keepCard}
-      text={text.operation.saves(report.saves.files, report.saves.place)}
+      tone={report.saves.inVault === report.saves.files ? 'good' : 'warn'}
+      title={report.saves.inVault === report.saves.files
+        ? text.operation.keepCard
+        : text.operation.keepCardToo}
+      text={text.operation.saves(report.saves.files, report.saves.inVault, report.saves.place)}
     />
   {/if}
   {#if isImport}

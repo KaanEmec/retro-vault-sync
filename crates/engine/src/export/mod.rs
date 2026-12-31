@@ -27,10 +27,10 @@ pub mod places;
 pub mod plan;
 mod proposal;
 mod records;
-pub mod saves;
 pub mod report;
 #[cfg(test)]
 mod safety;
+pub mod saves;
 mod states;
 #[cfg(test)]
 mod testing;

@@ -246,7 +246,8 @@ describe('what to import', () => {
     const { user } = await arrive('/Volumes/OLD CARD')
     expect(steps()).toEqual(['Source', 'What to import'])
     expect(screen.getByRole('radio', { name: /^Everything/ })).toBeChecked()
-    expect(screen.getByText('Saved games stay on OLD CARD.')).toBeVisible()
+    const saves = 'Saved games on OLD CARD are copied into the vault too. Nothing there changes.'
+    expect(screen.getByText(saves)).toBeVisible()
     await user.click(start())
     await user.click(await screen.findByRole('button', { name: 'View imported games' }))
     expect(await screen.findByText(/^3 games ·/)).toBeVisible()

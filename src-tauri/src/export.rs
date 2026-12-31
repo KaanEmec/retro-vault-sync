@@ -15,6 +15,7 @@ use crate::destinations::{ExportTarget, target};
 use crate::error::{ApiError, Result, refused};
 use crate::library::system;
 use crate::operations::{self, Copy, DiscardPreview, Operation};
+use crate::saves::{self, SavesBackup};
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
 use engine::Error;
@@ -27,6 +28,7 @@ use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
+use engine::export::saves as export_saves;
 use engine::export::update;
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write;
@@ -148,6 +150,9 @@ pub struct ExportUpdate {
     /// app, as it is the whole destination's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes_back: Option<ChangesBack>,
+    /// The saves there that came into the vault before this review, as `changes_back`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saves: Option<SavesBackup>,
 }
 
 #[derive(Debug, Serialize)]
@@ -356,7 +361,10 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         let changes = app.changes.load(Ordering::Relaxed);
         let planned = request::make_plans(app, &vault, &requests, progress)?;
         let brought = changes_back::from_plans(&vault, &planned.0.plans, progress)?;
-        if !brought.changed_vault() {
+        let saves = export_saves::back_up(&vault, &planned.0.plans, progress)?;
+        let saves = saves::backup_of(&vault, destination_id, saves)?;
+        let brought = (brought, Some(saves));
+        if !brought.0.changed_vault() {
             return Ok((planned, brought, changes));
         }
         // Also when Stop is pressed while it plans again.
@@ -377,7 +385,7 @@ fn review(
     mut requests: Vec<ExportRequest>,
     (together, arcade_list): (Together, ArcadeList),
     changes: u64,
-    brought: Option<Brought>,
+    brought: Option<(Brought, Option<SavesBackup>)>,
 ) -> Result<ExportPlan> {
     let (mut reviews, mut ids, mut all) = (Vec::new(), Vec::new(), Vec::new());
     for plan in &together.plans {
@@ -406,7 +414,7 @@ fn review_of(
     request: ExportRequest,
     plan: &Plan,
     arcade_list: &ArcadeList,
-    brought: Option<Brought>,
+    brought: Option<(Brought, Option<SavesBackup>)>,
 ) -> Result<(ExportPlan, Vec<Blocker>)> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
@@ -491,8 +499,9 @@ fn update_of(
     vault: &Vault,
     plan: &Plan,
     update: &Update,
-    brought: Option<Brought>,
+    brought: Option<(Brought, Option<SavesBackup>)>,
 ) -> Result<ExportUpdate> {
+    let (brought, saves) = brought.map_or((None, None), |(brought, saves)| (Some(brought), saves));
     let gone = plan.gone.iter().map(|game| GoneGame {
         id: game.release,
         title: game.title.clone(),
@@ -514,6 +523,7 @@ fn update_of(
             cannot: brought.cannot,
             unreadable: brought.unreadable,
         }),
+        saves,
     })
 }
 

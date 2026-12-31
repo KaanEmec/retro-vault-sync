@@ -113,11 +113,7 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
 
 /// The names of the games that the import brought, or that the vault had from it, which the
 /// saves of the source are named after.
-pub(super) fn names(
-    source: &Source,
-    entries: &HashMap<String, i64>,
-    choices: &Choices,
-) -> Names {
+pub(super) fn names(source: &Source, entries: &HashMap<String, i64>, choices: &Choices) -> Names {
     let mut names = Names::default();
     for game in &source.games {
         let group = &source.groups[game.group];

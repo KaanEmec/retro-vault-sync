@@ -33,6 +33,7 @@ import type {
   PlannedFileState,
   QuestionKind,
   Recognised,
+  SaveKind,
   SortKey,
   Stopped,
   SystemFileCondition,
@@ -699,6 +700,13 @@ export const text = {
         acceptAll: (items: number) => `Use all ${number(items)} new pictures`,
         rejectAll: 'Keep all of mine',
       },
+      save: {
+        title: 'Saves changed at two places',
+        accept: 'This copy is newer',
+        reject: 'Keep the newest as it is',
+        acceptAll: (items: number) => `All ${number(items)} copies are newer`,
+        rejectAll: 'Keep all as they are',
+      },
       'unmatched-media': {
         title: 'Media without a certain game',
         accept: 'Link to this game',
@@ -835,7 +843,8 @@ export const text = {
     checkThem: 'Check them',
     sortedOut: 'Familiar games are sorted out',
     lookAgain: 'Look again',
-    saves: (place: string) => `Saved games stay on ${place}.`,
+    saves: (place: string) =>
+      `Saved games on ${place} are copied into the vault too. Nothing there changes.`,
     skyscraperFound:
       'Skyscraper keeps the checksum of each game, so only the very same file is taken without asking. It doesn’t record how its sites found a game.',
     skyscraperSmaller:
@@ -1057,8 +1066,8 @@ export const text = {
     chooseFrom: 'Choose from them',
     questions: (questions: number) => `${count(questions, 'question')} for later`,
     questionsText: 'They wait in Needs attention.',
-    savesStay: (place: string) => `Saved games stay on ${place}`,
-    keepCard: 'Keep the card.',
+    savesStay: (place: string) => `Saved games are copied from ${place}`,
+    keepCard: 'Nothing there changes. Every copy stays in the vault until you remove it.',
     alongCount: (games: number) =>
       `${count(games, 'game')} ${games === 1 ? 'comes' : 'come'} along, because a chosen game needs ${games === 1 ? 'it' : 'them'}`,
     alongNames: (...titles: string[]) =>
@@ -1165,11 +1174,12 @@ export const text = {
     undoneText: 'Your vault is as it was before.',
     safeSource: 'Original files are safe',
     safeSourceText: 'The source is unchanged. Back up the whole vault on another drive.',
-    keepCard: 'Keep your original card',
-    saves: (files: number, place: string) =>
-      files === 1
-        ? `1 saved game stays on ${place}. Keep that card.`
-        : `${number(files)} saved games stay on ${place}. Keep that card.`,
+    keepCard: 'Saved games are in the vault',
+    keepCardToo: 'Keep your original card',
+    saves: (files: number, inVault: number, place: string) =>
+      inVault === files
+        ? `${count(files, 'saved game')} from ${place} ${files === 1 ? 'is' : 'are'} in the vault now. Nothing there changed.`
+        : `${number(inVault)} of ${count(files, 'saved game')} from ${place} are in the vault now. The others couldn’t be read, so keep that card.`,
     afterExport: 'After export',
     untouched: 'Saved games and unrelated files were left untouched.',
     result: 'Result',
@@ -1449,6 +1459,36 @@ export const text = {
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
     again: 'Export again',
+  },
+  saves: {
+    backedUp: (destination: string) => `Saves from ${destination}`,
+    copied: (saves: number) => `${count(saves, 'save')} copied into the vault`,
+    none: 'No saves there.',
+    noneNew: (saves: number) => `Nothing new. The vault has copies of all ${count(saves, 'save')}.`,
+    neverWritten: 'Nothing is written to the device. Every copy stays until you remove it.',
+    copy: (title: string | null, name: string) => (title ? `${title} · ${name}` : name),
+    state: 'save state',
+    card: 'memory card or save of no single game',
+    asked: (title: string) =>
+      `${title} changed here and at another place since the last backup. Both copies stay, and Needs attention asks which is newer.`,
+    renamed: (title: string, save: string) =>
+      `This update renames ${title}. Its save ${save} keeps the old name, so the game won’t find it there. The vault has a copy.`,
+    unreadable: (file: string) => `${file} can’t be read, so it wasn’t copied.`,
+    leftOut: (folder: string) => `${folder} is left out: no source settles which saves it holds.`,
+    statesLeft: (states: number) => `${count(states, 'save state')} left there, as you asked.`,
+    states: 'Back up save states too',
+    statesText: 'From the next update. Save states can take several MB each.',
+    undo: 'Undo this backup',
+    undone: 'The backup was taken back. Its copies are in the computer’s bin.',
+    // Game details
+    title: 'Saves',
+    empty: 'No copies of saves yet. Updates of a remembered destination and imports bring them.',
+    from: (place: string, date: string) => `From ${place} · ${date}`,
+    newest: 'Newest',
+    question: 'Asked in Needs attention',
+    kinds: { save: 'Save', state: 'Save state' } as Record<SaveKind, string>,
+    remove: (name: string) => `Remove ${name}`,
+    removeText: 'Its file goes to the computer’s bin. The other copies stay.',
   },
   activity: {
     title: 'Activity',

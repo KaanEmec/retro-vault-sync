@@ -32,7 +32,8 @@ pub struct SavesBack {
 /// when the card isn't the one that was written to last.
 pub fn bring(vault: &Vault, destination: i64, progress: &dyn Progress) -> Result<SavesBack> {
     let requests = update::requests(vault, destination)?;
-    let requests = requests.into_iter().map(|request| super::Request { arcade_list: None, ..request });
+    let requests =
+        requests.into_iter().map(|request| super::Request { arcade_list: None, ..request });
     // The plans check the card's mark first.
     let together = apps::plan(vault, requests.collect(), progress)?;
     back_up(vault, &together.plans, progress)
@@ -98,7 +99,13 @@ fn names(vault: &Vault, plans: &[Plan]) -> Result<Names> {
             consoles.insert(game.release, (game.system.clone(), hints.clone()));
             let name = file_name(&game.listed.entry).to_string();
             current.insert((game.release, name.to_lowercase()));
-            names.add(GameName { release: game.release, system: game.system.clone(), name, hints, current: true });
+            names.add(GameName {
+                release: game.release,
+                system: game.system.clone(),
+                name,
+                hints,
+                current: true,
+            });
         }
     }
     let ours = format!("{}/", vault.id());

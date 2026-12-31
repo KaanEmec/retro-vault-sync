@@ -10,6 +10,7 @@ use engine::catalog::questions::{
     DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState, UNMATCHED,
 };
 use engine::catalog::releases::{NewMedia, Release};
+use engine::catalog::saves::SaveCopy;
 use engine::health::{self, Depth, LastCheck};
 use engine::import::recognise::{DATABASE_MATCH, FILE_NAME_MATCH};
 use engine::locate::Wanted;
@@ -231,6 +232,14 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
         asked.iter().filter_map(|question| picture(&question.proposal)).collect();
     let pictures: HashMap<i64, StoredFile> =
         vault.catalog.files(&pictures)?.into_iter().map(|file| (file.id, file)).collect();
+    let mut saves = HashMap::new();
+    for question in &asked {
+        if let Proposal::Save { copy } = question.proposal
+            && let Some(found) = vault.catalog.copy_and_newest(copy)?
+        {
+            saves.insert(copy, found);
+        }
+    }
     let sources: HashMap<i64, String> =
         vault.catalog.sources()?.iter().map(|source| (source.id, source_name(source))).collect();
 
@@ -238,7 +247,7 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
     for asked in asked {
         let game = asked.release.and_then(|id| games.get(&id));
         let id = asked.group.clone();
-        let question = question(asked, game, &pictures, &sources);
+        let question = question(asked, game, &pictures, &sources, &saves);
         match groups.iter_mut().find(|group| group.id == id && group.kind == question.kind) {
             Some(group) => group.questions.push(question),
             None => {
@@ -252,7 +261,7 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
 fn picture(proposal: &Proposal) -> Option<i64> {
     match proposal {
         Proposal::Media(media) => Some(media.file),
-        Proposal::Field { .. } | Proposal::Fetched { .. } => None,
+        Proposal::Field { .. } | Proposal::Fetched { .. } | Proposal::Save { .. } => None,
     }
 }
 
@@ -261,6 +270,7 @@ fn question(
     game: Option<&Release>,
     pictures: &HashMap<i64, StoredFile>,
     sources: &HashMap<i64, String>,
+    saves: &HashMap<i64, (SaveCopy, Option<SaveCopy>)>,
 ) -> Question {
     let source = |id: Option<i64>| sources.get(&id?).cloned();
     let (kind, current, incoming, evidence) = match asked.proposal {
@@ -315,6 +325,29 @@ fn question(
             let text = file_name(&path).into();
             let incoming = QuestionSide { text, field: None, file_id: None, source: source(from) };
             ("media", current, incoming, FOUND_BY_NAME)
+        }
+        Proposal::Save { copy } => {
+            let side = |copy: &SaveCopy| QuestionSide {
+                text: format!(
+                    "{}, {}",
+                    copy.name,
+                    &copy.brought_at[..10.min(copy.brought_at.len())]
+                ),
+                field: None,
+                file_id: None,
+                source: Some(copy.came_from.clone()),
+            };
+            let (asked, newest) =
+                saves.get(&copy).map_or((None, None), |(a, n)| (Some(a), n.as_ref()));
+            let incoming = asked.map(side).unwrap_or(QuestionSide {
+                text: String::new(),
+                field: None,
+                file_id: None,
+                source: None,
+            });
+            let evidence = "The save changed there and at another place since the last backup. \
+                            Both copies stay in the vault.";
+            ("save", newest.map(side), incoming, evidence)
         }
     };
     Question {
