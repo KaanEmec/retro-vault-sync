@@ -408,6 +408,30 @@ fn a_file_is_located_for_the_export_that_asks_for_it() {
     assert_eq!(check_file(app, wanted, file, here).unwrap().certainty, Certainty::Different);
 }
 
+/// The files of a disc image find each other by name, so two of one name keep it.
+#[test]
+fn a_shared_picture_is_warned_about_and_holds_nothing_up() {
+    let desk = Desk::new();
+    let disc = |seed| fixtures::disc::raw(&fixtures::disc::ps1(seed, "ABCD_000.01"), 2);
+    tree(
+        &desk.path("source"),
+        &[
+            ("ROMs/psx/Tide.ccd", b"[CloneCD]\r\n"),
+            ("ROMs/psx/Tide.img", &disc(1)),
+            ("ROMs/psx/Hacks/Tide.ccd", b"[CloneCD]\r\n"),
+            ("ROMs/psx/Hacks/Tide.img", &disc(2)),
+            ("ES-DE/gamelists/", b""),
+        ],
+    );
+    desk.import("source", Some("vault"));
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "daijisho", "card")).unwrap();
+    let warning = plan.warnings.iter().find(|warning| warning.cause == "same_name").unwrap();
+    assert_eq!((warning.games, warning.needs_answer), (2, false));
+    let asks = |one: &Blocker| matches!(one, Blocker::Risk { id } if *id == warning.id);
+    assert!(!plan.blockers.iter().any(asks), "{:?}", plan.blockers);
+}
+
 #[test]
 fn what_nobody_knows_is_apart_from_the_warnings() {
     let desk = Desk::new();
