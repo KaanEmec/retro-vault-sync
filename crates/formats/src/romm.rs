@@ -43,8 +43,7 @@ impl Layout {
         let yaml = match &config {
             None => Yaml::BadValue,
             Some(file) => {
-                let unreadable =
-                    |problem| format!("{} can't be read: {problem}.", file.display());
+                let unreadable = |problem| format!("{} can't be read: {problem}.", file.display());
                 let bytes = read_file(file).map_err(unreadable)?;
                 let text = String::from_utf8_lossy(&bytes);
                 let read = YamlLoader::load_from_str(text.trim_start_matches('\u{feff}'));
@@ -132,9 +131,8 @@ fn on_disk(
             folders.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
         }
     };
-    let is_console = |name: &String| {
-        named.contains_key(&name.to_lowercase()) || systems::is_known(name)
-    };
+    let is_console =
+        |name: &String| named.contains_key(&name.to_lowercase()) || systems::is_known(name);
     match inside.first() {
         Some(_) if inside.iter().any(is_console) => Err(structure_b(folder)),
         Some(library) => Err(format!(

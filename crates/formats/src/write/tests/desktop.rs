@@ -281,10 +281,8 @@ mod romm_write {
     fn a_game_with_discs_is_its_folder_and_its_media_have_the_whole_name() {
         let game = moon_couriers();
         let media: Vec<&str> = game.media.iter().map(|(_, path)| path.as_str()).collect();
-        let expected = [
-            "roms/psx/covers/Moon Couriers v1.1.png",
-            "roms/psx/manuals/Moon Couriers v1.1.pdf",
-        ];
+        let expected =
+            ["roms/psx/covers/Moon Couriers v1.1.png", "roms/psx/manuals/Moon Couriers v1.1.pdf"];
         assert_eq!(media, expected);
         let mut card = Card::default();
         let out = card.update(ID, None, &[game]);

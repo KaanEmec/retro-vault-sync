@@ -11,7 +11,7 @@ Not tried. Runs on: a server. Rules taken from version: 5.5.2. [Rule file](../..
 ### Before you export
 
 - Choose the library folder of the server, the one that holds `roms`. Docker knows it as `/romm/library`.
-- If `config.yml` isn't in that folder or in `config` beside it, check that RomM has no other folder structure set in it.
+- The export reads `config.yml` in that folder, or in a folder `config` in it or beside it. If yours is elsewhere, check that it sets no other folder structure.
 
 ### After the export
 

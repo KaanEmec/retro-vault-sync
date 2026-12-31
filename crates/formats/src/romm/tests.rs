@@ -89,7 +89,11 @@ fn the_games_can_have_a_folder_with_another_name() {
     for (config, files, games) in [
         ("", &[][..], "roms"),
         ("# nothing is set\n", &["roms/snes/"], "roms"),
-        ("filesystem:\n  structure:\n    default: library/games/{platform}/{game}", &[], "library/games"),
+        (
+            "filesystem:\n  structure:\n    default: library/games/{platform}/{game}",
+            &[],
+            "library/games",
+        ),
         ("filesystem:\n  structure:\n    Default: '{platform}/{game}'", &["snes/"], ""),
         ("filesystem:\n  roms_folder: games", &["games/snes/"], "games"),
         ("filesystem:\n  roms_folder: games", &[], "games"),
@@ -124,7 +128,10 @@ exclude:
 
     let deeper = "filesystem: {structure: {default: 'roms/{platform}/{region}/{game}'}}";
     let problem = self::layout(deeper, &[]).unwrap_err();
-    assert!(problem.contains("more folders between a console and its games: {region}"), "{problem}");
+    assert!(
+        problem.contains("more folders between a console and its games: {region}"),
+        "{problem}"
+    );
 }
 
 #[test]
