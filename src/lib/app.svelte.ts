@@ -141,11 +141,11 @@ class App {
     this.error = null
     this.lookup = null
     if (state.state !== 'open') return
-    this.lookup = await api.lookupStatus()
     // Events come in order, the answer may not: one heard meanwhile is the newer news.
     const heard = new Map(this.heard)
     const [last] = await api.operations()
     if (last && heard.get(last.id) === this.heard.get(last.id)) this.follow(last)
+    this.lookup = await api.lookupStatus()
   }
 
   /** A vault opens with the games that were shown last. */
