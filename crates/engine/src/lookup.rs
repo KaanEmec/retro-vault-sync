@@ -1,0 +1,193 @@
+//! Find artwork and details (J22.5): looks up games that the person chose, with the libretro
+//! thumbnails online and the game databases on this computer. ScreenScraper is set aside
+//! (D-118). A lookup is one at a time and lasts until the next one: it keeps what it found for
+//! each game, the person's choices about it, and its Undo.
+//!
+//! The details come first, from the databases, only for games that they recognised and only
+//! where a detail is empty (D-93). A title that differs is offered, never taken by itself. Then
+//! the games go through the queue of the thumbnails, which the catalog keeps, so that a lookup
+//! that stopped, also when the app closed, goes on where it stopped.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use formats::model::{Field, MediaType};
+use formats::names;
+
+use crate::catalog::lookups::{Found, FoundField, How, LookupPlan, LookupState, Take};
+use crate::online_sources::{LIBRETRO_THUMBNAILS, Online, Outcome, find_thumbnails, screenscraper};
+use crate::progress::Progress;
+use crate::reference::{Reference, database_details};
+use crate::vault::Vault;
+use crate::{Error, Result, manage};
+
+#[cfg(test)]
+mod tests;
+
+/// Stands for the game databases among the sites of a lookup's results.
+pub const DATABASES: &str = "databases";
+
+/// The kinds of picture that a lookup can find: those of the libretro thumbnails.
+pub const KINDS: [MediaType; 4] =
+    [MediaType::Cover, MediaType::Screenshot, MediaType::TitleScreen, MediaType::Logo];
+
+/// Where a lookup asks.
+pub struct Sources<'a> {
+    pub online: &'a Online,
+    /// The thumbnails' own server, or in tests a pretend one.
+    pub server: &'a str,
+    /// The kept lists of the thumbnails' pictures on this computer.
+    pub lists: &'a Path,
+    pub reference: &'a Reference,
+}
+
+/// What the person makes of one thing that a lookup found for a game.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Choice {
+    /// A picture, by the site's name of it.
+    Picture { id: String, take: Take },
+    /// A detail: the found value, or the game's own.
+    Field { field: Field, take: bool },
+}
+
+/// Starts a lookup of `plan`. The lookup before can no longer be undone.
+pub fn start(vault: &Vault, plan: &LookupPlan) -> Result<i64> {
+    vault.catalog.start_lookup(plan)
+}
+
+/// Goes on with the last lookup where it stopped, until every game was asked or a site asks to
+/// wait. A stop leaves it running in the catalog, as a closed app does; the window notes the
+/// person's own stop.
+pub fn run(vault: &Vault, sources: &Sources, progress: &dyn Progress) -> Result<Outcome> {
+    let catalog = &vault.catalog;
+    let lookup = catalog.lookup()?.ok_or_else(|| Error::Refused("nothing was looked up".into()))?;
+    if matches!(lookup.state, LookupState::Finished | LookupState::Undone) {
+        return Ok(Outcome::default());
+    }
+    catalog.set_lookup_state(lookup.id, LookupState::Running)?;
+    let plan = &lookup.plan;
+    let details_done = catalog.found(lookup.id)?.iter().any(|(_, site, _)| site == DATABASES);
+    if plan.details && !details_done {
+        fill_details(vault, sources.reference, lookup.id, plan, progress)?;
+    }
+    let mut outcome = Outcome::default();
+    if plan.sites.iter().any(|site| site == LIBRETRO_THUMBNAILS.id) {
+        let (server, lists) = (sources.server, sources.lists);
+        outcome = find_thumbnails(vault, sources.online, server, lists, &plan.kinds, progress, {
+            |release, found| {
+                catalog.batch(|| {
+                    catalog.keep_found(lookup.id, release, LIBRETRO_THUMBNAILS.id, &found)?;
+                    catalog.finish_lookup(LIBRETRO_THUMBNAILS.id, release)
+                })
+            }
+        })?;
+    }
+    if outcome.waits_until.is_none() {
+        catalog.set_lookup_state(lookup.id, LookupState::Finished)?;
+    }
+    Ok(outcome)
+}
+
+/// Fills the empty details of the lookup's games that a database recognised, and offers each
+/// title that a database names otherwise. All at once: it needs no connection.
+fn fill_details(
+    vault: &Vault,
+    reference: &Reference,
+    lookup: i64,
+    plan: &LookupPlan,
+    progress: &dyn Progress,
+) -> Result<()> {
+    let catalog = &vault.catalog;
+    let found = database_details::find(catalog, reference, Some(&plan.games), progress)?;
+    let matches = catalog.matches(&plan.games)?;
+    let games: HashMap<i64, _> =
+        catalog.releases(&plan.games)?.into_iter().map(|game| (game.id, game)).collect();
+    catalog.batch(|| {
+        let filled: HashSet<(Field, i64)> = (catalog.fill_found(&found)?.into_iter())
+            .flat_map(|(field, releases)| releases.into_iter().map(move |r| (field, r)))
+            .collect();
+        for &release in &plan.games {
+            let Some(game) = games.get(&release) else { continue };
+            let matched = matches.get(&release).filter(|found| found.algo != "name");
+            let mut fields: Vec<FoundField> = (found.iter())
+                .filter(|found| {
+                    found.release == release && filled.contains(&(found.field, release))
+                })
+                .filter_map(|found| {
+                    let (by, value) = found.values.first()?.clone();
+                    let before = Some(Default::default());
+                    Some(FoundField { field: found.field, value, by, gap: true, before })
+                })
+                .collect();
+            // An arcade entry is a set name, which names no title.
+            if let Some(matched) = matched.filter(|found| found.database != "arcade") {
+                let mut entry = names::parse(&format!("{}.rom", matched.entry), false).fields();
+                let title = entry.remove(&Field::Title).unwrap_or_default();
+                if !title.is_empty() && game.title() != title {
+                    let (value, by) = (title, matched.database.clone());
+                    fields.push(FoundField {
+                        field: Field::Title,
+                        value,
+                        by,
+                        gap: false,
+                        before: None,
+                    });
+                }
+            }
+            let how = matched.map(|_| How::SameFile);
+            catalog.keep_found(
+                lookup,
+                release,
+                DATABASES,
+                &Found { how, fields, ..Found::default() },
+            )?;
+        }
+        Ok(())
+    })
+}
+
+/// Carries out the person's choice about what the last lookup found for a game.
+pub fn choose(vault: &Vault, release: i64, choice: &Choice) -> Result<()> {
+    let catalog = &vault.catalog;
+    let lookup = catalog.lookup()?.filter(|lookup| lookup.state != LookupState::Undone);
+    let gone = || Error::Refused("this lookup can no longer be changed".into());
+    let lookup = lookup.ok_or_else(gone)?;
+    catalog.batch(|| {
+        for (_, site, mut found) in catalog.found(lookup.id)?.into_iter().filter(|f| f.0 == release)
+        {
+            match choice {
+                Choice::Picture { id, take } => {
+                    if let Some(picture) = found.pictures.iter().find(|p| p.id == *id) {
+                        catalog.place_found(release, picture, *take)?;
+                    }
+                }
+                Choice::Field { field, take } => {
+                    let Some(one) = found.fields.iter_mut().find(|f| f.field == *field) else {
+                        continue;
+                    };
+                    one.before = catalog.take_found_field(release, one, *take)?;
+                    catalog.keep_found(lookup.id, release, &site, &found)?;
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Takes back everything that the last lookup brought, and puts the pictures that nothing uses
+/// then into the computer's bin. "Not the same" stays remembered.
+pub fn undo(vault: &Vault) -> Result<()> {
+    let catalog = &vault.catalog;
+    let lookup = catalog.lookup()?.filter(|lookup| lookup.state != LookupState::Undone);
+    let lookup = lookup.ok_or_else(|| Error::Refused("this lookup was undone".into()))?;
+    for site in &lookup.plan.sites {
+        for release in catalog.queued_lookups(site)? {
+            catalog.finish_lookup(site, release)?;
+        }
+    }
+    let files = catalog.undo_lookup(lookup.id)?;
+    screenscraper::forget_waiting(vault)?;
+    // Without a bin, or while a copy runs, they stay in the vault unused, which loses nothing.
+    let _ = manage::remove_unused(vault, &files);
+    Ok(())
+}

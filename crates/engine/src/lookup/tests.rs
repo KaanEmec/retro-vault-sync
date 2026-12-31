@@ -1,0 +1,236 @@
+use std::collections::BTreeMap;
+use std::fs;
+
+use formats::model::{Field, MediaType};
+
+use super::*;
+use crate::catalog::edits::Edit;
+use crate::catalog::files::FileKind;
+use crate::catalog::lookups::{LookupPlan, LookupState, Placed, Take};
+use crate::catalog::questions::QuestionState;
+use crate::online_sources::thumbnails::tests::{NoKeys, SNES, cover, game, page, pretend, setup};
+use crate::reference::database_files::{add, read_files};
+use crate::vault::Vault;
+
+/// The game databases of `dir`, with libretro's genre list for the Super Nintendo when `genre`.
+fn reference(dir: &Path, genre: bool) -> Reference {
+    let databases = dir.join("databases");
+    if genre {
+        let console = "Nintendo - Super Nintendo Entertainment System";
+        let text = format!(
+            "clrmamepro (\n\tname \"{console}\"\n)\n\ngame (\n\tcomment \"Orbit Racer (USA)\"\n\
+             \tgenre \"Racing\"\n\trom ( crc 0000000A )\n)\n"
+        );
+        fixtures::write(&dir.join("lists"), "genre.dat", text.as_bytes());
+        let files = [dir.join("lists/genre.dat")];
+        let prepared =
+            read_files("libretro-database", "invented", &files, &databases, &()).unwrap();
+        add(prepared, &databases, &BTreeMap::new()).unwrap();
+    }
+    let (reference, broken) = Reference::open_all(&dir.join("games.sqlite"), &databases);
+    assert!(broken.is_empty(), "{broken:?}");
+    reference
+}
+
+fn plan(games: &[i64], kinds: &[MediaType], details: bool) -> LookupPlan {
+    LookupPlan {
+        games: games.to_vec(),
+        kinds: kinds.to_vec(),
+        details,
+        sites: vec![LIBRETRO_THUMBNAILS.id.into()],
+        scope: "ticked".into(),
+    }
+}
+
+fn covers(vault: &Vault, release: i64) -> Vec<(i64, bool)> {
+    let game = vault.catalog.releases(&[release]).unwrap().remove(0);
+    let covers = game.media.iter().filter(|media| media.kind == MediaType::Cover);
+    let mut covers: Vec<(i64, bool)> = covers.map(|media| (media.file.id, media.is_main)).collect();
+    covers.sort();
+    covers
+}
+
+fn title(vault: &Vault, release: i64) -> String {
+    vault.catalog.releases(&[release]).unwrap().remove(0).title().to_string()
+}
+
+/// Stops the work once the queue reached its game `after`, as closing the app does.
+struct CloseAfter {
+    after: u64,
+    reached: std::sync::atomic::AtomicU64,
+}
+
+impl Progress for CloseAfter {
+    fn report(&self, stage: &str, done: u64, _: u64, _: &str) {
+        if stage == "lookup" {
+            self.reached.store(done, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    fn cancelled(&self) -> bool {
+        self.reached.load(std::sync::atomic::Ordering::Relaxed) >= self.after
+    }
+}
+
+#[test]
+fn a_lookup_fills_gaps_and_an_edited_title_changes_only_when_the_person_takes_the_new_one() {
+    let (dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        (format!("{SNES}/Named_Boxarts/"), page(&["Orbit Racer (USA)"])),
+        (format!("{SNES}/Named_Boxarts/Orbit Racer (USA).png"), cover()),
+    ]);
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("My Racer".into())).unwrap();
+    let reference = reference(dir.path(), true);
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    start(&vault, &plan(&[orbit], &[MediaType::Cover], true)).unwrap();
+    assert_eq!(run(&vault, &sources, &()).unwrap(), Outcome::default());
+
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    assert_eq!(lookup.state, LookupState::Finished);
+    let found = vault.catalog.found(lookup.id).unwrap();
+    let sites: Vec<&str> = found.iter().map(|(_, site, _)| site.as_str()).collect();
+    assert_eq!(sites, [DATABASES, LIBRETRO_THUMBNAILS.id]);
+    // The empty genre is filled. The title differs and is only offered.
+    let fields: Vec<(Field, &str, bool)> =
+        found[0].2.fields.iter().map(|f| (f.field, f.value.as_str(), f.gap)).collect();
+    assert_eq!(fields, [(Field::Genre, "Racing", true), (Field::Title, "Orbit Racer", false)]);
+    assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap().shown(), Some("Racing"));
+    assert_eq!(title(&vault, orbit), "My Racer", "an edit is never replaced by itself");
+    let picture = &found[1].2.pictures[0];
+    assert_eq!((picture.how, picture.beside), (How::SameFile, false));
+    assert_eq!(vault.catalog.placed(orbit, picture).unwrap().0, Placed::Main);
+
+    let take = |take| Choice::Field { field: Field::Title, take };
+    choose(&vault, orbit, &take(true)).unwrap();
+    assert_eq!(title(&vault, orbit), "Orbit Racer");
+    choose(&vault, orbit, &take(false)).unwrap();
+    assert_eq!(title(&vault, orbit), "My Racer");
+    assert!(vault.catalog.field(orbit, Field::Title).unwrap().is_personal());
+    choose(&vault, orbit, &take(true)).unwrap();
+
+    // Undo takes everything back, and the picture leaves the vault for the bin.
+    let file = covers(&vault, orbit)[0].0;
+    undo(&vault).unwrap();
+    assert!(covers(&vault, orbit).is_empty());
+    assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap().shown(), None);
+    assert_eq!(title(&vault, orbit), "My Racer");
+    assert!(vault.catalog.files(&[file]).unwrap().is_empty());
+    assert_eq!(vault.catalog.lookup().unwrap().unwrap().state, LookupState::Undone);
+}
+
+#[test]
+fn a_found_cover_leaves_comes_beside_or_becomes_main_as_the_person_chooses() {
+    let (dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        (format!("{SNES}/Named_Boxarts/"), page(&["Orbit Racer (USA)"])),
+        (format!("{SNES}/Named_Boxarts/Orbit Racer (USA).png"), cover()),
+    ]);
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let own = crate::testing::put(&vault, FileKind::Media, "media/snes/covers/own.png", b"own");
+    vault.catalog.add_media(orbit, &crate::testing::media(own, MediaType::Cover)).unwrap();
+    let reference = reference(dir.path(), false);
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    start(&vault, &plan(&[orbit], &[MediaType::Cover], false)).unwrap();
+    run(&vault, &sources, &()).unwrap();
+    let found = covers(&vault, orbit).iter().find(|(file, _)| *file != own).unwrap().0;
+    assert_eq!(covers(&vault, orbit), [(own, true), (found, false)], "beside by itself");
+
+    let id = format!("{}/Named_Boxarts/Orbit Racer (USA).png", &SNES[1..]);
+    let take = |take| Choice::Picture { id: id.clone(), take };
+    choose(&vault, orbit, &take(Take::Main)).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, false), (found, true)]);
+    choose(&vault, orbit, &take(Take::Leave)).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, true)]);
+    choose(&vault, orbit, &take(Take::Beside)).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, true), (found, false)]);
+}
+
+#[test]
+fn a_name_match_waits_and_its_undo_keeps_not_the_same() {
+    let (dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        (format!("{SNES}/Named_Boxarts/"), page(&["Tidal Drift (USA)", "Café Rally (France)"])),
+        (format!("{SNES}/Named_Boxarts/Tidal Drift (USA).png"), cover()),
+        (format!("{SNES}/Named_Boxarts/Café Rally (France).png"), fixtures::png(8, 8, [4; 3])),
+    ]);
+    let tidal = game(&vault, "Tidal Drift (Europe).sfc", None);
+    let cafe = game(&vault, "Café Rally (France).sfc", None);
+    let reference = reference(dir.path(), false);
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    start(&vault, &plan(&[tidal, cafe], &[MediaType::Cover], false)).unwrap();
+    run(&vault, &sources, &()).unwrap();
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    let found = vault.catalog.found(lookup.id).unwrap();
+    let how: Vec<Option<How>> = found.iter().map(|(_, _, found)| found.how).collect();
+    assert_eq!(how, [Some(How::TitleOnly), Some(How::SameName)]);
+    let question = |at: usize| found[at].2.pictures[0].question.unwrap();
+    screenscraper::answer(&vault, &[question(0)], QuestionState::Rejected, &()).unwrap();
+    screenscraper::answer(&vault, &[question(1)], QuestionState::Accepted, &()).unwrap();
+    assert_eq!(covers(&vault, cafe).len(), 1);
+
+    undo(&vault).unwrap();
+    assert!(covers(&vault, cafe).is_empty());
+    assert!(vault.catalog.question(question(1)).unwrap().is_none(), "a yes is forgotten");
+    let no = vault.catalog.question(question(0)).unwrap().unwrap();
+    assert_eq!(no.state, QuestionState::Rejected, "Not the same stays remembered");
+}
+
+#[test]
+fn closing_the_app_during_500_lookups_goes_on_where_it_stopped() {
+    let (dir, vault, online, lists) = setup();
+    let names: Vec<String> = (0..500).map(|n| format!("Game {n} (USA)")).collect();
+    let mut pages: Vec<(String, Vec<u8>)> = names
+        .iter()
+        .enumerate()
+        .map(|(n, name)| {
+            let picture = fixtures::png(8, 8, [(n % 256) as u8, (n / 256) as u8, 7]);
+            (format!("{SNES}/Named_Boxarts/{name}.png"), picture)
+        })
+        .collect();
+    let listed: Vec<&str> = names.iter().map(String::as_str).collect();
+    pages.push((format!("{SNES}/Named_Boxarts/"), page(&listed)));
+    let site = pretend(pages);
+    let games: Vec<i64> = names
+        .iter()
+        .enumerate()
+        .map(|(n, name)| game(&vault, &format!("{n}.sfc"), Some(name)))
+        .collect();
+    let reference = reference(dir.path(), false);
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    start(&vault, &plan(&games, &[MediaType::Cover], false)).unwrap();
+    let closing = CloseAfter { after: 200, reached: Default::default() };
+    assert!(matches!(run(&vault, &sources, &closing), Err(Error::Cancelled)));
+    let asked = site.asked().len();
+    assert_eq!(asked, 202, "the list and the covers of the first 201 games");
+    assert_eq!(vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap().len(), 300);
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    assert_eq!(lookup.state, LookupState::Running, "the window shows it as closed");
+    let done = vault.catalog.found(lookup.id).unwrap().len();
+    assert_eq!(done + vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap().len(), 500);
+
+    // The app opens again.
+    let root = vault.root().to_path_buf();
+    drop(vault);
+    let mut vault = Vault::open(&root).unwrap();
+    vault.bin = fixtures::bin;
+    let online = Online::new(&dir.path().join("settings"), Box::new(NoKeys));
+    let sources =
+        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    assert_eq!(run(&vault, &sources, &()).unwrap(), Outcome::default());
+
+    // Only the cover that was being fetched when the app closed is asked again.
+    let mut asked = site.asked();
+    assert!(asked.len() <= 502, "{}", asked.len());
+    asked.sort();
+    asked.dedup();
+    assert_eq!(asked.len(), 501, "every cover, and the list once");
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    assert_eq!(lookup.state, LookupState::Finished);
+    assert_eq!(vault.catalog.found(lookup.id).unwrap().len(), 500);
+    assert!(games.iter().all(|&game| covers(&vault, game).len() == 1));
+    assert!(fs::read(lists.join(&SNES[1..]).join("Named_Boxarts.txt")).is_ok());
+}

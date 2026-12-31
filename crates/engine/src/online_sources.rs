@@ -11,7 +11,7 @@ mod keys;
 pub mod screenscraper;
 #[cfg(test)]
 mod tests;
-mod thumbnails;
+pub(crate) mod thumbnails;
 
 pub use keys::{Keys, SystemKeys};
 pub use thumbnails::{SERVER as THUMBNAILS_SERVER, find_thumbnails};
