@@ -199,12 +199,8 @@ fn a_lookup_of_details_waits_for_games_that_are_still_being_recognised() {
         app.hashing.run("recognise", work).unwrap();
     });
     begun.recv().unwrap();
-    let request = LookupRequest {
-        games: vec![kite],
-        kinds: Vec::new(),
-        details: true,
-        scope: "one".into(),
-    };
+    let request =
+        LookupRequest { games: vec![kite], kinds: Vec::new(), details: true, scope: "one".into() };
     start_lookup(&desk.app, request).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
     let status = lookup_status(&desk.app).unwrap().unwrap();
