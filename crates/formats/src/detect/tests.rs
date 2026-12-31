@@ -120,9 +120,39 @@ fn choosing_the_parent_or_a_child_finds_the_same_library() {
         let root = parent.path().join("card");
         add(&root, paths);
         for chosen in [parent.path(), &root.join(child)] {
+            if *product == "hyperspin-2" && chosen != parent.path() {
+                continue;
+            }
             let found = first(chosen);
             assert_eq!((&*found.product, &*found.root), (*product, &*root), "{chosen:?}");
         }
+    }
+}
+
+/// An export to HyperSpin 2 can go to the top of a drive, and a CoinOPS pack can lie there.
+#[test]
+fn an_ordinary_folder_below_the_signs_of_another_product_stays_its_own() {
+    let drive = library(signs_of("hyperspin-2"));
+    add(drive.path(), &["Roms/gba/Orbit.gba"]);
+    for chosen in ["Roms", "Roms/gba"] {
+        let chosen = drive.path().join(chosen);
+        let found = first(&chosen);
+        assert_eq!((&*found.product, &*found.root), ("folders", &*chosen));
+    }
+
+    let pack = ["coinops"].map(str::to_string);
+    for signs in
+        [signs_of("coinops"), &["settings.conf", "collections/", "layouts/", "CoinOPS.txt"]]
+    {
+        let drive = library(signs);
+        add(drive.path(), &["My Games/gba/Orbit.gba", "collections/gba/roms/Orbit.gba"]);
+        let ordinary = drive.path().join("My Games");
+        assert_eq!(first(&ordinary).product, "folders");
+        assert!(!lies_in(&ordinary, &pack));
+        for inside in ["", "collections", "collections/gba/roms", "meta"] {
+            assert!(lies_in(&drive.path().join(inside), &pack), "{inside}");
+        }
+        assert_eq!(first(&drive.path().join("collections")).product, "coinops");
     }
 }
 

@@ -258,3 +258,81 @@ fn hyperspin_2_is_recognised_by_its_folders_and_its_database_is_not_read() {
         assert!(detect(&chosen).iter().all(|found| found.product != "hyperspin-2"));
     }
 }
+
+/// The path as a computer in the network has it, or at least as Windows writes one.
+fn as_network(path: &Path) -> String {
+    let path = path.display();
+    if cfg!(windows) { format!(r"\\?\{path}") } else { format!("/{path}") }
+}
+
+#[test]
+fn hyperspin_settings_lead_to_no_network_folder_drive_or_folder_around_it_without_an_answer() {
+    let (dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit"])),
+        ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Moss"])),
+        ("Roms/Sega Genesis/Moss.md", "a"),
+    ]);
+    write(dir.path(), "Sets/orbit.zip", b"a");
+    write(dir.path(), "Private/letter.zip", b"a");
+    let sets = dir.path().join("Sets");
+    let drive = dir.path().ancestors().last().unwrap().display().to_string();
+    let around = dir.path().display().to_string();
+    for written in [as_network(&sets), drive, around, "..".into(), ".".into(), "..\\Gone".into()] {
+        let ini = format!("[exe info]\nrompath={written}\n");
+        write(&root, "Settings/MAME.ini", ini.as_bytes());
+        let library = read_all(&root);
+        let games: Vec<&str> = library.systems.iter().map(|one| one.folder.as_str()).collect();
+        assert_eq!(codes(&library), ["list-without-folder"], "{written}");
+        assert_eq!(games, ["MAME", "Sega Genesis"]);
+        assert!(!library.systems[0].path.is_dir(), "{written}");
+
+        // An answer counts for each of them.
+        let mut found = found(&root);
+        found.moved.insert(written.clone(), sets.clone());
+        let library = super::super::read(&found).unwrap();
+        assert_eq!((library.entries.len(), codes(&library).len()), (2, 0), "{written}");
+    }
+}
+
+#[test]
+fn a_folder_comes_in_as_one_hyperspin_game_only_if_it_holds_no_other() {
+    const NES: &str = "Nintendo Entertainment System";
+    let (_dir, root) = hyperspin(&[
+        (&format!("Databases/{NES}/{NES}.xml"), &list(&["Orbit", "Tide", "Moss", "Kite"])),
+        // Two editions, the folder of another game, and one that nobody lists.
+        (&format!("Roms/{NES}/Orbit/Orbit (USA).nes"), "a"),
+        (&format!("Roms/{NES}/Orbit/Orbit (Europe).nes"), "b"),
+        (&format!("Roms/{NES}/Tide/Kite.nes"), "c"),
+        (&format!("Roms/{NES}/Backup/letters.doc"), "d"),
+        (&format!("Media/{NES}/Images/Wheel/Backup.png"), "e"),
+        (&format!("Roms/{NES}/Moss/Moss (USA).nes"), "f"),
+        ("Databases/PC Games/PC Games.xml", &list(&["Voyage"])),
+        ("Roms/PC Games/Voyage/start.exe", "g"),
+        ("Roms/PC Games/Voyage/setup.exe", "h"),
+    ]);
+    let library = read_all(&root);
+    let keys: HashSet<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
+    let (kite, moss) = (format!("{NES}/Tide/Kite.nes"), format!("{NES}/Moss"));
+    assert_eq!(keys, [&*kite, &*moss, "PC Games/Voyage"].into());
+    let missing: Vec<&str> = library.unfiled.iter().map(|entry| entry.key.as_str()).collect();
+    assert_eq!(missing, [format!("{NES}/Orbit"), format!("{NES}/Tide")]);
+}
+
+#[test]
+fn a_hyperspin_name_leads_out_of_no_folder_and_videos_elsewhere_are_a_note() {
+    let (dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit", "../../../letter", "C:\\letter"])),
+        ("Settings/MAME.ini", "[video defaults]\npath=//moss/videos\n"),
+        ("Roms/MAME/orbit.zip", "a"),
+        ("Media/MAME/Video/orbit.mp4", "a"),
+    ]);
+    write(dir.path(), "letter", b"private");
+    let library = read_all(&root);
+    let parent = |entry: &SourceEntry| entry.path.parent().map(Path::to_path_buf);
+    let folder = root.join("Roms").join("MAME");
+    assert!(library.unfiled.iter().all(|entry| parent(entry).as_deref() == Some(&*folder)));
+    assert_eq!(library.unfiled.len(), 2);
+    let codes: HashSet<&str> = codes(&library).into_iter().collect();
+    assert_eq!(codes, ["entry-without-file", "artwork-elsewhere"].into());
+    assert_eq!(library.entries[0].media.len(), 1, "the usual folder counts then");
+}

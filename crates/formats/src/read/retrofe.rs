@@ -3,7 +3,7 @@
 
 use super::card::{Art, can_be_game, child, files_below, kind, stem};
 use super::es_de::Places;
-use super::hyperspin::{Place, add_entries};
+use super::hyperspin::{Place, add_entries, missing_file, note_other_pictures};
 use super::{ReadError, files_in, folders_in, key, note, read_file, system_of};
 use crate::descriptors::text::Text;
 use crate::detect::Found;
@@ -12,6 +12,7 @@ use crate::model::{
     Field, MediaType, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use crate::retrofe::{Collection, Settings, lines};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -64,7 +65,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     if !collections.iter().any(has_games)
         && let Some(place) = collections.iter().find_map(|source| source.missing.clone())
     {
-        Places { found, home: root }.locate("games", &place)?;
+        return Err(Places { found, home: root }.question("games", &place));
     }
     let details = Details::read(root, &mut library);
     // Several collections can show games of one folder. It belongs to the one that it lies in, or
@@ -168,6 +169,8 @@ struct Source<'a> {
     /// Where its games are, and what the settings name that isn't here.
     folders: Vec<PathBuf>,
     missing: Option<String>,
+    /// The first folder of pictures that the settings name and that wasn't read.
+    other_pictures: Option<String>,
     /// By the name without type in lower case: the position of the folder, and the file.
     files: BTreeMap<String, (usize, PathBuf)>,
     /// The names in `include.txt` as they are written. Empty when RetroFE shows every file.
@@ -180,9 +183,9 @@ struct Source<'a> {
 impl<'a> Source<'a> {
     fn new(path: &Path, settings: Collection<'a>, found: &Found) -> Source<'a> {
         let places = Places { found, home: &found.root };
-        let place = |written: &str| {
-            Place { written: written.trim().into(), base: found.root.clone() }.find(&places)
-        };
+        let at = |written: &str| Place { written: written.trim().into(), base: found.root.clone() };
+        let place = |written: &str| at(written).find(&places);
+        let other_pictures = Cell::new(None);
         let (mut folders, mut missing) = (Vec::new(), None);
         match settings.games() {
             None => folders.extend(child(path, "roms")),
@@ -196,7 +199,13 @@ impl<'a> Source<'a> {
             }
         }
         let artwork = |name: &str| match settings.artwork(name) {
-            Some(written) => place(&written),
+            Some(written) => {
+                let folder = place(&written);
+                if folder.is_none() && at(&written).is_absolute() {
+                    other_pictures.set(other_pictures.take().or(Some(written)));
+                }
+                folder
+            }
             None => child(&child(path, "medium_artwork")?, name),
         };
         let mut media = Vec::new();
@@ -222,6 +231,7 @@ impl<'a> Source<'a> {
             settings,
             folders,
             missing,
+            other_pictures: other_pictures.take(),
             media,
             stories,
         }
@@ -244,6 +254,9 @@ impl<'a> Source<'a> {
         library: &mut SourceLibrary,
     ) {
         let name = self.settings.name;
+        if let Some(written) = self.other_pictures.as_ref().filter(|_| !self.files.is_empty()) {
+            library.notes.push(note_other_pictures(written, &self.path));
+        }
         if self.folders.is_empty() {
             if let Some(missing) = &self.missing {
                 let text =
@@ -328,7 +341,7 @@ impl<'a> Source<'a> {
             let system = &systems[0];
             let mut entry = self.entry(&game.to_lowercase(), list);
             entry.key = format!("{}/{game}", system.folder);
-            (entry.folder, entry.path) = (system.folder.clone(), system.path.join(game));
+            (entry.folder, entry.path) = (system.folder.clone(), missing_file(&system.path, game));
             let text = "The list names a game that isn't there.";
             library.notes.push(note("entry-without-file", &entry.path, text));
             library.unfiled.push(entry);

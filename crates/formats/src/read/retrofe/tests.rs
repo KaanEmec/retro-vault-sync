@@ -241,3 +241,36 @@ fn a_retrofe_pack_of_coinops_is_recognised_and_read() {
     let (_dir, root) = retrofe("Arcade", &[(game, "game"), ("start.bat", "")]);
     assert_eq!((&*detect(&root)[0].product, detect(&root)[0].targets.len()), ("retrofe", 1));
 }
+
+#[test]
+fn retrofe_settings_lead_to_no_network_folder_or_folder_around_it_without_an_answer() {
+    let network = if cfg!(windows) { r"\\?\" } else { "/" };
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("RetroFE");
+    write(dir.path(), "Sets/orbit.zip", b"a");
+    write(&root, "layouts/Moss/layout.xml", b"a");
+    let sets = dir.path().join("Sets");
+    let far = format!("{network}{}", sets.display());
+    for written in [far.as_str(), "..", &dir.path().display().to_string()] {
+        let settings = format!("list.path = {written}\nlist.extensions = zip\n");
+        write(&root, "settings.conf", b"");
+        write(&root, "collections/Arcade/settings.conf", settings.as_bytes());
+        let mut found = detect(&root).remove(0);
+        let Err(ReadError::FolderMissing { configured, .. }) = super::super::read(&found) else {
+            panic!("no question about {written}")
+        };
+        assert_eq!(configured, written);
+        found.moved.insert(configured, sets.clone());
+        assert_eq!(super::super::read(&found).unwrap().entries.len(), 1);
+    }
+
+    // Pictures that nobody may look at are a note, and a name stays in its folder.
+    let settings = format!("media.logo = {far}\nlist.extensions = zip\n");
+    write(&root, "collections/Arcade/settings.conf", settings.as_bytes());
+    write(&root, "collections/Arcade/roms/orbit.zip", b"a");
+    write(&root, "collections/Arcade/include.txt", b"orbit\n../../../letter\n");
+    let library = super::super::read(&detect(&root).remove(0)).unwrap();
+    let codes: Vec<&str> = library.notes.iter().map(|note| note.code.as_str()).collect();
+    assert!(codes.contains(&"artwork-elsewhere"), "{codes:?}");
+    assert!(library.unfiled[0].path.parent().unwrap().ends_with("collections/Arcade/roms"));
+}

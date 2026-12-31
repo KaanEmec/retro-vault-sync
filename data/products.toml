@@ -6,6 +6,8 @@
 # places  more folders below the root that belong to the product, besides those in its signs and
 #         rule file. Without either, everything below the root does
 # weak    only counts when no other product was recognised
+# not_from_below  a folder in it that a person chooses is read by itself. For a product that can't
+#         be read, whose signs could stand at the top of a drive
 
 [[product]]
 id = "launchbox"
@@ -196,6 +198,7 @@ contains = { "config.yml" = "filesystem:" }
 [[product]]
 id = "coinops"
 name = "CoinOPS"
+places = ["meta"]
 
 [[product.sign]]
 volume = "*coinops*"
@@ -239,6 +242,7 @@ all = ["retroarch.cfg", "playlists/*.lpl"]
 [[product]]
 id = "hyperspin-2"
 name = "HyperSpin 2"
+not_from_below = true
 sign = []
 
 [[product]]

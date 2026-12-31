@@ -11,6 +11,7 @@ use crate::model::{
     Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia,
     SourceSystem, UnnamedArtwork,
 };
+use crate::systems;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -48,15 +49,16 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
             wheel.folders.extend(below(root, &format!("Roms/{}", wheel.name)));
         }
         if wheel.folders.is_empty() && !wheel.list.entries.is_empty() {
-            missing = missing.or(written.into_iter().next());
+            wheel.written = written.into_iter().next().map(|place| place.written);
+            missing = missing.or(wheel.written.clone());
         }
     }
     // One answer usually says where all of them are. Consoles without games are common, so a
     // console that is still missing afterwards is only a note.
     if wheels.iter().all(|wheel| wheel.folders.is_empty())
-        && let Some(place) = missing
+        && let Some(written) = missing
     {
-        places.locate("games", &place.written)?;
+        return Err(places.question("games", &written));
     }
     // Several wheels can show games of one folder. It belongs to the one with the longest list.
     wheels.sort_by_key(|wheel| Reverse(wheel.list.entries.len()));
@@ -77,6 +79,8 @@ struct Wheel {
     list: List,
     /// Where its games are.
     folders: Vec<PathBuf>,
+    /// Where the settings look for them.
+    written: Option<String>,
 }
 
 fn wheels(databases: &Path, library: &mut SourceLibrary) -> Vec<Wheel> {
@@ -103,7 +107,7 @@ fn wheels(databases: &Path, library: &mut SourceLibrary) -> Vec<Wheel> {
                         the whole console was read.";
             library.notes.push(note("other-list", &folder, text));
         }
-        wheels.push(Wheel { name, folder, path, list, folders: Vec::new() });
+        wheels.push(Wheel { name, folder, path, list, folders: Vec::new(), written: None });
     }
     wheels
 }
@@ -116,22 +120,49 @@ pub(super) struct Place {
 }
 
 impl Place {
+    /// The folder, if the settings alone may lead there. A look at a network path already signs in
+    /// to that computer, and a whole drive or a folder around the launcher holds more than games.
+    /// Those need the person's answer.
     pub fn find(&self, places: &Places) -> Option<PathBuf> {
-        let parts = self.written.split(['/', '\\']).filter(|part| !part.is_empty());
-        let is_absolute = self.written.starts_with(['/', '\\']) || self.written.contains(':');
-        if is_absolute {
-            return places.known(&self.written);
+        if let Some(answer) = places.answered(&self.written) {
+            return Some(answer);
         }
-        let mut path = self.base.clone();
-        for part in parts.filter(|part| *part != ".") {
-            if part != ".." {
-                path.push(part);
-            } else if !path.pop() {
-                return None;
+        let written = self.written.replace('\\', "/");
+        if written.starts_with("//") {
+            return None;
+        }
+        let folder = if self.is_absolute() {
+            places.known(&self.written)?
+        } else {
+            let mut path = self.base.clone();
+            for part in written.split('/').filter(|part| !part.is_empty() && *part != ".") {
+                if part != ".." {
+                    path.push(part);
+                } else if !path.pop() {
+                    return None;
+                }
             }
-        }
-        path.is_dir().then_some(path)
+            path.is_dir().then_some(path)?
+        };
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let (real, root) = (real(&folder), real(places.home));
+        (real.parent().is_some() && !root.starts_with(&real)).then_some(folder)
     }
+
+    pub fn is_absolute(&self) -> bool {
+        self.written.starts_with(['/', '\\']) || self.written.contains(':')
+    }
+}
+
+/// Where a game would be that a list names and nobody finds. Its name can't lead out of the folder.
+pub(super) fn missing_file(folder: &Path, name: &str) -> PathBuf {
+    folder.join(name.replace(['/', '\\', ':'], "_"))
+}
+
+/// Pictures that the settings keep in a folder that isn't here, or that nobody may look into yet.
+pub(super) fn note_other_pictures(written: &str, place: &Path) -> Note {
+    let text = format!("The settings look for pictures or videos in {written}, which wasn't read.");
+    note("artwork-elsewhere", place, text)
 }
 
 struct Settings {
@@ -166,9 +197,9 @@ impl Settings {
         found
     }
 
-    fn videos(&self, console: &str, places: &Places) -> Option<PathBuf> {
+    fn videos(&self, console: &str) -> Option<Place> {
         let written = self.own(console)?.value(Some("video defaults"), "path")?;
-        Place { written, base: self.root.clone() }.find(places)
+        Some(Place { written, base: self.root.clone() })
     }
 
     /// The file types that start a game, the first one first.
@@ -191,8 +222,13 @@ fn read_wheel(
     library: &mut SourceLibrary,
 ) {
     if wheel.folders.is_empty() {
-        let text = "Nothing here says where the games of this list are, so none came in. Titles and \
-                    pictures can still go to games that the vault has.";
+        let place = match &wheel.written {
+            Some(written) => format!("The games of this list are in {written}, which wasn't read"),
+            None => "Nothing here says where the games of this list are".into(),
+        };
+        let text = format!(
+            "{place}, so none came in. Titles and pictures can still go to games that the vault has."
+        );
         library.notes.push(note("list-without-folder", &wheel.path, text));
     }
     let mut systems: Vec<SourceSystem> = Vec::new();
@@ -223,7 +259,7 @@ fn read_wheel(
     }
 
     let media = Media::new(found, wheel, settings, library);
-    let mut files = Files::new(&systems, &settings.types(&wheel.name));
+    let mut files = Files::new(&systems, &settings.types(&wheel.name), &wheel.list);
     let favorites = favorites(wheel);
     let mut collection = SourceCollection { name: wheel.name.clone(), ..Default::default() };
     let mut seen = HashSet::new();
@@ -254,7 +290,7 @@ fn read_wheel(
                 collection.missing.push(listed.name.clone());
                 entry.key = format!("{}/{}", system.folder, listed.name);
                 (entry.folder, entry.path) =
-                    (system.folder.clone(), system.path.join(&listed.name));
+                    (system.folder.clone(), missing_file(&system.path, &listed.name));
                 if !wheel.folders.is_empty() {
                     let text = "The list names a game that isn't there.";
                     library.notes.push(note("entry-without-file", &entry.path, text));
@@ -329,7 +365,9 @@ fn favorites(wheel: &Wheel) -> HashSet<String> {
 struct Files(HashMap<String, (usize, PathBuf)>);
 
 impl Files {
-    fn new(systems: &[SourceSystem], types: &[String]) -> Files {
+    fn new(systems: &[SourceSystem], types: &[String], list: &List) -> Files {
+        let listed: HashSet<String> =
+            list.entries.iter().map(|entry| entry.name.to_lowercase()).collect();
         let mut found: Vec<(String, usize, usize, PathBuf)> = Vec::new();
         for (index, system) in systems.iter().enumerate() {
             for path in files_below(&system.path, |_| false) {
@@ -340,7 +378,10 @@ impl Files {
             }
             // An installed game is a folder.
             for (name, path) in folders_in(&system.path) {
-                found.push((name.to_lowercase(), usize::MAX, index, path));
+                let name = name.to_lowercase();
+                if listed.contains(&name) && is_one_game(&path, &name, &listed, system) {
+                    found.push((name, usize::MAX, index, path));
+                }
             }
         }
         found.sort();
@@ -350,6 +391,30 @@ impl Files {
         }
         Files(files)
     }
+}
+
+/// Whether a folder with the name of a game is that game alone. It comes in as a whole, so it can't
+/// be one with other games of the list, or with several files that each start a game.
+fn is_one_game(folder: &Path, name: &str, listed: &HashSet<String>, system: &SourceSystem) -> bool {
+    // An installed game often has more than one program.
+    const PROGRAMS: [&str; 6] = ["exe", "bat", "cmd", "com", "lnk", "sh"];
+    let same_console = systems::every_folder()
+        .filter(|folder| system.system.as_deref().is_some_and(|system| system == folder.system));
+    let types: HashSet<&str> = same_console
+        .flat_map(|folder| &folder.extensions)
+        .map(|kind| kind.trim_start_matches('.'))
+        .collect();
+    let files = files_below(folder, |_| false);
+    let is_other = |path: &PathBuf| {
+        let stem = stem(path).to_lowercase();
+        stem != name && listed.contains(&stem)
+    };
+    let starts = |path: &&PathBuf| {
+        let kind = kind(path);
+        types.contains(kind.as_str()) && !PROGRAMS.contains(&kind.as_str())
+    };
+    let games: HashSet<String> = files.iter().filter(starts).map(|path| stem(path)).collect();
+    !files.iter().any(is_other) && games.len() < 2
 }
 
 /// The settings name the types in order. Otherwise a playlist and a cue sheet come before the
@@ -393,7 +458,12 @@ impl Media {
                 media.found.push((MediaType::Other, true, art));
             }
         }
-        let videos = settings.videos(&wheel.name, &places).or_else(|| child(&folder, "Video"));
+        let written = settings.videos(&wheel.name);
+        let videos = written.as_ref().and_then(|place| place.find(&places));
+        if let Some(place) = written.filter(|place| videos.is_none() && place.is_absolute()) {
+            library.notes.push(note_other_pictures(&place.written, &wheel.path));
+        }
+        let videos = videos.or_else(|| child(&folder, "Video"));
         if let Some(videos) = videos {
             let mut art = Art::default();
             art.add(&videos, &VIDEOS);

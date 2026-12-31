@@ -249,11 +249,7 @@ pub(in crate::read) struct Places<'a> {
 
 impl Places<'_> {
     pub fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
-        self.known(configured).ok_or_else(|| ReadError::FolderMissing {
-            holds,
-            configured: configured.into(),
-            suggestion: self.suggestion(configured),
-        })
+        self.known(configured).ok_or_else(|| self.question(holds, configured))
     }
 
     /// Artwork can be left out: an empty path is the answer for that.
@@ -265,11 +261,24 @@ impl Places<'_> {
     }
 
     pub fn known(&self, configured: &str) -> Option<PathBuf> {
-        let moved = &self.found.moved;
-        let answers = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
-        first_folder(moved.get(configured).cloned())
+        first_folder(self.found.moved.get(configured).cloned())
             .or_else(|| first_folder([expand(self.home, configured)]))
-            .or_else(|| first_folder(answers))
+            .or_else(|| self.answered(configured))
+    }
+
+    /// Where the person's answers lead, without a look at the configured folder itself.
+    pub fn answered(&self, configured: &str) -> Option<PathBuf> {
+        let moved = &self.found.moved;
+        let carried = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
+        first_folder(moved.get(configured).cloned().into_iter().chain(carried))
+    }
+
+    pub fn question(&self, holds: &'static str, configured: &str) -> ReadError {
+        ReadError::FolderMissing {
+            holds,
+            configured: configured.into(),
+            suggestion: self.suggestion(configured),
+        }
     }
 
     /// The longest end of the path that leads to a folder near the library.
