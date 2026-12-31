@@ -15,6 +15,7 @@
   import { limitName } from './limit'
   import Line from './Line.svelte'
   import OtherFiles from './OtherFiles.svelte'
+  import Others from './Others.svelte'
   import RulesDialog, { ruleName } from './RulesDialog.svelte'
   import { wizard } from './wizard.svelte'
 
@@ -93,6 +94,7 @@
       <p class="muted">{text.import.evidence(...plan.source.evidence)}</p>
     {/if}
   </div>
+  <Others others={plan.source.others} />
   <CollectionBar
     parts={[
       {

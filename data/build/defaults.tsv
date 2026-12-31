@@ -12,4 +12,5 @@ msx	knulli		None. KNULLI sorts MSX games by model into other folders.
 *	miyoo-stock		Not known. Miyoo publishes no list.
 *	anbernic-stock		Not known. Anbernic publishes no list.
 *	garlicos		Not known. The card says it in CFW/config/coremapping.json.
+*	cannoli		None. Cannoli has no core for it and opens an app on the device.
 *	romm		None. RomM keeps games for its web page and for other devices, which choose the emulator.

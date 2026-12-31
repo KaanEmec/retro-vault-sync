@@ -68,12 +68,9 @@ fn one_folder_under_two_names_is_found() {
     names.push(top.path().join("Mo\u{308}bel"));
     names.push(top.path().join("MÖBEL"));
     names.push(art.canonicalize().unwrap());
-    #[cfg(unix)]
-    {
-        let link = top.path().join("link");
-        std::os::unix::fs::symlink(&art, &link).unwrap();
-        names.push(link);
-    }
+    let link = top.path().join("link");
+    fixtures::link(&art, &link);
+    names.push(link);
     for name in names.iter().filter(|name| name.is_dir()) {
         for other in [art.clone(), folder(&art, "inside")] {
             let folders = [(Part::Pictures, name.as_path()), (Part::Lists, &*other)];
@@ -115,7 +112,6 @@ fn refuses_lists(vault: &Vault, request: &Request) {
 }
 
 /// EmuDeck on a card links its lists to the home folder.
-#[cfg(unix)]
 #[test]
 fn the_lists_of_an_imported_emudeck_library_are_refused_behind_a_link() {
     let top = tempdir().unwrap();
@@ -138,7 +134,7 @@ fn the_lists_of_an_imported_emudeck_library_are_refused_behind_a_link() {
     for card in [&old, &new] {
         folder(card, "Emulation/roms");
         let link = folder(card, "Emulation/storage/es-de").join("gamelists");
-        std::os::unix::fs::symlink(&lists, link).unwrap();
+        fixtures::link(&lists, &link);
     }
     tree(&old, &[("Emulation/roms/gba/Orbit.gba", &rom::gba(1))]);
     lists_stay("emudeck", &home, &lists);

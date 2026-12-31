@@ -1,6 +1,6 @@
 //! Fills the placeholders of a rule file for one game.
 
-use crate::minui::folder_tag;
+use crate::minui::{Launcher, folder_tag};
 use crate::model::{ExportGame, Field, Moved};
 use crate::paths::{file_name, file_stem};
 use crate::playlist::thumbnail_name;
@@ -16,6 +16,8 @@ pub(crate) struct Shown<'a> {
     pub name: &'a str,
     /// File name for pictures, without its type.
     pub stem: &'a str,
+    /// A folder with the discs of the game stands for it.
+    pub is_folder: bool,
 }
 
 pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
@@ -26,7 +28,7 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
         && let Some((game, _)) = entry.split_once('/')
     {
         // Pictures have the whole name, even of the folder `Voyage v1.1`.
-        return Shown { path: game, dir: "", name: game, stem: game };
+        return Shown { path: game, dir: "", name: game, stem: game, is_folder: true };
     }
     let stands_for_game = match target.roms.discs {
         // `Voyage.m3u/Voyage.m3u`
@@ -37,12 +39,15 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
         }
         DiscLayout::Beside | DiscLayout::Hidden | DiscLayout::OneFolder => false,
     };
+    let launcher = Launcher::of(&target.product);
     if !stands_for_game {
-        return Shown { path: entry, dir, name, stem: file_stem(name) };
+        return Shown { path: entry, dir, name, stem: launcher.stem(name), is_folder: false };
     }
     // The MinUI family takes the text before the last dot, even of the folder `Dr. Orbit`.
-    let stem = if target.writer == Writer::Minui { file_stem(folder) } else { folder };
-    Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem }
+    // Cannoli goes by the playlist in it.
+    let cuts = target.writer == Writer::Minui && launcher == Launcher::Minui;
+    let stem = if cuts { file_stem(folder) } else { folder };
+    Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem, is_folder: true }
 }
 
 /// Where a list or another file for a game's console belongs, relative to the export root.

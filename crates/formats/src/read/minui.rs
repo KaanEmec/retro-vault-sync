@@ -1,10 +1,12 @@
 //! Cards of MinUI, NextUI, MyMinUI and PakUI. The tag in a folder name picks the console,
-//! `map.txt` holds titles, and `Collections` holds lists of games.
+//! `map.txt` holds titles, and `Collections` holds lists of games. Cannoli's folder is alike, but
+//! has its pictures in `Art/<TAG>` and its collections in a database.
 
-use super::card::{self, Games};
-use super::{ReadError, files_in, folders_in, note, read_file};
+use super::card::{self, Art, Games};
+use super::{ReadError, es_de, files_in, folders_in, note, read_file};
+use crate::arcade;
 use crate::detect::Found;
-use crate::minui::{MapLine, is_hidden_name, parse_collection, parse_map};
+use crate::minui::{Launcher, MapLine, is_hidden_name, parse_collection, parse_map};
 use crate::model::{Field, MediaType, Note, SourceCollection, SourceLibrary, SourceSystem};
 use crate::rules;
 use crate::systems;
@@ -25,16 +27,18 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         Some(_) => found.root.clone(),
         None => own.unwrap_or_else(|| found.root.clone()),
     };
-    let Some(roms) = card::child(&base, "Roms") else {
-        let problem = "there is no Roms folder".to_string();
-        return Err(ReadError::Unreadable { path: base, problem });
-    };
-    let set = rules::get(&found.product).and_then(|rules| systems::folders(&rules.folders));
     let mut library = SourceLibrary {
         product: found.product.clone(),
         version: found.version.clone(),
         ..SourceLibrary::default()
     };
+    let cannoli = Launcher::of(&found.product) == Launcher::Cannoli;
+    let moved = if cannoli { es_de::cannoli_games(found, &mut library.notes)? } else { None };
+    let Some(roms) = moved.or_else(|| card::child(&base, "Roms")) else {
+        let problem = "there is no Roms folder".to_string();
+        return Err(ReadError::Unreadable { path: base, problem });
+    };
+    let set = rules::get(&found.product).and_then(|rules| systems::folders(&rules.folders));
     let mut games = Games::default();
     for (folder, path) in folders_in(&roms) {
         if is_hidden_name(&folder) || folder == "Imgs" {
@@ -42,14 +46,45 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         }
         let system = card::console(set, &folder, &path, &mut library.notes);
         let system = SourceSystem { folder, path, system };
-        read_folder(&system, &system.path, 0, &mut games, &mut library.notes);
+        let cannoli = cannoli.then(|| Cannoli::of(&base, &system));
+        read_folder(&system, &system.path, 0, cannoli.as_ref(), &mut games, &mut library.notes);
         library.systems.push(system);
+    }
+    library.system_paths.extend(card::child(&base, "Bios"));
+    if cannoli {
+        let own = card::below(&base, "Config/cannoli.db");
+        library.notes.extend(own.map(|database| {
+            let text = "Collections, favourites and play times are in Cannoli's own database, \
+                        which isn't read.";
+            note("not-read", &database, text)
+        }));
+        library.entries = games.into_entries();
+        return Ok(library);
     }
     add_favourites(&base, &library.systems, &mut games, &mut library.notes);
     library.collections = collections(&base, &library.systems, &mut games, &mut library.notes);
-    library.system_paths.extend(card::child(&base, "Bios"));
     library.entries = games.into_entries();
     Ok(library)
+}
+
+/// What Cannoli keeps outside a console's folder.
+struct Cannoli {
+    art: Art,
+    /// Names of arcade sets, for a folder without a `map.txt`.
+    titles: Vec<MapLine>,
+}
+
+impl Cannoli {
+    fn of(base: &Path, system: &SourceSystem) -> Cannoli {
+        let mut art = Art::default();
+        if let Some(folder) = card::below(base, &format!("Art/{}", system.folder)) {
+            art.pictures(&folder);
+        }
+        let is_arcade = system.system.as_deref().is_some_and(arcade::has_sets);
+        let titles = card::below(base, "Config/arcade_map.txt").filter(|_| is_arcade);
+        let titles = titles.and_then(|path| read_file(&path).ok());
+        Cannoli { art, titles: parse_map(Launcher::Cannoli, &titles.unwrap_or_default()) }
+    }
 }
 
 /// One folder as the launcher lists it.
@@ -57,11 +92,15 @@ fn read_folder(
     system: &SourceSystem,
     folder: &Path,
     depth: usize,
+    cannoli: Option<&Cannoli>,
     games: &mut Games,
     notes: &mut Vec<Note>,
 ) {
     let map_file = folder.join("map.txt");
-    let map = read_file(&map_file).map(|bytes| parse_map(&bytes)).unwrap_or_default();
+    let launcher = if cannoli.is_some() { Launcher::Cannoli } else { Launcher::Minui };
+    let own_map = read_file(&map_file).map(|bytes| parse_map(launcher, &bytes)).ok();
+    let titles = cannoli.map_or(&[][..], |cannoli| &cannoli.titles);
+    let map = own_map.as_deref().unwrap_or(titles);
     let mut unused: HashMap<&str, &MapLine> = map.iter().map(|l| (l.file.as_str(), l)).collect();
     let art = ART.map(|(name, whole)| {
         let pictures = card::child(folder, name).map(|art| files_in(&art)).unwrap_or_default();
@@ -79,7 +118,9 @@ fn read_folder(
         // A folder with a cue sheet or playlist of its own name is one game.
         match ["cue", "m3u"].iter().find_map(|kind| card::child(&path, &format!("{name}.{kind}"))) {
             Some(start) => listed.push((name, start)),
-            None if depth < MAX_DEPTH => read_folder(system, &path, depth + 1, games, notes),
+            None if depth < MAX_DEPTH => {
+                read_folder(system, &path, depth + 1, cannoli, games, notes);
+            }
             None => {}
         }
     }
@@ -98,15 +139,25 @@ fn read_folder(
         let line = unused.remove(name.as_str()).or_else(|| unused.remove(file.as_str()));
         // NextUI cuts the last dot even from a folder's name.
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
-        let picture = art.iter().find_map(|(pictures, whole)| {
-            let names = if *whole { [&file, &name] } else { [&stem.to_string(), &name] };
-            names.iter().find_map(|n| pictures.get(&format!("{n}.png").to_lowercase()))
-        });
+        let beside = || {
+            art.iter().find_map(|(pictures, whole)| {
+                let names = if *whole { [&file, &name] } else { [&stem.to_string(), &name] };
+                names.iter().find_map(|n| pictures.get(&format!("{n}.png").to_lowercase()))
+            })
+        };
+        let picture = match cannoli {
+            Some(cannoli) => cannoli.art.get(Launcher::Cannoli.stem(&file)),
+            None => beside().map(PathBuf::as_path),
+        };
         if line.is_none() && picture.is_none() {
             continue;
         }
         let entry = games.entry(system, &start);
-        if let Some(line) = line {
+        if let (Some(line), Some(_)) = (line, cannoli) {
+            // A dot at the start has no meaning there.
+            let title = (!line.title.is_empty()).then(|| (Field::Title, line.title.clone()));
+            entry.fields.extend(title);
+        } else if let Some(line) = line {
             if line.hidden() {
                 entry.fields.insert(Field::Hidden, "true".into());
             }
@@ -122,7 +173,7 @@ fn read_folder(
     }
     // Arcade maps name whole sets, so missing files are counted and not listed.
     let missing = unused.keys().filter(|file| !folder.join(file).exists()).count();
-    if missing > 0 {
+    if missing > 0 && own_map.is_some() {
         let text = format!("{missing} names in this file belong to games that aren't there.");
         notes.push(note("entry-without-file", &map_file, text));
     }
@@ -165,7 +216,7 @@ fn collections(
     notes: &mut Vec<Note>,
 ) -> Vec<SourceCollection> {
     let Some(folder) = card::child(base, "Collections") else { return Vec::new() };
-    let names = read_file(&folder.join("map.txt")).map(|bytes| parse_map(&bytes));
+    let names = read_file(&folder.join("map.txt")).map(|bytes| parse_map(Launcher::Minui, &bytes));
     let names = names.unwrap_or_default();
     let mut collections = Vec::new();
     for (file, path) in files_in(&folder) {

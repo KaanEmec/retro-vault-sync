@@ -138,6 +138,12 @@
   "kind": "data"
  },
  {
+  "name": "recalbox",
+  "licence": "MIT for recalbox-romfs2, the project as a whole its own non-commercial licence",
+  "url": "https://gitlab.com/recalbox/recalbox",
+  "kind": "data"
+ },
+ {
   "name": "darkos",
   "licence": "per component, no single licence",
   "url": "https://github.com/christianhaitian/dArkOS",
@@ -225,6 +231,12 @@
   "name": "pakui",
   "licence": "empty licence file",
   "url": "https://github.com/tenlevels/PakUI",
+  "kind": "data"
+ },
+ {
+  "name": "cannoli",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/CannoliHQ/cannoli",
   "kind": "data"
  },
  {

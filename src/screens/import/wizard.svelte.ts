@@ -35,6 +35,8 @@ class Wizard {
   mediaPath = $state<string | null>(null)
   /** Where the folders are that the source's settings name. */
   private folders: Record<string, string> = {}
+  /** The launcher that the person chose, where the source holds several. */
+  private library: T.ScanRequest['library']
   progress = $state.raw<T.TaskProgress | null>(null)
   /** Systems in the order they were read. */
   read = $state.raw<string[]>([])
@@ -241,6 +243,7 @@ class Wizard {
     this.path = place.path ?? null
     this.mediaPath = null
     this.folders = {}
+    this.library = undefined
     this.limit = place.limit ?? null
     this.databaseLater = false
     this.started = null
@@ -276,6 +279,7 @@ class Wizard {
       path: this.path!,
       mediaPath: this.mediaPath,
       ...(Object.keys(this.folders).length && { folders: this.folders }),
+      ...(this.library && { library: this.library }),
     })
     this.ending = result.catch(() => {})
     try {
@@ -343,6 +347,14 @@ class Wizard {
   /** Another source has its own folders. */
   choose(path: string) {
     this.path = path
+    this.folders = {}
+    this.library = undefined
+    void this.scan()
+  }
+
+  /** Reads another launcher of the same source. Its settings name folders of their own. */
+  readOther({ product, root }: T.OtherLibrary) {
+    this.library = { product, root }
     this.folders = {}
     void this.scan()
   }

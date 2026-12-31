@@ -168,3 +168,21 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
         assert!(TYPES.contains(&format!("'{reason}'")), "{reason}");
     }
 }
+
+#[test]
+fn the_version_of_recalbox_is_asked_for_when_the_share_does_not_tell_it() {
+    let desk = Desk::with_games();
+    let detected = |version: Option<&[u8]>| {
+        tree(&desk.path("share"), &[("system/recalbox.conf", b""), ("roms/gba/x.gba", b"x")]);
+        if let Some(version) = version {
+            tree(&desk.path("share"), &[("system/.share.version", version)]);
+        }
+        let found = inspect_destination(&desk.app, desk.path("share")).unwrap();
+        assert_eq!(found.problem, None);
+        let detected = found.detected.unwrap();
+        assert_eq!(detected.product, "recalbox");
+        detected.target_id
+    };
+    assert_eq!(detected(None), None);
+    assert_eq!(detected(Some(b"10.0.7")).as_deref(), Some("recalbox-10.0"));
+}
