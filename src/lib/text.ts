@@ -1306,9 +1306,9 @@ export const text = {
     playedBack: (games: number) => `${count(games, 'game')} played there`,
     questionsBack: (changes: number) => `${count(changes, 'change')} to look at in Needs attention`,
     nothingBack: 'Nothing changed there.',
-    cannotBack: (destination: string, kept: Field[]) =>
-      `${destination} can't give back: ${kept.map((field) => fields[field].toLowerCase()).join(', ')}`,
-    unreadableBack: (list: string) => `${list} can't be read, so nothing came back from it.`,
+    /** `kept` such as `time played, last played`. */
+    cannotBack: (destination: string, kept: string) => `${destination} can’t give back: ${kept}`,
+    unreadableBack: (list: string) => `${list} can’t be read, so nothing came back from it.`,
     reviewFirst: 'Review before exporting',
     noneChosen: 'No games chosen',
     noneEligible: 'None of these games can be exported',

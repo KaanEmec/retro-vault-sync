@@ -434,6 +434,6 @@ test('an update says what came back from the destination and what could not', as
   expect(back.getByText('1 game played there')).toBeVisible()
   expect(back.getByText('1 change to look at in Needs attention')).toBeVisible()
   const list = '/Games/Library/roms/gba/gamelist.xml'
-  expect(back.getByText(`${list} can't be read, so nothing came back from it.`)).toBeVisible()
-  expect(back.getByText("Handheld can't give back: time played")).toBeVisible()
+  expect(back.getByText(`${list} can’t be read, so nothing came back from it.`)).toBeVisible()
+  expect(back.getByText('Handheld can’t give back: time played')).toBeVisible()
 })

@@ -12,6 +12,7 @@
       back.questions ? text.export.questionsBack(back.questions) : '',
     ].filter(Boolean),
   )
+  const kept = $derived(back.cannot.map((field) => text.fields[field].toLowerCase()).join(', '))
 </script>
 
 <section class="part">
@@ -25,7 +26,7 @@
     <p class="bad">{text.export.unreadableBack(list)}</p>
   {/each}
   {#if back.cannot.length}
-    <p><small>{text.export.cannotBack(update.destination, back.cannot)}</small></p>
+    <p><small>{text.export.cannotBack(update.destination, kept)}</small></p>
   {/if}
 </section>
 
