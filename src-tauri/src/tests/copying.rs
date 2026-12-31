@@ -1,12 +1,13 @@
 use super::*;
 use crate::destinations::{
-    add_destination_app, forget_destination, move_destination_here, recognise_destination,
+    add_destination_app, destinations_waiting, forget_destination, move_destination_here,
+    recognise_destination, remember_destination, remembered_destinations,
 };
 use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, plan_update, planned_files, start_export,
 };
 use crate::import::plan_import;
-use crate::library::list_games;
+use crate::library::{list_games, undo_changes_back};
 use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
@@ -620,8 +621,31 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     let back = update.changes_back.as_ref().unwrap();
     assert_eq!((back.favourites, back.played, back.questions), (1, 0, 0), "{back:?}");
     assert!(back.unreadable.is_empty() && back.cannot.is_empty(), "{back:?}");
+    // Undo takes back that step only.
+    let vault = desk.app.vault().unwrap();
+    let favourites = || {
+        let filter = engine::catalog::search::Filter { favorite: true, ..Default::default() };
+        vault.catalog.list_ids(&filter, Default::default(), false).unwrap().len()
+    };
+    let marked = favourites();
+    undo_changes_back(&desk.app, back.change.unwrap()).unwrap();
+    assert_eq!(favourites(), marked - 1);
     let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
     assert_eq!(again.changes_back.unwrap().favourites, 0);
+
+    // Played there, then a title edited here: Undo of what came back is refused, and the edit
+    // stays.
+    let played = text.replacen("</game>", "<playcount>2</playcount></game>", 1);
+    fs::write(&list, played).unwrap();
+    let back = plan_update(&desk.app, destination).unwrap().update.unwrap().changes_back.unwrap();
+    assert_eq!(back.played, 1, "{back:?}");
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = engine::catalog::edits::Edit::Set("Renamed".into());
+    vault.catalog.edit(&games[..1], formats::model::Field::Title, &title).unwrap();
+    let refused = undo_changes_back(&desk.app, back.change.unwrap()).unwrap_err();
+    assert_eq!(refused.kind, "refused", "{refused:?}");
+    let renamed = vault.catalog.releases(&games[..1]).unwrap()[0].title().to_string();
+    assert_eq!(renamed, "Renamed");
 
     // A damaged list is named, and nothing comes back from it.
     fs::write(&list, "<gameList><game><path>./Broken").unwrap();
@@ -798,6 +822,73 @@ fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
     assert!(all_up_to_date(&again), "{:?} {:?}", again.files, again.apps[0].files);
 }
 
+/// D-113, on a card with two apps, by the commands that the window calls.
+#[test]
+fn an_update_with_only_new_saves_offers_them_and_an_update_that_stops_and_goes_on_keeps_them() {
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
+    let card = desk.path("card");
+    let update = |desk: &Desk| {
+        let review = plan_update(&desk.app, destination).unwrap();
+        let start = plan_export(&desk.app, accepting(&review)).unwrap();
+        (review, start_export(&desk.app, start.id).unwrap().id)
+    };
+    let (_, first) = update(&desk);
+    desk.finished(first);
+    let waiting = || crate::destinations::destinations_waiting(&desk.app).unwrap();
+    assert_eq!(waiting(), 0);
+
+    let games = fs::read_dir(card.join("ROMs/gba")).unwrap().map(|entry| entry.unwrap().path());
+    let mut games: Vec<PathBuf> =
+        games.filter(|path| path.is_file() && path.extension().unwrap() != "xml").collect();
+    games.sort();
+    let stem = games[0].file_stem().unwrap().to_string_lossy().into_owned();
+    let save = format!(".config/retroarch/saves/{stem}.srm");
+    fixtures::write(&card, &save, b"level 1");
+    let before = Snapshot::take(&card);
+    let review = plan_update(&desk.app, destination).unwrap();
+    assert!(all_up_to_date(&review));
+    let saves = review.update.unwrap().saves.unwrap();
+    assert_eq!((saves.copies.len(), saves.backup_id.is_some()), (1, true));
+    // The copies are the destination's, once.
+    assert!(review.apps[0].update.as_ref().unwrap().saves.is_none());
+    assert_eq!(waiting(), 0);
+    assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
+
+    // A new save and a changed title: Stop as it begins, then Continue.
+    let vault = desk.app.vault().unwrap();
+    let all = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = engine::catalog::edits::Edit::Set("Renamed".into());
+    vault.catalog.edit(&all, formats::model::Field::Title, &title).unwrap();
+    fixtures::write(&card, &save, b"level 2");
+    // Another thread presses Stop, as the window does, because Stop waits for the copy to end.
+    let (starts, started) = channel();
+    let app = desk.app.clone();
+    let stopper = std::thread::spawn(move || {
+        started.recv().unwrap();
+        app.stop_copying();
+    });
+    let first = std::sync::atomic::AtomicBool::new(true);
+    desk.on_event(move |_, name, _| {
+        if name == "operation" && first.swap(false, Ordering::SeqCst) {
+            starts.send(()).unwrap();
+            sleep(Duration::from_millis(200));
+        }
+    });
+    let (review, id) = update(&desk);
+    let saves = review.update.unwrap().saves.unwrap();
+    assert_eq!(saves.copies.len(), 1);
+    let game = saves.copies[0].game_id.unwrap();
+    stopper.join().unwrap();
+    assert_eq!(desk.finished(id).state, OperationState::Interrupted);
+    continue_operation(&desk.app, id).unwrap();
+    assert_eq!(desk.finished(id).state, OperationState::Done);
+    let copies = || crate::details::game_details(&desk.app, game).unwrap().saves;
+    assert_eq!(copies().len(), 2);
+    assert_eq!(fs::read(card.join(&save)).unwrap(), b"level 2");
+    let again = plan_update(&desk.app, destination).unwrap().update.unwrap().saves.unwrap();
+    assert_eq!((again.backup_id, copies().len()), (None, 2));
+}
+
 /// Whether no app has a file to write.
 fn all_up_to_date(review: &crate::export::ExportPlan) -> bool {
     let is_written = |one: &crate::export::ExportPlan| one.files["new"] + one.files["updated"] > 0;
@@ -829,7 +920,9 @@ fn an_update_refused_for_another_mark_on_the_card_offers_this_is_the_card() {
     assert_eq!(found.name.as_deref(), Some("Card"));
 
     // "This is the card".
+    let looked = desk.events("library-changed").len();
     let left = move_destination_here(&desk.app, destination, question.path.clone()).unwrap();
+    assert_eq!(desk.events("library-changed").len(), looked + 1);
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(recognise_destination(&desk.app, card.clone()).unwrap().found, "remembered");
     let review = plan_update(&desk.app, destination).unwrap();
@@ -863,12 +956,18 @@ fn a_destination_takes_another_app_of_its_card_and_is_forgotten_without_a_change
     let plan = plan_export(&desk.app, request).unwrap();
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     let done = desk.finished(start_export(&desk.app, plan.id).unwrap().id);
+    // The header counts again after each of these.
+    let told = || desk.events("library-changed").len();
+    let looked = told();
     add_destination_app(&desk.app, destination, done.id).unwrap();
+    assert_eq!(told(), looked + 1);
     let review = plan_update(&desk.app, destination).unwrap();
     assert_eq!(review.apps.len(), 1);
 
     let before = Snapshot::take(&desk.path("card"));
+    let looked = told();
     forget_destination(&desk.app, destination).unwrap();
+    assert_eq!(told(), looked + 1);
     assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
     assert!(plan_update(&desk.app, destination).is_err());
     let found = recognise_destination(&desk.app, desk.path("card")).unwrap();
@@ -968,4 +1067,69 @@ fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
     let all = operations::operations(&desk.app).unwrap();
     assert_eq!(all.len(), count + 2);
     assert!(all.iter().all(|one| one.state == OperationState::Done), "{all:?}");
+}
+
+#[test]
+fn a_remembered_destination_says_what_waits_and_what_is_at_its_place() {
+    let desk = Desk::with_games();
+    let card = desk.path("card");
+    fs::create_dir(&card).unwrap();
+    let done = export(&desk, "es-de-linux", "card");
+
+    // Not while something copies, which may pass the mark on.
+    let begin = |vault: &Vault| {
+        let place = card.to_string_lossy();
+        let id = vault.catalog.start_operation(OperationKind::Import, &place, "es-de", &())?;
+        Ok((id, Reached::default()))
+    };
+    let copies = |vault: &Vault, id: i64, copy: &Copy| {
+        while !copy.cancelled() {
+            sleep(Duration::from_millis(1));
+        }
+        vault.catalog.set_operation(id, OperationState::Interrupted, &())?;
+        Err(engine::Error::Cancelled.into())
+    };
+    let started = operations::start(&desk.app, begin, copies).unwrap();
+    let refused = remember_destination(&desk.app, done.id, "Card".into()).unwrap_err();
+    assert_eq!(refused.kind, "refused", "{refused:?}");
+    stop_operation(&desk.app, started.id).unwrap();
+    desk.finished(started.id);
+
+    let told = || desk.events("library-changed").len();
+    let looked = told();
+    let id = remember_destination(&desk.app, done.id, " Card ".into()).unwrap();
+    assert_eq!(told(), looked + 1);
+    let again = remember_destination(&desk.app, done.id, "Again".into()).unwrap_err();
+    assert_eq!(again.kind, "refused", "{again:?}");
+    let shown = || remembered_destinations(&desk.app).unwrap().remove(0);
+    let one = shown();
+    super::shapes::check("Remembered", &one);
+    assert_eq!((one.id, &*one.name, &one.path, one.card), (id, "Card", &card, "ready"));
+    assert_eq!(one.apps, ["es-de-linux"]);
+    assert_eq!(one.systems.len(), 2);
+    assert_eq!((one.waiting.added, one.waiting.gone, one.waiting.changed), (0, 0, 0));
+    assert_eq!(destinations_waiting(&desk.app).unwrap(), 0);
+
+    // A changed title waits, counted from the vault alone.
+    let vault = desk.app.vault().unwrap();
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = engine::catalog::edits::Edit::Set("Renamed".into());
+    vault.catalog.edit(&games[..1], formats::model::Field::Title, &title).unwrap();
+    assert_eq!(shown().waiting.changed, 1);
+    assert_eq!(destinations_waiting(&desk.app).unwrap(), 1);
+
+    // A clone of the card, while the card is there.
+    let record = ".retro-vault-sync/manifest.tsv";
+    fs::create_dir_all(desk.path("clone/.retro-vault-sync")).unwrap();
+    fs::copy(card.join(record), desk.path("clone").join(record)).unwrap();
+    let clone = recognise_destination(&desk.app, desk.path("clone")).unwrap();
+    assert_eq!((clone.found, clone.destination_id), ("twin", Some(id)));
+
+    // Another card at the place, then none.
+    fs::rename(&card, desk.path("away")).unwrap();
+    fs::create_dir(&card).unwrap();
+    assert_eq!(shown().card, "no_record");
+    fs::remove_dir(&card).unwrap();
+    assert_eq!(shown().card, "away");
+    assert_eq!(shown().waiting.changed, 1);
 }

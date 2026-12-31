@@ -566,3 +566,50 @@ fn walk(folder: &Path) -> Vec<String> {
     let scan = crate::scan::scan(folder, &()).unwrap();
     scan.files.into_iter().map(|file| file.path).collect()
 }
+
+/// D-119: a save that is a picture, as in a PSP's folder of a game, can have the bytes of a
+/// cover.
+#[test]
+fn a_removed_picture_with_the_bytes_of_a_save_doesnt_take_the_save_to_the_bin() {
+    let card = remembered("retroarch-linux");
+    let [same, other] = [[1, 2, 3], [4, 5, 6]].map(|colour| fixtures::png(20, 20, colour).to_vec());
+    card.play(".config/retroarch/saves/Kite.srm", &same);
+    card.bring();
+    let cover = formats::model::MediaType::Cover;
+    for (name, bytes) in [("other.png", &other), ("same.png", &same)] {
+        let picture = card.dir.path().join(name);
+        fs::write(&picture, bytes).unwrap();
+        crate::media::add(&card.vault, card.kite, cover, &picture, &()).unwrap();
+    }
+    let copy = card.copies(card.kite).remove(0);
+    let game = card.vault.catalog.releases(&[card.kite]).unwrap().remove(0);
+    let file = |link: &crate::catalog::releases::Media| {
+        card.vault.catalog.files(&[link.file.id]).unwrap()[0].path.clone()
+    };
+    let link = game.media.iter().find(|link| file(link) == copy.path).unwrap();
+    card.vault.catalog.remove_media(link.id).unwrap();
+    crate::manage::bin_removed_media(&card.vault).unwrap();
+    assert_eq!(card.copies(card.kite), std::slice::from_ref(&copy));
+    assert_eq!(card.bytes(&copy), same);
+}
+
+/// What an export writes doesn't change with a backup, so no card waits for one.
+#[test]
+fn a_backup_its_answers_and_its_undo_make_no_destination_wait() {
+    let card = remembered("retroarch-linux");
+    let waiting = || card.vault.catalog.destinations_waiting().unwrap();
+    assert_eq!(waiting(), 0);
+    let save = ".config/retroarch/saves/Kite.srm";
+    for bytes in [&b"level 1"[..], b"level 2", b"level 1"] {
+        card.play(save, bytes);
+        card.bring();
+    }
+    let open = card.vault.catalog.questions(QuestionState::Open).unwrap();
+    assert_eq!((open.len(), waiting()), (1, 0));
+    card.vault.catalog.answer(&[open[0].id], QuestionState::Accepted).unwrap();
+    assert_eq!(waiting(), 0);
+    card.play(save, b"level 3");
+    let last = card.bring().backup.recorded.backup.unwrap();
+    undo_backup(&card.vault, last).unwrap();
+    assert_eq!(waiting(), 0);
+}

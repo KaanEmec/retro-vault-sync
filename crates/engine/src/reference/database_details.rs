@@ -77,6 +77,17 @@ pub fn find(
             }
         }
         let release = game.release;
+        if !values.is_empty() {
+            // One that the person deleted fills nothing. It stays with the others for its Undo.
+            let removed = catalog.removed_values(release)?;
+            let is_removed = |field: Field, value: &str| {
+                removed.iter().any(|(other, gone)| *other == field && gone == value)
+            };
+            values.retain(|&field, found| {
+                found.sort_by_key(|(_, value)| is_removed(field, value));
+                !is_removed(field, &found[0].1)
+            });
+        }
         found.extend(values.into_iter().map(|(field, values)| Found { release, field, values }));
     }
     progress.check()?;

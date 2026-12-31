@@ -136,7 +136,8 @@ pub fn fill_details(vault: &Vault, reference: &Reference, progress: &dyn Progres
             if let Some(matched) = matched.filter(|_| !has_sets(&game.system)) {
                 let mut entry = names::parse(&format!("{}.rom", matched.entry), false).fields();
                 let title = entry.remove(&Field::Title).unwrap_or_default();
-                if !title.is_empty() && game.title() != title {
+                let is_wanted = !title.is_empty() && game.title() != title;
+                if is_wanted && !catalog.is_removed_value(release, Field::Title, &title)? {
                     let (value, by) = (title, matched.database.clone());
                     fields.push(FoundField {
                         field: Field::Title,

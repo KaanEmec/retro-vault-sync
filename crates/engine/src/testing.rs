@@ -1,12 +1,13 @@
 //! Small vaults with invented games, for the tests of this crate.
 
-use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileKind, NewFile};
 use crate::catalog::releases::{NewMedia, NewPart, NewRelease, ReleaseKind, Role};
+use crate::catalog::{Catalog, MIGRATIONS};
 use crate::hash::sha256_of;
 use crate::vault::Vault;
 use formats::model::{Field, Fields, MediaType, SourceEntry};
+use rusqlite::Connection;
 use std::fs;
 use std::time::UNIX_EPOCH;
 use tempfile::TempDir;
@@ -17,6 +18,21 @@ pub fn vault() -> (TempDir, Vault) {
     let mut vault = Vault::create(&dir.path().join("vault")).unwrap();
     vault.bin = fixtures::bin;
     (dir, vault)
+}
+
+/// Takes a catalog back to the version before the step that has `first`, without the tables of
+/// that step and later ones.
+pub fn back_to_before(catalog: &Connection, first: &str) {
+    let at = MIGRATIONS.iter().position(|step| step.contains(first)).unwrap();
+    for step in &MIGRATIONS[at..] {
+        for (what, of) in [("TRIGGER", "CREATE TRIGGER "), ("TABLE", "CREATE TABLE ")] {
+            for made in step.split(of).skip(1) {
+                let name = made.split_whitespace().next().unwrap();
+                catalog.execute_batch(&format!("DROP {what} {name};")).unwrap();
+            }
+        }
+    }
+    catalog.pragma_update(None, "user_version", at as i64).unwrap();
 }
 
 /// Writes a file into the vault and adds it to the catalog, as an import does.

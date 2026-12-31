@@ -8,6 +8,7 @@
   import Tick from '../../parts/Tick.svelte'
   import { firstBlocker } from './blockers'
   import GameLists from './GameLists.svelte'
+  import LeftOver from './LeftOver.svelte'
   import ListReview from './ListReview.svelte'
   import SavesBack from './SavesBack.svelte'
   import Summary from './Summary.svelte'
@@ -15,6 +16,13 @@
   import { task } from './task.svelte'
 
   const plan = $derived(task.plan)
+  /** What came back, first in the review because it is in the vault already. */
+  const back = $derived(task.back ?? plan?.update?.changesBack)
+  /** The saves that came with it. A plan made again after a tick doesn't have them. */
+  const saves = $derived(task.saves ?? plan?.update?.saves)
+  const name = $derived(task.chosenRemembered?.name ?? plan?.update?.destination ?? '')
+  /** The other apps of a destination, written after this one. */
+  const others = $derived(plan?.apps?.map((one) => one.target.productName) ?? [])
   /** Kinds the new games have. A kind that was left out keeps its line. */
   const media = $derived(plan?.media.filter((item) => item.files > 0) ?? [])
 
@@ -48,7 +56,15 @@
   <div class="heading">
     <div>
       <h2 {@attach arrive} aria-live="polite">
-        {plan ? answer(plan) : (task.problem?.title ?? text.export.checking)}
+        {#if plan}
+          {answer(plan)}
+        {:else if task.problem}
+          {task.problem.title}
+        {:else if task.updating}
+          {text.remembered.bringing(name)}
+        {:else}
+          {text.export.checking}
+        {/if}
       </h2>
       <p>
         {task.target?.name} → {task.path}
@@ -57,9 +73,13 @@
         {/each}
       </p>
     </div>
-    <Button kind="plain" icon="prev" onclick={() => task.changeDestination()}>
-      {text.export.changeDestination}
-    </Button>
+    {#if task.updating && !plan && task.planning}
+      <Button onclick={() => task.stopUpdate()}>{text.remembered.stop}</Button>
+    {:else}
+      <Button kind="plain" icon="prev" onclick={() => task.changeDestination()}>
+        {text.export.changeDestination}
+      </Button>
+    {/if}
   </div>
   {#if task.problem}
     <Notice icon="missing" tone="bad" title={task.problem.title} text={task.problem.text}>
@@ -72,6 +92,29 @@
   {/if}
   <div class="split">
     <div>
+      {#if back && plan?.update}
+        <ChangesBack
+          destination={plan.update.destination}
+          {back}
+          undone={task.backUndone}
+          onundo={task.updating ? () => task.undoBack() : undefined}
+        />
+      {/if}
+      {#if saves && plan?.update}
+        <SavesBack
+          destination={plan.update.destination}
+          {saves}
+          undone={task.savesUndone}
+          onundo={() => task.undoSaves(saves)}
+          onstates={(on) => task.keepStates(saves, on)}
+        />
+      {/if}
+      {#if others.length && plan}
+        <Notice
+          icon="stack"
+          title={text.remembered.shares([plan.target.productName, ...others].join(' + '))}
+        />
+      {/if}
       {#if task.list === null}
         <Systems />
       {:else if plan}
@@ -96,13 +139,8 @@
             <p>{text.export.noMedia}</p>
           {/each}
         </section>
+        {#if plan.update?.leftOver.length}<LeftOver update={plan.update} />{/if}
         <GameLists {plan} />
-        {#if plan.update?.changesBack}
-          <ChangesBack destination={plan.update.destination} back={plan.update.changesBack} />
-        {/if}
-        {#if plan.update?.saves}
-          <SavesBack destination={plan.update.destination} saves={plan.update.saves} />
-        {/if}
       {/if}
     </div>
     {#if plan}

@@ -37,6 +37,8 @@ pub struct Report {
     pub help: Vec<String>,
     /// What an export was about, to do the same again.
     pub request: Option<ExportRequest>,
+    /// The remembered destination that an export updated.
+    pub updated: Option<i64>,
     /// Of an import: games of the vault that got media or details, details filled in, details
     /// and pictures replaced, and questions that wait in Needs attention.
     pub games_updated: usize,
@@ -84,6 +86,7 @@ fn empty(operation: Operation, root: PathBuf) -> Report {
         steps: Vec::new(),
         help: Vec::new(),
         request: None,
+        updated: None,
         games_updated: 0,
         filled_details: 0,
         replaced: 0,
@@ -136,10 +139,11 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
     let (stored, plan, _) = vault.catalog.operation(operation.id)?;
     let request: Option<Request> =
         plan.get("request").and_then(|r| serde_json::from_value(r.clone()).ok());
+    let updated = request.as_ref().and_then(|one| one.update.as_ref()).map(|one| one.destination);
     let request = request.map(choices);
     let root = request.as_ref().map_or(PathBuf::from(&stored.place), |one| one.path.clone());
     let Some(done) = ExportReport::open(&vault.catalog, operation.id)? else {
-        return Ok(Report { request, ..empty(operation, root) });
+        return Ok(Report { request, updated, ..empty(operation, root) });
     };
     let items = |items: Vec<Item>| {
         let one = |one: Item| item(one.title.or(one.path).unwrap_or_default(), one.reason.text());
@@ -162,6 +166,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
         steps: done.steps,
         help: done.help,
         request,
+        updated,
         ..report
     })
 }

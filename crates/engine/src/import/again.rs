@@ -1,7 +1,7 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::enrich::{Brought, Had, Kind, Look, Settle, had, look};
+use super::enrich::{Brought, Had, Kind, Look, Settle, had_for, is_removed, look};
 use super::known::{Held, KnownFiles};
 use super::layout::details;
 use super::match_certainty::Matcher;
@@ -133,8 +133,15 @@ pub(super) fn compare_with(
         let same = releases_with(game, &found, &vault.catalog)?;
         let mut looks = Vec::new();
         for release in known.iter().chain(&same) {
-            compared.media.entry(release.id).or_insert_with(|| had(release));
-            looks.push((release.id, looks_of(game, release, own)));
+            compared.media.entry(release.id).or_insert_with(|| had_for(vault, release, game));
+            looks.push((release.id, looks_of(&vault.catalog, game, release, own)?));
+            // What the person removed isn't copied, so it needs no room and replaces nothing.
+            for picture in &game.media {
+                let (kind, file) = (picture.kind, &picture.file);
+                if is_removed(&vault.catalog, release.id, kind, file, progress)? {
+                    compared.files.insert(file.path.clone());
+                }
+            }
         }
         if let Some(own) = own {
             let loose = source.loose.iter().filter(|loose| loose.game == Some(index));
@@ -203,22 +210,26 @@ impl Compared {
 }
 
 /// How the details of a game of the source stand to those of a game of the vault, as the
-/// import judges them: what the app wrote to its own card is no difference.
+/// import judges them: what the app wrote to its own card is no difference, and neither is a
+/// value that the person deleted.
 pub(super) fn looks_of(
+    catalog: &Catalog,
     game: &FoundGame,
     release: &Release,
     own: Option<&OwnCard>,
-) -> Vec<(Field, Look)> {
+) -> Result<Vec<(Field, Look)>> {
+    let removed = catalog.removed_values(release.id)?;
     let (incoming, _) = details(game, 0);
     let is_echo = |field, value: &str| {
         own.is_some_and(|own| game.entries.iter().any(|e| own.is_echo(e, release, field, value)))
     };
     let current = |field| release.fields.get(&field).cloned().unwrap_or_default();
-    (incoming.values.iter())
+    let looks = (incoming.values.iter())
         .filter(|(field, value)| !is_echo(**field, value))
+        .filter(|(field, value)| !removed.iter().any(|(f, v)| (f, v) == (*field, *value)))
         .map(|(&field, value)| (field, look(&current(field), value)))
-        .filter(|(_, look)| *look != Look::Same)
-        .collect()
+        .filter(|(_, look)| *look != Look::Same);
+    Ok(looks.collect())
 }
 
 /// Releases by entry key, from earlier imports of the same source.

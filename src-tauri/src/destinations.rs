@@ -3,9 +3,10 @@
 use crate::error::Result;
 use crate::names::place_name;
 use crate::state::App;
+use engine::catalog::destinations::Rule;
 use engine::drive::{self, drive_of};
 use engine::export::check::{self, Problem};
-use engine::export::destinations::{self, Found};
+use engine::export::destinations::{self, Card, Found};
 use formats::detect;
 use formats::rules::{self, Target};
 use serde::Serialize;
@@ -136,6 +137,72 @@ pub struct KnownPlace {
     pub name: Option<String>,
 }
 
+/// A remembered destination as Export shows it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Remembered {
+    pub id: i64,
+    pub name: String,
+    pub path: PathBuf,
+    /// Target ids, in the order they are written.
+    pub apps: Vec<String>,
+    /// Consoles whose every game goes there.
+    pub systems: Vec<String>,
+    /// Games chosen one by one.
+    pub single_games: usize,
+    pub exported_at: String,
+    /// `ready`, `away`, `no_record`, `other_mark`, `other_drive` or `no_mark`.
+    pub card: &'static str,
+    pub waiting: Waiting,
+}
+
+/// Counted from the vault alone.
+#[derive(Debug, Serialize)]
+pub struct Waiting {
+    pub added: usize,
+    pub gone: usize,
+    pub changed: usize,
+}
+
+/// Every remembered destination, with what waits for it and whether its card is there. With a
+/// handle of its own, because counting and a slow card must not hold up the window.
+pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
+    let vault = app.vault()?;
+    let one = |found: engine::catalog::destinations::Destination| -> Result<Remembered> {
+        let waiting = vault.catalog.waiting(found.id)?;
+        let systems = found.choice.rules.iter().filter_map(|rule| match rule {
+            Rule::System { system } => Some(system.clone()),
+            _ => None,
+        });
+        Ok(Remembered {
+            card: match destinations::card(&vault, &found) {
+                Card::Ready => "ready",
+                Card::Away => "away",
+                Card::NoRecord => "no_record",
+                Card::OtherMark => "other_mark",
+                Card::OtherDrive => "other_drive",
+                Card::NoMark => "no_mark",
+            },
+            id: found.id,
+            apps: found.apps.iter().map(|app| app.target.clone()).collect(),
+            systems: systems.collect(),
+            single_games: found.choice.added.len(),
+            exported_at: found.exported_at,
+            waiting: Waiting { added: waiting.added, gone: waiting.gone, changed: waiting.changed },
+            name: found.name,
+            path: found.root,
+        })
+    };
+    vault.catalog.destinations()?.into_iter().map(one).collect()
+}
+
+/// Remembers the destination of an export in Activity. Returns its id.
+pub fn remember_destination(app: &App, operation_id: i64, name: String) -> Result<i64> {
+    // An export passes the mark of a remembered destination on as it writes.
+    app.refuse_while_copying()?;
+    app.change(|vault| Ok(destinations::remember_export(vault, operation_id, &name)?))
+}
+
 /// Which remembered destination a folder is, by the mark of the app's record there. Changes
 /// nothing.
 pub fn recognise_destination(app: &App, path: PathBuf) -> Result<KnownPlace> {
@@ -143,6 +210,7 @@ pub fn recognise_destination(app: &App, path: PathBuf) -> Result<KnownPlace> {
         let (found, id) = match destinations::recognise(vault, &path)? {
             Found::New => ("new", None),
             Found::Remembered(id) => ("remembered", Some(id)),
+            Found::Twin { of } => ("twin", Some(of)),
             Found::Copy { of } => ("copy", Some(of)),
             Found::SetUpAgain { of } => ("set_up_again", Some(of)),
         };
@@ -161,7 +229,21 @@ pub fn move_destination_here(
 ) -> Result<Vec<PathBuf>> {
     // An export passes the mark on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
+    app.change(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
+}
+
+/// The answer "This is the card" in the report of an export to the place of a remembered
+/// destination: it takes the mark that this export wrote, whatever card is there now.
+pub fn move_destination_to_export(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
+    app.refuse_while_copying()?;
+    app.change(|vault| Ok(destinations::move_to_export(vault, destination_id, operation_id)?))
+}
+
+/// How many remembered destinations have something waiting, counted from the vault alone, for
+/// the header. Reads no card. With a handle of its own: in a large vault it takes long enough to
+/// hold up the window otherwise.
+pub fn destinations_waiting(app: &App) -> Result<usize> {
+    Ok(app.vault()?.catalog.destinations_waiting()?)
 }
 
 /// Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
@@ -169,14 +251,14 @@ pub fn move_destination_here(
 pub fn forget_destination(app: &App, destination_id: i64) -> Result<()> {
     // An export passes the destination's mark on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::forget(vault, destination_id)?))
+    app.change(|vault| Ok(destinations::forget(vault, destination_id)?))
 }
 
 /// Adds the app of an export in Activity to the remembered destination at its place, such as
 /// RetroArch beside ES-DE. Refused as `other_card` when the card there carries another mark.
 pub fn add_destination_app(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::add_app(vault, destination_id, operation_id)?))
+    app.change(|vault| Ok(destinations::add_app(vault, destination_id, operation_id)?))
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {

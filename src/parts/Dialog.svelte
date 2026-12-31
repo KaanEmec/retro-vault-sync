@@ -9,13 +9,23 @@
     wide?: boolean
     /** The content shows its own title. This one is only read aloud. */
     titleHidden?: boolean
+    /** Focus starts on Close, so that the explanation is read before the choices. */
+    closeFirst?: boolean
     /** Close button, Escape and a click beside the dialog. Ask here before a draft gets lost. */
     onclose: () => void
     children: Snippet
     /** Buttons at the end. */
     actions?: Snippet
   }
-  let { title, wide = false, titleHidden = false, onclose, children, actions }: Props = $props()
+  let {
+    title,
+    wide = false,
+    titleHidden = false,
+    closeFirst = false,
+    onclose,
+    children,
+    actions,
+  }: Props = $props()
   const id = $props.id()
 
   // The browser's own dialog keeps the focus inside. It would give it back too, but by the time it
@@ -23,6 +33,7 @@
   function show(dialog: HTMLDialogElement) {
     const before = document.activeElement
     dialog.showModal()
+    if (closeFirst) dialog.querySelector<HTMLElement>('.close button')?.focus()
     return () => {
       dialog.close()
       if (before instanceof HTMLElement) before.focus({ preventScroll: true })

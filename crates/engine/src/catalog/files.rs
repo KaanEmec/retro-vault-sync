@@ -272,7 +272,8 @@ impl Catalog {
                 (&files, status.as_str()),
                 |r| r.get(0),
             )?;
-            self.touch(&affected);
+            // What is written stays the same, and an export reports a missing file by itself.
+            self.touch_listing(&affected);
             self.execute(
                 "UPDATE files SET status = ?2, checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
                  WHERE id IN (SELECT value FROM json_each(?1))",

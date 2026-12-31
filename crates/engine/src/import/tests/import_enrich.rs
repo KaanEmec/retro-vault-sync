@@ -720,6 +720,7 @@ fn an_import_of_an_earlier_version_that_kept_no_changes_cannot_be_undone() {
         games_changed: 1,
         edited_since: Vec::new(),
         edited_games: Vec::new(),
+        left_without: Vec::new(),
         system_files_stay: 0,
     };
     assert!(matches!(undo(&vault, &shown), Err(crate::Error::Refused(_))));

@@ -193,7 +193,8 @@ CREATE INDEX questions_release ON questions(release_id);
 -- Problems the person doesn't want to see for now, by `Problem::id`.
 CREATE TABLE ignored_problems (id TEXT PRIMARY KEY) WITHOUT ROWID;
 
--- The person's last change and what it replaced, as JSON. One row at most.
+-- The person's last change and what it replaced, as JSON, and each picture or value they removed
+-- until the app closes.
 CREATE TABLE last_change (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   action TEXT NOT NULL,

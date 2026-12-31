@@ -65,6 +65,25 @@ export interface Api {
   setMainMedia(mediaId: number, kind: T.MediaType): Promise<T.GameDetails>
   /** Copies a file into the vault. Refused when its content isn't of that kind. */
   addMedia(gameId: number, kind: T.MediaType, path: string): Promise<T.GameDetails>
+  /** The pictures of a kind or the values of a detail, the one in use marked. */
+  alternatives(gameId: number, kind: T.AlternativeKind): Promise<T.Alternative[]>
+  /** How many values each detail has, for those with more than one. */
+  valueCounts(gameId: number): Promise<Partial<Record<T.Field, number>>>
+  /** Uses one. A value other than the imported one becomes the person's own. */
+  chooseAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Removes one from the game. A picture's file stays in the vault until the app closes. No
+   *  import brings it back. */
+  removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Takes back a removal of alternatives until the app closes, or a choice while it is the last
+   *  change. */
+  undoAlternative(change: number): Promise<void>
+  /** The libraries, and for pictures the regions, that ticked games have something from. */
+  choiceOptions(gameIds: number[], kind: T.AlternativeKind): Promise<T.ChoiceOption[]>
+  /** What `applyChoice` would do. Nothing changes. */
+  previewChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
+  /** Uses the picture or value from `among` for ticked games, as one change for `undoChange`.
+   *  Games where the person chose one themselves stay as they are. */
+  applyChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<void>
 
   // Several games
   setFavorite(gameIds: number[], favorite: boolean): Promise<void>
@@ -77,6 +96,9 @@ export interface Api {
   changeSystem(gameIds: number[], system: string): Promise<void>
   /** Takes `LibrarySummary.lastChange` back. */
   undoChange(): Promise<void>
+  /** Takes back what came back before the review of an update, by `ChangesBack.change`. Refused
+   *  once another change came after it. */
+  undoChangesBack(changeId: number): Promise<void>
   removalPreview(gameIds: number[]): Promise<T.RemovalPreview>
   removeGames(gameIds: number[]): Promise<void>
 
@@ -157,12 +179,23 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
+  /** Every remembered destination with what waits for it, counted from the vault alone, and
+   *  whether its card is there. */
+  rememberedDestinations(): Promise<T.Remembered[]>
+  /** How many remembered destinations have something waiting, counted from the vault alone.
+   *  Reads no card, so it is quick enough for the header. */
+  destinationsWaiting(): Promise<number>
+  /** Remembers the destination of an export in Activity. Answers with its id. */
+  rememberDestination(operationId: number, name: string): Promise<number>
   /** Which remembered destination a folder is, by the mark of its card. Changes nothing. */
   recogniseDestination(path: string): Promise<T.KnownPlace>
   /** "This is the card": the destination is at this folder from now on and takes the mark of the
-   *  card there, after an `other_card` refusal or a `copy`. Answers with the folders of its apps
+   *  card there, after an `other_card` refusal, a `twin` or a `copy`. Answers with the folders of its apps
    *  that stayed where they were, for the person to check. */
   moveDestinationHere(destinationId: number, path: string): Promise<string[]>
+  /** "This is the card" in the report of an export to the place of a remembered destination: it
+   *  takes the mark that this export wrote, whatever card is there now. */
+  moveDestinationToExport(destinationId: number, operationId: number): Promise<void>
   /** Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
    *  back. */
   forgetDestination(destinationId: number): Promise<void>
@@ -348,6 +381,14 @@ const tauri: Api = {
   pictureUrl: (fileId, size) => convertFileSrc(`${size}-${fileId}`, 'vault'),
   setMainMedia: (mediaId, kind) => invoke('set_main_media', { mediaId, kind }),
   addMedia: (gameId, kind, path) => invoke('add_media', { gameId, kind, path }),
+  alternatives: (gameId, kind) => invoke('alternatives', { gameId, kind }),
+  valueCounts: (gameId) => invoke('value_counts', { gameId }),
+  chooseAlternative: (gameId, kind, pick) => invoke('choose_alternative', { gameId, kind, pick }),
+  removeAlternative: (gameId, kind, pick) => invoke('remove_alternative', { gameId, kind, pick }),
+  undoAlternative: (change) => invoke('undo_alternative', { change }),
+  choiceOptions: (gameIds, kind) => invoke('choice_options', { gameIds, kind }),
+  previewChoice: (gameIds, kind, among) => invoke('preview_choice', { gameIds, kind, among }),
+  applyChoice: (gameIds, kind, among) => invoke('apply_choice', { gameIds, kind, among }),
 
   setFavorite: (gameIds, favorite) => invoke('set_favorite', { gameIds, favorite }),
   tagsOf: (gameIds) => invoke('tags_of', { gameIds }),
@@ -356,6 +397,7 @@ const tauri: Api = {
   deleteTag: (tagId) => invoke('delete_tag', { tagId }),
   changeSystem: (gameIds, system) => invoke('change_system', { gameIds, system }),
   undoChange: () => invoke('undo_change'),
+  undoChangesBack: (changeId) => invoke('undo_changes_back', { changeId }),
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
   undoSaveBackup: (backupId) => invoke('undo_save_backup', { backupId }),
@@ -400,9 +442,14 @@ const tauri: Api = {
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
+  rememberedDestinations: () => invoke('remembered_destinations'),
+  destinationsWaiting: () => invoke('destinations_waiting'),
+  rememberDestination: (operationId, name) => invoke('remember_destination', { operationId, name }),
   recogniseDestination: (path) => invoke('recognise_destination', { path }),
   moveDestinationHere: (destinationId, path) =>
     invoke('move_destination_here', { destinationId, path }),
+  moveDestinationToExport: (destinationId, operationId) =>
+    invoke('move_destination_to_export', { destinationId, operationId }),
   forgetDestination: (destinationId) => invoke('forget_destination', { destinationId }),
   addDestinationApp: (destinationId, operationId) =>
     invoke('add_destination_app', { destinationId, operationId }),

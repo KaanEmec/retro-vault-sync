@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { api } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { text } from '../lib/text'
   import Button from '../parts/Button.svelte'
@@ -10,6 +11,30 @@
   const operation = $derived(app.operation)
   /** A lookup that runs, waits or can continue. */
   const looking = $derived(app.lookup && find.header[app.lookup.state])
+
+  /** D-114: remembered destinations with changes waiting, counted from the vault alone. */
+  let waiting = $state(0)
+  let counting = false
+  let isStale = false
+  /** One count at a time. Changes that come meanwhile are counted together afterwards. */
+  async function countWaiting() {
+    isStale = true
+    if (counting) return
+    counting = true
+    while (isStale) {
+      isStale = false
+      // One that fails says nothing, so the last number stays.
+      waiting = await api.destinationsWaiting().catch(() => waiting)
+    }
+    counting = false
+  }
+  $effect(() => {
+    // After every change of the library, such as an update that finished, once it is quiet: in a
+    // large vault a count takes up to a second.
+    if (!vaultOpen || !app.summary) return
+    const timer = setTimeout(countWaiting, 300)
+    return () => clearTimeout(timer)
+  })
 
   function openExport() {
     app.go({ name: 'export', games: app.selected.size ? [...app.selected] : undefined })
@@ -47,7 +72,13 @@
       {/if}
       <Button icon="import" onclick={() => app.go({ name: 'import' })}>{text.shell.import}</Button>
       <Button kind="primary" icon="export" onclick={openExport}>
-        {app.selected.size ? text.shell.exportSome(app.selected.size) : text.shell.export}
+        {#if app.selected.size}
+          {text.shell.exportSome(app.selected.size)}
+        {:else if waiting}
+          {text.shell.exportWaiting(waiting)}
+        {:else}
+          {text.shell.export}
+        {/if}
       </Button>
     {/if}
     <Button

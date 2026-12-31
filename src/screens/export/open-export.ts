@@ -11,7 +11,7 @@ type User = Awaited<ReturnType<typeof openApp>>['user']
 export async function openExport(options?: Options) {
   const opened = await openApp(options)
   await opened.user.click(screen.getByRole('button', { name: /^Export/ }))
-  await screen.findByRole('button', { name: /RETRO/ })
+  await screen.findAllByRole('button', { name: /RETRO/ })
   return opened
 }
 

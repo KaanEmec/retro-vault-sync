@@ -423,8 +423,8 @@ impl Catalog {
         Ok((copies, files))
     }
 
-    /// The files of these copies that nothing else uses: no other copy, game, picture,
-    /// emulator or question.
+    /// The files of these copies that nothing else uses: no other copy, game, picture
+    /// (also a removed one, for its Undo), emulator or question.
     pub(crate) fn files_only_of(&self, copies: &[i64]) -> Result<Vec<StoredFile>> {
         self.rows(
             "WITH gone AS MATERIALIZED (SELECT value AS id FROM json_each(?1))
@@ -435,6 +435,7 @@ impl Catalog {
                AND NOT EXISTS (SELECT 1 FROM media o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
+               AND NOT EXISTS (SELECT 1 FROM removed_media o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM questions o
                  WHERE json_extract(o.proposal, '$.file') = files.id)",
             [id_list(copies)],

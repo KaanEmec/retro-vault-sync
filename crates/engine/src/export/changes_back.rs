@@ -55,6 +55,8 @@ pub struct Brought {
     pub cannot: Vec<Field>,
     /// Lists there that can't be read, as the person names them. Nothing came back from them.
     pub unreadable: Vec<String>,
+    /// The change that Undo takes back, while it is the last one. `None` when nothing came back.
+    pub change: Option<i64>,
 }
 
 /// The lists at a destination that give changes back.
@@ -265,7 +267,8 @@ pub fn take(
         }
     }
     let Changes { taken, seen, asked, favourites, played } = changes;
-    brought.questions = vault.catalog.bring_back(destination, &taken, &seen, &asked)?;
+    (brought.questions, brought.change) =
+        vault.catalog.bring_back(destination, &taken, &seen, &asked)?;
     (brought.favourites, brought.played) = (favourites, played);
     Ok(brought)
 }

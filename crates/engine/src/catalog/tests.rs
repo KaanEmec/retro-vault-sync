@@ -390,7 +390,6 @@ fn a_finished_change_is_on_the_drive() {
 mod import_enrich {
     use super::*;
     use crate::catalog::edits::FieldValue;
-    use crate::catalog::releases::NewMedia;
     use crate::catalog::undo::ImportChanges;
 
     #[test]
@@ -420,13 +419,22 @@ mod import_enrich {
         catalog.migrate_with(&MIGRATIONS[..5]).unwrap();
         let comet = catalog.add_release(&game("snes", "Comet")).unwrap();
         let file = |path: &str| listed_file(&catalog, FileKind::Media, path, 1);
-        let picture = |file, source| NewMedia { source, ..media(file, MediaType::Cover) };
         let source = catalog.add_source("es-de", None, "/games").unwrap();
-        let mine = catalog.add_media(comet, &picture(file("media/a.png"), None)).unwrap();
-        let theirs = catalog.add_media(comet, &picture(file("media/b.png"), Some(source))).unwrap();
+        // As that version linked it: `add_media` needs the tables of today.
+        let link = |release: i64, file: i64, is_main: bool, source: Option<i64>| -> i64 {
+            catalog
+                .rows(
+                    "INSERT INTO media (release_id, file_id, kind, is_main, source_id)
+                     VALUES (?1, ?2, 'cover', ?3, ?4) RETURNING id",
+                    (release, file, is_main, source),
+                    |r| r.get(0),
+                )
+                .unwrap()[0]
+        };
+        let mine = link(comet, file("media/a.png"), true, None);
+        let theirs = link(comet, file("media/b.png"), false, Some(source));
         let orbit = catalog.add_release(&game("snes", "Orbit")).unwrap();
-        let imported =
-            catalog.add_media(orbit, &picture(file("media/c.png"), Some(source))).unwrap();
+        let imported = link(orbit, file("media/c.png"), true, Some(source));
         catalog.migrate().unwrap();
 
         let chosen = |id: i64| {

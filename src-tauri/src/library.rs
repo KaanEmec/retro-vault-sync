@@ -191,6 +191,7 @@ fn last_change(vault: &Vault) -> Result<Option<(Change, i64)>> {
         "tag" | "tags" | "delete_tag" => "tags",
         "system" => "system",
         "database_details" => "details",
+        "choose_for_games" => "choices",
         _ => return Ok(None),
     };
     Ok(Some((Change { action, games: change.games }, change.id)))
@@ -329,6 +330,12 @@ pub fn undo_change(app: &App) -> Result<()> {
         "system" => app.change_files(|vault| Ok(manage::undo(vault, id)?)),
         _ => app.change(|vault| Ok(manage::undo(vault, id)?)),
     }
+}
+
+/// Takes back what came back from a destination before the review of its update. Refused once
+/// another change came after it.
+pub fn undo_changes_back(app: &App, change_id: i64) -> Result<()> {
+    app.change(|vault| Ok(manage::undo(vault, change_id)?))
 }
 
 pub fn removal_preview(app: &App, game_ids: Vec<i64>) -> Result<RemovalPreview> {

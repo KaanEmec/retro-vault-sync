@@ -168,6 +168,8 @@ pub struct ChangesBack {
     pub cannot: Vec<Field>,
     /// Lists there that couldn't be read, as the person names them.
     pub unreadable: Vec<String>,
+    /// For `undo_changes_back`. `None` when nothing came back.
+    pub change: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -531,6 +533,7 @@ fn update_of(
             questions: brought.questions,
             cannot: brought.cannot,
             unreadable: brought.unreadable,
+            change: brought.change,
         }),
         saves,
     })

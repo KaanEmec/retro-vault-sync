@@ -2,7 +2,7 @@
 //! takes no new scan.
 
 use super::again::Compared;
-use super::enrich::{Effects, Kind, Limit, Look, Overwrite, Rule, Settle, is_counter};
+use super::enrich::{Effects, Kind, Limit, Look, Overwrite, Rule, Settle, beside_only, is_counter};
 use super::match_certainty::{self, Candidate, Verdict, takes_from_another_edition};
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, Group, Request, Source, SourceFile};
@@ -423,9 +423,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
                 let had = had.and_then(|had| had.get(&picture.kind)).copied().unwrap_or_default();
                 let is_held = goal.compared.is_some_and(|c| c.files.contains(&picture.file.path));
                 if had.any && !is_held && seen.insert(picture.kind) {
-                    // One that may have been made smaller comes beside, and differs from nothing.
-                    *media_kinds.entry(picture.kind).or_default() += usize::from(!picture.smaller);
-                    settle.count_media(picture.kind, had, picture.smaller, effects);
+                    // One that only comes beside differs from nothing.
+                    let beside = beside_only(picture, had);
+                    *media_kinds.entry(picture.kind).or_default() += usize::from(!beside);
+                    settle.count_media(picture.kind, had, beside, effects);
                 }
             }
         }

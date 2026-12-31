@@ -4,13 +4,14 @@
 //! The work is in plain functions that need no window, so that tests can call them. Each runs
 //! on a thread of its own, because a slow drive must not hold the window.
 
+use crate::alternatives::{Alternative, ChoiceCounts, ChoiceOption, Chosen, Pick};
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{
     Database, DatabaseChange, DatabaseFile, DatabaseSource, FilledDetails, GameDatabase,
     WaitingVault,
 };
-use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
+use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace, Remembered};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
@@ -25,12 +26,14 @@ use crate::review::{ImportCollection, ImportMatch, ImportQuestion};
 use crate::state::App;
 use crate::system_files::{GameRef, SystemFileDetails, SystemFileRow};
 use crate::vault::{VaultInfo, VaultState, VaultStorage};
+use engine::catalog::alternatives::Among;
 use engine::export::State as PlannedFileState;
 use engine::export::place::Part;
 use engine::import::ImportUndo;
+use engine::import::enrich::Kind;
 use engine::import::plan::GroupChoice;
 use engine::locate::{Match, Wanted};
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -122,6 +125,7 @@ commands! {
         delete_tag(tag_id: i64) -> ();
         change_system(game_ids: Vec<i64>, system: String) -> ();
         undo_change() -> ();
+        undo_changes_back(change_id: i64) -> ();
         removal_preview(game_ids: Vec<i64>) -> RemovalPreview;
         remove_games(game_ids: Vec<i64>) -> ();
     }
@@ -142,6 +146,16 @@ commands! {
         save_details(game_id: i64, changes: DetailChanges) -> GameDetails;
         set_main_media(media_id: i64, kind: MediaType) -> GameDetails;
         add_media(game_id: i64, kind: MediaType, path: PathBuf) -> GameDetails;
+    }
+    alternatives {
+        alternatives(game_id: i64, kind: Kind) -> Vec<Alternative>;
+        value_counts(game_id: i64) -> BTreeMap<Field, usize>;
+        choose_alternative(game_id: i64, kind: Kind, pick: Pick) -> Chosen;
+        remove_alternative(game_id: i64, kind: Kind, pick: Pick) -> Chosen;
+        undo_alternative(change: i64) -> ();
+        choice_options(game_ids: Vec<i64>, kind: Kind) -> Vec<ChoiceOption>;
+        preview_choice(game_ids: Vec<i64>, kind: Kind, among: Among) -> ChoiceCounts;
+        apply_choice(game_ids: Vec<i64>, kind: Kind, among: Among) -> ();
     }
     system_files {
         system_files(export_target: Option<String>) -> Vec<SystemFileRow>;
@@ -169,8 +183,12 @@ commands! {
         drives() -> Vec<Drive>;
         inspect_destination(path: PathBuf) -> Destination;
         export_targets() -> Vec<ExportTarget>;
+        remembered_destinations() -> Vec<Remembered>;
+        remember_destination(operation_id: i64, name: String) -> i64;
         recognise_destination(path: PathBuf) -> KnownPlace;
         move_destination_here(destination_id: i64, path: PathBuf) -> Vec<PathBuf>;
+        move_destination_to_export(destination_id: i64, operation_id: i64) -> ();
+        destinations_waiting() -> usize;
         forget_destination(destination_id: i64) -> ();
         add_destination_app(destination_id: i64, operation_id: i64) -> ();
     }

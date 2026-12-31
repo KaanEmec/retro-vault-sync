@@ -122,6 +122,9 @@ const sort: Record<SortKey, string> = {
   status: 'Status',
 }
 
+/** A long value, such as a description, shortened for a name or a line. */
+const cut = (value: string) => (value.length > 40 ? value.slice(0, 38) + '…' : value)
+
 const errors: Partial<Record<ApiError['kind'], string>> = {
   io: 'A file could not be read or written',
   disk_full: 'The drive is full',
@@ -159,6 +162,7 @@ export const text = {
     import: 'Import',
     export: 'Export',
     exportSome: (games: number) => `Export · ${number(games)}`,
+    exportWaiting: (destinations: number) => `Export · ${number(destinations)} waiting`,
     copying: 'Copying',
     stopped: 'Stopped',
     backToVault: 'Back to vault',
@@ -256,6 +260,7 @@ export const text = {
       tags: (games: number) => `Tags changed for ${count(games, 'game')}`,
       system: (games: number) => `System changed for ${count(games, 'game')}`,
       details: (games: number) => `Details filled in for ${count(games, 'game')}`,
+      choices: (games: number) => `What is used changed for ${count(games, 'game')}`,
     },
   },
 
@@ -493,6 +498,73 @@ export const text = {
     discard: 'Discard',
     discardAll: (titles: string) => `Your unsaved edits will be lost: ${titles}.`,
     discardAndClose: 'Discard and close',
+  },
+  // Choosing among a game's pictures and values (J22.8).
+  choose: {
+    pictures: (kind: string, all: number) => `${kind} · ${all} pictures`,
+    picture: (kind: string, at: number, all: number, about: string) =>
+      `${kind} ${at} of ${all}` + (about ? ` · ${about}` : ''),
+    removePicture: (name: string) => `Remove ${name.charAt(0).toLowerCase()}${name.slice(1)}`,
+    inUse: 'In use',
+    inUseName: ' · in use',
+    inUseLine: 'In use:',
+    madeSmaller: 'Made smaller by Skyscraper',
+    smaller: 'Made smaller',
+    yours: 'Edited by you',
+    yoursAdded: 'Added by you',
+    values: (field: string, all: number) => `${field} · ${all} values`,
+    open: (field: string, all: number) => `${field} · ${all} values · choose`,
+    openRemoved: (field: string) => `${field} · undo a removal`,
+    removeValue: (field: string, from: string, value: string) =>
+      `Remove ${field.toLowerCase()} from ${from} · ${cut(value)}`,
+    nowInUse: (name: string) => `${name} is in use now.`,
+    inUseAgain: (name: string) => `${name} is in use again.`,
+    others: 'The others stay beside it.',
+    removed: (name: string, now: string | null) =>
+      `${name} removed.` + (now ? ` ${now} is in use now.` : ''),
+    removedPicture:
+      'Undo works until you close the app. Then the vault’s copy goes to the computer’s bin. A later import or lookup doesn’t bring it back.',
+    removedValue:
+      'Undo works until you close the app. A later import or lookup doesn’t bring it back.',
+    back: (name: string) => `${name} is back.`,
+    valueInUse: (field: string, from: string) => `${field} from ${from} is in use now.`,
+    valueOther: 'The other value stays beside it.',
+    valueAgain: (field: string, value: string) => `${field}: “${cut(value)}” is in use again.`,
+    valueRemoved: (field: string, from: string) => `${field} from ${from} removed.`,
+    valueBack: (field: string, from: string) => `${field} from ${from} is back.`,
+    undone: (what: string) => `Undone. ${what}`,
+    undo: (what: string) => `Undo · ${what}`,
+    // For ticked games.
+    menu: 'Choose what is used',
+    menuText: 'Use the picture or detail from one library or region',
+    title: (games: number) => `Choose what ${count(games, 'game')} ${games === 1 ? 'uses' : 'use'}`,
+    intro:
+      'Where a ticked game has one that fits, it uses that one from now on. Nothing is removed: the others stay beside it, and you can still change each game.',
+    kind: 'Picture or detail',
+    from: 'Use the one from',
+    region: (region: string) => `Region · ${region}`,
+    changes: 'Changes',
+    noChanges: 'None',
+    /** The first few names, and how many more. */
+    named: (games: number, names: string, more: number) =>
+      `${count(games, 'game')} · ${names}` + (more ? ` and ${more} more` : ''),
+    games: (games: number) => count(games, 'game'),
+    already: 'Use it already',
+    own: 'You chose one yourself · stay',
+    none: 'Have none · stay as they are',
+    nothing: (what: string) => `None of the ticked games has a ${what.toLowerCase()}`,
+    apply: (games: number) => (games ? `Use it for ${count(games, 'game')}` : 'Nothing to change'),
+    applied: (games: number, what: string, from: string) =>
+      `${count(games, 'game')} now ${games === 1 ? 'uses' : 'use'} the ${what.toLowerCase()} from ${from}.`,
+    appliedBack: 'Back as it was. The ticked games use what they used before.',
+    /** The games that stay as they are, if any. */
+    unchanged: (own: number, none: number) => {
+      const games = [
+        own && `${count(own, 'game')} where you chose one yourself`,
+        none && `${count(none, 'game')} with none`,
+      ].filter(Boolean)
+      return games.length ? `Unchanged: ${games.join(', ')}.` : ''
+    },
   },
   start: {
     title: 'Bring your games together',
@@ -1171,6 +1243,8 @@ export const text = {
     undoText: (games: number, changed: number) =>
       `${games === 1 ? '1 new game leaves the vault. ' : games ? `${number(games)} new games leave the vault. ` : ''}${changed === 1 ? '1 game gets its pictures and details back as they were.' : changed ? `${number(changed)} games get their pictures and details back as they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
+    leftWithout:
+      'These are left without a cover or other picture, because you removed the ones they had beside it:',
     systemFilesStay: (files: number) =>
       `${count(files, 'system file or setting', 'system files and settings')} this import added ${files === 1 ? 'stays' : 'stay'}.`,
     undoYes: 'Undo import',
@@ -1513,6 +1587,153 @@ export const text = {
       'Its file goes to the computer’s bin, where you can still get it back. The other copies stay.',
     removeYes: 'Remove copy',
     keep: 'Keep it',
+  },
+  remembered: {
+    kicker: 'Remembered',
+    none: 'None yet. After an export, its report offers to remember the destination. This list then shows what is waiting for it.',
+    counts: ({ added, gone, changed }: { added: number; gone: number; changed: number }) =>
+      [
+        added ? `${number(added)} to add` : '',
+        gone ? `${number(gone)} no longer chosen` : '',
+        changed ? `${number(changed)} changed` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    waiting: (counts: string) => `Changes waiting · ${counts}`,
+    upToDate: 'Up to date',
+    away: 'Not connected',
+    noRecord: 'Another card at its place',
+    awayWaiting: (counts: string) => `Not connected · waiting: ${counts}`,
+    otherMark: 'Another mark on the card',
+    otherDrive: 'Another drive at its place',
+    noMark: 'Card without a mark',
+    wellKicker: 'Remembered destination',
+    app: 'App',
+    apps: 'Apps',
+    games: 'Games',
+    lastUpdate: 'Last update',
+    waitingName: 'Waiting',
+    nothing: 'Nothing',
+    /** Such as `All of Game Boy · 2 single games`. `systems` are their names, joined. */
+    choice: (systems: string, singles: number) =>
+      [systems ? `All of ${systems}` : '', singles ? count(singles, 'single game') : '']
+        .filter(Boolean)
+        .join(' · ') || 'No games',
+    awayTitle: (card: string) => `${card} is not connected`,
+    awayText: (name: string) =>
+      `Connect it to update ${name}. What is waiting is counted from your vault.`,
+    elsewhere: 'It’s on another card now',
+    noRecordTitle: (card: string) => `${card} has no record of this vault`,
+    noRecordText: (card: string, name: string) =>
+      `It may be another card, or the card was set up again. Choose ${card} under the locations to export to it once. Its report then asks whether it is ${name}.`,
+    noMarkTitle: 'This card has no mark yet',
+    noMarkText: (card: string, name: string) =>
+      `${card} was written by an earlier version of the app, so it can’t show that it is ${name}. Export to it once. Its report then asks whether it is ${name}.`,
+    otherMarkTitle: (card: string, name: string) =>
+      `${card} doesn’t carry the mark of ${name}’s last update`,
+    otherMarkText:
+      'Review update asks whether it is the card first. Nothing is written before that.',
+    otherDriveTitle: (name: string) => `This is another drive than at ${name}’s last update`,
+    nothingToWrite: 'Nothing to write',
+    nothingToWriteText: (name: string) =>
+      `${name} has every game of its choice. Review update still brings back favourites, plays and saves.`,
+    shared: 'Each update writes every app. Files they share are written once.',
+    ownGames: 'It takes its own games, not the ones ticked in the vault.',
+    forget: 'Forget',
+    reviewUpdate: 'Review update',
+    exportOnce: 'Export once',
+    otherApp: 'Export another app here',
+    here: (card: string, name: string) => `${card} is remembered as ${name}`,
+    hereText: (name: string) =>
+      `An export of another app here can be added to ${name} in its report. To update ${name}, choose it above.`,
+    blankText: (card: string, name: string) =>
+      `${card} has no record of ${name}, so this export goes there once. Its report then asks whether it is ${name}.`,
+    hasApp: (name: string, app: string) =>
+      `${name} has ${app} already. Choose ${name} above to update it.`,
+
+    forgetTitle: (name: string) => `Forget ${name}?`,
+    forgetText: (name: string) =>
+      `The app stops remembering ${name}: its name, its choice of games and what came back from it.`,
+    nothingChanges: (card: string) => `Nothing on ${card} changes`,
+    staysText: 'Games, pictures, game lists, saves and settings stay as they are.',
+    forgetLater: (card: string) =>
+      `Favourites and plays made there since the last update won’t come back. You can still export to ${card}, and remember it again in that export’s report.`,
+    forgetYes: (name: string) => `Forget ${name}`,
+    forgotten: (name: string, card: string) => `${name} forgotten. Nothing on ${card} changed.`,
+
+    cardTitle: (name: string) => `Is this the card of ${name}?`,
+    cardText: (card: string, name: string, last: string) =>
+      `${card} is connected, but it doesn’t carry the mark of ${name}’s last update (${last}). Nothing was read or written.`,
+    whyTitle: 'This happens when',
+    whyOlder: (name: string) =>
+      `this card is a copy of ${name} made before its last update, or it was put back from a backup of the card. Its mark is older.`,
+    whyNewer: (name: string) =>
+      `${name} was updated later from another copy of this vault, or this vault was put back from a backup. The card’s mark is newer than the vault knows.`,
+    isCard: 'This is the card',
+    isCardText: (name: string, card: string) =>
+      `Update ${name} here from now on. The review compares with what is really on ${card}.`,
+    notNow: 'Not now',
+    notNowText: 'Nothing changes. Connect the card you updated last, if it isn’t this one.',
+    /** `place`: where the destination was, or `null` for another drive at the same place. */
+    twinText: (card: string, name: string, place: string | null) =>
+      place
+        ? `${card} carries the mark of ${name}, but ${name} was at ${place} before. Nothing was written.`
+        : `${card} carries the mark of ${name}, but it is another drive than at the last update. Nothing was written.`,
+    twinCopy: 'this is a copy of everything on it, such as one made to have two.',
+    twinSame: 'it is the same card, last used at another computer or in another reader.',
+    isCopy: 'It’s a copy',
+    isCopyText: (name: string) =>
+      `Export to it once. ${name} stays where it is, and the report offers to remember this card too.`,
+    twinNotNow: 'Nothing changes.',
+    whereTitle: (name: string) => `Where is ${name} now?`,
+    whereText: (name: string) =>
+      `Choose the card or folder that holds ${name} now, for example after you copied it to a new card or set the card up again.`,
+    onlyFree: 'Places that are remembered already are not listed.',
+    whatChanges: 'What changes',
+    whatChangesText: (name: string, place: string) =>
+      `${name} is updated at ${place} from now on. Its games and what came back stay. The next update compares with what is there and copies what is missing. Nothing is written before that update.`,
+    fromNow: (name: string, card: string) => `From now on ${name} is updated on ${card}.`,
+    movedTo: (name: string, place: string) => `${name} is now at ${place}.`,
+    stayed: (folders: string) => `These folders stayed where they were, so check them: ${folders}`,
+
+    bringing: (name: string) => `Bringing back changes from ${name}`,
+    stop: 'Stop',
+    inVault: 'Already in your vault. Your edits stayed.',
+    undo: 'Undo',
+    undone: 'What came back was undone. It isn’t offered again.',
+    goneTitle: (games: number) => `No longer chosen · ${number(games)}`,
+    goneText: (card: string) => `Their files stay on ${card} unless you tick a game.`,
+    remove: (title: string, card: string) => `Remove ${title} from ${card}`,
+    oldPlace: 'Files at an old place',
+    files: (files: number) => count(files, 'file'),
+    changedStay: (files: number) => `${count(files, 'file')} you changed there stay`,
+    alwaysStay: 'Files you changed there, saves, settings and other people’s files always stay.',
+    shares: (apps: string) => `Each update writes ${apps}. Files they share are written once.`,
+    update: (name: string) => `Update ${name}`,
+    toAdd: 'To add',
+    changed: 'Changed',
+    noLonger: 'No longer chosen',
+
+    rememberTitle: 'Remember this destination',
+    rememberText:
+      'Next time, step 1 of Export shows what is waiting for it, and one review updates it. Nothing is written before that review.',
+    name: 'Name of this destination',
+    nextTime: 'Games next time',
+    followNew: 'New games of a whole console go along. Single games stay as they are.',
+    remember: 'Remember',
+    rememberedAs: (name: string) => `Remembered as ${name}`,
+    showsWaiting: 'Step 1 of Export shows what waits for it.',
+    showInExport: 'Show in Export',
+    addApp: (app: string) => `Add ${app}`,
+    addAppText: (app: string, apps: string) =>
+      `Add ${app} to it, so that each update writes ${apps} and ${app} together.`,
+    appAdded: (app: string, name: string) => `${app} was added to ${name}.`,
+    upToDateNow: (name: string) => `${name} is up to date`,
+    notAllThere: (name: string) => `Not every file reached ${name}`,
+    notAllThereText: 'The files that failed are named in this report.',
+    waitsNow: (name: string, counts: string) => `Waiting for ${name} · ${counts}`,
+    noMarkReportText: (card: string, name: string) =>
+      `${card} now carries the mark of this export. Say that it is ${name}, so that it can be updated from now on.`,
   },
   activity: {
     title: 'Activity',

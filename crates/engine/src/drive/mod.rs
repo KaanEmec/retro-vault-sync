@@ -96,6 +96,19 @@ pub struct Volume {
     pub mount: PathBuf,
 }
 
+impl Volume {
+    /// Whether the drive with this id is this one. `None` when one of the two has no id of its
+    /// own, as a zero serial number and the name of a device say nothing about which drive it is.
+    pub fn is_drive(&self, id: &str) -> Option<bool> {
+        let is_known = |id: &str| {
+            id.contains(|c| !matches!(c, '0' | '-'))
+                && !id.starts_with("/dev/")
+                && !id.ends_with(r":\")
+        };
+        (is_known(&self.id) && is_known(id)).then(|| self.id == id)
+    }
+}
+
 pub fn volume(path: &Path) -> Result<Volume> {
     let drive = drive_of(path)?;
     Ok(Volume { id: id(&drive), mount: drive.mount })

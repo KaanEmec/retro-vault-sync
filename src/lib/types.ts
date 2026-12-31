@@ -58,7 +58,7 @@ export interface FolderQuestion {
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */
-export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file'
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file' | 'update'
 
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
@@ -258,7 +258,7 @@ export interface LibrarySummary {
 }
 
 export interface Change {
-  action: 'favorite' | 'tags' | 'system' | 'details'
+  action: 'favorite' | 'tags' | 'system' | 'details' | 'choices'
   games: number
 }
 
@@ -429,6 +429,66 @@ export interface MediaFile {
   language: string | null
   disc: number | null
   source: string | null
+}
+
+/** A kind of picture or a detail whose alternatives are shown. */
+export type AlternativeKind = { of: 'media'; name: MediaType } | { of: 'detail'; name: Field }
+
+/** Which picture, by its media id, or which value of a detail. */
+export type Pick = { media: number } | { value: string }
+
+/** One picture of a kind or one value of a detail, beside the others (J22.8). */
+export interface Alternative {
+  pick: Pick
+  /** The detail's text, or the file name of a picture. */
+  value: string
+  /** For a picture, its file for `pictureUrl`. */
+  fileId: number | null
+  /** The one the game uses. */
+  current: boolean
+  /** The person chose it: a main picture they picked, or their own value of a detail. */
+  chosen: boolean
+  /** The library it came from. `null` for the person's own value or a database's. */
+  source: string | null
+  /** The site that gave it to the library and when, or the game database that gave it. */
+  provided: Provided | null
+  region: string | null
+  /** Width and height of a picture. */
+  size: [number, number] | null
+  /** Skyscraper may have made the picture smaller. */
+  madeSmaller: boolean
+}
+
+/** A game's alternatives after a choice or a removal, and the change for `undoAlternative`.
+ *  `null` when nothing changed. */
+export interface Chosen {
+  alternatives: Alternative[]
+  change: number | null
+}
+
+/** What a choice for ticked games is made by. */
+export type Among = { source: number } | { region: string }
+
+export interface ChoiceOption {
+  among: Among
+  name: string
+}
+
+export interface ChoiceGame {
+  id: number
+  title: string
+}
+
+/** What a choice for ticked games would do. */
+export interface ChoiceCounts {
+  /** The games that use another one. */
+  changes: ChoiceGame[]
+  /** Games that use it already. */
+  already: number
+  /** Games where the person chose one themselves. They stay as they are. */
+  own: number
+  /** Games that have none from it. */
+  none: number
 }
 
 export interface RemovalPreview {
@@ -802,6 +862,9 @@ export interface UndoImportPreview {
   /** Titles of games edited since the import. Undo takes those edits back too. */
   editedSince: string[]
   editedGames: number[]
+  /** Titles of games that end without a cover or another kind of picture, because the person
+   *  removed the others they had. */
+  leftWithout: string[]
   /** BIOS files that came with the import. They stay. */
   systemFilesStay: number
 }
@@ -838,12 +901,36 @@ export interface Destination {
 
 /** What a folder is to the remembered destinations. */
 export interface KnownPlace {
-  /** `remembered`: this destination, by the mark of its card. `copy`: it looks like this one, but
-   *  its mark can't prove it, so ask whether it is the card. `set_up_again`: this one's place
-   *  without the app's record. */
-  found: 'new' | 'remembered' | 'copy' | 'set_up_again'
+  /** `remembered`: this destination, by the mark of its card. `twin`: its mark, but on another
+   *  drive or while its card is still at its place, so ask whether it is the card or a copy.
+   *  `copy`: it looks like this one, but its mark can't prove it, so ask whether it is the card.
+   *  `set_up_again`: this one's place without the app's record. */
+  found: 'new' | 'remembered' | 'twin' | 'copy' | 'set_up_again'
   destinationId: number | null
   name: string | null
+}
+
+/** A remembered destination as step 1 of Export shows it. */
+export interface Remembered {
+  id: number
+  name: string
+  path: string
+  /** Target ids, in the order they are written. */
+  apps: string[]
+  /** Consoles whose every game goes there. */
+  systems: string[]
+  /** Games chosen one by one. */
+  singleGames: number
+  /** When its last export finished, or when it was remembered. */
+  exportedAt: string
+  /** `ready`: its card is there. `away`: not connected. `no_record`: connected, without a record
+   *  of this vault, such as another card or one set up again. `other_mark`: the card there carries
+   *  another mark, so the person says whether it is the card. `other_drive`: its mark on another
+   *  drive, such as a copy, so the person says it, too. `no_mark`: written before marks, so it
+   *  needs one export first. */
+  card: 'ready' | 'away' | 'no_record' | 'other_mark' | 'other_drive' | 'no_mark'
+  /** Counted from the vault alone: games to add, no longer chosen, and changed since. */
+  waiting: { added: number; gone: number; changed: number }
 }
 
 export type DestinationProblem =
@@ -1126,6 +1213,8 @@ export interface ChangesBack {
   cannot: Field[]
   /** Lists there that couldn't be read, as the person names them. */
   unreadable: string[]
+  /** For `undoChangesBack`. `null` when nothing came back. */
+  change: number | null
 }
 
 export interface GoneGame {
@@ -1320,6 +1409,8 @@ export interface Report {
   /** What an export was about, to do the same again. Without answers and accepted risks,
    *  because the destination has changed since. */
   request: ExportRequest | null
+  /** The remembered destination that an export updated. */
+  updated: number | null
   /** Only for an import: games of the vault that got media or details, details filled in,
    *  pictures and details replaced, and questions that wait in Needs attention. */
   gamesUpdated: number

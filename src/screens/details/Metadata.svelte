@@ -1,12 +1,28 @@
 <script lang="ts">
+  import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
   import { date } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { FieldValue, GameDetails } from '../../lib/types'
+  import type { Field, FieldValue, GameDetails } from '../../lib/types'
   import Icon from '../../parts/Icon.svelte'
   import Disclosure from './Disclosure.svelte'
+  import { pickedOf } from './picked.svelte'
+  import ValueChoices from './ValueChoices.svelte'
   import { coreFields, fieldText } from './values'
 
   let { game }: { game: GameDetails } = $props()
+
+  /** Details with more than one value, and the one whose values are open (J22.8). */
+  let counts = $state.raw<Partial<Record<Field, number>>>({})
+  let open = $state<Field | null>(null)
+  $effect(() => {
+    let current = true
+    api.valueCounts(game.id).then(
+      (found) => current && (counts = found),
+      (error) => current && app.fail(error),
+    )
+    return () => (current = false)
+  })
 
   const core = $derived(
     coreFields.map(
@@ -26,14 +42,14 @@
   /** The other details by the library or database they came from, fields without a known name
    *  included. */
   const others = $derived.by(() => {
-    const groups = new Map<string, { name: string; value: string }[]>()
-    const add = (source: string, name: string, value: string) =>
-      groups.set(source, [...(groups.get(source) ?? []), { name, value }])
+    const groups = new Map<string, { name: string; value: string; field?: Field }[]>()
+    const add = (source: string, name: string, value: string, field?: Field) =>
+      groups.set(source, [...(groups.get(source) ?? []), { name, value, field }])
     for (const { field, value, edited, source, provided } of game.fields) {
       if (value === null || coreFields.includes(field) || inHead.includes(field)) continue
       const database = provided && text.details.providedBy(provided.by, null)
       const from = edited ? text.details.yourEdits : (source ?? database ?? text.details.noSource)
-      add(from, text.fields[field], fieldText(field, value))
+      add(from, text.fields[field], fieldText(field, value), field)
     }
     for (const { name, value, source } of game.otherFields) add(source, name, value)
     return [...groups]
@@ -41,6 +57,28 @@
 
   const missing = ({ edited }: FieldValue) => (edited ? text.details.cleared : text.common.missing)
 </script>
+
+{#snippet values(field: Field)}
+  {const all = $derived(counts[field] ?? 0)}
+  <!-- With one value left, a removal can still be undone there. -->
+  {const label = $derived(
+    all > 1
+      ? text.choose.open(text.fields[field], all)
+      : text.choose.openRemoved(text.fields[field]),
+  )}
+  {#if all > 1 || pickedOf(game.id, { of: 'detail', name: field }).last}
+    <button
+      type="button"
+      class="count"
+      aria-expanded={open === field}
+      aria-label={label}
+      title={label}
+      onclick={() => (open = open === field ? null : field)}
+    >
+      <Icon name={all > 1 ? 'stack' : 'undo'} size={12} />{all > 1 ? all : ''}
+    </button>
+  {/if}
+{/snippet}
 
 <section>
   <div class="kicker between">
@@ -71,7 +109,11 @@
           {:else}
             <small>{missing(detail)}</small>
           {/if}
+          {@render values(detail.field)}
         </dd>
+        {#if open === detail.field}
+          <dd class="choose"><ValueChoices {game} field={detail.field} /></dd>
+        {/if}
       </div>
     {/each}
   </dl>
@@ -81,10 +123,16 @@
         {#each others as [source, details] (source)}
           <small class="source">{source}</small>
           <dl>
-            {#each details as { name, value }, i (i)}
+            {#each details as { name, value, field }, i (i)}
               <div class={{ long: value.length > 60 }}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
+                <dt>
+                  {name}{#if field}{@render values(field)}{/if}
+                </dt>
+                {#if field && open === field}
+                  <dd class="choose"><ValueChoices {game} {field} /></dd>
+                {:else}
+                  <dd>{value}</dd>
+                {/if}
               </div>
             {/each}
           </dl>
@@ -100,6 +148,7 @@
   }
   dl > div {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 7px;
     min-height: 23px;
@@ -142,6 +191,24 @@
   }
   .source:first-child {
     margin-top: 0;
+  }
+  .count {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    font-size: 11px;
+    color: var(--accent);
+  }
+  .count[aria-expanded='true'] {
+    background: var(--tint);
+  }
+  dd.choose {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: left;
   }
   .long {
     display: block;

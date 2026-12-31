@@ -25,3 +25,6 @@ export const dateTime = (utc: string) => dates.format(new Date(utc))
 const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
 /** `30 Dec 2026` in the person's time zone. */
 export const date = (utc: string) => days.format(new Date(utc))
+
+/** The last folder of a path, which Windows writes with `\`. A drive such as `E:\` is `E:`. */
+export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path

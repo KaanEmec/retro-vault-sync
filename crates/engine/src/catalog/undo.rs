@@ -1,5 +1,7 @@
-//! Taking back the person's last change.
+//! Taking back the person's last change, and each picture or value they removed until the app
+//! closes (D-119).
 
+use super::alternatives::MediaLink;
 use super::edits::{FieldValue, MainMedia};
 use super::files::{StoredFile, stored_file};
 use super::matches::Match;
@@ -34,6 +36,10 @@ pub(super) struct Before {
     pub asked: Vec<i64>,
     /// The newest copy that each save had, by its slot.
     pub newest_saves: Vec<(String, Option<i64>)>,
+    /// Links of media that the person deleted.
+    pub removed_media: Vec<MediaLink>,
+    /// Values that the person deleted from a detail's alternatives.
+    pub removed_values: Vec<(i64, Field, String)>,
 }
 
 impl Before {
@@ -42,18 +48,25 @@ impl Before {
         let tags = self.tags.iter().flat_map(|(.., games)| games);
         let media = self.main_media.iter().map(|(game, ..)| game);
         let filled = self.filled.iter().flat_map(|(_, games)| games);
-        let systems = self.systems.keys();
-        fields.chain(tags).chain(media).chain(systems).chain(filled).collect::<HashSet<_>>().len()
-            as u64
+        let systems = self.systems.keys().copied();
+        let values = self.removed_values.iter().map(|(game, ..)| *game);
+        let removed = self.removed_media.iter().map(MediaLink::release).chain(values);
+        let games = fields.chain(tags).chain(media).chain(filled).copied();
+        games.chain(systems).chain(removed).collect::<HashSet<_>>().len() as u64
     }
 }
+
+/// Removals among a game's alternatives. Nothing that happens later collides with their Undo, so
+/// each is kept until the app closes, while any other change is only kept until the next one.
+const REMOVALS: &str = "('remove_media', 'remove_value')";
 
 /// The change that Undo would take back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     pub id: i64,
     /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers`,
-    /// `system` or `database_details`.
+    /// `system`, `database_details`, `choose_value`, `choose_for_games`, `remove_media`
+    /// or `remove_value`.
     pub action: String,
     /// Games that Undo would change.
     pub games: u64,
@@ -61,40 +74,54 @@ pub struct Change {
 
 impl Catalog {
     /// Keeps what the last change replaced. A change that changed nothing isn't one.
-    pub(super) fn remember(&self, action: &str, before: &Before) -> Result<()> {
+    /// Returns the id of the change, or `None` when nothing changed.
+    pub(super) fn remember(&self, action: &str, before: &Before) -> Result<Option<i64>> {
         if *before == Before::default() {
-            return Ok(());
+            return Ok(None);
         }
         self.forget_undo()?;
-        self.execute(
+        let id = self.insert(
             "INSERT INTO last_change (action, before) VALUES (?1, ?2)",
             (action, to_json(before)?),
         )?;
-        Ok(())
+        Ok(Some(id))
     }
 
     /// Must run with every change that a later Undo would collide with: an import that
-    /// updates details, removing a game, renaming a tag.
+    /// updates details, removing a game, renaming a tag. Removals stay.
     pub(crate) fn forget_undo(&self) -> Result<()> {
-        self.execute("DELETE FROM last_change", [])?;
+        self.execute(&format!("DELETE FROM last_change WHERE action NOT IN {REMOVALS}"), [])?;
+        Ok(())
+    }
+
+    /// Ends Undo of the removals, as the app closes.
+    pub(crate) fn forget_removals(&self) -> Result<()> {
+        self.execute(&format!("DELETE FROM last_change WHERE action IN {REMOVALS}"), [])?;
         Ok(())
     }
 
     pub fn last_change(&self) -> Result<Option<Change>> {
-        let found = self.rows("SELECT id, action, before FROM last_change", [], |r| {
-            let before: Before = from_json(&r.get::<_, String>(2)?)?;
-            Ok(Change { id: r.get(0)?, action: r.get(1)?, games: before.games() })
-        })?;
-        Ok(found.into_iter().next())
+        Ok(self.changes()?.pop())
     }
 
-    /// Takes back the last change. `change` is its id, so that an old Undo button can't
-    /// take back something newer. A change of system also moved files, so the window calls
-    /// `manage::undo`.
+    /// The changes that Undo can still take back: the removals, and the last change.
+    pub fn changes(&self) -> Result<Vec<Change>> {
+        self.rows("SELECT id, action, before FROM last_change ORDER BY id", [], |r| {
+            let before: Before = from_json(&r.get::<_, String>(2)?)?;
+            Ok(Change { id: r.get(0)?, action: r.get(1)?, games: before.games() })
+        })
+    }
+
+    /// Takes back the last change, or an earlier removal. `change` is its id, so that an old
+    /// Undo button can't take back something newer. A change of system also moved files, so the
+    /// window calls `manage::undo`.
     pub(crate) fn undo(&self, change: i64) -> Result<()> {
         self.batch(|| {
-            self.restore(&self.before(change)?)?;
-            self.forget_undo()
+            let before = self.before(change)?;
+            self.restore(&before)?;
+            self.restore_removed(change, &before.removed_media, &before.removed_values)?;
+            self.execute("DELETE FROM last_change WHERE id = ?1", [change])?;
+            Ok(())
         })
     }
 
@@ -326,6 +353,21 @@ impl Catalog {
         )
     }
 
+    /// Games that Undo of an import leaves without a picture of some kind, because the person
+    /// removed the others that they had of it.
+    pub(crate) fn left_without(&self, changes: &ImportChanges) -> Result<Vec<i64>> {
+        self.rows(
+            "WITH added AS MATERIALIZED (SELECT value AS id FROM json_each(?1))
+             SELECT DISTINCT release_id FROM media m WHERE id IN added
+               AND NOT EXISTS (SELECT 1 FROM media o
+                 WHERE o.release_id = m.release_id AND o.kind = m.kind AND o.id NOT IN added)
+               AND EXISTS (SELECT 1 FROM removed_media r
+                 WHERE r.release_id = m.release_id AND r.kind = m.kind)",
+            [id_list(&changes.added_media)],
+            |r| r.get(0),
+        )
+    }
+
     /// Games whose details or main pictures were changed since the import left them.
     pub(crate) fn changed_since(&self, changes: &ImportChanges) -> Result<BTreeSet<i64>> {
         let mut changed = BTreeSet::new();
@@ -407,7 +449,8 @@ impl Catalog {
     }
 
     /// Files that an import brought and that nothing uses once it is undone: neither a game
-    /// that stays, nor an emulator, nor a question that stays.
+    /// that stays, nor an emulator, nor a question that stays. A picture that the person removed
+    /// stays until the app closes, because its removal can still be undone.
     pub(crate) fn unused_after_undo(
         &self,
         changes: &ImportChanges,
@@ -423,6 +466,8 @@ impl Catalog {
                  WHERE o.file_id = files.id AND o.release_id NOT IN gone)
                AND NOT EXISTS (SELECT 1 FROM media o
                  WHERE o.file_id = files.id AND o.id NOT IN added AND o.release_id NOT IN gone)
+               AND NOT EXISTS (SELECT 1 FROM removed_media o
+                 WHERE o.file_id = files.id AND o.release_id NOT IN gone)
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)

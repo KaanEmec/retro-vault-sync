@@ -12,12 +12,13 @@ pub(crate) struct UsedFile {
     pub file: StoredFile,
     /// The chosen games that use it.
     pub releases: Vec<i64>,
-    /// Something else needs it too: another game, an emulator, or a question.
+    /// Something else needs it too: another game, also one that Undo can give it back to, an
+    /// emulator, or a question.
     pub elsewhere: bool,
 }
 
 impl Catalog {
-    /// Every file of these games, by path.
+    /// Every file of these games, by path, also those of pictures the person removed from them.
     pub(crate) fn files_of(&self, releases: &[i64]) -> Result<Vec<UsedFile>> {
         let rows = self.rows(
             "WITH chosen AS MATERIALIZED (SELECT value AS id FROM json_each(?1)),
@@ -29,6 +30,8 @@ impl Catalog {
                SELECT file_id, release_id FROM release_files
                  WHERE release_id IN chosen AND file_id IS NOT NULL
                UNION SELECT file_id, release_id FROM media WHERE release_id IN chosen
+               UNION SELECT file_id, release_id FROM removed_media
+                 WHERE release_id IN chosen AND file_id IS NOT NULL
                UNION SELECT file_id, release_id FROM settings_files WHERE release_id IN chosen
                UNION SELECT file_id, release_id FROM asked WHERE release_id IN chosen
              )
@@ -42,7 +45,9 @@ impl Catalog {
                OR EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
                OR EXISTS (SELECT 1 FROM saves o WHERE o.file_id = files.id)
                OR files.id IN (SELECT file_id FROM asked
-                 WHERE release_id IS NULL OR release_id NOT IN chosen) AS elsewhere
+                 WHERE release_id IS NULL OR release_id NOT IN chosen)
+               OR EXISTS (SELECT 1 FROM removed_media o
+                 WHERE o.file_id = files.id AND o.release_id NOT IN chosen) AS elsewhere
              FROM used JOIN files ON files.id = used.file_id",
             [id_list(releases)],
             |r| Ok((stored_file(r)?, r.get::<_, i64>("used_by")?, r.get("elsewhere")?)),
@@ -94,7 +99,8 @@ impl Catalog {
         self.batch(|| {
             let systems = self.systems_of(releases)?;
             self.put_systems(systems.keys().map(|&id| (id, system)))?;
-            self.remember("system", &Before { systems, ..Before::default() })
+            self.remember("system", &Before { systems, ..Before::default() })?;
+            Ok(())
         })
     }
 
