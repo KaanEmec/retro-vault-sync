@@ -576,6 +576,17 @@ impl Settle<'_> {
     }
 }
 
+/// Links pictures that a site online found for a game of the vault as an import with Fill gaps
+/// links them: a kind that the game has keeps its main picture, also one the person chose.
+pub(crate) fn link_found(catalog: &Catalog, release: &Release, media: &[NewMedia]) -> Result<()> {
+    let overwrite = Overwrite::default();
+    let answers = overwrite.answers();
+    let settle = Settle { overwrite: &overwrite, answers: &answers, game: "" };
+    // Nothing of an import to undo: the person removes a picture they don't want.
+    settle.media(catalog, release, media, &mut ImportChanges::default())?;
+    Ok(())
+}
+
 /// What a game has of each kind of media.
 pub(crate) fn had(release: &Release) -> HashMap<MediaType, Had> {
     let mut had: HashMap<MediaType, Had> = HashMap::new();
