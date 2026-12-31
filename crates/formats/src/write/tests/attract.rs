@@ -1,0 +1,145 @@
+//! Attract-Mode and Attract-Mode Plus. What the program makes of the files is in `crate::attract`.
+
+use super::*;
+use crate::attract::values;
+
+const ROOT: Option<&str> = Some("/home/ada/.attract");
+const COMMAND: Option<&str> = Some("/usr/bin/retroarch -L {core} {file}");
+const SETTINGS: &str =
+    "display\tArcade\n\tlayout               Moss\n\tromlist              mame\n";
+
+fn export(
+    card: &mut Card,
+    id: &str,
+    root: Option<&str>,
+    command: Option<&str>,
+    games: &[ExportGame],
+) -> Result<Rendered, WriteError> {
+    let run = |card: &Card| {
+        let read = |path: &str| card.0.get(path).cloned();
+        let destination = Destination { read: &read, files: &|_| Vec::new() };
+        render(target(id), root, command, games, &destination)
+    };
+    let rendered = run(card)?;
+    card.0.extend(rendered.files.iter().cloned());
+    assert_eq!(run(card)?.files, rendered.files, "{id}: second time");
+    Ok(rendered)
+}
+
+fn otter() -> ExportGame {
+    let fields = [
+        (Field::Title, "Star Otter; Again"),
+        (Field::ReleaseDate, "1993-05"),
+        (Field::Publisher, "Fable Soft"),
+        (Field::Players, "1-2"),
+        (Field::Favorite, "true"),
+        (Field::Description, "An otter.\nIn space."),
+    ];
+    game("attract-mode", "snes", "Star Otter (USA).sfc", &fields)
+}
+
+#[test]
+fn attract_gets_a_list_an_emulator_a_favourite_a_description_and_a_display() {
+    let mut card = Card::with(&[("attract.cfg", SETTINGS)]);
+    let rendered = export(&mut card, "attract-mode", ROOT, COMMAND, &[otter()]).unwrap();
+    assert_eq!(codes(&rendered), [""; 0]);
+    let list = card.text("romlists/snes.txt");
+    assert_eq!(
+        list.lines().nth(1).unwrap(),
+        "Star Otter (USA);\"Star Otter; Again\";snes;;1993;Fable Soft;;2;;;;;;;;;;;;;"
+    );
+    assert_eq!(card.text("romlists/snes.tag"), "Star Otter (USA);snes\n");
+    let overview = "scraper/snes/overview/Star Otter (USA).txt";
+    assert_eq!(card.text(overview), "An otter.\nIn space.\n");
+    assert_eq!(
+        card.text("emulators/snes.cfg"),
+        "executable           /usr/bin/retroarch
+args                 -L snes9x \"[romfilename]\"
+rompath              /home/ada/.attract/roms/snes
+romext               .sfc
+system               Super Nintendo
+artwork    snap            /home/ada/.attract/artwork/snes/snap
+artwork    wheel           /home/ada/.attract/artwork/snes/wheel
+artwork    marquee         /home/ada/.attract/artwork/snes/marquee
+artwork    flyer           /home/ada/.attract/artwork/snes/flyer
+artwork    fanart          /home/ada/.attract/artwork/snes/fanart
+"
+    );
+    let settings = card.text("attract.cfg");
+    assert!(settings.starts_with(SETTINGS) && settings.contains("\tromlist              snes\n"));
+}
+
+#[test]
+fn attract_plus_gets_its_display_where_it_keeps_them() {
+    let files = [("attract.cfg", SETTINGS), ("config/attract.cfg", "general\n")];
+    let mut card = Card::with(&[&files[..], &[("config/displays.cfg", SETTINGS)]].concat());
+    export(&mut card, "attract-mode-plus", ROOT, COMMAND, &[otter()]).unwrap();
+    assert!(card.text("config/displays.cfg").contains("romlist              snes\n"));
+    assert_eq!(card.text("attract.cfg"), SETTINGS);
+    assert_eq!(card.text("config/attract.cfg"), "general\n");
+}
+
+#[test]
+fn attract_without_settings_says_once_that_the_displays_are_missing() {
+    let games = [otter(), titled("attract-mode", "gba", "Orbit.gba", "Orbit")];
+    let rendered = export(&mut Card::default(), "attract-mode", ROOT, COMMAND, &games).unwrap();
+    assert_eq!(codes(&rendered), ["display-missing"]);
+    assert!(!paths(&rendered).iter().any(|path| path.contains("attract.cfg")));
+}
+
+#[test]
+fn attract_on_windows_gets_its_own_kind_of_path() {
+    let mut card = Card::default();
+    let command = Some(r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#);
+    export(&mut card, "attract-mode", Some(r"D:\Attract"), command, &[otter()]).unwrap();
+    let emulator = card.text("emulators/snes.cfg");
+    assert!(emulator.contains(r"executable           C:\RetroArch-Win64\retroarch.exe"));
+    assert!(emulator.contains("rompath              D:\\Attract\\roms\\snes\n"));
+}
+
+#[test]
+fn attract_asks_for_a_command_only_when_an_emulator_file_is_missing() {
+    let missing = export(&mut Card::default(), "attract-mode", ROOT, None, &[otter()]);
+    assert!(matches!(missing, Err(WriteError::LaunchCommand { why: None, .. })));
+    let mut card = Card::with(&[("emulators/snes.cfg", "executable           snes9x\n")]);
+    export(&mut card, "attract-mode", ROOT, None, &[otter()]).unwrap();
+    assert!(card.text("emulators/snes.cfg").starts_with("executable           snes9x\nrompath "));
+    let split = export(&mut card, "attract-mode", Some("/home/a;b"), None, &[otter()]);
+    assert!(matches!(split, Err(WriteError::DeviceRoot { why: Some(_), .. })));
+}
+
+#[test]
+fn attract_games_that_the_program_would_mix_up_or_skip_are_named() {
+    let same = |entry| titled("attract-mode", "snes", entry, entry);
+    let mut hidden = same("Moss.sfc");
+    hidden.fields.insert(Field::Hidden, "true".into());
+    let games = [same("Orbit.smc7"), same("Orbit.sfc"), same("#1.sfc"), hidden];
+    let mut card = Card::with(&[("attract.cfg", SETTINGS)]);
+    let rendered = export(&mut card, "attract-mode", ROOT, COMMAND, &games).unwrap();
+    let list = card.text("romlists/snes.txt").lines().map(values);
+    let listed: Vec<String> = list.filter_map(|line| line.get(1).cloned()).collect();
+    assert_eq!(listed, ["Orbit.sfc"]);
+    assert_eq!(codes(&rendered), ["not-started", "not-started"]);
+}
+
+#[test]
+fn attract_a_list_that_is_no_text_stays_as_it_is() {
+    let mut card = Card::with(&[("attract.cfg", SETTINGS)]);
+    card.0.insert("romlists/snes.txt".into(), b"orbit;\xff;snes\n".to_vec());
+    let rendered = export(&mut card, "attract-mode", ROOT, COMMAND, &[otter()]).unwrap();
+    assert_eq!(rendered.unreadable, ["romlists/snes.txt"]);
+    assert_eq!(paths(&rendered), [""; 0]);
+}
+
+#[test]
+fn attract_shows_the_year_and_the_most_players_of_what_the_vault_has() {
+    let shown = |field, value| {
+        let game = game("attract-mode", "snes", "Orbit.sfc", &[(field, value)]);
+        kept(target("attract-mode"), &game, field)
+    };
+    assert_eq!(shown(Field::ReleaseDate, "1993-05"), Kept::As("1993".into()));
+    assert_eq!(shown(Field::Players, "1-4"), Kept::Same);
+    assert_eq!(shown(Field::Players, "2-4"), Kept::As("1-4".into()));
+    assert_eq!(shown(Field::Title, "Orbit; Again"), Kept::Same);
+    assert_eq!(shown(Field::Description, "One.\nTwo."), Kept::Same);
+}

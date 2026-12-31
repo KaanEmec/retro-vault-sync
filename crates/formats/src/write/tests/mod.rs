@@ -1,5 +1,6 @@
 //! Each launcher family, with the real rule files and folder tables.
 
+mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;

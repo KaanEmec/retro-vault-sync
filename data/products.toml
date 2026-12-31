@@ -162,6 +162,14 @@ version = "before 3.0"
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
 
+# A first start makes the settings before there is any list.
+[[product]]
+id = "attract-mode"
+name = "Attract-Mode"
+
+[[product.sign]]
+all = ["attract.cfg", "romlists", "emulators"]
+
 [[product]]
 id = "steam-rom-manager"
 name = "Steam ROM Manager"

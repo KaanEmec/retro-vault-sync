@@ -161,6 +161,11 @@ const CORRECTIONS: &[Correction] = &[
         why: "GarlicOS names arcade sets in mame.csv.",
         source: "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/blob/1eadfe01d13f4c4dbd2b840a1c019a8948507e31/cleanup-mame-csv.sh",
     },
+    Correction {
+        products: "attract-mode",
+        added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",
+    },
 ];
 
 /// `https://github.com/owner/name`

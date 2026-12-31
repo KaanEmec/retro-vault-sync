@@ -1,7 +1,7 @@
 //! Where ES-DE, EmuDeck and RetroDECK keep games, lists and artwork. Every one of these
 //! folders can be moved, so the settings come before the usual places.
 
-use super::super::{ReadError, note, read_file};
+use super::super::{ReadError, carry, note, parts, read_file};
 use crate::detect::Found;
 use crate::gamelist::xml;
 use crate::model::Note;
@@ -245,25 +245,6 @@ fn expand(home: &Path, configured: &str) -> PathBuf {
         Some(rest) => home.join(rest.replace('\\', "/").trim_start_matches('/')),
         None => PathBuf::from(configured),
     }
-}
-
-/// If `/home/deck/ROMs` is now `/Volumes/Card/ROMs`, then `/home/deck` is `/Volumes/Card`,
-/// and that also says where `/home/deck/media` is.
-fn carry(old: &str, new: &Path, configured: &str) -> Option<PathBuf> {
-    let (mut old, mut new) = (parts(old), new.to_path_buf());
-    while let (Some(last), Some(name)) = (old.last(), new.file_name())
-        && *last == name.to_string_lossy()
-    {
-        old.pop();
-        new.pop();
-    }
-    let configured = parts(configured);
-    let rest = configured.strip_prefix(old.as_slice()).filter(|_| !old.is_empty())?;
-    Some(new.join(rest.iter().collect::<PathBuf>()))
-}
-
-fn parts(path: &str) -> Vec<&str> {
-    path.split(['/', '\\']).filter(|part| !part.is_empty()).collect()
 }
 
 /// Never a relative path, because that would depend on where the app was started.

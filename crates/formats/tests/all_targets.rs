@@ -5,7 +5,7 @@ use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
-use formats::{minui, muos, playlist, steam_srm, systems};
+use formats::{attract, minui, muos, paths, playlist, steam_srm, systems};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
@@ -160,6 +160,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
         }
+        Writer::AttractMode => {
+            let text = String::from_utf8_lossy(bytes);
+            text.lines().filter_map(|line| attract::values(line).into_iter().next()).collect()
+        }
         Writer::Muos | Writer::Folders => Vec::new(),
     }
 }
@@ -220,6 +224,8 @@ fn broken_promise(target: &Target) -> Option<String> {
                 let title = &game.fields[&Field::Title];
                 (name, !title.is_empty() && *title != minui::display_name(name))
             }
+            // The type of the file isn't in the list.
+            Writer::AttractMode => (paths::file_stem(entry), true),
             _ => (entry, !target.lists.is_empty()),
         };
         let count = found.iter().filter(|other| *other == name).count();

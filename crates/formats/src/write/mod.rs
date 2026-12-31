@@ -3,6 +3,7 @@
 //! The formats have modules of their own. Here is what the rule files add: which list is in
 //! use, when one is needed at all, and which values go into other files.
 
+mod attract;
 mod emulator;
 mod handheld;
 mod kept;
@@ -51,7 +52,7 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
+/// Codes of the notes: `display-missing`, `emulator-left-out`, `not-started`, `own-command`,
 /// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
 pub fn render(
     target: &Target,
@@ -66,6 +67,7 @@ pub fn render(
     let mut out = Output::new(target, destination);
     let command = match target.writer {
         Writer::SteamRomManager => Some(steam::launch(target, &root, launch_command, &out)?),
+        Writer::AttractMode => attract::launch(target, &root, launch_command, &out, &games)?,
         _ => None,
     };
     for game in &mut games {
@@ -88,6 +90,9 @@ pub fn render(
         Writer::SteamRomManager => {
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
+        }
+        Writer::AttractMode => {
+            folders.for_each(|games| attract::console(&mut out, &root, command.as_ref(), games))
         }
         Writer::Folders => {}
     }
@@ -114,7 +119,7 @@ pub fn settle_titles(
 }
 
 fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
-    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager) {
+    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager | Writer::AttractMode) {
         return Ok(String::new());
     }
     if let Some(root) = target.options.get("device-root") {
@@ -142,6 +147,12 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     if target.writer == Writer::SteamRomManager && root.contains(breaks) {
         return Err(error(Some(
             "Steam's command can't hold the characters \" $ ` \\ of this path.",
+        )));
+    }
+    // Attract-Mode splits a setting with several folders there.
+    if target.writer == Writer::AttractMode && root.contains(';') {
+        return Err(error(Some(
+            "Attract-Mode's settings can't hold the character ; of this path.",
         )));
     }
     Ok(root.to_string())

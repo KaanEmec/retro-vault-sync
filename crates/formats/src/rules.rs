@@ -156,6 +156,9 @@ const OPTIONS: &[&str] = &[
     // Steam ROM Manager
     "launcher",
     "launcher-options",
+    // Attract-Mode
+    "displays",
+    "emulator-file",
 ];
 
 /// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
@@ -184,6 +187,8 @@ pub enum Writer {
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
     SteamRomManager,
+    /// Lists, emulator files and tags of Attract-Mode.
+    AttractMode,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
