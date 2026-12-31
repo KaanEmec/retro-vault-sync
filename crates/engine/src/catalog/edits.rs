@@ -98,6 +98,12 @@ impl Catalog {
             for (&field, value) in &incoming.values {
                 let current = self.field(release, field)?;
                 if current.imported.as_ref() == Some(value) {
+                    // A library that says what a database filled in makes it the library's
+                    // value, which Undo of the filling must leave alone.
+                    if current.source.is_none() && incoming.source.is_some() {
+                        self.forget_undo()?;
+                        self.put_field(release, field, &incoming.value(field, current))?;
+                    }
                     continue;
                 }
                 let agrees = current.edited.as_ref() == Some(value);

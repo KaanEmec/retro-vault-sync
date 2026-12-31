@@ -4,7 +4,7 @@ use super::undo::Before;
 use super::{Catalog, id_list};
 use crate::Result;
 use formats::model::Field;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// A game with details that a database may fill.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,8 +60,8 @@ impl Catalog {
     /// Fills each empty field with the first database's value, and keeps the values of the
     /// others that differ from it. A field that has a value, an edit or was cleared meanwhile
     /// stays as it is. The whole run is one change that Undo takes back. Returns how many
-    /// fields it filled.
-    pub fn fill_from_databases(&self, found: &[Found]) -> Result<usize> {
+    /// games and fields it filled.
+    pub fn fill_from_databases(&self, found: &[Found]) -> Result<(usize, usize)> {
         self.batch(|| {
             let mut filled: HashMap<Field, Vec<i64>> = HashMap::new();
             for Found { release, field, values } in found {
@@ -77,6 +77,10 @@ impl Catalog {
                     continue;
                 }
                 self.touch_listed(*release, *field);
+                self.execute(
+                    "DELETE FROM database_details WHERE release_id = ?1 AND field = ?2",
+                    (release, field.as_str()),
+                )?;
                 let mut kept: Vec<&(String, String)> = Vec::new();
                 for found in values {
                     if !kept.iter().any(|(_, value)| *value == found.1) {
@@ -85,18 +89,19 @@ impl Catalog {
                 }
                 for (place, (database, value)) in kept.into_iter().enumerate() {
                     self.execute(
-                        "INSERT OR REPLACE INTO database_details
+                        "INSERT INTO database_details
                            (release_id, field, place, database, value) VALUES (?1, ?2, ?3, ?4, ?5)",
                         (release, field.as_str(), place, database, value),
                     )?;
                 }
                 filled.entry(*field).or_default().push(*release);
             }
-            let count = filled.values().map(Vec::len).sum();
+            let fields = filled.values().map(Vec::len).sum();
+            let games: HashSet<i64> = filled.values().flatten().copied().collect();
             let mut filled: Vec<(Field, Vec<i64>)> = filled.into_iter().collect();
             filled.sort();
             self.remember("database_details", &Before { filled, ..Before::default() })?;
-            Ok(count)
+            Ok((games.len(), fields))
         })
     }
 
@@ -127,9 +132,14 @@ impl Catalog {
     pub(super) fn unfill(&self, filled: &[(Field, Vec<i64>)]) -> Result<()> {
         for (field, releases) in filled {
             for table in ["release_fields", "database_details"] {
+                // A value that a library brought or the person changed since stays.
+                let unchanged = match table {
+                    "release_fields" => "AND source_id IS NULL AND edited IS NULL AND NOT cleared",
+                    _ => "",
+                };
                 self.execute(
                     &format!(
-                        "DELETE FROM {table} WHERE field = ?1
+                        "DELETE FROM {table} WHERE field = ?1 {unchanged}
                            AND release_id IN (SELECT value FROM json_each(?2))"
                     ),
                     (field.as_str(), id_list(releases)),
@@ -139,6 +149,20 @@ impl Catalog {
                 self.touch_listed(release, *field);
             }
         }
+        Ok(())
+    }
+
+    /// Empties the details of a release that still show what databases filled in.
+    pub(super) fn drop_database_values(&self, release: i64) -> Result<()> {
+        self.execute(
+            "DELETE FROM release_fields WHERE release_id = ?1 AND source_id IS NULL
+               AND edited IS NULL AND NOT cleared AND imported = (SELECT d.value
+                 FROM database_details d WHERE d.release_id = release_fields.release_id
+                   AND d.field = release_fields.field AND d.place = 0)",
+            [release],
+        )?;
+        self.execute("DELETE FROM database_details WHERE release_id = ?1", [release])?;
+        self.touch(&[release]);
         Ok(())
     }
 

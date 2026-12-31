@@ -20,7 +20,13 @@ pub struct Match {
 const KEPT_LOOKUPS: usize = 8;
 
 impl Catalog {
+    /// A game that becomes another entry loses the details that databases filled in for the
+    /// one before. The next filling brings those of the new one.
     pub fn set_match(&self, release: i64, found: &Match) -> Result<()> {
+        let entry = |m: &Match| (m.database.clone(), m.list.clone(), m.entry.clone());
+        if self.matches(&[release])?.get(&release).is_some_and(|old| entry(old) != entry(found)) {
+            self.drop_database_values(release)?;
+        }
         self.execute(
             "INSERT OR REPLACE INTO matches
                (release_id, database, list, version, entry, algo, verified)
