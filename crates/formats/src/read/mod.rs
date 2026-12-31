@@ -45,7 +45,9 @@ fn reader(product: &str) -> Option<Reader> {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
-        | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
+            emulationstation::read
+        }
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,

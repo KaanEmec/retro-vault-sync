@@ -652,6 +652,7 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
 fn is_list(name: &str) -> bool {
     let name = name.to_lowercase();
     name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
+        || name.ends_with(".recalbox.conf")
         || matches!(
             name.as_str(),
             "miyoogamelist.xml" | "systeminfo.txt" | "_info.txt" | "map.txt" | "noload.txt"

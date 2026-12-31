@@ -342,3 +342,20 @@ fn titles_in_the_menu_cache_of_a_handheld_are_read_without_touching_it() {
     assert_eq!(super::super::plan::title(&source.games[0]), "Orbit of Tides");
     assert!(source.unknown.is_empty(), "{:?}", source.unknown);
 }
+
+#[test]
+fn files_that_recalbox_keeps_beside_a_game_are_no_unknown_files() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            ("system/recalbox.conf", b""),
+            ("roms/gb/gamelist-userdata.ini", b"\n"),
+            ("roms/gb/orbit.gb", &rom::gb(1)),
+            ("roms/gb/orbit.gb.recalbox.conf", b"gb.ratio=1/1\n"),
+        ],
+    );
+    let source = read(dir.path());
+    assert_eq!(source.games.len(), 1);
+    assert!(source.unknown.is_empty(), "{:?}", source.unknown);
+}
