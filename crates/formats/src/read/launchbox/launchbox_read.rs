@@ -183,6 +183,18 @@ const ON_OTHER_DRIVES: &str = r#"<LaunchBox>
     <ApplicationPath>\\nas\retro\snes\Comet.sfc</ApplicationPath></Game>
 </LaunchBox>"#;
 
+type Question = (&'static str, String, Option<PathBuf>, Option<usize>);
+
+fn asked(found: &Found) -> Option<Question> {
+    match read(found) {
+        Err(ReadError::FolderMissing { holds, configured, suggestion, games }) => {
+            Some((holds, configured, suggestion, games))
+        }
+        Ok(_) => None,
+        Err(other) => panic!("{other}"),
+    }
+}
+
 #[test]
 fn a_drive_that_isn_t_here_is_asked_for_once() {
     let drive = tempfile::tempdir().unwrap();
@@ -198,17 +210,11 @@ fn a_drive_that_isn_t_here_is_asked_for_once() {
     fixtures::write(&nas, "snes/Comet.sfc", b"comet");
 
     let mut found = found(&root);
-    let asked = |found: &Found| match read(found) {
-        Err(ReadError::FolderMissing { holds, configured, suggestion, .. }) => {
-            Some((holds, configured, suggestion))
-        }
-        Ok(_) => None,
-        Err(other) => panic!("{other}"),
-    };
     // Both ways of writing E: are one question.
-    assert_eq!(asked(&found), Some(("games", "E:\\".into(), Some(drive.path().to_path_buf()))));
+    let here = Some(drive.path().to_path_buf());
+    assert_eq!(asked(&found), Some(("games", "E:\\".into(), here, Some(2))));
     found.moved.insert("E:\\".into(), drive.path().to_path_buf());
-    assert_eq!(asked(&found), Some(("games", "\\\\nas\\retro".into(), None)));
+    assert_eq!(asked(&found), Some(("games", "\\\\nas\\retro".into(), None, Some(1))));
     found.moved.insert("\\\\NAS\\retro".into(), nas.clone());
     let library = read(&found).unwrap();
     assert!(library.notes.is_empty(), "{:?}", library.notes);
@@ -245,6 +251,7 @@ const EVERYTHING: &str = r#"<LaunchBox>
     <ApplicationPath>Games\Arcade\Orbit sheet.pdf</ApplicationPath></AdditionalApplication>
   <AdditionalApplication><Id>c4</Id><GameID>b1</GameID><Section>Link</Section>
     <ApplicationPath>https://example.com/orbit</ApplicationPath></AdditionalApplication>
+  <GameControllerSupport><ControllerId>pad</ControllerId><GameId>b1</GameId><SupportLevel>2</SupportLevel></GameControllerSupport>
   <Game><ID>b2</ID><Title>Shop</Title><Platform>Arcade</Platform>
     <ApplicationPath>steam://rungameid/1</ApplicationPath></Game>
   <Game><ID>b3</ID><Title>Gone</Title><Platform>Arcade</Platform>
@@ -309,7 +316,8 @@ fn details_versions_documents_and_playlists_come_in() {
     .unwrap();
     let everything = EVERYTHING
         .replace("<ID>b1</ID>", "<ID>BBBBBBBB-1111-4111-8111-111111111111</ID>")
-        .replace("<GameID>b1</GameID>", "<GameID>bbbbbbbb-1111-4111-8111-111111111111</GameID>");
+        .replace("<GameID>b1</GameID>", "<GameID>bbbbbbbb-1111-4111-8111-111111111111</GameID>")
+        .replace("<GameId>b1</GameId>", "<GameId>bbbbbbbb-1111-4111-8111-111111111111</GameId>");
     fixtures::write(&root, "Data/Platforms/Arcade.xml", everything.as_bytes());
     let playlist = PLAYLISTS[0].1.replace("B1", "bbbbbbbb-1111-4111-8111-111111111111");
     fixtures::write(&root, PLAYLISTS[0].0, playlist.as_bytes());
@@ -329,6 +337,16 @@ fn details_versions_documents_and_playlists_come_in() {
         [("SomethingNew", "kept"), ("MissingVideo", "true"), ("CustomField Cabinet", "Upright")]
     {
         assert!(orbit.extra.contains(&(kept.0.into(), kept.1.into())), "{kept:?}");
+    }
+    for (kind, text) in [
+        ("AdditionalApplication", "ApplicationPath: Games\\Arcade\\tool.exe"),
+        ("AdditionalApplication", "ApplicationPath: https://example.com/orbit"),
+        ("GameControllerSupport", "ControllerId: pad; SupportLevel: 2"),
+    ] {
+        assert!(
+            orbit.extra.iter().any(|(name, kept)| name == kind && kept.contains(text)),
+            "{text}"
+        );
     }
     let japan_fields: Vec<(Field, &str)> =
         japan.fields.iter().map(|(f, v)| (*f, v.as_str())).collect();
@@ -378,4 +396,332 @@ fn a_game_in_the_launchbox_folder_itself_is_left_out() {
         library.notes.iter().map(|n| n.code.as_str()).collect::<Vec<_>>(),
         ["entry-outside"]
     );
+}
+
+/// A library with one platform. Paths below the folder that stands for the drive, which holds
+/// `LaunchBox`, and the rows of the platform's file.
+fn library(platform: &str, rows: &str, files: &[&str]) -> (TempDir, PathBuf) {
+    let drive = tempfile::tempdir().unwrap();
+    let root = drive.path().join("LaunchBox");
+    let list = format!("<LaunchBox>{rows}</LaunchBox>");
+    fixtures::write(&root, &format!("Data/Platforms/{platform}.xml"), list.as_bytes());
+    let platforms = format!("<LaunchBox><Platform><Name>{platform}</Name></Platform></LaunchBox>");
+    fixtures::write(&root, "Data/Platforms.xml", platforms.as_bytes());
+    for file in files {
+        fixtures::write(drive.path(), file, file.as_bytes());
+    }
+    (drive, root)
+}
+
+fn game(id: &str, title: &str, path: &str) -> String {
+    format!(
+        "<Game><ID>{id}</ID><Title>{title}</Title><ApplicationPath>{path}</ApplicationPath></Game>"
+    )
+}
+
+/// A row as LaunchBox writes it, with `SideA` and `SideB` in every one.
+fn app(id: &str, path: &str, values: &str) -> String {
+    format!(
+        "<AdditionalApplication><GameID>{id}</GameID><ApplicationPath>{path}</ApplicationPath>\
+         <AutoRunBefore>false</AutoRunBefore><UseEmulator>true</UseEmulator>\
+         <SideA>false</SideA><SideB>false</SideB>{values}</AdditionalApplication>"
+    )
+}
+
+fn codes(library: &SourceLibrary) -> Vec<&str> {
+    library.notes.iter().map(|note| note.code.as_str()).collect()
+}
+
+/// Numbers and file names of the discs that each entry names, with the entry's key.
+fn discs(library: &SourceLibrary) -> Vec<(&str, Vec<(u32, String)>)> {
+    let name = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
+    let of = |discs: &[(u32, PathBuf)]| discs.iter().map(|(n, path)| (*n, name(path))).collect();
+    library.entries.iter().map(|entry| (entry.key.as_str(), of(&entry.discs))).collect()
+}
+
+#[test]
+fn launchbox_says_which_files_are_the_discs_of_a_game() {
+    let rows = [
+        game("a1", "Quest", r"..\Roms\Quest A.cue"),
+        app("a1", r"..\Roms\Quest B.cue", "<Disc>2</Disc>"),
+        app("a1", r"..\Roms\Quest A.cue", "<Disc>1</Disc>"),
+        app("a1", r"..\Roms\Quest demo.cue", "<Region>Japan</Region><PlayCount>3</PlayCount>"),
+    ];
+    let files = ["Roms/Quest A.cue", "Roms/Quest B.cue", "Roms/Quest demo.cue"];
+    let (_drive, root) = library("Sony Playstation", &rows.concat(), &files);
+    let library = read_at(&root);
+    assert_eq!(
+        discs(&library),
+        [
+            (
+                "Sony Playstation/Quest A.cue",
+                vec![(1, "Quest A.cue".into()), (2, "Quest B.cue".into())]
+            ),
+            ("Sony Playstation/Quest B.cue", vec![]),
+            ("Sony Playstation/Quest demo.cue", vec![]),
+        ]
+    );
+    assert!(library.entries[1].fields.is_empty());
+    let demo = &library.entries[2].fields;
+    assert_eq!(demo[&Field::Title], "Quest");
+    assert_eq!((&*demo[&Field::Region], &*demo[&Field::PlayCount]), ("Japan", "3"));
+    assert!(library.notes.is_empty(), "{:?}", library.notes);
+}
+
+#[test]
+fn sides_and_a_first_disc_without_a_row_of_its_own_are_discs() {
+    let side = |path: &str, side: &str| {
+        app("a1", path, "").replace(&format!("<{side}>false"), &format!("<{side}>true"))
+    };
+    let rows = [
+        game("a1", "Miner", r"..\Roms\Miner front.d64"),
+        side(r"..\Roms\Miner back.d64", "SideB"),
+        side(r"..\Roms\Miner front.d64", "SideA"),
+        game("a2", "Digger", r"..\Roms\Digger.d64"),
+        app("a2", r"..\Roms\Digger more.d64", "<Disc>2</Disc>"),
+    ];
+    let files =
+        ["Roms/Miner front.d64", "Roms/Miner back.d64", "Roms/Digger.d64", "Roms/Digger more.d64"];
+    let (_drive, root) = library("Commodore 64", &rows.concat(), &files);
+    let library = read_at(&root);
+    let discs = discs(&library);
+    let of = |key: &str| &discs.iter().find(|(name, _)| *name == key).unwrap().1;
+    assert_eq!(
+        *of("Commodore 64/Miner front.d64"),
+        [(1, "Miner front.d64".into()), (1, "Miner back.d64".into())]
+    );
+    assert_eq!(
+        *of("Commodore 64/Digger.d64"),
+        [(1, "Digger.d64".into()), (2, "Digger more.d64".into())]
+    );
+}
+
+/// Libraries often have a disc image beside its packed copy, with the same number.
+#[test]
+fn two_dumps_of_the_same_discs_are_two_versions() {
+    let version = |region: &str, disc: u32| {
+        format!(
+            "<Disc>{disc}</Disc><Version>({region}) (Disc {disc})</Version><Region>{region}</Region>"
+        )
+    };
+    let first = game("a1", "Quest", r"..\Roms\Quest us 1.chd")
+        .replace("</Game>", "<Version>(USA) (Disc 1)</Version><Region>USA</Region></Game>");
+    let rows = [
+        first,
+        app("a1", r"..\Roms\Quest us 1.chd", &version("USA", 1)),
+        app("a1", r"..\Roms\Quest eu 1.chd", &version("Europe", 1)),
+        app("a1", r"..\Roms\Quest eu 2.chd", &version("Europe", 2)),
+        app("a1", r"..\Roms\Quest us 2.chd", &version("USA", 2)),
+    ];
+    let files = [
+        "Roms/Quest us 1.chd",
+        "Roms/Quest us 2.chd",
+        "Roms/Quest eu 1.chd",
+        "Roms/Quest eu 2.chd",
+    ];
+    let (_drive, root) = library("Sony Playstation", &rows.concat(), &files);
+    let library = read_at(&root);
+    let sets: Vec<_> = discs(&library).into_iter().filter(|(_, discs)| !discs.is_empty()).collect();
+    assert_eq!(
+        sets,
+        [
+            (
+                "Sony Playstation/Quest us 1.chd",
+                vec![(1, "Quest us 1.chd".into()), (2, "Quest us 2.chd".into())]
+            ),
+            (
+                "Sony Playstation/Quest eu 1.chd",
+                vec![(1, "Quest eu 1.chd".into()), (2, "Quest eu 2.chd".into())]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_disc_that_can_t_come_in_gets_a_note() {
+    let rows = [
+        game("a1", "Quest", r"..\Roms\Quest (Disc 1).cue"),
+        app("a1", r"\\nas\roms\Quest (Disc 2).cue", "<Disc>2</Disc>"),
+        app("a1", "https://example.com/quest", "<Disc>3</Disc>"),
+        app("a1", r"..\Roms\Quest (Disc 4).cue", "<Disc>4</Disc>"),
+    ];
+    let (_drive, root) = library("Sony Playstation", &rows.concat(), &["Roms/Quest (Disc 1).cue"]);
+    let mut found = found(&root);
+    found.moved.insert(r"\\nas\roms".into(), PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!(codes(&library), ["left-out", "not-a-file", "entry-without-file"]);
+    assert!(library.notes[0].text.contains(r"\\nas\roms\Quest (Disc 2).cue"));
+    // The disc that isn't there is a gap in the game, not a game of its own.
+    assert_eq!((library.entries.len(), library.unfiled.len()), (1, 0));
+    assert_eq!(
+        library.entries[0].discs.iter().map(|(number, _)| *number).collect::<Vec<_>>(),
+        [1, 4]
+    );
+}
+
+#[test]
+fn a_version_that_is_here_gets_the_details_when_the_first_file_is_left_out() {
+    let rows = [
+        game("a1", "Quest", r"\\nas\roms\Quest.sfc"),
+        app("a1", r"..\Roms\Quest (Japan).sfc", "<Region>Japan</Region>"),
+    ];
+    let platform = "Super Nintendo Entertainment System";
+    let files = [
+        "Roms/Quest (Japan).sfc",
+        "LaunchBox/Images/Super Nintendo Entertainment System/Box - Front/Quest-01.png",
+    ];
+    let (_drive, root) = library(platform, &rows.concat(), &files);
+    let mut found = found(&root);
+    found.moved.insert(r"\\nas\roms".into(), PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!(codes(&library), ["left-out"]);
+    let [quest] = &library.entries[..] else { panic!("{:?}", library.entries) };
+    assert_eq!(quest.fields[&Field::Title], "Quest");
+    assert_eq!(quest.media.len(), 1);
+}
+
+/// File names of each entry's media.
+fn media(library: &SourceLibrary) -> Vec<(&str, Vec<String>)> {
+    let name = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
+    let of =
+        |entry: &crate::model::SourceEntry| entry.media.iter().map(|m| name(&m.path)).collect();
+    library.entries.iter().map(|entry| (entry.key.as_str(), of(entry))).collect()
+}
+
+#[test]
+fn games_with_one_title_get_their_own_artwork_or_a_note() {
+    let id = |n: u32| format!("0000000{n}-1111-4111-8111-111111111111");
+    let rows = [
+        game(&id(1), "Tetra", r"..\Roms\Tetra (USA).nes"),
+        game(&id(2), "Tetra", r"..\Roms\Tetra (Unl).nes"),
+        game(&id(3), "Pair: One", r"..\Roms\pair1.nes"),
+        game(&id(4), "Pair: One", r"..\Roms\pair2.nes"),
+        // The file of this game has the name of another game.
+        game(&id(5), "Quest", r"..\Roms\q1.nes"),
+        game(&id(6), "Older Quest", r"..\Roms\Quest.nes"),
+        // Its title ends like a number of a picture of Zone.
+        game(&id(7), "Zone", r"..\Roms\z.nes"),
+        game(&id(8), "Zone-51", r"..\Roms\z51.nes"),
+    ];
+    let front = "LaunchBox/Images/Nintendo Entertainment System/Box - Front";
+    let own = format!("{front}/Tetra.{}-01.png", id(2));
+    let covers = ["Tetra-01", "Pair_ One-01", "Pair_ One-02", "Quest-01", "Zone-51", "Nobody-01"];
+    let covers = covers.map(|name| format!("{front}/{name}.png"));
+    let mut files = vec![
+        "Roms/Tetra (USA).nes",
+        "Roms/Tetra (Unl).nes",
+        "Roms/pair1.nes",
+        "Roms/pair2.nes",
+        "Roms/q1.nes",
+        "Roms/Quest.nes",
+        "Roms/z.nes",
+        "Roms/z51.nes",
+        &own,
+    ];
+    files.extend(covers.iter().map(String::as_str));
+    let (_drive, root) = library("Nintendo Entertainment System", &rows.concat(), &files);
+    let library = read_at(&root);
+    let of = |file: &str| {
+        let key = format!("Nintendo Entertainment System/{file}.nes");
+        media(&library).into_iter().find(|(name, _)| *name == key).unwrap().1
+    };
+    assert_eq!(of("Tetra (USA)"), ["Tetra-01.png"]);
+    assert_eq!(of("Tetra (Unl)"), [format!("Tetra.{}-01.png", id(2))]);
+    // LaunchBox shows the same pictures for both, so nothing says whose they are.
+    assert_eq!(of("pair1"), ["Pair_ One-01.png", "Pair_ One-02.png"]);
+    assert_eq!(of("pair2"), of("pair1"));
+    assert_eq!((of("q1"), of("Quest")), (vec!["Quest-01.png".into()], vec![]));
+    assert_eq!((of("z"), of("z51")), (vec![], vec!["Zone-51.png".into()]));
+    assert_eq!(codes(&library), ["shared-artwork", "artwork-of-another", "unmatched-artwork"]);
+    assert!(library.notes[0].text.starts_with("2 games are called Pair: One"));
+    assert!(library.notes[1].text.contains("The file of Older Quest"));
+    assert!(library.notes[2].text.starts_with("1 pictures"));
+}
+
+/// Windows doesn't care about the case of a path, and people copy libraries to Linux.
+#[test]
+fn a_path_in_another_case_finds_the_file_by_its_real_name() {
+    let rows = game("a1", "Orbit", r"..\ROMS\Snes\ORBIT.SFC");
+    let platform = "Super Nintendo Entertainment System";
+    let cover = "LaunchBox/Images/super nintendo entertainment system/Box - Front/orbit-01.png";
+    let (drive, root) = library(platform, &rows, &["Roms/snes/Orbit.sfc", cover]);
+    let library = read_at(&root);
+    assert_eq!(codes(&library), [""; 0]);
+    assert_eq!(library.systems[0].path, drive.path().join("Roms/snes"));
+    let orbit = &library.entries[0];
+    assert_eq!(orbit.key, format!("{platform}/Orbit.sfc"));
+    assert_eq!(name(&orbit.path, drive.path()), "Roms/snes/Orbit.sfc");
+    assert_eq!(orbit.media.len(), 1);
+}
+
+#[test]
+fn a_drive_that_is_here_without_its_games_is_asked_for() {
+    let rows = [
+        game("a1", "Orbit", r"E:\Games\snes\Orbit.sfc"),
+        game("a2", "Tide", r"E:\Games\snes\Tide.sfc"),
+        game("a3", "Comet", r"..\Roms\Comet.sfc"),
+    ];
+    let files = ["Roms/Comet.sfc", "Kept/Games/snes/Tide.sfc"];
+    let (drive, root) = library("Super Nintendo Entertainment System", &rows.concat(), &files);
+    let mut found = found(&root);
+    // Another drive has that letter here, or the wrong folder was chosen.
+    found.moved.insert(r"E:\".into(), drive.path().join("Roms"));
+    assert_eq!(asked(&found), Some(("games", r"E:\".into(), None, Some(2))));
+    // The folder of the games on the drive leads to the one that stands for the drive.
+    found.moved.insert(r"E:\".into(), drive.path().join("Kept/Games"));
+    let kept = drive.path().join("Kept");
+    assert_eq!(asked(&found), Some(("games", r"E:\".into(), Some(kept.clone()), Some(2))));
+    // One of its games is enough to know the drive. The other one is missing there.
+    found.moved.insert(r"E:\".into(), kept);
+    let library = read(&found).unwrap();
+    assert_eq!((library.entries.len(), codes(&library)), (2, vec!["entry-without-file"]));
+    // Without these games the rest comes in, and nobody is asked again.
+    found.moved.insert(r"E:\".into(), PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!((library.entries.len(), codes(&library)), (1, vec!["left-out", "left-out"]));
+}
+
+#[cfg(windows)]
+#[test]
+fn drive_c_without_the_games_is_asked_for() {
+    let rows = game("a1", "Orbit", r"C:\rvs no such folder\Orbit.sfc");
+    let (_drive, root) = library("Super Nintendo Entertainment System", &rows, &[]);
+    assert_eq!(asked(&found(&root)), Some(("games", r"C:\".into(), None, Some(1))));
+}
+
+/// `\Games\Orbit.sfc` starts at the root of the drive that LaunchBox is on.
+#[test]
+fn a_path_from_the_root_of_the_drive_is_not_below_launchbox() {
+    let (drive, root) = library("Super Nintendo Entertainment System", "", &["Games/Orbit.sfc"]);
+    let list = "Data/Platforms/Super Nintendo Entertainment System.xml";
+    let below = if cfg!(windows) {
+        // Without the letter of the drive.
+        drive.path().to_string_lossy()[2..].to_string()
+    } else {
+        String::new()
+    };
+    let rows = game("a1", "Orbit", &format!(r"{below}\Games\Orbit.sfc"));
+    fixtures::write(&root, list, format!("<LaunchBox>{rows}</LaunchBox>").as_bytes());
+    let mut found = found(&root);
+    if !cfg!(windows) {
+        let here = Some(drive.path().to_path_buf());
+        assert_eq!(asked(&found), Some(("games", "\\".into(), here.clone(), Some(1))));
+        found.moved.insert("\\".into(), here.unwrap());
+    }
+    let library = read(&found).unwrap();
+    assert_eq!(name(&library.entries[0].path, drive.path()), "Games/Orbit.sfc");
+}
+
+#[test]
+fn artwork_on_a_drive_that_is_away_is_asked_for_and_noted_when_left_out() {
+    let rows = game("a1", "Orbit", r"..\Roms\Orbit.sfc");
+    let (_drive, root) = library("My SNES", &rows, &["Roms/Orbit.sfc"]);
+    let platforms = r"<LaunchBox><Platform><Name>My SNES</Name>
+        <VideosFolder>\\nas\art\Videos</VideosFolder></Platform></LaunchBox>";
+    fixtures::write(&root, "Data/Platforms.xml", platforms.as_bytes());
+    let mut found = found(&root);
+    assert_eq!(asked(&found), Some(("artwork", r"\\nas\art".into(), None, None)));
+    found.moved.insert(r"\\nas\art".into(), PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!((library.entries.len(), codes(&library)), (1, vec!["artwork-folder-missing"]));
 }

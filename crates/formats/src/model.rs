@@ -159,6 +159,10 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// The disc number and file of each disc, in order, when the source itself says which files
+    /// are the discs of this game. Otherwise their names tell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discs: Vec<(u32, PathBuf)>,
     pub fields: Fields,
     /// The source's own text of `fields` that were converted, such as a rating.
     #[serde(default, skip_serializing_if = "Fields::is_empty")]

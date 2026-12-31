@@ -156,8 +156,17 @@ struct Grouping<'a> {
     notes: Vec<Note>,
 }
 
-/// Groups the files of a scan. Fails only when it is stopped.
-pub fn group(scan: &Scan, consoles: &Consoles, progress: &dyn Progress) -> Result<Grouped> {
+/// The discs of one game as a launcher lists them: their numbers and files, in order.
+pub type DiscSet = Vec<(u32, String)>;
+
+/// Groups the files of a scan. What `listed` says about discs goes before their names. Fails only
+/// when it is stopped.
+pub fn group(
+    scan: &Scan,
+    consoles: &Consoles,
+    listed: &[DiscSet],
+    progress: &dyn Progress,
+) -> Result<Grouped> {
     let mut grouping = Grouping {
         scan,
         consoles,
@@ -178,7 +187,8 @@ pub fn group(scan: &Scan, consoles: &Consoles, progress: &dyn Progress) -> Resul
     grouping.switch_titles();
     progress.check()?;
     grouping.single_files();
-    grouping.discs_by_name();
+    let joined = grouping.discs_by_list(listed);
+    grouping.discs_by_name(&joined);
     grouping.files_beside_games();
     Ok(grouping.finish())
 }

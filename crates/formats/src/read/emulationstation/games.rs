@@ -55,6 +55,7 @@ pub(super) fn read(
                 library.notes.push(note("ignored-entry", &path, text));
             }
             let mut game = SourceEntry {
+                discs: Vec::new(),
                 key,
                 folder: system.folder.clone(),
                 path,

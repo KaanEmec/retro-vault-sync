@@ -2,10 +2,10 @@
 
 use super::saves;
 use crate::Result;
-use crate::group::{self, Consoles, Game, Grouped};
+use crate::group::{self, Consoles, DiscSet, Game, Grouped};
 use crate::identify;
 use crate::progress::Progress;
-use crate::scan::{Scan, scan};
+use crate::scan::{Scan, note, scan};
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
 use formats::paths::{join, slashed};
 use std::collections::HashSet;
@@ -42,7 +42,27 @@ impl Tree {
                 consoles.insert(path.clone(), system.clone());
             }
         }
-        let grouped = group::group(&scan, &consoles, progress)?;
+        let mut apart = Vec::new();
+        let mut discs: Vec<DiscSet> = Vec::new();
+        for entry in library.entries.iter().filter(|entry| entry.path.starts_with(root)) {
+            let mut set = DiscSet::new();
+            for (disc, path) in &entry.discs {
+                match path.strip_prefix(root).ok().and_then(slashed) {
+                    Some(path) => set.push((*disc, path)),
+                    None => {
+                        let text = format!(
+                            "Disc {disc} of this game is in {}, too far from the others to be \
+                             joined. It is a game of its own.",
+                            path.display()
+                        );
+                        apart.push(note("disc-apart", entry.path.clone(), &text));
+                    }
+                }
+            }
+            discs.extend((!set.is_empty()).then_some(set));
+        }
+        let mut grouped = group::group(&scan, &consoles, &discs, progress)?;
+        grouped.notes.extend(apart);
         let is_save = |note: &&Note| note.code == "save-beside-game";
         let saves = library.notes.iter().filter(is_save).filter_map(|n| n.path.clone()).collect();
         Ok(Tree { scan, grouped, consoles, systems, saves })

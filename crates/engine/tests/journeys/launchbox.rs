@@ -104,3 +104,63 @@ fn a_launchbox_library_comes_in_with_its_discs_details_and_regional_covers() {
 
     assert!(before.diff(&Snapshot::take(drive.path())).is_empty(), "the source is unchanged");
 }
+
+fn row(path: &str, values: &str) -> String {
+    format!(
+        "<AdditionalApplication><GameID>a1</GameID><ApplicationPath>{path}</ApplicationPath>\
+         <UseEmulator>true</UseEmulator><SideA>false</SideA><SideB>false</SideB>{values}\
+         </AdditionalApplication>"
+    )
+}
+
+/// The file names say nothing about discs here, only LaunchBox does.
+#[test]
+fn discs_that_only_launchbox_numbers_are_one_game() {
+    let drive = tempdir().unwrap();
+    let list = [
+        "<LaunchBox><Game><ID>a1</ID><Title>Quest</Title><ApplicationPath>..\\Roms\\Quest A.cue\
+         </ApplicationPath><Platform>Sony Playstation</Platform></Game>"
+            .to_string(),
+        row(r"..\Roms\Quest B.cue", "<Disc>2</Disc>"),
+        row(r"..\Roms\Quest C.cue", "<Disc>3</Disc>"),
+        row(r"..\Roms\quest a.cue", "<Disc>1</Disc>"),
+        row(r"..\Roms\Quest demo.cue", ""),
+        "</LaunchBox>".to_string(),
+    ];
+    let sheet = |name: &str| {
+        format!("FILE \"{name}.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n")
+    };
+    fixtures::write(
+        drive.path(),
+        "LaunchBox/Data/Platforms.xml",
+        b"<LaunchBox><Platform><Name>Sony Playstation</Name></Platform></LaunchBox>",
+    );
+    let platform = "LaunchBox/Data/Platforms/Sony Playstation.xml";
+    fixtures::write(drive.path(), platform, list.concat().as_bytes());
+    for (at, name) in ["Quest A", "Quest B", "Quest demo"].into_iter().enumerate() {
+        fixtures::write(drive.path(), &format!("Roms/{name}.cue"), sheet(name).as_bytes());
+        let bytes = fixtures::bytes(at as u64, 2352 * 4);
+        fixtures::write(drive.path(), &format!("Roms/{name}.bin"), &bytes);
+    }
+    let (_dir, vault) = new_vault();
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let missing: Vec<&str> = source.notes.iter().map(|note| note.code.as_str()).collect();
+    assert_eq!(missing, ["entry-without-file"], "disc 3 isn't there");
+    assert_eq!(import(&vault, &source).games_added, 2, "the discs, and the other version");
+    let quest = games(&vault)
+        .into_iter()
+        .find(|game| game.parts.iter().any(|part| part.name == "Quest A.cue"))
+        .unwrap();
+    let parts: Vec<(Option<u32>, &str)> =
+        quest.parts.iter().map(|part| (part.disc, part.name.as_str())).collect();
+    assert_eq!(
+        parts,
+        [
+            (Some(1), "Quest A.cue"),
+            (Some(1), "Quest A.bin"),
+            (Some(2), "Quest B.cue"),
+            (Some(2), "Quest B.bin"),
+            (Some(3), "Quest C.cue"),
+        ]
+    );
+}
