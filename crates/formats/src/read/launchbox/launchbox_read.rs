@@ -199,7 +199,7 @@ fn a_drive_that_isn_t_here_is_asked_for_once() {
 
     let mut found = found(&root);
     let asked = |found: &Found| match read(found) {
-        Err(ReadError::FolderMissing { holds, configured, suggestion }) => {
+        Err(ReadError::FolderMissing { holds, configured, suggestion, .. }) => {
             Some((holds, configured, suggestion))
         }
         Ok(_) => None,

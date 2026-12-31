@@ -22,7 +22,10 @@
     folder
       ? {
           title: text.import.whereIs[folder.holds],
-          text: text.import.whereIsText(folder.configured),
+          text:
+            folder.games === null
+              ? text.import.whereIsText(folder.configured)
+              : text.import.whereAreGamesText(folder.configured, folder.games),
         }
       : (kind && text.import.problems[kind]) || errorText(problem),
   )
@@ -47,9 +50,9 @@
   <div class="actions">
     <Button kind="plain" icon="prev" onclick={onback}>{text.import.another}</Button>
     {#if folder}
-      {#if folder.holds === 'artwork'}
+      {#if folder.holds === 'artwork' || folder.games !== null}
         <Button onclick={() => onlocate(folder.configured, '')}>
-          {text.import.withoutArtwork}
+          {folder.holds === 'artwork' ? text.import.withoutArtwork : text.import.withoutGames}
         </Button>
       {/if}
       <Button

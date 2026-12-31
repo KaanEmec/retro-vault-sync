@@ -79,6 +79,7 @@ impl<'a> Places<'a> {
             holds,
             configured: volume,
             suggestion: suggestion.map(Path::to_path_buf),
+            games: None,
         })
     }
 
