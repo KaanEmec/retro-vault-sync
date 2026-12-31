@@ -70,21 +70,30 @@ pub(super) fn console(product: &str, name: &str) -> Option<&'static System> {
 }
 
 /// Where a file with a full path is now. The home folder of a backup, or one that is looked at
-/// from another computer, is the root. Windows has no `/roms` itself, so there everything has to
-/// be below the root. `None` when `..` leads nowhere.
+/// from another computer, is the root. Windows has neither `/roms` nor these launchers, so there
+/// everything has to be below the root. `None` when a path leads nowhere.
 pub(super) fn here(root: &Path, path: &str) -> Option<PathBuf> {
-    if !path.starts_with('/') && Path::new(path).is_absolute() {
-        return Some(PathBuf::from(path));
-    }
+    let there = |inside: &str| match cfg!(windows) {
+        true => below(root, inside),
+        false => below(Path::new("/"), inside),
+    };
     let inside = resolve("", path)?;
-    let native = (!cfg!(windows)).then(|| Path::new("/").join(&inside));
-    let in_home = ["home/", "Users/", "var/home/"].iter().find_map(|homes| {
-        let path = inside.strip_prefix(homes)?;
-        let (person, inside) = path.split_once('/').unwrap_or((path, ""));
+    for homes in ["home/", "Users/", "var/home/"] {
+        let Some(path) = inside.strip_prefix(homes) else { continue };
+        let (person, in_home) = path.split_once('/').unwrap_or((path, ""));
         let is_here = !cfg!(windows) && Path::new("/").join(homes).join(person).is_dir();
-        Some(root.join(inside)).filter(|path| !is_here || path.exists())
-    });
-    Some(in_home.or(native).unwrap_or_else(|| root.join(inside)))
+        let found = below(root, in_home)?;
+        return if is_here && !found.exists() { there(&inside) } else { Some(found) };
+    }
+    there(&inside)
+}
+
+/// A path of a library as a path below a folder. A name of macOS or Linux can hold what leads
+/// elsewhere on Windows: `C:`, `..\..` or `\\server\share`, which would even call that server.
+pub(super) fn below(folder: &Path, path: &str) -> Option<PathBuf> {
+    let inside = resolve("", path)?;
+    let leads_away = cfg!(windows) && inside.contains(['\\', ':']);
+    (!leads_away).then(|| folder.join(inside))
 }
 
 /// A folder outside the library as the source shows it: below the root, or its whole path, which
@@ -148,6 +157,32 @@ mod tests {
         assert_eq!(there(&format!("{nobody}/../../Secret")), Some(secret.clone()));
         assert_eq!(there("/Secret"), Some(secret));
         assert_eq!(there("/home/../../Secret"), None);
+    }
+
+    /// Asking for a file on a share would call its server.
+    #[test]
+    fn nothing_is_looked_up_on_this_computer_or_a_server_on_windows() {
+        let root = tempfile::tempdir().unwrap();
+        for path in [
+            "//server/share/Orbit.nes",
+            r"\\server\share\Orbit.nes",
+            r"/\\server\share\Orbit.nes",
+            r"/home/ada/\\server\share\Orbit.nes",
+            r"/home/ada/..\..\Orbit.nes",
+            r"\Windows\win.ini",
+            "/Windows/win.ini",
+            "/C:/Windows/win.ini",
+            "C:/Windows/win.ini",
+            "/home/ada/C:/Windows/win.ini",
+        ] {
+            if let Some(found) = here(root.path(), path).filter(|_| cfg!(windows)) {
+                let inside = found.strip_prefix(root.path()).unwrap().to_str().unwrap();
+                assert!(
+                    !inside.contains([':', '\\']) && !inside.contains(".."),
+                    "{path}: {inside}"
+                );
+            }
+        }
     }
 
     #[test]

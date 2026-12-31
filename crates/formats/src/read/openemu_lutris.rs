@@ -217,6 +217,23 @@ fn openemu_addresses_are_decoded_once() {
     assert_eq!(keys(&library), expected);
 }
 
+#[test]
+fn an_openemu_game_on_a_server_is_noted_and_not_looked_for() {
+    let home = tempdir().unwrap();
+    write(home.path(), "server/share/Moss.nes", b"not this one");
+    let library = openemu(
+        home.path(),
+        &[
+            SYSTEMS,
+            ("ZIMAGE", &[]),
+            ("ZGAME", &["Z_PK=1 ZSYSTEM=1"]),
+            ("ZROM", &["ZGAME=1 ZFILENAME=Moss.nes ZLOCATION=file://server/share/Moss.nes"]),
+        ],
+    );
+    assert_eq!((library.entries.len(), library.unfiled.len()), (0, 0));
+    assert!(notes(&library, "entry-without-file")[0].starts_with("Moss.nes: "));
+}
+
 /// OpenEmu's data model has a screenshot and a save state name their game file, and keeps both
 /// in folders beside the one of the library.
 #[test]
@@ -645,6 +662,8 @@ fn a_folder_of_one_lutris_game_comes_in_whole() {
             ("Reef", "xenia", "", "main_file: /home/ada/Games/other name/default.xex"),
             ("Kelp", "rpcs3", "", "main_file: /home/ada/Games/disc/PS3_GAME/USRDIR/EBOOT.BIN"),
             ("Orbit", "xenia", "/home/ada/Games/OX", "main_file: /home/ada/Games/OX/default.xex"),
+            // Lutris names a folder with other games, but this game has its own in it.
+            ("Wave", "xenia", "/home/ada/Games", "main_file: /home/ada/Games/Wave/default.xex"),
         ],
         &[
             "Games/Moss/GAME/MOSS.EXE",
@@ -654,10 +673,18 @@ fn a_folder_of_one_lutris_game_comes_in_whole() {
             "Games/other name/nxeart",
             "Games/disc/PS3_GAME/USRDIR/EBOOT.BIN",
             "Games/OX/default.xex",
+            "Games/Wave/default.xex",
         ],
     );
-    let expected =
-        ["Games/Moss", "Games/OX", "Games/Tide", "Games/Tide", "Games/disc", "Games/other name"];
+    let expected = [
+        "Games/Moss",
+        "Games/OX",
+        "Games/Tide",
+        "Games/Tide",
+        "Games/Wave",
+        "Games/disc",
+        "Games/other name",
+    ];
     assert_eq!(keys(&library), expected);
     assert_eq!(notes(&library, "missing-part"), [""; 0]);
 }

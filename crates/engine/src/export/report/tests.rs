@@ -277,7 +277,7 @@ fn a_folder_only_launcher_says_first_that_titles_and_artwork_stay() {
     let (dir, vault) = vault();
     edited(&vault);
     let only_games: Vec<_> = rules::all().iter().filter(|t| t.keeps_only_games()).collect();
-    assert_eq!(only_games.len(), 7);
+    assert_eq!(only_games.len(), 8);
     for target in only_games {
         let report = report(&vault, &target.id, &dir.path().join(&target.id), &["gba"]);
         let line = "Titles and artwork stay in your vault.";

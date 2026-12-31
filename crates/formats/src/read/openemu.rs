@@ -1,13 +1,13 @@
 //! OpenEmu: a Core Data database with one row per game file, the games in `roms`, and covers in
 //! `Artwork` without a file type (other-desktop.md).
 
-use super::database::{Database, Row, console, here, label, number, text, time};
+use super::database::{Database, Row, below, console, here, label, number, text, time};
 use super::{ReadError, files_in, folders_in, key, note, picture_type, same_files};
 use crate::detect::Found;
 use crate::model::{
     Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
-use crate::paths::{file_stem, resolve};
+use crate::paths::file_stem;
 use crate::systems;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -149,12 +149,11 @@ fn place(found: &Found, roms: &Path, location: &str) -> Option<PathBuf> {
     let address = location.strip_prefix("file://");
     let decoded = decode(address.unwrap_or(location))?;
     if address.is_none() && !decoded.starts_with('/') {
-        return Some(on_disk(roms.join(resolve("", &decoded)?)));
+        return Some(on_disk(below(roms, &decoded)?));
     }
     let path = decoded.strip_prefix("localhost").unwrap_or(&decoded);
-    // `/C:/Games` names a drive.
-    let has_drive = path.as_bytes().get(2) == Some(&b':');
-    Some(on_disk(here(&found.root, if has_drive { &path[1..] } else { path })?))
+    // Anything else before the path is the name of a server.
+    path.starts_with('/').then(|| here(&found.root, path))?.map(on_disk)
 }
 
 /// Takes the `%` codes out, once: `100%25.nes` is the file `100%.nes`. A `%` that starts no code
@@ -226,8 +225,7 @@ fn describe(entry: &mut SourceEntry, rom: &Row, game: Option<&Row>) {
 
 /// The one picture of a game, the front of its box. Its name is a random id.
 fn cover(database: &Database, image: &Row, notes: &mut Vec<Note>) -> Option<SourceMedia> {
-    let name = resolve("", text(image, "ZRELATIVEPATH")?)?;
-    let path = database.path.with_file_name("Artwork").join(name);
+    let path = below(&database.path.with_file_name("Artwork"), text(image, "ZRELATIVEPATH")?)?;
     if !path.is_file() {
         return None;
     }

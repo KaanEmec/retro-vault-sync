@@ -2,14 +2,14 @@
 //! (other-desktop.md). Most of its games run on the computer itself. Only those that an emulator
 //! plays come in.
 
-use super::database::{Database, Row, console, here, label, number, text, time};
+use super::database::{Database, Row, below, console, here, label, number, text, time};
 use super::{ReadError, key, note, read_file, same_files};
 use crate::detect::Found;
 use crate::model::{
     Field, MediaType, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use crate::names::title_key;
-use crate::paths::{extension, resolve};
+use crate::paths::extension;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use yaml_rust2::{Yaml, YamlLoader};
@@ -107,7 +107,7 @@ impl Game<'_> {
         let folder = text(row, "directory");
         let locate = |value: &Yaml| {
             let written = value.as_str().filter(|path| !path.trim().is_empty())?;
-            if written.starts_with(['/', '~']) || Path::new(written).is_absolute() {
+            if written.starts_with(['/', '~']) {
                 return locate(found, data, written);
             }
             locate(found, data, &format!("{}/{written}", folder?))
@@ -279,14 +279,15 @@ fn home(data: &Path) -> Option<(&Path, PathBuf)> {
 /// Where a path of the settings or the table leads to.
 fn locate(found: &Found, data: &Path, written: &str) -> Option<PathBuf> {
     match (written.strip_prefix("~/"), home(data)) {
-        (Some(inside), Some((home, _))) => Some(home.join(resolve("", inside)?)),
+        (Some(inside), Some((home, _))) => below(home, inside),
         _ => here(&found.root, written),
     }
 }
 
 /// The file with the settings of a game. Older installs keep it in the data folder.
 fn settings(data: &Path, game: &Row) -> Result<Yaml, (PathBuf, String)> {
-    let Some(name) = text(game, "configpath") else { return Ok(Yaml::BadValue) };
+    let name = text(game, "configpath").filter(|name| !name.contains(['/', '\\']));
+    let Some(name) = name else { return Ok(Yaml::BadValue) };
     let file = format!("games/{name}.yml");
     let usual = data.join(&file);
     let path = home(data).map(|(_, config)| config.join(&file)).filter(|path| path.is_file());
@@ -327,7 +328,7 @@ fn game_folder<'a>(game: &'a Game, runner: &str, file: &'a Path) -> Option<&'a P
             // Anybody's downloads can have a file with this name.
             let title = text(game.row, "name").map(title_key);
             let has_name = title == Some(title_key(&name_above(file, 1)));
-            own.or(above(1).filter(|folder| has_name || has_console_files(folder)))
+            above(1).filter(|folder| has_name || has_console_files(folder)).or(own)
         }
         _ => own.filter(|_| only_starts(runner, file)),
     }
@@ -368,6 +369,7 @@ fn is_shared(data: &Path, folder: &Path) -> bool {
         // A game can have a folder for its own music, but none for downloads.
         || known[..3].iter().any(|name| folder.join(name).is_dir())
 }
+
 fn describe(entry: &mut SourceEntry, game: &Row, core: Option<&str>) {
     let mut set = |field, value: Option<String>| entry.fields.extend(value.map(|v| (field, v)));
     set(Field::Title, text(game, "name").map(str::to_string));
@@ -391,7 +393,7 @@ fn describe(entry: &mut SourceEntry, game: &Row, core: Option<&str>) {
 
 /// Lutris finds its pictures by the slug of a game, such as `star-otter`.
 fn media(data: &Path, game: &Row) -> Vec<SourceMedia> {
-    let slug = text(game, "slug").filter(|slug| !slug.contains(['/', '\\']));
+    let slug = text(game, "slug").filter(|slug| !slug.contains(['/', '\\', ':']));
     let Some(slug) = slug else { return Vec::new() };
     let icons = data.with_file_name("icons").join("hicolor/128x128/apps");
     let places = [
