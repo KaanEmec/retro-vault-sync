@@ -296,6 +296,9 @@ fn absolute_references_work_inside_the_source_only() {
     assert_eq!(parts(game), ["Voyage.m3u playlist", "Voyage.chd disc 1"]);
     let missing: Vec<_> = game.missing.iter().map(|part| part.name.as_str()).collect();
     assert_eq!(missing, ["R:/Games/Voyage 2.chd", "../../secret.chd"]);
+    // They can be there, but nobody looked.
+    assert_eq!(game.notes.len(), 2);
+    assert!(game.notes.iter().all(|note| note.text.contains("outside the folder of these games")));
 }
 
 #[test]
