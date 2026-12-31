@@ -52,7 +52,7 @@ genre = { name = "genre" }
 players = { name = "players" }
 release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
 rating = { name = "rating" }
-region = { name = "region" }
+region = { name = "region", changed = "a region that Recalbox has no code for is left out" }
 favorite = { name = "favorite" }
 hidden = { name = "hidden" }
 play_count = { name = "playcount" }
