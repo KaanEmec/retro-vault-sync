@@ -136,13 +136,51 @@ fn favourites_and_play_time_of_single_discs_count_for_the_game() {
     let shown = shown(&game(&vault, "Moon Rail"));
     let value = |field| shown.get(&field).map(String::as_str);
     assert_eq!(value(Field::Favorite), Some("true"));
-    assert_eq!(value(Field::PlayTime), Some("5400"));
-    assert_eq!(value(Field::PlayCount), Some("3"));
+    // The game's own entry has a play time, which counts alone.
+    assert_eq!(value(Field::PlayTime), Some("1800"));
+    assert_eq!(value(Field::PlayCount), Some("2"));
     assert_eq!(value(Field::LastPlayed), Some("2024-05-06T10:00:00"));
 
     // Nothing is new the second time.
     let again = import(&vault, &read_answering(&dir.path().join("RetroArch")));
     assert_eq!((games(&vault).len(), again.questions), (1, 0));
+}
+
+#[test]
+fn play_time_of_single_discs_adds_up_once_also_after_an_export_and_a_new_import() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    let disc = |seed| fixtures::disc::chd(seed, b"CHT2", None);
+    let played = "<playcount>1</playcount><gametime>1800</gametime>";
+    let list = format!(
+        "<?xml version=\"1.0\"?>\n<gameList>\n\
+         <game><path>./Moon Rail.m3u</path><name>Moon Rail</name></game>\n\
+         <game><path>./Moon Rail (Disc 1).chd</path><name>One</name>{played}</game>\n\
+         <game><path>./Moon Rail (Disc 2).chd</path><name>Two</name>{played}</game>\n</gameList>\n"
+    );
+    let files: [(&str, &[u8]); 5] = [
+        ("system/batocera.conf", b""),
+        ("roms/psx/Moon Rail.m3u", b"Moon Rail (Disc 1).chd\nMoon Rail (Disc 2).chd\n"),
+        ("roms/psx/Moon Rail (Disc 1).chd", &disc(11)),
+        ("roms/psx/Moon Rail (Disc 2).chd", &disc(12)),
+        ("roms/psx/gamelist.xml", list.as_bytes()),
+    ];
+    tree(&card, &files);
+    let time = |card: &std::path::Path| {
+        let (vault_dir, vault) = new_vault();
+        import(&vault, &read(card, None));
+        let shown = shown(&game(&vault, "Moon Rail"));
+        let value = |field| shown.get(&field).cloned().unwrap_or_default();
+        ((value(Field::PlayTime), value(Field::PlayCount)), vault_dir, vault)
+    };
+    let expected = ("3600".to_string(), "2".to_string());
+    let (first, _vault_dir, vault) = time(&card);
+    assert_eq!(first, expected);
+    // The discs keep their entries on a card that had them.
+    let other = dir.path().join("other");
+    tree(&other, &files);
+    export(&vault, &request(&vault, "batocera", &other));
+    assert_eq!(time(&other).0, expected);
 }
 
 #[test]

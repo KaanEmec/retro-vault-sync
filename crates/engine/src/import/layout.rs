@@ -32,15 +32,18 @@ pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
     )
 }
 
-/// A person can mark or start a single disc of a game. That counts for the game.
+/// A person can mark or start a single disc of a game. That counts for the game. Its own play
+/// time counts alone, because after an export it holds that of the discs already.
 fn add_play_of_discs(fields: &mut Fields, discs: &[SourceEntry]) {
+    let is_played = |field| fields.get(&field).is_some_and(|value| value.trim() != "0");
+    let has_own = is_played(Field::PlayTime) || is_played(Field::PlayCount);
     for disc in discs {
         for (&field, value) in &disc.fields {
             let known = fields.get(&field);
             let number = |text: &str| text.parse::<u64>().ok();
             let both = match field {
                 Field::Favorite if value.eq_ignore_ascii_case("true") => value.clone(),
-                Field::PlayTime | Field::PlayCount => match known {
+                Field::PlayTime | Field::PlayCount if !has_own => match known {
                     None => value.clone(),
                     Some(known) => match (number(known), number(value)) {
                         (Some(a), Some(b)) => (a + b).to_string(),
