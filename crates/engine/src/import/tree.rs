@@ -88,6 +88,14 @@ impl Tree {
         for folder in shared.filter_map(|note| note.path.as_ref()?.strip_prefix(root).ok()) {
             consoles.remove(&slashed(folder).unwrap_or_default());
         }
+        // `DOS/Quake` is a game, not a folder for the console Quake.
+        consoles.retain(|folder, _| {
+            let holds = |path: &str| {
+                path.is_empty()
+                    || folder.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))
+            };
+            !systems.iter().any(|(path, system)| system.system.is_some() && holds(path))
+        });
         for (path, system) in &systems {
             // What the reader says goes before what a name suggests.
             let is_shared = |(other, s): &(String, SourceSystem)| {
