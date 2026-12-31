@@ -2,9 +2,11 @@
 //! (cards/launchbox.md, Fixture), with its discs, details and regional covers.
 
 use crate::support::*;
+use engine::catalog::releases::Release;
+use engine::import::Source;
 use fixtures::{Snapshot, png};
 use formats::model::{Field, MediaType};
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
 const PLAYSTATION: &str = r#"<?xml version="1.0" standalone="yes"?>
 <LaunchBox>
@@ -105,6 +107,10 @@ fn a_launchbox_library_comes_in_with_its_discs_details_and_regional_covers() {
     assert!(before.diff(&Snapshot::take(drive.path())).is_empty(), "the source is unchanged");
 }
 
+fn codes(source: &Source) -> Vec<&str> {
+    source.notes.iter().map(|note| note.code.as_str()).collect()
+}
+
 fn row(path: &str, values: &str) -> String {
     format!(
         "<AdditionalApplication><GameID>a1</GameID><ApplicationPath>{path}</ApplicationPath>\
@@ -144,8 +150,7 @@ fn discs_that_only_launchbox_numbers_are_one_game() {
     }
     let (_dir, vault) = new_vault();
     let source = read(&drive.path().join("LaunchBox"), None);
-    let missing: Vec<&str> = source.notes.iter().map(|note| note.code.as_str()).collect();
-    assert_eq!(missing, ["entry-without-file"], "disc 3 isn't there");
+    assert_eq!(codes(&source), ["entry-without-file"], "disc 3 isn't there");
     assert_eq!(import(&vault, &source).games_added, 2, "the discs, and the other version");
     let quest = games(&vault)
         .into_iter()
@@ -163,4 +168,168 @@ fn discs_that_only_launchbox_numbers_are_one_game() {
             (Some(3), "Quest C.cue"),
         ]
     );
+}
+
+const NES: &str = "Nintendo Entertainment System";
+const SNES: &str = "Super Nintendo Entertainment System";
+
+fn game_row(id: &str, title: &str, path: &str) -> String {
+    format!(
+        "<Game><ID>{id}</ID><Title>{title}</Title><ApplicationPath>{path}</ApplicationPath></Game>"
+    )
+}
+
+/// LaunchBox with the given lists, and files beside it that are all different.
+fn drive_with(lists: &[(&str, String)], files: &[&str]) -> TempDir {
+    let drive = tempdir().unwrap();
+    let names = lists.iter().map(|(name, _)| format!("<Platform><Name>{name}</Name></Platform>"));
+    let rows = format!("<LaunchBox>{}</LaunchBox>", names.collect::<String>());
+    fixtures::write(drive.path(), "LaunchBox/Data/Platforms.xml", rows.as_bytes());
+    for (name, list) in lists {
+        let path = format!("LaunchBox/Data/Platforms/{name}.xml");
+        let list = format!("<LaunchBox>{list}</LaunchBox>");
+        fixtures::write(drive.path(), &path, list.as_bytes());
+    }
+    for (at, file) in files.iter().enumerate() {
+        fixtures::write(drive.path(), file, &fixtures::bytes(at as u64, 3000));
+    }
+    drive
+}
+
+/// Console and first file of each game that comes in.
+fn comes_in(source: &Source) -> Vec<(String, String)> {
+    let (_dir, vault) = new_vault();
+    import(&vault, source);
+    let entry = |game: &Release| (game.system.clone(), game.parts[0].name.clone());
+    let mut found: Vec<_> = games(&vault).iter().map(entry).collect();
+    found.sort();
+    found
+}
+
+fn pairs(games: &[(&str, &str)]) -> Vec<(String, String)> {
+    games.iter().map(|(system, name)| (system.to_string(), name.to_string())).collect()
+}
+
+/// The deepest folder that holds all games of a platform can hold anything else as well.
+#[test]
+fn only_the_files_that_launchbox_lists_come_in() {
+    let list = [
+        game_row("a1", "Tide", r"..\Me\Desktop\Tide.nes"),
+        game_row("a2", "Sea", r"..\Me\Roms\nes\Sea.nes"),
+    ];
+    let files = [
+        "Me/Desktop/Tide.nes",
+        "Me/Desktop/Tide.ips",
+        "Me/Desktop/work.zip",
+        "Me/Desktop/letter.txt",
+        "Me/Documents/tax.zip",
+        "Me/Roms/nes/Sea.nes",
+        "Me/Roms/nes/Unlisted.nes",
+        "Me/Roms/nes/Unlisted 2.nes",
+        "Me/Roms/psx/Other.chd",
+    ];
+    let drive = drive_with(&[(NES, list.concat())], &files);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!(comes_in(&source), pairs(&[("nes", "Sea.nes"), ("nes", "Tide.nes")]));
+    let notes: Vec<(&str, &str)> =
+        source.notes.iter().map(|note| (note.code.as_str(), note.text.as_str())).collect();
+    let text = |names: &str| {
+        format!("Files here that the launcher doesn't list: {names}. They are left out.")
+    };
+    let expected = [text("1, such as work.zip"), text("2, such as Unlisted 2.nes")];
+    assert_eq!(notes, expected.each_ref().map(|text| ("not-listed", text.as_str())));
+}
+
+#[test]
+fn a_game_has_the_platform_that_lists_it_wherever_it_lies() {
+    let nes = game_row("a1", "Tide", r"..\Roms\nes\Tide.nes")
+        + &game_row("a2", "Sea", r"..\Roms\snes\Sea.zip")
+        + &game_row("a3", "Foam", r"..\Roms\both\Foam.zip");
+    let snes = game_row("b1", "Orbit", r"..\Roms\snes\Orbit.zip");
+    let own = game_row("c1", "Reef", r"..\Roms\both\Reef.zip");
+    let files = [
+        "Roms/nes/Tide.nes",
+        "Roms/snes/Sea.zip",
+        "Roms/both/Foam.zip",
+        "Roms/snes/Orbit.zip",
+        "Roms/both/Reef.zip",
+    ];
+    let lists = [(NES, nes), (SNES, snes), ("Sega Genesis", own)];
+    let drive = drive_with(&lists, &files);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let expected = [
+        ("megadrive", "Reef.zip"),
+        ("nes", "Foam.zip"),
+        ("nes", "Sea.zip"),
+        ("nes", "Tide.nes"),
+        ("snes", "Orbit.zip"),
+    ];
+    assert_eq!(comes_in(&source), pairs(&expected));
+}
+
+/// LaunchBox leaves BIOS sets out of its list, and the games don't start without them.
+#[test]
+fn an_arcade_game_brings_the_bios_that_lies_beside_it() {
+    let list = game_row("a1", "Orbit", r"..\Roms\orbit.zip");
+    let files = ["Roms/orbit.zip", "Roms/neogeo.zip", "Roms/other.zip"];
+    let drive = drive_with(&[("Arcade", list)], &files);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let names: Vec<String> = comes_in(&source).into_iter().map(|(_, name)| name).collect();
+    assert_eq!(names, ["neogeo.zip", "orbit.zip"]);
+    let left = source.notes.iter().find(|note| note.code == "not-listed").unwrap();
+    assert!(left.text.contains("1, such as other.zip"), "{}", left.text);
+}
+
+/// The whole folder with the games is gone, but the vault has one of them.
+#[test]
+fn details_of_missing_games_reach_the_game_that_the_vault_has() {
+    let list = game_row("a1", "Tide", r"..\Roms\nes\Tide.nes")
+        .replace("</Game>", "<Developer>Reef Studio</Developer></Game>");
+    let drive = drive_with(&[(NES, list)], &["Roms/nes/Tide.nes"]);
+    let plain = tempdir().unwrap();
+    std::fs::create_dir_all(plain.path().join("nes")).unwrap();
+    std::fs::rename(drive.path().join("Roms/nes/Tide.nes"), plain.path().join("nes/Tide.nes"))
+        .unwrap();
+    std::fs::remove_dir_all(drive.path().join("Roms")).unwrap();
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(plain.path(), None));
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!(codes(&source), ["entry-without-file"]);
+    import(&vault, &source);
+    let [tide] = &games(&vault)[..] else { panic!("one game") };
+    assert_eq!(shown(tide).get(&Field::Developer).map(String::as_str), Some("Reef Studio"));
+}
+
+#[test]
+fn a_disc_that_the_playlist_of_its_game_doesn_t_name_gets_a_note() {
+    let list = game_row("a1", "Quest", r"..\Roms\Quest.m3u")
+        + &row(r"..\Roms\Quest A.chd", "<Disc>1</Disc>")
+        + &row(r"..\Roms\Quest B.chd", "<Disc>2</Disc>");
+    let files = ["Roms/Quest A.chd", "Roms/Quest B.chd"];
+    let drive = drive_with(&[("Sony Playstation", list)], &files);
+    fixtures::write(drive.path(), "Roms/Quest.m3u", b"Quest A.chd\nQuest B.chd\n");
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!((comes_in(&source).len(), codes(&source)), (1, vec![]));
+    fixtures::write(drive.path(), "Roms/Quest.m3u", b"Quest A.chd\n");
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!((comes_in(&source).len(), codes(&source)), (2, vec!["playlist-differs"]));
+}
+
+/// Disc 2 is on another drive, and disc 3 should be there too.
+#[test]
+fn a_disc_on_another_drive_keeps_its_title_and_a_missing_one_is_no_game() {
+    let list = game_row("a1", "Quest", r"E:\psx\qa.chd")
+        + &row(r"F:\more\qb.chd", "<Disc>2</Disc>")
+        + &row(r"F:\more\qc.chd", "<Disc>3</Disc>");
+    let files = ["E/psx/qa.chd", "F/more/qb.chd"];
+    let drive = drive_with(&[("Sony Playstation", list)], &files);
+    let mut found = formats::detect::detect(&drive.path().join("LaunchBox")).remove(0);
+    for letter in ["E", "F"] {
+        found.moved.insert(format!("{letter}:\\"), drive.path().join(letter));
+    }
+    let library = formats::read::read(&found).unwrap();
+    let titles: Vec<&str> = library.entries.iter().map(|e| &*e.fields[&Field::Title]).collect();
+    assert_eq!(titles, ["Quest", "Quest"]);
+    let codes: Vec<&str> = library.notes.iter().map(|note| note.code.as_str()).collect();
+    assert_eq!(codes, ["entry-without-file"]);
 }

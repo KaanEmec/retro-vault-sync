@@ -31,7 +31,7 @@ Nintendo Wii	Wii
 Commodore CDTV	CDTV
 Dragon 32/64	Dragon 32
 GamePark GP32	GP32
-Nintendo Game Boy	Super GameBoy
+Nintendo Game Boy	Super GameBoy	sgb
 Amstrad CPC	CPC
 Sony Playstation Vita	Playstation Vita
 NEC TurboGrafx-16	NEC TurboGrafx 16
@@ -90,7 +90,7 @@ Nintendo Satellaview	SNES/Super Famicom
 Apple iOS	iPad
 MS-DOS	PC-DOS
 SNK Neo Geo AES	NeoGeo Advanced Entertainment System
-Windows	Windows 98
+Windows	Windows 98	windows9x
 Nintendo GameCube	Game Cube
 Sega SC-3000	SC-3000
 Sony Playstation Vita	PSVita
@@ -123,7 +123,7 @@ Commodore Plus 4	Plus 4
 Sega Model 2	Model 2
 Windows	Microsoft Windows 8.1
 Web Browser	Browser
-Windows	Microsoft Windows ME
+Windows	Microsoft Windows ME	windows9x
 SNK Neo Geo AES	Advanced Entertainment System
 Atari 2600	Atari	ask
 Commodore 64	Comm. 64
@@ -194,7 +194,7 @@ Nintendo Virtual Boy	Virtual Boy
 Amstrad CPC	Amstrad Colour Personal Computer
 Windows	Windows 10
 Nintendo Entertainment System	NES
-Philips Videopac+	Videopac+
+Philips Videopac+	Videopac+	videopacplus
 NEC TurboGrafx-CD	NEC TurboGrafx CD
 Sony Playstation	Playstation
 Atari 5200	Atari SuperSystem
@@ -220,7 +220,7 @@ EACA EG2000 Colour Genie	EACA
 Mattel Intellivision	Intellivision
 Super Nintendo Entertainment System	Super Nintendo
 Enterprise	Enterprise 64
-Nintendo Game Boy	Nintendo Super Game Boy
+Nintendo Game Boy	Nintendo Super Game Boy	sgb
 Watara Supervision	Supervision
 Magnavox Odyssey 2	Odyssey 2
 Sega Dreamcast	Dreamcast
@@ -259,7 +259,7 @@ Acorn Electron	Acorn Computers Electron
 Commodore 64	VIC 64
 Sega Model 3	Model 3
 NEC TurboGrafx-16	TESS
-Windows	Microsoft Windows 98
+Windows	Microsoft Windows 98	windows9x
 Commodore 64	C=64
 Atari 7800	7800 ProSystem
 Windows	Windows 2000
@@ -292,7 +292,7 @@ Microsoft Xbox	Xbox
 SNK Neo Geo CD	Neo-Geo CD
 Windows	Windows 8.1
 Sega SG-1000	SG1000
-Microsoft MSX	MSX 2+
+Microsoft MSX	MSX 2+	msx2
 Tandy TRS-80	Tandy TRS-80 Color	coco
 SNK Neo Geo AES	Neo Geo
 Nintendo Game & Watch	Game & Watch
@@ -304,7 +304,7 @@ Commodore 64	Comm64
 Sega Genesis	Genesis/Mega Drive
 Web Browser	Internet Games
 Tapwave Zodiac	Tapwave Zodiac 2
-Windows	Microsoft Windows 95
+Windows	Microsoft Windows 95	windows9x
 SAM Coupé	SAM Coupe
 Atari Jaguar	Jaguar
 WonderSwan	Wonder Swan
@@ -323,10 +323,10 @@ Sinclair ZX Spectrum	Spectrum
 SNK Neo Geo Pocket Color	NeoGeo Color
 Atari 5200	5200
 Atari Lynx	Lynx
-Windows	Windows 95
+Windows	Windows 95	windows9x
 Microsoft Xbox 360	360
 Nintendo Virtual Boy	VirtualBoy
-Microsoft MSX	MSX 2
+Microsoft MSX	MSX 2	msx2
 Philips VG 5000	VG 5000
 Commodore Amiga	Amiga
 SNK Neo Geo Pocket	SNK Neo-Geo Pocket
@@ -335,11 +335,11 @@ Sony Playstation	Play Station
 Tapwave Zodiac	Zodiac
 Philips CD-i	Philips Compact Disc Interactive
 ColecoVision	Coleco
-Windows	Windows ME
+Windows	Windows ME	windows9x
 Web Browser	Browser Games
 Nuon	VM Labs Nuon
 EACA EG2000 Colour Genie	EG2000
-Nintendo Game Boy	Super Game Boy
+Nintendo Game Boy	Super Game Boy	sgb
 Sega Genesis	Genesis
 Sony Playstation	Sony PS
 Atari 7800	7800
@@ -361,7 +361,7 @@ Sinclair ZX Spectrum	ZX Spectrum
 WonderSwan Color	Wonder Swan Color
 Sega SG-1000	Sega SG1000
 Nintendo Entertainment System	FC
-Taito Type X	ArcadePC
+Taito Type X	ArcadePC	ask
 Super Nintendo Entertainment System	Super NES
 SNK Neo Geo AES	Neo Geo MVS
 Apple iOS	iPhone
@@ -410,7 +410,7 @@ MS-DOS	DOS
 Magnavox Odyssey	Odyssey
 Tiger Game.com	TGame com
 SNK Neo Geo Pocket Color	Neo Geo Pocket Color
-Nintendo Game Boy	Nintendo Super Gameboy
+Nintendo Game Boy	Nintendo Super Gameboy	sgb
 Nintendo Game Boy Color	GameBoy Color
 Sega SG-1000	Sega Game 1000
 NEC TurboGrafx-16	TurboGrafx-16 Entertainment SuperSystem

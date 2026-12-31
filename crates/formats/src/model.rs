@@ -139,6 +139,13 @@ pub struct SourceLibrary {
     pub settings: Vec<SettingsFile>,
     /// Things the person should know: unreadable lists, entries without a file, skipped logins.
     pub notes: Vec<Note>,
+    /// Folders of `systems` that hold other things as well, such as Downloads. Only the files of
+    /// the games in `entries` are read there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed_only: Vec<PathBuf>,
+    /// Media with a name that is only nearly that of a game, so the person decides.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loose: Vec<SourceMedia>,
 }
 
 /// One folder of games in the source.

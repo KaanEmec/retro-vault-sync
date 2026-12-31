@@ -56,7 +56,7 @@ pub fn find(
         } else {
             let files = vec![scan::single(path)?];
             let root = path.parent().unwrap_or(path).to_path_buf();
-            let scan = Scan { root, files, notes: Vec::new() };
+            let scan = Scan { root, files, notes: Vec::new(), unlisted: None };
             find_in(&scan, true, &mut found, progress)?;
         }
     }

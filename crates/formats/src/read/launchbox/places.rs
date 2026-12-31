@@ -8,7 +8,7 @@ use crate::detect::Found;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 pub(super) enum Place {
@@ -103,6 +103,16 @@ impl<'a> Places<'a> {
         path
     }
 
+    /// Whether a path leads to a file or folder. Asking Windows for each one is slow.
+    pub fn is_there(&self, path: &Path) -> bool {
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+            return path.exists();
+        };
+        let names = self.names(folder);
+        let same = names.get(&name.to_string_lossy().to_lowercase());
+        same.is_some_and(|same| same.iter().any(|known| known == name))
+    }
+
     fn names(&self, folder: &Path) -> Rc<Names> {
         if let Some(names) = self.folders.borrow().get(folder) {
             return names.clone();
@@ -144,7 +154,8 @@ impl<'a> Places<'a> {
                     counted.push(volume);
                 }
                 if !drive.has_games {
-                    drive.has_games = self.locate(written).file().is_some_and(Path::exists);
+                    drive.has_games =
+                        self.locate(written).file().is_some_and(|path| self.is_there(path));
                     drive.paths.push(parts);
                 }
             }
@@ -257,34 +268,14 @@ fn parts(text: &str) -> Vec<&str> {
     text.split(['\\', '/']).filter(|part| !part.is_empty() && *part != ".").collect()
 }
 
-/// The folders that hold the games of one platform: the deepest one that holds them all,
-/// unless that is the root of a drive or holds the LaunchBox folder. Then each folder below it
-/// that has games counts. A file directly in such a folder can't be read.
-pub(super) fn folders(files: &[&Path], root: &Path) -> Vec<PathBuf> {
-    let parents: Vec<&Path> = files.iter().filter_map(|file| file.parent()).collect();
-    let mut found = Vec::new();
-    gather(&parents, root, &mut found);
-    found.sort();
-    found.dedup();
-    found
-}
-
-fn gather(folders: &[&Path], root: &Path, found: &mut Vec<PathBuf>) {
-    let Some(common) = common(folders) else { return };
-    if common.parent().is_some() && !root.starts_with(&common) {
-        found.push(common);
-        return;
+/// The folders that hold the games of one platform: the deepest one for all its games on a
+/// drive. Other things can lie there too.
+pub(super) fn folders(files: &[&Path]) -> Vec<PathBuf> {
+    let mut drives: BTreeMap<Option<Component>, Vec<&Path>> = BTreeMap::new();
+    for folder in files.iter().filter_map(|file| file.parent()) {
+        drives.entry(folder.components().next()).or_default().push(folder);
     }
-    let mut below: HashMap<OsString, Vec<&Path>> = HashMap::new();
-    for folder in folders {
-        let next = folder.strip_prefix(&common).ok().and_then(|rest| rest.components().next());
-        if let Some(next) = next {
-            below.entry(next.as_os_str().to_owned()).or_default().push(folder);
-        }
-    }
-    for group in below.values() {
-        gather(group, root, found);
-    }
+    drives.values().filter_map(|folders| common(folders)).collect()
 }
 
 fn common(folders: &[&Path]) -> Option<PathBuf> {

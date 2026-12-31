@@ -190,6 +190,7 @@ impl Grouping<'_> {
         for set in sets {
             let mut found = Vec::new();
             let mut missing = Vec::new();
+            let mut is_apart = false;
             for (disc, path) in set {
                 let game = Some(path).filter(|path| !is_playlist(path));
                 match game.and_then(|path| by_entry.remove(path)).and_then(|at| games[at].take()) {
@@ -199,7 +200,16 @@ impl Grouping<'_> {
                         role: Role::Disc,
                         disc: Some(*disc),
                     }),
-                    None => {}
+                    None => is_apart |= !is_playlist(path),
+                }
+            }
+            if is_apart {
+                // The playlist or sheet of the other discs is a game already.
+                let text = "The launcher lists this as a disc of a game whose playlist doesn't \
+                            name it. It is a game of its own.";
+                for (_, game) in &mut found {
+                    let note = self.note("playlist-differs", &game.entry, text);
+                    game.notes.push(note);
                 }
             }
             if found.is_empty() || found.len() + missing.len() == 1 {
