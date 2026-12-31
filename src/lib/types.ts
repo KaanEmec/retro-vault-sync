@@ -54,6 +54,8 @@ export interface FolderQuestion {
   configured: string
   /** A folder that is probably meant. */
   suggestion: string | null
+  /** How many games are there, when they can be left out like artwork. `null`: they are needed. */
+  games: number | null
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */

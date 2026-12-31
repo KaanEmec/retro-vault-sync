@@ -365,7 +365,7 @@ impl<'a> Source<'a> {
         }
         let media = self.media.iter().filter_map(|(kind, art)| {
             let path = art.get(game)?.to_path_buf();
-            Some(SourceMedia { kind: *kind, path, guessed: false })
+            Some(SourceMedia { kind: *kind, path, guessed: false, region: None })
         });
         entry.media = media.collect();
         entry

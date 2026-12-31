@@ -265,6 +265,27 @@ describe('source', () => {
     await what('Moved')
   })
 
+  test('an import goes on without the games of a drive that is away', async () => {
+    const { user, api } = await read('/Games/Drive away')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where are the games?')
+    expect(screen.getByText(/keeps 124 games in E:\\\./)).toBeVisible()
+    await user.click(button('Go on without these games'))
+    await what('Drive away')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/Drive away',
+      mediaPath: null,
+      folders: { 'E:\\': '' },
+    })
+  })
+
+  test('a library that has nothing without its games offers no way on without them', async () => {
+    await read('/Games/Games moved')
+    await heading('Where are the games?')
+    expect(button('Choose folder')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Go on without/ })).toBeNull()
+  })
+
   test('a folder dropped on the window is read', async () => {
     const { world } = await openApp()
     world.emit('drop', ['/Volumes/OLD CARD'])
@@ -332,8 +353,8 @@ describe('what to import', () => {
     expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,964 games$/)
   })
 
-  test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
-    await arrive('/Games/LaunchBox')
+  test('Playnite gives its games, and says that edits and artwork stay behind', async () => {
+    await arrive('/Games/Playnite')
     expect(screen.getByText('Game files only')).toBeVisible()
     expect(screen.getByText(/Titles and other edits, Favourites and Artwork stay/)).toBeVisible()
   })

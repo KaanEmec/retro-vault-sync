@@ -480,7 +480,7 @@ impl<'a> Reader<'a> {
         for written in entry.values.iter().filter(|written| !written.is_empty()) {
             let path = self.file(folder, written).filter(|path| path.is_file());
             if let Some(path) = path {
-                to.media.push(SourceMedia { kind, path, guessed: false });
+                to.media.push(SourceMedia { kind, path, guessed: false, region: None });
                 continue;
             }
             let text = if pegasus::is_address(written) {
@@ -673,7 +673,7 @@ impl Artwork {
             return;
         }
         self.free.insert(game.clone());
-        let media = SourceMedia { kind: kind_there, path, guessed: false };
+        let media = SourceMedia { kind: kind_there, path, guessed: false, region: None };
         self.files.entry(game).or_default().push(media);
     }
 

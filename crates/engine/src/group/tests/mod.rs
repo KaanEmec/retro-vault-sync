@@ -23,7 +23,7 @@ impl Source {
         make(dir.path());
         let scan = scan(dir.path(), &()).unwrap();
         let consoles = consoles.iter().map(|name| (name.to_string(), name.to_string())).collect();
-        let grouped = group(&scan, &consoles, &()).unwrap();
+        let grouped = group(&scan, &consoles, &[], &()).unwrap();
         Source { dir, scan, grouped }
     }
 
@@ -38,7 +38,7 @@ impl Source {
     }
 
     fn launched(&self, path: &str) -> Game {
-        self.grouped.launched(&self.scan, path).unwrap()
+        self.grouped.launched(&self.scan, path, false).unwrap()
     }
 }
 

@@ -592,3 +592,123 @@ fn matches_found_for_a_vault_that_closed_meanwhile_dont_count() {
     let not_same = ImportChoices { not_same: [(key, orbit)].into(), ..plan.choices.clone() };
     refused_to_check_again(start_import(&desk.app, plan.scan_id.clone(), not_same));
 }
+
+const LAUNCHBOX_GAMES: &str = r#"<?xml version="1.0" standalone="yes"?>
+<LaunchBox>
+  <Game><ID>a1</ID><Title>Star Hopper</Title><Platform>My SNES</Platform>
+    <ApplicationPath>E:\Games\Star Hopper (USA).sfc</ApplicationPath><Favorite>true</Favorite></Game>
+  <Game><ID>a2</ID><Title>Comet Run</Title><Platform>My SNES</Platform>
+    <ApplicationPath>e:\Games\Comet (USA).sfc</ApplicationPath></Game>
+</LaunchBox>"#;
+
+/// LaunchBox on a drive copied from Windows: its games on a drive E that isn't here.
+#[test]
+fn launchbox_asks_once_for_a_drive_and_brings_its_titles_and_favourites() {
+    let desk = Desk::new();
+    let drive = desk.path("drive");
+    let platforms = "<LaunchBox><Platform><Name>My SNES</Name>\
+                     <ScrapeAs>Super Nintendo Entertainment System</ScrapeAs></Platform></LaunchBox>";
+    tree(
+        &drive,
+        &[
+            ("LaunchBox/Data/Platforms.xml", platforms.as_bytes()),
+            ("LaunchBox/Data/Platforms/My SNES.xml", LAUNCHBOX_GAMES.as_bytes()),
+            ("Games/Star Hopper (USA).sfc", &rom::snes(1, false)),
+            ("Games/Comet (USA).sfc", &rom::snes(2, false)),
+        ],
+    );
+    let before = Snapshot::take(&drive);
+    let chosen = drive.join("LaunchBox");
+    let error = scan_source(&desk.app, request(&chosen)).unwrap_err();
+    assert_eq!(error.kind, "source_folder_missing");
+    let question = error.folder.unwrap();
+    assert_eq!((question.holds, question.configured.as_str()), ("games", "E:\\"));
+    assert_eq!(question.games, Some(2));
+    assert_eq!(question.suggestion, Some(drive.clone()));
+
+    let folders = [(question.configured, drive.clone())].into_iter().collect();
+    let plan = scan_source(&desk.app, ScanRequest { folders, ..request(&chosen) }).unwrap();
+    assert_eq!((plan.source.support, plan.new_games), ("full", 2));
+    let systems: Vec<Option<&str>> =
+        plan.groups.iter().map(|g| g.group.system.as_deref()).collect();
+    assert_eq!(systems, [Some("snes")]);
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let started = start_import(&desk.app, plan.scan_id, choices).unwrap();
+    desk.finished(started.id);
+    let mut titles: Vec<String> = vault_games(&desk).into_iter().map(|(title, ..)| title).collect();
+    titles.sort();
+    assert_eq!(titles, ["Comet Run", "Star Hopper"]);
+    let favourites = list_games(&desk.app, GameQuery { favorites: true, ..every_game() }, 0, 10);
+    let favourites: Vec<String> =
+        favourites.unwrap().rows.into_iter().map(|row| row.title).collect();
+    assert_eq!(favourites, ["Star Hopper"]);
+    assert!(before.diff(&Snapshot::take(&drive)).is_empty(), "the source is unchanged");
+}
+
+/// Every step of the wizard for a library whose other games are on a drive that is away: the
+/// question, the systems, the summary, the copy, its report, and a second look at the source.
+#[test]
+fn launchbox_comes_in_without_the_games_of_a_drive_that_is_away() {
+    let desk = Desk::new();
+    let chosen = desk.path("LaunchBox");
+    let disc = |number: u32, name: &str| {
+        format!(
+            "<AdditionalApplication><GameID>b1</GameID><ApplicationPath>Games\\Quest {name}.sfc\
+             </ApplicationPath><UseEmulator>true</UseEmulator><Disc>{number}</Disc>\
+             </AdditionalApplication>"
+        )
+    };
+    let own = [
+        "<Game><ID>b1</ID><Title>Quest</Title><Platform>My SNES</Platform><StarRating>5</StarRating>\
+         <ApplicationPath>Games\\Quest one.sfc</ApplicationPath></Game>",
+        &disc(1, "one"),
+        &disc(2, "two"),
+        "</LaunchBox>",
+    ];
+    let list = LAUNCHBOX_GAMES.replace("</LaunchBox>", &own.concat());
+    let platforms = "<LaunchBox><Platform><Name>My SNES</Name>\
+                     <ScrapeAs>Super Nintendo Entertainment System</ScrapeAs></Platform></LaunchBox>";
+    let playlist = "<LaunchBox><Playlist><Name>Best</Name></Playlist>\
+                    <PlaylistGame><GameId>b1</GameId><GameTitle>Quest</GameTitle></PlaylistGame>\
+                    <PlaylistGame><GameId>a2</GameId><GameTitle>Comet</GameTitle></PlaylistGame>\
+                    </LaunchBox>";
+    tree(
+        &chosen,
+        &[
+            ("Data/Platforms.xml", platforms.as_bytes()),
+            ("Data/Platforms/My SNES.xml", list.as_bytes()),
+            ("Data/Playlists/Best.xml", playlist.as_bytes()),
+            ("Games/Quest one.sfc", &rom::snes(1, false)),
+            ("Games/Quest two.sfc", &rom::snes(2, false)),
+            ("Images/My SNES/Box - Front/Japan/Quest-01.png", &png(60, 80, [9, 9, 9])),
+        ],
+    );
+    let before = Snapshot::take(&chosen);
+    let question = scan_source(&desk.app, request(&chosen)).unwrap_err().folder.unwrap();
+    assert_eq!((question.holds, question.games, question.suggestion), ("games", Some(2), None));
+
+    let folders: BTreeMap<_, _> = [(question.configured, PathBuf::new())].into();
+    let without = || ScanRequest { folders: folders.clone(), ..request(&chosen) };
+    let plan = scan_source(&desk.app, without()).unwrap();
+    assert_eq!((plan.new_games, plan.blockers.len()), (1, 1), "only the vault is missing");
+    let collection =
+        import_games(&desk.app, plan.scan_id.clone(), plan.choices.groups.clone()).unwrap();
+    let lists: Vec<(&str, usize)> =
+        collection.lists.iter().map(|list| (list.name.as_str(), list.games.len())).collect();
+    assert_eq!(lists, [("Best", 1)]);
+
+    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let started = start_import(&desk.app, plan.scan_id, choices).unwrap();
+    let done = desk.finished(started.id);
+    assert_eq!(done.state, OperationState::Done, "{done:?}");
+    assert_eq!(game(&desk, "Quest").1, [MediaType::Cover]);
+    assert_eq!((vault_games(&desk).len(), game_files(&desk).len()), (1, 2));
+    let report = report(&desk.app, started.id).unwrap();
+    let text = format!("{report:?}");
+    assert!(text.contains("Star Hopper") && text.contains("which was left out"), "{text}");
+    assert!(before.diff(&Snapshot::take(&chosen)).is_empty(), "the source is unchanged");
+
+    // The same source again has nothing new, and the answer is still needed.
+    assert!(scan_source(&desk.app, request(&chosen)).unwrap_err().folder.is_some());
+    assert_eq!(scan_source(&desk.app, without()).unwrap().new_games, 0);
+}

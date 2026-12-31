@@ -10,6 +10,7 @@ mod chain;
 mod devices;
 mod first_conversion;
 mod hyperspin;
+mod launchbox;
 mod moved_folders;
 mod negative;
 mod one_folder;

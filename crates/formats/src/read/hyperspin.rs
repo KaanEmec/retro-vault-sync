@@ -479,7 +479,7 @@ impl Media {
     fn of(&self, name: &str) -> Vec<SourceMedia> {
         let media = self.found.iter().filter_map(|(kind, guessed, art)| {
             let path = art.get(name)?.to_path_buf();
-            Some(SourceMedia { kind: *kind, path, guessed: *guessed })
+            Some(SourceMedia { kind: *kind, path, guessed: *guessed, region: None })
         });
         media.collect()
     }

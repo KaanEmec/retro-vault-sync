@@ -233,6 +233,7 @@ inside = [
   "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
   "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
   "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
+  "launchbox",
 ]
 
 [[product.sign]]

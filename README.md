@@ -8,7 +8,7 @@ A desktop app for people who collect retro games. It copies your existing game l
 
 ## What it does
 
-- **Import.** It reads libraries from EmulationStation based systems such as ES-DE, EmuDeck and Batocera, from many handheld firmwares, from HyperSpin 1 and RetroFE, and from plain folders. It doesn't read RetroArch playlists yet. You take everything in two steps, or choose systems and games, or bring only media and details for games you have; nothing is copied before you start. Your folder layout stays as it is. Uncertain matches become questions for you.
+- **Import.** It reads libraries from EmulationStation based systems such as ES-DE, EmuDeck and Batocera, from many handheld firmwares, from LaunchBox, HyperSpin 1 and RetroFE, and from plain folders. It doesn't read RetroArch playlists yet. You take everything in two steps, or choose systems and games, or bring only media and details for games you have; nothing is copied before you start. Your folder layout stays as it is. Uncertain matches become questions for you.
 - **Keep.** The vault is one folder with your games, artwork and system files, and one database with your details and edits. Move the folder and everything moves with it.
 - **Export.** It writes the folders, game lists and pictures a target expects, and shows what that target can't keep. The vault keeps it all for the next export.
 

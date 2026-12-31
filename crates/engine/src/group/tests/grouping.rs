@@ -30,7 +30,7 @@ fn grouping_leaves_the_source_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
     layout_b(dir.path());
     let before = Snapshot::take(dir.path());
-    group(&scan(dir.path(), &()).unwrap(), &Consoles::new(), &()).unwrap();
+    group(&scan(dir.path(), &()).unwrap(), &Consoles::new(), &[], &()).unwrap();
     assert!(before.diff(&Snapshot::take(dir.path())).is_empty());
 }
 
@@ -40,7 +40,7 @@ fn every_file_of_a_game_leads_to_the_whole_game() {
     for path in ["Voyage.m3u", "D1/Day.cue", "D2/Night.bin"] {
         assert_eq!(source.launched(&format!("ROMs/psx/Sea/{path}")), source.grouped.games[0]);
     }
-    assert_eq!(source.grouped.launched(&source.scan, "ROMs/psx/Sea/gone.cue"), None);
+    assert_eq!(source.grouped.launched(&source.scan, "ROMs/psx/Sea/gone.cue", false), None);
     // Launchers can start types that nobody else calls a game.
     let picture = source.launched("Alternates/Sea/Voyage.png");
     assert_eq!(parts(&picture), ["Voyage.png entry"]);
@@ -99,6 +99,37 @@ fn discs_without_a_playlist_are_one_game_in_disc_order() {
     assert_eq!(codes(&game.notes), ["missing-disc"]);
     // A launcher without playlists lists every disc. All lead to the same game.
     assert_eq!(&source.launched("Voyage (USA) (Disc 2) (Harbour Disc).chd"), game);
+}
+
+/// What a launcher says about discs goes before their names, and a playlist before both.
+#[test]
+fn discs_that_a_launcher_lists_are_one_game() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["Sea A.chd", "Sea B.chd", "Sea (Disc 3).chd", "Tide 1.chd", "Tide 2.chd"] {
+        fixtures::write(dir.path(), name, b"x");
+    }
+    fixtures::write(dir.path(), "Tide.m3u", b"Tide 1.chd\nTide 2.chd\n");
+    let set = |names: &[&str]| -> DiscSet {
+        names.iter().zip(1..).map(|(name, disc)| (disc, name.to_string())).collect()
+    };
+    let listed = [
+        set(&["Sea A.chd", "Sea B.chd", "Sea (Disc 3).chd", "Sea gone.chd"]),
+        set(&["Tide 2.chd", "Tide 1.chd"]),
+    ];
+    let scan = scan(dir.path(), &()).unwrap();
+    let grouped = group(&scan, &Consoles::new(), &listed, &()).unwrap();
+    let entries: Vec<&str> = grouped.games.iter().map(|game| game.entry.as_str()).collect();
+    assert_eq!(entries, ["Sea A.chd", "Tide.m3u"]);
+    assert_eq!(
+        parts(&grouped.games[0]),
+        ["Sea A.chd disc 1", "Sea B.chd disc 2", "Sea (Disc 3).chd disc 3"]
+    );
+    let missing = &grouped.games[0].missing[0];
+    assert_eq!((missing.name.as_str(), missing.disc), ("Sea gone.chd", Some(4)));
+    assert_eq!(
+        parts(&grouped.games[1]),
+        ["Tide.m3u playlist", "Tide 1.chd disc 1", "Tide 2.chd disc 2"]
+    );
 }
 
 #[test]
@@ -260,11 +291,14 @@ fn absolute_references_work_inside_the_source_only() {
     write(dir.path(), "Voyage.m3u", inside.as_bytes());
     write(dir.path(), "Voyage.chd", b"x");
     let scan = scan(dir.path(), &()).unwrap();
-    let grouped = group(&scan, &Consoles::new(), &()).unwrap();
+    let grouped = group(&scan, &Consoles::new(), &[], &()).unwrap();
     let game = &grouped.games[0];
     assert_eq!(parts(game), ["Voyage.m3u playlist", "Voyage.chd disc 1"]);
     let missing: Vec<_> = game.missing.iter().map(|part| part.name.as_str()).collect();
     assert_eq!(missing, ["R:/Games/Voyage 2.chd", "../../secret.chd"]);
+    // They can be there, but nobody looked.
+    assert_eq!(game.notes.len(), 2);
+    assert!(game.notes.iter().all(|note| note.text.contains("outside the folder of these games")));
 }
 
 #[test]
@@ -390,8 +424,9 @@ fn a_large_shelf_is_grouped_quickly() {
         root: "/nowhere".into(),
         files: (0..20_000).map(files).collect(),
         notes: Vec::new(),
+        unlisted: None,
     };
     let start = std::time::Instant::now();
-    assert_eq!(group(&scan, &Consoles::new(), &()).unwrap().games.len(), 20_000);
+    assert_eq!(group(&scan, &Consoles::new(), &[], &()).unwrap().games.len(), 20_000);
     assert!(start.elapsed().as_secs() < 5);
 }
