@@ -22,6 +22,15 @@ pub struct Game {
     /// The best file of each kind of the vault, in the order of [`KINDS`]. Kinds that the vault
     /// has no place for are left out.
     pub media: Vec<Media>,
+    /// The checksums of the file that it matched, where the answer gives them, in lower case.
+    pub rom: Rom,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Rom {
+    pub crc: Option<String>,
+    pub md5: Option<String>,
+    pub sha1: Option<String>,
 }
 
 /// A picture, video or manual that ScreenScraper has for a game.
@@ -162,7 +171,10 @@ pub fn game(body: &[u8], regions: &[&str]) -> Result<Option<Game>, String> {
         return Ok(None);
     }
     let by_name = [regions, &NAME_REGIONS].concat();
-    let mut game = Game { id, fields: Fields::new(), raw: Fields::new(), media: Vec::new() };
+    let rom = &jeu["rom"];
+    let sum = |name: &str| text(&rom[name]).map(|sum| sum.to_lowercase());
+    let rom = Rom { crc: sum("romcrc"), md5: sum("rommd5"), sha1: sum("romsha1") };
+    let mut game = Game { id, fields: Fields::new(), raw: Fields::new(), media: Vec::new(), rom };
     let found = [
         (Field::Title, pick(names.iter(), "region", &by_name).and_then(|name| text(&name["text"]))),
         (Field::Description, in_language(&jeu["synopsis"])),
@@ -280,20 +292,31 @@ fn rating(raw: &str) -> Option<String> {
     (0.0..=20.0).contains(&note).then(|| (note / 20.0).to_string())
 }
 
-/// The best file of each kind of the vault: the better type first, then the region.
+/// The best file of each kind of the vault: the region first, then the better type.
 fn media(value: &Value, order: &[&str]) -> Vec<Media> {
     // Media of a game's roms show something else, such as a cartridge of one edition.
-    let all: Vec<&Value> =
-        list(value).iter().filter(|m| text(&m["parent"]).is_none_or(|p| p == "jeu")).collect();
+    let all: Vec<Media> = list(value)
+        .iter()
+        .filter(|m| text(&m["parent"]).is_none_or(|p| p == "jeu"))
+        .filter_map(|m| {
+            let code = text(&m["type"])?;
+            let kind = media_type(&code);
+            (kind != MediaType::Other).then(|| Media { kind, code, region: text(&m["region"]) })
+        })
+        .collect();
+    let rank = |media: &Media| {
+        let region = media.region.as_deref();
+        let region = order.iter().position(|wanted| Some(*wanted) == region);
+        let code = KINDS.iter().position(|(code, _)| *code == media.code);
+        (region.unwrap_or(order.len()), code)
+    };
     let mut chosen: Vec<Media> = Vec::new();
-    for (code, kind) in KINDS {
+    for (_, kind) in KINDS {
         if chosen.iter().any(|media| media.kind == kind) {
             continue;
         }
-        let of_type = all.iter().copied().filter(|m| text(&m["type"]).as_deref() == Some(code));
-        if let Some(found) = pick(of_type, "region", order) {
-            chosen.push(Media { kind, code: code.into(), region: text(&found["region"]) });
-        }
+        let best = all.iter().filter(|media| media.kind == kind).min_by_key(|media| rank(media));
+        chosen.extend(best.cloned());
     }
     chosen
 }

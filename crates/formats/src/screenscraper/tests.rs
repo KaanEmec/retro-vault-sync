@@ -13,6 +13,12 @@ fn chosen(game: &Game) -> Vec<(MediaType, String)> {
 fn screenscraper_gives_a_games_details_in_its_own_region_and_in_english() {
     let game = orbit(&region_codes("USA"));
     assert_eq!(game.id, "90001");
+    let rom = Rom {
+        crc: Some("1a2b3c4d".into()),
+        md5: None,
+        sha1: Some("5c1f0a6e2b9d4c7a8e3f1b0d9c6a5e4f3b2a1c0d".into()),
+    };
+    assert_eq!(game.rom, rom);
     let field = |field| game.fields.get(&field).map(String::as_str);
     assert_eq!(field(Field::Title), Some("Orbit: Lost Signal"));
     assert_eq!(field(Field::Description), Some("A lost ship looks for home.\nIt has two endings."));
@@ -40,8 +46,8 @@ fn screenscraper_media_types_and_regions_become_the_vaults() {
     let expected = [
         (MediaType::Cover, "box-2D(us)"),
         (MediaType::Screenshot, "ss(wor)"),
-        // A wheel in high definition is better than one of the game's region.
-        (MediaType::Logo, "wheel-hd(eu)"),
+        // The game's own region comes before a wheel in high definition.
+        (MediaType::Logo, "wheel(us)"),
         (MediaType::Fanart, "fanart"),
         (MediaType::Manual, "manuel(us)"),
     ];
@@ -51,6 +57,7 @@ fn screenscraper_media_types_and_regions_become_the_vaults() {
 
     let europe = orbit(&region_codes("Europe; Japan"));
     assert_eq!(chosen(&europe)[0], (MediaType::Cover, "box-2D(eu)".into()));
+    assert_eq!(chosen(&europe)[2], (MediaType::Logo, "wheel-hd(eu)".into()));
     let japan = orbit(&region_codes("Japan"));
     assert_eq!(chosen(&japan)[0], (MediaType::Cover, "box-2D(jp)".into()));
     // Without a region of its own, the USA comes before Europe and Japan.
