@@ -174,7 +174,7 @@
           {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
         </p>
         <small>{text.export.evidence(evidence.join(', '))}</small>
-        {#if others.length}<p>{text.export.others(others)}</p>{/if}
+        {#if others.length}<p>{text.export.others(...others)}</p>{/if}
       {:else}
         <p>{text.export.chooseFormat}</p>
       {/if}

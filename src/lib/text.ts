@@ -1176,7 +1176,7 @@ export const text = {
     detected: (name: string, place: string) =>
       `${name} detected on ${place}. You can change the format.`,
     evidence: (files: string) => `Found: ${files}`,
-    others: (others: OtherLibrary[]) =>
+    others: (...others: OtherLibrary[]) =>
       `Also recognised here: ${list(others.map(launcher))}. This export writes only for the format you choose.`,
     chooseFormat: 'Choose the software that will open this folder.',
     choose: 'Choose',
