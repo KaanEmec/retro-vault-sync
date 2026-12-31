@@ -5,6 +5,7 @@
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import Row from '../../parts/Row.svelte'
+  import { find } from '../find/words'
   import NewList from '../lists/NewList.svelte'
   import { list } from './list.svelte'
   import RemoveDialog from './RemoveDialog.svelte'
@@ -55,6 +56,13 @@
       onclick={() => app.go({ name: 'import', limit: { games: [...app.selected] } })}
     >
       {text.vault.addMedia}
+    </Button>
+    <Button
+      kind="link"
+      icon="search"
+      onclick={() => app.go({ name: 'find', games: [...app.selected], scope: 'ticked' })}
+    >
+      {find.fromTicked}
     </Button>
     <Button kind="link" onclick={() => list.untickAll()}>{text.common.clear}</Button>
   {/if}

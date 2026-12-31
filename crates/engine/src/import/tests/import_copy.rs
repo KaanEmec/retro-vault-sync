@@ -302,6 +302,7 @@ fn a_source_that_disappears_stops_the_import_and_it_can_continue() {
     let dir = tempdir().unwrap();
     let card = dir.path().join("card");
     let away = dir.path().join("away");
+    fixtures::drive(&card);
     let source = library(&card);
     let (_vault_dir, vault) = vault();
     let result = import_while(&vault, &source, "copying", "Day audio.bin", || {
@@ -321,8 +322,11 @@ fn a_vault_whose_drive_is_pulled_during_an_import_keeps_whole_games_and_goes_on(
     let source = library(dir.path());
     let (_whole_dir, whole) = vault();
     import(&whole, &source);
-    let (vault_dir, vault) = vault();
-    let root = vault.root().to_path_buf();
+    let vault_dir = tempdir().unwrap();
+    let root = vault_dir.path().join("vault");
+    fixtures::drive(&root);
+    let mut vault = Vault::create(&root).unwrap();
+    vault.bin = fixtures::bin;
     let away = vault_dir.path().join("in a pocket");
     let result = import_while(&vault, &source, "copying", "Day audio.bin", || {
         fs::rename(&root, &away).unwrap();
@@ -421,7 +425,10 @@ fn files_with_equal_bytes_are_stored_once() {
 #[test]
 fn names_that_another_computer_cannot_hold_are_changed_and_reported() {
     let dir = tempdir().unwrap();
-    write(dir.path(), "gb/Orbit: Tides?.gb", &rom::gb(1));
+    // No folder on Windows can hold this name.
+    if cfg!(not(windows)) {
+        write(dir.path(), "gb/Orbit: Tides?.gb", &rom::gb(1));
+    }
     write(dir.path(), "gb/Dr. Sea.gb", &rom::gb(2));
     let source = read(dir.path());
     let (_vault_dir, vault) = vault();
@@ -429,10 +436,14 @@ fn names_that_another_computer_cannot_hold_are_changed_and_reported() {
     fs::write(vault.root().join("roms/gb/dr. sea.GB"), "someone's file").unwrap();
     let report = import(&vault, &source);
     let names: Vec<&str> = report.renamed.iter().map(|item| item.name.as_str()).collect();
-    assert_eq!(names, ["Dr. Sea.gb", "Orbit: Tides?.gb"]);
     assert_eq!(report.renamed[0].detail, "roms/gb/Dr. Sea (2).gb");
-    let game = &releases(&vault)[1];
-    assert_eq!(game.parts[0].name, "Orbit: Tides?.gb", "an export can use the real name");
+    if cfg!(windows) {
+        assert_eq!(names, ["Dr. Sea.gb"]);
+    } else {
+        assert_eq!(names, ["Dr. Sea.gb", "Orbit: Tides?.gb"]);
+        let game = &releases(&vault)[1];
+        assert_eq!(game.parts[0].name, "Orbit: Tides?.gb", "an export can use the real name");
+    }
     let old = fs::read(vault.root().join("roms/gb/dr. sea.GB")).unwrap();
     assert_eq!(old, b"someone's file");
 }

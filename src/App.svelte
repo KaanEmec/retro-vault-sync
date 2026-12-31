@@ -10,6 +10,7 @@
   import Attention from './screens/attention/Attention.svelte'
   import CloseQuestion from './screens/operation/CloseQuestion.svelte'
   import Export from './screens/export/Export.svelte'
+  import Find from './screens/find/Find.svelte'
   import GameLists from './screens/lists/GameLists.svelte'
   import Import from './screens/import/Import.svelte'
   import OperationView from './screens/operation/OperationView.svelte'
@@ -95,6 +96,8 @@
       <OperationView {place} />
     {:else if place.name === 'lists'}
       <GameLists {place} />
+    {:else if place.name === 'find'}
+      <Find {place} />
     {:else if place.name === 'activity'}
       <Activity />
     {:else}

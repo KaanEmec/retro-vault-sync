@@ -12,6 +12,7 @@ use crate::library::{library_summary, list_games, set_favorite};
 use engine::Error;
 use engine::progress::Progress;
 use engine::reference::database_files;
+use fixtures::Snapshot;
 use formats::model::Field;
 use formats::model::Provided;
 use std::collections::BTreeMap;
@@ -77,8 +78,78 @@ fn fill_details_waits_for_games_that_are_still_being_looked_up() {
     lookup.join().unwrap();
 }
 
+#[test]
+fn a_database_is_removed_while_games_are_being_looked_up_in_it() {
+    let desk = Desk::with_games();
+    fs::write(desk.path("gba.dat"), kite_list("")).unwrap();
+    read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let (sender, started) = channel();
+    let app = desk.app.clone();
+    let lookup = std::thread::spawn(move || {
+        let work = |stop: &std::sync::atomic::AtomicBool| {
+            let open = crate::import::lists(&app);
+            sender.send(()).unwrap();
+            let is_stopped = || stop.load(std::sync::atomic::Ordering::Relaxed);
+            // At most two seconds, so that the test ends when nobody stops it.
+            (0..1000).take_while(|_| !is_stopped()).for_each(|_| sleep(Duration::from_millis(2)));
+            drop(open);
+            is_stopped()
+        };
+        app.hashing.run("recognise", work).unwrap()
+    });
+    started.recv().unwrap();
+    let looked = desk.events("library-changed").len();
+    remove_database(&desk.app, "0001".into()).unwrap();
+    assert!(lookup.join().unwrap(), "the lookup was stopped first");
+    assert!(databases(&desk.app).unwrap().is_empty());
+    desk.wait(|| desk.events("library-changed").len() > looked + 1);
+}
+
+#[test]
+fn a_database_stays_whole_while_a_copy_or_a_task_reads_it() {
+    let desk = Desk::with_games();
+    fs::write(desk.path("gba.dat"), kite_list("")).unwrap();
+    read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let folder = crate::database::added(&desk.app).unwrap();
+    let before = Snapshot::take(&folder);
+    let is_refused = |id: &str| {
+        let error = remove_database(&desk.app, id.into()).unwrap_err();
+        assert_eq!(error.kind, "refused", "{}", error.message);
+        assert!(!desk.app.hashing.is_running(), "no lookup begins either");
+    };
+
+    let filling = desk.app.run_task("details", |_| {
+        let open = crate::import::lists(&desk.app);
+        is_refused("0001");
+        is_refused("project");
+        drop(open);
+        Ok(())
+    });
+    filling.unwrap();
+
+    let id = operations(&desk.app).unwrap()[0].id;
+    let (go, wait) = channel();
+    let copies = move |_: &engine::vault::Vault, _: i64, _: &crate::operations::Copy| {
+        wait.recv().unwrap();
+        Ok(())
+    };
+    crate::operations::go_on(&desk.app, id, copies).unwrap();
+    is_refused("0001");
+    is_refused("project");
+    go.send(()).unwrap();
+    desk.finished(id);
+
+    assert!(before.diff(&Snapshot::take(&folder)).is_empty(), "nothing was noted as removed");
+    remove_database(&desk.app, "0001".into()).unwrap();
+    assert!(databases(&desk.app).unwrap().is_empty());
+}
+
 /// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
-fn kite_list(more: &str) -> String {
+pub(super) fn kite_list(more: &str) -> String {
     let content = fixtures::rom::gba(2);
     format!(
         "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\

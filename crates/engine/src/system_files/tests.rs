@@ -230,6 +230,9 @@ fn a_password_is_found_nowhere_in_the_vault() {
                 folders.push(entry.path());
                 continue;
             }
+            if fixtures::is_locked(&entry.path()) {
+                continue;
+            }
             let bytes = fs::read(entry.path()).unwrap();
             let found = bytes.windows(PASSWORD.len()).any(|part| part == PASSWORD.as_bytes());
             assert!(!found, "{}", entry.path().display());

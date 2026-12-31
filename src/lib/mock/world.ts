@@ -2,6 +2,7 @@
 
 import type * as T from '../types'
 import { collectionSystems } from './collections'
+import type { MockLookup } from './find'
 import { inventedGames, MB, otherSystems, systems, titleOf, type MockGame } from './games'
 
 type Events = {
@@ -10,6 +11,7 @@ type Events = {
   library: void
   vault: T.VaultState
   drop: string[]
+  lookup: T.LookupStatus
 }
 type Task = { name: T.TaskName }
 export type MockList = { id: number; name: string; rule: T.ListRule | null; games: number[] }
@@ -120,6 +122,14 @@ export class World {
    *  last export's, so an update is refused until the person says that it is the card. */
   destinations: MockDestination[] = []
   reports: T.Report[] = []
+  /** Find artwork and details: the last lookup, the answer about the thumbnails, a wait that the
+   *  site asked for, and verdicts a test sets by game. */
+  lookup: MockLookup | null = null
+  thumbnailsAllowed: boolean | null = null
+  siteWait: string | null = null
+  /** Games are still being recognised, which a lookup of details waits for. */
+  recognising = false
+  verdicts: Record<number, T.Verdict> = {}
   /** Milliseconds between two steps of long work. */
   tick = 400
   private handlers: Handlers = {
@@ -128,6 +138,7 @@ export class World {
     library: new Set(),
     vault: new Set(),
     drop: new Set(),
+    lookup: new Set(),
   }
 
   constructor(games: MockGame[] = inventedGames()) {

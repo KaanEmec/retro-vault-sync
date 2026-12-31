@@ -227,7 +227,7 @@ impl Catalog {
         })
     }
 
-    pub(super) fn main_media(&self, release: i64, kind: MediaType) -> Result<MainMedia> {
+    pub(crate) fn main_media(&self, release: i64, kind: MediaType) -> Result<MainMedia> {
         let found = self.rows(
             "SELECT id, chosen FROM media WHERE release_id = ?1 AND kind = ?2 AND is_main",
             (release, kind.as_str()),

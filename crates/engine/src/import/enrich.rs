@@ -476,6 +476,7 @@ impl Settle<'_> {
         let mut seen = HashSet::new();
         for new in media {
             if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
+                catalog.brought_too(release.id, new)?;
                 continue;
             }
             let had = had.get(&new.kind).copied().unwrap_or_default();
@@ -574,17 +575,6 @@ impl Settle<'_> {
         let answer = self.answers.of(Kind::Media(kind), self.game, had.chosen);
         placing(self.overwrite.rule(Kind::Media(kind)), had, answer, true) != Placing::Leave
     }
-}
-
-/// Links pictures that a site online found for a game of the vault as an import with Fill gaps
-/// links them: a kind that the game has keeps its main picture, also one the person chose.
-pub(crate) fn link_found(catalog: &Catalog, release: &Release, media: &[NewMedia]) -> Result<()> {
-    let overwrite = Overwrite::default();
-    let answers = overwrite.answers();
-    let settle = Settle { overwrite: &overwrite, answers: &answers, game: "" };
-    // Nothing of an import to undo: the person removes a picture they don't want.
-    settle.media(catalog, release, media, &mut ImportChanges::default())?;
-    Ok(())
 }
 
 /// What a game has of each kind of media.

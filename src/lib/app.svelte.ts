@@ -3,7 +3,14 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { api, type Stop } from './api'
 import { errorText } from './text'
-import type { GameQuery, ImportLimit, LibrarySummary, Operation, VaultState } from './types'
+import type {
+  GameQuery,
+  ImportLimit,
+  LibrarySummary,
+  LookupStatus,
+  Operation,
+  VaultState,
+} from './types'
 
 /** Which games the list shows. */
 export type Games =
@@ -32,6 +39,9 @@ export type Place =
   | { name: 'operation'; id: number }
   | { name: 'activity' }
   | { name: 'settings' }
+  /** Find artwork and details. `games` starts a new lookup, where `scope` says how the person
+   *  chose them; without, the last lookup is shown. */
+  | { name: 'find'; games?: number[]; scope?: string }
   /** Opens another vault. Also shown whenever no vault is open. */
   | { name: 'start' }
 
@@ -56,7 +66,7 @@ export const everyGame: GameQuery = {
 }
 
 /** Places without the rail. They have one task and a way back. */
-const tasks: Place['name'][] = ['import', 'export', 'operation', 'start']
+const tasks: Place['name'][] = ['import', 'export', 'operation', 'start', 'find']
 
 const allGames = (): Place => ({ name: 'vault', games: { kind: 'all' } })
 
@@ -75,6 +85,8 @@ class App {
   /** A list file that Settings shows before adding it to the game databases. */
   databaseFile = $state<string | null>(null)
   layout = $state<Layout>('inspector')
+  /** The last Find artwork and details, until the next one. */
+  lookup = $state.raw<LookupStatus | null>(null)
 
   inTask = $derived(tasks.includes(this.place.name))
   private trail: Place[] = []
@@ -88,7 +100,7 @@ class App {
     this.place = allGames()
     this.trail = []
     this.selected.clear()
-    this.vault = this.summary = this.operation = this.error = this.vaultId = null
+    this.vault = this.summary = this.operation = this.error = this.vaultId = this.lookup = null
     this.setTheme((localStorage.getItem('theme') as Theme | null) ?? 'system')
     this.layout = (localStorage.getItem('layout') as Layout | null) ?? 'inspector'
     try {
@@ -100,6 +112,7 @@ class App {
           this.follow(operation)
         }),
         api.onDrop((paths) => this.receive(paths)),
+        api.onLookup((status) => (this.lookup = status)),
       ])
       await this.setVault(await api.openLastVault())
     } catch (error) {
@@ -126,11 +139,13 @@ class App {
     } else if (this.place.name === 'start') this.place = allGames()
     this.vault = state
     this.error = null
+    this.lookup = null
     if (state.state !== 'open') return
     // Events come in order, the answer may not: one heard meanwhile is the newer news.
     const heard = new Map(this.heard)
     const [last] = await api.operations()
     if (last && heard.get(last.id) === this.heard.get(last.id)) this.follow(last)
+    this.lookup = await api.lookupStatus()
   }
 
   /** A vault opens with the games that were shown last. */

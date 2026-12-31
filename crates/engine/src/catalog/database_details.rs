@@ -65,6 +65,18 @@ impl Catalog {
     /// games and fields it filled.
     pub fn fill_from_databases(&self, found: &[Found]) -> Result<(usize, usize)> {
         self.batch(|| {
+            let filled = self.fill_found(found)?;
+            let fields = filled.iter().map(|(_, releases)| releases.len()).sum();
+            let games: HashSet<i64> = filled.iter().flat_map(|(_, r)| r).copied().collect();
+            self.remember("database_details", &Before { filled, ..Before::default() })?;
+            Ok((games.len(), fields))
+        })
+    }
+
+    /// Fills as [`Catalog::fill_from_databases`] does, without its Undo, and returns the fields
+    /// that it filled, each with its releases. Find artwork and details keeps its own Undo.
+    pub fn fill_found(&self, found: &[Found]) -> Result<Vec<(Field, Vec<i64>)>> {
+        self.batch(|| {
             let mut filled: HashMap<Field, Vec<i64>> = HashMap::new();
             for Found { release, field, values } in found {
                 let Some((_, first)) = values.first() else { continue };
@@ -98,12 +110,9 @@ impl Catalog {
                 }
                 filled.entry(*field).or_default().push(*release);
             }
-            let fields = filled.values().map(Vec::len).sum();
-            let games: HashSet<i64> = filled.values().flatten().copied().collect();
             let mut filled: Vec<(Field, Vec<i64>)> = filled.into_iter().collect();
             filled.sort();
-            self.remember("database_details", &Before { filled, ..Before::default() })?;
-            Ok((games.len(), fields))
+            Ok(filled)
         })
     }
 

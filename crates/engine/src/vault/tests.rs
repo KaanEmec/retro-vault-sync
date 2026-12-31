@@ -197,11 +197,15 @@ fn a_removable_drive_has_a_name_and_the_own_disk_has_none() {
         assert_eq!(name("/Volumes/Archive/Retro Vault").as_deref(), Some("Archive"));
         assert_eq!(name("/run/media/me/CARD/Vault").as_deref(), Some("CARD"));
         assert_eq!(name("/home/me/Vault"), None);
+    } else {
+        let own = std::env::var("SystemDrive").unwrap();
+        assert_eq!(name(&format!(r"{own}\Users\me\Vault")), None);
+        let other = if own.eq_ignore_ascii_case("E:") { "F:" } else { "E:" };
+        assert_eq!(name(&format!(r"{other}\Vault")), Some(format!(r"{other}\")));
     }
 }
 
 #[test]
-#[cfg(unix)]
 fn a_link_takes_nothing_out_of_the_vault() {
     use crate::catalog::files::FileKind;
     use crate::{copy, hash};
@@ -215,27 +219,29 @@ fn a_link_takes_nothing_out_of_the_vault() {
     let refuses = |linked: &str| {
         let folder = vault.root().join(linked);
         let _ = fs::remove_dir(&folder);
-        std::os::unix::fs::symlink(&outside, &folder).unwrap();
+        fixtures::link(&outside, &folder);
         assert!(matches!(add(), Err(Error::Refused(_))), "{linked}");
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "{linked}");
-        fs::remove_file(&folder).unwrap();
+        fs::remove_dir(&folder).or_else(|_| fs::remove_file(&folder)).unwrap();
     };
     refuses("cache");
     refuses("roms");
-    std::os::unix::fs::symlink(&outside, vault.root().join("backups")).unwrap();
+    fixtures::link(&outside, &vault.root().join("backups"));
     assert!(matches!(backup::take(&vault), Err(Error::Refused(_))));
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     // A link inside the vault does no harm.
     fs::create_dir_all(vault.root().join("roms/famicom")).unwrap();
-    std::os::unix::fs::symlink("famicom", vault.root().join("roms/nes")).unwrap();
+    fixtures::link(Path::new("famicom"), &vault.root().join("roms/nes"));
     add().unwrap();
     assert!(vault.root().join("roms/famicom/a.nes").is_file());
 }
 
 #[test]
 fn another_vault_at_the_same_path_is_not_taken_for_the_open_one() {
-    let (dir, vault) = vault();
-    let (root, other) = (vault.root().to_path_buf(), dir.path().join("other"));
+    let dir = tempfile::tempdir().unwrap();
+    let [root, other] = ["vault", "other"].map(|name| dir.path().join(name));
+    fixtures::drive(&root);
+    let vault = Vault::create(&root).unwrap();
     voyage(&vault);
     drop(Vault::create(&other).unwrap());
     // What a swapped card looks like.
@@ -244,7 +250,12 @@ fn another_vault_at_the_same_path_is_not_taken_for_the_open_one() {
     assert!(matches!(vault.check_present(), Err(Error::VaultMissing(_))));
     assert!(matches!(refused(vault.handle()), Error::VaultMissing(_)));
 
+    let old = vault.id().to_string();
+    // SQLite on Windows takes two catalogs at one path for one. The app closes the old one first.
+    if cfg!(windows) {
+        drop(vault);
+    }
     let reopened = Vault::open(&root).unwrap();
-    assert_ne!(reopened.id(), vault.id());
+    assert_ne!(reopened.id(), old);
     reopened.handle().unwrap();
 }

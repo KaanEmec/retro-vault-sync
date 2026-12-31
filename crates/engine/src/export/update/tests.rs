@@ -26,8 +26,9 @@ const SAVE: &str = "ROMs/gba/Kite.srm";
 const RECORD: &str = ".retro-vault-sync/manifest.tsv";
 
 struct Card {
-    _dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     vault: Vault,
+    _dir: TempDir,
     card: PathBuf,
     destination: i64,
     orbit: i64,
@@ -56,7 +57,7 @@ fn remembered_with(target: &str, pictures_apart: bool) -> Card {
     let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
     let destination = remember_export(&vault, operation, "Handheld").unwrap();
     fixtures::write(&card, SAVE, b"a save");
-    Card { _dir: dir, vault, card, destination, orbit, kite }
+    Card { vault, _dir: dir, card, destination, orbit, kite }
 }
 
 fn add(vault: &Vault, title: &str) -> i64 {

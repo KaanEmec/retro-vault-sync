@@ -55,9 +55,18 @@ fn a_moved_vault_is_located_and_another_one_is_refused() {
     assert!(matches!(state, VaultState::Open { .. }), "{state:?}");
 }
 
+/// [`Desk::with_games`] with the vault on a drive that can be pulled while it is open.
+fn with_games_on_a_drive() -> Desk {
+    let desk = Desk::new();
+    library(&desk.path("source"));
+    fixtures::drive(&desk.path("vault"));
+    desk.import("source", Some("vault"));
+    desk
+}
+
 #[test]
 fn a_vault_that_goes_away_is_noticed() {
-    let desk = Desk::with_games();
+    let desk = with_games_on_a_drive();
     fs::rename(desk.path("vault"), desk.path("gone")).unwrap();
     watch(&desk.app);
     assert_eq!(desk.events("vault-changed").pop().unwrap()["state"], "folder_moved");
@@ -135,7 +144,6 @@ fn the_log_keeps_the_reason_and_no_login_or_home_folder() {
 /// Every way a settings file of a launcher comes by: read, broken, and on the card.
 #[test]
 fn a_password_in_settings_reaches_no_log_no_message_and_no_file_of_the_app() {
-    let _one = one_with_retroarch();
     const PASSWORD: &str = "invented-word-7291";
     let desk = Desk::new();
     let app = &desk.app;
@@ -200,7 +208,7 @@ fn assert_no_file_has(word: &str, folder: &Path) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             assert_no_file_has(word, &path);
-        } else {
+        } else if !fixtures::is_locked(&path) {
             let bytes = fs::read(&path).unwrap();
             assert!(!bytes.windows(word.len()).any(|part| part == word.as_bytes()), "{path:?}");
         }
@@ -209,7 +217,7 @@ fn assert_no_file_has(word: &str, folder: &Path) {
 
 #[test]
 fn a_vault_that_was_swapped_between_two_looks_is_opened_anew() {
-    let desk = Desk::with_games();
+    let desk = with_games_on_a_drive();
     drop(engine::vault::Vault::create(&desk.path("other")).unwrap());
     fs::rename(desk.path("vault"), desk.path("away")).unwrap();
     fs::rename(desk.path("other"), desk.path("vault")).unwrap();

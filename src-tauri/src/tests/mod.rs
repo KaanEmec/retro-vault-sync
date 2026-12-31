@@ -4,6 +4,7 @@ mod arcade;
 mod copying;
 mod database;
 mod end_to_end;
+mod find;
 mod folders;
 mod game_lists;
 mod library;
@@ -19,24 +20,18 @@ use engine::catalog::operations::OperationState;
 use fixtures::{layout_a, png, rom, tree};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
-
-/// One test opens a program that the whole computer sees as RetroArch. The others that write for
-/// RetroArch, which refuses while it is open, wait for each other.
-pub fn one_with_retroarch() -> MutexGuard<'static, ()> {
-    static ONE: Mutex<()> = Mutex::new(());
-    lock(&ONE)
-}
 
 /// Runs at an event, inside the work that sends it.
 type Hook = Box<dyn Fn(&App, &str, &Value) + Send>;
 
 pub struct Desk {
-    pub dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     pub app: Arc<App>,
+    pub dir: TempDir,
     events: Arc<Mutex<Vec<(String, Value)>>>,
     hook: Arc<Mutex<Option<Hook>>>,
 }
