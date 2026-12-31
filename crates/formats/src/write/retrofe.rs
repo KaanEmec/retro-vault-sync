@@ -14,6 +14,7 @@ pub(super) fn collection(out: &mut Output, games: &[&ExportGame]) {
     let folder = first.folder.as_str();
     note_dots(out, first);
     out.hyperspin(games);
+    show_again(out, games);
     let mut names: Vec<&str> = games.iter().map(|game| shown(target, &game.entry).stem).collect();
     let mut unwritable = Vec::new();
     for flag in [Field::Favorite, Field::Hidden] {
@@ -29,22 +30,54 @@ pub(super) fn collection(out: &mut Output, games: &[&ExportGame]) {
             .collect();
         out.add_names(path, &whole.iter().map(String::as_str).collect::<Vec<_>>());
     }
-    names.retain(|name| !name.contains('#'));
-    for game in games.iter().filter(|game| unwritable.contains(&shown(target, &game.entry).stem)) {
-        let text = "RetroFE takes everything behind a # in its lists as a comment, so this game \
-                    can't be a favourite or hidden there.";
-        out.note("unlisted-name", &place(target, &target.roms.path, game), game, text.into());
-    }
     let included = format!("collections/{folder}/include.txt");
     if let Some(old) = out.read(&included)
         && lines(&Text::decode(&old).text).next().is_some()
     {
         // Without a line in there, RetroFE leaves a game out.
+        unwritable.extend(names.extract_if(.., |name| name.contains('#')));
         out.add_names(included, &names);
+    }
+    for game in games.iter().filter(|game| unwritable.contains(&shown(target, &game.entry).stem)) {
+        let text = "RetroFE takes everything behind a # as a comment, so this game can't be in its \
+                    lists of favourite, hidden or shown games.";
+        out.note("unlisted-name", &place(target, &target.roms.path, game), game, text.into());
     }
     descriptions(out, games);
     let is_new = settings(out, games);
     menu(out, folder, is_new);
+}
+
+/// Takes the games that the vault shows out of the list of hidden ones, where an earlier export can
+/// have put them.
+fn show_again(out: &mut Output, games: &[&ExportGame]) {
+    let rule = out.target.field(Field::Hidden).and_then(|rule| rule.file.as_ref());
+    let Some(path) = rule.map(|path| place(out.target, path, games[0])) else { return };
+    let Some(old) = out.read(&path) else { return };
+    let is_shown =
+        |game: &&&ExportGame| game.fields.get(&Field::Hidden).is_some_and(|value| value != "true");
+    let names: BTreeSet<String> = games
+        .iter()
+        .filter(is_shown)
+        .map(|game| shown(out.target, &game.entry).stem.to_lowercase())
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    let text = Text::decode(&old);
+    let mut start = 0;
+    let mut edits = Vec::new();
+    for line in text.text.split_inclusive('\n') {
+        let end = start + line.len();
+        if lines(line).any(|name| names.contains(&name.to_lowercase())) {
+            edits.push((start..end, String::new()));
+        }
+        start = end;
+    }
+    match text.splice(&old, &edits) {
+        Ok(new) => out.put(path, new),
+        Err(_) => out.leave_alone(path),
+    }
 }
 
 /// `VTech V.Smile` would get the details of a collection `VTech V`.

@@ -115,6 +115,19 @@ fn a_retrofe_collection_has_no_dot_in_its_name_and_the_report_says_so() {
 }
 
 #[test]
+fn a_retrofe_game_that_is_no_longer_hidden_leaves_the_list_of_hidden_ones() {
+    let exclude = "collections/Sony PlayStation/exclude.txt";
+    let mut card = Card::with(&[(exclude, "Moss\r\ntide # no\r\nOrbit\r\n")]);
+    card.update(
+        "retrofe",
+        None,
+        &[psx("Tide.chd", &[(Field::Hidden, "false")]), psx("Orbit.chd", &[])],
+    );
+    // Only the person can have put Orbit there, and the vault doesn't say anything about it.
+    assert_eq!(card.text(exclude), "Moss\r\nOrbit\r\n");
+}
+
+#[test]
 fn retrofe_text_lists_have_no_name_that_means_something_else() {
     let mut card = Card::default();
     let games = [
@@ -125,4 +138,9 @@ fn retrofe_text_lists_have_no_name_that_means_something_else() {
     assert_eq!(codes(&rendered), ["unlisted-name"]);
     let favorites = card.text("collections/Sony PlayStation/playlists/favorites.txt");
     assert_eq!(favorites, "_Sony PlayStation:_Tide\n");
+
+    let include = "collections/Sony PlayStation/include.txt";
+    let mut card = Card::with(&[(include, "Moss\n")]);
+    let rendered = card.update("retrofe", None, &[psx("Moss #1.chd", &[]), psx("Tide.chd", &[])]);
+    assert_eq!((codes(&rendered), card.text(include)), (vec!["unlisted-name"], "Moss\nTide\n"));
 }
