@@ -165,7 +165,7 @@ pub fn start(
     }
     thread::spawn(move || {
         // Dropped last, so also when the work panics.
-        let ended = Ended(copy.app.clone());
+        let ended = Ended(copy.clone());
         let result = work(&vault, copy.id(), &copy);
         copy.finish(&vault, result);
         lock(&copy.vault).take();
@@ -186,12 +186,16 @@ pub fn go_on(
 }
 
 /// Lets the next copy start once this one has given back its vault.
-struct Ended(Arc<App>);
+struct Ended(Arc<Copy>);
 
 impl Drop for Ended {
     fn drop(&mut self) {
-        lock(&self.0.copying).take();
-        import::recognise_games(&self.0);
+        let copy = &self.0;
+        // Work that panicked never came to `finish`.
+        if !copy.over.load(Ordering::Acquire) {
+            import::recognise_games(&copy.app);
+        }
+        lock(&copy.app.copying).take();
     }
 }
 
@@ -236,6 +240,10 @@ impl Copy {
             log::failure(&self.app, "noting how far a copy came", &error.into());
         }
         drop(live);
+        // Both before the copy counts as ended. An export planned in between would be refused,
+        // because the library changed after its plan.
+        self.app.changes.fetch_add(1, Ordering::Relaxed);
+        import::recognise_games(&self.app);
         // From here on the catalog knows more than this copy.
         self.over.store(true, Ordering::Release);
         if let Err(error) = &result
@@ -246,7 +254,7 @@ impl Copy {
         if let Ok(operation) = find(&self.app, vault, self.id()) {
             self.app.emit("operation", &operation);
         }
-        self.app.library_changed();
+        self.app.emit("library-changed", &());
     }
 
     fn view(&self, live: &Live, stored: stored::Operation) -> Operation {

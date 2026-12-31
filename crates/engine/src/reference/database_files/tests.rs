@@ -263,6 +263,8 @@ fn added_files_stay_apart_from_the_project_database_and_each_is_removed_alone() 
     let both = open_all(&project, &databases);
     let lists: Vec<String> = both.lists().unwrap().into_iter().map(|l| l.name).collect();
     assert_eq!(lists, ["Sega - Mega Drive - Genesis", "megadriv"]);
+    // Windows removes no file that is open.
+    drop(both);
     remove(&databases, &first).unwrap();
     let left = open_all(&project, &databases);
     let lists: Vec<String> = left.lists().unwrap().into_iter().map(|l| l.name).collect();

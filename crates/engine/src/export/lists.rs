@@ -139,6 +139,11 @@ pub(super) fn render(
                 rendered.unreadable.push(path);
                 continue;
             }
+            // Of a path below a file, Windows only says that nothing is there.
+            Ok(None) if places.in_the_way(&path).is_some() => {
+                rendered.unreadable.push(path);
+                continue;
+            }
             found => found?,
         };
         let state = match &old {

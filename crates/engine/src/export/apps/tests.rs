@@ -32,8 +32,9 @@ const THUMBNAIL: &str =
 
 /// The test library: two games of the Game Boy Advance with covers, and a game on two discs.
 struct Card {
-    _dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     vault: Vault,
+    _dir: TempDir,
     card: PathBuf,
     kite: i64,
     voyage: i64,
@@ -50,7 +51,7 @@ fn card() -> Card {
     vault.catalog.choose_main_media(cover, MediaType::Cover).unwrap();
     let card = dir.path().join("card");
     fs::create_dir(&card).unwrap();
-    Card { _dir: dir, vault, card, kite, voyage }
+    Card { vault, _dir: dir, card, kite, voyage }
 }
 
 fn add(vault: &Vault, title: &str) -> i64 {
@@ -539,6 +540,8 @@ fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
         let card = card();
         let stop = Stop { at, looks: AtomicU32::new(0) };
         let stopped = write(&card.vault, card.both(), &stop).is_err();
+        let was_told = stop.looks.load(Ordering::Relaxed) > at;
+        assert!(!stopped || was_told, "the export failed before step {at}");
         let operations = card.vault.catalog.operations().unwrap();
         // Each app's export is in Activity from the start, and none stays running.
         assert_eq!(operations.len(), 2, "step {at}");

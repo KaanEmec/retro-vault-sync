@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
 
 use formats::dat::{self, Dat, Header};
@@ -707,8 +707,9 @@ fn forget(folder: &Path, path: &Path) -> Result<()> {
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let new = path.with_extension("json.new");
     let bytes = serde_json::to_vec(value).map_err(|e| Error::Invalid(e.to_string()))?;
-    fs::write(&new, bytes).at(&new)?;
-    File::open(&new).and_then(|file| file.sync_all()).at(&new)?;
+    // Through the file that wrote it: Windows syncs none that is only open for reading.
+    let write = |mut file: File| file.write_all(&bytes).and_then(|()| file.sync_all());
+    File::create(&new).and_then(write).at(&new)?;
     fs::rename(&new, path).at(path)
 }
 

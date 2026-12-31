@@ -255,7 +255,9 @@ impl Content {
     fn restore(self, data: &mut [u8]) {
         match self {
             Content::Reversed(width) => data.chunks_exact_mut(width).for_each(<[u8]>::reverse),
-            Content::Interleaved => data.chunks_exact_mut(BLOCK).for_each(join_halves),
+            Content::Interleaved => {
+                data.as_chunks_mut::<BLOCK>().0.iter_mut().for_each(|block| join_halves(block));
+            }
             Content::Same | Content::Header(_) => {}
         }
     }
