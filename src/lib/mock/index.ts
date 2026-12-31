@@ -248,10 +248,7 @@ function databaseApi(world: World) {
           world.checked[one.id] = world.newerOnSite.includes(one.id)
         }
       }
-      return databases().map((one) => ({
-        ...one,
-        unreachable: one.kind !== 'file' && away(one.id),
-      }))
+      return databases().map((one) => ({ ...one, unreachable: one.kind !== 'file' && away(one.id) }))
     },
     databasesWaiting: async () => [...world.waitingVaults],
     async stopWaitingFor(id: string) {
