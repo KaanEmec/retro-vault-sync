@@ -295,6 +295,15 @@ fn hyperspin_settings_lead_to_no_network_folder_drive_or_folder_around_it_withou
 }
 
 #[test]
+fn a_whole_drive_is_no_hyperspin_games_folder() {
+    let (drive, games) = if cfg!(windows) { (r"Q:\", r"Q:\MAME") } else { ("/", "/mnt/MAME") };
+    // Another drive than the one with HyperSpin.
+    let launcher = Path::new("HyperSpin");
+    assert!(holds_more_than_games(Path::new(drive), launcher));
+    assert!(!holds_more_than_games(Path::new(games), launcher));
+}
+
+#[test]
 fn a_folder_comes_in_as_one_hyperspin_game_only_if_it_holds_no_other() {
     const NES: &str = "Nintendo Entertainment System";
     let (_dir, root) = hyperspin(&[

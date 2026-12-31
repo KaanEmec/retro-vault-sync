@@ -145,13 +145,17 @@ impl Place {
             path.is_dir().then_some(path)?
         };
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let (real, root) = (real(&folder), real(places.home));
-        (real.parent().is_some() && !root.starts_with(&real)).then_some(folder)
+        (!holds_more_than_games(&real(&folder), &real(places.home))).then_some(folder)
     }
 
     pub fn is_absolute(&self) -> bool {
         self.written.starts_with(['/', '\\']) || self.written.contains(':')
     }
+}
+
+/// A whole drive, or a folder around the launcher.
+fn holds_more_than_games(folder: &Path, launcher: &Path) -> bool {
+    folder.parent().is_none() || launcher.starts_with(folder)
 }
 
 /// Where a game would be that a list names and nobody finds. Its name can't lead out of the folder.
