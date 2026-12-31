@@ -60,7 +60,7 @@ fn map_title(target: &Target, game: &ExportGame, title: &str) -> String {
         return minui::without_brackets(&file);
     }
     let label = launcher.display_name(&file);
-    let entry = MapEntry { file, title: Some(title.into()), hidden: false };
+    let entry = MapEntry { file, title: Some(title.into()), ..MapEntry::default() };
     let map = minui::render_map(launcher, &[], &[entry]);
-    minui::parse_map(&map.bytes).pop().map_or(label, |line| line.title)
+    minui::parse_map(launcher, &map.bytes).pop().map_or(label, |line| line.title)
 }

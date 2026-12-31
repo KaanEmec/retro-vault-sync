@@ -13,7 +13,7 @@ use crate::gamelist::{Dialect, xml};
 use crate::model::{Field, Note, SettingsFile, SourceCollection, SourceLibrary, SourceSystem};
 use roots::Roots;
 pub(super) use roots::cannoli_games;
-pub use roots::{folder_settings, folders_in_use};
+pub use roots::{folder_settings, folders_in_use, taken_by_name};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 

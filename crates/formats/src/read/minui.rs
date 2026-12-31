@@ -27,18 +27,18 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         Some(_) => found.root.clone(),
         None => own.unwrap_or_else(|| found.root.clone()),
     };
-    let cannoli = Launcher::of(&found.product) == Launcher::Cannoli;
-    let moved = if cannoli { es_de::cannoli_games(found)? } else { None };
-    let Some(roms) = moved.or_else(|| card::child(&base, "Roms")) else {
-        let problem = "there is no Roms folder".to_string();
-        return Err(ReadError::Unreadable { path: base, problem });
-    };
-    let set = rules::get(&found.product).and_then(|rules| systems::folders(&rules.folders));
     let mut library = SourceLibrary {
         product: found.product.clone(),
         version: found.version.clone(),
         ..SourceLibrary::default()
     };
+    let cannoli = Launcher::of(&found.product) == Launcher::Cannoli;
+    let moved = if cannoli { es_de::cannoli_games(found, &mut library.notes)? } else { None };
+    let Some(roms) = moved.or_else(|| card::child(&base, "Roms")) else {
+        let problem = "there is no Roms folder".to_string();
+        return Err(ReadError::Unreadable { path: base, problem });
+    };
+    let set = rules::get(&found.product).and_then(|rules| systems::folders(&rules.folders));
     let mut games = Games::default();
     for (folder, path) in folders_in(&roms) {
         if is_hidden_name(&folder) || folder == "Imgs" {
@@ -83,7 +83,7 @@ impl Cannoli {
         let is_arcade = system.system.as_deref().is_some_and(arcade::has_sets);
         let titles = card::below(base, "Config/arcade_map.txt").filter(|_| is_arcade);
         let titles = titles.and_then(|path| read_file(&path).ok());
-        Cannoli { art, titles: parse_map(&titles.unwrap_or_default()) }
+        Cannoli { art, titles: parse_map(Launcher::Cannoli, &titles.unwrap_or_default()) }
     }
 }
 
@@ -97,10 +97,11 @@ fn read_folder(
     notes: &mut Vec<Note>,
 ) {
     let map_file = folder.join("map.txt");
-    let own_map = read_file(&map_file).map(|bytes| parse_map(&bytes)).ok();
+    let launcher = if cannoli.is_some() { Launcher::Cannoli } else { Launcher::Minui };
+    let own_map = read_file(&map_file).map(|bytes| parse_map(launcher, &bytes)).ok();
     let titles = cannoli.map_or(&[][..], |cannoli| &cannoli.titles);
     let map = own_map.as_deref().unwrap_or(titles);
-    let mut unused: HashMap<&str, &MapLine> = map.iter().map(|l| (l.file.trim(), l)).collect();
+    let mut unused: HashMap<&str, &MapLine> = map.iter().map(|l| (l.file.as_str(), l)).collect();
     let art = ART.map(|(name, whole)| {
         let pictures = card::child(folder, name).map(|art| files_in(&art)).unwrap_or_default();
         let pictures: HashMap<String, PathBuf> =
@@ -154,8 +155,7 @@ fn read_folder(
         let entry = games.entry(system, &start);
         if let (Some(line), Some(_)) = (line, cannoli) {
             // A dot at the start has no meaning there.
-            let title = line.title.trim();
-            let title = (!title.is_empty()).then(|| (Field::Title, title.into()));
+            let title = (!line.title.is_empty()).then(|| (Field::Title, line.title.clone()));
             entry.fields.extend(title);
         } else if let Some(line) = line {
             if line.hidden() {
@@ -216,7 +216,7 @@ fn collections(
     notes: &mut Vec<Note>,
 ) -> Vec<SourceCollection> {
     let Some(folder) = card::child(base, "Collections") else { return Vec::new() };
-    let names = read_file(&folder.join("map.txt")).map(|bytes| parse_map(&bytes));
+    let names = read_file(&folder.join("map.txt")).map(|bytes| parse_map(Launcher::Minui, &bytes));
     let names = names.unwrap_or_default();
     let mut collections = Vec::new();
     for (file, path) in files_in(&folder) {

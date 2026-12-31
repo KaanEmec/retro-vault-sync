@@ -1,7 +1,7 @@
 use super::*;
 
 fn entry(file: &str, title: &str) -> MapEntry {
-    MapEntry { file: file.into(), title: Some(title.into()), hidden: false }
+    MapEntry { file: file.into(), title: Some(title.into()), ..MapEntry::default() }
 }
 
 fn text(map: &MapFile) -> &str {
@@ -11,7 +11,7 @@ fn text(map: &MapFile) -> &str {
 #[test]
 fn the_card_fixture_round_trips() {
     let map = b"Drift.gba\tDrift: Night Run\n";
-    let read = parse_map(map);
+    let read = parse_map(Launcher::Minui, map);
     assert_eq!(read, [MapLine { file: "Drift.gba".into(), title: "Drift: Night Run".into() }]);
     let out = render_map(Launcher::Minui, map, &[entry("Drift.gba", &read[0].title)]);
     assert_eq!(out.bytes, map);
@@ -45,10 +45,10 @@ fn no_opinion_keeps_the_line_and_a_cleared_title_removes_it() {
 
 #[test]
 fn a_hidden_game_gets_a_title_that_starts_with_a_dot() {
-    let hidden = MapEntry { file: "Orbit.gba".into(), title: None, hidden: true };
+    let hidden = MapEntry { file: "Orbit.gba".into(), hidden: true, ..MapEntry::default() };
     let out = render_map(Launcher::Minui, b"", std::slice::from_ref(&hidden));
     assert_eq!(text(&out), "Orbit.gba\t.Orbit\n");
-    assert!(parse_map(&out.bytes)[0].hidden());
+    assert!(parse_map(Launcher::Minui, &out.bytes)[0].hidden());
     let kept = render_map(Launcher::Minui, b"Orbit.gba\tMy Orbit\n", &[hidden]);
     assert_eq!(text(&kept), "Orbit.gba\t.My Orbit\n");
 }
@@ -141,4 +141,31 @@ fn the_automatic_name_of_cannoli_drops_brackets_anywhere_but_no_numbers() {
     assert_eq!(name("Océan 海 (Fr).P8.PNG"), "Océan 海");
     assert_eq!(Launcher::Cannoli.stem("Orbit.p8.png"), "Orbit");
     assert_eq!(Launcher::Minui.stem("Orbit.p8.png"), "Orbit.p8");
+}
+
+/// `ArcadeTitleLookup.kt` of Cannoli at 7755e37: `readLines` ends a line at `\r` too, and both
+/// parts are trimmed. MinUI reads up to `\n` and compares the exact file name.
+#[test]
+fn hand_written_lines_with_other_line_ends_survive_in_cannoli() {
+    let map = b"Orbit.gba\tOld\rMine.gba\tHand\rOther.gba \t Too\r";
+    let files = |launcher| {
+        let lines = parse_map(launcher, map).into_iter();
+        lines.map(|line| (line.file, line.title)).collect::<Vec<_>>()
+    };
+    let expected = [("Orbit.gba", "Old"), ("Mine.gba", "Hand"), ("Other.gba", "Too")];
+    assert_eq!(files(Launcher::Cannoli), expected.map(|(a, b)| (a.into(), b.into())));
+    assert_eq!(files(Launcher::Minui).len(), 1);
+    let out = render_map(Launcher::Cannoli, map, &[entry("Orbit.gba", "New")]);
+    assert_eq!(text(&out), "Orbit.gba\tNew\nMine.gba\tHand\nOther.gba \t Too\n");
+}
+
+/// Without a match the old line stayed, and Cannoli went on showing its title.
+#[test]
+fn a_line_that_cannoli_matches_despite_spaces_goes_when_the_title_is_the_file_name() {
+    let out = |map: &[u8]| render_map(Launcher::Cannoli, map, &[entry("Orbit.gba", "Orbit")]);
+    assert_eq!(out(b"Orbit.gba \tOld\n").bytes, b"");
+    // Cannoli shows an empty title as nothing.
+    assert_eq!(out(b"Orbit.gba\t\n").bytes, b"");
+    let minui = render_map(Launcher::Minui, b"Orbit.gba \tOld\n", &[entry("Orbit.gba", "Orbit")]);
+    assert_eq!(text(&minui), "Orbit.gba \tOld\n");
 }

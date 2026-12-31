@@ -422,7 +422,13 @@ fn games_go_where_the_settings_of_cannoli_say_or_nowhere() {
     );
     let mut request = request(&vault, "cannoli", &home);
     request.scope.removed = vec![game(&vault, "Drift").id];
-    export(&vault, &request);
+    let report = export(&vault, &request);
+    // The internal storage can have a folder of the same name, and nothing here tells them apart.
+    let notice = Notice::TakenByName {
+        settings: "/storage/1A2B-3C4D/Cannoli/Games".into(),
+        folder: home.join("Games").display().to_string(),
+    };
+    assert_eq!(report.notices, [notice]);
     let map = "Mine.gba\tMy Name\nOrbit.gba\tOrbit & Moon\n";
     assert_eq!(text(&home, "Games/GBA/map.txt"), map);
     assert!(home.join("Games/GBA/Orbit.gba").is_file() && home.join("Art/GBA/Orbit.png").is_file());

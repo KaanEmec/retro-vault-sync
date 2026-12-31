@@ -267,6 +267,25 @@ fn cannoli_games_in_another_folder_are_read_there_or_asked_for() {
             ("Games/GBA/map.txt", b"Orbit.gba\tInside\n"),
         ],
     );
-    let found = Found { product: "cannoli".into(), root: home, ..Found::default() };
-    assert_eq!(read(&found).unwrap().entries[0].fields[&Field::Title], "Inside");
+    let found = Found { product: "cannoli".into(), root: home.clone(), ..Found::default() };
+    let library = read(&found).unwrap();
+    assert_eq!(library.entries[0].fields[&Field::Title], "Inside");
+    // It may as well be on the internal storage, so the person hears which folder was read.
+    let [note] = &library.notes[..] else { panic!("{:?}", library.notes) };
+    assert_eq!((note.code.as_str(), &note.path), ("assumed-folders", &Some(home.join("Games"))));
+    assert!(note.text.contains("/storage/emulated/0/Cannoli/Games"));
+}
+
+/// MinUI compares the exact file name, and of two lines NextUI's own reader took this one.
+#[test]
+fn a_space_after_the_file_name_makes_a_line_for_no_game_of_minui() {
+    let folder = "Roms/Game Boy Advance (GBA)";
+    for product in ["minui", "nextui"] {
+        let dir = card(&[
+            (&format!("{folder}/Orbit.gba"), "1"),
+            (&format!("{folder}/map.txt"), "Orbit.gba\tFirst\nOrbit.gba \tSpace\n"),
+        ]);
+        let title = open(&dir, product).entries[0].fields[&Field::Title].clone();
+        assert_eq!(title, "First", "{product}");
+    }
 }

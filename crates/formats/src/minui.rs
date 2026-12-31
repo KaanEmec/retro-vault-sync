@@ -63,22 +63,29 @@ impl MapLine {
     }
 }
 
-pub fn parse_map(bytes: &[u8]) -> Vec<MapLine> {
-    lines(bytes).filter_map(map_line).collect()
+pub fn parse_map(launcher: Launcher, bytes: &[u8]) -> Vec<MapLine> {
+    lines(launcher, bytes).filter_map(|line| map_line(launcher, line)).collect()
 }
 
-fn lines(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
+/// For Cannoli a lone `\r` ends a line too.
+fn lines(launcher: Launcher, bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
     bytes
         .strip_prefix(b"\xef\xbb\xbf")
         .unwrap_or(bytes)
-        .split(|&byte| byte == b'\n')
+        .split(move |&byte| byte == b'\n' || (byte == b'\r' && launcher == Launcher::Cannoli))
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter(|line| !line.is_empty())
 }
 
-fn map_line(line: &[u8]) -> Option<MapLine> {
+/// Cannoli ignores the space around both parts, and shows an empty title as nothing. For the MinUI
+/// family the file name has to be exact.
+fn map_line(launcher: Launcher, line: &[u8]) -> Option<MapLine> {
     let (file, title) = std::str::from_utf8(line).ok()?.split_once('\t')?;
-    (!file.is_empty() && !title.is_empty())
+    let (file, title, is_line) = match launcher {
+        Launcher::Minui => (file, title, !title.is_empty()),
+        Launcher::Cannoli => (file.trim(), title.trim(), true),
+    };
+    (is_line && !file.is_empty())
         .then(|| MapLine { file: file.to_string(), title: title.to_string() })
 }
 
@@ -91,6 +98,8 @@ pub struct MapEntry {
     pub title: Option<String>,
     /// Only for the MinUI family.
     pub hidden: bool,
+    /// The launcher has a name of its own for it, so a title that is the file name needs a line.
+    pub has_name: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -111,8 +120,8 @@ pub fn render_map(launcher: Launcher, existing: &[u8], entries: &[MapEntry]) -> 
         .collect();
     let ours = wanted.clone();
     let mut out = MapFile::default();
-    for line in lines(existing) {
-        match map_line(line).filter(|old| ours.contains_key(old.file.as_str())) {
+    for line in lines(launcher, existing) {
+        match map_line(launcher, line).filter(|old| ours.contains_key(old.file.as_str())) {
             Some(old) => {
                 if let Some(entry) = wanted.remove(old.file.as_str()) {
                     push_line(launcher, &mut out, entry, Some(&old));
@@ -144,7 +153,8 @@ fn push_line(launcher: Launcher, out: &mut MapFile, entry: &MapEntry, old: Optio
         Launcher::Cannoli => (title.as_str(), usize::MAX),
     };
     let mark = if entry.hidden { "." } else { "" };
-    if title.is_empty() || (!entry.hidden && launcher.shows(&entry.file, title)) {
+    let is_shown = !entry.hidden && !entry.has_name && launcher.shows(&entry.file, title);
+    if title.is_empty() || is_shown {
         return;
     }
     let room = max.saturating_sub(entry.file.len() + 1 + mark.len());
@@ -229,7 +239,7 @@ pub fn is_hidden_name(name: &str) -> bool {
 /// `Collections/<Name>.txt`: one path per line from the card root, in order. Paths of
 /// missing games are kept, so that they can be reported.
 pub fn parse_collection(bytes: &[u8]) -> Vec<String> {
-    lines(bytes).map(|line| String::from_utf8_lossy(line).into_owned()).collect()
+    lines(Launcher::Minui, bytes).map(|line| String::from_utf8_lossy(line).into_owned()).collect()
 }
 
 #[cfg(test)]

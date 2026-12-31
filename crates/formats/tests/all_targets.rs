@@ -153,7 +153,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let start = start.replace('\\', "/");
             paths.iter().filter_map(|path| path.strip_prefix(&start)).map(Into::into).collect()
         }
-        Writer::Minui => minui::parse_map(bytes).into_iter().map(|line| line.file).collect(),
+        Writer::Minui => minui::parse_map(minui::Launcher::Minui, bytes)
+            .into_iter()
+            .map(|line| line.file)
+            .collect(),
         Writer::SteamRomManager => {
             let start = format!("{root}/{roms}/");
             let items = steam_srm::read(bytes).unwrap();

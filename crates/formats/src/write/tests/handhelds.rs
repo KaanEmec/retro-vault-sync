@@ -365,6 +365,60 @@ mod cannoli_write {
         assert_eq!(card.text("Roms/MAME/map.txt"), map);
     }
 
+    /// Its own list has a set twice, and then the last line counts. Both parts are trimmed.
+    #[test]
+    fn arcade_names_that_cannoli_reads_are_the_ones_that_its_map_gets() {
+        const NAMES: &str =
+            "tide.zip\ttide\ntide.zip\tTide\n kelp.zip \t Kelp \r1943.zip\tMidway\n";
+        let files = [
+            ("Config/arcade_map.txt", NAMES),
+            ("Roms/MAME/tide.zip", ""),
+            ("Roms/MAME/kelp.zip", ""),
+        ];
+        let mut card = Card::with(&files);
+        // The title is the file name, but Cannoli has another name for it.
+        card.update("cannoli", None, &[arcade("1943.zip", &[(Field::Title, "1943")])]);
+        let map = "1943.zip\t1943\nkelp.zip\tKelp\ntide.zip\tTide\n";
+        assert_eq!(card.text("Roms/MAME/map.txt"), map);
+        // It has no other name for this one.
+        let out = Card::default().update(
+            "cannoli",
+            None,
+            &[arcade("1943.zip", &[(Field::Title, "1943")])],
+        );
+        assert!(out.files.is_empty() && out.notes.is_empty());
+        // It shows these titles by itself.
+        let same = arcade("kelp.zip", &[(Field::Title, "Kelp")]);
+        assert!(Card::with(&files).update("cannoli", None, &[same]).files.is_empty());
+    }
+
+    #[test]
+    fn an_arcade_map_of_cannoli_without_its_last_title_keeps_cannolis_names() {
+        let map = "Roms/MAME/map.txt";
+        let mut card = Card::with(&[
+            ("Config/arcade_map.txt", "moss.zip\tMoss Fighter\n"),
+            (map, "moss.zip\tMossy\n"),
+        ]);
+        card.update("cannoli", None, &[arcade("moss.zip", &[(Field::Title, "")])]);
+        assert_eq!(card.text(map), "moss.zip\tMoss Fighter\n");
+    }
+
+    /// `DirectoryLayout.kt` writes the list at the first start.
+    #[test]
+    fn arcade_games_exported_before_cannoli_ever_started_get_their_names_at_the_next_export() {
+        let games = [arcade("moss.zip", &[]), arcade("orbitk.zip", &[(Field::Title, "Orbit!")])];
+        let mut card = Card::default();
+        let out = card.update("cannoli", None, &games);
+        assert_eq!(codes(&out), ["settings-file-missing"]);
+        assert!(out.notes[0].text.ends_with("Start it once and export again."));
+        card.0.insert("Config/arcade_map.txt".into(), b"moss.zip\tMoss Fighter\n".into());
+        assert!(card.update("cannoli", None, &games).notes.is_empty());
+        let map = "orbitk.zip\tOrbit!\nmoss.zip\tMoss Fighter\n";
+        assert_eq!(card.text("Roms/MAME/map.txt"), map);
+        // With a title for every game, nothing is missing.
+        assert!(Card::default().update("cannoli", None, &games[1..]).notes.is_empty());
+    }
+
     #[test]
     fn a_hidden_game_is_shown_in_cannoli_and_its_mark_is_no_part_of_the_title() {
         let hidden = game("cannoli", "gba", "Orbit.gba", &[(Field::Hidden, "true")]);

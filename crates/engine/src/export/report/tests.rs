@@ -78,7 +78,7 @@ fn export_report_accounts_for_every_detail_and_picture() {
         let report = Report::new(&plan);
         let lost: HashSet<Field> = report.losses.iter().filter_map(|loss| loss.field).collect();
         for &field in Field::ALL {
-            // Cannoli changes only the title of a game with several discs, and this has one file.
+            // Cannoli changes only the title of a game with a folder of its own, and this has one file.
             let one_file_keeps = target.id == "cannoli" && field == Field::Title;
             let kept = target.field(field).is_some_and(|r| r.changed.is_none() || one_file_keeps);
             assert!(kept != lost.contains(&field), "{}: {field}", target.id);
@@ -137,7 +137,7 @@ fn export_report_names_a_title_that_cannoli_takes_from_the_folder() {
     let title = losses.iter().find(|loss| loss.field == Some(Field::Title)).unwrap();
     assert_eq!(
         title.text(),
-        "1 title changes: a game with several discs shows the name of its folder."
+        "1 title changes: a game with a folder of its own shows the name of that folder."
     );
     let example = title.example.as_ref().unwrap();
     assert_eq!((example.vault.as_str(), example.destination.as_str()), ("Voyage & Tide", "Voyage"));

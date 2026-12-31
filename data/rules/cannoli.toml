@@ -18,6 +18,7 @@ sources = [
   "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/settings/SettingsRepository.kt",
   "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/ArcadeTitleLookup.kt",
   "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/ArtworkLookup.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/DirectoryLayout.kt",
   "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/RomDirectoryWalker.kt",
   "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/RomNaming.kt",
   "https://cannoli.dev/documentation/directory-structure/",
@@ -64,7 +65,7 @@ path = "Art/{tag}/{stem}.png"
 formats = ["png"]
 
 [fields]
-title = { name = "map.txt", changed = "a game with several discs shows the name of its folder" }
+title = { name = "map.txt", changed = "a game with a folder of its own shows the name of that folder" }
 
 [moved_by]
 rom_directory = "Roms"
