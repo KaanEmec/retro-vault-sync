@@ -105,7 +105,11 @@ impl Output<'_> {
                 files.get(&name).into_iter().flatten().find(is_other).cloned()
             };
             let mut other = other_in(folder);
-            if other.is_none() && target.writer == Writer::Hyperspin {
+            // With files of ours in it, it is the folder of this same game.
+            let holds_ours = (self.destination.files)(&own_folder)
+                .iter()
+                .any(|file| (self.destination.is_ours)(&format!("{own_folder}/{file}")));
+            if other.is_none() && !holds_ours && target.writer == Writer::Hyperspin {
                 other = other_in(own_folder);
             }
             let why = match other {
