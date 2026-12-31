@@ -14,6 +14,8 @@ use crate::catalog::operations::OperationKind;
 use crate::drive::{self, Volume};
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::rules::{self, Target};
+use formats::write;
 use std::path::{Path, PathBuf};
 
 /// What a folder is to the vault.
@@ -97,6 +99,75 @@ pub fn move_here(vault: &Vault, destination: i64, folder: &Path) -> Result<Vec<P
         _ => None,
     };
     vault.catalog.move_destination(destination, &here, folder, token.as_deref())
+}
+
+/// What an emulator is chosen for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmulatorFor {
+    /// Every game of a console, by its id.
+    Console(String),
+    /// One game, by its release id. It comes before its console.
+    Game(i64),
+}
+
+/// Chooses the emulator of a console or a game for one app of a remembered destination, by the
+/// id of its target. `None` takes the choice back. Only a name that the target lists for the
+/// console is taken.
+pub fn choose_emulator(
+    vault: &Vault,
+    destination: i64,
+    app: &str,
+    of: EmulatorFor,
+    chosen: Option<String>,
+) -> Result<()> {
+    let catalog = &vault.catalog;
+    let target = rules::get(app).ok_or_else(|| Error::Invalid(format!("no rules for {app:?}")))?;
+    catalog.batch(|| {
+        let Destination { mut apps, .. } = catalog.destination(destination)?;
+        let Some(request) = apps.iter_mut().find(|request| request.target == app) else {
+            return Err(Error::Refused(format!("{} doesn't read this destination", target.name)));
+        };
+        let system = match &of {
+            EmulatorFor::Console(system) => system.clone(),
+            EmulatorFor::Game(release) => match catalog.releases(&[*release])?.pop() {
+                Some(release) => release.system,
+                None => return Err(Error::Refused("this game is no longer in the vault".into())),
+            },
+        };
+        if let Some(chosen) = &chosen {
+            check_choice(target, &system, &of, chosen)?;
+        }
+        let emulators = &mut request.emulators;
+        match (of, chosen) {
+            (EmulatorFor::Console(system), Some(chosen)) => {
+                emulators.consoles.insert(system, chosen);
+            }
+            (EmulatorFor::Console(system), None) => _ = emulators.consoles.remove(&system),
+            (EmulatorFor::Game(release), Some(chosen)) => {
+                emulators.games.insert(release, chosen);
+            }
+            (EmulatorFor::Game(release), None) => _ = emulators.games.remove(&release),
+        }
+        catalog.set_apps(destination, &apps)
+    })
+}
+
+fn check_choice(target: &Target, system: &str, of: &EmulatorFor, name: &str) -> Result<()> {
+    let offer = write::offer(target, system).map_err(Error::Refused)?;
+    if let (EmulatorFor::Console(_), Some(why)) = (of, offer.not_for_console) {
+        return Err(Error::Refused(why));
+    }
+    if !offer.emulators.contains(&name) {
+        return Err(Error::Refused(format!(
+            "{} doesn't list {name} for this console",
+            target.name
+        )));
+    }
+    let only_for_games = offer.only_for_games.into_iter().find(|(one, _)| *one == name);
+    if let (EmulatorFor::Console(_), Some((_, why))) = (of, only_for_games) {
+        return Err(Error::Refused(why));
+    }
+    Ok(())
 }
 
 /// Which remembered destination a folder is. Changes nothing.

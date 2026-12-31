@@ -119,7 +119,7 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
     let destination = Destination { read: &read, files: &names };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
-    render(target, Some(root), Some(command), games, &destination).unwrap()
+    render(target, Some(root), Some(command), games, &Default::default(), &destination).unwrap()
 }
 
 /// How often each game is in the list of its console, by what the launcher lists.

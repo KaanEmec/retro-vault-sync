@@ -170,6 +170,46 @@ pub fn with_pending_edits(
     Ok(list.with(edits))
 }
 
+/// The list with ES-DE's emulator for the whole console, as the label of one of its commands.
+/// ES-DE writes it beside `<gameList>` and also reads it inside. An empty label removes it, so
+/// that ES-DE takes its usual one.
+pub fn with_alternative_emulator(list: &[u8], label: &str) -> Result<Vec<u8>, ListError> {
+    let text = text(list)?;
+    let top = xml::elements(text)?;
+    let inside = top.iter().filter(|e| e.name == "gameList").flat_map(|e| &e.children);
+    let found = top.iter().chain(inside).find(|e| e.name == "alternativeEmulator");
+    let element = format!(
+        "<alternativeEmulator>\n\t<label>{}</label>\n</alternativeEmulator>",
+        xml::escape(label)
+    );
+    let (place, new) = match found {
+        Some(found) if label.is_empty() => {
+            let end = found.outer.end + usize::from(text[found.outer.end..].starts_with('\n'));
+            (found.outer.start..end, String::new())
+        }
+        None if label.is_empty() => return Ok(list.to_vec()),
+        Some(found) => match found.children.iter().find(|e| e.name == "label") {
+            Some(old) if xml::decode(&text[old.inner.clone()]) == label => {
+                return Ok(list.to_vec());
+            }
+            // Also `<label/>`.
+            Some(old) => (old.outer.clone(), format!("<label>{}</label>", xml::escape(label))),
+            // Also `<alternativeEmulator/>`.
+            None => (found.outer.clone(), element),
+        },
+        None => {
+            let list = top.iter().find(|e| e.name == "gameList").ok_or(ListError::NoList)?;
+            let at = list.outer.start;
+            (at..at, element + "\n")
+        }
+    };
+    let start = list.len() - text.len();
+    let mut out = list[..start + place.start].to_vec();
+    out.extend_from_slice(new.as_bytes());
+    out.extend_from_slice(&list[start + place.end..]);
+    Ok(out)
+}
+
 type Edit = (Range<usize>, String);
 
 struct Document<'a> {

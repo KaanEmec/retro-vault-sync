@@ -80,7 +80,8 @@ pub(super) fn build(
     let (mut drafts, losses, mut checker, hashes, (all_lists, game_lists)) =
         catalog.read(|| {
             let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
-            let checker = Checker::new(catalog, target, arcade)?;
+            let checker =
+                Checker::new(catalog, target, arcade, request.emulators.consoles.clone())?;
             let hashes = set_hashes(catalog, &checker, &drafts)?;
             let game_lists = game_lists::read(catalog, &request.game_lists)?;
             Ok((drafts, losses, checker, hashes, game_lists))
@@ -140,6 +141,7 @@ pub(super) fn build(
         checks,
         notices,
         notes: Vec::new(),
+        changed_choices: Vec::new(),
         blockers,
         request,
         gone: Vec::new(),
@@ -303,7 +305,10 @@ fn add_lists(
         lists::Rendered::LaunchCommand(example, why) => {
             plan.blockers.push(Blocker::LaunchCommand { example, why });
         }
-        lists::Rendered::Lists { lists, notes, pending, hidden, replaced } => {
+        lists::Rendered::Lists {
+            lists, notes, pending, hidden, replaced, changed_choices, ..
+        } => {
+            plan.changed_choices = changed_choices;
             let mut destination = Destination::new(&plan.places, rules, records, progress);
             let media =
                 plan.files.iter().enumerate().filter(|(_, f)| matches!(f.what, What::Media(_)));

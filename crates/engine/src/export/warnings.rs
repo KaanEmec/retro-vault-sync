@@ -15,6 +15,7 @@ use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
+use formats::write;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -67,6 +68,8 @@ pub(super) struct Checker<'a> {
     have: Vec<(Found, Option<StoredFile>)>,
     /// Console, emulator and region decide about system files, so each is worked out once.
     known: HashMap<(String, Option<&'static str>, String), Vec<Outcome>>,
+    /// Emulators chosen for whole consoles that the target takes, by console id.
+    consoles: BTreeMap<String, String>,
     copies: BTreeMap<String, StoredFile>,
     arcade: Option<Arc<SetList>>,
     /// Arcade sets that go along, by console.
@@ -98,6 +101,7 @@ impl<'a> Checker<'a> {
         catalog: &Catalog,
         target: &'a Target,
         arcade: Option<Arc<SetList>>,
+        consoles: BTreeMap<String, String>,
     ) -> Result<Self> {
         let mut have = Vec::new();
         let files = catalog.system_files()?;
@@ -108,10 +112,14 @@ impl<'a> Checker<'a> {
             let facts = Found { size: Some(file.size), ..facts(&use_.name, hashes) };
             have.push((facts, Some(file)));
         }
+        // The lists leave out a choice that the target would ignore, so the device uses its own.
+        let mut consoles = consoles;
+        consoles.retain(|system, name| write::console_refuses(target, system, name).is_none());
         Ok(Checker {
             target,
             have,
             known: HashMap::new(),
+            consoles,
             copies: BTreeMap::new(),
             arcade,
             sets: HashSet::new(),
@@ -135,7 +143,8 @@ impl<'a> Checker<'a> {
 
     pub fn check(&mut self, subject: &Subject, hashes: &[FileHash]) {
         let game = subject.game;
-        let emulator = emulator(self.target, subject.folder, &game.listed);
+        let console = self.consoles.get(&game.system).map(String::as_str);
+        let emulator = emulator(self.target, subject.folder, &game.listed, console);
         self.system_files(game, emulator, subject.region);
         self.format(subject, emulator);
         if let Some(name) = subject.lost_names.first() {
@@ -368,8 +377,13 @@ fn add(
 }
 
 /// The program that will start a game: the one chosen for it when the target knows such a
-/// choice, else the console's usual one.
-fn emulator(target: &Target, folder: &Folder, game: &ExportGame) -> Option<&'static str> {
+/// choice, else the one chosen for its console, else the console's usual one.
+fn emulator(
+    target: &Target,
+    folder: &Folder,
+    game: &ExportGame,
+    console_choice: Option<&str>,
+) -> Option<&'static str> {
     let chosen = |field: Field| {
         target.field(field)?;
         game.fields.get(&field).filter(|name| !name.is_empty())
@@ -377,8 +391,15 @@ fn emulator(target: &Target, folder: &Folder, game: &ExportGame) -> Option<&'sta
     // Boards such as CPS-1 are played by the arcade emulators.
     let console = if arcade::has_sets(&game.system) { "arcade" } else { &game.system };
     let known = |name: &str| players::emulator_id(console, name);
-    let core = chosen(Field::Core).and_then(|core| known(&format!("libretro/{core}")));
-    core.or_else(|| known(chosen(Field::Emulator)?)).or_else(|| known(folder.default_emulator))
+    // A core belongs to its emulator: `mednafen` with `psx` is no RetroArch core.
+    let own = match (chosen(Field::Emulator), chosen(Field::Core)) {
+        (Some(emulator), Some(core)) => Some(format!("{emulator}/{core}")),
+        (Some(emulator), None) => Some(emulator.clone()),
+        (None, Some(core)) => Some(format!("libretro/{core}")),
+        (None, None) => None,
+    };
+    let own = own.and_then(|name| known(&name));
+    own.or_else(|| known(console_choice?)).or_else(|| known(folder.default_emulator))
 }
 
 /// `scph5500.bin or scph5501.bin`.
