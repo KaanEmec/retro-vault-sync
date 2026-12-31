@@ -177,6 +177,14 @@ impl Catalog {
         })
     }
 
+    /// The card of this destination carries this token now.
+    pub(crate) fn set_token(&self, id: i64, token: &str) -> Result<()> {
+        self.batch(|| {
+            self.execute("UPDATE destinations SET token = ?2 WHERE id = ?1", (id, token))?;
+            self.take_token(id, Some(token))
+        })
+    }
+
     /// An export replaced the token of a card: the destination that had it has the new one.
     pub(crate) fn pass_token(&self, before: &str, token: &str) -> Result<()> {
         self.execute("UPDATE destinations SET token = ?2 WHERE token = ?1", [before, token])?;

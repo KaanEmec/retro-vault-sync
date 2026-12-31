@@ -42,6 +42,14 @@ pub fn run(vault: &Vault, plan: Plan, operation: i64, progress: &dyn Progress) -
 pub fn resume(vault: &Vault, operation: i64, progress: &dyn Progress) -> Result<Report> {
     let mut stored = journal::open(vault, operation, &journal::UNFINISHED)?;
     stored.check_same()?;
+    // A stop between the card's new token and the vault's note of it. Only this export gave the
+    // card that token, so it is the destination's card.
+    let written = Header::Written { vault: vault.id().into(), token: stored.token.clone() };
+    if let (Some(update), Some(token)) = (&stored.request.update, &stored.token)
+        && header(&stored.request.root) == written
+    {
+        vault.catalog.set_token(update.destination, token)?;
+    }
     // It only served the warnings, and those were answered.
     stored.request.arcade_list.take_if(|list| arcade_list::read(list).is_err());
     let plan = plan(vault, stored.request.clone(), progress)?;
@@ -471,15 +479,18 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    /// Whether the app's file is gone now. One that someone changed stays.
+    /// Whether the app's file is gone now. One that someone changed stays, and so does one whose
+    /// line in the record is for a game that stays.
     fn remove_ours(&mut self, path: &str) -> Result<bool> {
         let (at, below) = self.plan.places.split(path);
         let place = self.plan.places.within(path)?;
         match fs::metadata(&place) {
             Ok(found) if found.is_file() => {
                 let manifest = &self.records.own()[at];
-                if manifest.owner(below, &place, &found, self.progress)? == Owner::Someone {
-                    return Ok(false);
+                // Where case doesn't count, the line can be that of a chosen game's new file.
+                match manifest.owner(below, &place, &found, self.progress)? {
+                    Owner::App(entry) if self.plan.may_remove(entry) => {}
+                    _ => return Ok(false),
                 }
                 fs::remove_file(&place).at(&place)?;
             }
