@@ -17,6 +17,10 @@ The rules name no step for this target.
 - A console folder needs its short name in brackets, such as (GBA).
 - A console shows up only when the device has an emulator for that short name.
 
+### Game lists
+
+Each one goes to `Collections/{list}.txt`, with the games that are there.
+
 ## MyMinUI
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 20260805. [Rule file](../../data/rules/myminui.toml).
@@ -29,6 +33,10 @@ The rules name no step for this target.
 
 - A console folder needs its short name in brackets, such as (GBA).
 - A console shows up only when the device has an emulator for that short name.
+
+### Game lists
+
+Each one goes to `Collections/{list}.txt`, with the games that are there.
 
 ## NextUI
 
@@ -43,6 +51,10 @@ The rules name no step for this target.
 - A console folder needs its short name in brackets, such as (GBA).
 - A console shows up only when the device has an emulator for that short name.
 
+### Game lists
+
+Each one goes to `Collections/{list}.txt`, with the games that are there.
+
 ## PakUI
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 52dc699. [Rule file](../../data/rules/pakui.toml).
@@ -55,3 +67,7 @@ The rules name no step for this target.
 
 - A console folder needs its short name in brackets, such as (GBA).
 - A console shows up only when the device has an emulator for that short name.
+
+### Game lists
+
+Each one goes to `Collections/{list}.txt`, with the games that are there.

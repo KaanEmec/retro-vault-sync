@@ -18,6 +18,7 @@ sources = [
   "https://github.com/EmuELEC/EmuELEC/wiki",
 ]
 folders = "emuelec"
+game_lists = { none = "No source says where EmuELEC keeps collections." }
 file_systems = ["exFAT", "FAT32", "NTFS", "ext4"]
 lists = ["{folder}/gamelist.xml"]
 bios = "bios"

@@ -15,6 +15,7 @@ sources = [
 ]
 folders = "emudeck"
 console_emulator = "list"
+game_lists = { none = "ES-DE keeps its collections in its own folder in the home folder, and the Emulation folder has no link to it. Export to ES-DE to send game lists." }
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
 saves = ["Emulation/saves"]

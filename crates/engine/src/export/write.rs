@@ -2,15 +2,18 @@
 //! list ever names a file that isn't there.
 
 use super::artwork::{self, Fitted};
+use super::game_lists::{lists_there, members, switch, switch_file};
 use super::journal::{self, Stored, ready};
 use super::layout::split_type;
 use super::manifest::{Header, header};
 use super::plan::{incomplete, plan, present_games};
 use super::records::Records;
 use super::report::{Item, Report};
+use super::states::Destination;
 use super::transfer::{Bytes, forget_oldest, keep_old, put, remove_older, settle};
 use super::{
-    Answer, KEPT, Plan, PlannedFile, Reason, Source, State, What, emulators, first_of, lists, place,
+    Answer, KEPT, Plan, PlannedFile, Reason, Source, State, Switch, What, emulators, first_of,
+    lists, place,
 };
 use crate::catalog::operations::OperationState;
 use crate::drive::check_same;
@@ -189,8 +192,9 @@ impl<'a> Writer<'a> {
             let files = plan.files.iter().enumerate();
             files.filter(|(_, f)| wanted(f.what) && plan.is_written(f)).map(|(i, _)| i).collect()
         };
-        for index in of_kind(&self.plan, |what| !matches!(what, What::Media(_) | What::List)) {
-            let bytes = self.bytes(index);
+        let early = |what| !matches!(what, What::Media(_) | What::List | What::GameList);
+        for index in of_kind(&self.plan, early) {
+            let bytes = self.bytes(&self.plan.files[index].source);
             self.send_planned(index, bytes, report)?;
         }
         let media = of_kind(&self.plan, |what| matches!(what, What::Media(_)));
@@ -205,6 +209,7 @@ impl<'a> Writer<'a> {
         self.progress.report("lists", self.done, self.total, "");
         settle(&self.folders, &self.records)?;
         let stale = self.lists(report)?;
+        self.game_lists(report)?;
         self.given_up.extend(std::mem::take(&mut self.given_up_in_lists));
         settle(&self.folders, &self.records)?;
         if !self.replaced.is_empty() {
@@ -295,8 +300,8 @@ impl<'a> Writer<'a> {
         Ok(Reason::Failed { why: error.to_string() })
     }
 
-    fn bytes(&self, index: usize) -> Result<Bytes> {
-        Ok(match &self.plan.files[index].source {
+    fn bytes(&self, source: &Source) -> Result<Bytes> {
+        Ok(match source {
             Source::Bytes(bytes) => Bytes::Text(bytes.clone()),
             Source::Vault { path, sha256 } | Source::Picture { path, sha256, .. } => {
                 Bytes::File { path: self.vault.resolve(path)?, sha256: sha256.clone() }
@@ -309,7 +314,7 @@ impl<'a> Writer<'a> {
         let mut results = Vec::new();
         let mut jobs = Vec::new();
         for &index in indexes {
-            match self.bytes(index) {
+            match self.bytes(&self.plan.files[index].source) {
                 Ok(bytes) => jobs.push((index, bytes)),
                 Err(error) => results.push((index, Err(error))),
             }
@@ -407,6 +412,67 @@ impl<'a> Writer<'a> {
         }
         places.folders().try_for_each(|folder| forget_oldest(folder, &self.kept_in))?;
         Ok(stale)
+    }
+
+    /// The person's lists with exactly the games that arrived, and the launcher's settings that
+    /// show them after a yes of their own.
+    fn game_lists(&mut self, report: &mut Report) -> Result<()> {
+        if self.plan.game_lists.is_empty() {
+            return Ok(());
+        }
+        let members = members(&self.plan, |index| self.there[index]);
+        let lists: Vec<_> = members.into_iter().map(|(_, list)| list).collect();
+        let root = self.plan.request.root_on_device.as_deref();
+        let rendered = write::render_game_lists(&self.plan.target, root, &lists);
+        let rendered = rendered.map_err(|error| Error::Refused(error.to_string()))?;
+        let rules: Vec<_> = (self.plan.drives.iter())
+            .map(|on| place::name_rules(&on.file_system, &self.plan.target))
+            .collect();
+        let mut files = Vec::new();
+        let mut destination =
+            Destination::new(&self.plan.places, &rules, &self.records, self.progress);
+        for write::ListFile { path, bytes, .. } in rendered {
+            let planned = self.plan.files.iter().find(|file| file.path == path);
+            // A console's list of the same name went first.
+            let Some(planned) = planned.filter(|file| file.what == What::GameList) else {
+                continue;
+            };
+            let (size, source) = (bytes.len() as u64, Source::Bytes(bytes));
+            let mut file =
+                PlannedFile { size, source, reason: None, shown: None, ..planned.clone() };
+            destination.judge_list(&mut file)?;
+            files.push(file);
+        }
+        drop(destination);
+        let mut ours = Vec::new();
+        for file in files {
+            if file.state == State::Identical {
+                ours.push(file);
+            } else if self.plan.is_written(&file) {
+                let kept = match file.state {
+                    State::New => Ok(()),
+                    _ => self.keep_old(&file.path),
+                };
+                let bytes = kept.and_then(|()| self.bytes(&file.source));
+                if self.send(&file, bytes, report)? {
+                    ours.push(file);
+                }
+            }
+        }
+        if !self.plan.request.switch_on_lists {
+            return Ok(());
+        }
+        let names = lists_there(&self.plan, |file| ours.iter().any(|our| our.path == file.path));
+        let Some(Switch { path, names, .. }) =
+            switch(&self.plan.target, &self.plan.places, &names)?
+        else {
+            return Ok(());
+        };
+        if let Some(file) = switch_file(&self.plan.places, &path, &names)? {
+            let bytes = self.keep_old(&path).and_then(|()| self.bytes(&file.source));
+            self.send(&file, bytes, report)?;
+        }
+        Ok(())
     }
 
     /// In the place that the list lies in.

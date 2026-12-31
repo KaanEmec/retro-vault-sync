@@ -16,6 +16,7 @@ sources = [
 ]
 folders = "es-de-windows"
 console_emulator = "list"
+game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
 file_systems = ["NTFS", "exFAT", "FAT32"]
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 close = ["ES-DE.exe"]
@@ -24,6 +25,7 @@ help = [
   "ES-DE reads its lists only when it starts.",
   "If ES-DE uses another games or artwork folder than the usual one, choose that folder before the export.",
   "ES-DE has no BIOS folder. Each emulator looks in its own.",
+  "A new game list shows only once it is switched on in ES-DE's game collection settings.",
 ]
 not_established = ["Where saves are. Each emulator uses its own folder."]
 

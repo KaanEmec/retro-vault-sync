@@ -11,6 +11,7 @@ pub mod files;
 pub mod game_lists;
 pub(crate) mod manage;
 pub mod matches;
+pub mod online;
 pub mod operations;
 pub mod questions;
 pub mod releases;
@@ -33,7 +34,7 @@ use std::time::Duration;
 pub const FILE_NAME: &str = "library.sqlite";
 
 /// Migration steps. The index plus one is the schema version.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     concat!(include_str!("schema.sql"), include_str!("search.sql")),
     // The game lists that were read from a source, with whole paths.
     "CREATE TABLE source_lists (
@@ -94,6 +95,23 @@ const MIGRATIONS: &[&str] = &[
        token TEXT,
        remembered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
      );",
+    // Games waiting to be looked up at a site online, oldest first, so that a lookup goes on
+    // after the app was closed. What a site didn't find, by what it was asked, such as
+    // `sha1:<hex>`, is not asked again until `until`.
+    "CREATE TABLE online_queue (
+       id INTEGER PRIMARY KEY,
+       site TEXT NOT NULL,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       UNIQUE (site, release_id)
+     );
+     CREATE INDEX online_queue_release ON online_queue(release_id);
+     CREATE TABLE online_misses (
+       site TEXT NOT NULL,
+       asked TEXT NOT NULL,
+       until TEXT NOT NULL,
+       PRIMARY KEY (site, asked)
+     ) WITHOUT ROWID;
+     CREATE INDEX online_misses_until ON online_misses(until);",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

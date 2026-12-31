@@ -15,3 +15,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 2612. [R
 ### Games not showing up?
 
 - Use a folder name that muOS knows, or assign the folder on the device.
+
+### Game lists
+
+muOS keeps a list as one file for each game, named by a checksum of the game's path on the device. The app doesn't write them yet.

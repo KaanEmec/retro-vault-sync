@@ -9,6 +9,7 @@ sources = [
   "https://github.com/rulerofoz/AnotherStockMix/tree/a8f7628818df9a8c1e6c265988913b5bf1f2ac21/Emus",
 ]
 folders = "trimui"
+game_lists = { none = "TrimUI's own firmware has no collections of its own." }
 file_systems = ["FAT32"]
 bios = "RetroArch/.retroarch/system"
 saves = ["RetroArch/.retroarch/saves", "RetroArch/.retroarch/states"]

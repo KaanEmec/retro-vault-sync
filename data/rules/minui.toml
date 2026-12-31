@@ -9,6 +9,7 @@ sources = [
   "https://github.com/shauninman/MinUI/tree/dbf89435a5179788418ff3573042cf9c7e75d9e0",
 ]
 folders = "minui"
+game_lists = { path = "Collections/{list}.txt", line = "/{path}", reserved = ["map"], longest_line = 254 }
 file_systems = ["FAT32"]
 lists = ["Roms/{folder}/{dir}map.txt"]
 bios = "Bios/{tag}"

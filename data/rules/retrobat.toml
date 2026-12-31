@@ -17,6 +17,7 @@ folders = "retrobat"
 console_emulator = "emulationstation/.emulationstation/es_settings.cfg"
 # The card shows `psx.core` for a whole console. Nothing shows a key for the emulator there yet.
 console_core_only = true
+game_lists = { path = "emulationstation/.emulationstation/collections/custom-{list}.cfg", line = "./{path}" }
 file_systems = ["NTFS", "exFAT"]
 lists = [
   "roms/{folder}/gamelist.xml",
@@ -32,7 +33,10 @@ help = [
   "If RetroBat was open during the export, choose Update gamelists in its game settings.",
   "RetroBat before 8.4.1 calls the folder gameandwatch gw. Rename the folder there.",
 ]
-not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Whether a new game list shows before it is switched on in the game collection settings.",
+]
 
 media = [
   { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], guessed = true },

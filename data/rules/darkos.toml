@@ -16,6 +16,7 @@ sources = [
   "https://github.com/christianhaitian/EmulationStation-fcamod/blob/189b9f8266d3cfd4d9d03484451d7a0eaaadfdca/es-app/src/MetaData.cpp",
 ]
 folders = "darkos"
+game_lists = { none = "No source says where dArkOS keeps collections." }
 file_systems = ["exFAT", "FAT32", "NTFS", "ext4"]
 lists = ["{folder}/gamelist.xml"]
 bios = "bios"

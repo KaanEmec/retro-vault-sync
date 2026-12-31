@@ -4,6 +4,7 @@
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
+use super::game_lists;
 use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
@@ -74,13 +75,15 @@ pub(super) fn build(
     let common = common_rules(&rules);
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
-    let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
-        let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
-        let consoles = request.emulators.consoles.clone();
-        let checker = Checker::new(catalog, target, arcade, consoles)?;
-        let hashes = set_hashes(catalog, &checker, &drafts)?;
-        Ok((drafts, losses, checker, hashes))
-    })?;
+    let (mut drafts, losses, mut checker, hashes, (all_lists, game_lists)) =
+        catalog.read(|| {
+            let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
+            let checker =
+                Checker::new(catalog, target, arcade, request.emulators.consoles.clone())?;
+            let hashes = set_hashes(catalog, &checker, &drafts)?;
+            let game_lists = game_lists::read(catalog, &request.game_lists)?;
+            Ok((drafts, losses, checker, hashes, game_lists))
+        })?;
 
     if let Some(depth) = target.roms.max_depth {
         let games = drafts.iter().filter(|draft| draft.is_flattened).count();
@@ -139,6 +142,9 @@ pub(super) fn build(
         changed_choices: Vec::new(),
         blockers,
         request,
+        game_lists,
+        kept_in_lists: HashMap::new(),
+        switch: None,
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();
@@ -151,6 +157,7 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
+    game_lists::add(vault, &mut plan, &records, &rules, &all_lists, progress)?;
     plan.notices.extend(consoles::elsewhere(&plan));
     if plan.included().next().is_none() {
         plan.blockers.push(Blocker::NothingChosen);
@@ -204,7 +211,7 @@ fn check(
 }
 
 /// Notes which games each file is for, so that the record can tell them from other games later.
-fn name_games(vault: &str, games: &[PlannedGame], files: &mut [PlannedFile]) {
+pub(super) fn name_games(vault: &str, games: &[PlannedGame], files: &mut [PlannedFile]) {
     let mut sharing: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, game) in games.iter().enumerate() {
         game.shared.iter().for_each(|path| sharing.entry(path).or_default().push(index));

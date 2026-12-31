@@ -1235,6 +1235,17 @@ export const text = {
     vaultOnly: 'Vault only',
     mediaSize: (kind: MediaType, files: number, size: number) =>
       kind === 'video' ? `${count(files, 'video')} · ${bytes(size)}` : bytes(size),
+    gameLists: 'Game lists',
+    listEntries: (games: number, place: string) => `${count(games, 'game')} → ${place}`,
+    listMissing: (titles: string, games: number) =>
+      `${titles} ${games === 1 ? "isn't" : "aren't"} in this export.`,
+    addMissing: (games: number) => (games === 1 ? 'Export it too' : 'Export them too'),
+    listLeftOut: (title: string, reason: string) => `${title} stays behind: ${reason}`,
+    switchOn: (names: string, launcher: string) => `Switch ${names} on in ${launcher}`,
+    switchOnText: (place: string) =>
+      `This changes the launcher's settings in ${place}. Otherwise switch the lists on there.`,
+    switchMissing: (place: string) =>
+      `${place} isn't there yet. Start the launcher once, or switch the lists on there yourself.`,
 
     summary: 'Export summary',
     space: 'Space this export takes',
@@ -1458,6 +1469,25 @@ export const text = {
     add: 'Add',
     adding: (name: string) => `Adding ${name}…`,
     nothing: 'Choose a system for at least one list.',
+    downloadsTitle: 'Download a database',
+    downloadTitle: (name: string) => `Download ${name}?`,
+    downloadMore: 'Download…',
+    downloadingSource: (name: string) => `Downloading ${name}`,
+    licence: 'Licence',
+    from: 'From',
+    onlyApp: 'The request names only the app and its version. Nothing about your games is sent.',
+    loadingSources: 'Looking for databases…',
+    forVault:
+      'Only lists for the systems in this vault are downloaded. You see what a database brings before anything is added.',
+    noDownloads: 'No database that the app may download has lists for the systems in this vault.',
+    changed: 'A newer version is on its site.',
+    fromSite: 'From its own site',
+    refusesApps:
+      'These sites don’t let apps download. Download the file in your browser, then choose it here.',
+    openShort: 'Open its page',
+    openPage: (site: string) => `Open ${site} in the browser`,
+    opened: 'Opened in your browser.',
+    chooseDownloaded: 'Choose the downloaded file',
   },
 }
 

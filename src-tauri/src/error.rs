@@ -47,6 +47,8 @@ impl From<Error> for ApiError {
             Error::AlreadyOpen => "already_open",
             Error::Refused(_) => "refused",
             Error::Invalid(_) => "invalid",
+            Error::Wait { .. } => "wait",
+            Error::Private(_) => "private",
         };
         ApiError::new(kind, error.to_string())
     }

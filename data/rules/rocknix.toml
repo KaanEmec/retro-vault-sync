@@ -16,6 +16,7 @@ sources = [
   "https://github.com/ROCKNIX/rocknix.org/blob/78913c784c98152353e38d2870df92aabcf6f88f/docs/play/add-games.md",
 ]
 folders = "rocknix"
+game_lists = { none = "No source says where ROCKNIX keeps collections." }
 file_systems = ["exFAT", "FAT32", "ext4", "NTFS", "btrfs"]
 lists = ["roms/{folder}/gamelist.xml"]
 bios = "roms/bios"

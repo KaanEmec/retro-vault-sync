@@ -18,6 +18,7 @@ sources = [
   "https://github.com/libretro/RetroArch/blob/v1.22.2/frontend/drivers/platform_unix.c",
 ]
 folders = "vault"
+game_lists = { path = ".config/retroarch/playlists/{list}.lpl" }
 lists = [".config/retroarch/playlists/{libretro}.lpl"]
 bios = ".config/retroarch/system"
 saves = [".config/retroarch/saves", ".config/retroarch/states"]

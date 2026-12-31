@@ -22,6 +22,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 20230203
 - AmberELEC shows only consoles it has a folder for.
 - Files that macOS adds, such as ._Game.gba, show up as games. AmberELEC has a tool that removes them.
 
+### Game lists
+
+No source says where AmberELEC keeps collections.
+
 ### Not established
 
 - Whether WebP pictures and videos other than MP4 are shown.
@@ -47,6 +51,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v2.0.07.
 - The firmware shows only consoles it has a folder for.
 - Leave the other files in the console folders alone. Some emulators need them.
 
+### Game lists
+
+No source says where ArkOS keeps collections.
+
 ### Not established
 
 - Whether cards sold with cheap handhelds keep the name EASYROMS.
@@ -69,9 +77,14 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v43 to v
 - Batocera 42 calls three folders otherwise: odyssey2 is o2em, bbcmicro is bbc and astrocade is astrocde.
 - If the device takes its games from another drive, export to that drive.
 
+### Game lists
+
+Each one goes to `system/configs/emulationstation/collections/custom-{list}.cfg`, with the games that are there.
+
 ### Not established
 
 - Whether WebP pictures and videos other than MP4 are shown.
+- Whether a new game list shows before it is switched on in the game collection settings.
 
 ## dArkOS
 
@@ -92,6 +105,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v1117202
 - After Switch to SD2 for Roms, only the second card counts.
 - The firmware shows only consoles it has a folder for.
 - Leave the other files in the console folders alone. Some emulators need them.
+
+### Game lists
+
+No source says where dArkOS keeps collections.
 
 ### Not established
 
@@ -116,6 +133,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 03082026
 - The firmware shows only consoles it has a folder for.
 - Leave the other files in the console folders alone. Some emulators need them.
 
+### Game lists
+
+No source says where dArkOS keeps collections.
+
 ### Not established
 
 - Whether cards sold with cheap handhelds keep the name EASYROMS.
@@ -137,6 +158,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: v4.8. [R
 
 - EmuELEC shows only consoles it has a folder for.
 - If a USB drive with games is plugged in, EmuELEC ignores the games on its own card.
+
+### Game lists
+
+No source says where EmuELEC keeps collections.
 
 ### Not established
 
@@ -163,10 +188,15 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 20260511
 - A console without games stays hidden.
 - Windows and macOS show a card in Linux format as unformatted. Never format it. Export over the network instead.
 
+### Game lists
+
+Each one goes to `system/configs/emulationstation/collections/custom-{list}.cfg`, with the games that are there.
+
 ### Not established
 
 - Whether WebP pictures and videos other than MP4 are shown.
 - Which consoles each device can run.
+- Whether a new game list shows before it is switched on in the game collection settings.
 
 ## RetroPie
 
@@ -186,6 +216,11 @@ Not tried. Runs on: a device's card or drive, Linux. Rules taken from version: E
 - File types count with their exact case, such as .chd and .CHD.
 - Windows and macOS can't read RetroPie's own card. Export over the network instead.
 - The discs of a game with several discs are in a folder named .multi-disc, which EmulationStation lists only with Show hidden files on.
+- A new game list shows only once it is switched on in EmulationStation's game collection settings.
+
+### Game lists
+
+Each one goes to `.emulationstation/collections/custom-{list}.cfg`, with the games that are there.
 
 ### Not established
 
@@ -208,6 +243,10 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 20261202
 - The card has to be larger than 8 GB, or ROCKNIX ignores it.
 - The second card replaces the games on the first one, unless Merged Storage is on.
 - Windows and macOS can't read a device with a single card. Export over the network instead.
+
+### Game lists
+
+No source says where ROCKNIX keeps collections.
 
 ### Not established
 

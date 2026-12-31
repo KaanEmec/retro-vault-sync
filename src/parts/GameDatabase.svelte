@@ -10,10 +10,11 @@
   import { app } from '../lib/app.svelte'
   import { bytes } from '../lib/format'
   import { text } from '../lib/text'
-  import type { GameDatabase } from '../lib/types'
+  import type { DatabaseSource, GameDatabase } from '../lib/types'
   import AddDatabaseFile from './AddDatabaseFile.svelte'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
+  import DownloadDatabase from './DownloadDatabase.svelte'
   import Icon from './Icon.svelte'
   import Info from './Info.svelte'
   import Progress from './Progress.svelte'
@@ -30,6 +31,9 @@
   const words = text.gameDatabase
   let database = $state.raw<GameDatabase | null>(null)
   let removing = $state(false)
+  let choosing = $state(false)
+  /** The database the person said yes to, while it downloads and until it is added. */
+  let downloading = $state.raw<DatabaseSource | null>(null)
   let installedHere = $state(false)
 
   const shown = $derived(
@@ -197,12 +201,25 @@
       </div>
     {/if}
     <p class="apart">{words.apart}</p>
-    <Button icon="import" onclick={addFile}>{words.addFile}</Button>
+    <div class="line">
+      <Button icon="import" onclick={addFile}>{words.addFile}</Button>
+      <Button icon="network" onclick={() => (choosing = true)}>{words.downloadsTitle}</Button>
+    </div>
   </section>
 {/if}
 
 {#if !offer && app.databaseFile}
   <AddDatabaseFile path={app.databaseFile} onclose={() => (app.databaseFile = null)} />
+{:else if !offer && downloading}
+  <AddDatabaseFile source={downloading} onclose={() => (downloading = null)} />
+{:else if !offer && choosing}
+  <DownloadDatabase
+    ondownload={(source) => {
+      choosing = false
+      downloading = source
+    }}
+    onclose={() => (choosing = false)}
+  />
 {/if}
 
 {#if removing}

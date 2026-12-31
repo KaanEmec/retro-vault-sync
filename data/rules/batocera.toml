@@ -17,6 +17,7 @@ sources = [
 ]
 folders = "batocera"
 console_emulator = "system/batocera.conf"
+game_lists = { path = "system/configs/emulationstation/collections/custom-{list}.cfg", line = "./{path}" }
 lists = [
   "roms/{folder}/gamelist.xml",
   "system/configs/emulationstation/gamelists/{folder}/gamelist.xml",
@@ -32,7 +33,10 @@ help = [
   "Batocera 42 calls three folders otherwise: odyssey2 is o2em, bbcmicro is bbc and astrocade is astrocde.",
   "If the device takes its games from another drive, export to that drive.",
 ]
-not_established = ["Whether WebP pictures and videos other than MP4 are shown."]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Whether a new game list shows before it is switched on in the game collection settings.",
+]
 
 media = [
   { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/images/{dir}{stem}-image.{ext}", formats = ["png", "jpg"], guessed = true },

@@ -175,6 +175,11 @@ impl Manifest {
         self.entries.get(&key(path, &self.rules))?.last()
     }
 
+    /// The newest entry at each path.
+    pub fn newest_all(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.values().filter_map(|entries| entries.last())
+    }
+
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
     /// `token` is that of this export.
     pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {

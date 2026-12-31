@@ -22,6 +22,10 @@ export interface ApiError {
     /** The engine understood and declined, for example a wrong picture. The message says why. */
     | 'refused'
     | 'invalid'
+    /** A site online asked to wait. The message says until when. */
+    | 'wait'
+    /** A request online would have sent a path. The message says which game. */
+    | 'private'
     /** The three problems a source can have (see `scanSource`). */
     | 'source_empty'
     | 'source_unreadable'
@@ -316,6 +320,10 @@ export interface Provided {
   by: string
   /** UTC, such as `2026-01-01T00:00:00Z`. */
   at?: string
+  /** The site's own id of the game or picture, for a value fetched online. */
+  id?: string
+  /** The site's licence note, for a value fetched online. */
+  licence?: string
 }
 
 export interface SourceField {
@@ -829,6 +837,10 @@ export interface ExportRequest {
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
+  /** Ids of the game lists that go along. */
+  gameLists?: number[]
+  /** A yes to switching the lists on in the launcher's settings, which changes them. */
+  switchOnLists?: boolean
 }
 
 export interface ExportTotal {
@@ -879,6 +891,38 @@ export interface ExportPlan {
   notKnown: NotKnown[]
   /** `null` when no arcade game is chosen. */
   arcadeList: ArcadeList | null
+  /** Every game list of the vault, and what the chosen ones will be at the destination. */
+  gameLists: ExportList[]
+  /** The launcher's settings file, when it doesn't show some of the chosen lists yet. */
+  switch: ExportSwitch | null
+}
+
+export interface ExportList {
+  id: number
+  name: string
+  chosen: boolean
+  /** Where its file goes. */
+  place: string | null
+  /** Why it can't go along. */
+  why: string | null
+  /** How many games its file names. */
+  entries: number
+  missing: MissingGame[]
+}
+
+/** A game of a list that won't be at the destination. Without a reason the export can take it. */
+export interface MissingGame {
+  id: number
+  title: string
+  reason: string | null
+}
+
+export interface ExportSwitch {
+  place: string
+  /** The chosen lists that it doesn't show yet. */
+  names: string[]
+  /** Before the launcher's first start it isn't there, and nothing can be switched on. */
+  isThere: boolean
 }
 
 export interface ExportDrive {
@@ -1169,6 +1213,21 @@ export interface DatabaseFile {
   support: { name: string; sets: number }[]
   /** Files in it that are no list or could not be read. */
   skipped: { name: string; reason: string }[]
+}
+
+/** A database that the app may download from its own site, or one whose site refuses apps,
+ *  which the person downloads in the browser (`how` is `person`). */
+export interface DatabaseSource {
+  id: string
+  name: string
+  content: string
+  /** Where the app fetches it, or the page where the person does. */
+  address: string
+  licence: string
+  size: string
+  credit: string
+  how: 'redump' | 'libretro' | 'arcade' | 'mameRelease' | 'person'
+  site: string
 }
 
 /** The lists of one console, as their names call it. */

@@ -15,3 +15,7 @@ The rules name no step for this target.
 ### Games not showing up?
 
 - A game is named after its file. Titles and other details stay in the vault.
+
+### Game lists
+
+A plain folder has no lists.

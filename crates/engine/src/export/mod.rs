@@ -9,6 +9,7 @@ pub mod check;
 mod consoles;
 pub mod destinations;
 pub mod emulators;
+mod game_lists;
 mod gather;
 #[cfg(test)]
 mod given_up;
@@ -41,7 +42,7 @@ use formats::model::{ChangedThere, ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
@@ -74,6 +75,12 @@ pub struct Request {
     /// DAT file of the arcade sets that the destination's emulator takes.
     #[serde(default)]
     pub arcade_list: Option<PathBuf>,
+    /// The person's game lists that go along, by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_lists: Vec<i64>,
+    /// A yes to switching the lists on in the launcher's settings, which changes them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switch_on_lists: bool,
     /// Emulators the person chose for consoles and games at this destination.
     #[serde(default, skip_serializing_if = "Emulators::is_empty")]
     pub emulators: Emulators,
@@ -158,6 +165,48 @@ pub struct Plan {
     /// stays until its key is in [`Emulators::replace`].
     pub changed_choices: Vec<ChangedThere>,
     pub blockers: Vec<Blocker>,
+    /// The person's game lists that go along, in the order of the request.
+    pub game_lists: Vec<PlannedList>,
+    /// Games of the lists that this export leaves out and an earlier one left there, unchanged.
+    pub(crate) kept_in_lists: HashMap<i64, ExportGame>,
+    /// The launcher's settings file, when it doesn't show some of the lists yet.
+    pub switch: Option<Switch>,
+}
+
+/// One of the person's game lists, as it will be at the destination.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedList {
+    pub id: i64,
+    pub name: String,
+    /// Its file below the export root. `None` when it can't go along, and `why` says why.
+    pub path: Option<String>,
+    pub why: Option<String>,
+    /// Its games, in its order.
+    pub(crate) games: Vec<i64>,
+    /// How many games the file names.
+    pub entries: usize,
+    /// Its games that won't be at the destination.
+    pub missing: Vec<Missing>,
+}
+
+/// A game of a list that won't be at the destination.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Missing {
+    pub release: i64,
+    pub title: String,
+    /// Why it stays behind. `None` for a game that the person didn't choose for this export, which
+    /// comes along when it is added.
+    pub reason: Option<Reason>,
+}
+
+/// The launcher's settings file, which names the lists that it shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Switch {
+    pub path: String,
+    /// The lists of this export that it doesn't show yet.
+    pub names: Vec<String>,
+    /// The file is there. Before the launcher's first start it isn't, and nothing can be switched on.
+    pub is_there: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -225,6 +274,8 @@ pub enum What {
     Marker,
     Media(MediaType),
     List,
+    /// One of the person's game lists, which is a whole file of its own.
+    GameList,
 }
 
 formats::named_enum! {
@@ -290,6 +341,8 @@ pub enum Reason {
     /// Damaged, or the system refuses it.
     UnreadableThere,
     UnreadableList,
+    /// The path of a game is longer than a line that the launcher reads in a list.
+    LineTooLong,
     Failed {
         why: String,
     },
@@ -327,6 +380,7 @@ impl Reason {
             ),
             Reason::UnreadableThere => "This file is there and can't be read.".into(),
             Reason::UnreadableList => "The list can't be read, so it stays as it is.".into(),
+            Reason::LineTooLong => "Its path is longer than the launcher reads in a list.".into(),
             Reason::Failed { why } => why.clone(),
         }
     }
@@ -348,6 +402,7 @@ impl Reason {
             Reason::FolderThere | Reason::FileThere { .. } => "file and folder with one name",
             Reason::UnreadableThere => "unreadable at the destination",
             Reason::UnreadableList => "unreadable list",
+            Reason::LineTooLong => "path too long for the list",
             Reason::Failed { .. } => "not written",
         }
     }

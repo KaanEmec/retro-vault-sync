@@ -18,6 +18,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use tempfile::NamedTempFile;
 
+use super::database_sources::Downloaded;
 use super::write::{self, ListRow, SCHEMA};
 use crate::error::IoPath;
 use crate::progress::Progress;
@@ -38,6 +39,15 @@ pub struct Prepared {
     staged: NamedTempFile,
     /// The game lists of each console.
     lists: HashMap<String, Vec<i64>>,
+    /// What the sites said of the downloaded files, remembered once it is added.
+    pub(super) downloaded: Option<Downloaded>,
+}
+
+impl Prepared {
+    /// For a download, what to remember once it is added: [`Downloaded::remember`].
+    pub fn take_downloaded(&mut self) -> Option<Downloaded> {
+        self.downloaded.take()
+    }
 }
 
 /// The lists of one console, as their names call it.
@@ -116,6 +126,20 @@ fn is_id(id: &str) -> bool {
 /// until then, and the staged copy goes when the answer is dropped. One file is read at a time:
 /// a read removes what an earlier one left, also after a crash.
 pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepared> {
+    let name = file_name(&path.to_string_lossy()).to_string();
+    let notice = format!("Added from {name} on this computer");
+    read_files(&name, &notice, &[path.to_path_buf()], folder, progress)
+}
+
+/// [`read`] for several files that come as one database, such as the lists of a download.
+/// `notice` goes into each list, for the credits.
+pub(crate) fn read_files(
+    name: &str,
+    notice: &str,
+    paths: &[PathBuf],
+    folder: &Path,
+    progress: &dyn Progress,
+) -> Result<Prepared> {
     fs::create_dir_all(folder).at(folder)?;
     // What a read left that the app could not finish.
     for entry in fs::read_dir(folder).at(folder)?.flatten() {
@@ -124,7 +148,6 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
         }
     }
     let staged = tempfile::Builder::new().prefix(STAGED).tempfile_in(folder).at(folder)?;
-    let name = file_name(&path.to_string_lossy()).to_string();
     let db = Connection::open(staged.path()).map_err(failed)?;
     // A staged file that is cut off is thrown away, so it needs no journal.
     db.execute_batch("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;")
@@ -132,11 +155,16 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
         .and_then(|()| db.execute_batch(DETAILS))
         .and_then(|()| db.execute_batch("BEGIN"))
         .map_err(failed)?;
-    let mut reading = Reading::new(&db, &name);
+    let mut reading = Reading::new(&db, name, notice);
     // A zip says how large its members are, but it can lie. The budget counts what was read.
     let mut unpacked = 0;
-    if extension(&name) == "zip" {
-        let broken = |e: zip::result::ZipError| Error::Invalid(format!("{name}: {e}"));
+    for path in paths {
+        let file = file_name(&path.to_string_lossy()).to_string();
+        if extension(&file) != "zip" {
+            reading.one(&file, BufReader::new(File::open(path).at(path)?))?;
+            continue;
+        }
+        let broken = |e: zip::result::ZipError| Error::Invalid(format!("{file}: {e}"));
         let mut archive = zip::ZipArchive::new(File::open(path).at(path)?).map_err(broken)?;
         let total = archive.len() as u64;
         // One member at a time, straight from the zip: a pack is never unpacked.
@@ -157,8 +185,6 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
                 Err(e) => reading.skipped.push(Skipped { name, reason: e.to_string() }),
             }
         }
-    } else {
-        reading.one(&name, BufReader::new(File::open(path).at(path)?))?;
     }
     let Reading { consoles, lists, support, skipped, .. } = reading;
     db.execute_batch("COMMIT").map_err(failed)?;
@@ -169,7 +195,9 @@ pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepa
     }
     let consoles =
         consoles.into_values().map(|(console, games)| Console { games: games.len(), ..console });
-    Ok(Prepared { name, consoles: consoles.collect(), support, skipped, staged, lists })
+    let name = name.to_string();
+    let consoles = consoles.collect();
+    Ok(Prepared { name, consoles, support, skipped, staged, lists, downloaded: None })
 }
 
 /// Details of sets by name, from support files. Only added files have them: the project's
@@ -226,6 +254,8 @@ struct Reading<'a> {
     db: &'a Connection,
     /// The added file, which every list names as its source.
     source: &'a str,
+    /// Where the lists came from and on which terms.
+    notice: &'a str,
     /// By name, with the games of its lists.
     consoles: BTreeMap<String, (Console, HashSet<String>)>,
     lists: HashMap<String, Vec<i64>>,
@@ -234,9 +264,10 @@ struct Reading<'a> {
 }
 
 impl<'a> Reading<'a> {
-    fn new(db: &'a Connection, source: &'a str) -> Self {
-        let (consoles, lists) = (BTreeMap::new(), HashMap::new());
-        Reading { db, source, consoles, lists, support: Vec::new(), skipped: Vec::new() }
+    fn new(db: &'a Connection, source: &'a str, notice: &'a str) -> Self {
+        let (consoles, lists, support, skipped) =
+            (BTreeMap::new(), HashMap::new(), Vec::new(), Vec::new());
+        Reading { db, source, notice, consoles, lists, support, skipped }
     }
 
     /// One file, or one member of a zip. A file that is no list is named and skipped.
@@ -266,8 +297,7 @@ impl<'a> Reading<'a> {
 
     fn add_list(&self, name: &str, header: &Header, system: Option<&str>) -> Result<i64> {
         let date = if header.date.is_empty() { &header.version } else { &header.date };
-        let notice = format!("Added from {} on this computer", self.source);
-        let (source, version, notice) = (self.source, header.version.as_str(), notice.as_str());
+        let (source, version, notice) = (self.source, header.version.as_str(), self.notice);
         let row = ListRow { source, name, version, date, notice, system };
         write::add_list(self.db, &row).map_err(failed)
     }

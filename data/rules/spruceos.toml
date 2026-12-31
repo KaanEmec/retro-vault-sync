@@ -10,6 +10,7 @@ sources = [
   "https://github.com/spruceUI/spruceOS/wiki",
 ]
 folders = "spruceos"
+game_lists = { none = "No source says how spruceOS's Collections/collections.json names a game's file, so the app doesn't write it yet." }
 file_systems = ["FAT32"]
 lists = ["Roms/{folder}/miyoogamelist.xml", "Roms/{folder}/gamelist.xml"]
 bios = "BIOS"

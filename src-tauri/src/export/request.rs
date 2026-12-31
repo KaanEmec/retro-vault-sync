@@ -47,13 +47,15 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
         answers: request.answers.iter().map(|a| (a.path.clone(), a.answer.clone())).collect(),
         arcade_list,
+        game_lists: request.game_lists.clone(),
+        switch_on_lists: request.switch_on_lists,
         // Only a remembered destination has them, and the window has none yet.
         emulators: Default::default(),
     }
 }
 
-/// What the person chose for an earlier export. Conflicts and risks are asked about again,
-/// because the destination has changed since.
+/// What the person chose for an earlier export. Conflicts, risks and switching lists on are asked
+/// about again, because the destination has changed since.
 pub fn choices(request: Request) -> ExportRequest {
     let is_included = |kind: &MediaType| !request.without.contains(kind);
     ExportRequest {
@@ -66,5 +68,8 @@ pub fn choices(request: Request) -> ExportRequest {
         scope: request.scope,
         answers: Vec::new(),
         accepted_risks: Vec::new(),
+        game_lists: request.game_lists,
+        // It changes the launcher's settings, so it is asked again.
+        switch_on_lists: false,
     }
 }

@@ -10,6 +10,7 @@ sources = [
   "https://github.com/tenlevels/PakUI/tree/52dc699f28fefa1489ddf9c9a7addd2163633271",
 ]
 folders = "pakui"
+game_lists = { path = "Collections/{list}.txt", line = "/{path}", reserved = ["map"], longest_line = 254 }
 file_systems = ["FAT32"]
 lists = ["Roms/{folder}/{dir}map.txt"]
 bios = "Bios/{tag}"
