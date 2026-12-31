@@ -40,7 +40,7 @@ impl Name {
         // Bounds the work when many footers point into a huge file.
         let rest = &rest[..rest.len().min(MAX_NAME)];
         let length = match wide {
-            true => rest.chunks_exact(2).position(|c| c == [0, 0]).map(|i| i * 2),
+            true => rest.as_chunks().0.iter().position(|c| *c == [0, 0]).map(|i| i * 2),
             false => rest.iter().position(|&b| b == 0),
         };
         // A name at the very end may lack its zero.
@@ -54,7 +54,7 @@ impl Name {
         if !self.wide {
             return String::from_utf8_lossy(raw).into_owned();
         }
-        let units = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+        let units = raw.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c));
         char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
     }
 }
