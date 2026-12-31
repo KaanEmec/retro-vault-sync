@@ -169,11 +169,12 @@
       <div class="kicker">{text.export.formatKicker}</div>
       <h3>{text.export.formatTitle}</h3>
       {#if destination?.detected && !task.refusal}
-        {const { name, version, evidence } = $derived(destination.detected)}
+        {const { name, version, evidence, others } = $derived(destination.detected)}
         <p>
           {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
         </p>
         <small>{text.export.evidence(evidence.join(', '))}</small>
+        {#if others.length}<p>{text.export.others(...others)}</p>{/if}
       {:else}
         <p>{text.export.chooseFormat}</p>
       {/if}

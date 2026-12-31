@@ -145,8 +145,8 @@ impl Records {
         self.own.iter().try_for_each(Manifest::sync)
     }
 
-    pub fn save(&self, vault: &str) -> Result<()> {
-        self.own.iter().try_for_each(|manifest| manifest.save(vault))
+    pub fn save(&mut self, vault: &str) -> Result<()> {
+        self.own.iter_mut().try_for_each(|manifest| manifest.save(vault))
     }
 }
 

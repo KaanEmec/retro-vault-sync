@@ -14,3 +14,4 @@ msx	knulli		None. KNULLI sorts MSX games by model into other folders.
 *	garlicos		Not known. The card says it in CFW/config/coremapping.json.
 *	console-launcher		Not known. Console Launcher publishes no default.
 *	neostation		Not known. NeoStation marks no core as its default.
+*	cannoli		None. Cannoli has no core for it and opens an app on the device.

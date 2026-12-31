@@ -179,17 +179,18 @@ fn export_plan_never_puts_two_games_under_one_name() {
 #[test]
 fn export_plan_names_follow_the_drive_also_in_playlists_and_artwork() {
     let (dir, vault) = vault();
-    let list = put(&vault, FileKind::Rom, "roms/psx/Who?/Who?.m3u", b"Who? 1.chd\nWho? 2.chd\n");
+    let list = put(&vault, FileKind::Rom, "roms/psx/Who_/Who_.m3u", b"Who? 1.chd\nWho? 2.chd\n");
     let mut parts = vec![part("Who?.m3u", list, Role::Playlist)];
     for disc in [1, 2] {
         let name = format!("Who? {disc}.chd");
-        let id = put(&vault, FileKind::Rom, &format!("roms/psx/Who?/{name}"), name.as_bytes());
+        let id =
+            put(&vault, FileKind::Rom, &format!("roms/psx/Who_/Who_ {disc}.chd"), name.as_bytes());
         parts.push(crate::catalog::releases::NewPart {
             disc: Some(disc),
             ..part(&name, id, Role::Disc)
         });
     }
-    let cover = put(&vault, FileKind::Media, "media/psx/covers/Who?.png", b"cover");
+    let cover = put(&vault, FileKind::Media, "media/psx/covers/Who_.png", b"cover");
     let release =
         NewRelease { parts, media: vec![media(cover, MediaType::Cover)], ..game("psx", "Who?") };
     vault.catalog.add_release(&release).unwrap();
@@ -207,10 +208,12 @@ fn export_plan_names_follow_the_drive_also_in_playlists_and_artwork() {
 fn export_plan_leaves_out_a_game_whose_own_files_would_get_one_name() {
     let (dir, vault) = vault();
     let mut parts = Vec::new();
-    for (name, role) in
-        [("Tide.cue", Role::Entry), ("Tide?.bin", Role::Track), ("Tide*.bin", Role::Track)]
-    {
-        let id = put(&vault, FileKind::Rom, &format!("roms/psx/Tide/{name}"), name.as_bytes());
+    for (name, stored, role) in [
+        ("Tide.cue", "Tide.cue", Role::Entry),
+        ("Tide?.bin", "Tide_.bin", Role::Track),
+        ("Tide*.bin", "Tide_ (2).bin", Role::Track),
+    ] {
+        let id = put(&vault, FileKind::Rom, &format!("roms/psx/Tide/{stored}"), name.as_bytes());
         parts.push(part(name, id, role));
     }
     vault.catalog.add_release(&NewRelease { parts, ..game("psx", "Tide") }).unwrap();

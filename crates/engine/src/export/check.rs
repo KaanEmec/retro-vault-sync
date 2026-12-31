@@ -227,7 +227,8 @@ mod tests {
             let below = path.strip_prefix(&now.mount).or_else(|_| path.strip_prefix("/"));
             then.mount.join(below.unwrap())
         };
-        let real = card.canonicalize().unwrap();
+        // Windows writes a canonical path in a form without the drive's own folder.
+        let real = if cfg!(windows) { card.clone() } else { card.canonicalize().unwrap() };
         let entry = formats::model::SourceEntry {
             key: "gb/Orbit.gb".into(),
             folder: "gb".into(),

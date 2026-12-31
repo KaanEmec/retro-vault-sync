@@ -308,6 +308,12 @@ def pakui():
     cores["THIRTYTWOX"] = cores.pop("THIRTYWOX")   # misspelt in the list
     return [e._replace(emulator=e.emulator or cores.get(e.folder[e.folder.rindex("(") + 1:-1], "")) for e in minui("pakui")]
 
+def cannoli():
+    """Folders are plain tags. A console without a core opens in an app on the device."""
+    platforms = json.loads(read(paths("cannoli", "app/src/main/assets/platforms.json")[0]))
+    core = lambda platform: platform.get("core", "").replace("_libretro", "")
+    return [Entry(tag, [tag], "", f"libretro/{core(p)}" if core(p) else "") for tag, p in platforms.items()]
+
 def muos():
     """Any alias works as a folder name. The artwork folder has its own name."""
     def default(m):
@@ -392,6 +398,8 @@ AMBIGUOUS = {
 # Folder names that only launchers without a sign use. In another library they are no hint, so they are no aliases.
 OWN_NAMES = {"appleii": "apple2", "elektor": "tvgc", "g7400": "videopacplus", "gcn": "gc", "genesismsu": "megadrive",
              "master": "mastersystem", "namcops2": "namco2x6", "scd": "segacd", "tgcd": "pcenginecd", "vita": "psvita"}
+# A name that one launcher alone uses for another console: its PC games are Windows games, for GameNative and GameHub.
+NAMES_OF_ONE = {("cannoli", "pc"): "windows"}
 
 def without_a_sign():
     """The tables of launchers that the app never recognises. `systems::recognised_folders` leaves them out too."""
@@ -404,6 +412,7 @@ WITHOUT_A_SIGN = without_a_sign()
 
 def resolve(target, name):
     n = tag(name)
+    if (target, n) in NAMES_OF_ONE: return [NAMES_OF_ONE[target, n]]
     if n in OWN_NAMES and target in WITHOUT_A_SIGN: return [OWN_NAMES[n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
@@ -498,6 +507,7 @@ FOLDER_SETS = {
     "nextui": lambda: minui("nextui"),
     "myminui": lambda: minui("myminui"),
     "pakui": pakui,
+    "cannoli": cannoli,
     "spruceos": spruceos,
     "allium": allium,
     "koriki": koriki,

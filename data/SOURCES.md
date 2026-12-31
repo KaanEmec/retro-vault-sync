@@ -103,6 +103,7 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | nextui | https://github.com/LoveRetro/NextUI | b6ec1343c0a2636ddaf2502fde52cff237c67377 | PolyForm Noncommercial 1.0.0 |
 | myminui | https://github.com/Turro75/MyMinUI | 2d73a4662cd5d07bbd1127a62394106b1f141de9 | none stated |
 | pakui | https://github.com/tenlevels/PakUI | 52dc699f28fefa1489ddf9c9a7addd2163633271 | empty licence file |
+| cannoli | https://github.com/CannoliHQ/cannoli | 7755e376b6add0bbd25ea19104c368b7a40b979f | GPL-3.0 |
 | muos | https://github.com/MustardOS/mustardos.github.io | e094162355f44cb3f6e58737eaa60304ea1a71e0 | MIT |
 | anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
 | garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |
