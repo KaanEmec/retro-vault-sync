@@ -46,7 +46,7 @@ fn export_report_accounts_for_every_detail_and_picture() {
     let value = |field| match field {
         Field::Title => long.trim(),
         Field::Rating => "0.86",
-        Field::ReleaseDate => "1998",
+        Field::ReleaseDate => "1998-10",
         Field::LastPlayed => "2024-05-06T07:08:09",
         Field::Players => "1-4",
         Field::Hidden | Field::Favorite | Field::KidGame | Field::Completed | Field::Broken => {
