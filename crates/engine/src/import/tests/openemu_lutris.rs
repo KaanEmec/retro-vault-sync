@@ -94,7 +94,9 @@ fn a_game_outside_the_openemu_library_comes_with_its_discs_and_nothing_else() {
     assert_eq!(parts, expected);
     assert_eq!(source.games.len(), 3);
     let told = format!("{:?} {:?} {:?}", source.notes, source.loose, source.saves);
-    assert!(!told.contains("Moss") && !told.contains("Taxes"), "{told}");
+    assert!(!told.contains("Taxes"), "{told}");
+    let left_out: Vec<_> = source.notes.iter().filter(|note| note.code == "not-listed").collect();
+    assert!(left_out[0].text.starts_with("Files here that the launcher doesn't list: 2"));
 }
 
 /// The newest changes of a program that is still open are in the file beside its database.
@@ -347,9 +349,21 @@ fn discs_of_two_consoles_with_one_name_stay_two_games() {
     assert_eq!(found(&source), expected);
 }
 
+/// Their names say nothing, but Lutris lists them as the disks of one game.
+#[test]
+fn the_disks_of_one_lutris_game_are_one_game() {
+    let home = tempdir().unwrap();
+    let files: [(&str, &[u8]); 2] = [("Games/front.st", b"a"), ("Games/back.st", b"b")];
+    lutris(home.path(), &[["Kelp", "hatari", "Atari ST", "", ""]], &files);
+    let settings = b"game:\n  disk-a: ~/Games/front.st\n  disk-b: ~/Games/back.st\n";
+    write(home.path(), ".config/lutris/games/Kelp.yml", settings);
+    let source = read(home.path());
+    let expected = [("Games/front.st", Some("atarist"), vec!["front.st", "back.st"])];
+    assert_eq!(found(&source), expected);
+}
+
 /// The sets that an arcade game doesn't start without lie beside it, but Lutris names only one.
 #[test]
-#[ignore = "waits for the needed sets of J14.2"]
 fn an_arcade_game_of_lutris_brings_the_sets_that_it_needs() {
     let home = tempdir().unwrap();
     super::arcade_import::library(&home.path().join("Games"), true);

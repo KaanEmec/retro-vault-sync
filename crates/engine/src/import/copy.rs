@@ -527,7 +527,9 @@ impl<'a> Run<'a> {
                 Err(stop) => return Err(stop),
             };
             let source = Some(self.source_id);
-            let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
+            let mut media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
+            // A region folder says more than a name.
+            media.region = picture.region.clone().or(media.region);
             found.push((media, slot));
         }
         Ok(found)

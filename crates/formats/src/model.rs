@@ -143,6 +143,9 @@ pub struct SourceLibrary {
     /// the games in `entries` are read there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listed_only: Vec<PathBuf>,
+    /// Media with a name that is only nearly that of a game, so the person decides.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loose: Vec<SourceMedia>,
 }
 
 /// One folder of games in the source.
@@ -167,6 +170,10 @@ pub struct SourceEntry {
     /// several.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
+    /// The disc number and file of each disc, in order, when the source itself says which files
+    /// are the discs of this game. Otherwise their names tell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discs: Vec<(u32, PathBuf)>,
     pub fields: Fields,
     /// The source's own text of `fields` that were converted, such as a rating.
     #[serde(default, skip_serializing_if = "Fields::is_empty")]
@@ -183,6 +190,9 @@ pub struct SourceMedia {
     /// The source doesn't say what the picture shows, so the kind is a guess.
     #[serde(default)]
     pub guessed: bool,
+    /// The region the source files the picture under, such as `USA`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

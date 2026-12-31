@@ -389,6 +389,27 @@ def console_launcher():
     index = json.loads(read(paths("console-launcher", "platforms/index.json")[0]))
     return [Entry(p["platformShortname"], [p["platformShortname"]]) for p in index["platformList"]]
 
+# RomM's platforms for a machine, a region or a kind of game that we count to a console with a platform of its own.
+ROMM_OTHERS = {"apple", "atmos", "c16", "famicom", "fba", "mame-advmame", "msx2plus", "naomigd", "odyssey", "pc-8000",
+               "psp-minis", "sfam"}
+
+def romm():
+    """A platform's folder has RomM's own name for it, the slug, or one of the names RomM also takes. Where such a name
+    is another console here, as cps1 is one of the names for arcade, that console gets the folder with this name.
+    Most of the 500 platforms are none of our consoles."""
+    slugs = dict(re.findall(r'^    (\w+) = "([^"]+)"', read(paths("romm", "backend/utils/platform_slugs.py")[0]), re.M))
+    aliases = re.findall(r'^    "([^"]+)": UPS\.(\w+),', read(paths("romm", "backend/utils/platform_aliases.py")[0]), re.M)
+    main, others = [], {}
+    for slug in slugs.values():
+        names = [slug, *(name for name, platform in aliases if slugs[platform] == slug and (name not in LEFT_OUT or ("romm", name) in NAMES_OF_ONE))]
+        consoles = {name: resolve("romm", name)[0] for name in names if resolve("romm", name)}
+        if not consoles or slug in ROMM_OTHERS: continue
+        console = consoles.get(slug) or next(iter(consoles.values()))
+        main.append((console, Entry(slug, [n for n in names if consoles.get(n, console) == console])))
+        for name, other in consoles.items():
+            if other != console and (other not in others or name == other): others[other] = Entry(name, [name])
+    return [entry for _, entry in main] + [entry for c, entry in others.items() if c not in dict(main)]
+
 
 # --- Which console a folder belongs to
 
@@ -408,17 +429,21 @@ for row in NAMES.values():
     for n in [row["id"], *filter(None, row["aliases"].split(","))]: OWNER[n].append(row["id"])
 # Folder names that mean different consoles on different launchers.
 AMBIGUOUS = {
-    "ngc": {"ngpc": "crossmix allium lemuroid"},   # elsewhere people use it for GameCube
+    "ngc": {"ngpc": "crossmix allium lemuroid", "gc": "romm"},   # elsewhere people use it for GameCube
     "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec recalbox neostation console-launcher",
-             "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
+             "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos romm"},
+    "browser": {"flash": "romm"},   # elsewhere it may hold anything
     "rpgmaker": {"easyrpg": "neostation console-launcher"},   # elsewhere it can be a newer RPG Maker
 }
 
 # Folder names that only launchers without a sign use. In another library they are no hint, so they are no aliases.
 OWN_NAMES = {"appleii": "apple2", "elektor": "tvgc", "g7400": "videopacplus", "gcn": "gc", "genesismsu": "megadrive",
              "master": "mastersystem", "namcops2": "namco2x6", "scd": "segacd", "tgcd": "pcenginecd", "vita": "psvita"}
-# A name that one launcher alone uses for another console: its PC games are Windows games, for GameNative and GameHub.
-NAMES_OF_ONE = {("cannoli", "pc"): "windows"}
+# A name that one launcher alone uses for another console: Cannoli's PC games are Windows games, for GameNative and
+# GameHub, and RomM's platform_aliases.py says the same of pc. Elsewhere gzdoom is an engine for one game. NeoStation
+# knows sega-pico too, but lists pico first.
+NAMES_OF_ONE = {("cannoli", "pc"): "windows", ("romm", "pc"): "windows", ("romm", "gzdoom"): "doom",
+                ("romm", "sega-pico"): "segapico"}
 
 def without_a_sign():
     """The tables of launchers that the app never recognises. `systems::recognised_folders` leaves them out too."""
@@ -477,7 +502,9 @@ def folder_table(target, entries):
         for name, consoles in mine:
             for console in consoles or [main]:
                 also[console].append(name)
-                if consoles: found.setdefault(console, []).append((preference(entry, name, console), name, entry))
+                # RomM's reader has matched each folder to a console, also where nobody else uses the name.
+                if consoles or target == "romm" and name == entry.folder:
+                    found.setdefault(console, []).append((preference(entry, name, console), name, entry))
     rows = {}
     for console, choices in found.items():
         _, name, entry = min(choices, key=lambda c: c[0])
@@ -537,6 +564,7 @@ FOLDER_SETS = {
     "lemuroid": lemuroid,
     "neostation": neostation,
     "console-launcher": console_launcher,
+    "romm": romm,
 }
 COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators",
            "emulator_note", "former"]
@@ -589,7 +617,8 @@ def main():
         write(f"folders/{target}.tsv", COLUMNS, [[{**row, "system": i}[c] for c in COLUMNS] for i, row in sorted(rows.items())])
     rows = []
     for console, row in sorted(NAMES.items()):
-        met = (n for n, owners in aliases.items() if owners == {console} and n not in unclear and n not in AMBIGUOUS)
+        met = (n for n, owners in aliases.items() if owners == {console} and n not in unclear and n not in AMBIGUOUS
+               and n not in {name for _, name in NAMES_OF_ONE})
         mine = row["aliases"].split(",") + sorted(met)
         row["aliases"] = ",".join(dict.fromkeys(n for n in mine if n and n != console))
         rows.append([row[c] for c in ("id", "name", "mark", "libretro_db", "aliases")])

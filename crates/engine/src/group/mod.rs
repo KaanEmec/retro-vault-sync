@@ -130,8 +130,9 @@ impl Grouped {
     /// launcher lists one by one give the same game, so compare `entry`.
     ///
     /// A folder around one game stands for that game. `None` when nothing is there, or when the
-    /// folder holds several games.
-    pub fn launched(&self, scan: &Scan, path: &str) -> Option<Game> {
+    /// folder holds several games. For `is_whole` the launcher itself says that a folder is one
+    /// game, with everything in it.
+    pub fn launched(&self, scan: &Scan, path: &str, is_whole: bool) -> Option<Game> {
         let real = scan.find(path).and_then(|file| file.link_to.as_deref()).unwrap_or(path);
         if let Some(&index) = self.by_entry.get(real).or_else(|| self.by_part.get(real)) {
             return self.games.get(index).cloned();
@@ -150,14 +151,14 @@ impl Grouped {
         inside.sort_unstable();
         inside.dedup();
         match inside[..] {
-            [] if files.is_empty() => None,
-            [] => {
+            _ if files.is_empty() => None,
+            [one] if !is_whole => self.games.get(one).cloned(),
+            [_, _, ..] if !is_whole => None,
+            _ => {
                 let mut game = folders::whole(real, files, None, None);
                 game.finish();
                 Some(game)
             }
-            [one] => self.games.get(one).cloned(),
-            _ => None,
         }
     }
 }
@@ -173,8 +174,17 @@ struct Grouping<'a> {
     notes: Vec<Note>,
 }
 
-/// Groups the files of a scan. Fails only when it is stopped.
-pub fn group(scan: &Scan, consoles: &Consoles, progress: &dyn Progress) -> Result<Grouped> {
+/// The discs of one game as a launcher lists them: their numbers and files, in order.
+pub type DiscSet = Vec<(u32, String)>;
+
+/// Groups the files of a scan. What `listed` says about discs goes before their names. Fails only
+/// when it is stopped.
+pub fn group(
+    scan: &Scan,
+    consoles: &Consoles,
+    listed: &[DiscSet],
+    progress: &dyn Progress,
+) -> Result<Grouped> {
     let mut grouping = Grouping {
         scan,
         consoles,
@@ -195,7 +205,8 @@ pub fn group(scan: &Scan, consoles: &Consoles, progress: &dyn Progress) -> Resul
     grouping.switch_titles();
     progress.check()?;
     grouping.single_files();
-    grouping.discs_by_name();
+    let joined = grouping.discs_by_list(listed);
+    grouping.discs_by_name(&joined);
     grouping.files_beside_games();
     Ok(grouping.finish())
 }

@@ -12,7 +12,7 @@ fn identities(make: impl FnOnce(&Path)) -> Vec<(String, Identity)> {
     make(dir.path());
     let scan = scan(dir.path(), &()).unwrap();
     let consoles = console_folders(&scan);
-    let games = group(&scan, &consoles, &()).unwrap().games;
+    let games = group(&scan, &consoles, &[], &()).unwrap().games;
     games.iter().map(|game| (game.entry.clone(), identify(&scan, game, &consoles))).collect()
 }
 

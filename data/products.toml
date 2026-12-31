@@ -1,6 +1,6 @@
 # Products the app recognises besides the targets in `rules/`, and signs of targets that don't
 # start at the export root. Rule files come first, then this file, from the surest sign to the
-# weakest. Signs work as in the rule files.
+# weakest. A target that is named here takes this place. Signs work as in the rule files.
 #
 # inside  products that contain this one, so it isn't a library of its own
 # places  more folders below the root that belong to the product, besides those in its signs and
@@ -211,17 +211,10 @@ name = "Steam"
 [[product.sign]]
 all = ["config/loginusers.vdf"]
 
+# Its signs are in its rule file. A server can share the games folder of another launcher, which goes first.
 [[product]]
 id = "romm"
 name = "RomM"
-
-[[product.sign]]
-all = ["config/config.yml", "roms"]
-contains = { "config/config.yml" = "filesystem:" }
-
-[[product.sign]]
-all = ["config.yml", "roms"]
-contains = { "config.yml" = "filesystem:" }
 
 # Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
@@ -232,6 +225,7 @@ inside = [
   "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
   "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
   "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
+  "launchbox",
 ]
 
 [[product.sign]]

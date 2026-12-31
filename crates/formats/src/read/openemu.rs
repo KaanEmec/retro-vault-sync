@@ -54,7 +54,12 @@ fn roms(found: &Found, database: &Path) -> Result<PathBuf, ReadError> {
     if folder.is_dir() {
         return Ok(folder.clone());
     }
-    Err(ReadError::FolderMissing { holds: "games", configured: ROMS.into(), suggestion: None })
+    Err(ReadError::FolderMissing {
+        holds: "games",
+        configured: ROMS.into(),
+        suggestion: None,
+        games: None,
+    })
 }
 
 pub fn read_tables(found: &Found, databases: &[Database]) -> Result<SourceLibrary, ReadError> {
@@ -233,7 +238,7 @@ fn cover(database: &Database, image: &Row, notes: &mut Vec<Note>) -> Option<Sour
         notes.push(note("unknown-picture", &path, "The app doesn't know this type of picture."));
         return None;
     }
-    Some(SourceMedia { kind: MediaType::Cover, path, guessed: false })
+    Some(SourceMedia { kind: MediaType::Cover, path, guessed: false, region: None })
 }
 
 /// The screenshots by the row of their game file. OpenEmu keeps them beside its library, with an
@@ -252,7 +257,12 @@ fn screenshots<'a>(
             Some(path) => {
                 let rom = text(row, "ZROM").unwrap_or_default();
                 let kind = MediaType::Screenshot;
-                known.entry(rom).or_default().push(SourceMedia { kind, path, guessed: false });
+                known.entry(rom).or_default().push(SourceMedia {
+                    kind,
+                    path,
+                    guessed: false,
+                    region: None,
+                });
             }
             None => missing += 1,
         }

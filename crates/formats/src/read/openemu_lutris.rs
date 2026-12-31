@@ -596,6 +596,18 @@ fn a_folder_that_holds_more_than_one_lutris_game_never_comes_in_whole() {
             fern,
             Some("Games/MOSS.EXE"),
         ),
+        // Lutris names no folder. That one is somebody else's home, or everybody has it.
+        (
+            ("Moss", "dosbox", "", "main_file: /home/ada/home/bob/MOSS.EXE"),
+            fern,
+            Some("home/bob/MOSS.EXE"),
+        ),
+        (
+            ("Moss", "dosbox", "", "main_file: /home/ada/Downloads/MOSS.EXE"),
+            fern,
+            Some("Downloads/MOSS.EXE"),
+        ),
+        (("Moss", "dosbox", "", moss), fern, Some("Games/MOSS.EXE")),
         // Nothing says that it is the folder of the game.
         (
             ("Tide", "xenia", "", "main_file: /home/ada/Stuff/default.xex"),
@@ -618,6 +630,8 @@ fn a_folder_that_holds_more_than_one_lutris_game_never_comes_in_whole() {
             "Games/MOSS.EXE",
             "Games/Taxes.pdf",
             "Games/roms/Fern.sfc",
+            "home/bob/MOSS.EXE",
+            "Downloads/MOSS.EXE",
             "Downloads/default.xex",
             "Downloads/Taxes.pdf",
             "Stuff/default.xex",
@@ -689,6 +703,45 @@ fn a_folder_of_one_lutris_game_comes_in_whole() {
     assert_eq!(notes(&library, "missing-part"), [""; 0]);
 }
 
+/// A DOS program alone doesn't run, so it brings its folder as with LaunchBox, and says so.
+#[test]
+fn a_dos_program_brings_its_folder_when_lutris_names_none() {
+    let home = tempdir().unwrap();
+    let library = some_lutris(
+        home.path(),
+        &[("Moss", "dosbox", "", "main_file: /home/ada/Games/M/MOSS.EXE")],
+        &["Games/M/MOSS.EXE", "Games/M/MOSS.DAT"],
+    );
+    assert_eq!(keys(&library), ["Games/M"]);
+    let told = notes(&library, "root-folder");
+    assert!(told[0].starts_with("Moss comes in with all files of "), "{told:?}");
+}
+
+/// Both ended the app: aliases that stand for more than the memory holds, and lists in lists.
+#[test]
+fn settings_of_lutris_that_would_end_the_app_are_noted() {
+    let ten = |name: &str| vec![format!("*{name}"); 10].join(", ");
+    let mut aliases = "a0: &a0 [x]\n".to_string();
+    for level in 1..12 {
+        aliases += &format!("a{level}: &a{level} [{}]\n", ten(&format!("a{}", level - 1)));
+    }
+    for settings in [aliases, "- ".repeat(20_000) + "x", "[".repeat(100_000)] {
+        let home = tempdir().unwrap();
+        write(home.path(), &format!("{LUTRIS}/pga.db"), b"read by the engine");
+        write(home.path(), "Games/Fern.sfc", b"x");
+        let good = yml("/home/ada/Games/Fern.sfc");
+        write(home.path(), ".config/lutris/games/good.yml", &good);
+        write(home.path(), ".config/lutris/games/bad.yml", settings.as_bytes());
+        let found = found(home.path(), "lutris");
+        let games: &[&str] =
+            &["name=Bad runner=snes9x configpath=bad", "name=Fern runner=snes9x configpath=good"];
+        let database = database(databases(&found).remove(0), &[("games", games)]);
+        let library = read_tables(&found, &[database]).unwrap();
+        assert_eq!(keys(&library), ["Games/Fern.sfc"], "the others still come in");
+        assert!(notes(&library, "broken-list")[0].starts_with("Bad: its settings can't be read"));
+    }
+}
+
 #[test]
 fn lutris_disks_folders_and_absent_games_are_told_apart() {
     let home = tempdir().unwrap();
@@ -702,6 +755,8 @@ fn lutris_disks_folders_and_absent_games_are_told_apart() {
         &["Games/a.st", "Games/b.st", "Games/Quest/quest.dat", "Games/Story/RPG_RT.ldb"],
     );
     assert_eq!(keys(&library), ["Games/a.st", "Games/b.st"]);
+    let disks = [(1, home.path().join("Games/a.st")), (2, home.path().join("Games/b.st"))];
+    assert_eq!(library.entries[0].discs, disks);
     let told = notes(&library, "entry-without-file");
     assert_eq!(told.len(), 2);
     assert!(told[0].starts_with("Quest: Lutris starts the folder /home/ada/Games/Quest"));

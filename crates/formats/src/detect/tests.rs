@@ -372,6 +372,19 @@ fn a_folder_with_artwork_comes_after_the_one_with_games() {
 }
 
 #[test]
+fn launchbox_is_recognised_and_read_without_rules_for_an_export() {
+    let library = library(signs_of("launchbox"));
+    let game = "<LaunchBox><Game><ID>a1</ID><Title>Orbit</Title><Platform>Sega Genesis</Platform>\
+                <ApplicationPath>Games\\Orbit.md</ApplicationPath></Game></LaunchBox>";
+    fixtures::write(library.path(), "Data/Platforms/Orbit.xml", game.as_bytes());
+    fixtures::write(library.path(), "Games/Orbit.md", b"orbit");
+    let found = first(library.path());
+    assert!(found.can_read && found.targets.is_empty());
+    let [orbit] = &read::read(&found).unwrap().entries[..] else { panic!("one game") };
+    assert_eq!(orbit.key, "Sega Genesis/Orbit.md");
+}
+
+#[test]
 fn playnite_is_recognised_but_cannot_be_read() {
     let library = library(signs_of("playnite"));
     let found = first(library.path());
@@ -449,6 +462,20 @@ fn of_two_launchers_one_is_taken_and_the_other_is_named() {
         let (taken, others) = readable(card.path());
         assert_eq!((&*taken.product, products(&others)), (first, vec![second]));
         assert!(others[0].can_read && others[0].root == card.path());
+    }
+}
+
+#[test]
+fn romm_never_goes_before_another_launcher_and_is_named_beside_it() {
+    for launcher in ["es-de", "emudeck", "launchbox", "onion", "steam-rom-manager"] {
+        let shelf = library(signs_of(launcher));
+        add(shelf.path(), &["roms/snes/Orbit.sfc"]);
+        write(shelf.path(), "config/config.yml", b"filesystem:\n  roms_folder: roms\n");
+        let found = detect(shelf.path());
+        assert_eq!(found[0].product, launcher, "{:?}", products(&found));
+        let (taken, others) = readable(shelf.path());
+        assert_eq!(taken.product, launcher);
+        assert!(products(&others).contains(&"romm"), "{launcher}: {:?}", products(&others));
     }
 }
 

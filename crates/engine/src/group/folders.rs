@@ -90,7 +90,8 @@ impl Grouping<'_> {
                 let own_folder = !folder.is_empty() && !self.consoles.contains_key(folder);
                 own_folder.then(|| (folder, shape(Some("scummvm"), Some(path))))
             }
-            (_, name) if is_program(name) => {
+            // A list that leaves out the other files says itself when a whole folder is the game.
+            (_, name) if is_program(name) && self.scan.unlisted.is_none() => {
                 self.computer_game(folder).map(|game| (game, shape(None, None)))
             }
             _ => None,

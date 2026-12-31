@@ -253,6 +253,7 @@ impl Places<'_> {
             holds,
             configured: configured.into(),
             suggestion: self.suggestion(configured),
+            games: None,
         })
     }
 

@@ -29,6 +29,8 @@ pub struct Scan {
     pub files: Vec<FoundFile>,
     /// What was left out or can't be used, and why.
     pub notes: Vec<Note>,
+    /// When only listed files were read: the other files beside them.
+    pub unlisted: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -79,7 +81,12 @@ pub fn scan_only(root: &Path, listed: Option<&Listed>, progress: &dyn Progress) 
     let started = SystemTime::now();
     let mut walk = Walk {
         real_root: real_root.clone(),
-        scan: Scan { root, files: Vec::new(), notes: Vec::new() },
+        scan: Scan {
+            root,
+            files: Vec::new(),
+            notes: Vec::new(),
+            unlisted: listed.is_some().then(Vec::new),
+        },
         trail: BTreeSet::new(),
         links: 0,
         listed,
@@ -154,6 +161,8 @@ impl Walk<'_> {
         }
         let path = join(folder, name);
         if self.listed.is_some_and(|listed| !listed.takes(&path)) {
+            let is_file = child.file_type().is_ok_and(|kind| kind.is_file());
+            self.scan.unlisted.get_or_insert_default().extend(is_file.then_some(path));
             return Ok(());
         }
         if is_key_file(name) {

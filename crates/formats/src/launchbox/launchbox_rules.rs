@@ -86,6 +86,56 @@ fn a_renamed_platform_is_found_by_its_scrape_as_then_by_its_name() {
 }
 
 #[test]
+fn launchbox_s_alternate_names_are_found_without_asking() {
+    assert_eq!(ALTERNATES.len(), 431);
+    assert!(ALTERNATES.iter().all(|[platform, name, _]| !platform.is_empty() && !name.is_empty()));
+    assert_eq!(alternate("ms xbox").unwrap()[0], "Microsoft Xbox");
+    assert_eq!(id(system("MS Xbox", None)), Some("xbox"));
+    assert_eq!(id(system("Studio II", None)), Some("studio2"));
+    assert_eq!(id(system("NEC PC Engine", None)), Some("pcengine"));
+    assert_eq!(id(system("My Games", Some("PSX"))), Some("psx"));
+    // LaunchBox's own name comes before an alternate of another platform.
+    assert_eq!(id(system("Nintendo 64", None)), Some("n64"));
+    // An alternate of two platforms is no answer.
+    assert_eq!(alternate("NES/Famicom"), None);
+    // For a loose alternate the table has the right console.
+    assert_eq!(alternate("MSX 2").unwrap()[0], "Microsoft MSX");
+    let loose = [("MSX 2", "msx2"), ("MSX 2+", "msx2"), ("Videopac+", "videopacplus")];
+    for (name, console) in loose {
+        assert_eq!(id(system(name, None)), Some(console), "{name}");
+    }
+}
+
+/// LaunchBox lists these under a platform that is another console in the vault, or under one of
+/// several that they could mean.
+#[test]
+fn an_alternate_name_of_another_console_leads_to_that_one_or_is_asked() {
+    for name in ["Tandy TRS-80 Color Computer", "Tandy TRS-80 Color", "TRS-80 Color Computer"] {
+        assert_eq!(id(system(name, None)), Some("coco"), "{name}");
+    }
+    assert_eq!(id(system("TRS-80", None)), Some("trs-80"));
+    for name in ["Windows 3.1", "Microsoft Windows 3.11", "win16", "Windows 3.X"] {
+        assert_eq!(id(system(name, None)), Some("windows3x"), "{name}");
+    }
+    for name in ["95", "98", "ME"] {
+        assert_eq!(id(system(&format!("Windows {name}"), None)), Some("windows9x"), "{name}");
+        let long = format!("Microsoft Windows {name}");
+        assert_eq!(id(system(&long, None)), Some("windows9x"), "{name}");
+    }
+    assert_eq!(id(system("Windows XP", None)), Some("windows"));
+    for name in ["Super Game Boy", "Nintendo Super Game Boy", "Nintendo Super Gameboy"] {
+        assert_eq!(id(system(name, None)), Some("sgb"), "{name}");
+    }
+    for name in ["ArcadePC", "CD", "Nintendo", "Atari", "Commodore", "Philips", "Tandy", "Amstrad"]
+    {
+        assert_eq!(id(system(name, None)), None, "{name}");
+    }
+    for [_, name, console] in ALTERNATES.iter().filter(|row| !row[2].is_empty()) {
+        assert!(*console == "ask" || systems::get(console).is_some(), "{name}: {console}");
+    }
+}
+
+#[test]
 fn an_export_uses_launchbox_s_own_name() {
     assert_eq!(platform_name("psx"), Some("Sony Playstation"));
     assert_eq!(platform_name("neogeo"), Some("SNK Neo Geo AES"));
@@ -159,15 +209,6 @@ fn every_region_folder_has_a_vault_region() {
     assert_eq!(region_folder("USA"), Some("North America"));
     assert_eq!(region_folder("Netherlands"), Some("Holland"));
     assert_eq!(region_folder("Taiwan"), None);
-}
-
-#[test]
-fn art_of_platforms_and_caches_is_no_platform() {
-    assert!(is_platform_image_folder("Sony Playstation"));
-    for folder in ["Platforms", "Playlists", "Platform Categories", "Media Packs", "Cache-Resized"]
-    {
-        assert!(!is_platform_image_folder(folder), "{folder}");
-    }
 }
 
 #[test]

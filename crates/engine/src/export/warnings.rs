@@ -198,6 +198,10 @@ impl<'a> Checker<'a> {
         self.warn(Cause::Console, game, text, None);
     }
 
+    pub fn hidden(&mut self, game: &PlannedGame, why: &str) {
+        self.warn(Cause::Console, game, why.to_string(), None);
+    }
+
     fn system_files(&mut self, game: &PlannedGame, emulator: Option<&'static str>, region: &str) {
         let key = (game.system.clone(), emulator, region.to_string());
         let outcomes = match self.known.get(&key) {

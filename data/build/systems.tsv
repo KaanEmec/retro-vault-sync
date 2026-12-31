@@ -109,7 +109,7 @@ mastersystem	Sega Master System	SMS	Sega - Master System - Mark III	mark3,ms,sms
 mc10	Tandy MC-10	MC-10		alice
 megadrive	Sega Mega Drive / Genesis	MD	Sega - Mega Drive - Genesis	genesis,md,megadrivejp,megadrive-japan,megadriveh,genh,mdhacks,megadrive-msu,megadrivemsu,msu-md,msumd,mdmsu
 megaduck	Mega Duck	Mega Duck		
-microvsn	MB Microvision	Microvision		
+microvsn	MB Microvision	Microvision		microvision
 microw8	MicroW8	MicroW8	MicroW8	
 mkxp	RPG Maker XP, VX and VX Ace	RPG XP		mkxp-z
 model1	Sega Model 1	Model 1	MAME	
@@ -200,7 +200,7 @@ snes	Super Nintendo	SNES	Nintendo - Super Nintendo Entertainment System	sfc,snes
 socrates	VTech Socrates	Socrates		
 solarus	Solarus	Solarus		
 spectravideo	Spectravideo	SVI	Spectravideo - SVI-318 - SVI-328	svi
-studio2	RCA Studio II	Studio II	RCA - Studio II	
+studio2	RCA Studio II	Studio II	RCA - Studio II	rca-studio-ii
 stv	Sega Titan Video	ST-V	MAME	st-v,segastv
 sufami	Sufami Turbo	Sufami	Nintendo - Sufami Turbo	
 supergrafx	PC Engine SuperGrafx	SGX	NEC - PC Engine SuperGrafx	sgfx,sfx
@@ -209,13 +209,13 @@ supracan	Funtech Super A'Can	A'Can	Funtech - Super Acan	superacan
 sv8000	Bandai Super Vision 8000	SV-8000		
 switch	Nintendo Switch	Switch	Nintendo - Nintendo Switch	nsw
 symbian	Symbian	Symbian		
-system32	Sega System 32	System 32	MAME	
+system32	Sega System 32	System 32	MAME	system-32
 systemsp	Sega System SP	System SP		
 taitofx1	Taito FX-1	FX-1	MAME	
 taitognet	Taito G-NET	G-NET	MAME	
 tecmotps	Tecmo TPS	TPS	MAME	
 thumby	TinyCircuits Thumby	Thumby		
-ti83	Texas Instruments TI-83	TI-83		
+ti83	Texas Instruments TI-83	TI-83		ti-83
 ti99	Texas Instruments TI-99	TI-99		ti994a
 tic80	TIC-80	TIC-80	TIC-80	tic,tic-80
 triforce	Triforce	Triforce		
@@ -230,7 +230,7 @@ vc4000	Interton VC 4000	VC 4000	Interton - VC 4000
 vectrex	Vectrex	Vectrex	GCE - Vectrex	vecrtex
 vg5000	Philips VG 5000	VG 5000		vg5k
 vic20	Commodore VIC-20	VIC-20	Commodore - VIC-20	vic,c20
-videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	
+videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	videopac-g7400
 vircon32	Vircon32	Vircon32	Vircon32	
 virtualboy	Virtual Boy	VB	Nintendo - Virtual Boy	vb
 vis	Tandy Video Information System	VIS		
@@ -240,7 +240,7 @@ vsmile	VTech V.Smile	V.Smile	VTech - V.Smile
 wasm4	WASM-4	WASM-4	WASM-4	
 wii	Nintendo Wii	Wii	Nintendo - Wii; Nintendo - Wii (Digital)	wiiware
 wiiu	Nintendo Wii U	Wii U	Nintendo - Wii U	
-windows	Windows	Windows		
+windows	Windows	Windows		win
 windows3x	Windows 3.x	Win 3.x		
 windows9x	Windows 9x	Win 9x		
 wonderswan	WonderSwan	WS	Bandai - WonderSwan	ws,wswan,bandaiwonderswan
@@ -255,5 +255,5 @@ zmachine	Infocom Z-machine	Z-machine	Infocom - Z-Machine
 zn1	Sony ZN-1	ZN-1	MAME	
 zn2	Sony ZN-2	ZN-2	MAME	
 zx81	Sinclair ZX81	ZX81	Sinclair - ZX 81	zxeightyone
-zxnext	ZX Spectrum Next	ZX Next		
+zxnext	ZX Spectrum Next	ZX Next		zx-spectrum-next
 zxspectrum	ZX Spectrum	ZX	Sinclair - ZX Spectrum; Sinclair - ZX Spectrum +3	zxs,spectrum

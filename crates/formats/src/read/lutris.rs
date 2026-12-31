@@ -3,16 +3,17 @@
 //! plays come in.
 
 use super::database::{Database, Row, below, console, here, label, number, text, time};
-use super::{ReadError, key, note, read_file, same_files};
+use super::{ReadError, is_personal, is_personal_by_name, key, note, read_file, same_files};
 use crate::detect::Found;
 use crate::model::{
     Field, MediaType, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
 use crate::names::title_key;
 use crate::paths::extension;
+use crate::yaml;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::Yaml;
 
 /// The data folder and the settings folder in a home folder: Lutris, and Lutris from Flatpak.
 const PLACES: [(&str, &str); 2] = [
@@ -189,8 +190,9 @@ fn read_library(
                 library.notes.push(note("entry-without-file", file, text));
                 continue;
             }
-            let whole =
-                game_folder(game, runner, file).filter(|folder| is_own(data, listed, game, folder));
+            let whole = game_folders(game, runner, file)
+                .into_iter()
+                .find(|folder| is_own(data, listed, game, folder));
             if whole.is_none() && file.is_dir() {
                 let text = format!(
                     "{name}: Lutris names a folder that can hold more than this game. It was \
@@ -205,6 +207,16 @@ fn read_library(
                      game. If it needs the files beside it, import its folder by itself."
                 );
                 library.notes.push(note("missing-part", file, text));
+            }
+            let is_program = runner == "dosbox" && !file.is_dir();
+            if let Some(folder) = whole.filter(|folder| game.folder.as_deref() != Some(folder))
+                && is_program
+            {
+                let text = format!(
+                    "{name} comes in with all files of {}, because this DOS game                      may need them.",
+                    folder.display()
+                );
+                library.notes.push(note("root-folder", file, text));
             }
             let path = whole.unwrap_or(file);
             let Some(folder) = path.parent().map(Path::to_path_buf) else { continue };
@@ -221,6 +233,9 @@ fn read_library(
                 SourceEntry { key, folder: place.folder, path, system, ..SourceEntry::default() };
             describe(&mut entry, row, settings["game"]["core"].as_str());
             entry.media = media(data, row);
+            if game.files.len() > 1 && file == &game.files[0] {
+                entry.discs = (1..).zip(game.files.iter().cloned()).collect();
+            }
             for &category in text(row, "id").and_then(|id| categories.get(id)).into_iter().flatten()
             {
                 match category {
@@ -293,9 +308,7 @@ fn settings(data: &Path, game: &Row) -> Result<Yaml, (PathBuf, String)> {
     let path = home(data).map(|(_, config)| config.join(&file)).filter(|path| path.is_file());
     let path = path.unwrap_or(usual);
     let bytes = read_file(&path).map_err(|problem| (path.clone(), problem))?;
-    let documents = YamlLoader::load_from_str(&String::from_utf8_lossy(&bytes))
-        .map_err(|problem| (path, problem.to_string()))?;
-    Ok(documents.into_iter().next().unwrap_or(Yaml::BadValue))
+    yaml::load(&String::from_utf8_lossy(&bytes)).map_err(|problem| (path, problem))
 }
 
 /// The end of a path in lower case, the file for 0 and the folder of the file for 1.
@@ -307,31 +320,37 @@ fn name_above(file: &Path, levels: usize) -> String {
 /// Whether a game has more files than this one.
 fn only_starts(runner: &str, file: &Path) -> bool {
     let name = name_above(file, 0);
-    let types = ["exe", "com", "bat", "conf"];
     matches!(name.as_str(), "eboot.bin" | "default.xex" | "default.xbe")
-        || (runner == "dosbox" && types.contains(&&*extension(&name)))
+        || (runner == "dosbox" && ["exe", "com", "bat", "conf"].contains(&&*extension(&name)))
 }
 
-/// The folder with all files of a game, as far as Lutris or the folder itself says so.
-fn game_folder<'a>(game: &'a Game, runner: &str, file: &'a Path) -> Option<&'a Path> {
+/// The folders that can hold all files of a game, best first.
+fn game_folders<'a>(game: &'a Game, runner: &str, file: &'a Path) -> Vec<&'a Path> {
     let above = |levels: usize| file.ancestors().nth(levels);
-    let own = game.folder.as_deref().filter(|folder| file.starts_with(folder));
-    if file.is_dir() {
-        return Some(file);
-    }
-    match name_above(file, 0).as_str() {
+    let named = game.folder.as_deref().filter(|folder| file.starts_with(folder));
+    let folders = match name_above(file, 0).as_str() {
+        _ if file.is_dir() => [Some(file), None],
         "eboot.bin" if name_above(file, 1) == "usrdir" => {
             // `Orbit/PS3_GAME/USRDIR` on a disc, `NPEB00000/USRDIR` for an installed game.
-            above(if name_above(file, 2) == "ps3_game" { 3 } else { 2 })
+            [above(if name_above(file, 2) == "ps3_game" { 3 } else { 2 }), None]
         }
         "eboot.bin" | "default.xex" | "default.xbe" => {
             // Anybody's downloads can have a file with this name.
-            let title = text(game.row, "name").map(title_key);
-            let has_name = title == Some(title_key(&name_above(file, 1)));
-            above(1).filter(|folder| has_name || has_console_files(folder)).or(own)
+            let is_like = |folder: &&Path| has_title(game, folder) || has_console_files(folder);
+            [above(1).filter(is_like), named]
         }
-        _ => own.filter(|_| only_starts(runner, file)),
-    }
+        // A DOS program needs the files beside it. Settings can lie away from their game.
+        name if only_starts(runner, file) => {
+            [named, above(1).filter(|_| extension(name) != "conf")]
+        }
+        _ => [None, None],
+    };
+    folders.into_iter().flatten().collect()
+}
+
+fn has_title(game: &Game, folder: &Path) -> bool {
+    let title = text(game.row, "name").map(title_key);
+    title == Some(title_key(&name_above(folder, 0)))
 }
 
 /// Whether a folder has something that only games of a PlayStation or an Xbox have, besides the
@@ -345,29 +364,22 @@ fn has_console_files(folder: &Path) -> bool {
     })
 }
 
-/// Whether nothing else is known to lie in a folder.
+/// Whether nothing else is known to lie in a folder, and it isn't that of Lutris, a drive or a
+/// person's own files.
 fn is_own(data: &Path, listed: &Listed, game: &Game, folder: &Path) -> bool {
+    let is_personal = match has_title(game, folder) {
+        true => is_personal_by_name(folder),
+        false => is_personal(folder),
+    };
+    // Also the home folder of somebody else.
+    let is_home = ["home", "users"].contains(&&*name_above(folder, 1));
+    if is_personal || is_home || data.starts_with(folder) || folder.parent().is_none() {
+        return false;
+    }
     let below = listed.range((folder.to_path_buf(), 0)..);
     let mut below = below.take_while(|(path, _)| path.starts_with(folder));
     // One game can be there twice.
-    let is_same =
-        |(path, number): &(PathBuf, usize)| *number == game.number || game.files.contains(path);
-    !is_shared(data, folder) && below.all(is_same)
-}
-
-/// Whether a folder is that of Lutris, a home folder or one that everybody has, or holds one of
-/// these. It never comes in as one game.
-fn is_shared(data: &Path, folder: &Path) -> bool {
-    let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos"];
-    let is = |levels: usize, names: &[&str]| {
-        names.iter().any(|name| name.eq_ignore_ascii_case(&name_above(folder, levels)))
-    };
-    folder.parent().is_none()
-        || data.starts_with(folder)
-        || is(0, &known)
-        || is(1, &["home", "Users"])
-        // A game can have a folder for its own music, but none for downloads.
-        || known[..3].iter().any(|name| folder.join(name).is_dir())
+    below.all(|(path, number)| *number == game.number || game.files.contains(path))
 }
 
 fn describe(entry: &mut SourceEntry, game: &Row, core: Option<&str>) {
@@ -404,7 +416,7 @@ fn media(data: &Path, game: &Row) -> Vec<SourceMedia> {
     let found = places.into_iter().filter_map(|(kind, folder, name)| {
         let files = ["jpg", "png"].map(|file_type| folder.join(format!("{name}.{file_type}")));
         let path = files.into_iter().find(|path| path.is_file())?;
-        Some(SourceMedia { kind, path, guessed: false })
+        Some(SourceMedia { kind, path, guessed: false, region: None })
     });
     found.collect()
 }
