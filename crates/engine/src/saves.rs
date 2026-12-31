@@ -361,49 +361,76 @@ pub fn back_up(
         }
     }
     let mut found = Vec::new();
-    for (candidate, kind, size, sha256, ..) in &read {
-        let (release, system, slot) = match names.link(&candidate.below) {
-            Fit::Game(game, ending) => {
-                let core = core_of(&candidate.below, game);
-                let slot = format!("game:{}:{core}:{ending}", game.release);
-                (Some(game.release), game.system.clone(), slot)
+    let mut rest = &read[..];
+    while !rest.is_empty() {
+        let (some, more) = rest.split_at(in_one_go(rest.iter().map(|(_, _, size, ..)| *size)));
+        rest = more;
+        vault.catalog.batch(|| {
+            for (candidate, kind, size, sha256, ..) in some {
+                let (release, system, slot) = match names.link(&candidate.below) {
+                    Fit::Game(game, ending) => {
+                        let core = core_of(&candidate.below, game);
+                        let slot = format!("game:{}:{core}:{ending}", game.release);
+                        (Some(game.release), game.system.clone(), slot)
+                    }
+                    nobody => {
+                        let system = names.system_of(&candidate.below);
+                        let place = format!("{origin}:{}", candidate.below);
+                        let several = matches!(nobody, Fit::Several);
+                        (None, system, if several { format!("{SEVERAL}{place}") } else { place })
+                    }
+                };
+                let wanted = format!("saves/{}/{}", &sha256[..2], &sha256[..16]);
+                let file = match copy::add(
+                    vault,
+                    &candidate.path,
+                    sha256,
+                    FileKind::Save,
+                    &wanted,
+                    progress,
+                ) {
+                    Ok(file) => file,
+                    Err(Error::Cancelled) => return Err(Error::Cancelled),
+                    // A full drive, a name it refuses, or a save that changed while it was copied.
+                    Err(_) => {
+                        backup.unreadable.push(candidate.shown.clone());
+                        continue;
+                    }
+                };
+                let blank = *kind == SaveKind::Save && is_blank(&candidate.path);
+                found.push(Found {
+                    file,
+                    sha256: sha256.clone(),
+                    size: *size,
+                    blank,
+                    release,
+                    system,
+                    slot,
+                    kind: *kind,
+                    name: name_of(candidate),
+                    found_at: candidate.shown.clone(),
+                    seen_as: candidate.below.clone(),
+                });
             }
-            nobody => {
-                let system = names.system_of(&candidate.below);
-                let place = format!("{origin}:{}", candidate.below);
-                let several = matches!(nobody, Fit::Several);
-                (None, system, if several { format!("{SEVERAL}{place}") } else { place })
-            }
-        };
-        let wanted = format!("saves/{}/{}", &sha256[..2], &sha256[..16]);
-        let file =
-            match copy::add(vault, &candidate.path, sha256, FileKind::Save, &wanted, progress) {
-                Ok(file) => file,
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
-                // A full drive, a name it refuses, or a save that changed while it was copied.
-                Err(_) => {
-                    backup.unreadable.push(candidate.shown.clone());
-                    continue;
-                }
-            };
-        let blank = *kind == SaveKind::Save && is_blank(&candidate.path);
-        found.push(Found {
-            file,
-            sha256: sha256.clone(),
-            size: *size,
-            blank,
-            release,
-            system,
-            slot,
-            kind: *kind,
-            name: name_of(candidate),
-            found_at: candidate.shown.clone(),
-            seen_as: candidate.below.clone(),
-        });
+            Ok(())
+        })?;
     }
     progress.report("saves", total, total, "");
     backup.recorded = vault.catalog.record_backup(origin, came_from, &found)?;
     Ok(backup)
+}
+
+/// How many of the next saves are copied before the catalog notes them together. Noting each one
+/// by itself takes longer than copying it. Few enough that nobody else waits long for the catalog.
+fn in_one_go(sizes: impl Iterator<Item = u64>) -> usize {
+    const SAVES: usize = 50;
+    const BYTES: u64 = 16 << 20;
+    let mut bytes = 0;
+    let fit = sizes.take(SAVES).take_while(|size| {
+        bytes += size;
+        bytes <= BYTES
+    });
+    fit.count().max(1)
 }
 
 fn name_of(candidate: &Candidate) -> String {

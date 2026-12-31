@@ -122,24 +122,16 @@ fn a_link_in_a_folder_of_saves_is_named_and_not_followed() {
     let dir = tempfile::tempdir().unwrap();
     fixtures::write(dir.path(), "emulator/Orbit.srm", b"orbit");
     fixtures::write(dir.path(), "saves/real/Kite.srm", b"kite");
-    link(&dir.path().join("emulator"), &dir.path().join("saves/retroarch"));
+    fixtures::link(&dir.path().join("emulator"), &dir.path().join("saves/retroarch"));
     let looked = files_in(&dir.path().join("saves"), "saves", &()).unwrap();
     assert_eq!(looked.saves.len(), 1);
     assert_eq!(Vec::from_iter(looked.links), ["saves/retroarch"]);
 }
 
-#[cfg(unix)]
-fn link(folder: &Path, place: &Path) {
-    std::os::unix::fs::symlink(folder, place).unwrap();
-}
-
-/// A junction, because only administrators can make symbolic links.
-#[cfg(windows)]
-fn link(folder: &Path, place: &Path) {
-    use std::os::windows::process::CommandExt;
-    // `mklink` takes no `/` in a path.
-    let [place, folder] = [place, folder].map(|path| path.components().collect::<PathBuf>());
-    let line = format!("/C mklink /J \"{}\" \"{}\"", place.display(), folder.display());
-    let made = std::process::Command::new("cmd").raw_arg(line).output().unwrap();
-    assert!(made.status.success(), "{made:?}");
+#[test]
+fn saves_are_noted_together_but_never_many_large_ones() {
+    assert_eq!(in_one_go([8192; 200].into_iter()), 50);
+    assert_eq!(in_one_go([6 << 20; 200].into_iter()), 2);
+    // One that is larger than that still goes alone.
+    assert_eq!(in_one_go([64 << 20, 1].into_iter()), 1);
 }
