@@ -120,10 +120,8 @@ impl Document {
 
     /// Adds a record at the end, laid out like the others. Empty values are left out.
     pub fn add(&mut self, name: &str, values: &[(&str, &str)]) {
-        let line = match self.text.contains("\r\n") || !self.text.contains('\n') {
-            true => "\r\n",
-            false => "\n",
-        };
+        let first = self.text.split_once('\n').map(|(first, _)| first);
+        let line = if first.is_none_or(|first| first.ends_with('\r')) { "\r\n" } else { "\n" };
         self.added += &format!("{line}  <{name}>");
         for (name, value) in values.iter().filter(|(_, value)| !value.is_empty()) {
             self.added += &format!("{line}    {}", node(name, value));
