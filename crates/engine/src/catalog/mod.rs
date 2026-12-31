@@ -139,6 +139,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        PRIMARY KEY (destination_id, release_id)
      ) WITHOUT ROWID;
      CREATE INDEX destination_seen_release ON destination_seen(release_id);",
+    // The app whose lists showed it, by its target id. Each app's lists keep values of their
+    // own, so another app's say nothing about what was played since. Empty for the vault's own
+    // values, noted when a destination is remembered.
+    "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

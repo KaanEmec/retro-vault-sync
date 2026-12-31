@@ -2,8 +2,10 @@ use super::*;
 use crate::backup;
 use crate::catalog::MIGRATIONS;
 use crate::catalog::edits::Edit;
+use crate::export::journal::begin;
 use crate::export::place::Part;
 use crate::export::testing::{on_device, planned, single, whole, write};
+use crate::export::write::run;
 use crate::testing::vault;
 use fixtures::Snapshot;
 use formats::model::Field;
@@ -353,22 +355,57 @@ fn an_export_with_nothing_to_write_is_remembered_with_the_token_of_the_card() {
 }
 
 #[test]
-fn forgetting_a_destination_changes_nothing_at_its_place() {
+fn forgetting_a_destination_changes_nothing_at_its_place_and_keeps_the_other_destinations() {
+    let (dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Card").unwrap();
+    let other = dir.path().join("two/card");
+    fs::create_dir_all(&other).unwrap();
+    let (second, _) =
+        write(&vault, planned(&vault, &whole("es-de-linux", &other, &["gba"])), &()).unwrap();
+    let kept = remember_export(&vault, second, "Other card").unwrap();
+    let seen = |destination: i64| {
+        let catalog = Connection::open(vault.root().join("library.sqlite")).unwrap();
+        let sql = "SELECT count(*) FROM destination_seen WHERE destination_id = ?1";
+        catalog.query_row(sql, [destination], |row| row.get::<_, i64>(0)).unwrap()
+    };
+    let (ours, theirs) = (seen(id), seen(kept));
+    assert!(ours > 0 && theirs > 0);
+    let other_before = vault.catalog.destination(kept).unwrap();
+
+    let before = Snapshot::take(&card);
+    forget(&vault, id).unwrap();
+    assert!(before.diff(&Snapshot::take(&card)).is_empty());
+    assert_eq!(seen(id), 0);
+    assert_eq!(seen(kept), theirs);
+    let left = vault.catalog.destinations().unwrap();
+    assert_eq!(left, [other_before]);
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::New);
+    assert!(forget(&vault, id).is_err());
+}
+
+#[test]
+fn a_destination_with_an_update_that_stopped_is_forgotten_only_once_the_update_is_given_up() {
     let (_dir, vault, card, operation) = exported();
     let id = remember_export(&vault, operation, "Card").unwrap();
-    let seen = || {
-        let catalog = Connection::open(vault.root().join("library.sqlite")).unwrap();
-        let sql = "SELECT count(*) FROM destination_seen";
-        catalog.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap()
-    };
-    assert!(seen() > 0);
-    let before = Snapshot::take(&card);
-    vault.catalog.forget_destination(id).unwrap();
-    assert!(before.diff(&Snapshot::take(&card)).is_empty());
-    assert!(vault.catalog.destinations().unwrap().is_empty());
-    assert_eq!(seen(), 0);
-    assert_eq!(recognise(&vault, &card).unwrap(), Found::New);
-    assert!(vault.catalog.forget_destination(id).is_err());
+    single(&vault, "gba", "Lantern", "gba");
+    let request = crate::export::update::requests(&vault, id).unwrap().remove(0);
+    let plan = planned(&vault, &request);
+    let stopped = begin(&vault, &plan).unwrap();
+    assert!(run(&vault, plan, stopped, &StopAtOnce).is_err());
+    let refused = forget(&vault, id);
+    assert!(matches!(&refused, Err(Error::Refused(why)) if why.contains("stopped")), "{refused:?}");
+    crate::export::journal::discard(&vault, stopped).unwrap();
+    forget(&vault, id).unwrap();
+    assert!(card.join("ROMs/gba/Orbit.gba").exists());
+}
+
+/// Stops an export at once.
+struct StopAtOnce;
+
+impl crate::progress::Progress for StopAtOnce {
+    fn cancelled(&self) -> bool {
+        true
+    }
 }
 
 #[test]
@@ -392,6 +429,14 @@ fn an_app_joins_a_remembered_destination_only_at_the_card_with_its_latest_mark()
     assert_eq!(targets(), ["es-de-linux"]);
 
     fs::write(&record, text).unwrap();
+    // Only the export that finished, and on the destination's drive.
+    let running = begin(&vault, &planned(&vault, &retroarch)).unwrap();
+    assert!(matches!(add_app(&vault, id, running), Err(Error::Refused(_))));
+    mounted(&vault, &card, "another drive");
+    assert!(matches!(add_app(&vault, id, other), Err(Error::Refused(_))));
+    let token = vault.catalog.destination(id).unwrap().token;
+    let here = drive::volume(&card).unwrap();
+    vault.catalog.move_destination(id, &here, &card, token.as_deref()).unwrap();
     add_app(&vault, id, other).unwrap();
     assert_eq!(targets(), ["es-de-linux", "retroarch-linux"]);
     assert!(matches!(add_app(&vault, id, other), Err(Error::Refused(_))));

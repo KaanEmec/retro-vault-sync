@@ -1025,8 +1025,9 @@ export interface ExportUpdate {
   /** Games with files there that nothing chosen needs: no longer chosen, or left at an old
    *  place. They stay until the person says yes. */
   leftOver: GoneGame[]
-  /** What came back from the destination before this review. */
-  changesBack: ChangesBack
+  /** What came back from the destination before this review. Only in the review of its first
+   *  app, as it is the whole destination's. */
+  changesBack?: ChangesBack
 }
 
 export interface ChangesBack {

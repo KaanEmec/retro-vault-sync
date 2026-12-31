@@ -43,8 +43,8 @@ use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 const EXAMPLES: usize = 12;
 
@@ -144,8 +144,10 @@ pub struct ExportUpdate {
     /// Games with files there that nothing chosen needs: no longer chosen, or left at an old
     /// place. They stay until the person says yes.
     pub left_over: Vec<GoneGame>,
-    /// What came back from the destination before this review.
-    pub changes_back: ChangesBack,
+    /// What came back from the destination before this review. Only in the review of its first
+    /// app, as it is the whole destination's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changes_back: Option<ChangesBack>,
 }
 
 #[derive(Debug, Serialize)]
@@ -383,8 +385,9 @@ fn review(
         // paths last.
         let at = requests.iter().position(|request| request.target_id == plan.target.id);
         let request = requests.remove(at.ok_or_else(|| refused("An app wasn't planned."))?);
-        let (review, blockers) =
-            review_of(app, vault, request, plan, &arcade_list, brought.clone())?;
+        // What came back is the whole destination's, so the first app's review shows it.
+        let brought = reviews.is_empty().then(|| brought.clone().unwrap_or_default());
+        let (review, blockers) = review_of(app, vault, request, plan, &arcade_list, brought)?;
         ids.push(review.id.clone());
         all.extend(blockers);
         reviews.push(review);
@@ -470,7 +473,7 @@ fn review_of(
         update: request
             .update
             .as_ref()
-            .map(|update| update_of(vault, plan, update, brought.unwrap_or_default()))
+            .map(|update| update_of(vault, plan, update, brought))
             .transpose()?,
         game_lists: game_lists(plan, vault.catalog.game_lists()?),
         switch: plan.switch.as_ref().map(|switch| ExportSwitch {
@@ -488,7 +491,7 @@ fn update_of(
     vault: &Vault,
     plan: &Plan,
     update: &Update,
-    brought: Brought,
+    brought: Option<Brought>,
 ) -> Result<ExportUpdate> {
     let gone = plan.gone.iter().map(|game| GoneGame {
         id: game.release,
@@ -504,13 +507,13 @@ fn update_of(
         added_games: plan.added.len(),
         changed_games: plan.changed.len(),
         left_over: gone.collect(),
-        changes_back: ChangesBack {
+        changes_back: brought.map(|brought| ChangesBack {
             favourites: brought.favourites,
             played: brought.played,
             questions: brought.questions,
             cannot: brought.cannot,
             unreadable: brought.unreadable,
-        },
+        }),
     })
 }
 
@@ -742,7 +745,7 @@ pub fn warning_games(app: &App, plan_id: String, warning_id: String) -> Result<V
 }
 
 /// Writes the plans of every app under review, one after another, each as an export of its own
-/// in Activity. The review of any of them starts all.
+/// in Activity from the start. The review of any of them starts all.
 pub fn start_export(app: &Arc<App>, plan_id: String) -> Result<Operation> {
     let (planned, _) = planned(app, &plan_id)?;
     if app.changes.load(Ordering::Relaxed) != planned.changes {
@@ -752,21 +755,25 @@ pub fn start_export(app: &Arc<App>, plan_id: String) -> Result<Operation> {
     if planned.blockers.iter().any(|blocker| *blocker != Blocker::Busy) {
         return Err(refused("The export isn't ready yet."));
     }
-    let first = &planned.together.plans[0];
+    let ids = Arc::new(OnceLock::new());
+    let begun = ids.clone();
+    let begin = |vault: &Vault| {
+        let together = &planned.together;
+        let all = apps::begin_all(vault, together)?;
+        let first = all[0];
+        _ = begun.set(all);
+        Ok((first, reached(&together.plans[0])))
+    };
     let for_copy = planned.clone();
-    let begin = |vault: &Vault| Ok((journal::begin(vault, first)?, reached(first)));
-    operations::start(app, begin, move |vault, id, copy: &Copy| {
-        let mut first = Some(id);
-        // The next app's export gets its number once the one before is done.
-        let mut begin = |plan: &Plan| match first.take() {
-            Some(id) => Ok(id),
-            None => {
-                let id = journal::begin(vault, plan)?;
-                copy.next(vault, id, reached(plan));
-                Ok(id)
+    operations::start(app, begin, move |vault, first, copy: &Copy| {
+        let all = ids.get().map_or(&[][..], Vec::as_slice);
+        // The copy shows the export that is written now.
+        let mut next = |operation, plan: &Plan| {
+            if operation != first {
+                copy.next(vault, operation, reached(plan));
             }
         };
-        apps::write_with(vault, for_copy.together.clone(), &mut begin, copy)?;
+        apps::write_begun(vault, for_copy.together.clone(), all, &mut next, copy)?;
         Ok(())
     })
 }

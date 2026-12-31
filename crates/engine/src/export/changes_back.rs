@@ -13,7 +13,9 @@
 //! Several apps at one destination are one destination. Each list keeps the device's own values,
 //! so a game comes back from the lists of one app only: the first, in the order that they are
 //! written, that shows it and can give anything back. Read in two lists, its plays would count
-//! twice and a favourite would go back and forth between them.
+//! twice and a favourite would go back and forth between them. The vault notes which app showed
+//! it: when another app gives it back the next time, such as after one was taken off, what that
+//! one shows is only noted, so plays may come back too few, never too many.
 
 use super::places::Places;
 use super::records::Records;
@@ -191,9 +193,8 @@ pub fn take(
         return Err(Error::Refused("only a remembered destination gives changes back".into()));
     };
     let giving: Vec<Vec<Field>> = plans.iter().map(|plan| readable(&plan.target)).collect();
-    // What an app that gives something back can't give, or everything when none gives anything.
-    let apps: Vec<&Vec<Field>> = giving.iter().filter(|fields| !fields.is_empty()).collect();
-    let cannot = |field: &Field| apps.is_empty() || apps.iter().any(|app| !app.contains(field));
+    // What no app there can give back.
+    let cannot = |field: &Field| !giving.iter().any(|fields| fields.contains(field));
     let mut brought =
         Brought { cannot: BACK.into_iter().filter(cannot).collect(), ..Brought::default() };
     if lists.apps.is_empty() {
@@ -295,6 +296,11 @@ impl Changes {
         last: Option<&Seen>,
     ) {
         let Shown { target, fields, game, entry } = *shown;
+        // Another app's lists showed it last, and they keep values of their own: nothing tells
+        // what changed since, so what this one shows is only noted.
+        let is_other_app =
+            last.and_then(|last| last.app.as_deref()).is_some_and(|app| app != target.id);
+        let before = (self.taken.len(), self.asked.len(), self.favourites, self.played);
         let release = game.release;
         let shown = |field| vault(field).and_then(FieldValue::shown);
         let there = |field| entry.and_then(|entry: &Fields| entry.get(&field)).map(String::as_str);
@@ -367,6 +373,12 @@ impl Changes {
             seen.title = Some(title.unwrap_or(exported).to_string());
             seen.exported_title = Some(exported.clone());
         }
+        if is_other_app {
+            self.taken.truncate(before.0);
+            self.asked.truncate(before.1);
+            (self.favourites, self.played) = (before.2, before.3);
+        }
+        seen.app = Some(target.id.clone());
         if last != Some(&seen) {
             self.seen.push((release, seen));
         }

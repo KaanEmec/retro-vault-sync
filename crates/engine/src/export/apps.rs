@@ -9,7 +9,7 @@
 //! and a list or other file of its own blocks the export. The record says which apps need each
 //! file, so a file goes only once no app at the destination needs it.
 
-use super::journal::begin;
+use super::journal::{begin, ready};
 use super::manifest::Manifest;
 use super::place::{self, Look, Notice, name_rules};
 use super::places::{Places, common_rules};
@@ -18,6 +18,7 @@ use super::records::Read;
 use super::report::Report;
 use super::write::run;
 use super::{Blocker, Plan, PlannedFile, Request, Source, State, What};
+use crate::catalog::operations::OperationState;
 use crate::file_names::{self, FileSystem, key};
 use crate::hash::sha256_of;
 use crate::progress::Progress;
@@ -91,22 +92,34 @@ pub(super) fn plan_looked(
 /// Writes the plans one after another, each as an export of its own. Nothing is written while
 /// one of them can't go on.
 pub fn write(vault: &Vault, together: Together, progress: &dyn Progress) -> Result<Vec<Report>> {
-    write_with(vault, together, &mut |plan| begin(vault, plan), progress)
+    let operations = begin_all(vault, &together)?;
+    write_begun(vault, together, &operations, &mut |_, _| {}, progress)
 }
 
-/// The same, with `begin` giving each export its number just before it is written, such as one
-/// that the window shows in Activity.
-pub fn write_with(
+/// Notes an export for each plan, once all of them can go on, so that each app's export is in
+/// Activity from the start and can go on by itself after a stop.
+pub fn begin_all(vault: &Vault, together: &Together) -> Result<Vec<i64>> {
+    for plan in &together.plans {
+        ready(vault, plan)?;
+    }
+    together.plans.iter().map(|plan| begin(vault, plan)).collect()
+}
+
+/// Writes the plans that [`begin_all`] noted. `next` hears of each export before it is written.
+/// When one stops, those after it are noted as stopped too, and each goes on by itself.
+pub fn write_begun(
     vault: &Vault,
     together: Together,
-    begin: &mut dyn FnMut(&Plan) -> Result<i64>,
+    operations: &[i64],
+    next: &mut dyn FnMut(i64, &Plan),
     progress: &dyn Progress,
 ) -> Result<Vec<Report>> {
     if let Some(blocker) = together.plans.iter().flat_map(|plan| &plan.blockers).next() {
         return Err(Error::Refused(blocker.text()));
     }
     let mut reports = Vec::new();
-    for (mut plan, shared) in together.plans.into_iter().zip(together.shared) {
+    let mut plans = together.plans.into_iter().zip(together.shared).zip(operations.iter().copied());
+    while let Some(((mut plan, shared), operation)) = plans.next() {
         // An earlier app couldn't write it, so this one tries.
         let mut again = Vec::new();
         for (at, before) in shared {
@@ -117,8 +130,17 @@ pub fn write_with(
             }
         }
         let (places, rules) = (plan.places.clone(), rules_of(&plan));
-        let operation = begin(&plan)?;
-        reports.push(run(vault, plan, operation, progress)?);
+        next(operation, &plan);
+        match run(vault, plan, operation, progress) {
+            Ok(report) => reports.push(report),
+            Err(error) => {
+                for ((plan, _), operation) in plans {
+                    let report = Report::new(&plan);
+                    vault.catalog.set_operation(operation, OperationState::Interrupted, &report)?;
+                }
+                return Err(error);
+            }
+        }
         note_before(vault, &places, &rules, &again)?;
     }
     Ok(reports)

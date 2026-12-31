@@ -20,6 +20,8 @@ pub struct Seen {
     pub title: Option<String>,
     /// The title that the next export writes there, which is no change when it comes back.
     pub exported_title: Option<String>,
+    /// The app whose lists showed them, by its target id. `None` for the vault's own values.
+    pub app: Option<String>,
 }
 
 /// A detail as the vault shows it, from a row of `release_fields`.
@@ -62,6 +64,7 @@ impl Catalog {
                     last_played: r.get("last_played")?,
                     title: r.get("title")?,
                     exported_title: r.get("exported_title")?,
+                    app: r.get("app")?,
                 };
                 Ok((r.get("release_id")?, seen))
             },
@@ -113,8 +116,8 @@ impl Catalog {
             for (release, seen) in seen {
                 self.execute(
                     "INSERT OR REPLACE INTO destination_seen (destination_id, release_id, favorite,
-                       play_count, play_time, last_played, title, exported_title)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                       play_count, play_time, last_played, title, exported_title, app)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     (
                         destination,
                         release,
@@ -124,6 +127,7 @@ impl Catalog {
                         &seen.last_played,
                         &seen.title,
                         &seen.exported_title,
+                        &seen.app,
                     ),
                 )?;
             }

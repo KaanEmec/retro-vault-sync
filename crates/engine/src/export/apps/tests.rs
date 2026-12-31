@@ -6,6 +6,7 @@ use crate::export::manifest::Manifest;
 use crate::export::plan::{self, build};
 use crate::export::testing::{look, one_file, whole};
 use crate::export::update::requests;
+use crate::export::write::resume;
 use crate::export::{Gone, Reason};
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
@@ -538,9 +539,13 @@ fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
         let stop = Stop { at, looks: AtomicU32::new(0) };
         let stopped = write(&card.vault, card.both(), &stop).is_err();
         let operations = card.vault.catalog.operations().unwrap();
+        // Each app's export is in Activity from the start, and none stays running.
+        assert_eq!(operations.len(), 2, "step {at}");
+        let is_running =
+            |one: &crate::catalog::operations::Operation| one.state == OperationState::Running;
+        assert!(!operations.iter().any(is_running), "step {at}");
         // Once RetroArch's run started, the record names it for the files that it shares.
-        if stopped && operations.len() == 2 {
-            assert_eq!(operations[1].state, OperationState::Done, "step {at}");
+        if stopped && operations[1].state == OperationState::Done {
             assert_eq!(card.apps(KITE), format!("{ES_DE} {RETROARCH}"), "step {at}");
         }
         write(&card.vault, card.both(), &()).unwrap();
@@ -556,6 +561,34 @@ fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
         }
     }
     assert!(finished);
+}
+
+#[test]
+fn several_apps_stopped_in_the_first_app_go_on_each_by_itself() {
+    let card = card();
+    let destination = card.remembered();
+    add(&card.vault, "Lantern");
+    let stop = Stop { at: 0, looks: AtomicU32::new(0) };
+    assert!(write(&card.vault, card.update(destination, &[], &[]), &stop).is_err());
+    // Both exports of the update are in Activity, stopped.
+    let operations = card.vault.catalog.operations().unwrap();
+    let [retroarch, es_de, ..] = &operations[..] else { panic!("{operations:?}") };
+    assert_eq!(
+        (es_de.product.as_str(), retroarch.product.as_str()),
+        ("ES-DE on Linux", "RetroArch on Linux")
+    );
+    let states = [es_de.state, retroarch.state];
+    assert_eq!(states, [OperationState::Interrupted; 2]);
+    assert!(!card.has(PLAYLIST));
+
+    resume(&card.vault, es_de.id, &()).unwrap();
+    resume(&card.vault, retroarch.id, &()).unwrap();
+    assert!(card.has(PLAYLIST) && card.text(PLAYLIST).contains("Lantern.gba"));
+    assert!(card.text(GAMELIST).contains("Lantern.gba"));
+    // Alone, RetroArch can't take ES-DE's copy of a game on several discs: the next update does.
+    write(&card.vault, card.update(destination, &[], &[]), &()).unwrap();
+    let again = card.update(destination, &[], &[]);
+    assert!(again.plans.iter().all(Plan::is_up_to_date), "{:?}", written_now(&again));
 }
 
 #[test]

@@ -96,8 +96,8 @@
           {/each}
         </section>
         <GameLists {plan} />
-        {#if plan.update}
-          <ChangesBack update={plan.update} />
+        {#if plan.update?.changesBack}
+          <ChangesBack destination={plan.update.destination} back={plan.update.changesBack} />
         {/if}
       {/if}
     </div>

@@ -121,6 +121,14 @@ pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> 
     if token.is_some() && token == destination.token && request.root == destination.root {
         return Ok(());
     }
+    // Moved since, such as an update that stopped before the person said where the card is now.
+    // Saying that this is the card would take the destination back.
+    if request.root != destination.root {
+        return Err(Error::Refused(format!(
+            "{name} is remembered at {} now. Review its update again there.",
+            destination.root.display()
+        )));
+    }
     // The person can say that it is the card, and then it takes the card's mark.
     if token.is_some() {
         return Err(Error::OtherCard {
@@ -135,7 +143,7 @@ pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> 
     // D-90: a card from before v1.5.
     let is_ours =
         matches!(header(&request.root), Header::Written { vault: by, .. } if by == vault.id());
-    if is_ours && request.root == destination.root {
+    if is_ours {
         return Err(Error::Refused(format!(
             "This card carries no mark that proves it is {name}. Export to it once, then confirm \
              that it is {name}."

@@ -6,6 +6,7 @@ use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, plan_update, planned_files, start_export,
 };
 use crate::import::plan_import;
+use crate::library::list_games;
 use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
@@ -574,16 +575,16 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
 
     let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
-    let back = &update.changes_back;
+    let back = update.changes_back.as_ref().unwrap();
     assert_eq!((back.favourites, back.played, back.questions), (1, 0, 0), "{back:?}");
     assert!(back.unreadable.is_empty() && back.cannot.is_empty(), "{back:?}");
     let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
-    assert_eq!(again.changes_back.favourites, 0);
+    assert_eq!(again.changes_back.unwrap().favourites, 0);
 
     // A damaged list is named, and nothing comes back from it.
     fs::write(&list, "<gameList><game><path>./Broken").unwrap();
     let damaged = plan_update(&desk.app, destination).unwrap().update.unwrap();
-    let unreadable = &damaged.changes_back.unreadable;
+    let unreadable = &damaged.changes_back.unwrap().unreadable;
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
 
@@ -620,19 +621,26 @@ fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
     let list = first_list(&desk.path("card"));
     let text = fs::read_to_string(&list).unwrap();
     fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
+    let favourites = |desk: &Desk| {
+        let query = GameQuery { favorites: true, ..every_game() };
+        list_games(&desk.app, query, 0, 10).unwrap().total
+    };
+    let had = favourites(&desk);
 
     let review = plan_update(&desk.app, destination).unwrap();
     assert_eq!(review.target.id, "es-de-linux");
     let [retroarch] = &review.apps[..] else { panic!("{:?}", review.apps.len()) };
     assert_eq!(retroarch.target.id, "retroarch-linux");
     assert_eq!(review.request.apps[0].target_id, "retroarch-linux");
-    assert!(retroarch.request.apps.is_empty() && retroarch.update.is_some());
-    // What came back is the destination's, once.
-    let back = &review.update.as_ref().unwrap().changes_back;
+    assert!(retroarch.request.apps.is_empty());
+    // What came back is the destination's, once, and only in the first app's review.
+    let back = review.update.as_ref().unwrap().changes_back.as_ref().unwrap();
     assert_eq!((back.favourites, back.played), (1, 0), "{back:?}");
+    assert!(retroarch.update.as_ref().unwrap().changes_back.is_none());
     let vault = desk.app.vault().unwrap();
     let change = vault.catalog.last_change().unwrap().unwrap();
     assert_eq!((change.action.as_str(), change.games), ("changes_back", 1));
+    assert_eq!(favourites(&desk), had + 1);
     // Each app's files can be looked at in its own review.
     let files = planned_files(&desk.app, retroarch.id.clone(), State::New, 0, 100).unwrap();
     assert!(files.rows.iter().all(|file| file.path.starts_with(".config/retroarch/")));

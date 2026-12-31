@@ -294,6 +294,7 @@ fn changes_back_from_two_apps_that_read_one_list_count_its_plays_once() {
     let brought = card.bring();
     assert_eq!((brought.favourites, brought.played, brought.cannot.len()), (1, 1, 0));
     assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
+    assert_eq!(card.shown(card.orbit, Field::Favorite).as_deref(), Some("true"));
     // One change for the whole destination.
     let change = card.vault.catalog.last_change().unwrap().unwrap();
     assert_eq!((change.action.as_str(), change.games), ("changes_back", 2));
@@ -315,6 +316,39 @@ fn changes_back_from_two_apps_with_lists_of_their_own_reads_each_game_in_one_of_
     play(&card.card, list, "Kite.gba", "playcount", "9");
     assert_eq!(card.bring().played, 0);
     assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
+}
+
+#[test]
+fn changes_back_from_another_app_than_last_time_takes_no_plays() {
+    let card = remembered();
+    card.with_app("es-de-linux");
+    let list = "ES-DE/gamelists/gba/gamelist.xml";
+    let entry = "<game><path>./Kite.gba</path><playcount>9</playcount></game>";
+    fixtures::write(&card.card, list, format!("<gameList>{entry}</gameList>").as_bytes());
+    play(&card.card, LIST, "Kite.gba", "playcount", "3");
+    card.bring();
+    let count = |card: &Card| card.shown(card.kite, Field::PlayCount).unwrap();
+    assert_eq!(count(&card), "3");
+    // ROCKNIX is taken off, and ES-DE's own count says nothing about what was played since.
+    let apps = card.vault.catalog.destination(card.destination).unwrap().apps;
+    card.vault.catalog.set_apps(card.destination, &apps[1..]).unwrap();
+    assert_eq!(card.bring().played, 0);
+    assert_eq!(count(&card), "3");
+    card.vault.catalog.set_apps(card.destination, &apps).unwrap();
+    assert_eq!(card.bring().played, 0);
+    assert_eq!(count(&card), "3");
+    // What is played from now on counts.
+    play(&card.card, LIST, "Kite.gba", "playcount", "5");
+    assert_eq!(card.bring().played, 1);
+    assert_eq!(count(&card), "5");
+}
+
+#[test]
+fn changes_back_says_only_what_no_app_of_a_destination_can_give_back() {
+    let card = remembered();
+    // Onion gives back titles only, and ROCKNIX everything.
+    card.with_app("onion");
+    assert_eq!(card.bring().cannot, []);
 }
 
 #[test]

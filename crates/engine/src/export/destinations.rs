@@ -6,12 +6,12 @@
 //! drive id, and one card has other ids on other computers. The drive and the place only say
 //! which destination to offer when the person is asked.
 
-use super::journal::Stored;
+use super::journal::{self, Stored};
 use super::manifest::{Header, header};
 use super::update::{Update, check_card};
 use super::{Request, Scope};
 use crate::catalog::destinations::{Choice, Destination, Rule};
-use crate::catalog::operations::OperationKind;
+use crate::catalog::operations::{OperationKind, OperationState};
 use crate::drive::{self, Volume};
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -110,13 +110,16 @@ pub fn add_app(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
     if found.kind != OperationKind::Export {
         return Err(Error::Refused("only an export has an app".into()));
     }
-    let Stored { request, .. } = serde_json::from_value(stored)
+    if !matches!(found.state, OperationState::Done | OperationState::Partial) {
+        return Err(Error::Refused("only an export that finished can add its app".into()));
+    }
+    let Stored { request, identity, .. } = serde_json::from_value(stored)
         .map_err(|e| Error::Invalid(format!("the export can't be read: {e}")))?;
     let app = Request { scope: Scope::default(), answers: Default::default(), ..request };
     let catalog = &vault.catalog;
     catalog.batch(|| {
-        let Destination { name, root, mut apps, .. } = catalog.destination(destination)?;
-        if app.root != root {
+        let Destination { name, root, volume, mut apps, .. } = catalog.destination(destination)?;
+        if app.root != root || identity.volume != volume.id {
             return Err(Error::Refused(format!("this export went to another place than {name}")));
         }
         let update = Some(Update { destination, ..Update::default() });
@@ -126,6 +129,29 @@ pub fn add_app(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
         }
         apps.push(app);
         catalog.set_apps(destination, &apps)
+    })
+}
+
+/// Forgets a remembered destination. Nothing at its place changes. Refused while an update of it
+/// stopped and can go on, which needs it.
+pub fn forget(vault: &Vault, destination: i64) -> Result<()> {
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        let name = catalog.destination(destination)?.name;
+        let operations = catalog.operations()?.into_iter().filter(|operation| {
+            operation.kind == OperationKind::Export
+                && journal::UNFINISHED.contains(&operation.state)
+        });
+        for operation in operations {
+            let stopped = journal::open(vault, operation.id, &journal::UNFINISHED).ok();
+            let update = stopped.and_then(|stopped| stopped.request.update);
+            if update.is_some_and(|update| update.destination == destination) {
+                return Err(Error::Refused(format!(
+                    "An update of {name} stopped. Continue or discard it in Activity first."
+                )));
+            }
+        }
+        catalog.forget_destination(destination)
     })
 }
 

@@ -165,11 +165,11 @@ pub fn move_destination_here(
 }
 
 /// Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
-/// back.
+/// back. Refused while an update of it stopped and can go on.
 pub fn forget_destination(app: &App, destination_id: i64) -> Result<()> {
     // An export passes the destination's mark on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(vault.catalog.forget_destination(destination_id)?))
+    app.read(|vault| Ok(destinations::forget(vault, destination_id)?))
 }
 
 /// Adds the app of an export in Activity to the remembered destination at its place, such as

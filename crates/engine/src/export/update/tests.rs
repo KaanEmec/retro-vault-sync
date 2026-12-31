@@ -458,6 +458,24 @@ fn destination_update_that_stopped_before_the_card_got_its_token_asks_again() {
 }
 
 #[test]
+fn destination_update_that_stopped_before_its_destination_moved_never_offers_to_move_it_back() {
+    let card = remembered("es-de-linux");
+    card.leave_out(card.kite);
+    let stop = Stop { at: 0, looks: AtomicU32::new(0) };
+    assert!(write(&card.vault, card.plan(&[card.kite]), &stop).is_err());
+    let operation = card.vault.catalog.operations().unwrap()[0].id;
+    // The card was renamed, and the destination went along with its mark. A copy of it is at
+    // the old place.
+    let renamed = card.card.with_file_name("renamed");
+    fs::rename(&card.card, &renamed).unwrap();
+    move_here(&card.vault, card.destination, &renamed).unwrap();
+    copy_tree(&renamed, &card.card);
+    let refused = check_card(&card.vault, operation);
+    let Err(Error::Refused(why)) = refused else { panic!("{refused:?}") };
+    assert!(why.contains("renamed"), "{why}");
+}
+
+#[test]
 fn destination_update_refused_for_another_mark_goes_on_once_the_person_says_this_is_the_card() {
     let card = remembered("es-de-linux");
     let old = token(&card);

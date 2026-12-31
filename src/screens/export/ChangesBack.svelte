@@ -1,9 +1,8 @@
 <script lang="ts">
   import { text } from '../../lib/text'
-  import type { ExportUpdate } from '../../lib/types'
+  import type { ChangesBack } from '../../lib/types'
 
-  let { update }: { update: ExportUpdate } = $props()
-  const back = $derived(update.changesBack)
+  let { destination, back }: { destination: string; back: ChangesBack } = $props()
   /** What came back, one line each. */
   const lines = $derived(
     [
@@ -16,7 +15,7 @@
 </script>
 
 <section class="part">
-  <div class="kicker">{text.export.cameBack(update.destination)}</div>
+  <div class="kicker">{text.export.cameBack(destination)}</div>
   {#each lines as line (line)}
     <p>{line}</p>
   {:else}
@@ -26,7 +25,7 @@
     <p class="bad">{text.export.unreadableBack(list)}</p>
   {/each}
   {#if back.cannot.length}
-    <p><small>{text.export.cannotBack(update.destination, kept)}</small></p>
+    <p><small>{text.export.cannotBack(destination, kept)}</small></p>
   {/if}
 </section>
 
