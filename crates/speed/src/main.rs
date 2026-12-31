@@ -329,7 +329,34 @@ fn update_work(
     })?;
     let gone = together.plans.iter().flat_map(|plan| &plan.gone);
     let files: usize = gone.clone().map(|game| game.files.len()).sum();
-    expect("games and files no longer chosen, once", (gone.count(), files), wanted)
+    expect("games and files no longer chosen, once", (gone.count(), files), wanted)?;
+    saves_work(vault, card, &together.plans, results)
+}
+
+/// RetroArch keeps a battery save of 10,000 games. The backup links each one by the names of
+/// every game of the card, copies them, and the next time finds nothing new.
+fn saves_work(
+    vault: &Vault,
+    card: &Path,
+    plans: &[export::Plan],
+    results: &mut Results,
+) -> Result<()> {
+    let games = plans[0].files.iter().filter(|file| file.what == export::What::Game);
+    let stems: BTreeSet<&str> = games.map(|file| formats::paths::file_stem(&file.path)).collect();
+    let folder = card.join(".config/retroarch/saves");
+    fs::create_dir_all(&folder)?;
+    let saves = stems.len().min(10_000);
+    for (at, stem) in stems.into_iter().take(saves).enumerate() {
+        fs::write(folder.join(format!("{stem}.srm")), fixtures::bytes(at as u64, 8192))?;
+    }
+    let back = results.time("saves: back up 10,000 of 100,000 games", 60_000, 1, |_| {
+        Ok(export::saves::back_up(vault, plans, &())?)
+    })?;
+    expect("saves copied", back.backup.recorded.copies.len(), saves)?;
+    let again = results.time("saves: look again, nothing new", 30_000, 2, |_| {
+        Ok(export::saves::back_up(vault, plans, &())?)
+    })?;
+    expect("saves copied again", (again.backup.found, again.backup.recorded.backup), (saves, None))
 }
 
 /// Every chosen game was played on the card and is a favourite there. Its lists are read apart

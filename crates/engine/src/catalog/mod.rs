@@ -150,6 +150,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // marks the copy that counts as the latest of its slot. `save_backups` are the runs that
     // brought them, each with what Undo puts back as JSON of `saves::Undo`. `save_seen` is the
     // fingerprint of each save as a place showed it last, by `destination:<id>` or `source:<id>`.
+    // `save_states_left` are the destinations whose save states the person leaves out.
     "CREATE TABLE save_backups (
        id INTEGER PRIMARY KEY,
        origin TEXT NOT NULL,
@@ -180,7 +181,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        sha256 TEXT NOT NULL,
        PRIMARY KEY (origin, path)
      ) WITHOUT ROWID;
-     ALTER TABLE destinations ADD COLUMN save_states INTEGER NOT NULL DEFAULT 1;",
+     CREATE TABLE save_states_left (
+       destination_id INTEGER PRIMARY KEY REFERENCES destinations(id) ON DELETE CASCADE
+     );",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

@@ -24,7 +24,7 @@ fn an_es_de_library_is_one_game_with_the_size_of_its_files() {
 }
 
 #[test]
-fn saved_games_are_listed_and_never_copied() {
+fn saved_games_are_listed_and_copied_apart_from_the_games() {
     let dir = tempdir().unwrap();
     fixtures::layout_a(dir.path());
     let card = bytes(5, 131_072);
@@ -46,7 +46,11 @@ fn saved_games_are_listed_and_never_copied() {
 
     let (_vault_dir, vault) = vault();
     import(&vault, &source);
-    assert_eq!(vault.catalog.file_count().unwrap(), 8, "six game files and two covers");
+    // Saves with the same bytes are stored once.
+    let files = vault.catalog.file_count().unwrap();
+    assert_eq!(files, 12, "six game files, two covers and four saves");
+    let voyage = vault.catalog.all_releases().unwrap()[0];
+    assert_eq!(vault.catalog.save_copies(voyage).unwrap().len(), 4, "the cards are no one's");
 }
 
 #[test]

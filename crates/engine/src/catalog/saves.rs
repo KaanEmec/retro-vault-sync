@@ -435,18 +435,21 @@ impl Catalog {
     /// Whether updates of a destination back up save states too. They do unless the person said
     /// no.
     pub fn save_states(&self, destination: i64) -> Result<bool> {
-        let found =
-            self.rows("SELECT save_states FROM destinations WHERE id = ?1", [destination], |r| {
-                r.get(0)
-            })?;
-        Ok(found.into_iter().next().unwrap_or(true))
+        let left = self.rows(
+            "SELECT 1 FROM save_states_left WHERE destination_id = ?1",
+            [destination],
+            |r| r.get::<_, i64>(0),
+        )?;
+        Ok(left.is_empty())
     }
 
     pub fn set_save_states(&self, destination: i64, states: bool) -> Result<()> {
-        self.execute(
-            "UPDATE destinations SET save_states = ?2 WHERE id = ?1",
-            (destination, states),
-        )?;
+        let sql = if states {
+            "DELETE FROM save_states_left WHERE destination_id = ?1"
+        } else {
+            "INSERT OR IGNORE INTO save_states_left (destination_id) VALUES (?1)"
+        };
+        self.execute(sql, [destination])?;
         Ok(())
     }
 }

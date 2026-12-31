@@ -589,14 +589,15 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
 }
 
 #[test]
-fn an_update_review_backs_up_the_saves_on_the_card_and_undo_takes_them_back() {
+fn an_update_review_backs_up_the_saves_on_the_card_and_shows_them_in_game_details() {
     let (desk, destination) = card_with_two_apps();
     let card = desk.path("card");
     // RetroArch names a battery save after the game's file.
-    let console = fs::read_dir(card.join("ROMs")).unwrap().next().unwrap().unwrap().path();
-    let mut games: Vec<PathBuf> =
-        fs::read_dir(&console).unwrap().map(|entry| entry.unwrap().path()).collect();
-    games.retain(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"));
+    let consoles = fs::read_dir(card.join("ROMs")).unwrap().map(|entry| entry.unwrap().path());
+    let mut games: Vec<PathBuf> = consoles
+        .flat_map(|console| fs::read_dir(console).unwrap().map(|entry| entry.unwrap().path()))
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"))
+        .collect();
     games.sort();
     let stem = games[0].file_stem().unwrap().to_string_lossy().into_owned();
     fixtures::write(&card, &format!(".config/retroarch/saves/{stem}.srm"), b"a battery save");
@@ -616,8 +617,10 @@ fn an_update_review_backs_up_the_saves_on_the_card_and_undo_takes_them_back() {
     // Nothing new the next time, so nothing to undo.
     let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
     assert_eq!(again.saves.unwrap().backup_id, None);
-    crate::saves::undo_save_backup(&desk.app, saves.backup_id.unwrap()).unwrap();
-    assert!(crate::details::game_details(&desk.app, game).unwrap().saves.is_empty());
+    // Only the latest backup can be undone. The engine's tests take one back, with a bin.
+    let later = saves.backup_id.unwrap() + 1;
+    assert!(crate::saves::undo_save_backup(&desk.app, later).is_err());
+    assert_eq!(crate::details::game_details(&desk.app, game).unwrap().saves.len(), 1);
     assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
 }
 
