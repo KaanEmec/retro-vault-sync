@@ -247,11 +247,28 @@ export interface Api {
   /** Only after a yes. Reports `database` progress and continues an earlier download. */
   downloadGameDatabase(): Promise<void>
   useGameDatabaseFile(path: string): Promise<void>
-  removeGameDatabase(): Promise<void>
+  /** Every database in use, in the order of Settings. Asks no site. */
+  databases(): Promise<T.Database[]>
+  /** Asks the sites whether newer versions are out, only on request (D-105). Downloads nothing,
+   *  and fails without a connection. */
+  checkDatabases(): Promise<T.Database[]>
+  /** Every database's id once, the first one wins where two differ. */
+  setDatabaseOrder(ids: string[]): Promise<void>
+  /** Games keep their titles, matches and details. */
+  removeDatabase(id: string): Promise<void>
+  /** The games that a changed database would match differently, until they are answered with
+   *  `answerQuestions`: accept changes the match, reject keeps it. */
+  databaseChanges(): Promise<T.DatabaseChange[]>
+  /** The vaults that wait for their copies of the databases that earlier versions kept. */
+  databasesWaiting(): Promise<T.WaitingVault[]>
+  /** Such as for a vault that was deleted. */
+  stopWaitingFor(id: string): Promise<void>
   /** A list, a zip with a pack of lists, or a support file. Reports `database-file` progress. */
   readDatabaseFile(path: string): Promise<T.DatabaseFile>
-  /** Adds the file read last, with a system per console name; `null` leaves its lists out. */
-  addDatabaseFile(systems: Record<string, string | null>): Promise<void>
+  /** Adds the file read last, with a system per console name; `null` leaves its lists out.
+   *  `replaces` puts it in the place of an added database as its newer version. Every game is
+   *  looked up in it before this returns. */
+  addDatabaseFile(systems: Record<string, string | null>, replaces: string | null): Promise<void>
   forgetDatabaseFile(): Promise<void>
   /** Fills empty details of every game from the databases. `undoFill` takes the run back.
    *  Reports `details` progress. */
@@ -260,9 +277,6 @@ export interface Api {
   undoFill(change: number): Promise<void>
   /** The databases for this vault's consoles. No site is asked. */
   databaseSources(): Promise<T.DatabaseSource[]>
-  /** Whether a list that was added for this vault changed on its site, `null` when none was.
-   *  Asks a site at most once a day about each list. */
-  checkDatabase(source: string): Promise<boolean | null>
   /** Only after a yes. Reports `database-file` progress, continues an earlier download and
    *  reads it as `readDatabaseFile` reads a file. */
   downloadDatabase(source: string): Promise<T.DatabaseFile>
@@ -415,14 +429,19 @@ const tauri: Api = {
   gameDatabase: () => invoke('game_database'),
   downloadGameDatabase: () => invoke('download_game_database'),
   useGameDatabaseFile: (path) => invoke('use_game_database_file', { path }),
-  removeGameDatabase: () => invoke('remove_game_database'),
+  databases: () => invoke('databases'),
+  checkDatabases: () => invoke('check_databases'),
+  setDatabaseOrder: (ids) => invoke('set_database_order', { ids }),
+  removeDatabase: (id) => invoke('remove_database', { id }),
+  databaseChanges: () => invoke('database_changes'),
+  databasesWaiting: () => invoke('databases_waiting'),
+  stopWaitingFor: (id) => invoke('stop_waiting_for', { id }),
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
-  addDatabaseFile: (systems) => invoke('add_database_file', { systems }),
+  addDatabaseFile: (systems, replaces) => invoke('add_database_file', { systems, replaces }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
   fillDetails: () => invoke('fill_details'),
   undoFill: (change) => invoke('undo_fill', { change }),
   databaseSources: () => invoke('database_sources'),
-  checkDatabase: (source) => invoke('check_database', { source }),
   downloadDatabase: (source) => invoke('download_database', { source }),
   openDatabasePage: (source) => invoke('open_database_page', { source }),
 
