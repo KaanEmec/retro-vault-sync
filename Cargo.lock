@@ -1103,6 +1103,7 @@ name = "formats"
 version = "0.1.0"
 dependencies = [
  "fixtures",
+ "flate2",
  "include_dir",
  "quick-xml 0.38.4",
  "serde",

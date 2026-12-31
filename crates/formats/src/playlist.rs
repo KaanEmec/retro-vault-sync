@@ -7,7 +7,9 @@ use crate::model::{ExportGame, Field};
 use crate::paths::file_stem;
 use crate::rules::Target;
 use serde_json::{Map, Value, json};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +20,10 @@ pub enum PlaylistError {
     Encoding,
     #[error("the playlist is compressed")]
     Compressed,
+    #[error("the playlist is compressed in a newer way (version {0})")]
+    NewerCompression(u8),
+    #[error("the compressed playlist is damaged")]
+    Damaged,
     #[error("the playlist isn't valid JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("this isn't a playlist")]
@@ -38,6 +44,51 @@ pub fn read(bytes: &[u8]) -> Result<Map<String, Value>, PlaylistError> {
     match playlist.get("items") {
         Some(Value::Array(_)) => Ok(playlist),
         _ => Err(PlaylistError::NotAPlaylist),
+    }
+}
+
+/// Largest playlist that is unpacked. Real ones have a few megabytes.
+const MAX_UNPACKED: u64 = 256 << 20;
+
+/// A playlist that RetroArch compressed when `playlist_compression` is on, unpacked. Other
+/// bytes come back as they are.
+///
+/// The file starts with `#RZIPv`, the version 1 and `#`, then the chunk size as 4 and the
+/// unpacked size as 8 little-endian bytes. Each chunk follows as its packed size in 4 bytes and
+/// zlib data ([rzip_stream.c](https://github.com/libretro/RetroArch/blob/v1.22.2/libretro-common/streams/rzip_stream.c),
+/// `rzipstream_read_file_header` and `rzipstream_read_chunk`). Unreleased versions also write
+/// version 2, with zstd.
+pub fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, PlaylistError> {
+    let Some(rest) = bytes.strip_prefix(b"#RZIPv") else { return Ok(Cow::Borrowed(bytes)) };
+    let number = |at: usize, len: usize| -> Result<u64, PlaylistError> {
+        let field = rest.get(at..at + len).ok_or(PlaylistError::Damaged)?;
+        Ok(field.iter().rev().fold(0, |value, byte| value << 8 | u64::from(*byte)))
+    };
+    match rest.get(..2) {
+        Some([1, b'#']) => {}
+        Some([version, b'#']) => return Err(PlaylistError::NewerCompression(*version)),
+        _ => return Err(PlaylistError::Damaged),
+    }
+    let (chunk, size) = (number(2, 4)?, number(6, 8)?);
+    if chunk == 0 || size == 0 || size > MAX_UNPACKED {
+        return Err(PlaylistError::Damaged);
+    }
+    let mut unpacked = Vec::with_capacity(size as usize);
+    let mut at = 14;
+    while at < rest.len() {
+        let packed = number(at, 4)? as usize;
+        let data = rest.get(at + 4..at + 4 + packed).ok_or(PlaylistError::Damaged)?;
+        let before = unpacked.len();
+        let mut chunk_data = flate2::read::ZlibDecoder::new(data).take(chunk);
+        chunk_data.read_to_end(&mut unpacked).map_err(|_| PlaylistError::Damaged)?;
+        if packed == 0 || unpacked.len() == before || unpacked.len() as u64 > size {
+            return Err(PlaylistError::Damaged);
+        }
+        at += 4 + packed;
+    }
+    match unpacked.len() as u64 == size {
+        true => Ok(Cow::Owned(unpacked)),
+        false => Err(PlaylistError::Damaged),
     }
 }
 

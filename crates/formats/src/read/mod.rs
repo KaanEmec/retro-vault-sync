@@ -9,6 +9,7 @@ pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+pub mod retroarch;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -50,6 +51,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
+        "retroarch" | "lakka" => retroarch::read,
         _ => return None,
     })
 }
