@@ -197,6 +197,8 @@ pub enum Writer {
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
     SteamRomManager,
+    /// The XML files in LaunchBox's `Data/`.
+    Launchbox,
     /// Lists, emulator files and tags of Attract-Mode.
     AttractMode,
 }

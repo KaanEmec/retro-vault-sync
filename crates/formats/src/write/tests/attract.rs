@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::attract::values;
+use std::path::Path;
 
 const ROOT: Option<&str> = Some("/home/ada/.attract");
 const COMMAND: Option<&str> = Some("/usr/bin/retroarch -L {core} {file}");
@@ -40,7 +41,13 @@ fn rendered(
     };
     // What the export puts there is `ROM` in each of these tests.
     let same = |_: &str, there: &str| card.0.get(there).is_some_and(|there| there == ROM);
-    render(target(id), root, command, games, &Destination { read, files: &files, same: &same })
+    render(
+        target(id),
+        root,
+        command,
+        games,
+        &Destination { root: Path::new(""), read, files: &files, same: &same },
+    )
 }
 
 fn otter() -> ExportGame {

@@ -185,6 +185,12 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/blob/1eadfe01d13f4c4dbd2b840a1c019a8948507e31/cleanup-mame-csv.sh",
     },
     Correction {
+        products: "launchbox",
+        added: &[SortTitle, Developer, Publisher, Series, AgeRating, Region, Hidden, Completed, Broken, PlayTime, LastPlayed],
+        removed: &[], why: NO_COLUMN,
+        source: "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/GameStore.cs",
+    },
+    Correction {
         products: "attract-mode",
         added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
         source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",

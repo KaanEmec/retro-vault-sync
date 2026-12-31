@@ -112,7 +112,7 @@ fn trimui_write_has_no_list_and_its_pictures_beside_the_games_folder() {
 /// The card's own settings keep the games of the PlayStation somewhere else.
 fn moved(id: &str, entry: &str) -> ExportGame {
     let folders = |name: &str| Some(format!("Consoles/{name}"));
-    let moved = Moved { games: folders("PSX"), pictures: folders("Art") };
+    let moved = Moved { games: folders("PSX"), pictures: folders("Art"), ..Moved::default() };
     with_media(
         id,
         ExportGame { moved, ..titled(id, "psx", entry, "The Voyage") },

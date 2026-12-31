@@ -6,6 +6,7 @@ use crate::model::{MediaType, Rendered};
 use crate::rules::{self, Target};
 use crate::write::{Destination, WriteError, media_place, render};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const LIST: &str = "Emulation/steam-rom-manager/manifests/retro-vault-sync.json";
 const RETROARCH: &str = "Emulation/tools/launchers/retroarch.sh";
@@ -41,7 +42,7 @@ fn export(
         Some(root),
         command,
         games,
-        &Destination { read: &read, files: &names, same: &|_, _| false },
+        &Destination { root: Path::new(""), read: &read, files: &names, same: &|_, _| false },
     )
 }
 

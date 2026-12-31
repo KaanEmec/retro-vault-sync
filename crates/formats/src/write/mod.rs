@@ -7,6 +7,7 @@ mod attract;
 mod emulator;
 mod handheld;
 mod kept;
+mod launchbox;
 mod pegasus;
 mod place;
 mod steam;
@@ -15,7 +16,7 @@ mod tests;
 
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
-pub use place::{media_place, place};
+pub use place::{media_place, place, start_of};
 
 use crate::gamelist::{self, Dialect};
 use crate::model::{ExportGame, Field, Note, Rendered};
@@ -23,9 +24,12 @@ use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
 use crate::rules::{self, Target, Writer};
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 /// What is at the destination now. Paths are relative to the export root, with `/`.
 pub struct Destination<'a> {
+    /// The export root on this computer.
+    pub root: &'a Path,
     /// The bytes of a file, or `None` when there is no such file. If a file is there and can't
     /// be read, the export has to stop, because the list would lose what is in it.
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
@@ -57,10 +61,11 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `display-missing`, `emulator-left-out`, `kept-line`, `listed-twice`, `not-started`,
-/// `other-collection`, `other-list`, `other-path`, `own-command`, `settings-file-missing`,
-/// `shared-entry`, `shared-picture`, `shared-title`, `title-shortened`, `unused-user-data`,
-/// `value-left-out`.
+/// Codes of the notes: `display-missing`, `emulator-left-out`, `kept-line`, `listed-twice`,
+/// `no-emulator`, `not-started`, `other-collection`, `other-file`, `other-list`, `other-path`,
+/// `own-command`, `part-of-game`, `same-file-name`, `settings-file-missing`, `several-platforms`,
+/// `shared-entry`, `shared-picture`, `shared-title`, `title-kept`, `title-shortened`,
+/// `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -103,6 +108,7 @@ pub fn render(
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
         }
+        Writer::Launchbox => launchbox::lists(&mut out, &games),
         Writer::AttractMode => {
             folders.for_each(|games| attract::console(&mut out, &root, command.as_ref(), games))
         }
@@ -119,6 +125,30 @@ pub fn render(
     Ok(Rendered { files: files.into_iter().collect(), unreadable, notes })
 }
 
+/// Where the launcher has a game already, or takes a new one.
+pub struct Settled {
+    /// The name of its console's folder.
+    pub folder: String,
+    /// The folder of the games, when it isn't the one of that console.
+    pub games: Option<String>,
+    /// The launcher starts the game from a file that is there and that no export put there. It
+    /// needs no second one.
+    pub is_elsewhere: bool,
+}
+
+/// The folder of each game, for a target whose own lists say it. `None` for the others, where the
+/// folders themselves do.
+pub fn settle_folders(
+    target: &Target,
+    destination: &Destination,
+    games: &[&ExportGame],
+) -> Option<Vec<Settled>> {
+    match target.writer {
+        Writer::Launchbox => Some(launchbox::settle_folders(target, destination, games)),
+        _ => None,
+    }
+}
+
 /// Gives games their own titles where the target tells games apart by the title alone, and
 /// keeps the titles that its list has. The engine calls it before the pictures get their names,
 /// which follow the titles. Says which games changed.
@@ -132,6 +162,7 @@ pub fn settle_titles(
         (Writer::SteamRomManager, Ok(root)) => {
             steam::settle_titles(target, &root, destination, games)
         }
+        (Writer::Launchbox, _) => launchbox::settle_titles(target, destination, games),
         _ => Vec::new(),
     }
 }

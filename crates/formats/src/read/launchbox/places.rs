@@ -5,13 +5,14 @@
 
 use super::super::{ReadError, is_personal, is_personal_by_name};
 use crate::detect::Found;
+use crate::paths::is_on_unknown_server;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
-pub(super) enum Place {
+pub(crate) enum Place {
     Here(PathBuf),
     /// On a drive or share that isn't here, or that the person left out.
     Away(String),
@@ -29,7 +30,7 @@ impl Place {
 }
 
 /// A path as LaunchBox wrote it, split into its parts.
-enum Written<'a> {
+pub(super) enum Written<'a> {
     /// On a drive or share: `E:\` or `\\nas\games`, then the names below it. `\` is the drive that
     /// LaunchBox itself is on.
     Volume(String, Vec<&'a str>),
@@ -42,7 +43,7 @@ enum Written<'a> {
 /// The names in a folder by their lower-case form.
 type Names = HashMap<String, Vec<OsString>>;
 
-pub(super) struct Places<'a> {
+pub(crate) struct Places<'a> {
     pub root: &'a Path,
     moved: &'a BTreeMap<String, PathBuf>,
     /// The drives and shares looked for so far. An unreachable share answers slowly.
@@ -54,6 +55,13 @@ impl<'a> Places<'a> {
     pub fn new(found: &'a Found) -> Places<'a> {
         let (volumes, folders) = Default::default();
         Places { root: &found.root, moved: &found.moved, volumes, folders }
+    }
+
+    /// For an export, which has no answers of a person about drives.
+    pub fn at(root: &'a Path) -> Places<'a> {
+        static NONE: BTreeMap<String, PathBuf> = BTreeMap::new();
+        let (volumes, folders) = Default::default();
+        Places { root, moved: &NONE, volumes, folders }
     }
 
     pub fn locate(&self, written: &str) -> Place {
@@ -249,13 +257,20 @@ impl<'a> Places<'a> {
             "\\" if cfg!(windows) => self.root.ancestors().last().unwrap_or(self.root).into(),
             _ => PathBuf::from(volume),
         };
-        let here = (path.is_absolute() && path.is_dir()).then_some(path);
+        let is_here = path.is_absolute() && !self.is_unknown_server(&path) && path.is_dir();
+        let here = is_here.then_some(path);
         self.volumes.borrow_mut().insert(volume.to_string(), here.clone());
         here
     }
+
+    /// A server that only LaunchBox names isn't contacted before the person chose a folder on it.
+    pub fn is_unknown_server(&self, share: &Path) -> bool {
+        let chosen = self.moved.values().map(PathBuf::as_path).chain([self.root]);
+        is_on_unknown_server(share, chosen.filter_map(|folder| folder.ancestors().last()))
+    }
 }
 
-fn split(written: &str) -> Written<'_> {
+pub(super) fn split(written: &str) -> Written<'_> {
     let written = written.trim();
     if written.is_empty() || written.contains("://") {
         return Written::NotAFile;

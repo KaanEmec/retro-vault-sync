@@ -21,6 +21,7 @@ pub mod retroarch;
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Field, Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::paths::is_on_unknown_server;
 use crate::romm;
 use crate::rules::{self, Target};
 use crate::systems;
@@ -175,6 +176,13 @@ fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
     notes
 }
 
+/// Whether a path of a list or the settings leads to a server on which the person chose no folder.
+/// Ask this before the disk, which would contact the server.
+pub(crate) fn is_on_foreign_server(found: &Found, path: &Path) -> bool {
+    let chosen = found.moved.values().map(PathBuf::as_path).chain([&*found.root, &*found.chosen]);
+    is_on_unknown_server(path, chosen.filter_map(|folder| folder.ancestors().last()))
+}
+
 /// Whether a folder is where a person keeps everything: the home folder or one above it, or one
 /// such as `Downloads` on any drive. A program that a launcher starts there is no reason to take
 /// the whole folder.
@@ -263,7 +271,8 @@ pub(crate) fn from_list(
         notes.push(note("ignored-entry", &path, text));
         return None;
     }
-    if !path.exists()
+    // The disk isn't asked about a path outside, which can be on a server.
+    if (key(system, &path).is_none() || !path.exists())
         && let Some(here) = on_this_computer(&entry.file, system)
     {
         path = here;

@@ -375,14 +375,14 @@ fn a_folder_with_artwork_comes_after_the_one_with_games() {
 }
 
 #[test]
-fn launchbox_is_recognised_and_read_without_rules_for_an_export() {
+fn launchbox_is_recognised_and_read_and_has_rules_for_an_export() {
     let library = library(signs_of("launchbox"));
     let game = "<LaunchBox><Game><ID>a1</ID><Title>Orbit</Title><Platform>Sega Genesis</Platform>\
                 <ApplicationPath>Games\\Orbit.md</ApplicationPath></Game></LaunchBox>";
     fixtures::write(library.path(), "Data/Platforms/Orbit.xml", game.as_bytes());
     fixtures::write(library.path(), "Games/Orbit.md", b"orbit");
     let found = first(library.path());
-    assert!(found.can_read && found.targets.is_empty());
+    assert!(found.can_read && found.targets.len() == 1);
     let [orbit] = &read::read(&found).unwrap().entries[..] else { panic!("one game") };
     assert_eq!(orbit.key, "Sega Genesis/Orbit.md");
 }
@@ -581,6 +581,13 @@ fn one_place_that_fits_two_names_is_not_two_launchers() {
     add(&card, signs_of("es-de"));
     let (_, others) = choose(detect(&card), |found| found.product == "es-de");
     assert_eq!(products(&others), ["arkos"]);
+}
+
+#[test]
+fn es_de_comes_before_launchbox_in_one_folder() {
+    let library = library(signs_of("es-de"));
+    add(library.path(), signs_of("launchbox"));
+    assert_eq!(products(&detect(library.path())), ["es-de", "launchbox"]);
 }
 
 #[test]

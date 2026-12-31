@@ -107,7 +107,8 @@ pub(super) fn render(
         let ours = by_path.get(ours);
         ours.is_some_and(|file| is_same(places, file, theirs))
     };
-    let destination = write::Destination { read: &read, files: &files, same: &same };
+    let destination =
+        write::Destination { root: places.root(), read: &read, files: &files, same: &same };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
     let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
@@ -168,6 +169,20 @@ pub(super) fn render(
     Ok(Rendered::Lists { lists, notes: rendered.notes, pending, hidden, replaced })
 }
 
+/// The folder of each game where the launcher's own lists say it. A list that can't be read says
+/// nothing, and the export reports it.
+pub(super) fn settle_folders(
+    target: &Target,
+    places: &Places,
+    games: &[&ExportGame],
+) -> Option<Vec<write::Settled>> {
+    let read = |path: &str| read(places, path).ok().flatten();
+    let files = |folder: &str| names(places, folder).unwrap_or_default();
+    let destination =
+        write::Destination { root: places.root(), read: &read, files: &files, same: &|_, _| false };
+    write::settle_folders(target, &destination, games)
+}
+
 /// Titles of their own for the games where the target needs them, which keep those in its list.
 /// A list that can't be read has no titles to keep, and stays as it is.
 pub(super) fn settle_titles(
@@ -178,7 +193,8 @@ pub(super) fn settle_titles(
 ) -> Vec<Note> {
     let read = |path: &str| read(places, path).ok().flatten();
     let files = |folder: &str| names(places, folder).unwrap_or_default();
-    let destination = write::Destination { read: &read, files: &files, same: &|_, _| false };
+    let destination =
+        write::Destination { root: places.root(), read: &read, files: &files, same: &|_, _| false };
     write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
 }
 

@@ -2,6 +2,9 @@
 //! and the elements of its XML. The tables are in `data/launchbox/`, and `data/README.md`
 //! explains them. LaunchBox publishes no file schema; the sources are in `data/SOURCES.md`.
 
+pub(crate) mod document;
+pub(crate) mod values;
+
 use crate::model::{Field, MediaType};
 use crate::systems::{self, System};
 use std::sync::LazyLock;
@@ -93,22 +96,12 @@ fn alternate(name: &str) -> Option<&'static [&'static str; 3]> {
     rows.all(|[other, ..]| *other == row[0]).then_some(row)
 }
 
-/// LaunchBox's name for a vault console, for an export.
-pub fn platform_name(system: &str) -> Option<&'static str> {
-    platforms().iter().find(|p| p.system == Some(system)).map(|p| p.name)
-}
-
 /// The vault kind of an image type folder, such as `Box - Front`. A type that isn't in the table
 /// is `other`, so no picture is left behind.
 pub fn image_kind(image_type: &str) -> MediaType {
     let image_type = image_type.trim();
     let known = IMAGES.iter().find(|(name, _)| name.eq_ignore_ascii_case(image_type));
     known.map_or(MediaType::Other, |(_, kind)| *kind)
-}
-
-/// The image type an export uses for a vault kind. `None` when LaunchBox has none.
-pub fn image_type(kind: MediaType) -> Option<&'static str> {
-    IMAGES.iter().find(|(_, k)| *k == kind).map(|(name, _)| *name)
 }
 
 /// The vault kind of a file in `Videos/<platform>/`: its sub-folder, or `""` for the folder
@@ -144,12 +137,6 @@ pub fn file_name(name: &str) -> String {
         }
     }
     out.trim().to_string()
-}
-
-/// The file name of a game's picture, video or manual without its type, such as
-/// `Vampire_s Voyage_ Dawn-01`. LaunchBox numbers them from 1.
-pub fn media_name(title: &str, number: u32) -> String {
-    format!("{}-{number:02}", file_name(title))
 }
 
 /// A media file name without its type, split into the name and its number, such as `-01`.

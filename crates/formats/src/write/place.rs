@@ -1,5 +1,6 @@
 //! Fills the placeholders of a rule file for one game.
 
+use crate::launchbox;
 use crate::minui::{Launcher, folder_tag};
 use crate::model::{ExportGame, Field, Moved};
 use crate::paths::{file_name, file_stem};
@@ -50,6 +51,31 @@ pub(crate) fn shown<'a>(target: &Target, entry: &'a str) -> Shown<'a> {
     Shown { path: dir.trim_end_matches('/'), dir: above, name: folder, stem, is_folder: true }
 }
 
+/// The file that starts a game which is a whole folder. An installed game of a console has a file
+/// with a known name. Of programs, it is the one with the name of the folder, or the only one that
+/// lies directly in it.
+pub fn start_of<'a>(folder: &str, files: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let below = |path: &'a str| path.strip_prefix(folder)?.strip_prefix('/');
+    let files: Vec<(&str, String)> =
+        files.filter_map(|path| Some((path, below(path)?.to_lowercase()))).collect();
+    let known = |name: &str| match name {
+        "eboot.bin" | "usrdir/eboot.bin" | "ps3_game/usrdir/eboot.bin" => true,
+        "default.xex" | "default.xbe" => true,
+        name => name.starts_with("code/") && name.ends_with(".rpx"),
+    };
+    if let Some((path, _)) = files.iter().find(|(_, name)| known(name)) {
+        return Some(path);
+    }
+    let is_program = |name: &str| {
+        !name.contains('/')
+            && ["exe", "com", "bat", "scummvm"].contains(&name.rsplit('.').next().unwrap_or(""))
+    };
+    let programs: Vec<_> = files.iter().filter(|(_, name)| is_program(name)).collect();
+    let own = file_name(folder).to_lowercase();
+    let named = programs.iter().find(|(_, name)| file_stem(name) == own);
+    named.or(programs.first().filter(|_| programs.len() == 1)).map(|(path, _)| *path)
+}
+
 /// Where a list or another file for a game's console belongs, relative to the export root.
 pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
     let stem = shown(target, &game.entry).stem;
@@ -82,11 +108,11 @@ pub fn media_place(
     let by_tag =
         matches!(target.writer, Writer::Gamelist | Writer::Pegasus) && below_games.is_some();
     let stem = if shared && by_tag { shown.name } else { shown.stem };
-    let (moved, path) = match (&game.moved, below_games) {
-        (Moved { pictures: Some(moved), .. }, _) => {
-            (moved.as_str(), &slot.path[slot.path.rfind('/').unwrap_or(0)..])
-        }
-        (Moved { games: Some(moved), .. }, Some(rest)) => (moved.as_str(), rest),
+    let Moved { games, pictures, slots } = &game.moved;
+    let own = slots.iter().find(|(name, _)| *name == slot.name).map(|(_, folder)| folder);
+    let (moved, path) = match (own.or(pictures.as_ref()), games, below_games) {
+        (Some(moved), ..) => (moved.as_str(), &slot.path[slot.path.rfind('/').unwrap_or(0)..]),
+        (None, Some(moved), Some(rest)) => (moved.as_str(), rest),
         _ => ("", slot.path.as_str()),
     };
     moved.to_string() + &fill(target, path, game, outside_folder(target, game), stem, ext)
@@ -131,11 +157,15 @@ fn fill(
 }
 
 fn picture_title(target: &Target, game: &ExportGame) -> String {
+    if let Some(name) = &game.picture_name {
+        return name.clone();
+    }
     let title = game.fields.get(&Field::Title).filter(|title| !title.is_empty());
     let title = title.map_or(shown(target, &game.entry).stem, String::as_str);
     match target.product.as_str() {
         // Ludo keeps `"` in the name.
         "ludo" => title.split('"').map(thumbnail_name).collect::<Vec<_>>().join("\""),
+        "launchbox" => launchbox::file_name(title),
         "steam-rom-manager" => crate::steam_srm::title_of(game),
         _ => thumbnail_name(title),
     }

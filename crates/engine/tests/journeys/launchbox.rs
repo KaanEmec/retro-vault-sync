@@ -504,3 +504,41 @@ fn the_first_of_two_platforms_with_one_file_gives_the_console() {
     import(&vault, &source);
     assert_eq!(game(&vault, "Orbit").system, "arcade");
 }
+
+/// The vault has these games as whole folders. A game from GOG starts the DOSBox in its own.
+#[test]
+fn games_that_are_folders_still_start_after_an_export() {
+    let list = || {
+        let command = r"<CommandLine>-conf ..\Tide.conf</CommandLine></Game>";
+        let rooted = format!(r"<RootFolder>..\GOG\Tide</RootFolder>{command}");
+        game_row("a1", "Tide", r"..\GOG\Tide\DOSBOX\DOSBox.exe").replace("</Game>", &rooted)
+            + &game_row("a2", "Digger", r"..\dos\Digger\DIG.EXE")
+    };
+    let games = ["GOG/Tide/DOSBOX/DOSBox.exe", "GOG/Tide/TIDE.EXE", "GOG/Tide/Tide.conf"];
+    let files = [&games[..], &["dos/Digger/DIG.EXE", "dos/Digger/LEVELS.DAT"]].concat();
+    let drive = drive_with(&[("MS-DOS", list())], &files);
+    let (_dir, vault) = new_vault();
+    assert_eq!(import(&vault, &read(&drive.path().join("LaunchBox"), None)).games_added, 2);
+
+    // A copy of the same library on another drive.
+    let copy = drive_with(&[("MS-DOS", list())], &files);
+    let before = Snapshot::take(copy.path());
+    let there = request(&vault, "launchbox", &copy.path().join("LaunchBox"));
+    let plan = plan_export(&vault, &there);
+    let copied: Vec<&str> = plan.files.iter().map(|file| file.path.as_str()).collect();
+    assert!(copied.iter().all(|path| path.starts_with("Data/")), "{copied:?}");
+    write(&vault, plan, &()).unwrap();
+    let diff = before.diff(&Snapshot::take(copy.path()));
+    let is_kept = |path: &String| !path.ends_with("MS-DOS.xml") && !path.contains("Games/");
+    assert!(diff.changed.iter().chain(&diff.removed).chain(&diff.added).all(is_kept), "{diff:?}");
+
+    // A LaunchBox without games.
+    let empty = tempdir().unwrap();
+    export(&vault, &request(&vault, "launchbox", empty.path()));
+    let list = empty.path().join("Data/Platforms/MS-DOS.xml");
+    let written = std::fs::read_to_string(list).unwrap();
+    let starts = |file: &str| written.contains(&format!("<ApplicationPath>Games\\MS-DOS\\{file}<"));
+    assert!(starts(r"GOG\Tide\TIDE.EXE") && starts(r"dos\Digger\DIG.EXE"), "{written}");
+    assert!(empty.path().join("Games/MS-DOS/GOG/Tide/TIDE.EXE").is_file());
+    assert!(plan_export(&vault, &request(&vault, "launchbox", empty.path())).is_up_to_date());
+}

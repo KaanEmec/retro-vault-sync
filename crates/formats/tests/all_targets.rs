@@ -95,6 +95,10 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
             match list.rsplit_once('.') {
+                _ if target.writer == Writer::Launchbox => add(
+                    &list,
+                    r"<LaunchBox><Game><ApplicationPath>mine.zip</ApplicationPath><ID>1</ID><Title>Mine</Title><Shelf>mine</Shelf></Game></LaunchBox>",
+                ),
                 Some((_, "xml")) => add(
                     &list,
                     "<gameList><game><path>./mine.zip</path><name>Mine</name><shelf>mine</shelf></game></gameList>",
@@ -121,7 +125,8 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
             |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    let destination = Destination { read: &read, files: &names, same: &|_, _| false };
+    let destination =
+        Destination { root: Path::new(""), read: &read, files: &names, same: &|_, _| false };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
     render(target, Some(root), Some(command), games, &destination).unwrap()
@@ -167,6 +172,12 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let items = steam_srm::read(bytes).unwrap();
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
+        Writer::Launchbox => {
+            let text = String::from_utf8_lossy(bytes).replace("&amp;", "&");
+            let start = format!("<ApplicationPath>{roms}/").replace('/', "\\");
+            let files = text.split(&start).skip(1).filter_map(|rest| rest.split('<').next());
+            files.map(|file| file.replace('\\', "/")).collect()
         }
         Writer::AttractMode => {
             let text = String::from_utf8_lossy(bytes);
