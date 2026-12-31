@@ -433,7 +433,6 @@ fn only_pictures_inside_the_folders_of_the_scan_are_served() {
     let covers = source.join("ES-DE/downloaded_media/gba/covers");
     tree(&covers, &[("Kite (Europe).png", b"<!doctype html><script></script>")]);
     let screenshots = source.join("ES-DE/downloaded_media/gba/screenshots");
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, screenshots.join("Kite (Europe).png")).unwrap();
     let plan = desk.scan("source");
     let scan = crate::import::scan(&desk.app, &plan.scan_id).unwrap();
