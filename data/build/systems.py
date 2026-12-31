@@ -345,8 +345,8 @@ def lemuroid():
 
 def neostation():
     """It takes several names for each console. Only those that are known here are kept, because the others are
-    whole titles, and lower case where it has both: some emulators don't start games otherwise. Its lists of
-    changed games are no consoles."""
+    whole titles, and lower case where it has both, as the other folders have it. Its lists of changed games are no
+    consoles."""
     entries = []
     for f in paths("neostation", "assets/systems/*.json"):
         c = lenient_json(f)
