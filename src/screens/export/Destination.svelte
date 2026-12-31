@@ -9,6 +9,9 @@
   import Row from '../../parts/Row.svelte'
   import Select from '../../parts/Select.svelte'
   import Folders from './Folders.svelte'
+  import Remembered from './Remembered.svelte'
+  import RememberedDialogs from './RememberedDialogs.svelte'
+  import RememberedWell from './RememberedWell.svelte'
   import { products, platformName } from './targets'
   import { task } from './task.svelte'
   import Unsure from './Unsure.svelte'
@@ -96,6 +99,7 @@
   </div>
   <div class="split">
     <div>
+      <Remembered />
       <div class="between">
         <div class="kicker">{text.export.location}</div>
         <Button kind="link" icon="refresh" onclick={() => task.look()}>
@@ -165,55 +169,73 @@
       {/if}
     </div>
 
-    <aside class="well">
-      <div class="kicker">{text.export.formatKicker}</div>
-      <h3>{text.export.formatTitle}</h3>
-      {#if destination?.detected && !task.refusal}
-        {const { name, version, evidence } = $derived(destination.detected)}
-        <p>
-          {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
-        </p>
-        <small>{text.export.evidence(evidence.join(', '))}</small>
-      {:else}
-        <p>{text.export.chooseFormat}</p>
-      {/if}
-      <Select
-        titled
-        label={text.export.format}
-        value={task.product}
-        options={[
-          ...(task.product ? [] : [{ value: null, label: text.export.choose }]),
-          ...software.map(({ product, name, tried }) => ({
-            value: product,
-            label: name,
-            group: tried ? text.export.tried : text.export.untried,
-          })),
-        ]}
-        onchoose={(product) => task.chooseProduct(product)}
-      />
-      {#if variants.length > 1}
+    {#if task.chosenRemembered}
+      <RememberedWell one={task.chosenRemembered} />
+    {:else}
+      <aside class="well">
+        <div class="kicker">{text.export.formatKicker}</div>
+        <h3>{text.export.formatTitle}</h3>
+        {#if destination?.detected && !task.refusal}
+          {const { name, version, evidence } = $derived(destination.detected)}
+          <p>
+            {text.export.detected([name, version].filter(Boolean).join(' '), destination.name)}
+          </p>
+          <small>{text.export.evidence(evidence.join(', '))}</small>
+        {:else}
+          <p>{text.export.chooseFormat}</p>
+        {/if}
         <Select
           titled
-          label={text.export.platform}
-          value={task.targetId}
+          label={text.export.format}
+          value={task.product}
           options={[
-            ...(task.target ? [] : [{ value: null, label: text.export.choose }]),
-            ...variants.map((target) => ({ value: target.id, label: platformName(target) })),
+            ...(task.product ? [] : [{ value: null, label: text.export.choose }]),
+            ...software.map(({ product, name, tried }) => ({
+              value: product,
+              label: name,
+              group: tried ? text.export.tried : text.export.untried,
+            })),
           ]}
-          onchoose={(id) => task.chooseTarget(variants.find((target) => target.id === id) ?? null)}
+          onchoose={(product) => task.chooseProduct(product)}
         />
-      {/if}
-      {#if task.target}<small>{triedText(task.target)}</small>{/if}
-      {#if task.folders?.length && !task.refusal}<Folders folders={task.folders} />{/if}
-      <div class="actions">
-        <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>
-        <Button kind="primary" icon="arrow" disabled={!task.chosen} onclick={() => task.review()}>
-          {text.export.review}
-        </Button>
-      </div>
-    </aside>
+        {#if variants.length > 1}
+          <Select
+            titled
+            label={text.export.platform}
+            value={task.targetId}
+            options={[
+              ...(task.target ? [] : [{ value: null, label: text.export.choose }]),
+              ...variants.map((target) => ({ value: target.id, label: platformName(target) })),
+            ]}
+            onchoose={(id) =>
+              task.chooseTarget(variants.find((target) => target.id === id) ?? null)}
+          />
+        {/if}
+        {#if task.target}<small>{triedText(task.target)}</small>{/if}
+        {#if task.rememberedHere}
+          {const here = $derived(task.rememberedHere)}
+          <Notice
+            icon={task.hasApp ? 'warn' : 'stack'}
+            tone={task.hasApp ? 'warn' : 'plain'}
+            role="status"
+            title={text.remembered.here(task.placeName(here.path), here.name)}
+            text={task.hasApp
+              ? text.remembered.hasApp(here.name, task.target?.productName ?? '')
+              : text.remembered.hereText(here.name)}
+          />
+        {/if}
+        {#if task.folders?.length && !task.refusal}<Folders folders={task.folders} />{/if}
+        <div class="actions">
+          <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>
+          <Button kind="primary" icon="arrow" disabled={!task.chosen} onclick={() => task.review()}>
+            {text.export.review}
+          </Button>
+        </div>
+      </aside>
+    {/if}
   </div>
 </div>
+<RememberedDialogs />
 {#if unsure}<Unsure {software} onclose={() => (unsure = false)} />{/if}
 
 <style>

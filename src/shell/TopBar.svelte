@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { api } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { text } from '../lib/text'
   import Button from '../parts/Button.svelte'
@@ -7,6 +8,21 @@
 
   let { vaultOpen, railOpen = $bindable() }: { vaultOpen: boolean; railOpen: boolean } = $props()
   const operation = $derived(app.operation)
+
+  /** D-114: remembered destinations with changes waiting, counted from the vault alone. */
+  let waiting = $state(0)
+  $effect(() => {
+    // After every change of the library, such as an update that finished.
+    if (!vaultOpen || !app.summary) return
+    api.rememberedDestinations().then(
+      (all) => {
+        const changes = ({ added, gone, changed }: (typeof all)[number]['waiting']) =>
+          added + gone + changed
+        waiting = all.filter((one) => changes(one.waiting) > 0).length
+      },
+      () => (waiting = 0),
+    )
+  })
 
   function openExport() {
     app.go({ name: 'export', games: app.selected.size ? [...app.selected] : undefined })
@@ -41,7 +57,13 @@
     {:else if vaultOpen}
       <Button icon="import" onclick={() => app.go({ name: 'import' })}>{text.shell.import}</Button>
       <Button kind="primary" icon="export" onclick={openExport}>
-        {app.selected.size ? text.shell.exportSome(app.selected.size) : text.shell.export}
+        {#if app.selected.size}
+          {text.shell.exportSome(app.selected.size)}
+        {:else if waiting}
+          {text.shell.exportWaiting(waiting)}
+        {:else}
+          {text.shell.export}
+        {/if}
       </Button>
     {/if}
     <Button

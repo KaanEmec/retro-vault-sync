@@ -359,8 +359,7 @@ const tauri: Api = {
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
   rememberedDestinations: () => invoke('remembered_destinations'),
-  rememberDestination: (operationId, name) =>
-    invoke('remember_destination', { operationId, name }),
+  rememberDestination: (operationId, name) => invoke('remember_destination', { operationId, name }),
   recogniseDestination: (path) => invoke('recognise_destination', { path }),
   moveDestinationHere: (destinationId, path) =>
     invoke('move_destination_here', { destinationId, path }),

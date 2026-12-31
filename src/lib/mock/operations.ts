@@ -92,7 +92,14 @@ export function startOperation(
     secondsLeft: null,
     stopped: null,
   }
-  const later = { gamesUpdated: 0, filledDetails: 0, replaced: 0, later: 0, undo: null, updated: null }
+  const later = {
+    gamesUpdated: 0,
+    filledDetails: 0,
+    replaced: 0,
+    later: 0,
+    undo: null,
+    updated: null,
+  }
   world.reports = [{ ...later, ...report, operation, failed: [] }, ...world.reports]
   finishers.set(operation, whenDone)
   world.emit('operation', { ...operation })
