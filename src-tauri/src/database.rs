@@ -57,18 +57,34 @@ pub fn in_order(app: &App) -> Vec<PathBuf> {
     }
 }
 
-/// Moves the databases that earlier versions kept in the app's data folder into the vault that
-/// was just opened (D-100). What could not be moved is tried again at the next opening, and
-/// until then those databases aren't used, which changes no game.
+/// Copies the databases that earlier versions kept in the app's data folder into the vault that
+/// was just opened (D-100). They leave that folder once every vault that the app knows has its
+/// copy; until then Settings names the vaults that wait. What could not be copied is tried
+/// again at the next opening, and until then those databases aren't used, which changes no
+/// game.
 pub fn move_old_files(app: &App) {
     let old = app.folders.data.join(database_files::FOLDER);
     if !old.exists() {
         return;
     }
-    let moved = app.vault().and_then(|vault| Ok(database_files::move_into(&old, &vault)?));
-    if let Err(error) = moved {
-        log::failure(app, "moving the added databases into the vault", &error);
-    }
+    let known = crate::vault::remembered(app);
+    let ids: Vec<String> = known.iter().map(|vault| vault.id.clone()).collect();
+    let open = app.vault().map(|vault| vault.id().to_string());
+    let moved = app.vault().and_then(|vault| Ok(database_files::move_into(&old, &vault, &ids)?));
+    let waiting = match moved {
+        Ok(waiting) => waiting,
+        Err(error) => {
+            log::failure(app, "copying the added databases into the vault", &error);
+            open.into_iter().collect()
+        }
+    };
+    let names = known.into_iter().filter(|vault| waiting.contains(&vault.id));
+    *lock(&app.old_databases) = names.map(|vault| vault.name).collect();
+}
+
+/// The vaults that wait for their copies of the databases in the app's data folder.
+pub fn databases_waiting(app: &App) -> Result<Vec<String>> {
+    Ok(lock(&app.old_databases).clone())
 }
 
 /// One database in Settings.
@@ -94,6 +110,8 @@ pub struct Database {
     pub newer: Option<bool>,
     /// What an update downloads, as its site says.
     pub size: Option<String>,
+    /// Check now couldn't reach its site.
+    pub unreachable: bool,
 }
 
 /// Every database in use, in the order of Settings. Asks no site.
@@ -137,6 +155,7 @@ pub fn databases(app: &App) -> Result<Vec<Database>> {
             credit: about.notice,
             newer: source.and_then(|source| sources::known(source, &systems, &folder)),
             size: source.map(|source| source.size.into()),
+            unreachable: false,
             id,
         });
     }
@@ -144,29 +163,38 @@ pub fn databases(app: &App) -> Result<Vec<Database>> {
 }
 
 /// Asks whether a newer version of each database is out, only on request (D-105), and
-/// downloads nothing. Fails when a site can't be reached; what the others said stays known.
+/// downloads nothing. A site that can't be reached marks its database, and the others keep
+/// their answers.
 pub fn check_databases(app: &App) -> Result<Vec<Database>> {
     let mut found = databases(app)?;
     let (systems, folder) = (vault_systems(app)?, added(app)?);
-    for database in &mut found {
+    let installed = installed_version(app);
+    ask_each(app, &mut found, |database| {
         if database.kind == "project" {
-            let offer = download::offer()?;
-            let newer = offer.filter(|offer| offer.version > installed_version(app));
+            let newer = download::offer()?.filter(|offer| offer.version > installed);
             database.size = newer.as_ref().map(|offer| megabytes(offer.size));
             database.newer = Some(newer.is_some());
         } else if let Some(source) = database.source {
             let source = sources::source(source)?;
-            database.newer = match sources::check(source, &systems, &folder, sources::today()) {
-                Ok(newer) => newer,
-                Err(error) => {
-                    let error = error.into();
-                    log::failure(app, "asking whether a database changed", &error);
-                    return Err(error);
-                }
-            };
+            database.newer = sources::check(source, &systems, &folder, sources::today())?;
+        }
+        Ok(())
+    });
+    Ok(found)
+}
+
+/// Asks about each database in turn. One whose site fails is marked `unreachable`.
+pub(crate) fn ask_each(
+    app: &App,
+    found: &mut [Database],
+    mut ask: impl FnMut(&mut Database) -> Result<()>,
+) {
+    for database in found {
+        if let Err(error) = ask(database) {
+            log::failure(app, "asking whether a database changed", &error);
+            database.unreachable = true;
         }
     }
-    Ok(found)
 }
 
 fn megabytes(bytes: u64) -> String {

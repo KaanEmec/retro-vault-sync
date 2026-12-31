@@ -36,6 +36,7 @@ const redump: Database = {
   credit: 'discs.example, whose site calls the data public domain.',
   newer: null,
   size: 'About 0.1 MB per console',
+  unreachable: false,
 }
 const pack: Database = {
   ...redump,
@@ -249,6 +250,43 @@ test('without a connection the databases keep working and Check again asks again
   await user.click(button('Check again'))
   await waitFor(() => expect(project).toHaveTextContent('Up to date'))
   expect(screen.queryByText('No connection')).toBeNull()
+})
+
+test('a site that can’t be reached is named, and the other answers stand', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.unreachable = ['0001']
+    world.newerOnSite = ['project']
+  })
+  const [project, disc] = await rows()
+  await user.click(button('Check now'))
+  const notice = await screen.findByText('Disc Preservation List can’t be reached')
+  expect(notice.parentElement).toHaveTextContent('The other answers stand.')
+  expect(screen.queryByText('No connection')).toBeNull()
+  expect(await screen.findByText('1 database can be updated')).toBeVisible()
+  expect(project).toHaveTextContent('Newer version')
+  expect(disc).toHaveTextContent('Not checked')
+  expect(within(disc).queryByRole('button', { name: /^Update/ })).toBeNull()
+
+  world.unreachable = []
+  await user.click(button('Check again'))
+  await waitFor(() => expect(disc).toHaveTextContent('Up to date'))
+  expect(screen.queryByText('Disc Preservation List can’t be reached')).toBeNull()
+})
+
+test('the vaults that still wait for their copies of earlier databases are named', async () => {
+  await openSettings((world) => {
+    three(world)
+    world.waitingVaults = ['Old Vault', 'Travel Vault']
+  })
+  const notice = await screen.findByText('Waiting for Old Vault and Travel Vault')
+  expect(notice.parentElement).toHaveTextContent('Open each one once.')
+})
+
+test('nothing is said about earlier databases while no vault waits', async () => {
+  await openSettings(three)
+  await rows()
+  expect(await part()).not.toHaveTextContent('Waiting for')
 })
 
 test('the order changes with the keyboard and is read aloud', async () => {

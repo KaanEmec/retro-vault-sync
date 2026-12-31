@@ -1498,6 +1498,11 @@ export const text = {
     notChecked: 'Not checked yet',
     offline: 'No connection',
     offlineText: 'Newer versions can’t be checked now. Your databases keep working.',
+    someOffline: (...names: string[]) => `${list(names)} can’t be reached`,
+    someOfflineText: 'The other answers stand. Your databases keep working.',
+    waiting: (...vaults: string[]) => `Waiting for ${list(vaults)}`,
+    waitingText:
+      'Game databases that you added in an earlier version stay in the app’s folder until each vault you opened here has its own copy. Open each one once.',
     updates: (databases: number) => `${count(databases, 'database')} can be updated`,
     updatesText: 'Only their dates were asked for. Nothing was downloaded.',
     upToDate: 'Up to date',

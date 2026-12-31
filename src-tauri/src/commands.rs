@@ -191,6 +191,7 @@ commands! {
         set_database_order(ids: Vec<String>) -> ();
         remove_database(id: String) -> ();
         database_changes() -> Vec<DatabaseChange>;
+        databases_waiting() -> Vec<String>;
         read_database_file(path: PathBuf) -> DatabaseFile;
         add_database_file(systems: BTreeMap<String, Option<String>>, replaces: Option<String>)
             -> ();

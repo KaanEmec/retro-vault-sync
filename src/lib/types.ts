@@ -1193,6 +1193,8 @@ export interface Database {
   newer: boolean | null
   /** What an update downloads, as its site says. */
   size: string | null
+  /** Check now couldn't reach its site. */
+  unreachable: boolean
 }
 
 /** A game that a changed database would match differently. */

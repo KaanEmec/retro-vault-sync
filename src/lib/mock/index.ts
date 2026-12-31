@@ -182,12 +182,14 @@ function databaseApi(world: World) {
             credit: 'Built by this project from invented lists of public domain.',
             newer: null,
             size: world.newerOnSite.includes('project') ? '48 MB' : null,
+            unreachable: false,
           },
         ]
       : []
     const all = [...project, ...world.addedDatabases].map((one) => ({
       ...one,
       newer: newer(one.id, one.kind),
+      unreachable: false,
     }))
     const place = (id: string) => {
       const at = world.databaseOrder.indexOf(id)
@@ -235,12 +237,15 @@ function databaseApi(world: World) {
     useGameDatabaseFile: () => set(true),
     databases: async () => databases(),
     async checkDatabases() {
-      if (world.offline) fail('invalid', 'could not download https://discs.example/: dns error')
+      const away = (id: string) => world.offline || world.unreachable.includes(id)
       for (const one of databases()) {
-        if (one.kind !== 'file') world.checked[one.id] = world.newerOnSite.includes(one.id)
+        if (one.kind !== 'file' && !away(one.id)) {
+          world.checked[one.id] = world.newerOnSite.includes(one.id)
+        }
       }
-      return databases()
+      return databases().map((one) => ({ ...one, unreachable: one.kind !== 'file' && away(one.id) }))
     },
+    databasesWaiting: async () => [...world.waitingVaults],
     async setDatabaseOrder(ids: string[]) {
       const known = databases().map((one) => one.id)
       if ([...ids].sort().join() !== [...known].sort().join()) {
@@ -301,6 +306,7 @@ function databaseApi(world: World) {
           credit: readFrom?.credit ?? `Added by you from ${read.name}`,
           newer: null,
           size: readFrom?.size ?? null,
+          unreachable: false,
         })
         if (readFrom) world.checked[world.addedDatabases.at(-1)!.id] = false
       }

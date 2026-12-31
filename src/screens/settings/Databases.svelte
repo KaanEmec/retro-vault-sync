@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** What the last Check now found, also after the person was elsewhere. */
-  export const check = $state({ at: null as Date | null, offline: false })
+  export const check = $state({ at: null as Date | null, unreachable: [] as string[] })
 </script>
 
 <script lang="ts">
@@ -51,7 +51,15 @@
   let filled = $state.raw<FilledDetails | null>(null)
   let fillStatus = $state('')
 
-  const newer = $derived(check.offline ? [] : (list ?? []).filter((one) => one.newer))
+  /** The vaults that wait for their copies of the databases that earlier versions kept. */
+  let waiting = $state.raw<string[]>([])
+
+  /** Check now couldn't reach its site. */
+  const away = (database: Database) => check.unreachable.includes(database.id)
+  const asked = $derived((list ?? []).filter((one) => one.kind !== 'file'))
+  /** No site could be reached. */
+  const offline = $derived(asked.length > 0 && asked.every(away))
+  const newer = $derived((list ?? []).filter((one) => one.newer && !away(one)))
 
   async function attempt(work: () => Promise<void>) {
     try {
@@ -62,14 +70,16 @@
   }
 
   async function load() {
-    const [all, offer, open] = await Promise.all([
+    const [all, offer, open, wait] = await Promise.all([
       api.databases(),
       api.gameDatabase().catch(() => ({ installed: null, offer: null })),
       api.databaseChanges(),
+      api.databasesWaiting(),
     ])
     list = all
     project = offer
     changes = open
+    waiting = wait
   }
   $effect(() => {
     // Again when a download ends, also one that was started elsewhere, and when the vault
@@ -83,10 +93,9 @@
     attempt(async () => {
       checking = true
       try {
-        list = await api.checkDatabases()
-        check.offline = false
-      } catch {
-        check.offline = true
+        const found = await api.checkDatabases()
+        list = found
+        check.unreachable = found.filter((one) => one.unreachable).map((one) => one.id)
       } finally {
         check.at = new Date()
         checking = false
@@ -220,7 +229,7 @@
     words: string
   } {
     if (database.kind === 'file') return { icon: 'file', words: words.addedByYou }
-    if (check.offline || database.newer === null) return { icon: 'dash', words: words.unchecked }
+    if (away(database) || database.newer === null) return { icon: 'dash', words: words.unchecked }
     if (database.newer) return { icon: 'import', words: words.newerFlag }
     return { icon: 'verified', words: words.upToDate }
   }
@@ -286,13 +295,17 @@
     {/if}
   {:else if list}
     <p>{words.listText}</p>
-    {#if check.offline}
+    {#if waiting.length}
+      <Notice icon="unknown" title={words.waiting(...waiting)} text={words.waitingText} />
+    {/if}
+    {#if check.unreachable.length}
+      {const names = $derived(asked.filter(away).map((one) => one.name))}
       <Notice
         icon="network"
         tone="warn"
         role="status"
-        title={words.offline}
-        text={words.offlineText}
+        title={offline ? words.offline : words.someOffline(...names)}
+        text={offline ? words.offlineText : words.someOfflineText}
       >
         {#snippet action()}
           <Button kind="link" icon="refresh" disabled={checking} onclick={checkNow}>
@@ -300,7 +313,8 @@
           </Button>
         {/snippet}
       </Notice>
-    {:else if newer.length}
+    {/if}
+    {#if newer.length}
       <Notice
         icon="import"
         role="status"
@@ -319,13 +333,13 @@
       <small>
         {checking
           ? words.checking
-          : check.at && !check.offline
+          : check.at && !offline
             ? words.checkedAt(
                 check.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               )
             : words.notChecked}
       </small>
-      {#if !check.offline}
+      {#if !check.unreachable.length}
         <Button kind="link" icon="refresh" disabled={checking} onclick={checkNow}>
           {words.checkNow}
         </Button>
@@ -364,7 +378,7 @@
           <small>{words.licenceOf(database.licence)}</small>
           <small>{from(database)}</small>
           <div class="line">
-            {#if database.newer && !check.offline && database.kind !== 'file'}
+            {#if database.newer && !away(database) && database.kind !== 'file'}
               <Button
                 icon="import"
                 label={words.updateLabel(database.name, database.size)}

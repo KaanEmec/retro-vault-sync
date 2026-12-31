@@ -604,4 +604,13 @@ fn settings_know_what_the_last_check_said_without_asking_and_which_source_a_data
     assert_eq!(of_database(&about.name, &about.notice).map(|source| source.id), Some("redump"));
     // A file of the person's with the same name is no download.
     assert!(of_database("Redump", "Added by you from Redump").is_none());
+    assert!(of_database("nplayers.ini", "Added from nplayers.ini on this computer").is_none());
+    // Downloads of earlier versions, whose credit was worded otherwise, are still downloads.
+    let mame = "MAME -listxml from the MAME team's GitHub release. Downloaded from api.github.com, \
+                kept on this computer only.";
+    assert_eq!(of_database("MAME arcade list", mame).map(|source| source.id), Some("mame"));
+    let fbneo = "FinalBurn Neo (github.com/finalburnneo/FBNeo), under its non-commercial licence. \
+                 Downloaded from libretro's copy, kept on this computer only.";
+    let found = of_database("FinalBurn Neo arcade list", fbneo);
+    assert_eq!(found.map(|source| source.id), Some("fbneo"));
 }

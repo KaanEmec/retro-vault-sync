@@ -108,6 +108,17 @@ impl Catalog {
         Ok(!found.is_empty())
     }
 
+    /// Whether the person said yes to a title for the game, which made its match theirs.
+    pub(crate) fn accepted_title(&self, release: i64) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM questions WHERE release_id = ?1 AND state = 'accepted'
+               AND grp IN ('file-name-match', 'database-match') LIMIT 1",
+            [release],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
+    }
+
     /// Questions in one state, group by group, for Needs attention: without those of
     /// [`DATABASE_UPDATE`].
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {

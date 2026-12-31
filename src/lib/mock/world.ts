@@ -81,6 +81,10 @@ export class World {
   newerOnSite: string[] = []
   /** Checking finds no connection. */
   offline = false
+  /** The databases whose site can't be reached while others can. */
+  unreachable: string[] = []
+  /** The vaults that wait for their copies of the databases that earlier versions kept. */
+  waitingVaults: string[] = []
   /** Games that the last database change would match differently, until they are answered. */
   databaseChanges: T.DatabaseChange[] = []
   /** What the next update brings. `null` invents two of the first games. */

@@ -409,7 +409,7 @@ fn lock() -> MutexGuard<'static, ()> {
     MEMORY.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn memory_of(folder: &Path) -> PathBuf {
+pub(super) fn memory_of(folder: &Path) -> PathBuf {
     folder.join("downloads.json")
 }
 
@@ -450,10 +450,9 @@ impl Downloaded {
     }
 }
 
-/// Moves what the app remembers of downloads from `old` into `to`, keeping what `to` knows.
-pub(super) fn move_memory(old: &Path, to: &Path) -> Result<()> {
-    let path = memory_of(old);
-    if !path.exists() {
+/// Copies what the app remembers of downloads in `old` into `to`, keeping what `to` knows.
+pub(super) fn copy_memory(old: &Path, to: &Path) -> Result<()> {
+    if !memory_of(old).exists() {
         return Ok(());
     }
     let _memory = lock();
@@ -464,16 +463,15 @@ pub(super) fn move_memory(old: &Path, to: &Path) -> Result<()> {
             kept.entry(key).or_insert(file);
         }
     }
-    remember(to, &memory)?;
-    fs::remove_file(&path).at(&path)
+    remember(to, &memory)
 }
 
-/// The source that an added database was downloaded from, by the name and the credit that
-/// [`download`] gives its lists.
+/// The source that an added database was downloaded from, by the name that [`download`] gives
+/// its lists. A file of the person's can have the same name, and its notice says that it is
+/// theirs. The credit itself can change between versions, so it decides nothing.
 pub fn of_database(name: &str, notice: &str) -> Option<&'static Source> {
-    SOURCES
-        .iter()
-        .find(|source| source.how != How::Person && source.name == name && source.credit == notice)
+    let persons = database_files::is_persons(notice);
+    SOURCES.iter().find(|source| source.how != How::Person && source.name == name && !persons)
 }
 
 /// What the last check said of the lists of `source` that were added for these consoles,

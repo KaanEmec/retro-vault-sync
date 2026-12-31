@@ -444,10 +444,10 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
         .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     assert_eq!(title(&vault), "Star Hopper", "the person's yes stays");
-    // Settings asks right after the file was added, and Needs attention stays empty (D-103).
-    assert!(open(&vault).is_empty());
-    let asked = vault.catalog.database_updates().unwrap();
-    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-update"));
+    // An answer of the person's is no automatic match that Settings ticks (D-104).
+    assert!(vault.catalog.database_updates().unwrap().is_empty());
+    let asked = open(&vault);
+    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
     let matched = || {
         let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
         found.into_values().next().map(|found| (found.database, found.entry, found.verified))
@@ -705,38 +705,83 @@ fn a_newer_file_takes_the_place_of_the_one_it_replaces() {
 }
 
 #[test]
-fn databases_move_from_the_app_s_folder_into_the_vault_and_a_stopped_move_loses_nothing() {
+fn databases_move_from_the_app_s_folder_into_every_vault_and_a_stopped_move_loses_nothing() {
     let dir = tempdir().unwrap();
     let old = dir.path().join("app data").join(FOLDER);
     fs::create_dir_all(&old).unwrap();
-    for (name, list) in [("md.dat", CLRMAMEPRO), ("megadriv.xml", SOFTWARE_LIST)] {
-        add(prepare(dir.path(), name, list.as_bytes()), &old, &BTreeMap::new(), None).unwrap();
-    }
+    let to_32x =
+        BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), Some("sega32x".to_string()))]);
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &old, &to_32x, None).unwrap();
+    add(
+        prepare(dir.path(), "megadriv.xml", SOFTWARE_LIST.as_bytes()),
+        &old,
+        &BTreeMap::new(),
+        None,
+    )
+    .unwrap();
     fs::write(
         old.join("downloads.json"),
         r#"{"redump":{"https://x":{"tag":"a","asked":1,"changed":true}}}"#,
     )
     .unwrap();
     fs::create_dir_all(old.join("downloads/0a0b")).unwrap();
-    let (_other_dir, other) = vault();
-    let (_vault_dir, vault) = vault();
-    add_to_vault(&vault, dir.path(), "mame.xml", LISTXML);
+    let (_blocked_dir, blocked) = vault();
+    let (_a_dir, a) = vault();
+    let (_b_dir, b) = vault();
+    // The third vault is on a drive that is away.
+    let away = "a vault that is away".to_string();
+    let all = [a.id().to_string(), b.id().to_string(), away.clone()];
+    add_to_vault(&a, dir.path(), "mame.xml", LISTXML);
+    // The same lists, for another console.
+    add_to_vault(&a, dir.path(), "md.dat", CLRMAMEPRO);
 
     // The vault's folder can't be made: everything stays where it was.
-    fs::write(folder(&other), b"a file in the way").unwrap();
-    assert!(move_into(&old, &other).is_err());
+    fs::write(folder(&blocked), b"a file in the way").unwrap();
+    assert!(move_into(&old, &blocked, &all).is_err());
     assert_eq!(files(&old).unwrap().len(), 2);
 
-    // A move that stopped after copying the first one but before removing it.
-    fs::copy(old.join("0001.sqlite"), folder(&vault).join("0002.sqlite")).unwrap();
-    assert_eq!(move_into(&old, &vault).unwrap(), 2);
-    let names = |path: &Path| about(path).unwrap().name;
-    let moved: Vec<String> = files(&folder(&vault)).unwrap().iter().map(|p| names(p)).collect();
-    assert_eq!(moved, ["mame.xml", "md.dat", "megadriv.xml"], "each once, behind the vault's");
-    assert!(files(&old).unwrap().is_empty());
-    assert!(!old.join("downloads.json").exists() && !old.join("downloads").exists());
-    let memory = fs::read_to_string(folder(&vault).join("downloads.json")).unwrap();
+    // A move that stopped after copying the second one but before writing that down.
+    fs::copy(old.join("0002.sqlite"), folder(&a).join("0003.sqlite")).unwrap();
+    assert_eq!(move_into(&old, &a, &all).unwrap(), [b.id(), away.as_str()]);
+    let in_vault = |vault: &Vault| -> Vec<(String, usize)> {
+        let found = files(&folder(vault)).unwrap();
+        let about = found.iter().map(|path| about(path).unwrap());
+        about.map(|about| (about.name, about.consoles)).collect()
+    };
+    let with = |names: &[&str]| -> Vec<(String, usize)> {
+        names.iter().map(|name| (name.to_string(), 1)).collect()
+    };
+    let systems_of = |vault: &Vault| -> Vec<String> {
+        let found = files(&folder(vault)).unwrap();
+        let open = |path: &PathBuf| Connection::open(path).unwrap();
+        let system = |db: Connection| db.query_row("SELECT system FROM lists", [], |r| r.get(0));
+        found.iter().map(|path| system(open(path)).unwrap()).collect()
+    };
+    assert_eq!(in_vault(&a), with(&["mame.xml", "md.dat", "megadriv.xml", "md.dat"]));
+    assert_eq!(systems_of(&a)[1..], ["megadrive", "megadrive", "sega32x"], "each once");
+    assert_eq!(files(&old).unwrap().len(), 2, "until every vault has its copy");
+    let memory = fs::read_to_string(folder(&a).join("downloads.json")).unwrap();
     assert!(memory.contains("https://x"), "{memory}");
-    assert_eq!(move_into(&old, &vault).unwrap(), 0);
-    assert_eq!(move_into(&dir.path().join("never there"), &vault).unwrap(), 0);
+
+    // A database that the person removed from a vault doesn't come back.
+    remove(&folder(&a), "0004").unwrap();
+    assert_eq!(move_into(&old, &a, &all).unwrap(), [b.id(), away.as_str()]);
+    assert_eq!(in_vault(&a).len(), 3);
+
+    assert_eq!(move_into(&old, &b, &all).unwrap(), [away.as_str()]);
+    assert_eq!(in_vault(&b), with(&["md.dat", "megadriv.xml"]));
+    assert!(fs::read_to_string(folder(&b).join("downloads.json")).unwrap().contains("https://x"));
+    assert_eq!(files(&old).unwrap().len(), 2);
+    assert!(old.join("downloads.json").exists());
+
+    // Once the drive is forgotten, every vault that the app knows has its copies.
+    let known = [a.id().to_string(), b.id().to_string()];
+    assert_eq!(move_into(&old, &b, &known).unwrap(), Vec::<String>::new());
+    assert!(files(&old).unwrap().is_empty());
+    for gone in ["downloads.json", "downloads", COPIED] {
+        assert!(!old.join(gone).exists(), "{gone}");
+    }
+    assert_eq!(in_vault(&b).len(), 2);
+    assert!(move_into(&old, &a, &known).unwrap().is_empty());
+    assert!(move_into(&dir.path().join("never there"), &a, &known).unwrap().is_empty());
 }

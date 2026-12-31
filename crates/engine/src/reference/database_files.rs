@@ -8,7 +8,7 @@
 //! like other details, and `lookups` remembers which databases a game was looked up in.
 //! Removing a file therefore changes no game, and adding one looks every game up again.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -21,11 +21,12 @@ use tempfile::NamedTempFile;
 
 use super::database_sources::{self, Downloaded};
 use super::write::{self, ListRow, SCHEMA};
-use super::{connect, id_of, unreadable};
+use super::{connect, unreadable};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
+use crate::{durable, hash};
 
 #[cfg(test)]
 mod tests;
@@ -104,6 +105,14 @@ pub const FOLDER: &str = "databases";
 pub const PROJECT: &str = "project";
 /// The key of the order in the catalog's `meta`: JSON of the ids, the first one wins.
 const ORDER: &str = "database_order";
+/// Begins the notice of a file of the person's.
+const PERSONS: &str = "Added by you from ";
+
+/// Whether a notice is that of a file of the person's, also as earlier versions worded it.
+pub(crate) fn is_persons(notice: &str) -> bool {
+    notice.starts_with(PERSONS)
+        || (notice.starts_with("Added from ") && notice.ends_with(" on this computer"))
+}
 
 pub fn folder(vault: &Vault) -> PathBuf {
     vault.root().join(FOLDER)
@@ -215,7 +224,7 @@ fn is_id(id: &str) -> bool {
 /// a read removes what an earlier one left, also after a crash.
 pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepared> {
     let name = file_name(&path.to_string_lossy()).to_string();
-    let notice = format!("Added by you from {name}");
+    let notice = format!("{PERSONS}{name}");
     read_files(&name, &notice, &[path.to_path_buf()], folder, progress)
 }
 
@@ -339,6 +348,8 @@ impl<R: Read> Read for Capped<'_, R> {
 
 /// The start of the name of a database that is being read.
 const STAGED: &str = ".adding-";
+/// Which vaults had their copies of the files in the app's data folder.
+const COPIED: &str = "copied.json";
 
 struct Reading<'a> {
     db: &'a Connection,
@@ -581,38 +592,80 @@ fn path_of(folder: &Path, id: &str) -> Result<(String, PathBuf)> {
     Ok((id.to_string(), path))
 }
 
-/// Moves the databases that earlier versions kept in `old`, the app's data folder, into the
-/// vault (D-100), oldest first, each behind those the vault has. Each one is copied and only
-/// then removed from `old`, so a move that stops halfway loses nothing: what is left stays in
-/// `old` for the next try, and a copy that the vault has already, from a stop between both
-/// steps, is only removed. Returns how many databases left `old`.
-pub fn move_into(old: &Path, vault: &Vault) -> Result<usize> {
+/// Copies the databases that earlier versions kept in `old`, the app's data folder, into the
+/// vault (D-100), oldest first, each behind those the vault has. Each vault that the app knows
+/// gets its own copy when it opens, so a file leaves `old` only once every vault in `vaults`,
+/// their ids, has had one. A vault that doesn't open, such as one on a drive that is away,
+/// keeps the files in `old`. `copied.json` in `old` says which vaults had their copies, so a
+/// database that the person removed from a vault doesn't come back. A copy that the vault has
+/// already, from a stop between copying and writing that down, isn't made twice. Returns the
+/// ids of the vaults that still wait for their copies.
+pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<String>> {
     let moving = files(old)?;
     let to = folder(vault);
-    if !moving.is_empty() {
-        fs::create_dir_all(&to).at(&to)?;
-    }
-    let here: HashSet<String> = files(&to)?.iter().filter_map(|path| fingerprint(path)).collect();
+    let record = old.join(COPIED);
+    let mut copied: BTreeMap<String, BTreeSet<String>> =
+        serde_json::from_slice(&fs::read(&record).unwrap_or_default()).unwrap_or_default();
+    let mut sums = Vec::new();
+    let mut here: Option<HashSet<String>> = None;
     for path in &moving {
-        if fingerprint(path).is_none_or(|known| !here.contains(&known)) {
-            let staged = tempfile::Builder::new().prefix(STAGED).tempfile_in(&to).at(&to)?;
-            fs::copy(path, staged.path()).at(path)?;
-            staged.as_file().sync_all().at(staged.path())?;
-            keep_new(staged, &to)?;
+        let sum = hash::sha256(path, &())?;
+        let had = copied.get(&sum).is_some_and(|ids| ids.contains(vault.id()));
+        if !had {
+            if here.is_none() {
+                fs::create_dir_all(&to).at(&to)?;
+                let found: Result<HashSet<String>> =
+                    files(&to)?.iter().map(|path| hash::sha256(path, &())).collect();
+                here = Some(found?);
+            }
+            if here.as_mut().is_some_and(|here| here.insert(sum.clone())) {
+                let staged = tempfile::Builder::new().prefix(STAGED).tempfile_in(&to).at(&to)?;
+                fs::copy(path, staged.path()).at(path)?;
+                staged.as_file().sync_all().at(staged.path())?;
+                let id = keep_new(staged, &to)?;
+                durable::names(&to, [to.join(format!("{id}.sqlite")).as_path()])?;
+            }
+            copied.entry(sum.clone()).or_default().insert(vault.id().to_string());
         }
-        fs::remove_file(path).at(path)?;
+        sums.push(sum);
     }
-    database_sources::move_memory(old, &to)?;
-    // Unfinished downloads start again in the vault.
-    match fs::remove_dir_all(old.join("downloads")) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).at(old),
-        _ => {}
+    if !moving.is_empty() {
+        database_sources::copy_memory(old, &to)?;
+        write_json(&record, &copied)?;
     }
-    Ok(moving.len())
+    let mut waiting: Vec<String> = Vec::new();
+    for (path, sum) in moving.iter().zip(&sums) {
+        let lacking: Vec<&String> = vaults.iter().filter(|id| !copied[sum].contains(*id)).collect();
+        if lacking.is_empty() {
+            fs::remove_file(path).at(path)?;
+        }
+        for id in lacking {
+            if !waiting.contains(id) {
+                waiting.push(id.clone());
+            }
+        }
+    }
+    if files(old)?.is_empty() {
+        // Unfinished downloads start again in the vault.
+        for gone in [old.join("downloads"), database_sources::memory_of(old), record] {
+            let removed =
+                if gone.is_dir() { fs::remove_dir_all(&gone) } else { fs::remove_file(&gone) };
+            match removed {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).at(&gone),
+                _ => {}
+            }
+        }
+    }
+    Ok(waiting)
 }
 
-fn fingerprint(path: &Path) -> Option<String> {
-    connect(path).ok().flatten().and_then(|db| id_of(&db).ok())
+/// Writes a small file whole or not at all.
+fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let new = path.with_extension("json.new");
+    let bytes = serde_json::to_vec(value).map_err(|e| Error::Invalid(e.to_string()))?;
+    fs::write(&new, bytes).at(&new)?;
+    File::open(&new).and_then(|file| file.sync_all()).at(&new)?;
+    fs::rename(&new, path).at(path)
 }
 
 fn to_json(ids: &[i64]) -> String {

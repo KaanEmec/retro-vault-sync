@@ -25,7 +25,7 @@ export async function openApp({ games, arrange }: Options = {}) {
   // from test to test.
   Object.assign(list, { sort: 'title', descending: false })
   drafts.clear()
-  Object.assign(check, { at: null, offline: false })
+  Object.assign(check, { at: null, unreachable: [] })
   render(App)
   await screen.findByRole('main')
   if (world.vault.state === 'open') await screen.findByRole('navigation', { name: 'Main' })

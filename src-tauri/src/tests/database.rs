@@ -1,9 +1,9 @@
 use super::*;
 use crate::attention::{Answer, answer_questions, attention, undo_answers};
 use crate::database::{
-    FilledDetails, add_database_file, database_changes, databases, download_game_database,
-    fill_details, move_old_files, read_database_file, remove_database, remove_game_database,
-    set_database_order, undo_fill, use_game_database_file,
+    FilledDetails, add_database_file, ask_each, database_changes, databases, databases_waiting,
+    download_game_database, fill_details, move_old_files, read_database_file, remove_database,
+    remove_game_database, set_database_order, undo_fill, use_game_database_file,
 };
 use crate::details::{Provided, game_details};
 use crate::error::Result;
@@ -207,6 +207,23 @@ fn settings_list_the_databases_in_their_order_which_moves_and_loses_one_that_is_
 }
 
 #[test]
+fn a_site_that_can_t_be_reached_marks_its_database_and_the_others_keep_their_answers() {
+    let desk = Desk::with_games();
+    add_list(&desk, "gba.dat", &gba_list("v1", "Kite (Europe)", false), None);
+    add_list(&desk, "md.dat", &gba_list("v7", "Orbit (USA)", false), None);
+    let mut found = databases(&desk.app).unwrap();
+    ask_each(&desk.app, &mut found, |database| match database.id.as_str() {
+        "0001" => Err(crate::error::refused("could not download: dns error")),
+        _ => {
+            database.newer = Some(true);
+            Ok(())
+        }
+    });
+    let answers: Vec<_> = found.iter().map(|one| (one.newer, one.unreachable)).collect();
+    assert_eq!(answers, [(None, true), (Some(true), false)]);
+}
+
+#[test]
 fn databases_from_the_app_s_folder_move_into_the_vault_that_opens() {
     let desk = Desk::with_games();
     let old = desk.app.folders.data.join("databases");
@@ -215,8 +232,23 @@ fn databases_from_the_app_s_folder_move_into_the_vault_that_opens() {
     database_files::add(prepared, &old, &BTreeMap::new(), None).unwrap();
     assert!(databases(&desk.app).unwrap().is_empty());
 
+    // Another vault that the app knows gets its copy when it opens.
+    let list = desk.app.folders.config.join("vaults.json");
+    let known: Vec<serde_json::Value> = serde_json::from_slice(&fs::read(&list).unwrap()).unwrap();
+    let other =
+        serde_json::json!({"id": "other", "name": "Old Vault", "path": "/gone", "volume": ""});
+    let both = serde_json::to_vec(&[known[0].clone(), other]).unwrap();
+    fs::write(&list, both).unwrap();
+    assert!(databases_waiting(&desk.app).unwrap().is_empty());
     move_old_files(&desk.app);
     assert_eq!(databases(&desk.app).unwrap()[0].name, "gba.dat");
-    assert!(database_files::files(&old).unwrap().is_empty());
     assert!(desk.path("vault/databases/0001.sqlite").is_file());
+    assert_eq!(database_files::files(&old).unwrap().len(), 1, "until Old Vault has its copy");
+    assert_eq!(databases_waiting(&desk.app).unwrap(), ["Old Vault"]);
+
+    fs::write(&list, serde_json::to_vec(&known[..1]).unwrap()).unwrap();
+    move_old_files(&desk.app);
+    assert!(database_files::files(&old).unwrap().is_empty());
+    assert!(databases_waiting(&desk.app).unwrap().is_empty());
+    assert_eq!(databases(&desk.app).unwrap().len(), 1, "one copy");
 }
