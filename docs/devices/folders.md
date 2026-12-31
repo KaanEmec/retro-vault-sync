@@ -160,27 +160,28 @@ Not tried. Runs on: Android. Rules taken from version: 0.22.0. [Rule file](../..
 - Which file types it shows.
 - Whether it finds covers by file name or by content.
 
-## RGLauncher and other makers' launchers
+## RGLauncher (Anbernic)
 
-Not tried. Runs on: Android. Rules taken from version: unknown. [Rule file](../../data/rules/maker-launcher.toml).
+Not tried. Runs on: Android. Rules taken from version: unknown. [Rule file](../../data/rules/rglauncher.toml).
 
 ### After the export
 
-- In the launcher, choose the folder of each console, such as ROMs/psx. In RGLauncher: Select, ROM Setting, the plus sign.
-- Start the search for games.
+- In RGLauncher, open a console, press Select and choose ROM Setting. Remove the path that is there, and add the console's folder with the plus sign, such as ROMs/psx.
+- Choose Start searching for games. Do the same for each console.
 
 ### Games not showing up?
 
-- A game is named after its file. Titles and other details stay in the vault.
+- This export was not tested on a device. What it says about RGLauncher comes from a guide by a user.
+- Without a game list, RGLauncher shows file names, as its users report. Titles and other details stay in the vault.
 - RGLauncher finds new games with Select, Tools, Scan rom on TF card.
+- For pictures, the guide uses the program Skraper with its option Recalbox, which writes a game list and pictures into each console folder. It says that the console folders must then lie in the card's root, not in ROMs.
 - A launcher such as ES-DE shows your titles and artwork on the same device. Export for ES-DE on Android to use it.
 - Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.
 - This export has no BIOS files. Each emulator looks in a folder of its own.
 
 ### Not established
 
-- How the launchers of AYN, Retroid and AYANEO find games. Their makers describe no format.
 - Whether RGLauncher looks into subfolders.
-- Whether RGLauncher shows artwork or a gamelist.xml. Reports of its users differ.
+- What RGLauncher reads of the game list that Skraper writes. The guide shows only pictures, and a comment below it says that titles come from the list too.
 - Whether it shows each disc of a game beside its playlist.
 - Which file types it shows.

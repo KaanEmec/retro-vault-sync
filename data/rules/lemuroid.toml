@@ -3,6 +3,8 @@
 # counts when it has Lemuroid's short name of the console in it, so the folders have these names.
 # It takes a disc of a playlist by the bare file name. With a folder in that line it drops the playlist
 # and its discs, so both lie in one folder.
+# It shows titles and covers of its own database, which it asks by content first, so better file names
+# would gain nothing.
 id = "lemuroid"
 name = "Lemuroid"
 product = "lemuroid"
@@ -59,4 +61,3 @@ media_not_kept = [
 [roms]
 path = "ROMs/{folder}"
 discs = "own-folder"
-name_from_database = true

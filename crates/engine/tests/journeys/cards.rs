@@ -372,7 +372,7 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             files
         }
         // other-android.md: only games. Nothing says that these look into subfolders.
-        "beacon" | "console-launcher" | "maker-launcher" | "reset-collection" | "retroframe" => {
+        "beacon" | "console-launcher" | "reset-collection" | "retroframe" | "rglauncher" => {
             let mut files = discs("ROMs/psx/Voyage");
             files.extend(cartridges("ROMs/gba", ""));
             files.extend(named([("ROMs/psx/Voyage.m3u", Text(BESIDE))]));

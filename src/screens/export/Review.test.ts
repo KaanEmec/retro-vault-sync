@@ -378,7 +378,7 @@ test('an arcade list is asked for only with arcade games, and planned with at on
 })
 
 test('names from the game database are offered where the launcher looks for artwork', async () => {
-  const { user, api } = await openReview('Lemuroid')
+  const { user, api } = await openReview('RetroFrame')
   const plan = vi.spyOn(api, 'planExport')
   expect(within(summary()).getByText('Titles and artwork stay in your vault.')).toBeVisible()
   const names = tick('Use the names from the game database')

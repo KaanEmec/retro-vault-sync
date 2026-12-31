@@ -42,7 +42,7 @@ The app has rules to export to 47 targets. None of them has been tried on the re
 | [Plain folders](devices/folders.md#plain-folders) | Windows, macOS, Linux, Android, a device's card or drive | 1 | Not tried |
 | [RESET Collection](devices/folders.md#reset-collection) | Android | 2.0 | Not tried |
 | [RetroFrame](devices/folders.md#retroframe) | Android | 0.22.0 | Not tried |
-| [RGLauncher and other makers' launchers](devices/folders.md#rglauncher-and-other-makers-launchers) | Android | unknown | Not tried |
+| [RGLauncher (Anbernic)](devices/folders.md#rglauncher-anbernic) | Android | unknown | Not tried |
 
 ## [Handheld firmware with picture folders](devices/handheld-firmware.md)
 

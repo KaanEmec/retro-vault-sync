@@ -42,7 +42,7 @@ const targets = [
   target('retroarch-linux', 'RetroArch on Linux', 'retroarch', 'RetroArch', 'linux'),
   target('minui', 'MinUI', 'minui', 'MinUI', 'card'),
   target('folders', 'Plain folders', 'folders', 'Plain folders', 'card'),
-  target('lemuroid', 'Lemuroid', 'lemuroid', 'Lemuroid', 'android', true),
+  target('retroframe', 'RetroFrame', 'retroframe', 'RetroFrame', 'android', true),
 ]
 const all: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 const mediaOf: Record<string, T.MediaType[]> = {
@@ -50,7 +50,7 @@ const mediaOf: Record<string, T.MediaType[]> = {
   retroarch: ['cover', 'screenshot'],
   minui: [],
   folders: all,
-  lemuroid: [],
+  retroframe: [],
 }
 /** What the engine says first when a launcher takes nothing but games. */
 const onlyGames = 'Titles and artwork stay in your vault.'
@@ -194,7 +194,7 @@ export function exportApi(world: World): ExportApi {
             ? 'warnings'
             : 'ready',
       blockers,
-      notices: request.targetId === 'lemuroid' ? [onlyGames] : [],
+      notices: request.targetId === 'retroframe' ? [onlyGames] : [],
       target,
       games: ready.length,
       newGames: fresh.length,
@@ -330,7 +330,7 @@ export function exportApi(world: World): ExportApi {
           totalBytes: plan.bytes,
         },
         {
-          firstLine: request.targetId === 'lemuroid' ? onlyGames : null,
+          firstLine: request.targetId === 'retroframe' ? onlyGames : null,
           root: request.path,
           folders: request.folders ?? {},
           gamesAdded: added.length,
@@ -360,7 +360,7 @@ function lossesFor(target: T.ExportTarget, games: MockGame[], media: T.ExportMed
   const losses: T.Loss[] = []
   const edited = games.filter((game) => 'title' in game.edits)
   const [first] = edited
-  if (first && ['minui', 'folders', 'lemuroid'].includes(target.product)) {
+  if (first && ['minui', 'folders', 'retroframe'].includes(target.product)) {
     losses.push({
       kind: 'edit',
       field: 'title',

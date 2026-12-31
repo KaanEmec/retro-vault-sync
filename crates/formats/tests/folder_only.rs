@@ -8,10 +8,10 @@ const LAUNCHERS: [&str; 7] = [
     "beacon",
     "console-launcher",
     "lemuroid",
-    "maker-launcher",
     "neostation",
     "reset-collection",
     "retroframe",
+    "rglauncher",
 ];
 
 fn target(id: &str) -> &'static Target {
@@ -38,13 +38,29 @@ fn folder_only_exports_hide_no_folder_from_reset_collection() {
     assert!(target("reset-collection").create.is_empty());
 }
 
+/// Lemuroid knows a game by its content first and shows the title of its own database, as
+/// `LibretroDBMetadataProvider.kt` says.
 #[test]
-fn folder_only_launchers_that_find_artwork_are_offered_better_names() {
+fn folder_only_launchers_that_find_artwork_by_name_are_offered_better_names() {
     let offered = LAUNCHERS.into_iter().filter(|id| target(id).roms.name_from_database);
     let offered: Vec<&str> = offered.collect();
-    assert_eq!(offered, ["beacon", "console-launcher", "lemuroid", "neostation", "retroframe"]);
+    assert_eq!(offered, ["beacon", "console-launcher", "neostation", "retroframe"]);
     let others = rules::all().iter().filter(|target| !target.keeps_only_games());
     assert_eq!(others.filter(|target| target.roms.name_from_database).count(), 0);
+}
+
+/// The guide is about Anbernic's launcher alone, and by a user.
+#[test]
+fn folder_only_rglauncher_promises_nothing_for_other_makers() {
+    let target = target("rglauncher");
+    assert_eq!(target.name, "RGLauncher (Anbernic)");
+    assert!(target.help[0].contains("not tested on a device"));
+    let texts = target.steps.iter().chain(&target.help).chain(&target.not_established);
+    for text in texts {
+        for maker in ["AYN", "Retroid", "AYANEO"] {
+            assert!(!text.contains(maker), "{text}");
+        }
+    }
 }
 
 /// `SystemID.kt` and `GameSystem.kt`.
