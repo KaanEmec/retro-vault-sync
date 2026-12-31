@@ -1066,6 +1066,26 @@ fn an_emulator_that_is_listed_as_a_program_never_brings_its_folder() {
     assert_eq!(brought("ScummVM", &[with(isle, &folder)], &files).0, ["ScummVM/games/isle"]);
 }
 
+/// GOG installs a DOS game with a DOSBox of its own, and LaunchBox starts that.
+#[test]
+fn a_game_that_starts_its_own_dosbox_brings_its_root_folder() {
+    let rooted = |id: &str, title: &str, folder: &str| {
+        let command = r"<CommandLine>-conf ..\game.conf</CommandLine>";
+        let root = format!(r"<RootFolder>..\{folder}</RootFolder>{command}");
+        with(game(id, title, &format!(r"..\{folder}\DOSBOX\DOSBox.exe")), &root)
+    };
+    let files = ["GOG/Digger/DOSBOX/DOSBox.exe", "GOG/Digger/DIG.EXE", "GOG/Digger/game.conf"];
+    let (paths, codes) = brought("Windows", &[rooted("a1", "Digger", r"GOG\Digger")], &files);
+    assert_eq!(paths, ["GOG/Digger"]);
+    assert_eq!(codes, ["root-folder"]);
+
+    // A folder of another name can hold every game.
+    let files = ["Old/DOSBOX/DOSBox.exe", "Old/Tide/TIDE.EXE"];
+    let (paths, codes) = brought("Windows", &[rooted("a1", "Digger", "Old")], &files);
+    assert_eq!(paths, ["Old/DOSBOX/DOSBox.exe"]);
+    assert_eq!(codes, ["program-alone"]);
+}
+
 /// Away from Windows every drive has a folder that the person chose.
 #[test]
 fn the_folder_of_a_whole_drive_is_no_game() {

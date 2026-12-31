@@ -662,24 +662,25 @@ impl Context<'_> {
             // `Voyage.m3u/Voyage.m3u`
             title if title == folder_name => above(1),
             title if is_program(title) => {
-                if is_emulator(title) {
-                    return None;
-                }
                 let is_free = |folder: &&Path| self.is_own(game, file, folder);
                 let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
+                // A game from GOG has its own DOSBox in a folder below its root folder.
+                let is_emulator = is_emulator(title);
                 let root = self.places.locate(game.record.get("RootFolder"));
                 let root = root.file().filter(|root| file.starts_with(root) && file != *root);
                 let root = root.filter(|root| {
                     let key = names::title_key(&name(root));
-                    let is_named = [stem, game.record.get("Title")]
-                        .iter()
-                        .any(|name| names::title_key(name) == key);
+                    let is_like = |name: &str| names::title_key(name) == key;
+                    let is_named = is_like(game.record.get("Title"));
                     is_free(root)
-                        && match is_named {
+                        && match is_named || (!is_emulator && is_like(stem)) {
                             true => !self.places.is_shared_by_name(root),
-                            false => !self.places.is_shared(root),
+                            false => !is_emulator && !self.places.is_shared(root),
                         }
                 });
+                if is_emulator {
+                    return root.map(Path::to_path_buf);
+                }
                 // A program with a command line can be a launcher such as Steam, whose folder
                 // isn't the game.
                 let is_old = matches!(self.system, Some("dos" | "scummvm"));
