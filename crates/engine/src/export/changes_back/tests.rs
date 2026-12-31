@@ -13,8 +13,9 @@ use tempfile::TempDir;
 const LIST: &str = "roms/gba/gamelist.xml";
 
 struct Card {
-    _dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     vault: Vault,
+    _dir: TempDir,
     card: PathBuf,
     destination: i64,
     kite: i64,
@@ -32,7 +33,7 @@ fn remembered_at(target: &str) -> Card {
         .map(|title| vault.catalog.add_release(&one_file(&vault, "gba", title, "gba")).unwrap());
     let card = dir.path().join("card");
     let destination = export_to(&vault, &card, target, "Handheld");
-    Card { _dir: dir, vault, card, destination, kite, orbit }
+    Card { vault, _dir: dir, card, destination, kite, orbit }
 }
 
 /// Exports the Game Boy Advance to a new folder and remembers it.

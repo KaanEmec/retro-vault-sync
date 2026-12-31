@@ -32,8 +32,9 @@ const THUMBNAIL: &str =
 
 /// The test library: two games of the Game Boy Advance with covers, and a game on two discs.
 struct Card {
-    _dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     vault: Vault,
+    _dir: TempDir,
     card: PathBuf,
     kite: i64,
     voyage: i64,
@@ -50,7 +51,7 @@ fn card() -> Card {
     vault.catalog.choose_main_media(cover, MediaType::Cover).unwrap();
     let card = dir.path().join("card");
     fs::create_dir(&card).unwrap();
-    Card { _dir: dir, vault, card, kite, voyage }
+    Card { vault, _dir: dir, card, kite, voyage }
 }
 
 fn add(vault: &Vault, title: &str) -> i64 {
