@@ -325,6 +325,6 @@ mod daijisho_write {
         );
         assert!(target.steps[2].contains("sync Daijisho again"), "it has to find the new games");
         assert!(target.before[0].contains("ES-DE on Android"));
-        assert!(target.help.iter().any(|line| line.contains("ES-DE") && line.contains("discs")));
+        assert!(target.before[1].contains("ES-DE") && target.before[1].contains("discs"));
     }
 }

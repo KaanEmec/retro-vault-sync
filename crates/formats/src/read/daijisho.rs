@@ -6,10 +6,12 @@
 mod tests;
 
 use super::card::{self, relative};
-use super::{ReadError, folders_in, from_list, game_list, holds_games, note, system_of};
+use super::{ReadError, folders_in, from_list, game_list, holds_games, note, read_file, system_of};
+use crate::descriptors;
 use crate::detect::Found;
 use crate::gamelist::Dialect;
 use crate::model::{Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem};
+use crate::paths::{file_name, parent, resolve};
 use crate::rules;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -25,6 +27,11 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     let (games, prepared) = (folder("ROMs")?, folder("Daijisho-import")?);
     let mut library = SourceLibrary { product: found.product.clone(), ..SourceLibrary::default() };
     for (folder, path) in folders_in(&games) {
+        if let Some(list) = card::child(&path, "gamelist.xml") {
+            let text = "This list isn't Daijisho's, so it wasn't read. It can hold details that \
+                        Daijisho's lacks, such as ratings.";
+            library.notes.push(note("other-list", &list, text));
+        }
         let prepared = card::child(&prepared, &folder);
         if prepared.is_none() && !holds_games(&path) {
             continue;
@@ -98,21 +105,20 @@ fn add_unlisted(
     entries: &mut Vec<SourceEntry>,
 ) {
     let place = |path: &Path| comparable(&relative(&system.path, path));
-    let own = |path: &Path| {
-        // An export puts the discs of a playlist into a folder with its name.
-        let has_discs = matches!(card::kind(path).as_str(), "m3u" | "cue" | "gdi" | "ccd");
-        let discs = has_discs.then(|| place(&path.with_extension("")));
-        [Some(place(path)), discs].into_iter().flatten()
-    };
-    let mut known: HashSet<String> = entries.iter().flat_map(|entry| own(&entry.path)).collect();
+    let mut known: HashSet<String> = entries.iter().map(|entry| place(&entry.path)).collect();
+    known.extend(entries.iter().flat_map(|entry| named_in(system, &entry.path)));
     let files = card::files_below(&system.path, |_| false).into_iter();
     let files = files.filter(|path| card::can_be_game(path, system.system.as_deref()));
     for path in card::without_tracks(files.collect()) {
-        let mut above = path.ancestors().take_while(|above| *above != system.path);
-        if !pictures.contains_key(&name_of(&path)) || above.any(|at| known.contains(&place(at))) {
+        if !pictures.contains_key(&name_of(&path)) {
             continue;
         }
-        known.extend(own(&path));
+        known.extend(named_in(system, &path));
+        // A game can also be a whole folder.
+        let mut above = path.ancestors().take_while(|above| *above != system.path);
+        if above.any(|at| known.contains(&place(at))) {
+            continue;
+        }
         entries.push(SourceEntry {
             key: format!("{}/{}", system.folder, relative(&system.path, &path)),
             folder: system.folder.clone(),
@@ -120,6 +126,16 @@ fn add_unlisted(
             ..SourceEntry::default()
         });
     }
+}
+
+/// The files that a playlist or cue sheet names. They can have its name, and are the same game.
+fn named_in(system: &SourceSystem, path: &Path) -> Vec<String> {
+    let place = relative(&system.path, path);
+    let Some(kind) = descriptors::kind_of(&place) else { return Vec::new() };
+    let bytes = read_file(path).unwrap_or_default();
+    let named = descriptors::parse(kind, file_name(&place), &bytes).unwrap_or_default();
+    let files = named.iter().filter_map(|one| resolve(parent(&place), &one.path()));
+    files.map(|file| comparable(&file)).collect()
 }
 
 /// What a game and its pictures have in common.

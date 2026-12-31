@@ -11,6 +11,7 @@ Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../
 ### Before you export
 
 - Daijisho takes titles and pictures only by hand, console by console, and again after you add games. ES-DE on Android shows more of your library without that, so it is the easier choice.
+- Daijisho and ES-DE can share one ROMs folder, but not games on several discs. For those, use a separate card or folder for each of the two.
 
 ### After the export
 
@@ -25,7 +26,6 @@ Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../
 - Without Do not scrape preview media, Daijisho can replace the imported pictures with its own.
 - Daijisho doesn't list the .bin file of a PlayStation game. It starts the game from its .cue, .chd, .m3u or .pbp file.
 - Merge playable items puts discs, regions and versions with similar titles into one entry. Turn it off if a game is missing.
-- Daijisho and ES-DE can share one ROMs folder, but not games on several discs. For those, use a separate card or folder for each of the two.
 - Daijisho has no folder for system files. Each emulator looks in its own.
 
 ### Not established

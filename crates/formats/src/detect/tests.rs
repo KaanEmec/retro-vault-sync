@@ -130,12 +130,20 @@ fn es_de_on_one_card_with_daijisho_is_the_library() {
     for chosen in ["", "ROMs", "ROMs/gba", "Daijisho-import/gba"] {
         let found = first(&card.path().join(chosen));
         assert_eq!((&*found.product, &*found.root), ("daijisho", card.path()), "{chosen}");
+        assert_eq!(readable(&card.path().join(chosen)).1, [], "{chosen}");
     }
     add(card.path(), signs_of("es-de"));
     for chosen in ["", "ROMs", "ROMs/gba"] {
-        let found = detect(&card.path().join(chosen));
-        assert_eq!(products(&found)[0], "es-de", "{chosen}");
-        assert!(!products(&found).contains(&"daijisho"), "{chosen}");
+        let (taken, others) = readable(&card.path().join(chosen));
+        assert_eq!((&*taken.product, products(&others)), ("es-de", vec!["daijisho"]), "{chosen}");
+        assert_eq!(others[0].targets, ["daijisho"], "{chosen}");
+    }
+    let card = library(signs_of("retroarch"));
+    add(card.path(), &["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let (taken, others) = readable(&card.path().join(chosen));
+        let expected = ("daijisho", vec!["retroarch"]);
+        assert_eq!((&*taken.product, products(&others)), expected, "{chosen}");
     }
 }
 

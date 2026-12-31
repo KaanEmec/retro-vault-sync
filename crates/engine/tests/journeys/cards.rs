@@ -748,6 +748,35 @@ fn games_with_one_name_are_a_warning_only_for_a_picture_that_goes_along() {
     assert_eq!(same_names(&plan_export(&vault, &request)), [("gba", 4)]);
 }
 
+/// Allium looks for a picture by the game's subfolder and name (allium.md), so a hack in another
+/// folder has its own and a game of another type hasn't. Batocera's list names each game's picture.
+#[test]
+fn only_games_that_a_launcher_cannot_tell_apart_are_a_warning() {
+    let home = tempfile::tempdir().unwrap();
+    let covers = "ES-DE/downloaded_media/gba/covers";
+    let cover = fixtures::png(30, 40, BLUE);
+    let files: [(&str, &[u8]); 8] = [
+        ("ES-DE/settings/es_settings.xml", b""),
+        ("ES-DE/gamelists/gba/gamelist.xml", b"<gameList></gameList>"),
+        ("ROMs/gba/Moss.gba", &fixtures::rom::gba(1)),
+        ("ROMs/gba/Hacks/Moss.agb", &fixtures::rom::gba(2)),
+        ("ROMs/gba/Orbit.gba", &fixtures::rom::gba(3)),
+        ("ROMs/gba/Orbit.agb", &fixtures::rom::gba(4)),
+        (&format!("{covers}/Moss.png"), &cover),
+        (&format!("{covers}/Orbit.png"), &cover),
+    ];
+    fixtures::tree(home.path(), &files);
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let card = tempfile::tempdir().unwrap();
+    for (target, warned) in
+        [("daijisho", vec![("gba", 4)]), ("allium", vec![("gba", 2)]), ("batocera", vec![])]
+    {
+        let plan = plan_export(&vault, &request(&vault, target, card.path()));
+        assert_eq!(same_names(&plan), warned, "{target}");
+    }
+}
+
 /// muOS keeps the pictures of all arcade consoles in one folder (muos.md, Media).
 #[test]
 fn muos_warns_about_two_consoles_that_share_the_folder_of_a_picture() {

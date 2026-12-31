@@ -162,6 +162,37 @@ fn daijisho_disc_beside_its_playlist_is_no_other_game_of_that_name() {
     }
 }
 
+/// The files of a disc can have its name, and a sheet names them. Any other file is another game.
+#[test]
+fn daijisho_picture_of_a_cue_sheet_is_unsure_when_another_game_has_its_name() {
+    let sheet = "FILE \"Tide/Tide.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
+    let own = [
+        ("ROMs/psx/Tide.cue", sheet),
+        ("ROMs/psx/Tide/Tide.bin", "track"),
+        ("Daijisho-import/psx/box-art/Tide.png", "cover"),
+    ];
+    let library_of_one = library(&card(&own));
+    assert_eq!(entry(&library_of_one, "psx/Tide.cue").media.len(), 1);
+    assert_eq!((library_of_one.entries.len(), codes(&library_of_one)), (2, vec![]));
+
+    let other = [&own[..], &[("ROMs/psx/Tide/Tide.chd", "another game")]].concat();
+    let library = library(&card(&other));
+    assert_eq!(codes(&library), ["shared-picture"]);
+    assert!(library.entries.iter().all(|entry| entry.media.is_empty()));
+}
+
+/// Another launcher's list can have ratings, players and dates, which are missing in ours.
+#[test]
+fn daijisho_names_a_list_beside_the_games_that_it_did_not_read() {
+    let card = card(&[("ROMs/gba/gamelist.xml", LIST), ("ROMs/snes/gamelist.xml", LIST)]);
+    let library = library(&card);
+    let lists = ["gba", "snes"]
+        .map(|console| Some(card.path().join("ROMs").join(console).join("gamelist.xml")));
+    assert_eq!(codes(&library), ["other-list", "other-list"]);
+    assert_eq!(library.notes.iter().map(|note| note.path.clone()).collect::<Vec<_>>(), lists);
+    assert_eq!(library.entries.len(), 1);
+}
+
 /// Its tags are for the emulator, which reads them from the file itself.
 #[test]
 fn daijisho_player_template_is_a_file_like_any_other() {
