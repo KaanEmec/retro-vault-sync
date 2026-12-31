@@ -73,6 +73,13 @@ pub fn drive(path: &Path) {
     }
 }
 
+/// Whether Windows lets nobody read this file while its vault is open. SQLite's index of its log
+/// holds only page numbers, and the other file is empty.
+pub fn is_locked(path: &Path) -> bool {
+    let locked = ["library.sqlite-shm", ".vault.lock"];
+    cfg!(windows) && path.file_name().is_some_and(|name| locked.iter().any(|one| name == *one))
+}
+
 /// `len` bytes of noise that depend only on `seed` (SplitMix64).
 pub fn bytes(seed: u64, len: usize) -> Vec<u8> {
     let mut state = seed;

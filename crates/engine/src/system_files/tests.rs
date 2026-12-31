@@ -230,10 +230,7 @@ fn a_password_is_found_nowhere_in_the_vault() {
                 folders.push(entry.path());
                 continue;
             }
-            // Windows lets nobody read these two while the vault is open. SQLite's index of its
-            // log holds only page numbers, and the other file is empty.
-            let locked = ["library.sqlite-shm", ".vault.lock"];
-            if cfg!(windows) && locked.iter().any(|name| entry.file_name() == *name) {
+            if fixtures::is_locked(&entry.path()) {
                 continue;
             }
             let bytes = fs::read(entry.path()).unwrap();
