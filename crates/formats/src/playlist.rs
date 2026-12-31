@@ -79,7 +79,9 @@ pub fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, PlaylistError> {
         let packed = number(at, 4)? as usize;
         let data = rest.get(at + 4..at + 4 + packed).ok_or(PlaylistError::Damaged)?;
         let before = unpacked.len();
-        let mut chunk_data = flate2::read::ZlibDecoder::new(data).take(chunk);
+        // The header can claim a chunk of 4 GB. One byte too many is enough to see that.
+        let most = chunk.min(size - before as u64 + 1);
+        let mut chunk_data = flate2::read::ZlibDecoder::new(data).take(most);
         chunk_data.read_to_end(&mut unpacked).map_err(|_| PlaylistError::Damaged)?;
         if packed == 0 || unpacked.len() == before || unpacked.len() as u64 > size {
             return Err(PlaylistError::Damaged);
@@ -244,9 +246,12 @@ fn render_ludo(games: &[Game], existing: Option<&[u8]>) -> Result<Vec<u8>, Playl
     Ok(lines.iter().map(|line| format!("{line}\n")).collect::<String>().into_bytes())
 }
 
+/// A playlist, and the lines that can't be read.
+type WithSkipped = (Map<String, Value>, Vec<String>);
+
 /// A list of Ludo as a RetroArch playlist called `name`, with a path, a name and a CRC32 in hex
 /// per line (`playlists.go`).
-pub fn read_ludo(bytes: &[u8], name: &str) -> Result<Map<String, Value>, PlaylistError> {
+pub fn read_ludo(bytes: &[u8], name: &str) -> Result<WithSkipped, PlaylistError> {
     let database = format!("{name}.lpl");
     read_lines(bytes, '\t', |fields| {
         let crc = fields.get(2).map_or("", |crc| crc.trim());
@@ -258,7 +263,7 @@ pub fn read_ludo(bytes: &[u8], name: &str) -> Result<Map<String, Value>, Playlis
 }
 
 /// Ludo's history has a path, a name, the system and the core per line (`history.go`).
-pub fn read_ludo_history(bytes: &[u8]) -> Result<Map<String, Value>, PlaylistError> {
+pub fn read_ludo_history(bytes: &[u8]) -> Result<WithSkipped, PlaylistError> {
     read_lines(bytes, ',', |fields| {
         let [path, name, system, core] = fields else { return None };
         Some(json!({"path": path, "label": name, "db_name": system, "core_path": core}))
@@ -269,13 +274,22 @@ fn read_lines(
     bytes: &[u8],
     separator: char,
     item: impl Fn(&[String]) -> Option<Value>,
-) -> Result<Map<String, Value>, PlaylistError> {
+) -> Result<WithSkipped, PlaylistError> {
     let text = std::str::from_utf8(bytes).map_err(|_| PlaylistError::Encoding)?;
-    let lines = text.lines().filter(|line| !line.is_empty());
-    let items: Option<Vec<Value>> = lines.map(|line| item(&csv_fields(line, separator))).collect();
+    let (mut items, mut skipped) = (Vec::new(), Vec::new());
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        match item(&csv_fields(line, separator)) {
+            Some(item) => items.push(item),
+            None => skipped.push(line.to_string()),
+        }
+    }
+    // Another kind of file has no line that fits.
+    if items.is_empty() && !skipped.is_empty() {
+        return Err(PlaylistError::NotAPlaylist);
+    }
     let mut playlist = Map::new();
-    playlist.insert("items".into(), Value::Array(items.ok_or(PlaylistError::NotAPlaylist)?));
-    Ok(playlist)
+    playlist.insert("items".into(), Value::Array(items));
+    Ok((playlist, skipped))
 }
 
 /// `"A ""B"""` is `A "B"`. A `"` that doesn't start a field is part of it: Ludo writes its own

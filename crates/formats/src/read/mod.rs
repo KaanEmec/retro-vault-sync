@@ -16,7 +16,7 @@ use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
 use crate::rules::{self, Target};
 use crate::systems;
-use std::fs;
+use std::fs::{self, FileType};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -107,23 +107,40 @@ pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.
 pub(crate) fn folders_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_dir()).collect()
+    let is_folder = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_dir(),
+        false => kind.is_dir(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_folder(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 /// Names and paths of the files in a folder, sorted, without hidden ones.
 pub(crate) fn files_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_file()).collect()
+    let is_file = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_file(),
+        false => kind.is_file(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_file(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 fn children(folder: &Path) -> impl Iterator<Item = (String, PathBuf)> {
-    let mut found: Vec<_> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|child| (child.file_name().to_string_lossy().into_owned(), child.path()))
-        .filter(|(name, _)| !name.starts_with('.'))
+    kinds(folder).map(|(name, path, _)| (name, path))
+}
+
+/// With what each one is. The listing says that itself, while asking for each path opens every
+/// file on Windows.
+fn kinds(folder: &Path) -> impl Iterator<Item = (String, PathBuf, FileType)> {
+    let children = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut found: Vec<_> = children
+        .filter_map(|child| {
+            let name = child.file_name().to_string_lossy().into_owned();
+            Some((name, child.path(), child.file_type().ok()?))
+        })
+        .filter(|(name, ..)| !name.starts_with('.'))
         .collect();
-    found.sort();
+    found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     found.into_iter()
 }
 

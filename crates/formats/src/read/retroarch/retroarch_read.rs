@@ -762,3 +762,333 @@ fn ludo_has_tab_separated_lists_a_history_and_one_picture_for_each_game() {
     assert_eq!(noted(&library, "broken-list").len(), 1);
     assert_eq!(noted(&library, "folder-elsewhere").len(), 0);
 }
+
+/// A playlist of games with their core, at the paths as given.
+fn list_of(games: &[(&Path, &str, &str)]) -> Vec<u8> {
+    let items = games.iter().map(|(path, core, db)| {
+        json!({"path": path, "label": "", "core_path": "DETECT", "core_name": core,
+            "crc32": "DETECT", "db_name": database(db)})
+    });
+    serde_json::to_vec(&json!({"version": "1.5", "items": items.collect::<Vec<_>>()})).unwrap()
+}
+
+/// The question names what is outside, and the folder itself is the suggestion.
+fn is_asked_for(found: &Found, folder: &Path) {
+    let (configured, suggestion, _) = question(found);
+    assert_eq!((Path::new(&configured), suggestion.as_deref()), (folder, Some(folder)));
+}
+
+#[test]
+fn a_drive_with_playlists_of_its_own_is_not_read_when_its_retroarch_is_chosen() {
+    let drive = tempfile::tempdir().unwrap();
+    let secret = drive.path().join("Private").join("snes").join("Secret.sfc");
+    write(drive.path(), "Private/snes/Secret.sfc", b"secret");
+    write(drive.path(), "RetroArch/thumbnails/.keep", b"");
+    write(drive.path(), "RetroArch/retroarch.cfg", b"");
+    let list = list_of(&[(&secret, "", SNES)]);
+    for folder in ["playlists", "RetroArch/playlists"] {
+        write(drive.path(), &format!("{folder}/{SNES}.lpl"), &list);
+    }
+    let found = detect(&drive.path().join("RetroArch")).remove(0);
+    assert_eq!(found.root, drive.path(), "the root is above the chosen folder");
+    is_asked_for(&found, secret.parent().unwrap());
+}
+
+#[test]
+fn of_two_installs_in_a_home_folder_the_chosen_one_is_read_and_the_other_is_named() {
+    let home = tempfile::tempdir().unwrap();
+    let flatpak = ".var/app/org.libretro.RetroArch/config/retroarch";
+    // Music has playlists too.
+    write(home.path(), "playlists/song.m3u", b"");
+    for (base, game) in [(LINUX, "Native.sfc"), (flatpak, "Flat.sfc")] {
+        let file = home.path().join("ROMs").join("snes").join(game);
+        write(home.path(), &format!("ROMs/snes/{game}"), b"game");
+        write(home.path(), &format!("{base}/retroarch.cfg"), b"");
+        write(home.path(), &format!("{base}/config/Snes9x/Snes9x.opt"), b"");
+        write(home.path(), &format!("{base}/playlists/{SNES}.lpl"), &list_of(&[(&file, "", SNES)]));
+    }
+    let games = home.path().join("ROMs");
+    let read_at = |chosen: &Path| {
+        let mut found = detect(chosen).remove(0);
+        assert_eq!((found.product.as_str(), &*found.root), ("retroarch", home.path()));
+        found.moved.insert(games.to_string_lossy().into_owned(), games.clone());
+        read(&found).unwrap()
+    };
+    for (chosen, game) in [(flatpak, "Flat.sfc"), (LINUX, "Native.sfc")] {
+        let chosen = home.path().join(chosen);
+        let library = read_at(&chosen);
+        assert_eq!(keys(&library), [format!("snes/{game}")]);
+        assert_eq!(noted(&library, "other-install"), Vec::<PathBuf>::new());
+        let read = library.lists.iter().chain(library.settings.iter().map(|file| &file.path));
+        let outside: Vec<_> = read.filter(|path| !path.starts_with(&chosen)).collect();
+        assert!(outside.is_empty(), "{outside:?}");
+    }
+    let library = read_at(home.path());
+    assert_eq!(keys(&library), ["snes/Native.sfc"]);
+    assert_eq!(noted(&library, "other-install"), [home.path().join(flatpak)]);
+}
+
+#[test]
+fn a_folder_of_games_alone_comes_in_without_the_lists_of_the_launcher_elsewhere() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("ROMs/snes/Star.sfc");
+    write(home.path(), "ROMs/snes/Star.sfc", b"game");
+    write(home.path(), &format!("{LINUX}/retroarch.cfg"), b"");
+    let list = list_of(&[(&file, "", SNES)]);
+    write(home.path(), &format!("{LINUX}/playlists/{SNES}.lpl"), &list);
+    let chosen = home.path().join("ROMs");
+    let root = home.path().to_path_buf();
+    let found = Found { product: "retroarch".into(), root, chosen, ..Found::default() };
+    let library = read(&found).unwrap();
+    assert_eq!(consoles(&library), [("snes", Some("snes"))]);
+    assert_eq!((library.lists.len(), noted(&library, "folder-elsewhere").len()), (0, 1));
+}
+
+#[test]
+fn a_link_out_of_the_library_is_followed_only_after_an_answer() {
+    let dir = setup();
+    write(dir.path(), "Secret/bios.bin", b"bios");
+    let own = dir.path().join("RetroArch");
+    let roms = own.join("roms");
+    fixtures::link(&dir.path().join("Games"), &roms);
+    let star = roms.join("snes").join("Star Otter & Friends (USA).sfc");
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(&star, "", SNES)]));
+    is_asked_for(&found(&dir), &roms.join("snes"));
+    // The answer can be the link itself, and then its folder comes in.
+    let mut answered = found(&dir);
+    answered.moved.insert(roms.to_string_lossy().into_owned(), roms.clone());
+    assert_eq!(keys(&read(&answered).unwrap()), ["snes/Star Otter & Friends (USA).sfc"]);
+
+    // Behind an answer nobody is asked again, and the launcher's own folders are never followed.
+    let shelf = dir.path().join("Shelf");
+    std::fs::create_dir(&shelf).unwrap();
+    fixtures::link(&dir.path().join("Games/snes"), &shelf.join("snes"));
+    std::fs::remove_dir_all(own.join("thumbnails")).unwrap();
+    fixtures::link(&dir.path().join("Secret"), &own.join("thumbnails"));
+    fixtures::link(&dir.path().join("Secret"), &own.join("system"));
+    let gone = [(Path::new(r"D:\Games\snes\Star Otter & Friends (USA).sfc"), "", SNES)];
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&gone));
+    let mut answered = found(&dir);
+    answered.moved.insert(r"D:\Games".into(), shelf.clone());
+    let library = read(&answered).unwrap();
+    assert_eq!((library.entries.len(), library.system_paths.len()), (0, 0));
+    let links = [
+        own.join("system"),
+        own.join("thumbnails"),
+        shelf.join("snes").join("Star Otter & Friends (USA).sfc"),
+    ];
+    assert_eq!(noted(&library, "link-outside"), links);
+}
+
+#[test]
+fn the_name_of_a_database_leads_to_no_other_folder() {
+    let dir = setup();
+    let covers = |folder: &str| format!("{folder}/Named_Boxarts/Moon Rail.png");
+    write(dir.path(), &covers("Private"), b"png");
+    let absolute = dir.path().join("Private").to_string_lossy().into_owned();
+    let read_with = |db: &str| {
+        let mut list: Value = serde_json::from_slice(&local(&dir, &GAMES[2..])).unwrap();
+        list["items"][0]["db_name"] = json!(database(db));
+        write_list(&dir, &format!("{PSX}.lpl"), &serde_json::to_vec(&list).unwrap());
+        read(&here(&dir)).unwrap().entries.remove(0).media
+    };
+    for db in ["../../Private", "..", ".. ", &*absolute] {
+        assert_eq!(read_with(db), [], "{db}");
+    }
+    // The playlist's own name is the next best.
+    write(dir.path(), &covers(&format!("RetroArch/thumbnails/{PSX}")), b"png");
+    assert_eq!(read_with("../../Private").len(), 1);
+}
+
+#[test]
+fn a_drive_letter_or_dots_inside_a_path_lead_nowhere_after_an_answer() {
+    let dir = setup();
+    write(dir.path(), "RetroArch/roms/snes/Lamp.sfc", b"lamp");
+    let star = dir.path().join("Games/snes/Star Otter & Friends (USA).sfc");
+    let lists = [
+        format!("/storage/emulated/{}", star.to_string_lossy().replace('\\', "/")),
+        "/storage/emulated/../../Games/snes/pack.zip".to_string(),
+        "/storage/emulated/snes/Lamp.sfc".to_string(),
+    ];
+    let games = lists.each_ref().map(|path| (Path::new(path), "", SNES));
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&games));
+    let mut found = found(&dir);
+    found.moved.insert("/storage/emulated".into(), dir.path().join("RetroArch").join("roms"));
+    let library = read(&found).unwrap();
+    assert_eq!(keys(&library), ["snes/Lamp.sfc"]);
+    assert_eq!(noted(&library, "entry-without-file").len(), 2);
+}
+
+#[test]
+fn a_name_in_another_case_is_the_file_on_the_disk() {
+    let dir = setup();
+    let list = [(r"SNES/STAR OTTER & FRIENDS (USA).sfc", "The Star", "DETECT", SNES)];
+    write_list(&dir, &format!("{SNES}.lpl"), &json_list(r"D:\Games", &list));
+    let favourites = [("snes/star otter & friends (usa).SFC", "", "DETECT", "")];
+    write_list(&dir, "builtin/content_favorites.lpl", &json_list(r"d:\games", &favourites));
+    let log = json!({"runtime": "1:00:00", "last_played": "2024-05-06 07:08:09"}).to_string();
+    let logs = dir.path().join("RetroArch/playlists/logs");
+    write(&logs, "Star Otter & Friends (USA).lrtl", log.as_bytes());
+    let mut found = found(&dir);
+    found.moved.insert(r"D:\Games".into(), dir.path().join("Games"));
+    let library = read(&found).unwrap();
+    let star = "snes/Star Otter & Friends (USA).sfc";
+    assert_eq!(keys(&library), [star]);
+    assert_eq!(field(&library, star, Field::Title), Some("The Star"));
+    assert_eq!(field(&library, star, Field::Favorite), Some("true"));
+    assert_eq!(field(&library, star, Field::PlayTime), Some("3600"));
+}
+
+#[test]
+fn each_stick_of_a_linux_computer_is_asked_for_by_itself() {
+    for (media, last) in [("/media/ada", "USB1"), ("/run/media/ada", "USB1")] {
+        let dir = setup();
+        let on = |stick: &str| format!("{media}/{stick}/A.sfc");
+        let paths = [on("USB1"), on("USB2")];
+        let games = paths.each_ref().map(|path| (Path::new(path), "", SNES));
+        write_list(&dir, &format!("{SNES}.lpl"), &list_of(&games));
+        assert_eq!(question(&found(&dir)), (format!("{media}/{last}"), None, 1));
+    }
+}
+
+#[test]
+fn the_suggestion_is_the_folder_as_written_when_it_is_the_same() {
+    let dir = setup();
+    // Both games are directly in the folder that is asked for.
+    let folder = dir.path().join("Stuff");
+    write(&folder, "A.sfc", b"a");
+    let written = folder.to_string_lossy().replace('\\', "/");
+    let path = format!("{written}/A.sfc");
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(Path::new(&path), "", SNES)]));
+    let (configured, suggestion, _) = question(&found(&dir));
+    assert_eq!(suggestion.unwrap().to_str(), Some(&*configured), "the screen compares the text");
+}
+
+/// The hours and the count of each game after reading these logs, by core and in hours.
+fn played(logs: &[(&str, u32)], games: &[(&str, &str, &str)]) -> (Vec<(String, u32)>, usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("RetroArch");
+    write(&own, "retroarch.exe", b"");
+    write(&own, "retroarch.cfg", b"");
+    let mut lists: BTreeMap<&str, Vec<(PathBuf, &str)>> = BTreeMap::new();
+    for (file, core, db) in games {
+        write(&own, &format!("roms/{file}"), b"game");
+        lists.entry(db).or_default().push((own.join("roms").join(file), core));
+    }
+    for (db, games) in lists {
+        let games: Vec<_> = games.iter().map(|(path, core)| (&**path, *core, db)).collect();
+        write(&own, &format!("playlists/{db}.lpl"), &list_of(&games));
+    }
+    for (log, hours) in logs {
+        let text = json!({"version": "1.0", "runtime": format!("{hours}:00:00"),
+            "last_played": "2024-05-06 07:08:09", "play_count": hours.to_string()});
+        let text = text.to_string();
+        write(&own, &format!("playlists/logs/{log}.lrtl"), text.as_bytes());
+    }
+    let library = read(&detect(&own).remove(0)).unwrap();
+    let hours = library.entries.iter().filter_map(|entry| {
+        let number = |field| entry.fields.get(&field)?.parse::<u32>().ok();
+        let hours = number(Field::PlayTime)? / 3600;
+        assert_eq!(number(Field::PlayCount), Some(hours));
+        Some((entry.key.clone(), hours))
+    });
+    (hours.collect(), noted(&library, "play-time-shared").len())
+}
+
+#[test]
+fn the_files_of_one_game_have_one_log_and_it_counts_once() {
+    let swan = "Sony - PlayStation (SwanStation)";
+    let once = |file: &str| (vec![(file.to_string(), 5)], 0);
+    for core in ["DETECT", swan] {
+        for logs in [&[("SwanStation/Moon", 5)][..], &[("Moon", 5)]] {
+            let cue = [("psx/Moon.cue", core, PSX), ("psx/Moon.bin", core, PSX)];
+            assert_eq!(played(logs, &cue), once("psx/Moon.cue"));
+            let m3u = [("psx/Moon.m3u", core, PSX), ("psx/Moon.chd", core, PSX)];
+            assert_eq!(played(logs, &m3u), once("psx/Moon.m3u"));
+        }
+    }
+}
+
+#[test]
+fn the_log_for_all_cores_and_those_of_the_cores_count_by_whichever_has_more() {
+    let star = [("snes/Star.sfc", "DETECT", SNES)];
+    let hours = |logs: &[(&str, u32)]| played(logs, &star).0[0].1;
+    assert_eq!(hours(&[("Snes9x/Star", 100), ("Star", 1)]), 100, "the common log came later");
+    assert_eq!(hours(&[("Snes9x/Star", 1), ("Star", 100)]), 100, "the others came later");
+    assert_eq!(hours(&[("Snes9x/Star", 1), ("bsnes/Star", 2), ("Star", 3)]), 3);
+}
+
+#[test]
+fn a_log_of_two_games_with_one_file_name_counts_for_the_one_that_its_core_plays() {
+    let core = |name: &str| format!("Nintendo - SNES / SFC ({name})");
+    let (snes9x, old) = (core("Snes9x - Current"), core("Snes9x 2005"));
+    let stars = [("snes/Star.sfc", &*snes9x, SNES), ("hacks/Star.sfc", &*old, SNES)];
+    let hours = |key: &str, hours| (key.to_string(), hours);
+    let logs = [("Snes9x/Star", 5), ("Snes9x 2005/Star", 7)];
+    let both = vec![hours("snes/Star.sfc", 5), hours("hacks/Star.sfc", 7)];
+    assert_eq!(played(&logs, &stars), (both, 0));
+    assert_eq!(played(&logs[..1], &stars), (vec![hours("snes/Star.sfc", 5)], 1));
+    // One core plays both, so its log can be of either.
+    let one_core = [("snes/Star.sfc", &*old, SNES), ("hacks/Star.sfc", &*old, SNES)];
+    assert_eq!(played(&logs[1..], &one_core), (vec![], 2));
+}
+
+#[test]
+fn a_game_without_a_core_has_the_one_of_its_playlist() {
+    let dir = setup();
+    let mut list: Value = serde_json::from_slice(&local(&dir, &GAMES[2..])).unwrap();
+    list["default_core_name"] = json!("Sony - PlayStation (SwanStation)");
+    list["default_core_path"] = json!("/cores/swanstation_libretro.so");
+    write_list(&dir, &format!("{PSX}.lpl"), &serde_json::to_vec(&list).unwrap());
+    let library = read(&here(&dir)).unwrap();
+    let extra = &library.entries[0].extra;
+    assert_eq!(
+        extra.iter().map(|(name, value)| (&**name, &**value)).collect::<Vec<_>>(),
+        [
+            ("core_name", "Sony - PlayStation (SwanStation)"),
+            ("core_path", "/cores/swanstation_libretro.so")
+        ]
+    );
+}
+
+#[test]
+fn a_broken_line_of_ludo_leaves_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "ROMs/snes/Star.sfc", b"star");
+    let list = "~/ROMs/snes/Star.sfc\tStar\t0\nno tabs\n";
+    write(dir.path(), &format!("{LUDO}/playlists/{SNES}.csv"), list.as_bytes());
+    let library = read(&detect(dir.path()).remove(0)).unwrap();
+    assert_eq!(keys(&library), ["snes/Star.sfc"]);
+    let broken = library.notes.iter().find(|note| note.code == "broken-line").unwrap();
+    assert!(broken.text.ends_with(": no tabs"), "{broken:?}");
+}
+
+#[test]
+fn an_answer_for_a_whole_drive_leaves_the_games_of_the_library_itself() {
+    let dir = setup();
+    let own = dir.path().join("RetroArch").join("roms").join("snes").join("Lamp.sfc");
+    write(dir.path(), "RetroArch/roms/snes/Lamp.sfc", b"lamp");
+    let gone = ["Old", "Older"].map(|folder| dir.path().join(folder).join("snes").join("A.sfc"));
+    let games = [(&*own, "", SNES), (&*gone[0], "", SNES), (&*gone[1], "", SNES)];
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&games));
+    let mut found = found(&dir);
+    let (configured, ..) = question(&found);
+    assert_eq!(Path::new(&configured), dir.path());
+    found.moved.insert(configured, PathBuf::new());
+    let library = read(&found).unwrap();
+    assert_eq!(keys(&library), ["snes/Lamp.sfc"]);
+    assert_eq!(noted(&library, "game-left-out"), gone);
+}
+
+#[test]
+fn a_folder_of_the_settings_can_be_anywhere_in_the_chosen_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let cfg = b"playlist_directory = \"~/lists\"\nthumbnails_directory = \"~/pictures\"\n";
+    write(home.path(), &format!("{LINUX}/retroarch.cfg"), cfg);
+    write(home.path(), "ROMs/psx/Moon Rail.m3u", b"");
+    write(home.path(), &format!("lists/{PSX}.lpl"), &json_list("~/ROMs", &GAMES[2..]));
+    write(home.path(), &format!("pictures/{PSX}/Named_Boxarts/Moon Rail.png"), b"png");
+    let library = read(&detect(home.path()).remove(0)).unwrap();
+    assert_eq!(keys(&library), ["psx/Moon Rail.m3u"]);
+    assert_eq!((library.entries[0].media.len(), library.notes.len()), (1, 0));
+}
