@@ -8,6 +8,7 @@ mod launchbox;
 mod library;
 mod lists;
 mod measure;
+mod playlists;
 mod shelf;
 
 use engine::catalog::files::Status;
@@ -20,7 +21,7 @@ use engine::manage;
 use engine::reference::Reference;
 use engine::vault::Vault;
 use formats::detect::detect;
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use library::{Contents, SYSTEMS};
 use measure::Results;
 use std::collections::BTreeSet;
@@ -69,6 +70,7 @@ fn main() -> Result<()> {
     results.time("recognise: a new game database", 90_000, 1, recognise)?;
     results.time("recognise: the next start", 5000, 3, recognise)?;
     let imported = import_work(&vault, folder.path(), &mut results)?;
+    playlist_work(folder.path(), &mut results)?;
     results.time("recognise: read 15,000 new games", 60_000, 1, recognise)?;
     export_work(&vault, &contents, &imported, folder.path(), &mut results)?;
     details::work(&vault, folder.path(), &mut results)?;
@@ -187,6 +189,22 @@ fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<Ve
     })?;
     expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))?;
     Ok(report.releases.iter().flat_map(|&(first, last)| first..=last).collect())
+}
+
+/// Reading touches every line of every playlist, its file and its thumbnails.
+fn playlist_work(folder: &Path, results: &mut Results) -> Result<()> {
+    let root = folder.join("retroarch");
+    playlists::write(&root);
+    let mut found = detect(&root.join("RetroArch")).remove(0);
+    found.moved.insert(r"D:\Games".into(), root.join("Games"));
+    let library =
+        results.time("import: read RetroArch playlists of 50,000 games", 2000, 3, |_| {
+            Ok(formats::read::read(&found)?)
+        })?;
+    expect("games in the playlists", library.entries.len(), playlists::GAMES)?;
+    let favourites = library.entries.iter().filter(|e| e.fields.contains_key(&Field::Favorite));
+    expect("favourites", favourites.count(), playlists::GAMES / 50)?;
+    Ok(())
 }
 
 /// A LaunchBox library is read and planned in one pass, into an empty vault.

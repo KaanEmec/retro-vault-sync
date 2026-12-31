@@ -89,7 +89,7 @@ fn launchers_in_folders_of_their_own_are_named_with_their_folder() {
 #[test]
 fn a_launcher_that_cannot_be_read_is_named_and_the_readable_one_is_read() {
     let signs: [(&str, &[&str]); 2] = [
-        ("RetroArch", &["retroarch.cfg", "playlists/Orbit.lpl"]),
+        ("Steam", &["config/loginusers.vdf"]),
         ("Playnite", &["library/database.json", "library/games.db"]),
     ];
     for (name, files) in signs {

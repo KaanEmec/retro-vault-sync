@@ -26,6 +26,9 @@ pub struct Found {
     pub targets: Vec<String>,
     /// The folder that paths in the rule files start at, such as the home folder or the card.
     pub root: PathBuf,
+    /// The folder that the person chose. `root` can be above it or below it.
+    #[serde(default)]
+    pub chosen: PathBuf,
     pub version: Option<String>,
     /// What was seen, relative to `root`, such as `ES-DE/settings/es_settings.xml`.
     pub evidence: Vec<String>,
@@ -55,7 +58,7 @@ struct Product {
     weak: bool,
     #[serde(default)]
     not_from_below: bool,
-    #[serde(rename = "sign")]
+    #[serde(default, rename = "sign")]
     signs: Vec<Sign>,
 }
 
@@ -109,6 +112,7 @@ pub fn detect(chosen: &Path) -> Vec<Found> {
     if !found.iter().any(|f| f.can_read) {
         found.extend(plain_folders(&mut probe, chosen, found.is_empty()));
     }
+    found.iter_mut().for_each(|found| found.chosen = chosen.to_path_buf());
     found
 }
 
@@ -174,6 +178,7 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
                 found.targets.push(target.id.clone());
             }
         }
+        keep_near(&mut found.targets, root, chosen);
         // Looking into every folder beside the ones above would be slow and prove nothing.
         let near = |sign: &&Sign| level < 2 || !sign.all.iter().any(|path| path.starts_with('*'));
         let mut fits = !found.targets.is_empty();
@@ -191,6 +196,23 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
         }
     }
     all
+}
+
+/// A home folder can hold two installs of one launcher, such as RetroArch and its Flatpak. When
+/// the person chose the folder of one, the other isn't meant.
+fn keep_near(targets: &mut Vec<String>, root: &Path, chosen: &Path) {
+    let is_near = |id: &String| {
+        let paths = rules::get(id).into_iter().flat_map(Target::templates);
+        // The folder around the first name that differs between consoles or games.
+        let mut folders = paths.map(|path| match path.split_once('{') {
+            Some((fixed, _)) => root.join(fixed.rsplit_once('/').map_or("", |(folder, _)| folder)),
+            None => root.join(path),
+        });
+        folders.any(|folder| folder.starts_with(chosen) || chosen.starts_with(&folder))
+    };
+    if targets.iter().any(is_near) {
+        targets.retain(is_near);
+    }
 }
 
 /// Whether a folder at or below `root` is part of the product. A home folder with ES-DE in it
@@ -307,10 +329,15 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
 
 /// The targets that spell the most of these folder names exactly like this. Every table counts,
 /// also one of a launcher with signs of its own such as Recalbox: the folders can be a copy from
-/// it. When several fit, the import asks.
+/// it. When several fit, the import asks. The table of a server doesn't count, because the
+/// app can't import from one yet: RomM alone would turn `ngc` into GameCube, which other launchers
+/// use for Neo Geo Pocket Color.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
-    for target in rules::all().iter().filter(|target| recognises(&target.product)) {
+    let counts = |target: &&Target| {
+        recognises(&target.product) && !target.runs_on.contains(&"server".into())
+    };
+    for target in rules::all().iter().filter(counts) {
         let Some(folders) = systems::folders(&target.folders) else { continue };
         let spelt = |name: &&String| {
             folders.iter().any(|f| f.name == **name || f.also.contains(&name.as_str()))

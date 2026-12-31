@@ -696,6 +696,10 @@ export const text = {
       games === 1
         ? `This library keeps 1 game in ${configured}. It can’t be found there on this computer.`
         : `This library keeps ${count(games, 'game')} in ${configured}. They can’t be found there on this computer.`,
+    /** The folder is here, but not in what the person chose. */
+    gamesOutsideText: (configured: string, games: number) =>
+      `This library keeps ${count(games, 'game')} in ${configured}. That is outside the folder you chose, so nothing there was read yet.`,
+    linkTo: (folder: string) => `It is a link to ${folder}`,
     chooseFolder: 'Choose folder',
     useFolder: 'Use this folder',
     withoutArtwork: 'Go on without artwork',
@@ -1224,6 +1228,7 @@ export const text = {
       macos: 'macOS',
       linux: 'Linux',
       android: 'Android',
+      server: 'A server',
     } as Record<string, string>,
     stillUnsure: 'Still unsure?',
     stillUnsureText:

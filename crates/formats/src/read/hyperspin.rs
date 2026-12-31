@@ -132,7 +132,9 @@ impl Place {
         if let Some(answer) = places.answered(&self.written) {
             return Some(answer);
         }
+        // The whole share that the person chose a folder on.
         let chosen = places.found.moved.values().map(PathBuf::as_path).chain([places.home]);
+        let chosen = chosen.filter_map(|folder| folder.ancestors().last());
         if is_on_unknown_server(Path::new(&self.written), chosen) {
             return None;
         }

@@ -244,7 +244,7 @@ fn a_retrofe_pack_of_coinops_is_recognised_and_read() {
 
 #[test]
 fn retrofe_settings_lead_to_no_network_folder_or_folder_around_it_without_an_answer() {
-    let network = if cfg!(windows) { r"\\?\" } else { "/" };
+    let network = if cfg!(windows) { r"\\?\" } else { "/nowhere" };
     let dir = tempdir().unwrap();
     let root = dir.path().join("RetroFE");
     write(dir.path(), "Sets/orbit.zip", b"a");

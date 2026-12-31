@@ -16,7 +16,7 @@ type Files = BTreeMap<String, Vec<u8>>;
 fn discs(target: &Target) -> (&'static str, &'static str) {
     match target.roms.discs {
         DiscLayout::FolderAsFile => ("Voyage.m3u/Voyage.m3u", "Voyage.m3u"),
-        DiscLayout::OwnFolder => ("Voyage/Voyage.m3u", "Voyage"),
+        DiscLayout::OwnFolder | DiscLayout::OneFolder => ("Voyage/Voyage.m3u", "Voyage"),
         DiscLayout::Beside | DiscLayout::Hidden => ("Voyage.m3u", "Voyage.m3u"),
     }
 }

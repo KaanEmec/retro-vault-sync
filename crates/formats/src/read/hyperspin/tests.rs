@@ -259,10 +259,11 @@ fn hyperspin_2_is_recognised_by_its_folders_and_its_database_is_not_read() {
     }
 }
 
-/// The path as a computer in the network has it, or at least as Windows writes one.
+/// A path that starts like one on a server, which only Windows knows. The disk still finds it. On
+/// other systems it is a folder that isn't there.
 fn as_network(path: &Path) -> String {
     let path = path.display();
-    if cfg!(windows) { format!(r"\\?\{path}") } else { format!("/{path}") }
+    if cfg!(windows) { format!(r"\\?\{path}") } else { format!("/nowhere{path}") }
 }
 
 #[test]
@@ -391,4 +392,15 @@ fn two_hyperspin_consoles_in_one_folder_of_other_things_get_the_games_of_their_l
         collection.entries.len()
     };
     assert_eq!((shown("Shooters"), shown("Sega Genesis")), (3, 2));
+}
+
+#[cfg(windows)]
+#[test]
+fn hyperspin_on_a_server_finds_its_games_elsewhere_on_that_share() {
+    let (dir, root) = hyperspin(&[("Databases/MAME/MAME.xml", &list(&["orbit"]))]);
+    write(dir.path(), "Sets/orbit.zip", b"a");
+    let ini = format!("[exe info]\nrompath={}\n", as_network(&dir.path().join("Sets")));
+    write(&root, "Settings/MAME.ini", ini.as_bytes());
+    let library = read_all(Path::new(&as_network(&root)));
+    assert_eq!((library.entries.len(), codes(&library).len()), (1, 0));
 }

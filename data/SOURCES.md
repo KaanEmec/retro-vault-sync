@@ -123,4 +123,5 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | lemuroid | https://github.com/Swordfish90/Lemuroid | f101c0d55c52461ae956c6b7680b88092a8a92cb | GPL-3.0 |
 | neostation | https://github.com/misobadev/neostation-frontend | 41a832e3c2d03cd361103a5a8de36400756ba762 | GPL-3.0 |
 | console-launcher | https://github.com/likeich/console-launcher | 9cfc3e35e9e9e65ccdecdfc96f6938689cce5919 | none stated |
+| romm | https://github.com/rommapp/romm | 5c58486bfbf647878f23812c6e1919d7b63fe6ed | AGPL-3.0 |
 | libretro-database | https://github.com/libretro/libretro-database | ebd053693daaf0b355afad39ef9a0d4d0c892f2f | CC BY-SA 4.0 |

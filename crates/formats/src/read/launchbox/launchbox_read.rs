@@ -189,7 +189,7 @@ type Question = (&'static str, String, Option<PathBuf>, Option<usize>);
 
 fn asked(found: &Found) -> Option<Question> {
     match read(found) {
-        Err(ReadError::FolderMissing { holds, configured, suggestion, games }) => {
+        Err(ReadError::FolderMissing { holds, configured, suggestion, games, .. }) => {
             Some((holds, configured, suggestion, games))
         }
         Ok(_) => None,

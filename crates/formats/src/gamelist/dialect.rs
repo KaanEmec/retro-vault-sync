@@ -26,8 +26,8 @@ pub struct Dialect {
     one_player_number: bool,
     /// Ratings are used in tenths.
     rating_in_tenths: bool,
-    /// Several genres are separated by a comma instead of the vault's `; `.
-    genres_with_comma: bool,
+    /// Fields where a comma separates several values instead of the vault's `; `.
+    with_comma: &'static [Field],
     /// Regions and languages are the short codes that choose a flag, such as `eu` and `en,fr`.
     short_codes: bool,
     /// Regions are Recalbox's codes with a comma between them. Others are dropped.
@@ -74,7 +74,7 @@ static CLASSIC: Dialect = Dialect {
     any_case_flags: false,
     one_player_number: true,
     rating_in_tenths: false,
-    genres_with_comma: false,
+    with_comma: &[],
     short_codes: false,
     region_codes: false,
     needs_core: false,
@@ -247,8 +247,39 @@ static MIYOO: Dialect = Dialect {
     media: &["image", "thumbnail"],
     not_known: &[DEVELOPER, PUBLISHER, GENRE],
     one_player_number: false,
-    genres_with_comma: true,
+    with_comma: &[Field::Genre],
     size_must_change: true,
+    ..RETROPIE
+};
+
+/// From `gamelist_handler.py`. RomM takes regions and languages by their names. It splits these
+/// three at the comma, and also `family`, `developer` and `publisher`, which the vault keeps as one
+/// text.
+static ROMM: Dialect = Dialect {
+    tags: &[
+        COMMON,
+        SORT_NAME,
+        &[("family", Field::Series), ("region", Field::Region), ("lang", Field::Language)],
+    ],
+    media: &[
+        "cover",
+        "backcover",
+        "box3d",
+        "physicalmedia",
+        "screenshot",
+        "title_screen",
+        "marquee",
+        "fanart",
+        "miximage",
+        "miximage_v2",
+        "video",
+        "manual",
+        "image",
+        "thumbnail",
+    ],
+    not_known: &[],
+    one_player_number: false,
+    with_comma: &[Field::Genre, Field::Region, Field::Language],
     ..RETROPIE
 };
 
@@ -265,6 +296,7 @@ impl Dialect {
             "arkos" | "darkos" => &ARKOS,
             "emulationstation" => &CLASSIC,
             "allium" => &ALLIUM,
+            "romm" => &ROMM,
             "onion" | "miyoo-stock" | "spruceos" | "koriki" => &MIYOO,
             _ => &RETROPIE,
         }
@@ -316,7 +348,7 @@ impl Dialect {
                     _ => None,
                 }
             }
-            Field::Genre if self.genres_with_comma => {
+            _ if self.with_comma.contains(&field) => {
                 Some(raw.split(',').map(str::trim).collect::<Vec<_>>().join("; "))
             }
             Field::Region if self.short_codes => {
@@ -386,7 +418,7 @@ impl Dialect {
             Field::Players if self.one_player_number => {
                 value.rsplit('-').next().unwrap_or_default().to_string()
             }
-            Field::Genre if self.genres_with_comma => value.replace("; ", ", "),
+            _ if self.with_comma.contains(&field) => value.replace("; ", ", "),
             // There is room for one region.
             Field::Region if self.short_codes => {
                 let code = |name: &str| REGIONS.iter().find(|(known, _)| *known == name);

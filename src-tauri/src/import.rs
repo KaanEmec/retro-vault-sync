@@ -446,11 +446,11 @@ fn read_source(request: Request, lists: Lists, progress: &dyn Progress) -> Resul
 fn question(found: &Found, message: String) -> ApiError {
     let mut error = ApiError::new("source_unreadable", message);
     if found.can_read
-        && let Err(ReadError::FolderMissing { holds, configured, suggestion, games }) =
+        && let Err(ReadError::FolderMissing { holds, configured, suggestion, link_to, games }) =
             read::read(found)
     {
         error.kind = "source_folder_missing";
-        let question = FolderQuestion { holds, configured, suggestion, games };
+        let question = FolderQuestion { holds, configured, suggestion, link_to, games };
         error.folder = Some(Box::new(question));
     }
     error

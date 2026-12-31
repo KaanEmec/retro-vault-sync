@@ -32,6 +32,21 @@ pub fn read(chosen: &Path, media: Option<&Path>) -> Source {
     Source::read(request, Lists { reference: &reference, arcade: &[] }, &()).unwrap()
 }
 
+/// Like `read`, with the suggestion as the answer to every folder that the source names and
+/// that isn't on this computer.
+pub fn read_answering(chosen: &Path) -> Source {
+    let mut found = detect(chosen).remove(0);
+    while let Err(formats::read::ReadError::FolderMissing { configured, suggestion, .. }) =
+        formats::read::read(&found)
+    {
+        assert!(!found.moved.contains_key(&configured), "{configured} is asked again");
+        found.moved.insert(configured, suggestion.expect("a suggestion"));
+    }
+    let request = import::Request { chosen: chosen.into(), found, media: None };
+    let reference = Reference::none();
+    Source::read(request, Lists { reference: &reference, arcade: &[] }, &()).unwrap()
+}
+
 pub fn plan_import(vault: &Vault, source: &Source, choices: &Choices) -> ImportPlan {
     let compared = import::compare(source, vault, &()).unwrap();
     let goal = Goal { vault: Some(vault.root()), compared: Some(&compared), ..Goal::default() };

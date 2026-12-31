@@ -166,6 +166,40 @@ fn a_picture_with_the_name_of_a_folder_costs_no_game() {
     assert_eq!(hacks, [Some(dir.path().join("ROMs/gba/Hacks"))], "its picture is noted");
 }
 
+/// Version 1.1 lost the games of a folder with a picture, except those that a list names.
+#[test]
+fn another_import_brings_the_games_that_a_folder_picture_cost() {
+    let dir = tempdir().unwrap();
+    let list =
+        "<gameList><game><path>./Hacks/Kite.gba</path><rating>0.8</rating></game></gameList>";
+    let covers = "ES-DE/downloaded_media";
+    write(dir.path(), "ES-DE/settings/es_settings.xml", b"");
+    write(dir.path(), "ES-DE/gamelists/gba/gamelist.xml", list.as_bytes());
+    write(dir.path(), "ROMs/gba/Hacks/Kite.gba", &rom::gba(1));
+    write(dir.path(), "ROMs/gba/Hacks/Tide.gba", &rom::gba(2));
+    write(dir.path(), &format!("{covers}/gba/covers/Hacks.png"), &fixtures::cover());
+    write(dir.path(), "ROMs/psx/Quest/data.res", b"data");
+    write(dir.path(), &format!("{covers}/psx/covers/Quest.png"), &fixtures::png(30, 40, [3, 0, 0]));
+    let (_vault_dir, vault) = vault();
+    let mut lossy = read(dir.path());
+    lossy.games.retain(|game| game.key().contains("Kite"));
+    import(&vault, &lossy);
+    assert_eq!(titles(&vault), ["Kite"]);
+
+    let source = read(dir.path());
+    let choices = remembered(&source, &vault).unwrap();
+    let plan = planned(&source, &choices, Some(&vault));
+    assert_eq!((plan.new_games, plan.existing_games, plan.familiar_games), (2, 1, 0));
+    assert_eq!(plan.blockers, []);
+    let report = start(&vault, &source, &choices, &()).unwrap();
+    assert_eq!((report.failed, report.questions), (vec![], 0));
+
+    let games = releases(&vault).into_iter();
+    let mut games: Vec<_> = games.map(|g| (g.title().to_string(), g.media.len())).collect();
+    games.sort();
+    assert_eq!(games, [("Kite".into(), 0), ("Quest".into(), 1), ("Tide".into(), 0)]);
+}
+
 /// Ends the app at every single report, before, during and after each stage.
 #[test]
 fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {

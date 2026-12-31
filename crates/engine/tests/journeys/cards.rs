@@ -333,6 +333,45 @@ const SPRUCE_GBA: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
+/// A folder is one game, so there are no subfolders and the list names the folder of the discs.
+/// RomM reads neither favorites nor play times from a list, and artwork by these tags (romm.md;
+/// `gamelist_handler.py` of RomM at 5c58486).
+const ROMM_PSX: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Voyage</path>
+		<name>Voyage &amp; Tide</name>
+		<sortname>Voyage</sortname>
+		<releasedate>19981003T000000</releasedate>
+		<rating>0.8</rating>
+		<cover>./covers/Voyage.png</cover>
+	</game>
+</gameList>
+"#;
+
+/// Regions and languages by name, with a comma between them (`normalize_provider_values` in
+/// `base_handler.py`).
+const ROMM_GBA: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Drift.gba</path>
+		<name>Drift</name>
+	</game>
+	<game>
+		<path>./Orbit (World) (Rev 1).gba</path>
+		<name>Orbit &amp; Moon</name>
+		<desc>A fictional racer.</desc>
+		<releasedate>19980412T000000</releasedate>
+		<region>World</region>
+		<lang>En, Fr</lang>
+		<cover>./covers/Orbit (World) (Rev 1).png</cover>
+		<screenshot>./screenshots/Orbit (World) (Rev 1).png</screenshot>
+		<marquee>./marquees/Orbit (World) (Rev 1).png</marquee>
+		<video>./videos/Orbit (World) (Rev 1).mp4</video>
+	</game>
+</gameList>
+"#;
+
 /// Only path, name, description and genre are known to arrive (daijisho.md, Write).
 const DAIJISHO_PSX: &str = r#"<?xml version="1.0"?>
 <gameList>
@@ -860,6 +899,22 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             files
         }
         "pegasus" | "pegasus-android" => pegasus(),
+        // romm.md: structure A, with the media folders beside the games.
+        "romm" => {
+            let mut files = discs("roms/psx/Voyage");
+            files.extend(cartridges("roms/gba", ""));
+            files.extend(named([
+                ("roms/psx/Voyage/Voyage.m3u", Text(SLOW_DISCS)),
+                ("roms/psx/gamelist.xml", Text(ROMM_PSX)),
+                ("roms/gba/gamelist.xml", Text(ROMM_GBA)),
+                ("roms/psx/covers/Voyage.png", VOYAGE),
+                ("roms/gba/covers/Orbit (World) (Rev 1).png", ORBIT),
+                ("roms/gba/screenshots/Orbit (World) (Rev 1).png", Shows(SCREEN, Any)),
+                ("roms/gba/marquees/Orbit (World) (Rev 1).png", Shows(LOGO, Any)),
+                ("roms/gba/videos/Orbit (World) (Rev 1).mp4", Game(VIDEO.to_vec())),
+            ]));
+            files
+        }
         other => panic!("{other} has no tree from its card"),
     }
 }
@@ -891,7 +946,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 57, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 58, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
