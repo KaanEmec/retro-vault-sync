@@ -589,15 +589,15 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
 
-/// The card of `remembered_card` with RetroArch beside ES-DE.
-fn card_with_two_apps() -> (Desk, i64) {
+/// The card of `remembered_card` with a second app beside ES-DE.
+fn card_with_two_apps(second: &str) -> (Desk, i64) {
     let (desk, destination) = remembered_card();
     let vault = desk.app.vault().unwrap();
     let mut apps = vault.catalog.destination(destination).unwrap().apps;
     // The root as the device names it, for the paths in the playlists.
     let root_on_device = Some("/home/ada".into());
-    let retroarch = "retroarch-linux".into();
-    apps.push(engine::export::Request { target: retroarch, root_on_device, ..apps[0].clone() });
+    let target = second.into();
+    apps.push(engine::export::Request { target, root_on_device, ..apps[0].clone() });
     vault.catalog.set_apps(destination, &apps).unwrap();
     (desk, destination)
 }
@@ -618,7 +618,7 @@ fn accepting(review: &crate::export::ExportPlan) -> ExportRequest {
 
 #[test]
 fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
-    let (desk, destination) = card_with_two_apps();
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
     let list = first_list(&desk.path("card"));
     let text = fs::read_to_string(&list).unwrap();
     fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
@@ -783,19 +783,19 @@ fn an_update_review_stopped_after_changes_came_back_says_that_the_library_change
     assert!(desk.app.changes.load(Ordering::Relaxed) > before);
 }
 
-/// A program that the list of running programs shows as RetroArch, until it is dropped.
+/// A program that the list of running programs shows as Ludo, until it is dropped.
 struct Open(std::process::Child);
 
 impl Open {
-    fn retroarch(folder: &Path) -> Open {
+    fn ludo(folder: &Path) -> Open {
         // A copy of `sleep` with the name, as macOS lists the file's name and not the first
         // argument.
         #[cfg(unix)]
-        let (from, name, wait) = ("/bin/sleep", "retroarch", &["30"]);
+        let (from, name, wait) = ("/bin/sleep", "ludo", &["30"]);
         // Windows has no `sleep`, but `ping` waits a second between two calls.
         #[cfg(windows)]
         let (from, name, wait) =
-            (r"C:\Windows\System32\PING.EXE", "retroarch.exe", &["-n", "30", "127.0.0.1"]);
+            (r"C:\Windows\System32\PING.EXE", "ludo.exe", &["-n", "30", "127.0.0.1"]);
         let program = folder.join(name);
         fs::copy(from, &program).unwrap();
         let mut program = std::process::Command::new(program);
@@ -812,7 +812,7 @@ impl Drop for Open {
 
 #[test]
 fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
-    let (desk, destination) = card_with_two_apps();
+    let (desk, destination) = card_with_two_apps("ludo");
     let review = plan_update(&desk.app, destination).unwrap();
     let review = plan_export(&desk.app, accepting(&review)).unwrap();
     let vault = desk.app.vault().unwrap();
@@ -820,14 +820,14 @@ fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
     let count = operations::operations(&desk.app).unwrap().len();
     let before = Snapshot::take(&desk.path("card"));
     fs::create_dir(desk.path("programs")).unwrap();
-    // RetroArch, the second app's launcher, is opened after the review. Others see it too, so
-    // it is open only as long as needed.
+    // The second app's launcher is opened after the review. Tests that run at the same time see it
+    // too, so it is one that no other test here exports to.
     let refused = {
-        let _open = Open::retroarch(&desk.path("programs"));
+        let _open = Open::ludo(&desk.path("programs"));
         start_export(&desk.app, review.id.clone())
     };
     let refused = refused.unwrap_err();
-    assert!(refused.message.contains("retroarch"), "{refused:?}");
+    assert!(refused.message.contains("ludo"), "{refused:?}");
     assert!(!desk.app.is_copying());
     assert_eq!(operations::operations(&desk.app).unwrap().len(), count);
     assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
