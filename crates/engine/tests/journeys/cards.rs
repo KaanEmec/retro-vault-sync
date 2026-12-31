@@ -173,7 +173,7 @@ const RECALBOX_GBA: &str = r#"<?xml version="1.0"?>
 		<name>Orbit &amp; Moon</name>
 		<desc>A fictional racer.</desc>
 		<releasedate>19980412T000000</releasedate>
-		<region>World</region>
+		<region>wor</region>
 {timeplayed}		<image>media/images/Orbit (World) (Rev 1).png</image>
 		<{cover}>media/boxes/Orbit (World) (Rev 1).png</{cover}>{logo}
 		<video>media/videos/Orbit (World) (Rev 1).mp4</video>

@@ -380,7 +380,7 @@ fn a_folder_with_one_launcher_has_no_others() {
         let (taken, others) = readable(card.path());
         assert_eq!((&*taken.product, products(&others)), (*product, vec![]), "{paths:?}");
     }
-    // Recalbox can't be read here yet, and the lists in its folders are its own.
+    // The lists in the folders of Recalbox are its own.
     let card = library(&["system/recalbox.conf", "roms/snes/gamelist.xml", "roms/snes/Orbit.sfc"]);
     let (taken, others) = readable(card.path());
     assert_eq!((&*taken.product, products(&others)), ("recalbox", vec![]));
@@ -402,6 +402,21 @@ fn a_folder_with_one_launcher_has_no_others() {
     assert_eq!((&*taken.product, products(&others)), ("lakka", vec![]));
     let shelf = library(&["Shelf/Voyage.m3u"]);
     assert_eq!(readable(shelf.path()).0.product, "folders");
+}
+
+#[test]
+fn settings_that_another_firmware_left_on_a_share_of_recalbox_do_not_take_it_over() {
+    for left in ["system/batocera.conf", "system/knulli.conf"] {
+        for proof in ["system/.share.version", "roms/snes/gamelist-userdata.ini"] {
+            let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left, proof]);
+            assert_eq!(products(&detect(share.path())), ["recalbox"], "{left} {proof}");
+            // Both launchers left a file that only they write, so the person hears of both.
+            add(share.path(), &["system/data.version"]);
+            assert_eq!(detect(share.path()).len(), 2, "{left} {proof}");
+        }
+        let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left]);
+        assert_eq!(detect(share.path())[1].product, "recalbox", "nothing tells them apart");
+    }
 }
 
 #[test]

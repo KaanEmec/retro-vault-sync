@@ -246,6 +246,26 @@ fn batoceras_codes_for_regions_and_languages_become_names_and_codes_again() {
 }
 
 #[test]
+fn recalbox_gets_all_regions_as_its_codes_without_a_space() {
+    let dialect = Dialect::of("recalbox");
+    let region = Field::Region;
+    for (name, code) in [("USA; Europe", "us,eu"), ("World", "wor"), ("UK; Hong Kong", "uk,hk")] {
+        assert_eq!(dialect.encode(region, name).as_deref(), Some(code));
+        assert_eq!(dialect.shown(region, name).as_deref(), Some(name));
+        let list = with("recalbox", &format!("<region>{code}</region>"));
+        assert_eq!(list.fields[&region], name);
+    }
+    for (written, name) in
+        [("USA, europe", "USA; Europe"), ("united kingdom", "UK"), ("Atlantis", "Atlantis")]
+    {
+        let list = with("recalbox", &format!("<region>{written}</region>"));
+        assert_eq!(list.fields[&region], name);
+    }
+    assert_eq!(dialect.shown(region, "USA; Scandinavia").as_deref(), Some("USA"));
+    assert_eq!(dialect.shown(region, "Scandinavia"), None, "reported, as Recalbox drops it");
+}
+
+#[test]
 fn a_value_in_another_form_is_kept_as_it_is() {
     for (tag, raw) in [
         ("rating", "4.5"),

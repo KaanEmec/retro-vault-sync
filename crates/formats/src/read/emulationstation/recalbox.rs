@@ -75,6 +75,10 @@ fn is_before_10(version: Option<&str>) -> bool {
 /// Adds the user data beside the list, which wins over it, and gives checksums one form. What the
 /// list shows about the version goes into `library.version` when the share names none.
 pub(super) fn list(list: &mut List, system: &Path, files: &mut Files, library: &mut SourceLibrary) {
+    let folder = system.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    for entry in &mut list.entries {
+        entry.file = gamelist::below_folder(&entry.file, folder).to_string();
+    }
     let ini = files.find(system, USER_DATA).filter(|path| path.is_file());
     if let Some(path) = &ini {
         let mut left_out = |text: String| {

@@ -14,7 +14,7 @@ pub(crate) mod xml;
 pub use dialect::Dialect;
 pub use merge::{render, with_pending_edits};
 pub use user_data::{UserData, read_user_data, render_user_data, with_user_data};
-pub(crate) use user_data::{has_no_form, user_data_file};
+pub(crate) use user_data::{below_folder, has_no_form, user_data_file};
 
 use crate::model::Fields;
 use dialect::Value;

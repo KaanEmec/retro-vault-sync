@@ -184,6 +184,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 10.0.7. 
 
 - Recalbox shows only consoles that the board can run.
 - Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
 - Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
 
 ### Not established
@@ -206,6 +207,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 10.1.2. 
 
 - Recalbox shows only consoles that the board can run.
 - Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
 - Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
 
 ### Not established
@@ -229,6 +231,7 @@ Not tried. Runs on: a device's card or drive. Rules taken from version: 9.2.3. [
 
 - Recalbox shows only consoles that the board can run.
 - Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
 - Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
 
 ### Not established

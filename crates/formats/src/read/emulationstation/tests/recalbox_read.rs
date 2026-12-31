@@ -493,3 +493,17 @@ fn user_data_that_is_not_read_is_named() {
     let (favorite, notes) = of(Some(&list), "9.2.3-Pulstar", whole);
     assert!(!favorite && notes.contains("doesn't use this file"), "{notes}");
 }
+
+#[test]
+fn user_data_reaches_a_game_that_the_list_names_by_its_absolute_path() {
+    let list = games(&game("/recalbox/share/roms/snes/Sea/A.zip", "<region>us,eu</region>"));
+    let card = card(&[
+        ("roms/snes/Sea/A.zip", "x"),
+        ("roms/snes/gamelist.xml", &list),
+        ("roms/snes/gamelist-userdata.ini", "Sea/A.zip:favorite=true\n"),
+    ]);
+    let found = library("recalbox", card.path());
+    assert_eq!(field(&found.entries[0], Field::Favorite), Some("true"));
+    assert_eq!(field(&found.entries[0], Field::Region), Some("USA; Europe"));
+    assert!(noted(&found, "user-data-left-out").is_empty());
+}

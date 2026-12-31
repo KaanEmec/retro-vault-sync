@@ -2,7 +2,7 @@
 //! beside `gamelist.xml`. A value there wins over the same tag in the list, which is how lists of
 //! version 9 still count.
 
-use super::dialect::{Dialect, Value};
+use super::dialect::{Dialect, Value, is_absolute};
 use super::merge::DEVICE_FIELDS;
 use super::{List, ListError};
 use crate::model::{ExportGame, Field, Fields};
@@ -71,6 +71,13 @@ pub fn with_user_data(list: &mut List, data: &UserData, dialect: &Dialect) {
     }
 }
 
+/// The path below the system folder, also of an absolute path. The device's own root isn't known
+/// here, but the system folder is.
+pub(crate) fn below_folder<'a>(file: &'a str, folder: &str) -> &'a str {
+    let below = is_absolute(file).then(|| file.rsplit_once(&format!("/{folder}/"))).flatten();
+    below.map_or(file, |(_, below)| below)
+}
+
 /// Where the target keeps a field, when that is a file beside each list.
 fn file_beside_list(target: &Target, field: Field) -> Option<&str> {
     target.field(field)?.file.as_deref().filter(|file| file.contains("{folder}"))
@@ -111,8 +118,11 @@ pub fn render_user_data(
     let mut in_list: HashMap<String, Fields> = HashMap::new();
     if let Some(list) = list {
         let entries = super::read(list, dialect)?.entries.into_iter();
-        let games = entries.filter(|entry| !entry.folder && !entry.superseded);
-        in_list.extend(games.map(|entry| (entry.file, entry.fields)));
+        let entries = entries.filter(|entry| !entry.folder && !entry.superseded);
+        let folder = games.first().map_or("", |game| &game.folder);
+        in_list.extend(
+            entries.map(|entry| (below_folder(&entry.file, folder).to_string(), entry.fields)),
+        );
     }
     let existing = existing.unwrap_or_default();
     if existing.contains(&0) {

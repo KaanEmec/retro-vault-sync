@@ -19,7 +19,7 @@ use crate::gamelist::{self, Dialect};
 use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
-use crate::rules::{Target, Writer};
+use crate::rules::{self, Target, Writer};
 use std::collections::{BTreeMap, HashMap};
 
 /// What is at the destination now. Paths are relative to the export root, with `/`.
@@ -53,7 +53,8 @@ pub enum WriteError {
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
-/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`, `value-left-out`.
+/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`,
+/// `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -235,7 +236,9 @@ impl<'a> Output<'a> {
     /// game that the list has.
     fn user_data(&mut self, games: &[&ExportGame], list: Option<&[u8]>) {
         let target = self.target;
-        let Some(file) = gamelist::user_data_file(target) else { return };
+        let Some(file) = gamelist::user_data_file(target) else {
+            return self.other_user_data(games[0]);
+        };
         let path = place(target, file, games[0]);
         let old = self.read(&path);
         match gamelist::render_user_data(target, games, list, old.as_deref()) {
@@ -254,6 +257,23 @@ impl<'a> Output<'a> {
                 let text = format!("{} can't hold its {}.", file_name(&path), lost.join(", "));
                 self.note("value-left-out", &place(target, &target.roms.path, game), game, text);
             }
+        }
+    }
+
+    /// The file of a newer version stays when an older one is chosen.
+    fn other_user_data(&mut self, game: &ExportGame) {
+        let target = self.target;
+        let versions = rules::all().iter().filter(|other| other.product == target.product);
+        let Some(file) = versions.filter_map(gamelist::user_data_file).next() else { return };
+        let path = place(target, file, game);
+        if self.read(&path).is_some_and(|old| !old.trim_ascii().is_empty()) {
+            let text = format!(
+                "{} doesn't use this file, so it stays as it is. After an update to a version that \
+                 does, its favorites and play counts win over those in the list.",
+                target.name
+            );
+            let code = "unused-user-data".into();
+            self.notes.push(Note { code, path: Some(path.into()), text });
         }
     }
 

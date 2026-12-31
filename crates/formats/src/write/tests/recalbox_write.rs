@@ -195,3 +195,57 @@ fn a_line_with_a_file_name_in_another_encoding_keeps_its_bytes() {
     let expected = [&theirs[..theirs.len() - 1], b",favorite=true\n"].concat();
     assert_eq!(card.0[INI], expected);
 }
+
+/// Recalbox uses an emulator only together with a core of its own.
+#[test]
+fn an_emulator_alone_gets_its_only_core_or_leaves_the_pair_of_the_device() {
+    let pair = "Sea/Voyage (EU).chd:emulator=libretro,core=pcsx_rearmed\n";
+    for id in ["recalbox-10.0", "recalbox-10.1"] {
+        for core in [None, Some((Field::Core, ""))] {
+            let chosen = |emulator| {
+                let fields: Vec<_> =
+                    [(Field::Emulator, emulator)].into_iter().chain(core).collect();
+                voyage(id, &fields)
+            };
+            let mut card = Card::with(&[(INI, pair)]);
+            let out = card.update(id, None, &[chosen("duckstation")]);
+            let both = "Sea/Voyage (EU).chd:emulator=duckstation,core=duckstation\n";
+            assert_eq!((card.text(INI), out.notes.len()), (both, 0), "{id}");
+
+            let mut card = Card::with(&[(INI, pair)]);
+            let game = chosen("libretro");
+            let out = card.update(id, None, std::slice::from_ref(&game));
+            assert_eq!((card.text(INI), codes(&out)), (pair, vec!["emulator-left-out"]), "{id}");
+            assert_eq!(kept(target(id), &game, Field::Emulator), Kept::Nothing);
+        }
+    }
+}
+
+#[test]
+fn several_regions_are_written_in_the_form_that_recalbox_reads() {
+    for id in VERSIONS {
+        let mut card = Card::default();
+        card.update(id, None, &[voyage(id, &[(Field::Region, "USA; Europe")])]);
+        assert!(card.text(LIST).contains("<region>us,eu</region>"), "{id}: {}", card.text(LIST));
+    }
+}
+
+#[test]
+fn a_game_that_the_list_names_by_its_absolute_path_keeps_what_the_device_counted() {
+    let old = "<gameList><game><path>/recalbox/share/roms/psx/Sea/Voyage (EU).chd</path>\
+               <name>Voyage</name><playcount>9</playcount></game></gameList>";
+    let id = "recalbox-10.1";
+    let mut card = Card::with(&[(LIST, old)]);
+    card.update(id, None, &[voyage(id, &[(Field::PlayCount, "4")])]);
+    assert_eq!((card.0.len(), card.text(LIST)), (1, old));
+}
+
+#[test]
+fn version_9_says_that_the_user_data_of_a_newer_one_stays() {
+    let game = voyage("recalbox-9", &[(Field::Favorite, "true")]);
+    for (ini, expected) in [(THEIRS, vec!["unused-user-data"]), ("\n", vec![])] {
+        let mut card = Card::with(&[(INI, ini)]);
+        let out = card.update("recalbox-9", None, std::slice::from_ref(&game));
+        assert_eq!((codes(&out), card.text(INI)), (expected, ini));
+    }
+}
