@@ -24,6 +24,8 @@ pub struct SavesBackup {
     pub asked: Vec<BackedUp>,
     /// Saves that are there, changed or not.
     pub found: usize,
+    /// How many of them the vault has.
+    pub in_vault: usize,
     /// Whether save states come along.
     pub states: bool,
     /// Save states left there, as the person asked.
@@ -38,6 +40,8 @@ pub struct SavesBackup {
     pub left_out: Vec<String>,
     /// Links there, which aren't followed. Saves behind them were not copied.
     pub links: Vec<String>,
+    /// Files with console keys there, which are never copied.
+    pub keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,6 +92,7 @@ pub fn backup_of(vault: &Vault, destination: i64, back: SavesBack) -> Result<Sav
         copies: copies.into_iter().map(shown).collect(),
         asked: asked.into_iter().map(shown).collect(),
         found: back.backup.found,
+        in_vault: back.backup.in_vault,
         states: vault.catalog.save_states(destination)?,
         states_left: back.backup.states_left,
         unreadable: back.backup.unreadable,
@@ -102,6 +107,7 @@ pub fn backup_of(vault: &Vault, destination: i64, back: SavesBack) -> Result<Sav
             .collect(),
         left_out: back.left_out,
         links: back.links,
+        keys: back.keys,
     })
 }
 

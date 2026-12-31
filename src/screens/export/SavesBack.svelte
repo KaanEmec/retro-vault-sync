@@ -29,7 +29,9 @@
       : saves.unreadable.length || saves.missingBytes
         ? t.noneCopied
         : saves.found
-          ? t.noneNew(saves.found)
+          ? saves.inVault < saves.found
+            ? t.nothingNew
+            : t.noneNew(saves.found)
           : t.none,
   )
 
@@ -69,6 +71,10 @@
     <p class="bad">{t.unreadable(file)}</p>
   {/each}
   {@render more(saves.unreadable)}
+  {#if saves.inVault < saves.found && !undone}
+    <p class="warn">{t.notInVault(saves.found - saves.inVault, saves.found)}</p>
+  {/if}
+  {#if saves.keys.length}<p><small>{t.keys(saves.keys.join(', '))}</small></p>{/if}
   {#each saves.links as link (link)}
     <p class="warn">{t.link(link)}</p>
   {/each}

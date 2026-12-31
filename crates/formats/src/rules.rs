@@ -84,7 +84,8 @@ pub struct Target {
     #[serde(default)]
     pub saves: Vec<String>,
     /// Folders among `saves` where no source settles which saves they hold. A backup leaves
-    /// them out and says so. `*` stands for any one folder name.
+    /// them out and says so, apart from the folders that `saves` names inside them. `*` stands
+    /// for any one folder name.
     #[serde(default)]
     pub saves_unconfirmed: Vec<String>,
     /// Folder of RetroArch's settings, for products that come with RetroArch.

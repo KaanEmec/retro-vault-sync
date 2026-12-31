@@ -5,14 +5,14 @@ use super::plan::Choices;
 use super::source::Source;
 use crate::Result;
 use crate::progress::Progress;
-use crate::saves::{Backup, Candidate, GameName, Names};
+use crate::saves::{Backup, Candidate, GameName, Names, unconfirmed_folder};
 use crate::scan::scan;
 use crate::vault::Vault;
 use formats::detect::Found;
 use formats::model::Note;
-use formats::paths::{extension, file_name, parent, slashed};
+use formats::paths::{extension, file_name, join, parent, slashed};
 use formats::rules;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 const PS1_CARD: u64 = 131_072;
@@ -88,34 +88,75 @@ fn has_vmu_slot(name: &str) -> bool {
     matches!(slot, Some([b'a'..=b'd', b'1' | b'2']))
 }
 
-/// Saves outside the games' folders, in the places the rules name for the launcher, with what
-/// couldn't be read there and links that lead out of them.
-pub(super) fn in_own_folders(
-    found: &Found,
-    progress: &dyn Progress,
-) -> Result<(Vec<PathBuf>, Vec<Note>)> {
-    let mut folders: Vec<PathBuf> = rules::all()
+/// Whether nothing below a folder of this name is copied, though it lies among saves. Batocera
+/// keeps Steam and web browsers with their logins in `saves/flatpak/data/.var`.
+pub(crate) fn is_private(folder: &str) -> bool {
+    let folder = folder.to_lowercase();
+    folder == "flatpak" || (folder.starts_with('.') && !FOLDERS.contains(&folder.as_str()))
+}
+
+/// What a launcher's own folders of saves hold.
+#[derive(Default)]
+pub(super) struct OwnFolders {
+    pub saves: Vec<PathBuf>,
+    /// What couldn't be read there, links that lead out of them, and keys.
+    pub notes: Vec<Note>,
+    /// Places there whose files stay, though they may be saves, below the source.
+    pub left_out: BTreeSet<String>,
+}
+
+/// Saves outside the games' folders, in the places the rules name for the launcher.
+pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<OwnFolders> {
+    let targets: Vec<_> =
+        rules::all().iter().filter(|target| target.product == found.product).collect();
+    let mut folders: Vec<PathBuf> = targets
         .iter()
-        .filter(|target| target.product == found.product)
         .flat_map(|target| &target.saves)
         // In a games folder saves lie beside the games, and the scan has seen them.
         .filter(|folder| !folder.contains('{'))
-        .map(|folder| found.root.join(folder))
-        .filter(|folder| folder.is_dir())
+        .map(PathBuf::from)
+        .filter(|folder| found.root.join(folder).is_dir())
         .collect();
     folders.sort();
-    folders.dedup();
-    let (mut saves, mut notes) = (Vec::new(), Vec::new());
+    // The rules can name a folder inside another one.
+    folders.dedup_by(|inner, outer| inner.starts_with(outer));
+    let mut own = OwnFolders::default();
     for folder in folders {
-        let scan = scan(&folder, progress)?;
+        let scan = scan(&found.root.join(&folder), progress)?;
         // The MinUI family keeps its states among its own lists and logs.
         let is_mixed = folder.ends_with(".userdata");
-        let files = scan.files.iter().filter(|file| !is_mixed || is_save(&file.path, file.size));
-        saves.extend(files.map(|file| scan.full_path(&file.path)));
-        let is_loss = |note: &Note| matches!(note.code.as_str(), "unreadable" | "link-outside");
-        notes.extend(scan.notes.into_iter().filter(is_loss));
+        let folder = slashed(&folder).unwrap_or_default();
+        for file in scan.files.iter().filter(|file| !is_mixed || is_save(&file.path, file.size)) {
+            let path = join(&folder, &file.path);
+            let unconfirmed = targets.iter().find_map(|target| unconfirmed_folder(target, &path));
+            match private_folder(&file.path).map(|private| join(&folder, private)).or(unconfirmed) {
+                Some(left_out) => _ = own.left_out.insert(left_out),
+                None => own.saves.push(scan.full_path(&file.path)),
+            }
+        }
+        for note in scan.notes {
+            if matches!(note.code.as_str(), "unreadable" | "link-outside") {
+                own.left_out.extend(note.path.iter().map(|path| below(&found.root, path)));
+            }
+            if matches!(note.code.as_str(), "unreadable" | "link-outside" | "key-file") {
+                own.notes.push(note);
+            }
+        }
     }
-    Ok((saves, notes))
+    Ok(own)
+}
+
+/// The outermost folder of a file that is private.
+fn private_folder(path: &str) -> Option<&str> {
+    let mut end = 0;
+    for folder in parent(path).split('/') {
+        end += folder.len();
+        if is_private(folder) {
+            return Some(&path[..end]);
+        }
+        end += 1;
+    }
+    None
 }
 
 /// Where a save lies below the source, with `/`. The whole path of one outside it, such as in a
@@ -140,8 +181,13 @@ pub(super) fn names(source: &Source, entries: &HashMap<String, i64>, choices: &C
         if let Some((_, tag)) = folder.trim_end_matches(')').rsplit_once('(') {
             hints.push(tag.to_string());
         }
-        let name = file_name(&game.name).to_string();
-        names.add(GameName { release, system: system.to_string(), name, hints, current: true });
+        // Without a playlist, each disc has a save of its name.
+        let discs = game.parts.iter().filter(|part| part.disc.is_some()).map(|part| &part.name);
+        let all: BTreeSet<&str> = discs.chain([&game.name]).map(|name| file_name(name)).collect();
+        for name in all {
+            let (system, name, hints) = (system.to_string(), name.to_string(), hints.clone());
+            names.add(GameName { release, system, name, hints, current: true });
+        }
     }
     names
 }

@@ -139,7 +139,7 @@
     {#if later}
       <Line icon="unknown" title={text.import.questions(later)} text={text.import.questionsText} />
     {/if}
-    {#if plan.saves}
+    {#if plan.saves?.files}
       <Line
         icon="shield"
         title={text.import.savesStay(plan.saves.place)}

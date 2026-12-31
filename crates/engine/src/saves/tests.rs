@@ -135,3 +135,95 @@ fn saves_are_noted_together_but_never_many_large_ones() {
     // One that is larger than that still goes alone.
     assert_eq!(in_one_go([64 << 20, 1].into_iter()), 1);
 }
+
+/// RetroArch names the folders of its saves after its cores.
+#[test]
+fn the_folder_of_a_core_tells_which_console_a_save_is_of() {
+    let one = names(&[(1, "snes", "Orbit.sfc")]);
+    for core in ["Snes9x", "bsnes"] {
+        assert_eq!(linked(&one, &format!("saves/{core}/Orbit.srm")), Some(1), "{core}");
+    }
+    let others = [
+        "Genesis Plus GX",
+        "PicoDrive",
+        "Gambatte",
+        "FCEUmm",
+        "Nestopia",
+        "mGBA",
+        "Mupen64Plus-Next",
+        "Beetle PSX HW",
+        "PCSX-ReARMed",
+    ];
+    for core in others {
+        assert_eq!(linked(&one, &format!("saves/{core}/Orbit.srm")), None, "{core}");
+    }
+    // Folders that are no core's say nothing.
+    for folder in [".config/retroarch/saves", "Saves/CurrentProfile/saves", "saves/My games"] {
+        assert_eq!(linked(&one, &format!("{folder}/Orbit.srm")), Some(1), "{folder}");
+    }
+
+    let two = names(&[(1, "snes", "Orbit.sfc"), (2, "megadrive", "Orbit.md")]);
+    assert_eq!(linked(&two, "saves/Snes9x/Orbit.srm"), Some(1));
+    assert_eq!(linked(&two, "saves/bsnes/Orbit.srm"), Some(1));
+    assert_eq!(linked(&two, "saves/Genesis Plus GX/Orbit.srm"), Some(2));
+    // One core plays both, so nothing decides.
+    let both = names(&[(1, "gb", "Orbit.gb"), (2, "gba", "Orbit.gba")]);
+    assert!(matches!(both.link("saves/mGBA/Orbit.srm"), Fit::Several));
+}
+
+/// Steam and Firefox of Batocera keep their logins among the saves.
+#[test]
+fn files_of_other_programs_and_keys_among_saves_are_named_and_never_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = b"slot0x0D = 00112233445566778899aabbccddeeff\n";
+    for (file, bytes) in [
+        ("gba/Orbit.srm", &b"battery"[..]),
+        ("flatpak/data/.var/app/com.example/config.vdf", b"login"),
+        ("gba/.config/token", b"login"),
+        ("switch/prod.keys", key),
+        ("wiiu/keys.txt", b"00112233445566778899aabbccddeeff # invented\n"),
+        ("pico8/keys.txt", b"the keys of the house"),
+        (".savestates/Orbit.state", b"state"),
+    ] {
+        fixtures::write(dir.path(), file, bytes);
+    }
+    let looked = files_in(dir.path(), "saves", &()).unwrap();
+    let found: Vec<&str> = looked.saves.iter().map(|save| save.below.as_str()).collect();
+    assert_eq!(
+        found,
+        ["saves/.savestates/Orbit.state", "saves/gba/Orbit.srm", "saves/pico8/keys.txt"]
+    );
+    assert_eq!(Vec::from_iter(looked.private), ["saves/flatpak", "saves/gba/.config"]);
+    assert_eq!(Vec::from_iter(looked.keys), ["saves/switch/prod.keys", "saves/wiiu/keys.txt"]);
+}
+
+#[test]
+fn only_folders_that_the_rules_confirm_as_saves_are_taken_from_standalone_emulators() {
+    let left =
+        |target: &str, path: &str| unconfirmed_folder(formats::rules::get(target).unwrap(), path);
+    let taken = [
+        ("batocera", "saves/gba/Orbit.srm"),
+        ("retrobat", "saves/gba/Orbit.srm"),
+        ("retrobat", "saves/psx/duckstation/memcards/Voyage_1.mcd"),
+        ("retrodeck", "retrodeck/saves/gba/Orbit.srm"),
+        ("retrodeck", "retrodeck/saves/ps2/pcsx2/memcards/Mcd001.ps2"),
+        ("retrodeck", "retrodeck/saves/PSP/PPSSPP-SA/ABCD12345DATA00/PARAM.SFO"),
+        ("retrodeck", "retrodeck/saves/mame-sa/nvram/kite/eeprom"),
+        ("retrodeck", "retrodeck/states/psx/duckstation/ABCD-12345_1.sav"),
+        ("emudeck", "Emulation/saves/retroarch/saves/Orbit.srm"),
+        ("emudeck-windows", "Emulation/saves/duckstation/saves/Voyage_1.mcd"),
+    ];
+    for (target, path) in taken {
+        assert_eq!(left(target, path), None, "{target} {path}");
+    }
+    let unsettled = [
+        ("knulli", "saves/psx/duckstation/memcards/x.mcd", "saves/psx/duckstation"),
+        ("retrobat", "saves/wiiu/cemu/mlc01/usr/save/system/x.dat", "saves/wiiu/cemu"),
+        ("retrodeck", "retrodeck/saves/n3ds/azahar/nand/x", "retrodeck/saves/n3ds/azahar"),
+        ("emudeck", "Emulation/saves/Cemu/saves/system/x.dat", "Emulation/saves/Cemu"),
+        ("allium", "Saves/x/Orbit.srm", "Saves"),
+    ];
+    for (target, path, folder) in unsettled {
+        assert_eq!(left(target, path).as_deref(), Some(folder), "{target} {path}");
+    }
+}

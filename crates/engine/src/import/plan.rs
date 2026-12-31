@@ -254,6 +254,10 @@ pub struct Saves {
     /// How many of them the vault holds a copy of after the import.
     #[serde(default, rename = "inVault")]
     pub in_vault: usize,
+    /// Places that may hold saves too, and whose files stay there: nothing settles what they
+    /// hold, or they are links or can't be read.
+    #[serde(default, rename = "leftOut")]
+    pub left_out: Vec<String>,
     /// How many of them are save states.
     #[serde(default)]
     pub states: usize,
@@ -620,13 +624,15 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
 }
 
 pub(super) fn saves(source: &Source, choices: &Choices) -> Option<Saves> {
-    let (first, rest) = source.saves.split_first()?;
-    let mut place = first.parent()?;
-    while !rest.iter().all(|save| save.starts_with(place)) {
+    let root = PathBuf::from(source.root());
+    if source.saves.is_empty() && source.saves_left.is_empty() {
+        return None;
+    }
+    let mut place = source.saves.first().map_or(Some(&*root), |first| first.parent())?;
+    while !source.saves.iter().all(|save| save.starts_with(place)) {
         place = place.parent()?;
     }
     let (mut states, mut states_left, mut bytes) = (0, 0, 0);
-    let root = PathBuf::from(source.root());
     for (path, size) in source.saves.iter().zip(&source.save_sizes) {
         let is_state = super::saves::is_state(&super::saves::below(&root, path));
         states += usize::from(is_state);
@@ -637,7 +643,8 @@ pub(super) fn saves(source: &Source, choices: &Choices) -> Option<Saves> {
         }
     }
     let (files, place) = (source.saves.len(), place.into());
-    Some(Saves { files, place, in_vault: 0, states, states_left, bytes })
+    let left_out = source.saves_left.clone();
+    Some(Saves { files, place, in_vault: 0, states, states_left, bytes, left_out })
 }
 
 /// Notes that `saves` and `excluded` don't cover, and those about logins: the vault goes on

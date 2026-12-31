@@ -5,7 +5,7 @@
 //! save that changed only there is the newest. One that changed there while another place
 //! brought a newer copy is a question: both copies stay, and the person says which is newer.
 
-use super::files::{StoredFile, stored_file};
+use super::files::{Status, StoredFile, stored_file};
 use super::questions::{NewQuestion, Proposal};
 use super::undo::Before;
 use super::{Catalog, from_json, id_list, named, to_json};
@@ -135,6 +135,21 @@ impl Catalog {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         Ok(found.into_iter().collect())
+    }
+
+    /// The files with the copies of saves, by fingerprint.
+    pub(crate) fn save_files(&self) -> Result<HashMap<String, Vec<(String, Status)>>> {
+        let found = self.rows(
+            "SELECT DISTINCT saves.sha256, files.path, files.status FROM saves
+               JOIN files ON files.id = saves.file_id",
+            [],
+            |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, named(r, "status", Status::parse)?))),
+        )?;
+        let mut files: HashMap<_, Vec<_>> = HashMap::new();
+        for (sha256, file) in found {
+            files.entry(sha256).or_default().push(file);
+        }
+        Ok(files)
     }
 
     /// The fingerprint and name of each copy without a game that can still get one: its game

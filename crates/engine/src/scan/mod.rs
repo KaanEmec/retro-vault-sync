@@ -283,6 +283,12 @@ pub(crate) fn is_leftover(name: &str) -> bool {
         || NAMES.contains(&name.as_str())
 }
 
+/// Whether a file holds keys, by its name or by what is in it.
+pub(crate) fn has_keys(name: &str, place: &Path) -> bool {
+    let is_text = name.eq_ignore_ascii_case("keys.txt");
+    is_key_file(name) || (is_text && File::open(place).map_or(true, holds_keys))
+}
+
 /// Console keys. Other `.keys` files are kept: Batocera uses the ending for button layouts.
 fn is_key_file(name: &str) -> bool {
     let name = name.to_lowercase();

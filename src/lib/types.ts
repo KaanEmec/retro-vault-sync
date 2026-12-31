@@ -1134,6 +1134,8 @@ export interface SavesFound {
   /** Save states that stay there, as the person asked. */
   statesLeft: number
   bytes: number
+  /** Places that may hold saves too, and whose files stay there. */
+  leftOut: string[]
 }
 
 export interface SavesBackup {
@@ -1147,6 +1149,8 @@ export interface SavesBackup {
   asked: BackedUp[]
   /** Saves that are there, changed or not. */
   found: number
+  /** How many of them the vault has. */
+  inVault: number
   /** Whether save states come along. */
   states: boolean
   /** Save states left there, as the person asked. */
@@ -1161,6 +1165,8 @@ export interface SavesBackup {
   leftOut: string[]
   /** Links there, which aren't followed. Saves behind them were not copied. */
   links: string[]
+  /** Files with console keys there, which are never copied. */
+  keys: string[]
 }
 
 export interface BackedUp {

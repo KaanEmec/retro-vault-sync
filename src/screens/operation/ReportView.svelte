@@ -26,7 +26,8 @@
   /** Whether the vault has every saved game that the person wanted. */
   const hasSaves = $derived(
     !!report.saves?.inVault &&
-      report.saves.inVault === report.saves.files - report.saves.statesLeft,
+      report.saves.inVault === report.saves.files - report.saves.statesLeft &&
+      !report.saves.leftOut.length,
   )
 
   let saving = $state(false)
@@ -73,7 +74,9 @@
   </div>
   <div class="kicker">{text.operation.from(operation.place, operation.productName)}</div>
   <h2>{report.undo === 'undone' ? text.operation.undone : headline(report)}</h2>
-  {#if report.undo === 'undone'}<p>{text.operation.undoneText}</p>{/if}
+  {#if report.undo === 'undone'}
+    <p>{report.saves?.inVault ? text.operation.undoneSavesStay : text.operation.undoneText}</p>
+  {/if}
   <p>
     {#if isImport && !complete}
       {text.operation.partialText(report.gamesAdded, operation.games)}<br />
@@ -197,6 +200,7 @@
     {#if undoing.systemFilesStay}
       <p>{text.operation.systemFilesStay(undoing.systemFilesStay)}</p>
     {/if}
+    {#if report.saves?.inVault}<p>{text.operation.savesStay}</p>{/if}
     {#if undoing.editedSince.length}
       <p>{text.operation.editedSince}</p>
       <ul>

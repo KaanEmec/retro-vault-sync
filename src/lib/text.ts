@@ -1250,18 +1250,31 @@ export const text = {
     undoYes: 'Undo import',
     undone: 'Import undone',
     undoneText: 'Your vault is as it was before.',
+    undoneSavesStay:
+      'Your games are as they were before. The copies of saved games that this import brought stay in the vault.',
+    savesStay: 'The copies of saved games stay in the vault.',
     safeSource: 'Original files are safe',
     safeSourceText: 'The source is unchanged. Back up the whole vault on another drive.',
     keepCard: 'Saved games are in the vault',
     keepCardToo: 'Keep your original card',
-    saves: ({ files, inVault, statesLeft, place }: SavesFound) => {
+    saves: ({ files, inVault, statesLeft, place, leftOut }: SavesFound) => {
       const wanted = files - statesLeft
-      if (!wanted) return text.saves.statesLeft(statesLeft)
+      const missing = wanted - inVault
+      const rest = [
+        statesLeft ? text.saves.statesLeft(statesLeft) : '',
+        leftOut.length ? text.operation.savesLeftOut(leftOut) : '',
+      ].filter(Boolean)
+      if (!wanted) return rest.join(' ')
       const there =
         inVault === wanted
           ? `${count(wanted, 'saved game')} from ${place} ${wanted === 1 ? 'is' : 'are'} in the vault now. Nothing there changed.`
-          : `${number(inVault)} of ${count(wanted, 'saved game')} from ${place} are in the vault now. The others couldn’t be copied, so keep that card.`
-      return statesLeft ? `${there} ${text.saves.statesLeft(statesLeft)}` : there
+          : `${number(inVault)} of ${count(wanted, 'saved game')} from ${place} are in the vault now. ${missing === 1 ? '1 isn’t: it couldn’t be copied, or you removed its copy' : `${number(missing)} aren’t: they couldn’t be copied, or you removed their copies`}. Keep that card.`
+      return [there, ...rest].join(' ')
+    },
+    savesLeftOut: (places: string[]) => {
+      const more = places.length - 5
+      const named = places.slice(0, 5).join(', ') + (more > 0 ? ` and ${number(more)} more` : '')
+      return `These places may hold other saves, and nothing was copied from them: ${named}.`
     },
     afterExport: 'After export',
     untouched: 'Saved games and unrelated files were left untouched.',
@@ -1548,6 +1561,9 @@ export const text = {
     copied: (saves: number) => `${count(saves, 'save')} copied into the vault`,
     none: 'No saves there.',
     noneNew: (saves: number) => `Nothing new. The vault has copies of all ${count(saves, 'save')}.`,
+    nothingNew: 'Nothing new.',
+    notInVault: (missing: number, saves: number) =>
+      `${number(missing)} of ${count(saves, 'save')} there ${missing === 1 ? 'isn’t' : 'aren’t'} in the vault: ${missing === 1 ? 'it couldn’t be copied, or you removed its copy' : 'they couldn’t be copied, or you removed their copies'}. Don’t delete ${missing === 1 ? 'it' : 'them'} there.`,
     noneCopied: 'No save was copied.',
     neverWritten: 'Nothing is written to the device. Every copy stays until you remove it.',
     copy: (title: string | null, name: string) => (title ? `${title} · ${name}` : name),
@@ -1564,6 +1580,7 @@ export const text = {
     leftOut: (folder: string) => `${folder} is left out: no source settles which saves it holds.`,
     link: (path: string) =>
       `${path} is a link to another place, so the saves behind it weren’t copied.`,
+    keys: (files: string) => `Key files are never copied: ${files}`,
     more: (saves: number) => `and ${number(saves)} more`,
     statesLeft: (states: number) => `${count(states, 'save state')} left there, as you asked.`,
     states: 'Back up save states too',

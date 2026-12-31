@@ -6,16 +6,17 @@
 //! `ab` its first two characters. The same bytes are stored once, also for two games, so the
 //! file is named after neither: the catalog keeps each copy's game, name and place.
 
-use crate::catalog::files::FileKind;
+use crate::catalog::files::{FileKind, Status};
 use crate::catalog::saves::{Found, Recorded, SEVERAL, SaveKind};
 use crate::drive::{Space, size_on_drive};
-use crate::import::saves::{FOLDERS, is_save, is_state};
+use crate::import::saves::{FOLDERS, is_private, is_save, is_state};
 use crate::progress::Progress;
-use crate::scan::is_leftover;
+use crate::scan::{has_keys, is_leftover};
 use crate::vault::Vault;
 use crate::{Error, Result, copy, hash};
 use formats::paths::{extension, file_name, file_stem, parent};
-use formats::{players, systems};
+use formats::rules::Target;
+use formats::{names, players, systems};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -46,6 +47,10 @@ pub struct Looked {
     /// Links, which aren't followed: one could lead anywhere. EmuDeck on Linux links to the
     /// folders of its emulators.
     pub links: BTreeSet<String>,
+    /// Folders that weren't looked into, because they can hold logins.
+    pub private: BTreeSet<String>,
+    /// Files with console keys, which are never copied.
+    pub keys: BTreeSet<String>,
 }
 
 /// The name of a game's file at a place, which its saves are named after.
@@ -178,10 +183,23 @@ fn names_other(folder: &str, game: &GameName) -> bool {
         !game.hints.iter().any(|hint| hint == name)
             && systems::find(name).is_some_and(|system| system.id != game.system)
     };
-    if game.hints.iter().any(|hint| hint == folder) {
+    let is_own = systems::find(folder).is_some_and(|system| system.id == game.system);
+    if is_own || game.hints.iter().any(|hint| hint == folder) {
         return false;
     }
-    (is_other(folder) || tag_of(folder).is_some_and(is_other)) && !is_core(folder, &game.system)
+    if is_other(folder) || tag_of(folder).is_some_and(is_other) {
+        return !is_core(folder, &game.system);
+    }
+    // `Genesis Plus GX` has no saves of a Super Nintendo game.
+    players::is_emulator(folder) && players::emulator_id(&game.system, folder).is_none()
+}
+
+/// Which of a game's discs a save is named after. Without a playlist each has a card of its own.
+fn disc_of(game: &GameName) -> String {
+    let disc = names::disc_name(&game.name);
+    disc.map_or(String::new(), |disc| {
+        format!("disc{}{}", disc.disc, disc.side.map(String::from).unwrap_or_default())
+    })
 }
 
 /// The folder of the emulator or core that keeps a save of a game, such as `mgba`, in lower
@@ -209,6 +227,9 @@ pub struct Backup {
     pub recorded: Recorded,
     /// Saves that are there, changed or not.
     pub found: usize,
+    /// How many of them the vault has. It lacks those that couldn't be copied, and those whose
+    /// copy the person removed.
+    pub in_vault: usize,
     /// Save states that were left out, because the person said so.
     pub states_left: usize,
     /// Files that couldn't be read or copied, as the person is shown them. Nothing came of
@@ -254,12 +275,18 @@ pub fn files_in(folder: &Path, below: &str, progress: &dyn Progress) -> Result<L
                 }
                 continue;
             };
-            if kind.is_dir() {
+            if kind.is_dir() && is_private(&name) {
+                if may_be_save() {
+                    looked.private.insert(path);
+                }
+            } else if kind.is_dir() {
                 folders.push((entry.path(), path));
             } else if kind.is_symlink() {
                 if may_be_save() {
                     looked.links.insert(path);
                 }
+            } else if kind.is_file() && has_keys(&name, &entry.path()) {
+                looked.keys.insert(path);
             } else if kind.is_file() && !is_no_save(&path) {
                 match entry.metadata() {
                     Ok(about) if is_save(&path, about.len()) => {
@@ -282,14 +309,24 @@ fn is_no_save(path: &str) -> bool {
     NOT_SAVES.contains(&extension(path).as_str()) && !is_part()
 }
 
-/// Whether a file lies in one of these folders, where `*` is any one folder name.
-pub fn is_below(folders: &[String], path: &str) -> bool {
+/// The folder of a file that a target's rules leave out, because no source settles that it holds
+/// only saves. The rules can name a folder of saves inside it, which is taken.
+pub fn unconfirmed_folder(target: &Target, path: &str) -> Option<String> {
     let parts: Vec<&str> = parent(path).split('/').collect();
-    folders.iter().any(|folder| {
-        let pattern: Vec<&str> = folder.split('/').collect();
-        pattern.len() <= parts.len()
-            && pattern.iter().zip(&parts).all(|(want, part)| *want == "*" || want == part)
-    })
+    // How closely these folders name where the file lies: by how many names, and how many of them
+    // are no `*`.
+    let closest = |folders: &[String]| {
+        let around = folders.iter().filter_map(|folder| {
+            let names: Vec<&str> = folder.split('/').collect();
+            let is_same =
+                |(name, part): (&&str, &&str)| *name == "*" || name.eq_ignore_ascii_case(part);
+            let is_around = names.len() <= parts.len() && names.iter().zip(&parts).all(is_same);
+            is_around.then(|| (names.len(), names.iter().filter(|name| **name != "*").count()))
+        });
+        around.max()
+    };
+    let left_out = closest(&target.saves_unconfirmed)?;
+    (Some(left_out) >= closest(&target.saves)).then(|| parts[..left_out.0].join("/"))
 }
 
 /// Copies the saves that are new or changed since the place showed them last into the vault,
@@ -299,7 +336,8 @@ pub fn is_below(folders: &[String], path: &str) -> bool {
 /// space of the vault's drive, when it is known.
 ///
 /// A save that had no game when it came is linked once its game is there, also when it didn't
-/// change: the game was imported later, or again.
+/// change: the game was imported later, or again. A copy whose file is gone from the vault gets
+/// it back.
 #[allow(clippy::too_many_arguments)]
 pub fn back_up(
     vault: &Vault,
@@ -313,6 +351,11 @@ pub fn back_up(
 ) -> Result<Backup> {
     let seen = vault.catalog.seen_saves(origin)?;
     let loose = vault.catalog.loose_saves()?;
+    let kept = vault.catalog.save_files()?;
+    // Undo took the file away, and then an older catalog that knows the copy was put back.
+    let is_gone = |sha256: &String| {
+        kept.get(sha256).is_some_and(|files| !files.iter().any(|(path, _)| is_there(vault, path)))
+    };
     let mut backup = Backup::default();
     let mut read = Vec::new();
     let total = candidates.len() as u64;
@@ -327,7 +370,8 @@ pub fn back_up(
         let size = fs::metadata(&candidate.path).map(|about| about.len());
         match size.map(|size| (size, hash::sha256(&candidate.path, progress))) {
             Ok((size, Ok(sha256))) => {
-                let changed = seen.get(&candidate.below) != Some(&sha256);
+                let is_new = seen.get(&candidate.below) != Some(&sha256);
+                let changed = is_new || is_gone(&sha256);
                 let is_loose = !changed && loose.contains(&(sha256.clone(), name_of(candidate)));
                 read.push((candidate, kind, size, sha256, changed, is_loose));
             }
@@ -335,6 +379,8 @@ pub fn back_up(
             _ => backup.unreadable.push(candidate.shown.clone()),
         }
     }
+    let fingerprints: Vec<String> =
+        read.iter().map(|(_, _, _, sha256, ..)| sha256.clone()).collect();
     let names = names(read.iter().any(|(.., changed, is_loose)| *changed || *is_loose))?;
     let mut renamed = HashSet::new();
     for (candidate, ..) in &read {
@@ -370,7 +416,8 @@ pub fn back_up(
                 let (release, system, slot) = match names.link(&candidate.below) {
                     Fit::Game(game, ending) => {
                         let core = core_of(&candidate.below, game);
-                        let slot = format!("game:{}:{core}:{ending}", game.release);
+                        let disc = disc_of(game);
+                        let slot = format!("game:{}:{core}:{disc}{ending}", game.release);
                         (Some(game.release), game.system.clone(), slot)
                     }
                     nobody => {
@@ -417,7 +464,18 @@ pub fn back_up(
     }
     progress.report("saves", total, total, "");
     backup.recorded = vault.catalog.record_backup(origin, came_from, &found)?;
+    let kept = vault.catalog.save_files()?;
+    let is_kept = |sha256: &String| {
+        kept.get(sha256).is_some_and(|files| {
+            files.iter().any(|(path, status)| *status != Status::Changed && is_there(vault, path))
+        })
+    };
+    backup.in_vault = fingerprints.iter().filter(|sha256| is_kept(sha256)).count();
     Ok(backup)
+}
+
+fn is_there(vault: &Vault, path: &str) -> bool {
+    vault.resolve(path).is_ok_and(|place| place.is_file())
 }
 
 /// How many of the next saves are copied before the catalog notes them together. Noting each one

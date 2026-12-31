@@ -65,6 +65,7 @@ export function backUp(
     copies: backupId && game ? savesOf(world, game.id).map(shown) : [],
     asked: [],
     found: game ? 1 : 0,
+    inVault: game ? 1 : 0,
     states: saves.states.get(destination) ?? true,
     statesLeft: 0,
     unreadable: [],
@@ -72,6 +73,7 @@ export function backUp(
     renamed: [],
     leftOut: [],
     links: [],
+    keys: [],
   }
 }
 

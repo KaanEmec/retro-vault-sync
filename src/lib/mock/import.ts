@@ -308,7 +308,15 @@ export function importApi(world: World): ImportApi {
       settings: collection.settings,
       excluded: collection.excluded,
       saves: collection.saves
-        ? { files: collection.saves, place: name, inVault: 0, states, statesLeft, bytes: saveBytes }
+        ? {
+            files: collection.saves,
+            place: name,
+            inVault: 0,
+            states,
+            statesLeft,
+            bytes: saveBytes,
+            leftOut: [],
+          }
         : null,
       vaultPath,
       neededBytes,

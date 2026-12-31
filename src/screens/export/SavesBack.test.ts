@@ -12,6 +12,7 @@ const saves: SavesBackup = {
   ],
   asked: [{ id: 1, gameId: 21, title: 'Alpine Rush', name: 'Alpine Rush.srm', kind: 'save' }],
   found: 4,
+  inVault: 4,
   states: true,
   statesLeft: 0,
   unreadable: ['saves/gba/Broken.srm'],
@@ -19,6 +20,7 @@ const saves: SavesBackup = {
   renamed: [{ gameId: 22, title: 'Orbit', save: 'roms/gba/Orbit (old).srm' }],
   leftOut: ['saves/psx/duckstation'],
   links: ['Emulation/saves/retroarch'],
+  keys: ['saves/switch/prod.keys'],
 }
 
 const update = (saves: SavesBackup): ExportUpdate => ({
@@ -57,6 +59,7 @@ test('an update review lists the saves that came into the vault, and what it lef
   ).toBeVisible()
   expect(part.getByText(/^saves\/psx\/duckstation is left out/)).toBeVisible()
   expect(part.getByText(/^Emulation\/saves\/retroarch is a link to another place/)).toBeVisible()
+  expect(part.getByText('Key files are never copied: saves/switch/prod.keys')).toBeVisible()
   expect(part.getByText(/^Nothing is written to the device/)).toBeVisible()
 })
 
@@ -77,6 +80,14 @@ test('a backup that brought nothing new has nothing to undo', async () => {
   const { part } = await review({ ...nothing, leftOut: [] })
   expect(part.getByText('Nothing new. The vault has copies of all 4 saves.')).toBeVisible()
   expect(part.queryByRole('button', { name: 'Undo this backup' })).toBeNull()
+})
+
+test('saves that the vault lacks are never said to be there', async () => {
+  const nothing = { ...saves, backupId: null, copies: [], asked: [], renamed: [], unreadable: [] }
+  const { part } = await review({ ...nothing, inVault: 3 })
+  expect(part.getByText('Nothing new.')).toBeVisible()
+  expect(part.getByText(/^1 of 4 saves there isn’t in the vault/)).toBeVisible()
+  expect(part.queryByText(/The vault has copies of all/)).toBeNull()
 })
 
 test('saves that don’t fit on the vault’s drive are named, and none was copied', async () => {

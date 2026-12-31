@@ -699,3 +699,90 @@ fn a_saved_game_that_an_import_cant_copy_is_named_in_the_report() {
     assert_eq!(report.failed.len(), 1);
     assert!(report.failed[0].name.ends_with("Voyage.srm"), "{:?}", report.failed);
 }
+
+/// Batocera keeps programs of the desktop, with their logins, in a folder among the saves.
+#[test]
+fn an_import_from_batocera_leaves_private_files_and_unsettled_folders_and_names_them() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("share");
+    let var = "saves/flatpak/data/.var/app";
+    let list = "<gameList><game><path>./Orbit.gba</path><name>Orbit</name></game></gameList>";
+    tree(
+        &card,
+        &[
+            ("batocera.conf", b"system.language=en_US\n"),
+            ("system/batocera.conf", b"system.language=en_US\n"),
+            ("roms/gba/Orbit.gba", &rom::gb(1)),
+            ("roms/gba/gamelist.xml", list.as_bytes()),
+            ("saves/gba/Orbit.srm", b"battery"),
+            (&format!("{var}/com.example.Shop/config/loginusers.vdf"), b"invented-word"),
+            (&format!("{var}/org.example.browser/logins.json"), b"{}"),
+            ("saves/psx/duckstation/memcards/x.mcd", b"standalone"),
+            ("saves/switch/prod.keys", b"master_key_00 = 00112233\n"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    assert_eq!(source.library.product, "batocera");
+    let excluded = planned(&source, &Choices::default(), Some(&vault)).excluded;
+    let keys = excluded.iter().find(|one| one.reason.as_str() == "key").unwrap();
+    assert_eq!(keys.examples, ["prod.keys"]);
+    let saves = import(&vault, &source).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (1, 1));
+    assert_eq!(saves.left_out, ["saves/flatpak", "saves/psx/duckstation"]);
+    let files = vault.catalog.files_after(0, 100).unwrap();
+    let kept: Vec<_> = files.iter().filter(|file| file.path.starts_with("saves/")).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+}
+
+#[test]
+fn an_import_never_counts_a_save_as_in_the_vault_that_isnt_and_brings_back_a_lost_file() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            ("Saves/GB/Kite.gb.sav", b"kite battery"),
+        ],
+    );
+    let (_vault_dir, mut vault) = vault();
+    vault.bin = fixtures::bin;
+    import(&vault, &read(&card));
+    let copies = |title: &str| {
+        let game = releases(&vault).into_iter().find(|game| game.title() == title).unwrap();
+        vault.catalog.save_copies(game.id).unwrap()
+    };
+    let orbit = vault.resolve(&copies("Orbit")[0].path).unwrap();
+    fs::remove_file(&orbit).unwrap();
+    crate::manage::remove_save_copies(&vault, &[copies("Kite")[0].id]).unwrap();
+    let saves = import(&vault, &read(&card)).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 1));
+    assert_eq!(fs::read(&orbit).unwrap(), b"orbit battery");
+    assert!(copies("Kite").is_empty());
+}
+
+#[test]
+fn an_import_links_the_memory_card_of_each_disc_without_a_playlist() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    let psx = dir.path().join("ROMs/psx");
+    tree(
+        &psx,
+        &[
+            ("Comet (Disc 1).chd", b"comet one"),
+            ("Comet (Disc 2).chd", b"comet two"),
+            ("Comet (Disc 1).srm", b"card one"),
+            ("Comet (Disc 2).srm", b"card two"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read_a(dir.path()));
+    let comets = releases(&vault).into_iter().filter(|game| game.title() == "Comet");
+    let copies: Vec<_> =
+        comets.flat_map(|game| vault.catalog.save_copies(game.id).unwrap()).collect();
+    assert_eq!(copies.iter().map(|copy| copy.newest).collect::<Vec<_>>(), [true, true]);
+}

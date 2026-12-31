@@ -613,3 +613,76 @@ fn a_backup_its_answers_and_its_undo_make_no_destination_wait() {
     undo_backup(&card.vault, last).unwrap();
     assert_eq!(waiting(), 0);
 }
+
+#[test]
+fn key_files_at_a_destination_stay_there_and_are_named() {
+    let card = remembered("retroarch-linux");
+    let saves = ".config/retroarch/saves";
+    card.play(&format!("{saves}/Orbit.srm"), b"battery");
+    card.play(&format!("{saves}/yuzu/keys/prod.keys"), b"master_key_00 = 00112233\n");
+    let back = card.bring();
+    assert_eq!((back.backup.found, back.backup.recorded.copies.len()), (1, 1));
+    assert_eq!(back.keys, [format!("{saves}/yuzu/keys/prod.keys")]);
+}
+
+/// Undo of a backup takes the file away, and an older catalog that is put back knows it again.
+#[test]
+fn a_copy_whose_file_is_gone_gets_it_back_with_the_next_backup() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Orbit.srm", b"level 1");
+    let backup = card.bring().backup.recorded.backup.unwrap();
+    crate::backup::take(&card.vault).unwrap();
+    undo_backup(&card.vault, backup).unwrap();
+    let root = card.vault.root().to_path_buf();
+    let Card { dir, vault, card: place, destination, kite, orbit } = card;
+    drop(vault);
+    let taken = crate::backup::list(&root).unwrap().remove(0);
+    let mut vault = crate::backup::restore(&root, &taken).unwrap();
+    vault.bin = fixtures::bin;
+    let card = Card { dir, vault, card: place, destination, kite, orbit };
+
+    let copy = card.copies(orbit).remove(0);
+    assert!(!card.vault.resolve(&copy.path).unwrap().exists());
+    let back = card.bring().backup;
+    assert_eq!((back.found, back.in_vault, back.recorded.copies.len()), (1, 1, 0));
+    assert_eq!(card.bytes(&copy), b"level 1");
+}
+
+#[test]
+fn a_save_whose_copy_the_person_removed_stays_out_and_doesnt_count_as_in_the_vault() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Orbit.srm", b"level 1");
+    card.play("roms/gba/Kite.srm", b"kite");
+    assert_eq!(card.bring().backup.in_vault, 2);
+    remove_save_copies(&card.vault, &[card.copies(card.orbit)[0].id]).unwrap();
+    let back = card.bring().backup;
+    assert_eq!((back.found, back.in_vault), (2, 1));
+    assert!(card.copies(card.orbit).is_empty());
+}
+
+/// Without a playlist, RetroArch gives each disc a memory card of its own.
+#[test]
+fn the_memory_cards_of_two_discs_are_two_saves() {
+    let card = remembered("rocknix");
+    let discs = ["Voyage (Disc 1)", "Voyage (Disc 2)"];
+    for disc in discs {
+        fixtures::write(card.dir.path(), &format!("cards/{disc}.srm"), disc.as_bytes());
+    }
+    let found = saves::files_in(&card.dir.path().join("cards"), "cards", &()).unwrap().saves;
+    let names = |_| {
+        let mut names = Names::default();
+        for disc in discs {
+            names.add(GameName {
+                release: card.orbit,
+                system: "psx".into(),
+                name: format!("{disc}.chd"),
+                hints: vec!["psx".into()],
+                current: true,
+            });
+        }
+        Ok(names)
+    };
+    let back = saves::back_up(&card.vault, "source:9", "x", &found, names, true, None, &());
+    assert_eq!(back.unwrap().recorded.questions, 0);
+    assert_eq!(card.newest(card.orbit), [true, true]);
+}

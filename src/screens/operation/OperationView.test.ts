@@ -93,7 +93,15 @@ test('the message about saved games comes again at the end', async () => {
   expect(await screen.findByText(message)).toBeVisible()
 })
 
-const saves = { files: 5, place: 'OLD CARD', inVault: 3, states: 2, statesLeft: 2, bytes: 24_576 }
+const saves = {
+  files: 5,
+  place: 'OLD CARD',
+  inVault: 3,
+  states: 2,
+  statesLeft: 2,
+  bytes: 24_576,
+  leftOut: [] as string[],
+}
 
 test('save states that the person left behind are not taken for saves that failed', async () => {
   await withReport({ state: 'done' }, { saves })
@@ -108,7 +116,7 @@ test('a save that could not be copied says to keep the card', async () => {
   expect(await screen.findByText('Keep your original card')).toBeVisible()
   expect(
     screen.getByText(
-      /^2 of 3 saved games from OLD CARD are in the vault now\. The others couldn’t/,
+      /^2 of 3 saved games from OLD CARD are in the vault now\. 1 isn’t: it couldn’t/,
     ),
   ).toBeVisible()
 })
@@ -117,6 +125,20 @@ test('nothing says that saves are in the vault when only save states were found 
   await withReport({ state: 'done' }, { saves: { ...saves, files: 2, inVault: 0 } })
   expect(await screen.findByText('Keep your original card')).toBeVisible()
   expect(screen.queryByText('Saved games are in the vault')).toBeNull()
+})
+
+test('folders that were left out say to keep the card, though every other save is there', async () => {
+  const leftOut = ['saves/psx/duckstation']
+  await withReport({ state: 'done' }, { saves: { ...saves, leftOut } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(screen.getByText(/nothing was copied from them: saves\/psx\/duckstation\.$/)).toBeVisible()
+  expect(screen.queryByText('Saved games are in the vault')).toBeNull()
+})
+
+test('undo of an import says that the copies of saves stay', async () => {
+  await withReport({ state: 'done' }, { saves, undo: 'undone' })
+  expect(await screen.findByText(/The copies of saved games .* stay in the vault\.$/)).toBeVisible()
+  expect(screen.queryByText('Your vault is as it was before.')).toBeNull()
 })
 
 test('a copy that still compares files can be stopped', async () => {

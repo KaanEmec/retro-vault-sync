@@ -229,7 +229,7 @@ impl<'a> Run<'a> {
             let states = !self.choices.leave_states;
             let (vault, source) = (self.vault, self.source);
             let backup = saves::back_up(vault, source, self.source_id, names, states, &quiet)?;
-            saves.in_vault = backup.found - backup.unreadable.len();
+            saves.in_vault = backup.in_vault;
             let detail = match backup.missing_bytes {
                 0 => "this saved game couldn't be read or copied into the vault".to_string(),
                 more => format!("the vault's drive needs {more} more bytes for the saved games"),

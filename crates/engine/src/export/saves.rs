@@ -29,6 +29,8 @@ pub struct SavesBack {
     pub left_out: Vec<String>,
     /// Links there, which aren't followed. Saves behind them were not copied.
     pub links: Vec<String>,
+    /// Files with console keys there, which are never copied.
+    pub keys: Vec<String>,
 }
 
 /// A name that the card's record gives a game of this vault there, and the update doesn't start
@@ -69,6 +71,7 @@ pub fn back_up(
     let mut candidates = Vec::new();
     let mut known = HashSet::new();
     let (mut unreadable, mut links) = (BTreeSet::new(), BTreeSet::new());
+    let mut keys = BTreeSet::new();
     for plan in plans {
         let target = &*plan.target;
         let mut folders = BTreeSet::new();
@@ -90,9 +93,11 @@ pub fn back_up(
             let looked = saves::files_in(&place, &folder, progress)?;
             unreadable.extend(looked.unreadable.iter().map(|path| plan.places.shown(path)));
             links.extend(looked.links.iter().map(|path| plan.places.shown(path)));
+            left_out.extend(looked.private.iter().map(|path| plan.places.shown(path)));
+            keys.extend(looked.keys.iter().map(|path| plan.places.shown(path)));
             for mut found in looked.saves {
-                if saves::is_below(&target.saves_unconfirmed, &found.below) {
-                    left_out.insert(plan.places.shown(formats::paths::parent(&found.below)));
+                if let Some(folder) = saves::unconfirmed_folder(target, &found.below) {
+                    left_out.insert(plan.places.shown(&folder));
                     continue;
                 }
                 // Two apps can keep their saves in one folder.
@@ -112,7 +117,7 @@ pub fn back_up(
         saves::back_up(vault, &origin, &name, &candidates, names, states, room, progress)?;
     backup.unreadable.extend(unreadable);
     let (left_out, links) = (left_out.into_iter().collect(), links.into_iter().collect());
-    Ok(SavesBack { backup, left_out, links })
+    Ok(SavesBack { backup, left_out, links, keys: keys.into_iter().collect() })
 }
 
 /// The names that the card's record gives this vault's games in one app's place, apart from

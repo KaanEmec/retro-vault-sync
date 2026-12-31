@@ -18,7 +18,23 @@ game_lists = { none = "ES-DE keeps its collections in its own folder, and the Em
 file_systems = ["NTFS", "exFAT"]
 lists = ["Emulation/storage/es-de/gamelists/{folder}/gamelist.xml"]
 bios = "Emulation/bios"
-saves = ["Emulation/saves"]
+saves = [
+  "Emulation/saves",
+  "Emulation/saves/duckstation/saves",
+  "Emulation/saves/duckstation/states",
+  "Emulation/saves/melonds/saves",
+  "Emulation/saves/melonds/states",
+  "Emulation/saves/mgba/saves",
+  "Emulation/saves/mgba/states",
+  "Emulation/saves/pcsx2/saves",
+  "Emulation/saves/pcsx2/states",
+  "Emulation/saves/ppsspp/saves",
+  "Emulation/saves/ppsspp/states",
+  "Emulation/saves/retroarch/saves",
+  "Emulation/saves/retroarch/states",
+]
+# The other emulators keep a whole console's memory there, with its settings and accounts.
+saves_unconfirmed = ["Emulation/saves/*"]
 close = ["ES-DE.exe"]
 steps = ["Start ES-DE again."]
 help = [

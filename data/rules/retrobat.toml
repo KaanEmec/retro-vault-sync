@@ -24,7 +24,9 @@ lists = [
   "emulationstation/.emulationstation/gamelists/{folder}/gamelist.xml",
 ]
 bios = "bios"
-saves = ["saves"]
+saves = ["saves", "saves/psx/duckstation"]
+# Folders of standalone emulators. Some hold settings, keys or a whole console's memory too.
+saves_unconfirmed = ["saves/*/*"]
 retroarch = "emulators/retroarch"
 close = ["RetroBat.exe", "emulationstation.exe"]
 pending_edits = ["emulationstation/.emulationstation/recovery/{folder}"]
