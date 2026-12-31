@@ -203,7 +203,8 @@ impl Places {
     pub fn shown(&self, path: &str) -> String {
         match self.split(path).0 {
             0 => path.into(),
-            _ => self.join(path).display().to_string(),
+            // Written with one kind of slash on Windows, too.
+            _ => self.join(path).components().collect::<PathBuf>().display().to_string(),
         }
     }
 

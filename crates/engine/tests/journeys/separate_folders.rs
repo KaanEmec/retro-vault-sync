@@ -339,8 +339,10 @@ fn a_link_in_a_picture_folder_that_leads_out_of_it_is_not_followed() {
     assert!(!card.join("ROMs/gamelist.xml").exists());
     let left: Vec<&str> = report.skipped.iter().filter_map(|item| item.path.as_deref()).collect();
     // The report names the real places.
-    assert!(left.contains(&pictures.join(COVERS).join("Orbit.png").to_str().unwrap()), "{left:?}");
-    assert!(left.contains(&lists.join("psx/gamelist.xml").to_str().unwrap()), "{left:?}");
+    for place in [pictures.join(COVERS).join("Orbit.png"), lists.join("psx/gamelist.xml")] {
+        let place: PathBuf = place.components().collect();
+        assert!(left.contains(&place.to_str().unwrap()), "{left:?}");
+    }
 }
 
 #[test]
