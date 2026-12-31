@@ -337,6 +337,7 @@ export function importApi(world: World): ImportApi {
           holds: 'artwork',
           configured: '/card/media',
           suggestion: null,
+          linkTo: null,
           games: null,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
@@ -346,10 +347,21 @@ export function importApi(world: World): ImportApi {
           holds: 'games',
           configured: 'E:\\',
           suggestion: null,
+          linkTo: null,
           // The settings of ES-DE name one folder for all games, so nothing is left without it.
           games: name === 'Drive away' ? 124 : null,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
+      }
+      if (name === 'RetroArch' && !next.folders) {
+        const folder = {
+          holds: 'games',
+          configured: 'D:\\Games',
+          suggestion: 'D:\\Games',
+          linkTo: 'E:\\Collection\\Games',
+          games: 31,
+        } as const
+        throw { kind: 'source_folder_missing', message: 'Not chosen.', folder } satisfies T.ApiError
       }
       const found = collectionAt(next.path, next.mediaPath !== null, next.library?.product)
       const systems = found.groups.map((group) => group.system)

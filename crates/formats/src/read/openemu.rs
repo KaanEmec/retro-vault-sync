@@ -58,6 +58,7 @@ fn roms(found: &Found, database: &Path) -> Result<PathBuf, ReadError> {
         holds: "games",
         configured: ROMS.into(),
         suggestion: None,
+        link_to: None,
         games: None,
     })
 }
