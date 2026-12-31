@@ -84,7 +84,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 
 ## LaunchBox tables
 
-LaunchBox has no rule file yet. Its names are in `launchbox/`, and `crates/formats/src/launchbox.rs` reads them. Each table has a header line and tabs between the cells. The first row for a console, kind or region is the one an export uses.
+LaunchBox has no rule file yet; the app reads LaunchBox libraries but doesn't write them. Its names are in `launchbox/`, and `crates/formats/src/launchbox.rs` reads them. Each table has a header line and tabs between the cells. The first row for a console, kind or region is the one an export uses.
 
 | Table | Columns |
 | --- | --- |

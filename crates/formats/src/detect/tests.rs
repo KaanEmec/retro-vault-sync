@@ -261,12 +261,11 @@ fn a_folder_with_artwork_comes_after_the_one_with_games() {
 }
 
 #[test]
-fn launchbox_is_recognised_but_cannot_be_read() {
+fn launchbox_is_recognised_and_read_without_rules_for_an_export() {
     let library = library(signs_of("launchbox"));
     let found = first(library.path());
-    assert!(!found.can_read && found.targets.is_empty());
-    let error = read::read(&found).unwrap_err();
-    assert_eq!(error.to_string(), "LaunchBox is recognised, but the app can't read it yet");
+    assert!(found.can_read && found.targets.is_empty());
+    assert!(read::read(&found).unwrap().entries.is_empty());
 }
 
 #[test]

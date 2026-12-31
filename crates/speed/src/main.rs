@@ -4,6 +4,7 @@
 //! folder (`TMPDIR`). It fails when a count is wrong or a limit is exceeded.
 
 mod details;
+mod launchbox;
 mod library;
 mod lists;
 mod measure;
@@ -37,6 +38,7 @@ const STEP: usize = 500;
 /// The vault whose files are on the drive is a twentieth, so that a run stays short.
 const SMALL: usize = 20;
 const SHELF_GAMES: usize = 5_000;
+const LAUNCHBOX_GAMES: usize = 20_000;
 
 fn main() -> Result<()> {
     let started = Instant::now();
@@ -47,6 +49,8 @@ fn main() -> Result<()> {
     println!("seed: {SEED}");
     measure::print_computer(folder.path())?;
     let mut results = Results::new();
+    // First, so that the peak memory is its own.
+    launchbox_work(folder.path(), &mut results)?;
 
     let root = folder.path().join("large");
     let contents = fill(&Vault::create(&root)?, &mut results)?;
@@ -183,6 +187,30 @@ fn import_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<Ve
     })?;
     expect("copied", (report.games_added, report.files_written), (SHELF_GAMES, 2 * SHELF_GAMES))?;
     Ok(report.releases.iter().flat_map(|&(first, last)| first..=last).collect())
+}
+
+/// A LaunchBox library is read and planned in one pass, into an empty vault.
+fn launchbox_work(folder: &Path, results: &mut Results) -> Result<()> {
+    let drive = folder.join("launchbox");
+    launchbox::write(&drive, LAUNCHBOX_GAMES);
+    let vault = Vault::create(&folder.join("launchbox vault"))?;
+    let reference = Reference::none();
+    let chosen = drive.join("LaunchBox");
+    let plan = results.time("import: read and plan 20,000 LaunchBox games", 20_000, 1, |_| {
+        let request =
+            Request { found: detect(&chosen).remove(0), chosen: chosen.clone(), media: None };
+        let lists = Lists { reference: &reference, arcade: &[] };
+        let source = Source::read(request, lists, &())?;
+        let compared = import::compare(&source, &vault, &())?;
+        let goal = Goal { vault: Some(vault.root()), compared: Some(&compared), ..Goal::default() };
+        Ok(import::plan(&source, &Choices::default(), &goal)?)
+    })?;
+    expect("new LaunchBox games", plan.new_games, LAUNCHBOX_GAMES)?;
+    let covers = plan.media.iter().find(|total| total.kind == MediaType::Cover);
+    expect("LaunchBox covers", covers.map_or(0, |total| total.files), LAUNCHBOX_GAMES)?;
+    drop(vault);
+    fs::remove_dir_all(&drive)?;
+    Ok(())
 }
 
 fn export_work(

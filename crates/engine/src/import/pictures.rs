@@ -121,7 +121,7 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
-                games[game].media.push(FoundMedia { file: picture.file, kind });
+                games[game].media.push(FoundMedia { file: picture.file, kind, region: None });
             }
         }
     }

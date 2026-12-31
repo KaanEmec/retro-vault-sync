@@ -139,6 +139,8 @@ pub(super) struct FoundPart {
 pub(super) struct FoundMedia {
     pub file: SourceFile,
     pub kind: MediaType,
+    /// The region the source files it under. Otherwise its name may say one.
+    pub region: Option<String>,
 }
 
 impl FoundGame {
@@ -640,6 +642,7 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
     Some(FoundMedia {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
+        region: media.region.clone(),
     })
 }
 

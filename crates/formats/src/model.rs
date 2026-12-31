@@ -175,6 +175,9 @@ pub struct SourceMedia {
     /// The source doesn't say what the picture shows, so the kind is a guess.
     #[serde(default)]
     pub guessed: bool,
+    /// The region the source files the picture under, such as `USA`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
