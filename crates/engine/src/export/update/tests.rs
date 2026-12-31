@@ -1,13 +1,16 @@
+use super::request as request_of;
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewRelease, Role};
-use crate::export::destinations::remember_export;
+use crate::export::destinations::{EmulatorFor, choose_emulator, remember_export};
 use crate::export::journal::begin;
 use crate::export::place::{Notice, Part};
 use crate::export::plan::build;
-use crate::export::testing::{file, look, on_device, one_file, planned, restarted, whole, write};
+use crate::export::testing::{
+    file, look, on_device, one_file, planned, restarted, single, whole, write,
+};
 use crate::export::write::resume;
 use crate::export::{Reason, Request, State};
 use crate::testing::{game, media, part, put, vault};
@@ -565,4 +568,43 @@ fn destination_update_takes_a_removed_game_off_the_persons_game_lists() {
     write(&card.vault, with_list(&[card.kite]), &()).unwrap();
     assert!(!card.has(KITE));
     assert!(!listed().contains("Kite") && listed().contains("Orbit.gba"), "{}", listed());
+}
+
+#[test]
+fn destination_update_keeps_writing_an_emulator_choice_and_unsets_one_taken_back() {
+    const CONF: &str = "system/batocera.conf";
+    let (dir, vault) = vault();
+    let [orbit, _] = ["Orbit", "Kite"].map(|title| single(&vault, "psx", title, "chd"));
+    let card = dir.path().join("card");
+    fixtures::write(&card, CONF, b"global.ratio=4/3\n");
+    let mut request = whole("batocera", &card, &["psx"]);
+    request.emulators.consoles.insert("psx".into(), "libretro/swanstation".into());
+    let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
+    let destination = remember_export(&vault, operation, "Handheld").unwrap();
+    let conf = || fs::read_to_string(card.join(CONF)).unwrap();
+    let chosen = "global.ratio=4/3\npsx.core=swanstation\npsx.emulator=libretro\n";
+    assert_eq!(conf(), chosen);
+
+    // An update that removes Orbit keeps the console's choice.
+    let mut choice = vault.catalog.destination(destination).unwrap().choice;
+    choice.removed.push(orbit);
+    vault.catalog.set_choice(destination, &choice).unwrap();
+    let mut update = request_of(&vault, destination).unwrap();
+    assert_eq!(update.emulators.consoles["psx"], "libretro/swanstation");
+    update.update.as_mut().unwrap().remove = vec![orbit];
+    let plan = planned(&vault, &update);
+    assert_eq!(plan.gone.len(), 1);
+    write(&vault, plan, &()).unwrap();
+    assert!(!card.join("roms/psx/Orbit.chd").exists() && card.join("roms/psx/Kite.chd").exists());
+    assert_eq!(conf(), chosen);
+    assert!(planned(&vault, &request_of(&vault, destination).unwrap()).is_up_to_date());
+
+    // Taken back, the choice is unset by the next update, and nothing is left to take back.
+    choose_emulator(&vault, destination, "batocera", EmulatorFor::Console("psx".into()), None)
+        .unwrap();
+    write(&vault, planned(&vault, &request_of(&vault, destination).unwrap()), &()).unwrap();
+    assert_eq!(conf(), "global.ratio=4/3\npsx.core=auto\npsx.emulator=auto\n");
+    let app = vault.catalog.destination(destination).unwrap().apps.remove(0);
+    assert!(app.emulators.is_empty(), "{:?}", app.emulators);
+    assert!(planned(&vault, &request_of(&vault, destination).unwrap()).is_up_to_date());
 }
