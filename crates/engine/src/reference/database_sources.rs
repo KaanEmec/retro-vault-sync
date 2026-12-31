@@ -3,8 +3,9 @@
 //! database is added exactly like a file from the computer, through
 //! [`database_files`](super::database_files).
 //!
-//! A request names only the app and its version. The app asks a site at most once a day
-//! whether a list changed, one request at a time, and stops when a site asks it to wait.
+//! A request names only the app and its version. The app asks whether a list changed only when
+//! the person chooses Check now (D-105), at most once a day, one request at a time, and stops
+//! when a site asks it to wait.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -84,11 +85,10 @@ pub const SOURCES: &[Source] = &[
         name: "MAME arcade list",
         content: "Arcade machines: title, year, maker, players and checksums",
         address: "https://api.github.com/repos/mamedev/mame/releases/latest",
-        licence: "From MAME, GPL-2.0; no separate grant for the list, so it stays on this \
-                  computer",
+        licence: "From MAME, GPL-2.0; no separate grant for the list, so it stays in your vault",
         size: "19.7 MB, 327 MB unpacked",
         credit: "MAME -listxml from the MAME team's GitHub release. Downloaded from \
-                 api.github.com, kept on this computer only.",
+                 api.github.com, kept in your vault only.",
         how: How::MameRelease,
     },
     Source {
@@ -97,10 +97,10 @@ pub const SOURCES: &[Source] = &[
         content: "Arcade sets that MAME lacks: hacks, bootlegs and FinalBurn Neo's own sets",
         address: "https://raw.githubusercontent.com/libretro/FBNeo/master/dats/\
                   FinalBurn%20Neo%20%28ClrMame%20Pro%20XML%2C%20Arcade%20only%29.dat",
-        licence: "FinalBurn Neo licence: free to use, no profit; it stays on this computer",
+        licence: "FinalBurn Neo licence: free to use, no profit; it stays in your vault",
         size: "15.5 MB",
         credit: "FinalBurn Neo (github.com/finalburnneo/FBNeo), under its non-commercial \
-                 licence. Downloaded from libretro's copy, kept on this computer only.",
+                 licence. Downloaded from libretro's copy, kept in your vault only.",
         how: How::Arcade,
     },
     Source {
@@ -139,9 +139,9 @@ pub const SOURCES: &[Source] = &[
         name: "TOSEC",
         content: "Computer and console software, 4,743 lists",
         address: "https://www.tosecdev.org/downloads",
-        licence: "None stated; it stays on this computer",
+        licence: "None stated; it stays in your vault",
         size: "100.6 MB",
-        credit: "TOSEC (tosecdev.org). Added by you, kept on this computer only.",
+        credit: "TOSEC (tosecdev.org). Added by you, kept in your vault only.",
         how: How::Person,
     },
     Source {
@@ -149,10 +149,10 @@ pub const SOURCES: &[Source] = &[
         name: "catver.ini",
         content: "The genre of every arcade machine",
         address: "https://www.progettosnaps.net/catver/",
-        licence: "None stated; it stays on this computer",
+        licence: "None stated; it stays in your vault",
         size: "0.9 MB",
-        credit: "catver.ini by AntoPISA (progettosnaps.net). Added by you, kept on this \
-                 computer only.",
+        credit: "catver.ini by AntoPISA (progettosnaps.net). Added by you, kept in your vault \
+                 only.",
         how: How::Person,
     },
 ];
@@ -388,7 +388,7 @@ fn tag_of(response: &ureq::http::Response<ureq::Body>) -> String {
 const SIZE: &str = "bytes";
 
 /// What the app remembers of one added file, in `downloads.json` beside the added databases.
-/// The databases serve every vault on this computer, so each holds the lists of its own.
+/// A vault can have lists of consoles that it no longer has.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Known {
     /// What the site said the file was when it was added.
@@ -448,6 +448,43 @@ impl Downloaded {
         }
         remember(folder, &memory)
     }
+}
+
+/// Moves what the app remembers of downloads from `old` into `to`, keeping what `to` knows.
+pub(super) fn move_memory(old: &Path, to: &Path) -> Result<()> {
+    let path = memory_of(old);
+    if !path.exists() {
+        return Ok(());
+    }
+    let _memory = lock();
+    let mut memory = recall(to);
+    for (source, files) in recall(old) {
+        let kept = memory.entry(source).or_default();
+        for (key, file) in files {
+            kept.entry(key).or_insert(file);
+        }
+    }
+    remember(to, &memory)?;
+    fs::remove_file(&path).at(&path)
+}
+
+/// The source that an added database was downloaded from, by the name and the credit that
+/// [`download`] gives its lists.
+pub fn of_database(name: &str, notice: &str) -> Option<&'static Source> {
+    SOURCES
+        .iter()
+        .find(|source| source.how != How::Person && source.name == name && source.credit == notice)
+}
+
+/// What the last check said of the lists of `source` that were added for these consoles,
+/// asking no site: `None` when none was added.
+pub fn known(source: &Source, systems: &[String], folder: &Path) -> Option<bool> {
+    let _memory = lock();
+    let memory = recall(folder);
+    let files = memory.get(source.id)?;
+    let keys: Vec<String> =
+        keys(source, systems).into_iter().filter(|key| files.contains_key(key)).collect();
+    (!keys.is_empty()).then(|| keys.iter().any(|key| files[key].changed))
 }
 
 /// Days since 1970, in UTC.
