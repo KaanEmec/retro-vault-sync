@@ -19,7 +19,7 @@ use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
 
 use super::{LIBRETRO_THUMBNAILS, Online, Outcome, encoded, screenscraper, work_through};
 use crate::catalog::files::FileKind;
-use crate::catalog::lookups::{Found, FoundPicture, How};
+use crate::catalog::lookups::{FoundPicture, How};
 use crate::catalog::questions::{NAME_MATCH, NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::error::IoPath;
@@ -49,7 +49,9 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// becomes a question that can be answered for the whole console, and one found by its title
 /// alone a question of its own, as Check matches asks them (J26.4). Their pictures wait in the
 /// cache and go into the vault only on yes, by [`screenscraper::answer`]; a yes never pushes a
-/// picture aside. `on_game` gets what each game got before it leaves the queue.
+/// picture aside. `on_found` gets each picture inside the change that adds it or asks about it,
+/// so that a game cut off part-way still has a record of it, and `None` when the game is done,
+/// before it leaves the queue.
 pub fn find_thumbnails(
     vault: &Vault,
     online: &Online,
@@ -57,7 +59,7 @@ pub fn find_thumbnails(
     lists: &Path,
     kinds: &[MediaType],
     progress: &dyn Progress,
-    mut on_game: impl FnMut(i64, Found) -> Result<()>,
+    mut on_found: impl FnMut(i64, Option<&FoundPicture>) -> Result<()>,
 ) -> Result<Outcome> {
     let site = &LIBRETRO_THUMBNAILS;
     let source = vault.catalog.add_source(site.id, None, "")?;
@@ -74,7 +76,6 @@ pub fn find_thumbnails(
             records.flat_map(|(_, entry)| entry.media.into_iter().map(|m| m.kind)).collect();
         let had: HashSet<MediaType> = game.media.iter().map(|media| media.kind).collect();
         let (name, by_content) = name_of(vault, &game)?;
-        let mut got = Found::default();
         let wanted = FOLDERS.into_iter().filter(|(_, kind)| kinds.contains(kind));
         for (folder, kind) in wanted.filter(|(_, kind)| !fetched.contains(kind)) {
             // Only a cover comes beside one that the game has, and only from a sure match.
@@ -125,11 +126,15 @@ pub fn find_thumbnails(
                 beside: had.contains(&kind),
                 main_before: None,
                 question: None,
+                earlier: false,
+                made_main: false,
             };
             // Asked before, whatever the answer. A yes to a picture that the cache lost takes
             // the question back and queues the game again.
             if !is_sure && let Some(asked) = vault.catalog.asked(&subject)? {
-                got.pictures.push(FoundPicture { question: Some(asked), ..found_picture });
+                let picture =
+                    FoundPicture { question: Some(asked), earlier: true, ..found_picture };
+                on_found(release, Some(&picture))?;
                 continue;
             }
             let url = format!("{server}/{}/{folder}/{}.png", encoded(console), encoded(&found));
@@ -137,7 +142,7 @@ pub fn find_thumbnails(
             // Each game keeps its own record of each picture.
             let folder = format!("{release}/{console}/{folder}");
             let record = SourceEntry {
-                key: format!("{folder}/{found}"),
+                key: record_key(release, &picture),
                 folder,
                 media: vec![SourceMedia {
                     kind,
@@ -156,13 +161,12 @@ pub fn find_thumbnails(
                     if !same {
                         let media = NewMedia::named(file, kind, &name, Some(source));
                         found_picture.main_before = vault.catalog.main_media(release, kind)?;
+                        found_picture.file = Some(file);
                         vault.catalog.add_media(release, &media)?;
+                        on_found(release, Some(&found_picture))?;
                     }
                     vault.catalog.keep_record(source, Some(release), &record)
                 })?;
-                if !same {
-                    got.pictures.push(FoundPicture { file: Some(file), ..found_picture });
-                }
                 continue;
             }
             // The picture waits outside the vault until the person says yes (D-91).
@@ -171,21 +175,28 @@ pub fn find_thumbnails(
                 Match::Name => format!("{NAME_MATCH}:{}", game.system),
                 Match::Title => format!("{NAME_MATCH}:game-{release}"),
             };
-            let asked = vault.catalog.ask_or_find(&NewQuestion {
-                group,
-                subject,
-                release: Some(release),
-                proposal: Proposal::Fetched { path, kind, region, source: Some(source) },
+            vault.catalog.batch(|| {
+                let (asked, earlier) = vault.catalog.ask_or_find(&NewQuestion {
+                    group,
+                    subject,
+                    release: Some(release),
+                    proposal: Proposal::Fetched { path, kind, region, source: Some(source) },
+                })?;
+                // Belongs to no game until the person says so.
+                vault.catalog.keep_record(source, None, &record)?;
+                let picture = FoundPicture { question: Some(asked), earlier, ..found_picture };
+                on_found(release, Some(&picture))
             })?;
-            // Belongs to no game until the person says so.
-            vault.catalog.keep_record(source, None, &record)?;
-            got.pictures.push(FoundPicture { question: Some(asked), ..found_picture });
         }
-        got.how = got.pictures.iter().map(|picture| picture.how).min();
-        on_game(release, got)
+        on_found(release, None)
     });
     screenscraper::forget_waiting(vault)?;
     outcome
+}
+
+/// The key of the record that a game keeps of a picture of the site, by the site's name of it.
+pub(crate) fn record_key(release: i64, picture: &str) -> String {
+    format!("{release}/{}", picture.strip_suffix(".png").unwrap_or(picture))
 }
 
 /// The address at which the cover of a game would be asked, to show the person exactly what is

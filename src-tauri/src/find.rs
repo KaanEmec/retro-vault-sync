@@ -49,6 +49,12 @@ impl Looking {
     pub fn stop(&self) {
         self.job.stop();
     }
+
+    /// Whether the lookup works in the background now.
+    #[cfg(test)]
+    pub fn is_running(&self) -> bool {
+        self.job.is_running()
+    }
 }
 
 /// `LookupSetup` of `types.ts`.

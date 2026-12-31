@@ -74,10 +74,14 @@ pub fn run(vault: &Vault, sources: &Sources, progress: &dyn Progress) -> Result<
     if plan.sites.iter().any(|site| site == LIBRETRO_THUMBNAILS.id) {
         let (server, lists) = (sources.server, sources.lists);
         outcome = find_thumbnails(vault, sources.online, server, lists, &plan.kinds, progress, {
-            |release, found| {
+            |release, picture| {
+                let site = LIBRETRO_THUMBNAILS.id;
                 catalog.batch(|| {
-                    catalog.keep_found(lookup.id, release, LIBRETRO_THUMBNAILS.id, &found)?;
-                    catalog.finish_lookup(LIBRETRO_THUMBNAILS.id, release)
+                    catalog.add_found(lookup.id, release, site, picture)?;
+                    match picture {
+                        Some(_) => Ok(()),
+                        None => catalog.finish_lookup(site, release),
+                    }
                 })
             }
         })?;
@@ -157,8 +161,10 @@ pub fn choose(vault: &Vault, release: i64, choice: &Choice) -> Result<()> {
         {
             match choice {
                 Choice::Picture { id, take } => {
-                    if let Some(picture) = found.pictures.iter().find(|p| p.id == *id) {
+                    if let Some(picture) = found.pictures.iter_mut().find(|p| p.id == *id) {
                         catalog.place_found(release, picture, *take)?;
+                        picture.made_main = *take == Take::Main && picture.beside;
+                        catalog.keep_found(lookup.id, release, &site, &found)?;
                     }
                 }
                 Choice::Field { field, take } => {

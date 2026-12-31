@@ -6,6 +6,7 @@ use super::questions::{Proposal, QuestionState};
 use super::releases::NewMedia;
 use super::{Catalog, from_json, named, to_json};
 use crate::Result;
+use crate::online_sources::thumbnails::record_key;
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +81,12 @@ pub struct FoundPicture {
     /// The main one of its kind before, which becomes main again when this one leaves.
     pub main_before: Option<(i64, bool)>,
     pub question: Option<i64>,
+    /// The question was asked by an earlier lookup, whose answer this one only shows.
+    #[serde(default)]
+    pub earlier: bool,
+    /// The person made it the main one in this lookup's results.
+    #[serde(default)]
+    pub made_main: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,6 +168,31 @@ impl Catalog {
             (lookup, release, site, to_json(found)?),
         )?;
         Ok(())
+    }
+
+    /// Adds a picture to what a site found for a game, which a game cut off part-way already
+    /// has, and with `None` only notes that the game was asked. A picture noted before stays as
+    /// it is.
+    pub fn add_found(
+        &self,
+        lookup: i64,
+        release: i64,
+        site: &str,
+        picture: Option<&FoundPicture>,
+    ) -> Result<()> {
+        self.batch(|| {
+            let mut found = self
+                .found(lookup)?
+                .into_iter()
+                .find(|(r, s, _)| *r == release && s == site)
+                .map(|(_, _, found)| found)
+                .unwrap_or_default();
+            if let Some(picture) = picture.filter(|p| found.pictures.iter().all(|f| f.id != p.id)) {
+                found.pictures.push(picture.clone());
+            }
+            found.how = found.pictures.iter().map(|picture| picture.how).min();
+            self.keep_found(lookup, release, site, &found)
+        })
     }
 
     /// `(game, site, found)` of a lookup, by game and site.
@@ -278,9 +310,10 @@ impl Catalog {
                         },
                     };
                     self.put_field(release, found.field, &value)?;
+                    // What every database said stays while the value is left out, and shows again.
                     if found.gap {
                         self.execute(
-                            "INSERT OR REPLACE INTO database_details
+                            "INSERT OR IGNORE INTO database_details
                                (release_id, field, place, database, value)
                              VALUES (?1, ?2, 0, ?3, ?4)",
                             (release, found.field.as_str(), &found.by, &found.value),
@@ -293,12 +326,6 @@ impl Catalog {
                     if current.shown() == Some(found.value.as_str()) {
                         self.put_field(release, found.field, before)?;
                     }
-                    if found.gap {
-                        self.execute(
-                            "DELETE FROM database_details WHERE release_id = ?1 AND field = ?2",
-                            (release, found.field.as_str()),
-                        )?;
-                    }
                     Ok(None)
                 }
                 (_, before) => Ok(before.clone()),
@@ -306,26 +333,40 @@ impl Catalog {
         })
     }
 
-    /// Asks a question and returns its id, or the id of the same one asked before.
-    pub(crate) fn ask_or_find(&self, new: &super::questions::NewQuestion) -> Result<i64> {
+    /// Asks a question and returns its id, or the id of the same one asked before with `true`.
+    pub(crate) fn ask_or_find(&self, new: &super::questions::NewQuestion) -> Result<(i64, bool)> {
         match self.ask_id(new)? {
-            Some(id) => Ok(id),
-            None => Ok(self.asked(&new.subject)?.unwrap_or_default()),
+            Some(id) => Ok((id, false)),
+            None => Ok((self.asked(&new.subject)?.unwrap_or_default(), true)),
         }
     }
 
-    /// Takes back what the lookup brought: its pictures and details leave, and its questions
-    /// are forgotten, except "Not the same". Returns the files that it brought into the vault.
+    /// Takes back what the lookup brought: its pictures and details leave, with the site's
+    /// records of them, so that the next lookup can find them again, and the questions it asked
+    /// are forgotten, except "Not the same". A picture that the person made the main one
+    /// elsewhere since stays, as a detail changed since does. Returns the files that left.
     pub fn undo_lookup(&self, lookup: i64) -> Result<Vec<i64>> {
         self.batch(|| {
             let mut files = Vec::new();
             for (release, _, found) in self.found(lookup)? {
-                for picture in &found.pictures {
+                for picture in found.pictures.iter().filter(|picture| !picture.earlier) {
                     let (placed, file) = self.placed(release, picture)?;
+                    if placed == Placed::Main
+                        && !picture.made_main
+                        && self.is_chosen(release, picture, file)?
+                    {
+                        continue;
+                    }
                     files.extend(file);
                     self.place_found(release, picture, Take::Leave)?;
                     if let Some(id) = picture.question.filter(|_| placed != Placed::Refused) {
                         self.forget_question(id)?;
+                    }
+                    if let Some(source) = picture.source {
+                        self.execute(
+                            "DELETE FROM source_records WHERE source_id = ?1 AND key = ?2",
+                            (source, record_key(release, &picture.id)),
+                        )?;
                     }
                 }
                 for field in found.fields.iter().filter(|field| field.before.is_some()) {
@@ -337,5 +378,16 @@ impl Catalog {
             files.dedup();
             Ok(files)
         })
+    }
+
+    /// Whether the person chose the picture as the main one of its kind.
+    fn is_chosen(&self, release: i64, picture: &FoundPicture, file: Option<i64>) -> Result<bool> {
+        let chosen = self.rows(
+            "SELECT 1 FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3
+               AND is_main AND chosen",
+            (release, file, picture.kind.as_str()),
+            |r| r.get::<_, i64>(0),
+        )?;
+        Ok(!chosen.is_empty())
     }
 }

@@ -41,8 +41,12 @@ pub(crate) fn pretend(pages: Vec<(String, Vec<u8>)>) -> Pretend {
             }
             let path = decoded(first.split(' ').nth(1).unwrap_or_default());
             let page = pages.iter().find(|(at, _)| *at == path).map(|(_, page)| page);
+            // A page listed again with `!` before its path fails the first time.
+            let fails = pages.iter().any(|(at, _)| at.strip_prefix('!') == Some(&path))
+                && !lock(&kept).contains(&path);
             lock(&kept).push(path);
             let (status, body) = match page {
+                _ if fails => ("500 Internal Server Error", b"Broken".as_slice()),
                 Some(page) => ("200 OK", page.as_slice()),
                 None => ("404 Not Found", b"Not found".as_slice()),
             };
@@ -306,7 +310,7 @@ fn libretro_thumbnails_add_a_different_cover_of_a_sure_match_beside_a_chosen_one
     let mut found = Vec::new();
     let kinds = [MediaType::Cover, MediaType::Screenshot];
     find_thumbnails(&vault, &online, &site.url, &lists, &kinds, &(), |release, got| {
-        found.push((release, got));
+        found.extend(got.map(|picture| (release, picture.clone())));
         Ok(())
     })
     .unwrap();
@@ -324,13 +328,13 @@ fn libretro_thumbnails_add_a_different_cover_of_a_sure_match_beside_a_chosen_one
     let screenshot = main(MediaType::Screenshot);
     assert_eq!(fs::read(vault.resolve(&screenshot.file.path).unwrap()).unwrap(), snap);
 
-    let (_, got) = found.iter().find(|(release, _)| *release == orbit).unwrap();
-    assert_eq!(got.how, Some(How::SameFile));
-    let beside: Vec<(MediaType, bool)> = got.pictures.iter().map(|p| (p.kind, p.beside)).collect();
+    let got: Vec<_> = found.iter().filter(|(release, _)| *release == orbit).map(|f| &f.1).collect();
+    assert!(got.iter().all(|picture| picture.how == How::SameFile));
+    let beside: Vec<(MediaType, bool)> = got.iter().map(|p| (p.kind, p.beside)).collect();
     assert_eq!(beside, [(MediaType::Cover, true), (MediaType::Screenshot, false)]);
-    assert_eq!(got.pictures[0].main_before, Some((main(MediaType::Cover).id, true)));
-    let (_, got) = found.iter().find(|(release, _)| *release == tidal).unwrap();
-    assert!(got.pictures.iter().all(|picture| picture.kind != MediaType::Cover), "{got:?}");
+    assert_eq!(got[0].main_before, Some((main(MediaType::Cover).id, true)));
+    let tidal = found.iter().filter(|(release, _)| *release == tidal);
+    assert!(tidal.clone().all(|(_, picture)| picture.kind != MediaType::Cover), "{found:?}");
 }
 
 #[test]

@@ -25,11 +25,12 @@ fn with_database() -> (Desk, i64) {
     (desk, kite)
 }
 
+/// Waits until the work in the background ended, and with it the lookup.
 fn ended(desk: &Desk) -> LookupStatus {
-    desk.wait(|| {
-        lookup_status(&desk.app).unwrap().is_some_and(|status| status.state == "finished")
-    });
-    lookup_status(&desk.app).unwrap().unwrap()
+    desk.wait(|| !desk.app.looking.is_running());
+    let status = lookup_status(&desk.app).unwrap().unwrap();
+    assert_eq!(status.state, "finished", "{status:?}");
+    status
 }
 
 fn title(desk: &Desk, game: i64) -> Option<String> {
