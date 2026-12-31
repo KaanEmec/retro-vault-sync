@@ -18,7 +18,7 @@ A desktop app for people who collect retro games. It copies your existing game l
 
 - The libraries you import from are only read.
 - An export writes only inside the folder or card you choose. It reports conflicts before it overwrites anything.
-- Saved games are not copied into the vault, and an export never changes or deletes the saves on a device. Keep your original card.
+- Saved games are copied into the vault by imports and updates. Nothing is ever written back: an export never changes or deletes the saves on a device.
 - Where a target has no place for a picture or a detail, the vault still keeps it.
 - The app comes with no games, BIOS files or artwork, and it installs no emulator.
 

@@ -237,7 +237,7 @@
     <p class="note"><Icon name="verified" />{text.import.skyscraperFound}</p>
     <p class="note"><Icon name="image" />{text.import.skyscraperSmaller}</p>
   {/if}
-  {#if plan.saves && route !== 'media'}
+  {#if plan.saves}
     <p class="note"><Icon name="shield" />{text.import.saves(plan.saves.place)}</p>
     {#if plan.saves.states}
       <label class="answer">

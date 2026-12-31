@@ -334,7 +334,8 @@ fn update_work(
 }
 
 /// RetroArch keeps a battery save of 10,000 games. The backup links each one by the names of
-/// every game of the card, copies them, and the next time finds nothing new.
+/// every game of the card, copies them, and the next time finds nothing new. Another 100 have no
+/// game, so each time the names of all games are gone through for them again.
 fn saves_work(
     vault: &Vault,
     card: &Path,
@@ -345,8 +346,10 @@ fn saves_work(
     let stems: BTreeSet<&str> = games.map(|file| formats::paths::file_stem(&file.path)).collect();
     let folder = card.join(".config/retroarch/saves");
     fs::create_dir_all(&folder)?;
-    let saves = stems.len().min(10_000);
-    for (at, stem) in stems.into_iter().take(saves).enumerate() {
+    let strangers: Vec<String> = (0..100).map(|n| format!("No game of the vault {n}")).collect();
+    let saves = stems.len().min(10_000) + strangers.len();
+    let stems = strangers.iter().map(String::as_str).chain(stems);
+    for (at, stem) in stems.take(saves).enumerate() {
         fs::write(folder.join(format!("{stem}.srm")), fixtures::bytes(at as u64, 8192))?;
     }
     // An update review reads the card's record for the changes that come back, and the saves

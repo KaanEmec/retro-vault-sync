@@ -617,9 +617,12 @@ fn an_update_review_backs_up_the_saves_on_the_card_and_shows_them_in_game_detail
     // Nothing new the next time, so nothing to undo.
     let again = plan_update(&desk.app, destination).unwrap().update.unwrap();
     assert_eq!(again.saves.unwrap().backup_id, None);
+    let changes = desk.app.changes.load(Ordering::Relaxed);
     // Only the latest backup can be undone. The engine's tests take one back, with a bin.
     let later = saves.backup_id.unwrap() + 1;
     assert!(crate::saves::undo_save_backup(&desk.app, later).is_err());
+    // The review stays good: no plan holds copies of saves.
+    assert_eq!(desk.app.changes.load(Ordering::Relaxed), changes);
     assert_eq!(crate::details::game_details(&desk.app, game).unwrap().saves.len(), 1);
     assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
 }

@@ -139,7 +139,7 @@
     {#if later}
       <Line icon="unknown" title={text.import.questions(later)} text={text.import.questionsText} />
     {/if}
-    {#if plan.saves && route !== 'media'}
+    {#if plan.saves}
       <Line
         icon="shield"
         title={text.import.savesStay(plan.saves.place)}

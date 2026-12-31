@@ -609,8 +609,8 @@ export interface ImportPlan {
   settings: string[]
   /** Files that aren't copied, by reason. */
   excluded: ExcludedFiles[]
-  /** Saved games found in the source. They stay there. */
-  saves: { files: number; place: string; inVault: number; states: number; bytes: number } | null
+  /** Saved games found in the source. They are copied into the vault too. */
+  saves: SavesFound | null
   vaultPath: string
   neededBytes: number
   freeBytes: number
@@ -1037,6 +1037,18 @@ export interface ExportUpdate {
 }
 
 /** What the backup of saves at the start of an update review did (D-113). */
+/** The saved games of a source. */
+export interface SavesFound {
+  files: number
+  place: string
+  /** How many the vault has after the import. */
+  inVault: number
+  states: number
+  /** Save states that stay there, as the person asked. */
+  statesLeft: number
+  bytes: number
+}
+
 export interface SavesBackup {
   destinationId: number
   /** What Undo takes back. `null` when nothing new came. */
@@ -1052,7 +1064,7 @@ export interface SavesBackup {
   states: boolean
   /** Save states left there, as the person asked. */
   statesLeft: number
-  /** Files that couldn't be read. */
+  /** Files and folders that couldn't be read or copied. */
   unreadable: string[]
   /** How much more room the vault's drive needs. Then no save was copied. */
   missingBytes: number
@@ -1060,6 +1072,8 @@ export interface SavesBackup {
   renamed: RenamedSave[]
   /** Folders left out, because no source settles which saves they hold. */
   leftOut: string[]
+  /** Links there, which aren't followed. Saves behind them were not copied. */
+  links: string[]
 }
 
 export interface BackedUp {
@@ -1298,7 +1312,7 @@ export interface Report {
   renamed: ReportItem[]
   failed: ReportItem[]
   losses: Loss[]
-  saves: { files: number; place: string; inVault: number; states: number; bytes: number } | null
+  saves: SavesFound | null
   /** What to do at the destination, three at most. */
   steps: string[]
   /** For "Games not showing up?". */

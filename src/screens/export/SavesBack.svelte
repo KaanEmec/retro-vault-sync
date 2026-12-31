@@ -14,12 +14,17 @@
   let chosen = $state<boolean | null>(null)
   const states = $derived(chosen ?? saves.states)
 
+  /** A first backup can bring thousands. Game details has them all. */
+  const SHOWN = 50
+
   const summary = $derived(
     saves.copies.length
       ? t.copied(saves.copies.length)
-      : saves.found
-        ? t.noneNew(saves.found)
-        : t.none,
+      : saves.unreadable.length || saves.missingBytes
+        ? t.noneCopied
+        : saves.found
+          ? t.noneNew(saves.found)
+          : t.none,
   )
 
   function line(copy: BackedUp): string {
@@ -46,6 +51,10 @@
   }
 </script>
 
+{#snippet more(all: unknown[])}
+  {#if all.length > SHOWN}<p><small>{t.more(all.length - SHOWN)}</small></p>{/if}
+{/snippet}
+
 <section class="part" aria-label={t.backedUp(destination)}>
   <div class="kicker">{t.backedUp(destination)}</div>
   {#if undone}
@@ -54,19 +63,26 @@
     <p>{summary}</p>
     {#if saves.copies.length}
       <ul>
-        {#each saves.copies as copy (copy.id)}<li>{line(copy)}</li>{/each}
+        {#each saves.copies.slice(0, SHOWN) as copy (copy.id)}<li>{line(copy)}</li>{/each}
       </ul>
+      {@render more(saves.copies)}
     {/if}
-    {#each saves.asked as copy (copy.id)}
+    {#each saves.asked.slice(0, SHOWN) as copy (copy.id)}
       <p class="warn">{t.asked(copy.title ?? copy.name)}</p>
     {/each}
+    {@render more(saves.asked)}
   {/if}
-  {#each saves.renamed as renamed (renamed.gameId)}
+  {#each saves.renamed.slice(0, SHOWN) as renamed (renamed.gameId)}
     <p class="warn">{t.renamed(renamed.title, renamed.save)}</p>
   {/each}
+  {@render more(saves.renamed)}
   {#if saves.missingBytes}<p class="bad">{t.noRoom(saves.missingBytes)}</p>{/if}
-  {#each saves.unreadable as file (file)}
+  {#each saves.unreadable.slice(0, SHOWN) as file (file)}
     <p class="bad">{t.unreadable(file)}</p>
+  {/each}
+  {@render more(saves.unreadable)}
+  {#each saves.links as link (link)}
+    <p class="warn">{t.link(link)}</p>
   {/each}
   {#each saves.leftOut as folder (folder)}
     <p><small>{t.leftOut(folder)}</small></p>

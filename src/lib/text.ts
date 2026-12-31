@@ -34,6 +34,7 @@ import type {
   QuestionKind,
   Recognised,
   SaveKind,
+  SavesFound,
   SortKey,
   Stopped,
   SystemFileCondition,
@@ -1179,10 +1180,14 @@ export const text = {
     safeSourceText: 'The source is unchanged. Back up the whole vault on another drive.',
     keepCard: 'Saved games are in the vault',
     keepCardToo: 'Keep your original card',
-    saves: (files: number, inVault: number, place: string) =>
-      inVault === files
-        ? `${count(files, 'saved game')} from ${place} ${files === 1 ? 'is' : 'are'} in the vault now. Nothing there changed.`
-        : `${number(inVault)} of ${count(files, 'saved game')} from ${place} are in the vault now. The others couldn’t be read, so keep that card.`,
+    saves: ({ files, inVault, statesLeft, place }: SavesFound) => {
+      const wanted = files - statesLeft
+      const there =
+        inVault === wanted
+          ? `${count(wanted, 'saved game')} from ${place} ${wanted === 1 ? 'is' : 'are'} in the vault now. Nothing there changed.`
+          : `${number(inVault)} of ${count(wanted, 'saved game')} from ${place} are in the vault now. The others couldn’t be copied, so keep that card.`
+      return statesLeft ? `${there} ${text.saves.statesLeft(statesLeft)}` : there
+    },
     afterExport: 'After export',
     untouched: 'Saved games and unrelated files were left untouched.',
     result: 'Result',
@@ -1468,6 +1473,7 @@ export const text = {
     copied: (saves: number) => `${count(saves, 'save')} copied into the vault`,
     none: 'No saves there.',
     noneNew: (saves: number) => `Nothing new. The vault has copies of all ${count(saves, 'save')}.`,
+    noneCopied: 'No save was copied.',
     neverWritten: 'Nothing is written to the device. Every copy stays until you remove it.',
     copy: (title: string | null, name: string) => (title ? `${title} · ${name}` : name),
     state: 'save state',
@@ -1481,6 +1487,9 @@ export const text = {
     noRoom: (size: number) =>
       `The vault’s drive needs ${bytes(size)} more for the changed saves, so none was copied.`,
     leftOut: (folder: string) => `${folder} is left out: no source settles which saves it holds.`,
+    link: (path: string) =>
+      `${path} is a link to another place, so the saves behind it weren’t copied.`,
+    more: (saves: number) => `and ${number(saves)} more`,
     statesLeft: (states: number) => `${count(states, 'save state')} left there, as you asked.`,
     states: 'Back up save states too',
     statesText: 'From the next update. Save states can take several MB each.',

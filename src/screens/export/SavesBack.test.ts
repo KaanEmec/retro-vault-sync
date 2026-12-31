@@ -18,6 +18,7 @@ const saves: SavesBackup = {
   missingBytes: 0,
   renamed: [{ gameId: 22, title: 'Orbit', save: 'roms/gba/Orbit (old).srm' }],
   leftOut: ['saves/psx/duckstation'],
+  links: ['Emulation/saves/retroarch'],
 }
 
 const update = (saves: SavesBackup): ExportUpdate => ({
@@ -55,6 +56,7 @@ test('an update review lists the saves that came into the vault, and what it lef
     ),
   ).toBeVisible()
   expect(part.getByText(/^saves\/psx\/duckstation is left out/)).toBeVisible()
+  expect(part.getByText(/^Emulation\/saves\/retroarch is a link to another place/)).toBeVisible()
   expect(part.getByText(/^Nothing is written to the device/)).toBeVisible()
 })
 
@@ -83,4 +85,19 @@ test('saves that don’t fit on the vault’s drive are named, and none was copi
   expect(
     part.getByText('The vault’s drive needs 3 MB more for the changed saves, so none was copied.'),
   ).toBeVisible()
+  // Not that the vault has them all.
+  expect(part.getByText('No save was copied.')).toBeVisible()
+  expect(part.queryByText(/^Nothing new/)).toBeNull()
+})
+
+test('a first backup of thousands of saves shows the first ones and how many more came', async () => {
+  const copies = Array.from({ length: 1200 }, (_, id) => ({
+    ...saves.copies[0]!,
+    id,
+    name: `Save ${id}.srm`,
+  }))
+  const { part } = await review({ ...saves, copies, asked: [] })
+  expect(part.getByText('1,200 saves copied into the vault')).toBeVisible()
+  expect(part.getAllByRole('listitem')).toHaveLength(50)
+  expect(part.getByText('and 1,150 more')).toBeVisible()
 })

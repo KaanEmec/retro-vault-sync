@@ -22,6 +22,10 @@
   const operation = $derived(report.operation)
   const isImport = $derived(operation.kind === 'import')
   const complete = $derived(operation.state === 'done' && !isPartial(report))
+  /** Whether the vault has every saved game that the person wanted. */
+  const hasSaves = $derived(
+    !!report.saves && report.saves.inVault === report.saves.files - report.saves.statesLeft,
+  )
 
   let saving = $state(false)
   let savedAs = $state<string | null>(null)
@@ -86,11 +90,9 @@
   {#if report.saves}
     <Notice
       icon="shield"
-      tone={report.saves.inVault === report.saves.files ? 'good' : 'warn'}
-      title={report.saves.inVault === report.saves.files
-        ? text.operation.keepCard
-        : text.operation.keepCardToo}
-      text={text.operation.saves(report.saves.files, report.saves.inVault, report.saves.place)}
+      tone={hasSaves ? 'good' : 'warn'}
+      title={hasSaves ? text.operation.keepCard : text.operation.keepCardToo}
+      text={text.operation.saves(report.saves)}
     />
   {/if}
   {#if isImport}
