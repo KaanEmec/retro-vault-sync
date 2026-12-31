@@ -24,8 +24,8 @@ const CARTRIDGES: &[(&str, &str)] = &[
 
 /// Types that some launcher accepts, but that are hardly ever a game when they lie about.
 const RARELY_GAMES: &[&str] = &[
-    "bit", "cfg", "conf", "dat", "flac", "info", "ini", "json", "ld", "lst", "mod", "ogv", "png",
-    "py", "raw", "sub", "txt", "wav",
+    "1", "2", "bit", "cfg", "conf", "dat", "flac", "info", "ini", "json", "ld", "lst", "mod",
+    "msi", "ogv", "png", "py", "raw", "spc", "sta", "sub", "svg", "txt", "wav", "yaml",
 ];
 
 /// Consoles by file type, those that most launchers agree on first.

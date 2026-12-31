@@ -376,6 +376,18 @@ fn a_file_type_of_a_launcher_without_a_sign_makes_no_game() {
     assert_eq!(games, ["Kite", "Moon", "Star"]);
 }
 
+/// Recalbox lists all of these for one console or another.
+#[test]
+fn music_drawings_save_states_and_backups_are_no_games() {
+    let dir = tempdir().unwrap();
+    let beside = ["snes/Star.spc", "snes/Star.svg", "arcade/orbitk.sta", "gba/gamelist.xml.1"];
+    write(dir.path(), "snes/Star.sfc", &bytes(1, 5000));
+    beside.iter().zip(2..).for_each(|(name, seed)| write(dir.path(), name, &bytes(seed, 5000)));
+    let games = read(dir.path()).games;
+    let games: Vec<_> = games.iter().map(super::super::plan::title).collect();
+    assert_eq!(games, ["Star"]);
+}
+
 #[test]
 fn files_that_recalbox_keeps_beside_a_game_are_no_unknown_files() {
     let dir = tempdir().unwrap();
