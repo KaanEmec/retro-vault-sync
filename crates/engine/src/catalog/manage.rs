@@ -17,7 +17,7 @@ pub(crate) struct UsedFile {
 }
 
 impl Catalog {
-    /// Every file of these games, by path.
+    /// Every file of these games, by path, also those of pictures the person removed from them.
     pub(crate) fn files_of(&self, releases: &[i64]) -> Result<Vec<UsedFile>> {
         let rows = self.rows(
             "WITH chosen AS MATERIALIZED (SELECT value AS id FROM json_each(?1)),
@@ -29,6 +29,8 @@ impl Catalog {
                SELECT file_id, release_id FROM release_files
                  WHERE release_id IN chosen AND file_id IS NOT NULL
                UNION SELECT file_id, release_id FROM media WHERE release_id IN chosen
+               UNION SELECT file_id, release_id FROM removed_media
+                 WHERE release_id IN chosen AND file_id IS NOT NULL
                UNION SELECT file_id, release_id FROM settings_files WHERE release_id IN chosen
                UNION SELECT file_id, release_id FROM asked WHERE release_id IN chosen
              )

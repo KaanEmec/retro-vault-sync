@@ -355,3 +355,19 @@ fn a_removed_skyscraper_cache_picture_is_not_asked_about_again() {
     assert_eq!(covers, 1);
 }
 
+
+/// Removing a game takes the files of its removed pictures along.
+#[test]
+fn a_removed_game_takes_its_removed_pictures_along() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let game = release(&vault, "Orbit");
+    let fanart = game.media.iter().find(|m| m.kind == MediaType::Fanart && !m.is_main).unwrap();
+    let path = vault.resolve(&fanart.file.path).unwrap();
+    vault.catalog.remove_media(fanart.id).unwrap();
+    crate::manage::remove(&vault, &[game.id]).unwrap();
+    assert!(!path.exists(), "its file went to the bin with the game");
+}
+
