@@ -175,6 +175,9 @@ fn game_lists(
     let games = results
         .time("game lists: 10,000 games by hand", 500, 20, |_| Ok(catalog.list_games(by_hand)?))?;
     expect("games of the list by hand", games.len(), 10_000)?;
+    results.time("game lists: one move in 10,000 games by hand", 500, 20, |run| {
+        Ok(catalog.move_in_list(by_hand, games[run], 9_999 - run as u64)?)
+    })?;
     Ok(())
 }
 

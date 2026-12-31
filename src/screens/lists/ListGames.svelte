@@ -1,80 +1,101 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
-  import type { GameList, GamePage, GameRow } from '../../lib/types'
+  import type { GameList, GameRow } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Notice from '../../parts/Notice.svelte'
   import SystemMark from '../../parts/SystemMark.svelte'
   import AddGames from './AddGames.svelte'
   import ManageList from './ManageList.svelte'
 
-  /** One list: its games in order, to move, remove, add and export. */
+  /** One list: its games in order, to move, remove, add and export. They come a page at a time. */
   let { list }: { list: GameList } = $props()
   const t = text.lists
-  /** A list by rule shows its first games only. One by hand shows all, to put them in order. */
-  const preview = 200
+  const page = 200
 
-  let page = $state.raw<GamePage | null>(null)
+  let rows = $state.raw<GameRow[]>([])
+  let total = $state(0)
+  let loaded = $state(false)
   let dialog = $state<'add' | 'manage' | null>(null)
   /** Read aloud after a move or a removal. */
   let said = $state('')
   /** Changes made here since a load started, which its answer doesn't know yet. */
   let changes = 0
+  /** Changes go to the engine one after the other. A load waits for them. */
   let saving: Promise<unknown> = Promise.resolve()
 
   const byHand = $derived(!list.rule && !list.broken)
-  const rows = $derived(page?.rows ?? [])
-  const total = $derived(page?.total ?? 0)
 
+  /** Loads the shown games again, at least one page. */
   async function load() {
     if (list.broken) return
+    await saving
     const before = changes
     try {
-      const limit = list.rule ? preview : Number.MAX_SAFE_INTEGER
-      const loaded = await api.gameListGames(list.id, 0, limit)
-      if (before === changes) page = loaded
+      const next = await api.gameListGames(list.id, 0, Math.max(page, rows.length))
+      if (before !== changes) return
+      ;[rows, total, loaded] = [next.rows, next.total, true]
     } catch (error) {
       app.fail(error, load)
     }
   }
+
+  async function more() {
+    await saving
+    const before = changes
+    try {
+      const next = await api.gameListGames(list.id, rows.length, page)
+      if (before === changes) [rows, total] = [[...rows, ...next.rows], next.total]
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
   $effect(() => {
-    // Removed games, a yes to an offer or a ticked favourite change what it holds.
     void app.summary
-    void load()
+    // A move sends no news and a removal here is shown already. A list by hand loads again only
+    // when its number of games is another, as after adding some or removing them from the vault.
+    // One by rule changes with any change to its games.
+    untrack(() => {
+      if (!loaded || list.rule || list.games !== total) void load()
+    })
   })
 
-  /** Shows the new order at once, and saves one order after the other. */
-  function keep(games: GameRow[]) {
+  /** Sends a change after those before it. A failure shows the list as it is. */
+  function save(change: () => Promise<unknown>) {
     changes++
-    page = { ...page!, rows: games, total: games.length }
-    const ids = games.map((game) => game.id)
-    saving = saving.then(() => api.setGameList(list.id, ids)).catch((error) => app.fail(error))
+    saving = saving.then(change).catch((error) => {
+      app.fail(error)
+      void load()
+    })
   }
 
   /** `control` is what had the focus, so that it has it again at the new place. */
   async function move(from: number, to: number, control: string) {
-    if (to < 0 || to >= rows.length) return
+    if (to < 0 || to >= total) return
+    // The next game isn't shown yet.
+    if (to >= rows.length) await more()
     const games = [...rows]
     const [game] = games.splice(from, 1)
     games.splice(to, 0, game!)
-    keep(games)
-    said = t.moved(game!.title, to + 1, games.length)
+    rows = games
+    save(() => api.moveInGameList(list.id, game!.id, to))
+    said = t.moved(game!.title, to + 1, total)
     await tick()
     const row = document.querySelector<HTMLElement>(`[data-game="${game!.id}"]`)
     const button = row?.querySelector<HTMLElement>(`[data-control="${control}"]`)
     ;(button ?? row)?.focus()
   }
 
-  async function remove(at: number) {
+  /** The window's `holdFocus` gives the focus to the next row. */
+  function remove(at: number) {
     const game = rows[at]!
-    keep(rows.filter((other) => other !== game))
+    rows = rows.filter((other) => other !== game)
+    total--
+    save(() => api.removeFromGameList(list.id, [game.id]))
     said = t.removed(game.title)
-    await tick()
-    const next =
-      document.querySelectorAll<HTMLElement>('[data-game]')[Math.min(at, rows.length - 1)]
-    next?.focus()
   }
 
   function onkeydown(event: KeyboardEvent, at: number) {
@@ -98,7 +119,7 @@
   </div>
   {#if list.broken}
     <Notice icon="warn" tone="warn" title={t.broken} />
-  {:else if page}
+  {:else if loaded}
     <p>
       {list.rule
         ? t.byRule(
@@ -152,7 +173,7 @@
                 kind="icon"
                 icon="down"
                 label={t.down(game.title)}
-                aria-disabled={at === rows.length - 1}
+                aria-disabled={at === total - 1}
                 data-control="down"
                 onclick={() => move(at, at + 1, 'down')}
               />
@@ -167,7 +188,14 @@
         </li>
       {/each}
     </ol>
-    {#if total > rows.length}<p>{t.more(total - rows.length)}</p>{/if}
+    {#if total > rows.length}
+      <p class="line">
+        {t.more(total - rows.length)}
+        <Button kind="link" onclick={more}>
+          {t.showMore(Math.min(page, total - rows.length))}
+        </Button>
+      </p>
+    {/if}
   {/if}
   <p class="sr-only" role="status">{said}</p>
 </aside>

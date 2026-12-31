@@ -2,7 +2,7 @@
 //! collections of imported sources that wait for a yes or a no.
 
 use crate::details::source_name;
-use crate::error::Result;
+use crate::error::{Result, refused};
 use crate::library::{FileStatus, GamePage, GameQuery, filter, page};
 use crate::state::App;
 use crate::system_files::GameRef;
@@ -12,6 +12,7 @@ use engine::vault::Vault;
 use formats::model::MediaType;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,13 +78,19 @@ pub fn new_game_list(
     rule: Option<GameQuery>,
     game_ids: Vec<i64>,
 ) -> Result<i64> {
+    if rule.is_some() && !game_ids.is_empty() {
+        return Err(refused("A list by rule finds its games itself."));
+    }
     app.change(|vault| {
         let rule = rule.map(|query| filter(vault, &query)).transpose()?;
-        let list = vault.catalog.new_list(&name, rule.as_ref())?;
-        if !game_ids.is_empty() {
-            vault.catalog.add_to_list(list, &game_ids)?;
-        }
-        Ok(list)
+        let catalog = &vault.catalog;
+        Ok(catalog.batch(|| {
+            let list = catalog.new_list(&name, rule.as_ref())?;
+            if rule.is_none() {
+                catalog.add_to_list(list, &game_ids)?;
+            }
+            Ok(list)
+        })?)
     })
 }
 
@@ -101,9 +108,16 @@ pub fn add_to_game_list(app: &App, list_id: i64, game_ids: Vec<i64>) -> Result<(
     app.change(|vault| Ok(vault.catalog.add_to_list(list_id, &game_ids)?))
 }
 
-/// Gives a list by hand exactly these games in this order, after a move or a removal.
-pub fn set_game_list(app: &App, list_id: i64, game_ids: Vec<i64>) -> Result<()> {
-    app.change(|vault| Ok(vault.catalog.set_list_games(list_id, &game_ids)?))
+/// Puts a game of a list by hand at place `to`, counted from 0. Its number of games stays, so
+/// the window isn't told and needn't load anything again. A plan from before is outdated.
+pub fn move_in_game_list(app: &App, list_id: i64, game_id: i64, to: u64) -> Result<()> {
+    app.read(|vault| Ok(vault.catalog.move_in_list(list_id, game_id, to)?))?;
+    app.changes.fetch_add(1, Ordering::Relaxed);
+    Ok(())
+}
+
+pub fn remove_from_game_list(app: &App, list_id: i64, game_ids: Vec<i64>) -> Result<()> {
+    app.change(|vault| Ok(vault.catalog.remove_from_list(list_id, &game_ids)?))
 }
 
 /// A page of the games of a list in its order.

@@ -1,7 +1,7 @@
 use super::*;
 use crate::game_lists::{
     accept_list_offer, add_to_game_list, decline_list_offer, delete_game_list, game_list_games,
-    list_offers, new_game_list, rename_game_list, set_game_list,
+    list_offers, move_in_game_list, new_game_list, remove_from_game_list, rename_game_list,
 };
 use crate::library::{change_tags, game_ids, library_summary, set_favorite};
 use fixtures::tree;
@@ -24,8 +24,12 @@ fn a_list_by_hand_keeps_its_order_and_its_games_once_and_leaves_them_when_delete
     let page = game_list_games(app, list, 1, 1).unwrap();
     assert_eq!((page.total, page.rows[0].title.as_str()), (3, all[1].as_str()));
 
-    // Moved and removed by hand.
-    set_game_list(app, list, vec![games[1], games[2]]).unwrap();
+    // Moved and removed by hand. A move sends no news, so the window loads nothing again.
+    let heard = desk.events("library-changed").len();
+    move_in_game_list(app, list, games[0], 0).unwrap();
+    assert_eq!(desk.events("library-changed").len(), heard);
+    remove_from_game_list(app, list, vec![games[0]]).unwrap();
+    move_in_game_list(app, list, games[1], 0).unwrap();
     let summary = library_summary(app).unwrap();
     assert_eq!(summary.game_lists[0].games, Some(2));
     assert_eq!(titles(&desk, list), [all[2].clone(), all[0].clone()]);
@@ -54,6 +58,8 @@ fn a_list_by_rule_finds_its_games_in_title_order() {
     let best = &summary.game_lists[0];
     assert_eq!((best.games, best.rule.as_ref().unwrap().favorites), (None, true));
     // A rule names no single games, and a list by rule takes no games by hand.
+    let both = new_game_list(app, "Both".into(), Some(every_game()), vec![1]).unwrap_err();
+    assert_eq!(both.kind, "refused");
     let import = GameQuery { import_id: Some(1), ..every_game() };
     assert!(new_game_list(app, "Last".into(), Some(import), Vec::new()).is_err());
     assert!(add_to_game_list(app, list, vec![1]).is_err());

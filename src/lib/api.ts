@@ -89,8 +89,10 @@ export interface Api {
   deleteGameList(listId: number): Promise<void>
   /** Adds games at the end of a list by hand. A game that is in it keeps its place. */
   addToGameList(listId: number, gameIds: number[]): Promise<void>
-  /** Gives a list by hand exactly these games in this order. */
-  setGameList(listId: number, gameIds: number[]): Promise<void>
+  /** Puts a game of a list by hand at place `to`, counted from 0. Sends no `onLibraryChanged`,
+   *  because no number changes. */
+  moveInGameList(listId: number, gameId: number, to: number): Promise<void>
+  removeFromGameList(listId: number, gameIds: number[]): Promise<void>
   /** Its games in its order. A list by rule is in title order. */
   gameListGames(listId: number, offset: number, limit: number): Promise<T.GamePage>
   /** Collections of imported sources that wait for a yes or a no. */
@@ -294,7 +296,8 @@ const tauri: Api = {
   renameGameList: (listId, name) => invoke('rename_game_list', { listId, name }),
   deleteGameList: (listId) => invoke('delete_game_list', { listId }),
   addToGameList: (listId, gameIds) => invoke('add_to_game_list', { listId, gameIds }),
-  setGameList: (listId, gameIds) => invoke('set_game_list', { listId, gameIds }),
+  moveInGameList: (listId, gameId, to) => invoke('move_in_game_list', { listId, gameId, to }),
+  removeFromGameList: (listId, gameIds) => invoke('remove_from_game_list', { listId, gameIds }),
   gameListGames: (listId, offset, limit) => invoke('game_list_games', { listId, offset, limit }),
   listOffers: () => invoke('list_offers'),
   acceptListOffer: (sourceId, name, listName) =>

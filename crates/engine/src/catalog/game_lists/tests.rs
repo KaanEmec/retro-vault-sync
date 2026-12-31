@@ -161,6 +161,44 @@ fn a_name_that_another_list_has_is_refused() {
     );
     catalog.delete_list(weekend).unwrap();
     catalog.new_list("Weekend", None).unwrap();
+    let long = "x".repeat(LONGEST_NAME + 1);
+    assert!(matches!(catalog.new_list(&long, None), Err(Error::Invalid(_))));
+    assert!(matches!(catalog.rename_list(cafe, &long), Err(Error::Invalid(_))));
+    catalog.new_list(&long[1..], None).unwrap();
+}
+
+#[test]
+fn a_game_moves_to_its_new_place_and_only_those_between_move() {
+    let catalog = Catalog::in_memory().unwrap();
+    let ids = games(&catalog, &["A", "B", "C", "D", "E"]);
+    let list = catalog.new_list("Weekend", None).unwrap();
+    catalog.add_to_list(list, &ids).unwrap();
+    // A gap, as a removal leaves one.
+    catalog.remove_from_list(list, &[ids[1]]).unwrap();
+    let [a, _, c, d, e] = ids[..] else { panic!() };
+    catalog.move_in_list(list, a, 2).unwrap();
+    assert_eq!(catalog.list_games(list).unwrap(), [c, d, a, e]);
+    catalog.move_in_list(list, e, 0).unwrap();
+    assert_eq!(catalog.list_games(list).unwrap(), [e, c, d, a]);
+    catalog.move_in_list(list, d, 2).unwrap();
+    assert_eq!(catalog.list_games(list).unwrap(), [e, c, d, a]);
+    assert!(matches!(catalog.move_in_list(list, a, 4), Err(Error::Invalid(_))));
+    assert!(refused(catalog.move_in_list(list, ids[1], 0)));
+}
+
+#[test]
+fn a_game_moves_in_a_list_of_10000_well_under_a_second() {
+    let catalog = Catalog::in_memory().unwrap();
+    let titles: Vec<String> = (0..10_000).map(|n| format!("Game {n}")).collect();
+    let ids = games(&catalog, &titles.iter().map(String::as_str).collect::<Vec<_>>());
+    let list = catalog.new_list("Many", None).unwrap();
+    catalog.add_to_list(list, &ids).unwrap();
+    let started = std::time::Instant::now();
+    catalog.move_in_list(list, ids[0], 9_999).unwrap();
+    let took = started.elapsed();
+    assert!(took.as_millis() < 250, "{took:?}");
+    let order = catalog.list_games(list).unwrap();
+    assert_eq!((order[0], order[9_999]), (ids[1], ids[0]));
 }
 
 /// The fixture of the ES-DE card: the games lie outside the home folder.

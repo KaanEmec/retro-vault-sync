@@ -126,7 +126,8 @@ commands! {
         rename_game_list(list_id: i64, name: String) -> ();
         delete_game_list(list_id: i64) -> ();
         add_to_game_list(list_id: i64, game_ids: Vec<i64>) -> ();
-        set_game_list(list_id: i64, game_ids: Vec<i64>) -> ();
+        move_in_game_list(list_id: i64, game_id: i64, to: u64) -> ();
+        remove_from_game_list(list_id: i64, game_ids: Vec<i64>) -> ();
         game_list_games(list_id: i64, offset: u64, limit: u64) -> GamePage;
         list_offers() -> Vec<ListOffer>;
         accept_list_offer(source_id: i64, name: String, list_name: String) -> i64;

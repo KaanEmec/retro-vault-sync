@@ -9,7 +9,8 @@ type GameListsApi = Pick<
   | 'renameGameList'
   | 'deleteGameList'
   | 'addToGameList'
-  | 'setGameList'
+  | 'moveInGameList'
+  | 'removeFromGameList'
   | 'gameListGames'
   | 'listOffers'
   | 'acceptListOffer'
@@ -108,9 +109,18 @@ export function gameListsApi(world: World): GameListsApi {
       const list = byHand(id)
       change(id, usable([...list.games, ...gameIds]))
     },
-    async setGameList(id, gameIds) {
-      byHand(id)
-      change(id, usable(gameIds))
+    async moveInGameList(id, gameId, to) {
+      const games = byHand(id).games.filter((other) => other !== gameId)
+      if (games.length === byHand(id).games.length) fail('refused', "the game isn't in this list")
+      games.splice(to, 0, gameId)
+      // As in the engine, no news: the number of games stays.
+      world.gameLists = world.gameLists.map((list) => (list.id === id ? { ...list, games } : list))
+    },
+    async removeFromGameList(id, gameIds) {
+      change(
+        id,
+        byHand(id).games.filter((other) => !gameIds.includes(other)),
+      )
     },
     async gameListGames(id, offset, limit) {
       const order = membersOf(world, find(id))

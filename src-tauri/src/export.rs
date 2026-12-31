@@ -123,6 +123,8 @@ pub struct ExportList {
     pub missing: Vec<MissingGame>,
     /// What the launcher does instead of keeping its order.
     pub order: Option<String>,
+    /// The target has no game lists at all, so only the games can go.
+    pub no_lists: bool,
 }
 
 /// A game of a list that won't be at the destination. Without a reason the export can take it
@@ -341,6 +343,7 @@ fn game_lists(plan: &Plan, all: Vec<GameList>) -> Vec<ExportList> {
             id: list.id,
             chosen: planned.is_some(),
             place: planned.and_then(|planned| planned.path.as_ref()).map(|p| plan.places.shown(p)),
+            no_lists: plan.target.game_lists.path.is_none(),
             order: planned
                 .filter(|planned| planned.path.is_some())
                 .and_then(|_| plan.target.game_lists.order.clone()),
