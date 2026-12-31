@@ -209,8 +209,16 @@ export interface LibrarySummary {
 }
 
 export interface Change {
-  action: 'favorite' | 'tags' | 'system'
+  action: 'favorite' | 'tags' | 'system' | 'details'
   games: number
+}
+
+/** What one run of Fill in details filled. */
+export interface FilledDetails {
+  games: number
+  details: number
+  /** What `undoFill` takes back, `null` when the run filled nothing. */
+  change: number | null
 }
 
 export type SortKey = 'title' | 'system' | 'region' | 'bytes' | 'status'
@@ -287,8 +295,8 @@ export interface Recognised {
   database: string
   list: string
   version: string
-  /** What was compared. */
-  by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name'
+  /** What was compared; `answer` is a match by name that the person accepted. */
+  by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name' | 'answer'
   /** The content is exactly that of the entry. Only then it is a known good copy. */
   verified: boolean
   /** What the entry says otherwise than the game. */
@@ -314,7 +322,8 @@ export interface FieldValue {
   edited: boolean
   /** Library the original came from. */
   source: string | null
-  /** The site that gave the original to a scraper's cache, and when. */
+  /** The game database that filled in the original, or the site that gave it to a scraper's
+   *  cache, and when. */
   provided?: Provided
 }
 

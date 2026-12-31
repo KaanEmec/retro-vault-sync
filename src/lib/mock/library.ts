@@ -82,7 +82,15 @@ export function libraryApi(world: World): LibraryApi {
 
   function details(id: number): T.GameDetails {
     const game = world.game(id)
-    const fields = [...new Set([...coreFields, 'title', 'region', ...Object.keys(game.edits)])]
+    const fields = [
+      ...new Set([
+        ...coreFields,
+        'title',
+        'region',
+        ...Object.keys(game.filledBy ?? {}),
+        ...Object.keys(game.edits),
+      ]),
+    ]
     return {
       ...row(game),
       tags: tagList([game]).filter((tag) => tag.games),
@@ -93,11 +101,13 @@ export function libraryApi(world: World): LibraryApi {
         value: shown(game, field),
         original: game.original[field] ?? null,
         edited: field in game.edits,
-        source: field in game.original ? 'OLD CARD · ES-DE' : null,
+        source: field in game.original && !game.filledBy?.[field] ? 'OLD CARD · ES-DE' : null,
         ...(field === 'genre' &&
-          field in game.original && {
+          field in game.original &&
+          !game.filledBy?.[field] && {
             provided: { by: 'screenscraper', at: '2026-01-15T12:00:00Z' },
           }),
+        ...(game.filledBy?.[field] && { provided: { by: game.filledBy[field] } }),
       })),
       otherFields: [
         { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },

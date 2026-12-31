@@ -20,6 +20,8 @@ export interface MockGame {
   /** Media id of the person's choice for a kind. */
   main?: Partial<Record<MediaType, number>>
   original: Partial<Record<Field, string>>
+  /** The game database that filled in an original. */
+  filledBy?: Partial<Record<Field, string>>
   /** Personal edits. `null` clears a field. */
   edits: Partial<Record<Field, string | null>>
   tags: string[]

@@ -24,6 +24,21 @@ test.each([
   ['Action-Adventure', 'Adventure'],
   ['Sports / Soccer', 'Sports'],
   ["Beat'em Up", 'Action'],
+  // catver.ini
+  ['Maze / Shooter Large', 'Action'],
+  ['Ball & Paddle / Breakout', 'Action'],
+  ['Climbing', 'Platformer'],
+  ['Tabletop / Mahjong', 'Puzzle'],
+  ['Casino / Cards', 'Puzzle'],
+  ['Sports / Pinball', 'Sports'],
+  ['Fighter / 2D * Mature *', 'Action'],
+  // libretro-database
+  ['Role-playing (RPG)', 'RPG'],
+  ['Lightgun Shooter', 'Shooter'],
+  ['Flight Simulator', 'Strategy'],
+  ['Hunting and Fishing', 'Sports'],
+  ['Gambling', 'Puzzle'],
+  ['Trivia', 'Puzzle'],
 ])('the genre %s gets the mark %s', (genre, mark) => expect(genreMark(genre)?.name).toBe(mark))
 
 test('an unknown genre has no mark', () => {

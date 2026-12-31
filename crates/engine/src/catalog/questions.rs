@@ -1,7 +1,7 @@
 //! Uncertain things that wait for the person.
 
 use super::edits::FieldValue;
-use super::matches::Match;
+use super::matches::{ANSWER, Match};
 use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
@@ -190,7 +190,11 @@ impl Catalog {
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
                     before.matches.push((release, self.matches(&[release])?.remove(&release)));
-                    self.set_match(release, matched)?;
+                    let mut matched = matched.clone();
+                    if matched.algo == "name" {
+                        matched.algo = ANSWER.into();
+                    }
+                    self.set_match(release, &matched)?;
                 }
                 let value = FieldValue {
                     imported: Some(value.clone()),

@@ -329,7 +329,9 @@ fn a_backup_from_before_game_lists_counts_every_list_as_later() {
 #[test]
 fn a_vault_from_before_game_lists_offers_its_collections_after_migrating() {
     let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
-    catalog.migrate_with(&MIGRATIONS[..6]).unwrap();
+    let lists =
+        MIGRATIONS.iter().position(|step| step.contains("CREATE TABLE game_lists")).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..lists]).unwrap();
     let comet = catalog.add_release(&game("snes", "Comet")).unwrap();
     let source = catalog.add_source("batocera", None, "/cards/old").unwrap();
     let entry = formats::model::SourceEntry { key: "snes/Comet.sfc".into(), ..Default::default() };

@@ -248,6 +248,7 @@ export const text = {
       favorite: (games: number) => `Favourites changed for ${count(games, 'game')}`,
       tags: (games: number) => `Tags changed for ${count(games, 'game')}`,
       system: (games: number) => `System changed for ${count(games, 'game')}`,
+      details: (games: number) => `Details filled in for ${count(games, 'game')}`,
     },
   },
 
@@ -314,7 +315,8 @@ export const text = {
     moreDetails: 'More details',
     yourEdits: 'Edited by you',
     noSource: 'Without a named source',
-    /** The site that gave a value to a scraper's cache, and the day. */
+    /** The game database that filled in a value, or the site that gave it to a scraper's cache,
+     *  and the day. */
     providedBy: (site: string, day: string | null) =>
       day ? `From ${site}, ${day}` : `From ${site}`,
     yes: 'Yes',
@@ -333,6 +335,7 @@ export const text = {
       crc32: 'Recognised by its content',
       serial: 'Recognised by its serial number',
       name: 'Recognised by its file name',
+      answer: 'Recognised by your answer',
     } satisfies Record<Recognised['by'], string>,
     databases: {
       'no-intro': 'No-Intro',
@@ -1470,6 +1473,15 @@ export const text = {
     adding: (name: string) => `Adding ${name}…`,
     nothing: 'Choose a system for at least one list.',
     downloadsTitle: 'Download a database',
+    fill: 'Fill in empty details',
+    fillText:
+      'Genre, year, players, developer, publisher and series of every game, where a database knows them. Details from your libraries, your edits and details you cleared stay as they are.',
+    filling: 'Filling in details…',
+    filled: (details: number, games: number) =>
+      details
+        ? `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`
+        : 'No database knows more about the games.',
+    unfilled: 'The filled-in details were taken out again.',
     downloadTitle: (name: string) => `Download ${name}?`,
     downloadMore: 'Download…',
     downloadingSource: (name: string) => `Downloading ${name}`,
