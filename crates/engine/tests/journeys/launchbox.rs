@@ -3,7 +3,7 @@
 
 use crate::support::*;
 use engine::catalog::releases::Release;
-use engine::import::Source;
+use engine::import::{Choices, Source};
 use fixtures::{Snapshot, png};
 use formats::model::{Field, MediaType};
 use tempfile::{TempDir, tempdir};
@@ -284,7 +284,7 @@ fn an_arcade_game_brings_the_bios_that_lies_beside_it() {
 #[test]
 fn details_of_missing_games_reach_the_game_that_the_vault_has() {
     let list = game_row("a1", "Tide", r"..\Roms\nes\Tide.nes")
-        .replace("</Game>", "<Developer>Reef Studio</Developer></Game>");
+        .replace("</Game>", "<Notes>A calm sea.</Notes></Game>");
     let drive = drive_with(&[(NES, list)], &["Roms/nes/Tide.nes"]);
     let plain = tempdir().unwrap();
     std::fs::create_dir_all(plain.path().join("nes")).unwrap();
@@ -295,9 +295,12 @@ fn details_of_missing_games_reach_the_game_that_the_vault_has() {
     import(&vault, &read(plain.path(), None));
     let source = read(&drive.path().join("LaunchBox"), None);
     assert_eq!(codes(&source), ["entry-without-file"]);
-    import(&vault, &source);
+    // Check matches finds the game, and the person accepts it.
+    let matched = [(format!("{NES}/Tide.nes"), game(&vault, "Tide").id)].into();
+    let choices = Choices { matched, no_new_games: true, ..Choices::default() };
+    import_with(&vault, &source, &choices);
     let [tide] = &games(&vault)[..] else { panic!("one game") };
-    assert_eq!(shown(tide).get(&Field::Developer).map(String::as_str), Some("Reef Studio"));
+    assert_eq!(shown(tide).get(&Field::Description).map(String::as_str), Some("A calm sea."));
 }
 
 #[test]
@@ -313,6 +316,29 @@ fn a_disc_that_the_playlist_of_its_game_doesn_t_name_gets_a_note() {
     fixtures::write(drive.path(), "Roms/Quest.m3u", b"Quest A.chd\n");
     let source = read(&drive.path().join("LaunchBox"), None);
     assert_eq!((comes_in(&source).len(), codes(&source)), (2, vec!["playlist-differs"]));
+}
+
+/// The program and the files beside it. A folder that is a game has no file that starts it.
+#[test]
+fn a_program_comes_in_with_its_own_folder() {
+    let list = game_row("a1", "Tide", r"..\Programs\Tide\Tide.exe")
+        + &game_row("a2", "Sea", r"..\Programs\Sea\start.exe");
+    let files = [
+        "Programs/Tide/Tide.exe",
+        "Programs/Tide/data/level.dat",
+        "Programs/Sea/start.exe",
+        "Programs/Sea/data.dat",
+        "Programs/Office/word.exe",
+    ];
+    let drive = drive_with(&[("Windows", list)], &files);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!(codes(&source), ["program-alone"]);
+    let (_dir, vault) = new_vault();
+    assert_eq!(import(&vault, &source).games_added, 2);
+    let mut parts: Vec<String> =
+        games(&vault).iter().flat_map(|g| &g.parts).map(|p| p.name.clone()).collect();
+    parts.sort();
+    assert_eq!(parts, ["Tide/Tide.exe", "Tide/data/level.dat", "start.exe"]);
 }
 
 /// Disc 2 is on another drive, and disc 3 should be there too.

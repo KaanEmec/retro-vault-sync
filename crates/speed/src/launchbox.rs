@@ -11,6 +11,9 @@ const PLATFORMS: [(&str, &str); 4] = [
     ("Sega Genesis", "md"),
 ];
 
+/// No known BIOS has this size. A game of 512 bytes would be read and hashed as if it were one.
+const SIZE: usize = 3000;
+
 /// LaunchBox in `root/LaunchBox`, the games in `root/Roms`.
 pub fn write(root: &Path, games: usize) {
     let mut rows = String::from("<?xml version=\"1.0\" standalone=\"yes\"?>\r\n<LaunchBox>\r\n");
@@ -23,7 +26,7 @@ pub fn write(root: &Path, games: usize) {
             fixtures::write(
                 root,
                 &format!("Roms/{kind}/{name}.{kind}"),
-                &fixtures::bytes(game as u64, 512),
+                &fixtures::bytes(game as u64, SIZE),
             );
             let cover =
                 format!("LaunchBox/Images/{platform}/Box - Front/North America/{name}-01.png");

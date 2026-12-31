@@ -141,7 +141,9 @@ impl Grouped {
             return Some(game);
         }
         let files = scan.below(real);
-        (!files.is_empty()).then(|| folders::whole(real, files, None, None))
+        let mut game = (!files.is_empty()).then(|| folders::whole(real, files, None, None))?;
+        game.finish();
+        Some(game)
     }
 }
 

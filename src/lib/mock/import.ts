@@ -341,12 +341,13 @@ export function importApi(world: World): ImportApi {
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
-      if (name === 'Drive away' && !next.folders) {
+      if ((name === 'Drive away' || name === 'Games moved') && !next.folders) {
         const folder = {
           holds: 'games',
           configured: 'E:\\',
           suggestion: null,
-          games: 124,
+          // The settings of ES-DE name one folder for all games, so nothing is left without it.
+          games: name === 'Drive away' ? 124 : null,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
