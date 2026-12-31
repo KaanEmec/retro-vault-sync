@@ -179,16 +179,19 @@ impl Catalog {
     ) -> Result<Vec<PathBuf>> {
         self.batch(|| {
             let old = self.destination(id)?;
-            // A mount without a parent is unknown, or the computer's own drive that holds all.
             let mount = &old.volume.mount;
-            let same_drive = old.volume.id == volume.id && mount.parent().is_some();
+            let is_unknown = mount.as_os_str().is_empty();
+            // The computer's own drive at `/` holds the folders of the other drives, too. A drive
+            // letter of Windows holds only its own.
+            let holds_all = mount == Path::new("/");
+            let same_drive = old.volume.id == volume.id && !is_unknown && !holds_all;
             let mut left = Vec::new();
             let mut moved = |path: &mut PathBuf| {
                 if let Ok(below) = path.strip_prefix(&old.root) {
                     *path = root.join(below);
                 } else if let Some(below) = path.strip_prefix(mount).ok().filter(|_| same_drive) {
                     *path = volume.mount.join(below);
-                } else if old.volume.id != volume.id {
+                } else if old.volume.id != volume.id || is_unknown {
                     left.push(path.clone());
                 }
             };
@@ -247,13 +250,26 @@ impl Catalog {
         })
     }
 
+    /// An update of a destination begins, with what the vault changed until now. A change that
+    /// comes while it writes marks its game anew and goes on waiting.
+    pub(crate) fn note_begun(&self, id: i64) -> Result<()> {
+        let sql =
+            "UPDATE destination_games SET changed = 2 WHERE destination_id = ?1 AND changed = 1";
+        self.execute(sql, [id])?;
+        Ok(())
+    }
+
     /// An export to a destination finished with these games chosen. Nothing for one that was
     /// forgotten meanwhile.
     pub(crate) fn note_exported(&self, id: i64, scope: &Scope) -> Result<()> {
         self.batch(|| {
-            self.execute("DELETE FROM destination_games WHERE destination_id = ?1", [id])?;
             let sql = format!(
-                "INSERT INTO destination_games (destination_id, release_id)
+                "DELETE FROM destination_games WHERE destination_id = ?1
+                   AND (changed != 1 OR release_id NOT IN (SELECT id FROM releases WHERE {CHOSEN}))"
+            );
+            self.execute(&sql, chosen_params(id, scope))?;
+            let sql = format!(
+                "INSERT OR IGNORE INTO destination_games (destination_id, release_id)
                  SELECT ?1, id FROM releases
                  WHERE {CHOSEN} AND EXISTS (SELECT 1 FROM destinations WHERE id = ?1)"
             );
@@ -266,13 +282,29 @@ impl Catalog {
         })
     }
 
+    /// The games of a destination's last export are those that the vault had at `started`. One added
+    /// since waits.
+    pub(crate) fn note_added_since(&self, id: i64, started: &str) -> Result<()> {
+        let sql = "DELETE FROM destination_games WHERE destination_id = ?1
+                     AND release_id IN (SELECT id FROM releases WHERE added_at > ?2)";
+        self.execute(sql, (id, started))?;
+        Ok(())
+    }
+
+    /// The card of a destination holds none of its games as far as the vault knows, such as a new
+    /// one, so that all of them wait.
+    pub(crate) fn forget_games(&self, id: i64) -> Result<()> {
+        self.execute("DELETE FROM destination_games WHERE destination_id = ?1", [id])?;
+        Ok(())
+    }
+
     /// Notes that the vault changed these games, so that destinations that have them wait. Not
     /// the destination `from` whose values they are now.
     pub(super) fn note_changed(&self, releases: &[i64], from: Option<i64>) -> Result<()> {
         for chunk in releases.chunks(CHUNK) {
             self.execute(
                 "UPDATE destination_games SET changed = 1
-                 WHERE NOT changed AND destination_id IS NOT ?2
+                 WHERE changed != 1 AND destination_id IS NOT ?2
                    AND release_id IN (SELECT value FROM json_each(?1))",
                 (id_list(chunk), from),
             )?;
@@ -287,7 +319,7 @@ impl Catalog {
         self.read(|| {
             let choice = self.destination(id)?.choice;
             let sql = format!(
-                "SELECT count(*), count(release_id), ifnull(sum(changed), 0),
+                "SELECT count(*), count(release_id), count(nullif(changed, 0)),
                         (SELECT count(*) FROM destination_games WHERE destination_id = ?1)
                  FROM releases LEFT JOIN destination_games
                    ON destination_id = ?1 AND release_id = releases.id
@@ -347,11 +379,12 @@ impl Catalog {
         })
     }
 
-    /// The person ticked other games in the review of an update, and the destination keeps that
-    /// choice for later updates (D-116). Its rules other than whole consoles stay, and their games
-    /// that the person took out stay away.
-    pub fn keep_choice(&self, id: i64, scope: &Scope) -> Result<()> {
-        self.batch(|| {
+    /// The choice of a destination once its person ticked these games in the review of an update
+    /// (D-116). Its rules other than whole consoles stay, and their games that the person took out
+    /// stay away. Asked when the update begins: a game that becomes a favourite later wasn't taken
+    /// out.
+    pub(crate) fn choice_with(&self, id: i64, scope: &Scope) -> Result<Choice> {
+        self.read(|| {
             let old = self.destination(id)?.choice;
             let others: Vec<Rule> =
                 old.rules.into_iter().filter(|rule| !matches!(rule, Rule::System { .. })).collect();
@@ -376,12 +409,23 @@ impl Catalog {
                 scope.systems.iter().map(|system| Rule::System { system: system.clone() });
             let of_rules: BTreeSet<i64> = of_rules.into_iter().collect();
             let removed: BTreeSet<i64> = scope.removed.iter().copied().chain(left_out).collect();
-            let choice = Choice {
+            Ok(Choice {
                 rules: systems.chain(others).collect(),
                 added: scope.added.iter().copied().filter(|id| !of_rules.contains(id)).collect(),
                 removed: removed.into_iter().collect(),
-            };
-            self.set_choice(id, &choice)
+            })
+        })
+    }
+
+    /// The destination keeps a choice of [`Catalog::choice_with`] for later updates. Its rules
+    /// other than whole consoles are those of now, as a tag may have a new name.
+    pub(crate) fn keep_choice(&self, id: i64, choice: Choice) -> Result<()> {
+        self.batch(|| {
+            let is_system = |rule: &Rule| matches!(rule, Rule::System { .. });
+            let now =
+                self.destination(id)?.choice.rules.into_iter().filter(|rule| !is_system(rule));
+            let rules = choice.rules.into_iter().filter(is_system).chain(now).collect();
+            self.set_choice(id, &Choice { rules, ..choice })
         })
     }
 

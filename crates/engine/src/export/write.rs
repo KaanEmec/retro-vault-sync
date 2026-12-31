@@ -107,23 +107,27 @@ fn work(
         Err(_) => OperationState::Interrupted,
     };
     vault.catalog.set_operation(operation, state, &report)?;
-    if state == OperationState::Done {
-        noted(vault, operation, &stored)?;
-    }
+    noted(vault, operation, &stored)?;
     result.map(|()| report)
 }
 
-/// An update was written: what it chose is what waits no longer, and the games that the person
-/// ticked in its review go there next time, too (D-116). With several apps, only once each app of
-/// the same start is done without a file that failed.
+/// An update came to its end: the games that the person ticked in its review go there next time,
+/// too (D-116), also when a file failed. What it chose waits no longer once no file failed. With
+/// several apps, each app of the same start has to be there.
 fn noted(vault: &Vault, operation: i64, stored: &Stored) -> Result<()> {
     let Some(update) = &stored.request.update else { return Ok(()) };
     let states = vault.catalog.states_begun_with(operation, &stored.earlier)?;
-    if states.iter().any(|state| *state != OperationState::Done) {
+    let ended = |state: &_| matches!(state, OperationState::Done | OperationState::Partial);
+    if !states.iter().all(ended) {
         return Ok(());
     }
     vault.catalog.batch(|| {
-        vault.catalog.keep_choice(update.destination, &stored.request.scope)?;
+        if let Some(choice) = stored.choice.clone() {
+            vault.catalog.keep_choice(update.destination, choice)?;
+        }
+        if states.contains(&OperationState::Partial) {
+            return Ok(());
+        }
         vault.catalog.note_exported(update.destination, &stored.request.scope)
     })
 }

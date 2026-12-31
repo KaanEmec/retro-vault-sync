@@ -25,8 +25,12 @@ pub enum Found {
     /// No remembered destination.
     New,
     /// This remembered destination, by the token of its last export. Its place may have changed,
-    /// such as for a renamed card: [`move_here`] notes it once the person goes on.
+    /// such as for a renamed card: [`move_here`] notes it without a question.
     Remembered(i64),
+    /// The mark of this destination elsewhere than its place, on another drive or while its own
+    /// card is still there: a clone, or the same card at a computer that gives it another id. Ask
+    /// before it moves.
+    Twin { of: i64 },
     /// A record that can't prove which card this is, at what looks like this destination: a copy
     /// made before its last export, a card from an earlier version, or another vault's record.
     /// Ask whether it is this destination or a copy.
@@ -89,7 +93,11 @@ pub fn remember_export(vault: &Vault, operation: i64, name: &str) -> Result<i64>
         }
         let app = Request { scope: Scope::default(), answers: Default::default(), ..request };
         let apps = std::slice::from_ref(&app);
-        catalog.add_destination(name, &volume, &app.root, token.as_deref(), apps, &choice)
+        let id =
+            catalog.add_destination(name, &volume, &app.root, token.as_deref(), apps, &choice)?;
+        // The report can be opened long after the export.
+        catalog.note_added_since(id, &found.started_at)?;
+        Ok(id)
     })
 }
 
@@ -125,11 +133,17 @@ pub fn move_here(vault: &Vault, destination: i64, folder: &Path) -> Result<Vec<P
     {
         return Err(taken(other));
     }
-    let token = match header(folder) {
-        Header::Written { vault: by, token } if by == vault.id() => token,
-        _ => None,
+    let (is_ours, token) = match header(folder) {
+        Header::Written { vault: by, token } if by == vault.id() => (true, token),
+        _ => (false, None),
     };
-    vault.catalog.move_destination(destination, &here, folder, token.as_deref())
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        if !is_ours {
+            catalog.forget_games(destination)?;
+        }
+        catalog.move_destination(destination, &here, folder, token.as_deref())
+    })
 }
 
 /// The person says, in the report of an export to the place of a remembered destination, that its
@@ -155,6 +169,13 @@ pub fn move_to_export(vault: &Vault, destination: i64, operation: i64) -> Result
         let mount = now.map_or(old.volume.mount, |now| now.mount);
         let volume = Volume { id: identity.volume, mount };
         catalog.move_destination(destination, &volume, &request.root, token.as_deref())?;
+        // What is on this card is what this export put there. A file that failed isn't told apart,
+        // so then every game waits for the update, which looks.
+        catalog.forget_games(destination)?;
+        if found.state == OperationState::Done {
+            catalog.note_exported(destination, &request.scope)?;
+            catalog.note_added_since(destination, &found.started_at)?;
+        }
         Ok(())
     })
 }
@@ -294,7 +315,13 @@ fn recognise_on(vault: &Vault, folder: &Path, here: &Volume) -> Result<Found> {
         && ours
         && let Some(found) = destinations.iter().find(|d| d.token.as_ref() == Some(token))
     {
-        return Ok(Found::Remembered(found.id));
+        // Nothing moves at its own place. A renamed card isn't at the old one any more.
+        let is_card =
+            found.root == folder || found.volume.id == here.id && card(vault, found) != Card::Ready;
+        return Ok(match is_card {
+            true => Found::Remembered(found.id),
+            false => Found::Twin { of: found.id },
+        });
     }
     let same_drive = at_place(&destinations, folder, here);
     if header == Header::Missing {

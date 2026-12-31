@@ -164,39 +164,35 @@ pub struct Waiting {
     pub changed: usize,
 }
 
-/// Every remembered destination, with what waits for it and whether its card is there.
+/// Every remembered destination, with what waits for it and whether its card is there. With a
+/// handle of its own, because counting and a slow card must not hold up the window.
 pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
-    app.read(|vault| {
-        let one = |found: engine::catalog::destinations::Destination| -> Result<Remembered> {
-            let waiting = vault.catalog.waiting(found.id)?;
-            let systems = found.choice.rules.iter().filter_map(|rule| match rule {
-                Rule::System { system } => Some(system.clone()),
-                _ => None,
-            });
-            Ok(Remembered {
-                card: match destinations::card(vault, &found) {
-                    Card::Ready => "ready",
-                    Card::Away => "away",
-                    Card::NoRecord => "no_record",
-                    Card::OtherMark => "other_mark",
-                    Card::NoMark => "no_mark",
-                },
-                id: found.id,
-                apps: found.apps.iter().map(|app| app.target.clone()).collect(),
-                systems: systems.collect(),
-                single_games: found.choice.added.len(),
-                exported_at: found.exported_at,
-                waiting: Waiting {
-                    added: waiting.added,
-                    gone: waiting.gone,
-                    changed: waiting.changed,
-                },
-                name: found.name,
-                path: found.root,
-            })
-        };
-        vault.catalog.destinations()?.into_iter().map(one).collect()
-    })
+    let vault = app.vault()?;
+    let one = |found: engine::catalog::destinations::Destination| -> Result<Remembered> {
+        let waiting = vault.catalog.waiting(found.id)?;
+        let systems = found.choice.rules.iter().filter_map(|rule| match rule {
+            Rule::System { system } => Some(system.clone()),
+            _ => None,
+        });
+        Ok(Remembered {
+            card: match destinations::card(&vault, &found) {
+                Card::Ready => "ready",
+                Card::Away => "away",
+                Card::NoRecord => "no_record",
+                Card::OtherMark => "other_mark",
+                Card::NoMark => "no_mark",
+            },
+            id: found.id,
+            apps: found.apps.iter().map(|app| app.target.clone()).collect(),
+            systems: systems.collect(),
+            single_games: found.choice.added.len(),
+            exported_at: found.exported_at,
+            waiting: Waiting { added: waiting.added, gone: waiting.gone, changed: waiting.changed },
+            name: found.name,
+            path: found.root,
+        })
+    };
+    vault.catalog.destinations()?.into_iter().map(one).collect()
 }
 
 /// Remembers the destination of an export in Activity. Returns its id.
@@ -213,6 +209,7 @@ pub fn recognise_destination(app: &App, path: PathBuf) -> Result<KnownPlace> {
         let (found, id) = match destinations::recognise(vault, &path)? {
             Found::New => ("new", None),
             Found::Remembered(id) => ("remembered", Some(id)),
+            Found::Twin { of } => ("twin", Some(of)),
             Found::Copy { of } => ("copy", Some(of)),
             Found::SetUpAgain { of } => ("set_up_again", Some(of)),
         };
@@ -242,9 +239,10 @@ pub fn move_destination_to_export(app: &App, destination_id: i64, operation_id: 
 }
 
 /// How many remembered destinations have something waiting, counted from the vault alone, for
-/// the header. Reads no card.
+/// the header. Reads no card. With a handle of its own: in a large vault it takes long enough to
+/// hold up the window otherwise.
 pub fn destinations_waiting(app: &App) -> Result<usize> {
-    app.read(|vault| Ok(vault.catalog.destinations_waiting()?))
+    Ok(app.vault()?.catalog.destinations_waiting()?)
 }
 
 /// Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
