@@ -38,7 +38,7 @@ impl Source {
     }
 
     fn launched(&self, path: &str) -> Game {
-        self.grouped.launched(&self.scan, path).unwrap()
+        self.grouped.launched(&self.scan, path, false).unwrap()
     }
 }
 

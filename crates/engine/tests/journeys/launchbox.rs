@@ -345,6 +345,26 @@ fn a_program_comes_in_with_its_own_folder() {
     assert_eq!(parts, ["Tide/Tide.exe", "Tide/data/level.dat", "start.exe"]);
 }
 
+/// The grouping sees two games in the folder, or one that lacks the settings beside it.
+#[test]
+fn a_folder_that_launchbox_has_as_a_game_stays_one() {
+    let list = game_row("a1", "Reef", r"..\Programs\Reef")
+        + &game_row("a2", "Sea", r"..\Programs\Sea\Sea.exe");
+    let files = [
+        "Programs/Reef/one.chd",
+        "Programs/Reef/two.iso",
+        "Programs/Sea/Sea.exe",
+        "Programs/Sea/data/film.iso",
+    ];
+    let drive = drive_with(&[("Windows", list)], &files);
+    let source = read(&drive.path().join("LaunchBox"), None);
+    assert_eq!(codes(&source), ["root-folder"]);
+    let (_dir, vault) = new_vault();
+    assert_eq!(import(&vault, &source).games_added, 2);
+    let parts = |title: &str| game(&vault, title).parts.len();
+    assert_eq!((parts("Reef"), parts("Sea")), (2, 2));
+}
+
 /// Disc 2 is on another drive, and disc 3 should be there too.
 #[test]
 fn a_disc_on_another_drive_keeps_its_title_and_a_missing_one_is_no_game() {

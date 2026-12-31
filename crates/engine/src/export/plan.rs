@@ -70,12 +70,15 @@ pub(super) fn build(
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
     let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
     let (mut notices, blockers) = (look.notices, look.blockers);
+    if target.keeps_only_games() {
+        notices.insert(0, Notice::OnlyGames);
+    }
     let rules: Vec<_> = drives.iter().map(|on| name_rules(&on.file_system, target)).collect();
     let common = common_rules(&rules);
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
-        let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
+        let (drafts, losses) = gather(catalog, &request, target, folders, &common, progress)?;
         let checker = Checker::new(catalog, target, arcade)?;
         let hashes = set_hashes(catalog, &checker, &drafts)?;
         Ok((drafts, losses, checker, hashes))
@@ -116,6 +119,8 @@ pub(super) fn build(
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     drop(destination);
+    let renamed = records.games_under_other_names(&files);
+    notices.extend((renamed > 0).then_some(Notice::OtherNames { games: renamed }));
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {
             games[game].is_new = true;
@@ -182,6 +187,8 @@ fn check(
             checker.add_set(&draft.game);
         }
     }
+    let shown = drafts.iter().filter(|draft| draft.game.excluded.is_none() && !draft.game.needed);
+    checker.same_names(shown.map(|draft| (&draft.game, &draft.choices[..])));
     for (draft, lost_names) in drafts.iter().zip(lost_names) {
         let game = &draft.game;
         match (&game.excluded, draft.folder) {
