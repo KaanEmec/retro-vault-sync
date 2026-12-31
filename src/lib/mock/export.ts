@@ -1,5 +1,6 @@
 import type { Api } from '../api'
 import type * as T from '../types'
+import { launchersAt } from './collections'
 import { MB, shown, systems, titleOf, type MockGame } from './games'
 import { startOperation } from './operations'
 import { gamesNeeding, systemFileRows } from './system-files'
@@ -221,7 +222,8 @@ export function exportApi(world: World): ExportApi {
     drives: async () => [...world.drives],
     async inspectDestination(path) {
       const drive = world.drives.find((drive) => drive.path === path)
-      const prepared = path === '/Volumes/RETRO'
+      const others = launchersAt(path, 'es-de')
+      const prepared = path === '/Volumes/RETRO' || others.length > 0
       return {
         path,
         name: drive?.name ?? path.split('/').at(-1)!,
@@ -231,9 +233,11 @@ export function exportApi(world: World): ExportApi {
         detected: prepared
           ? {
               targetId: 'es-de-linux',
+              product: 'es-de',
               name: 'ES-DE',
               version: '3.4.0',
               evidence: ['ES-DE/gamelists', 'ROMs'],
+              others,
             }
           : null,
         problem: drive && !drive.online ? 'offline' : null,

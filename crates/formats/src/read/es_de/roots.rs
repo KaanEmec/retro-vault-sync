@@ -1,5 +1,6 @@
 //! Where ES-DE, EmuDeck and RetroDECK keep games, lists and artwork. Every one of these
-//! folders can be moved, so the settings come before the usual places.
+//! folders can be moved, so the settings come before the usual places. Cannoli can move only
+//! its games.
 
 use super::super::{ReadError, carry, note, parts, read_file};
 use crate::detect::Found;
@@ -68,6 +69,7 @@ pub fn folder_settings(home: &Path, product: &str) -> BTreeMap<String, PathBuf> 
     let mut values = match product {
         "emudeck" => emudeck_settings(home),
         "retrodeck" => retrodeck_settings(&home.join(RETRODECK).join("retrodeck")),
+        "cannoli" => cannoli_settings(home),
         _ => return BTreeMap::new(),
     };
     if product == "emudeck"
@@ -193,6 +195,49 @@ fn retrodeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
         media,
         saves: None,
     })
+}
+
+/// The folder with Cannoli's games, which its advanced settings can move.
+pub(in crate::read) fn cannoli_games(
+    found: &Found,
+    notes: &mut Vec<Note>,
+) -> Result<Option<PathBuf>, ReadError> {
+    let home = &found.root;
+    if let Some((configured, folder)) = taken_by_name(home, &found.product) {
+        let text = format!(
+            "The settings keep the games in {configured}. This folder was read for it, because \
+             the folders have the same name. Check that these are the right games."
+        );
+        notes.push(note("assumed-folders", &folder, text));
+    }
+    let settings = cannoli_settings(home);
+    let places = Places { found, home };
+    settings.get("rom_directory").map(|folder| places.locate("games", folder)).transpose()
+}
+
+fn cannoli_settings(home: &Path) -> Values {
+    let by_name = taken_by_name(home, "cannoli").map(|(_, folder)| folder.display().to_string());
+    let folder = by_name.or_else(|| rom_directory(home));
+    folder.map(|folder| ("rom_directory".into(), folder)).into_iter().collect()
+}
+
+fn rom_directory(home: &Path) -> Option<String> {
+    let json = read_file(&home.join("Config/settings.json")).ok()?;
+    let json: serde_json::Value = serde_json::from_slice(&json).ok()?;
+    let folder = json["rom_directory"].as_str()?.trim();
+    (!folder.is_empty()).then(|| folder.into())
+}
+
+/// `/storage/1A2B-3C4D/Cannoli/Games` in Cannoli's settings, and the `Games` below a chosen folder
+/// `Cannoli` that is taken for it. Nothing here can tell whether it is on another storage of the
+/// device, so the person has to hear about it.
+pub fn taken_by_name(home: &Path, product: &str) -> Option<(String, PathBuf)> {
+    let configured = rom_directory(home).filter(|_| product == "cannoli")?;
+    let name = home.file_name()?.to_string_lossy();
+    let (_, inside) = configured.split_once(&format!("/{name}/"))?;
+    let folder = home.join(inside.split('/').collect::<PathBuf>());
+    let is_guess = folder.is_dir() && !Path::new(&configured).is_dir();
+    is_guess.then_some((configured, folder))
 }
 
 /// Finds folders that the settings of another computer may name.

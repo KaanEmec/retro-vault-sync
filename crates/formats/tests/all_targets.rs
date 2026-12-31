@@ -88,7 +88,9 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
         add(path, "mine,Mine\n");
     }
     if let Some(path) = target.field(Field::Emulator).and_then(|rule| rule.file.as_ref()) {
-        add(path, "mine=1\n");
+        for game in games {
+            add(&place(target, path, game), "mine=1\n");
+        }
     }
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
@@ -153,7 +155,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let start = start.replace('\\', "/");
             paths.iter().filter_map(|path| path.strip_prefix(&start)).map(Into::into).collect()
         }
-        Writer::Minui => minui::parse_map(bytes).into_iter().map(|line| line.file).collect(),
+        Writer::Minui => minui::parse_map(minui::Launcher::Minui, bytes)
+            .into_iter()
+            .map(|line| line.file)
+            .collect(),
         Writer::SteamRomManager => {
             let start = format!("{root}/{roms}/");
             let items = steam_srm::read(bytes).unwrap();
@@ -222,7 +227,13 @@ fn broken_promise(target: &Target) -> Option<String> {
             Writer::Minui => {
                 let name = entry.rsplit('/').next().unwrap_or(entry);
                 let title = &game.fields[&Field::Title];
-                (name, !title.is_empty() && *title != minui::display_name(name))
+                let titled = match target.id.as_str() {
+                    // It names a game with discs after its folder, and any other title than the
+                    // whole file name gets a line.
+                    "cannoli" => name.rsplit_once('.').is_some_and(|(stem, _)| title != stem),
+                    _ => *title != minui::display_name(name),
+                };
+                (name, !title.is_empty() && titled)
             }
             // The type of the file isn't in the list.
             Writer::AttractMode => (paths::file_stem(entry), true),
@@ -254,6 +265,8 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
     if !target.media.iter().any(|slot| has_tag(&slot.name)) {
         return None;
     }
+    // Recalbox itself writes paths without `./`.
+    let start = if target.product == "recalbox" { "" } else { "./" };
     let text = |path: &str| String::from_utf8_lossy(&files[path]).into_owned();
     let mut lists: HashMap<String, String> = HashMap::new();
     for game in games {
@@ -262,7 +275,7 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
         let roms = place(target, &target.roms.path, game);
         for (_, path) in &game.media {
             let below = path.strip_prefix(&format!("{roms}/")).unwrap_or(path);
-            if !list.contains(&format!(">./{}<", below.replace('&', "&amp;"))) {
+            if !list.contains(&format!(">{start}{}<", below.replace('&', "&amp;"))) {
                 return Some(format!("no tag for {path}"));
             }
         }

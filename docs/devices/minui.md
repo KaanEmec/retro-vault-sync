@@ -4,6 +4,28 @@
 
 [All supported devices](../devices.md)
 
+## Cannoli
+
+Not tried. Runs on: Android. Rules taken from version: 1.9.1. [Rule file](../../data/rules/cannoli.toml).
+
+### Before you export
+
+- Close Cannoli on the device.
+
+### After the export
+
+- Start Cannoli again.
+
+### Games not showing up?
+
+- Choose Cannoli's own folder, which holds Roms, Art and Config.
+- Cannoli lists every file. A game with many files, such as a GDI image or an installed DOS game, becomes a folder with all of them. As CHD or ZIP it is one game.
+- Cannoli has no emulator of its own for some consoles, such as N64 and PS2. Install an app for them.
+
+### Not established
+
+- Whether Cannoli looks for new games in every console folder when it starts.
+
 ## MinUI
 
 Not tried. Runs on: a device's card or drive. Rules taken from version: 20251127-1. [Rule file](../../data/rules/minui.toml).

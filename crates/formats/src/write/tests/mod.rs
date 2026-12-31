@@ -4,6 +4,7 @@ mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod recalbox_write;
 
 use super::*;
 use crate::model::{MediaType, Moved};

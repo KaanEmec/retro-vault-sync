@@ -3,8 +3,8 @@
 use super::handheld::has_arcade_names;
 use super::{emulator, shown};
 use crate::attract;
-use crate::gamelist::Dialect;
-use crate::minui::{self, MapEntry, display_name};
+use crate::gamelist::{self, Dialect};
+use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field};
 use crate::rules::{Target, Writer};
 use crate::steam_srm;
@@ -25,6 +25,9 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
     let Some(value) = game.fields.get(&field).filter(|value| !value.is_empty()) else {
         return Kept::Same;
     };
+    if gamelist::has_no_form(target, game, field) {
+        return Kept::Nothing;
+    }
     let by_list = || Dialect::of(&target.product).shown(field, value);
     let there = match target.writer {
         _ if matches!(field, Field::Emulator | Field::Core) => {
@@ -38,7 +41,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
             has_arcade_names(game).then(|| value.clone())
         }
         Writer::ImgsFolder => return Kept::Perhaps,
-        Writer::Minui if field == Field::Title => Some(map_title(target, game, value)),
+        Writer::Minui if field == Field::Title => map_title(target, game, value),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
         Writer::AttractMode if field != Field::Description => {
             attract::read_value(field, &attract::shown_value(field, value))
@@ -57,10 +60,18 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
     }
 }
 
-fn map_title(target: &Target, game: &ExportGame, title: &str) -> String {
-    let file = shown(target, &game.entry).name.to_string();
-    let label = display_name(&file);
-    let entry = MapEntry { file, title: Some(title.into()), hidden: false };
-    let map = minui::render_map(&[], &[entry]);
-    minui::parse_map(&map.bytes).pop().map_or(label, |line| line.title)
+fn map_title(target: &Target, game: &ExportGame, title: &str) -> Option<String> {
+    let launcher = Launcher::of(&target.product);
+    let shown = shown(target, &game.entry);
+    let file = shown.name.to_string();
+    if launcher == Launcher::Cannoli && shown.is_folder {
+        return Some(minui::without_brackets(&file));
+    }
+    let label = launcher.display_name(&file);
+    if !launcher.takes_titles_for(&file) {
+        return (label == title).then_some(label);
+    }
+    let entry = MapEntry { file, title: Some(title.into()), ..MapEntry::default() };
+    let map = minui::render_map(launcher, &[], &[entry]);
+    Some(minui::parse_map(launcher, &map.bytes).pop().map_or(label, |line| line.title))
 }

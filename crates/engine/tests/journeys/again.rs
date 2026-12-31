@@ -108,7 +108,8 @@ fn a_card_of_the_app_asks_only_about_what_was_changed_on_it() {
     assert_ne!(changed, text);
     fs::write(&list, changed).unwrap();
     let covers = card.path().join("ES-DE/downloaded_media/gba/covers");
-    let cover = fs::read_dir(covers).unwrap().next().unwrap().unwrap().path();
+    let mut covers = fs::read_dir(covers).unwrap().map(|entry| entry.unwrap().path());
+    let cover = covers.find(|path| path.is_file()).unwrap();
     fs::write(&cover, png(120, 120, [9, 9, 9])).unwrap();
     let asked = ask();
     let [(Some(a), title), (Some(b), picture)] = &asked[..] else { panic!("{asked:?}") };

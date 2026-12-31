@@ -4,13 +4,14 @@ use super::super::note;
 use super::super::read_file;
 use super::files::{self, Files};
 use super::layout::Layout;
+use super::recalbox;
 use crate::model::{SourceLibrary, SourceSystem};
 use crate::systems;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Found {
-    /// Folder name as the launcher knows it, which is the key in its settings files.
+    /// The console's name in the launcher's settings files, mostly that of its folder.
     pub name: String,
     /// Name in the library, with the game folder in front when it isn't the usual one.
     pub folder: String,
@@ -68,6 +69,18 @@ pub(super) fn find(
                 path: path.clone(),
                 system,
             });
+            // Each port of Recalbox is a system with a list of its own.
+            if product == "recalbox" && name == "ports" {
+                for port in files::sorted(&path) {
+                    let Some(path) = files.find(&path, &port).filter(|path| path.is_dir()) else {
+                        continue;
+                    };
+                    let list = self::list(layout, &port, &path, files, library);
+                    let folder = format!("{folder}/{port}");
+                    found.push(Found { name: recalbox::name_of(&port, true), folder, path, list });
+                }
+            }
+            let name = if product == "recalbox" { recalbox::name_of(&name, false) } else { name };
             found.push(Found { name, folder, path, list });
         }
     }
