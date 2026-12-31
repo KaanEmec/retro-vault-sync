@@ -67,8 +67,12 @@ impl Game {
 
 /// What LaunchBox starts for a row. For a ScummVM game that can be only the folder of its data.
 fn starts(row: &Record) -> &str {
-    let file = row.get("ApplicationPath");
-    if file.is_empty() { row.get("ScummVMGameDataFolderPath") } else { file }
+    data_folder(row).unwrap_or(row.get("ApplicationPath"))
+}
+
+fn data_folder(row: &Record) -> Option<&str> {
+    let (file, data) = (row.get("ApplicationPath"), row.get("ScummVMGameDataFolderPath"));
+    (!data.is_empty() && (file.is_empty() || is_emulator(file))).then_some(data)
 }
 
 /// An emulator of `Data/Emulators.xml`.
@@ -421,7 +425,15 @@ fn listed<'a>(games: &'a [Game], places: &Places) -> Listed<'a> {
     let files = games.iter().flat_map(of_game);
     files
         .filter_map(|(written, id)| Some((places.locate(written).file()?.to_path_buf(), id)))
+        .filter(|(file, _)| places.is_there(file))
         .collect()
+}
+
+/// DOSBox or ScummVM itself. Its folder has the emulator, and perhaps every game.
+fn is_emulator(path: &str) -> bool {
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path).to_lowercase();
+    let is_known = |stem: &str| stem.starts_with("dosbox") || stem == "scummvm";
+    name.strip_suffix(".exe").is_some_and(is_known)
 }
 
 fn is_program(path: &str) -> bool {
@@ -440,7 +452,7 @@ fn is_playlist(name: &str) -> bool {
     descriptors::kind_of(name) == Some(Kind::M3u)
 }
 
-/// The folder that LaunchBox gives to a game can hold more than a person expects.
+/// The folder of a program can hold more than a person expects.
 fn root_note(game: &Game, root: &Path) -> Note {
     let title = game.record.get("Title");
     let mut folders = vec![root.to_path_buf()];
@@ -452,7 +464,7 @@ fn root_note(game: &Game, root: &Path) -> Note {
         folders.extend(inside.filter(|path| !path.is_symlink()));
     }
     let folder = root.display();
-    let text = format!("{title} comes in with all of its root folder {folder}: {files} files.");
+    let text = format!("{title} brings the whole folder {folder}. Files in it: {files}.");
     note("root-folder", &game.list, text)
 }
 
@@ -536,10 +548,10 @@ impl Context<'_> {
         let apps = game.apps.iter().filter(|app| launched(app)).map(|app| (Some(app), app));
         for (app, row) in std::iter::once((None, &game.record)).chain(apps) {
             let written = starts(row);
-            let is_data = row.get("ApplicationPath").is_empty();
+            let is_data = data_folder(row).is_some();
             // A game can be a folder. Asking the drive about every file would be slow.
             let holds_more = |path: &Path| match is_data {
-                true => !self.is_own(game, path),
+                true => self.places.is_shared(path) || !self.is_own(game, path, path),
                 false => file_type(path).is_empty() && self.places.is_shared(path),
             };
             let disc = app.and_then(disc_of);
@@ -550,17 +562,18 @@ impl Context<'_> {
                 Place::Here(path) => {
                     let is_there = self.places.is_there(&path);
                     let whole = is_there.then(|| self.whole_folder(game, row, &path)).flatten();
-                    let is_root = is_program(written) && whole.as_deref() != path.parent();
-                    let root = whole.clone().filter(|_| is_root);
+                    let root = whole.clone().filter(|_| is_program(written));
                     let is_alone = is_there && whole.is_none() && needs_folder(&path);
                     let path = whole.unwrap_or(path);
-                    match started.iter_mut().find(|known| known.path == path) {
-                        Some(known) => {
+                    // Another program in the folder of the game is a part of it.
+                    match started.iter_mut().find(|known| path.starts_with(&known.path)) {
+                        Some(known) if known.path == path => {
                             known.disc = known.disc.or(disc);
                             if known.app.is_none() {
                                 known.row = row;
                             }
                         }
+                        Some(_) => {}
                         None => {
                             left_out.programs.extend(is_alone.then(|| path.clone()));
                             notes.extend(root.map(|root| root_note(game, &root)));
@@ -605,6 +618,10 @@ impl Context<'_> {
         let Some(folder) = playlist.parent().filter(|_| is_playlist(&name)) else {
             return Vec::new();
         };
+        let inside = playlist.join(&*name);
+        // `Voyage.m3u/Voyage.m3u`
+        let (playlist, folder) =
+            if inside.is_file() { (&*inside, playlist) } else { (playlist, folder) };
         let bytes = std::fs::read(playlist).unwrap_or_default();
         let discs = descriptors::parse(Kind::M3u, &name, &bytes).unwrap_or_default();
         let discs = discs.iter().filter_map(|disc| {
@@ -617,12 +634,13 @@ impl Context<'_> {
         discs.filter(|disc| is_near(disc) && self.places.is_there(disc)).collect()
     }
 
-    /// Whether nothing else that LaunchBox knows lies in a folder.
-    fn is_own(&self, game: &Game, folder: &Path) -> bool {
+    /// Whether nothing else that LaunchBox knows lies in a folder. Two entries can start one
+    /// `file`, or have the folder itself as their game.
+    fn is_own(&self, game: &Game, file: &Path, folder: &Path) -> bool {
         let id = game.record.get("ID");
         let below = self.listed.range((folder.to_path_buf(), "")..);
-        let mut below = below.take_while(|(file, _)| file.starts_with(folder));
-        !self.places.is_shared(folder) && below.all(|(_, of)| *of == id)
+        let mut below = below.take_while(|(other, _)| other.starts_with(folder));
+        below.all(|(other, of)| *of == id || other == file || other == folder)
     }
 
     /// The folder that is the whole game, when a file in it only starts it: an installed game
@@ -644,17 +662,33 @@ impl Context<'_> {
             // `Voyage.m3u/Voyage.m3u`
             title if title == folder_name => above(1),
             title if is_program(title) => {
-                let is_old = matches!(self.system, Some("dos" | "scummvm"));
-                if !is_old && !row.get("CommandLine").is_empty() {
-                    // The program is a launcher such as Steam, and its folder isn't the game.
+                if is_emulator(title) {
                     return None;
                 }
+                let is_free = |folder: &&Path| self.is_own(game, file, folder);
+                let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
                 let root = self.places.locate(game.record.get("RootFolder"));
                 let root = root.file().filter(|root| file.starts_with(root) && file != *root);
-                let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
-                let beside = above(1).filter(|_| is_old || stem == folder_name);
-                let mut folders = root.into_iter().chain(beside);
-                return folders.find(|folder| self.is_own(game, folder)).map(Path::to_path_buf);
+                let root = root.filter(|root| {
+                    let key = names::title_key(&name(root));
+                    let is_named = [stem, game.record.get("Title")]
+                        .iter()
+                        .any(|name| names::title_key(name) == key);
+                    is_free(root)
+                        && match is_named {
+                            true => !self.places.is_shared_by_name(root),
+                            false => !self.places.is_shared(root),
+                        }
+                });
+                // A program with a command line can be a launcher such as Steam, whose folder
+                // isn't the game.
+                let is_old = matches!(self.system, Some("dos" | "scummvm"));
+                let is_named = stem == folder_name && row.get("CommandLine").is_empty();
+                let beside = || {
+                    let beside = above(1).filter(|_| is_old || is_named).filter(is_free);
+                    beside.filter(|folder| !self.places.is_shared(folder))
+                };
+                return root.or_else(beside).map(Path::to_path_buf);
             }
             _ => None,
         };

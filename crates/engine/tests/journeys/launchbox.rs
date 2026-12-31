@@ -336,7 +336,7 @@ fn a_program_comes_in_with_its_own_folder() {
     ];
     let drive = drive_with(&[("Windows", list)], &files);
     let source = read(&drive.path().join("LaunchBox"), None);
-    assert_eq!(codes(&source), ["program-alone"]);
+    assert_eq!(codes(&source), ["root-folder", "program-alone"]);
     let (_dir, vault) = new_vault();
     assert_eq!(import(&vault, &source).games_added, 2);
     let mut parts: Vec<String> =
@@ -424,6 +424,27 @@ fn a_listed_track_brings_the_sheet_that_names_it() {
     assert_eq!(games(&vault).len(), 2);
 }
 
+/// LaunchBox lists the tracks of both discs, and each has a sheet.
+#[test]
+fn two_discs_that_are_listed_by_a_track_are_one_game() {
+    let list = game_row("a1", "Quest", r"..\Roms\qa.bin")
+        + &row(r"..\Roms\qa.bin", "<Disc>1</Disc>")
+        + &row(r"..\Roms\qb.bin", "<Disc>2</Disc>");
+    let drive = drive_with(&[("Sony Playstation", list)], &["Roms/qa.bin", "Roms/qb.bin"]);
+    for name in ["qa", "qb"] {
+        let sheet =
+            format!("FILE \"{name}.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n");
+        fixtures::write(drive.path(), &format!("Roms/{name}.cue"), sheet.as_bytes());
+    }
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let (_dir, vault) = new_vault();
+    assert_eq!(import(&vault, &source).games_added, 1);
+    let parts: Vec<(Option<u32>, String)> =
+        game(&vault, "Quest").parts.iter().map(|part| (part.disc, part.name.clone())).collect();
+    let expected = [(1, "qa.cue"), (1, "qa.bin"), (2, "qb.cue"), (2, "qb.bin")];
+    assert_eq!(parts, expected.map(|(disc, name)| (Some(disc), name.to_string())));
+}
+
 #[test]
 fn a_listed_playlist_brings_discs_that_lie_outside_its_folder() {
     let list = game_row("a1", "Quest", r"..\Roms\m3u\Quest.m3u");
@@ -437,6 +458,18 @@ fn a_listed_playlist_brings_discs_that_lie_outside_its_folder() {
     let parts: Vec<String> =
         game(&vault, "Quest").parts.iter().map(|part| part.name.clone()).collect();
     assert_eq!(parts, ["m3u/Quest.m3u", "discs/A.chd", "discs/B.chd"]);
+
+    // A folder with the name of its playlist is the game.
+    std::fs::remove_dir_all(drive.path().join("Roms/m3u")).unwrap();
+    let playlist = "Roms/m3u/Quest.m3u/Quest.m3u";
+    fixtures::write(drive.path(), playlist, b"../../discs/A.chd\n../../discs/B.chd\n");
+    let source = read(&drive.path().join("LaunchBox"), None);
+    let (_dir, vault) = new_vault();
+    import(&vault, &source);
+    let mut parts: Vec<String> =
+        game(&vault, "Quest").parts.iter().map(|part| part.name.clone()).collect();
+    parts.sort();
+    assert_eq!(parts, ["discs/A.chd", "discs/B.chd", "m3u/Quest.m3u/Quest.m3u"]);
 }
 
 #[test]
