@@ -10,6 +10,7 @@ pub(crate) use platforms::console_folders;
 pub use platforms::platform_there;
 
 use super::{ReadError, files_in, folders_in, note, read_file};
+use crate::descriptors::{self, Kind};
 use crate::detect::Found;
 use crate::gamelist::xml;
 use crate::launchbox::{self as rules, GAME_FIELDS, values};
@@ -20,7 +21,7 @@ use crate::names;
 use crate::paths::slashed;
 use media::{Names, Shelf};
 use places::{Place, Places};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// One record of a LaunchBox file: its element name and its children as text, in order.
@@ -64,9 +65,14 @@ impl Game {
     /// What LaunchBox can start as this game: its own file, then its discs and versions.
     fn started(&self) -> impl Iterator<Item = &str> {
         let apps = self.apps.iter().filter(|app| launched(app));
-        std::iter::once(self.record.get("ApplicationPath"))
-            .chain(apps.map(|app| app.get("ApplicationPath")))
+        std::iter::once(&self.record).chain(apps).map(starts)
     }
+}
+
+/// What LaunchBox starts for a row. For a ScummVM game that can be only the folder of its data.
+fn starts(row: &Record) -> &str {
+    let file = row.get("ApplicationPath");
+    if file.is_empty() { row.get("ScummVMGameDataFolderPath") } else { file }
 }
 
 /// An emulator of `Data/Emulators.xml`.
@@ -111,29 +117,32 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     for game in &games {
         by_platform.entry(&game.platform).or_default().push(game);
     }
-    let programs = programs(&games, &places);
+    let listed = listed(&games, &places);
     let mut keys: HashMap<String, String> = HashMap::new();
     let empty = PlatformRow::default();
     for (platform, games) in &by_platform {
         let row = platforms.get(&platform.to_lowercase()).unwrap_or(&empty);
         let scrape_as = Some(row.scrape_as.as_str()).filter(|s| !s.is_empty());
         let system = rules::system(platform, scrape_as).map(|system| system.id.to_string());
-        let context = Context { places: &places, programs: &programs };
+        let context = Context { places: &places, listed: &listed, system: system.as_deref() };
         let mut left_out = LeftOut::default();
         let started: Vec<Vec<Started>> = games
             .iter()
             .map(|game| context.started(game, &mut left_out, &mut library.notes))
             .collect();
-        let files: Vec<&Path> = started.iter().flatten().map(|file| &*file.path).collect();
+        let files = started.iter().flatten().map(|file| file.path.clone());
+        let files: Vec<PathBuf> =
+            files.flat_map(|file| [context.discs_of(&file), vec![file]].concat()).collect();
         let folders = places::folders(&files);
         let systems: Vec<SourceSystem> = folders
             .iter()
             .enumerate()
             .map(|(at, path)| SourceSystem {
+                // A number would make "Sony Playstation 2" of the second folder.
                 folder: if at == 0 {
                     platform.to_string()
                 } else {
-                    format!("{platform} {}", at + 1)
+                    format!("{platform} ({})", places::drive(path))
                 },
                 path: path.clone(),
                 system: system.clone(),
@@ -142,7 +151,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         let names: Vec<Names> = games
             .iter()
             .map(|game| {
-                let place = places.locate(game.record.get("ApplicationPath"));
+                let place = places.locate(starts(&game.record));
                 let file = place.file().and_then(Path::file_name);
                 let file = file.map(|name| name.to_string_lossy().into_owned());
                 Names { id: game.record.get("ID"), title: game.record.get("Title"), file }
@@ -408,14 +417,13 @@ impl LeftOut {
     }
 }
 
-/// The programs that LaunchBox starts, with the ID of their game.
-fn programs<'a>(games: &'a [Game], places: &Places) -> Vec<(PathBuf, &'a str)> {
-    let of_game = |game: &'a Game| {
-        let programs = game.started().filter(|written| is_program(written));
-        programs.map(|written| (written, game.record.get("ID"))).collect::<Vec<_>>()
-    };
-    let programs = games.iter().flat_map(of_game);
-    programs
+/// Every file that LaunchBox starts, with the ID of its game.
+type Listed<'a> = BTreeSet<(PathBuf, &'a str)>;
+
+fn listed<'a>(games: &'a [Game], places: &Places) -> Listed<'a> {
+    let of_game = |game: &'a Game| game.started().map(|written| (written, game.record.get("ID")));
+    let files = games.iter().flat_map(of_game);
+    files
         .filter_map(|(written, id)| Some((places.locate(written).file()?.to_path_buf(), id)))
         .collect()
 }
@@ -426,9 +434,31 @@ fn is_program(path: &str) -> bool {
     types.iter().any(|known| known.eq_ignore_ascii_case(file_type))
 }
 
+fn is_playlist(name: &str) -> bool {
+    descriptors::kind_of(name) == Some(Kind::M3u)
+}
+
+/// The folder that LaunchBox gives to a game can hold more than a person expects.
+fn root_note(game: &Game, root: &Path) -> Note {
+    let title = game.record.get("Title");
+    let mut folders = vec![root.to_path_buf()];
+    let mut files = 0;
+    while let Some(folder) = folders.pop() {
+        files += files_in(&folder).len();
+        let inside = folders_in(&folder).into_iter().map(|(_, path)| path);
+        // A link can lead back.
+        folders.extend(inside.filter(|path| !path.is_symlink()));
+    }
+    let folder = root.display();
+    let text = format!("{title} comes in with all of its root folder {folder}: {files} files.");
+    note("root-folder", &game.list, text)
+}
+
 struct Context<'a> {
     places: &'a Places<'a>,
-    programs: &'a [(PathBuf, &'a str)],
+    listed: &'a Listed<'a>,
+    /// The console of the platform.
+    system: Option<&'a str>,
 }
 
 impl Context<'_> {
@@ -503,12 +533,18 @@ impl Context<'_> {
         let mut noted = HashSet::new();
         let apps = game.apps.iter().filter(|app| launched(app)).map(|app| (Some(app), app));
         for (app, row) in std::iter::once((None, &game.record)).chain(apps) {
-            let written = row.get("ApplicationPath");
+            let written = starts(row);
+            let is_data = row.get("ApplicationPath").is_empty();
             let disc = app.and_then(disc_of);
             let (code, text) = match self.places.locate(written) {
+                Place::Here(path) if is_data && !self.is_own(game, &path) => {
+                    ("not-a-file", format!("The folder {written} holds more than this game."))
+                }
                 Place::Here(path) => {
                     let is_there = self.places.is_there(&path);
-                    let whole = is_there.then(|| self.whole_folder(game, &path)).flatten();
+                    let whole = is_there.then(|| self.whole_folder(game, row, &path)).flatten();
+                    let is_root = is_program(written) && whole.as_deref() != path.parent();
+                    let root = whole.clone().filter(|_| is_root);
                     let is_alone = is_there && whole.is_none() && is_program(written);
                     let path = whole.unwrap_or(path);
                     match started.iter_mut().find(|known| known.path == path) {
@@ -520,6 +556,7 @@ impl Context<'_> {
                         }
                         None => {
                             left_out.programs.extend(is_alone.then(|| path.clone()));
+                            notes.extend(root.map(|root| root_note(game, &root)));
                             started.push(Started { app, row, path, disc, is_there });
                         }
                     }
@@ -554,9 +591,36 @@ impl Context<'_> {
         started
     }
 
+    /// The discs that a playlist names, as far as they are there. They can lie outside its
+    /// folder.
+    fn discs_of(&self, playlist: &Path) -> Vec<PathBuf> {
+        let name = playlist.file_name().unwrap_or_default().to_string_lossy();
+        let Some(folder) = playlist.parent().filter(|_| is_playlist(&name)) else {
+            return Vec::new();
+        };
+        let bytes = std::fs::read(playlist).unwrap_or_default();
+        let discs = descriptors::parse(Kind::M3u, &name, &bytes).unwrap_or_default();
+        let discs = discs.iter().filter_map(|disc| {
+            if disc.is_absolute() {
+                return self.places.locate(&disc.path()).file().map(Path::to_path_buf);
+            }
+            Some(self.places.below(folder, &places::parts(&disc.path())))
+        });
+        let is_near = |disc: &PathBuf| disc.components().next() == folder.components().next();
+        discs.filter(|disc| is_near(disc) && self.places.is_there(disc)).collect()
+    }
+
+    /// Whether nothing else that LaunchBox knows lies in a folder.
+    fn is_own(&self, game: &Game, folder: &Path) -> bool {
+        let id = game.record.get("ID");
+        let below = self.listed.range((folder.to_path_buf(), "")..);
+        let mut below = below.take_while(|(file, _)| file.starts_with(folder));
+        !self.places.is_shared(folder) && below.all(|(_, of)| *of == id)
+    }
+
     /// The folder that is the whole game, when a file in it only starts it: an installed game
     /// of a console, or a program in a folder that LaunchBox or its name gives to this game.
-    fn whole_folder(&self, game: &Game, file: &Path) -> Option<PathBuf> {
+    fn whole_folder(&self, game: &Game, row: &Record, file: &Path) -> Option<PathBuf> {
         let name =
             |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         let above = |levels: usize| file.ancestors().nth(levels);
@@ -573,23 +637,21 @@ impl Context<'_> {
             // `Voyage.m3u/Voyage.m3u`
             title if title == folder_name => above(1),
             title if is_program(title) => {
-                let written = game.record.get("RootFolder");
-                let own = self.places.locate(written).file().map(Path::to_path_buf);
-                let own = own.filter(|folder| file.starts_with(folder) && file != folder);
+                let is_old = matches!(self.system, Some("dos" | "scummvm"));
+                if !is_old && !row.get("CommandLine").is_empty() {
+                    // The program is a launcher such as Steam, and its folder isn't the game.
+                    return None;
+                }
+                let root = self.places.locate(game.record.get("RootFolder"));
+                let root = root.file().filter(|root| file.starts_with(root) && file != *root);
                 let stem = title.rsplit_once('.').map_or(title, |(stem, _)| stem);
-                let by_name = above(1).filter(|_| stem == folder_name).map(Path::to_path_buf);
-                let id = game.record.get("ID");
-                let holds_others = |folder: &PathBuf| {
-                    self.programs.iter().any(|(path, of)| *of != id && path.starts_with(folder))
-                };
-                return own
-                    .or(by_name)
-                    .filter(|folder| !self.places.root.starts_with(folder))
-                    .filter(|folder| folder.parent().is_some() && !holds_others(folder));
+                let beside = above(1).filter(|_| is_old || stem == folder_name);
+                let mut folders = root.into_iter().chain(beside);
+                return folders.find(|folder| self.is_own(game, folder)).map(Path::to_path_buf);
             }
             _ => None,
         };
-        folder.filter(|folder| !self.places.root.starts_with(folder)).map(Path::to_path_buf)
+        folder.filter(|folder| !self.places.is_shared(folder)).map(Path::to_path_buf)
     }
 
     /// The media that the game itself names, those found by name, and its documents.
@@ -789,11 +851,13 @@ fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
     let mut notes = Vec::new();
     for entry in entries {
         if let Some(first) = seen.get(&*entry.path) {
-            let text = format!(
-                "{} and {} start the same file, so they come in as one game.",
-                title(first),
-                title(entry)
-            );
+            let (one, other) = (title(first), title(entry));
+            let mut text =
+                format!("{one} and {other} start the same file, so they come in as one game");
+            if first.folder != entry.folder {
+                text += &format!(" of {}, not of {}", first.folder, entry.folder);
+            }
+            text += ".";
             notes.push(note("same-file", &entry.path, text));
         } else {
             seen.insert(&entry.path, entry);

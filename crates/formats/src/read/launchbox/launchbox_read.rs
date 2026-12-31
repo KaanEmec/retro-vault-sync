@@ -900,10 +900,115 @@ fn a_program_brings_its_own_folder_and_no_other() {
     let expected =
         ["Programs/Tide", "Programs/Desktop/start.exe", "Programs/Foam 2", "Programs/Reef"];
     assert_eq!(paths, expected);
-    assert_eq!(codes(&library), ["program-alone"]);
+    assert_eq!(codes(&library), ["root-folder", "program-alone"]);
     // An installed game of a console is its folder.
     let rows = game("b1", "Orbit", r"..\PS3\Orbit\PS3_GAME\USRDIR\EBOOT.BIN");
     let file = "PS3/Orbit/PS3_GAME/USRDIR/EBOOT.BIN";
     let (drive, root) = self::library("Sony Playstation 3", &rows, &[file]);
     assert_eq!(name(&read_at(&root).entries[0].path, drive.path()), "PS3/Orbit");
+}
+
+/// The paths of the entries below the drive, and the codes of the notes.
+fn brought(platform: &str, rows: &[String], files: &[&str]) -> (Vec<String>, Vec<String>) {
+    let (drive, root) = library(platform, &rows.concat(), files);
+    let library = read_at(&root);
+    let paths = library.entries.iter().map(|entry| name(&entry.path, drive.path())).collect();
+    (paths, library.notes.iter().map(|note| note.code.clone()).collect())
+}
+
+fn with(row: String, values: &str) -> String {
+    row.replace("</Game>", values) + "</Game>"
+}
+
+/// `RootFolder` can be the folder of everything a person has.
+#[test]
+fn a_root_folder_comes_in_only_when_no_other_game_lies_in_it() {
+    let tide = with(
+        game("a1", "Tide", r"..\Games\Tide\bin\start.exe"),
+        r"<RootFolder>..\Games</RootFolder>",
+    );
+    let files = ["Games/Tide/bin/start.exe", "Games/Tide/level.dat", "Games/Sea.nes"];
+    let (drive, root) = library("Windows", &tide, &files);
+    let library = read_at(&root);
+    assert_eq!(name(&library.entries[0].path, drive.path()), "Games");
+    let [note] = &library.notes[..] else { panic!("{:?}", library.notes) };
+    assert!(note.text.starts_with("Tide comes in with all of its root folder "));
+    assert!(note.text.ends_with("Games: 3 files."), "{}", note.text);
+
+    // A game of another platform, which is no program.
+    let sea = format!("<LaunchBox>{}</LaunchBox>", game("b1", "Sea", r"..\Games\Sea.nes"));
+    fixtures::write(&root, "Data/Platforms/Nintendo Entertainment System.xml", sea.as_bytes());
+    assert_eq!(codes(&read_at(&root)), ["program-alone"]);
+
+    // The program's own folder needs no note.
+    let tide = with(
+        game("a1", "Tide", r"..\Games\Tide\start.exe"),
+        r"<RootFolder>..\Games\Tide</RootFolder>",
+    );
+    let (paths, codes) = brought("Windows", &[tide], &["Games/Tide/start.exe"]);
+    assert_eq!((&*paths, codes.len()), (&["Games/Tide".to_string()][..], 0));
+}
+
+/// `Steam.exe` with a command line starts any game, and its folder holds the person's account.
+#[test]
+fn a_windows_program_with_a_command_line_comes_alone() {
+    let command = "<CommandLine>-applaunch 70</CommandLine>";
+    let rows = [
+        with(game("a1", "Tide", r"..\Steam\Steam.exe"), command),
+        with(
+            game("a2", "Sea", r"..\Shop\bin\shop.exe"),
+            &format!(r"<RootFolder>..\Shop</RootFolder>{command}"),
+        ),
+    ];
+    let files = ["Steam/Steam.exe", "Steam/config/account.txt", "Shop/bin/shop.exe"];
+    let (paths, codes) = brought("Windows", &rows, &files);
+    assert_eq!(paths, ["Steam/Steam.exe", "Shop/bin/shop.exe"]);
+    assert_eq!(codes, ["program-alone"]);
+    let rows = [with(game("a1", "Tide", r"..\dos\Tide\T.EXE"), command)];
+    assert_eq!(brought("MS-DOS", &rows, &["dos/Tide/T.EXE"]).0, ["dos/Tide"]);
+}
+
+#[test]
+fn a_dos_or_scummvm_game_brings_the_folder_of_its_program() {
+    let dos = [
+        game("a1", "Digger", r"..\dos\Digger\DIG.EXE"),
+        // Two games in one folder, and a file of LaunchBox itself.
+        game("a2", "Tide", r"..\dos\both\TIDE.EXE"),
+        game("a3", "Sea", r"..\dos\both\SEA.BAT"),
+        game("a4", "Foam", r"FOAM.EXE"),
+    ];
+    let files = [
+        "dos/Digger/DIG.EXE",
+        "dos/Digger/LEVELS.DAT",
+        "dos/both/TIDE.EXE",
+        "dos/both/SEA.BAT",
+        "LaunchBox/FOAM.EXE",
+    ];
+    let (paths, codes) = brought("MS-DOS", &dos, &files);
+    let expected = ["dos/Digger", "dos/both/TIDE.EXE", "dos/both/SEA.BAT", "LaunchBox/FOAM.EXE"];
+    assert_eq!(paths, expected);
+    assert_eq!(codes, ["program-alone"]);
+
+    let data = |folder: &str| {
+        let folder = format!("<ScummVMGameDataFolderPath>{folder}</ScummVMGameDataFolderPath>");
+        with(game("b1", "Isle", ""), &folder)
+    };
+    let den = game("b2", "Den", r"..\scummvm\Den\x.scummvm");
+    let files = ["scummvm/Isle/000.LFL", "scummvm/Den/x.scummvm", "scummvm/Den/DEN.000"];
+    let (paths, codes) = brought("ScummVM", &[data(r"..\scummvm\Isle"), den.clone()], &files);
+    assert_eq!((paths, codes.len()), (vec!["scummvm/Isle".into(), "scummvm/Den".into()], 0));
+    let (paths, codes) = brought("ScummVM", &[data(r"..\scummvm"), den], &files);
+    assert_eq!((paths, codes), (vec!["scummvm/Den".into()], vec!["not-a-file".into()]));
+}
+
+/// Away from Windows every drive has a folder that the person chose.
+#[test]
+fn the_folder_of_a_whole_drive_is_no_game() {
+    let rows = game("a1", "Digger", r"E:\DIG.EXE") + &game("a2", "Orbit", r"E:\default.xex");
+    let (drive, root) = library("MS-DOS", &rows, &["E/DIG.EXE", "E/default.xex", "E/other.txt"]);
+    let mut found = found(&root);
+    found.moved.insert(r"E:\".into(), drive.path().join("E"));
+    let entries = read(&found).unwrap().entries;
+    let paths: Vec<String> = entries.iter().map(|e| name(&e.path, drive.path())).collect();
+    assert_eq!(paths, ["E/DIG.EXE", "E/default.xex"]);
 }
