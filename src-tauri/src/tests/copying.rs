@@ -7,6 +7,7 @@ use crate::operations::{
     self, Copy, continue_operation, discard_operation, discard_preview, stop_operation, why,
 };
 use crate::report::{report, save_report};
+use crate::state::EVENT_PAUSE;
 use crate::system_files::{check_file, system_file_details, system_files};
 use crate::vault::open_vault;
 use engine::catalog::operations::{OperationKind, Reached, StopReason};
@@ -20,6 +21,7 @@ use formats::model::MediaType;
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
     let summary = crate::library::library_summary(&desk.app).unwrap();
@@ -542,13 +544,24 @@ fn first_list(card: &Path) -> PathBuf {
     lists.remove(0)
 }
 
-#[test]
-fn an_update_review_shows_what_came_back_from_the_destination() {
+/// The small library exported to an ES-DE card that the vault remembers.
+fn remembered_card() -> (Desk, i64) {
     let desk = Desk::with_games();
     fs::create_dir(desk.path("card")).unwrap();
     let done = export(&desk, "es-de-linux", "card");
     let vault = desk.app.vault().unwrap();
     let destination = remember_export(&vault, done.id, "Card").unwrap();
+    (desk, destination)
+}
+
+/// Whether an event tells how the review of an update goes on.
+fn is_update(name: &str, payload: &serde_json::Value) -> bool {
+    name == "task-progress" && payload["task"] == "update"
+}
+
+#[test]
+fn an_update_review_shows_what_came_back_from_the_destination() {
+    let (desk, destination) = remembered_card();
     let list = first_list(&desk.path("card"));
     let text = fs::read_to_string(&list).unwrap();
     fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
@@ -565,4 +578,27 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     let damaged = plan_update(&desk.app, destination).unwrap().update.unwrap();
     let unreadable = &damaged.changes_back.unreadable;
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
+}
+
+#[test]
+fn an_update_review_stopped_after_changes_came_back_says_that_the_library_changed() {
+    let (desk, destination) = remembered_card();
+    let list = first_list(&desk.path("card"));
+    let text = fs::read_to_string(&list).unwrap();
+    fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
+    let before = desk.app.changes.load(Ordering::Relaxed);
+    // Stop is pressed once the changes are in the vault, while it plans again.
+    desk.on_event(|app, name, payload| {
+        if !is_update(name, payload) {
+            return;
+        }
+        // So that the next step tells how it goes on, too.
+        sleep(EVENT_PAUSE + Duration::from_millis(50));
+        let last = app.read(|vault| Ok(vault.catalog.last_change()?)).unwrap();
+        if last.is_some_and(|last| last.action == "changes_back") {
+            app.task.cancel();
+        }
+    });
+    assert!(plan_update(&desk.app, destination).is_err());
+    assert!(desk.app.changes.load(Ordering::Relaxed) > before);
 }

@@ -19,15 +19,19 @@ use engine::catalog::operations::OperationState;
 use fixtures::{layout_a, png, rom, tree};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+
+/// Runs at an event, inside the work that sends it.
+type Hook = Box<dyn Fn(&App, &str, &Value) + Send>;
 
 pub struct Desk {
     pub dir: TempDir,
     pub app: Arc<App>,
     events: Arc<Mutex<Vec<(String, Value)>>>,
+    hook: Arc<Mutex<Option<Hook>>>,
 }
 
 impl Desk {
@@ -37,11 +41,25 @@ impl Desk {
         let place = |name: &str| dir.path().join("app").join(name);
         let folders = Folders { config: place("config"), data: place("data"), logs: place("logs") };
         let events = Arc::new(Mutex::new(Vec::new()));
-        let log = events.clone();
+        let hook: Arc<Mutex<Option<Hook>>> = Arc::default();
+        let itself: Arc<OnceLock<Weak<App>>> = Arc::default();
+        let (log, run, of) = (events.clone(), hook.clone(), itself.clone());
         let app = Arc::new(App::new(folders, move |name, payload| {
-            lock(&log).push((name.to_string(), payload));
+            lock(&log).push((name.to_string(), payload.clone()));
+            // Out of its place while it runs, so that the events it sends don't wait for it.
+            let Some(hook) = lock(&run).take() else { return };
+            if let Some(app) = of.get().and_then(Weak::upgrade) {
+                hook(&app, name, &payload);
+            }
+            lock(&run).get_or_insert(hook);
         }));
-        Desk { dir, app, events }
+        itself.set(Arc::downgrade(&app)).unwrap();
+        Desk { dir, app, events, hook }
+    }
+
+    /// Runs `hook` at every event from now on.
+    pub fn on_event(&self, hook: impl Fn(&App, &str, &Value) + Send + 'static) {
+        *lock(&self.hook) = Some(Box::new(hook));
     }
 
     /// With the small library of [`library`] imported.

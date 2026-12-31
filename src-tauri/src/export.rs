@@ -334,13 +334,12 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         if !brought.changed_vault() {
             return Ok((planned, brought));
         }
+        // Also when Stop is pressed while it plans again.
+        app.library_changed();
         // A large plan takes gigabytes, so the old one goes first.
         drop(planned);
         Ok((request::make_plan(app, &vault, &request, progress)?, brought))
     })?;
-    if brought.changed_vault() {
-        app.library_changed();
-    }
     let changes = app.changes.load(Ordering::Relaxed);
     review(app, &vault, request, planned, changes, Some(brought))
 }
