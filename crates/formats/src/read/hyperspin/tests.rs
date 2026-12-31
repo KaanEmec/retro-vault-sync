@@ -463,3 +463,16 @@ fn a_hyperspin_folder_that_two_settings_name_is_one_folder() {
     assert_eq!((library.systems.len(), library.entries.len()), (1, 1));
     assert_eq!(library.collections.len(), 0, "{:?}", library.collections);
 }
+
+/// Windows waits about 21 seconds for a server that doesn't answer.
+#[cfg(windows)]
+#[test]
+fn a_rocketlauncher_on_an_unknown_server_is_not_looked_for() {
+    for written in [r"\\192.0.2.1\x\RL", "//192.0.2.1/x/RL"] {
+        let ini = format!("[Main]\nHyperlaunch_Path={written}\n");
+        let (_dir, root) = hyperspin(&[("Settings/Settings.ini", &ini)]);
+        let start = std::time::Instant::now();
+        assert!(matches!(rocket_launcher(&root, &[]), RocketLauncher::Away(_)), "{written}");
+        assert!(start.elapsed().as_secs() < 10, "{written}");
+    }
+}
