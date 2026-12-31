@@ -238,7 +238,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
     a == b || a.canonicalize().ok().is_some_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
-fn remembered(app: &App) -> Vec<VaultInfo> {
+pub(crate) fn remembered(app: &App) -> Vec<VaultInfo> {
     // Without a readable list the app starts with the first opening.
     let text = fs::read(app.folders.config.join("vaults.json")).unwrap_or_default();
     serde_json::from_slice(&text).unwrap_or_default()
@@ -281,6 +281,7 @@ pub fn watch(app: &Arc<App>) {
                 log::failure(app, "backup", &error);
             }
             if is_new {
+                crate::database::move_old_files(app);
                 import::recognise_games(app);
             }
         }

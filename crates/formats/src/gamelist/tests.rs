@@ -246,6 +246,26 @@ fn batoceras_codes_for_regions_and_languages_become_names_and_codes_again() {
 }
 
 #[test]
+fn recalbox_gets_all_regions_as_its_codes_without_a_space() {
+    let dialect = Dialect::of("recalbox");
+    let region = Field::Region;
+    for (name, code) in [("USA; Europe", "us,eu"), ("World", "wor"), ("UK; Hong Kong", "uk,hk")] {
+        assert_eq!(dialect.encode(region, name).as_deref(), Some(code));
+        assert_eq!(dialect.shown(region, name).as_deref(), Some(name));
+        let list = with("recalbox", &format!("<region>{code}</region>"));
+        assert_eq!(list.fields[&region], name);
+    }
+    for (written, name) in
+        [("USA, europe", "USA; Europe"), ("united kingdom", "UK"), ("Atlantis", "Atlantis")]
+    {
+        let list = with("recalbox", &format!("<region>{written}</region>"));
+        assert_eq!(list.fields[&region], name);
+    }
+    assert_eq!(dialect.shown(region, "USA; Scandinavia").as_deref(), Some("USA"));
+    assert_eq!(dialect.shown(region, "Scandinavia"), None, "reported, as Recalbox drops it");
+}
+
+#[test]
 fn a_value_in_another_form_is_kept_as_it_is() {
     for (tag, raw) in [
         ("rating", "4.5"),
@@ -297,8 +317,10 @@ fn spaces_in_a_path_belong_to_the_file_name() {
 
 #[test]
 fn nested_elements_and_attributes_are_kept_as_xml() {
-    let maps = r#"<maps><map title="North" path="a.png"/></maps>"#;
-    assert_eq!(with("recalbox", maps).extra, pairs(&[("maps", maps)]));
+    let maps = r#"<maps><map title="North" path="a.png"/><map path=""/></maps>"#;
+    let entry = with("recalbox", maps);
+    assert_eq!(entry.extra, pairs(&[("maps", maps)]));
+    assert_eq!(entry.media, pairs(&[("map", "a.png")]));
     let name = r#"<name lang="en">Voyage</name>"#;
     let entry = with("es-de", name);
     assert_eq!(entry.fields[&Field::Title], "Voyage");
@@ -348,4 +370,37 @@ fn a_broken_list_is_an_error_that_names_the_line() {
 fn very_deep_nesting_does_no_harm() {
     let deep = format!("{}{}", "<a>".repeat(200_000), "</a>".repeat(200_000));
     assert_eq!(with("es-de", &deep).extra, pairs(&[("a", &deep)]));
+}
+
+/// Recalbox 10: a list, and favourites and play times beside it.
+const RECALBOX: &str = "<gameList><game><path>./Sea/Voyage.chd</path><favorite>true</favorite>\
+<hidden>true</hidden><playcount>4</playcount><genreid>256</genreid></game>\
+<game><path>Orbit.zip</path><favorite>false</favorite></game></gameList>";
+
+#[test]
+fn user_data_wins_over_the_list() {
+    let data = read_user_data(
+        b"Sea/Voyage.chd:favorite=false,timeplayed=90,ratio=4/3,playcount=x\n\
+          Orbit.zip:favorite=true,emulator=libretro,core=snes9x\nGone.zip:favorite=true\n\n",
+    );
+    let mut list = list("recalbox", RECALBOX);
+    with_user_data(&mut list, &data, Dialect::of("recalbox"));
+    let [voyage, orbit] = &list.entries[..] else { panic!("two games") };
+    assert_eq!(voyage.fields, fields([(Field::Hidden, "true"), (Field::PlayTime, "90")]));
+    let extra = [("genreid", "256"), ("ratio", "4/3"), ("playcount", "x")];
+    assert_eq!(voyage.extra, pairs(&extra));
+    let chosen =
+        [(Field::Favorite, "true"), (Field::Emulator, "libretro"), (Field::Core, "snes9x")];
+    assert_eq!(orbit.fields, fields(chosen));
+    assert_eq!(list.entries.len(), 2, "a line for a game the list doesn't name is ignored");
+}
+
+#[test]
+fn a_user_data_line_is_split_at_its_first_colon_and_then_at_commas() {
+    let data = read_user_data("\u{feff}a:b.zip:favorite=true,=x,odd\nno colon\n".as_bytes());
+    assert_eq!(data.games["a"], pairs(&[("b.zip:favorite", "true")]));
+    assert_eq!((data.games.len(), data.unreadable), (1, 0));
+    assert_eq!(read_user_data(b"\n"), UserData::default());
+    let data = read_user_data(b"P\xe9.zip:favorite=true\nA.zip:favorite=true\n");
+    assert_eq!((data.games["A.zip"].len(), data.games.len(), data.unreadable), (1, 1, 1));
 }

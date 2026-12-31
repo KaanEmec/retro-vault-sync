@@ -228,6 +228,12 @@
   "kind": "data"
  },
  {
+  "name": "cannoli",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/CannoliHQ/cannoli",
+  "kind": "data"
+ },
+ {
   "name": "muos",
   "licence": "MIT",
   "url": "https://github.com/MustardOS/mustardos.github.io",

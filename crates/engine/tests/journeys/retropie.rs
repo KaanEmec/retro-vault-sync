@@ -132,6 +132,7 @@ fn retropie_keeps_a_yes_about_the_image_of_the_person_until_the_list_names_ours(
         request.answers.insert(ours.into(), Answer::Replace { shown: shown.unwrap() });
         let end = End { at, step: AtomicU32::new(0), crash: false };
         let finished = write(&vault, plan_export(&vault, &request), &end).is_ok();
+        end.check(finished);
         if !finished {
             let operation = vault.catalog.operations().unwrap()[0].id;
             let report = resume(&vault, operation, &()).unwrap();

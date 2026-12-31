@@ -5,6 +5,7 @@ mod copying;
 mod database;
 mod end_to_end;
 mod folders;
+mod launchers;
 mod library;
 mod shapes;
 mod vault;
@@ -24,8 +25,9 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 pub struct Desk {
-    pub dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     pub app: Arc<App>,
+    pub dir: TempDir,
     events: Arc<Mutex<Vec<(String, Value)>>>,
 }
 
@@ -40,7 +42,7 @@ impl Desk {
         let app = Arc::new(App::new(folders, move |name, payload| {
             lock(&log).push((name.to_string(), payload));
         }));
-        Desk { dir, app, events }
+        Desk { app, dir, events }
     }
 
     /// With the small library of [`library`] imported.
@@ -109,7 +111,7 @@ pub fn library(root: &Path) {
 }
 
 pub fn request(path: &Path) -> ScanRequest {
-    ScanRequest { path: path.into(), media_path: None, folders: Default::default() }
+    ScanRequest { path: path.into(), media_path: None, folders: Default::default(), library: None }
 }
 
 pub fn every_game() -> GameQuery {

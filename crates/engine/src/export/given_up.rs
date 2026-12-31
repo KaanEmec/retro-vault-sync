@@ -126,7 +126,19 @@ fn export_given_up_a_clock_that_was_set_back_never_costs_the_newest_copy() {
     let kept = lists_kept(9, |card| {
         for folder in fs::read_dir(card.join(KEPT)).into_iter().flatten() {
             let tomorrow = SystemTime::now() + Duration::from_secs(86_400);
-            File::open(folder.unwrap().path()).unwrap().set_modified(tomorrow).unwrap();
+            #[cfg(unix)]
+            let folder = File::open(folder.unwrap().path());
+            // Windows opens a folder only when asked to, and changes its time only through
+            // one that is open for writing.
+            #[cfg(windows)]
+            let folder = {
+                use std::os::windows::fs::OpenOptionsExt;
+                const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+                let mut options = File::options();
+                options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+                options.open(folder.unwrap().path())
+            };
+            folder.unwrap().set_modified(tomorrow).unwrap();
         }
     });
     // What the ninth export replaced.

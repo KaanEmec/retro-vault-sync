@@ -3,26 +3,30 @@
 //! support files such as `catver.ini`. Each added file becomes a game database of its own in
 //! one folder, apart from the project's, so that removing it takes nothing else along.
 //!
-//! The vault keeps what recognition found: titles go into the catalog like other details, and
-//! `lookups` remembers which databases a game was looked up in. Removing a file therefore
-//! changes no game, and adding one looks every game up again.
+//! They live in the vault's `databases` folder, so that they move with it (D-100), and the
+//! catalog keeps their order. The vault keeps what recognition found: titles go into the catalog
+//! like other details, and `lookups` remembers which databases a game was looked up in.
+//! Removing a file therefore changes no game, and adding one looks every game up again.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
 
 use formats::dat::{self, Dat, Header};
 use formats::systems;
 use rusqlite::{Connection, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use super::database_sources::Downloaded;
+use super::database_sources::{self, Downloaded};
 use super::write::{self, ListRow, SCHEMA};
+use super::{connect, unreadable};
 use crate::error::IoPath;
 use crate::progress::Progress;
+use crate::vault::Vault;
 use crate::{Error, Result};
+use crate::{durable, hash};
 
 #[cfg(test)]
 mod tests;
@@ -95,6 +99,99 @@ fn stem(path: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
+/// The folder of the vault with the databases that the person added.
+pub const FOLDER: &str = "databases";
+/// The project's database, in the order of the databases.
+pub const PROJECT: &str = "project";
+/// The key of the order in the catalog's `meta`: JSON of the ids, the first one wins.
+const ORDER: &str = "database_order";
+/// Begins the notice of a file of the person's.
+const PERSONS: &str = "Added by you from ";
+
+/// Whether a notice is that of a file of the person's, also as earlier versions worded it.
+pub(crate) fn is_persons(notice: &str) -> bool {
+    notice.starts_with(PERSONS)
+        || (notice.starts_with("Added from ") && notice.ends_with(" on this computer"))
+}
+
+pub fn folder(vault: &Vault) -> PathBuf {
+    vault.root().join(FOLDER)
+}
+
+/// The databases with their ids in the order that the person chose: [`PROJECT`] for the
+/// project's database at `project`, when it is there, and the number of each added one. By
+/// default the project's comes first and the added ones follow in the order they came. One
+/// that is new goes last.
+pub fn in_order(vault: &Vault, project: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let mut all = Vec::new();
+    if project.is_file() {
+        all.push((PROJECT.to_string(), project.to_path_buf()));
+    }
+    for path in files(&folder(vault))? {
+        all.push((stem(&path.to_string_lossy()).to_string(), path));
+    }
+    let order = vault.catalog.meta(ORDER)?.unwrap_or_default();
+    let order: Vec<String> = serde_json::from_str(&order).unwrap_or_default();
+    all.sort_by_key(|(id, _)| order.iter().position(|known| known == id).unwrap_or(usize::MAX));
+    Ok(all)
+}
+
+/// Puts the databases in this order. It has to name each of them once.
+pub fn set_order(vault: &Vault, project: &Path, ids: &[String]) -> Result<()> {
+    let mut known: Vec<String> = in_order(vault, project)?.into_iter().map(|(id, _)| id).collect();
+    let mut wanted = ids.to_vec();
+    known.sort();
+    wanted.sort();
+    if known != wanted {
+        return Err(Error::Refused("The databases changed meanwhile. Try again.".into()));
+    }
+    let text = serde_json::to_string(ids).map_err(|e| Error::Invalid(e.to_string()))?;
+    vault.catalog.set_meta(ORDER, &text)
+}
+
+/// What a database holds, for Settings and the credits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct About {
+    /// As its first list names its source: the file, or the site it was downloaded from.
+    pub name: String,
+    pub consoles: usize,
+    /// Each edition and disc of a game counts once.
+    pub games: usize,
+    /// The newest date of its lists, else their newest version.
+    pub version: String,
+    /// Where it came from and on which terms, as its lists say, each once.
+    pub notice: String,
+    pub bytes: u64,
+}
+
+pub fn about(path: &Path) -> Result<About> {
+    let db = connect(path)?.ok_or_else(|| Error::Invalid(format!("{} is gone", path.display())))?;
+    let read = || -> rusqlite::Result<About> {
+        let (name, consoles, version) = db.query_row(
+            "SELECT (SELECT source FROM lists ORDER BY id LIMIT 1),
+                    count(DISTINCT system), coalesce(max(nullif(date, '')), max(version))
+             FROM lists",
+            [],
+            |r| Ok((r.get::<_, Option<String>>(0)?, r.get(1)?, r.get::<_, Option<String>>(2)?)),
+        )?;
+        let games = db.query_row(
+            "SELECT count(*) FROM (SELECT DISTINCT list_id, parent FROM entries)",
+            [],
+            |r| r.get(0),
+        )?;
+        let notice = db.query_row(
+            "SELECT group_concat(notice, ' ') FROM
+               (SELECT notice FROM lists WHERE notice != '' GROUP BY notice ORDER BY min(id))",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )?;
+        let [name, version, notice] = [name, version, notice].map(Option::unwrap_or_default);
+        Ok(About { name, consoles, games, version, notice, bytes: 0 })
+    };
+    let bytes = fs::metadata(path).at(path)?.len();
+    Ok(About { bytes, ..read().map_err(unreadable)? })
+}
+
 /// The added databases in `folder`, oldest first. A folder that isn't there holds none.
 pub fn files(folder: &Path) -> Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(folder) {
@@ -127,7 +224,7 @@ fn is_id(id: &str) -> bool {
 /// a read removes what an earlier one left, also after a crash.
 pub fn read(path: &Path, folder: &Path, progress: &dyn Progress) -> Result<Prepared> {
     let name = file_name(&path.to_string_lossy()).to_string();
-    let notice = format!("Added from {name} on this computer");
+    let notice = format!("{PERSONS}{name}");
     read_files(&name, &notice, &[path.to_path_buf()], folder, progress)
 }
 
@@ -251,6 +348,10 @@ impl<R: Read> Read for Capped<'_, R> {
 
 /// The start of the name of a database that is being read.
 const STAGED: &str = ".adding-";
+/// Which vaults had their copies of the files in the app's data folder.
+const COPIED: &str = "copied.json";
+/// The databases that left a vault, by SHA-256.
+const REMOVED: &str = "removed.json";
 
 struct Reading<'a> {
     db: &'a Connection,
@@ -412,12 +513,15 @@ fn suggest(console: &str) -> Option<&'static str> {
 
 /// Keeps a file that [`read`] read. `systems` gives the person's console for a console name,
 /// `None` to leave its lists out. A console that it doesn't name keeps the suggestion, and
-/// one without a console is left out. Returns the id of the added file.
+/// one without a console is left out. It `replaces` an added file with its newer version,
+/// which keeps the old one's place. Returns the id of the added file.
 pub fn add(
     prepared: Prepared,
     folder: &Path,
     systems: &BTreeMap<String, Option<String>>,
+    replaces: Option<&str>,
 ) -> Result<String> {
+    let replaced = replaces.map(|id| path_of(folder, id)).transpose()?;
     let (mut keep, mut leave) = (Vec::new(), Vec::new());
     for console in &prepared.consoles {
         let system = systems.get(&console.name).unwrap_or(&console.system);
@@ -460,14 +564,153 @@ pub fn add(
     };
     change().map_err(failed)?;
     db.close().map_err(|(_, e)| failed(e))?;
+    match replaced {
+        Some((id, path)) => {
+            forget(folder, &path)?;
+            prepared.staged.persist(&path).map_err(|e| e.error).at(&path)?;
+            Ok(id)
+        }
+        None => keep_new(prepared.staged, folder),
+    }
+}
+
+/// Gives a staged database the next number.
+fn keep_new(staged: NamedTempFile, folder: &Path) -> Result<String> {
     let last =
         files(folder)?.last().map_or(Some(0), |path| stem(&path.to_string_lossy()).parse().ok());
     let next = last.and_then(|last: u64| last.checked_add(1));
     let next = next.ok_or_else(|| Error::Invalid("no number is left for an added file".into()))?;
     let id = format!("{next:04}");
     let path = folder.join(format!("{id}.sqlite"));
-    prepared.staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
+    staged.persist_noclobber(&path).map_err(|e| e.error).at(&path)?;
     Ok(id)
+}
+
+/// The file of an added database, which has to be there.
+fn path_of(folder: &Path, id: &str) -> Result<(String, PathBuf)> {
+    let path = folder.join(format!("{id}.sqlite"));
+    if !is_id(id) || !path.is_file() {
+        return Err(Error::Invalid(format!("{id} is no added database file")));
+    }
+    Ok((id.to_string(), path))
+}
+
+/// Copies the databases that earlier versions kept in `old`, the app's data folder, into the
+/// vault (D-100), oldest first, each behind those the vault has. Each vault that the app knows
+/// gets its own copy when it opens, so a file leaves `old` only once every vault in `vaults`,
+/// their ids, has had one, apart from those that the person stopped waiting for. A vault that
+/// doesn't open, such as one on a drive that is away, keeps the files in `old`. `copied.json`
+/// in `old` says which vaults had their copies, so a database that the person removed from a
+/// vault doesn't come back. A copy that the vault has, or had until the person removed it, isn't
+/// made twice, also after a stop before `copied.json` was written. Returns the ids of the
+/// vaults that still wait for their copies.
+pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<String>> {
+    let moving = files(old)?;
+    let to = folder(vault);
+    let record = old.join(COPIED);
+    let mut copied = recall_copied(old);
+    let mut sums = Vec::new();
+    let mut here: Option<BTreeSet<String>> = None;
+    for path in &moving {
+        let sum = hash::sha256(path, &())?;
+        let had = copied.vaults.get(&sum).is_some_and(|ids| ids.contains(vault.id()));
+        if !had {
+            if here.is_none() {
+                fs::create_dir_all(&to).at(&to)?;
+                let mut found = removed(&to);
+                for path in files(&to)? {
+                    found.insert(hash::sha256(&path, &())?);
+                }
+                here = Some(found);
+            }
+            if here.as_mut().is_some_and(|here| here.insert(sum.clone())) {
+                let staged = tempfile::Builder::new().prefix(STAGED).tempfile_in(&to).at(&to)?;
+                fs::copy(path, staged.path()).at(path)?;
+                staged.as_file().sync_all().at(staged.path())?;
+                let id = keep_new(staged, &to)?;
+                durable::names(&to, [to.join(format!("{id}.sqlite")).as_path()])?;
+            }
+            copied.vaults.entry(sum.clone()).or_default().insert(vault.id().to_string());
+        }
+        sums.push(sum);
+    }
+    if !moving.is_empty() {
+        database_sources::copy_memory(old, &to)?;
+        write_json(&record, &copied)?;
+    }
+    let mut waiting: Vec<String> = Vec::new();
+    for (path, sum) in moving.iter().zip(&sums) {
+        let lacking: Vec<&String> = vaults
+            .iter()
+            .filter(|id| !copied.vaults[sum].contains(*id) && !copied.not_waited_for.contains(*id))
+            .collect();
+        if lacking.is_empty() {
+            fs::remove_file(path).at(path)?;
+        }
+        for id in lacking {
+            if !waiting.contains(id) {
+                waiting.push(id.clone());
+            }
+        }
+    }
+    if files(old)?.is_empty() {
+        // Unfinished downloads start again in the vault.
+        for gone in [old.join("downloads"), database_sources::memory_of(old), record] {
+            let removed =
+                if gone.is_dir() { fs::remove_dir_all(&gone) } else { fs::remove_file(&gone) };
+            match removed {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).at(&gone),
+                _ => {}
+            }
+        }
+    }
+    Ok(waiting)
+}
+
+/// What `copied.json` in the app's data folder says.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Copied {
+    /// The vaults that had their copy, by the SHA-256 of each file.
+    vaults: BTreeMap<String, BTreeSet<String>>,
+    /// The vaults that the person said not to wait for, such as one that was deleted.
+    not_waited_for: BTreeSet<String>,
+}
+
+fn recall_copied(old: &Path) -> Copied {
+    serde_json::from_slice(&fs::read(old.join(COPIED)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The files in `old` no longer wait for this vault. The next [`move_into`] removes those that
+/// every other vault has.
+pub fn stop_waiting(old: &Path, vault: &str) -> Result<()> {
+    let mut copied = recall_copied(old);
+    copied.not_waited_for.insert(vault.to_string());
+    write_json(&old.join(COPIED), &copied)
+}
+
+/// The SHA-256 of the databases that were removed from `folder`, or replaced by a newer file,
+/// so that a copy of the app's data folder doesn't bring one back.
+fn removed(folder: &Path) -> BTreeSet<String> {
+    serde_json::from_slice(&fs::read(folder.join(REMOVED)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// Writes down that the file at `path` leaves `folder`, before it does.
+fn forget(folder: &Path, path: &Path) -> Result<()> {
+    let mut gone = removed(folder);
+    if gone.insert(hash::sha256(path, &())?) {
+        write_json(&folder.join(REMOVED), &gone)?;
+    }
+    Ok(())
+}
+
+/// Writes a small file whole or not at all.
+fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let new = path.with_extension("json.new");
+    let bytes = serde_json::to_vec(value).map_err(|e| Error::Invalid(e.to_string()))?;
+    // Through the file that wrote it: Windows syncs none that is only open for reading.
+    let write = |mut file: File| file.write_all(&bytes).and_then(|()| file.sync_all());
+    File::create(&new).and_then(write).at(&new)?;
+    fs::rename(&new, path).at(path)
 }
 
 fn to_json(ids: &[i64]) -> String {
@@ -476,9 +719,7 @@ fn to_json(ids: &[i64]) -> String {
 
 /// Removes an added file. What it brought into a vault stays.
 pub fn remove(folder: &Path, id: &str) -> Result<()> {
-    if !is_id(id) {
-        return Err(Error::Invalid(format!("{id} is no added database file")));
-    }
-    let path = folder.join(format!("{id}.sqlite"));
+    let (_, path) = path_of(folder, id)?;
+    forget(folder, &path)?;
     fs::remove_file(&path).at(&path)
 }

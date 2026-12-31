@@ -130,7 +130,9 @@ fn a_list_with_every_known_tag_and_an_invented_one_is_unchanged_without_news() {
 
         let entries = read(old.as_bytes(), Dialect::of(product)).unwrap().entries;
         let known = entries[0].fields.len() + entries[0].media.len() + entries[0].extra.len();
-        assert_eq!(known, tags.split_whitespace().count() + 2, "{product}");
+        // `@id` and `maps`. Recalbox also takes the picture out of `maps`.
+        let maps = usize::from(product == "recalbox");
+        assert_eq!(known, tags.split_whitespace().count() + 2 + maps, "{product}");
     }
 }
 
