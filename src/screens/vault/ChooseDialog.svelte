@@ -113,7 +113,11 @@
           value={changes
             ? text.choose.named(
                 changes,
-                counts.changes.map((game) => game.title),
+                counts.changes
+                  .slice(0, 3)
+                  .map((game) => game.title)
+                  .join(', '),
+                Math.max(changes - 3, 0),
               )
             : text.choose.noChanges}
         />

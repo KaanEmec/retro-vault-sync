@@ -539,9 +539,9 @@ export const text = {
     region: (region: string) => `Region · ${region}`,
     changes: 'Changes',
     noChanges: 'None',
-    named: (games: number, names: string[]) =>
-      `${count(games, 'game')} · ${names.slice(0, 3).join(', ')}` +
-      (names.length > 3 ? ` and ${names.length - 3} more` : ''),
+    /** The first few names, and how many more. */
+    named: (games: number, names: string, more: number) =>
+      `${count(games, 'game')} · ${names}` + (more ? ` and ${more} more` : ''),
     games: (games: number) => count(games, 'game'),
     already: 'Use it already',
     own: 'You chose one yourself · stay',
