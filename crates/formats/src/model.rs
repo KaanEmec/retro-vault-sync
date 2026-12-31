@@ -166,6 +166,10 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// Vault system id, when the source names the console of the game and its folder holds
+    /// several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
     /// The disc number and file of each disc, in order, when the source itself says which files
     /// are the discs of this game. Otherwise their names tell.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

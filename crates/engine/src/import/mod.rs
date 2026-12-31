@@ -24,6 +24,7 @@ mod saves;
 pub mod selection;
 pub mod source;
 mod stage;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod titles;

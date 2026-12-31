@@ -20,7 +20,9 @@ fn target(id: &str) -> &'static Target {
 
 #[test]
 fn folder_only_launchers_get_games_and_nothing_else() {
-    let only_games = rules::all().iter().filter(|target| target.keeps_only_games());
+    // OpenEmu gets a plain folder as well, but it runs on a Mac and has a card of its own.
+    let only_games = rules::all().iter().filter(|target| target.id != "openemu");
+    let only_games = only_games.filter(|target| target.keeps_only_games());
     assert_eq!(only_games.map(|target| target.id.as_str()).collect::<Vec<_>>(), LAUNCHERS);
     for target in LAUNCHERS.map(target) {
         assert_eq!(target.writer, Writer::Folders, "{}", target.id);
