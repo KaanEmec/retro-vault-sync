@@ -840,6 +840,8 @@ export interface ExportTarget {
   product: string
   productName: string
   runsOn: string[]
+  /** It finds artwork by itself, which works best with names of the game database. */
+  nameFromDatabase: boolean
   /** `null` when nobody has tried it on the real thing. */
   tried: { version: string; device: string; date: string } | null
 }
@@ -866,6 +868,8 @@ export interface ExportRequest {
   scope: ExportScope
   /** Kinds of media to copy. */
   media: MediaType[]
+  /** Name games after the game database. Only for a target with `nameFromDatabase`. */
+  databaseNames?: boolean
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
@@ -991,10 +995,10 @@ export interface Loss {
   detail: string | null
 }
 
-/** Games that may not start, grouped by one cause. */
+/** Games that may not start or show as they should, grouped by one cause. */
 export interface ExportWarning {
   id: string
-  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'excluded'
+  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'same_name' | 'excluded'
   text: string
   games: number
   examples: GameRef[]
@@ -1079,6 +1083,8 @@ export interface DiscardPreview {
 }
 
 export interface Report {
+  /** What the person has to know about an export before anything else. */
+  firstLine: string | null
   operation: Operation
   /** Exact root folder. */
   root: string

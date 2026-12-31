@@ -1,4 +1,5 @@
 use super::*;
+use crate::destinations::inspect_destination;
 use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, planned_files, start_export,
 };
@@ -34,6 +35,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
             ..Scope::default()
         },
         media: MediaType::ALL.to_vec(),
+        database_names: false,
         answers: Vec::new(),
         accepted_risks: Vec::new(),
     }
@@ -451,6 +453,48 @@ fn a_file_is_located_for_the_export_that_asks_for_it() {
     assert_eq!(check_file(app, wanted, file, here).unwrap().certainty, Certainty::Different);
 }
 
+/// Daijisho's list has neither ratings nor players, so taking it for the library would lose them.
+#[test]
+fn a_card_with_es_de_and_daijisho_is_read_and_offered_as_es_de() {
+    let desk = Desk::with_games();
+    let card = desk.path("card");
+    let list = b"<gameList><game><path>./Orbit.gba</path><name>Orbit</name></game></gameList>";
+    let orbit = rom::gba(7);
+    tree(&card, &[("Daijisho-import/gba/gamelist.xml", list), ("ROMs/gba/Orbit.gba", &orbit)]);
+    let taken_for = || {
+        let detected = inspect_destination(&desk.app, card.clone()).unwrap().detected.unwrap();
+        (desk.scan("card").source.origin.product, detected.name)
+    };
+    assert_eq!(taken_for(), ("daijisho".into(), "Daijisho".into()));
+    tree(&card, &[("ES-DE/settings/es_settings.xml", b""), ("ES-DE/gamelists/", b"")]);
+    assert_eq!(taken_for(), ("es-de".into(), "ES-DE".into()));
+}
+
+/// The files of a disc image find each other by name, so two of one name keep it.
+#[test]
+fn a_shared_picture_is_warned_about_and_holds_nothing_up() {
+    let desk = Desk::new();
+    let disc = |seed| fixtures::disc::raw(&fixtures::disc::ps1(seed, "ABCD_000.01"), 2);
+    tree(
+        &desk.path("source"),
+        &[
+            ("ROMs/psx/Tide.ccd", b"[CloneCD]\r\n"),
+            ("ROMs/psx/Tide.img", &disc(1)),
+            ("ROMs/psx/Hacks/Tide.ccd", b"[CloneCD]\r\n"),
+            ("ROMs/psx/Hacks/Tide.img", &disc(2)),
+            ("ES-DE/downloaded_media/psx/covers/Tide.png", &png(30, 40, [1, 2, 3])),
+            ("ES-DE/gamelists/", b""),
+        ],
+    );
+    desk.import("source", Some("vault"));
+    fs::create_dir(desk.path("card")).unwrap();
+    let plan = plan_export(&desk.app, everything(&desk, "daijisho", "card")).unwrap();
+    let warning = plan.warnings.iter().find(|warning| warning.cause == "same_name").unwrap();
+    assert_eq!((warning.games, warning.needs_answer), (2, false));
+    let asks = |one: &Blocker| matches!(one, Blocker::Risk { id } if *id == warning.id);
+    assert!(!plan.blockers.iter().any(asks), "{:?}", plan.blockers);
+}
+
 #[test]
 fn what_nobody_knows_is_apart_from_the_warnings() {
     let desk = Desk::new();
@@ -567,4 +611,20 @@ fn size_games_and_losses_follow_the_ticked_consoles_and_media() {
     assert!(!covers_lost(&plan("minui", &|request| request
         .media
         .retain(|kind| *kind != MediaType::Cover))));
+}
+
+#[test]
+fn a_report_for_a_launcher_that_takes_only_games_starts_with_what_stays() {
+    let desk = Desk::with_games();
+    for (target, is_first) in [("lemuroid", true), ("trimui", false)] {
+        fs::create_dir(desk.path(target)).unwrap();
+        let done = export(&desk, target, target);
+        for anonymous in [false, true] {
+            let path = desk.path("report.txt");
+            save_report(&desk.app, done.id, path.clone(), anonymous).unwrap();
+            let text = fs::read_to_string(&path).unwrap();
+            let line = "Titles and artwork stay in your vault.\n";
+            assert_eq!(text.starts_with(line), is_first, "{target}: {text}");
+        }
+    }
 }

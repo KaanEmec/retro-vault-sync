@@ -3,12 +3,14 @@
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
 mod card;
+pub mod daijisho;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+pub mod pegasus;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -43,6 +45,7 @@ type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
 fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "daijisho" => daijisho::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
         | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
@@ -52,6 +55,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "pegasus" => pegasus::read,
         _ => return None,
     })
 }
