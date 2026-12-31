@@ -5,7 +5,7 @@ use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
-use formats::{minui, muos, pegasus, playlist, steam_srm, systems};
+use formats::{attract, minui, muos, paths, pegasus, playlist, steam_srm, systems};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
@@ -121,7 +121,7 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
             |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    let destination = Destination { read: &read, files: &names };
+    let destination = Destination { read: &read, files: &names, same: &|_, _| false };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
     render(target, Some(root), Some(command), games, &destination).unwrap()
@@ -167,6 +167,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let items = steam_srm::read(bytes).unwrap();
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
+        Writer::AttractMode => {
+            let text = String::from_utf8_lossy(bytes);
+            text.lines().filter_map(|line| attract::values(line).into_iter().next()).collect()
         }
         Writer::Pegasus => {
             let metadata = pegasus::parse(std::str::from_utf8(bytes).unwrap());
@@ -239,6 +243,8 @@ fn broken_promise(target: &Target) -> Option<String> {
                 };
                 (name, !title.is_empty() && titled)
             }
+            // The type of the file isn't in the list.
+            Writer::AttractMode => (paths::file_stem(entry), true),
             _ => (entry, !target.lists.is_empty()),
         };
         let count = found.iter().filter(|other| *other == name).count();

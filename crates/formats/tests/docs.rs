@@ -27,6 +27,7 @@ fn family(target: &Target) -> (&'static str, &'static str) {
         Writer::Muos => ("muos", "muOS"),
         Writer::Folders => ("folders", "Plain folders"),
         Writer::SteamRomManager => ("steam", "Steam"),
+        Writer::AttractMode => ("attract-mode", "Attract-Mode"),
         Writer::Pegasus => ("pegasus", "Pegasus"),
     }
 }

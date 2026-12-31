@@ -212,3 +212,21 @@ fn a_short_name_in_a_game_list_is_no_title() {
     assert_eq!(by_file(&vault, "orbitk.zip").title(), "Orbit Kite (World)");
     assert_eq!(by_file(&vault, "orbitkj.zip").title(), "My Kite");
 }
+
+/// The file's name alone would give `drift`.
+#[test]
+fn a_title_with_other_capitals_than_its_file_is_kept() {
+    let dir = tempdir().unwrap();
+    let list = b"<gameList><game><path>./drift.gba</path><name>Drift</name></game></gameList>";
+    tree(
+        dir.path(),
+        &[
+            ("system/batocera.conf", b"system.language=en_US\n"),
+            ("roms/gba/gamelist.xml", list),
+            ("roms/gba/drift.gba", &fixtures::rom::gba(1)),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    assert_eq!(by_file(&vault, "drift.gba").title(), "Drift");
+}

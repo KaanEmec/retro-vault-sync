@@ -351,6 +351,8 @@ impl Source {
                 continue;
             };
             match place.get(&game.entry) {
+                // A file that no list names adds nothing to a game that one does.
+                Some(&known) if entry.unlisted && !listed[known].1[0].unlisted => {}
                 // The entry of the playlist leads, whatever the order in the list. Of two for
                 // one file the first does.
                 Some(&known) if game.entry == path && listed[known].1[0].path != entry.path => {

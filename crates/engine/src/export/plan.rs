@@ -290,7 +290,7 @@ fn add_lists(
     progress: &dyn Progress,
 ) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
-    match lists::render(&plan.target, &plan.places, &plan.request, &games)? {
+    match lists::render(&plan.target, &plan.places, &plan.request, &games, &plan.files)? {
         lists::Rendered::DeviceRoot(example, why) => {
             plan.blockers.push(Blocker::DeviceRoot { example, why });
         }

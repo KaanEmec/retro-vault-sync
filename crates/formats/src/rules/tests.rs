@@ -267,7 +267,9 @@ mod artwork_rules {
     #[test]
     fn a_second_slot_of_one_kind_never_writes_the_same_file() {
         for target in all() {
-            let paths: BTreeSet<&str> = target.media.iter().map(|s| s.path.as_str()).collect();
+            // A picture and a video can lie side by side.
+            let is_video = |slot: &MediaSlot| slot.from == [MediaType::Video];
+            let paths: BTreeSet<_> = target.media.iter().map(|s| (&s.path, is_video(s))).collect();
             assert_eq!(paths.len(), target.media.len(), "{}", target.id);
         }
     }

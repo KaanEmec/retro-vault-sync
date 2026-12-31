@@ -344,7 +344,7 @@ pub enum Blocker {
     /// The lists hold absolute paths. The person has to say where the device sees the root.
     /// `why` says what was wrong with the path given.
     DeviceRoot {
-        example: &'static str,
+        example: String,
         why: Option<&'static str>,
     },
     /// Nothing at the destination starts the games. The person has to name a command. `why`

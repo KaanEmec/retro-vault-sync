@@ -162,6 +162,14 @@ version = "before 3.0"
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
 
+# A first start makes the settings before there is any list.
+[[product]]
+id = "attract-mode"
+name = "Attract-Mode"
+
+[[product.sign]]
+all = ["attract.cfg", "romlists", "emulators"]
+
 # The home folder, OpenEmu's own or the library's, which a person can move.
 [[product]]
 id = "openemu"

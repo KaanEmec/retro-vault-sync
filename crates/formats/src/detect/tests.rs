@@ -69,6 +69,8 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
     (&["snes/metadata.pegasus.txt", "nes/metadata.pegasus.txt"], "pegasus", "snes"),
+    (&["attract.cfg", "romlists/snes.txt", "emulators/snes.cfg"], "attract-mode", "romlists"),
+    (&["config/attract.cfg", "romlists/snes.txt", "emulators/snes.cfg"], "attract-mode", "emulators"),
     (&["game_dirs.txt", "settings.txt"], "pegasus", ""),
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
@@ -492,6 +494,22 @@ fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
         let (taken, others) = readable(card.path());
         assert_eq!((&*taken.product, products(&others)), ("es-de", vec![other]));
         assert!(!others[0].can_read);
+    }
+}
+
+#[test]
+fn attract_mode_beside_another_launcher_is_named_and_can_be_taken() {
+    for (other, first, second) in
+        [("es-de", "es-de", "attract-mode"), ("retroarch", "attract-mode", "retroarch")]
+    {
+        let folder = library(signs_of("attract-mode"));
+        add(folder.path(), signs_of(other));
+        let (taken, others) = readable(folder.path());
+        assert_eq!((&*taken.product, products(&others)), (first, vec![second]));
+        // The person takes the other one.
+        let (taken, others) = choose(detect(folder.path()), |found| found.product == second);
+        assert_eq!((&*taken.product, products(&others)), (second, vec![first]));
+        assert_eq!(taken.root, folder.path());
     }
 }
 

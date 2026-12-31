@@ -6,7 +6,7 @@ use super::dialect::{Dialect, Value, is_absolute};
 use super::merge::DEVICE_FIELDS;
 use super::{List, ListError};
 use crate::model::{ExportGame, Field, Fields};
-use crate::rules::Target;
+use crate::rules::{Target, Writer};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Default, PartialEq)]
@@ -78,8 +78,11 @@ pub(crate) fn below_folder<'a>(file: &'a str, folder: &str) -> &'a str {
     below.map_or(file, |(_, below)| below)
 }
 
-/// Where the target keeps a field, when that is a file beside each list.
+/// Where a target with a `gamelist.xml` keeps a field, when that is a file beside each list.
 fn file_beside_list(target: &Target, field: Field) -> Option<&str> {
+    if target.writer != Writer::Gamelist {
+        return None;
+    }
     target.field(field)?.file.as_deref().filter(|file| file.contains("{folder}"))
 }
 

@@ -2,6 +2,7 @@
 //!
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
+pub mod attract;
 mod card;
 pub mod daijisho;
 pub mod database;
@@ -68,6 +69,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "attract-mode" => attract::read,
         // The caller reads their databases, and `database::read_tables` the rest.
         "openemu" => openemu::read,
         "lutris" => lutris::read,
@@ -305,6 +307,25 @@ fn on_this_computer(written: &str, system: &SourceSystem) -> Option<PathBuf> {
             .then(|| system.path.join(parts[at + 1..].iter().collect::<PathBuf>()))
     };
     parts.iter().enumerate().filter_map(after).find(|path| *path != system.path && path.exists())
+}
+
+/// If `/home/deck/ROMs` is now `/Volumes/Card/ROMs`, then `/home/deck` is `/Volumes/Card`,
+/// and that also says where `/home/deck/media` is.
+pub(crate) fn carry(old: &str, new: &Path, configured: &str) -> Option<PathBuf> {
+    let (mut old, mut new) = (parts(old), new.to_path_buf());
+    while let (Some(last), Some(name)) = (old.last(), new.file_name())
+        && *last == name.to_string_lossy()
+    {
+        old.pop();
+        new.pop();
+    }
+    let configured = parts(configured);
+    let rest = configured.strip_prefix(old.as_slice()).filter(|_| !old.is_empty())?;
+    Some(new.join(rest.iter().collect::<PathBuf>()))
+}
+
+pub(crate) fn parts(path: &str) -> Vec<&str> {
+    path.split(['/', '\\']).filter(|part| !part.is_empty()).collect()
 }
 
 /// The console of a folder, by the names of the targets that fit the library. `None` when they

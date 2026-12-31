@@ -166,6 +166,9 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// No list names it. Only its file type says that the launcher takes it for a game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// Vault system id, when the source names the console of the game and its folder holds
     /// several.
     #[serde(default, skip_serializing_if = "Option::is_none")]

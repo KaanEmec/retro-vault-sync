@@ -183,7 +183,7 @@ fn pegasus_needs_the_root_only_where_its_settings_are() {
         ".config/pegasus-frontend" => vec!["settings.txt".to_string()],
         _ => Vec::new(),
     };
-    let destination = Destination { read: &read, files: &files };
+    let destination = Destination { read: &read, files: &files, same: &|_, _| false };
     let error = super::render(target("pegasus"), None, None, &games, &destination);
     assert!(matches!(error, Err(WriteError::DeviceRoot { .. })), "{error:?}");
 }

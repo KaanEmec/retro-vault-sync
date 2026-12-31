@@ -1,15 +1,16 @@
 //! Game lists: rendered by `formats::write`, merged with what the destination has.
 
 use super::places::Places;
-use super::{PlannedGame, Reason, Request, State};
+use super::{PlannedFile, PlannedGame, Reason, Request, Source, State};
 use crate::error::IoPath;
+use crate::hash;
 use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Fields, Note};
 use formats::paths::resolve;
 use formats::rules::Target;
 use formats::write::{self, WriteError};
-use std::cell::RefCell;
+use std::cell::{LazyCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::ErrorKind;
@@ -46,7 +47,7 @@ pub(super) enum Rendered {
     },
     /// The lists need to know where the device sees the root. Holds an example, and what was
     /// wrong with the answer.
-    DeviceRoot(&'static str, Option<&'static str>),
+    DeviceRoot(String, Option<&'static str>),
     /// The list needs a command that starts the games. Holds an example, and what was wrong with
     /// the answer.
     LaunchCommand(&'static str, Option<&'static str>),
@@ -83,6 +84,7 @@ pub(super) fn render(
     places: &Places,
     request: &Request,
     games: &[ExportGame],
+    files_of_plan: &[PlannedFile],
 ) -> Result<Rendered> {
     // The writer can't carry an error, and a list made without an old one would lose its games.
     let problem = RefCell::new(None);
@@ -98,7 +100,14 @@ pub(super) fn render(
         found => found.map_err(keep_first).ok().flatten(),
     };
     let files = |path: &str| names(places, path).map_err(keep_first).unwrap_or_default();
-    let destination = write::Destination { read: &read, files: &files };
+    let by_path = LazyCell::new(|| {
+        files_of_plan.iter().map(|file| (file.path.as_str(), file)).collect::<HashMap<_, _>>()
+    });
+    let same = |ours: &str, theirs: &str| {
+        let ours = by_path.get(ours);
+        ours.is_some_and(|file| is_same(places, file, theirs))
+    };
+    let destination = write::Destination { read: &read, files: &files, same: &same };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
     let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
@@ -169,7 +178,7 @@ pub(super) fn settle_titles(
 ) -> Vec<Note> {
     let read = |path: &str| read(places, path).ok().flatten();
     let files = |folder: &str| names(places, folder).unwrap_or_default();
-    let destination = write::Destination { read: &read, files: &files };
+    let destination = write::Destination { read: &read, files: &files, same: &|_, _| false };
     write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
 }
 
@@ -346,6 +355,20 @@ fn readable(places: &Places, path: &str) -> Result<PathBuf> {
 
 fn read(places: &Places, path: &str) -> Result<Option<Vec<u8>>> {
     bytes(&readable(places, path)?)
+}
+
+/// Whether a file that is there has the bytes that the export has for another place.
+fn is_same(places: &Places, file: &PlannedFile, there: &str) -> bool {
+    let Ok(place) = places.within(there) else { return false };
+    let has_size = place.metadata().is_ok_and(|there| there.len() == file.size);
+    has_size
+        && match &file.source {
+            Source::Vault { sha256, .. } => {
+                hash::sha256(&place, &()).is_ok_and(|there| there == *sha256)
+            }
+            Source::Bytes(bytes) => fs::read(&place).is_ok_and(|there| there == *bytes),
+            Source::Picture { .. } => false,
+        }
 }
 
 fn bytes(place: &Path) -> Result<Option<Vec<u8>>> {

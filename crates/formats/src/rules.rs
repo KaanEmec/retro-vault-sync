@@ -148,6 +148,8 @@ pub struct Target {
 const OPTIONS: &[&str] = &[
     // What every device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
+    // A path that fits the target better than a home folder, for the question about the root.
+    "device-example",
     // Imgs folder and MinUI. With `console-config-needed`, the device shows no console without one.
     "console-config",
     "console-config-needed",
@@ -162,6 +164,9 @@ const OPTIONS: &[&str] = &[
     // Steam ROM Manager
     "launcher",
     "launcher-options",
+    // Attract-Mode
+    "displays",
+    "emulator-file",
 ];
 
 /// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
@@ -192,6 +197,8 @@ pub enum Writer {
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
     SteamRomManager,
+    /// Lists, emulator files and tags of Attract-Mode.
+    AttractMode,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,7 +287,8 @@ pub struct FieldRule {
     #[serde(default)]
     pub changed: Option<String>,
     /// Where the value goes instead of the game list: a settings file of `key=value` lines, or
-    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has.
+    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has, or a text file
+    /// of its own, as in Attract-Mode.
     #[serde(default)]
     pub file: Option<String>,
     /// The vault's names that this version doesn't know although its product does.
