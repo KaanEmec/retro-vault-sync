@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 /// Folders with managed files. `backups` and `cache` hold nothing the catalog lists.
-pub const FILE_FOLDERS: [&str; 4] = ["roms", "bios", "configs", "media"];
+pub const FILE_FOLDERS: [&str; 5] = ["roms", "bios", "configs", "media", "saves"];
 const LOCK_NAME: &str = ".vault.lock";
 
 /// An open vault. Work in the background takes its own [`Vault::handle`].

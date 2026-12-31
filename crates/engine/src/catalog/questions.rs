@@ -61,6 +61,8 @@ pub enum Proposal {
     /// by
     /// [`crate::online_sources::screenscraper::answer`].
     Fetched { path: String, kind: MediaType, region: Option<String>, source: Option<i64> },
+    /// Make a copy of a save the newest one. Both copies stay either way.
+    Save { copy: i64 },
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +227,7 @@ impl Catalog {
             Proposal::Fetched { .. } => {
                 Err(Error::Refused("a fetched picture is stored before it is linked".into()))
             }
+            Proposal::Save { copy } => self.make_newest(*copy, before),
         }
     }
 

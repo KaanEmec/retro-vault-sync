@@ -133,11 +133,14 @@ impl Catalog {
 
     /// Forgets a destination, with what it showed of each game. Nothing else names it.
     pub fn forget_destination(&self, id: i64) -> Result<()> {
-        // `destination_seen` goes along with it.
-        if self.execute("DELETE FROM destinations WHERE id = ?1", [id])? == 0 {
-            return Err(gone());
-        }
-        Ok(())
+        // `destination_seen` goes along with it. The copies of its saves stay.
+        self.batch(|| {
+            if self.execute("DELETE FROM destinations WHERE id = ?1", [id])? == 0 {
+                return Err(gone());
+            }
+            self.execute("DELETE FROM save_seen WHERE origin = ?1", [format!("destination:{id}")])?;
+            Ok(())
+        })
     }
 
     /// The apps that read a destination, such as with emulators chosen for them.

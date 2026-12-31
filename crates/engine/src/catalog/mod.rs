@@ -16,6 +16,7 @@ pub mod online;
 pub mod operations;
 pub mod questions;
 pub mod releases;
+pub mod saves;
 pub mod search;
 pub mod seen;
 pub mod sources;
@@ -143,6 +144,43 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // own, so another app's say nothing about what was played since. Empty for the vault's own
     // values, noted when a destination is remembered.
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
+    // Copies of saved games, brought from devices and sources and never written to one (D-113).
+    // Each copy stays until the person removes it. `slot` is what the copies of one save share:
+    // `game:<release>:<ending>`, or the place it was found for one of no single game. `newest`
+    // marks the copy that counts as the latest of its slot. `save_backups` are the runs that
+    // brought them, each with what Undo puts back as JSON of `saves::Undo`. `save_seen` is the
+    // fingerprint of each save as a place showed it last, by `destination:<id>` or `source:<id>`.
+    "CREATE TABLE save_backups (
+       id INTEGER PRIMARY KEY,
+       origin TEXT NOT NULL,
+       came_from TEXT NOT NULL,
+       at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+       undo TEXT NOT NULL
+     );
+     CREATE TABLE saves (
+       id INTEGER PRIMARY KEY,
+       backup_id INTEGER NOT NULL REFERENCES save_backups(id),
+       file_id INTEGER NOT NULL REFERENCES files(id),
+       sha256 TEXT NOT NULL,
+       release_id INTEGER REFERENCES releases(id) ON DELETE SET NULL,
+       system TEXT NOT NULL,
+       slot TEXT NOT NULL,
+       kind TEXT NOT NULL,
+       name TEXT NOT NULL,
+       found_at TEXT NOT NULL,
+       newest INTEGER NOT NULL DEFAULT 0
+     );
+     CREATE INDEX saves_release ON saves(release_id);
+     CREATE INDEX saves_slot ON saves(slot);
+     CREATE INDEX saves_file ON saves(file_id);
+     CREATE INDEX saves_backup ON saves(backup_id);
+     CREATE TABLE save_seen (
+       origin TEXT NOT NULL,
+       path TEXT NOT NULL,
+       sha256 TEXT NOT NULL,
+       PRIMARY KEY (origin, path)
+     ) WITHOUT ROWID;
+     ALTER TABLE destinations ADD COLUMN save_states INTEGER NOT NULL DEFAULT 1;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

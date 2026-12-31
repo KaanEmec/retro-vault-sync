@@ -10,6 +10,7 @@ use super::layout::{numbered, part_paths};
 use super::match_certainty::{Matcher, Verdict};
 use super::pictures::{self, Loose};
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
+use super::saves;
 use super::selection;
 use super::source::{FoundGame, Source, SourceFile};
 use super::stage::{self, Failure, Meter, Ready, Stage, Wanted};
@@ -222,6 +223,12 @@ impl<'a> Run<'a> {
         self.system_files()?;
 
         self.report.saves = plan::saves(self.source);
+        if let Some(saves) = &mut self.report.saves {
+            let names = saves::names(self.source, &self.entries, self.choices);
+            let quiet = Quiet(self.meter.progress);
+            let backup = saves::back_up(self.vault, self.source, self.source_id, &names, &quiet)?;
+            saves.in_vault = backup.found - backup.unreadable.len();
+        }
         self.report.notes = plan::other_notes(self.source);
         let catalog = &self.vault.catalog;
         catalog.batch(|| {

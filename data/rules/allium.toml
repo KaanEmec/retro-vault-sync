@@ -14,6 +14,7 @@ file_systems = ["FAT32"]
 lists = ["Roms/{folder}/gamelist.xml", "Roms/{folder}/miyoogamelist.xml"]
 bios = "BIOS"
 saves = ["Saves"]
+saves_unconfirmed = ["Saves"]
 help = [
   "Allium reads a game list again only when its size changed.",
 ]

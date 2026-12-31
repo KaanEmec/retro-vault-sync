@@ -1,11 +1,17 @@
-//! Saved games. They are counted and named, and never copied.
+//! Saved games: which files they are, and where a source keeps them. `crate::saves` copies them
+//! into the vault.
 
+use super::plan::Choices;
+use super::source::Source;
 use crate::Result;
 use crate::progress::Progress;
+use crate::saves::{Backup, Candidate, GameName, Names};
 use crate::scan::scan;
+use crate::vault::Vault;
 use formats::detect::Found;
-use formats::paths::{extension, file_name, parent};
+use formats::paths::{extension, file_name, parent, slashed};
 use formats::rules;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 const PS1_CARD: u64 = 131_072;
@@ -27,19 +33,21 @@ const FOLDERS: &[&str] = &[
     ".savestates",
 ];
 
+/// Folders of save states alone, in lower case.
+const STATE_FOLDERS: &[&str] = &["savestates", "states", "states_ra", ".savestates"];
+
+/// File types of save states that have no slot number.
+const STATE_TYPES: &[&str] = &["savestate", "p2s", "ppst"];
+
 /// Whether a file of a games folder is a saved game, by its type, its place or its size.
 /// `path` is relative to the source, with `/`.
-pub(super) fn is_save(path: &str, size: u64) -> bool {
+pub(crate) fn is_save(path: &str, size: u64) -> bool {
     let path = path.to_lowercase();
     if parent(&path).split('/').any(|folder| FOLDERS.contains(&folder)) {
         return true;
     }
     let name = file_name(&path);
-    // `Voyage.state3`, `Voyage.state.auto`, `Voyage.ss0`: numbered slots.
-    let is_state = name.split('.').skip(1).any(|part| {
-        matches!(part.trim_end_matches(|c: char| c.is_ascii_digit()), "state" | "ss" | "st")
-            && (part.starts_with("state") || part.ends_with(|c: char| c.is_ascii_digit()))
-    });
+    let is_state = has_slot(name);
     match extension(&path).as_str() {
         "srm" | "sav" | "dsv" | "eep" | "sra" | "fla" | "mpk" | "rtc" | "brm" | "bkr" | "bcr"
         | "smpc" | "gci" | "gcs" | "nvmem" | "eeprom" | "dci" | "vmi" | "vms" | "savestate"
@@ -55,6 +63,23 @@ pub(super) fn is_save(path: &str, size: u64) -> bool {
         "bin" if size == PS1_CARD => name.contains("vmu_save") || has_vmu_slot(name),
         _ => is_state,
     }
+}
+
+/// `Voyage.state3`, `Voyage.state.auto`, `Voyage.ss0`: numbered slots.
+fn has_slot(name: &str) -> bool {
+    name.split('.').skip(1).any(|part| {
+        matches!(part.trim_end_matches(|c: char| c.is_ascii_digit()), "state" | "ss" | "st")
+            && (part.starts_with("state") || part.ends_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+/// Whether a saved game is a save state rather than battery memory or a memory card, by its
+/// place or its name. `path` is relative, with `/`.
+pub(crate) fn is_state(path: &str) -> bool {
+    let path = path.to_lowercase();
+    parent(&path).split('/').any(|folder| STATE_FOLDERS.contains(&folder))
+        || has_slot(file_name(&path))
+        || STATE_TYPES.contains(&extension(&path).as_str())
 }
 
 fn has_vmu_slot(name: &str) -> bool {
@@ -84,4 +109,58 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
         saves.extend(files.map(|file| scan.full_path(&file.path)));
     }
     Ok(saves)
+}
+
+/// The names of the games that the import brought, or that the vault had from it, which the
+/// saves of the source are named after.
+pub(super) fn names(
+    source: &Source,
+    entries: &HashMap<String, i64>,
+    choices: &Choices,
+) -> Names {
+    let mut names = Names::default();
+    for game in &source.games {
+        let group = &source.groups[game.group];
+        let (Some(&release), (_, Some(system))) = (entries.get(game.key()), choices.of(group))
+        else {
+            continue;
+        };
+        let folder = file_name(&group.folder).to_lowercase();
+        let mut hints = vec![system.to_string(), folder.clone()];
+        if let Some((_, tag)) = folder.trim_end_matches(')').rsplit_once('(') {
+            hints.push(tag.to_string());
+        }
+        let name = file_name(&game.name).to_string();
+        names.add(GameName { release, system: system.to_string(), name, hints, current: true });
+    }
+    names
+}
+
+/// Copies the saves of the source into the vault, as one backup. Nothing at the source changes.
+pub(super) fn back_up(
+    vault: &Vault,
+    source: &Source,
+    source_id: i64,
+    names: &Names,
+    progress: &dyn Progress,
+) -> Result<Backup> {
+    let root = PathBuf::from(source.root());
+    let candidates: Vec<Candidate> = source
+        .saves
+        .iter()
+        .map(|path| {
+            let below = path.strip_prefix(&root).ok().and_then(slashed);
+            let below = below.unwrap_or_else(|| path.to_string_lossy().into_owned());
+            Candidate { path: path.clone(), shown: below.clone(), below }
+        })
+        .collect();
+    let place = root.file_name().map(|name| name.to_string_lossy().into_owned());
+    let product = &source.library.product;
+    let product = formats::detect::product_name(product).unwrap_or(product);
+    let came_from = match place {
+        Some(place) if !place.is_empty() => format!("{place} · {product}"),
+        _ => product.to_string(),
+    };
+    let origin = format!("source:{source_id}");
+    crate::saves::back_up(vault, &origin, &came_from, &candidates, names, true, progress)
 }

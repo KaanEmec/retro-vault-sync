@@ -247,6 +247,9 @@ pub struct Saves {
     pub files: usize,
     /// The folder that holds all of them.
     pub place: PathBuf,
+    /// How many of them the vault holds a copy of after the import.
+    #[serde(default)]
+    pub in_vault: usize,
 }
 
 /// Where the games would go.
@@ -599,7 +602,7 @@ pub(super) fn saves(source: &Source) -> Option<Saves> {
     while !rest.iter().all(|save| save.starts_with(place)) {
         place = place.parent()?;
     }
-    Some(Saves { files: source.saves.len(), place: place.into() })
+    Some(Saves { files: source.saves.len(), place: place.into(), in_vault: 0 })
 }
 
 /// Notes that `saves` and `excluded` don't cover, and those about logins: the vault goes on
