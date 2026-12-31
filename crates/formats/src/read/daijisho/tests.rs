@@ -101,7 +101,11 @@ fn daijisho_folder_with_things_left_over_names_them() {
     let mut library = library(&card);
     library.notes.sort_by(|a, b| a.code.cmp(&b.code));
     assert_eq!(codes(&library), ["artwork-without-game", "list-without-folder", "not-pictures"]);
-    assert!(library.notes[0].text.starts_with("1 pictures"), "{}", library.notes[0].text);
+    assert!(
+        library.notes[0].text.starts_with("1 picture fits no game"),
+        "{}",
+        library.notes[0].text
+    );
 }
 
 #[test]
@@ -114,18 +118,58 @@ fn daijisho_game_that_is_gone_keeps_its_details_and_picture_for_the_vault() {
     assert_eq!((library.unfiled[0].fields.len(), library.unfiled[0].media.len()), (3, 1));
 }
 
+/// Cards ignore case, and so does the warning before an export.
 #[test]
-fn daijisho_player_template_gives_its_tags() {
+fn daijisho_picture_fits_a_name_in_any_case() {
+    let card = card(&[
+        ("ROMs/gba/Case.gba", "one"),
+        ("Daijisho-import/gba/box-art/case.png", "cover"),
+        ("ROMs/gba/Tide.gba", "two"),
+        ("ROMs/gba/Hacks/tide.gba", "three"),
+        ("Daijisho-import/gba/box-art/Tide.png", "cover"),
+    ]);
+    let library = library(&card);
+    assert_eq!(entry(&library, "gba/Case.gba").media.len(), 1);
+    assert_eq!(codes(&library), ["shared-picture"]);
+    assert_eq!(library.entries.iter().map(|entry| entry.media.len()).sum::<usize>(), 1);
+}
+
+#[test]
+fn daijisho_picture_of_a_listed_game_is_unsure_when_another_file_has_its_name() {
+    let card = card(&[
+        ("ROMs/gba/Hacks/Moss Kart (Europe).gba", "a hack"),
+        ("Daijisho-import/gba/box-art/Moss Kart (Europe).png", "cover"),
+    ]);
+    let library = library(&card);
+    assert_eq!(codes(&library), ["shared-picture"]);
+    assert!(library.entries.iter().all(|entry| entry.media.is_empty()));
+}
+
+/// An export puts the discs into a folder with the name of their playlist.
+#[test]
+fn daijisho_disc_beside_its_playlist_is_no_other_game_of_that_name() {
+    let list = LIST.replace("Moss Kart (Europe).gba", "Voyage.m3u");
+    for list in [&*list, "<gameList></gameList>"] {
+        let card = card(&[
+            ("Daijisho-import/psx/gamelist.xml", list),
+            ("ROMs/psx/Voyage.m3u", "Voyage/Voyage.chd"),
+            ("ROMs/psx/Voyage/Voyage.chd", "disc"),
+            ("Daijisho-import/psx/box-art/Voyage.png", "cover"),
+        ]);
+        let library = library(&card);
+        assert_eq!(entry(&library, "psx/Voyage.m3u").media.len(), 1);
+        assert_eq!((library.entries.len(), codes(&library)), (2, vec![]));
+    }
+}
+
+/// Its tags are for the emulator, which reads them from the file itself.
+#[test]
+fn daijisho_player_template_is_a_file_like_any_other() {
     let list = LIST.replace("Moss Kart (Europe).gba", "Tide.dpt");
     let text = "# Daijishou Player Template\n[vita_game_id] PCSX99999\n...\n";
-    let files =
-        |text| [("Daijisho-import/psvita/gamelist.xml", &*list), ("ROMs/psvita/Tide.dpt", text)];
-    let tags = |text| {
-        let library = library(&card(&files(text)));
-        entry(&library, "psvita/Tide.dpt").extra.clone()
-    };
-    let id = ("vita_game_id".to_string(), "PCSX99999".to_string());
-    assert_eq!(tags(text), std::slice::from_ref(&id));
-    assert_eq!(tags("# DST\r\n[vita_game_id] PCSX99999\r\n...\r\n"), [id]);
-    assert_eq!(tags("[vita_game_id] PCSX99999\n"), [], "the first line is missing");
+    let card =
+        card(&[("Daijisho-import/psvita/gamelist.xml", &list), ("ROMs/psvita/Tide.dpt", text)]);
+    let library = library(&card);
+    let game = entry(&library, "psvita/Tide.dpt");
+    assert_eq!((game.fields.len(), &game.extra[..]), (3, &[][..]));
 }

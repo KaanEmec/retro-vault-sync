@@ -617,6 +617,72 @@ fn knulli_gets_a_game_two_folders_deep_one_folder_higher_up() {
     );
 }
 
+fn same_names(plan: &engine::export::Plan) -> Vec<(&str, usize)> {
+    let warnings = plan.checks.warnings.iter();
+    let warnings = warnings.filter(|warning| warning.cause == Cause::SameName);
+    warnings.map(|warning| (&*warning.system, warning.games.len())).collect()
+}
+
+/// Without a picture there is nothing to show for the wrong game.
+#[test]
+fn games_with_one_name_are_a_warning_only_for_a_picture_that_goes_along() {
+    let home = tempfile::tempdir().unwrap();
+    let covers = "ES-DE/downloaded_media";
+    let cover = fixtures::png(30, 40, BLUE);
+    let files: [(&str, &[u8]); 11] = [
+        ("ES-DE/settings/es_settings.xml", b""),
+        ("ES-DE/gamelists/gba/gamelist.xml", b"<gameList></gameList>"),
+        // Each pair differs in its folder and file type, so both keep their names.
+        ("ROMs/gba/Moss.gba", &fixtures::rom::gba(1)),
+        ("ROMs/gba/Hacks/Moss.agb", &fixtures::rom::gba(2)),
+        ("ROMs/gba/Kite.gba", &fixtures::rom::gba(3)),
+        ("ROMs/gba/Hacks/Kite.agb", &fixtures::rom::gba(4)),
+        ("ROMs/gba/Orbit.gba", &fixtures::rom::gba(5)),
+        ("ROMs/gba/Orbit.agb", &fixtures::rom::gba(6)),
+        ("ROMs/gba/Tide.gba", &fixtures::rom::gba(7)),
+        (&format!("{covers}/gba/covers/Hacks/Moss.png"), &cover),
+        (&format!("{covers}/gba/covers/Tide.png"), &cover),
+    ];
+    fixtures::tree(home.path(), &files);
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let card = tempfile::tempdir().unwrap();
+    let mut request = request(&vault, "daijisho", card.path());
+    assert_eq!(same_names(&plan_export(&vault, &request)), [("gba", 2)], "the two of Moss");
+    request.without = MediaType::ALL.to_vec();
+    assert_eq!(same_names(&plan_export(&vault, &request)), []);
+
+    // The same folder, but another file type.
+    let cover = home.path().join("ES-DE/downloaded_media/gba/covers/Tide.png");
+    engine::media::add(&vault, game(&vault, "Kite").id, MediaType::Cover, &cover, &()).unwrap();
+    request.without.clear();
+    assert_eq!(same_names(&plan_export(&vault, &request)), [("gba", 4)]);
+}
+
+/// muOS keeps the pictures of all arcade consoles in one folder (muos.md, Media).
+#[test]
+fn muos_warns_about_two_consoles_that_share_the_folder_of_a_picture() {
+    let home = tempfile::tempdir().unwrap();
+    let art = "ES-DE/downloaded_media";
+    let files: [(&str, &[u8]); 7] = [
+        ("ES-DE/settings/es_settings.xml", b""),
+        ("ES-DE/gamelists/mame/gamelist.xml", b"<gameList></gameList>"),
+        ("ROMs/fbneo/alpha.zip", &fixtures::zip(&[("alpha.1", b"one")])),
+        ("ROMs/mame/alpha.zip", &fixtures::zip(&[("alpha.1", b"two")])),
+        ("ROMs/mame/beta.zip", &fixtures::zip(&[("beta.1", b"three")])),
+        (&format!("{art}/mame/covers/alpha.png"), &fixtures::png(30, 40, BLUE)),
+        (&format!("{art}/mame/covers/beta.png"), &fixtures::png(30, 40, SCREEN)),
+    ];
+    fixtures::tree(home.path(), &files);
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let card = tempfile::tempdir().unwrap();
+    let plan = plan_export(&vault, &request(&vault, "muos", card.path()));
+    let mut warned = same_names(&plan);
+    warned.sort_unstable();
+    assert_eq!(warned, [("fbneo", 1), ("mame", 1)], "{:?}", plan.checks);
+}
+
 /// Daijisho binds a picture to the file name alone (daijisho.md, At a glance). A second cartridge
 /// with the same name has a number since it is in the vault, so it keeps its own picture. The files
 /// of a disc image find each other by name, so those get no number.

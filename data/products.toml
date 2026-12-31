@@ -233,6 +233,14 @@ all = ["*/metadata.pegasus.txt"]
 [[product.sign]]
 all = ["*/*.metadata.pegasus.txt"]
 
+# Its rule file has the signs. They are folders that this app prepared for Daijisho, with less in
+# them than any other library on the same card has.
+[[product]]
+id = "daijisho"
+name = "Daijisho"
+weak = true
+sign = []
+
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.
 [[product]]

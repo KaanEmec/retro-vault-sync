@@ -134,8 +134,10 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
                 fits |= probe.check(sign, root, &mut found);
             }
         }
-        // One console folder in a folder of other things isn't a library that starts there.
-        if fits && !(product.weak && level > 0 && consoles_in(probe, root).len() < 2) {
+        // One console folder in a folder of other things isn't a library that starts there. The
+        // signs of a rule file say more than that.
+        let is_doubtful = product.weak && found.targets.is_empty() && level > 0;
+        if fits && !(is_doubtful && consoles_in(probe, root).len() < 2) {
             all.push(found);
         }
     }

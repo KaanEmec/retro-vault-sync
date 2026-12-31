@@ -319,7 +319,12 @@ mod daijisho_write {
             assert!(target.media_not_kept.contains(&lost), "{lost}");
         }
         assert_eq!(target.steps.len(), 3);
-        assert!(target.steps[2].starts_with("Repeat") && target.steps[2].contains("https://"));
+        assert!(
+            target.steps[2].contains("repeat the second step")
+                && target.steps[2].contains("https://")
+        );
+        assert!(target.steps[2].contains("sync Daijisho again"), "it has to find the new games");
         assert!(target.before[0].contains("ES-DE on Android"));
+        assert!(target.help.iter().any(|line| line.contains("ES-DE") && line.contains("discs")));
     }
 }

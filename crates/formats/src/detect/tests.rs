@@ -122,6 +122,22 @@ fn choosing_the_parent_or_a_child_finds_the_same_library() {
     }
 }
 
+/// Daijisho's folders are a poorer copy of the same library: no ratings, players or dates.
+#[test]
+fn es_de_on_one_card_with_daijisho_is_the_library() {
+    let card = library(&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba", "Daijisho-import/gba"] {
+        let found = first(&card.path().join(chosen));
+        assert_eq!((&*found.product, &*found.root), ("daijisho", card.path()), "{chosen}");
+    }
+    add(card.path(), signs_of("es-de"));
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let found = detect(&card.path().join(chosen));
+        assert_eq!(products(&found)[0], "es-de", "{chosen}");
+        assert!(!products(&found).contains(&"daijisho"), "{chosen}");
+    }
+}
+
 #[test]
 fn a_console_folder_leads_to_the_library_around_it() {
     let card = library(signs_of("emudeck"));

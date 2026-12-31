@@ -6,12 +6,12 @@
 mod tests;
 
 use super::card::{self, relative};
-use super::{ReadError, folders_in, from_list, game_list, holds_games, note, read_file, system_of};
+use super::{ReadError, folders_in, from_list, game_list, holds_games, note, system_of};
 use crate::detect::Found;
 use crate::gamelist::Dialect;
 use crate::model::{Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem};
 use crate::rules;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 
@@ -53,31 +53,13 @@ fn read_console(system: &SourceSystem, prepared: &Path, library: &mut SourceLibr
         let listed = list.into_iter().flat_map(|list| list.entries).filter(|entry| !entry.folder);
         entries.extend(listed.filter_map(|one| from_list(&one, system, &mut library.notes)));
     }
+    let pictures = pictures(prepared, &mut library.notes);
+    if !pictures.is_empty() {
+        add_unlisted(system, &pictures, &mut entries);
+    }
     let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, entry) in entries.iter().enumerate() {
         by_name.entry(name_of(&entry.path)).or_default().push(index);
-    }
-
-    let pictures = pictures(prepared, &mut library.notes);
-    let listed = entries.len();
-    // A picture can also belong to a game that isn't in the list.
-    if pictures.keys().any(|name| !by_name.contains_key(name)) {
-        let files = card::files_below(&system.path, |_| false).into_iter();
-        let files = files.filter(|path| card::can_be_game(path, system.system.as_deref()));
-        for path in card::without_tracks(files.collect()) {
-            let name = name_of(&path);
-            let is_listed = by_name.get(&name).is_some_and(|games| games[0] < listed);
-            if is_listed || !pictures.contains_key(&name) {
-                continue;
-            }
-            by_name.entry(name).or_default().push(entries.len());
-            entries.push(SourceEntry {
-                key: format!("{}/{}", system.folder, relative(&system.path, &path)),
-                folder: system.folder.clone(),
-                path,
-                ..SourceEntry::default()
-            });
-        }
     }
     let mut lost = 0;
     for (name, media) in pictures {
@@ -96,13 +78,11 @@ fn read_console(system: &SourceSystem, prepared: &Path, library: &mut SourceLibr
         }
     }
     if lost > 0 {
-        let text = format!("{lost} pictures fit no game in {}.", system.folder);
+        let pictures = if lost == 1 { "picture fits" } else { "pictures fit" };
+        let text = format!("{lost} {pictures} no game in {}.", system.folder);
         library.notes.push(note("artwork-without-game", prepared, text));
     }
-    for mut entry in entries {
-        if entry.path.is_file() {
-            entry.extra.extend(template(&entry.path));
-        }
+    for entry in entries {
         match entry.path.exists() {
             true => library.entries.push(entry),
             false => library.unfiled.push(entry),
@@ -110,9 +90,46 @@ fn read_console(system: &SourceSystem, prepared: &Path, library: &mut SourceLibr
     }
 }
 
+/// Games that aren't in the list and have the name of a picture. Whether or not the list has a
+/// game of that name, the picture can be theirs.
+fn add_unlisted(
+    system: &SourceSystem,
+    pictures: &BTreeMap<String, Vec<SourceMedia>>,
+    entries: &mut Vec<SourceEntry>,
+) {
+    let place = |path: &Path| comparable(&relative(&system.path, path));
+    let own = |path: &Path| {
+        // An export puts the discs of a playlist into a folder with its name.
+        let has_discs = matches!(card::kind(path).as_str(), "m3u" | "cue" | "gdi" | "ccd");
+        let discs = has_discs.then(|| place(&path.with_extension("")));
+        [Some(place(path)), discs].into_iter().flatten()
+    };
+    let mut known: HashSet<String> = entries.iter().flat_map(|entry| own(&entry.path)).collect();
+    let files = card::files_below(&system.path, |_| false).into_iter();
+    let files = files.filter(|path| card::can_be_game(path, system.system.as_deref()));
+    for path in card::without_tracks(files.collect()) {
+        let mut above = path.ancestors().take_while(|above| *above != system.path);
+        if !pictures.contains_key(&name_of(&path)) || above.any(|at| known.contains(&place(at))) {
+            continue;
+        }
+        known.extend(own(&path));
+        entries.push(SourceEntry {
+            key: format!("{}/{}", system.folder, relative(&system.path, &path)),
+            folder: system.folder.clone(),
+            path,
+            ..SourceEntry::default()
+        });
+    }
+}
+
 /// What a game and its pictures have in common.
 fn name_of(path: &Path) -> String {
-    card::stem(path).nfc().collect()
+    comparable(&card::stem(path))
+}
+
+/// Cards ignore case, and macOS writes accents in its own way.
+fn comparable(name: &str) -> String {
+    name.nfc().collect::<String>().to_lowercase()
 }
 
 /// The pictures of a console by the name of their game, the preferred type first.
@@ -127,7 +144,7 @@ fn pictures(prepared: &Path, notes: &mut Vec<Note>) -> BTreeMap<String, Vec<Sour
                 .into_iter()
                 .partition(|path| rank(path).is_some());
         if !others.is_empty() {
-            let text = format!("{} files here are no pictures that Daijisho takes.", others.len());
+            let text = format!("Files here that Daijisho takes for no picture: {}.", others.len());
             notes.push(note("not-pictures", &folder, text));
         }
         files.sort_by_key(|path| rank(path));
@@ -137,24 +154,4 @@ fn pictures(prepared: &Path, notes: &mut Vec<Note>) -> BTreeMap<String, Vec<Sour
         }
     }
     found
-}
-
-/// The tags of a player template, such as `vita_game_id`. It stands for a game without a file
-/// and tells the emulator which one to start.
-fn template(path: &Path) -> Vec<(String, String)> {
-    if card::kind(path) != "dpt" {
-        return Vec::new();
-    }
-    let text = read_file(path).unwrap_or_default();
-    let text = String::from_utf8_lossy(&text);
-    let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
-    if !lines.next().is_some_and(|first| ["# Daijishou Player Template", "# DST"].contains(&first))
-    {
-        return Vec::new();
-    }
-    let tag = |line: &str| {
-        let (name, value) = line.strip_prefix('[')?.split_once(']')?;
-        Some((name.trim().to_string(), value.trim().to_string()))
-    };
-    lines.filter_map(tag).collect()
 }

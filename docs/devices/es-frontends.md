@@ -16,7 +16,7 @@ Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../
 
 - In Daijisho, open Settings, Library and turn on Do not scrape preview media. Then add each console with its folder in ROMs, and sync.
 - Edit each console. Use Import Preview Media for its box-art, screenshots and titles folders in Daijisho-import, then Import Skraper UI generated gamelist.xml file or dat file. Sync again.
-- Repeat the second step whenever you add games. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media
+- Whenever you add games, sync Daijisho again and repeat the second step. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media
 
 ### Games not showing up?
 
@@ -25,6 +25,7 @@ Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../
 - Without Do not scrape preview media, Daijisho can replace the imported pictures with its own.
 - Daijisho doesn't list the .bin file of a PlayStation game. It starts the game from its .cue, .chd, .m3u or .pbp file.
 - Merge playable items puts discs, regions and versions with similar titles into one entry. Turn it off if a game is missing.
+- Daijisho and ES-DE can share one ROMs folder, but not games on several discs. For those, use a separate card or folder for each of the two.
 - Daijisho has no folder for system files. Each emulator looks in its own.
 
 ### Not established

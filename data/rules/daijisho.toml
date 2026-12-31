@@ -3,8 +3,10 @@
 # material for its import menus: the games, and beside them one folder for each console with a list
 # and three folders of pictures. `Daijisho-import` is our own name.
 # It finds a picture by the game's file name alone, whatever folder the game is in.
-# `vault` has ES-DE's folder names, so that ES-DE can use the same games. It names no file types,
-# because Daijisho's own are patterns in each platform, which a person can change.
+# `vault` has ES-DE's folder names, so that ES-DE can use the same games of one file. It can't share
+# those on several discs: it wants a folder with the name of the playlist, where Daijisho wants the
+# playlist itself. The table names no file types, because Daijisho's own are patterns in each
+# platform, which a person can change.
 id = "daijisho"
 name = "Daijisho"
 product = "daijisho"
@@ -32,7 +34,7 @@ before = [
 steps = [
   "In Daijisho, open Settings, Library and turn on Do not scrape preview media. Then add each console with its folder in ROMs, and sync.",
   "Edit each console. Use Import Preview Media for its box-art, screenshots and titles folders in Daijisho-import, then Import Skraper UI generated gamelist.xml file or dat file. Sync again.",
-  "Repeat the second step whenever you add games. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media",
+  "Whenever you add games, sync Daijisho again and repeat the second step. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media",
 ]
 help = [
   "Each console has its own folder for the import, such as Daijisho-import/psx.",
@@ -40,6 +42,7 @@ help = [
   "Without Do not scrape preview media, Daijisho can replace the imported pictures with its own.",
   "Daijisho doesn't list the .bin file of a PlayStation game. It starts the game from its .cue, .chd, .m3u or .pbp file.",
   "Merge playable items puts discs, regions and versions with similar titles into one entry. Turn it off if a game is missing.",
+  "Daijisho and ES-DE can share one ROMs folder, but not games on several discs. For those, use a separate card or folder for each of the two.",
   "Daijisho has no folder for system files. Each emulator looks in its own.",
 ]
 not_established = [

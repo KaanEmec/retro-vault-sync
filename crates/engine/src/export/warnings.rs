@@ -4,6 +4,7 @@
 
 use super::PlannedGame;
 use super::layout::split_type;
+use super::media::Choice;
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{FileHash, Status, StoredFile};
@@ -11,10 +12,11 @@ use crate::system_files::sources::facts;
 use formats::arcade::{self, Entry, SetList, Why};
 use formats::bios::{self, BiosFile, Found, Level, Need, Query, State};
 use formats::model::{ExportGame, Field};
-use formats::paths::{file_name, parent};
+use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
+use formats::write::media_place;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -25,7 +27,7 @@ formats::named_enum! {
         FileFormat = "file_format",
         Playlist = "playlist",
         ArcadeSet = "arcade_set",
-        /// Games in different folders with one file name, where the launcher looks at nothing else.
+        /// Games with one name for their pictures, where the launcher looks at nothing else.
         SameName = "same_name",
         /// The destination has no folder for the console.
         Console = "console",
@@ -154,30 +156,31 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Games that share their pictures, because the target finds those by the file name alone.
-    pub fn same_names<'g>(&mut self, games: impl Iterator<Item = &'g PlannedGame>) {
-        let by_name_alone = |path: &String| path.contains("{stem}") && !path.contains("{dir}");
-        if !self.target.media.iter().any(|slot| by_name_alone(&slot.path)) {
-            return;
-        }
-        let mut named: BTreeMap<(&str, String), Vec<&PlannedGame>> = BTreeMap::new();
-        for game in games {
-            let name = split_type(file_name(&game.listed.entry)).0.to_lowercase();
-            named.entry((&game.listed.folder, name)).or_default().push(game);
-        }
-        let folder = |game: &&PlannedGame| parent(&game.listed.entry).to_lowercase();
-        for games in named.into_values() {
-            if games.iter().map(folder).collect::<BTreeSet<_>>().len() < 2 {
-                continue;
+    /// Games for which the target looks for a picture in the same place, when one goes there.
+    pub fn same_names<'g>(&mut self, games: impl Iterator<Item = (&'g PlannedGame, &'g [Choice])>) {
+        let mut places: BTreeMap<String, (bool, BTreeMap<i64, &PlannedGame>)> = BTreeMap::new();
+        for (game, choices) in games {
+            for (index, slot) in self.target.media.iter().enumerate() {
+                // Pictures by title are named when the titles are final.
+                if !slot.path.contains("{stem}") {
+                    continue;
+                }
+                // Launchers that find pictures by a tag get different names for these games.
+                let path = media_place(self.target, slot, &game.listed, "", true);
+                let (has_picture, games) = places.entry(path.to_lowercase()).or_default();
+                *has_picture |= choices.iter().any(|choice| choice.slot == index);
+                games.insert(game.release, game);
             }
-            for game in games {
-                let text = format!(
-                    "{} finds pictures by the file name alone. These games have the name of \
-                     another one in a different folder, so both can show the same picture.",
-                    self.target.name
-                );
-                self.warn(Cause::SameName, game, text, None);
-            }
+        }
+        let shared = places.into_values().filter(|(has, games)| *has && games.len() > 1);
+        let games: BTreeMap<i64, &PlannedGame> = shared.flat_map(|(_, games)| games).collect();
+        for game in games.into_values() {
+            let text = format!(
+                "{} finds pictures by file name. Another game has the same name for its picture, \
+                 so both can show the same one.",
+                self.target.name
+            );
+            self.warn(Cause::SameName, game, text, None);
         }
     }
 
