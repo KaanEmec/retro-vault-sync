@@ -18,6 +18,7 @@ const onion: ExportTarget = {
   product: 'onion',
   productName: 'Onion',
   runsOn: ['card'],
+  nameFromDatabase: false,
   tried: null,
 }
 function addOnion(api: Api) {
@@ -93,7 +94,14 @@ test('an Onion card is recognised without a question', async () => {
     arrange: (_, api) => {
       addOnion(api)
       see(api, {
-        detected: { targetId: 'onion', name: 'Onion', version: '4.3.1', evidence, others: [] },
+        detected: {
+          targetId: 'onion',
+          product: 'onion',
+          name: 'Onion',
+          version: '4.3.1',
+          evidence,
+          others: [],
+        },
       })
     },
   })
@@ -101,6 +109,32 @@ test('an Onion card is recognised without a question', async () => {
   await waitFor(() => expect(format()).toHaveDisplayValue('Onion'))
   expect(next()).toBeEnabled()
   expect(screen.queryByText('This card is not set up yet')).toBeNull()
+})
+
+test('a version that the card does not tell is asked for', async () => {
+  const versions = ['9', '10.0'].map((version) => ({
+    ...onion,
+    id: `recalbox-${version}`,
+    name: `Recalbox ${version}`,
+    product: 'recalbox',
+    productName: 'Recalbox',
+  }))
+  const evidence = ['system/recalbox.conf']
+  const { user } = await openExport({
+    arrange: (_, api) => {
+      const targets = api.exportTargets
+      api.exportTargets = async () => [...(await targets()), ...versions]
+      const open = { targetId: null, product: 'recalbox', name: 'Recalbox', version: null }
+      see(api, { detected: { ...open, evidence, others: [] } })
+    },
+  })
+  await user.click(row(/POCKET/))
+  await screen.findByText('Recalbox detected on POCKET. Choose the version that will open it.')
+  expect(format()).toHaveDisplayValue('Recalbox')
+  expect(screen.getByLabelText('Version')).toHaveDisplayValue('Choose')
+  expect(next()).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText('Version'), '9')
+  await waitFor(() => expect(next()).toBeEnabled())
 })
 
 test('a card without files of its handheld gives the advice to start it there once', async () => {
@@ -133,7 +167,7 @@ test('a target moves up when somebody has tried it', async () => {
     ])
   const { user, api } = await openExport()
   expect(groups()).toEqual([
-    ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'MinUI', 'Plain folders'],
+    ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'MinUI', 'Plain folders', 'RetroFrame'],
   ])
   const targets = await api.exportTargets()
   const tried = { version: '20260101', device: 'Test Handheld', date: '2026-12-01' }
@@ -143,7 +177,7 @@ test('a target moves up when somebody has tried it', async () => {
   await waitFor(() =>
     expect(groups()).toEqual([
       ['Tried on a real device', 'MinUI'],
-      ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'Plain folders'],
+      ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'Plain folders', 'RetroFrame'],
     ]),
   )
   await user.selectOptions(format(), 'MinUI')

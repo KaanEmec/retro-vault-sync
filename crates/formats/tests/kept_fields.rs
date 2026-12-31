@@ -23,6 +23,7 @@ fn research(product: &str) -> BTreeSet<Field> {
     for (cell, fields) in row[2..].iter().zip(columns) {
         match *cell {
             "no" => {}
+            "genre only" => kept.extend([Genre]),
             "without players" => kept.extend([ReleaseDate, Genre]),
             _ => kept.extend(fields),
         }
@@ -102,6 +103,12 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-app/src/MetaData.cpp",
     },
     Correction {
+        products: "recalbox",
+        added: &[Developer, Publisher, Hidden, LastPlayed, Region, PlayTime, Emulator, Core], removed: &[],
+        why: "No column. Recalbox has no sort title and no kid game flag.",
+        source: "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/games/MetadataDescriptor.cpp",
+    },
+    Correction {
         products: "retroarch lakka",
         added: &[], removed: &[Favorite],
         why: "Favourites are in content_favorites.lpl, which belongs to the device.",
@@ -154,6 +161,17 @@ const CORRECTIONS: &[Correction] = &[
         added: &[Developer, Publisher], removed: &[],
         why: "No column. Allium's list reader takes both.",
         source: "https://github.com/goweiwen/Allium/blob/a82a8a722792e140c4dfbb4b1864a23c95949e81/crates/allium-launcher/src/entry/gamelist.rs",
+    },
+    Correction {
+        products: "pegasus",
+        added: &[SortTitle, Developer, Publisher], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_metadata/PegasusMetadata.cpp",
+    },
+    Correction {
+        products: "pegasus",
+        added: &[], removed: &[Favorite],
+        why: "Favourites are in favorites.txt in Pegasus's settings, which belong to the person who plays.",
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/Paths.cpp",
     },
     Correction {
         products: "garlicos",

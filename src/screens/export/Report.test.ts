@@ -126,3 +126,11 @@ test('an export into several folders names them and does the same again', async 
   await screen.findByRole('complementary')
   expect(planned.mock.lastCall![0].folders).toEqual(folders)
 })
+
+test('a launcher that takes only games says so before anything else', async () => {
+  const firstLine = 'Titles and artwork stay in your vault.'
+  await withReport({ firstLine, failed: [{ name: 'Bitstream', detail: 'The card is full.' }] })
+  const line = screen.getByText(firstLine)
+  const failed = screen.getByText('Bitstream')
+  expect(line.compareDocumentPosition(failed)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})

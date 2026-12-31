@@ -114,6 +114,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "emuelec" => &["bios/"],
         "knulli" => &["system/knulli.conf"],
         "retrobat" => &["retrobat.ini", "RetroBat.exe"],
+        "recalbox" => &["system/recalbox.conf"],
         "retropie" => &["RetroPie/BIOS/"],
         "arkos" | "darkos" | "darkosre" => &["bios/", "launchimages/", "bgmusic/"],
         "rocknix" => &["roms/bios/", "roms/savestates/"],
@@ -132,6 +133,8 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "muos" => &["MUOS/info/catalogue/"],
         "lakka" => &["savefiles/", "savestates/", "remappings/"],
         "ludo" => &[".local/share/ludo/playlists/"],
+        "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
+        "pegasus" => &["pegasus-frontend/settings.txt"],
         "cannoli" => &["Config/cannoli.db"],
         _ => &[],
     }
@@ -305,10 +308,13 @@ const ES_DE: [&str; 7] = [
     "emudeck-windows",
     "retrodeck",
 ];
-const EMULATION_STATION: [&str; 10] = [
+const EMULATION_STATION: [&str; 13] = [
     "batocera",
     "knulli",
     "retrobat",
+    "recalbox-9",
+    "recalbox-10.0",
+    "recalbox-10.1",
     "retropie",
     "arkos",
     "darkos",
@@ -338,6 +344,8 @@ const RETROARCH: [&str; 7] = [
     "lakka",
     "ludo",
 ];
+const ANDROID_LAUNCHERS: [&str; 1] = ["daijisho"];
+const PEGASUS: [&str; 2] = ["pegasus", "pegasus-android"];
 
 #[test]
 fn es_de_and_its_bundles_lose_only_what_the_report_names() {
@@ -368,10 +376,19 @@ fn retroarch_lakka_and_ludo_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn android_launchers_lose_only_what_the_report_names() {
+    all_there_and_back(&ANDROID_LAUNCHERS);
+}
+
+#[test]
+fn pegasus_loses_only_what_the_report_names() {
+    all_there_and_back(&PEGASUS);
+}
+
+#[test]
 fn every_target_is_read_back_or_has_no_reader_yet() {
-    let tried =
-        [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &RETROARCH, &["folders"]];
-    let tried = tried.concat();
+    let tried = [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &RETROARCH, &PEGASUS];
+    let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders"]].concat();
     for target in rules::all() {
         let is_tried = tried.contains(&target.id.as_str());
         assert_eq!(is_tried, read::can_read(&target.product), "{}", target.id);

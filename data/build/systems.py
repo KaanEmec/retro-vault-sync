@@ -10,7 +10,7 @@ folder), left-out.tsv (folders that are not consoles), defaults.tsv (default emu
 another way, or not at all) and renamed.tsv (folders that had another name). The script stops when a launcher
 lists a folder that none of them explains, or a console has neither a default emulator nor a note.
 """
-import ast, collections, csv, glob, json, os, re, subprocess, sys
+import ast, collections, csv, glob, json, os, re, subprocess, sys, tomllib
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -229,6 +229,25 @@ def emuelec():
         entries.append(Entry(folder, [folder], extensions(s.get("extensions", [])), emulator(default[0], default[1])))
     return entries
 
+def recalbox():
+    """One system.ini per console. The core with the lowest priority starts. `priority.<board>` and
+    `[core.N.<board>]` change that on some boards (SystemHolder.py of recalbox-romfs2)."""
+    entries = []
+    for f in paths("recalbox", "package/recalbox-romfs2/systems/*/system.ini"):
+        sections, section = collections.defaultdict(dict), ""
+        for line in read(f).splitlines():
+            if m := re.match(r"\s*\[([^\]]+)\]", line): section = m[1]
+            elif m := re.match(r"\s*([\w.]+)\s*=\s*(.*?)\s*$", line): sections[section][m[1]] = m[2].strip('"')
+        folder = sections["system"].get("roms.folder", "").replace("%ROOT%/", "")
+        cores = [s for name, s in sections.items() if re.fullmatch(r"core\.\d+", name)]
+        best = sorted(cores, key=lambda s: int(s["priority"]))
+        boards = any(k.startswith("priority.") for s in cores for k in s) or any(re.fullmatch(r"core\.\d+\.\w+", n) for n in sections)
+        entries.append(Entry(folder, [folder], extensions(" ".join(s.get("extensions", "") for s in cores).replace("!", "").split()),
+                             emulator(best[0]["emulator"], best[0]["core"]) if best else "",
+                             emulators=[emulator(s["emulator"], s["core"]) for s in best],
+                             emulator_note="Differs by board." if boards else ""))
+    return entries
+
 def onion(packages=("Emu", "RApp")):
     """The package name ends in the emulator: "Atari - 2600 (Stella 2014)". RApp holds the optional ones."""
     entries = {}
@@ -335,6 +354,41 @@ def garlicos():
     return [Entry(folder, [folder], "", (re.search(r"^Arcade \((.+)\)$|$", label)[1] or ""))
             for label, folder in re.findall(r'new GarlicSystem\("([^"]*)",\s*"([^"]*)"', text)]
 
+def lemuroid():
+    """Lemuroid takes a game's console from the path when the file doesn't tell, and looks there for its own short
+    names. Zip files are opened. Other archives aren't."""
+    names = dict(re.findall(r'^\s*(\w+)\("(\w+)"\)', read(paths("lemuroid", "**/SystemID.kt")[0]), re.M))
+    cores = dict(re.findall(r'^    (\w+)\(\s*"(\w+)"', read(paths("lemuroid", "**/CoreID.kt")[0]), re.M))
+    entries = []
+    for block in re.split(r"^ +GameSystem\(\n", read(paths("lemuroid", "**/GameSystem.kt")[0]), flags=re.M)[1:]:
+        types = re.findall(r"(?:unique|supported)Extensions = listOf\((.*?)\)", block)
+        choices = [f"libretro/{cores[c]}" for c in re.findall(r"\bCoreID\.(\w+),", block)]
+        folder = names[re.search(r"SystemID\.(\w+)", block)[1]]
+        entries.append(Entry(folder, [folder], extensions(re.findall(r'"(\w+)"', " ".join(types)) + ["zip"]), choices[0],
+                             emulators=choices))
+    return entries
+
+def neostation():
+    """It takes several names for each console. Only those that are known here are kept, because the others are
+    whole titles, and lower case where it has both, as the other folders have it. Its lists of changed games are no
+    consoles."""
+    entries = []
+    for f in paths("neostation", "assets/systems/*.json"):
+        c = lenient_json(f)
+        s, folders = c["system"], c["system"].get("folders", [])
+        if s["id"] in ("all", "collections", "favorites", "android_games") or s["id"].endswith("-hacks"): continue
+        started = [json.dumps(e["platforms"].get("android", "")) for e in c.get("emulators", []) if e.get("default_core")]
+        cores = {m[1] for e in started if (m := re.search(r'LIBRETRO \\"(\w+)', e))}
+        known = [n for n in folders if resolve("neostation", n)] or folders
+        entries.append(Entry("", [n for n in known if n == n.lower()] or known, extensions(s["extensions"]),
+                             f"libretro/{cores.pop()}" if len(cores) == 1 else ""))
+    return entries
+
+def console_launcher():
+    """The short names of its platforms. It has no list of file types that differs by console."""
+    index = json.loads(read(paths("console-launcher", "platforms/index.json")[0]))
+    return [Entry(p["platformShortname"], [p["platformShortname"]]) for p in index["platformList"]]
+
 
 # --- Which console a folder belongs to
 
@@ -354,17 +408,31 @@ for row in NAMES.values():
     for n in [row["id"], *filter(None, row["aliases"].split(","))]: OWNER[n].append(row["id"])
 # Folder names that mean different consoles on different launchers.
 AMBIGUOUS = {
-    "ngc": {"ngpc": "crossmix allium"},   # elsewhere people use it for GameCube
-    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec",
+    "ngc": {"ngpc": "crossmix allium lemuroid"},   # elsewhere people use it for GameCube
+    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec recalbox neostation console-launcher",
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
+    "rpgmaker": {"easyrpg": "neostation console-launcher"},   # elsewhere it can be a newer RPG Maker
 }
 
+# Folder names that only launchers without a sign use. In another library they are no hint, so they are no aliases.
+OWN_NAMES = {"appleii": "apple2", "elektor": "tvgc", "g7400": "videopacplus", "gcn": "gc", "genesismsu": "megadrive",
+             "master": "mastersystem", "namcops2": "namco2x6", "scd": "segacd", "tgcd": "pcenginecd", "vita": "psvita"}
 # A name that one launcher alone uses for another console: its PC games are Windows games, for GameNative and GameHub.
-OWN_NAMES = {("cannoli", "pc"): "windows"}
+NAMES_OF_ONE = {("cannoli", "pc"): "windows"}
+
+def without_a_sign():
+    """The tables of launchers that the app never recognises. `systems::recognised_folders` leaves them out too."""
+    products = {p["id"] for p in tomllib.loads(read(os.path.join(DATA, "products.toml")))["product"]} | {"folders"}
+    rules = [tomllib.loads(read(f)) for f in glob.glob(os.path.join(DATA, "rules/*.toml"))]
+    products |= {r["product"] for r in rules if r.get("detect")}
+    return {r["folders"] for r in rules} - {r["folders"] for r in rules if r["product"] in products}
+
+WITHOUT_A_SIGN = without_a_sign()
 
 def resolve(target, name):
     n = tag(name)
-    if (target, n) in OWN_NAMES: return [OWN_NAMES[target, n]]
+    if (target, n) in NAMES_OF_ONE: return [NAMES_OF_ONE[target, n]]
+    if n in OWN_NAMES and target in WITHOUT_A_SIGN: return [OWN_NAMES[n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
 
@@ -444,6 +512,7 @@ FOLDER_SETS = {
     "knulli": knulli,
     "retrobat": lambda: es_systems("retrobat", "system/templates/emulationstation/es_systems.cfg"),
     "retropie": retropie,
+    "recalbox": recalbox,
     "arkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3326", exact=True),
     "darkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3566", exact=True),
     "darkosre": lambda: es_systems("darkosre", "files/ROOTFS/etc/emulationstation/es_systems.cfg", exact=True),
@@ -465,6 +534,9 @@ FOLDER_SETS = {
     "anbernic-stock": anbernic,
     "garlicos": garlicos,
     "muos": muos,
+    "lemuroid": lemuroid,
+    "neostation": neostation,
+    "console-launcher": console_launcher,
 }
 COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators",
            "emulator_note", "former"]
@@ -486,7 +558,7 @@ def write_sources():
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
-`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Recalbox's is the core with the lowest priority in its `system.ini`; the board can change it. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known. Neither is Console Launcher's. NeoStation's is the core that it marks for RetroArch.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |
@@ -505,7 +577,7 @@ def main():
         print(f"{target:16} {len(entries):4} in the original list {len(rows):4} consoles")
         for console, row in rows.items():
             if row["folder"]: supported.add(console)
-            if row["folder"] and not row["note"]:
+            if row["folder"] and not row["note"] and target not in WITHOUT_A_SIGN:
                 for name in [row["folder"], *row["also"].split(",")]: aliases[tag(name)].add(console)
     problems.extend(f"systems.tsv: no target supports {i}" for i in NAMES if i not in supported)
     if problems: sys.exit("\n".join(problems))

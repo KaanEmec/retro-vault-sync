@@ -1,0 +1,85 @@
+# The export root is the shared storage or the memory card.
+# Daijisho keeps its library in a database of its own, which no other program can reach. So this is
+# material for its import menus: the games, and beside them one folder for each console with a list
+# and three folders of pictures. `Daijisho-import` is our own name.
+# It finds a picture by the game's file name alone, whatever folder the game is in.
+# `vault` has ES-DE's folder names, so that ES-DE can use the same games of one file. It can't share
+# those on several discs: it wants a folder with the name of the playlist, where Daijisho wants the
+# playlist itself. The table names no file types, because Daijisho's own are patterns in each
+# platform, which a person can change.
+id = "daijisho"
+name = "Daijisho"
+product = "daijisho"
+writer = "gamelist"
+runs_on = ["android"]
+version = "1.5.0"
+sources = [
+  "https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media",
+  "https://github.com/TapiocaFox/Daijishou/wiki/Frequently-Asked-Questions",
+  "https://github.com/TapiocaFox/Daijishou/blob/85c16d324d615515290f17f34930649455c30294/release-notes/1_4_release_note.md",
+  "https://github.com/TapiocaFox/Daijishou/blob/85c16d324d615515290f17f34930649455c30294/platforms/SonyPlayStation.json",
+  "https://github.com/TapiocaFox/Daijishou/blob/85c16d324d615515290f17f34930649455c30294/docs/daijishou_player_template.md",
+  "https://github.com/TapiocaFox/Daijishou/issues/349",
+  "https://github.com/TapiocaFox/Daijishou/issues/365",
+  "https://github.com/TapiocaFox/Daijishou/issues/497",
+  "https://github.com/TapiocaFox/Daijishou/issues/544",
+  "https://github.com/TapiocaFox/Daijishou/issues/584",
+]
+folders = "vault"
+file_systems = ["exFAT", "FAT32"]
+lists = ["Daijisho-import/{folder}/gamelist.xml"]
+before = [
+  "Daijisho takes titles and pictures only by hand, console by console, and again after you add games. ES-DE on Android shows more of your library without that, so it is the easier choice.",
+  "Daijisho and ES-DE can share one ROMs folder, but not games on several discs. For those, use a separate card or folder for each of the two.",
+]
+steps = [
+  "In Daijisho, open Settings, Library and turn on Do not scrape preview media. Then add each console with its folder in ROMs, and sync.",
+  "Edit each console. Use Import Preview Media for its box-art, screenshots and titles folders in Daijisho-import, then Import Skraper UI generated gamelist.xml file or dat file. Sync again.",
+  "Whenever you add games, sync Daijisho again and repeat the second step. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media",
+]
+help = [
+  "Each console has its own folder for the import, such as Daijisho-import/psx.",
+  "If the import from a memory card fails, copy Daijisho-import to the internal storage and choose it there.",
+  "Without Do not scrape preview media, Daijisho can replace the imported pictures with its own.",
+  "Daijisho doesn't list the .bin file of a PlayStation game. It starts the game from its .cue, .chd, .m3u or .pbp file.",
+  "Merge playable items puts discs, regions and versions with similar titles into one entry. Turn it off if a game is missing.",
+  "Daijisho has no folder for system files. Each emulator looks in its own.",
+]
+not_established = [
+  "Whether Daijisho matches the list by the whole path or by the file name alone. Games in subfolders may stay without their titles.",
+  "Whether it keeps more of the list than path, title, description and genre. That it keeps the genre is known only from its users.",
+  "Whether the discs beside a playlist are listed as games of their own.",
+  "Whether a .nomedia file would hide the pictures from the import. The export writes none, so the phone's gallery can show them.",
+]
+
+media = [
+  { name = "box-art", from = ["cover"], path = "Daijisho-import/{folder}/box-art/{stem}.{ext}", formats = ["png", "jpg"], max = [512, 512] },
+  { name = "screenshots", from = ["screenshot"], path = "Daijisho-import/{folder}/screenshots/{stem}.{ext}", formats = ["png", "jpg"], max = [512, 512] },
+  { name = "titles", from = ["title_screen"], path = "Daijisho-import/{folder}/titles/{stem}.{ext}", formats = ["png", "jpg"], max = [512, 512] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+
+[fields]
+title = { name = "name" }
+description = { name = "desc" }
+genre = { name = "genre" }
+
+# Daijisho leaves no sign of its own. This is an export of this app.
+[[detect]]
+all = ["Daijisho-import/*/gamelist.xml", "ROMs"]

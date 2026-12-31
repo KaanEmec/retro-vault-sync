@@ -13,6 +13,7 @@ mod moved_folders;
 mod negative;
 mod one_folder;
 mod own_folders;
+mod pegasus;
 mod promises;
 mod refused_folders;
 mod regional_covers;

@@ -3,12 +3,14 @@
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
 mod card;
+pub mod daijisho;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+pub mod pegasus;
 pub mod retroarch;
 
 use crate::detect::Found;
@@ -49,13 +51,17 @@ type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
 fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "daijisho" => daijisho::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
-        | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
+            emulationstation::read
+        }
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "pegasus" => pegasus::read,
         "retroarch" | "lakka" | "ludo" => retroarch::read,
         _ => return None,
     })

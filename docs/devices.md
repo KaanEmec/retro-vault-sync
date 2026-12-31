@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 41 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 54 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -15,6 +15,9 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 | [dArkOSRE for the R36S](devices/emulationstation-firmware.md#darkosre-for-the-r36s) | a device's card or drive | 03082026 | Not tried |
 | [EmuELEC](devices/emulationstation-firmware.md#emuelec) | a device's card or drive | v4.8 | Not tried |
 | [KNULLI](devices/emulationstation-firmware.md#knulli) | a device's card or drive | 20260511 | Not tried |
+| [Recalbox 10.0](devices/emulationstation-firmware.md#recalbox-100) | a device's card or drive | 10.0.7 | Not tried |
+| [Recalbox 10.1 or later](devices/emulationstation-firmware.md#recalbox-101-or-later) | a device's card or drive | 10.1.2 | Not tried |
+| [Recalbox 9](devices/emulationstation-firmware.md#recalbox-9) | a device's card or drive | 9.2.3 | Not tried |
 | [RetroPie](devices/emulationstation-firmware.md#retropie) | a device's card or drive, Linux | EmulationStation 2.12.0 | Not tried |
 | [ROCKNIX](devices/emulationstation-firmware.md#rocknix) | a device's card or drive | 20261202 | Not tried |
 
@@ -22,6 +25,7 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Daijisho](devices/es-frontends.md#daijisho) | Android | 1.5.0 | Not tried |
 | [EmuDeck on Linux and Steam Deck](devices/es-frontends.md#emudeck-on-linux-and-steam-deck) | Linux | 2.7 | Not tried |
 | [EmuDeck on Windows](devices/es-frontends.md#emudeck-on-windows) | Windows | 2.7 | Not tried |
 | [ES-DE on Android](devices/es-frontends.md#es-de-on-android) | Android | 3.4.0 to 3.5.0 | Not tried |
@@ -35,7 +39,14 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Beacon](devices/folders.md#beacon) | Android | unknown | Not tried |
+| [Console Launcher](devices/folders.md#console-launcher) | Android | 2.0.0-beta.8.9 | Not tried |
+| [Lemuroid](devices/folders.md#lemuroid) | Android | 1.17.0 | Not tried |
+| [NeoStation](devices/folders.md#neostation) | Android, Windows, Linux, macOS | 1.0.0-rc.2 | Not tried |
 | [Plain folders](devices/folders.md#plain-folders) | Windows, macOS, Linux, Android, a device's card or drive | 1 | Not tried |
+| [RESET Collection](devices/folders.md#reset-collection) | Android | 2.0 | Not tried |
+| [RetroFrame](devices/folders.md#retroframe) | Android | 0.22.0 | Not tried |
+| [RGLauncher (Anbernic)](devices/folders.md#rglauncher-anbernic) | Android | unknown | Not tried |
 
 ## [Handheld firmware with picture folders](devices/handheld-firmware.md)
 
@@ -66,6 +77,13 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
 | [muOS](devices/muos.md#muos) | a device's card or drive | 2612 | Not tried |
+
+## [Pegasus](devices/pegasus.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [Pegasus](devices/pegasus.md#pegasus) | Windows, macOS, Linux | alpha16-113 | Not tried |
+| [Pegasus on Android](devices/pegasus.md#pegasus-on-android) | Android | alpha16-113 | Not tried |
 
 ## [Players with playlists](devices/playlists.md)
 

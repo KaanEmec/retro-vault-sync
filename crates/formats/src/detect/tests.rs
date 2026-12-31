@@ -64,10 +64,12 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["CLV-P-ABCDE/CLV-P-ABCDE.desktop"], "hakchi", "CLV-P-ABCDE"),
     (&["tico/roms/snes/"], "tico", "tico"),
     (&["RetroPass.xml"], "retropass", ""),
+    (&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/"], "daijisho", "Daijisho-import"),
     (&["ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"], "es-de", "ES-DE"),
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
     (&["snes/metadata.pegasus.txt", "nes/metadata.pegasus.txt"], "pegasus", "snes"),
+    (&["game_dirs.txt", "settings.txt"], "pegasus", ""),
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
     (&["config/loginusers.vdf"], "steam", "config"),
@@ -123,12 +125,105 @@ fn choosing_the_parent_or_a_child_finds_the_same_library() {
     }
 }
 
+/// Daijisho's folders are a poorer copy of the same library: no ratings, players or dates.
+#[test]
+fn es_de_on_one_card_with_daijisho_is_the_library() {
+    let card = library(&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba", "Daijisho-import/gba"] {
+        let found = first(&card.path().join(chosen));
+        assert_eq!((&*found.product, &*found.root), ("daijisho", card.path()), "{chosen}");
+        assert_eq!(readable(&card.path().join(chosen)).1, [], "{chosen}");
+    }
+    add(card.path(), signs_of("es-de"));
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let (taken, others) = readable(&card.path().join(chosen));
+        assert_eq!((&*taken.product, products(&others)), ("es-de", vec!["daijisho"]), "{chosen}");
+        assert_eq!(others[0].targets, ["daijisho"], "{chosen}");
+    }
+    let card = library(signs_of("retroarch"));
+    add(card.path(), &["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let (taken, others) = readable(&card.path().join(chosen));
+        let expected = ("daijisho", vec!["retroarch"]);
+        assert_eq!((&*taken.product, products(&others)), expected, "{chosen}");
+    }
+}
+
 #[test]
 fn a_console_folder_leads_to_the_library_around_it() {
     let card = library(signs_of("emudeck"));
     add(card.path(), &["Emulation/roms/psx/Sea/Voyage.chd"]);
     let found = first(&card.path().join("Emulation/roms/psx/Sea"));
     assert_eq!((&*found.product, &*found.root), ("emudeck", card.path()));
+}
+
+/// What the export makes, and what Pegasus keeps on each system.
+#[test]
+fn pegasus_is_known_by_its_lists_and_its_settings() {
+    for paths in [
+        &["roms/snes/metadata.pegasus.txt"][..],
+        &[".config/pegasus-frontend/game_dirs.txt"],
+        &["AppData/Local/pegasus-frontend/game_dirs.txt"],
+        &["Library/Preferences/pegasus-frontend/game_dirs.txt"],
+        &["config/game_dirs.txt"],
+        &["pegasus-frontend/game_dirs.txt"],
+    ] {
+        let card = library(paths);
+        let found = first(card.path());
+        assert_eq!((&*found.product, &*found.root), ("pegasus", card.path()), "{paths:?}");
+    }
+}
+
+/// A metadata file can be left from anything, and an export for Pegasus makes one. Its settings
+/// are there only where Pegasus is.
+#[test]
+fn pegasus_beside_another_launcher_is_named_only_for_its_settings() {
+    let beside = |other: &str, paths: &[&str]| {
+        let card = library(signs_of(other));
+        add(card.path(), &["roms/snes/metadata.pegasus.txt"]);
+        add(card.path(), paths);
+        let (taken, others) = readable(card.path());
+        (taken.product, Vec::from_iter(others.into_iter().map(|one| one.product)))
+    };
+    let pegasus = || vec!["pegasus".to_string()];
+    for settings in [
+        &["pegasus-frontend/game_dirs.txt"][..],
+        &[".config/pegasus-frontend/game_dirs.txt"],
+        &["AppData/Local/pegasus-frontend/game_dirs.txt"],
+        &["Library/Preferences/pegasus-frontend/game_dirs.txt"],
+        &["config/game_dirs.txt", "portable.txt"],
+        &["config/game_dirs.txt", "pegasus-fe.exe"],
+    ] {
+        assert_eq!(beside("es-de", settings), ("es-de".into(), pegasus()), "{settings:?}");
+        // RetroArch's folder can't be read, and Pegasus can.
+        let expected = ("pegasus".into(), vec!["retroarch".into()]);
+        assert_eq!(beside("retroarch", settings), expected, "{settings:?}");
+    }
+    // Any program can have a file of this name in a folder `config`.
+    for nothing in [&[][..], &["config/game_dirs.txt"]] {
+        assert_eq!(beside("es-de", nothing), ("es-de".into(), vec![]), "{nothing:?}");
+        assert_eq!(beside("retroarch", nothing), ("retroarch".into(), vec![]), "{nothing:?}");
+    }
+}
+
+#[test]
+fn the_settings_of_pegasus_in_the_home_folder_claim_nothing_else_there() {
+    for settings in
+        ["AppData/Local/pegasus-frontend/game_dirs.txt", ".config/pegasus-frontend/game_dirs.txt"]
+    {
+        for (chosen, inside, product) in [
+            ("Downloads/Old", "psx/", "folders"),
+            ("Desktop/snes", "Orbit.sfc", "folders"),
+            ("Card", "roms/snes/gamelist.xml", "gamelists"),
+            ("Batocera", "system/batocera.conf", "batocera"),
+        ] {
+            let home = library(&[settings, &format!("{chosen}/{inside}")]);
+            let (taken, others) = readable(&home.path().join(chosen));
+            assert_eq!((&*taken.product, products(&others)), (product, vec![]), "{chosen}");
+        }
+        // The home folder itself is still Pegasus's.
+        assert_eq!(readable(library(&[settings]).path()).0.product, "pegasus");
+    }
 }
 
 #[test]
@@ -254,6 +349,15 @@ fn a_copied_roms_folder_that_fits_three_systems_is_a_question() {
     assert_eq!(found[0].evidence, ["amiga500", "gamecube", "sgb"]);
 }
 
+/// A copy of Recalbox's folders names it, though it has signs of its own on a whole share.
+#[test]
+fn a_copied_roms_folder_can_come_from_recalbox() {
+    let copy = library(&["64dd/a.ndd", "amigacdtv/b.chd", "pico/c.md"]);
+    let found = detect(copy.path());
+    assert_eq!(products(&found), ["folders"]);
+    assert!(found[0].targets.iter().any(|id| id == "recalbox-9"), "{:?}", found[0].targets);
+}
+
 #[test]
 fn a_folder_with_artwork_comes_after_the_one_with_games() {
     let copy = library(&["media/psx/covers/Voyage.png", "roms/psx/Voyage/Voyage.cue"]);
@@ -376,7 +480,7 @@ fn a_folder_with_one_launcher_has_no_others() {
         let (taken, others) = readable(card.path());
         assert_eq!((&*taken.product, products(&others)), (*product, vec![]), "{paths:?}");
     }
-    // Recalbox can't be read here yet, and the lists in its folders are its own.
+    // The lists in the folders of Recalbox are its own.
     let card = library(&["system/recalbox.conf", "roms/snes/gamelist.xml", "roms/snes/Orbit.sfc"]);
     let (taken, others) = readable(card.path());
     assert_eq!((&*taken.product, products(&others)), ("recalbox", vec![]));
@@ -398,6 +502,21 @@ fn a_folder_with_one_launcher_has_no_others() {
     assert_eq!((&*taken.product, products(&others)), ("lakka", vec![]));
     let shelf = library(&["Shelf/Voyage.m3u"]);
     assert_eq!(readable(shelf.path()).0.product, "folders");
+}
+
+#[test]
+fn settings_that_another_firmware_left_on_a_share_of_recalbox_do_not_take_it_over() {
+    for left in ["system/batocera.conf", "system/knulli.conf"] {
+        for proof in ["system/.share.version", "roms/snes/gamelist-userdata.ini"] {
+            let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left, proof]);
+            assert_eq!(products(&detect(share.path())), ["recalbox"], "{left} {proof}");
+            // Both launchers left a file that only they write, so the person hears of both.
+            add(share.path(), &["system/data.version"]);
+            assert_eq!(detect(share.path()).len(), 2, "{left} {proof}");
+        }
+        let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left]);
+        assert_eq!(detect(share.path())[1].product, "recalbox", "nothing tells them apart");
+    }
 }
 
 #[test]
