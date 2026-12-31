@@ -67,3 +67,9 @@ all = ["system/recalbox.conf"]
 none = ["roms/*/gamelist-userdata.ini"]
 version_file = "system/.share.version"
 before = "10"
+
+# A newer version can have left its files for user data on a share that names version 9.
+[[detect]]
+all = ["system/recalbox.conf", "system/.share.version", "roms/*/gamelist-userdata.ini"]
+version_file = "system/.share.version"
+before = "10"

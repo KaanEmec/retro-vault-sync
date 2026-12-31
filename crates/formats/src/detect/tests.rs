@@ -252,6 +252,15 @@ fn a_copied_roms_folder_that_fits_three_systems_is_a_question() {
     assert_eq!(found[0].evidence, ["amiga500", "gamecube", "sgb"]);
 }
 
+/// A copy of Recalbox's folders names it, though it has signs of its own on a whole share.
+#[test]
+fn a_copied_roms_folder_can_come_from_recalbox() {
+    let copy = library(&["64dd/a.ndd", "amigacdtv/b.chd", "pico/c.md"]);
+    let found = detect(copy.path());
+    assert_eq!(products(&found), ["folders"]);
+    assert!(found[0].targets.iter().any(|id| id == "recalbox-9"), "{:?}", found[0].targets);
+}
+
 #[test]
 fn a_folder_with_artwork_comes_after_the_one_with_games() {
     let copy = library(&["media/psx/covers/Voyage.png", "roms/psx/Voyage/Voyage.cue"]);

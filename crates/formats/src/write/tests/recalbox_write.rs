@@ -177,8 +177,21 @@ fn what_the_file_has_no_form_for_is_reported_and_harms_no_other_value() {
 fn a_file_that_is_no_text_stays_and_is_named() {
     let id = "recalbox-10.0";
     let mut card = Card::default();
-    card.0.insert(INI.into(), vec![0xff, b':', b'\n']);
+    let utf16 = b"\xff\xfea\0:\0\n\0".to_vec();
+    card.0.insert(INI.into(), utf16.clone());
     let out = card.update(id, None, &games(id));
     assert_eq!(out.unreadable, [INI]);
-    assert_eq!(card.0[INI], [0xff, b':', b'\n']);
+    assert_eq!(card.0[INI], utf16);
+}
+
+#[test]
+fn a_line_with_a_file_name_in_another_encoding_keeps_its_bytes() {
+    let id = "recalbox-10.1";
+    let theirs = b"P\xe9.chd:favorite=true\nSea/Voyage (EU).chd:ratio=4/3\n";
+    let mut card = Card::default();
+    card.0.insert(INI.into(), theirs.to_vec());
+    let out = card.update(id, None, &[voyage(id, &[(Field::Favorite, "true")])]);
+    assert!(out.unreadable.is_empty());
+    let expected = [&theirs[..theirs.len() - 1], b",favorite=true\n"].concat();
+    assert_eq!(card.0[INI], expected);
 }

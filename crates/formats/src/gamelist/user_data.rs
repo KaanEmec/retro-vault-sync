@@ -4,35 +4,51 @@
 
 use super::dialect::{Dialect, Value};
 use super::merge::DEVICE_FIELDS;
-use super::{List, ListError, text};
+use super::{List, ListError};
 use crate::model::{ExportGame, Field, Fields};
 use crate::rules::Target;
 use std::collections::{HashMap, HashSet};
 
-/// Path below the system folder, without `./`, to its `(name, value)` pairs in file order.
-pub type UserData = HashMap<String, Vec<(String, String)>>;
+#[derive(Debug, Default, PartialEq)]
+pub struct UserData {
+    /// Path below the system folder, without `./`, to its `(name, value)` pairs in file order.
+    pub games: HashMap<String, Vec<(String, String)>>,
+    /// Lines whose text isn't UTF-8, such as those with a file name from an old computer.
+    pub unreadable: usize,
+}
 
 /// `Sea/Voyage.chd:favorite=true,playcount=4` lines. The path ends at the first `:`, and nothing
-/// is escaped, as in `SystemData.cpp`. A line without `:` or text that isn't UTF-8 counts for
-/// nothing.
+/// is escaped, as in `SystemData.cpp`. A line without `:` counts for nothing.
 pub fn read_user_data(bytes: &[u8]) -> UserData {
-    let mut data = UserData::new();
-    let Ok(text) = text(bytes) else { return data };
-    for line in text.lines() {
+    let mut data = UserData::default();
+    for line in without_mark(bytes).split(|byte| *byte == b'\n') {
+        let Some(line) = readable(line) else {
+            data.unreadable += 1;
+            continue;
+        };
         let Some((path, values)) = line.split_once(':') else { continue };
         let pairs = values.trim().split(',').filter_map(|pair| pair.split_once('='));
         let pairs = pairs.filter(|(name, _)| !name.is_empty());
         let pairs = pairs.map(|(name, value)| (name.to_string(), value.to_string()));
-        data.insert(path.trim().to_string(), pairs.collect());
+        data.games.insert(path.trim().to_string(), pairs.collect());
     }
     data
+}
+
+fn without_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
+}
+
+/// The line as text. UTF-16 has zeros between its letters.
+fn readable(line: &[u8]) -> Option<&str> {
+    str::from_utf8(line).ok().filter(|line| !line.contains('\0'))
 }
 
 /// Puts the values into the entries of the list. Only an entry of the list gets them, because
 /// Recalbox ignores a line for a game that its list doesn't name.
 pub fn with_user_data(list: &mut List, data: &UserData, dialect: &Dialect) {
     for entry in &mut list.entries {
-        for (name, raw) in data.get(&entry.file).into_iter().flatten() {
+        for (name, raw) in data.games.get(&entry.file).into_iter().flatten() {
             entry.extra.retain(|(other, _)| other != name);
             let Some(field) = dialect.field(name) else {
                 entry.extra.push((name.clone(), raw.clone()));
@@ -83,7 +99,8 @@ pub(crate) fn has_no_form(target: &Target, game: &ExportGame, field: Field) -> b
 ///
 /// Only the named values change, by the rules of [`super::render`]: what the device counted stays.
 /// A value that only `list` has counts as well, as the program reads both. Everything else keeps
-/// its bytes. Empty when there is no file and nothing to put into one.
+/// its bytes, also a line that can't be read. Empty when there is no file and nothing to put into
+/// one.
 pub fn render_user_data(
     target: &Target,
     games: &[&ExportGame],
@@ -98,20 +115,23 @@ pub fn render_user_data(
         in_list.extend(games.map(|entry| (entry.file, entry.fields)));
     }
     let existing = existing.unwrap_or_default();
-    let old = text(existing)?;
-    let mut lines: Vec<String> = old.split_inclusive('\n').map(str::to_string).collect();
+    if existing.contains(&0) {
+        return Err(ListError::Encoding);
+    }
+    let old = without_mark(existing);
+    let mut lines: Vec<Vec<u8>> =
+        old.split_inclusive(|byte| *byte == b'\n').map(<[u8]>::to_vec).collect();
     // The program reads from top to bottom, so the last line for a file counts.
     let by_path = lines.iter().enumerate();
-    let by_path = by_path.filter_map(|(at, line)| Some((line.split_once(':')?.0.trim(), at)));
+    let by_path =
+        by_path.filter_map(|(at, line)| Some((readable(line)?.split_once(':')?.0.trim(), at)));
     let by_path: HashMap<String, usize> = by_path.map(|(path, at)| (path.into(), at)).collect();
     let mut added = String::new();
     let mut seen = HashSet::new();
     for game in games.iter().filter(|game| seen.insert(game.entry.as_str())) {
         let line = by_path.get(&game.entry).map(|at| &mut lines[*at]);
-        let (start, rest) = match &line {
-            Some(line) => line.split_once(':').expect("found by its colon"),
-            None => (game.entry.as_str(), ""),
-        };
+        let text = line.as_deref().and_then(|line| readable(line)?.split_once(':'));
+        let (start, rest) = text.unwrap_or((game.entry.as_str(), ""));
         let values = rest.trim_end_matches(['\r', '\n']);
         let end = if line.is_some() { &rest[values.len()..] } else { "\n" };
         let mut pairs: Vec<&str> = values.split(',').filter(|_| !values.is_empty()).collect();
@@ -147,12 +167,12 @@ pub fn render_user_data(
             false => format!("{start}:{}{end}", pairs.join(",")),
         };
         match line {
-            Some(line) => *line = new,
+            Some(line) => *line = new.into_bytes(),
             None => added += &new,
         }
     }
     let mut out = existing[..existing.len() - old.len()].to_vec();
-    out.extend(lines.concat().into_bytes());
+    out.extend(lines.concat());
     if !added.is_empty() {
         // Without any user data the program writes a single line break.
         if out.trim_ascii().is_empty() {

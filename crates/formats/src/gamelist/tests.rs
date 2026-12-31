@@ -378,8 +378,9 @@ fn user_data_wins_over_the_list() {
 #[test]
 fn a_user_data_line_is_split_at_its_first_colon_and_then_at_commas() {
     let data = read_user_data("\u{feff}a:b.zip:favorite=true,=x,odd\nno colon\n".as_bytes());
-    assert_eq!(data["a"], pairs(&[("b.zip:favorite", "true")]));
-    assert_eq!(data.len(), 1);
-    assert!(read_user_data(b"\n").is_empty());
-    assert!(read_user_data(&[0xff, b':']).is_empty());
+    assert_eq!(data.games["a"], pairs(&[("b.zip:favorite", "true")]));
+    assert_eq!((data.games.len(), data.unreadable), (1, 0));
+    assert_eq!(read_user_data(b"\n"), UserData::default());
+    let data = read_user_data(b"P\xe9.zip:favorite=true\nA.zip:favorite=true\n");
+    assert_eq!((data.games["A.zip"].len(), data.games.len(), data.unreadable), (1, 1, 1));
 }
