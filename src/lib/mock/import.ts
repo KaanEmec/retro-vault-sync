@@ -333,7 +333,21 @@ export function importApi(world: World): ImportApi {
       if (next.path === VAULT_PATH) fail('source_in_vault', 'This is the open vault.')
       if (name.startsWith('Private')) fail('source_unreadable', `${next.path} can't be read.`)
       if (name === 'Moved' && !next.folders) {
-        const folder = { holds: 'artwork', configured: '/card/media', suggestion: null } as const
+        const folder = {
+          holds: 'artwork',
+          configured: '/card/media',
+          suggestion: null,
+          games: null,
+        } as const
+        throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
+      }
+      if (name === 'Drive away' && !next.folders) {
+        const folder = {
+          holds: 'games',
+          configured: 'E:\\',
+          suggestion: null,
+          games: 124,
+        } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
       const found = collectionAt(next.path, next.mediaPath !== null)

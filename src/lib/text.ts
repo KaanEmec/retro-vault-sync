@@ -686,10 +686,15 @@ export const text = {
       artwork: 'Where is the artwork?',
     },
     whereIsText: (configured: string) =>
-      `This library names ${configured}. That folder is not on this computer.`,
+      `The settings of this library name ${configured}. That folder is not on this computer.`,
+    whereAreGamesText: (configured: string, games: number) =>
+      games === 1
+        ? `This library keeps 1 game in ${configured}. It can’t be found there on this computer.`
+        : `This library keeps ${count(games, 'game')} in ${configured}. They can’t be found there on this computer.`,
     chooseFolder: 'Choose folder',
     useFolder: 'Use this folder',
     withoutArtwork: 'Go on without artwork',
+    withoutGames: 'Go on without these games',
     unchanged: 'Your files are unchanged.',
     another: 'Choose another source',
     retry: 'Retry',

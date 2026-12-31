@@ -183,7 +183,7 @@ describe('source', () => {
     const { user, api, world } = await read('/Games/Moved')
     const scanSource = vi.spyOn(api, 'scanSource')
     await heading('Where is the artwork?')
-    expect(screen.getByText(/names \/card\/media\./)).toBeVisible()
+    expect(screen.getByText(/name \/card\/media\./)).toBeVisible()
     world.picks = ['/Games/Covers']
     await user.click(button('Choose folder'))
     await what('Moved')
@@ -198,6 +198,20 @@ describe('source', () => {
     const { user } = await read('/Games/Moved')
     await user.click(await screen.findByRole('button', { name: 'Go on without artwork' }))
     await what('Moved')
+  })
+
+  test('an import goes on without the games of a drive that is away', async () => {
+    const { user, api } = await read('/Games/Drive away')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where are the games?')
+    expect(screen.getByText(/keeps 124 games in E:\\\./)).toBeVisible()
+    await user.click(button('Go on without these games'))
+    await what('Drive away')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/Drive away',
+      mediaPath: null,
+      folders: { 'E:\\': '' },
+    })
   })
 
   test('a folder dropped on the window is read', async () => {
