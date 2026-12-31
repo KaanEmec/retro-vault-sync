@@ -1,0 +1,55 @@
+# The export root is the shared storage or the memory card. In Beacon a person adds each console and
+# chooses its folder, so the folders have the names that ES-DE uses. Beacon publishes no file format.
+# Nothing says that it looks into subfolders, so all games lie directly in the console folder.
+id = "beacon"
+name = "Beacon"
+product = "beacon"
+writer = "folders"
+runs_on = ["android"]
+version = "unknown"
+sources = [
+  "https://play.google.com/store/apps/details?id=com.radikal.gamelauncher",
+  "https://joeysretrohandhelds.com/guides/beacon-game-launcher-setup-guide/",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "vault"
+file_systems = ["exFAT", "FAT32"]
+steps = [
+  "In Beacon, add each console: its type, its player app and its folder, such as ROMs/psx.",
+  "Get artwork in Beacon under Settings, Scraping.",
+]
+help = [
+  "A game is named after its file. Titles and other details stay in the vault.",
+  "Beacon asks ScreenScraper and SteamGridDB for artwork. Both need an account.",
+  "Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether Beacon looks into subfolders.",
+  "Whether it shows each disc of a game beside its playlist.",
+  "Whether it finds artwork by file name.",
+  "Which file types it shows.",
+  "The format of its library and of its backups.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+subfolders = false
+name_from_database = true

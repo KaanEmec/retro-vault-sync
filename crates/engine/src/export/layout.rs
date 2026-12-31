@@ -2,6 +2,7 @@
 
 use crate::catalog::releases::{Part, Release, Role};
 use crate::file_names::composed;
+use crate::identify::types::type_of;
 use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
@@ -38,6 +39,16 @@ impl Placed {
             *path = join(folder, path);
         }
     }
+
+    /// Gives a game of one file another file name.
+    pub fn rename(&mut self, new: &str) {
+        let [(_, path)] = &mut self.files[..] else { return };
+        if new != path {
+            self.renamed_from.get_or_insert_with(|| path.clone());
+            self.entry = new.into();
+            *path = new.into();
+        }
+    }
 }
 
 /// The folders that the game had below its console folder, for a target that looks into them.
@@ -68,6 +79,14 @@ pub(super) fn reachable<'a>(target: &Target, folder: &'a str, entry: &str) -> &'
     let left = (most as usize).saturating_sub(entry.matches('/').count());
     let end = folder.match_indices('/').map(|(at, _)| at).chain([folder.len()]);
     end.take(left).last().map_or("", |end| &folder[..end])
+}
+
+/// Like [`split_type`], but the picture cartridges of PICO-8 keep both parts of their type.
+pub(super) fn split_whole_type(name: &str) -> (&str, &str) {
+    match type_of(name).as_str() {
+        "p8.png" => name.split_at(name.len() - ".p8.png".len()),
+        _ => split_type(name),
+    }
 }
 
 pub(super) fn split_type(name: &str) -> (&str, &str) {

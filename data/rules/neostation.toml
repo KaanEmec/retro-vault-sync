@@ -1,0 +1,52 @@
+# The export root is a folder of your choice, on Android the shared storage or the memory card.
+# NeoStation is given its folder `ROMs`. It can move the discs of a game into a folder with a playlist,
+# and it skips folders that have one. The export places them that way, so that a later one finds them.
+id = "neostation"
+name = "NeoStation"
+product = "neostation"
+writer = "folders"
+runs_on = ["android", "windows", "linux", "macos"]
+version = "1.0.0-rc.2"
+sources = [
+  "https://github.com/misobadev/neostation-frontend/blob/41a832e3c2d03cd361103a5a8de36400756ba762/README.md",
+  "https://github.com/misobadev/neostation-frontend/tree/41a832e3c2d03cd361103a5a8de36400756ba762/assets/systems",
+]
+folders = "neostation"
+steps = [
+  "In NeoStation, add the folder ROMs to its ROM folders.",
+  "Get artwork in NeoStation. It asks ScreenScraper for it.",
+]
+help = [
+  "A game is named after its file. Titles and other details stay in the vault.",
+  "NeoStation knows a console by the name of its folder, so leave the folders as they are.",
+  "Organize Multi-Disc Games moves files. After it, the next export may copy moved games again.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether NeoStation reads a gamelist.xml or artwork that is there already.",
+  "Whether ScreenScraper is asked by content or by file name.",
+  "Whether upper and lower case matter in the names of the console folders.",
+  "Where NeoStation keeps saves.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+discs = "own-folder"
+name_from_database = true
