@@ -4,8 +4,8 @@
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::{FileHash, FileKind};
-use crate::catalog::questions::Proposal;
 use crate::catalog::questions::QuestionState;
+use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{Release, Role};
 use crate::hash::RAW;
 use crate::import::Overwrite;
@@ -67,9 +67,11 @@ fn orbit() -> (TempDir, Vault, Online, i64) {
 }
 
 fn run(vault: &Vault, online: &Online, site: &Pretend) -> Result<Run> {
-    let rules = Overwrite::default();
-    let screenscraper =
-        ScreenScraper { vault, online, site: &BUILT, base: &site.url, rules: &rules };
+    run_by(vault, online, site, &Overwrite::default())
+}
+
+fn run_by(vault: &Vault, online: &Online, site: &Pretend, rules: &Overwrite) -> Result<Run> {
+    let screenscraper = ScreenScraper { vault, online, site: &BUILT, base: &site.url, rules };
     screenscraper.run(&())
 }
 
@@ -123,7 +125,7 @@ fn screenscraper_brings_details_and_artwork_by_checksum_and_keeps_edits_and_chos
     assert!(!asked.contains("romnom"), "the first request is by checksum only: {asked}");
     let media: Vec<&str> = requests[2..].iter().map(|r| r.split(' ').nth(1).unwrap()).collect();
     assert!(media[0].starts_with("/mediaJeu.php?") && media[0].contains("media=box-2D(us)"));
-    assert!(media[1].contains("jeuid=90001") && media[1].contains("media=wheel-hd(eu)"));
+    assert!(media[1].contains("jeuid=90001") && media[1].contains("media=wheel(us)"));
     assert!(media[3].starts_with("/mediaManuelJeu.php?"), "{media:?}");
 
     let game = release(&vault, id);
@@ -137,7 +139,7 @@ fn screenscraper_brings_details_and_artwork_by_checksum_and_keeps_edits_and_chos
     assert_eq!(game.shown(Field::Publisher), Some("Mine"));
     let cover = main_media(&game, MediaType::Cover).unwrap();
     assert_eq!(cover, ("media/snes/covers/Orbit (USA).png".into(), Some("USA".into())));
-    assert_eq!(main_media(&game, MediaType::Logo).unwrap().1, Some("Europe".into()));
+    assert_eq!(main_media(&game, MediaType::Logo).unwrap().1, Some("USA".into()));
     assert!(main_media(&game, MediaType::Manual).unwrap().0.ends_with("Orbit (USA).pdf"));
     assert_eq!(
         main_media(&game, MediaType::Screenshot).unwrap().0,
@@ -230,7 +232,23 @@ fn screenscraper_stores_a_picture_of_a_name_match_only_on_yes_and_nothing_of_a_r
 /// Orbit, found by ScreenScraper only by its file name, with three pictures for questions.
 fn matched_by_name() -> (TempDir, Vault, i64, Pretend) {
     let (dir, vault, online, id) = orbit();
-    let site = serve(vec![
+    let site = name_match_answers();
+    let run = run(&vault, &online, &site).unwrap();
+    assert_eq!(run.found, [(id, Found::Name)]);
+    (dir, vault, id, site)
+}
+
+/// The same after `before` changed the game.
+fn matched_by_name_with(before: impl Fn(&Vault, i64)) -> (TempDir, Vault, Online, i64) {
+    let (dir, vault, online, id) = orbit();
+    before(&vault, id);
+    let site = name_match_answers();
+    run(&vault, &online, &site).unwrap();
+    (dir, vault, online, id)
+}
+
+fn name_match_answers() -> Pretend {
+    serve(vec![
         ok(SYSTEMS),
         status("404 Not Found"),
         ok(GAME),
@@ -239,10 +257,7 @@ fn matched_by_name() -> (TempDir, Vault, i64, Pretend) {
         ok(png(3)),
         ok("NOMEDIA"),
         ok("NOMEDIA"),
-    ]);
-    let run = run(&vault, &online, &site).unwrap();
-    assert_eq!(run.found, [(id, Found::Name)]);
-    (dir, vault, id, site)
+    ])
 }
 
 /// What a question is about: a detail or a kind of media.
@@ -314,6 +329,7 @@ fn screenscraper_days_end_at_midnight_in_paris() {
 #[test]
 fn screenscraper_closed_to_non_members_asks_to_sign_in_and_keeps_the_queue() {
     let (_dir, vault, online, id) = orbit();
+    online.forget_keys(&BUILT).unwrap();
     let site = serve(vec![ok(SYSTEMS), status("401 Unauthorized")]);
     let Err(Error::Refused(why)) = run(&vault, &online, &site) else { panic!("not refused") };
     assert!(why.contains("members") && why.contains("Sign in"), "{why}");
@@ -399,8 +415,8 @@ fn files_of(root: &Path, folder: &Path, ignored: &[&str]) -> Vec<PathBuf> {
     files
 }
 
-/// The values that a line gives a developer login: in an address or a shell after `=`, in
-/// Rust after `", Some("`, and in JSON or TypeScript after `:`. A word that only contains the
+/// The values that a line gives a developer login: after `=` or `:`, with spaces, quotes or a
+/// type of Rust before it, and in Rust after `", Some(`. A word that only contains the
 /// name, as `includeVideos` does, isn't one. An empty value, a variable and a hidden one are
 /// no login.
 fn written_logins(line: &str) -> Vec<&str> {
@@ -414,15 +430,25 @@ fn written_logins(line: &str) -> Vec<&str> {
             {
                 continue;
             }
-            let (value, end): (&str, &[char]) = if let Some(value) = after.strip_prefix('=') {
-                (value, &['&', ' ', '"', '\'', ';', '\t'])
-            } else if let Some(value) = after.strip_prefix("\", Some(\"") {
-                (value, &['"'])
+            // Quotes may be escaped, as in a string of Rust.
+            let after = after.trim_start_matches(['"', '\'', '\\']).trim_start();
+            let value = if let Some(value) = after.strip_prefix(", Some(") {
+                value
+            } else if let Some(value) = after.strip_prefix(':') {
+                // A type, as in a constant of Rust, comes before the value.
+                match value.split_once('=') {
+                    Some((kind, value)) if !kind.contains(['"', '\'']) => value,
+                    _ => value,
+                }
+            } else if let Some(value) = after.strip_prefix('=') {
+                value
             } else {
-                let value = after.trim_start_matches(['"', '\'']).trim_start();
-                let Some(value) = value.strip_prefix(':').map(str::trim_start) else { continue };
-                let Some(value) = value.strip_prefix(['"', '\'']) else { continue };
-                (value, &['"', '\''])
+                continue;
+            };
+            let value = value.trim_start().trim_start_matches('\\');
+            let (value, end): (&str, &[char]) = match value.strip_prefix(['"', '\'']) {
+                Some(quoted) => (quoted, &['"', '\'', '\\']),
+                None => (value, &['&', ' ', ';', ',', '\t', '"', '\'', '\\']),
             };
             let value = &value[..value.find(end).unwrap_or(value.len())];
             if !(value.is_empty() || value.starts_with(['$', '{']) || value == "(hidden)") {
@@ -447,8 +473,181 @@ fn screenscraper_developer_logins_are_found_however_they_are_written() {
         ("devid=${{ secrets.DEVID }} devpassword=(hidden) devid=&", 0),
         ("(\"devid\", option_env!(\"RVS_SCREENSCRAPER_DEVID\")), (\"devid\", \"app\")", 0),
         ("includeVideos: true, devidentity: 'x'", 0),
+        ("      RVS_SCREENSCRAPER_DEVID: dev-41", 1),
+        ("export RVS_SCREENSCRAPER_DEVPASSWORD=\"dev-word-9c1e\"", 1),
+        ("const DEVID: &str = \"dev-41\";", 1),
+        ("let devpassword = \"dev-word-9c1e\";", 1),
+        ("      RVS_SCREENSCRAPER_DEVID: ${{ secrets.RVS_SCREENSCRAPER_DEVID }}", 0),
     ];
     for (line, logins) in lines {
         assert_eq!(written_logins(line).len(), logins, "{line}");
     }
+}
+
+/// A question about a picture that waits in the cache at `path`, for a game.
+fn ask_picture(vault: &Vault, game: i64, path: &str, kind: MediaType) -> i64 {
+    let source = vault.catalog.add_source(SCREENSCRAPER.id, None, "").unwrap();
+    let proposal =
+        Proposal::Fetched { path: path.into(), kind, region: None, source: Some(source) };
+    let subject = format!("{NAME_MATCH}:{game}:{path}:{kind}");
+    let question = NewQuestion { group: NAME_MATCH.into(), subject, release: Some(game), proposal };
+    vault.catalog.ask(&question).unwrap();
+    let open = vault.catalog.questions(QuestionState::Open).unwrap();
+    open.iter().rev().find(|q| q.release == Some(game)).unwrap().id
+}
+
+#[test]
+fn screenscraper_stores_a_waiting_picture_that_questions_share_and_asks_again_for_a_lost_one() {
+    let (_dir, vault, _online, orbit) = orbit();
+    let kite = vault.catalog.add_release(&testing::game("snes", "Kite")).unwrap();
+    let bytes = png(4);
+    let path = format!("cache/online/{}.png", crate::hash::sha256_of(&bytes));
+    fixtures::write(vault.root(), &path, &bytes);
+    vault.catalog.finish_lookup(SCREENSCRAPER.id, orbit).unwrap();
+
+    // One file for two games, answered one after another and in a group.
+    let first = ask_picture(&vault, orbit, &path, MediaType::Cover);
+    let second = ask_picture(&vault, kite, &path, MediaType::Cover);
+    let third = ask_picture(&vault, kite, &path, MediaType::Screenshot);
+    screenscraper::answer(&vault, &[first], QuestionState::Accepted, &()).unwrap();
+    screenscraper::answer(&vault, &[second, third], QuestionState::Accepted, &()).unwrap();
+    assert!(main_media(&release(&vault, orbit), MediaType::Cover).is_some());
+    let kite_media = release(&vault, kite).media;
+    assert_eq!(kite_media.len(), 2);
+    assert_eq!(kite_media[0].file.id, kite_media[1].file.id, "the same bytes are one file");
+    assert!(waiting(&vault).is_empty());
+
+    // A no turned into a yes, and a cache that was cleared, ask the site again.
+    fixtures::write(vault.root(), &path, &bytes);
+    let rejected = ask_picture(&vault, orbit, &path, MediaType::Fanart);
+    screenscraper::answer(&vault, &[rejected], QuestionState::Rejected, &()).unwrap();
+    assert!(waiting(&vault).is_empty());
+    screenscraper::answer(&vault, &[rejected], QuestionState::Accepted, &()).unwrap();
+    assert!(vault.catalog.question(rejected).unwrap().is_none());
+    assert_eq!(vault.catalog.queued_lookups(SCREENSCRAPER.id).unwrap(), [orbit]);
+    assert!(main_media(&release(&vault, orbit), MediaType::Fanart).is_none());
+}
+
+#[test]
+fn screenscraper_stores_one_file_that_two_kinds_of_a_checksum_match_share() {
+    let (_dir, vault, online, id) = orbit();
+    let site = serve(vec![
+        ok(SYSTEMS),
+        ok(GAME),
+        ok(png(1)),
+        ok(png(1)),
+        ok(png(2)),
+        ok("NOMEDIA"),
+        ok("NOMEDIA"),
+    ]);
+    assert_eq!(run(&vault, &online, &site).unwrap().found, [(id, Found::Checksum)]);
+    let game = release(&vault, id);
+    let cover = game.media.iter().find(|m| m.kind == MediaType::Cover).unwrap();
+    let screen = game.media.iter().find(|m| m.kind == MediaType::Screenshot).unwrap();
+    assert_eq!(cover.file.id, screen.file.id);
+    assert_eq!(vault.catalog.file_count().unwrap(), 3, "the game and two pictures");
+    assert!(waiting(&vault).is_empty());
+}
+
+#[test]
+fn screenscraper_keeps_the_bytes_of_a_picture_that_holds_a_short_password() {
+    let (_dir, _vault, online, _) = orbit();
+    // `PNG` stands alone in the head of every PNG file.
+    online.set_key(&BUILT, "sspassword", "PNG").unwrap();
+    let picture = png(5);
+    let site = serve(vec![ok(picture.clone())]);
+    let reply = online.get(&BUILT, &format!("{}/mediaJeu.php", site.url), &[]).unwrap();
+    assert!(reply.keep);
+    assert_eq!(reply.body, picture);
+}
+
+#[test]
+fn screenscraper_yes_to_a_name_match_never_replaces_an_edit_or_a_chosen_picture() {
+    let (_dir, vault, online, id) = matched_by_name_with(|vault, id| {
+        let own = testing::put(vault, FileKind::Media, "media/snes/screenshots/mine.png", &png(9));
+        vault.catalog.add_own_media(id, &testing::media(own, MediaType::Screenshot)).unwrap();
+    });
+    let catalog = &vault.catalog;
+    let questions = catalog.questions(QuestionState::Open).unwrap();
+    let about_kinds: Vec<String> = questions.iter().map(|q| about(&q.proposal)).collect();
+    // The game has a screenshot, so it isn't asked about, under any rule.
+    assert_eq!(about_kinds, ["description", "cover", "logo", "fanart"]);
+    let rules = Overwrite { all: crate::import::Rule::Overwrite, ..Overwrite::default() };
+    catalog.queue_lookups(SCREENSCRAPER.id, &[id]).unwrap();
+    let again =
+        serve(vec![ok(SYSTEMS), ok(GAME), ok(png(1)), ok(png(2)), ok(png(3)), ok("NOMEDIA")]);
+    run_by(&vault, &online, &again, &rules).unwrap();
+    assert!(again.requests().iter().all(|r| !r.contains("media=ss(")));
+
+    // The person fills the description and chooses a cover meanwhile.
+    catalog.edit(&[id], Field::Description, &Edit::Set("Mine".into())).unwrap();
+    let own = testing::put(&vault, FileKind::Media, "media/snes/covers/mine.png", &png(8));
+    catalog.add_own_media(id, &testing::media(own, MediaType::Cover)).unwrap();
+    let ids: Vec<i64> = questions.iter().map(|q| q.id).collect();
+    screenscraper::answer(&vault, &ids, QuestionState::Accepted, &()).unwrap();
+    let game = release(&vault, id);
+    assert_eq!(game.shown(Field::Description), Some("Mine"));
+    assert_eq!(main_media(&game, MediaType::Cover).unwrap().0, "media/snes/covers/mine.png");
+    assert_eq!(game.media.iter().filter(|m| m.kind == MediaType::Cover).count(), 2);
+    assert!(main_media(&game, MediaType::Logo).is_some(), "a kind it lacked gets a main one");
+}
+
+#[test]
+fn screenscraper_leaves_out_a_game_whose_answer_cant_be_used_and_goes_on() {
+    let (_dir, vault, online, orbit) = orbit();
+    let kite = vault.catalog.add_release(&testing::game("snes", "Kite (USA).sfc")).unwrap();
+    let comet = vault.catalog.add_release(&testing::game("snes", "Comet")).unwrap();
+    for (game, name) in [(kite, "Kite (USA).sfc"), (comet, "Comet (USA).sfc")] {
+        let file =
+            testing::put(&vault, FileKind::Rom, &format!("roms/snes/{name}"), name.as_bytes());
+        vault.catalog.add_parts(game, &[testing::part(name, file, Role::Entry)]).unwrap();
+    }
+    vault.catalog.queue_lookups(SCREENSCRAPER.id, &[kite, comet]).unwrap();
+    let too_large = vec![0u8; (64 << 20) + 1];
+    let site = serve(vec![
+        ok(SYSTEMS),
+        ok("{\"response\": {\"jeu\": unreadable"),
+        status("400 Bad Request"),
+        ok(GAME),
+        ok(too_large),
+    ]);
+    let run = run(&vault, &online, &site).unwrap();
+    let refused: Vec<i64> = run.outcome.refused.iter().map(|(game, _)| *game).collect();
+    assert_eq!(refused, [orbit, kite, comet]);
+    assert!(run.outcome.refused[2].1.contains("64 MiB"), "{:?}", run.outcome.refused);
+    assert!(vault.catalog.queued_lookups(SCREENSCRAPER.id).unwrap().is_empty());
+}
+
+#[test]
+fn screenscraper_takes_no_game_for_a_name_when_it_knows_the_file_as_no_game() {
+    let (_dir, vault, online, id) = orbit();
+    let site = serve(vec![ok(SYSTEMS), ok(fixtures::screenscraper::NOT_A_GAME)]);
+    assert_eq!(run(&vault, &online, &site).unwrap().found, [(id, Found::Nothing)]);
+    assert_eq!(site.requests().len(), 2, "no request by name");
+}
+
+#[test]
+fn screenscraper_asks_about_a_checksum_match_whose_file_has_other_checksums() {
+    let (_dir, vault, online, id) = orbit();
+    let other = GAME.replace("\"1A2B3C4D\"", "\"99999999\"");
+    let site = serve(vec![
+        ok(SYSTEMS),
+        ok(other),
+        ok(png(1)),
+        ok(png(2)),
+        ok(png(3)),
+        ok("NOMEDIA"),
+        ok("NOMEDIA"),
+    ]);
+    assert_eq!(run(&vault, &online, &site).unwrap().found, [(id, Found::Name)]);
+    assert_eq!(release(&vault, id).shown(Field::Title), Some("Orbit"));
+    assert!(!vault.catalog.questions(QuestionState::Open).unwrap().is_empty());
+}
+
+#[test]
+fn screenscraper_closed_to_non_members_asks_only_a_guest_to_sign_in() {
+    let (_dir, vault, online, _) = orbit();
+    let site = serve(vec![ok(SYSTEMS), status("401 Unauthorized")]);
+    let Err(Error::Refused(why)) = run(&vault, &online, &site) else { panic!("not refused") };
+    assert!(!why.contains("Sign in"), "{why}");
 }

@@ -30,8 +30,7 @@ use crate::{Error, Result, copy, hash, media};
 /// Where ScreenScraper's API is.
 pub const BASE: &str = "https://api.screenscraper.fr/api2";
 
-/// The group of the questions about what a match by name would bring.
-pub const NAME_MATCH: &str = "online-name-match";
+pub use crate::catalog::questions::NAME_MATCH;
 
 /// Where fetched pictures wait for a question, in the vault's rebuildable cache.
 const WAITING: &str = "cache/online";
@@ -156,20 +155,26 @@ impl ScreenScraper<'_> {
             if catalog.is_miss(self.site.id, &miss)? {
                 continue;
             }
-            let reply = self.ask("jeuInfos.php", &[query.as_slice(), &asked].concat())?;
-            let found = match reply {
-                Some(reply) => {
-                    screenscraper::game(&reply.body, &regions).map_err(Error::Invalid)?
-                }
-                None => None,
+            let Some(reply) = self.ask("jeuInfos.php", &[query.as_slice(), &asked].concat())?
+            else {
+                catalog.remember_miss(self.site.id, &miss, MISS_DAYS)?;
+                continue;
             };
-            match found {
-                Some(found) => {
-                    self.take(&game, found, how == Found::Name, system, progress)?;
-                    return Ok(how);
-                }
-                None => catalog.remember_miss(self.site.id, &miss, MISS_DAYS)?,
-            }
+            let found = screenscraper::game(&reply.body, &regions).map_err(Error::Unusable)?;
+            // It knows the file, as no game: its name would find nothing better.
+            let Some(found) = found else {
+                catalog.remember_miss(self.site.id, &miss, MISS_DAYS)?;
+                return Ok(Found::Nothing);
+            };
+            // Checksums of the matched file that differ from the game's make it a match by name.
+            let rom = [("crc", &found.rom.crc), ("md5", &found.rom.md5), ("sha1", &found.rom.sha1)];
+            let differs = rom.iter().any(|(param, theirs)| {
+                let ours = sums.iter().find(|(sent, _)| sent == param);
+                matches!((ours, theirs), (Some((_, ours)), Some(theirs)) if !ours.eq_ignore_ascii_case(theirs))
+            });
+            let how = if differs && how == Found::Checksum { Found::Name } else { how };
+            self.take(&game, found, how == Found::Name, system, progress)?;
+            return Ok(how);
         }
         Ok(Found::Nothing)
     }
@@ -193,7 +198,9 @@ impl ScreenScraper<'_> {
         let mut fetched = Vec::new();
         for wanted in &found.media {
             let had = had.get(&wanted.kind).copied().unwrap_or_default();
-            if !settle.takes_media(wanted.kind, had) {
+            // A match by name asks only about kinds that the game lacks, under every rule.
+            let wanted_here = if by_name { !had.any } else { settle.takes_media(wanted.kind, had) };
+            if !wanted_here {
                 continue;
             }
             if let Some(path) = self.fetch(&found.id, system, wanted)? {
@@ -274,7 +281,9 @@ impl ScreenScraper<'_> {
             }
             // A match by name belongs to no game until the person says so.
             catalog.keep_record(source, (!by_name).then_some(game.id), &record)
-        })
+        })?;
+        // The stored pictures no longer wait.
+        forget_waiting(self.vault)
     }
 
     /// Downloads one picture, video or manual of a game at its original size into the vault's
@@ -321,11 +330,18 @@ impl ScreenScraper<'_> {
             // The day's requests, or the day's files that it didn't know, are used up.
             430 | 431 => return self.wait_until(next_midnight_in_paris(now)),
             423 => return self.wait_until(now + CLOSED),
+            401 if matches!(self.online.keys.get(self.site.id, "ssid"), Ok(Some(_))) => {
+                return refused("is open only to some of its members just now. Try again later.");
+            }
             401 => {
                 return refused(
                     "is open only to its members just now. Sign in with your own ScreenScraper \
                      account, or try again later.",
                 );
+            }
+            400 => {
+                let why = format!("{name} refused the request about this game as faulty.");
+                return Err(Error::Unusable(why));
             }
             403 => return refused("refused the app's developer login."),
             426 => return refused("no longer accepts this version of the app. Update the app."),
@@ -365,6 +381,16 @@ pub fn answer(
         let Some(game) = question.release.and_then(|id| catalog.releases(&[id]).ok()?.pop()) else {
             continue;
         };
+        // The cache may be cleared at any time. Then the game is looked up again.
+        if !vault.resolve(&path)?.is_file() {
+            let sources = catalog.sources()?;
+            let site = sources.iter().find(|known| Some(known.id) == source);
+            if let Some(site) = site {
+                catalog.queue_lookups(&site.product, &[game.id])?;
+            }
+            catalog.forget_question(question.id)?;
+            continue;
+        }
         let file = store(vault, &game, kind, &path, progress)?;
         let (language, disc, smaller) = (None, None, false);
         let media = NewMedia { file, kind, region, language, disc, source, smaller };
@@ -400,7 +426,8 @@ pub fn forget_waiting(vault: &Vault) -> Result<()> {
 }
 
 /// Puts a picture that waits in the cache into the vault, named after the game. A file with the
-/// same bytes is stored once. The waiting copy goes.
+/// same bytes is stored once. The waiting copy stays for the other questions that show it, until
+/// [`forget_waiting`].
 fn store(
     vault: &Vault,
     game: &Release,
@@ -415,9 +442,7 @@ fn store(
     let stem = stem.replace(['/', '\\', ':'], "_");
     let place = format!("{}/{stem}.{extension}", media_folder(&game.system, kind));
     let sha256 = hash::sha256(&waiting, progress)?;
-    let file = copy::add(vault, &waiting, &sha256, FileKind::Media, &place, progress)?;
-    fs::remove_file(&waiting).at(&waiting)?;
-    Ok(file)
+    copy::add(vault, &waiting, &sha256, FileKind::Media, &place, progress)
 }
 
 /// The page that sends a file of the kind.

@@ -14,6 +14,11 @@ use serde::{Deserialize, Serialize};
 /// of a game that has another.
 pub const UNMATCHED: &str = "unmatched-media";
 
+/// The group of what a site online suggests for a game that it found only by name. A yes never
+/// replaces anything: a detail is filled only while it is empty, and a picture comes beside the
+/// others, as the main one only when its kind has none.
+pub const NAME_MATCH: &str = "online-name-match";
+
 formats::named_enum! {
     QuestionState {
         Open = "open",
@@ -160,6 +165,22 @@ impl Catalog {
             return Err(Error::Refused("choose the game first".into()));
         };
         match &question.proposal {
+            Proposal::Field { field, value, raw, source, .. } if question.group == NAME_MATCH => {
+                let current = self.field(release, *field)?;
+                // Filled meanwhile, by the person or another source.
+                if current.is_personal() || (current.shown().is_some() && current.source.is_some())
+                {
+                    return Ok(());
+                }
+                let value = FieldValue {
+                    imported: Some(value.clone()),
+                    raw: raw.clone(),
+                    source: *source,
+                    ..current.clone()
+                };
+                before.fields.push((release, *field, current));
+                self.put_field(release, *field, &value)
+            }
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
                     before.matches.push((release, self.matches(&[release])?.remove(&release)));
@@ -174,7 +195,7 @@ impl Catalog {
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Media(new) if question.group == UNMATCHED => {
+            Proposal::Media(new) if question.group == UNMATCHED || question.group == NAME_MATCH => {
                 self.link_media(release, new, before).map(drop)
             }
             Proposal::Media(new) => self.link_main_media(release, new, before),
@@ -186,6 +207,12 @@ impl Catalog {
 
     pub fn question(&self, id: i64) -> Result<Option<Question>> {
         Ok(self.rows("SELECT * FROM questions WHERE id = ?1", [id], question)?.pop())
+    }
+
+    /// Takes back a question, so that the same evidence may ask it again.
+    pub(crate) fn forget_question(&self, id: i64) -> Result<()> {
+        self.execute("DELETE FROM questions WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     /// Replaces what a question proposes, such as a fetched picture once it is stored.
