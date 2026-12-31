@@ -368,7 +368,11 @@ fn an_arcade_game_of_lutris_brings_the_sets_that_it_needs() {
     let home = tempdir().unwrap();
     super::arcade_import::library(&home.path().join("Games"), true);
     let file = "/home/ada/Games/arcade/orbitkj.zip";
-    lutris(home.path(), &[["Kite", "mame", "Arcade", "", file]], &[]);
+    // The folder of two consoles is that of none.
+    let fern = "/home/ada/Games/arcade/Fern.sfc";
+    let games =
+        [["Kite", "mame", "Arcade", "", file], ["Fern", "snes9x", "Nintendo SNES", "", fern]];
+    lutris(home.path(), &games, &[("Games/arcade/Fern.sfc", b"fern")]);
     let source = read_with(home.path(), None, &[super::arcade_import::sets("1")]);
     let mut names: Vec<&str> = source
         .games
@@ -378,7 +382,8 @@ fn an_arcade_game_of_lutris_brings_the_sets_that_it_needs() {
         .collect();
     names.sort_unstable();
     names.dedup();
-    let expected = ["orbbios.zip", "orbitk.chd", "orbitk.zip", "orbitkj.zip", "orbsnd.zip"];
+    let expected =
+        ["Fern.sfc", "orbbios.zip", "orbitk.chd", "orbitk.zip", "orbitkj.zip", "orbsnd.zip"];
     assert_eq!(names, expected, "and not mystery.zip");
 }
 
