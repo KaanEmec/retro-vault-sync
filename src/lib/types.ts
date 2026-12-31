@@ -54,6 +54,8 @@ export interface FolderQuestion {
   configured: string
   /** A folder that is probably meant. */
   suggestion: string | null
+  /** Where the configured folder really is, when it is here behind a link. */
+  linkTo: string | null
   /** How many games are there, when they can be left out like artwork. `null`: they are needed. */
   games: number | null
 }

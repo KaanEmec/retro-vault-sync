@@ -2,6 +2,7 @@
 //! chosen folder can lead anywhere, so links are followed before two paths are compared.
 
 use super::super::kinds;
+use crate::paths::is_on_unknown_server;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::fs::FileType;
@@ -38,8 +39,16 @@ impl Reach {
         }
     }
 
+    /// Whether only the server could say what is there, and nobody chose a folder on it.
+    pub fn is_unknown_server(&self, path: &Path) -> bool {
+        is_on_unknown_server(path, self.bases.iter().map(|(base, _)| base.as_path()))
+    }
+
     /// Where a path really is, or `None` outside the folders.
     fn real(&self, path: &Path) -> Option<PathBuf> {
+        if self.is_unknown_server(path) {
+            return None;
+        }
         let real = path.canonicalize().ok()?;
         let below = |(base, real_base): &(PathBuf, PathBuf)| {
             let rest = real.strip_prefix(real_base).ok()?;
@@ -55,7 +64,7 @@ impl Reach {
     /// Whether a file or folder may be read. One that a link leads out to gets a note.
     pub fn holds(&self, path: &Path) -> bool {
         let is_inside = self.is_inside(path);
-        if !is_inside && path.exists() {
+        if !is_inside && !self.is_unknown_server(path) && path.exists() {
             self.outside.borrow_mut().insert(path.to_path_buf());
         }
         is_inside
@@ -66,6 +75,7 @@ impl Reach {
             return folder.clone();
         }
         let folder = match self.real(path) {
+            None if self.is_unknown_server(path) => Folder::Outside,
             Some(real) if real.is_dir() => Folder::Here(real),
             None if path.is_dir() => Folder::Outside,
             _ => Folder::Missing,

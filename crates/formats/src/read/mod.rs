@@ -35,6 +35,8 @@ pub enum ReadError {
         configured: String,
         /// A folder that is probably meant.
         suggestion: Option<PathBuf>,
+        /// Where the configured folder really is, when it is here behind a link.
+        link_to: Option<PathBuf>,
         /// How many games are there, when the rest of the library can come in without them. An
         /// empty path as the answer leaves them out. `None`: the library needs this folder.
         games: Option<usize>,

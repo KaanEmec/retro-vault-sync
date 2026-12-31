@@ -111,7 +111,7 @@ fn found(dir: &TempDir) -> Found {
 /// The folder that is asked for, what is suggested, and how many games are in it.
 fn question(found: &Found) -> (String, Option<PathBuf>, usize) {
     match read(found) {
-        Err(ReadError::FolderMissing { holds: "games", configured, suggestion, games }) => {
+        Err(ReadError::FolderMissing { holds: "games", configured, suggestion, games, .. }) => {
             (configured, suggestion, games.expect("the others can come in without them"))
         }
         other => panic!("no question: {other:?}"),
@@ -778,6 +778,12 @@ fn is_asked_for(found: &Found, folder: &Path) {
     assert_eq!((Path::new(&configured), suggestion.as_deref()), (folder, Some(folder)));
 }
 
+/// What the question says about a folder that is a link.
+fn link_of(found: &Found) -> Option<PathBuf> {
+    let Err(ReadError::FolderMissing { link_to, .. }) = read(found) else { panic!("no question") };
+    link_to
+}
+
 #[test]
 fn a_drive_with_playlists_of_its_own_is_not_read_when_its_retroarch_is_chosen() {
     let drive = tempfile::tempdir().unwrap();
@@ -854,6 +860,8 @@ fn a_link_out_of_the_library_is_followed_only_after_an_answer() {
     let star = roms.join("snes").join("Star Otter & Friends (USA).sfc");
     write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(&star, "", SNES)]));
     is_asked_for(&found(&dir), &roms.join("snes"));
+    let real = plain(dir.path().join("Games/snes").canonicalize().unwrap());
+    assert_eq!(link_of(&found(&dir)), Some(real));
     // The answer can be the link itself, and then its folder comes in.
     let mut answered = found(&dir);
     answered.moved.insert(roms.to_string_lossy().into_owned(), roms.clone());
@@ -1091,4 +1099,64 @@ fn a_folder_of_the_settings_can_be_anywhere_in_the_chosen_folder() {
     let library = read(&detect(home.path()).remove(0)).unwrap();
     assert_eq!(keys(&library), ["psx/Moon Rail.m3u"]);
     assert_eq!((library.entries[0].media.len(), library.notes.len()), (1, 0));
+}
+
+/// The disk can answer for a path like `\\?\C:\Games`, which starts like one on a server. So the
+/// results tell whether it was asked, and no test needs a server.
+#[cfg(windows)]
+#[test]
+fn a_server_that_nobody_chose_is_never_asked() {
+    let dir = setup();
+    let own = dir.path().join("RetroArch");
+    let on_server = |path: &Path| PathBuf::from(format!(r"\\?\{}", path.display()));
+    // Any file will do that is neither in the library nor beside it.
+    let games = on_server(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+    let star = games.join("lib.rs");
+    assert!(star.is_file(), "the disk would know it");
+
+    // The disk would call the first one missing, and the second one a folder of the library.
+    let reach = Reach::new([&*own]);
+    assert!(matches!(reach.folder(&games.join("gone")), Folder::Outside));
+    assert!(!reach.holds(&on_server(&own)) && reach.into_outside().is_empty());
+
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(&star, "", SNES)]));
+    let (configured, suggestion, count) = question(&found(&dir));
+    assert_eq!((Path::new(&configured), suggestion, count), (&*games, None, 1));
+    // The answer makes it a folder that the person chose.
+    let mut answered = found(&dir);
+    answered.moved.insert(configured, games.clone());
+    assert_eq!(keys(&read(&answered).unwrap()), ["src/lib.rs"]);
+
+    // A folder found in the library isn't compared with the one on the server.
+    write(&own, "roms/snes/Lamp.sfc", b"lamp");
+    let lamp = own.join("roms").join("snes");
+    let list = list_of(&[(&on_server(&lamp).join("Lamp.sfc"), "", SNES)]);
+    write_list(&dir, &format!("{SNES}.lpl"), &list);
+    let (configured, suggestion, _) = question(&found(&dir));
+    assert_eq!((Path::new(&configured), suggestion), (&*on_server(&lamp), Some(lamp.clone())));
+
+    // Favourites, history and folders of the settings. Files that aren't there get the same note.
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(&lamp.join("Lamp.sfc"), "", SNES)]));
+    let gone = games.join("Gone.sfc");
+    for list in ["content_favorites.lpl", "content_history.lpl"] {
+        write_list(&dir, &format!("builtin/{list}"), &list_of(&[(&gone, "", ""), (&star, "", "")]));
+    }
+    let cfg = format!("system_directory = \"{}\"\n", games.display());
+    write(&own, "retroarch.cfg", cfg.as_bytes());
+    let library = read(&found(&dir)).unwrap();
+    assert_eq!(noted(&library, "game-elsewhere"), [gone, star]);
+    let note = library.notes.iter().find(|note| note.code == "folder-elsewhere").unwrap();
+    assert!(note.text.contains("It isn't on this computer"), "{}", note.text);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_library_on_a_server_that_was_chosen_is_read() {
+    let dir = setup();
+    let own = PathBuf::from(format!(r"\\?\{}", dir.path().join("RetroArch").display()));
+    write(&own, "roms/snes/Lamp.sfc", b"lamp");
+    let lamp = own.join("roms").join("snes").join("Lamp.sfc");
+    write_list(&dir, &format!("{SNES}.lpl"), &list_of(&[(&lamp, "", SNES)]));
+    let found = detect(&own).remove(0);
+    assert_eq!(keys(&read(&found).unwrap()), ["snes/Lamp.sfc"]);
 }

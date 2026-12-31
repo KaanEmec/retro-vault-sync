@@ -47,10 +47,13 @@ impl OtherLibrary {
 
 /// With `source_folder_missing`: a folder that the source's settings name and that isn't here.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FolderQuestion {
     pub holds: &'static str,
     pub configured: String,
     pub suggestion: Option<PathBuf>,
+    /// Where the configured folder really is, when it is here behind a link.
+    pub link_to: Option<PathBuf>,
     /// How many games are there, when they can be left out with an empty path.
     pub games: Option<usize>,
 }

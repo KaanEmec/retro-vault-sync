@@ -49,7 +49,9 @@
   <div class="kicker">{name}</div>
   <h2 {@attach arrive}>{message.title}</h2>
   <p>{message.text} {text.import.unchanged}</p>
-  <p class="mono">{folder?.suggestion ?? path}</p>
+  <p class="mono">
+    {folder?.linkTo ? text.import.linkTo(folder.linkTo) : (folder?.suggestion ?? path)}
+  </p>
   <Others others={others ?? []} />
   <div class="actions">
     <Button kind="plain" icon="prev" onclick={onback}>{text.import.another}</Button>

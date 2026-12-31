@@ -284,6 +284,7 @@ describe('source', () => {
     const scanSource = vi.spyOn(api, 'scanSource')
     await heading('Where are the games?')
     expect(screen.getByText(/keeps 31 games in D:\\Games\. That is outside/)).toBeVisible()
+    expect(screen.getByText('It is a link to E:\\Collection\\Games')).toBeVisible()
     await user.click(button('Use this folder'))
     await what('RetroArch')
     expect(scanSource).toHaveBeenCalledWith({

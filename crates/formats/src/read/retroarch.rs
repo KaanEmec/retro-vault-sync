@@ -92,7 +92,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     if let Some(question) = places.question(&items, &placed) {
         return Err(question);
     }
-    let games = merge(&items, placed, &mut library.notes);
+    let games = merge(&items, placed, &places.reach, &mut library.notes);
     let mut pictures =
         Pictures { own: &folders.own, folder: folders.thumbnails, is_ludo, listed: HashMap::new() };
     let logs = Logs::new(&folders.own, &folders.logs);
@@ -324,22 +324,22 @@ impl Settings {
             let below =
                 |folder: &Path, rest: &[&str]| folder.join(rest.iter().collect::<PathBuf>());
             // In a copy of a library, the settings still name the original's own folders.
-            let own = written.windows(usual.len().max(1)).position(|part| part == usual);
+            let own_at = written.windows(usual.len().max(1)).position(|part| part == usual);
             // `:\` is the folder of retroarch.exe, and `~` the home folder.
-            let local = match (written.split_first(), own) {
+            let local = match (written.split_first(), own_at) {
                 (Some((&":", rest)), _) => below(base, rest),
                 (Some((&"~", rest)), _) => below(root, rest),
                 (Some((&"storage", rest)), _) if found.product == "lakka" => below(root, rest),
                 (_, Some(at)) => below(base, &written[at + usual.len()..]),
                 _ => PathBuf::from(value),
             };
-            let is_here = local.is_absolute() && local.exists();
+            let is_here = local.is_absolute() && !own.is_unknown_server(&local) && local.exists();
             if is_here && chosen.is_inside(&local) {
                 values.insert(name.to_string(), local);
                 continue;
             }
             // An own folder that isn't there was never used.
-            if !is_here && own.is_some() {
+            if !is_here && own_at.is_some() {
                 continue;
             }
             let place = match is_here {
@@ -636,19 +636,28 @@ impl<'a> Places<'a> {
         let old = &written[..count];
         let below = || away.iter().filter(|(_, parts)| starts_with(parts, old));
         let games: HashSet<String> = below().map(|(item, _)| item.file.to_lowercase()).collect();
+        let named = Some(PathBuf::from(&configured))
+            .filter(|named| named.is_absolute() && !self.reach.is_unknown_server(named));
         // The first games may be gone, so some more are looked for.
         let suggestion = below()
             .take(20)
             .find_map(|(_, written)| self.near(written, count))
             .or_else(|| self.beside(old))
-            .or_else(|| Some(PathBuf::from(&configured)).filter(|f| f.is_absolute() && f.is_dir()))
+            .or_else(|| named.clone().filter(|named| named.is_dir()))
             // The screen says something else when the folder is here, so it gets the same text.
-            .map(|folder| match is_same(&folder, Path::new(&configured)) {
-                true => PathBuf::from(&configured),
-                false => folder,
+            .map(|folder| match &named {
+                Some(named) if is_same(&folder, named) => named.clone(),
+                _ => folder,
             });
+        let is_link = |folder: &&Path| folder.ancestors().any(Path::is_symlink);
+        let link_to = named
+            .as_deref()
+            .filter(|named| suggestion.as_deref() == Some(*named))
+            .filter(is_link)
+            .and_then(|named| named.canonicalize().ok())
+            .map(plain);
         let games = Some(games.len());
-        Some(ReadError::FolderMissing { holds: "games", configured, suggestion, games })
+        Some(ReadError::FolderMissing { holds: "games", configured, suggestion, link_to, games })
     }
 
     /// The longest end of a game's path that is a file in the library or beside it tells where
@@ -696,6 +705,16 @@ fn is_same(a: &Path, b: &Path) -> bool {
     a == b || a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
+/// Windows names a real path as `\\?\D:\Games`, which no person writes.
+fn plain(real: PathBuf) -> PathBuf {
+    let text = real.to_string_lossy();
+    match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(share), _) => PathBuf::from(format!(r"\\{share}")),
+        (_, Some(path)) => PathBuf::from(path),
+        _ => real,
+    }
+}
+
 /// How many parts of a path name the drive. `/storage` and the like hold several drives, Linux
 /// has them below the name of the person, and a server has several shares.
 fn drive_parts(written: &str, parts: &[&str]) -> usize {
@@ -740,7 +759,7 @@ struct Game {
     items: Vec<usize>,
 }
 
-fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game> {
+fn merge(items: &[Item], placed: Vec<Place>, reach: &Reach, notes: &mut Vec<Note>) -> Vec<Game> {
     let mut games: Vec<Game> = Vec::new();
     let mut known: HashMap<String, usize> = HashMap::new();
     let mut left_out: BTreeSet<&str> = BTreeSet::new();
@@ -755,7 +774,10 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
                 left_out.insert(&items[index].file);
                 continue;
             }
-            Place::Elsewhere if written.is_absolute() && written.exists() => {
+            Place::Elsewhere
+                if written.is_absolute()
+                    && (reach.is_unknown_server(written) || written.exists()) =>
+            {
                 outside.insert(written.to_path_buf());
                 continue;
             }

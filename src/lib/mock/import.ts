@@ -337,6 +337,7 @@ export function importApi(world: World): ImportApi {
           holds: 'artwork',
           configured: '/card/media',
           suggestion: null,
+          linkTo: null,
           games: null,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
@@ -346,6 +347,7 @@ export function importApi(world: World): ImportApi {
           holds: 'games',
           configured: 'E:\\',
           suggestion: null,
+          linkTo: null,
           games: 124,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
@@ -355,6 +357,7 @@ export function importApi(world: World): ImportApi {
           holds: 'games',
           configured: 'D:\\Games',
           suggestion: 'D:\\Games',
+          linkTo: 'E:\\Collection\\Games',
           games: 31,
         } as const
         throw { kind: 'source_folder_missing', message: 'Not chosen.', folder } satisfies T.ApiError

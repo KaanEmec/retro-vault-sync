@@ -699,6 +699,7 @@ export const text = {
     /** The folder is here, but not in what the person chose. */
     gamesOutsideText: (configured: string, games: number) =>
       `This library keeps ${count(games, 'game')} in ${configured}. That is outside the folder you chose, so nothing there was read yet.`,
+    linkTo: (folder: string) => `It is a link to ${folder}`,
     chooseFolder: 'Choose folder',
     useFolder: 'Use this folder',
     withoutArtwork: 'Go on without artwork',

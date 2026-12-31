@@ -338,6 +338,7 @@ fn a_folder_that_the_settings_name_and_that_is_gone_is_a_question() {
     assert_eq!(error.kind, "source_folder_missing");
     let question = error.folder.unwrap();
     assert_eq!(question.holds, "games");
+    super::shapes::check("FolderQuestion", &question);
 
     let answer = [(question.configured, desk.path("elsewhere"))];
     let request = ScanRequest { folders: answer.into_iter().collect(), ..request(&source) };
