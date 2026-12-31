@@ -4,6 +4,7 @@ use crate::catalog::MIGRATIONS;
 use crate::catalog::destinations::Waiting;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::{FileKind, Status};
+use crate::catalog::undo::ImportChanges;
 use crate::export::journal::begin;
 use crate::export::place::Part;
 use crate::export::testing::{on_device, planned, single, whole, write};
@@ -856,11 +857,24 @@ fn a_removed_or_chosen_picture_waits_for_the_remembered_card() {
     assert_eq!(waiting(), 0);
     vault.catalog.choose_main_media(second, MediaType::Cover).unwrap();
     assert_eq!(waiting(), 1);
-    let update = crate::export::update::requests(&vault, id).unwrap().remove(0);
-    write(&vault, planned(&vault, &update), &()).unwrap();
-    assert_eq!(waiting(), 0);
+    let update = || {
+        let request = crate::export::update::requests(&vault, id).unwrap().remove(0);
+        write(&vault, planned(&vault, &request), &()).unwrap();
+        assert_eq!(waiting(), 0);
+    };
+    update();
     vault.catalog.remove_media(first).unwrap();
     assert_eq!(waiting(), 1);
+    update();
+
+    // An import brought the second one, and a third is there beside it.
+    let third = picture("media/three.png", 3);
+    update();
+    let changes = ImportChanges { added_media: vec![second], ..Default::default() };
+    vault.catalog.keep_import_changes(operation, &changes).unwrap();
+    vault.catalog.undo_import_changes(operation).unwrap();
+    assert_eq!(waiting(), 1);
+    assert_eq!(vault.catalog.main_media(orbit, MediaType::Cover).unwrap(), Some((third, false)));
 }
 
 #[test]

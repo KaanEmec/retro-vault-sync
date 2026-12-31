@@ -8,7 +8,7 @@ use super::matches::Match;
 use super::questions::{NewQuestion, QuestionState};
 use super::releases::NewMedia;
 use super::sources::Remembered;
-use super::{Catalog, from_json, id_list, to_json};
+use super::{Catalog, from_json, id_list, named, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
@@ -141,12 +141,21 @@ impl Catalog {
         for (name, had, releases) in before.tags.iter().rev() {
             self.put_tag(releases, name, *had)?;
         }
+        let mut lost: Vec<(i64, MediaType)> = Vec::new();
         for &media in &before.added_media {
-            self.execute("DELETE FROM media WHERE id = ?1", [media])?;
+            let sql = "DELETE FROM media WHERE id = ?1 RETURNING release_id, kind";
+            lost.extend(
+                self.rows(sql, [media], |r| Ok((r.get(0)?, named(r, "kind", MediaType::parse)?)))?,
+            );
         }
         for (release, kind, main) in before.main_media.iter().rev() {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);
+        }
+        // One that took the place of a removed picture leaves it to another.
+        for (release, kind) in lost {
+            self.ensure_main_media(release, kind)?;
+            self.touch(&[release]);
         }
         self.unfill(&before.filled)?;
         self.put_newest(&before.newest_saves)?;
