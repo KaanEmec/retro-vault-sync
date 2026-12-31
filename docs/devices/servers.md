@@ -1,0 +1,31 @@
+<!-- Made from data/rules/. Don't edit. Run: UPDATE_DOCS=1 cargo test -p formats --test docs -->
+
+# Servers
+
+[All supported devices](../devices.md)
+
+## RomM
+
+Not tried. Runs on: a server. Rules taken from version: 5.5.2. [Rule file](../../data/rules/romm.toml).
+
+### Before you export
+
+- Choose the library folder of the server, the one that holds `roms`. Docker knows it as `/romm/library`.
+- If `config.yml` isn't in that folder or in `config` beside it, check that RomM has no other folder structure set in it.
+
+### After the export
+
+- In RomM's `config.yml`, put `gamelist` first in `scan.priority.metadata` and in `scan.priority.artwork`. Otherwise the titles and pictures of online sources win over yours.
+- In RomM, open Scan, choose the gamelist source and run a Quick scan. For games it already has, run Update metadata.
+
+### Games not showing up?
+
+- A list in `config.yml` replaces RomM's own, so name the other sources after `gamelist` if you still want them.
+- RomM shows covers, screenshots and manuals. For the other pictures and videos, add their kinds to `scan.media` in `config.yml`.
+- Play counts, favorites and your own ratings belong to a user of the server. They can't be sent as files.
+- System files aren't copied. Upload them in RomM, or put them into `bios` in a folder named like the console's.
+- An arcade game with a disk image appears twice, because RomM takes the folder with the image for a game too.
+
+### Not established
+
+- Whether a running server shows everything that this export writes.

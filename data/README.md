@@ -21,7 +21,7 @@ A target is one rule file. How much else you need depends on what you add:
 | Other console folder names | A [folder table](#folder-tables) and one line of code |
 | Another program, with a new `product` | The lines in [A new product](#a-new-product) |
 
-1. Copy the closest file in `rules/`. The file name without `.toml` is the `id`. Set `id`, `name`, `product`, `version` and `runs_on` (`windows`, `macos`, `linux`, `android` or `card`). Rewrite the comments at the top.
+1. Copy the closest file in `rules/`. The file name without `.toml` is the `id`. Set `id`, `name`, `product`, `version` and `runs_on` (`windows`, `macos`, `linux`, `android`, `card` or `server`). Rewrite the comments at the top.
 2. Read the launcher's source or documents. Put each public link you used into `sources`. Prefer links to a fixed commit. Check every line you copied against them.
 3. Fill in the keys below. Leave out what doesn't apply. If no source settles something, write it into `not_established` instead of guessing.
 4. Set `folders`: the table of a target with the same folder names, `vault` for the app's own console ids, or a new table.
@@ -80,6 +80,7 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 - A `gamelist` target reads and writes the tags of RetroPie unless its product has a line in `Dialect::of` in `crates/formats/src/gamelist/dialect.rs`.
 - Add a row with the fields it keeps to `crates/formats/tests/data/kept-fields.tsv`. Other fields go into `CORRECTIONS` in `crates/formats/tests/kept_fields.rs`, with a source.
 - With `roms.hide_discs`, add the id to `a_launcher_that_lists_every_disc_is_told_to_hide_them` in the same file.
+- A server whose own settings name the folders, such as RomM, has a line in `server_layout` in `crates/formats/src/read/mod.rs`.
 - The app can recognise it from `detect`, but can't import from it until `reader` in `crates/formats/src/read/mod.rs` names it.
 
 ## LaunchBox tables

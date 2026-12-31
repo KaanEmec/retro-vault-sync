@@ -17,6 +17,7 @@ mod promises;
 mod refused_folders;
 mod regional_covers;
 mod retropie;
+mod romm;
 mod separate_folders;
 mod shared_folders;
 mod stopped;
