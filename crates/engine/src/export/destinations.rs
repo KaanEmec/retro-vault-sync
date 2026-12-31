@@ -213,6 +213,8 @@ pub fn add_app(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
             return Err(Error::Refused(format!("{name} has this app already")));
         }
         apps.push(app);
+        // The new app can lack some of the chosen games, so every game waits for the next update.
+        catalog.forget_games(destination)?;
         catalog.set_apps(destination, &apps)
     })
 }
