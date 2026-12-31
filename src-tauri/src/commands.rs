@@ -249,8 +249,11 @@ mod tests {
         let api = include_str!("../../src/lib/api.ts");
         let interface = api.split("export interface Api {").nth(1).unwrap();
         let interface = interface.split("\n}\n").next().unwrap();
-        // These listen to events or build an address.
-        let is_command = |name: &&str| !name.starts_with("on") && !name.ends_with("ictureUrl");
+        // These listen to events, such as `onLookup`, or build an address.
+        let is_event = |name: &str| {
+            name.strip_prefix("on").is_some_and(|rest| rest.starts_with(char::is_uppercase))
+        };
+        let is_command = |name: &&str| !is_event(name) && !name.ends_with("ictureUrl");
         let methods = interface.lines().filter_map(|line| {
             let name = line.strip_prefix("  ")?.split_once('(')?.0;
             name.chars().all(char::is_alphanumeric).then_some(name)

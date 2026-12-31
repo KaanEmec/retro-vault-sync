@@ -9,7 +9,6 @@ const ECHO_RUN = 3
 const ION_RACER = 5
 const NIGHT_FERRY = 7
 const SOLAR_CREST = 8
-const ALPINE_RUN = 21
 const COPPER_RIDGE = 23
 const MOON_GLIDER = 26
 
