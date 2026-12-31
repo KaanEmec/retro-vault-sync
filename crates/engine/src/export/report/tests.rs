@@ -128,6 +128,21 @@ fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
     );
 }
 
+#[test]
+fn export_report_counts_the_regions_that_an_older_recalbox_does_not_know() {
+    let (dir, vault) = vault();
+    for (title, region) in [("Orbit", "USA; Hong Kong"), ("Drift", "Taiwan"), ("Tide", "Japan")] {
+        let mut release = one_file(&vault, "gba", title, "gba");
+        release.details = details(None, &[(Field::Region, region)]);
+        vault.catalog.add_release(&release).unwrap();
+    }
+    let lost = |target| report(&vault, target, &dir.path().join("card"), &["gba"]).losses;
+    let texts: Vec<_> = lost("recalbox-9").iter().map(Loss::text).collect();
+    let left_out = "1 region changes: a region that Recalbox 9 has no code for is left out.";
+    assert_eq!(texts, ["1 region won't show.", left_out]);
+    assert_eq!(lost("recalbox-10.0"), []);
+}
+
 /// `RomDirectoryWalker.kt` of Cannoli at 7755e37 names a game with discs after its folder.
 #[test]
 fn export_report_names_a_title_that_cannoli_takes_from_the_folder() {
