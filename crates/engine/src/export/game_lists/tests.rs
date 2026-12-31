@@ -268,6 +268,15 @@ fn game_lists_go_alone_and_name_only_the_games_already_there() {
 }
 
 #[test]
+fn game_lists_alone_that_would_name_no_game_are_nothing_to_export() {
+    let (_dir, vault, card, _, list) = weekend();
+    let request = Request { game_lists: vec![list], ..whole("es-de-linux", &card, &[]) };
+    let plan = planned(&vault, &request);
+    assert_eq!((plan.game_lists[0].entries, plan.game_lists[0].missing.len()), (0, 3));
+    assert!(plan.blockers.contains(&Blocker::NothingChosen), "{:?}", plan.blockers);
+}
+
+#[test]
 fn game_lists_say_why_es_de_would_skip_a_name() {
     let (_dir, vault, card, [otter, ..], _) = weekend();
     for (name, why) in [
