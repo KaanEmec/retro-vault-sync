@@ -704,9 +704,9 @@ fn a_path_from_the_root_of_the_drive_is_not_below_launchbox() {
     fixtures::write(&root, list, format!("<LaunchBox>{rows}</LaunchBox>").as_bytes());
     let mut found = found(&root);
     if !cfg!(windows) {
-        let here = Some(drive.path().to_path_buf());
-        assert_eq!(asked(&found), Some(("games", "\\".into(), here.clone(), Some(1))));
-        found.moved.insert("\\".into(), here.unwrap());
+        let here = drive.path().to_path_buf();
+        assert_eq!(asked(&found), Some(("games", "\\".into(), Some(here.clone()), Some(1))));
+        found.moved.insert("\\".into(), here);
     }
     let library = read(&found).unwrap();
     assert_eq!(name(&library.entries[0].path, drive.path()), "Games/Orbit.sfc");
