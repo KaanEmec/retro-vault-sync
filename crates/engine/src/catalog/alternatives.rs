@@ -61,6 +61,14 @@ impl Catalog {
         if let Some(edited) = current.edited.as_deref().filter(|_| !current.cleared) {
             add(edited, None, None);
         }
+        let own: Vec<String> = self.rows(
+            "SELECT value FROM own_values WHERE release_id = ?1 AND field = ?2 ORDER BY value",
+            (release, field.as_str()),
+            |r| r.get(0),
+        )?;
+        for value in &own {
+            add(value, None, None);
+        }
         if let Some(imported) = &current.imported {
             let record = records.iter().filter(|(source, _)| Some(*source) == current.source);
             let provided = record.into_iter().find_map(|(_, r)| r.provided.get(&field)).cloned();
@@ -93,10 +101,17 @@ impl Catalog {
     }
 
     /// Makes a value the one that a detail shows: the imported one again, or another as the
-    /// person's own, which no import replaces.
+    /// person's own, which no import replaces. An own value that it takes the place of stays
+    /// among the alternatives.
     pub fn choose_value(&self, release: i64, field: Field, value: &str) -> Result<()> {
         self.batch(|| {
             let old = self.field(release, field)?;
+            if let Some(edited) = old.edited.as_deref().filter(|own| *own != value) {
+                self.execute(
+                    "INSERT OR IGNORE INTO own_values (release_id, field, value) VALUES (?1, ?2, ?3)",
+                    (release, field.as_str(), edited),
+                )?;
+            }
             let edited = (old.imported.as_deref() != Some(value)).then(|| value.to_string());
             let new = super::edits::FieldValue { edited, cleared: false, ..old.clone() };
             if new != old {
@@ -590,5 +605,19 @@ mod tests {
         assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, true)));
         assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 2);
         assert!(!catalog.is_removed_media(id, file, MediaType::Cover).unwrap());
+    }
+    #[test]
+    fn the_persons_own_value_stays_an_alternative_when_another_is_chosen() {
+        let (catalog, id) = orbit();
+        catalog.edit(&[id], Field::Genre, &Edit::Set("Space".into())).unwrap();
+        catalog.choose_value(id, Field::Genre, "Action").unwrap();
+        catalog.choose_value(id, Field::Genre, "Shooter").unwrap();
+        let listed = |catalog: &Catalog| -> Vec<String> {
+            values(catalog, id).into_iter().map(|(value, ..)| value).collect()
+        };
+        assert_eq!(listed(&catalog), ["Shooter", "Space", "Action", "Arcade"]);
+        assert_eq!(values(&catalog, id)[1], ("Space".into(), false, None), "the person's own");
+        catalog.remove_value(id, Field::Genre, "Space").unwrap();
+        assert_eq!(listed(&catalog), ["Shooter", "Action", "Arcade"]);
     }
 }

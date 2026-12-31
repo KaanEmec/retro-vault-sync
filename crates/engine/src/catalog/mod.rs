@@ -157,6 +157,14 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        field TEXT NOT NULL,
        value TEXT NOT NULL,
        PRIMARY KEY (release_id, field, value)
+     ) WITHOUT ROWID;
+     -- The person's own values of a detail that another one took the place of. They stay
+     -- among its alternatives until the person removes them.
+     CREATE TABLE own_values (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, value)
      ) WITHOUT ROWID;",
 ];
 
