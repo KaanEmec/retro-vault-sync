@@ -338,7 +338,14 @@ impl Source {
         let mut place: HashMap<String, usize> = HashMap::new();
         for entry in &self.library.entries {
             let Some(path) = tree.relative(&entry.path) else { continue };
-            let Some(game) = tree.grouped.launched(&tree.scan, &path) else { continue };
+            let Some(game) = tree.grouped.launched(&tree.scan, &path) else {
+                if !tree.scan.below(&path).is_empty() {
+                    let text = "This folder holds several games, so its own picture and details \
+                                belong to none of them.";
+                    self.notes.push(note("ignored-entry", tree.scan.full_path(&path), text));
+                }
+                continue;
+            };
             match place.get(&game.entry) {
                 // The entry of the playlist leads, whatever the order in the list. Of two for
                 // one file the first does.
