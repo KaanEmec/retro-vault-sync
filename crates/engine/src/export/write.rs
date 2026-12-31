@@ -149,6 +149,10 @@ impl<'a> Writer<'a> {
         if let (Some(before), Some(token)) = (before, token) {
             vault.catalog.pass_token(&before, token)?;
         }
+        // The files that are there already are this app's, too. Opening the record saves that, so
+        // a stop from here on can't let another app take them away.
+        let identical = plan.files.iter().filter(|file| file.state == State::Identical);
+        identical.for_each(|file| records.note_app(&file.path));
         records.open(vault.id(), token)?;
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
@@ -226,9 +230,6 @@ impl<'a> Writer<'a> {
         });
         (report.games, report.games_added) =
             games.fold((0, 0), |(all, new), (_, game)| (all + 1, new + usize::from(game.is_new)));
-        // The files that were there already are this app's, too.
-        let identical = self.plan.files.iter().filter(|file| file.state == State::Identical);
-        identical.for_each(|file| self.records.note_app(&file.path));
         self.records.save(self.vault.id())
     }
 

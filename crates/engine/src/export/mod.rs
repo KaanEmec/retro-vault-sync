@@ -188,6 +188,9 @@ pub struct Plan {
     pub(crate) kept_in_lists: HashMap<i64, ExportGame>,
     /// The launcher's settings file, when it doesn't show some of the lists yet.
     pub switch: Option<Switch>,
+    /// Files that are there as this app needs them, whose line in the record doesn't name this
+    /// app yet. The record needs it, or another app could take them away.
+    pub(crate) unnoted: usize,
 }
 
 /// One of the person's game lists, as it will be at the destination.
@@ -577,7 +580,9 @@ impl Plan {
     }
 
     pub fn is_up_to_date(&self) -> bool {
-        !self.files.iter().any(|file| self.is_written(file)) && self.removed().is_empty()
+        !self.files.iter().any(|file| self.is_written(file))
+            && self.removed().is_empty()
+            && self.unnoted == 0
     }
 
     pub fn is_written(&self, file: &PlannedFile) -> bool {

@@ -28,7 +28,8 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
-use formats::rules::{self, Writer};
+use formats::paths::fits;
+use formats::rules::{self, Target, Writer};
 use formats::write;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -80,6 +81,9 @@ pub struct GoneApp {
     pub files: Vec<String>,
     /// Those that someone changed since. They stay.
     pub changed: Vec<String>,
+    /// Its settings and the lists that keep the person's edits, which the launcher may still
+    /// read. They stay (D-90).
+    pub kept: Vec<String>,
     /// The person said yes.
     pub remove: bool,
 }
@@ -161,7 +165,61 @@ impl Plan {
 
 /// Whether removing files is offered for this app: not where its lists are its menu.
 fn can_remove(plan: &Plan) -> bool {
-    !matches!(plan.target.writer, Writer::Playlist | Writer::SteamRomManager)
+    can_remove_from(&plan.target)
+}
+
+fn can_remove_from(target: &Target) -> bool {
+    !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager)
+}
+
+/// What the plans of all apps at one destination have, for the comparison of each. Made once.
+#[derive(Default)]
+pub(super) struct AllPlans {
+    /// As every app's drives tell names apart: where case doesn't count, `KITE.gba` is `Kite.gba`.
+    rules: Vec<FileSystem>,
+    /// Every planned file, by its whole path.
+    files: HashSet<String>,
+    /// The games that some app has chosen, and those of them that go along.
+    chosen: HashSet<String>,
+    included: HashSet<String>,
+}
+
+impl AllPlans {
+    /// Nothing for exports that aren't updates.
+    pub fn of(vault: &Vault, plans: &[&Plan]) -> AllPlans {
+        if plans.iter().all(|plan| plan.request.update.is_none()) {
+            return AllPlans::default();
+        }
+        let rules: Vec<Vec<FileSystem>> =
+            plans.iter().flat_map(|one| apps::rules_of(one)).collect();
+        let mut all = AllPlans { rules: common_rules(&rules), ..AllPlans::default() };
+        for one in plans {
+            let mut files = HashSet::new();
+            for file in &one.files {
+                let paths = [Some(&file.path), file.planned_as.as_ref(), file.replaces.as_ref()];
+                let paths = paths.into_iter().flatten().chain(&file.old_copies);
+                files.extend(paths.map(|path| all.whole(one, path)));
+            }
+            all.files.extend(files);
+            for game in &one.games {
+                let key = key_of(vault, game);
+                if game.excluded.is_none() {
+                    all.included.insert(key.clone());
+                }
+                all.chosen.insert(key);
+            }
+        }
+        all
+    }
+
+    fn whole(&self, plan: &Plan, path: &str) -> String {
+        key(&apps::whole(&plan.places, path), &self.rules)
+    }
+}
+
+/// How the card's record names a game.
+fn key_of(vault: &Vault, game: &super::PlannedGame) -> String {
+    format!("{}/{}/{}", vault.id(), game.release, game.added_at)
 }
 
 /// Compares the plan with what the card's own records say the app left there: which games are
@@ -173,38 +231,23 @@ pub(super) fn compare(
     plan: &mut Plan,
     records: &Records,
     others: &[&Plan],
+    all: &AllPlans,
     progress: &dyn Progress,
 ) -> Result<()> {
     let Some(update) = plan.request.update.clone() else {
         return Ok(());
     };
     let ours = format!("{}/", vault.id());
-    let key_of = |game: &super::PlannedGame| format!("{ours}{}/{}", game.release, game.added_at);
-    let all: Vec<&Plan> = std::iter::once(&*plan).chain(others.iter().copied()).collect();
-    let chosen: HashSet<String> = plan.games.iter().map(key_of).collect();
-    // A game that stays behind, such as one with a file missing in the vault, may have its last
-    // copy at the destination.
-    let games = all.iter().flat_map(|one| &one.games);
-    let included: HashSet<String> =
-        games.filter(|game| game.excluded.is_none()).map(key_of).collect();
-    // As every app's drives tell names apart: where case doesn't count, `KITE.gba` is `Kite.gba`.
-    let rules: Vec<Vec<FileSystem>> = all.iter().flat_map(|one| rules_of(one)).collect();
-    let rules = common_rules(&rules);
-    let whole = |one: &Plan, path: &str| key(&apps::whole(&one.places, path), &rules);
-    let mut planned: HashSet<String> = HashSet::new();
-    for one in &all {
-        for file in &one.files {
-            let paths = [Some(&file.path), file.planned_as.as_ref(), file.replaces.as_ref()];
-            let paths = paths.into_iter().flatten().chain(&file.old_copies);
-            planned.extend(paths.map(|path| whole(one, path)));
-        }
-    }
+    let chosen: HashSet<String> = plan.games.iter().map(|game| key_of(vault, game)).collect();
     // What another app's plan offers already.
     let mut offered: HashSet<String> = HashSet::new();
     for one in others {
         let games = one.gone.iter().flat_map(|game| game.files.iter().chain(&game.changed));
-        let apps = one.gone_apps.iter().flat_map(|app| app.files.iter().chain(&app.changed));
-        offered.extend(games.chain(apps).map(|path| whole(one, path)));
+        let apps = one
+            .gone_apps
+            .iter()
+            .flat_map(|app| app.files.iter().chain(&app.changed).chain(&app.kept));
+        offered.extend(games.chain(apps).map(|path| all.whole(one, path)));
     }
     // The apps at the destination, and whether each may take files off its menu. One that
     // isn't planned here, as when one app's update goes on alone, keeps all files it needs.
@@ -212,14 +255,16 @@ pub(super) fn compare(
     for app in vault.catalog.destination(update.destination)?.apps {
         here.insert(app.target, None);
     }
-    here.extend(all.iter().map(|one| (one.target.id.clone(), Some(can_remove(one)))));
+    let plans = std::iter::once(&*plan).chain(others.iter().copied());
+    here.extend(plans.map(|one| (one.target.id.clone(), Some(can_remove(one)))));
     let mut on_card: HashSet<&str> = HashSet::new();
     // The files that only games no longer chosen need, or only one chosen game, by game.
     let mut by_game: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
     // Games with a file that an app at the destination would still show in its menu.
     let mut listed: HashSet<&str> = HashSet::new();
-    // The files that only apps that are no longer there need, by the first of them.
-    let mut by_app: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
+    // The files that only apps that are no longer there need, by the first of them, and those
+    // of them that stay.
+    let mut by_app: BTreeMap<&str, [Lines; 2]> = BTreeMap::new();
     for (at, manifest) in records.own().iter().enumerate() {
         for entry in manifest.newest_all() {
             let games = entry.games.split(' ').filter(|game| !game.is_empty());
@@ -239,21 +284,34 @@ pub(super) fn compare(
             if !needed.is_empty() {
                 let Some(first) = games.peek().copied() else { continue };
                 let is_gone = games.clone().all(|game| !chosen.contains(game));
-                let is_left = games.clone().all(|game| game == first) && included.contains(first);
+                let is_left =
+                    games.clone().all(|game| game == first) && all.included.contains(first);
                 if !(is_gone || is_left) {
                     continue;
                 }
             }
             // A line of a folder that lies apart now would lead to another place's file.
             let path = plan.places.path_of(at, &entry.path);
-            let key = whole(plan, &path);
-            if plan.places.split(&path).0 != at || planned.contains(&key) || offered.contains(&key)
+            let key = all.whole(plan, &path);
+            if plan.places.split(&path).0 != at
+                || all.files.contains(&key)
+                || offered.contains(&key)
             {
                 continue;
             }
             if needed.is_empty() {
+                // A chosen game that no app takes now may have its last copy here.
+                let is_left_out =
+                    |game: &str| all.chosen.contains(game) && !all.included.contains(game);
+                if games.clone().any(is_left_out) {
+                    continue;
+                }
                 let app = entry.apps().and_then(|mut apps| apps.next()).unwrap_or_default();
-                by_app.entry(app).or_default().push((at, &entry.path));
+                let [files, kept] = by_app.entry(app).or_default();
+                match games.peek().is_some() || made_whole(app, &path) {
+                    true => files.push((at, &entry.path)),
+                    false => kept.push((at, &entry.path)),
+                }
                 continue;
             }
             if needed.contains(&Some(false)) {
@@ -262,7 +320,7 @@ pub(super) fn compare(
             games.for_each(|game| by_game.entry(game).or_default().push((at, &entry.path)));
         }
     }
-    let news = news(plan, &on_card, &key_of)?;
+    let news = news(plan, &on_card, &|game| key_of(vault, game))?;
     (plan.added, plan.changed) = news;
 
     // Only games that are still in the vault. After a restore from a backup another game can
@@ -303,21 +361,39 @@ pub(super) fn compare(
     plan.gone = gone;
 
     let mut gone_apps = Vec::new();
-    for (app, files) in by_app {
+    for (app, [files, kept]) in by_app {
         let (files, changed) = as_left(&plan.places, records, &files, progress)?;
-        if files.is_empty() && changed.is_empty() {
+        let (kept, kept_changed) = as_left(&plan.places, records, &kept, progress)?;
+        let kept: Vec<String> = kept.into_iter().chain(kept_changed).collect();
+        if files.is_empty() && changed.is_empty() && kept.is_empty() {
             continue;
         }
+        let name: String = rules::get(app).map_or(app, |target| &target.name).into();
+        let notice = place::Notice::AppGone { app: name.clone(), kept: kept.len() };
+        plan.notices.push(notice);
         gone_apps.push(GoneApp {
             app: app.into(),
-            name: rules::get(app).map_or(app, |target| &target.name).into(),
+            name,
             remove: !files.is_empty() && update.remove_apps.iter().any(|one| one == app),
             files,
             changed,
+            kept,
         });
     }
     plan.gone_apps = gone_apps;
     Ok(())
+}
+
+/// Lines of the record: the position of the place, and the path below it.
+type Lines<'a> = Vec<(usize, &'a str)>;
+
+/// Whether the app made this file whole, so that nothing of the person's is in it: one of its
+/// lists that are its menu, or one of the person's game lists. Not its settings, and not a list
+/// that keeps the person's edits.
+fn made_whole(app: &str, path: &str) -> bool {
+    let Some(target) = rules::get(app) else { return false };
+    let is_menu = !can_remove_from(target) && target.lists.iter().any(|list| fits(list, path));
+    is_menu || target.game_lists.path.as_deref().is_some_and(|list| fits(list, path))
 }
 
 /// The files that are there as the app left them, and those that someone changed since. Planned
@@ -350,11 +426,6 @@ fn as_left(
     left.sort();
     changed.sort();
     Ok((left, changed))
-}
-
-/// The rules of names at each place of a plan.
-fn rules_of(plan: &Plan) -> Vec<Vec<FileSystem>> {
-    plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target)).collect()
 }
 
 /// The games that are new at the destination and those that change, by position. A game that

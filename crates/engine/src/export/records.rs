@@ -139,8 +139,10 @@ impl Records {
     /// `entry` has the path of the plan. The apps that needed the file before still do.
     pub fn intend(&mut self, entry: Entry) -> Result<()> {
         let (at, below) = self.places.split(&entry.path);
-        let before = self.own[at].newest(below).map_or("", |entry| entry.apps.as_str());
-        let apps = with_app(before, &self.app);
+        let apps = match self.own[at].newest(below) {
+            Some(before) => with_app(&before.apps, &self.app),
+            None => self.app.clone(),
+        };
         let path = below.to_string();
         self.own[at].intend(Entry { path, apps, ..entry })
     }
@@ -153,7 +155,7 @@ impl Records {
 
     pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
         let (at, below) = self.places.split(path);
-        self.own[at].adopt(below, place, games)
+        self.own[at].adopt(below, place, games, &self.app)
     }
 
     pub fn finished(&mut self, path: &str, found: &Metadata) {

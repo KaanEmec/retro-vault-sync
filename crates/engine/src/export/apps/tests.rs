@@ -1,17 +1,21 @@
 use super::*;
-use crate::catalog::files::FileKind;
+use crate::catalog::files::{FileKind, Status};
+use crate::catalog::operations::OperationState;
 use crate::export::destinations::remember_export;
 use crate::export::manifest::Manifest;
-use crate::export::plan::build;
+use crate::export::plan::{self, build};
 use crate::export::testing::{look, one_file, whole};
 use crate::export::update::requests;
 use crate::export::{Gone, Reason};
 use crate::file_names::FileSystem;
+use crate::progress::Progress;
 use crate::testing::{media, put, vault, voyage};
 use fixtures::{Snapshot, png};
 use formats::model::MediaType;
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use tempfile::TempDir;
 
 const ES_DE: &str = "es-de-linux";
@@ -113,6 +117,59 @@ impl Card {
     }
 }
 
+impl Card {
+    /// Says in the record that only these apps need the file at this path.
+    fn set_apps(&self, path: &str, apps: &str) {
+        let record = self.card.join(".retro-vault-sync/manifest.tsv");
+        let text = fs::read_to_string(&record).unwrap();
+        let lines = text.lines().map(|line| {
+            let mut cells: Vec<&str> = line.split('\t').collect();
+            if cells.last() == Some(&path) {
+                cells[5] = apps;
+            }
+            cells.join("\t") + "\n"
+        });
+        fs::write(&record, lines.collect::<String>()).unwrap();
+    }
+
+    /// Leaves `game` out of the destination's choice.
+    fn leave_out(&self, destination: i64, game: i64) {
+        let mut choice = self.vault.catalog.destination(destination).unwrap().choice;
+        choice.removed.push(game);
+        self.vault.catalog.set_choice(destination, &choice).unwrap();
+    }
+
+    /// Takes `app` away from the destination.
+    fn without(&self, destination: i64, app: &str) {
+        let mut apps = self.vault.catalog.destination(destination).unwrap().apps;
+        apps.retain(|one| one.target != app);
+        self.vault.catalog.set_apps(destination, &apps).unwrap();
+    }
+}
+
+/// Ends the program when the export starts to write this file.
+struct KillAt(&'static str);
+
+impl Progress for KillAt {
+    fn report(&self, _: &str, _: u64, _: u64, current: &str) {
+        if current == self.0 {
+            panic!("killed");
+        }
+    }
+}
+
+/// Stops the export at its `n`th look whether to go on.
+struct Stop {
+    at: u32,
+    looks: AtomicU32,
+}
+
+impl Progress for Stop {
+    fn cancelled(&self) -> bool {
+        self.looks.fetch_add(1, Ordering::Relaxed) == self.at
+    }
+}
+
 fn game_files(plan: &Plan) -> Vec<(&str, State)> {
     let files = plan.files.iter().filter(|file| file.what == What::Game);
     files.map(|file| (file.path.as_str(), file.state)).collect()
@@ -178,8 +235,10 @@ fn several_apps_write_a_shared_file_again_when_the_app_before_could_not() {
     together.plans[0].files[at].state = State::Excluded;
     write(&card.vault, together, &()).unwrap();
     assert!(card.has(KITE));
-    assert_eq!(card.apps(KITE), RETROARCH);
-    assert!(card.text(PLAYLIST).contains("Kite.gba"));
+    // ES-DE's list names it as well.
+    assert!(card.text(GAMELIST).contains("./Kite.gba") && card.text(PLAYLIST).contains("Kite.gba"));
+    assert_eq!(card.apps(KITE), format!("{ES_DE} {RETROARCH}"));
+    assert!(card.both().plans.iter().all(Plan::is_up_to_date));
 }
 
 #[test]
@@ -336,4 +395,165 @@ fn several_apps_removing_retroarch_keeps_every_game_that_es_de_uses() {
     assert!(card.text(GAMELIST).contains("./Kite.gba") && card.has(KITE) && card.has(ORBIT));
     let plan = card.update(destination, &[], &[RETROARCH]).plans.remove(0);
     assert!(plan.gone_apps.is_empty() && plan.is_up_to_date());
+}
+
+#[test]
+fn several_apps_note_an_app_before_it_writes_so_a_stop_never_lets_its_games_go() {
+    let card = card();
+    let destination = card.remembered();
+    // RetroArch's first update ends after its first playlist, long before the end of its run.
+    let kill = KillAt(".config/retroarch/playlists/Sony - PlayStation.lpl");
+    let together = card.update(destination, &[], &[]);
+    let killed = catch_unwind(AssertUnwindSafe(|| write(&card.vault, together, &kill)));
+    assert!(killed.is_err());
+    assert!(card.text(PLAYLIST).contains("Kite.gba"));
+    assert_eq!(card.apps(KITE), format!("{ES_DE} {RETROARCH}"));
+
+    // So Kite stays when it is no longer chosen, as RetroArch shows it in its menu.
+    card.leave_out(destination, card.kite);
+    let together = card.update(destination, &[card.kite], &[]);
+    assert!(together.plans.iter().all(|plan| plan.removed().is_empty()));
+    write(&card.vault, together, &()).unwrap();
+    assert!(card.has(KITE) && card.text(PLAYLIST).contains("Kite.gba"));
+}
+
+#[test]
+fn several_apps_note_an_app_that_a_record_lost_even_when_nothing_else_changes() {
+    let card = card();
+    write(&card.vault, card.both(), &()).unwrap();
+    card.set_apps(KITE, ES_DE);
+    let together = card.both();
+    assert!(together.plans[0].is_up_to_date());
+    assert!(!together.plans[1].is_up_to_date(), "{:?}", written_now(&together));
+    write(&card.vault, together, &()).unwrap();
+    assert_eq!(card.apps(KITE), format!("{ES_DE} {RETROARCH}"));
+    assert!(card.both().plans.iter().all(Plan::is_up_to_date));
+}
+
+#[test]
+fn several_apps_leave_a_file_of_an_older_record_to_any_app() {
+    let card = card();
+    let destination = card.remembered();
+    // The record as v1.1 wrote it, which doesn't say which apps need a file.
+    let record = card.card.join(".retro-vault-sync/manifest.tsv");
+    let text = fs::read_to_string(&record).unwrap();
+    let (header, lines) = text.split_once('\n').unwrap();
+    let header = header.replace("manifest 3", "manifest 2");
+    let lines = lines.lines().map(|line| {
+        let mut cells: Vec<&str> = line.splitn(7, '\t').collect();
+        cells.remove(5);
+        cells.join("\t") + "\n"
+    });
+    fs::write(&record, format!("{header}\n{}", lines.collect::<String>())).unwrap();
+
+    let together = card.update(destination, &[], &[]);
+    assert!(together.plans[0].is_up_to_date(), "{:?}", written_now(&together));
+    write(&card.vault, together, &()).unwrap();
+    assert!(card.text(".retro-vault-sync/manifest.tsv").starts_with("retro-vault-sync manifest 3"));
+    // ES-DE wrote it, and nothing says that only RetroArch needs it.
+    assert_eq!(card.apps(KITE), "");
+    assert_eq!(card.apps(PLAYLIST), RETROARCH);
+    assert!(card.update(destination, &[], &[]).plans.iter().all(Plan::is_up_to_date));
+
+    // Without RetroArch, a yes takes only RetroArch's own files.
+    card.without(destination, RETROARCH);
+    write(&card.vault, card.update(destination, &[], &[RETROARCH]), &()).unwrap();
+    assert!(!card.has(PLAYLIST) && card.has(KITE) && card.has(GAMELIST));
+}
+
+#[test]
+fn several_apps_keep_the_last_copy_of_a_chosen_game_that_no_app_takes_now() {
+    let card = card();
+    let destination = card.remembered();
+    write(&card.vault, card.update(destination, &[], &[]), &()).unwrap();
+    // As an earlier version left it, when ES-DE couldn't write Kite and RetroArch did.
+    card.set_apps(KITE, RETROARCH);
+    // And now Kite's file is missing in the vault.
+    let release = card.vault.catalog.releases(&[card.kite]).unwrap().remove(0);
+    let file = release.parts[0].file.as_ref().unwrap().id;
+    card.vault.catalog.set_status(&[file], Status::Missing).unwrap();
+    card.without(destination, RETROARCH);
+    let together = card.update(destination, &[], &[RETROARCH]);
+    let plan = &together.plans[0];
+    let kite = plan.games.iter().find(|game| game.release == card.kite).unwrap();
+    assert!(kite.excluded.is_some(), "{kite:?}");
+    assert!(!plan.removed().contains(KITE), "{:?}", plan.gone_apps);
+    write(&card.vault, together, &()).unwrap();
+    assert!(card.has(KITE) && !card.has(PLAYLIST));
+}
+
+#[test]
+fn several_apps_removing_an_app_leaves_its_settings_and_the_lists_with_edits() {
+    let card = card();
+    let destination = card.remembered();
+    write(&card.vault, card.update(destination, &[], &[]), &()).unwrap();
+    // ES-DE's settings, which the app changed once after a yes.
+    let settings = "ES-DE/settings/es_settings.xml";
+    let bytes = b"<string name=\"CollectionSystemsCustom\" value=\"Favourites\" />";
+    fixtures::write(&card.card, settings, bytes);
+    let sha = crate::hash::sha256_of(bytes);
+    let line = format!("{sha}\t{}\t0\t{sha}\t\t{ES_DE}\t{settings}\n", bytes.len());
+    let record = card.card.join(".retro-vault-sync/manifest.tsv");
+    fs::write(&record, card.text(".retro-vault-sync/manifest.tsv") + &line).unwrap();
+
+    card.without(destination, ES_DE);
+    let together = card.update(destination, &[], &[ES_DE]);
+    let plan = &together.plans[0];
+    let [gone] = &plan.gone_apps[..] else { panic!("{:?}", plan.gone_apps) };
+    assert!(gone.files.contains(&KITE_COVER.into()), "{gone:?}");
+    let kept = [GAMELIST.to_string(), settings.into()];
+    assert!(kept.iter().all(|path| gone.kept.contains(path) && !gone.files.contains(path)));
+    let notice = Notice::AppGone { app: "ES-DE on Linux".into(), kept: gone.kept.len() };
+    assert!(plan.notices.contains(&notice), "{:?}", plan.notices);
+    assert!(notice.text().contains("aren't offered"), "{}", notice.text());
+    write(&card.vault, together, &()).unwrap();
+    assert!(!card.has(KITE_COVER) && card.has(GAMELIST) && card.has(settings));
+    assert!(card.has(KITE) && card.has(ORBIT) && card.has(THUMBNAIL));
+}
+
+#[test]
+fn several_apps_share_the_room_on_a_drive() {
+    let card = card();
+    let roomy = card.both();
+    let need: Vec<u64> = roomy.plans.iter().map(|plan| plan::needed(plan, |_| true)).collect();
+    assert!(need.iter().all(|need| *need > 0), "{need:?}");
+    // Enough for either app alone, not for both.
+    let free = need[0].max(need[1]);
+    let looks = [card.request(ES_DE), card.request(RETROARCH)].map(|request| {
+        let mut look = look(&request, "msdos");
+        look.drives.iter_mut().for_each(|on| on.space.free = free);
+        (request, look)
+    });
+    let together = plan_looked(&card.vault, looks.into(), &()).unwrap();
+    let blockers: Vec<&Blocker> = together.plans.iter().flat_map(|plan| &plan.blockers).collect();
+    let missing = need[0] + need[1] - free;
+    assert_eq!(blockers, [&Blocker::Space { missing, folder: None }]);
+}
+
+#[test]
+fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
+    let mut finished = false;
+    for at in 0..200 {
+        let card = card();
+        let stop = Stop { at, looks: AtomicU32::new(0) };
+        let stopped = write(&card.vault, card.both(), &stop).is_err();
+        let operations = card.vault.catalog.operations().unwrap();
+        // Once RetroArch's run started, the record names it for the files that it shares.
+        if stopped && operations.len() == 2 {
+            assert_eq!(operations[1].state, OperationState::Done, "step {at}");
+            assert_eq!(card.apps(KITE), format!("{ES_DE} {RETROARCH}"), "step {at}");
+        }
+        write(&card.vault, card.both(), &()).unwrap();
+        for path in [KITE, ORBIT] {
+            assert_eq!(card.apps(path), format!("{ES_DE} {RETROARCH}"), "step {at}");
+        }
+        assert!(card.text(GAMELIST).contains("./Kite.gba"), "step {at}");
+        assert!(card.text(PLAYLIST).contains("Kite.gba"), "step {at}");
+        assert!(card.both().plans.iter().all(Plan::is_up_to_date), "step {at}");
+        if !stopped {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished);
 }

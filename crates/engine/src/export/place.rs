@@ -57,6 +57,9 @@ pub enum Notice {
     /// Games whose files get other names than another app at the destination gives them, so they
     /// are there twice.
     NotShared { games: usize, app: String },
+    /// An app that is no longer at the destination left files there. Its settings and the lists
+    /// that keep the person's edits stay, and so do its files in folders apart from the plan's.
+    AppGone { app: String, kept: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -140,6 +143,15 @@ impl Notice {
                  lists yet, so the files stay.",
                 if *games == 1 { "1 game has".into() } else { format!("{games} games have") },
                 if *games == 1 { "it" } else { "them" }
+            ),
+            Notice::AppGone { app, kept } => format!(
+                "{app} is no longer at the destination. {}Its files in folders apart from this \
+                 destination aren't offered for removal.",
+                match kept {
+                    0 => String::new(),
+                    1 => "1 of its files stays: its settings or a list with edits. ".into(),
+                    _ => format!("{kept} of its files stay: its settings and lists with edits. "),
+                }
             ),
             Notice::NotShared { games, app } => format!(
                 "{} other names than {app} gives them, so {} there twice.",

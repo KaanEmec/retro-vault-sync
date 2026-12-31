@@ -10,6 +10,7 @@
 //! file, so a file goes only once no app at the destination needs it.
 
 use super::journal::begin;
+use super::manifest::Manifest;
 use super::place::{self, Look, Notice, name_rules};
 use super::places::{Places, common_rules};
 use super::plan::{draft, finish, target};
@@ -30,8 +31,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 #[derive(Debug)]
 pub struct Together {
     pub plans: Vec<Plan>,
-    /// Files of each plan that an earlier plan writes, by position.
-    shared: Vec<Vec<usize>>,
+    /// Files of each plan that an earlier plan writes, by position, with the id of that app.
+    shared: Vec<Vec<(usize, String)>>,
 }
 
 /// Plans each app with what the apps before it put there.
@@ -88,16 +89,41 @@ pub fn write(vault: &Vault, together: Together, progress: &dyn Progress) -> Resu
     let mut reports = Vec::new();
     for (mut plan, shared) in together.plans.into_iter().zip(together.shared) {
         // An earlier app couldn't write it, so this one tries.
-        for at in shared {
+        let mut again = Vec::new();
+        for (at, before) in shared {
             let file = &mut plan.files[at];
             if !plan.places.join(&file.path).is_file() {
                 file.state = State::New;
+                again.push((file.path.clone(), before));
             }
         }
+        let (places, rules) = (plan.places.clone(), rules_of(&plan));
         let operation = begin(vault, &plan)?;
         reports.push(run(vault, plan, operation, progress)?);
+        note_before(vault, &places, &rules, &again)?;
     }
     Ok(reports)
+}
+
+/// Notes in the record that the earlier apps need the files that a later one wrote for them. A
+/// stop before that is no harm: the next plan of an earlier app finds its name missing.
+fn note_before(
+    vault: &Vault,
+    places: &Places,
+    rules: &[Vec<FileSystem>],
+    files: &[(String, String)],
+) -> Result<()> {
+    for (at, folder) in places.folders().enumerate() {
+        let here = files.iter().filter(|(path, _)| places.split(path).0 == at);
+        let here: Vec<_> = here.map(|(path, app)| (places.split(path).1, app)).collect();
+        if here.is_empty() {
+            continue;
+        }
+        let mut record = Manifest::load(folder, rules.get(at).map_or(&[][..], Vec::as_slice))?;
+        here.into_iter().for_each(|(path, app)| record.note_app(path, app));
+        record.save(vault.id())?;
+    }
+    Ok(())
 }
 
 /// What the apps planned before this one put at the destination. Keys are whole paths, as the
@@ -120,7 +146,9 @@ struct Other {
     /// The whole path as it is spelled.
     path: String,
     made_from: String,
+    /// Its name, and its id.
     app: String,
+    id: String,
     is_written: bool,
 }
 
@@ -139,8 +167,8 @@ impl OtherApps {
             if file.what == What::Game {
                 self.games.insert(made_from.clone(), app.clone());
             }
-            let is_written = plan.is_written(file);
-            self.files.insert(key, Other { path, made_from, app, is_written });
+            let (is_written, id) = (plan.is_written(file), plan.target.id.clone());
+            self.files.insert(key, Other { path, made_from, app, id, is_written });
         }
         let mut by_game: HashMap<usize, Vec<&PlannedFile>> = HashMap::new();
         for file in plan.files.iter().filter(|file| file.what == What::Game && which(file)) {
@@ -174,6 +202,10 @@ impl OtherApps {
     /// The app that has another file at this path, a file where it needs a folder, or a folder
     /// where it needs a file. `path` is below one of the places.
     pub fn holder(&self, places: &Places, path: &str, made_from: &str) -> Option<&str> {
+        // An app alone pays nothing.
+        if self.files.is_empty() {
+            return None;
+        }
         let path = whole(places, path);
         let key = key(&path, &self.rules);
         if let Some(app) = self.folders.get(&key) {
@@ -203,7 +235,7 @@ impl OtherApps {
     /// Takes the files that an earlier app writes as this one's, and returns their positions.
     /// Notes a clash of the files that aren't games' and pictures, which only the plan of this
     /// app can leave out with their games, and the games whose files get other names.
-    fn share(&self, plan: &mut Plan) -> Vec<usize> {
+    fn share(&self, plan: &mut Plan) -> Vec<(usize, String)> {
         let (mut shared, mut clash) = (Vec::new(), None);
         let mut renamed: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
         for (at, file) in plan.files.iter().enumerate() {
@@ -218,7 +250,7 @@ impl OtherApps {
             }
             let path = whole(&plan.places, &file.path);
             match self.files.get(&key(&path, &self.rules)) {
-                Some(other) if other.is_written => shared.push(at),
+                Some(other) if other.is_written => shared.push((at, other.id.clone())),
                 Some(_) => {}
                 None if file.what == What::Game => {
                     if let Some(app) = self.games.get(&file.made_from) {
@@ -228,8 +260,9 @@ impl OtherApps {
                 None => {}
             }
         }
-        for &at in &shared {
-            plan.files[at].state = State::Identical;
+        for (at, _) in &shared {
+            let file = &mut plan.files[*at];
+            (file.state, file.reason) = (State::Identical, None);
         }
         let renamed = renamed.into_iter().map(|(app, games)| (app.to_string(), games.len()));
         plan.notices.extend(renamed.map(|(app, games)| Notice::NotShared { games, app }));
@@ -244,6 +277,11 @@ fn fingerprint(file: &PlannedFile) -> String {
         (What::List | What::GameList, Source::Bytes(bytes)) => sha256_of(bytes),
         _ => file.made_from.clone(),
     }
+}
+
+/// The rules of names at each place of a plan.
+pub(super) fn rules_of(plan: &Plan) -> Vec<Vec<FileSystem>> {
+    plan.drives.iter().map(|on| name_rules(&on.file_system, &plan.target)).collect()
 }
 
 /// Whether the launcher starts each game by its whole path, and so needs no folder of its own.

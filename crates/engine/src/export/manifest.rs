@@ -65,8 +65,11 @@ impl Entry {
     }
 }
 
-/// `apps` with `app` as well, in order.
+/// `apps` with `app` as well, in order. Unknown stays unknown, as any app can need the file.
 pub(super) fn with_app(apps: &str, app: &str) -> String {
+    if apps.is_empty() {
+        return String::new();
+    }
     let mut all: Vec<&str> = apps.split(' ').filter(|one| !one.is_empty()).collect();
     all.push(app);
     all.sort_unstable();
@@ -234,18 +237,18 @@ impl Manifest {
 
     /// Notes that the person gave up a file for these games. It goes like one of the app's own,
     /// also when the export stops before that, and stays if anyone changes it until then.
-    pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
+    pub fn adopt(&mut self, path: &str, place: &Path, games: &str, app: &str) -> Result<()> {
         let Ok(found) = fs::metadata(place) else { return Ok(()) };
         let (size, mtime) = (found.len(), mtime(&found));
         let (sha256, made_from) = (String::new(), String::new());
-        let (games, apps) = (games.into(), String::new());
+        let (games, apps) = (games.into(), app.into());
         self.intend(Entry { path: path.into(), sha256, size, mtime, made_from, games, apps })
     }
 
     /// Notes that this app needs the file that the app put at this path, too.
     pub fn note_app(&mut self, path: &str, app: &str) {
         let newest = self.entries.get_mut(&key(path, &self.rules)).and_then(|all| all.last_mut());
-        if let Some(entry) = newest.filter(|entry| !entry.apps.split(' ').any(|one| one == app)) {
+        if let Some(entry) = newest.filter(|entry| !entry.serves(app)) {
             entry.apps = with_app(&entry.apps, app);
         }
     }
@@ -420,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_of_the_last_version_is_read_and_says_then_which_apps_need_a_file() {
+    fn a_record_of_the_last_version_is_read_and_its_files_stay_those_of_any_app() {
         let card = tempfile::tempdir().unwrap();
         let game = "vault/1/2026-12-30T01:02:03Z";
         let old = format!("retro-vault-sync manifest 2\tvault\naa\t5\t7\tbb\t{game}\tA\tb.gba\n");
@@ -435,8 +438,11 @@ mod tests {
         manifest.open("vault", None).unwrap();
         let manifest = Manifest::load(card.path(), &[]).unwrap();
         let entry = manifest.newest("A\tb.gba").unwrap();
-        assert_eq!((&*entry.games, &*entry.apps), (game, "es-de-linux retroarch-linux"));
-        assert!(entry.serves("es-de-linux") && !entry.serves("batocera"));
+        // Any app can need it still.
+        assert_eq!((&*entry.games, &*entry.apps), (game, ""));
+        assert!(entry.serves("batocera"));
+        assert_eq!(with_app("", "batocera"), "");
+        assert_eq!(with_app("retroarch-linux", "batocera"), "batocera retroarch-linux");
     }
 
     #[test]
