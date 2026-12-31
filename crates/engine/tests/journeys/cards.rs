@@ -320,8 +320,38 @@ fn retroarch(roms: &str, on_device: &str, lists: &str, thumbnails: &str) -> Vec<
 
 /// launchbox.md: no line break at the end, and only the elements that have a value. No emulator,
 /// because this LaunchBox has none yet. The IDs are the hash of the folder and the game.
-const LAUNCHBOX_PSX: &str = "TODO";
-const LAUNCHBOX_GBA: &str = "TODO";
+const LAUNCHBOX_PSX: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
+    <LaunchBox>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Sony Playstation\\Sea\\Voyage.m3u</ApplicationPath>\r\n    \
+    <ID>0be877b4-d3e5-8270-a613-861b97d7e281</ID>\r\n    \
+    <Platform>Sony Playstation</Platform>\r\n    \
+    <Title>Voyage &amp; Tide</Title>\r\n    \
+    <Favorite>true</Favorite>\r\n    \
+    <ReleaseDate>1998-10-03</ReleaseDate>\r\n    \
+    <SortTitle>Voyage</SortTitle>\r\n    \
+    <StarRatingFloat>4</StarRatingFloat>\r\n  \
+    </Game>\r\n\
+    </LaunchBox>";
+const LAUNCHBOX_GBA: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
+    <LaunchBox>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Nintendo Game Boy Advance\\Hacks\\Drift.gba</ApplicationPath>\r\n    \
+    <ID>e65909d6-7acc-88aa-b18d-f0b24e2a2931</ID>\r\n    \
+    <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
+    <Title>Drift</Title>\r\n  \
+    </Game>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Nintendo Game Boy Advance\\Orbit (World) (Rev 1).gba</ApplicationPath>\r\n    \
+    <ID>35c71a01-af5c-8d4c-a533-05132fe6b4ed</ID>\r\n    \
+    <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
+    <Title>Orbit &amp; Moon</Title>\r\n    \
+    <Notes>A fictional racer.</Notes>\r\n    \
+    <PlayTime>125</PlayTime>\r\n    \
+    <Region>World</Region>\r\n    \
+    <ReleaseDate>1998-04-12</ReleaseDate>\r\n  \
+    </Game>\r\n\
+    </LaunchBox>";
 const LAUNCHBOX_PLATFORMS: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n<LaunchBox>\r\n  \
     <Platform>\r\n    <Name>Nintendo Game Boy Advance</Name>\r\n  </Platform>\r\n  \
     <Platform>\r\n    <Name>Sony Playstation</Name>\r\n  </Platform>\r\n</LaunchBox>";

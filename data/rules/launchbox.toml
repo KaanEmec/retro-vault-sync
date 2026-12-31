@@ -19,6 +19,7 @@ sources = [
 folders = "launchbox"
 lists = ["Data/Platforms/{folder}.xml"]
 close = ["LaunchBox.exe", "BigBox.exe"]
+before = ["Close LaunchBox and Big Box. They write their lists when they close."]
 steps = [
   "Start LaunchBox again.",
   "If pictures are missing, choose Tools, Refresh All Images.",

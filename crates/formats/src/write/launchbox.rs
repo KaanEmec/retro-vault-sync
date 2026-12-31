@@ -138,7 +138,7 @@ fn new_id(game: &ExportGame) -> String {
     // FNV-1a with 128 bits.
     let mut hash: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
     for byte in format!("{}/{}", game.folder, game.entry).to_lowercase().bytes() {
-        hash = (hash ^ u128::from(byte)).wrapping_mul(0x0100_0000_0000_0000_013b);
+        hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000_0000_0100_0000_0000_0000_0000_013b);
     }
     // The marks of an ID that a program made in its own way (RFC 9562, version 8).
     let hash = hash & !(0xf << 76) | 8 << 76;

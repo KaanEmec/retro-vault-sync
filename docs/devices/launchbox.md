@@ -16,7 +16,7 @@ Not tried. Runs on: Windows. Rules taken from version: 13.x to 14.1. [Rule file]
 ### Games not showing up?
 
 - LaunchBox starts a new game with the emulator that it has for the platform. The report names each platform without one.
-- A game that LaunchBox has already keeps its title there, because its pictures are named after it.
+- A game that you added in LaunchBox keeps its title there, because its pictures are named after it.
 - BIOS files belong to each emulator. The export doesn't copy them.
 
 ### Not established
