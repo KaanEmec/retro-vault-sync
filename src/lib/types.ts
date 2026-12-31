@@ -1336,6 +1336,56 @@ export interface GameDatabase {
   offer: { version: string; bytes: number; source: string } | null
 }
 
+/** One game database in Settings. Their order says which one fills in a detail where two
+ *  differ. */
+export interface Database {
+  /** `project`, or the number of an added one. */
+  id: string
+  name: string
+  /** The project's own, a download from `source`, or a file from the person's computer. */
+  kind: 'project' | 'download' | 'file'
+  source: string | null
+  consoles: number
+  /** Each edition and disc of a game counts once. */
+  games: number
+  bytes: number
+  version: string
+  /** `null` when the file doesn't say. */
+  licence: string | null
+  /** Where it came from and on which terms, for the credits. */
+  credit: string
+  /** Whether its site has a newer version, as the last check found. `null` before a check,
+   *  and for a file. */
+  newer: boolean | null
+  /** What an update downloads, as its site says. */
+  size: string | null
+  /** Check now couldn't reach its site. */
+  unreachable: boolean
+}
+
+/** A game that a changed database would match differently. */
+export interface DatabaseChange {
+  questionId: number
+  game: GameRef
+  /** The entry that it is matched with now, `null` while it has none. */
+  now: string | null
+  /** The name of its file, for a game without a match. */
+  file: string
+  after: string
+  /** The title that it gets, `null` when it keeps its own. */
+  title: string | null
+  /** The person edited its title, and that stays. */
+  edited: boolean
+  /** The person chose its present match, so it isn't ticked. */
+  chosen: boolean
+}
+
+/** A vault that waits for its copies of the databases that earlier versions kept. */
+export interface WaitingVault {
+  id: string
+  name: string
+}
+
 /** What a database file that the person dropped or picked brings, before it is added. */
 export interface DatabaseFile {
   name: string

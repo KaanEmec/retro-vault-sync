@@ -47,6 +47,9 @@ pub struct App {
     pub database_file: Mutex<Option<Prepared>>,
     /// Chosen during the first import. The new vault remembers it then.
     pub arcade_list: Mutex<Option<PathBuf>>,
+    /// The vaults, by name, that wait for their copies of the databases that earlier versions
+    /// kept in the app's data folder.
+    pub old_databases: Mutex<Vec<crate::database::WaitingVault>>,
     /// Goes up when the library changes or another vault opens.
     pub changes: AtomicU64,
     /// Goes up when the vault closes, so that work begun with it can tell.
@@ -82,6 +85,7 @@ impl App {
             planned: Mutex::default(),
             database_file: Mutex::default(),
             arcade_list: Mutex::default(),
+            old_databases: Mutex::default(),
             changes: AtomicU64::new(0),
             vaults: AtomicU64::new(0),
             looking: Default::default(),
@@ -161,6 +165,13 @@ impl Job {
     /// Runs `work` with a stop sign. The same work again replaces what runs, such as a new
     /// scan. Different work is refused.
     pub fn run<T>(&self, name: &'static str, work: impl FnOnce(&AtomicBool) -> T) -> Result<T> {
+        let stop = self.claim(name)?;
+        Ok(self.run_claimed(stop, work))
+    }
+
+    /// The first half of [`Job::run`]: from now on the work counts as running, also before
+    /// another thread begins it with [`Job::run_claimed`].
+    pub fn claim(&self, name: &'static str) -> Result<Arc<AtomicBool>> {
         let stop = Arc::new(AtomicBool::new(false));
         {
             let mut current = lock(&self.current);
@@ -172,9 +183,13 @@ impl Job {
             }
             *current = Some((name, stop.clone()));
         }
+        Ok(stop)
+    }
+
+    pub fn run_claimed<T>(&self, stop: Arc<AtomicBool>, work: impl FnOnce(&AtomicBool) -> T) -> T {
         let _running = lock(&self.running);
         let _turn = Turn { job: self, stop: stop.clone() };
-        Ok(work(&stop))
+        work(&stop)
     }
 
     pub fn is_running(&self) -> bool {

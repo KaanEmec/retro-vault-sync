@@ -366,8 +366,7 @@ fn online(app: &App) -> Online {
 }
 
 fn has_databases(app: &App) -> bool {
-    let added = std::fs::read_dir(database::added(app));
-    database::is_installed(app) || added.is_ok_and(|mut files| files.next().is_some())
+    database::in_order(app).iter().any(|path| path.is_file())
 }
 
 fn source(online: &Online, example: Option<String>) -> Result<OnlineSource> {

@@ -9,7 +9,7 @@ use crate::catalog::files::FileKind;
 use crate::catalog::lookups::{LookupPlan, LookupState, Placed, Take};
 use crate::catalog::questions::QuestionState;
 use crate::online_sources::thumbnails::tests::{NoKeys, SNES, cover, game, page, pretend, setup};
-use crate::reference::database_files::{add, read_files};
+use crate::reference::database_files::{add, files, read_files};
 use crate::vault::Vault;
 
 /// The game databases of `dir`, with libretro's genre list for the Super Nintendo when `genre`.
@@ -25,9 +25,9 @@ fn reference(dir: &Path, genre: bool) -> Reference {
         let files = [dir.join("lists/genre.dat")];
         let prepared =
             read_files("libretro-database", "invented", &files, &databases, &()).unwrap();
-        add(prepared, &databases, &BTreeMap::new()).unwrap();
+        add(prepared, &databases, &BTreeMap::new(), None).unwrap();
     }
-    let (reference, broken) = Reference::open_all(&dir.join("games.sqlite"), &databases);
+    let (reference, broken) = Reference::open_all(&files(&databases).unwrap());
     assert!(broken.is_empty(), "{broken:?}");
     reference
 }

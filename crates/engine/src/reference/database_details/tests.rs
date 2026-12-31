@@ -7,7 +7,7 @@ use crate::catalog::files::FileKind;
 use crate::catalog::matches::Match;
 use crate::catalog::releases::{NewRelease, Role};
 use crate::catalog::search::{Filter, Sort};
-use crate::reference::database_files::{add, read, read_files};
+use crate::reference::database_files::{add, files, read, read_files};
 use crate::testing::{details, game, listed_file, part, vault};
 use crate::vault::Vault;
 use fixtures::write;
@@ -43,7 +43,7 @@ fn libretro(folder: &Path) -> Vec<std::path::PathBuf> {
 fn add_database(dir: &Path, name: &str, files: &[std::path::PathBuf]) {
     let databases = dir.join("databases");
     let prepared = read_files(name, "invented", files, &databases, &()).unwrap();
-    add(prepared, &databases, &BTreeMap::new()).unwrap();
+    add(prepared, &databases, &BTreeMap::new(), None).unwrap();
 }
 
 /// Adds one file from the computer, which is a database of its own named by the file.
@@ -51,12 +51,11 @@ fn add_file(dir: &Path, name: &str, content: &str) {
     write(&dir.join("desk"), name, content.as_bytes());
     let databases = dir.join("databases");
     let prepared = read(&dir.join("desk").join(name), &databases, &()).unwrap();
-    add(prepared, &databases, &BTreeMap::new()).unwrap();
+    add(prepared, &databases, &BTreeMap::new(), None).unwrap();
 }
 
 fn reference(dir: &Path) -> Reference {
-    let (reference, broken) =
-        Reference::open_all(&dir.join("games.sqlite"), &dir.join("databases"));
+    let (reference, broken) = Reference::open_all(&files(&dir.join("databases")).unwrap());
     assert!(broken.is_empty(), "{broken:?}");
     reference
 }

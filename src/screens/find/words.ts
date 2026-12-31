@@ -52,7 +52,7 @@ export const find = {
   notAllowedText: 'You chose Not now. Allow it in Settings › Online sources.',
   openSettings: 'Open Settings',
   noDatabaseTitle: 'Details need a game database',
-  noDatabaseText: 'Add one in Settings › Game database. Pictures can still be found.',
+  noDatabaseText: 'Add one in Settings › Game databases. Pictures can still be found.',
   whatIsSent: 'What is sent',
   whatIsSentLabel: (site: string) => `What ${site} is sent`,
   keptTitle: 'Your edits and choices stay',
