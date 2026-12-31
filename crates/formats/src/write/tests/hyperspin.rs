@@ -76,3 +76,18 @@ fn a_game_of_the_same_name_in_another_folder_keeps_its_line() {
         assert!(card.text(&path).contains("<description>Ours</description>"), "{target}");
     }
 }
+
+#[test]
+fn an_absolute_games_folder_is_ours_below_the_name_of_the_root() {
+    let ours = "Roms/Sega Genesis";
+    let is_ours = |written: &str, root: &str| {
+        super::super::hyperspin::leads_to(written, Path::new(""), Path::new(root), ours)
+    };
+    assert!(is_ours("D:\\hyperspin\\Roms\\Sega Genesis\\", "C:/HyperSpin"));
+    assert!(!is_ours("D:\\Roms\\Sega Genesis", "C:/HyperSpin"));
+    assert!(!is_ours("D:\\Old HyperSpin\\Roms\\Sega Genesis", "C:/HyperSpin"));
+    if cfg!(windows) {
+        assert!(is_ours("D:\\Roms\\Sega Genesis", "E:\\"));
+        assert!(!is_ours("D:\\HyperSpin\\Roms\\Sega Genesis", "E:\\"));
+    }
+}

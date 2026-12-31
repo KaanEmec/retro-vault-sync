@@ -465,6 +465,9 @@ fn the_games_folder_of_a_rocketlauncher_anywhere_counts() {
     let main = |path: &str| format!("[Main]\r\nHyperlaunch_Path={path}\r\n");
     for (place, setting, games, is_ours) in [
         ("HyperSpin/RocketLauncher", None, "D:\\Games\\MD", false),
+        // Their folder on another drive can end like ours.
+        ("HyperSpin/RocketLauncher", None, "D:\\Roms\\Sega Genesis", false),
+        ("HyperSpin/RocketLauncher", None, "D:\\HyperSpin\\Roms\\Sega Genesis\\", true),
         ("HyperSpin/RocketLauncher", None, "..\\Roms\\Sega Genesis", true),
         ("RocketLauncher", None, "D:\\Games\\MD|E:\\More", false),
         ("RocketLauncher", None, "..\\Roms\\Sega Genesis", false),
@@ -512,5 +515,22 @@ fn the_tracks_of_our_disc_are_no_other_game() {
     for _ in 0..2 {
         let report = export(&vault, &request(&vault, "hyperspin", there.path()));
         assert!(report.notes.is_empty(), "{:?}", report.notes);
+    }
+}
+
+#[test]
+fn an_entry_for_a_game_in_a_folder_of_its_own_stays() {
+    let (_dir, vault) = favourite_orbit();
+    for file in ["Orbit/Orbit.zip", "Orbit/Orbit.md"] {
+        let there = tempdir().unwrap();
+        let path = format!("Roms/Sega Genesis/{file}");
+        let kept = with_their_orbit(there.path(), &[(&path, b"another")]);
+        for _ in 0..2 {
+            let report = export(&vault, &request(&vault, "hyperspin", there.path()));
+            assert!(report.notes.iter().any(|(_, text)| text.contains(file)), "{:?}", report.notes);
+            for (path, bytes) in &kept {
+                assert_eq!(fs::read(there.path().join(path)).unwrap(), *bytes, "{file}: {path}");
+            }
+        }
     }
 }
