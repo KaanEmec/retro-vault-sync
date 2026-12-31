@@ -4,13 +4,14 @@ use super::source::FoundGame;
 use super::stage::Wanted;
 use crate::catalog::edits::Imported;
 use formats::arcade::has_sets;
-use formats::model::{Field, Fields};
+use formats::model::{Field, Fields, SourceEntry};
 use formats::paths::stem;
 
 /// What the source says about a game, and what the app works out for the gaps.
 pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
     let entry = &game.entries[0];
     let mut fields = entry.fields.clone();
+    add_play_of_discs(&mut fields, &game.entries[1..]);
     let mut guesses = game.guesses.clone();
     // Launchers without a title show `orbitk`. The name in the arcade list says more.
     let title = fields.get(&Field::Title);
@@ -29,6 +30,29 @@ pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
         Imported { source: Some(source), values: fields, raw: entry.raw.clone() },
         Imported { source: None, values: guesses, raw: Fields::new() },
     )
+}
+
+/// A person can mark or start a single disc of a game. That counts for the game.
+fn add_play_of_discs(fields: &mut Fields, discs: &[SourceEntry]) {
+    for disc in discs {
+        for (&field, value) in &disc.fields {
+            let known = fields.get(&field);
+            let number = |text: &str| text.parse::<u64>().ok();
+            let both = match field {
+                Field::Favorite if value.eq_ignore_ascii_case("true") => value.clone(),
+                Field::PlayTime | Field::PlayCount => match known {
+                    None => value.clone(),
+                    Some(known) => match (number(known), number(value)) {
+                        (Some(a), Some(b)) => (a + b).to_string(),
+                        _ => continue,
+                    },
+                },
+                Field::LastPlayed if known.is_none_or(|known| known < value) => value.clone(),
+                _ => continue,
+            };
+            fields.insert(field, both);
+        }
+    }
 }
 
 /// Paths for new files of a game. A single file lies in the console's folder. Several share a

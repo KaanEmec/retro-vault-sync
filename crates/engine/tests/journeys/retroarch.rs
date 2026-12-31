@@ -93,3 +93,79 @@ fn a_retroarch_setup_from_windows_comes_in_with_its_discs_archive_favourites_and
     assert_eq!((lamp.system.as_str(), lamp.parts.len()), ("snes", 1));
     assert_eq!(lamp.parts[0].name, "pack.zip");
 }
+
+#[test]
+fn favourites_and_play_time_of_single_discs_count_for_the_game() {
+    let dir = tempdir().unwrap();
+    let disc = |seed| fixtures::disc::chd(seed, b"CHT2", None);
+    let discs = [
+        (r"psx\Moon Rail.m3u", "Moon Rail", PSX),
+        (r"psx\Moon Rail (Disc 1).chd", "Moon Rail (Disc 1)", PSX),
+        (r"psx\Moon Rail (Disc 2).chd", "Moon Rail (Disc 2)", PSX),
+    ];
+    let log = |time: &str, day: &str, count: u32| {
+        format!(
+            r#"{{"runtime": "{time}", "last_played": "{day} 10:00:00", "play_count": "{count}"}}"#
+        )
+    };
+    tree(
+        dir.path(),
+        &[
+            ("RetroArch/retroarch.exe", b""),
+            ("RetroArch/retroarch.cfg", b""),
+            (&format!("RetroArch/playlists/{PSX}.lpl"), &playlist(&discs)),
+            ("RetroArch/playlists/builtin/content_favorites.lpl", &playlist(&discs[2..])),
+            (
+                "RetroArch/playlists/logs/SwanStation/Moon Rail.lrtl",
+                log("0:30:00", "2024-01-03", 2).as_bytes(),
+            ),
+            (
+                "RetroArch/playlists/logs/SwanStation/Moon Rail (Disc 2).lrtl",
+                log("1:00:00", "2024-05-06", 1).as_bytes(),
+            ),
+            ("Games/psx/Moon Rail.m3u", b"Moon Rail (Disc 1).chd\nMoon Rail (Disc 2).chd\n"),
+            ("Games/psx/Moon Rail (Disc 1).chd", &disc(11)),
+            ("Games/psx/Moon Rail (Disc 2).chd", &disc(12)),
+        ],
+    );
+    let before = Snapshot::take(dir.path());
+    let (_vault_dir, vault) = new_vault();
+    import(&vault, &read_answering(&dir.path().join("RetroArch")));
+    assert!(before.diff(&Snapshot::take(dir.path())).is_empty(), "the source changed");
+    assert_eq!(games(&vault).len(), 1);
+    let shown = shown(&game(&vault, "Moon Rail"));
+    let value = |field| shown.get(&field).map(String::as_str);
+    assert_eq!(value(Field::Favorite), Some("true"));
+    assert_eq!(value(Field::PlayTime), Some("5400"));
+    assert_eq!(value(Field::PlayCount), Some("3"));
+    assert_eq!(value(Field::LastPlayed), Some("2024-05-06T10:00:00"));
+
+    // Nothing is new the second time.
+    let again = import(&vault, &read_answering(&dir.path().join("RetroArch")));
+    assert_eq!((games(&vault).len(), again.questions), (1, 0));
+}
+
+#[test]
+fn a_ludo_setup_comes_in_and_stays_as_it_is() {
+    let dir = tempdir().unwrap();
+    let data = ".local/share/ludo";
+    let list = "/home/ada/ROMs/snes/Lamp Quest.sfc\tLamp Quest\t0\n";
+    let snap = png(256, 224, [10, 200, 10]);
+    tree(
+        dir.path(),
+        &[
+            ("ROMs/snes/Lamp Quest.sfc", &rom::snes(2, false)),
+            (&format!("{data}/playlists/{SNES}.csv"), list.as_bytes()),
+            (&format!("{data}/thumbnails/{SNES}/Named_Snaps/Lamp Quest.png"), &snap),
+            (&format!("{data}/savefiles/Lamp Quest.srm"), &[7; 64]),
+        ],
+    );
+    let before = Snapshot::take(dir.path());
+    let (_vault_dir, vault) = new_vault();
+    let report = import(&vault, &read_answering(dir.path()));
+    assert_eq!(report.questions, 0);
+    assert!(before.diff(&Snapshot::take(dir.path())).is_empty(), "the source changed");
+    let lamp = game(&vault, "Lamp Quest");
+    assert_eq!(lamp.system, "snes");
+    assert_eq!(pictures(&vault, &lamp)[&MediaType::Screenshot], [[10, 200, 10]]);
+}
