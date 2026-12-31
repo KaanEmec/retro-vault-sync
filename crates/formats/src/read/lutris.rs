@@ -213,7 +213,8 @@ fn read_library(
                 && is_program
             {
                 let text = format!(
-                    "{name} comes in with all files of {}, because this DOS game                      may need them.",
+                    "{name} comes in with all files of {}, because this DOS game \
+                     may need them.",
                     folder.display()
                 );
                 library.notes.push(note("root-folder", file, text));
@@ -233,7 +234,7 @@ fn read_library(
                 SourceEntry { key, folder: place.folder, path, system, ..SourceEntry::default() };
             describe(&mut entry, row, settings["game"]["core"].as_str());
             entry.media = media(data, row);
-            if game.files.len() > 1 && file == &game.files[0] {
+            if game.files.len() > 1 && file == &game.files[0] && whole.is_none() {
                 entry.discs = (1..).zip(game.files.iter().cloned()).collect();
             }
             for &category in text(row, "id").and_then(|id| categories.get(id)).into_iter().flatten()
