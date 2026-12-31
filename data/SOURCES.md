@@ -106,4 +106,5 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | muos | https://github.com/MustardOS/mustardos.github.io | e094162355f44cb3f6e58737eaa60304ea1a71e0 | MIT |
 | anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
 | garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |
+| romm | https://github.com/rommapp/romm | 5c58486bfbf647878f23812c6e1919d7b63fe6ed | AGPL-3.0 |
 | libretro-database | https://github.com/libretro/libretro-database | ebd053693daaf0b355afad39ef9a0d4d0c892f2f | CC BY-SA 4.0 |
