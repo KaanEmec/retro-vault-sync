@@ -22,7 +22,7 @@ use formats::detect::detect;
 use formats::model::MediaType;
 use library::{Contents, SYSTEMS};
 use measure::Results;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
@@ -288,7 +288,67 @@ fn update_work(
     })?;
     let files: usize = update.gone.iter().map(|game| game.files.len()).sum();
     let wanted = (imported.len(), 2 * imported.len());
-    expect("games and files no longer chosen", (update.gone.len(), files), wanted)
+    expect("games and files no longer chosen", (update.gone.len(), files), wanted)?;
+    changes_back_work(vault, card, &update, results)
+}
+
+/// Every chosen game was played on the card and is a favourite there. Its lists are read apart
+/// from comparing them with the vault and taking the changes.
+fn changes_back_work(
+    vault: &Vault,
+    card: &Path,
+    update: &export::Plan,
+    results: &mut Results,
+) -> Result<()> {
+    let mut files: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+    for file in update.files.iter().filter(|file| file.what == export::What::Game) {
+        files.entry(file.game.ok_or("a game file has its game")?).or_default().push(&file.path);
+    }
+    let mut lists: BTreeMap<String, String> = BTreeMap::new();
+    for (at, game) in update.games.iter().enumerate() {
+        let (Some(folder), None, false) = (&game.folder, &game.excluded, game.needed) else {
+            continue;
+        };
+        let below = format!("ROMs/{folder}/");
+        let files = files.get(&at).into_iter().flatten();
+        // The launcher names a game by its file, or by the folder that stands for it.
+        let mut paths: BTreeSet<&str> = BTreeSet::new();
+        for path in files.filter_map(|path| path.strip_prefix(&below)) {
+            paths.insert(path);
+            paths.extend(path.rsplit_once('/').map(|(folder, _)| folder));
+        }
+        let title = game.title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let list = lists.entry(format!("ES-DE/gamelists/{folder}/gamelist.xml")).or_default();
+        for path in paths {
+            let path = path.replace('&', "&amp;").replace('<', "&lt;");
+            list.push_str(&format!(
+                "<game><path>./{path}</path><name>{title}</name><favorite>true</favorite>\
+                 <playcount>2</playcount><playtime>600</playtime></game>\n"
+            ));
+        }
+    }
+    for (path, entries) in &lists {
+        let place = card.join(path);
+        fs::create_dir_all(place.parent().ok_or("a list has a folder")?)?;
+        fs::write(place, format!("<?xml version=\"1.0\"?>\n<gameList>\n{entries}</gameList>\n"))?;
+    }
+    let read = results.time("changes back: read the record and the lists", 30_000, 2, |_| {
+        Ok(export::changes_back::Lists::read(vault, update, &())?)
+    })?;
+    let games = update.included().count();
+    let favourite = Filter { favorite: true, ..Filter::default() };
+    let had: HashSet<i64> =
+        vault.catalog.list_ids(&favourite, Sort::Title, false)?.into_iter().collect();
+    let new = update.included().filter(|game| !had.contains(&game.release)).count();
+    let brought =
+        results.time("changes back: compare 100,000 games and take", 60_000, 1, |_| {
+            Ok(export::changes_back::take(vault, update, &read, &())?)
+        })?;
+    expect("favourites and games played", (brought.favourites, brought.played), (new, games))?;
+    let again = results.time("changes back: compare 100,000 games again", 30_000, 2, |_| {
+        Ok(export::changes_back::take(vault, update, &read, &())?)
+    })?;
+    expect("games played again", (again.favourites, again.played, again.titles), (0, 0, 0))
 }
 
 /// Adds lines for files of every game to the card's record, up to a million. Few of them are
