@@ -79,3 +79,29 @@ test('a remembered destination takes the app of an export at its place and can b
   expect((await api.recogniseDestination(path)).found).toBe('new')
   await expect(api.planUpdate(3)).rejects.toMatchObject({ kind: 'refused' })
 })
+
+test('the invented vault chooses and removes alternatives, and Undo brings one back', async () => {
+  const { api } = createMock()
+  const cover = { of: 'media', name: 'cover' } as const
+  const [own, cache] = await api.alternatives(1, cover)
+  expect(own.current && !cache.current).toBe(true)
+  expect(cache.madeSmaller).toBe(true)
+  const chosen = await api.chooseAlternative(1, cover, cache.pick)
+  expect(chosen.map((alternative) => alternative.current)).toEqual([false, true])
+  const left = await api.removeAlternative(1, cover, cache.pick)
+  expect(left).toEqual([{ ...own, current: true, chosen: false }])
+  await api.undoAlternative()
+  expect((await api.alternatives(1, cover))[1].current).toBe(true)
+
+  const genre = { of: 'detail', name: 'genre' } as const
+  const [inUse] = await api.alternatives(1, genre)
+  await expect(api.removeAlternative(1, genre, inUse.pick)).rejects.toMatchObject({
+    kind: 'refused',
+  })
+  await api.chooseAlternative(1, cover, own.pick)
+  const preview = await api.previewChoice([1, 2], cover, { source: 2 })
+  expect(preview.changes.map((game) => game.id)).toEqual([2])
+  expect(preview.own).toBe(1)
+  expect(await api.applyChoice([1, 2], cover, { source: 2 })).toEqual(preview)
+  expect((await api.alternatives(2, cover))[1].current).toBe(true)
+})

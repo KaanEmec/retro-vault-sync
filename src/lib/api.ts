@@ -65,6 +65,21 @@ export interface Api {
   setMainMedia(mediaId: number, kind: T.MediaType): Promise<T.GameDetails>
   /** Copies a file into the vault. Refused when its content isn't of that kind. */
   addMedia(gameId: number, kind: T.MediaType, path: string): Promise<T.GameDetails>
+  /** The pictures of a kind or the values of a detail, the one in use marked. */
+  alternatives(gameId: number, kind: T.AlternativeKind): Promise<T.Alternative[]>
+  /** Uses one. A value other than the imported one becomes the person's own. */
+  chooseAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Alternative[]>
+  /** Removes one from the game. A picture's file stays in the vault. No import brings it back. */
+  removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Alternative[]>
+  /** Takes back the last choice or removal of alternatives, also one for ticked games. */
+  undoAlternative(): Promise<void>
+  /** The libraries, and for pictures the regions, that ticked games have something from. */
+  choiceOptions(gameIds: number[], kind: T.AlternativeKind): Promise<T.ChoiceOption[]>
+  /** What `applyChoice` would do. Nothing changes. */
+  previewChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
+  /** Uses the picture or value from `among` for ticked games, as one change to undo. Games
+   *  where the person chose one themselves stay as they are. */
+  applyChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
 
   // Several games
   setFavorite(gameIds: number[], favorite: boolean): Promise<void>
@@ -305,6 +320,13 @@ const tauri: Api = {
   pictureUrl: (fileId, size) => convertFileSrc(`${size}-${fileId}`, 'vault'),
   setMainMedia: (mediaId, kind) => invoke('set_main_media', { mediaId, kind }),
   addMedia: (gameId, kind, path) => invoke('add_media', { gameId, kind, path }),
+  alternatives: (gameId, kind) => invoke('alternatives', { gameId, kind }),
+  chooseAlternative: (gameId, kind, pick) => invoke('choose_alternative', { gameId, kind, pick }),
+  removeAlternative: (gameId, kind, pick) => invoke('remove_alternative', { gameId, kind, pick }),
+  undoAlternative: () => invoke('undo_alternative'),
+  choiceOptions: (gameIds, kind) => invoke('choice_options', { gameIds, kind }),
+  previewChoice: (gameIds, kind, among) => invoke('preview_choice', { gameIds, kind, among }),
+  applyChoice: (gameIds, kind, among) => invoke('apply_choice', { gameIds, kind, among }),
 
   setFavorite: (gameIds, favorite) => invoke('set_favorite', { gameIds, favorite }),
   tagsOf: (gameIds) => invoke('tags_of', { gameIds }),

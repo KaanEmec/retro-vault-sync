@@ -429,6 +429,59 @@ export interface MediaFile {
   source: string | null
 }
 
+/** A kind of picture or a detail whose alternatives are shown. */
+export type AlternativeKind = { of: 'media'; name: MediaType } | { of: 'detail'; name: Field }
+
+/** Which picture, by its media id, or which value of a detail. */
+export type Pick = { media: number } | { value: string }
+
+/** One picture of a kind or one value of a detail, beside the others (J22.8). */
+export interface Alternative {
+  pick: Pick
+  /** The detail's text, or the file name of a picture. */
+  value: string
+  /** For a picture, its file for `pictureUrl`. */
+  fileId: number | null
+  /** The one the game uses. */
+  current: boolean
+  /** The person chose it: a main picture they picked, or their own value of a detail. */
+  chosen: boolean
+  /** The library it came from. `null` for the person's own value or a database's. */
+  source: string | null
+  /** The site that gave it to the library and when, or the game database that gave it. */
+  provided: Provided | null
+  region: string | null
+  /** Width and height of a picture. */
+  size: [number, number] | null
+  /** Skyscraper may have made the picture smaller. */
+  madeSmaller: boolean
+}
+
+/** What a choice for ticked games is made by. */
+export type Among = { source: number } | { region: string }
+
+export interface ChoiceOption {
+  among: Among
+  name: string
+}
+
+export interface ChoiceGame {
+  id: number
+  title: string
+}
+
+/** What a choice for ticked games does: before it with `previewChoice`, after with `applyChoice`. */
+export interface ChoiceCounts {
+  /** The games that use another one. */
+  changes: ChoiceGame[]
+  /** Games that use it already. */
+  already: number
+  /** Games where the person chose one themselves. They stay as they are. */
+  own: number
+  /** Games that have none from it. */
+  none: number
+}
+
 export interface RemovalPreview {
   games: number
   /** Files only these games use. They go to the computer's bin. */
