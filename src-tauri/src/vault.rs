@@ -281,6 +281,7 @@ pub fn watch(app: &Arc<App>) {
                 log::failure(app, "backup", &error);
             }
             if is_new {
+                crate::database::move_old_files(app);
                 import::recognise_games(app);
             }
         }

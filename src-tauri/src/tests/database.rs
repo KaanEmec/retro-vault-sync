@@ -1,13 +1,16 @@
 use super::*;
+use crate::attention::{Answer, answer_questions, attention, undo_answers};
 use crate::database::{
-    FilledDetails, add_database_file, download_game_database, fill_details, read_database_file,
-    remove_game_database, undo_fill, use_game_database_file,
+    FilledDetails, add_database_file, database_changes, databases, download_game_database,
+    fill_details, move_old_files, read_database_file, remove_database, remove_game_database,
+    set_database_order, undo_fill, use_game_database_file,
 };
 use crate::details::{Provided, game_details};
 use crate::error::Result;
 use crate::import::cancel_task;
 use crate::library::{library_summary, list_games, set_favorite};
 use engine::Error;
+use engine::reference::database_files;
 use engine::progress::Progress;
 use formats::model::Field;
 use std::collections::BTreeMap;
@@ -70,7 +73,7 @@ fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_o
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
     let looked = || desk.events("library-changed").len();
     let before = looked();
-    add_database_file(&desk.app, BTreeMap::new()).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
     desk.wait(|| looked() > before);
 
     let filled = fill_details(&desk.app).unwrap();
@@ -107,7 +110,7 @@ fn undo_of_a_filling_takes_back_nothing_newer() {
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
     let looked = || desk.events("library-changed").len();
     let before = looked();
-    add_database_file(&desk.app, BTreeMap::new()).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
     desk.wait(|| looked() > before);
     let change = fill_details(&desk.app).unwrap().change.unwrap();
     let query = GameQuery { text: "Kite".into(), ..every_game() };
@@ -120,4 +123,94 @@ fn undo_of_a_filling_takes_back_nothing_newer() {
     let details = game_details(&desk.app, kite).unwrap();
     let genre = details.fields.iter().find(|value| value.field == Field::Genre).unwrap();
     assert_eq!(genre.value.as_deref(), Some("Puzzle"));
+}
+
+/// A list that knows Kite under `name`, by its content or, with `same` false, by its name only.
+fn gba_list(version: &str, name: &str, same: bool) -> String {
+    let content = if same { fixtures::rom::gba(2) } else { b"another dump".to_vec() };
+    format!(
+        "<datafile><header><name>Nintendo - Game Boy Advance</name><version>{version}</version>\
+         </header><game name=\"{name}\"><rom name=\"a.gba\" size=\"{}\" crc=\"{:08x}\"/></game>\
+         </datafile>",
+        content.len(),
+        crc32fast::hash(&content)
+    )
+}
+
+fn add_list(desk: &Desk, file: &str, text: &str, replaces: Option<&str>) {
+    fs::write(desk.path(file), text).unwrap();
+    read_database_file(&desk.app, desk.path(file)).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), replaces.map(String::from)).unwrap();
+}
+
+fn kite(desk: &Desk) -> (i64, String) {
+    let query = GameQuery { text: "Kite".into(), ..every_game() };
+    let row = list_games(&desk.app, query, 0, 1).unwrap().rows.remove(0);
+    (row.id, row.title)
+}
+
+#[test]
+fn an_update_asks_before_it_changes_a_match_and_never_in_needs_attention() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    add_list(&desk, "gba.dat", &gba_list("v1", "Kite (Europe)", false), None);
+    let (id, title) = kite(&desk);
+    assert_eq!(title, "Kite");
+    assert!(database_changes(app).unwrap().is_empty());
+
+    add_list(&desk, "gba v2.dat", &gba_list("v2", "Kite Deluxe (Europe)", true), Some("0001"));
+    let changes = database_changes(app).unwrap();
+    super::shapes::check("DatabaseChange", &changes[0]);
+    let change = &changes[0];
+    assert_eq!((change.game.id, change.now.as_deref()), (id, Some("Kite (Europe)")));
+    assert_eq!((change.after.as_str(), change.title.as_deref()), ("Kite Deluxe (Europe)", Some("Kite Deluxe")));
+    assert_eq!((change.file.as_str(), change.edited), ("Kite (Europe).gba", false));
+    assert_eq!(kite(&desk).1, "Kite", "nothing changed before a yes");
+    assert!(attention(app, true).unwrap().questions.is_empty());
+
+    answer_questions(app, vec![change.question_id], Answer::Accept, None).unwrap();
+    assert_eq!(kite(&desk).1, "Kite Deluxe");
+    assert!(database_changes(app).unwrap().is_empty());
+    undo_answers(app).unwrap();
+    assert_eq!(kite(&desk).1, "Kite");
+}
+
+#[test]
+fn settings_list_the_databases_in_their_order_which_moves_and_loses_one_that_is_removed() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    add_list(&desk, "gba.dat", &gba_list("v1", "Kite (Europe)", false), None);
+    add_list(&desk, "md.dat", &gba_list("v7", "Orbit (USA)", false), None);
+    let listed = || databases(app).unwrap();
+    let ids = || listed().into_iter().map(|database| database.id).collect::<Vec<_>>();
+    assert_eq!(ids(), ["0001", "0002"]);
+    let first = &listed()[0];
+    super::shapes::check("Database", first);
+    assert_eq!((first.name.as_str(), first.kind, first.version.as_str()), ("gba.dat", "file", "v1"));
+    assert_eq!((first.consoles, first.games, first.licence, first.newer), (1, 1, None, None));
+    assert_eq!(first.credit, "Added by you from gba.dat");
+    let vault = desk.path("vault");
+    assert!(vault.join("databases/0001.sqlite").is_file(), "in the vault (D-100)");
+
+    set_database_order(app, vec!["0002".into(), "0001".into()]).unwrap();
+    assert_eq!(ids(), ["0002", "0001"]);
+    assert_eq!(set_database_order(app, vec!["0001".into()]).unwrap_err().kind, "refused");
+    remove_database(app, "0002".into()).unwrap();
+    assert_eq!(ids(), ["0001"]);
+    assert_eq!(kite(&desk).1, "Kite", "games keep what it gave");
+}
+
+#[test]
+fn databases_from_the_app_s_folder_move_into_the_vault_that_opens() {
+    let desk = Desk::with_games();
+    let old = desk.app.folders.data.join("databases");
+    fs::write(desk.path("gba.dat"), gba_list("v1", "Kite (Europe)", false)).unwrap();
+    let prepared = database_files::read(&desk.path("gba.dat"), &old, &()).unwrap();
+    database_files::add(prepared, &old, &BTreeMap::new(), None).unwrap();
+    assert!(databases(&desk.app).unwrap().is_empty());
+
+    move_old_files(&desk.app);
+    assert_eq!(databases(&desk.app).unwrap()[0].name, "gba.dat");
+    assert!(database_files::files(&old).unwrap().is_empty());
+    assert!(desk.path("vault/databases/0001.sqlite").is_file());
 }

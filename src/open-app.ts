@@ -7,6 +7,7 @@ import { useApi, type Api } from './lib/api'
 import { createMock, type World } from './lib/mock'
 import type { MockGame } from './lib/mock/games'
 import { drafts } from './screens/details/EditDetails.svelte'
+import { check } from './screens/settings/Databases.svelte'
 import { list } from './screens/vault/list.svelte'
 
 interface Options {
@@ -20,9 +21,11 @@ export async function openApp({ games, arrange }: Options = {}) {
   world.tick = 5
   arrange?.(world, api)
   useApi(api)
-  // The order of the list and drafts are kept from place to place, but not from test to test.
+  // The order of the list, drafts and a database check are kept from place to place, but not
+  // from test to test.
   Object.assign(list, { sort: 'title', descending: false })
   drafts.clear()
+  Object.assign(check, { at: null, offline: false })
   render(App)
   await screen.findByRole('main')
   if (world.vault.state === 'open') await screen.findByRole('navigation', { name: 'Main' })

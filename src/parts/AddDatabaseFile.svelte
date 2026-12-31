@@ -2,20 +2,28 @@
   import { api } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { text } from '../lib/text'
-  import type { DatabaseFile, DatabaseSource, System, TaskProgress } from '../lib/types'
+  import type { Database, DatabaseFile, DatabaseSource, System, TaskProgress } from '../lib/types'
   import Button from './Button.svelte'
   import Dialog from './Dialog.svelte'
   import Progress from './Progress.svelte'
   import Select from './Select.svelte'
 
   /** Reads a dropped or picked list file, or downloads a database that the person said yes to,
-   *  shows what it brings and adds it after a yes. The list of added files with Remove belongs
-   *  to Settings later (J25.5). */
+   *  shows what it brings and adds it after a yes, or as the newer version of the database that
+   *  it `replaces`. `onadded` follows once every game was looked up in it. */
   let {
     path = '',
     source = null,
+    replaces = null,
+    onadded,
     onclose,
-  }: { path?: string; source?: DatabaseSource | null; onclose: () => void } = $props()
+  }: {
+    path?: string
+    source?: DatabaseSource | null
+    replaces?: Database | null
+    onadded?: () => void
+    onclose: () => void
+  } = $props()
 
   const words = text.gameDatabase
   const name = $derived(source?.name ?? path.split(/[\\/]/).pop() ?? path)
@@ -92,8 +100,9 @@
       const answers = Object.fromEntries(
         consoles.map((one) => [one.name, chosen[one.name] || null]),
       )
-      await api.addDatabaseFile(answers)
+      await api.addDatabaseFile(answers, replaces?.id ?? null)
       onclose()
+      onadded?.()
     } catch (error) {
       app.fail(error)
     } finally {
@@ -102,7 +111,8 @@
   }
 </script>
 
-<Dialog title={words.addFileTitle} onclose={close}>
+<Dialog title={replaces ? words.replaceTitle : words.addFileTitle} onclose={close}>
+  {#if replaces}<p>{replaces.name} · {replaces.version}</p>{/if}
   {#if !file}
     <Progress label={busy} value={progress?.done ?? 0} total={progress?.total ?? 0} />
     <small role="status">
@@ -160,7 +170,7 @@
       disabled={adding || !file || (!kept.length && !file.support.length)}
       onclick={add}
     >
-      {words.add}
+      {replaces ? words.replace : words.add}
     </Button>
   {/snippet}
 </Dialog>

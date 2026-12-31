@@ -1,0 +1,477 @@
+import { render, screen, waitFor, within } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
+import { useApi } from '../../lib/api'
+import { createMock, type World } from '../../lib/mock'
+import type { Database } from '../../lib/types'
+import { openApp, railItem } from '../../open-app'
+import GameDatabase from '../../parts/GameDatabase.svelte'
+
+type Arrange = NonNullable<Parameters<typeof openApp>[0]>['arrange']
+
+async function openSettings(arrange?: Arrange) {
+  const app = await openApp({ arrange })
+  await app.user.click(railItem('Settings'))
+  await screen.findByText('86 GB')
+  return app
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const dialog = () => screen.getByRole('dialog')
+const part = () => screen.findByRole('region', { name: 'Game databases' })
+const list = () => screen.findByRole('list', { name: 'Game databases, first wins' })
+/** Three, where the tests arrange three. */
+const rows = async () =>
+  within(await list()).getAllByRole('listitem') as [HTMLElement, HTMLElement, HTMLElement]
+const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+const redump: Database = {
+  id: '0001',
+  name: 'Disc Preservation List',
+  kind: 'download',
+  source: 'redump',
+  consoles: 1,
+  games: 1320,
+  bytes: 400 * 1024,
+  version: '20 Dec 2026',
+  licence: 'Public domain',
+  credit: 'discs.example, whose site calls the data public domain.',
+  newer: null,
+  size: 'About 0.1 MB per console',
+}
+const pack: Database = {
+  ...redump,
+  id: '0002',
+  name: 'Home Computer Collection.zip',
+  kind: 'file',
+  source: null,
+  consoles: 9,
+  games: 31200,
+  licence: null,
+  credit: 'Added by you from Home Computer Collection.zip',
+  size: null,
+}
+
+/** The project's database, a download and a file of the person's. */
+function three(world: World) {
+  world.gameDatabase = true
+  world.addedDatabases = [{ ...redump }, { ...pack }]
+}
+
+test('without a database the project’s is offered with size, source and what is sent', async () => {
+  let downloads = 0
+  const { user } = await openSettings((_, api) => {
+    const download = api.downloadGameDatabase
+    api.downloadGameDatabase = () => {
+      downloads++
+      return download()
+    }
+  })
+  const databases = await part()
+  expect(databases).toHaveTextContent('No game database')
+  expect(databases).toHaveTextContent('48 MB')
+  expect(databases).toHaveTextContent('https://example.org/games.sqlite.gz')
+  expect(databases).toHaveTextContent('Nothing about your games is sent.')
+  expect(downloads).toBe(0)
+  await user.click(button('Download'))
+  expect(await within(await list()).findByText('Retro Vault Sync game database')).toBeVisible()
+  expect(downloads).toBe(1)
+  // A first database is no update: nothing to ask.
+  expect(await screen.findByText('Retro Vault Sync game database added')).toBeVisible()
+  expect(databases).toHaveTextContent('No game in your vault gets a different match.')
+})
+
+test('a stopped download can be continued', async () => {
+  const { user, world } = await openSettings()
+  await part()
+  world.tick = 30
+  await user.click(button('Download'))
+  expect(screen.getByRole('progressbar', { name: 'Downloading the game database' })).toBeVisible()
+  await user.click(button('Stop'))
+  await screen.findByRole('button', { name: 'Continue download' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  world.tick = 5
+  await user.click(button('Continue download'))
+  expect(await within(await list()).findByText('Retro Vault Sync game database')).toBeVisible()
+})
+
+test('without an offered download the screen says so and takes a file', async () => {
+  const { user, world } = await openSettings((world, api) => {
+    api.gameDatabase = async () => ({ installed: null, offer: null })
+    api.useGameDatabaseFile = async () => void (world.gameDatabase = true)
+  })
+  expect(await part()).toHaveTextContent('No download is offered yet.')
+  expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+  await user.click(button('Use a downloaded file'))
+  expect(await within(await list()).findByText('Retro Vault Sync game database')).toBeVisible()
+  expect(world.gameDatabase).toBe(true)
+})
+
+test('the offer beside an import is made while no database is installed', async () => {
+  const { api, world } = createMock()
+  useApi(api)
+  let later = 0
+  const offer = render(GameDatabase, { onlater: () => later++ })
+  const user = userEvent.setup()
+  expect(await screen.findByRole('region', { name: 'Game database' })).toHaveTextContent('48 MB')
+  await user.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(later).toBe(1)
+  offer.unmount()
+  world.gameDatabase = true
+  render(GameDatabase, {})
+  await new Promise((done) => setTimeout(done))
+  expect(screen.queryByRole('region')).toBeNull()
+})
+
+test('the list says what each database holds and asks no site before Check now', async () => {
+  let checks = 0
+  const { user } = await openSettings((world, api) => {
+    three(world)
+    const check = api.checkDatabases
+    api.checkDatabases = () => {
+      checks++
+      return check()
+    }
+  })
+  const [project, disc, home] = await rows()
+  expect(project).toHaveTextContent('Retro Vault Sync game database')
+  expect(project).toHaveTextContent('52 consoles · 61,400 games · 48 MB · 2026.12')
+  expect(project).toHaveTextContent('Licence: Each source’s own terms')
+  expect(disc).toHaveTextContent('1 console · 1,320 games')
+  expect(disc).toHaveTextContent('Licence: Public domain')
+  expect(disc).toHaveTextContent('Downloaded by the app from the site of Disc Preservation List')
+  expect(home).toHaveTextContent('Added by you')
+  expect(home).toHaveTextContent('Licence: not stated in the file')
+  expect(within(home).getByRole('button', { name: /^Choose a newer file/ })).toBeVisible()
+  // Every status has words beside its icon.
+  expect(project).toHaveTextContent('Not checked')
+  expect(await part()).toHaveTextContent('Not checked yet')
+  expect(checks).toBe(0)
+
+  await user.click(button('Check now'))
+  await waitFor(() => expect(project).toHaveTextContent('Up to date'))
+  expect(disc).toHaveTextContent('Up to date')
+  expect(await part()).toHaveTextContent(/Checked at /)
+  expect(await part()).not.toHaveTextContent('can be updated')
+  expect(within(project).queryByRole('button', { name: /^Update/ })).toBeNull()
+  expect(checks).toBe(1)
+})
+
+test('a newer version is only named after Check now, and nothing is downloaded', async () => {
+  let downloads = 0
+  const { user } = await openSettings((world, api) => {
+    three(world)
+    world.newerOnSite = ['project', '0001']
+    api.downloadGameDatabase = async () => void downloads++
+  })
+  const [project, disc] = await rows()
+  expect(project).not.toHaveTextContent('Newer version')
+  await user.click(button('Check now'))
+  const notice = await screen.findByText('2 databases can be updated')
+  expect(notice.parentElement).toHaveTextContent(
+    'Only their dates were asked for. Nothing was downloaded.',
+  )
+  expect(project).toHaveTextContent('Newer version')
+  expect(disc).toHaveTextContent('Newer version')
+  expect(button('Update Retro Vault Sync game database · 48 MB')).toBeVisible()
+  expect(button('Update Disc Preservation List · About 0.1 MB per console')).toBeVisible()
+  expect(downloads).toBe(0)
+})
+
+test('an update asks before it changes a match, every game ticked, and Undo puts all back', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.newerOnSite = ['project']
+  })
+  const [first, second] = world.games
+  const titles = () => world.games.slice(0, 2).map((game) => game.original.title)
+  const before = titles()
+  await user.click(button('Check now'))
+  await user.click(await screen.findByRole('button', { name: /^Update Retro Vault Sync/ }))
+  expect(await screen.findByRole('dialog')).toHaveTextContent('2 games would get a different match')
+  expect(dialog()).toHaveTextContent('Nothing changes before you choose.')
+  expect(dialog()).toHaveTextContent(`title becomes ${first!.original.title} Deluxe`)
+  expect(dialog()).toHaveTextContent(`Now: unmatched · ${first!.base}`)
+  const ticks = within(dialog()).getAllByRole('checkbox')
+  expect(ticks.map((tick) => (tick as HTMLInputElement).checked)).toEqual([true, true])
+  expect(titles()).toEqual(before)
+
+  // The second one keeps its match.
+  await user.click(
+    within(dialog()).getByRole('checkbox', { name: new RegExp(`^${second!.original.title}:`) }),
+  )
+  await user.click(within(dialog()).getByRole('button', { name: 'Change 1 match' }))
+  await noDialog()
+  expect(await screen.findByText('1 match changed')).toBeVisible()
+  expect(titles()).toEqual([`${before[0]} Deluxe`, before[1]])
+  expect(world.databaseChanges).toEqual([])
+
+  await user.click(within(await part()).getByRole('button', { name: 'Undo' }))
+  expect(await screen.findByText('Matches are back as they were')).toBeVisible()
+  expect(titles()).toEqual(before)
+})
+
+test('keeping all changes nothing and leaves nothing in Needs attention (D-103)', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.newerOnSite = ['project']
+  })
+  const before = JSON.stringify(world.games)
+  await user.click(button('Check now'))
+  await user.click(await screen.findByRole('button', { name: /^Update Retro Vault Sync/ }))
+  await screen.findByRole('dialog')
+  // Closing changes nothing, and the question waits in Settings.
+  await user.keyboard('{Escape}')
+  await noDialog()
+  await user.click(await screen.findByRole('button', { name: 'Review' }))
+  await user.click(within(dialog()).getByRole('button', { name: 'Keep all as they are' }))
+  await noDialog()
+  expect(await screen.findByText('Matches kept')).toBeVisible()
+  expect(JSON.stringify(world.games)).toBe(before)
+  expect(world.databaseChanges).toEqual([])
+  expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
+})
+
+test('without a connection the databases keep working and Check again asks again', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.offline = true
+  })
+  const [project, disc, home] = await rows()
+  await user.click(button('Check now'))
+  const notice = await screen.findByText('No connection')
+  expect(notice.parentElement).toHaveTextContent('Your databases keep working.')
+  expect(project).toHaveTextContent('Not checked')
+  expect(disc).toHaveTextContent('Not checked')
+  expect(home).toHaveTextContent('Added by you')
+  expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  world.offline = false
+  await user.click(button('Check again'))
+  await waitFor(() => expect(project).toHaveTextContent('Up to date'))
+  expect(screen.queryByText('No connection')).toBeNull()
+})
+
+test('the order changes with the keyboard and is read aloud', async () => {
+  const { user, world } = await openSettings(three)
+  const names = async () => (await rows()).map((row) => row.querySelector('b')?.textContent ?? '')
+  const up = button('Move Retro Vault Sync game database up')
+  expect(up).toHaveAttribute('aria-disabled', 'true')
+  await user.click(up)
+  expect(world.databaseOrder).toEqual([])
+
+  button('Move Retro Vault Sync game database down').focus()
+  await user.keyboard('{Enter}')
+  await waitFor(async () =>
+    expect(await names()).toEqual([
+      'Disc Preservation List',
+      'Retro Vault Sync game database',
+      'Home Computer Collection.zip',
+    ]),
+  )
+  expect(world.databaseOrder).toEqual(['0001', 'project', '0002'])
+  expect(within(await part()).getByText(/moved to place/)).toHaveTextContent(
+    'Retro Vault Sync game database moved to place 2 of 3.',
+  )
+  // The focus stays on the button for the next press.
+  expect(button('Move Retro Vault Sync game database down')).toHaveFocus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(world.databaseOrder).toEqual(['0001', '0002', 'project']))
+  expect(button('Move Retro Vault Sync game database down')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+})
+
+test('a newer file of the person’s takes the place of the old one', async () => {
+  const added: (string | null)[] = []
+  const { user, world } = await openSettings((world, api) => {
+    three(world)
+    world.changesOnUpdate = []
+    const add = api.addDatabaseFile
+    api.addDatabaseFile = (systems, replaces) => {
+      added.push(replaces)
+      return add(systems, replaces)
+    }
+  })
+  world.picks = ['/Downloads/Home Computer Collection (2026-12-30).zip']
+  await user.click(button('Choose a newer file for Home Computer Collection.zip'))
+  expect(await screen.findByRole('dialog', { name: 'Use this newer file?' })).toBeVisible()
+  await user.click(await within(dialog()).findByRole('button', { name: 'Use this file' }))
+  await noDialog()
+  expect(added).toEqual(['0002'])
+  expect(await screen.findByText('Home Computer Collection.zip updated')).toBeVisible()
+  expect((await rows()).length).toBe(3)
+})
+
+test('removing a database asks first and keeps the games', async () => {
+  const { user, world } = await openSettings(three)
+  const before = JSON.stringify(world.games)
+  await user.click(await screen.findByRole('button', { name: 'Remove Disc Preservation List' }))
+  expect(dialog()).toHaveTextContent('Games keep their titles, matches and details.')
+  await user.click(within(dialog()).getByRole('button', { name: 'Remove' }))
+  expect(await screen.findByText('Disc Preservation List removed')).toBeVisible()
+  expect((await rows()).length).toBe(2)
+  expect(JSON.stringify(world.games)).toBe(before)
+})
+
+test('every database in use is credited in About with its version and licence', async () => {
+  const { user } = await openSettings(three)
+  await user.click(button(/^About and logs/))
+  const credits = await within(dialog()).findByRole('list', { name: 'Game databases in use' })
+  const [project, disc, home] = within(credits).getAllByRole('listitem')
+  expect(project).toHaveTextContent('Retro Vault Sync game database2026.12 · Licence: Each')
+  expect(disc).toHaveTextContent('20 Dec 2026 · Licence: Public domain')
+  expect(disc).toHaveTextContent('whose site calls the data public domain.')
+  expect(home).toHaveTextContent('Added by you from Home Computer Collection.zip')
+})
+
+test('a list file shows what it brings, asks for an unknown system and is added', async () => {
+  let release = () => {}
+  const { user, world } = await openSettings((_, api) => {
+    const add = api.addDatabaseFile
+    api.addDatabaseFile = async (systems, replaces) => {
+      await new Promise<void>((done) => (release = done))
+      return add(systems, replaces)
+    }
+  })
+  world.tick = 5
+  await part()
+  world.picks = ['/Downloads/TOSEC pack.zip']
+  await user.click(button('Other databases'))
+  await user.click(await within(dialog()).findByRole('button', { name: 'Choose a file' }))
+  expect(await screen.findByText('TOSEC pack.zip')).toBeVisible()
+  // The unknown one is left out until it gets a system.
+  expect(dialog()).toHaveTextContent('3,020 games for 2 systems')
+  expect(dialog()).toHaveTextContent('Which system is this?')
+  expect(dialog()).toHaveTextContent('catver.ini: details of 48,210 sets')
+  expect(dialog()).toHaveTextContent('1 file skipped')
+  const gizmo = within(dialog()).getByRole('combobox', { name: 'System of Invented Gizmo 2000' })
+  await user.selectOptions(gizmo, 'Mega Drive')
+  expect(dialog()).toHaveTextContent('3,051 games for 2 systems')
+  const famicom = 'System of Nintendo Famicom & Entertainment System'
+  await user.selectOptions(
+    within(dialog()).getByRole('combobox', { name: famicom }),
+    'Leave it out',
+  )
+  expect(dialog()).toHaveTextContent('2,171 games for 1 system')
+  await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  expect(within(dialog()).getByText('Adding TOSEC pack.zip…')).toHaveRole('status')
+  expect(within(dialog()).getByRole('button', { name: 'Add' })).toBeDisabled()
+  release()
+  await noDialog()
+  expect(world.databaseFiles).toEqual([
+    {
+      'Invented Gizmo 2000': 'megadrive',
+      'Nintendo Famicom & Entertainment System': null,
+      'Sega Mega Drive & Genesis': 'megadrive',
+    },
+  ])
+  expect(await within(await list()).findByText('TOSEC pack.zip')).toBeVisible()
+  expect(await screen.findByText('TOSEC pack.zip added')).toBeVisible()
+})
+
+test('a dropped list file opens in Settings, and cancelling adds nothing', async () => {
+  const { user, world } = await openApp()
+  world.tick = 5
+  world.emit('drop', ['/Downloads/nplayers.ini'])
+  expect(await screen.findByText('nplayers.ini')).toBeVisible()
+  await part()
+  await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+  await noDialog()
+  expect(world.databaseFiles).toEqual([])
+})
+
+test('a database is downloaded only after a yes, added like a file, and not offered twice', async () => {
+  let checks = 0
+  const { user, world } = await openSettings((world, api) => {
+    world.gameDatabase = true
+    api.checkDatabases = async () => {
+      checks++
+      return []
+    }
+  })
+  world.tick = 5
+  await user.click(await screen.findByRole('button', { name: 'Add a database' }))
+  const list = await screen.findByRole('list', { name: 'Download' })
+  expect(list).toHaveTextContent('Disc Preservation List')
+  expect(list).toHaveTextContent('About 0.1 MB per console · Public domain · discs.example')
+  await user.click(button('Download Disc Preservation List?'))
+  expect(dialog()).toHaveTextContent('Licence')
+  expect(dialog()).toHaveTextContent('The request names only the app and its version.')
+  expect(world.downloads).toEqual([])
+  await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+  await user.click(button('Download Disc Preservation List?'))
+  expect(world.downloads).toEqual([])
+  await user.click(within(dialog()).getByRole('button', { name: 'Download' }))
+  expect(await screen.findByText('1,320 games for 1 system')).toBeVisible()
+  expect(world.downloads).toEqual(['redump'])
+  await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  await noDialog()
+  expect(world.databaseFiles).toEqual([{ 'Sony - PlayStation': 'psx' }])
+  const [, disc] = await rows()
+  expect(disc).toHaveTextContent('Disc Preservation List')
+  expect(disc).toHaveTextContent('Up to date')
+
+  await user.click(button('Add a database'))
+  const again = await screen.findByRole('list', { name: 'Download' })
+  expect(again).not.toHaveTextContent('Disc Preservation List')
+  expect(checks).toBe(0)
+})
+
+test('a site that refuses apps opens in the browser and the person chooses the file', async () => {
+  const { user, world } = await openSettings()
+  world.tick = 5
+  await part()
+  await user.click(button('Other databases'))
+  const site = await screen.findByRole('list', { name: 'From its own site' })
+  expect(site).toHaveTextContent('Cartridge Archive')
+  expect(within(site).queryByRole('button', { name: /^Download/ })).toBeNull()
+  await user.click(button('Open cartridges.example in the browser'))
+  expect(await within(site).findByText('Opened in your browser.')).toHaveRole('status')
+  expect(world.opened).toEqual(['no-intro'])
+  world.picks = ['/Downloads/Cartridge Archive (2026-12-30).zip']
+  await user.click(button('Choose the downloaded file'))
+  expect(await screen.findByText('Cartridge Archive (2026-12-30).zip')).toBeVisible()
+  expect(world.downloads).toEqual([])
+})
+
+test('empty details are filled in from the databases, and the run is undone as one', async () => {
+  const { user, world } = await openSettings()
+  const before = world.games
+  const databases = within(await part())
+  const fill = () => user.click(databases.getByRole('button', { name: 'Fill in empty details' }))
+  await fill()
+  const said = () => databases.getByText(/Filled in|No database|taken out/)
+  await waitFor(() => expect(said()).toHaveTextContent(/^Filled in \d+ details of \d+ games\.$/))
+  expect(world.games.some((game) => game.filledBy)).toBe(true)
+  await user.click(databases.getByRole('button', { name: 'Undo' }))
+  await waitFor(() =>
+    expect(said()).toHaveTextContent('The filled-in details were taken out again.'),
+  )
+  expect(world.games).toBe(before)
+
+  expect(databases.queryByRole('button', { name: 'Undo' })).toBeNull()
+
+  // A second run that fills nothing leaves the Undo of the first one.
+  await fill()
+  await waitFor(() => expect(world.games).not.toBe(before))
+  await fill()
+  await waitFor(() => expect(said()).toHaveTextContent('No database knows more about the games.'))
+  await user.click(databases.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(world.games).toBe(before))
+})
+
+test('Undo of filled-in details takes back nothing newer', async () => {
+  const { user, world, api } = await openSettings()
+  const databases = within(await part())
+  await user.click(databases.getByRole('button', { name: 'Fill in empty details' }))
+  await waitFor(() => expect(databases.getByRole('button', { name: 'Undo' })).toBeVisible())
+  const first = world.games[0]!.id
+  await api.setFavorite([first], true)
+  const newer = world.undo
+  await user.click(databases.getByRole('button', { name: 'Undo' }))
+  expect(await screen.findByText('This change can no longer be undone.')).toBeVisible()
+  expect(world.undo).toBe(newer)
+  expect(world.game(first).favorite).toBe(true)
+  expect(world.games.some((game) => game.filledBy)).toBe(true)
+})
