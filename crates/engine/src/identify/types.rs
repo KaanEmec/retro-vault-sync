@@ -31,7 +31,7 @@ const RARELY_GAMES: &[&str] = &[
 /// Consoles by file type, those that most launchers agree on first.
 static ACCEPTED: LazyLock<HashMap<String, Vec<&'static str>>> = LazyLock::new(|| {
     let mut counts: HashMap<String, BTreeMap<&'static str, usize>> = HashMap::new();
-    for folder in systems::every_folder() {
+    for folder in systems::recognised_folders() {
         let types: BTreeSet<String> =
             folder.extensions.iter().map(|e| e.trim_start_matches('.').to_lowercase()).collect();
         for file_type in types {

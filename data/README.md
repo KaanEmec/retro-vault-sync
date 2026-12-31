@@ -71,6 +71,8 @@ A table has more than ten consoles. The larger tables here are built by `build/s
 
 `build/crosswalk-differences.tsv` lists where the tables differ from an earlier hand-made list of launcher names, with a reason for each row. `build/crosswalk.py` writes it.
 
+A table also says what a folder name or a file type means in an import that the app doesn't recognise, but only when some product with this table has a sign: a `detect` in its rule file, or an entry in `products.toml`. Without one, the table serves only the export to its own target, so its names and file types change no import. `build/systems.py` leaves its names out of `systems.tsv` for the same reason.
+
 Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise the count beside `TABLES`. The `true` or `false` says whether file types must match in upper and lower case.
 
 ## A new product

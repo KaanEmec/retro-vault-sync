@@ -10,7 +10,7 @@ folder), left-out.tsv (folders that are not consoles), defaults.tsv (default emu
 another way, or not at all) and renamed.tsv (folders that had another name). The script stops when a launcher
 lists a folder that none of them explains, or a console has neither a default emulator nor a note.
 """
-import ast, collections, csv, glob, json, os, re, subprocess, sys
+import ast, collections, csv, glob, json, os, re, subprocess, sys, tomllib
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -386,12 +386,25 @@ AMBIGUOUS = {
     "ngc": {"ngpc": "crossmix allium lemuroid"},   # elsewhere people use it for GameCube
     "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec neostation console-launcher",
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
-    "master": {"mastersystem": "console-launcher"},
     "rpgmaker": {"easyrpg": "neostation console-launcher"},   # elsewhere it can be a newer RPG Maker
 }
 
+# Folder names that only launchers without a sign use. In another library they are no hint, so they are no aliases.
+OWN_NAMES = {"appleii": "apple2", "elektor": "tvgc", "g7400": "videopacplus", "gcn": "gc", "genesismsu": "megadrive",
+             "master": "mastersystem", "namcops2": "namco2x6", "scd": "segacd", "tgcd": "pcenginecd", "vita": "psvita"}
+
+def without_a_sign():
+    """The tables of launchers that the app never recognises. `systems::recognised_folders` leaves them out too."""
+    products = {p["id"] for p in tomllib.loads(read(os.path.join(DATA, "products.toml")))["product"]} | {"folders"}
+    rules = [tomllib.loads(read(f)) for f in glob.glob(os.path.join(DATA, "rules/*.toml"))]
+    products |= {r["product"] for r in rules if r.get("detect")}
+    return {r["folders"] for r in rules} - {r["folders"] for r in rules if r["product"] in products}
+
+WITHOUT_A_SIGN = without_a_sign()
+
 def resolve(target, name):
     n = tag(name)
+    if n in OWN_NAMES and target in WITHOUT_A_SIGN: return [OWN_NAMES[n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
 
@@ -534,7 +547,7 @@ def main():
         print(f"{target:16} {len(entries):4} in the original list {len(rows):4} consoles")
         for console, row in rows.items():
             if row["folder"]: supported.add(console)
-            if row["folder"] and not row["note"]:
+            if row["folder"] and not row["note"] and target not in WITHOUT_A_SIGN:
                 for name in [row["folder"], *row["also"].split(",")]: aliases[tag(name)].add(console)
     problems.extend(f"systems.tsv: no target supports {i}" for i in NAMES if i not in supported)
     if problems: sys.exit("\n".join(problems))
