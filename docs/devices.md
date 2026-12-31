@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 54 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 55 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -96,6 +96,12 @@ The app has rules to export to 54 targets. None of them has been tried on the re
 | [RetroArch on Linux](devices/playlists.md#retroarch-on-linux) | Linux | 1.22.2 | Not tried |
 | [RetroArch on macOS](devices/playlists.md#retroarch-on-macos) | macOS | 1.22.2 | Not tried |
 | [RetroArch on Windows](devices/playlists.md#retroarch-on-windows) | Windows | 1.22.2 | Not tried |
+
+## [Servers](devices/servers.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [RomM](devices/servers.md#romm) | a server | 5.5.2 | Not tried |
 
 ## [Steam](devices/steam.md)
 

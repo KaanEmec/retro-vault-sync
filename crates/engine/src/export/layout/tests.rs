@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalog::files::{FileKind, Status, StoredFile};
 use crate::catalog::releases::ReleaseKind;
-use Role::{Descriptor, Disc, Entry, Member, Playlist, Sidecar, Track};
+use Role::{Descriptor, Disc, Entry, Member, Patch, Playlist, Sidecar, Track};
 use std::collections::BTreeMap;
 
 /// `(name, role, disc)` below `roms/psx/<folder>/`. The first part is launched.
@@ -64,11 +64,29 @@ fn a_playlist_and_its_discs_follow_the_layout_of_the_target() {
         (DiscLayout::Hidden, "Voyage.m3u", ".multi-disc/Voyage/D1/Day.cue"),
         (DiscLayout::FolderAsFile, "Voyage.m3u/Voyage.m3u", "Voyage.m3u/D1/Day.cue"),
         (DiscLayout::OwnFolder, "Voyage/Voyage.m3u", "Voyage/D1/Day.cue"),
+        (DiscLayout::OneFolder, "Voyage/Voyage.m3u", "Voyage/D1/Day.cue"),
     ] {
         let placed = place(&two_discs(), layout, true);
         assert_eq!(placed.entry, playlist, "{layout:?}");
         assert_eq!(paths(&placed)[..2], [playlist, disc], "{layout:?}");
     }
+}
+
+/// RomM takes each file beside the others for a game of its own.
+#[test]
+fn only_a_game_with_several_files_gets_a_folder_where_a_folder_is_one_game() {
+    let parts = [("Orbit.gba", Entry, 0), ("Orbit.ips", Patch, 0)];
+    let placed = place(&release("", &parts), DiscLayout::OneFolder, true);
+    assert_eq!(placed.entry, "Orbit/Orbit.gba");
+    assert_eq!(paths(&placed), ["Orbit/Orbit.gba", "Orbit/Orbit.ips"]);
+    let placed = place(&release("", &parts), DiscLayout::OwnFolder, true);
+    assert_eq!(paths(&placed), ["Orbit.gba", "Orbit.ips"]);
+
+    let parts = [("Tide.gdi", Descriptor, 1), ("track01.bin", Track, 1)];
+    let placed = place(&release("", &parts), DiscLayout::OneFolder, true);
+    assert_eq!(paths(&placed), ["Tide/Tide.gdi", "Tide/track01.bin"]);
+    let single = place(&release("", &parts[..1]), DiscLayout::OneFolder, true);
+    assert_eq!(paths(&single), ["Tide.gdi"]);
 }
 
 #[test]
