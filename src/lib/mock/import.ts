@@ -350,6 +350,15 @@ export function importApi(world: World): ImportApi {
         } as const
         throw { kind: 'source_folder_missing', message: 'Not here.', folder } satisfies T.ApiError
       }
+      if (name === 'RetroArch' && !next.folders) {
+        const folder = {
+          holds: 'games',
+          configured: 'D:\\Games',
+          suggestion: 'D:\\Games',
+          games: 31,
+        } as const
+        throw { kind: 'source_folder_missing', message: 'Not chosen.', folder } satisfies T.ApiError
+      }
       const found = collectionAt(next.path, next.mediaPath !== null)
       const systems = found.groups.map((group) => group.system)
       const steps = Math.min(4, found.games.length)

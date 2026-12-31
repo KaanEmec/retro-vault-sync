@@ -56,7 +56,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     };
     let is_ludo = found.product == "ludo";
     let (folders, ending) = match is_ludo {
-        true => (Folders::of_ludo(&found.root, &mut library.notes), ".csv"),
+        true => (Folders::of_ludo(found, &mut library.notes), ".csv"),
         false => (Folders::of(found, &mut library.notes), ".lpl"),
     };
     let mut items = Vec::new();
@@ -73,7 +73,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         }
     }
 
-    let places = Places::new(found);
+    let places = Places::new(found, &folders.base);
     let placed: Vec<Place> = items.iter().map(|item| places.place(&item.file)).collect();
     if let Some(question) = places.question(&items, &placed) {
         return Err(question);
@@ -134,6 +134,8 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
 
 /// Where this install keeps each part. The settings can move every folder.
 struct Folders {
+    /// The launcher's own folder.
+    base: PathBuf,
     playlists: PathBuf,
     thumbnails: PathBuf,
     favourites: Option<PathBuf>,
@@ -190,15 +192,15 @@ impl Folders {
             playlists,
             thumbnails,
             settings: config,
+            base,
         }
     }
 
     /// Ludo has no favourites and counts no play time.
-    fn of_ludo(root: &Path, notes: &mut Vec<Note>) -> Folders {
-        let base = root.join(LUDO);
-        let found = Found { root: root.to_path_buf(), ..Found::default() };
-        let config = root.join(".config/ludo/settings.toml");
-        let settings = Settings::read(&config, &base, &found, notes);
+    fn of_ludo(found: &Found, notes: &mut Vec<Note>) -> Folders {
+        let base = found.root.join(LUDO);
+        let config = found.root.join(".config/ludo/settings.toml");
+        let settings = Settings::read(&config, &base, found, notes);
         let folder = |key: &str, usual: &str| settings.folder(key).unwrap_or(base.join(usual));
         Folders {
             playlists: folder("playlists_dir", "playlists"),
@@ -208,6 +210,7 @@ impl Folders {
             logs: base.join("logs"),
             settings: None,
             system: Some(folder("system_dir", "system")).filter(|folder| folder.is_dir()),
+            base,
         }
     }
 }
@@ -256,7 +259,7 @@ impl Settings {
                 (_, Some(at)) => below(base, &written[at + usual.len()..]),
                 _ => PathBuf::from(value),
             };
-            if is_inside(root, &local) && (own.is_some() || local.exists()) {
+            if may_read(found, base, &local) && (own.is_some() || local.exists()) {
                 values.extend(local.exists().then(|| (name.to_string(), local)));
                 continue;
             }
@@ -275,6 +278,12 @@ impl Settings {
     fn folder(&self, name: &str) -> Option<PathBuf> {
         self.values.get(name).cloned()
     }
+}
+
+/// Whether a path that the library names is in what the person chose, or in the launcher's own
+/// folder. The root of the library is no answer: for `C:\RetroArch` it can be `C:\`.
+fn may_read(found: &Found, base: &Path, path: &Path) -> bool {
+    is_inside(&found.chosen, path) || is_inside(base, path)
 }
 
 /// Whether a path is below the folder, as written. Windows and macOS usually ignore case.
@@ -423,20 +432,21 @@ enum Place {
 /// Answers to [`ReadError::FolderMissing`], as path parts, the longest first.
 struct Places<'a> {
     found: &'a Found,
+    base: &'a Path,
     answers: Vec<(Vec<&'a str>, &'a Path)>,
 }
 
 impl<'a> Places<'a> {
-    fn new(found: &'a Found) -> Places<'a> {
+    fn new(found: &'a Found, base: &'a Path) -> Places<'a> {
         let answers = found.moved.iter().map(|(old, new)| (parts(old), new.as_path()));
         let mut answers: Vec<_> = answers.collect();
         answers.sort_by_key(|(old, _)| std::cmp::Reverse(old.len()));
-        Places { found, answers }
+        Places { found, base, answers }
     }
 
     fn place(&self, written: &str) -> Place {
         let path = Path::new(written);
-        let is_ours = path.is_absolute() && is_inside(&self.found.root, path);
+        let is_ours = path.is_absolute() && may_read(self.found, self.base, path);
         if is_ours && path.exists() {
             return Place::Here(path.to_path_buf());
         }
@@ -467,8 +477,15 @@ impl<'a> Places<'a> {
         // The home folder, and all of Lakka's data, are the root of the library.
         if parts[0] == "~" || parts[0] == "storage" && self.found.product == "lakka" {
             match find(&self.found.root, &parts[1..]) {
-                Place::Gone(path) if !has_folder(&path) => {}
-                place => return place,
+                Place::Here(path) if may_read(self.found, self.base, &path) => {
+                    return Place::Here(path);
+                }
+                Place::Gone(path)
+                    if may_read(self.found, self.base, &path) && has_folder(&path) =>
+                {
+                    return Place::Gone(path);
+                }
+                _ => {}
             }
         }
         match is_ours && has_folder(path) {
@@ -511,14 +528,16 @@ impl<'a> Places<'a> {
         };
         let configured = prefix(&first.file, count);
         let old = &written[..count];
-        let below = away.iter().map(|(_, parts)| parts).filter(|parts| starts_with(parts, old));
+        let below = || away.iter().filter(|(_, parts)| starts_with(parts, old));
+        let games: HashSet<String> = below().map(|(item, _)| item.file.to_lowercase()).collect();
         // The first games may be gone, so some more are looked for.
-        let suggestion = below
+        let suggestion = below()
             .take(20)
-            .find_map(|written| self.near(written, count))
+            .find_map(|(_, written)| self.near(written, count))
             .or_else(|| self.beside(old))
             .or_else(|| Some(PathBuf::from(&configured)).filter(|f| f.is_absolute() && f.is_dir()));
-        Some(ReadError::FolderMissing { holds: "games", configured, suggestion })
+        let games = Some(games.len());
+        Some(ReadError::FolderMissing { holds: "games", configured, suggestion, games })
     }
 
     /// The longest end of a game's path that is a file in the library or beside it tells where
@@ -613,7 +632,7 @@ struct Game {
 fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game> {
     let mut games: Vec<Game> = Vec::new();
     let mut known: HashMap<String, usize> = HashMap::new();
-    let mut left_out = 0;
+    let mut left_out: BTreeSet<&str> = BTreeSet::new();
     let mut outside: BTreeSet<PathBuf> = BTreeSet::new();
     for (index, place) in placed.into_iter().enumerate() {
         let written = Path::new(&items[index].file);
@@ -621,7 +640,7 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
             Place::Here(path) => (path, true),
             Place::Gone(path) if path.parent().is_some_and(Path::is_dir) => (path, false),
             Place::LeftOut => {
-                left_out += usize::from(items[index].is_scanned);
+                left_out.insert(&items[index].file);
                 continue;
             }
             Place::Elsewhere if written.is_absolute() && written.exists() => {
@@ -666,10 +685,10 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
                     bring it in.";
         note("game-elsewhere", path, text)
     }));
-    if left_out > 0 {
-        let text = format!("{left_out} games of the playlists were left out, as you chose.");
-        notes.push(Note { code: "games-left-out".into(), path: None, text });
-    }
+    notes.extend(left_out.into_iter().map(|file| {
+        let text = "The game is in a folder that isn't here, and you went on without it.";
+        note("game-left-out", Path::new(file), text)
+    }));
     for game in &games {
         let mut members: Vec<&str> =
             game.items.iter().filter_map(|&i| items[i].member.as_deref()).collect();

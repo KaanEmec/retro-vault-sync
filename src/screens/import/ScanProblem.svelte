@@ -25,7 +25,9 @@
           text:
             folder.games === null
               ? text.import.whereIsText(folder.configured)
-              : text.import.whereAreGamesText(folder.configured, folder.games),
+              : folder.suggestion === folder.configured
+                ? text.import.gamesOutsideText(folder.configured, folder.games)
+                : text.import.whereAreGamesText(folder.configured, folder.games),
         }
       : (kind && text.import.problems[kind]) || errorText(problem),
   )

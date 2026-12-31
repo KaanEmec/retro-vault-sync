@@ -26,6 +26,9 @@ pub struct Found {
     pub targets: Vec<String>,
     /// The folder that paths in the rule files start at, such as the home folder or the card.
     pub root: PathBuf,
+    /// The folder that the person chose. `root` can be above it or below it.
+    #[serde(default)]
+    pub chosen: PathBuf,
     pub version: Option<String>,
     /// What was seen, relative to `root`, such as `ES-DE/settings/es_settings.xml`.
     pub evidence: Vec<String>,
@@ -99,6 +102,7 @@ pub fn detect(chosen: &Path) -> Vec<Found> {
     if !found.iter().any(|f| f.can_read) {
         found.extend(plain_folders(&mut probe, chosen, found.is_empty()));
     }
+    found.iter_mut().for_each(|found| found.chosen = chosen.to_path_buf());
     found
 }
 

@@ -214,6 +214,20 @@ describe('source', () => {
     })
   })
 
+  test('games outside the chosen folder are read only after a yes', async () => {
+    const { user, api } = await read('/Games/RetroArch')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where are the games?')
+    expect(screen.getByText(/keeps 31 games in D:\\Games\. That is outside/)).toBeVisible()
+    await user.click(button('Use this folder'))
+    await what('RetroArch')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/RetroArch',
+      mediaPath: null,
+      folders: { 'D:\\Games': 'D:\\Games' },
+    })
+  })
+
   test('a folder dropped on the window is read', async () => {
     const { world } = await openApp()
     world.emit('drop', ['/Volumes/OLD CARD'])
