@@ -6,6 +6,7 @@ use super::choices::{Settings, emulators_cfg, retropie_key};
 use super::files::{self, Files};
 use super::layout::Layout;
 use super::media::{ByName, find_copies_of_the_cover, kind_of_tag};
+use super::recalbox;
 use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
@@ -64,6 +65,9 @@ pub(super) fn read(
                 extra: entry.extra,
             };
             choices.apply(&system.name, &relative, &mut game);
+            if product == "recalbox" {
+                recalbox::overrides(&system.path, &system.name, &relative, files, &mut game);
+            }
             for (tag, written) in &entry.media {
                 let Some(path) = media_file(layout, product, system, written, files) else {
                     let text = format!("The list names {written:?}, which isn't there.");
@@ -75,7 +79,10 @@ pub(super) fn read(
             }
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
-            by_name.add(&[stem, &title], &mut game.media);
+            // Recalbox shows only what a tag names.
+            if product != "recalbox" {
+                by_name.add(&[stem, &title], &mut game.media);
+            }
             if product == "retropie" {
                 find_copies_of_the_cover(&mut game.media);
             }
@@ -85,7 +92,7 @@ pub(super) fn read(
                 library.unfiled.push(game);
             }
         }
-        join_hidden_discs(&mut games, files, &mut removed);
+        join_hidden_discs(&mut games, product == "recalbox", files, &mut removed);
         library.entries.append(&mut games);
     }
     removed
@@ -124,7 +131,12 @@ fn list_entries(
         bytes = merged;
     }
     match gamelist::read(&bytes, dialect) {
-        Ok(list) => Some(list.entries),
+        Ok(mut list) => {
+            if product == "recalbox" {
+                recalbox::list(&mut list, &system.path, files, library);
+            }
+            Some(list.entries)
+        }
         Err(e) => {
             library.notes.push(note("broken-list", path, e.to_string()));
             None
@@ -198,6 +210,8 @@ impl Choices {
                 .and_then(|f| Settings::conf(&f)),
             "retrobat" => find("emulationstation/.emulationstation/es_settings.cfg")
                 .and_then(|f| Settings::es_settings(&f)),
+            // Only its emulator choices for whole systems are kept.
+            "recalbox" => find("system/recalbox.conf").and_then(|f| Settings::conf(&f)),
             _ => None,
         };
         let retropie = layout.disk.as_ref().and_then(|disk| {
@@ -262,15 +276,22 @@ impl Choices {
 }
 
 /// A launcher without a filter for disc files lists them beside their playlist, so people hide
-/// them. Those entries are part of the game, not games of their own.
-fn join_hidden_discs(games: &mut Vec<SourceEntry>, files: &mut Files, removed: &mut Removed) {
+/// them. Those entries are part of the game, not games of their own. Recalbox leaves out every
+/// file that a playlist or cue sheet names, hidden or not.
+fn join_hidden_discs(
+    games: &mut Vec<SourceEntry>,
+    all: bool,
+    files: &mut Files,
+    removed: &mut Removed,
+) {
     let mut owners = Removed::new();
     for game in games.iter() {
         for disc in discs(&game.path, files, 2) {
             owners.insert(disc, game.key.clone());
         }
     }
-    let hidden = |game: &SourceEntry| game.fields.get(&Field::Hidden).is_some_and(|v| v == "true");
+    let hidden =
+        |game: &SourceEntry| all || game.fields.get(&Field::Hidden).is_some_and(|v| v == "true");
     let (discs, rest): (Vec<_>, Vec<_>) = std::mem::take(games)
         .into_iter()
         .partition(|game| hidden(game) && owners.contains_key(&game.path));

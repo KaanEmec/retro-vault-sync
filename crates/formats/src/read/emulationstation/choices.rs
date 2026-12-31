@@ -8,7 +8,7 @@ use quick_xml::events::Event;
 use std::collections::HashMap;
 use std::path::Path;
 
-const KEPT: [&str; 10] = [
+pub(super) const KEPT: [&str; 10] = [
     "emulator",
     "core",
     "ratio",

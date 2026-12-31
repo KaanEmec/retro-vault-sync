@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 mod batocera_family_read;
 mod copied_lists_read;
+mod recalbox_read;
 mod retropie_family_read;
 
 fn library(product: &str, root: &Path) -> SourceLibrary {

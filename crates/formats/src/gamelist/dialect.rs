@@ -169,9 +169,11 @@ const LANGUAGES: [(&str, &str); 5] =
 
 static RETROBAT: Dialect = Dialect { backslashes: true, ..BATOCERA };
 
+/// `maps` holds `<map title="" path=""/>` elements. Up to 10.0.7 the cover is `thumbnail`, from
+/// 10.1 it is `box`.
 static RECALBOX: Dialect = Dialect {
     tags: &[COMMON, FLAGS, EMULATOR, &[("region", Field::Region), ("timeplayed", Field::PlayTime)]],
-    media: &["image", "thumbnail", "video", "box", "logo", "manual", "map"],
+    media: &["image", "thumbnail", "video", "box", "logo", "manual", "map", "maps", "tips"],
     not_known: &[(Field::Players, "1")],
     one_player_number: false,
     forgets_unknown_tags: true,

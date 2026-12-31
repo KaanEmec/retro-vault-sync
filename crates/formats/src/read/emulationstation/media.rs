@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 /// Gamelist tag, the kind it holds, and whether the tag leaves that open. The scraper's default
 /// is a screenshot in `image`, but people change it.
-const TAGS: [(&str, MediaType, bool); 15] = [
+const TAGS: [(&str, MediaType, bool); 18] = [
     ("image", Screenshot, true),
     ("thumbnail", Cover, true),
     ("marquee", Logo, true),
@@ -24,6 +24,10 @@ const TAGS: [(&str, MediaType, bool); 15] = [
     ("magazine", Other, false),
     ("manual", Manual, false),
     ("map", Map, false),
+    // Recalbox 10.1. `tips` is a text file of hints.
+    ("box", Cover, false),
+    ("logo", Logo, false),
+    ("tips", Other, false),
 ];
 
 const PICTURES: &[&str] = &["png", "jpg", "jpeg"];
