@@ -200,13 +200,15 @@ pub(crate) fn read_files(
     Ok(Prepared { name, consoles, support, skipped, staged, lists, downloaded: None })
 }
 
-/// Details of sets by name, from support files. Only added files have them: the project's
-/// database holds names and fingerprints and nothing else.
+/// Details of sets and entries by name, from support files and from lists that have them, such
+/// as MAME's and libretro's. Only added files have them: the project's database holds names and
+/// fingerprints and nothing else.
 const DETAILS: &str = "
     CREATE TABLE details (
       list_id INTEGER NOT NULL REFERENCES lists(id),
-      name TEXT NOT NULL,  -- the set
-      field TEXT NOT NULL, -- the section, such as Category, or the kind of file, such as genre
+      name TEXT NOT NULL,  -- the set, or the entry as the list names or describes it
+      field TEXT NOT NULL, -- the section, such as Category, the kind of file, such as genre, or
+                           -- the list's own key, such as year or users
       value TEXT NOT NULL
     );
     CREATE INDEX details_name ON details(name);";
@@ -311,6 +313,7 @@ impl<'a> Reading<'a> {
         // Titles come from descriptions: MAME and FBNeo name a set by a short code, and the
         // description of a game in other lists is its name.
         let games = write::add_entries(self.db, id, true, list, None).map_err(failed)?;
+        self.game_details(id, list).map_err(failed)?;
         let (found, known) = self.consoles.entry(console.clone()).or_insert_with(|| {
             let found = Console { name: console.clone(), system: None, lists: 0, games: 0 };
             (found, HashSet::new())
@@ -319,6 +322,27 @@ impl<'a> Reading<'a> {
         found.system = found.system.take().or(system.map(Into::into));
         known.extend(games);
         self.lists.entry(console).or_default().push(id);
+        Ok(())
+    }
+
+    /// What a list says of its games beyond names, such as MAME's year and players or
+    /// libretro's genre. A set is found by its name, an entry also by its description.
+    fn game_details(&self, list: i64, dat: &Dat) -> rusqlite::Result<()> {
+        let mut insert = self.db.prepare_cached(
+            "INSERT INTO details (list_id, name, field, value) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for game in dat.games.iter().filter(|game| !game.name.is_empty()) {
+            let year = ("year".to_string(), game.year.clone());
+            let maker = ("manufacturer".to_string(), game.manufacturer.clone());
+            let details = [year, maker].into_iter().chain(game.details.iter().cloned());
+            let details: Vec<_> = details.filter(|(_, value)| !value.trim().is_empty()).collect();
+            let described = Some(&game.description).filter(|d| !d.is_empty() && **d != game.name);
+            for name in std::iter::once(&game.name).chain(described) {
+                for (field, value) in &details {
+                    insert.execute(params![list, name, field, value.trim()])?;
+                }
+            }
+        }
         Ok(())
     }
 

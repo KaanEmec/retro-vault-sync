@@ -7,6 +7,7 @@
   import Tick from '../../parts/Tick.svelte'
   import { firstBlocker } from './blockers'
   import GameLists from './GameLists.svelte'
+  import ListReview from './ListReview.svelte'
   import Summary from './Summary.svelte'
   import Systems from './Systems.svelte'
   import { task } from './task.svelte'
@@ -31,6 +32,9 @@
       case 'space':
         return text.export.over(blocker.missingBytes, blocker.folder)
       case 'nothing_chosen':
+        if (plan.gameLists.some((list) => list.id === task.list && list.place) && !task.selected) {
+          return text.export.listNone
+        }
         return task.selected ? text.export.noneEligible : text.export.noneChosen
       default:
         return text.export.reviewFirst
@@ -66,7 +70,11 @@
   {/if}
   <div class="split">
     <div>
-      <Systems />
+      {#if task.list === null}
+        <Systems />
+      {:else if plan}
+        <ListReview {plan} />
+      {/if}
       {#if plan}
         <section class="part">
           <div class="kicker">{text.export.media}</div>

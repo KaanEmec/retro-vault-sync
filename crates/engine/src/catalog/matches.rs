@@ -11,16 +11,25 @@ pub struct Match {
     pub list: String,
     pub version: String,
     pub entry: String,
-    /// `sha1`, `md5`, `crc32`, `serial` or `name`.
+    /// `sha1`, `md5`, `crc32`, `serial`, `name`, or [`ANSWER`].
     pub algo: String,
     pub verified: bool,
 }
+
+/// A match by name that the person accepted. Unlike a name alone, it fills details.
+pub const ANSWER: &str = "answer";
 
 /// How many databases a game remembers being looked up in.
 const KEPT_LOOKUPS: usize = 8;
 
 impl Catalog {
+    /// A game that becomes another entry loses the details that databases filled in for the
+    /// one before. The next filling brings those of the new one.
     pub fn set_match(&self, release: i64, found: &Match) -> Result<()> {
+        let entry = |m: &Match| (m.database.clone(), m.list.clone(), m.entry.clone());
+        if self.matches(&[release])?.get(&release).is_some_and(|old| entry(old) != entry(found)) {
+            self.drop_database_values(release)?;
+        }
         self.execute(
             "INSERT OR REPLACE INTO matches
                (release_id, database, list, version, entry, algo, verified)

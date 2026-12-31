@@ -50,6 +50,10 @@ class ExportTask {
   leftOut = $state.raw<T.MediaType[]>([])
   /** Ids of the game lists that go along. */
   gameLists = $state.raw<number[]>([])
+  /** The game list that this export is for, if it is for one. */
+  list = $state<number | null>(null)
+  /** The list names only games that are there already, and no game is copied. */
+  listOnly = $state(true)
   /** The separate yes to changing the launcher's settings, so that it shows the lists. */
   switchOnLists = $state(false)
   private answers = $state.raw<T.ConflictAnswer[]>([])
@@ -119,8 +123,9 @@ class ExportTask {
   async open(place: ExportPlace) {
     if (place !== this.place) {
       this.reset(place)
-      this.tickAll(!place.games)
+      this.tickAll(!place.games && !place.list)
       if (place.games) void this.tickGames(async () => place.games!)
+      if (place.list) this.gameLists = [place.list]
     }
     if (this.step === 'review') await this.replan()
     else await this.look()
@@ -133,6 +138,8 @@ class ExportTask {
     this.folders = this.picked = null
     this.leftOut = []
     this.gameLists = []
+    this.list = place.list ?? null
+    this.listOnly = true
     this.plan = this.sum = this.found = this.problem = null
     this.forgetAnswers()
   }
@@ -362,6 +369,26 @@ class ExportTask {
     try {
       const found = Object.entries(await this.bySystem(games)).filter(([, ids]) => ids.length)
       this.setTicks(Object.fromEntries(found.map(([id, ids]) => [id, this.changed(id, ids, true)])))
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** The list names only the games there, or this export copies the missing ones too. */
+  async chooseListOnly(only: boolean) {
+    this.listOnly = only
+    const list = this.plan?.gameLists.find((one) => one.id === this.list)
+    if (only) this.tickAll(false)
+    else if (list) await this.addGames(list.missing.map((game) => game.id))
+  }
+
+  /** For a target without lists: the games of the list go, the list stays in the vault. */
+  async onlyGames() {
+    try {
+      const page = await api.gameListGames(this.list!, 0, Number.MAX_SAFE_INTEGER)
+      this.gameLists = this.gameLists.filter((id) => id !== this.list)
+      this.list = null
+      await this.addGames(page.rows.map((game) => game.id))
     } catch (error) {
       app.fail(error)
     }

@@ -12,6 +12,7 @@ mod destinations;
 mod details;
 mod error;
 mod export;
+mod game_lists;
 mod import;
 mod library;
 mod log;

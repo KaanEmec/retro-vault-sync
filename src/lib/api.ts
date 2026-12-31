@@ -80,6 +80,27 @@ export interface Api {
   removalPreview(gameIds: number[]): Promise<T.RemovalPreview>
   removeGames(gameIds: number[]): Promise<void>
 
+  // Game lists
+  /** A list by hand with these games, or by rule with the search and filters of `rule`.
+   *  Refused when another list has the name. Answers with its id. */
+  newGameList(name: string, rule: T.GameQuery | null, gameIds: number[]): Promise<number>
+  renameGameList(listId: number, name: string): Promise<void>
+  /** Deletes the list only. Its games and their tags stay. */
+  deleteGameList(listId: number): Promise<void>
+  /** Adds games at the end of a list by hand. A game that is in it keeps its place. */
+  addToGameList(listId: number, gameIds: number[]): Promise<void>
+  /** Puts a game of a list by hand at place `to`, counted from 0. Sends no `onLibraryChanged`,
+   *  because no number changes. */
+  moveInGameList(listId: number, gameId: number, to: number): Promise<void>
+  removeFromGameList(listId: number, gameIds: number[]): Promise<void>
+  /** Its games in its order. A list by rule is in title order. */
+  gameListGames(listId: number, offset: number, limit: number): Promise<T.GamePage>
+  /** Collections of imported sources that wait for a yes or a no. */
+  listOffers(): Promise<T.ListOffer[]>
+  acceptListOffer(sourceId: number, name: string, listName: string): Promise<number>
+  /** It comes again only when its source has it with other games. */
+  declineListOffer(sourceId: number, name: string): Promise<void>
+
   // System files
   /** `exportTarget` is the target of an export that asks for the file. Without it the last
    *  export decides what is missing. The same holds for the details and for locating files. */
@@ -198,6 +219,11 @@ export interface Api {
   /** Adds the file read last, with a system per console name; `null` leaves its lists out. */
   addDatabaseFile(systems: Record<string, string | null>): Promise<void>
   forgetDatabaseFile(): Promise<void>
+  /** Fills empty details of every game from the databases. `undoFill` takes the run back.
+   *  Reports `details` progress. */
+  fillDetails(): Promise<T.FilledDetails>
+  /** Takes back one run of `fillDetails`; refused once anything else changed. */
+  undoFill(change: number): Promise<void>
   /** The databases for this vault's consoles. No site is asked. */
   databaseSources(): Promise<T.DatabaseSource[]>
   /** Whether a list that was added for this vault changed on its site, `null` when none was.
@@ -274,6 +300,17 @@ const tauri: Api = {
   undoChange: () => invoke('undo_change'),
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
+  newGameList: (name, rule, gameIds) => invoke('new_game_list', { name, rule, gameIds }),
+  renameGameList: (listId, name) => invoke('rename_game_list', { listId, name }),
+  deleteGameList: (listId) => invoke('delete_game_list', { listId }),
+  addToGameList: (listId, gameIds) => invoke('add_to_game_list', { listId, gameIds }),
+  moveInGameList: (listId, gameId, to) => invoke('move_in_game_list', { listId, gameId, to }),
+  removeFromGameList: (listId, gameIds) => invoke('remove_from_game_list', { listId, gameIds }),
+  gameListGames: (listId, offset, limit) => invoke('game_list_games', { listId, offset, limit }),
+  listOffers: () => invoke('list_offers'),
+  acceptListOffer: (sourceId, name, listName) =>
+    invoke('accept_list_offer', { sourceId, name, listName }),
+  declineListOffer: (sourceId, name) => invoke('decline_list_offer', { sourceId, name }),
 
   systemFiles: (exportTarget) => invoke('system_files', { exportTarget }),
   systemFileDetails: (id, exportTarget) => invoke('system_file_details', { id, exportTarget }),
@@ -334,6 +371,8 @@ const tauri: Api = {
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
   addDatabaseFile: (systems) => invoke('add_database_file', { systems }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
+  fillDetails: () => invoke('fill_details'),
+  undoFill: (change) => invoke('undo_fill', { change }),
   databaseSources: () => invoke('database_sources'),
   checkDatabase: (source) => invoke('check_database', { source }),
   downloadDatabase: (source) => invoke('download_database', { source }),

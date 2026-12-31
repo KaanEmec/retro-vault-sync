@@ -88,8 +88,12 @@ fn an_import_sends_the_shapes_of_the_border() {
 fn the_library_sends_the_shapes_of_the_border() {
     let desk = Desk::with_games();
     let app = &desk.app;
+    let rule = GameQuery { favorites: true, ..every_game() };
+    crate::game_lists::new_game_list(app, "Best".into(), Some(rule), Vec::new()).unwrap();
     let summary = library_summary(app).unwrap();
     check("LibrarySummary", &summary);
+    check("GameList", &summary.game_lists[0]);
+    check("ListRule", summary.game_lists[0].rule.as_ref().unwrap());
     check("SystemCount", &summary.systems[0]);
     let page = list_games(app, every_game(), 0, 10).unwrap();
     check("GamePage", &page);
@@ -178,6 +182,14 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
     let switch = ExportSwitch { place: text(), names: Vec::new(), is_there: true };
     check("ExportSwitch", &switch);
     check("ArcadeList", &ArcadeList::default());
+    let offer = crate::game_lists::ListOffer {
+        source_id: 1,
+        source: text(),
+        name: text(),
+        games: Vec::new(),
+        unresolved: Vec::new(),
+    };
+    check("ListOffer", &offer);
     check("ChosenCover", &ChosenCover { game: text(), cover: text(), chosen: true });
     check(
         "Recognised",

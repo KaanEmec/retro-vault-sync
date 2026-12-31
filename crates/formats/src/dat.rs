@@ -38,6 +38,10 @@ pub struct Game {
     pub roms: Vec<Rom>,
     pub disks: Vec<Disk>,
     pub device_refs: Vec<String>,
+    /// What else a list says of the game, by its own key: libretro's `genre`, `users`,
+    /// `releaseyear`, `developer`, `publisher` and `franchise`, a software list's `publisher`
+    /// and MAME's `players`.
+    pub details: Vec<(String, String)>,
 }
 
 impl Default for Game {
@@ -57,6 +61,7 @@ impl Default for Game {
             roms: Vec::new(),
             disks: Vec::new(),
             device_refs: Vec::new(),
+            details: Vec::new(),
         }
     }
 }
@@ -122,6 +127,8 @@ fn set_game(game: &mut Game, key: &str, value: String) {
     let some = |v: String| (!v.is_empty()).then_some(v);
     match key {
         "name" => game.name = value,
+        // libretro-database names a game only in a comment.
+        "comment" if game.name.is_empty() => game.name = value,
         "id" => game.id = value,
         "cloneofid" => game.cloneof = game.cloneof.take().or(some(value)),
         "description" => game.description = value,
@@ -133,6 +140,9 @@ fn set_game(game: &mut Game, key: &str, value: String) {
         "isbios" => game.isbios = value == "yes",
         "isdevice" => game.isdevice = value == "yes",
         "runnable" => game.runnable = value != "no",
+        "genre" | "users" | "releaseyear" | "developer" | "publisher" | "franchise" => {
+            game.details.push((key.into(), value));
+        }
         _ => {}
     }
 }
@@ -281,6 +291,13 @@ impl Xml {
                     game.serial = serial;
                 }
             }
+            "input" => {
+                if let Some(game) = &mut self.game
+                    && let Some((_, players)) = attributes(tag).find(|(key, _)| key == "players")
+                {
+                    game.details.push(("players".into(), players));
+                }
+            }
             "device_ref" => {
                 if let Some(game) = &mut self.game {
                     game.device_refs.extend(attributes(tag).map(|(_, value)| value));
@@ -305,7 +322,10 @@ impl Xml {
             },
             Some("game" | "machine" | "software") => {
                 if let Some(game) = &mut self.game
-                    && matches!(name.as_str(), "description" | "year" | "manufacturer" | "serial")
+                    && matches!(
+                        name.as_str(),
+                        "description" | "year" | "manufacturer" | "serial" | "publisher"
+                    )
                 {
                     set_game(game, &name, text);
                 }

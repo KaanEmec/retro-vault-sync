@@ -131,6 +131,40 @@ impl Catalog {
         })
     }
 
+    /// Puts a game of a list by hand at place `to`, counted from 0. The games between move by one,
+    /// and no other game changes its place.
+    pub fn move_in_list(&self, list: i64, release: i64, to: u64) -> Result<()> {
+        self.batch(|| {
+            self.by_hand(list)?;
+            let at = |sql: &str, param: i64| -> Result<Option<i64>> {
+                Ok(self.rows(sql, (list, param), |r| r.get(0))?.into_iter().next())
+            };
+            let from = at(
+                "SELECT position FROM list_games WHERE list_id = ?1 AND release_id = ?2",
+                release,
+            )?
+            .ok_or_else(|| Error::Refused("the game isn't in this list".into()))?;
+            let no_place = || Error::Invalid("the list has no such place".into());
+            let to = at(
+                "SELECT position FROM list_games WHERE list_id = ?1
+                 ORDER BY position LIMIT 1 OFFSET ?2",
+                i64::try_from(to).map_err(|_| no_place())?,
+            )?
+            .ok_or_else(no_place)?;
+            let (low, high, step) = if to > from { (from + 1, to, -1) } else { (to, from - 1, 1) };
+            self.execute(
+                "UPDATE list_games SET position = position + ?4
+                 WHERE list_id = ?1 AND position BETWEEN ?2 AND ?3",
+                (list, low, high, step),
+            )?;
+            self.execute(
+                "UPDATE list_games SET position = ?3 WHERE list_id = ?1 AND release_id = ?2",
+                (list, release, to),
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn remove_from_list(&self, list: i64, releases: &[i64]) -> Result<()> {
         self.batch(|| {
             self.by_hand(list)?;
@@ -266,11 +300,17 @@ fn gone() -> Error {
     Error::Refused("this list is gone".into())
 }
 
+/// The longest name of a list in characters. Its file name has room to spare on every drive.
+pub const LONGEST_NAME: usize = 64;
+
 /// The name as it is kept: without spaces around it, and with `é` as one letter.
 fn list_name(name: &str) -> Result<String> {
-    match name.trim() {
-        "" => Err(Error::Invalid("a list needs a name".into())),
-        name => Ok(composed(name)),
+    match composed(name.trim()) {
+        name if name.is_empty() => Err(Error::Invalid("a list needs a name".into())),
+        name if name.chars().count() > LONGEST_NAME => {
+            Err(Error::Invalid(format!("a list name has at most {LONGEST_NAME} characters")))
+        }
+        name => Ok(name),
     }
 }
 

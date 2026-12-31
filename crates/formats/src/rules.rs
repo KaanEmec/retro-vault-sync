@@ -235,6 +235,9 @@ pub struct GameLists {
     /// Why the target can't take the lists, when it can't. Then nothing else is given.
     #[serde(default)]
     pub none: Option<String>,
+    /// What the launcher does instead of keeping the order of a list, when a source says it.
+    #[serde(default)]
+    pub order: Option<String>,
 }
 
 impl GameLists {
@@ -242,7 +245,9 @@ impl GameLists {
         let path = match (&self.path, &self.none) {
             (Some(_), Some(_)) => return Some("game_lists has a path and says none".into()),
             (None, None) => return Some("game_lists needs a path or says why none".into()),
-            (None, Some(_)) if self.line.is_some() || self.switch.is_some() => {
+            (None, Some(_))
+                if self.line.is_some() || self.switch.is_some() || self.order.is_some() =>
+            {
                 return Some("game_lists says none and gives more".into());
             }
             (None, Some(_)) => return None,

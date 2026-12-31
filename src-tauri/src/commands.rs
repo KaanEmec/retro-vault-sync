@@ -6,11 +6,12 @@
 
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
-use crate::database::{DatabaseFile, DatabaseSource, GameDatabase};
+use crate::database::{DatabaseFile, DatabaseSource, FilledDetails, GameDatabase};
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
+use crate::game_lists::ListOffer;
 use crate::import::{ImportChoices, ImportPlan, ScanRequest};
 use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
 use crate::log;
@@ -120,6 +121,18 @@ commands! {
         removal_preview(game_ids: Vec<i64>) -> RemovalPreview;
         remove_games(game_ids: Vec<i64>) -> ();
     }
+    game_lists {
+        new_game_list(name: String, rule: Option<GameQuery>, game_ids: Vec<i64>) -> i64;
+        rename_game_list(list_id: i64, name: String) -> ();
+        delete_game_list(list_id: i64) -> ();
+        add_to_game_list(list_id: i64, game_ids: Vec<i64>) -> ();
+        move_in_game_list(list_id: i64, game_id: i64, to: u64) -> ();
+        remove_from_game_list(list_id: i64, game_ids: Vec<i64>) -> ();
+        game_list_games(list_id: i64, offset: u64, limit: u64) -> GamePage;
+        list_offers() -> Vec<ListOffer>;
+        accept_list_offer(source_id: i64, name: String, list_name: String) -> i64;
+        decline_list_offer(source_id: i64, name: String) -> ();
+    }
     details {
         game_details(game_id: i64) -> GameDetails;
         save_details(game_id: i64, changes: DetailChanges) -> GameDetails;
@@ -190,6 +203,8 @@ commands! {
         read_database_file(path: PathBuf) -> DatabaseFile;
         add_database_file(systems: BTreeMap<String, Option<String>>) -> ();
         forget_database_file() -> ();
+        fill_details() -> FilledDetails;
+        undo_fill(change: i64) -> ();
         database_sources() -> Vec<DatabaseSource>;
         check_database(source: String) -> Option<bool>;
         download_database(source: String) -> DatabaseFile;

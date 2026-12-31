@@ -298,17 +298,7 @@ impl ScreenScraper<'_> {
         if !reply.keep || reply.body.starts_with(b"NOMEDIA") {
             return Ok(None);
         }
-        let folder = self.vault.resolve(WAITING)?;
-        fs::create_dir_all(&folder).at(&folder)?;
-        let mut file = tempfile::NamedTempFile::new_in(&folder).at(&folder)?;
-        file.write_all(&reply.body).at(file.path())?;
-        let Some(extension) = media::content_type(file.path(), wanted.kind)? else {
-            return Ok(None);
-        };
-        let path = format!("{WAITING}/{}.{extension}", sha256_of(&reply.body));
-        let place = self.vault.resolve(&path)?;
-        file.persist(&place).map_err(|e| e.error).at(&place)?;
-        Ok(Some(path))
+        wait(self.vault, &reply.body, wanted.kind)
     }
 
     /// Where a file of a game is, without any key, for its record.
@@ -398,6 +388,20 @@ pub fn answer(
     }
     catalog.answer(questions, answer)?;
     forget_waiting(vault)
+}
+
+/// Keeps a fetched file of a kind in the vault's cache until its question is answered, as
+/// `cache/online/<SHA-256>.<type>`, and returns that path. `None` when it isn't of the kind.
+pub(super) fn wait(vault: &Vault, bytes: &[u8], kind: MediaType) -> Result<Option<String>> {
+    let folder = vault.resolve(WAITING)?;
+    fs::create_dir_all(&folder).at(&folder)?;
+    let mut file = tempfile::NamedTempFile::new_in(&folder).at(&folder)?;
+    file.write_all(bytes).at(file.path())?;
+    let Some(extension) = media::content_type(file.path(), kind)? else { return Ok(None) };
+    let path = format!("{WAITING}/{}.{extension}", sha256_of(bytes));
+    let place = vault.resolve(&path)?;
+    file.persist(&place).map_err(|e| e.error).at(&place)?;
+    Ok(Some(path))
 }
 
 /// Deletes the pictures in the cache that no open or ignored question shows, such as those of a

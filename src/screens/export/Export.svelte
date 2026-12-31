@@ -9,6 +9,7 @@
 
   let { place }: { place: ExportPlace } = $props()
   const copying = $derived(app.operation?.state)
+  const listName = $derived(app.summary?.gameLists.find((list) => list.id === task.list)?.name)
 
   $effect(() => {
     // The summary is new after every change of the library, such as a located BIOS file.
@@ -21,7 +22,7 @@
 </script>
 
 <TaskHead
-  title={text.export.title}
+  title={listName ? text.export.listTitle(listName) : text.export.title}
   steps={text.export.steps}
   step={task.step === 'review' ? 1 : 0}
 />

@@ -1,6 +1,7 @@
 import type { Api } from '../api'
 import type * as T from '../types'
 import { art } from './art'
+import { gameListsOf } from './game-lists'
 import { mediaKinds, otherSystems, shown, systems, titleOf, type MockGame } from './games'
 import { systemFileRows } from './system-files'
 import { fail, mediaBytes, systemName, total, type World } from './world'
@@ -82,7 +83,15 @@ export function libraryApi(world: World): LibraryApi {
 
   function details(id: number): T.GameDetails {
     const game = world.game(id)
-    const fields = [...new Set([...coreFields, 'title', 'region', ...Object.keys(game.edits)])]
+    const fields = [
+      ...new Set([
+        ...coreFields,
+        'title',
+        'region',
+        ...Object.keys(game.filledBy ?? {}),
+        ...Object.keys(game.edits),
+      ]),
+    ]
     return {
       ...row(game),
       tags: tagList([game]).filter((tag) => tag.games),
@@ -93,11 +102,13 @@ export function libraryApi(world: World): LibraryApi {
         value: shown(game, field),
         original: game.original[field] ?? null,
         edited: field in game.edits,
-        source: field in game.original ? 'OLD CARD · ES-DE' : null,
+        source: field in game.original && !game.filledBy?.[field] ? 'OLD CARD · ES-DE' : null,
         ...(field === 'genre' &&
-          field in game.original && {
+          field in game.original &&
+          !game.filledBy?.[field] && {
             provided: { by: 'screenscraper', at: '2026-01-15T12:00:00Z' },
           }),
+        ...(game.filledBy?.[field] && { provided: { by: game.filledBy[field] } }),
       })),
       otherFields: [
         { name: 'sourcenote', value: 'From the attic box', source: 'OLD CARD · ES-DE' },
@@ -124,6 +135,7 @@ export function libraryApi(world: World): LibraryApi {
           })
           .filter((system) => system.games),
         tags: tagList(games),
+        gameLists: gameListsOf(world),
         regions: [...new Set(games.map((game) => game.region))].sort(),
         gameDatabase: world.gameDatabase,
         lastChange: world.undo?.change ?? null,
@@ -244,6 +256,10 @@ export function libraryApi(world: World): LibraryApi {
     async removeGames(ids) {
       const gone = new Set(ids)
       world.games = world.games.filter((game) => !gone.has(game.id))
+      world.gameLists = world.gameLists.map((list) => ({
+        ...list,
+        games: list.games.filter((id) => !gone.has(id)),
+      }))
       world.undo = null
       world.changed()
     },

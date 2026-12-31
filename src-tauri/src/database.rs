@@ -5,7 +5,7 @@ use crate::log;
 use crate::state::{App, lock};
 use engine::reference::database_files::{self, Console, Prepared, Skipped, Support};
 use engine::reference::database_sources::{self as sources, How, Source};
-use engine::reference::{Reference, database_download as download};
+use engine::reference::{Reference, database_details, database_download as download};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -194,6 +194,33 @@ pub fn add_database_file(app: &Arc<App>, systems: BTreeMap<String, Option<String
     app.hashing.stop();
     crate::import::recognise_games(app);
     Ok(())
+}
+
+/// What one run of Fill in details filled.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct FilledDetails {
+    pub games: usize,
+    pub details: usize,
+    /// What `undo_fill` takes back, while nothing else changed since.
+    pub change: Option<i64>,
+}
+
+/// Fills empty details of every game from the databases, as one change that Undo takes back.
+pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
+    let reference = crate::import::lists(app);
+    let filled = app.run_task("details", |progress| {
+        let vault = app.vault()?;
+        Ok(database_details::fill(&vault.catalog, &reference, progress)?)
+    })?;
+    app.library_changed();
+    let last = app.read(|vault| Ok(vault.catalog.last_change()?))?;
+    let change = last.filter(|last| filled.fields > 0 && last.action == "database_details");
+    Ok(FilledDetails { games: filled.games, details: filled.fields, change: change.map(|c| c.id) })
+}
+
+/// Takes back one run of Fill in details, and nothing else: a newer change refuses it.
+pub fn undo_fill(app: &Arc<App>, change: i64) -> Result<()> {
+    app.change(|vault| Ok(engine::manage::undo(vault, change)?))
 }
 
 pub fn forget_database_file(app: &App) -> Result<()> {

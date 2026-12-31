@@ -5,6 +5,7 @@
 //! to make them one: that is also what makes writing thousands of games fast.
 
 pub mod compare;
+pub mod database_details;
 pub mod destinations;
 pub mod edits;
 pub mod files;
@@ -63,6 +64,16 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // A main picture without a source was added by the person, before `add_own_media` marked
     // it as their choice (D-60).
     "UPDATE media SET chosen = 1 WHERE is_main AND source_id IS NULL;",
+    // What game databases said of details that were empty, by the database's name (J25.4).
+    // `place` 0 filled the field. The others differ from it, in the order of the databases.
+    "CREATE TABLE database_details (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       place INTEGER NOT NULL,
+       database TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, place)
+     ) WITHOUT ROWID;",
     // Finds a game file by the SHA-1 that a source recorded for it, such as Skyscraper's cache.
     "CREATE INDEX file_hashes_sha1 ON file_hashes(value) WHERE algo = 'sha1';",
     // The person's game lists. One by hand has its games in `list_games`, one by rule has

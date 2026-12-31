@@ -23,14 +23,16 @@
   /** Shown at the top of the panel already. */
   const inHead = ['title', 'region', 'favorite']
 
-  /** The other details by the library they came from, fields without a known name included. */
+  /** The other details by the library or database they came from, fields without a known name
+   *  included. */
   const others = $derived.by(() => {
     const groups = new Map<string, { name: string; value: string }[]>()
     const add = (source: string, name: string, value: string) =>
       groups.set(source, [...(groups.get(source) ?? []), { name, value }])
-    for (const { field, value, edited, source } of game.fields) {
+    for (const { field, value, edited, source, provided } of game.fields) {
       if (value === null || coreFields.includes(field) || inHead.includes(field)) continue
-      const from = edited ? text.details.yourEdits : (source ?? text.details.noSource)
+      const database = provided && text.details.providedBy(provided.by, null)
+      const from = edited ? text.details.yourEdits : (source ?? database ?? text.details.noSource)
       add(from, text.fields[field], fieldText(field, value))
     }
     for (const { name, value, source } of game.otherFields) add(source, name, value)

@@ -348,3 +348,18 @@ mod kept_fields {
         }
     }
 }
+
+#[test]
+fn every_target_that_writes_es_de_collections_says_that_they_lose_the_order_of_a_list() {
+    let es_de = all().iter().filter(|t| {
+        t.game_lists
+            .path
+            .as_deref()
+            .is_some_and(|path| path.ends_with("ES-DE/collections/custom-{list}.cfg"))
+    });
+    let ids: Vec<&str> = es_de.clone().map(|target| target.id.as_str()).collect();
+    assert!(ids.contains(&"retrodeck") && ids.contains(&"es-de-linux"), "{ids:?}");
+    for target in es_de {
+        assert!(target.game_lists.order.is_some(), "{}", target.id);
+    }
+}

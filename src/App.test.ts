@@ -66,9 +66,13 @@ test('an error that nothing can load again has no such button', async () => {
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
-test('the rail has no game lists before they exist', async () => {
+test('the rail shows the game lists below the systems and above the tags', async () => {
   await openApp()
-  expect(screen.queryByText(/game lists/i)).toBeNull()
+  const lists = railItem('Game lists')
+  const systems = screen.getByRole('heading', { name: 'Systems' })
+  const tags = screen.getByRole('heading', { name: 'Tags' })
+  expect(systems.compareDocumentPosition(lists)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(lists.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 
 test('the keyboard alone reaches the places and opens one', async () => {

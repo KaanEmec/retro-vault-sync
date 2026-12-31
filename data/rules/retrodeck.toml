@@ -1,6 +1,8 @@
 # The export root is the folder or card that holds `retrodeck`. RetroDECK shows the games with ES-DE.
 # Each folder can be moved on its own. `retrodeck.json` in the home folder says where they are.
 # Its starter searches the list line by line, so every element needs its own line.
+# ES-DE sorts the games of a collection by their sort title (`collectionsortname` in MetaData.cpp),
+# so a game list loses its order there.
 id = "retrodeck"
 name = "RetroDECK"
 product = "retrodeck"
@@ -16,7 +18,7 @@ sources = [
 ]
 folders = "retrodeck"
 console_emulator = "list"
-game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true }
+game_lists = { path = "retrodeck/ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, order = "ES-DE sorts the games of a collection by title, so the order of the list is lost." }
 lists = ["retrodeck/ES-DE/gamelists/{folder}/gamelist.xml"]
 bios = "retrodeck/bios"
 saves = ["retrodeck/saves", "retrodeck/states"]
