@@ -161,6 +161,11 @@ const CORRECTIONS: &[Correction] = &[
         why: "GarlicOS names arcade sets in mame.csv.",
         source: "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/blob/1eadfe01d13f4c4dbd2b840a1c019a8948507e31/cleanup-mame-csv.sh",
     },
+    Correction {
+        products: "hyperspin",
+        added: &[Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
+    },
 ];
 
 /// `https://github.com/owner/name`

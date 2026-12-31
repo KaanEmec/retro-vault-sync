@@ -3,6 +3,7 @@
 use super::handheld::has_arcade_names;
 use super::{emulator, shown};
 use crate::gamelist::Dialect;
+use crate::hyperspin;
 use crate::minui::{self, MapEntry, display_name};
 use crate::model::{ExportGame, Field};
 use crate::rules::{Target, Writer};
@@ -39,6 +40,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
         Writer::ImgsFolder => return Kept::Perhaps,
         Writer::Minui if field == Field::Title => Some(map_title(target, game, value)),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
+        Writer::Hyperspin => hyperspin::shown(field, value),
         Writer::Minui
         | Writer::Muos
         | Writer::Playlist

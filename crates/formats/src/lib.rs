@@ -6,6 +6,7 @@ pub mod dat;
 pub mod descriptors;
 pub mod detect;
 pub mod gamelist;
+pub mod hyperspin;
 pub mod imgs;
 pub mod launchbox;
 pub mod minui;

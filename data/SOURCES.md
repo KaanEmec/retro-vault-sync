@@ -70,6 +70,14 @@ The image types are the constants of `ImageTypes` in LaunchBox's plugin API (htt
 | litebox | https://github.com/nixxou/Litebox | b58e3b451fee22c728a7bbfbfa8a7275b5d84e63 | none stated |
 | pegasus-frontend | https://github.com/mmatyas/pegasus-frontend | 3702598cf973c9573645b0ea732abad004427dc3 | GPL-3.0 |
 
+## HyperSpin
+
+`folders/hyperspin.tsv` was written by hand. HyperSpin 1 has no list of console names of its own. The names are those that RocketLauncher's modules know (`MSystem` in `Modules/`), because the two are used together and media packs carry them. Only facts are taken: the names. Which vault console each one means is our own. A console that no module names has the vault's name. PlayStation 3 and 4, PlayStation Vita, Xbox 360 and Xbox One got the maker in front as the others of their makers have. Checked on 2026-12-31.
+
+| Source | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| rocketlauncher | https://github.com/tgeselle/vewlixer | 7d95ca65e1a9d53d9fad4833a6ed069797f68cf4 | none stated |
+
 ## Consoles and folders
 
 `systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.

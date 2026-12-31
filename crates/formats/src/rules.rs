@@ -180,6 +180,8 @@ pub enum Writer {
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
+    /// HyperSpin 1's `<menu>` lists, which RetroFE reads as well.
+    Hyperspin,
     /// Folders only, no list.
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.

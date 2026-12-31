@@ -16,6 +16,7 @@ pub(crate) use place::shown;
 pub use place::{media_place, place};
 
 use crate::gamelist::{self, Dialect};
+use crate::hyperspin;
 use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::playlist::{self, is_windows};
 use crate::rules::{Target, Writer};
@@ -52,7 +53,7 @@ pub enum WriteError {
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
-/// `settings-file-missing`, `shared-picture`, `shared-title`, `title-shortened`.
+/// `settings-file-missing`, `shared-name`, `shared-picture`, `shared-title`, `title-shortened`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -89,6 +90,7 @@ pub fn render(
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
         }
+        Writer::Hyperspin => folders.for_each(|games| out.hyperspin(games)),
         Writer::Folders => {}
     }
     out.settings(&games);
@@ -247,6 +249,46 @@ impl<'a> Output<'a> {
         match playlist::render(self.target, root, folder, &name, games, old.as_deref()) {
             Ok(list) => self.put(path, list),
             Err(_) => self.leave_alone(path),
+        }
+    }
+
+    fn hyperspin(&mut self, games: &[&ExportGame]) {
+        let target = self.target;
+        let mut first: HashMap<String, &ExportGame> = HashMap::new();
+        for game in games {
+            let name = shown(target, &game.entry).stem.to_lowercase();
+            let other = *first.entry(name).or_insert(game);
+            if !std::ptr::eq(other, *game) {
+                let folder = place(target, &target.roms.path, game);
+                let name = &target.name;
+                let text = format!(
+                    "{name} tells games apart by the name without the type, so it shares an entry \
+                     with {}.",
+                    other.entry
+                );
+                self.note("shared-name", &folder, game, text);
+            }
+        }
+        let Some(path) = self.active_list(games[0]) else { return };
+        match hyperspin::render(target, games, self.read(&path).as_deref()) {
+            Ok(list) => self.put(path, list),
+            Err(_) => return self.leave_alone(path),
+        }
+        let Some(path) = target.field(Field::Favorite).and_then(|rule| rule.file.as_ref()) else {
+            return;
+        };
+        let is_favorite = |game: &&&ExportGame| {
+            game.fields.get(&Field::Favorite).is_some_and(|value| value == "true")
+        };
+        let names: Vec<&str> =
+            games.iter().filter(is_favorite).map(|game| shown(target, &game.entry).stem).collect();
+        if names.is_empty() {
+            return;
+        }
+        let path = place(target, path, games[0]);
+        match hyperspin::add_favorites(&self.read(&path).unwrap_or_default(), &names) {
+            Some(list) => self.put(path, list),
+            None => self.leave_alone(path),
         }
     }
 

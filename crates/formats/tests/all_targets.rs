@@ -2,6 +2,7 @@
 //! by being there. `cargo test -p formats all_targets -- --nocapture` prints a line for each.
 
 use formats::gamelist::{self, Dialect};
+use formats::hyperspin;
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
@@ -93,6 +94,10 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
             match list.rsplit_once('.') {
+                Some((_, "xml")) if target.writer == Writer::Hyperspin => {
+                    let game = "<game name=\"mine\"><description>Mine</description></game>";
+                    add(&list, &format!("<menu>\n  {game}\n</menu>"))
+                }
                 Some((_, "xml")) => add(
                     &list,
                     "<gameList><game><path>./mine.zip</path><name>Mine</name><shelf>mine</shelf></game></gameList>",
@@ -133,6 +138,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
         Writer::Gamelist | Writer::ImgsFolder => {
             let list = gamelist::read(bytes, Dialect::of(&target.product)).unwrap();
             list.entries.into_iter().map(|entry| entry.file).collect()
+        }
+        Writer::Hyperspin => {
+            let entries = hyperspin::read(bytes).unwrap().entries;
+            entries.into_iter().map(|entry| entry.name).collect()
         }
         Writer::Playlist => {
             let start = format!("{root}/{roms}/");
@@ -220,6 +229,7 @@ fn broken_promise(target: &Target) -> Option<String> {
                 let title = &game.fields[&Field::Title];
                 (name, !title.is_empty() && *title != minui::display_name(name))
             }
+            Writer::Hyperspin => (entry.rsplit_once('.').unwrap().0, true),
             _ => (entry, !target.lists.is_empty()),
         };
         let count = found.iter().filter(|other| *other == name).count();

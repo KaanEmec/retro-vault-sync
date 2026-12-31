@@ -2,7 +2,14 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 40 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 42 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+
+## [Launchers for arcade cabinets](devices/cabinets.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [HyperSpin 1](devices/cabinets.md#hyperspin-1) | Windows | 1 | Not tried |
+| [HyperSpin 2](devices/cabinets.md#hyperspin-2) | Windows, Linux | 2.0.336 | Not tried |
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 

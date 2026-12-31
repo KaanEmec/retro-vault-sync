@@ -11,6 +11,7 @@ mod tests;
 pub(crate) mod xml;
 
 pub use dialect::Dialect;
+pub(crate) use dialect::{players, release_date};
 pub use merge::{render, with_pending_edits};
 
 use crate::model::Fields;
@@ -26,6 +27,8 @@ pub enum ListError {
     Broken { line: usize, problem: String },
     #[error("there is no <gameList> in it")]
     NoList,
+    #[error("there is no <menu> in it")]
+    NoMenu,
 }
 
 impl ListError {
