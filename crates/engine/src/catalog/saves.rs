@@ -32,6 +32,9 @@ pub(crate) struct Found {
     /// The managed file with its bytes.
     pub file: i64,
     pub sha256: String,
+    pub size: u64,
+    /// One byte over and over, as a new or deleted save holds.
+    pub blank: bool,
     pub release: Option<i64>,
     pub system: String,
     /// What the copies of this save share.
@@ -90,12 +93,15 @@ pub(crate) struct Undo {
     asked: Vec<i64>,
     /// What the place showed before, by where it was found. `None` where nothing was noted.
     seen: Vec<(String, Option<String>)>,
+    /// The newest copy of each slot that it changed, after. An answer since changed it when it
+    /// differs.
+    set: Vec<(String, i64)>,
 }
 
 const COPIES: &str =
     "SELECT saves.*, save_backups.came_from, save_backups.at, files.size, files.path,
-       EXISTS (SELECT 1 FROM questions q WHERE q.subject = 'save-changed:' || saves.id
-               AND q.state = 'open') AS asked
+       EXISTS (SELECT 1 FROM questions q WHERE q.grp = 'save-changed' AND q.state = 'open'
+               AND json_extract(q.proposal, '$.copy') = saves.id) AS asked
      FROM saves JOIN save_backups ON save_backups.id = saves.backup_id
        JOIN files ON files.id = saves.file_id";
 
@@ -184,13 +190,22 @@ impl Catalog {
                 let newest = self.newest(&save.slot)?;
                 // Without a note of what was there, the vault's copy counts as changed too.
                 let base = last.unwrap_or(&save.sha256);
+                let is_doubtful = |size: u64| {
+                    // Bytes that an older copy has: the save was put back, or the game started
+                    // over. A blank or much smaller save: it was deleted.
+                    !same.is_empty() || save.blank || save.size.saturating_mul(2) < size
+                };
                 match newest {
-                    Some((id, _)) if id == copy => {}
-                    // A save of no single game is only ever found at one place.
-                    Some((_, sha256)) if sha256 != *base && save.release.is_some() => {
+                    Some((id, ..)) if id == copy => {}
+                    // A save of no single game is only ever found at one place, and its newest
+                    // copy stays until the person says otherwise.
+                    Some((_, sha256, size)) if sha256 != *base || is_doubtful(size) => {
+                        if save.release.is_none() {
+                            continue;
+                        }
                         let question = NewQuestion {
                             group: SAVE_CHANGED.into(),
-                            subject: format!("{SAVE_CHANGED}:{copy}"),
+                            subject: format!("{SAVE_CHANGED}:{copy}:{backup}"),
                             release: save.release,
                             proposal: Proposal::Save { copy },
                         };
@@ -198,9 +213,11 @@ impl Catalog {
                     }
                     old => {
                         if !undo.newest.iter().any(|(slot, _)| *slot == save.slot) {
-                            undo.newest.push((save.slot.clone(), old.map(|(id, _)| id)));
+                            undo.newest.push((save.slot.clone(), old.map(|(id, ..)| id)));
                         }
                         self.set_newest(&save.slot, Some(copy))?;
+                        undo.set.retain(|(slot, _)| *slot != save.slot);
+                        undo.set.push((save.slot.clone(), copy));
                     }
                 }
             }
@@ -218,11 +235,14 @@ impl Catalog {
         })
     }
 
-    fn newest(&self, slot: &str) -> Result<Option<(i64, String)>> {
-        let found =
-            self.rows("SELECT id, sha256 FROM saves WHERE slot = ?1 AND newest", [slot], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?;
+    /// The newest copy of a slot, with its fingerprint and size.
+    fn newest(&self, slot: &str) -> Result<Option<(i64, String, u64)>> {
+        let found = self.rows(
+            "SELECT saves.id, saves.sha256, files.size FROM saves
+               JOIN files ON files.id = saves.file_id WHERE slot = ?1 AND newest",
+            [slot],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
         Ok(found.into_iter().next())
     }
 
@@ -240,7 +260,7 @@ impl Catalog {
             self.rows("SELECT slot FROM saves WHERE id = ?1", [copy], |r| r.get(0))?;
         // Removed meanwhile.
         let Some(slot) = slots.into_iter().next() else { return Ok(()) };
-        let old = self.newest(&slot)?.map(|(id, _)| id);
+        let old = self.newest(&slot)?.map(|(id, ..)| id);
         before.newest_saves.push((slot.clone(), old));
         self.set_newest(&slot, Some(copy))
     }
@@ -345,6 +365,29 @@ impl Catalog {
         )
     }
 
+    /// Refused when an answer changed what a backup did: Undo would take it back too.
+    pub(crate) fn check_undo_backup(&self, backup: i64) -> Result<()> {
+        let found: Vec<String> =
+            self.rows("SELECT undo FROM save_backups WHERE id = ?1", [backup], |r| r.get(0))?;
+        let Some(undo) = found.first() else { return Ok(()) };
+        let undo: Undo = from_json(undo)?;
+        let answered = self.rows(
+            "SELECT 1 FROM questions WHERE state != 'open'
+               AND id IN (SELECT value FROM json_each(?1))",
+            [id_list(&undo.asked)],
+            |_| Ok(()),
+        )?;
+        let mut changed = !answered.is_empty();
+        for (slot, copy) in &undo.set {
+            changed |= self.newest(slot)?.map(|(id, ..)| id) != Some(*copy);
+        }
+        if changed {
+            let why = "an answer or a removal since changed which copy of a save is the newest";
+            return Err(crate::Error::Refused(why.into()));
+        }
+        Ok(())
+    }
+
     /// Takes back a backup: its copies and questions go, and each save gets its newest copy from
     /// before. What the place showed is forgotten too, so that the next backup copies a save
     /// that is still there again: a copy too many costs only space. One that is gone already
@@ -411,11 +454,10 @@ impl Catalog {
 
     /// Deletes copies with the questions about them.
     fn forget_copies(&self, copies: &[i64]) -> Result<()> {
-        let subjects: Vec<String> =
-            copies.iter().map(|copy| format!("{SAVE_CHANGED}:{copy}")).collect();
         self.execute(
-            "DELETE FROM questions WHERE subject IN (SELECT value FROM json_each(?1))",
-            [serde_json::Value::from(subjects).to_string()],
+            "DELETE FROM questions WHERE grp = ?2
+               AND json_extract(proposal, '$.copy') IN (SELECT value FROM json_each(?1))",
+            (id_list(copies), SAVE_CHANGED),
         )?;
         self.execute(
             "DELETE FROM saves WHERE id IN (SELECT value FROM json_each(?1))",

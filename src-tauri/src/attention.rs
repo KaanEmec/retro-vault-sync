@@ -345,8 +345,9 @@ fn question(
                 file_id: None,
                 source: None,
             });
-            let evidence = "The save changed there and at another place since the last backup. \
-                            Both copies stay in the vault.";
+            let evidence = "This copy may not be the newer one: the save changed at another \
+                            place too, or it was put back, deleted or started over. Both copies \
+                            stay in the vault.";
             ("save", newest.map(side), incoming, evidence)
         }
     };

@@ -360,8 +360,12 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         // Read before planning, so that a change made meanwhile isn't taken as in the plan.
         let changes = app.changes.load(Ordering::Relaxed);
         let planned = request::make_plans(app, &vault, &requests, progress)?;
-        let brought = changes_back::from_plans(&vault, &planned.0.plans, progress)?;
-        let saves = export_saves::back_up(&vault, &planned.0.plans, progress)?;
+        let plans = &planned.0.plans;
+        // The card's record is read once, for the changes and the saves.
+        let lists = changes_back::Lists::read(&vault, plans, progress)?;
+        let brought = changes_back::take(&vault, plans, &lists, progress)?;
+        let saves = export_saves::back_up(&vault, plans, &lists.old_names, progress)?;
+        drop(lists);
         let saves = saves::backup_of(&vault, destination_id, saves)?;
         let brought = (brought, Some(saves));
         if !brought.0.changed_vault() {

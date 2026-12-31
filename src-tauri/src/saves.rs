@@ -28,8 +28,10 @@ pub struct SavesBackup {
     pub states: bool,
     /// Save states left there, as the person asked.
     pub states_left: usize,
-    /// Files that couldn't be read.
+    /// Files that couldn't be read or copied. The next update tries again.
     pub unreadable: Vec<String>,
+    /// How much more room the vault's drive needs. Then no save was copied.
+    pub missing_bytes: u64,
     /// Games whose saves there have an older name, which the update changes.
     pub renamed: Vec<RenamedSave>,
     /// Folders left out, because no source settles which saves they hold.
@@ -87,6 +89,7 @@ pub fn backup_of(vault: &Vault, destination: i64, back: SavesBack) -> Result<Sav
         states: vault.catalog.save_states(destination)?,
         states_left: back.backup.states_left,
         unreadable: back.backup.unreadable,
+        missing_bytes: back.backup.missing_bytes,
         renamed: renamed
             .iter()
             .map(|(game, save)| RenamedSave {

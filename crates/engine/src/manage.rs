@@ -136,6 +136,7 @@ pub fn undo_backup(vault: &Vault, backup: i64) -> Result<()> {
     if vault.catalog.last_backup()? != Some(backup) {
         return Err(Error::Refused("a later backup of saves came after this one".into()));
     }
+    vault.catalog.check_undo_backup(backup)?;
     let (_, files) = vault.catalog.backup_files(backup)?;
     let folder = format!("Undone backup {}", vault.catalog.time_for_name(0)?);
     remove_saves(vault, files, folder, SavesGone::Backup(backup))

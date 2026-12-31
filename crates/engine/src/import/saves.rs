@@ -17,7 +17,7 @@ use std::path::PathBuf;
 const PS1_CARD: u64 = 131_072;
 
 /// Folders that emulators and launchers use for nothing else, in lower case.
-const FOLDERS: &[&str] = &[
+pub(crate) const FOLDERS: &[&str] = &[
     "saves",
     "save",
     "savefiles",
@@ -137,7 +137,8 @@ pub(super) fn back_up(
     vault: &Vault,
     source: &Source,
     source_id: i64,
-    names: &Names,
+    names: Names,
+    states: bool,
     progress: &dyn Progress,
 ) -> Result<Backup> {
     let root = PathBuf::from(source.root());
@@ -158,5 +159,8 @@ pub(super) fn back_up(
         _ => product.to_string(),
     };
     let origin = format!("source:{source_id}");
-    crate::saves::back_up(vault, &origin, &came_from, &candidates, names, true, progress)
+    let room = crate::drive::drive_of(vault.root()).ok().and_then(|drive| drive.space);
+    let room = room.map(|space| space.free);
+    let names = |_| Ok(names);
+    crate::saves::back_up(vault, &origin, &came_from, &candidates, names, states, room, progress)
 }

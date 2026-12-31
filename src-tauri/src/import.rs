@@ -68,6 +68,9 @@ pub struct ImportChoices {
     pub rest: BTreeMap<String, CompareAnswer>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub limit: Option<ImportLimit>,
+    /// Save states stay at the source.
+    #[serde(default)]
+    pub leave_states: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -138,6 +141,7 @@ impl ImportChoices {
             answers: Vec::new(),
             rest: BTreeMap::new(),
             limit: None,
+            leave_states: remembered.leave_states,
         }
     }
 
@@ -203,6 +207,7 @@ impl ImportChoices {
             left_out: self.left_out.clone(),
             // From what Check matches showed, when the import starts.
             same_files: BTreeSet::new(),
+            leave_states: self.leave_states,
         })
     }
 }

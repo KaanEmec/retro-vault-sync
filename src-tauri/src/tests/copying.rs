@@ -624,6 +624,53 @@ fn an_update_review_backs_up_the_saves_on_the_card_and_shows_them_in_game_detail
     assert!(before.diff(&Snapshot::take(&card)).is_empty(), "the card changed");
 }
 
+#[test]
+fn a_save_put_back_to_an_older_copy_is_a_question_in_needs_attention() {
+    let (desk, destination) = card_with_two_apps();
+    let card = desk.path("card");
+    let saves = card.join(".config/retroarch/saves");
+    let games = fs::read_dir(card.join("ROMs")).unwrap().map(|entry| entry.unwrap().path());
+    let games = games.flat_map(|console| fs::read_dir(console).unwrap().map(|e| e.unwrap().path()));
+    let mut games: Vec<PathBuf> = games
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e != "xml"))
+        .collect();
+    games.sort();
+    let save = saves.join(format!("{}.srm", games[0].file_stem().unwrap().to_string_lossy()));
+    let mut game = None;
+    for bytes in [&b"level 1"[..], b"level 2", b"level 1"] {
+        fixtures::write(&saves, save.file_name().unwrap().to_str().unwrap(), bytes);
+        let update = plan_update(&desk.app, destination).unwrap().update.unwrap();
+        game = game.or(update.saves.unwrap().copies.first().and_then(|copy| copy.game_id));
+    }
+    let game = game.unwrap();
+    let newest = || {
+        let copies = crate::details::game_details(&desk.app, game).unwrap().saves;
+        copies.iter().map(|copy| copy.newest).collect::<Vec<bool>>()
+    };
+    assert_eq!(newest(), [true, false]);
+
+    let attention = crate::attention::attention(&desk.app, false).unwrap();
+    let group = attention.questions.iter().find(|group| group.kind == "save").unwrap();
+    let question = &group.questions[0];
+    assert_eq!(question.game.as_ref().map(|game| game.id), Some(game));
+    let sources =
+        (question.current.as_ref().unwrap().source.as_deref(), question.incoming.source.as_deref());
+    assert_eq!(sources, (Some("Card"), Some("Card")));
+    assert!(
+        question
+            .current
+            .as_ref()
+            .unwrap()
+            .text
+            .starts_with(save.file_name().unwrap().to_str().unwrap())
+    );
+    super::shapes::check("Question", question);
+
+    let accept = crate::attention::Answer::Accept;
+    crate::attention::answer_questions(&desk.app, vec![question.id], accept, None).unwrap();
+    assert_eq!(newest(), [false, true]);
+}
+
 /// The card of `remembered_card` with RetroArch beside ES-DE.
 fn card_with_two_apps() -> (Desk, i64) {
     let (desk, destination) = remembered_card();

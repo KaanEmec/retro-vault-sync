@@ -349,12 +349,15 @@ fn saves_work(
     for (at, stem) in stems.into_iter().take(saves).enumerate() {
         fs::write(folder.join(format!("{stem}.srm")), fixtures::bytes(at as u64, 8192))?;
     }
+    // An update review reads the card's record for the changes that come back, and the saves
+    // use it too.
+    let old = export::changes_back::Lists::read(vault, plans, &())?.old_names;
     let back = results.time("saves: back up 10,000 of 100,000 games", 60_000, 1, |_| {
-        Ok(export::saves::back_up(vault, plans, &())?)
+        Ok(export::saves::back_up(vault, plans, &old, &())?)
     })?;
     expect("saves copied", back.backup.recorded.copies.len(), saves)?;
     let again = results.time("saves: look again, nothing new", 30_000, 2, |_| {
-        Ok(export::saves::back_up(vault, plans, &())?)
+        Ok(export::saves::back_up(vault, plans, &old, &())?)
     })?;
     expect("saves copied again", (again.backup.found, again.backup.recorded.backup), (saves, None))
 }

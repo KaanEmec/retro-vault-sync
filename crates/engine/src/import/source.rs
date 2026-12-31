@@ -59,6 +59,8 @@ pub struct Source {
     /// Artwork whose game isn't certain.
     pub(super) loose: Vec<Loose>,
     pub(super) saves: Vec<PathBuf>,
+    /// The size of each of `saves`, in order.
+    pub(super) save_sizes: Vec<u64>,
     /// BIOS files and settings, wherever they lie.
     pub(super) system: system_files::Found,
     /// Files that nothing here knows.
@@ -192,6 +194,7 @@ impl Source {
             games: Vec::new(),
             loose: Vec::new(),
             saves: Vec::new(),
+            save_sizes: Vec::new(),
             system: system_files::Found::default(),
             unknown: Vec::new(),
             lists: Vec::new(),
@@ -245,6 +248,8 @@ impl Source {
         source.saves.extend(saves::in_own_folders(&source.request.found, progress)?);
         source.saves.sort();
         source.saves.dedup();
+        let size = |save: &PathBuf| std::fs::metadata(save).map_or(0, |about| about.len());
+        source.save_sizes = source.saves.iter().map(size).collect();
         // Last, because the games above can still be taken away.
         source.link_needed();
         source.lists = source.lists();

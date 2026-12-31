@@ -96,13 +96,13 @@ fn saves_of_es_de_with_retroarch_come_into_the_vault_and_the_card_stays_as_it_wa
     assert_eq!(card.bytes(battery), b"orbit battery");
     assert_eq!(battery.came_from, "Handheld");
     assert_eq!(battery.found_at, ".config/retroarch/saves/Orbit.srm");
-    assert!(battery.path.starts_with(&format!("saves/gba/{}/", card.orbit)), "{}", battery.path);
+    let sha256 = crate::hash::sha256_of(b"orbit battery");
+    assert_eq!(battery.path, format!("saves/{}/{}", &sha256[..2], &sha256[..16]));
     assert!(card.copies(card.kite).is_empty());
     // Kept as one of no single game.
     let all = card.vault.catalog.backup_copies(recorded.backup.unwrap()).unwrap();
     let stranger = all.iter().find(|copy| copy.name == "Stranger.srm").unwrap();
-    assert_eq!(stranger.release, None);
-    assert!(stranger.path.starts_with("saves/unknown/cards/Stranger/"), "{}", stranger.path);
+    assert_eq!((stranger.release, stranger.system.as_str()), (None, "unknown"));
 
     // Nothing changed there: nothing new, and no backup to undo.
     let again = card.bring();
@@ -161,10 +161,135 @@ fn saves_changed_twice_keep_every_copy_and_the_last_one_is_the_newest() {
     assert_eq!(bytes, [b"level 3".to_vec(), b"level 2".to_vec(), b"level 1".to_vec()]);
     assert_eq!(card.newest(card.orbit), [true, false, false]);
 
-    // Back to bytes that the vault has: no copy is added, and that one is the newest again.
+    // Back to bytes of an older copy: the save was put back, or the game started over. No copy
+    // is added, and a question asks whether that one is the newest now.
     card.play("roms/gba/Orbit.srm", b"level 2");
-    assert!(card.bring().backup.recorded.copies.is_empty());
+    let back = card.bring();
+    assert_eq!((back.backup.recorded.copies.len(), back.backup.recorded.questions), (0, 1));
+    assert_eq!(card.newest(card.orbit), [true, false, false]);
+    let open = card.vault.catalog.questions(QuestionState::Open).unwrap();
+    card.vault.catalog.answer(&[open[0].id], QuestionState::Accepted).unwrap();
     assert_eq!(card.newest(card.orbit), [false, true, false]);
+}
+
+#[test]
+fn a_blank_or_much_smaller_save_is_a_question_and_the_newest_stays() {
+    let card = remembered("rocknix");
+    let played: Vec<u8> = (0..64).collect();
+    card.play("roms/gba/Orbit.srm", &played);
+    card.play("roms/gba/Kite.srm", &played);
+    card.bring();
+    // Deleted on the card, and the game made a new one.
+    card.play("roms/gba/Orbit.srm", &[0xFF; 64]);
+    card.play("roms/gba/Kite.srm", &played[..10]);
+    let back = card.bring();
+    assert_eq!((back.backup.recorded.copies.len(), back.backup.recorded.questions), (2, 2));
+    assert_eq!(card.newest(card.orbit), [false, true]);
+    assert_eq!(card.newest(card.kite), [false, true]);
+    assert_eq!(card.copies(card.orbit).iter().filter(|copy| copy.asked).count(), 1);
+}
+
+#[test]
+fn a_save_in_the_folder_of_another_console_is_no_save_of_a_game_of_this_name() {
+    let card = remembered("knulli");
+    card.play("saves/snes/Orbit.srm", b"another orbit");
+    card.play("saves/gba/Orbit.srm", b"this orbit");
+    let back = card.bring();
+    assert_eq!(back.backup.recorded.copies.len(), 2);
+    let copies = card.copies(card.orbit);
+    assert_eq!(copies.iter().map(|copy| card.bytes(copy)).collect::<Vec<_>>(), [b"this orbit"]);
+    let all = card.vault.catalog.backup_copies(back.backup.recorded.backup.unwrap()).unwrap();
+    let other = all.iter().find(|copy| copy.found_at == "saves/snes/Orbit.srm").unwrap();
+    assert_eq!((other.release, other.system.as_str()), (None, "snes"));
+}
+
+#[test]
+fn saves_of_two_cores_are_two_saves_of_the_game() {
+    let card = remembered("es-de-linux");
+    card.with_app("retroarch-linux");
+    card.play(".config/retroarch/saves/mGBA/Orbit.srm", b"mgba 1");
+    card.play(".config/retroarch/saves/gpSP/Orbit.srm", b"gpsp 1");
+    let back = card.bring();
+    assert_eq!((back.backup.recorded.copies.len(), back.backup.recorded.questions), (2, 0));
+    assert_eq!(card.newest(card.orbit), [true, true]);
+    card.play(".config/retroarch/saves/mGBA/Orbit.srm", b"mgba 2");
+    let back = card.bring();
+    assert_eq!((back.backup.recorded.copies.len(), back.backup.recorded.questions), (1, 0));
+    let copies = card.copies(card.orbit);
+    let newest: Vec<(&str, bool)> =
+        copies.iter().map(|copy| (copy.found_at.as_str(), copy.newest)).collect();
+    assert_eq!(
+        newest,
+        [
+            (".config/retroarch/saves/mGBA/Orbit.srm", true),
+            (".config/retroarch/saves/mGBA/Orbit.srm", false),
+            (".config/retroarch/saves/gpSP/Orbit.srm", true),
+        ]
+    );
+}
+
+#[test]
+fn a_save_that_cant_be_copied_is_named_and_the_others_come_into_the_vault() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Orbit.srm", b"orbit");
+    card.play("roms/gba/Kite.srm", b"kite");
+    // The vault's drive refuses the copy's folder.
+    let sha256 = crate::hash::sha256_of(b"orbit");
+    let blocked = card.vault.resolve(&format!("saves/{}", &sha256[..2])).unwrap();
+    fs::create_dir_all(blocked.parent().unwrap()).unwrap();
+    fs::write(&blocked, b"in the way").unwrap();
+    let back = card.bring();
+    assert_eq!(back.backup.unreadable, ["roms/gba/Orbit.srm"]);
+    assert_eq!((card.copies(card.orbit).len(), card.copies(card.kite).len()), (0, 1));
+
+    // The next backup tries again.
+    fs::remove_file(&blocked).unwrap();
+    let back = card.bring();
+    assert!(back.backup.unreadable.is_empty());
+    assert_eq!(card.copies(card.orbit).len(), 1);
+}
+
+#[test]
+fn saves_that_dont_fit_on_the_vaults_drive_are_named_and_none_is_copied() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Orbit.srm", b"orbit");
+    card.play("roms/gba/Kite.srm", b"kite");
+    let found = crate::saves::files_in(&card.card.join("roms"), "roms", &()).unwrap();
+    let names = |_| Ok(crate::saves::Names::default());
+    let back_up = |room| {
+        crate::saves::back_up(&card.vault, "source:1", "Card", &found, names, true, room, &())
+            .unwrap()
+    };
+    let back = back_up(Some(5));
+    assert_eq!((back.missing_bytes, back.unreadable.len(), back.recorded.backup), (4, 2, None));
+    let back = back_up(Some(9));
+    assert_eq!((back.missing_bytes, back.recorded.copies.len()), (0, 2));
+}
+
+#[test]
+fn two_games_with_the_same_bytes_share_a_file_named_after_neither() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Orbit.srm", &[0xFF; 32]);
+    card.play("roms/gba/Kite.srm", &[0xFF; 32]);
+    card.bring();
+    let (orbit, kite) = (&card.copies(card.orbit)[0], &card.copies(card.kite)[0]);
+    assert_eq!(orbit.path, kite.path);
+    assert!(!orbit.path.contains("Orbit") && !orbit.path.contains("Kite"), "{}", orbit.path);
+}
+
+#[test]
+fn a_backup_cant_be_undone_after_an_answer_about_its_saves() {
+    let card = remembered("rocknix");
+    let other = card.dir.path().join("other");
+    let second = export_to(&card.vault, &other, "rocknix", "Deck");
+    card.play("roms/gba/Orbit.srm", b"played on the handheld");
+    card.bring();
+    fixtures::write(&other, "roms/gba/Orbit.srm", b"played on the deck");
+    let backup = bring(&card.vault, second, &()).unwrap().backup.recorded.backup.unwrap();
+    let open = card.vault.catalog.questions(QuestionState::Open).unwrap();
+    card.vault.catalog.answer(&[open[0].id], QuestionState::Accepted).unwrap();
+    assert!(undo_backup(&card.vault, backup).is_err());
+    assert_eq!(card.newest(card.orbit), [true, false]);
 }
 
 #[test]

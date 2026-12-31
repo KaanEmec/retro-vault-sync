@@ -222,11 +222,13 @@ impl<'a> Run<'a> {
         self.commit()?;
         self.system_files()?;
 
-        self.report.saves = plan::saves(self.source);
+        self.report.saves = plan::saves(self.source, self.choices);
         if let Some(saves) = &mut self.report.saves {
             let names = saves::names(self.source, &self.entries, self.choices);
             let quiet = Quiet(self.meter.progress);
-            let backup = saves::back_up(self.vault, self.source, self.source_id, &names, &quiet)?;
+            let states = !self.choices.leave_states;
+            let (vault, source) = (self.vault, self.source);
+            let backup = saves::back_up(vault, source, self.source_id, names, states, &quiet)?;
             saves.in_vault = backup.found - backup.unreadable.len();
         }
         self.report.notes = plan::other_notes(self.source);
