@@ -332,6 +332,7 @@ const HANDHELDS: [&str; 9] = [
 ];
 const CABINETS: [&str; 2] = ["hyperspin", "retrofe"];
 const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
+const ANDROID_LAUNCHERS: [&str; 1] = ["daijisho"];
 const PEGASUS: [&str; 2] = ["pegasus", "pegasus-android"];
 
 #[test]
@@ -361,6 +362,11 @@ fn cabinet_launchers_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn android_launchers_lose_only_what_the_report_names() {
+    all_there_and_back(&ANDROID_LAUNCHERS);
+}
+
+#[test]
 fn pegasus_loses_only_what_the_report_names() {
     all_there_and_back(&PEGASUS);
 }
@@ -373,6 +379,7 @@ fn every_target_is_read_back_or_has_no_reader_yet() {
         &HANDHELDS,
         &MINUI_AND_MUOS,
         &CABINETS,
+        &ANDROID_LAUNCHERS,
         &PEGASUS,
         &["folders"],
     ];

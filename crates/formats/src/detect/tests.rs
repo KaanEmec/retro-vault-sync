@@ -68,6 +68,7 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["CLV-P-ABCDE/CLV-P-ABCDE.desktop"], "hakchi", "CLV-P-ABCDE"),
     (&["tico/roms/snes/"], "tico", "tico"),
     (&["RetroPass.xml"], "retropass", ""),
+    (&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/"], "daijisho", "Daijisho-import"),
     (&["ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"], "es-de", "ES-DE"),
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
@@ -173,6 +174,30 @@ fn of_two_launchers_in_one_folder_the_one_that_says_more_is_first() {
         add(folder.path(), signs_of(better));
         let found = detect(folder.path());
         assert_eq!(products(&found), [better, other]);
+    }
+}
+
+/// Daijisho's folders are a poorer copy of the same library: no ratings, players or dates.
+#[test]
+fn es_de_on_one_card_with_daijisho_is_the_library() {
+    let card = library(&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba", "Daijisho-import/gba"] {
+        let found = first(&card.path().join(chosen));
+        assert_eq!((&*found.product, &*found.root), ("daijisho", card.path()), "{chosen}");
+        assert_eq!(readable(&card.path().join(chosen)).1, [], "{chosen}");
+    }
+    add(card.path(), signs_of("es-de"));
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let (taken, others) = readable(&card.path().join(chosen));
+        assert_eq!((&*taken.product, products(&others)), ("es-de", vec!["daijisho"]), "{chosen}");
+        assert_eq!(others[0].targets, ["daijisho"], "{chosen}");
+    }
+    let card = library(signs_of("retroarch"));
+    add(card.path(), &["Daijisho-import/gba/gamelist.xml", "ROMs/gba/Orbit.gba"]);
+    for chosen in ["", "ROMs", "ROMs/gba"] {
+        let (taken, others) = readable(&card.path().join(chosen));
+        let expected = ("daijisho", vec!["retroarch"]);
+        assert_eq!((&*taken.product, products(&others)), expected, "{chosen}");
     }
 }
 
