@@ -1,0 +1,224 @@
+//! A HyperSpin folder as the research card describes it, with invented games.
+
+use super::*;
+use crate::detect::detect;
+use fixtures::write;
+use std::fs;
+use tempfile::{TempDir, tempdir};
+
+const SNES: &str = "Super Nintendo Entertainment System";
+
+/// The list of the card, with one bare `&` and one game that is switched off.
+const LIST: &str = r#"<menu>
+  <header>
+    <listname>Super Nintendo Entertainment System</listname>
+    <lastlistupdate>12/01/2026</lastlistupdate>
+    <listversion>1.0</listversion>
+    <exporterversion>1.0</exporterversion>
+  </header>
+  <game name="Star Otter (USA)" index="true" image="s">
+    <description>Star Otter</description>
+    <cloneof></cloneof>
+    <crc>1A2B3C4D</crc>
+    <manufacturer>Fable Soft</manufacturer>
+    <year>1993</year>
+    <genre>Platform</genre>
+    <rating>ESRB - E (Everyone)</rating>
+    <enabled>Yes</enabled>
+  </game>
+  <game name="Tide (Europe)" index="true" image="t">
+    <description>Tide & Moss</description>
+    <enabled>No</enabled>
+  </game>
+</menu>
+"#;
+
+fn hyperspin(files: &[(&str, &str)]) -> (TempDir, PathBuf) {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("HyperSpin");
+    let menu = "<menu><game name=\"Super Nintendo Entertainment System\"></game></menu>";
+    write(&root, "HyperSpin.exe", b"");
+    write(&root, "Settings/Settings.ini", b"");
+    write(&root, "Media/Main Menu/Images/Wheel/x.png", b"x");
+    write(&root, "Databases/Main Menu/Main Menu.xml", menu.as_bytes());
+    files.iter().for_each(|(path, text)| write(&root, path, text.as_bytes()));
+    (dir, root)
+}
+
+fn found(root: &Path) -> Found {
+    let found = detect(root).remove(0);
+    assert_eq!((&*found.product, &*found.targets), ("hyperspin", &["hyperspin".to_string()][..]));
+    found
+}
+
+fn read_all(root: &Path) -> SourceLibrary {
+    super::super::read(&found(root)).unwrap()
+}
+
+fn list(games: &[&str]) -> String {
+    let games = games.iter().map(|name| format!("<game name=\"{name}\"/>"));
+    format!("<menu>{}</menu>", games.collect::<String>())
+}
+
+fn codes(library: &SourceLibrary) -> Vec<&str> {
+    library.notes.iter().map(|note| note.code.as_str()).collect()
+}
+
+#[test]
+fn the_hyperspin_fixture_gives_two_games_one_hidden_and_one_warning() {
+    let (_dir, root) = hyperspin(&[
+        (&format!("Databases/{SNES}/{SNES}.xml"), LIST),
+        (&format!("Databases/{SNES}/favorites.txt"), "tide (europe)\r\n"),
+        (&format!("Roms/{SNES}/Star Otter (USA).sfc"), "game"),
+        (&format!("Roms/{SNES}/Tide (Europe).zip"), "game"),
+        (&format!("Media/{SNES}/Images/Wheel/star otter (usa).PNG"), "logo"),
+        (&format!("Media/{SNES}/Images/Artwork1/Star Otter (USA).png"), "box"),
+        (&format!("Media/{SNES}/Images/Artwork1/Tide (Europe).png"), "box"),
+        (&format!("Media/{SNES}/Video/Star Otter (USA).mp4"), "video"),
+    ]);
+    let library = read_all(&root);
+    assert_eq!(codes(&library), ["repaired-list"]);
+    let [system] = &library.systems[..] else { panic!("{:?}", library.systems) };
+    assert_eq!((&*system.folder, system.system.as_deref()), (SNES, Some("snes")));
+    let [otter, tide] = &library.entries[..] else { panic!("{:?}", library.entries) };
+    assert_eq!(otter.key, format!("{SNES}/Star Otter (USA).sfc"));
+    assert_eq!(otter.path, root.join(format!("Roms/{SNES}/Star Otter (USA).sfc")));
+    assert_eq!(otter.fields[&Field::Title], "Star Otter");
+    assert_eq!(otter.fields.get(&Field::Hidden), None);
+    let media: Vec<(MediaType, bool)> =
+        otter.media.iter().map(|media| (media.kind, media.guessed)).collect();
+    let expected = [(MediaType::Logo, false), (MediaType::Other, true), (MediaType::Video, false)];
+    assert_eq!(media, expected);
+    assert_eq!(tide.fields[&Field::Title], "Tide & Moss");
+    assert_eq!(tide.fields[&Field::Hidden], "true");
+    assert_eq!(tide.fields[&Field::Favorite], "true");
+    // Nothing says what the folder shows, so it is one question for both games.
+    let [artwork] = &library.unnamed[..] else { panic!("{:?}", library.unnamed) };
+    assert_eq!((&*artwork.folder, &*artwork.name), (SNES, "Artwork1"));
+    let is_inside =
+        |entry: &SourceEntry| entry.media.iter().any(|media| media.path.starts_with(&artwork.path));
+    assert!(library.entries.iter().all(is_inside));
+}
+
+#[test]
+fn hyperspin_games_lie_where_rocketlauncher_or_the_settings_say() {
+    let (dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit", "drift"])),
+        ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Moss"])),
+        ("Databases/Sony PlayStation/Sony PlayStation.xml", &list(&["Voyage"])),
+        ("RocketLauncher/Settings/MAME/Emulators.ini", "[ROMS]\nRom_Path=..\\Sets|..\\More\\\n"),
+        (
+            "Settings/Sega Genesis.ini",
+            "[exe info]\r\nrompath=..\\Games\\MD\\\r\nromextension=bin,zip",
+        ),
+        ("Sets/orbit.zip", "a"),
+        ("More/drift.zip", "b"),
+        ("Roms/Sony PlayStation/Voyage.m3u", "Voyage.cue"),
+        ("Roms/Sony PlayStation/Voyage.cue", "c"),
+    ]);
+    write(dir.path(), "Games/MD/Moss.zip", b"d");
+    write(dir.path(), "Games/MD/Moss.bin", b"e");
+    let library = read_all(&root);
+    let keys: Vec<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
+    let expected = [
+        "MAME/orbit.zip",
+        "MAME (2)/drift.zip",
+        "Sega Genesis/Moss.bin",
+        "Sony PlayStation/Voyage.m3u",
+    ];
+    assert_eq!(keys.iter().collect::<HashSet<_>>(), expected.iter().collect::<HashSet<_>>());
+    let systems: Vec<Option<&str>> =
+        library.systems.iter().map(|system| system.system.as_deref()).collect();
+    assert_eq!(systems, [Some("mame"), Some("mame"), Some("megadrive"), Some("psx")]);
+    assert_eq!(codes(&library), [""; 0]);
+}
+
+#[test]
+fn hyperspin_asks_once_for_games_on_a_drive_that_is_not_here() {
+    let ini = |name: &str| format!("[exe info]\nrompath=Q:\\Arcade\\Games\\{name}\\\n");
+    let (dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit"])),
+        ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Moss"])),
+        ("Settings/MAME.ini", &ini("MAME")),
+        ("Settings/Sega Genesis.ini", &ini("MD")),
+    ]);
+    let mut found = found(&root);
+    let Err(ReadError::FolderMissing { holds, configured, .. }) = super::super::read(&found) else {
+        panic!("no question")
+    };
+    assert_eq!((holds, &*configured), ("games", "Q:\\Arcade\\Games\\MAME\\"));
+    write(dir.path(), "Copy/Games/MAME/orbit.zip", b"a");
+    write(dir.path(), "Copy/Games/MD/Moss.bin", b"b");
+    found.moved.insert(configured, dir.path().join("Copy/Games/MAME"));
+    let library = super::super::read(&found).unwrap();
+    assert_eq!(library.entries.len(), 2, "{:?}", library.notes);
+
+    // One console more or less is no reason to stop.
+    fs::remove_dir_all(dir.path().join("Copy/Games/MD")).unwrap();
+    let library = super::super::read(&found).unwrap();
+    assert_eq!((library.entries.len(), codes(&library)), (1, vec!["list-without-folder"]));
+    assert_eq!(library.unfiled.len(), 1);
+}
+
+#[test]
+fn hyperspin_wheels_of_one_folder_are_one_console_and_a_collection() {
+    let (_dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit", "drift", "tide"])),
+        ("Databases/Capcom Classics/Capcom Classics.xml", &list(&["drift", "gone"])),
+        ("Media/MAME/Images/Wheel/drift.png", "a"),
+        ("Media/Capcom Classics/Images/Artwork2/drift.png", "b"),
+        ("Settings/Capcom Classics.ini", "[exe info]\nrompath=Roms\\MAME\n"),
+        ("Roms/MAME/orbit.zip", "a"),
+        ("Roms/MAME/drift.zip", "b"),
+        ("Roms/MAME/tide.zip", "c"),
+    ]);
+    let library = read_all(&root);
+    assert_eq!((library.systems.len(), library.entries.len()), (1, 3));
+    let [collection] = &library.collections[..] else { panic!("{:?}", library.collections) };
+    assert_eq!(collection.name, "Capcom Classics");
+    assert_eq!(collection.entries, ["MAME/drift.zip"]);
+    assert_eq!(collection.missing, ["gone"]);
+    assert_eq!(library.unnamed[0].folder, "Capcom Classics");
+    let drift = library.entries.iter().find(|entry| entry.key == "MAME/drift.zip").unwrap();
+    assert_eq!(drift.media.len(), 2);
+}
+
+#[test]
+fn hyperspin_says_what_it_left_out() {
+    let (_dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit", "gone"])),
+        ("Databases/MAME/Racing.xml", &list(&["orbit"])),
+        ("Databases/Sega Genesis/Sega Genesis.xml", "<menu><game>"),
+        ("Roms/MAME/orbit.zip", "a"),
+        ("Roms/MAME/unlisted.zip", "b"),
+        ("Roms/Sega Genesis/Moss.md", "c"),
+        ("Media/MAME/Images/Wheel/unlisted.png", "a"),
+        ("Media/MAME/Images/Wheel/nowhere.png", "a"),
+        ("Media/MAME/Themes/orbit.zip", "a"),
+    ]);
+    let library = read_all(&root);
+    let mut codes = codes(&library);
+    codes.sort();
+    let expected = [
+        "artwork-without-game",
+        "broken-list",
+        "entry-without-file",
+        "other-list",
+        "themes-left-out",
+    ];
+    assert_eq!(codes, expected);
+    let keys: Vec<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
+    assert_eq!(keys, ["MAME/orbit.zip", "MAME/unlisted.zip"]);
+    assert_eq!(library.unfiled[0].key, "MAME/gone");
+}
+
+#[test]
+fn hyperspin_2_is_recognised_by_its_folders_and_its_database_is_not_read() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "Media/Sega Genesis/Logos - Game/Moss.png", b"a");
+    let found = detect(dir.path()).remove(0);
+    assert_eq!((&*found.product, found.can_read), ("hyperspin-2", false));
+    let home = tempdir().unwrap();
+    write(home.path(), ".HyperHQ/main.hsdata", b"private");
+    assert_eq!(detect(home.path()).remove(0).product, "hyperspin-2");
+}

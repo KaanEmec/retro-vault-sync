@@ -260,6 +260,11 @@ impl Art {
         }
     }
 
+    /// The paths without type, in lower case.
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
+    }
+
     pub fn get(&self, key: &str) -> Option<&Path> {
         self.0.get(&key.to_lowercase()).map(PathBuf::as_path)
     }

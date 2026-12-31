@@ -7,6 +7,7 @@ pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
+mod hyperspin;
 pub mod minui;
 pub mod muos;
 
@@ -50,6 +51,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
+        "hyperspin" => hyperspin::read,
         _ => return None,
     })
 }

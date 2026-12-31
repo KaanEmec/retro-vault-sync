@@ -131,6 +131,10 @@ pub struct SourceLibrary {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unfiled: Vec<SourceEntry>,
     pub collections: Vec<SourceCollection>,
+    /// Folders of pictures whose name doesn't say what they show. The person is asked once for
+    /// each, and until then its pictures are [`MediaType::Other`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unnamed: Vec<UnnamedArtwork>,
     /// The game lists that the launcher uses, when it can keep them outside its folders of games.
     #[serde(default)]
     pub lists: Vec<PathBuf>,
@@ -175,6 +179,16 @@ pub struct SourceMedia {
     /// The source doesn't say what the picture shows, so the kind is a guess.
     #[serde(default)]
     pub guessed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnnamedArtwork {
+    /// The console it belongs to, as the launcher names it.
+    pub folder: String,
+    /// The launcher's own name, such as `Artwork1`.
+    pub name: String,
+    /// Every picture in here has the kind that the person chooses.
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

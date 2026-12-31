@@ -196,14 +196,14 @@ fn retrodeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
 }
 
 /// Finds folders that the settings of another computer may name.
-struct Places<'a> {
-    found: &'a Found,
+pub(in crate::read) struct Places<'a> {
+    pub found: &'a Found,
     /// What `~` stands for.
-    home: &'a Path,
+    pub home: &'a Path,
 }
 
 impl Places<'_> {
-    fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
+    pub fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
         self.known(configured).ok_or_else(|| ReadError::FolderMissing {
             holds,
             configured: configured.into(),
@@ -219,7 +219,7 @@ impl Places<'_> {
         self.locate("artwork", configured).map(Some)
     }
 
-    fn known(&self, configured: &str) -> Option<PathBuf> {
+    pub fn known(&self, configured: &str) -> Option<PathBuf> {
         let moved = &self.found.moved;
         let answers = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
         first_folder(moved.get(configured).cloned())
