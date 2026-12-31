@@ -195,7 +195,7 @@ fn pegasus_beside_another_launcher_is_named_only_for_its_settings() {
         &["config/game_dirs.txt", "pegasus-fe.exe"],
     ] {
         assert_eq!(beside("es-de", settings), ("es-de".into(), pegasus()), "{settings:?}");
-        // RetroArch's folder can't be read, and Pegasus can.
+        // Pegasus starts RetroArch, so its lists come first.
         let expected = ("pegasus".into(), vec!["retroarch".into()]);
         assert_eq!(beside("retroarch", settings), expected, "{settings:?}");
     }
