@@ -331,14 +331,45 @@ fn destination_update_that_stops_anywhere_goes_on_and_removes_only_what_it_was_t
 
 #[test]
 fn destination_update_keeps_the_games_that_a_launchers_menu_list_would_still_show() {
-    let card = remembered("retroarch-linux");
-    card.leave_out(card.kite);
-    let plan = card.plan(&[card.kite]);
-    assert_eq!((plan.gone.len(), plan.gone[0].remove), (1, false));
-    assert!(plan.notices.contains(&Notice::StayListed { games: 1 }));
-    assert!(plan.is_up_to_date());
-    write(&card.vault, plan, &()).unwrap();
-    assert!(card.has(KITE));
+    for target in ["retroarch-linux", "launchbox", "hyperspin", "attract-mode"] {
+        let card = remembered(target);
+        card.leave_out(card.kite);
+        let plan = card.plan(&[card.kite]);
+        assert_eq!((plan.gone.len(), plan.gone[0].remove), (1, false), "{target}");
+        assert!(plan.notices.contains(&Notice::StayListed { games: 1 }), "{target}");
+        assert!(plan.is_up_to_date(), "{target}: {:#?}", plan.files);
+        let files = plan.gone[0].files.clone();
+        assert!(files.iter().any(|file| file.ends_with("Kite.gba")), "{target}: {files:?}");
+        write(&card.vault, plan, &()).unwrap();
+        assert!(files.iter().all(|file| card.has(file)), "{target}");
+    }
+}
+
+#[test]
+fn destination_update_without_changes_writes_nothing_for_any_kind_of_list() {
+    let targets = [
+        "launchbox",
+        "hyperspin",
+        "retrofe",
+        "attract-mode",
+        "pegasus",
+        "daijisho",
+        "cannoli",
+        "romm",
+        "recalbox-9",
+        "recalbox-10.1",
+        "ludo",
+        "openemu",
+    ];
+    for target in targets {
+        let card = remembered(target);
+        let before = Snapshot::take(&card.card);
+        let plan = card.plan(&[]);
+        assert!(plan.is_up_to_date(), "{target}: {:#?}", plan.files);
+        assert_eq!((plan.gone.len(), plan.changed.len()), (0, 0), "{target}");
+        write(&card.vault, plan, &()).unwrap();
+        assert!(before.diff(&Snapshot::take(&card.card)).is_empty(), "{target}");
+    }
 }
 
 #[test]

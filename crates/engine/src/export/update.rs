@@ -22,6 +22,7 @@
 //! the root has to carry the token of the destination's last export before anything is planned
 //! or written.
 
+use super::apps::by_whole_path;
 use super::manifest::{Entry, Header, Owner, header};
 use super::places::{Places, common_rules};
 use super::records::Records;
@@ -201,7 +202,9 @@ fn can_remove(plan: &Plan) -> bool {
 }
 
 fn can_remove_from(target: &Target) -> bool {
-    !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager)
+    let shows_all =
+        matches!(target.writer, Writer::Launchbox | Writer::Hyperspin | Writer::AttractMode);
+    !shows_all && !by_whole_path(target)
 }
 
 /// What the plans of all apps at one destination have, for the comparison of each. Made once.
@@ -301,7 +304,7 @@ pub(super) fn compare(
     // of them that stay.
     let mut by_app: BTreeMap<&str, [Lines; 2]> = BTreeMap::new();
     for (at, manifest) in records.own().iter().enumerate() {
-        for entry in manifest.newest_all() {
+        for entry in manifest.newest_of_all() {
             let games = entry.games.split(' ').filter(|game| !game.is_empty());
             if !games.clone().all(|game| game.starts_with(&ours)) {
                 continue;
@@ -441,7 +444,7 @@ type Lines<'a> = Vec<(usize, &'a str)>;
 /// that keeps the person's edits.
 fn made_whole(app: &str, path: &str) -> bool {
     let Some(target) = rules::get(app) else { return false };
-    let is_menu = !can_remove_from(target) && target.lists.iter().any(|list| fits(list, path));
+    let is_menu = by_whole_path(target) && target.lists.iter().any(|list| fits(list, path));
     is_menu || target.game_lists.path.as_deref().is_some_and(|list| fits(list, path))
 }
 

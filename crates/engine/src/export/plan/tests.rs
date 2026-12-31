@@ -1,12 +1,16 @@
 use super::*;
+use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
+use crate::catalog::matches::{ANSWER, Match};
 use crate::catalog::releases::{NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::export::Scope;
-use crate::export::testing::{file, one_file, paths, planned, replace, single, whole};
+use crate::export::destinations::remember_export;
+use crate::export::testing::{file, one_file, paths, planned, replace, single, whole, write};
+use crate::export::update::requests;
 use crate::testing::{game, listed_file, media, part, put, vault, voyage};
 use fixtures::Snapshot;
-use formats::model::MediaType;
+use formats::model::{Field, MediaType};
 use std::fs;
 
 fn system_file(vault: &Vault, system: &str, name: &str) {
@@ -470,4 +474,204 @@ fn export_plan_never_reaches_into_steams_own_folder() {
         assert!(!real.starts_with(&steam_folder), "{}", real.display());
     }
     assert!(before.diff(&Snapshot::take(&steam_folder)).is_empty());
+}
+
+/// Says that the game database knows a game as `entry`, by this evidence.
+fn recognise(vault: &Vault, id: i64, algo: &str, entry: &str) {
+    let found = Match {
+        database: "invented".into(),
+        list: "invented".into(),
+        version: "1".into(),
+        entry: entry.into(),
+        algo: algo.into(),
+        verified: !["serial", "name", ANSWER].contains(&algo),
+    };
+    vault.catalog.set_match(id, &found).unwrap();
+}
+
+/// A game of one file with this name, which its bytes tell to be `entry`.
+fn recognised(vault: &Vault, system: &str, name: &str, entry: &str) -> i64 {
+    let file = put(vault, FileKind::Rom, &format!("roms/{system}/{name}"), name.as_bytes());
+    let parts = vec![part(name, file, Role::Entry)];
+    let id = vault.catalog.add_release(&NewRelease { parts, ..game(system, name) }).unwrap();
+    recognise(vault, id, "sha1", entry);
+    id
+}
+
+/// The file names of a whole export with the names of the game database.
+fn database_names(vault: &Vault, card: &std::path::Path, systems: &[&str]) -> Vec<String> {
+    let request = Request { database_names: true, ..whole("retroframe", card, systems) };
+    let plan = planned(vault, &request);
+    let mut names: Vec<_> =
+        paths(&plan).into_iter().map(|path| path.replace("ROMs/", "")).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn games_get_the_names_of_the_game_database_only_when_the_person_wants_them() {
+    let (dir, vault) = vault();
+    recognised(&vault, "gba", "orbit.gba", "Orbit (USA)");
+    // Another game has the name already.
+    recognised(&vault, "gba", "lander.gba", "Moon Lander");
+    single(&vault, "gba", "Moon Lander", "gba");
+
+    let own = ["Moon Lander", "lander", "orbit"];
+    let better = ["Moon Lander", "Orbit (USA)", "lander"];
+    // RESET Collection finds no artwork by itself.
+    for (target, wanted, names) in
+        [("retroframe", false, own), ("retroframe", true, better), ("reset-collection", true, own)]
+    {
+        let request = Request { database_names: wanted, ..whole(target, &card(&dir), &["gba"]) };
+        let plan = planned(&vault, &request);
+        let mut found = paths(&plan);
+        found.sort();
+        assert_eq!(found, names.map(|name| format!("ROMs/gba/{name}.gba")), "{target}");
+        let renamed = plan.files.iter().filter_map(|file| file.renamed_from.as_deref());
+        let expected: &[&str] = if names == better { &["orbit.gba"] } else { &[] };
+        assert_eq!(renamed.collect::<Vec<_>>(), expected);
+    }
+}
+
+/// A hack has the serial of the original, and a match by name knows nothing but the file name.
+#[test]
+fn a_database_name_needs_equal_bytes_or_the_answer_of_the_person() {
+    let (dir, vault) = vault();
+    for (name, algo) in [
+        ("a", "sha1"),
+        ("b", "md5"),
+        ("c", "crc32"),
+        ("d", ANSWER),
+        ("hack of e", "serial"),
+        ("maybe f", "name"),
+    ] {
+        let id = single(&vault, "gba", name, "gba");
+        recognise(&vault, id, algo, &format!("Game {name}"));
+    }
+    let names = ["Game a", "Game b", "Game c", "Game d", "hack of e", "maybe f"];
+    let expected = names.map(|name| format!("gba/{name}.gba"));
+    assert_eq!(database_names(&vault, &card(&dir), &["gba"]), expected);
+}
+
+#[test]
+fn database_names_never_leave_a_game_out() {
+    let (dir, vault) = vault();
+    // Two copies of one game, and two names that a card can't tell apart.
+    recognised(&vault, "gba", "voyage.gba", "Voyage (USA)");
+    recognised(&vault, "gba", "voyage copy.zip", "Voyage (USA)");
+    recognised(&vault, "gba", "turbo.gba", "Moss Kart: Turbo?");
+    recognised(&vault, "gba", "turbo 2.gba", "moss kart_ turbo_");
+    recognised(&vault, "gba", "tide.gba", "High Tide...");
+    // Another game goes out under the number that it has in the vault.
+    let file = put(&vault, FileKind::Rom, "roms/gba/Flight (2).gba", b"flight");
+    let parts = vec![part("Flight.gba", file, Role::Entry)];
+    vault.catalog.add_release(&NewRelease { parts, ..game("gba", "Flight") }).unwrap();
+    recognised(&vault, "gba", "bird.gba", "Flight (2)");
+    let names = [
+        "Flight (2).gba",
+        "High Tide....gba",
+        "bird.gba",
+        "turbo 2.gba",
+        "turbo.gba",
+        "voyage copy.zip",
+        "voyage.gba",
+    ];
+    let expected = names.map(|name| format!("gba/{name}"));
+    assert_eq!(database_names(&vault, &card(&dir), &["gba"]), expected);
+}
+
+#[test]
+fn a_database_name_keeps_the_type_of_the_file_whatever_it_looks_like() {
+    let (dir, vault) = vault();
+    recognised(&vault, "gba", "ORBIT", "Dr. Orbit (USA)");
+    recognised(&vault, "pico8", "moon.p8.png", "Moon (World)");
+    let names = database_names(&vault, &card(&dir), &["gba", "pico8"]);
+    assert_eq!(names, ["gba/Dr. Orbit (USA)", "pico8/Moon (World).p8.png"]);
+}
+
+/// Emulators find these by their names, or other files name them.
+#[test]
+fn games_that_live_by_their_file_names_get_no_database_name() {
+    let (dir, vault) = vault();
+    let files =
+        ["mame/kite.zip", "neogeo/orbit.zip", "psx/tide.m3u", "scummvm/fern.svm", "snes/star.msu"];
+    for file in files {
+        let (system, name) = file.split_once('/').unwrap();
+        recognised(&vault, system, name, "Another Name (USA)");
+    }
+    let systems = ["mame", "neogeo", "psx", "scummvm", "snes"];
+    assert_eq!(database_names(&vault, &card(&dir), &systems), files);
+}
+
+#[test]
+fn an_edited_title_shows_only_when_the_card_can_have_it_as_a_name() {
+    let (dir, vault) = vault();
+    for (name, title) in [("orbit.gba", "Orbit (USA)"), ("moss.gba", "Moss: Kart")] {
+        let id = recognised(&vault, "gba", name, title);
+        vault.catalog.edit(&[id], Field::Title, &Edit::Set(title.into())).unwrap();
+    }
+    for (wanted, text) in [(false, "2 edited titles won't show."), (true, "1 edited title")] {
+        let request =
+            Request { database_names: wanted, ..whole("retroframe", &card(&dir), &["gba"]) };
+        let plan = planned(&vault, &request);
+        assert!(plan.losses[0].text().starts_with(text), "{}", plan.losses[0].text());
+    }
+}
+
+#[test]
+fn games_that_are_there_under_another_name_are_counted_from_the_record() {
+    let (dir, vault) = vault();
+    for (name, entry) in [("orbit.gba", "Orbit (USA)"), ("kite.gba", "Kite (USA)")] {
+        recognised(&vault, "gba", name, entry);
+    }
+    single(&vault, "gba", "tide", "gba");
+    voyage(&vault);
+    let card = card(&dir);
+    let request =
+        |wanted| Request { database_names: wanted, ..whole("retroframe", &card, &["gba", "psx"]) };
+    let twice = |wanted| {
+        let plan = planned(&vault, &request(wanted));
+        plan.notices.into_iter().find(|notice| matches!(notice, Notice::OtherNames { .. }))
+    };
+    assert_eq!(twice(true), None, "nothing is there yet");
+    write(&vault, planned(&vault, &request(false)), &()).unwrap();
+    assert_eq!(twice(false), None);
+    let found = twice(true).unwrap();
+    assert_eq!(found, Notice::OtherNames { games: 2 });
+    assert!(found.text().starts_with("2 games are there under another name"));
+    write(&vault, planned(&vault, &request(true)), &()).unwrap();
+    // Both names are there now, whichever the next export uses.
+    assert_eq!((twice(true), twice(false)), (Some(found.clone()), Some(found)));
+    fs::remove_file(card.join("ROMs/gba/orbit.gba")).unwrap();
+    assert_eq!(twice(true), Some(Notice::OtherNames { games: 1 }));
+    fs::write(card.join("ROMs/gba/kite.gba"), "the person's own").unwrap();
+    assert_eq!(twice(true), None);
+}
+
+#[test]
+fn an_update_offers_the_file_under_the_old_name_instead_of_saying_that_it_stays() {
+    let (dir, vault) = vault();
+    let orbit = recognised(&vault, "gba", "orbit.gba", "Orbit (USA)");
+    let request = whole("retroframe", &card(&dir), &["gba"]);
+    let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
+    let destination = remember_export(&vault, operation, "Handheld").unwrap();
+    let update = requests(&vault, destination).unwrap().remove(0);
+    let plan = planned(&vault, &Request { database_names: true, ..update });
+    assert!(!plan.notices.iter().any(|notice| matches!(notice, Notice::OtherNames { .. })));
+    let [gone] = &plan.gone[..] else { panic!("{:?}", plan.gone) };
+    assert_eq!((gone.release, &gone.files[..]), (orbit, &["ROMs/gba/orbit.gba".to_string()][..]));
+}
+
+#[test]
+fn a_game_that_is_not_written_is_not_there_twice() {
+    let (dir, vault) = vault();
+    recognised(&vault, "gba", "orbit.gba", "Orbit (USA)");
+    let card = card(&dir);
+    let request =
+        |wanted| Request { database_names: wanted, ..whole("retroframe", &card, &["gba"]) };
+    write(&vault, planned(&vault, &request(false)), &()).unwrap();
+    fs::write(card.join("ROMs/gba/Orbit (USA).gba"), "the person's own").unwrap();
+    let plan = planned(&vault, &request(true));
+    assert_eq!(file(&plan, "ROMs/gba/Orbit (USA).gba").state, State::Conflicting);
+    assert!(!plan.notices.iter().any(|notice| matches!(notice, Notice::OtherNames { .. })));
 }

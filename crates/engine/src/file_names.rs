@@ -166,7 +166,8 @@ pub fn holds(name: &str, rules: &[FileSystem]) -> bool {
     !name.contains('/') && safe_name(name, rules) == name
 }
 
-fn safe_name(name: &str, rules: &[FileSystem]) -> String {
+/// One name as `rules` allow it.
+pub(crate) fn safe_name(name: &str, rules: &[FileSystem]) -> String {
     if matches!(name, "" | "." | "..") {
         return "_".into();
     }

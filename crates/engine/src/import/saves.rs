@@ -107,8 +107,11 @@ pub(super) struct OwnFolders {
 
 /// Saves outside the games' folders, in the places the rules name for the launcher.
 pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<OwnFolders> {
-    let targets: Vec<_> =
-        rules::all().iter().filter(|target| target.product == found.product).collect();
+    let targets: Vec<_> = rules::all()
+        .iter()
+        .filter(|target| target.product == found.product)
+        .filter(|target| found.targets.is_empty() || found.targets.contains(&target.id))
+        .collect();
     let mut folders: Vec<PathBuf> = targets
         .iter()
         .flat_map(|target| &target.saves)

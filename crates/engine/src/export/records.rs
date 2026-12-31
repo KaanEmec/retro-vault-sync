@@ -8,11 +8,12 @@
 use super::Reason;
 use super::manifest::{Entry, FOLDER, Manifest, Owner, with_app};
 use super::places::{Places, above};
+use super::{PlannedFile, State, What};
 use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
 use formats::rules::{self, Target};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -126,16 +127,41 @@ impl Records {
         &self.own
     }
 
+    /// Every file that an export put into the export root for a game.
+    pub fn of_exports(&self) -> impl Iterator<Item = &Entry> {
+        self.own[0].newest_of_all().filter(|entry| !entry.games.is_empty())
+    }
+
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         let (at, below) = self.places.split(path);
         self.own[at].newest(below)
+    }
+
+    /// How many of the planned games of one file are there under another name as well.
+    pub fn games_under_other_names(&self, files: &[PlannedFile]) -> usize {
+        let mut games: HashMap<&str, Vec<&str>> = HashMap::new();
+        let is_left_out = |state| matches!(state, State::Excluded | State::Conflicting);
+        for file in files.iter().filter(|f| f.what == What::Game && !is_left_out(f.state)) {
+            for game in file.games.split(' ') {
+                games.entry(game).or_default().push(&file.path);
+            }
+        }
+        let mut paths = vec![Vec::new(); self.own.len()];
+        for (game, files) in games {
+            if let [path] = files[..] {
+                let (at, below) = self.places.split(path);
+                paths[at].push((game, below));
+            }
+        }
+        let found = self.own.iter().zip(paths);
+        found.map(|(manifest, games)| manifest.games_under_other_names(&games)).sum()
     }
 
     /// The newest file that the app put at each path of the places, with the position of its
     /// place. Its path is below that place.
     pub fn entries(&self) -> impl Iterator<Item = (usize, &Entry)> {
         let own = self.own.iter().enumerate();
-        own.flat_map(|(at, manifest)| manifest.newest_all().map(move |entry| (at, entry)))
+        own.flat_map(|(at, manifest)| manifest.newest_of_all().map(move |entry| (at, entry)))
     }
 
     pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {

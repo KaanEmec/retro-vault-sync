@@ -1,0 +1,80 @@
+# The export root is the share: `/recalbox/share` on the device, the `recalbox` folder of an external drive.
+# Artwork is bound by its tag only. Recalbox finds nothing by file name.
+# From 10.0 favourites, play counts and emulator choices are kept in `gamelist-userdata.ini` beside each list, and win over the list.
+# Recalbox writes its lists again from memory, so tags it doesn't know are lost there. Our own values stay in the vault.
+# `.recalbox.conf` files beside the games can choose another emulator, and win over both.
+id = "recalbox-10.1"
+name = "Recalbox 10.1 or later"
+product = "recalbox"
+writer = "gamelist"
+runs_on = ["card"]
+version = "10.1.2"
+sources = [
+  "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/games/MetadataDescriptor.cpp",
+  "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/systems/SystemData.cpp",
+  "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/emulators/EmulatorManager.cpp",
+  "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/board/recalbox/fsoverlay/etc/init.d/S12populateshare",
+  "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/RELEASE-NOTES.md",
+  "https://gitlab.com/recalbox/recalbox/-/tree/10.1.2",
+  "https://wiki.recalbox.com/en/home",
+]
+folders = "recalbox"
+game_lists = { none = "Recalbox makes its collections by itself from the details of the games, and reads none from a file." }
+lists = ["roms/{folder}/gamelist.xml"]
+bios = "bios"
+saves = ["saves"]
+retroarch = "system/.config/retroarch"
+before = ["Turn Recalbox off before you take its drive out, or export over the network with no game running."]
+steps = ["Start Recalbox. If it was running, let it read the lists again when it asks."]
+help = [
+  "Recalbox shows only consoles that the board can run.",
+  "Recalbox shows a picture only when the list names it. It doesn't look for one by file name.",
+  "Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.",
+  "Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.",
+]
+not_established = [
+  "Whether WebP pictures and videos other than MP4 are shown.",
+  "Whether an upgrade from 10.0 turns the cover in thumbnail into box. The 10.1 reader ignores thumbnail.",
+]
+
+media = [
+  { name = "image", from = ["mix", "screenshot"], path = "roms/{folder}/media/images/{dir}{stem}.{ext}", formats = ["png", "jpg"], guessed = true },
+  { name = "box", from = ["cover", "box_3d"], path = "roms/{folder}/media/boxes/{dir}{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "logo", from = ["logo"], path = "roms/{folder}/media/wheels/{dir}{stem}.{ext}", formats = ["png", "jpg"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/media/videos/{dir}{stem}.{ext}", formats = ["mp4"] },
+  { name = "manual", from = ["manual"], path = "roms/{folder}/media/manuals/{dir}{stem}.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["back_cover", "physical_media", "title_screen", "marquee", "fanart", "bezel", "map", "other"]
+
+[roms]
+path = "roms/{folder}"
+
+[fields]
+title = { name = "name" }
+description = { name = "desc" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players" }
+release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
+rating = { name = "rating" }
+region = { name = "region", changed = "a region that Recalbox has no code for is left out" }
+favorite = { name = "favorite", file = "roms/{folder}/gamelist-userdata.ini" }
+hidden = { name = "hidden", file = "roms/{folder}/gamelist-userdata.ini" }
+play_count = { name = "playcount", file = "roms/{folder}/gamelist-userdata.ini" }
+play_time = { name = "timeplayed", file = "roms/{folder}/gamelist-userdata.ini" }
+last_played = { name = "lastplayed", file = "roms/{folder}/gamelist-userdata.ini" }
+emulator = { name = "emulator", file = "roms/{folder}/gamelist-userdata.ini", changed = "only an emulator and core that Recalbox lists for the console are used" }
+core = { name = "core", file = "roms/{folder}/gamelist-userdata.ini", changed = "only an emulator and core that Recalbox lists for the console are used" }
+
+# The share names the version that last started from it. Without that file each version fits.
+[[detect]]
+all = ["system/recalbox.conf"]
+version_file = "system/.share.version"
+since = "10.1"
+
+[[detect]]
+all = ["roms/*/gamelist-userdata.ini"]
+version_file = "system/.share.version"
+since = "10.1"
+version = "10 or later"

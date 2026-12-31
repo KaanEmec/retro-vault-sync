@@ -57,6 +57,8 @@ class ExportTask {
   listOnly = $state(true)
   /** The separate yes to changing the launcher's settings, so that it shows the lists. */
   switchOnLists = $state(false)
+  /** Games get the names that the game database has for them. */
+  databaseNames = $state(false)
   private answers = $state.raw<T.ConflictAnswer[]>([])
   acceptedRisks = $state.raw<string[]>([])
   private deviceRoot = $state<string>()
@@ -200,6 +202,7 @@ class ExportTask {
     this.switchOnLists = false
     this.deviceRoot = undefined
     this.launchCommand = undefined
+    this.databaseNames = false
   }
 
   // -------------------------------------------------------------- Destination
@@ -241,8 +244,10 @@ class ExportTask {
       const destination = await api.inspectDestination(path)
       if (path !== this.path) return
       this.destination = destination
-      const detected = this.targets.find((target) => target.id === destination.detected?.targetId)
+      const { targetId, product } = destination.detected ?? {}
+      const detected = this.targets.find((target) => target.id === targetId)
       if (detected && !this.product) this.chooseTarget(detected)
+      else if (targetId === null && !this.product && !this.refusal) this.chooseProduct(product!)
       else await this.findFolders()
     } catch (error) {
       if (path === this.path) this.destination = null
@@ -441,6 +446,7 @@ class ExportTask {
       this.targetId = request.targetId
       this.product = this.target?.product ?? null
       this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
+      this.databaseNames = request.databaseNames ?? false
       this.gameLists = request.gameLists ?? []
       this.ticks = await this.scopeTicks(request.scope)
       this.plan = plan
@@ -730,6 +736,11 @@ class ExportTask {
     this.changedChoice()
   }
 
+  tickDatabaseNames(on: boolean) {
+    this.databaseNames = on
+    this.changedChoice()
+  }
+
   private scope(): T.ExportScope {
     const all = Object.entries(this.ticks)
     const whole = all.filter(([, ticks]) => ticks.whole)
@@ -745,6 +756,7 @@ class ExportTask {
     const chosen = {
       scope: this.scope(),
       media: kinds.filter((kind) => !this.leftOut.includes(kind)),
+      databaseNames: this.databaseNames,
       answers: this.answers,
       acceptedRisks: this.acceptedRisks,
       gameLists: this.gameLists,
@@ -841,6 +853,7 @@ class ExportTask {
     await this.findFolders()
     this.deviceRoot = request.deviceRoot
     this.launchCommand = request.launchCommand
+    this.databaseNames = request.databaseNames ?? false
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
     this.gameLists = request.gameLists ?? []
     try {

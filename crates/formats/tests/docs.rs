@@ -18,14 +18,22 @@ fn root() -> PathBuf {
 fn family(target: &Target) -> (&'static str, &'static str) {
     let card = target.runs_on.iter().any(|host| host == "card");
     match target.writer {
+        _ if target.runs_on.iter().any(|host| host == "server") => ("servers", "Servers"),
         Writer::Gamelist if card => ("emulationstation-firmware", "EmulationStation firmware"),
         Writer::Gamelist => ("es-frontends", "EmulationStation frontends on computers and phones"),
         Writer::Playlist => ("playlists", "Players with playlists"),
         Writer::ImgsFolder => ("handheld-firmware", "Handheld firmware with picture folders"),
         Writer::Minui => ("minui", "MinUI and its relatives"),
         Writer::Muos => ("muos", "muOS"),
+        Writer::Hyperspin | Writer::Retrofe => ("cabinets", "Launchers for arcade cabinets"),
+        Writer::Folders if target.product == "hyperspin-2" => {
+            ("cabinets", "Launchers for arcade cabinets")
+        }
         Writer::Folders => ("folders", "Plain folders"),
         Writer::SteamRomManager => ("steam", "Steam"),
+        Writer::Launchbox => ("launchbox", "LaunchBox"),
+        Writer::AttractMode => ("attract-mode", "Attract-Mode"),
+        Writer::Pegasus => ("pegasus", "Pegasus"),
     }
 }
 
@@ -36,6 +44,7 @@ fn hosts(target: &Target) -> String {
         "linux" => "Linux",
         "android" => "Android",
         "card" => "a device's card or drive",
+        "server" => "a server",
         other => panic!("no name for the host {other}"),
     };
     target.runs_on.iter().map(name).collect::<Vec<_>>().join(", ")

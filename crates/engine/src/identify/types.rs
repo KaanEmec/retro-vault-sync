@@ -24,14 +24,14 @@ const CARTRIDGES: &[(&str, &str)] = &[
 
 /// Types that some launcher accepts, but that are hardly ever a game when they lie about.
 const RARELY_GAMES: &[&str] = &[
-    "bit", "cfg", "conf", "dat", "flac", "info", "ini", "json", "ld", "lst", "mod", "ogv", "png",
-    "py", "raw", "sub", "txt", "wav",
+    "1", "2", "bit", "cfg", "conf", "dat", "flac", "info", "ini", "json", "ld", "lst", "mod",
+    "msi", "ogv", "png", "py", "raw", "spc", "sta", "sub", "svg", "txt", "wav", "yaml",
 ];
 
 /// Consoles by file type, those that most launchers agree on first.
 static ACCEPTED: LazyLock<HashMap<String, Vec<&'static str>>> = LazyLock::new(|| {
     let mut counts: HashMap<String, BTreeMap<&'static str, usize>> = HashMap::new();
-    for folder in systems::every_folder() {
+    for folder in systems::recognised_folders() {
         let types: BTreeSet<String> =
             folder.extensions.iter().map(|e| e.trim_start_matches('.').to_lowercase()).collect();
         for file_type in types {

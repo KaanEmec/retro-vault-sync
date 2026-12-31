@@ -87,4 +87,10 @@ core = { name = "core", file = "system/knulli.conf", changed = "only an emulator
 
 [[detect]]
 all = ["system/knulli.conf"]
+none = ["system/.share.version", "roms/*/gamelist-userdata.ini"]
+version_file = "system/data.version"
+
+# The files above are Recalbox's. Beside them its settings alone can be a leftover.
+[[detect]]
+all = ["system/knulli.conf", "system/data.version"]
 version_file = "system/data.version"

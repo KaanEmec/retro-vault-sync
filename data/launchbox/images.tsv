@@ -1,0 +1,51 @@
+type	kind
+Box - Front	cover
+Box - Front - Reconstructed	cover
+Fanart - Box - Front	cover
+Poster	cover
+Steam Poster	cover
+GOG Poster	cover
+Epic Games Poster	cover
+Origin Poster	cover
+Amazon Poster	cover
+Box - Back	back_cover
+Box - Back - Reconstructed	back_cover
+Fanart - Box - Back	back_cover
+Box - 3D	box_3d
+Cart - Front	physical_media
+Disc	physical_media
+Cart - Back	physical_media
+Cart - 3D	physical_media
+Fanart - Cart - Front	physical_media
+Fanart - Cart - Back	physical_media
+Fanart - Disc	physical_media
+Screenshot - Gameplay	screenshot
+Screenshot - Game Select	screenshot
+Screenshot - Game Over	screenshot
+Screenshot - High Scores	screenshot
+Steam Screenshot	screenshot
+GOG Screenshot	screenshot
+Epic Games Screenshot	screenshot
+Origin Screenshot	screenshot
+Amazon Screenshot	screenshot
+Screenshot - Game Title	title_screen
+Clear Logo	logo
+Arcade - Marquee	marquee
+Fanart - Background	fanart
+Epic Games Background	fanart
+Origin Background	fanart
+Uplay Background	fanart
+Amazon Background	fanart
+Box - Spine	other
+Box - Full	other
+Advertisement Flyer - Front	other
+Advertisement Flyer - Back	other
+Arcade - Cabinet	other
+Arcade - Circuit Board	other
+Arcade - Control Panel	other
+Arcade - Controls Information	other
+Banner	other
+Steam Banner	other
+Uplay Thumbnail	other
+Square	other
+Icon	other

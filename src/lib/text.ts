@@ -30,6 +30,7 @@ import type {
   LibraryPart,
   MediaType,
   Operation,
+  OtherLibrary,
   PlannedFileState,
   QuestionKind,
   Recognised,
@@ -43,6 +44,9 @@ import type {
 /** `a, b and c`. */
 const list = (parts: string[]) =>
   parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+
+/** A launcher in a folder, with its place when that is another one. */
+const launcher = ({ name, place }: OtherLibrary) => (place ? `${name} in ${place}` : name)
 
 /** What a backup doesn't have yet. */
 const added = ({ games, pictures, systemFiles }: Later) => [
@@ -132,6 +136,7 @@ const errors: Partial<Record<ApiError['kind'], string>> = {
   drive_offline: 'The drive is not connected',
   destination_offline: 'The drive is not connected',
   vault_missing: 'There is no vault in this folder',
+  source_changed: 'This source has changed',
 }
 
 export const text = {
@@ -854,9 +859,18 @@ export const text = {
     },
     whereIsText: (configured: string) =>
       `The settings of this library name ${configured}. That folder is not on this computer.`,
+    whereAreGamesText: (configured: string, games: number) =>
+      games === 1
+        ? `This library keeps 1 game in ${configured}. It can’t be found there on this computer.`
+        : `This library keeps ${count(games, 'game')} in ${configured}. They can’t be found there on this computer.`,
+    /** The folder is here, but not in what the person chose. */
+    gamesOutsideText: (configured: string, games: number) =>
+      `This library keeps ${count(games, 'game')} in ${configured}. That is outside the folder you chose, so nothing there was read yet.`,
+    linkTo: (folder: string) => `It is a link to ${folder}`,
     chooseFolder: 'Choose folder',
     useFolder: 'Use this folder',
     withoutArtwork: 'Go on without artwork',
+    withoutGames: 'Go on without these games',
     unchanged: 'Your files are unchanged.',
     another: 'Choose another source',
     retry: 'Retry',
@@ -875,6 +889,13 @@ export const text = {
     format: (product: string, version: string | null) =>
       version ? `${product} ${version}` : product,
     evidence: (...evidence: string[]) => `Recognised by ${evidence.join(', ')}`,
+    others: 'Other launchers here',
+    other: (other: OtherLibrary) => `Also recognised here: ${launcher(other)}`,
+    otherText: (other: OtherLibrary) =>
+      other.canRead
+        ? 'Its game lists, favourites and artwork are not part of this reading.'
+        : 'Its libraries cannot be read in this version.',
+    readOther: (other: OtherLibrary) => `Read ${launcher(other)} instead`,
     bar: {
       new: 'New',
       notInVault: 'Not in your vault',
@@ -895,6 +916,10 @@ export const text = {
     folderExamples: (games: number, ...examples: string[]) =>
       `${count(games, 'game')}, for example ${examples.join(', ')}`,
     foundBy: (reason: string) => `Found: ${reason}`,
+    artworkQuestion: (name: string, folder: string) => `What does ${name} of “${folder}” show?`,
+    artworkFiles: (files: number) => `${count(files, 'picture')}. Your answer is for all of them.`,
+    kindOf: (name: string, folder: string) => `Kind of ${name} of ${folder}`,
+    chooseArtwork: 'Choose a kind',
     use: (system: string) => `Use ${system}`,
     systemOf: (folder: string) => `System of ${folder}`,
     chooseSystem: 'Choose a system',
@@ -957,7 +982,7 @@ export const text = {
     chooseVault: 'Choose vault folder',
     otherVault: 'Choose another folder',
     blocked: {
-      question: 'Choose a system for each folder, or leave it out.',
+      question: 'Answer the questions about your folders first.',
       no_vault: 'Choose a folder for your vault first.',
       busy: 'Another copy is still running. Start this one when it is finished.',
       nothing_new: 'There is nothing to import.',
@@ -1333,6 +1358,7 @@ export const text = {
       in_source: 'Games were imported from this folder',
       overlap: 'This folder is already in use',
       other_program: 'This folder belongs to another program',
+      ready_made: 'This is a ready-made pack',
       not_prepared: 'This card is not set up yet',
       unsupported: 'This library cannot be written yet',
     } satisfies Record<DestinationProblem, string>,
@@ -1343,6 +1369,8 @@ export const text = {
       overlap: 'Another part of this export goes there. Choose a folder of its own.',
       other_program:
         'Steam and similar programs change their own folders alone. Choose a folder outside.',
+      ready_made:
+        'The layouts of such a pack depend on exactly the files that it has. Choose a RetroFE of your own.',
       not_prepared:
         'Start the handheld once with this card, so that it creates its folders. Then connect the card again.',
       unsupported: 'Choose another location. Nothing here was changed.',
@@ -1363,10 +1391,15 @@ export const text = {
     formatTitle: 'What will read this library?',
     detected: (name: string, place: string) =>
       `${name} detected on ${place}. You can change the format.`,
+    detectedOpen: (name: string, place: string) =>
+      `${name} detected on ${place}. Choose the version that will open it.`,
     evidence: (files: string) => `Found: ${files}`,
+    others: (...others: OtherLibrary[]) =>
+      `Also recognised here: ${list(others.map(launcher))}. This export writes only for the format you choose.`,
     chooseFormat: 'Choose the software that will open this folder.',
     choose: 'Choose',
     platform: 'Target platform',
+    version: 'Version',
     tried: 'Tried on a real device',
     untried: 'Not tried on a real device yet',
     triedWith: (version: string, device: string) => `Tried with version ${version} on ${device}`,
@@ -1394,6 +1427,7 @@ export const text = {
       macos: 'macOS',
       linux: 'Linux',
       android: 'Android',
+      server: 'A server',
     } as Record<string, string>,
     stillUnsure: 'Still unsure?',
     stillUnsureText:
@@ -1435,6 +1469,10 @@ export const text = {
     media: 'Media for new games',
     noMedia: 'The new games have no media.',
     vaultOnly: 'Vault only',
+    names: 'File names',
+    databaseNames: 'Use the names from the game database',
+    databaseNamesText:
+      'The launcher looks for artwork by itself, and may find more with these names. A game that you exported under another name before is there twice then, and saved games stay with the old name. Games with several files keep their names.',
     mediaSize: (kind: MediaType, files: number, size: number) =>
       kind === 'video' ? `${count(files, 'video')} · ${bytes(size)}` : bytes(size),
     gameLists: 'Game lists',
@@ -1486,7 +1524,7 @@ export const text = {
     forExample: (example: string, why?: string) =>
       why ? `${why} For example ${example}` : `For example ${example}`,
     use: 'Use this path',
-    launchCommand: 'How does Steam start a game?',
+    launchCommand: 'How is a game started?',
     launchCommandText:
       'The program and its options. {file} stands for the game, {core} for the RetroArch core of its console.',
     useCommand: 'Use this command',
@@ -1508,6 +1546,7 @@ export const text = {
       file_format: 'File type may not open',
       playlist: 'Discs may be listed wrongly',
       arcade_set: 'Arcade set may not match',
+      same_name: 'May show the picture of another game',
       excluded: 'Left out',
     } satisfies Record<ExportWarning['cause'], string>,
     affected: (titles: string, more: number) =>

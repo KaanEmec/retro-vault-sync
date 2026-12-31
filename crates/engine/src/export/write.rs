@@ -16,7 +16,7 @@ use super::{
     lists, place,
 };
 use crate::catalog::operations::OperationState;
-use crate::drive::check_same;
+use crate::drive::{check_closed, check_same};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -400,7 +400,16 @@ impl<'a> Writer<'a> {
     fn lists(&mut self, report: &mut Report) -> Result<BTreeSet<String>> {
         let places = self.plan.places.clone();
         let games = present_games(&self.plan, |index| self.there[index]);
-        let rendered = lists::render(&self.plan.target, &places, &self.plan.request, &games)?;
+        // Somebody can have opened the launcher since the export began. It would write its own
+        // lists over ours when it closes.
+        check_closed(&self.plan.target.close)?;
+        let rendered = lists::render(
+            &self.plan.target,
+            &places,
+            &self.plan.request,
+            &games,
+            &self.plan.files,
+        )?;
         let lists::Rendered::Lists { lists, pending, emulators, .. } = rendered else {
             return Err(Error::Refused("the lists need an answer that the plan asked for".into()));
         };
@@ -409,6 +418,9 @@ impl<'a> Writer<'a> {
         let mut stale = BTreeSet::new();
         let mut all_there = true;
         let mut written = BTreeSet::new();
+        // Large lists take a while to make.
+        self.progress.check()?;
+        check_closed(&self.plan.target.close)?;
         for list in lists {
             let mut file = PlannedFile::new(&list.path, What::List);
             (file.state, file.size) = (list.state, list.bytes.len() as u64);

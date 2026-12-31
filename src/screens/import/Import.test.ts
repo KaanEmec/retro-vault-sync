@@ -129,6 +129,71 @@ describe('source', () => {
     expect(scanSource).not.toHaveBeenCalled()
   })
 
+  test('a card with two launchers names the other one, and one click reads it instead', async () => {
+    const { user, api } = await arrive('/Volumes/SHARED CARD')
+    expect(screen.getByText('1 system, 3 games · ES-DE 3.4.0')).toBeVisible()
+    const others = within(screen.getByRole('group', { name: 'Other launchers here' }))
+    expect(others.getByText('Also recognised here: MinUI')).toBeVisible()
+    // One that the app can't read is named and has nothing to click.
+    expect(others.getByText('Also recognised here: RetroArch')).toBeVisible()
+    expect(others.getAllByRole('button')).toHaveLength(1)
+
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await user.click(others.getByRole('button', { name: 'Read MinUI instead' }))
+    await screen.findByText('1 system, 1 game · MinUI')
+    const library = { product: 'minui', root: '/Volumes/SHARED CARD' }
+    const request = { path: '/Volumes/SHARED CARD', mediaPath: null, library }
+    expect(scanSource).toHaveBeenLastCalledWith(request)
+    expect(button('Read ES-DE instead')).toBeVisible()
+    expect(screen.queryByText('Also recognised here: MinUI')).toBeNull()
+
+    // Another reading of the same source keeps the launcher, and another source forgets it.
+    wizard.setMediaPath('/Games/Covers')
+    await user.click(button('Back'))
+    wizard.setMediaPath(null)
+    await screen.findByText('1 system, 1 game · MinUI')
+    expect(scanSource).toHaveBeenLastCalledWith(request)
+    wizard.choose('/Volumes/OLD CARD')
+    await what('OLD CARD')
+    expect(scanSource).toHaveBeenLastCalledWith({ path: '/Volumes/OLD CARD', mediaPath: null })
+    expect(screen.queryByRole('group', { name: 'Other launchers here' })).toBeNull()
+  })
+
+  test('when the first launcher has a problem, the other one can still be read', async () => {
+    const { user } = await read('/Volumes/SHARED CARD', (_, api) => {
+      const { scanSource } = api
+      const root = '/Volumes/SHARED CARD/Handheld'
+      const other = { product: 'minui', name: 'MinUI', root, place: 'Handheld', canRead: true }
+      api.scanSource = async (request) => {
+        if (request.library) return scanSource(request)
+        throw { kind: 'source_empty', message: 'Nothing.', others: [other] }
+      }
+    })
+    await heading('Nothing found')
+    await user.click(button('Read MinUI in Handheld instead'))
+    await what('SHARED CARD')
+    expect(screen.getByText('1 system, 1 game · MinUI')).toBeVisible()
+  })
+
+  test('when the chosen launcher is gone, the page says so and offers the one that is left', async () => {
+    const message = 'MinUI is no longer in /Volumes/SHARED CARD.'
+    const root = '/Volumes/SHARED CARD'
+    const others = [{ product: 'es-de', name: 'ES-DE', root, place: null, canRead: true }]
+    const { user } = await arrive(root, (_, api) => {
+      const { scanSource } = api
+      api.scanSource = async (request) => {
+        if (request.library?.product === 'minui') throw { kind: 'source_changed', message, others }
+        return scanSource(request)
+      }
+    })
+    await user.click(button('Read MinUI instead'))
+    await heading('This source has changed')
+    expect(screen.getByText(new RegExp(message))).toBeVisible()
+    await user.click(button('Read ES-DE instead'))
+    await what('SHARED CARD')
+    expect(screen.getByText('1 system, 3 games · ES-DE 3.4.0')).toBeVisible()
+  })
+
   test('reading says what it found so far', async () => {
     await read('/Volumes/OLD CARD', (world) => (world.tick = 40))
     expect(await heading('Reading OLD CARD')).toHaveFocus()
@@ -198,6 +263,42 @@ describe('source', () => {
     const { user } = await read('/Games/Moved')
     await user.click(await screen.findByRole('button', { name: 'Go on without artwork' }))
     await what('Moved')
+  })
+
+  test('an import goes on without the games of a drive that is away', async () => {
+    const { user, api } = await read('/Games/Drive away')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where are the games?')
+    expect(screen.getByText(/keeps 124 games in E:\\\./)).toBeVisible()
+    await user.click(button('Go on without these games'))
+    await what('Drive away')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/Drive away',
+      mediaPath: null,
+      folders: { 'E:\\': '' },
+    })
+  })
+
+  test('games outside the chosen folder are read only after a yes', async () => {
+    const { user, api } = await read('/Games/RetroArch')
+    const scanSource = vi.spyOn(api, 'scanSource')
+    await heading('Where are the games?')
+    expect(screen.getByText(/keeps 31 games in D:\\Games\. That is outside/)).toBeVisible()
+    expect(screen.getByText('It is a link to E:\\Collection\\Games')).toBeVisible()
+    await user.click(button('Use this folder'))
+    await what('RetroArch')
+    expect(scanSource).toHaveBeenCalledWith({
+      path: '/Games/RetroArch',
+      mediaPath: null,
+      folders: { 'D:\\Games': 'D:\\Games' },
+    })
+  })
+
+  test('a library that has nothing without its games offers no way on without them', async () => {
+    await read('/Games/Games moved')
+    await heading('Where are the games?')
+    expect(button('Choose folder')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Go on without/ })).toBeNull()
   })
 
   test('a folder dropped on the window is read', async () => {
@@ -274,8 +375,8 @@ describe('what to import', () => {
     expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,964 games$/)
   })
 
-  test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
-    await arrive('/Games/LaunchBox')
+  test('Playnite gives its games, and says that edits and artwork stay behind', async () => {
+    await arrive('/Games/Playnite')
     expect(screen.getByText('Game files only')).toBeVisible()
     expect(screen.getByText(/Titles and other edits, Favourites and Artwork stay/)).toBeVisible()
   })
@@ -286,12 +387,41 @@ describe('what to import', () => {
     expect(screen.getByText(/Sunward \(USA\).*Golden Vista.*Quiet Planet/)).toBeVisible()
     expect(screen.getByText('Found: file type of one console')).toBeVisible()
     expect(start()).toBeDisabled()
-    expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.')
+    expect(dock()).toHaveTextContent('Answer the questions about your folders first.')
     await user.click(button('Use Super Nintendo'))
     await waitFor(() => expect(start()).toBeEnabled())
     // The question stays, so that the answer can change.
     await answer(user, 'PlayStation')
     await waitFor(() => expect(dock()).toHaveTextContent('990 MB of'))
+  })
+
+  test('a numbered artwork folder is asked for once, with pictures from it', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_world, api) =>
+      changePlans(api, (plan) => {
+        const kind = plan.choices.artwork['MAME/Artwork1'] ?? null
+        const examples = [
+          { picture: 0, game: 'Sunward' },
+          { picture: 16, game: 'Golden Vista' },
+        ]
+        return {
+          artwork: [
+            { id: 'MAME/Artwork1', folder: 'MAME', name: 'Artwork1', files: 2, examples, kind },
+          ],
+          blockers: kind ? plan.blockers : ['question'],
+        }
+      }),
+    )
+    expect(screen.getByText('What does Artwork1 of “MAME” show?')).toBeVisible()
+    expect(screen.getByText('2 pictures. Your answer is for all of them.')).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Golden Vista' })).toHaveAttribute('src')
+    expect(start()).toBeDisabled()
+    const kind = screen.getByLabelText('Kind of Artwork1 of MAME')
+    expect(within(kind).queryByRole('option', { name: 'Video' })).toBeNull()
+    await user.selectOptions(kind, '3D box')
+    await waitFor(() => expect(start()).toBeEnabled())
+    expect(wizard.choices!.artwork).toEqual({ 'MAME/Artwork1': 'box_3d' })
+    // The question stays, so that the answer can change.
+    expect(screen.getByLabelText('Kind of Artwork1 of MAME')).toHaveDisplayValue('3D box')
   })
 
   test('an unknown folder can be left out', async () => {
@@ -717,7 +847,7 @@ describe('only a part', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select Family picks' }))
     await user.click(screen.getByRole('button', { name: 'Games' }))
     await waitFor(() =>
-      expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.'),
+      expect(dock()).toHaveTextContent('Answer the questions about your folders first.'),
     )
     expect(next()).toBeDisabled()
   })
@@ -768,6 +898,30 @@ describe('only a part', () => {
     await user.keyboard('{/Shift}')
     // The range takes the state of the game clicked before.
     expect(dock()).toHaveTextContent('3 games selected')
+  })
+
+  test('a part asks about numbered artwork beside its games', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD', (_world, api) =>
+      changePlans(api, (plan) => {
+        const kind = plan.choices.artwork['MAME/Artwork1'] ?? null
+        const row = {
+          id: 'MAME/Artwork1',
+          folder: 'MAME',
+          name: 'Artwork1',
+          files: 1,
+          examples: [],
+        }
+        return plan.choices.picked?.length
+          ? { artwork: [{ ...row, kind }], blockers: kind ? [] : ['question'] }
+          : {}
+      }),
+    )
+    await choose(user)
+    await user.click(screen.getAllByRole('checkbox', { name: /^Select / })[0]!)
+    expect(await screen.findByText('What does Artwork1 of “MAME” show?')).toBeVisible()
+    await waitFor(() => expect(next()).toBeDisabled())
+    await user.selectOptions(screen.getByLabelText('Kind of Artwork1 of MAME'), 'Cover')
+    await waitFor(() => expect(next()).toBeEnabled())
   })
 
   test('an unknown folder is asked for only when its games are chosen', async () => {

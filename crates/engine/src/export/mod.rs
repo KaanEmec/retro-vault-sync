@@ -17,6 +17,8 @@ mod gather;
 #[cfg(test)]
 mod given_up;
 pub mod journal;
+#[cfg(test)]
+mod launchbox;
 mod layout;
 mod lists;
 mod manifest;
@@ -74,6 +76,9 @@ pub struct Request {
     /// Kinds of media that the person leaves out this time.
     #[serde(default)]
     pub without: Vec<MediaType>,
+    /// Name games after the game database, where the launcher looks for artwork by file name.
+    #[serde(default)]
+    pub database_names: bool,
     /// What to do with files that someone else changed, by the path of the planned file. Without
     /// an answer they stay.
     #[serde(default)]
@@ -340,6 +345,10 @@ pub enum Reason {
     NoConsole,
     /// The card's launcher knows only the consoles that the card has settings for.
     NotSetUp,
+    /// The settings of a server keep it from showing the games.
+    Hidden {
+        why: String,
+    },
     /// A link there leads out of the chosen folder.
     Elsewhere {
         place: String,
@@ -381,6 +390,7 @@ impl Reason {
             Reason::NotSetUp => {
                 "The device isn't set up for this console, so it wouldn't show the games.".into()
             }
+            Reason::Hidden { why } => why.clone(),
             Reason::Elsewhere { place } => {
                 format!("Its folder is a link to {place}, outside the chosen folder.")
             }
@@ -416,6 +426,7 @@ impl Reason {
             Reason::LeftOut => "left out",
             Reason::NoConsole => "no console folder",
             Reason::NotSetUp => "console not set up on the device",
+            Reason::Hidden { .. } => "hidden by the settings of the server",
             Reason::Elsewhere { .. } => "outside the chosen folder",
             Reason::MissingFile { .. } => "missing in the vault",
             Reason::TooLarge => "too large for the drive",
@@ -448,7 +459,7 @@ pub enum Blocker {
     /// The lists hold absolute paths. The person has to say where the device sees the root.
     /// `why` says what was wrong with the path given.
     DeviceRoot {
-        example: &'static str,
+        example: String,
         why: Option<&'static str>,
     },
     /// Nothing at the destination starts the games. The person has to name a command. `why`

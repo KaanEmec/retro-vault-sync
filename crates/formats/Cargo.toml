@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+flate2.workspace = true
 include_dir.workspace = true
 quick-xml.workspace = true
 serde.workspace = true
@@ -14,6 +15,7 @@ sha1.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 unicode-normalization.workspace = true
+yaml-rust2.workspace = true
 
 [dev-dependencies]
 fixtures.workspace = true

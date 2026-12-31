@@ -6,7 +6,7 @@
 //! missing track is for the caller to find.
 
 mod mds;
-mod text;
+pub(crate) mod text;
 
 #[cfg(test)]
 mod tests;

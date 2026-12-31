@@ -1,0 +1,111 @@
+# The export root is the folder that holds `roms`: any folder, the home folder, or the one with a
+# portable Pegasus. In the last two the app finds Pegasus's settings and adds the console folders.
+# Pegasus reads `metadata.pegasus.txt` in each console folder and never changes it.
+# `metadata.txt` beside it is read too. EmuDeck makes one, and the export leaves it alone.
+# Paths in the files are relative, so the same games also work on Android.
+# Favourites are in `favorites.txt` and play times in `stats.db`, which belong to the person who plays.
+id = "pegasus"
+name = "Pegasus"
+product = "pegasus"
+writer = "pegasus"
+runs_on = ["windows", "macos", "linux"]
+version = "alpha16-113"
+sources = [
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/parsers/MetaFile.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_metadata/PegasusMetadata.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_metadata/PegasusProvider.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_media/MediaProvider.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/PegasusAssets.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/Paths.cpp",
+  "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/AppSettings.cpp",
+  "https://pegasus-frontend.org/docs/user-guide/meta-files/",
+  "https://pegasus-frontend.org/docs/user-guide/meta-assets/",
+]
+folders = "vault"
+game_lists = { none = "The app doesn't write your game lists as collections of Pegasus yet." }
+lists = ["roms/{folder}/metadata.pegasus.txt"]
+folder_lists = [
+  "config/game_dirs.txt",
+  "AppData/Local/pegasus-frontend/game_dirs.txt",
+  ".config/pegasus-frontend/game_dirs.txt",
+  "Library/Preferences/pegasus-frontend/game_dirs.txt",
+]
+close = ["pegasus-fe.exe", "pegasus-fe"]
+before = [
+  "The export can't know which program starts your games. They show up in Pegasus, but start only where their collection has a launch line. Add it to the metadata.pegasus.txt of each console, unless a metadata.txt beside it has one. Lines that are there stay.",
+]
+steps = [
+  "If Pegasus doesn't show the new consoles, add each folder in roms to its game directories in the settings.",
+  "Start Pegasus again, or reload the games in its menu.",
+]
+list_steps = [
+  "Games start with the launch line of their collection, in metadata.pegasus.txt or in a metadata.txt beside it. Where neither has one, write it below the collection line of metadata.pegasus.txt.",
+]
+help = [
+  'An example of a launch line: launch: retroarch -L snes9x_libretro "{file.path}"',
+  "Pegasus looks for metadata.pegasus.txt only in the folders in its settings, not in the folders below them.",
+  "Pegasus shows only the highest number of players, and the first of January for a year alone. The file has what the vault has.",
+  "If a metadata.txt lies beside our file and has one collection, the games join it and use its launch line.",
+  "Favourites are set in Pegasus itself, so the export leaves them out.",
+  "Pegasus has no BIOS folder. Each emulator looks in its own.",
+]
+not_established = [
+  "Which file wins when metadata.txt and metadata.pegasus.txt name the same game. The report names these games.",
+  "Which details win when Pegasus also reads a gamelist.xml for the same games.",
+]
+
+media = [
+  { name = "boxFront", from = ["cover"], path = "roms/{folder}/media/{dir}{stem}/boxFront.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "boxBack", from = ["back_cover"], path = "roms/{folder}/media/{dir}{stem}/boxBack.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "cartridge", from = ["physical_media"], path = "roms/{folder}/media/{dir}{stem}/cartridge.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "logo", from = ["logo"], path = "roms/{folder}/media/{dir}{stem}/logo.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "marquee", from = ["marquee"], path = "roms/{folder}/media/{dir}{stem}/marquee.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "bezel", from = ["bezel"], path = "roms/{folder}/media/{dir}{stem}/bezel.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "screenshot", from = ["screenshot"], path = "roms/{folder}/media/{dir}{stem}/screenshot.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "titlescreen", from = ["title_screen"], path = "roms/{folder}/media/{dir}{stem}/titlescreen.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "background", from = ["fanart"], path = "roms/{folder}/media/{dir}{stem}/background.{ext}", formats = ["png", "jpg", "webp"] },
+  { name = "video", from = ["video"], path = "roms/{folder}/media/{dir}{stem}/video.{ext}", formats = ["mp4", "webm", "avi"] },
+]
+media_not_kept = ["box_3d", "mix", "map", "manual", "other"]
+
+[roms]
+path = "roms/{folder}"
+
+[fields]
+title = { name = "game" }
+sort_title = { name = "sort-by" }
+developer = { name = "developer" }
+publisher = { name = "publisher" }
+genre = { name = "genre" }
+players = { name = "players" }
+release_date = { name = "release" }
+rating = { name = "rating" }
+description = { name = "description" }
+
+# The search stops at the first sign that fits, so the strong ones come first.
+[[detect]]
+all = ["AppData/Local/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+[[detect]]
+all = [".config/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+[[detect]]
+all = ["Library/Preferences/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+# A portable one has its program or `portable.txt` beside its settings.
+[[detect]]
+all = ["config/game_dirs.txt", "pegasus-fe*"]
+strong = true
+
+[[detect]]
+all = ["config/game_dirs.txt", "portable.txt"]
+strong = true
+
+[[detect]]
+all = ["config/game_dirs.txt"]
+
+[[detect]]
+all = ["roms/*/metadata.pegasus.txt"]

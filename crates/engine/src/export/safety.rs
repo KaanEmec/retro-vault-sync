@@ -151,6 +151,7 @@ fn imported(vault: &Vault, dir: &Path) -> [PathBuf; 3] {
         guessed: false,
         smaller: false,
         provided: None,
+        region: None,
     };
     let entry = SourceEntry {
         key: "snes/Tide.sfc".into(),
