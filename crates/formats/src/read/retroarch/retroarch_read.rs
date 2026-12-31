@@ -290,7 +290,10 @@ fn history_brings_games_of_playlist_folders_and_a_favourite_without_database_its
     let dir = setup();
     write(dir.path(), "Games/snes/Tide.sfc", b"tide");
     write(dir.path(), "Downloads/Far.sfc", b"far");
-    write_list(&dir, &format!("{SNES}.lpl"), &local(&dir, &GAMES[..1]));
+    let mut snes: Value = serde_json::from_slice(&local(&dir, &GAMES[..1])).unwrap();
+    // A bare file name has no folder to ask about.
+    snes["items"].as_array_mut().unwrap().push(json!({"path": "Loose.sfc"}));
+    write_list(&dir, &format!("{SNES}.lpl"), &serde_json::to_vec(&snes).unwrap());
     let far = dir.path().join("Downloads/Far.sfc").to_string_lossy().into_owned();
     let mut history: Value =
         serde_json::from_slice(&local(&dir, &[("snes/Tide.sfc", "Tide", "", "")])).unwrap();
@@ -310,7 +313,7 @@ fn history_brings_games_of_playlist_folders_and_a_favourite_without_database_its
     let away = library.notes.iter().filter(|n| n.code == "history-elsewhere");
     assert_eq!(away.map(|n| n.path.clone().unwrap()).collect::<Vec<_>>(), [dir.path().join(&far)]);
     let gone = library.notes.iter().filter(|n| n.code == "entry-without-file");
-    assert_eq!(gone.count(), 1, "history from another device asks nothing");
+    assert_eq!(gone.count(), 2, "nothing is asked");
 }
 
 #[test]

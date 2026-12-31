@@ -13,7 +13,7 @@ use crate::model::{
 use crate::playlist::{self, is_windows, thumbnail_name};
 use crate::systems;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -73,10 +73,10 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     let mut pictures = Pictures::new(folders.thumbnails);
     let logs = Logs::new(&folders.logs);
     let by_stem = count_stems(&games, &items);
-    let systems = systems_of(&games, &items);
+    let (systems, system_of) = systems_of(&games, &items);
     let mut keys: HashMap<usize, String> = HashMap::new();
     for (index, game) in games.iter().enumerate() {
-        let Some(system) = systems.get(&index) else { continue };
+        let system = &systems[system_of[index]];
         let Some(key) = key(system, &game.path) else { continue };
         let lead = &items[game.items[0]];
         let mut entry = SourceEntry {
@@ -92,8 +92,9 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
             entry.fields.insert(Field::Favorite, "true".into());
         }
         let cores: Vec<&str> = game.items.iter().map(|&i| items[i].core_name.as_str()).collect();
-        let shared = by_stem.get(&lead.stem()).is_some_and(|count| *count > 1);
-        entry.fields.extend(logs.play(&lead.stem(), &cores, shared));
+        let stem = lead.stem();
+        let shared = by_stem.get(&stem).is_some_and(|count| *count > 1);
+        entry.fields.extend(logs.play(&stem, &cores, shared));
         for name in ["crc32", "core_name", "core_path"] {
             let value = game.items.iter().find_map(|&i| items[i].raw(name));
             entry.extra.extend(value.map(|value| (name.to_string(), value)));
@@ -109,9 +110,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
             library.unfiled.push(entry);
         }
     }
-    let mut seen = HashSet::new();
-    library.systems = systems.into_values().filter(|s| seen.insert(s.path.clone())).collect();
-    library.systems.sort_by(|a, b| a.path.cmp(&b.path));
+    library.systems = systems;
     library.collections = collections(&items, &games, &keys);
     library.settings.extend(folders.settings.map(|path| SettingsFile {
         path,
@@ -294,13 +293,14 @@ fn items_of(path: &Path, kind: Kind, library: &mut SourceLibrary) -> Vec<Item> {
     library.lists.push(path.to_path_buf());
     let text =
         |value: &Value, key: &str| value.get(key).and_then(Value::as_str).unwrap_or("").to_string();
-    let base = Some(text(&Value::Object(list.clone()), "base_content_directory"))
-        .filter(|b| !b.is_empty());
-    let entries = list.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+    let base = list.get("base_content_directory").and_then(Value::as_str);
+    let base = base.filter(|base| !base.is_empty()).map(str::to_string);
+    let entries = list.get("items").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     let mut items = Vec::new();
-    for entry in &entries {
+    for entry in entries {
         let written = text(entry, "path");
-        if written.is_empty() {
+        // A core started without a game has no path.
+        if parts(&written).is_empty() {
             continue;
         }
         let (file, member) = split_archive(&written);
@@ -401,6 +401,8 @@ impl<'a> Places<'a> {
             .iter()
             .zip(placed)
             .filter(|(item, p)| **p == Place::Elsewhere && item.kind != Kind::History)
+            // A bare file name has no folder to ask about.
+            .filter(|(item, _)| parts(&item.file).len() > 1)
             .map(|(i, _)| i)
             .collect();
         let first = away.first()?;
@@ -579,47 +581,57 @@ fn thumbnail_folder(game: &Game, items: &[Item]) -> String {
     list.or_else(folder).unwrap_or_default()
 }
 
-/// The folder of each game as a system. A folder inside another of the same console is part
-/// of it. A folder with games of several consoles has none, so that the person is asked.
-fn systems_of(games: &[Game], items: &[Item]) -> HashMap<usize, SourceSystem> {
-    let mut consoles: BTreeMap<PathBuf, Option<Option<String>>> = BTreeMap::new();
-    let mut folder_of = Vec::new();
+/// The folder of each game as a system, and which system each game is in. A folder inside
+/// another of the same console is part of it. A folder with games of several consoles has none,
+/// so that the person is asked.
+fn systems_of(games: &[Game], items: &[Item]) -> (Vec<SourceSystem>, Vec<usize>) {
+    let mut folders: Vec<(PathBuf, Option<String>)> = Vec::new();
+    let mut known: HashMap<&std::ffi::OsStr, usize> = HashMap::new();
+    let mut consoles: HashMap<String, Option<String>> = HashMap::new();
+    let mut folder_of = Vec::with_capacity(games.len());
     for game in games {
-        let folder = game.path.parent().unwrap_or(Path::new("")).to_path_buf();
-        let console = systems::find(&thumbnail_folder(game, items)).map(|s| s.id.to_string());
-        let known = consoles.entry(folder.clone()).or_insert(Some(console.clone()));
-        if known.as_ref().is_some_and(|known| *known != console) {
-            *known = Some(None);
-        }
-        folder_of.push(folder);
-    }
-    let mut kept: Vec<SourceSystem> = Vec::new();
-    let mut system_of: HashMap<PathBuf, usize> = HashMap::new();
-    for (folder, console) in consoles {
-        let console = console.flatten();
-        let outer = kept.iter().position(|system| {
-            folder.starts_with(&system.path) && console.is_some() && system.system == console
+        let folder = game.path.parent().unwrap_or(Path::new(""));
+        let console = consoles
+            .entry(thumbnail_folder(game, items))
+            .or_insert_with_key(|name| systems::find(name).map(|system| system.id.to_string()))
+            .clone();
+        let at = *known.entry(folder.as_os_str()).or_insert_with(|| {
+            folders.push((folder.to_path_buf(), console.clone()));
+            folders.len() - 1
         });
-        let at = outer.unwrap_or_else(|| {
+        if folders[at].1 != console {
+            folders[at].1 = None;
+        }
+        folder_of.push(at);
+    }
+    let mut order: Vec<usize> = (0..folders.len()).collect();
+    order.sort_by(|a, b| folders[*a].0.cmp(&folders[*b].0));
+    let mut kept: Vec<SourceSystem> = Vec::new();
+    let mut system_of = vec![0; folders.len()];
+    for at in order {
+        let (folder, console) = &folders[at];
+        let outer = kept.iter().position(|system| {
+            console.is_some() && system.system == *console && folder.starts_with(&system.path)
+        });
+        system_of[at] = outer.unwrap_or_else(|| {
             let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            kept.push(SourceSystem { folder: name, path: folder.clone(), system: console });
+            kept.push(SourceSystem { folder: name, path: folder.clone(), system: console.clone() });
             kept.len() - 1
         });
-        system_of.insert(folder, at);
     }
-    folder_of
-        .iter()
-        .enumerate()
-        .map(|(game, folder)| (game, kept[system_of[folder]].clone()))
-        .collect()
+    (kept, folder_of.into_iter().map(|at| system_of[at]).collect())
 }
 
 /// Thumbnails by RetroArch 1.22.2's rule: the file name, then the label, then the label
 /// before ` (`, each with `&*/:`"<>?\|` as `_` (`gfx_thumbnail_update_path`). Each folder is
 /// listed once.
+/// File names of pictures by their name without type, PNG first.
+type Named = HashMap<String, String>;
+
 struct Pictures {
     folder: PathBuf,
-    listed: HashMap<PathBuf, HashSet<String>>,
+    /// By system: each kind's folder and its pictures.
+    listed: HashMap<String, Vec<(MediaType, PathBuf, Named)>>,
 }
 
 impl Pictures {
@@ -628,28 +640,41 @@ impl Pictures {
     }
 
     fn of(&mut self, system: &str, item: &Item) -> Vec<SourceMedia> {
-        let label = if item.label.is_empty() { item.stem() } else { item.label.clone() };
+        let stem = item.stem();
+        let label = if item.label.is_empty() { stem.as_str() } else { item.label.as_str() };
         let short = label.find(" (").filter(|at| *at > 0).map(|at| &label[..at]);
-        let names: Vec<String> = [Some(item.stem().as_str()), Some(label.as_str()), short]
+        let names: Vec<String> = [Some(stem.as_str()), Some(label), short]
             .into_iter()
             .flatten()
             .map(thumbnail_name)
             .collect();
+        let base = &self.folder;
+        let kinds = self.listed.entry(system.to_string()).or_insert_with(|| {
+            let list = |(folder, kind): (&str, MediaType)| {
+                let folder = base.join(system).join(folder);
+                let mut pictures = HashMap::new();
+                for (name, _) in files_in(&folder) {
+                    let Some((stem, kind)) = name.rsplit_once('.') else { continue };
+                    let Some(rank) = PICTURE_TYPES.iter().position(|known| *known == kind) else {
+                        continue;
+                    };
+                    let better = |old: &String| {
+                        let old = old.rsplit_once('.').map_or("", |(_, kind)| kind);
+                        PICTURE_TYPES.iter().position(|known| *known == old) > Some(rank)
+                    };
+                    if pictures.get(stem).is_none_or(better) {
+                        pictures.insert(stem.to_string(), name.clone());
+                    }
+                }
+                (kind, folder, pictures)
+            };
+            THUMBNAILS.into_iter().map(list).collect()
+        });
         let mut media = Vec::new();
-        for (kind_folder, kind) in THUMBNAILS {
-            let folder = self.folder.join(system).join(kind_folder);
-            let listed = self
-                .listed
-                .entry(folder.clone())
-                .or_insert_with(|| files_in(&folder).into_iter().map(|(name, _)| name).collect());
-            let found = names.iter().find_map(|name| {
-                PICTURE_TYPES
-                    .iter()
-                    .map(|kind| format!("{name}.{kind}"))
-                    .find(|file| listed.contains(file))
-            });
+        for (kind, folder, pictures) in kinds.iter() {
+            let found = names.iter().find_map(|name| pictures.get(name));
             media.extend(found.map(|file| SourceMedia {
-                kind,
+                kind: *kind,
                 path: folder.join(file),
                 guessed: false,
             }));
@@ -738,9 +763,10 @@ fn collections(
         game_of.extend(game.items.iter().map(|&item| (item, index)));
     }
     let mut lists: BTreeMap<&str, SourceCollection> = BTreeMap::new();
+    let mut is_console: HashMap<&str, bool> = HashMap::new();
     for (index, item) in items.iter().enumerate() {
         let Kind::Playlist(name) = &item.kind else { continue };
-        if systems::find(name).is_some() {
+        if *is_console.entry(name).or_insert_with(|| systems::find(name).is_some()) {
             continue;
         }
         let list = lists.entry(name).or_insert_with(|| SourceCollection {

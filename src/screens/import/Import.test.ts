@@ -183,7 +183,7 @@ describe('source', () => {
     const { user, api, world } = await read('/Games/Moved')
     const scanSource = vi.spyOn(api, 'scanSource')
     await heading('Where is the artwork?')
-    expect(screen.getByText(/name \/card\/media\./)).toBeVisible()
+    expect(screen.getByText(/names \/card\/media\./)).toBeVisible()
     world.picks = ['/Games/Covers']
     await user.click(button('Choose folder'))
     await what('Moved')
