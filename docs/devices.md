@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 54 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 55 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -25,6 +25,7 @@ The app has rules to export to 54 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Daijisho](devices/es-frontends.md#daijisho) | Android | 1.5.0 | Not tried |
 | [EmuDeck on Linux and Steam Deck](devices/es-frontends.md#emudeck-on-linux-and-steam-deck) | Linux | 2.7 | Not tried |
 | [EmuDeck on Windows](devices/es-frontends.md#emudeck-on-windows) | Windows | 2.7 | Not tried |
 | [ES-DE on Android](devices/es-frontends.md#es-de-on-android) | Android | 3.4.0 to 3.5.0 | Not tried |

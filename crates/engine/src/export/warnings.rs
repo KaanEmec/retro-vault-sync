@@ -1,9 +1,10 @@
-//! Games that may not start at the destination, grouped by one cause each.
+//! Games that may not start or show as they should at the destination, grouped by one cause each.
 //!
 //! What no source settles is kept apart in [`Checks::not_known`] and never warned about.
 
 use super::PlannedGame;
 use super::layout::split_type;
+use super::media::Choice;
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{FileHash, Status, StoredFile};
@@ -15,6 +16,7 @@ use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
+use formats::write::media_place;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -25,6 +27,8 @@ formats::named_enum! {
         FileFormat = "file_format",
         Playlist = "playlist",
         ArcadeSet = "arcade_set",
+        /// Games with one name for their pictures, where the launcher looks at nothing else.
+        SameName = "same_name",
         /// The destination has no folder for the console.
         Console = "console",
     }
@@ -149,6 +153,34 @@ impl<'a> Checker<'a> {
         }
         if arcade::has_sets(&game.system) {
             self.arcade_set(game, hashes);
+        }
+    }
+
+    /// Games for which the target looks for a picture in the same place, when one goes there.
+    pub fn same_names<'g>(&mut self, games: impl Iterator<Item = (&'g PlannedGame, &'g [Choice])>) {
+        let mut places: BTreeMap<String, (bool, BTreeMap<i64, &PlannedGame>)> = BTreeMap::new();
+        for (game, choices) in games {
+            for (index, slot) in self.target.media.iter().enumerate() {
+                // Pictures by title are named when the titles are final.
+                if !slot.path.contains("{stem}") {
+                    continue;
+                }
+                // Launchers that find pictures by a tag get different names for these games.
+                let path = media_place(self.target, slot, &game.listed, "", true);
+                let (has_picture, games) = places.entry(path.to_lowercase()).or_default();
+                *has_picture |= choices.iter().any(|choice| choice.slot == index);
+                games.insert(game.release, game);
+            }
+        }
+        let shared = places.into_values().filter(|(has, games)| *has && games.len() > 1);
+        let games: BTreeMap<i64, &PlannedGame> = shared.flat_map(|(_, games)| games).collect();
+        for game in games.into_values() {
+            let text = format!(
+                "{} finds pictures by file name. Another game has the same name for its picture, \
+                 so both can show the same one.",
+                self.target.name
+            );
+            self.warn(Cause::SameName, game, text, None);
         }
     }
 

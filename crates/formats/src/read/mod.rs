@@ -3,6 +3,7 @@
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
 mod card;
+pub mod daijisho;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
@@ -45,6 +46,7 @@ type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
 fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "daijisho" => daijisho::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
         | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {

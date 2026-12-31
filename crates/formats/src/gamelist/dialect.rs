@@ -120,6 +120,9 @@ static ES_DE: Dialect = Dialect {
     ..RETROPIE
 };
 
+/// Daijisho finds artwork by file name too. Its import knows no value that means "not known".
+static DAIJISHO: Dialect = Dialect { tags: &[COMMON], media: &[], not_known: &[], ..RETROPIE };
+
 /// Batocera, KNULLI, ROCKNIX, AmberELEC and EmuELEC.
 static BATOCERA: Dialect = Dialect {
     tags: &[
@@ -288,6 +291,7 @@ impl Dialect {
             "es-de" | "emudeck" | "retrodeck" => &ES_DE,
             "batocera" | "knulli" | "rocknix" | "amberelec" | "emuelec" => &BATOCERA,
             "retrobat" => &RETROBAT,
+            "daijisho" => &DAIJISHO,
             "recalbox" => &RECALBOX,
             "arkos" | "darkos" => &ARKOS,
             "emulationstation" => &CLASSIC,
