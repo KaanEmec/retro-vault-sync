@@ -99,6 +99,7 @@ describe('the vault', () => {
     await expectClean('undo')
     for (const [action, sign] of [
       ['Change system', 'New system'],
+      ['Choose what is used', 'Use the one from'],
       ['Remove from vault', 'Files to the bin'],
     ] as const) {
       await click(user, 'More')
@@ -135,6 +136,18 @@ test('the details of a game, and editing them', async () => {
   await user.keyboard('{Escape}')
   await screen.findByText('Discard changes?')
   await expectClean('discard')
+})
+
+test('the pictures and values of a game to choose from', async () => {
+  const user = await openGame('Alpine Run')
+  await screen.findByRole('group', { name: 'Cover · 2 pictures' })
+  await click(user, 'Genre · 2 values · choose')
+  await screen.findByRole('group', { name: 'Genre · 2 values' })
+  await expectClean('side by side')
+  await click(user, /^Remove cover 2 of 2/)
+  await click(user, /^Remove genre from skyscraper/)
+  await screen.findByRole('button', { name: /^Undo · Genre/ })
+  await expectClean('removed, with Undo')
 })
 
 test('the media of a game and their dialogs', async () => {
