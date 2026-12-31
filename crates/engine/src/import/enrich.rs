@@ -247,8 +247,18 @@ pub fn differences(
             let is_linked =
                 release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
             let had = had.get(&picture.kind).copied().unwrap_or_default();
-            // A picture that only comes beside is asked about by nobody.
-            if is_linked || !had.any || beside_only(picture, had) || !seen.insert(picture.kind) {
+            // A picture that only comes beside is asked about by nobody, and neither is one that
+            // the person removed from the game.
+            let is_removed = match held {
+                Some(&file) => vault.catalog.is_removed_media(release.id, file, picture.kind)?,
+                None => false,
+            };
+            if is_linked
+                || is_removed
+                || !had.any
+                || beside_only(picture, had)
+                || !seen.insert(picture.kind)
+            {
                 continue;
             }
             let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);

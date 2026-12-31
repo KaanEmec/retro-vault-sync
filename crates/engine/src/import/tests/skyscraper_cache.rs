@@ -329,3 +329,29 @@ fn a_deleted_alternative_from_a_skyscraper_cache_does_not_come_back() {
     let values = vault.catalog.value_alternatives(game.id, Field::Description).unwrap();
     assert!(values.iter().all(|found| found.value != "A newer invented story."));
 }
+
+/// A picture that the person removed is neither asked about nor linked again, whatever the
+/// answer.
+#[test]
+fn a_removed_skyscraper_cache_picture_is_not_asked_about_again() {
+    let (_card, _vault_dir, vault) = vault_with(&png(320, 240, [1, 2, 3]), &png(64, 36, [4, 5, 6]));
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let game = release(&vault, "Orbit");
+    let theirs = game.media.iter().find(|m| m.kind == MediaType::Cover && m.is_main).unwrap();
+    vault.catalog.remove_media(theirs.id).unwrap();
+
+    let compared = compare(&source, &vault, &()).unwrap();
+    let asking = media_only(Overwrite { all: Rule::Ask, ..Overwrite::default() });
+    let asked = differences(&vault, &source, &compared, &asking, &[]).unwrap();
+    assert!(asked.iter().all(|difference| difference.kind != Kind::Media(MediaType::Cover)));
+    let key = source.games.iter().find(|g| g.name == "Renamed.sfc").unwrap().key().to_string();
+    let take =
+        Answered { kind: Kind::Media(MediaType::Cover), game: Some(key), answer: Answer::TakeNew };
+    let answered = Overwrite { all: Rule::Ask, answers: vec![take], ..Overwrite::default() };
+    start(&vault, &source, &media_only(answered), &()).unwrap();
+    let covers = release(&vault, "Orbit").media.iter().filter(|m| m.kind == MediaType::Cover).count();
+    assert_eq!(covers, 1);
+}
+
