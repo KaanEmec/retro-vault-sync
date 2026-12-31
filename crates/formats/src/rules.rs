@@ -289,6 +289,12 @@ pub struct Sign {
     /// What the sign alone says about the version, such as `2606 or later`.
     #[serde(default)]
     pub version: Option<String>,
+    /// The sign doesn't fit when `version_file` names a version before this one, such as `10.1`.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The sign doesn't fit when `version_file` names this version or a later one.
+    #[serde(default)]
+    pub before: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
