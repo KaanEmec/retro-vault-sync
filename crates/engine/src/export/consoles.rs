@@ -11,7 +11,7 @@ use crate::file_names::{self, FileSystem, Planned, key};
 use formats::minui::folder_tag;
 use formats::model::{ExportGame, Field, Moved};
 use formats::paths::file_name;
-use formats::read::es_de::folder_settings;
+use formats::read::es_de::{folder_settings, taken_by_name};
 use formats::read::handheld::{console_folders, lacks_console};
 use formats::rules::{Target, Writer};
 use formats::systems::{self, Folder};
@@ -58,6 +58,11 @@ pub(super) fn follow(
                 places.push((usual.as_str(), None));
             }
         }
+    }
+    if let Some((settings, folder)) = taken_by_name(root, &target.product)
+        && !export.usual().any(|chosen| chosen == games)
+    {
+        notices.push(Notice::TakenByName { settings, folder: folder.display().to_string() });
     }
     // The person's own choice comes first. `Places` leads from the usual folder to it.
     for chosen in export.usual() {
@@ -293,7 +298,9 @@ fn name_there<'a>(
         let tag = folder_tag(there).1;
         tag.eq_ignore_ascii_case(folder_tag(folder.name).1)
     };
-    let tagged = || there.iter().find(same_tag).filter(|_| target.writer == Writer::Minui);
+    // A launcher with bare tags reads no folder with a name before it.
+    let has_name = target.writer == Writer::Minui && folder.name.ends_with(')');
+    let tagged = || there.iter().find(same_tag).filter(|_| has_name);
     folder.former_names().find_map(find).or_else(tagged).map(String::as_str)
 }
 

@@ -4,6 +4,7 @@ mod desktop;
 mod emulationstation;
 mod handhelds;
 mod hyperspin;
+mod recalbox_write;
 mod retrofe;
 
 use super::*;

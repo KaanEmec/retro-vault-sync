@@ -19,8 +19,9 @@ pub use place::{media_place, place};
 use crate::gamelist::{self, Dialect};
 use crate::hyperspin::{self, Ini};
 use crate::model::{ExportGame, Field, Note, Rendered};
+use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
-use crate::rules::{Target, Writer};
+use crate::rules::{self, Target, Writer};
 use std::collections::{BTreeMap, HashMap};
 
 /// What is at the destination now. Paths are relative to the export root, with `/`.
@@ -55,7 +56,7 @@ pub enum WriteError {
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `other-folder`, `own-command`,
 /// `own-menu`, `renamed-console`, `settings-file-missing`, `shared-name`, `shared-picture`,
-/// `shared-title`, `title-shortened`, `unlisted-name`.
+/// `shared-title`, `title-shortened`, `unlisted-name`, `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -245,8 +246,56 @@ impl<'a> Output<'a> {
             old = gamelist::with_pending_edits(list, &pending, folder, dialect).ok().or(old);
         }
         match gamelist::render(target, folder, games, old.as_deref()) {
-            Ok(list) => self.put(path, list),
+            Ok(list) => {
+                self.put(path, list);
+                self.user_data(games, old.as_deref());
+            }
             Err(_) => self.leave_alone(path),
+        }
+    }
+
+    /// The values that the target keeps in a file beside its list. A line there counts only for a
+    /// game that the list has.
+    fn user_data(&mut self, games: &[&ExportGame], list: Option<&[u8]>) {
+        let target = self.target;
+        let Some(file) = gamelist::user_data_file(target) else {
+            return self.other_user_data(games[0]);
+        };
+        let path = place(target, file, games[0]);
+        let old = self.read(&path);
+        match gamelist::render_user_data(target, games, list, old.as_deref()) {
+            Ok(new) if new.is_empty() && old.is_none() => {}
+            Ok(new) => self.put(path.clone(), new),
+            Err(_) => return self.leave_alone(path),
+        }
+        for game in games {
+            let lost = game.fields.iter().filter(|(field, value)| {
+                !matches!(value.as_str(), "" | "false")
+                    && gamelist::has_no_form(target, game, **field)
+            });
+            let lost: Vec<String> =
+                lost.map(|(field, _)| field.as_str().replace('_', " ")).collect();
+            if !lost.is_empty() {
+                let text = format!("{} can't hold its {}.", file_name(&path), lost.join(", "));
+                self.note("value-left-out", &place(target, &target.roms.path, game), game, text);
+            }
+        }
+    }
+
+    /// The file of a newer version stays when an older one is chosen.
+    fn other_user_data(&mut self, game: &ExportGame) {
+        let target = self.target;
+        let versions = rules::all().iter().filter(|other| other.product == target.product);
+        let Some(file) = versions.filter_map(gamelist::user_data_file).next() else { return };
+        let path = place(target, file, game);
+        if self.read(&path).is_some_and(|old| !old.trim_ascii().is_empty()) {
+            let text = format!(
+                "{} doesn't use this file, so it stays as it is. After an update to a version that \
+                 does, its favorites and play counts win over those in the list.",
+                target.name
+            );
+            let code = "unused-user-data".into();
+            self.notes.push(Note { code, path: Some(path.into()), text });
         }
     }
 
@@ -346,7 +395,8 @@ impl<'a> Output<'a> {
     /// Emulator choices that the target keeps in its settings file instead of the list.
     fn settings(&mut self, games: &[&ExportGame]) {
         let rule = self.target.field(Field::Emulator).and_then(|rule| rule.file.as_ref());
-        let Some(path) = rule else { return };
+        // One in each console folder is for user data.
+        let Some(path) = rule.filter(|path| !path.contains("{folder}")) else { return };
         let values = emulator::settings(self.target, games);
         if values.values().all(String::is_empty) && self.read(path).is_none() {
             return;

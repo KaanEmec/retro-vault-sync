@@ -5,6 +5,7 @@
 use crate::model::{Field, MediaType};
 use include_dir::{Dir, include_dir};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -156,6 +157,7 @@ const OPTIONS: &[&str] = &[
     "console-config-needed",
     "list-when",
     "section-groups",
+    // Names of arcade sets. Cannoli's `map.txt` hides them.
     "title-file",
     // muOS
     "descriptions",
@@ -184,7 +186,7 @@ pub enum Writer {
     Playlist,
     /// `miyoogamelist.xml`, `gamelist.xml` or `alias.txt` beside the games, or no list.
     ImgsFolder,
-    /// MinUI family: `map.txt`.
+    /// MinUI family and Cannoli: `map.txt`.
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
@@ -276,9 +278,25 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    /// Where the value goes instead of the game list.
+    /// Where the value goes instead of the game list: a settings file of `key=value` lines, or
+    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has.
     #[serde(default)]
     pub file: Option<String>,
+    /// The vault's names that this version doesn't know although its product does.
+    #[serde(default)]
+    pub unknown: Vec<String>,
+}
+
+impl FieldRule {
+    /// The value without the names that this version doesn't know. `None` when none is left.
+    pub(crate) fn known<'a>(&self, value: &'a str) -> Option<Cow<'a, str>> {
+        if self.unknown.is_empty() {
+            return Some(value.into());
+        }
+        let names = value.split("; ").filter(|name| !self.unknown.iter().any(|not| not == name));
+        let names: Vec<&str> = names.collect();
+        (!names.is_empty()).then(|| names.join("; ").into())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -302,6 +320,12 @@ pub struct Sign {
     /// What the sign alone says about the version, such as `2606 or later`.
     #[serde(default)]
     pub version: Option<String>,
+    /// The sign doesn't fit when `version_file` names a version before this one, such as `10.1`.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The sign doesn't fit when `version_file` names this version or a later one.
+    #[serde(default)]
+    pub before: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

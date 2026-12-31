@@ -3,6 +3,7 @@
 
 use super::Found;
 use crate::rules::Sign;
+use crate::systems::numbers;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
@@ -69,6 +70,13 @@ impl Probe {
         }
         let file = sign.version_file.as_ref().and_then(|file| self.find(root, file));
         let version = file.and_then(|file| version(&root.join(file)));
+        if let Some(named) = version.as_deref().map(numbers).filter(|named| !named.is_empty()) {
+            let since = sign.since.as_deref().is_some_and(|since| named < numbers(since));
+            let before = sign.before.as_deref().is_some_and(|before| named >= numbers(before));
+            if since || before {
+                return false;
+            }
+        }
         found.version = found.version.take().or(version).or_else(|| sign.version.clone());
         for path in evidence {
             if !found.evidence.contains(&path) {

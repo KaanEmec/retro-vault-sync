@@ -84,8 +84,8 @@ pub fn product_name(id: &str) -> Option<&'static str> {
 
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
-/// Several results with the same `root` are a question, because the signs fit each of them. There is
-/// always at least one result, because any folder can be read as plain folders.
+/// Several results are a question for the person, see [`choose`]. There is always at least one
+/// result, because any folder can be read as plain folders.
 pub fn detect(chosen: &Path) -> Vec<Found> {
     let mut probe = Probe::default();
     let mut candidates = Vec::new();
@@ -110,6 +110,30 @@ pub fn lies_in(folder: &Path, products: &[String]) -> bool {
     folder
         .ancestors()
         .any(|root| signs.iter().any(|sign| probe.check(sign, root, &mut Found::default())))
+}
+
+/// The first launcher among the results of [`detect`] that `fits`, and the other launchers, for the
+/// person to take instead. When none fits, the first result is the best there is.
+pub fn choose(mut found: Vec<Found>, fits: impl Fn(&Found) -> bool) -> (Found, Vec<Found>) {
+    // Plain folders are what is left without a launcher, and game lists in the folders of one
+    // that can't be read are its own.
+    let is_own = |weak: &Found, all: &[Found]| {
+        let mut others = all.iter().filter(|other| !is_weak(other));
+        is_weak(weak) && others.any(|other| holds(other, weak))
+    };
+    let all = found.clone();
+    let is_launcher = |one: &Found| one.product != "folders" && !is_own(one, &all);
+    let first = found.iter().position(|one| is_launcher(one) && fits(one)).unwrap_or(0);
+    let chosen = found.remove(first);
+    let mut others: Vec<Found> = Vec::new();
+    for one in found.into_iter().filter(is_launcher) {
+        // One place that fits two names, such as ArkOS and dArkOS, isn't two launchers.
+        let is_same = |other: &Found| other.root == one.root && other.evidence == one.evidence;
+        if !is_same(&chosen) && !others.iter().any(is_same) {
+            others.push(one);
+        }
+    }
+    (chosen, others)
 }
 
 /// Folders directly below, without links and hidden ones.
@@ -176,6 +200,11 @@ fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
 
 fn product(found: &Found) -> &'static Product {
     PRODUCTS.iter().find(|p| p.id == found.product).expect("every candidate comes from the list")
+}
+
+/// Plain folders are in no list and hold nothing.
+fn is_weak(found: &Found) -> bool {
+    found.product == "folders" || product(found).weak
 }
 
 fn holds(outer: &Found, inner: &Found) -> bool {
@@ -264,7 +293,9 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
     names.filter(|name| systems::is_known(name)).collect()
 }
 
-/// The targets that spell the most of these folder names exactly like this.
+/// The targets that spell the most of these folder names exactly like this. Every table counts,
+/// also one of a launcher with signs of its own such as Recalbox: the folders can be a copy from
+/// it. When several fit, the import asks.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
     for target in rules::all() {
