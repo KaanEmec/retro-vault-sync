@@ -305,7 +305,24 @@ fn update_work(
     })?;
     let files: usize = update.gone.iter().map(|game| game.files.len()).sum();
     let wanted = (imported.len(), 2 * imported.len());
-    expect("games and files no longer chosen", (update.gone.len(), files), wanted)
+    expect("games and files no longer chosen", (update.gone.len(), files), wanted)?;
+
+    // RetroArch joins ES-DE on the card, and both are compared at once.
+    let mut apps = vault.catalog.destination(destination)?.apps;
+    let root_on_device = Some("/home/ada".into());
+    apps.push(export::Request {
+        target: "retroarch-linux".into(),
+        root_on_device,
+        ..apps[0].clone()
+    });
+    vault.catalog.set_apps(destination, &apps)?;
+    let requests = export::update::requests(vault, destination)?;
+    let together = results.time("update: compare two apps together", 120_000, 1, |_| {
+        Ok(export::apps::plan(vault, requests.clone(), &())?)
+    })?;
+    let gone = together.plans.iter().flat_map(|plan| &plan.gone);
+    let files: usize = gone.clone().map(|game| game.files.len()).sum();
+    expect("games and files no longer chosen, once", (gone.count(), files), wanted)
 }
 
 /// Adds lines for files of every game to the card's record, up to a million. Few of them are
