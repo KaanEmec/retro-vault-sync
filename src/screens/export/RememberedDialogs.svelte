@@ -34,7 +34,7 @@
     await task.forget()
     await tick()
     // The first remembered one, or else the first location.
-    document.querySelector<HTMLElement>('main .split button')?.focus()
+    document.querySelector<HTMLElement>('main .split button[aria-pressed]')?.focus()
   }
 
   async function pickFolder() {

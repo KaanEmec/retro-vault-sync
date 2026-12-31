@@ -554,6 +554,12 @@ export function exportApi(world: World): ExportApi {
         () => {
           const there = (installed[`${target.product} in ${request.path}`] ??= new Set())
           for (const game of added) there.add(game.base)
+          // A card without a mark has one now, which its destination doesn't know yet.
+          for (const one of world.destinations) {
+            if (one.path === request.path && one.noMark) {
+              Object.assign(one, { noMark: false, otherMark: true })
+            }
+          }
           const updated = world.destinations.find((one) => one.id === request.update?.destination)
           if (updated) {
             Object.assign(updated, { there: idsOf(request.scope), changed: [], back: undefined })
