@@ -558,6 +558,8 @@ export interface ImportChoices {
   rest: Partial<Record<ImportKind, CompareAnswer>>
   /** Only media and details for one system or for some games of the vault. */
   limit: ImportLimit | null
+  /** Save states stay at the source: only battery saves and memory cards are copied. */
+  leaveStates?: boolean
 }
 
 /** Everything, a part, or media and details for games that are in the vault. */
@@ -608,7 +610,7 @@ export interface ImportPlan {
   /** Files that aren't copied, by reason. */
   excluded: ExcludedFiles[]
   /** Saved games found in the source. They stay there. */
-  saves: { files: number; place: string; inVault: number } | null
+  saves: { files: number; place: string; inVault: number; states: number; bytes: number } | null
   vaultPath: string
   neededBytes: number
   freeBytes: number
@@ -1052,6 +1054,8 @@ export interface SavesBackup {
   statesLeft: number
   /** Files that couldn't be read. */
   unreadable: string[]
+  /** How much more room the vault's drive needs. Then no save was copied. */
+  missingBytes: number
   /** Games whose saves there have an older name, which the update changes. */
   renamed: RenamedSave[]
   /** Folders left out, because no source settles which saves they hold. */
@@ -1294,7 +1298,7 @@ export interface Report {
   renamed: ReportItem[]
   failed: ReportItem[]
   losses: Loss[]
-  saves: { files: number; place: string; inVault: number } | null
+  saves: { files: number; place: string; inVault: number; states: number; bytes: number } | null
   /** What to do at the destination, three at most. */
   steps: string[]
   /** For "Games not showing up?". */

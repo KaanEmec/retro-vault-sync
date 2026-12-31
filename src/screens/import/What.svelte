@@ -239,6 +239,23 @@
   {/if}
   {#if plan.saves && route !== 'media'}
     <p class="note"><Icon name="shield" />{text.import.saves(plan.saves.place)}</p>
+    {#if plan.saves.states}
+      <label class="answer">
+        <Icon name="shield" />
+        <span class="grow">
+          <b>{text.import.saveStates(plan.saves.states)}</b>
+          <small>{text.import.saveStatesText}</small>
+        </span>
+        <span class="end">{bytes(plan.saves.bytes)}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={text.import.saveStates(plan.saves.states)}
+          checked={!choices.leaveStates}
+          onchange={(event) => wizard.update({ leaveStates: !event.currentTarget.checked })}
+        />
+      </label>
+    {/if}
   {/if}
 </section>
 <Dock {plan}>

@@ -13,7 +13,7 @@ const changedTwice = (world: World) => {
       current: { text: 'Orbit.srm, 2026-12-30', field: null, fileId: null, source: 'Handheld' },
       incoming: { text: 'Orbit.srm, 2026-12-31', field: null, fileId: null, source: 'Deck' },
       evidence:
-        'The save changed there and at another place since the last backup. Both copies stay in the vault.',
+        'This copy may not be the newer one: the save changed at another place too, or it was put back, deleted or started over. Both copies stay in the vault.',
       ignored: false,
     },
   ]

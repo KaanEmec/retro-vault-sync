@@ -5,6 +5,7 @@
   import { text } from '../../lib/text'
   import type { GameDetails, SaveCopy } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Dialog from '../../parts/Dialog.svelte'
   import Disclosure from './Disclosure.svelte'
 
   /** The copies of a game's saves in the vault (D-113), the latest backup first. */
@@ -15,7 +16,11 @@
   let { game, onchange }: Props = $props()
   const t = text.saves
 
+  /** The copy that the person is asked about before it goes. */
+  let asking = $state<SaveCopy | null>(null)
+
   async function remove(copy: SaveCopy) {
+    asking = null
     try {
       await api.removeSaveCopy(copy.id)
       onchange(await api.gameDetails(game.id))
@@ -40,7 +45,7 @@
               {#if copy.asked}<small class="warn">{t.question}</small>{/if}
               <small class="mono">{copy.path}</small>
             </div>
-            <Button kind="link" title={t.removeText} onclick={() => remove(copy)}>
+            <Button kind="link" title={t.removeText} onclick={() => (asking = copy)}>
               {t.remove(copy.name)}
             </Button>
           </li>
@@ -48,6 +53,15 @@
       </ul>
     </Disclosure>
   </div>
+{/if}
+{#if asking}
+  <Dialog title={t.removeTitle(asking.name)} onclose={() => (asking = null)}>
+    <p>{game.saves.length === 1 ? t.removeLast : t.removeOne}</p>
+    {#snippet actions()}
+      <Button kind="plain" onclick={() => (asking = null)}>{t.keep}</Button>
+      <Button kind="primary" onclick={() => asking && remove(asking)}>{t.removeYes}</Button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>

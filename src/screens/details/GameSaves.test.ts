@@ -40,8 +40,23 @@ test('Game details lists the copies of a game’s saves, and one is removed with
   expect(within(panel()).getByText('Asked in Needs attention')).toBeVisible()
   expect(within(panel()).getByText(/^From Deck ·/)).toBeVisible()
 
+  // Asked first: Keep it changes nothing.
   within(panel()).getByRole('button', { name: 'Remove Alpine Run 2.srm' }).focus()
   await user.keyboard('{Enter}')
+  let dialog = screen.getByRole('dialog', { name: 'Remove this copy of Alpine Run 2.srm?' })
+  expect(within(dialog).getByText(/The other copies stay/)).toBeVisible()
+  await user.click(within(dialog).getByRole('button', { name: 'Keep it' }))
+  expect(removed).toEqual([])
+
+  within(panel()).getByRole('button', { name: 'Remove Alpine Run 2.srm' }).focus()
+  await user.keyboard('{Enter}')
+  dialog = screen.getByRole('dialog', { name: 'Remove this copy of Alpine Run 2.srm?' })
+  await user.click(within(dialog).getByRole('button', { name: 'Remove copy' }))
   expect(await within(panel()).findByRole('button', { name: 'Saves · 1' })).toBeVisible()
   expect(removed).toEqual([2])
+
+  // The last copy says so.
+  await user.click(within(panel()).getByRole('button', { name: 'Remove Alpine Run 1.srm' }))
+  dialog = screen.getByRole('dialog', { name: 'Remove this copy of Alpine Run 1.srm?' })
+  expect(within(dialog).getByText(/only copy of this save/)).toBeVisible()
 })

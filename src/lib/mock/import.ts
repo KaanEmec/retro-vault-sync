@@ -259,7 +259,10 @@ export function importApi(world: World): ImportApi {
     }
 
     const totals = [...media].map(([kind, total]) => ({ kind, ...total }))
-    const neededBytes = n.gameBytes + totals.reduce((sum, item) => sum + item.bytes, 0)
+    // Half the saves are states of 4 KB, the others battery saves of 8 KB.
+    const states = Math.floor(collection.saves / 2)
+    const saveBytes = (collection.saves - states) * 8192 + (choices.leaveStates ? 0 : states * 4096)
+    const neededBytes = n.gameBytes + totals.reduce((sum, item) => sum + item.bytes, 0) + saveBytes
     const work = n.newGames + totals.length + n.filledDetails + n.replaced + n.questions
     const blockers: T.ImportBlocker[] = []
     if (question) blockers.push('question')
@@ -301,7 +304,9 @@ export function importApi(world: World): ImportApi {
       systemFiles: [],
       settings: collection.settings,
       excluded: collection.excluded,
-      saves: collection.saves ? { files: collection.saves, place: name, inVault: 0 } : null,
+      saves: collection.saves
+        ? { files: collection.saves, place: name, inVault: 0, states, bytes: saveBytes }
+        : null,
       vaultPath,
       neededBytes,
       freeBytes,
@@ -527,7 +532,10 @@ export function importApi(world: World): ImportApi {
           skipped: [],
           renamed: [],
           losses: [],
-          saves: ready.saves && { ...ready.saves, inVault: ready.saves.files },
+          saves: ready.saves && {
+            ...ready.saves,
+            inVault: ready.saves.files - (ready.choices.leaveStates ? ready.saves.states : 0),
+          },
           steps: [],
           help: [],
           request: null,

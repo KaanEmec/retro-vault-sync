@@ -248,6 +248,12 @@ describe('what to import', () => {
     expect(screen.getByRole('radio', { name: /^Everything/ })).toBeChecked()
     const saves = 'Saved games on OLD CARD are copied into the vault too. Nothing there changes.'
     expect(screen.getByText(saves)).toBeVisible()
+    // The save state can stay there.
+    const states = screen.getByRole('switch', { name: 'Copy the 1 save state too' })
+    expect(states).toBeChecked()
+    states.focus()
+    await user.keyboard(' ')
+    await waitFor(() => expect(states).not.toBeChecked())
     await user.click(start())
     await user.click(await screen.findByRole('button', { name: 'View imported games' }))
     expect(await screen.findByText(/^3 games ·/)).toBeVisible()

@@ -845,6 +845,9 @@ export const text = {
     lookAgain: 'Look again',
     saves: (place: string) =>
       `Saved games on ${place} are copied into the vault too. Nothing there changes.`,
+    saveStates: (states: number) => `Copy the ${count(states, 'save state')} too`,
+    saveStatesText:
+      'Save states can take several MB each. Battery saves and memory cards always come.',
     skyscraperFound:
       'Skyscraper keeps the checksum of each game, so only the very same file is taken without asking. It doesn’t record how its sites found a game.',
     skyscraperSmaller:
@@ -1470,10 +1473,13 @@ export const text = {
     state: 'save state',
     card: 'memory card or save of no single game',
     asked: (title: string) =>
-      `${title} changed here and at another place since the last backup. Both copies stay, and Needs attention asks which is newer.`,
+      `${title}: this copy may not be the newer one. The save changed at another place too, or it was put back, deleted or started over. Both copies stay, and Needs attention asks which is newer.`,
     renamed: (title: string, save: string) =>
       `This update renames ${title}. Its save ${save} keeps the old name, so the game won’t find it there. The vault has a copy.`,
-    unreadable: (file: string) => `${file} can’t be read, so it wasn’t copied.`,
+    unreadable: (file: string) =>
+      `${file} couldn’t be read or copied into the vault. The next update tries again.`,
+    noRoom: (size: number) =>
+      `The vault’s drive needs ${bytes(size)} more for the changed saves, so none was copied.`,
     leftOut: (folder: string) => `${folder} is left out: no source settles which saves it holds.`,
     statesLeft: (states: number) => `${count(states, 'save state')} left there, as you asked.`,
     states: 'Back up save states too',
@@ -1489,6 +1495,13 @@ export const text = {
     kinds: { save: 'Save', state: 'Save state' } as Record<SaveKind, string>,
     remove: (name: string) => `Remove ${name}`,
     removeText: 'Its file goes to the computer’s bin. The other copies stay.',
+    removeTitle: (name: string) => `Remove this copy of ${name}?`,
+    removeLast:
+      'It is the only copy of this save in the vault. Its file goes to the computer’s bin, where you can still get it back.',
+    removeOne:
+      'Its file goes to the computer’s bin, where you can still get it back. The other copies stay.',
+    removeYes: 'Remove copy',
+    keep: 'Keep it',
   },
   activity: {
     title: 'Activity',

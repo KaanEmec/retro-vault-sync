@@ -68,6 +68,7 @@ export function backUp(
     states: saves.states.get(destination) ?? true,
     statesLeft: 0,
     unreadable: [],
+    missingBytes: 0,
     renamed: [],
     leftOut: [],
   }

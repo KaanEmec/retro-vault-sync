@@ -15,6 +15,7 @@ const saves: SavesBackup = {
   states: true,
   statesLeft: 0,
   unreadable: ['saves/gba/Broken.srm'],
+  missingBytes: 0,
   renamed: [{ gameId: 22, title: 'Orbit', save: 'roms/gba/Orbit (old).srm' }],
   leftOut: ['saves/psx/duckstation'],
 }
@@ -46,9 +47,13 @@ test('an update review lists the saves that came into the vault, and what it lef
   expect(part.getByText('Alpine Rush · Alpine Rush.srm')).toBeVisible()
   expect(part.getByText('Alpine Rush · Alpine Rush.state1 (save state)')).toBeVisible()
   expect(part.getByText('Mcd001.ps2 (memory card or save of no single game)')).toBeVisible()
-  expect(part.getByText(/^Alpine Rush changed here and at another place/)).toBeVisible()
+  expect(part.getByText(/^Alpine Rush: this copy may not be the newer one/)).toBeVisible()
   expect(part.getByText(/^This update renames Orbit\. Its save roms\/gba\/Orbit/)).toBeVisible()
-  expect(part.getByText('saves/gba/Broken.srm can’t be read, so it wasn’t copied.')).toBeVisible()
+  expect(
+    part.getByText(
+      'saves/gba/Broken.srm couldn’t be read or copied into the vault. The next update tries again.',
+    ),
+  ).toBeVisible()
   expect(part.getByText(/^saves\/psx\/duckstation is left out/)).toBeVisible()
   expect(part.getByText(/^Nothing is written to the device/)).toBeVisible()
 })
@@ -70,4 +75,12 @@ test('a backup that brought nothing new has nothing to undo', async () => {
   const { part } = await review({ ...nothing, leftOut: [] })
   expect(part.getByText('Nothing new. The vault has copies of all 4 saves.')).toBeVisible()
   expect(part.queryByRole('button', { name: 'Undo this backup' })).toBeNull()
+})
+
+test('saves that don’t fit on the vault’s drive are named, and none was copied', async () => {
+  const full = { ...saves, backupId: null, copies: [], asked: [], renamed: [], leftOut: [] }
+  const { part } = await review({ ...full, missingBytes: 3 << 20 })
+  expect(
+    part.getByText('The vault’s drive needs 3 MB more for the changed saves, so none was copied.'),
+  ).toBeVisible()
 })

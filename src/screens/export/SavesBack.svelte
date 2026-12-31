@@ -64,6 +64,7 @@
   {#each saves.renamed as renamed (renamed.gameId)}
     <p class="warn">{t.renamed(renamed.title, renamed.save)}</p>
   {/each}
+  {#if saves.missingBytes}<p class="bad">{t.noRoom(saves.missingBytes)}</p>{/if}
   {#each saves.unreadable as file (file)}
     <p class="bad">{t.unreadable(file)}</p>
   {/each}
