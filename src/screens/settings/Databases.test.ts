@@ -296,7 +296,8 @@ test('a newer file of the person’s takes the place of the old one', async () =
   world.picks = ['/Downloads/Home Computer Collection (2026-12-30).zip']
   await user.click(button('Choose a newer file for Home Computer Collection.zip'))
   expect(await screen.findByRole('dialog', { name: 'Use this newer file?' })).toBeVisible()
-  await user.click(await within(dialog()).findByRole('button', { name: 'Use this file' }))
+  expect(await within(dialog()).findByText('3,020 games for 2 systems')).toBeVisible()
+  await user.click(within(dialog()).getByRole('button', { name: 'Use this file' }))
   await noDialog()
   expect(added).toEqual(['0002'])
   expect(await screen.findByText('Home Computer Collection.zip updated')).toBeVisible()
@@ -319,7 +320,7 @@ test('every database in use is credited in About with its version and licence', 
   await user.click(button(/^About and logs/))
   const credits = await within(dialog()).findByRole('list', { name: 'Game databases in use' })
   const [project, disc, home] = within(credits).getAllByRole('listitem')
-  expect(project).toHaveTextContent('Retro Vault Sync game database2026.12 · Licence: Each')
+  expect(project).toHaveTextContent('Retro Vault Sync game database 2026.12 · Licence: Each')
   expect(disc).toHaveTextContent('20 Dec 2026 · Licence: Public domain')
   expect(disc).toHaveTextContent('whose site calls the data public domain.')
   expect(home).toHaveTextContent('Added by you from Home Computer Collection.zip')

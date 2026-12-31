@@ -101,8 +101,9 @@
         consoles.map((one) => [one.name, chosen[one.name] || null]),
       )
       await api.addDatabaseFile(answers, replaces?.id ?? null)
-      onclose()
+      // Before `onclose`, which forgets what was added.
       onadded?.()
+      onclose()
     } catch (error) {
       app.fail(error)
     } finally {

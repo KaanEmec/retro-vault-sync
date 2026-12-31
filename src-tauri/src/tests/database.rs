@@ -10,8 +10,8 @@ use crate::error::Result;
 use crate::import::cancel_task;
 use crate::library::{library_summary, list_games, set_favorite};
 use engine::Error;
-use engine::reference::database_files;
 use engine::progress::Progress;
+use engine::reference::database_files;
 use formats::model::Field;
 use std::collections::BTreeMap;
 use std::fs;
@@ -163,7 +163,10 @@ fn an_update_asks_before_it_changes_a_match_and_never_in_needs_attention() {
     super::shapes::check("DatabaseChange", &changes[0]);
     let change = &changes[0];
     assert_eq!((change.game.id, change.now.as_deref()), (id, Some("Kite (Europe)")));
-    assert_eq!((change.after.as_str(), change.title.as_deref()), ("Kite Deluxe (Europe)", Some("Kite Deluxe")));
+    assert_eq!(
+        (change.after.as_str(), change.title.as_deref()),
+        ("Kite Deluxe (Europe)", Some("Kite Deluxe"))
+    );
     assert_eq!((change.file.as_str(), change.edited), ("Kite (Europe).gba", false));
     assert_eq!(kite(&desk).1, "Kite", "nothing changed before a yes");
     assert!(attention(app, true).unwrap().questions.is_empty());
@@ -186,7 +189,10 @@ fn settings_list_the_databases_in_their_order_which_moves_and_loses_one_that_is_
     assert_eq!(ids(), ["0001", "0002"]);
     let first = &listed()[0];
     super::shapes::check("Database", first);
-    assert_eq!((first.name.as_str(), first.kind, first.version.as_str()), ("gba.dat", "file", "v1"));
+    assert_eq!(
+        (first.name.as_str(), first.kind, first.version.as_str()),
+        ("gba.dat", "file", "v1")
+    );
     assert_eq!((first.consoles, first.games, first.licence, first.newer), (1, 1, None, None));
     assert_eq!(first.credit, "Added by you from gba.dat");
     let vault = desk.path("vault");
