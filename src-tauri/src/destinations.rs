@@ -1,6 +1,6 @@
 //! Where an export can go: drives, folders and the systems that the app has rules for.
 
-use crate::error::Result;
+use crate::error::{OtherLibrary, Result};
 use crate::names::place_name;
 use crate::state::App;
 use engine::drive::{self, drive_of};
@@ -40,6 +40,8 @@ pub struct Detected {
     pub name: String,
     pub version: Option<String>,
     pub evidence: Vec<String>,
+    /// The other launchers in the folder, so that nobody takes it for this one's alone.
+    pub others: Vec<OtherLibrary>,
 }
 
 #[derive(Debug, Serialize)]
@@ -85,18 +87,23 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         Some(Problem::Offline) => None,
         _ => Some(drive_of(&path)?),
     };
-    let found = match drive {
-        Some(_) => detect::detect(&path).into_iter().find(|found| found.product != "folders"),
-        None => None,
-    };
-    let is_unsupported = found.as_ref().is_some_and(|found| found.targets.is_empty());
-    let detected = found.and_then(|found| {
+    let found = drive.as_ref().map(|_| {
+        let found = detect::detect(&path);
+        // One that the app can write is proposed before one that it only recognises, but one
+        // in another folder doesn't make this folder its own.
+        let root = found.first().map(|first| first.root.clone());
+        detect::choose(found, |one| !one.targets.is_empty() && Some(&one.root) == root.as_ref())
+    });
+    let found = found.filter(|(found, _)| found.product != "folders");
+    let is_unsupported = found.as_ref().is_some_and(|(found, _)| found.targets.is_empty());
+    let detected = found.and_then(|(found, others)| {
         // The same signs can stand for several systems. This computer's own comes first.
         let runs_here = |id: &&String| {
             rules::get(id).is_some_and(|t| t.runs_on.iter().any(|os| os == std::env::consts::OS))
         };
         let target = found.targets.iter().find(runs_here).or(found.targets.first())?.clone();
         Some(Detected {
+            others: OtherLibrary::beside(&found.root, others),
             target_id: target,
             name: found.name,
             version: found.version,
