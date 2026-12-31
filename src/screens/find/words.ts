@@ -135,7 +135,7 @@ export const find = {
   sameFileWhy:
     'The game database knows this file by its checksum, and what was found has its full name. Missing pictures and empty details were filled in.',
   knownWhy:
-    'The game databases know this game by its set name or by your earlier answer, not by its checksum. Its empty details were filled in.',
+    'The game databases know this game by its set name or by your earlier answer, not by its checksum. Empty details were filled in where a database has them.',
   sameNameWhy: (site: string) =>
     `${site} has a picture with this game’s whole name, but nothing says it is this file. Nothing of it is in your vault before you answer.`,
   titleOnlyWhy: (site: string) =>

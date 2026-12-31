@@ -249,9 +249,10 @@ fn keep(
 }
 
 /// The name to look for, and whether the game database gave it from the file's content: its
-/// checksum or serial, not a match by name, also one that the person accepted. Else the file's own name, or the title. The arcade databases name a game
-/// by its set, such as `sf2`, and the thumbnails by its description, which is the title that
-/// the database gave; an edited title isn't used.
+/// checksum or serial, and not a match by name, also not one that the person accepted. Else the
+/// file's own name, or the title. The arcade databases name a game by its set, such as `sf2`,
+/// and the thumbnails by its description, which is the title that the database gave; an edited
+/// title isn't used.
 fn name_of(vault: &Vault, game: &Release) -> Result<(String, bool)> {
     if let Some(found) = vault.catalog.matches(&[game.id])?.remove(&game.id) {
         let by_content = !matches!(found.algo.as_str(), "name" | ANSWER);
