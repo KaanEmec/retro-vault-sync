@@ -138,6 +138,43 @@ fn a_recognised_game_gets_nothing_from_the_entry_its_file_name_points_to() {
 }
 
 #[test]
+fn a_match_by_name_alone_fills_nothing_until_the_person_accepts_it() {
+    use crate::catalog::questions::{NewQuestion, Proposal, QuestionState};
+    let (dir, _vault_dir, vault) = setup();
+    add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));
+    let catalog = &vault.catalog;
+    let game = add_game(&vault, "snes", "Orbit Kite (USA).sfc");
+    let by_name = Match {
+        database: "no-intro".into(),
+        list: "Nintendo - Super Nintendo Entertainment System".into(),
+        version: "1".into(),
+        entry: "Orbit Kite (USA)".into(),
+        algo: "name".into(),
+        verified: false,
+    };
+    catalog.set_match(game, &by_name).unwrap();
+    assert_eq!(fill(catalog, &reference(dir.path()), &()).unwrap().fields, 0);
+
+    let question = NewQuestion {
+        group: "database-match".into(),
+        subject: "database-match:1:no-intro:Orbit Kite (USA)".into(),
+        release: Some(game),
+        proposal: Proposal::Field {
+            field: Field::Title,
+            value: "Orbit Kite".into(),
+            raw: None,
+            source: None,
+            matched: Some(by_name),
+        },
+    };
+    assert!(catalog.ask(&question).unwrap());
+    let asked = catalog.questions(QuestionState::Open).unwrap();
+    catalog.answer(&[asked[0].id], QuestionState::Accepted).unwrap();
+    assert_eq!(catalog.matches(&[game]).unwrap()[&game].algo, "answer");
+    assert_eq!(fill(catalog, &reference(dir.path()), &()).unwrap().fields, 6);
+}
+
+#[test]
 fn a_new_match_drops_the_details_of_the_entry_before_and_the_next_run_fills_the_new_ones() {
     let (dir, _vault_dir, vault) = setup();
     add_database(dir.path(), "libretro-database", &libretro(&dir.path().join("lists")));

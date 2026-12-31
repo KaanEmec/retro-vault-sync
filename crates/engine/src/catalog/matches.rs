@@ -11,10 +11,13 @@ pub struct Match {
     pub list: String,
     pub version: String,
     pub entry: String,
-    /// `sha1`, `md5`, `crc32`, `serial` or `name`.
+    /// `sha1`, `md5`, `crc32`, `serial`, `name`, or [`ANSWER`].
     pub algo: String,
     pub verified: bool,
 }
+
+/// A match by name that the person accepted. Unlike a name alone, it fills details.
+pub const ANSWER: &str = "answer";
 
 /// How many databases a game remembers being looked up in.
 const KEPT_LOOKUPS: usize = 8;

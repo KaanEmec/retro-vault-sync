@@ -1,5 +1,6 @@
 use super::*;
 use crate::catalog::edits::Edit;
+use crate::catalog::matches::Match;
 use crate::import::{Choices, Lists, Request, Source, begin, recognise, run};
 use crate::reference::{Fingerprint, Reference};
 use crate::testing::vault;
@@ -470,6 +471,31 @@ fn a_name_match_of_the_first_database_survives_a_content_match_of_a_later_one() 
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let found = found().into_values().next().unwrap();
     assert_eq!((found.database.as_str(), title(&vault).as_str()), ("a.dat", "Star Hopper"));
+}
+
+#[test]
+fn an_accepted_name_match_stays_the_person_s_when_the_game_is_looked_up_again() {
+    let dir = tempdir().unwrap();
+    let (source, databases) = (dir.path().join("source"), dir.path().join("databases"));
+    let project = dir.path().join("games.sqlite");
+    let content = |seed| rom::snes(seed, false);
+    write(&source, "snes/Star Hopper (Europe).sfc", &content(1));
+    let (_vault_dir, vault) = vault();
+    import(&vault, &source);
+    let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    let game = vault.catalog.all_releases().unwrap()[0];
+    let found = || vault.catalog.matches(&[game]).unwrap().remove(&game).unwrap();
+    assert_eq!(found().algo, "name", "found by its name alone");
+    // As the person's yes to a database-match question leaves it.
+    let answer = Match { algo: crate::catalog::matches::ANSWER.into(), ..found() };
+    vault.catalog.set_match(game, &answer).unwrap();
+
+    let second = snes_list(&[("Moon Racer (Europe)", &content(2))]);
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    recognise(&vault, &open_all(&project, &databases), &()).unwrap();
+    assert_eq!(found(), answer);
 }
 
 #[test]

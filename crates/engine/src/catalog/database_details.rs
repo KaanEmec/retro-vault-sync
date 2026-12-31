@@ -13,7 +13,8 @@ pub struct Unfilled {
     pub system: String,
     /// The started file, as the game names it.
     pub file: String,
-    /// The entry of a game database that the game was recognised as.
+    /// The entry of a game database that the game was recognised as, by content or with the
+    /// person's yes; a name alone is not enough.
     pub entry: Option<String>,
     /// Those of the asked fields that have no value, no edit and were not cleared.
     pub empty: Vec<Field>,
@@ -36,7 +37,8 @@ impl Catalog {
             "SELECT r.id, r.system,
                (SELECT f.name FROM release_files f WHERE f.release_id = r.id
                 ORDER BY f.is_entry DESC, f.position LIMIT 1) AS name,
-               (SELECT m.entry FROM matches m WHERE m.release_id = r.id) AS entry,
+               (SELECT m.entry FROM matches m WHERE m.release_id = r.id
+                AND m.algo <> 'name') AS entry,
                (SELECT group_concat(v.field, ' ') FROM release_fields v WHERE v.release_id = r.id
                 AND (v.imported IS NOT NULL OR v.edited IS NOT NULL OR v.cleared)) AS taken
              FROM releases r WHERE r.kind <> 'needed' AND name IS NOT NULL ORDER BY r.id",

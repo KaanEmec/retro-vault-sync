@@ -289,8 +289,8 @@ export interface Recognised {
   database: string
   list: string
   version: string
-  /** What was compared. */
-  by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name'
+  /** What was compared; `answer` is a match by name that the person accepted. */
+  by: 'sha1' | 'md5' | 'crc32' | 'serial' | 'name' | 'answer'
   /** The content is exactly that of the entry. Only then it is a known good copy. */
   verified: boolean
   /** What the entry says otherwise than the game. */

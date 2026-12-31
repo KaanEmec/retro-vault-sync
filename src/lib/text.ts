@@ -335,6 +335,7 @@ export const text = {
       crc32: 'Recognised by its content',
       serial: 'Recognised by its serial number',
       name: 'Recognised by its file name',
+      answer: 'Recognised by your answer',
     } satisfies Record<Recognised['by'], string>,
     databases: {
       'no-intro': 'No-Intro',

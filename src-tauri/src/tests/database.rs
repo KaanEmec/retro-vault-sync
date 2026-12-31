@@ -51,12 +51,22 @@ fn games_are_recognised_on_also_when_the_database_stays_as_it_is() {
     assert_eq!(download_game_database(&desk.app).unwrap_err().kind, "refused");
 }
 
+/// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
+fn kite_list(more: &str) -> String {
+    let content = fixtures::rom::gba(2);
+    format!(
+        "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\
+         \tcomment \"Kite (Europe)\"\n\tgenre \"Puzzle\"\n{more}\
+         \trom ( name \"Kite (Europe).gba\" size {} crc {:08x} )\n)\n",
+        content.len(),
+        crc32fast::hash(&content)
+    )
+}
+
 #[test]
 fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_one() {
     let desk = Desk::with_games();
-    let list = "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\
-                \tcomment \"Kite (Europe)\"\n\tgenre \"Puzzle\"\n\tusers 2\n\trom ( crc 0000000A )\n)\n";
-    fs::write(desk.path("gba.dat"), list).unwrap();
+    fs::write(desk.path("gba.dat"), kite_list("\tusers 2\n")).unwrap();
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
     let looked = || desk.events("library-changed").len();
     let before = looked();
@@ -93,9 +103,7 @@ fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_o
 #[test]
 fn undo_of_a_filling_takes_back_nothing_newer() {
     let desk = Desk::with_games();
-    let list = "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\
-                \tcomment \"Kite (Europe)\"\n\tgenre \"Puzzle\"\n\trom ( crc 0000000A )\n)\n";
-    fs::write(desk.path("gba.dat"), list).unwrap();
+    fs::write(desk.path("gba.dat"), kite_list("")).unwrap();
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
     let looked = || desk.events("library-changed").len();
     let before = looked();
