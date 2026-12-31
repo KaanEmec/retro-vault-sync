@@ -136,8 +136,8 @@ fn favourites_and_play_time_of_single_discs_count_for_the_game() {
     let shown = shown(&game(&vault, "Moon Rail"));
     let value = |field| shown.get(&field).map(String::as_str);
     assert_eq!(value(Field::Favorite), Some("true"));
-    // The game's own entry has a play time, which counts alone.
-    assert_eq!(value(Field::PlayTime), Some("1800"));
+    // The discs were played longer than the game's own entry, but not more often.
+    assert_eq!(value(Field::PlayTime), Some("3600"));
     assert_eq!(value(Field::PlayCount), Some("2"));
     assert_eq!(value(Field::LastPlayed), Some("2024-05-06T10:00:00"));
 
@@ -181,6 +181,63 @@ fn play_time_of_single_discs_adds_up_once_also_after_an_export_and_a_new_import(
     tree(&other, &files);
     export(&vault, &request(&vault, "batocera", &other));
     assert_eq!(time(&other).0, expected);
+}
+
+#[test]
+fn the_larger_of_the_games_own_play_time_and_that_of_its_discs_counts() {
+    let disc = |seed| fixtures::disc::chd(seed, b"CHT2", None);
+    // Times played and seconds, of the playlist and of the two discs.
+    for (has_playlist, own, discs, expected) in [
+        (true, Some((0, 0)), [(1, 3600), (1, 3600)], ("2", "7200")),
+        (true, Some((1, 60)), [(1, 3600), (2, 7200)], ("3", "10800")),
+        (true, None, [(1, 3600), (2, 7200)], ("3", "10800")),
+        (false, None, [(1, 3600), (2, 7200)], ("3", "10800")),
+        (true, Some((1, 0)), [(1, 3600), (2, 7200)], ("3", "10800")),
+        // Each value by itself.
+        (true, Some((9, 60)), [(1, 3600), (2, 7200)], ("9", "10800")),
+        (true, Some((1, 20000)), [(1, 3600), (2, 7200)], ("3", "20000")),
+    ] {
+        let game = |name: &str, (count, time): (u32, u32)| {
+            format!(
+                "<game><path>./{name}</path><name>Moon Rail</name><playcount>{count}</playcount>\
+                 <gametime>{time}</gametime></game>\n"
+            )
+        };
+        let own = own.map(|own| game("Moon Rail.m3u", own)).unwrap_or_default();
+        let one = game("Moon Rail (Disc 1).chd", discs[0]);
+        let two = game("Moon Rail (Disc 2).chd", discs[1]);
+        let list = format!("<gameList>\n{own}{one}{two}</gameList>\n");
+        let card = || {
+            let card = tempdir().unwrap();
+            let files: [(&str, &[u8]); 4] = [
+                ("system/batocera.conf", b""),
+                ("roms/psx/Moon Rail (Disc 1).chd", &disc(11)),
+                ("roms/psx/Moon Rail (Disc 2).chd", &disc(12)),
+                ("roms/psx/gamelist.xml", list.as_bytes()),
+            ];
+            tree(card.path(), &files);
+            if has_playlist {
+                let lines = b"Moon Rail (Disc 1).chd\nMoon Rail (Disc 2).chd\n";
+                fixtures::write(card.path(), "roms/psx/Moon Rail.m3u", lines);
+            }
+            card
+        };
+        let played = |card: &std::path::Path| {
+            let (vault_dir, vault) = new_vault();
+            import(&vault, &read(card, None));
+            let shown = shown(&games(&vault)[0]);
+            let value = |field| shown.get(&field).cloned().unwrap_or_default();
+            ((value(Field::PlayCount), value(Field::PlayTime)), vault_dir, vault)
+        };
+        let (first, _vault_dir, vault) = played(card().path());
+        assert_eq!((&*first.0, &*first.1), expected, "{list}");
+        // The export makes a playlist, and the discs keep their entries on a card that had them.
+        if !has_playlist {
+            let other = card();
+            export(&vault, &request(&vault, "batocera", other.path()));
+            assert_eq!(played(other.path()).0, first, "{list}");
+        }
+    }
 }
 
 #[test]
