@@ -64,7 +64,6 @@ fn other_folder(plan: &Plan) -> Option<&str> {
     })
 }
 
-#[cfg(unix)]
 #[test]
 fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
     let (_dir, vault) = vault();
@@ -74,7 +73,7 @@ fn a_list_behind_a_link_to_another_place_is_merged_into_one_beside_the_games() {
     folders(&home, &["RetroPie/roms/gba", "RetroPie/BIOS"]);
     let theirs = b"<gameList><game><path>./Someone.gba</path><name>Someone</name><playcount>4</playcount></game></gameList>";
     tree(&opt, &[("gamelists/gba/gamelist.xml", theirs)]);
-    std::os::unix::fs::symlink(&opt, home.join(".emulationstation")).unwrap();
+    fixtures::link(&opt, &home.join(".emulationstation"));
     let before = Snapshot::take(&opt);
 
     let request = request(&vault, "retropie", &home);
@@ -122,7 +121,6 @@ fn the_list_of_the_device_itself_goes_into_the_new_one_beside_the_games() {
     assert!(!home.join("RetroPie/roms/gba/gamelist.xml").exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     let (_dir, vault) = vault();
@@ -133,7 +131,7 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     tree(&home, &[("ES-DE/gamelists/gba/gamelist.xml", b"<gameList/>")]);
     let own = ["Emulation/roms", "Emulation/storage/es-de", "Emulation/tools", "Emulation/bios"];
     folders(&card, &own);
-    std::os::unix::fs::symlink(&lists, card.join("Emulation/storage/es-de/gamelists")).unwrap();
+    fixtures::link(&lists, &card.join("Emulation/storage/es-de/gamelists"));
     let before = Snapshot::take(&home);
 
     let request = request(&vault, "emudeck", &card);
@@ -154,7 +152,7 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     // The home folder holds both when EmuDeck's settings there lead to these games.
     let inner = home.join("Games");
     folders(&inner, &own);
-    std::os::unix::fs::symlink(&lists, inner.join("Emulation/storage/es-de/gamelists")).unwrap();
+    fixtures::link(&lists, &inner.join("Emulation/storage/es-de/gamelists"));
     let roms = format!("romsPath=\"{}\"\n", inner.join("Emulation/roms").display());
     tree(&home, &[(".config/EmuDeck/settings.sh", roms.as_bytes())]);
     let plan = plan_export(&vault, &self::request(&vault, "emudeck", &inner));
@@ -162,7 +160,6 @@ fn lists_outside_the_chosen_folder_stay_and_the_person_hears_where_they_are() {
     assert_eq!(plan.notices, [elsewhere(Part::Lists, &consoles, &lists, Some(&home))]);
 }
 
-#[cfg(unix)]
 #[test]
 fn only_the_console_behind_a_link_is_left_out() {
     let (_dir, vault) = vault();
@@ -170,7 +167,7 @@ fn only_the_console_behind_a_link_is_left_out() {
     let (share, usb) = (top.path().join("share"), top.path().join("usb"));
     folders(&share, &["roms", "system"]);
     folders(&usb, &["roms/gba"]);
-    std::os::unix::fs::symlink(usb.join("roms/gba"), share.join("roms/gba")).unwrap();
+    fixtures::link(&usb.join("roms/gba"), &share.join("roms/gba"));
     let request = request(&vault, "batocera", &share);
     let notice = elsewhere(Part::Games, &["gba"], &usb.join("roms/gba"), Some(&usb));
     assert_eq!(plan_export(&vault, &request).notices, [notice]);
@@ -405,6 +402,53 @@ fn games_that_the_settings_keep_outside_the_chosen_folder_stop_the_export() {
     let notice = Notice::Elsewhere { what: Part::Pictures, folders: vec![], place, choose: None };
     assert_eq!((plan.notices.as_slice(), other_folder(&plan)), (&[notice][..], None));
     assert!(plan.files.iter().all(|file| !file.path.ends_with(".png")));
+}
+
+/// Cannoli's `rom_directory` (`SettingsRepository.kt` at 7755e37). The database stays as it is.
+#[test]
+fn games_go_where_the_settings_of_cannoli_say_or_nowhere() {
+    let (_dir, vault) = vault();
+    let top = tempdir().unwrap();
+    let home = top.path().join("Cannoli");
+    let settings = |folder: &str| format!(r#"{{"rom_directory":"{folder}"}}"#).into_bytes();
+    tree(
+        &home,
+        &[
+            ("Config/settings.json", &settings("/storage/1A2B-3C4D/Cannoli/Games")),
+            ("Config/cannoli.db", b"theirs"),
+            ("Roms/GBA/", b""),
+            ("Games/GBA/map.txt", b"Mine.gba\tMy Name\n"),
+        ],
+    );
+    let mut request = request(&vault, "cannoli", &home);
+    request.scope.removed = vec![game(&vault, "Drift").id];
+    let report = export(&vault, &request);
+    // The internal storage can have a folder of the same name, and nothing here tells them apart.
+    let notice = Notice::TakenByName {
+        settings: "/storage/1A2B-3C4D/Cannoli/Games".into(),
+        folder: home.join("Games").display().to_string(),
+    };
+    assert_eq!(report.notices, [notice]);
+    let map = "Mine.gba\tMy Name\nOrbit.gba\tOrbit & Moon\n";
+    assert_eq!(text(&home, "Games/GBA/map.txt"), map);
+    assert!(home.join("Games/GBA/Orbit.gba").is_file() && home.join("Art/GBA/Orbit.png").is_file());
+    assert_eq!(fs::read_dir(home.join("Roms/GBA")).unwrap().count(), 0);
+    assert_eq!(text(&home, "Config/cannoli.db"), "theirs");
+    assert_eq!(fs::read_dir(home.join("Config")).unwrap().count(), 2);
+
+    fs::write(home.join("Config/settings.json"), settings("/storage/1A2B-3C4D/Other")).unwrap();
+    let plan = planned(&vault, "cannoli", &home);
+    assert!(other_folder(&plan).unwrap().starts_with("Cannoli keeps its games in "));
+}
+
+/// Cannoli knows only the bare tag, so a folder of MinUI on the same card isn't its own.
+#[test]
+fn cannoli_gets_its_own_folder_beside_one_of_minui() {
+    let (_dir, vault) = vault();
+    let card = tempdir().unwrap();
+    folders(card.path(), &["Roms/Game Boy Advance (GBA)"]);
+    export(&vault, &request(&vault, "cannoli", card.path()));
+    assert!(card.path().join("Roms/GBA/Orbit.gba").is_file());
 }
 
 #[test]

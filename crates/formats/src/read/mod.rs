@@ -49,10 +49,12 @@ fn reader(product: &str) -> Option<Reader> {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
-        | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
+            emulationstation::read
+        }
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
-        "minui" | "nextui" | "myminui" | "pakui" => minui::read,
+        "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
         "launchbox" => launchbox::read,
         _ => return None,
@@ -103,6 +105,19 @@ pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
 
 pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
     Note { code: code.into(), path: Some(path.to_path_buf()), text: text.into() }
+}
+
+/// Whether a folder is where a person keeps everything: the home folder or one above it, or one
+/// such as `Downloads` on any drive. A program that a launcher starts there is no reason to take
+/// the whole folder.
+pub(crate) fn is_personal(folder: &Path) -> bool {
+    // macOS says Movies for Videos.
+    let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos", "Movies"];
+    let name = folder.file_name().unwrap_or_default();
+    std::env::home_dir().is_some_and(|home| home.starts_with(folder))
+        || known.iter().any(|known| name.eq_ignore_ascii_case(known))
+        // A home folder of another computer, or a copy. A game can have its own `Music`.
+        || ["Downloads", "Desktop"].iter().any(|known| folder.join(known).is_dir())
 }
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.
@@ -224,6 +239,26 @@ pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use crate::detect::detect;
+
+    #[test]
+    fn a_home_folder_and_its_well_known_folders_are_personal() {
+        let home = std::env::home_dir().unwrap();
+        for folder in [&*home, home.parent().unwrap(), &home.join("Downloads")] {
+            assert!(super::is_personal(folder), "{}", folder.display());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |path: &str| {
+            std::fs::create_dir_all(dir.path().join(path)).unwrap();
+            dir.path().join(path)
+        };
+        // A home folder that was copied here, and a folder that only has such a name.
+        folder("copy/Desktop");
+        assert!(super::is_personal(&folder("copy")));
+        assert!(super::is_personal(&folder("downloads")));
+        // A game can have music of its own, and lie in `Downloads`.
+        folder("downloads/Digger/Music");
+        assert!(!super::is_personal(&folder("downloads/Digger")));
+    }
 
     #[test]
     fn the_folder_of_retroarch_is_named_for_products_that_bring_it() {

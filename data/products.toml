@@ -15,6 +15,12 @@ name = "Playnite"
 all = ["library/database.json", "library/games.db"]
 version_file = "library/database.json"
 
+# Its signs are in its rule file. It is named here so that ES-DE in the same folder comes first.
+[[product]]
+id = "launchbox"
+name = "LaunchBox"
+sign = []
+
 [[product]]
 id = "recalbox"
 name = "Recalbox"
@@ -129,7 +135,7 @@ all = ["RetroPass.xml"]
 [[product]]
 id = "emulationstation"
 name = "EmulationStation"
-inside = ["retrobat", "retropie"]
+inside = ["retrobat", "retropie", "recalbox", "batocera", "knulli"]
 places = ["roms"]
 
 [[product.sign]]
@@ -191,7 +197,7 @@ inside = [
   "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
   "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
   "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
-  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris",
+  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
   "launchbox",
 ]
 

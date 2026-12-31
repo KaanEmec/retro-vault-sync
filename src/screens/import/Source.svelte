@@ -96,7 +96,6 @@
   {/if}
   {#if !wizard.databaseLater}
     <GameDatabase
-      offer
       onlater={() => (wizard.databaseLater = true)}
       oninstalled={() => wizard.databaseInstalled()}
     />

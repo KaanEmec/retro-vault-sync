@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use formats::arcade::has_sets;
 use formats::dat::name_key;
@@ -95,8 +95,8 @@ struct Candidate {
 }
 
 pub struct Reference {
-    /// The project's database first, then the files that the person added, oldest first. A
-    /// match by content in any of them comes before a match by name in any, and among matches
+    /// In the order of Settings, by default the project's database first, then the files
+    /// that the person added, oldest first. A match by content in any of them comes before a match by name in any, and among matches
     /// of one kind the first database decides. Recognition asks before such a match changes a
     /// game that has a match already.
     dbs: Vec<Connection>,
@@ -185,16 +185,13 @@ impl Reference {
         Ok(())
     }
 
-    /// The project's database at `path` and the files added to `added`, see
-    /// [`database_files`]. One that can't be read is left out, and returned with the reason.
-    pub fn open_all(path: &Path, added: &Path) -> (Self, Vec<Error>) {
+    /// The databases at `paths`, the first one first: the order of Settings, see
+    /// [`database_files::in_order`]. One that can't be read is left out, and returned with the
+    /// reason.
+    pub fn open_all(paths: &[PathBuf]) -> (Self, Vec<Error>) {
         let (mut found, mut broken) = (Self::none(), Vec::new());
-        let files = database_files::files(added).unwrap_or_else(|error| {
-            broken.push(error);
-            Vec::new()
-        });
-        for file in std::iter::once(path.to_path_buf()).chain(files) {
-            match connect(&file).and_then(|db| db.map_or(Ok(()), |db| found.add(db))) {
+        for file in paths {
+            match connect(file).and_then(|db| db.map_or(Ok(()), |db| found.add(db))) {
                 Ok(()) => {}
                 Err(error) => broken.push(error),
             }
@@ -208,12 +205,7 @@ impl Reference {
 
     /// One for each database, which changes with every list or version in it.
     pub(crate) fn ids(&self) -> Result<Vec<String>> {
-        let ids = self.dbs.iter().map(|db| {
-            let lists = lists(db)?.into_iter();
-            let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
-            Ok(hash::sha256_of(format!("{names:?}")))
-        });
-        ids.collect()
+        self.dbs.iter().map(id_of).collect()
     }
 
     pub fn lists(&self) -> Result<Vec<List>> {
@@ -377,6 +369,12 @@ fn connect(path: &Path) -> Result<Option<Connection>> {
         )));
     }
     Ok(Some(db))
+}
+
+fn id_of(db: &Connection) -> Result<String> {
+    let lists = lists(db)?.into_iter();
+    let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
+    Ok(hash::sha256_of(format!("{names:?}")))
 }
 
 fn lists(db: &Connection) -> Result<Vec<List>> {

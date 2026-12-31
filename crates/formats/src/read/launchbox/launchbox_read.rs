@@ -1012,3 +1012,20 @@ fn the_folder_of_a_whole_drive_is_no_game() {
     let paths: Vec<String> = entries.iter().map(|e| name(&e.path, drive.path())).collect();
     assert_eq!(paths, ["E/DIG.EXE", "E/default.xex"]);
 }
+
+/// One game in `Downloads` is no reason to take everything that a person has there.
+#[test]
+fn a_folder_with_a_person_s_own_files_never_comes_in_whole() {
+    let rooted =
+        with(game("a3", "Foam", r"..\Me\Foam\FOAM.BAT"), r"<RootFolder>..\Me</RootFolder>");
+    let rows = [
+        game("a1", "Digger", r"..\Me\downloads\DIG.EXE"),
+        game("a2", "Orbit", r"..\Me\Desktop\default.xex"),
+        rooted,
+        game("a4", "Reef", r"..\Me\downloads"),
+    ];
+    let files = ["Me/downloads/DIG.EXE", "Me/Desktop/default.xex", "Me/Foam/FOAM.BAT"];
+    let (paths, codes) = brought("MS-DOS", &rows, &files);
+    assert_eq!(paths, ["Me/downloads/DIG.EXE", "Me/Desktop/default.xex", "Me/Foam"]);
+    assert_eq!(codes, ["not-a-file", "program-alone"]);
+}

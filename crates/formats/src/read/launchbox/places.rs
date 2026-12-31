@@ -3,7 +3,7 @@
 //! A drive that isn't here, or that has none of its games here, is asked for once, and the answer
 //! holds for all its games.
 
-use super::super::ReadError;
+use super::super::{ReadError, is_personal};
 use crate::detect::Found;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -103,10 +103,14 @@ impl<'a> Places<'a> {
         path
     }
 
-    /// Whether a folder is or holds the LaunchBox folder or a drive, so it is no game.
+    /// Whether a folder is or holds the LaunchBox folder, a drive or a person's own files, so it
+    /// is no game.
     pub fn is_shared(&self, folder: &Path) -> bool {
         let holds = |base: &Path| base.starts_with(folder);
-        folder.parent().is_none() || holds(self.root) || self.moved.values().any(|base| holds(base))
+        folder.parent().is_none()
+            || holds(self.root)
+            || self.moved.values().any(|base| holds(base))
+            || is_personal(folder)
     }
 
     /// Whether a path leads to a file or folder. Asking Windows for each one is slow.

@@ -23,8 +23,13 @@ fn is_playlist(path: &str) -> bool {
 
 enum Target {
     Found(String),
-    Missing(String),
+    /// Its name, and why it can't come in.
+    Missing(String, &'static str),
 }
+
+const NOT_THERE: &str = "isn't there";
+/// Such as on another drive.
+const OUTSIDE: &str = "is outside the folder of these games, so it isn't brought in";
 
 impl Grouping<'_> {
     /// Playlists come first, because they claim cue sheets.
@@ -96,9 +101,9 @@ impl Grouping<'_> {
                 }
                 Target::Found(target) => game.add(&target, role, disc),
                 // Most images have no subchannel file.
-                Target::Missing(_) if reference.role == descriptors::Role::Subchannel => {}
-                Target::Missing(name) => {
-                    let text = format!("{} names {name}, which isn't there.", file_name(path));
+                Target::Missing(..) if reference.role == descriptors::Role::Subchannel => {}
+                Target::Missing(name, why) => {
+                    let text = format!("{} names {name}, which {why}.", file_name(path));
                     game.notes.push(self.note("missing-part", path, &text));
                     game.missing.push(Missing { name, role, disc });
                 }
@@ -125,7 +130,7 @@ impl Grouping<'_> {
             let root = self.scan.root.to_string_lossy().replace('\\', "/");
             let Some(rest) = written.strip_prefix(&root).filter(|rest| rest.starts_with('/'))
             else {
-                return Target::Missing(written);
+                return Target::Missing(written, OUTSIDE);
             };
             inside = rest;
         }
@@ -144,7 +149,10 @@ impl Grouping<'_> {
                 return Target::Found(found.to_string());
             }
         }
-        Target::Missing(resolve(folder, inside).unwrap_or(written))
+        match resolve(folder, inside) {
+            Some(path) => Target::Missing(path, NOT_THERE),
+            None => Target::Missing(written, OUTSIDE),
+        }
     }
 
     /// `Orbit (Track 1).bin` without its cue sheet is still one game, and incomplete.

@@ -180,10 +180,7 @@ impl Source {
         lists: Lists,
         progress: &dyn Progress,
     ) -> Result<Source> {
-        let volume = match volume_name(request.folder()) {
-            Some(_) => drive::volume(request.folder())?,
-            None => Volume::default(),
-        };
+        let volume = volume(request.folder())?;
         let mut source = Source {
             volume,
             notes: library.notes.clone(),
@@ -605,6 +602,14 @@ impl Source {
     }
 }
 
+/// The drive of a source, if it can be unplugged.
+pub(super) fn volume(folder: &Path) -> Result<Volume> {
+    match volume_name(folder) {
+        Some(_) => drive::volume(folder),
+        None => Ok(Volume::default()),
+    }
+}
+
 fn read_library(found: &Found) -> Result<SourceLibrary> {
     let read = |found: &Found| {
         formats::read::read(found).map_err(|problem| Error::Invalid(problem.to_string()))
@@ -693,6 +698,7 @@ fn not_listed<'a>(scan: &Scan, paths: impl Iterator<Item = &'a String>) -> Vec<N
 fn is_list(name: &str) -> bool {
     let name = name.to_lowercase();
     name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
+        || name.ends_with(".recalbox.conf")
         || matches!(
             name.as_str(),
             "miyoogamelist.xml" | "systeminfo.txt" | "_info.txt" | "map.txt" | "noload.txt"

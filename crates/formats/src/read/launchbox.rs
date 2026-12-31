@@ -434,6 +434,12 @@ fn is_program(path: &str) -> bool {
     types.iter().any(|known| known.eq_ignore_ascii_case(file_type))
 }
 
+/// Whether a file only starts the game, whose other files lie beside it.
+fn needs_folder(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    is_program(&name) || ["eboot.bin", "default.xex", "default.xbe"].contains(&&*name)
+}
+
 fn is_playlist(name: &str) -> bool {
     descriptors::kind_of(name) == Some(Kind::M3u)
 }
@@ -535,9 +541,14 @@ impl Context<'_> {
         for (app, row) in std::iter::once((None, &game.record)).chain(apps) {
             let written = starts(row);
             let is_data = row.get("ApplicationPath").is_empty();
+            // A game can be a folder. Asking the drive about every file would be slow.
+            let holds_more = |path: &Path| match is_data {
+                true => !self.is_own(game, path),
+                false => file_type(path).is_empty() && self.places.is_shared(path),
+            };
             let disc = app.and_then(disc_of);
             let (code, text) = match self.places.locate(written) {
-                Place::Here(path) if is_data && !self.is_own(game, &path) => {
+                Place::Here(path) if holds_more(&path) => {
                     ("not-a-file", format!("The folder {written} holds more than this game."))
                 }
                 Place::Here(path) => {
@@ -545,7 +556,7 @@ impl Context<'_> {
                     let whole = is_there.then(|| self.whole_folder(game, row, &path)).flatten();
                     let is_root = is_program(written) && whole.as_deref() != path.parent();
                     let root = whole.clone().filter(|_| is_root);
-                    let is_alone = is_there && whole.is_none() && is_program(written);
+                    let is_alone = is_there && whole.is_none() && needs_folder(&path);
                     let path = whole.unwrap_or(path);
                     match started.iter_mut().find(|known| known.path == path) {
                         Some(known) => {

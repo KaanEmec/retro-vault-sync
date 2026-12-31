@@ -1,6 +1,7 @@
 //! The emulator chosen for a single game: whether the target has it, and the settings file
 //! that Batocera and KNULLI keep it in.
 
+use crate::gamelist::Dialect;
 use crate::model::{ExportGame, Field};
 use crate::players::{self, Answer};
 use crate::rules::Target;
@@ -42,7 +43,16 @@ pub(super) fn check(target: &Target, game: &mut ExportGame) -> Option<String> {
         remove(game);
         return Some(problem);
     }
-    if has_core && !core.is_empty() {
+    let needs_core = has_core && Dialect::of(&target.product).needs_core;
+    if needs_core && core.is_empty() {
+        let same = listed.iter().filter(|choice| split(choice).0 == name).count();
+        if same > 1 {
+            let problem = format!("{wanted} needs a core on {}, and none is chosen.", target.name);
+            remove(game);
+            return Some(problem);
+        }
+    }
+    if has_core && (needs_core || !core.is_empty()) {
         let both =
             [(Field::Emulator, name), (Field::Core, if own.is_empty() { name } else { own })];
         game.fields.extend(both.map(|(field, value)| (field, value.to_string())));

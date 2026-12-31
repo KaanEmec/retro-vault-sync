@@ -54,6 +54,8 @@ impl Layout {
         // Classic EmulationStation has no rule file, as nothing is exported to it.
         let rule = rules::get(match product {
             "emulationstation" => "retropie",
+            // Its versions differ in the lists only.
+            "recalbox" => "recalbox-10.1",
             id => id,
         });
         let retropie = matches!(product, "retropie" | "emulationstation");
@@ -72,6 +74,10 @@ impl Layout {
         roms.extend(other_roms(product).iter().map(|r| r.to_string()));
         if product == "emulationstation" {
             roms = vec!["roms".into()];
+        }
+        // A share's `roms` folder can be chosen alone, as on a drive of games.
+        if product == "recalbox" && !home.join(own).is_dir() {
+            roms = vec![String::new()];
         }
 
         let mut other_lists = Vec::new();

@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 41 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 45 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -15,6 +15,9 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 | [dArkOSRE for the R36S](devices/emulationstation-firmware.md#darkosre-for-the-r36s) | a device's card or drive | 03082026 | Not tried |
 | [EmuELEC](devices/emulationstation-firmware.md#emuelec) | a device's card or drive | v4.8 | Not tried |
 | [KNULLI](devices/emulationstation-firmware.md#knulli) | a device's card or drive | 20260511 | Not tried |
+| [Recalbox 10.0](devices/emulationstation-firmware.md#recalbox-100) | a device's card or drive | 10.0.7 | Not tried |
+| [Recalbox 10.1 or later](devices/emulationstation-firmware.md#recalbox-101-or-later) | a device's card or drive | 10.1.2 | Not tried |
+| [Recalbox 9](devices/emulationstation-firmware.md#recalbox-9) | a device's card or drive | 9.2.3 | Not tried |
 | [RetroPie](devices/emulationstation-firmware.md#retropie) | a device's card or drive, Linux | EmulationStation 2.12.0 | Not tried |
 | [ROCKNIX](devices/emulationstation-firmware.md#rocknix) | a device's card or drive | 20261202 | Not tried |
 
@@ -61,6 +64,7 @@ The app has rules to export to 41 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Cannoli](devices/minui.md#cannoli) | Android | 1.9.1 | Not tried |
 | [MinUI](devices/minui.md#minui) | a device's card or drive | 20251127-1 | Not tried |
 | [MyMinUI](devices/minui.md#myminui) | a device's card or drive | 20260805 | Not tried |
 | [NextUI](devices/minui.md#nextui) | a device's card or drive | 6.15.0 | Not tried |

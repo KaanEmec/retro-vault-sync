@@ -134,7 +134,7 @@ fn keep(mut prepared: Prepared, folder: &Path) {
         .iter()
         .map(|c| (c.name.clone(), Some(c.system.clone().unwrap_or("arcade".into()))))
         .collect();
-    add(prepared, folder, &answers).unwrap();
+    add(prepared, folder, &answers, None).unwrap();
     downloaded.unwrap().remember(folder).unwrap();
 }
 
@@ -223,7 +223,7 @@ fn redump_lists_are_fetched_only_for_consoles_in_the_vault_and_added_only_after_
     assert!(files(&folder).unwrap().is_empty(), "nothing is added before the yes");
     assert!(!folder.join("downloads").read_dir().unwrap().any(|_| true), "no download is left");
 
-    add(prepared, &folder, &BTreeMap::new()).unwrap();
+    add(prepared, &folder, &BTreeMap::new(), None).unwrap();
     let added = files(&folder).unwrap();
     let lists = Reference::open(&added[0]).unwrap().lists().unwrap();
     assert_eq!(lists.len(), 1);
@@ -579,4 +579,38 @@ fn checks_at_the_same_time_ask_about_a_list_once_a_day() {
     assert_eq!(site.asked(), ["HEAD /datfile/PSX HTTP/1.1"]);
     assert_eq!(check(&lists, &vault, dir.path(), 2).unwrap(), Some(false));
     assert!(site.asked().is_empty());
+}
+
+#[test]
+fn settings_know_what_the_last_check_said_without_asking_and_which_source_a_database_is_from() {
+    let site = Site::start();
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 1)]), "a");
+    let lists = site.source("redump", "/datfile/{}");
+    let dir = tempfile::tempdir().unwrap();
+    let vault = systems(&["psx"]);
+    assert_eq!(known(&lists, &vault, dir.path()), None);
+    keep(download(&lists, &vault, dir.path(), 1, &()).unwrap(), dir.path());
+    site.asked();
+    assert_eq!(known(&lists, &vault, dir.path()), Some(false));
+    site.put("/datfile/PSX", &redump("Sony - PlayStation", &[("Orbit Racer", 2)]), "b");
+    assert_eq!(known(&lists, &vault, dir.path()), Some(false), "until somebody checks");
+    assert!(site.asked().is_empty());
+    assert_eq!(check(&lists, &vault, dir.path(), 2).unwrap(), Some(true));
+    assert_eq!(known(&lists, &vault, dir.path()), Some(true));
+    assert_eq!(known(&lists, &systems(&["saturn"]), dir.path()), None);
+
+    let file = &database_files::files(dir.path()).unwrap()[0];
+    let about = database_files::about(file).unwrap();
+    assert_eq!(of_database(&about.name, &about.notice).map(|source| source.id), Some("redump"));
+    // A file of the person's with the same name is no download.
+    assert!(of_database("Redump", "Added by you from Redump").is_none());
+    assert!(of_database("nplayers.ini", "Added from nplayers.ini on this computer").is_none());
+    // Downloads of earlier versions, whose credit was worded otherwise, are still downloads.
+    let mame = "MAME -listxml from the MAME team's GitHub release. Downloaded from api.github.com, \
+                kept on this computer only.";
+    assert_eq!(of_database("MAME arcade list", mame).map(|source| source.id), Some("mame"));
+    let fbneo = "FinalBurn Neo (github.com/finalburnneo/FBNeo), under its non-commercial licence. \
+                 Downloaded from libretro's copy, kept on this computer only.";
+    let found = of_database("FinalBurn Neo arcade list", fbneo);
+    assert_eq!(found.map(|source| source.id), Some("fbneo"));
 }

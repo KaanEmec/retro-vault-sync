@@ -79,8 +79,8 @@ pub fn n64(seed: u64, order: N64Order) -> Vec<u8> {
     put(&mut rom, 0x3B, b"NORE\0");
     match order {
         N64Order::Big => {}
-        N64Order::Swapped => rom.chunks_exact_mut(2).for_each(<[u8]>::reverse),
-        N64Order::Little => rom.chunks_exact_mut(4).for_each(<[u8]>::reverse),
+        N64Order::Swapped => rom.as_chunks_mut::<2>().0.iter_mut().for_each(|two| two.reverse()),
+        N64Order::Little => rom.as_chunks_mut::<4>().0.iter_mut().for_each(|four| four.reverse()),
     }
     rom
 }

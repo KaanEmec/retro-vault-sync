@@ -44,6 +44,7 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["Roms/Game Boy (GB)/.media/"], "nextui", "Roms"),
     (&["Roms/Game Boy (GB)/Imgs/"], "myminui", "Roms"),
     (&["Roms/Game Boy (GB)/.res/"], "pakui", "Roms"),
+    (&["Config/cannoli.db", "Roms/GB/", "Art/GB/", "BIOS/"], "cannoli", "Roms"),
     (&["MUOS/info/catalogue/", "ROMS/"], "muos", "ROMS"),
     (&[".allium/config/consoles.toml", "Roms/GB/"], "allium", "Roms"),
     (&["spruce/", "App/PyUI/", "Emu/", "Roms/GB/"], "spruceos", "Roms"),
@@ -252,6 +253,15 @@ fn a_copied_roms_folder_that_fits_three_systems_is_a_question() {
     assert_eq!(found[0].evidence, ["amiga500", "gamecube", "sgb"]);
 }
 
+/// A copy of Recalbox's folders names it, though it has signs of its own on a whole share.
+#[test]
+fn a_copied_roms_folder_can_come_from_recalbox() {
+    let copy = library(&["64dd/a.ndd", "amigacdtv/b.chd", "pico/c.md"]);
+    let found = detect(copy.path());
+    assert_eq!(products(&found), ["folders"]);
+    assert!(found[0].targets.iter().any(|id| id == "recalbox-9"), "{:?}", found[0].targets);
+}
+
 #[test]
 fn a_folder_with_artwork_comes_after_the_one_with_games() {
     let copy = library(&["media/psx/covers/Voyage.png", "roms/psx/Voyage/Voyage.cue"]);
@@ -271,6 +281,15 @@ fn launchbox_is_recognised_and_read_and_has_rules_for_an_export() {
     assert!(found.can_read && found.targets.len() == 1);
     let [orbit] = &read::read(&found).unwrap().entries[..] else { panic!("one game") };
     assert_eq!(orbit.key, "Sega Genesis/Orbit.md");
+}
+
+#[test]
+fn playnite_is_recognised_but_cannot_be_read() {
+    let library = library(signs_of("playnite"));
+    let found = first(library.path());
+    assert!(!found.can_read && found.targets.is_empty());
+    let error = read::read(&found).unwrap_err();
+    assert_eq!(error.to_string(), "Playnite is recognised, but the app can't read it yet");
 }
 
 #[test]
@@ -326,4 +345,102 @@ fn looking_changes_nothing() {
         detect(card.path());
         assert!(before.diff(&Snapshot::take(card.path())).is_empty(), "{paths:?}");
     }
+}
+
+fn readable(root: &Path) -> (Found, Vec<Found>) {
+    choose(detect(root), |found| found.can_read)
+}
+
+#[test]
+fn of_two_launchers_one_is_taken_and_the_other_is_named() {
+    for (other, first, second) in
+        [("minui", "minui", "es-de"), ("onion", "onion", "es-de"), ("muos", "muos", "es-de")]
+    {
+        let card = library(signs_of("es-de"));
+        add(card.path(), signs_of(other));
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (first, vec![second]));
+        assert!(others[0].can_read && others[0].root == card.path());
+    }
+}
+
+#[test]
+fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
+    for other in ["retroarch", "playnite"] {
+        let card = library(signs_of("es-de"));
+        add(card.path(), signs_of(other));
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), ("es-de", vec![other]));
+        assert!(!others[0].can_read);
+    }
+}
+
+#[test]
+fn launchers_in_folders_of_their_own_are_named_too() {
+    let shelf = tempfile::tempdir().unwrap();
+    add(&shelf.path().join("Card"), signs_of("onion"));
+    add(&shelf.path().join("Computer"), signs_of("es-de"));
+    let (taken, others) = readable(shelf.path());
+    assert_eq!((&*taken.product, taken.root), ("onion", shelf.path().join("Card")));
+    assert_eq!(products(&others), ["es-de"]);
+    assert_eq!(others[0].root, shelf.path().join("Computer"));
+}
+
+#[test]
+fn a_folder_with_one_launcher_has_no_others() {
+    for (paths, product, _) in SIGNATURES {
+        let card = library(paths);
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (*product, vec![]), "{paths:?}");
+    }
+    // The lists in the folders of Recalbox are its own.
+    let card = library(&["system/recalbox.conf", "roms/snes/gamelist.xml", "roms/snes/Orbit.sfc"]);
+    let (taken, others) = readable(card.path());
+    assert_eq!((&*taken.product, products(&others)), ("recalbox", vec![]));
+    // The settings of a firmware's own EmulationStation.
+    for (firmware, settings) in [
+        ("recalbox", &["system/recalbox.conf"][..]),
+        ("batocera", &["system/batocera.conf"]),
+        ("knulli", &["system/knulli.conf", "system/batocera.conf"]),
+    ] {
+        let card = library(&["system/.emulationstation/es_systems.cfg", "roms/snes/Orbit.sfc"]);
+        add(card.path(), settings);
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (firmware, vec![]));
+    }
+    let folders = ["thumbnails/", "savefiles/", "savestates/", "remappings/"];
+    let card = library(&folders);
+    add(card.path(), signs_of("retroarch"));
+    let (taken, others) = readable(card.path());
+    assert_eq!((&*taken.product, products(&others)), ("lakka", vec![]));
+    let shelf = library(&["Shelf/Voyage.m3u"]);
+    assert_eq!(readable(shelf.path()).0.product, "folders");
+}
+
+#[test]
+fn settings_that_another_firmware_left_on_a_share_of_recalbox_do_not_take_it_over() {
+    for left in ["system/batocera.conf", "system/knulli.conf"] {
+        for proof in ["system/.share.version", "roms/snes/gamelist-userdata.ini"] {
+            let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left, proof]);
+            assert_eq!(products(&detect(share.path())), ["recalbox"], "{left} {proof}");
+            // Both launchers left a file that only they write, so the person hears of both.
+            add(share.path(), &["system/data.version"]);
+            assert_eq!(detect(share.path()).len(), 2, "{left} {proof}");
+        }
+        let share = library(&["system/recalbox.conf", "roms/snes/Orbit.sfc", left]);
+        assert_eq!(detect(share.path())[1].product, "recalbox", "nothing tells them apart");
+    }
+}
+
+#[test]
+fn one_place_that_fits_two_names_is_not_two_launchers() {
+    let drives = tempfile::tempdir().unwrap();
+    let card = drives.path().join("EASYROMS");
+    add(&card, &["bios/", "psx/"]);
+    let (taken, others) = readable(&card);
+    assert_eq!((&*taken.product, products(&others)), ("arkos", vec![]));
+    // Neither when another launcher is taken.
+    add(&card, signs_of("es-de"));
+    let (_, others) = choose(detect(&card), |found| found.product == "es-de");
+    assert_eq!(products(&others), ["arkos"]);
 }

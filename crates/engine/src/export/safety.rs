@@ -1,12 +1,17 @@
 //! Tests that an export harms nothing: links, other people's files, sources and damaged cards.
 
+#[cfg(unix)]
+use super::What;
 use super::check::{Problem, problem};
+#[cfg(unix)]
 use super::manifest::temporary;
 use super::report::Report;
 use super::testing::{file, on_device, one_file, paths, planned, replace, single, whole, write};
-use super::transfer::{SETTLED, keep_old};
+use super::transfer::SETTLED;
+#[cfg(unix)]
+use super::transfer::keep_old;
 use super::write::resume;
-use super::{Answer, KEPT, Plan, PlannedFile, Reason, Request, Shown, State, What};
+use super::{Answer, KEPT, Plan, PlannedFile, Reason, Request, Shown, State};
 use crate::catalog::files::FileKind;
 use crate::hash::sha256_of;
 use crate::progress::Progress;
@@ -182,9 +187,7 @@ struct StopAfter(AtomicU32);
 
 impl Progress for StopAfter {
     fn cancelled(&self) -> bool {
-        self.0
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1))
-            .is_err()
+        self.0.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_err()
     }
 }
 
