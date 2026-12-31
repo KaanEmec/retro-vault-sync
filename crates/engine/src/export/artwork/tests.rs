@@ -269,3 +269,24 @@ fn an_empty_note_about_an_original_is_not_believed() {
     }
     assert_eq!(bench.fit(&cover, MediaType::Cover, &small_screen()).unwrap(), original);
 }
+
+#[test]
+fn one_picture_that_goes_to_many_places_at_once_never_fails() {
+    let bench = Bench::new();
+    let converted = bench.file("large.png", &plain(300, 420, ImageFormat::Png));
+    let kept = bench.file("small.png", &plain(100, 140, ImageFormat::Png));
+    for _ in 0..20 {
+        for picture in [&converted, &kept] {
+            let start = std::sync::Barrier::new(8);
+            std::thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| {
+                        start.wait();
+                        bench.fit(picture, MediaType::Cover, &small_screen()).unwrap();
+                    });
+                }
+            });
+        }
+        std::fs::remove_dir_all(bench.folder.path().join("cache")).unwrap();
+    }
+}
