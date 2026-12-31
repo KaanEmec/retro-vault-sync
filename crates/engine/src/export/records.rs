@@ -15,13 +15,14 @@ use formats::rules::{self, Target};
 use std::collections::BTreeSet;
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub(super) struct Records {
     places: Places,
     /// The id of the app that the export is for.
     app: String,
-    /// In the order of the places.
-    own: Vec<Manifest>,
+    /// In the order of the places. The apps of one destination share them while they plan.
+    own: Vec<Arc<Manifest>>,
     others: Vec<Other>,
 }
 
@@ -36,14 +37,41 @@ struct Other {
     manifest: Manifest,
 }
 
+/// The records of the places that the apps of one destination read already, each with the rules
+/// of names that it was read with. A record of a million lines is read once.
+#[derive(Default)]
+pub(super) struct Read(Vec<(PathBuf, Vec<FileSystem>, Arc<Manifest>)>);
+
+impl Read {
+    fn load(&mut self, folder: &Path, rules: &[FileSystem]) -> Result<Arc<Manifest>> {
+        let found = self.0.iter().find(|(known, by, _)| known == folder && by == rules);
+        if let Some((_, _, manifest)) = found {
+            return Ok(manifest.clone());
+        }
+        let manifest = Arc::new(Manifest::load(folder, rules)?);
+        self.0.push((folder.to_path_buf(), rules.to_vec(), manifest.clone()));
+        Ok(manifest)
+    }
+}
+
 impl Records {
-    /// `target` has the folders that are in use, and `rules` are those of each place.
-    pub fn load(places: &Places, target: &Target, rules: &[Vec<FileSystem>]) -> Result<Records> {
+    /// `target` has the folders that are in use, and `rules` are those of each place. `read` has
+    /// the records that another app of the destination read already. A writer has none, as it
+    /// changes its records.
+    pub fn load(
+        places: &Places,
+        target: &Target,
+        rules: &[Vec<FileSystem>],
+        mut read: Option<&mut Read>,
+    ) -> Result<Records> {
         let mut own = Vec::new();
         let mut others = Vec::new();
         for (at, folder) in places.folders().enumerate() {
             let rules = rules.get(at).map_or(&[][..], Vec::as_slice);
-            own.push(Manifest::load(folder, rules)?);
+            own.push(match read.as_deref_mut() {
+                Some(read) => read.load(folder, rules)?,
+                None => Arc::new(Manifest::load(folder, rules)?),
+            });
             // One that can't be read says nothing, and then the person is asked about the files.
             let read = |folder: &Path| Manifest::load(folder, rules).ok();
             if at > 0 {
@@ -94,7 +122,7 @@ impl Records {
     }
 
     /// The places' own records, by position. Not those above or below them.
-    pub fn own(&self) -> &[Manifest] {
+    pub fn own(&self) -> &[Arc<Manifest>] {
         &self.own
     }
 
@@ -111,12 +139,17 @@ impl Records {
     }
 
     pub fn open(&mut self, vault: &str, token: Option<&str>) -> Result<()> {
-        self.own.iter_mut().try_for_each(|manifest| manifest.open(vault, token))
+        (0..self.own.len()).try_for_each(|at| self.own_mut(at).open(vault, token))
     }
 
     /// The token that the root's record had from the export before.
     pub fn token(&self) -> Option<&str> {
-        self.own.first().and_then(Manifest::token)
+        self.own.first().and_then(|manifest| manifest.token())
+    }
+
+    /// Only a writer changes a record, and it reads its own alone.
+    fn own_mut(&mut self, at: usize) -> &mut Manifest {
+        Arc::get_mut(&mut self.own[at]).expect("a writer's own record")
     }
 
     /// Whether the app of this export may take a file of the app as its own.
@@ -144,32 +177,34 @@ impl Records {
             None => self.app.clone(),
         };
         let path = below.to_string();
-        self.own[at].intend(Entry { path, apps, ..entry })
+        self.own_mut(at).intend(Entry { path, apps, ..entry })
     }
 
     /// Notes that the app of this export needs the file that the app put at this path.
     pub fn note_app(&mut self, path: &str) {
         let (at, below) = self.places.split(path);
-        self.own[at].note_app(below, &self.app);
+        let Records { own, app, .. } = self;
+        Arc::get_mut(&mut own[at]).expect("a writer's own record").note_app(below, app);
     }
 
     pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
         let (at, below) = self.places.split(path);
-        self.own[at].adopt(below, place, games, &self.app)
+        let Records { own, app, .. } = self;
+        Arc::get_mut(&mut own[at]).expect("a writer's own record").adopt(below, place, games, app)
     }
 
     pub fn finished(&mut self, path: &str, found: &Metadata) {
         let (at, below) = self.places.split(path);
-        self.own[at].finished(below, found);
+        self.own_mut(at).finished(below, found);
     }
 
     pub fn forget(&mut self, path: &str) {
         let (at, below) = self.places.split(path);
-        self.own[at].forget(below);
+        self.own_mut(at).forget(below);
     }
 
     pub fn sync(&self) -> Result<()> {
-        self.own.iter().try_for_each(Manifest::sync)
+        self.own.iter().try_for_each(|manifest| manifest.sync())
     }
 
     pub fn save(&self, vault: &str) -> Result<()> {

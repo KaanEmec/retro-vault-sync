@@ -185,6 +185,9 @@ pub(super) struct AllPlans {
     /// The games that some app has chosen, and those of them that go along.
     chosen: HashSet<String>,
     included: HashSet<String>,
+    /// The lines of a record that the comparison of one app took, by their address. The apps
+    /// share the records of the places that they read with the same rules.
+    taken: HashSet<usize>,
 }
 
 impl AllPlans {
@@ -234,7 +237,7 @@ pub(super) fn compare(
     plan: &mut Plan,
     records: &Records,
     others: &[&Plan],
-    all: &AllPlans,
+    all: &mut AllPlans,
     progress: &dyn Progress,
 ) -> Result<()> {
     let Some(update) = plan.request.update.clone() else {
@@ -275,6 +278,11 @@ pub(super) fn compare(
                 continue;
             }
             on_card.extend(games.clone().filter(|game| chosen.contains(*game)));
+            // The apps share the record of a place, and another app's comparison took this line.
+            let line = std::ptr::from_ref(entry) as usize;
+            if all.taken.contains(&line) {
+                continue;
+            }
             // Those that need it. All of them, when the record doesn't say.
             let needed: Vec<Option<bool>> = match entry.apps() {
                 Some(apps) => apps.filter_map(|app| here.get(app).copied()).collect(),
@@ -295,11 +303,12 @@ pub(super) fn compare(
             }
             // A line of a folder that lies apart now would lead to another place's file.
             let path = plan.places.path_of(at, &entry.path);
+            if plan.places.split(&path).0 != at {
+                continue;
+            }
+            all.taken.insert(line);
             let key = all.whole(plan, &path);
-            if plan.places.split(&path).0 != at
-                || all.files.contains(&key)
-                || offered.contains(&key)
-            {
+            if all.files.contains(&key) || offered.contains(&key) {
                 continue;
             }
             if needed.is_empty() {

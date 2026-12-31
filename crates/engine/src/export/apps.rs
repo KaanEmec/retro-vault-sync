@@ -14,6 +14,7 @@ use super::manifest::Manifest;
 use super::place::{self, Look, Notice, name_rules};
 use super::places::{Places, common_rules};
 use super::plan::{draft, finish, target};
+use super::records::Read;
 use super::report::Report;
 use super::write::run;
 use super::{Blocker, Plan, PlannedFile, Request, Source, State, What};
@@ -60,9 +61,9 @@ pub(super) fn plan_looked(
     let drives = looks.iter().flat_map(|(_, look)| &look.drives);
     let drives = drives.filter_map(|on| FileSystem::parse(&on.file_system)).collect();
     let mut others = OtherApps { rules, drives, ..OtherApps::default() };
-    let (mut drafted, mut shared) = (Vec::new(), Vec::new());
+    let (mut drafted, mut shared, mut read) = (Vec::new(), Vec::new(), Read::default());
     for (request, look) in looks {
-        let mut one = draft(vault, request, look, &others, progress)?;
+        let mut one = draft(vault, request, look, &others, &mut read, progress)?;
         shared.push(others.share(&mut one.plan));
         others.add(&one.plan, |_| true);
         drafted.push(one);

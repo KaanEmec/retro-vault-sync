@@ -11,7 +11,7 @@ use super::layout::split_type;
 use super::lists::{self, List};
 use super::place::{self, Look, Notice, name_rules};
 use super::places::{OnDrive, common_rules};
-use super::records::Records;
+use super::records::{Read, Records};
 use super::states::Destination;
 use super::update;
 use super::warnings::{Checker, Subject};
@@ -67,7 +67,8 @@ pub(super) fn build(
     look: Look,
     progress: &dyn Progress,
 ) -> Result<Plan> {
-    let mut drafted = [draft(vault, request, look, &OtherApps::default(), progress)?];
+    let (others, mut read) = (OtherApps::default(), Read::default());
+    let mut drafted = [draft(vault, request, look, &others, &mut read, progress)?];
     finish(vault, &mut drafted, progress)?;
     let [drafted] = drafted;
     Ok(drafted.plan)
@@ -89,6 +90,7 @@ pub(super) fn draft(
     request: Request,
     look: Look,
     others: &OtherApps,
+    read: &mut Read,
     progress: &dyn Progress,
 ) -> Result<Drafted> {
     update::check_card(vault, &request)?;
@@ -143,7 +145,7 @@ pub(super) fn draft(
 
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     name_games(vault.id(), &games, &mut files);
-    let records = Records::load(&places, target, &rules)?;
+    let records = Records::load(&places, target, &rules, Some(read))?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     drop(destination);
@@ -199,12 +201,13 @@ pub(super) fn finish(
     drafted: &mut [Drafted],
     progress: &dyn Progress,
 ) -> Result<()> {
-    let all = update::AllPlans::of(vault, &drafted.iter().map(|one| &one.plan).collect::<Vec<_>>());
+    let mut all =
+        update::AllPlans::of(vault, &drafted.iter().map(|one| &one.plan).collect::<Vec<_>>());
     for at in 0..drafted.len() {
         let (before, rest) = drafted.split_at_mut(at);
         let (one, after) = rest.split_first_mut().expect("a plan at each position");
         let others: Vec<&Plan> = before.iter().chain(after.iter()).map(|one| &one.plan).collect();
-        update::compare(vault, &mut one.plan, &one.records, &others, &all, progress)?;
+        update::compare(vault, &mut one.plan, &one.records, &others, &mut all, progress)?;
     }
     // An update removes these, so no list may name them.
     let all = drafted.iter().flat_map(|one| &one.plan.gone);

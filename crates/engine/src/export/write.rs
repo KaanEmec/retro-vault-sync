@@ -140,7 +140,7 @@ impl<'a> Writer<'a> {
     ) -> Result<Self> {
         let rules = plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target));
         let rules: Vec<_> = rules.collect();
-        let mut records = Records::load(&plan.places, &plan.target, &rules)?;
+        let mut records = Records::load(&plan.places, &plan.target, &rules, None)?;
         let before = records.token().map(String::from);
         let token = stored.token.as_deref();
         // A remembered destination goes on being the card that was exported to. The vault notes
