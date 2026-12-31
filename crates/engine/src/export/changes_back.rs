@@ -264,9 +264,10 @@ impl Changes<'_> {
             let count = number(there(field));
             let since = count.map_or(0, |count| count - last_of(&last, field).unwrap_or(ours));
             let new = if since > 0 {
-                self.taken.push((release, field, (ours + since).to_string()));
+                let new = ours.saturating_add(since);
+                self.taken.push((release, field, new.to_string()));
                 played = true;
-                ours + since
+                new
             } else {
                 ours
             };
@@ -321,10 +322,12 @@ fn is_echo(target: &Target, game: &PlannedGame, ours: Option<&FieldValue>, there
     let listed = game.listed.fields.get(&Field::Title).map(String::as_str);
     let mut titles = vault.flatten().chain(listed).chain([game.title.as_str()]);
     titles.any(|title| {
-        let fields = [(Field::Title, title.to_string())].into();
-        let game = ExportGame { fields, ..game.listed.clone() };
-        title == there
-            || matches!(kept(target, &game, Field::Title), Kept::As(shown) if shown == there)
+        let made = || {
+            let fields = [(Field::Title, title.to_string())].into();
+            let game = ExportGame { fields, ..game.listed.clone() };
+            matches!(kept(target, &game, Field::Title), Kept::As(shown) if shown == there)
+        };
+        title == there || made()
     })
 }
 
