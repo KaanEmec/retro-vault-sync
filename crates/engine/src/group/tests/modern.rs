@@ -221,7 +221,7 @@ fn shortcuts_and_ports_are_kept_as_entries_and_never_run() {
     write(&root, "ports/Orbit/data.pak", b"x");
     write(&root, "windows/Voyage.lnk", b"x");
     let scan = scan(&root, &()).unwrap();
-    let grouped = group(&scan, &Consoles::new(), &()).unwrap();
+    let grouped = group(&scan, &Consoles::new(), &[], &()).unwrap();
     assert!(grouped.games.iter().all(|game| game.kind == ReleaseKind::Shortcut));
     assert_eq!(parts(&grouped.games[0]), ["Orbit.sh entry", "Orbit/data.pak member"]);
     assert_eq!(grouped.games[1].entry, "windows/Voyage.lnk");

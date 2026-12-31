@@ -20,11 +20,11 @@ pub(super) fn launch(
     given: Option<&str>,
     out: &Output,
 ) -> Result<Command, WriteError> {
-    let example = match is_windows(root) {
-        true => r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#,
-        false => "/usr/bin/retroarch -L {core} {file}",
+    let error = |why| WriteError::LaunchCommand {
+        target: target.name.clone(),
+        example: example(root),
+        why,
     };
-    let error = |why| WriteError::LaunchCommand { target: target.name.clone(), example, why };
     if let Some(given) = given {
         return Command::parse(given).map_err(|why| error(Some(why)));
     }
@@ -41,8 +41,16 @@ pub(super) fn launch(
     }
 }
 
-/// A path below the export root as the computer with Steam names it.
-fn on_device(root: &str, path: &str) -> String {
+/// A command that fits the computer, to show to the person.
+pub(super) fn example(root: &str) -> &'static str {
+    match is_windows(root) {
+        true => r#""C:\RetroArch-Win64\retroarch.exe" -L {core} {file}"#,
+        false => "/usr/bin/retroarch -L {core} {file}",
+    }
+}
+
+/// A path below the export root as the computer with the launcher names it.
+pub(super) fn on_device(root: &str, path: &str) -> String {
     let path = format!("{}/{path}", root.trim_end_matches(['/', '\\']));
     if is_windows(root) { path.replace('/', "\\") } else { path }
 }
@@ -79,7 +87,7 @@ pub(super) fn settle_titles(
 }
 
 /// The short name of the RetroArch core that the target's table names for the console.
-fn core(target: &Target, system: &str) -> Option<&'static str> {
+pub(super) fn core(target: &Target, system: &str) -> Option<&'static str> {
     let row = systems::folders(&target.folders)?.for_system(system)?;
     players::emulator_id(system, row.default_emulator)?.strip_prefix("libretro/")
 }

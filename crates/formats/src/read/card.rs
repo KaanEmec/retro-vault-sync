@@ -108,7 +108,7 @@ pub(super) fn child(folder: &Path, name: &str) -> Option<PathBuf> {
     near
 }
 
-pub(super) fn below(root: &Path, path: &str) -> Option<PathBuf> {
+pub(crate) fn below(root: &Path, path: &str) -> Option<PathBuf> {
     path.split('/').try_fold(root.to_path_buf(), |folder, name| child(&folder, name))
 }
 
@@ -260,6 +260,11 @@ impl Art {
         }
     }
 
+    /// The paths without type, in lower case.
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
+    }
+
     pub fn get(&self, key: &str) -> Option<&Path> {
         self.0.get(&key.to_lowercase()).map(PathBuf::as_path)
     }
@@ -273,5 +278,6 @@ pub(super) fn picture(entry: &mut SourceEntry, kind: MediaType, path: &Path) {
         guessed: true,
         smaller: false,
         provided: None,
+        region: None,
     });
 }

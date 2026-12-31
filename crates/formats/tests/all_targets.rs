@@ -2,10 +2,11 @@
 //! by being there. `cargo test -p formats all_targets -- --nocapture` prints a line for each.
 
 use formats::gamelist::{self, Dialect};
+use formats::hyperspin;
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
-use formats::{minui, muos, playlist, steam_srm, systems};
+use formats::{attract, minui, muos, paths, pegasus, playlist, steam_srm, systems};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
@@ -15,7 +16,7 @@ type Files = BTreeMap<String, Vec<u8>>;
 fn discs(target: &Target) -> (&'static str, &'static str) {
     match target.roms.discs {
         DiscLayout::FolderAsFile => ("Voyage.m3u/Voyage.m3u", "Voyage.m3u"),
-        DiscLayout::OwnFolder => ("Voyage/Voyage.m3u", "Voyage"),
+        DiscLayout::OwnFolder | DiscLayout::OneFolder => ("Voyage/Voyage.m3u", "Voyage"),
         DiscLayout::Beside | DiscLayout::Hidden => ("Voyage.m3u", "Voyage.m3u"),
     }
 }
@@ -88,11 +89,23 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
         add(path, "mine,Mine\n");
     }
     if let Some(path) = target.field(Field::Emulator).and_then(|rule| rule.file.as_ref()) {
-        add(path, "mine=1\n");
+        for game in games {
+            add(&place(target, path, game), "mine=1\n");
+        }
     }
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
             match list.rsplit_once('.') {
+                Some((_, "xml"))
+                    if matches!(target.writer, Writer::Hyperspin | Writer::Retrofe) =>
+                {
+                    let game = "<game name=\"mine\"><description>Mine</description></game>";
+                    add(&list, &format!("<menu>\n  {game}\n</menu>"))
+                }
+                _ if target.writer == Writer::Launchbox => add(
+                    &list,
+                    r"<LaunchBox><Game><ApplicationPath>mine.zip</ApplicationPath><ID>1</ID><Title>Mine</Title><Shelf>mine</Shelf></Game></LaunchBox>",
+                ),
                 Some((_, "xml")) => add(
                     &list,
                     "<gameList><game><path>./mine.zip</path><name>Mine</name><shelf>mine</shelf></game></gameList>",
@@ -102,6 +115,9 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
                 }
                 Some((_, "csv")) => add(&list, "/mine.zip\tMine\t0\n"),
                 Some((_, "json")) => add(&list, r#"[{"title": "Mine", "target": "/mine"}]"#),
+                _ if target.writer == Writer::Pegasus => {
+                    add(&list, "collection: Mine\nlaunch: mine\n\ngame: Mine\nfile: mine.zip\n")
+                }
                 _ => add(&list, "mine.zip\tMine\n"),
             };
         }
@@ -116,7 +132,13 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
             |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    let destination = Destination { read: &read, files: &names };
+    let destination = Destination {
+        root: Path::new(""),
+        read: &read,
+        files: &names,
+        same: &|_, _| false,
+        is_ours: &|_| false,
+    };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
     render(target, Some(root), Some(command), games, &Default::default(), &destination).unwrap()
@@ -133,6 +155,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
         Writer::Gamelist | Writer::ImgsFolder => {
             let list = gamelist::read(bytes, Dialect::of(&target.product)).unwrap();
             list.entries.into_iter().map(|entry| entry.file).collect()
+        }
+        Writer::Hyperspin | Writer::Retrofe => {
+            let entries = hyperspin::read(bytes).unwrap().entries;
+            entries.into_iter().map(|entry| entry.name).collect()
         }
         Writer::Playlist => {
             let start = format!("{root}/{roms}/");
@@ -153,12 +179,30 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let start = start.replace('\\', "/");
             paths.iter().filter_map(|path| path.strip_prefix(&start)).map(Into::into).collect()
         }
-        Writer::Minui => minui::parse_map(bytes).into_iter().map(|line| line.file).collect(),
+        Writer::Minui => minui::parse_map(minui::Launcher::Minui, bytes)
+            .into_iter()
+            .map(|line| line.file)
+            .collect(),
         Writer::SteamRomManager => {
             let start = format!("{root}/{roms}/");
             let items = steam_srm::read(bytes).unwrap();
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
+        Writer::Launchbox => {
+            let text = String::from_utf8_lossy(bytes).replace("&amp;", "&");
+            let start = format!("<ApplicationPath>{roms}/").replace('/', "\\");
+            let files = text.split(&start).skip(1).filter_map(|rest| rest.split('<').next());
+            files.map(|file| file.replace('\\', "/")).collect()
+        }
+        Writer::AttractMode => {
+            let text = String::from_utf8_lossy(bytes);
+            text.lines().filter_map(|line| attract::values(line).into_iter().next()).collect()
+        }
+        Writer::Pegasus => {
+            let metadata = pegasus::parse(std::str::from_utf8(bytes).unwrap());
+            let files = metadata.games().flat_map(|game| game.files().collect::<Vec<_>>());
+            files.map(Into::into).collect()
         }
         Writer::Muos | Writer::Folders => Vec::new(),
     }
@@ -218,8 +262,17 @@ fn broken_promise(target: &Target) -> Option<String> {
             Writer::Minui => {
                 let name = entry.rsplit('/').next().unwrap_or(entry);
                 let title = &game.fields[&Field::Title];
-                (name, !title.is_empty() && *title != minui::display_name(name))
+                let titled = match target.id.as_str() {
+                    // It names a game with discs after its folder, and any other title than the
+                    // whole file name gets a line.
+                    "cannoli" => name.rsplit_once('.').is_some_and(|(stem, _)| title != stem),
+                    _ => *title != minui::display_name(name),
+                };
+                (name, !title.is_empty() && titled)
             }
+            Writer::Hyperspin | Writer::Retrofe => (entry.rsplit_once('.').unwrap().0, true),
+            // The type of the file isn't in the list.
+            Writer::AttractMode => (paths::file_stem(entry), true),
             _ => (entry, !target.lists.is_empty()),
         };
         let count = found.iter().filter(|other| *other == name).count();
@@ -248,6 +301,8 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
     if !target.media.iter().any(|slot| has_tag(&slot.name)) {
         return None;
     }
+    // Recalbox itself writes paths without `./`.
+    let start = if target.product == "recalbox" { "" } else { "./" };
     let text = |path: &str| String::from_utf8_lossy(&files[path]).into_owned();
     let mut lists: HashMap<String, String> = HashMap::new();
     for game in games {
@@ -256,7 +311,7 @@ fn missing_picture(target: &Target, games: &[ExportGame], files: &Files) -> Opti
         let roms = place(target, &target.roms.path, game);
         for (_, path) in &game.media {
             let below = path.strip_prefix(&format!("{roms}/")).unwrap_or(path);
-            if !list.contains(&format!(">./{}<", below.replace('&', "&amp;"))) {
+            if !list.contains(&format!(">{start}{}<", below.replace('&', "&amp;"))) {
                 return Some(format!("no tag for {path}"));
             }
         }

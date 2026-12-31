@@ -1,8 +1,13 @@
 //! Each launcher family, with the real rule files and folder tables.
 
+mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod hyperspin;
+mod pegasus;
+mod recalbox_write;
+mod retrofe;
 
 use super::*;
 use crate::model::{Choices, MediaType, Moved};
@@ -31,7 +36,13 @@ impl Card {
                 |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
             self.0.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
         };
-        let destination = Destination { read: &read, files: &files };
+        let destination = Destination {
+            root: Path::new(""),
+            read: &read,
+            files: &files,
+            same: &|_, _| false,
+            is_ours: &|_| false,
+        };
         render(target, root, None, games, choices, &destination).unwrap()
     }
 

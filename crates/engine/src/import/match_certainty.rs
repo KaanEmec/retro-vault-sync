@@ -362,7 +362,8 @@ pub fn candidates(
         }
         let files: Vec<_> = game.files().map(|(_, file)| file.size).collect();
         let fields = &game.entries[0].fields;
-        let cover = game.media.iter().find(|media| media.kind == MediaType::Cover);
+        let cover = game.media.iter();
+        let cover = cover.clone().find(|m| choices.kind(source, m) == MediaType::Cover);
         found.push(Candidate {
             game: index,
             key: game.key().into(),

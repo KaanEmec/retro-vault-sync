@@ -1,0 +1,82 @@
+product	name	system	note
+lutris	Amiga 1000	amiga	
+lutris	Amiga 1200	amiga1200	
+lutris	Amiga 3000	amiga	
+lutris	Amiga 4000	amiga1200	
+lutris	Amiga 500	amiga	
+lutris	Amiga 500+	amiga	
+lutris	Amiga 600	amiga	
+lutris	Amiga CD32	amigacd32	
+lutris	Atari 8bit computers	atari800	
+lutris	Bandai WonderSwan		WonderSwan and WonderSwan Color
+lutris	Bandai WonderSwan Color		libretro has one core for WonderSwan and WonderSwan Color
+lutris	Brandt Jopac	odyssey2	
+lutris	Commodore CBM II	cbm2	
+lutris	Commodore Plus/4	plus4	
+lutris	Linux		ZDoom has it, whose games are for Doom and its relatives
+lutris	MS-DOS	dos	
+lutris	MSX, MSX2, MSX2+, MSX turboR		MSX, MSX2 and MSX turbo R
+lutris	Magnavox Odyssey²	odyssey2	
+lutris	Microsoft MSX		MSX and MSX2
+lutris	Microsoft Xbox	xbox	
+lutris	Microsoft Xbox 360	xbox360	
+lutris	NEC PC Engine TurboGrafx-16		PC Engine, SuperGrafx and PC Engine CD
+lutris	NEC PC-FX	pcfx	
+lutris	Nintendo Game Boy (Color)		Game Boy and Game Boy Color
+lutris	Nintendo GameCube	gc	
+lutris	Nintendo SNES	snes	
+lutris	Nintendo Virtual Boy	virtualboy	
+lutris	Nintendo Wii		libretro has one core for GameCube and Wii
+lutris	Phillips C52	odyssey2	
+lutris	Phillips Videopac+	odyssey2	
+lutris	SNK Neo Geo Pocket (Color)		Neo Geo Pocket and Neo Geo Pocket Color
+lutris	Sega Genesis/Mega Drive	megadrive	
+lutris	Sony PlayStation 2	ps2	
+lutris	Sony PlayStation 3	ps3	
+lutris	Sony PlayStation 4	ps4	
+lutris	Sony PlayStation Vita	psvita	
+lutris	Sony Playstation Portable	psp	
+lutris	Wii U	wiiu	
+lutris	Xbox	xbox	
+openemu	openemu.system.2600	atari2600	
+openemu	openemu.system.32x	sega32x	
+openemu	openemu.system.3do	3do	
+openemu	openemu.system.5200	atari5200	
+openemu	openemu.system.7800	atari7800	
+openemu	openemu.system.arcade	arcade	
+openemu	openemu.system.atari8bit	atari800	
+openemu	openemu.system.c64	c64	
+openemu	openemu.system.colecovision	colecovision	
+openemu	openemu.system.dc	dreamcast	
+openemu	openemu.system.fds	fds	
+openemu	openemu.system.gb		Game Boy and Game Boy Color
+openemu	openemu.system.gba	gba	
+openemu	openemu.system.gc	gc	
+openemu	openemu.system.gg	gamegear	
+openemu	openemu.system.intellivision	intellivision	
+openemu	openemu.system.jaguar	atarijaguar	
+openemu	openemu.system.lynx	atarilynx	
+openemu	openemu.system.msx		MSX and MSX2
+openemu	openemu.system.n64	n64	
+openemu	openemu.system.nds	nds	
+openemu	openemu.system.nes	nes	
+openemu	openemu.system.ngp		Neo Geo Pocket and Neo Geo Pocket Color
+openemu	openemu.system.odyssey2	odyssey2	
+openemu	openemu.system.pce		PC Engine and SuperGrafx
+openemu	openemu.system.pcecd	pcenginecd	
+openemu	openemu.system.pcfx	pcfx	
+openemu	openemu.system.pokemonmini	pokemini	
+openemu	openemu.system.ps2	ps2	
+openemu	openemu.system.psp	psp	
+openemu	openemu.system.psx	psx	
+openemu	openemu.system.saturn	saturn	
+openemu	openemu.system.scd	segacd	
+openemu	openemu.system.sg	megadrive	
+openemu	openemu.system.sg1000	sg-1000	
+openemu	openemu.system.sms	mastersystem	
+openemu	openemu.system.snes	snes	
+openemu	openemu.system.sv	supervision	
+openemu	openemu.system.vb	virtualboy	
+openemu	openemu.system.vectrex	vectrex	
+openemu	openemu.system.vmu	vmu	
+openemu	openemu.system.ws		WonderSwan and WonderSwan Color

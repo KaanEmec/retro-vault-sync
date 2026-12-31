@@ -1,0 +1,70 @@
+# The export root is the folder that holds HyperSpin.exe. Version 1 with its lists and media packs, not version 2.
+# The wheel shows the lists only, and finds pictures by the name of the game's file without its type.
+# Artwork1 to Artwork4 have no fixed meaning: the theme of each console places them.
+id = "hyperspin"
+name = "HyperSpin 1"
+product = "hyperspin"
+writer = "hyperspin"
+runs_on = ["windows"]
+version = "1"
+sources = [
+  "https://github.com/tgeselle/vewlixer/blob/7d95ca65e1a9d53d9fad4833a6ed069797f68cf4/Rocketlauncher/Plugins/HyperSpin.plugin",
+  "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
+  "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
+]
+folders = "hyperspin"
+game_lists = { none = "The app doesn't write your game lists as wheels of HyperSpin yet." }
+own_names = true
+lists = ["Databases/{folder}/{folder}.xml"]
+close = ["HyperSpin.exe", "HyperHQ.exe"]
+steps = [
+  "In HyperHQ, add each new console to the main menu under the name of its folder in Roms.",
+  "Give each new console its emulator and its folder in Roms, in HyperHQ or RocketLauncher.",
+]
+help = [
+  "HyperSpin shows only the games in Databases, under the name of the console in the main menu.",
+  "Artwork1 holds the box, Artwork2 the disc or cartridge, Artwork3 the screenshot and Artwork4 the title screen. The theme decides which of them it shows.",
+]
+not_established = [
+  "HyperSpin 1 is closed source, so its rules come from programs that work with it and from its forum.",
+  "The names of about ninety consoles that RocketLauncher doesn't know. Give the console in HyperHQ the name of its folder.",
+]
+
+media = [
+  { name = "Wheel", from = ["logo"], path = "Media/{folder}/Images/Wheel/{stem}.png", formats = ["png"] },
+  { name = "Artwork1", from = ["cover", "box_3d"], path = "Media/{folder}/Images/Artwork1/{stem}.png", formats = ["png"], guessed = true },
+  { name = "Artwork2", from = ["physical_media"], path = "Media/{folder}/Images/Artwork2/{stem}.png", formats = ["png"], guessed = true },
+  { name = "Artwork3", from = ["screenshot"], path = "Media/{folder}/Images/Artwork3/{stem}.png", formats = ["png"], guessed = true },
+  { name = "Artwork4", from = ["title_screen"], path = "Media/{folder}/Images/Artwork4/{stem}.png", formats = ["png"], guessed = true },
+  { name = "Video", from = ["video"], path = "Media/{folder}/Video/{stem}.{ext}", formats = ["mp4", "flv"] },
+]
+media_not_kept = [
+  "back_cover",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+# An entry has only the name of the file, so games lie flat.
+subfolders = false
+
+[fields]
+title = { name = "description" }
+publisher = { name = "manufacturer" }
+release_date = { name = "year", changed = "only the year stays" }
+genre = { name = "genre" }
+age_rating = { name = "rating" }
+hidden = { name = "enabled" }
+favorite = { name = "favorites.txt", file = "Databases/{folder}/favorites.txt" }
+
+[[detect]]
+all = ["HyperSpin.exe", "Databases", "Media"]
+
+[[detect]]
+all = ["Databases/Main Menu", "Media/*/Images/Wheel"]

@@ -389,7 +389,13 @@ mod retroarch_family {
     use super::*;
 
     fn refused(id: &str, root: Option<&str>) -> String {
-        let destination = Destination { read: &|_| None, files: &|_| Vec::new() };
+        let destination = Destination {
+            root: Path::new(""),
+            read: &|_| None,
+            files: &|_| Vec::new(),
+            same: &|_, _| false,
+            is_ours: &|_| false,
+        };
         let games = [titled(id, "snes", "otter.sfc", "Otter")];
         render(target(id), root, None, &games, &Choices::default(), &destination)
             .unwrap_err()
@@ -431,5 +437,150 @@ mod retroarch_family {
     fn a_path_of_the_wrong_system_is_refused() {
         assert!(refused("retroarch-windows", Some("/Volumes/GAMES")).contains(r"D:\Games"));
         assert!(refused("retroarch-linux", Some(r"D:\Games")).contains("/home/ada"));
+    }
+}
+
+mod daijisho_write {
+    use super::*;
+
+    const ID: &str = "daijisho";
+
+    fn moss_kart(entry: &str) -> ExportGame {
+        let fields = [
+            (Field::Title, "Moss Kart"),
+            (Field::Description, "Kart racing on a wet forest floor."),
+            (Field::Genre, "Racing"),
+            (Field::Rating, "0.8"),
+            (Field::Players, "1-4"),
+        ];
+        let game = game(ID, "gba", entry, &fields);
+        let game = with_media(ID, game, MediaType::Cover, "png");
+        with_media(ID, game, MediaType::Screenshot, "png")
+    }
+
+    #[test]
+    fn the_fixture_of_its_card_gets_a_list_and_flat_picture_folders() {
+        let game = moss_kart("Moss Kart (Europe).gba");
+        let pictures: Vec<&str> = game.media.iter().map(|(_, path)| path.as_str()).collect();
+        assert_eq!(
+            pictures,
+            [
+                "Daijisho-import/gba/box-art/Moss Kart (Europe).png",
+                "Daijisho-import/gba/screenshots/Moss Kart (Europe).png",
+            ]
+        );
+        assert_eq!(place(target(ID), &target(ID).roms.path, &game), "ROMs/gba");
+        let mut card = Card::default();
+        let out = card.update(ID, None, &[game]);
+        assert_eq!(paths(&out), ["Daijisho-import/gba/gamelist.xml"]);
+        assert_eq!(
+            card.text("Daijisho-import/gba/gamelist.xml"),
+            "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\
+             \t\t<path>./Moss Kart (Europe).gba</path>\n\
+             \t\t<name>Moss Kart</name>\n\
+             \t\t<desc>Kart racing on a wet forest floor.</desc>\n\
+             \t\t<genre>Racing</genre>\n\
+             \t</game>\n</gameList>\n"
+        );
+    }
+
+    #[test]
+    fn a_picture_has_the_name_of_its_game_alone_and_two_games_sharing_it_are_named() {
+        let games = [moss_kart("Moss Kart.gba"), moss_kart("Hacks/Moss Kart.gba")];
+        assert_eq!(games[1].media[0].1, "Daijisho-import/gba/box-art/Moss Kart.png");
+        let mut card = Card::default();
+        let out = card.update(ID, None, &games);
+        assert_eq!(codes(&out), ["shared-picture"]);
+        let list = card.text("Daijisho-import/gba/gamelist.xml");
+        assert!(list.contains("<path>./Hacks/Moss Kart.gba</path>"), "{list}");
+    }
+
+    #[test]
+    fn what_it_loses_and_what_is_left_to_do_is_said() {
+        let target = target(ID);
+        for lost in [Field::Rating, Field::Players, Field::ReleaseDate, Field::Favorite] {
+            assert!(target.field(lost).is_none(), "{lost}");
+        }
+        for lost in [MediaType::Video, MediaType::Manual, MediaType::Logo, MediaType::Fanart] {
+            assert!(target.media_not_kept.contains(&lost), "{lost}");
+        }
+        assert_eq!(target.steps.len(), 3);
+        assert!(
+            target.steps[2].contains("repeat the second step")
+                && target.steps[2].contains("https://")
+        );
+        assert!(target.steps[2].contains("sync Daijisho again"), "it has to find the new games");
+        assert!(target.before[0].contains("ES-DE on Android"));
+        assert!(target.before[1].contains("ES-DE") && target.before[1].contains("discs"));
+    }
+}
+
+/// The library of RomM's research card: a game on two discs in a folder with a dot in its name,
+/// and a cartridge in a list that ES-DE has written to.
+mod romm_write {
+    use super::*;
+
+    const ID: &str = "romm";
+
+    fn moon_couriers() -> ExportGame {
+        let fields = [
+            (Field::Title, "Moon Couriers"),
+            (Field::Genre, "Racing; Puzzle"),
+            (Field::Region, "USA; Europe"),
+            (Field::Language, "En; Fr"),
+            (Field::Players, "1-4"),
+            (Field::Rating, "0.75"),
+            (Field::PlayCount, "7"),
+            (Field::Favorite, "true"),
+        ];
+        let entry = "Moon Couriers v1.1/Moon Couriers v1.1.m3u";
+        let game = with_media(ID, game(ID, "psx", entry, &fields), MediaType::Cover, "png");
+        with_media(ID, game, MediaType::Manual, "pdf")
+    }
+
+    #[test]
+    fn a_game_with_discs_is_its_folder_and_its_media_have_the_whole_name() {
+        let game = moon_couriers();
+        let media: Vec<&str> = game.media.iter().map(|(_, path)| path.as_str()).collect();
+        let expected =
+            ["roms/psx/covers/Moon Couriers v1.1.png", "roms/psx/manuals/Moon Couriers v1.1.pdf"];
+        assert_eq!(media, expected);
+        let mut card = Card::default();
+        let out = card.update(ID, None, &[game]);
+        assert_eq!(paths(&out), ["roms/psx/gamelist.xml"]);
+        // RomM splits genres, regions and languages at the comma. It keeps play counts and
+        // favorites for each of its users, and reads none from here.
+        let list = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Moon Couriers v1.1</path>
+		<name>Moon Couriers</name>
+		<genre>Racing, Puzzle</genre>
+		<players>1-4</players>
+		<rating>0.75</rating>
+		<region>USA, Europe</region>
+		<lang>En, Fr</lang>
+		<cover>./covers/Moon Couriers v1.1.png</cover>
+		<manual>./manuals/Moon Couriers v1.1.pdf</manual>
+	</game>
+</gameList>
+"#;
+        assert_eq!(card.text("roms/psx/gamelist.xml"), list);
+    }
+
+    #[test]
+    fn an_installed_game_in_folders_is_one_entry_too() {
+        let mut card = Card::default();
+        card.update(ID, None, &[titled(ID, "ps3", "Tide v2.0/PS3_GAME/USRDIR/EBOOT.BIN", "Tide")]);
+        assert!(card.text("roms/ps3/gamelist.xml").contains("<path>./Tide v2.0</path>"));
+    }
+
+    #[test]
+    fn a_list_that_es_de_or_romm_wrote_keeps_what_is_not_ours() {
+        let path = "roms/snes/gamelist.xml";
+        let old = "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n\t<label>Snes9x</label>\n</alternativeEmulator>\n<gameList>\n\t<game><path>./Star Otter (USA).sfc</path><name>Otter</name><igdb_id>42</igdb_id></game>\n</gameList>\n";
+        let mut card = Card::with(&[(path, old)]);
+        card.update(ID, None, &[titled(ID, "snes", "Star Otter (USA).sfc", "Star Otter")]);
+        assert_eq!(card.text(path), old.replace("<name>Otter<", "<name>Star Otter<"));
     }
 }

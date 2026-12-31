@@ -23,6 +23,7 @@ fn research(product: &str) -> BTreeSet<Field> {
     for (cell, fields) in row[2..].iter().zip(columns) {
         match *cell {
             "no" => {}
+            "genre only" => kept.extend([Genre]),
             "without players" => kept.extend([ReleaseDate, Genre]),
             _ => kept.extend(fields),
         }
@@ -102,6 +103,12 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-app/src/MetaData.cpp",
     },
     Correction {
+        products: "recalbox",
+        added: &[Developer, Publisher, Hidden, LastPlayed, Region, PlayTime, Emulator, Core], removed: &[],
+        why: "No column. Recalbox has no sort title and no kid game flag.",
+        source: "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/games/MetadataDescriptor.cpp",
+    },
+    Correction {
         products: "retroarch lakka",
         added: &[], removed: &[Favorite],
         why: "Favourites are in content_favorites.lpl, which belongs to the device.",
@@ -156,10 +163,47 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/goweiwen/Allium/blob/a82a8a722792e140c4dfbb4b1864a23c95949e81/crates/allium-launcher/src/entry/gamelist.rs",
     },
     Correction {
+        products: "pegasus",
+        added: &[SortTitle, Developer, Publisher], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_metadata/PegasusMetadata.cpp",
+    },
+    Correction {
+        products: "pegasus",
+        added: &[], removed: &[Favorite],
+        why: "Favourites are in favorites.txt in Pegasus's settings, which belong to the person who plays.",
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/Paths.cpp",
+    },
+    Correction {
+        products: "romm",
+        added: &[SortTitle, Developer, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/backend/handler/metadata/gamelist_handler.py",
+    },
+    Correction {
         products: "garlicos",
         added: &[Title], removed: &[],
         why: "GarlicOS names arcade sets in mame.csv.",
         source: "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/blob/1eadfe01d13f4c4dbd2b840a1c019a8948507e31/cleanup-mame-csv.sh",
+    },
+    Correction {
+        products: "hyperspin",
+        added: &[Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
+    },
+    Correction {
+        products: "retrofe",
+        added: &[Developer, Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
+    },
+    Correction {
+        products: "launchbox",
+        added: &[SortTitle, Developer, Publisher, Series, AgeRating, Region, Hidden, Completed, Broken, PlayTime, LastPlayed],
+        removed: &[], why: NO_COLUMN,
+        source: "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/GameStore.cs",
+    },
+    Correction {
+        products: "attract-mode",
+        added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",
     },
 ];
 

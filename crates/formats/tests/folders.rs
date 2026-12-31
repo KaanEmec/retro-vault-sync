@@ -1,11 +1,15 @@
 //! Traps of the launchers' own folder lists, and the handheld table from the research.
 
 use formats::systems::{Folder, FolderSet, all, find, folders, get};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const HANDHELDS: &str = include_str!("data/handheld-folders.tsv");
 /// Written by `data/build/crosswalk.py`.
 const CROSSWALK: &str = include_str!("../../../data/build/crosswalk-differences.tsv");
+
+/// Recalbox's own list of console folders, and the folders that we leave out with a reason.
+const RECALBOX: &str = include_str!("data/recalbox-folders.txt");
+const LEFT_OUT: &str = include_str!("../../../data/build/left-out.tsv");
 
 /// Where our tables differ from the research on purpose: target, console, research, ours, why.
 const DIFFERENCES: [(&str, &str, &str, &str, &str); 8] = [
@@ -106,6 +110,26 @@ fn folders_exist_for_every_target_and_are_never_empty() {
 }
 
 #[test]
+fn every_recalbox_console_has_a_vault_console_or_a_listed_reason() {
+    let reasons: Vec<&str> =
+        LEFT_OUT.lines().skip(1).filter_map(|line| line.split('\t').next()).collect();
+    let reasons: Vec<&str> = reasons.iter().flat_map(|names| names.split(',')).collect();
+    let folders = RECALBOX.lines().filter(|line| !line.starts_with('#'));
+    assert_eq!(folders.clone().count(), 184);
+    for folder in folders {
+        // A port has a folder of its own in `ports`. The picture viewer shows `screenshots`.
+        let folder = folder.strip_prefix("%ROOT%/").unwrap_or(folder).trim_start_matches('/');
+        let first = folder.split('/').next().unwrap();
+        let last = folder.rsplit('/').next().unwrap();
+        let has_reason = reasons.contains(&first) || reasons.contains(&last);
+        assert!(!consoles("recalbox", folder).is_empty() || has_reason, "{folder}");
+    }
+    assert_eq!(consoles("recalbox", "pico"), ["segapico"]);
+    assert_eq!(consoles("recalbox", "64dd"), ["n64dd"]);
+    assert_eq!(consoles("recalbox", "segacd"), ["segacd"]);
+}
+
+#[test]
 fn folders_are_shared_only_with_a_stated_reason() {
     for (name, set) in rule_files() {
         let mut owners = HashMap::new();
@@ -126,6 +150,33 @@ fn folders_shared_by_two_consoles_name_both_with_their_own_console_first() {
     assert_eq!(consoles("minui", "Sega Genesis (MD)"), ["megadrive", "segacd"]);
     assert_eq!(consoles("minui", "MD"), ["megadrive", "segacd"]);
     assert_eq!(consoles("nextui", "Sega Genesis (MD)"), ["megadrive"]);
+}
+
+/// The tags of other-android.md, "Cannoli". Consoles that share a folder have a note, so the one
+/// without is what the tag stands for.
+#[test]
+fn every_tag_of_cannoli_leads_to_one_console() {
+    const TAGS: &str = "GB GBC GBA NES FDS SNES N64 NDS GG SMS MD SG1000 32X SEGACD SATURN PS PSP \
+        DC LYNX JAGUAR ATARI2600 ATARI5200 ATARI7800 PCE PCFX PICO8 NGP NGPC WS WSC NEOGEO MAME \
+        FBN VIRTUALBOY POKEMINI COLECOVISION VECTREX INTELLIVISION SUPERGRAFX DOS SCUMMVM AMIGA \
+        PC PS2 GC WII 3DS WIIU PSVITA PS3 NSW";
+    let mut consoles_met = HashSet::new();
+    for tag in TAGS.split_whitespace() {
+        let own = set("cannoli").iter().filter(|f| f.name == tag && f.note.is_empty());
+        let own: Vec<&str> = own.map(|folder| folder.system).collect();
+        assert_eq!(own.len(), 1, "{tag}: {own:?}");
+        assert_eq!(consoles("cannoli", tag)[0], own[0], "{tag}");
+        assert!(consoles_met.insert(own[0]), "{tag}");
+    }
+    let known: HashSet<&str> = set("cannoli").iter().map(|folder| folder.name).collect();
+    assert_eq!(known, TAGS.split_whitespace().collect());
+    for (tag, system) in
+        [("PC", "windows"), ("PS", "psx"), ("NSW", "switch"), ("FBN", "fbneo"), ("GC", "gc")]
+    {
+        assert_eq!(consoles("cannoli", tag)[0], system);
+    }
+    // Elsewhere a PC folder still holds DOS games.
+    assert_eq!(find("PC").unwrap().id, "dos");
 }
 
 #[test]

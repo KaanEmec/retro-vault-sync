@@ -1,7 +1,8 @@
 //! Where ES-DE, EmuDeck and RetroDECK keep games, lists and artwork. Every one of these
-//! folders can be moved, so the settings come before the usual places.
+//! folders can be moved, so the settings come before the usual places. Cannoli can move only
+//! its games.
 
-use super::super::{ReadError, note, read_file};
+use super::super::{ReadError, carry, note, parts, read_file};
 use crate::detect::Found;
 use crate::gamelist::xml;
 use crate::model::Note;
@@ -68,6 +69,7 @@ pub fn folder_settings(home: &Path, product: &str) -> BTreeMap<String, PathBuf> 
     let mut values = match product {
         "emudeck" => emudeck_settings(home),
         "retrodeck" => retrodeck_settings(&home.join(RETRODECK).join("retrodeck")),
+        "cannoli" => cannoli_settings(home),
         _ => return BTreeMap::new(),
     };
     if product == "emudeck"
@@ -195,20 +197,59 @@ fn retrodeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
     })
 }
 
+/// The folder with Cannoli's games, which its advanced settings can move.
+pub(in crate::read) fn cannoli_games(
+    found: &Found,
+    notes: &mut Vec<Note>,
+) -> Result<Option<PathBuf>, ReadError> {
+    let home = &found.root;
+    if let Some((configured, folder)) = taken_by_name(home, &found.product) {
+        let text = format!(
+            "The settings keep the games in {configured}. This folder was read for it, because \
+             the folders have the same name. Check that these are the right games."
+        );
+        notes.push(note("assumed-folders", &folder, text));
+    }
+    let settings = cannoli_settings(home);
+    let places = Places { found, home };
+    settings.get("rom_directory").map(|folder| places.locate("games", folder)).transpose()
+}
+
+fn cannoli_settings(home: &Path) -> Values {
+    let by_name = taken_by_name(home, "cannoli").map(|(_, folder)| folder.display().to_string());
+    let folder = by_name.or_else(|| rom_directory(home));
+    folder.map(|folder| ("rom_directory".into(), folder)).into_iter().collect()
+}
+
+fn rom_directory(home: &Path) -> Option<String> {
+    let json = read_file(&home.join("Config/settings.json")).ok()?;
+    let json: serde_json::Value = serde_json::from_slice(&json).ok()?;
+    let folder = json["rom_directory"].as_str()?.trim();
+    (!folder.is_empty()).then(|| folder.into())
+}
+
+/// `/storage/1A2B-3C4D/Cannoli/Games` in Cannoli's settings, and the `Games` below a chosen folder
+/// `Cannoli` that is taken for it. Nothing here can tell whether it is on another storage of the
+/// device, so the person has to hear about it.
+pub fn taken_by_name(home: &Path, product: &str) -> Option<(String, PathBuf)> {
+    let configured = rom_directory(home).filter(|_| product == "cannoli")?;
+    let name = home.file_name()?.to_string_lossy();
+    let (_, inside) = configured.split_once(&format!("/{name}/"))?;
+    let folder = home.join(inside.split('/').collect::<PathBuf>());
+    let is_guess = folder.is_dir() && !Path::new(&configured).is_dir();
+    is_guess.then_some((configured, folder))
+}
+
 /// Finds folders that the settings of another computer may name.
-struct Places<'a> {
-    found: &'a Found,
+pub(in crate::read) struct Places<'a> {
+    pub found: &'a Found,
     /// What `~` stands for.
-    home: &'a Path,
+    pub home: &'a Path,
 }
 
 impl Places<'_> {
-    fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
-        self.known(configured).ok_or_else(|| ReadError::FolderMissing {
-            holds,
-            configured: configured.into(),
-            suggestion: self.suggestion(configured),
-        })
+    pub fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
+        self.known(configured).ok_or_else(|| self.question(holds, configured))
     }
 
     /// Artwork can be left out: an empty path is the answer for that.
@@ -219,12 +260,29 @@ impl Places<'_> {
         self.locate("artwork", configured).map(Some)
     }
 
-    fn known(&self, configured: &str) -> Option<PathBuf> {
+    pub fn known(&self, configured: &str) -> Option<PathBuf> {
+        let as_written = Some(expand(self.home, configured))
+            .filter(|folder| !super::super::is_on_foreign_server(self.found, folder));
+        first_folder(self.found.moved.get(configured).cloned())
+            .or_else(|| first_folder(as_written))
+            .or_else(|| self.answered(configured))
+    }
+
+    /// Where the person's answers lead, without a look at the configured folder itself.
+    pub fn answered(&self, configured: &str) -> Option<PathBuf> {
         let moved = &self.found.moved;
-        let answers = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
-        first_folder(moved.get(configured).cloned())
-            .or_else(|| first_folder([expand(self.home, configured)]))
-            .or_else(|| first_folder(answers))
+        let carried = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
+        first_folder(moved.get(configured).cloned().into_iter().chain(carried))
+    }
+
+    pub fn question(&self, holds: &'static str, configured: &str) -> ReadError {
+        ReadError::FolderMissing {
+            holds,
+            configured: configured.into(),
+            suggestion: self.suggestion(configured),
+            link_to: None,
+            games: None,
+        }
     }
 
     /// The longest end of the path that leads to a folder near the library.
@@ -245,25 +303,6 @@ fn expand(home: &Path, configured: &str) -> PathBuf {
         Some(rest) => home.join(rest.replace('\\', "/").trim_start_matches('/')),
         None => PathBuf::from(configured),
     }
-}
-
-/// If `/home/deck/ROMs` is now `/Volumes/Card/ROMs`, then `/home/deck` is `/Volumes/Card`,
-/// and that also says where `/home/deck/media` is.
-fn carry(old: &str, new: &Path, configured: &str) -> Option<PathBuf> {
-    let (mut old, mut new) = (parts(old), new.to_path_buf());
-    while let (Some(last), Some(name)) = (old.last(), new.file_name())
-        && *last == name.to_string_lossy()
-    {
-        old.pop();
-        new.pop();
-    }
-    let configured = parts(configured);
-    let rest = configured.strip_prefix(old.as_slice()).filter(|_| !old.is_empty())?;
-    Some(new.join(rest.iter().collect::<PathBuf>()))
-}
-
-fn parts(path: &str) -> Vec<&str> {
-    path.split(['/', '\\']).filter(|part| !part.is_empty()).collect()
 }
 
 /// Never a relative path, because that would depend on where the app was started.

@@ -8,7 +8,7 @@ amiga	Commodore Amiga	Amiga	Commodore - Amiga	amiga500,amiga600,puae,commodoream
 amiga1200	Commodore Amiga 1200	A1200	Commodore - Amiga	amiga4000
 amigacd32	Commodore Amiga CD32	CD32	Commodore - CD32	amigacd
 amstradcpc	Amstrad CPC	CPC	Amstrad - CPC	cpc,amstrad
-apfm1000	APF M1000	APF M1000		
+apfm1000	APF M1000	APF M1000		apf
 apple2	Apple II	Apple II	Apple - II	apple
 apple2gs	Apple IIGS	IIGS		
 aquarius	Mattel Aquarius	Aquarius		
@@ -45,7 +45,7 @@ chailove	ChaiLove	ChaiLove	ChaiLove	chai
 channelf	Fairchild Channel F	Channel F	Fairchild - Channel F	fairchild
 chihiro	Sega Chihiro	Chihiro		
 chip-8	CHIP-8	CHIP-8	CHIP-8	chip8
-coco	Tandy Color Computer	CoCo		coco3,coco2
+coco	Tandy Color Computer	CoCo		coco3,coco2,trs80coco
 colecovision	ColecoVision	Coleco	Coleco - ColecoVision	coleco,colsgm
 colortvgame	Nintendo Color TV-Game	Color TV		
 commanderx16	Commander X16	X16		x16
@@ -67,13 +67,13 @@ fbneo	FinalBurn Neo	FBNeo	FBNeo - Arcade Games	fbn,fba,fba2012
 fds	Famicom Disk System	FDS	Nintendo - Family Computer Disk System	
 flash	Adobe Flash	Flash		
 fm7	Fujitsu FM-7	FM-7		
-fmtowns	Fujitsu FM Towns	FM Towns	Fujitsu - FM Towns	fmtownsux
+fmtowns	Fujitsu FM Towns	FM Towns	Fujitsu - FM Towns	fmtownsux,marty
 fpinball	Future Pinball	F-Pinball		
 gaelco	Gaelco 3D Arcade	Gaelco	MAME	
 galaksija	Galaksija	Galaksija		galretro
 gamate	Bit Corporation Gamate	Gamate		
 gameandwatch	Nintendo Game & Watch	G&W	Handheld Electronic Game	gw
-gamecom	Tiger Game.com	Game.com	Tiger - Game.com	
+gamecom	Tiger Game.com	Game.com	Tiger - Game.com	game.com
 gamegear	Sega Game Gear	GG	Sega - Game Gear	gg,gamegearh
 gameking	TimeTop GameKing	GameKing		gameking3
 gamepock	Epoch Game Pocket Computer	GamePock		gamepocketcomputer
@@ -106,10 +106,10 @@ lutro	Lutro	Lutro	Lutro	lua
 macintosh	Apple Macintosh	Mac		mac,vmac
 mame	MAME	MAME	MAME	mame-libretro,mame2003plus,mame2010,mame2003,mame2000,mame-mame4all,mame-advmame,advmame,mba
 mastersystem	Sega Master System	SMS	Sega - Master System - Mark III	mark3,ms,sms
-mc10	Tandy MC-10	MC-10		
+mc10	Tandy MC-10	MC-10		alice
 megadrive	Sega Mega Drive / Genesis	MD	Sega - Mega Drive - Genesis	genesis,md,megadrivejp,megadrive-japan,megadriveh,genh,mdhacks,megadrive-msu,megadrivemsu,msu-md,msumd,mdmsu
 megaduck	Mega Duck	Mega Duck		
-microvsn	MB Microvision	Microvision		
+microvsn	MB Microvision	Microvision		microvision
 microw8	MicroW8	MicroW8	MicroW8	
 mkxp	RPG Maker XP, VX and VX Ace	RPG XP		mkxp-z
 model1	Sega Model 1	Model 1	MAME	
@@ -130,10 +130,10 @@ mz80k	Sharp MZ-80K	MZ-80K
 n3ds	Nintendo 3DS	3DS	Nintendo - Nintendo 3DS	3ds
 n64	Nintendo 64	N64	Nintendo - Nintendo 64	nintendo64,nintendon64,64,n64hacks
 n64dd	Nintendo 64DD	64DD	Nintendo - Nintendo 64DD	64dd
-namco10	Namco System 10	Namco 10	MAME	
-namco11	Namco System 11	Namco 11	MAME	
-namco12	Namco System 12	Namco 12	MAME	
-namco22	Namco System 22	Namco 22	MAME	
+namco10	Namco System 10	Namco 10	MAME	namcos10
+namco11	Namco System 11	Namco 11	MAME	namcos11
+namco12	Namco System 12	Namco 12	MAME	namcos12
+namco22	Namco System 22	Namco 22	MAME	namcos22
 namco2x6	Namco System 246 and 256	Namco 246		
 namco3xx	Namco System 357, 359 and 369	Namco 357		
 naomi	Sega NAOMI	NAOMI	Sega - Naomi	naomigd,seganaomi,arcnaomi
@@ -143,7 +143,7 @@ nds	Nintendo DS	NDS	Nintendo - Nintendo DS; Nintendo - Nintendo DSi	ndsi,ndsiwar
 neogeo	Neo Geo	Neo Geo	SNK - Neo Geo	ng,gngeo
 neogeocd	Neo Geo CD	NGCD	SNK - Neo Geo CD	neocd,ngcd,neogeocdjp
 nes	Nintendo Entertainment System	NES	Nintendo - Nintendo Entertainment System	famicom,fc,nesh
-ngage	Nokia N-Gage	N-Gage		
+ngage	Nokia N-Gage	N-Gage		n-gage
 ngp	Neo Geo Pocket	NGP	SNK - Neo Geo Pocket	neogeopocket,snkngp,ngpocket
 ngpc	Neo Geo Pocket Color	NGPC	SNK - Neo Geo Pocket Color	neogeopocketcolor,snkngpc,ngpocketcolor
 odyssey2	Magnavox Odyssey 2 / Philips Videopac	Odyssey 2	Magnavox - Odyssey2	odyssey,o2em,videopac
@@ -152,10 +152,10 @@ openbor	OpenBOR	OpenBOR
 oric	Tangerine Oric	Oric		oricatmos
 p2000t	Philips P2000T	P2000T		
 palm	Palm OS	Palm		palmos
-pc60	NEC PC-6000	PC-60		
+pc60	NEC PC-6000	PC-60		pc66
 pc88	NEC PC-8800	PC-88	NEC - PC-88	pc8000,pceightyeight,pc80
 pc98	NEC PC-9800	PC-98	NEC - PC-98	pcninetyeight,np2pi
-pcarcade	PC Arcade Games	PC Arcade		teknoparrot
+pcarcade	PC Arcade Games	PC Arcade		teknoparrot,namcoes3,nesica,segaring
 pcengine	PC Engine / TurboGrafx-16	PCE	NEC - PC Engine - TurboGrafx 16	tg16,pce,turbografx
 pcenginecd	PC Engine CD / TurboGrafx-CD	PCE CD	NEC - PC Engine CD - TurboGrafx-CD	tg-cd,pcecd,tg16cd,turbografxcd
 pcfx	NEC PC-FX	PC-FX	NEC - PC-FX	
@@ -200,37 +200,37 @@ snes	Super Nintendo	SNES	Nintendo - Super Nintendo Entertainment System	sfc,snes
 socrates	VTech Socrates	Socrates		
 solarus	Solarus	Solarus		
 spectravideo	Spectravideo	SVI	Spectravideo - SVI-318 - SVI-328	svi
-studio2	RCA Studio II	Studio II	RCA - Studio II	
+studio2	RCA Studio II	Studio II	RCA - Studio II	rca-studio-ii
 stv	Sega Titan Video	ST-V	MAME	st-v,segastv
 sufami	Sufami Turbo	Sufami	Nintendo - Sufami Turbo	
 supergrafx	PC Engine SuperGrafx	SGX	NEC - PC Engine SuperGrafx	sgfx,sfx
 supervision	Watara Supervision	Supervision	Watara - Supervision	
-supracan	Funtech Super A'Can	A'Can	Funtech - Super Acan	
+supracan	Funtech Super A'Can	A'Can	Funtech - Super Acan	superacan
 sv8000	Bandai Super Vision 8000	SV-8000		
-switch	Nintendo Switch	Switch	Nintendo - Nintendo Switch	
+switch	Nintendo Switch	Switch	Nintendo - Nintendo Switch	nsw
 symbian	Symbian	Symbian		
-system32	Sega System 32	System 32	MAME	
+system32	Sega System 32	System 32	MAME	system-32
 systemsp	Sega System SP	System SP		
 taitofx1	Taito FX-1	FX-1	MAME	
 taitognet	Taito G-NET	G-NET	MAME	
 tecmotps	Tecmo TPS	TPS	MAME	
 thumby	TinyCircuits Thumby	Thumby		
-ti83	Texas Instruments TI-83	TI-83		
+ti83	Texas Instruments TI-83	TI-83		ti-83
 ti99	Texas Instruments TI-99	TI-99		ti994a
 tic80	TIC-80	TIC-80	TIC-80	tic,tic-80
 triforce	Triforce	Triforce		
 trs-80	Tandy TRS-80	TRS-80		trs80
-tutor	Tomy Tutor	Tutor		
+tutor	Tomy Tutor	Tutor		pyuuta
 tvc	Videoton TV-Computer	TVC	Videoton - TV-Computer	videoton
 tvgames	Plug and Play TV Games	TV Games		plugnplay
 tvgc	Elektor TV Games Computer	TVGC	Elektor - TV Games Computer	
-type-x	Taito Type X	Type X		
+type-x	Taito Type X	Type X		taitotypex
 uzebox	Uzebox	Uzebox	Uzebox	
 vc4000	Interton VC 4000	VC 4000	Interton - VC 4000	
 vectrex	Vectrex	Vectrex	GCE - Vectrex	vecrtex
 vg5000	Philips VG 5000	VG 5000		vg5k
 vic20	Commodore VIC-20	VIC-20	Commodore - VIC-20	vic,c20
-videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	
+videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	videopac-g7400
 vircon32	Vircon32	Vircon32	Vircon32	
 virtualboy	Virtual Boy	VB	Nintendo - Virtual Boy	vb
 vis	Tandy Video Information System	VIS		
@@ -240,7 +240,7 @@ vsmile	VTech V.Smile	V.Smile	VTech - V.Smile
 wasm4	WASM-4	WASM-4	WASM-4	
 wii	Nintendo Wii	Wii	Nintendo - Wii; Nintendo - Wii (Digital)	wiiware
 wiiu	Nintendo Wii U	Wii U	Nintendo - Wii U	
-windows	Windows	Windows		
+windows	Windows	Windows		win
 windows3x	Windows 3.x	Win 3.x		
 windows9x	Windows 9x	Win 9x		
 wonderswan	WonderSwan	WS	Bandai - WonderSwan	ws,wswan,bandaiwonderswan
@@ -255,5 +255,5 @@ zmachine	Infocom Z-machine	Z-machine	Infocom - Z-Machine
 zn1	Sony ZN-1	ZN-1	MAME	
 zn2	Sony ZN-2	ZN-2	MAME	
 zx81	Sinclair ZX81	ZX81	Sinclair - ZX 81	zxeightyone
-zxnext	ZX Spectrum Next	ZX Next		
+zxnext	ZX Spectrum Next	ZX Next		zx-spectrum-next
 zxspectrum	ZX Spectrum	ZX	Sinclair - ZX Spectrum; Sinclair - ZX Spectrum +3	zxs,spectrum

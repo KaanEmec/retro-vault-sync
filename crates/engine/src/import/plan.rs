@@ -5,13 +5,13 @@ use super::again::Compared;
 use super::enrich::{Effects, Kind, Limit, Look, Overwrite, Rule, Settle, beside_only, is_counter};
 use super::match_certainty::{self, Candidate, Verdict, takes_from_another_edition};
 use super::selection::{self, Status, Take};
-use super::source::{FoundGame, Group, Request, Source, SourceFile};
+use super::source::{FoundGame, FoundMedia, Group, Request, Source, SourceFile};
 use crate::Result;
 use crate::catalog::releases::{ReleaseKind, Role};
 use crate::drive::{Drive, Space, check_apart, size_on_drive};
 use crate::identify::types;
 use crate::system_files::FoundSystemFile;
-use formats::model::{Field, MediaType, Note};
+use formats::model::{Field, MediaType, Note, UnnamedArtwork};
 use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,14 @@ pub struct Choices {
     /// import never brings more than the person saw. Set when the import starts.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub same_files: BTreeSet<String>,
+    /// What the pictures show in a folder whose name doesn't say it, by [`artwork_id`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub artwork: BTreeMap<String, MediaType>,
+}
+
+/// `MAME/Artwork1`: the console as the source names it, and its folder.
+pub(super) fn artwork_id(folder: &UnnamedArtwork) -> String {
+    format!("{}/{}", folder.folder, folder.name)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +86,7 @@ impl Default for Choices {
             picked: None,
             left_out: BTreeSet::new(),
             same_files: BTreeSet::new(),
+            artwork: BTreeMap::new(),
         }
     }
 }
@@ -98,6 +107,13 @@ impl Choices {
             && self.overwrite.rule(Kind::Media(kind)) != Rule::Skip
     }
 
+    /// What a picture comes in as: the person's answer for its folder, or what the source says.
+    pub(super) fn kind(&self, source: &Source, picture: &FoundMedia) -> MediaType {
+        let folder = picture.unnamed.map(|index| artwork_id(&source.library.unnamed[index]));
+        let answer = folder.and_then(|id| self.artwork.get(&id));
+        answer.copied().unwrap_or(picture.kind)
+    }
+
     /// BIOS files and settings come along unless the import brings only media and details.
     pub(super) fn takes_system_files(&self) -> bool {
         !self.no_new_games && self.limit.is_none()
@@ -107,7 +123,7 @@ impl Choices {
 formats::named_enum! {
     /// Why an import can't start yet.
     Blocker {
-        /// A group has no console.
+        /// A group has no console, or a folder of artwork no kind.
         Question = "question",
         Space = "space",
         NoVault = "no_vault",
@@ -159,6 +175,8 @@ pub struct ImportPlan {
     /// Files whose copy in the vault is missing or changed. They are put back.
     pub restored: Vec<PathBuf>,
     pub media: Vec<MediaTotal>,
+    /// Folders whose pictures can show anything, if the taken games have some of them.
+    pub artwork: Vec<PlannedArtwork>,
     /// The BIOS files and settings that come along: all of them, or with Only a part those of
     /// the systems of the taken games.
     pub system_files: Vec<PathBuf>,
@@ -226,6 +244,31 @@ pub struct PlannedList {
     pub games: usize,
     /// Those that the import takes. Fewer than `games` is a partial tick.
     pub chosen: usize,
+}
+
+/// A folder of artwork that the launcher only numbers, such as `Artwork1` of HyperSpin. One
+/// answer is for all of its pictures.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedArtwork {
+    /// For [`Choices::artwork`].
+    pub id: String,
+    /// The console as the source names it.
+    pub folder: String,
+    pub name: String,
+    /// Pictures of the games that the import takes.
+    pub files: usize,
+    pub examples: Vec<ArtworkExample>,
+    /// The person's answer.
+    pub kind: Option<MediaType>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ArtworkExample {
+    /// Its position in [`Source::pictures`].
+    pub picture: usize,
+    /// The game that it belongs to.
+    pub game: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -378,7 +421,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             detail_kinds.entry(field).or_default();
         }
         for picture in &game.media {
-            media_kinds.entry(picture.kind).or_default();
+            media_kinds.entry(choices.kind(source, picture)).or_default();
         }
         if is_known {
             let gives = |field: Field, same: bool| same || takes_from_another_edition(field);
@@ -404,13 +447,14 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             brings_details |= settle.count_details(&looks, is_other_edition, effects);
             let mut seen = HashSet::new();
             for picture in &game.media {
-                let had = had.and_then(|had| had.get(&picture.kind)).copied().unwrap_or_default();
+                let kind = choices.kind(source, picture);
+                let had = had.and_then(|had| had.get(&kind)).copied().unwrap_or_default();
                 let is_held = goal.compared.is_some_and(|c| c.files.contains(&picture.file.path));
-                if had.any && !is_held && seen.insert(picture.kind) {
+                if had.any && !is_held && seen.insert(kind) {
                     // One that only comes beside differs from nothing.
                     let beside = beside_only(picture, had);
-                    *media_kinds.entry(picture.kind).or_default() += usize::from(!beside);
-                    settle.count_media(picture.kind, had, beside, effects);
+                    *media_kinds.entry(kind).or_default() += usize::from(!beside);
+                    settle.count_media(kind, had, beside, effects);
                 }
             }
         }
@@ -432,12 +476,13 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         if !choices.no_new_games {
             game.files().for_each(|(_, file)| note_lost(&file.path));
         }
-        for picture in game.media.iter().filter(|picture| is_placed(picture.kind)) {
-            if choices.takes(picture.kind) {
+        let pictures = game.media.iter().map(|picture| (picture, choices.kind(source, picture)));
+        for (picture, kind) in pictures.filter(|(_, kind)| is_placed(*kind)) {
+            if choices.takes(kind) {
                 note_lost(&picture.file.path);
             }
             if seen_media.insert(picture.file.path.as_os_str()) {
-                add_media(&picture.file, picture.kind);
+                add_media(&picture.file, kind);
             }
         }
     }
@@ -450,6 +495,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             add_media(&loose.file, loose.kind);
         }
     }
+    plan.artwork = artwork(source, choices, &plan.taken);
     plan.lists = source
         .lists
         .iter()
@@ -508,9 +554,11 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         || pictures.count() > 0
         || system_bytes > 0
         || brings_details;
+    let has_question = plan.groups.iter().any(|group| group.question)
+        || plan.artwork.iter().any(|artwork| artwork.kind.is_none());
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
-        (plan.groups.iter().any(|group| group.question), Blocker::Question),
+        (has_question, Blocker::Question),
         (plan.missing_bytes > 0, Blocker::Space),
         (!has_news, Blocker::NothingNew),
     ]
@@ -518,6 +566,39 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     .filter_map(|(applies, blocker)| applies.then_some(blocker))
     .collect();
     Ok(plan)
+}
+
+/// The folders whose pictures the taken games have, in the order of the source. There are none when
+/// every kind of picture is skipped, because no answer changes anything then.
+fn artwork(source: &Source, choices: &Choices, taken: &[Take]) -> Vec<PlannedArtwork> {
+    let is_picture = |kind: &&MediaType| !matches!(kind, MediaType::Video | MediaType::Manual);
+    if !MediaType::ALL.iter().filter(is_picture).any(|kind| choices.takes(*kind)) {
+        return Vec::new();
+    }
+    let folders = source.library.unnamed.iter().map(|folder| {
+        let id = artwork_id(folder);
+        PlannedArtwork {
+            kind: choices.artwork.get(&id).copied(),
+            id,
+            folder: folder.folder.clone(),
+            name: folder.name.clone(),
+            files: 0,
+            examples: Vec::new(),
+        }
+    });
+    let mut folders: Vec<PlannedArtwork> = folders.collect();
+    let all = source.games.iter().zip(taken);
+    let all = all.flat_map(|(game, take)| game.media.iter().map(move |media| (game, take, media)));
+    for (picture, (game, take, media)) in all.enumerate() {
+        let Some(folder) = media.unnamed.filter(|_| take.is_taken()) else { continue };
+        let folder = &mut folders[folder];
+        folder.files += 1;
+        if folder.examples.len() < EXAMPLES {
+            folder.examples.push(ArtworkExample { picture, game: title(game) });
+        }
+    }
+    folders.retain(|folder| folder.files > 0);
+    folders
 }
 
 pub(super) fn check_source(request: &Request, vault: &Path) -> Result<()> {
@@ -583,6 +664,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         lists: Vec::new(),
         restored: Vec::new(),
         media: Vec::new(),
+        artwork: Vec::new(),
         system_files: Vec::new(),
         settings: Vec::new(),
         excluded: Vec::new(),

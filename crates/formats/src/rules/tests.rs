@@ -102,6 +102,7 @@ fn the_same_library_differs_only_in_folders_and_file_types_on_each_desktop() {
 fn an_android_gallery_skips_the_artwork_and_only_that() {
     assert_eq!(target("es-de-android").create, ["ES-DE/downloaded_media/.nomedia"]);
     assert_eq!(target("retroarch-android").create, ["RetroArch/thumbnails/.nomedia"]);
+    assert_eq!(target("cannoli").create, ["Art/.nomedia"]);
 }
 
 #[test]
@@ -172,6 +173,14 @@ fn lakka_and_ludo_have_their_own_folders_and_lists() {
     assert_eq!(ludo.media[0].from[0], MediaType::Cover);
 }
 
+/// The database in `Config` belongs to the app on the device.
+#[test]
+fn no_path_of_cannoli_leads_to_its_database() {
+    let cannoli = target("cannoli");
+    assert!(cannoli.templates().all(|path| !path.starts_with("Config")));
+    assert!(cannoli.delete.is_empty());
+}
+
 #[test]
 fn everything_unknown_about_emuelec_is_said() {
     assert!(target("emuelec").not_established.len() >= 3);
@@ -221,9 +230,11 @@ mod artwork_rules {
     }
 
     /// Flat names would let two games called `Orbit` in different subfolders share a picture.
+    /// Daijisho looks at nothing else, so an export to it warns about them.
     #[test]
     fn games_with_the_same_file_name_get_different_pictures() {
-        for target in all().iter().filter(|t| t.writer == Writer::Gamelist) {
+        let lists = all().iter().filter(|t| t.writer == Writer::Gamelist);
+        for target in lists.filter(|t| t.id != "daijisho") {
             for slot in &target.media {
                 assert!(slot.path.contains("{dir}{stem}"), "{} {}", target.id, slot.name);
             }
@@ -260,7 +271,9 @@ mod artwork_rules {
     #[test]
     fn a_second_slot_of_one_kind_never_writes_the_same_file() {
         for target in all() {
-            let paths: BTreeSet<&str> = target.media.iter().map(|s| s.path.as_str()).collect();
+            // A picture and a video can lie side by side.
+            let is_video = |slot: &MediaSlot| slot.from == [MediaType::Video];
+            let paths: BTreeSet<_> = target.media.iter().map(|s| (&s.path, is_video(s))).collect();
             assert_eq!(paths.len(), target.media.len(), "{}", target.id);
         }
     }
@@ -288,7 +301,8 @@ mod kept_fields {
             assert_eq!(changed(id, Players), Some("only the highest number"), "{id}");
         }
         for target in all().iter().filter(|t| t.writer == Writer::Gamelist) {
-            assert!(target.fields[&ReleaseDate].changed.is_some(), "{}", target.id);
+            let date = target.field(ReleaseDate);
+            assert!(date.is_none_or(|rule| rule.changed.is_some()), "{}", target.id);
         }
     }
 
@@ -310,6 +324,7 @@ mod kept_fields {
     fn sample(field: Field) -> &'static str {
         match field {
             Players => "1-4",
+            Region => "Europe",
             Rating => "0.86",
             ReleaseDate => "1998-10-03",
             LastPlayed => "1998-10-03T12:30:00",
@@ -339,9 +354,9 @@ mod kept_fields {
                 let written = list.contains(&format!("<{}>", rule.name));
                 assert_eq!(written, rule.file.is_none(), "{} {}", target.id, rule.name);
             }
-            // ES-DE finds pictures by file name, so its list names none.
-            let by_tag = target.fields.values().all(|rule| rule.name != "altemulator");
             for slot in &target.media {
+                // Pictures that aren't beside the games are found by file name.
+                let by_tag = slot.path.starts_with(&target.roms.path);
                 let written = list.contains(&format!("<{}>", slot.name));
                 assert_eq!(written, by_tag, "{} {}", target.id, slot.name);
             }

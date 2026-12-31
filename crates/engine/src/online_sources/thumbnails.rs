@@ -150,6 +150,7 @@ pub fn find_thumbnails(
                     guessed: false,
                     smaller: false,
                     provided: Some(site.provided(&picture)),
+                    region: None,
                 }],
                 ..SourceEntry::default()
             };

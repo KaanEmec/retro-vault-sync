@@ -131,6 +131,10 @@ pub struct SourceLibrary {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unfiled: Vec<SourceEntry>,
     pub collections: Vec<SourceCollection>,
+    /// Folders of pictures whose name doesn't say what they show. The person is asked once for
+    /// each, and until then its pictures are [`MediaType::Other`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unnamed: Vec<UnnamedArtwork>,
     /// The game lists that the launcher uses, when it can keep them outside its folders of games.
     #[serde(default)]
     pub lists: Vec<PathBuf>,
@@ -139,6 +143,13 @@ pub struct SourceLibrary {
     pub settings: Vec<SettingsFile>,
     /// Things the person should know: unreadable lists, entries without a file, skipped logins.
     pub notes: Vec<Note>,
+    /// Folders of `systems` that hold other things as well, such as Downloads. Only the files of
+    /// the games in `entries` are read there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed_only: Vec<PathBuf>,
+    /// Media with a name that is only nearly that of a game, so the person decides.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loose: Vec<SourceMedia>,
 }
 
 /// One folder of games in the source.
@@ -159,6 +170,17 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// No list names it. Only its file type says that the launcher takes it for a game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
+    /// Vault system id, when the source names the console of the game and its folder holds
+    /// several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
+    /// The disc number and file of each disc, in order, when the source itself says which files
+    /// are the discs of this game. Otherwise their names tell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discs: Vec<(u32, PathBuf)>,
     pub fields: Fields,
     /// The source's own text of `fields` that were converted, such as a rating.
     #[serde(default, skip_serializing_if = "Fields::is_empty")]
@@ -247,6 +269,19 @@ pub struct SourceMedia {
     pub smaller: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provided: Option<Provided>,
+    /// The region the source files the picture under, such as `USA`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnnamedArtwork {
+    /// The console it belongs to, as the launcher names it.
+    pub folder: String,
+    /// The launcher's own name, such as `Artwork1`.
+    pub name: String,
+    /// Every picture in here has the kind that the person chooses.
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -285,11 +320,16 @@ pub struct ExportGame {
     pub folder: String,
     /// Launched file relative to the system's ROM folder, with `/`.
     pub entry: String,
+    /// For a game that is a whole folder: the file in it that starts the game, relative like
+    /// `entry`. Empty when the names of its files don't tell which one that is.
+    pub starts: Option<String>,
     /// Vault values. Writers convert them with the target's rules.
     pub fields: Fields,
     /// Written media, relative to the export root, with `/`.
     pub media: Vec<(MediaType, String)>,
     pub moved: Moved,
+    /// What the launcher finds pictures by, when it isn't just the title.
+    pub picture_name: Option<String>,
 }
 
 /// Folders that a card's own settings name instead of the usual ones, relative to the export
@@ -298,6 +338,8 @@ pub struct ExportGame {
 pub struct Moved {
     pub games: Option<String>,
     pub pictures: Option<String>,
+    /// Name of a media slot and its folder.
+    pub slots: Vec<(String, String)>,
 }
 
 /// List files for one export. Paths are relative to the export root, with `/`.

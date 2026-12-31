@@ -17,6 +17,7 @@ use crate::system_files::{system_file_details, system_files};
 use crate::vault::{open_last_vault, vault_storage};
 use engine::catalog::operations::{StopReason, Stopped};
 use engine::export::destinations::remember_export;
+use engine::import::plan::{ArtworkExample, PlannedArtwork};
 use serde::Serialize;
 use serde_json::to_value;
 use std::collections::BTreeSet;
@@ -203,9 +204,36 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
             differs: Vec::new(),
         },
     );
+    let artwork = PlannedArtwork {
+        id: text(),
+        folder: text(),
+        name: text(),
+        files: 1,
+        examples: vec![ArtworkExample { picture: 0, game: text() }],
+        kind: None,
+    };
+    check("PlannedArtwork", &artwork);
     check("KnownValue", &KnownValue { field: formats::model::Field::Title, value: text() });
     check("Stopped", &Stopped { reason: StopReason::Person, detail: text() });
     for reason in StopReason::ALL {
         assert!(TYPES.contains(&format!("'{reason}'")), "{reason}");
     }
+}
+
+#[test]
+fn the_version_of_recalbox_is_asked_for_when_the_share_does_not_tell_it() {
+    let desk = Desk::with_games();
+    let detected = |version: Option<&[u8]>| {
+        tree(&desk.path("share"), &[("system/recalbox.conf", b""), ("roms/gba/x.gba", b"x")]);
+        if let Some(version) = version {
+            tree(&desk.path("share"), &[("system/.share.version", version)]);
+        }
+        let found = inspect_destination(&desk.app, desk.path("share")).unwrap();
+        assert_eq!(found.problem, None);
+        let detected = found.detected.unwrap();
+        assert_eq!(detected.product, "recalbox");
+        detected.target_id
+    };
+    assert_eq!(detected(None), None);
+    assert_eq!(detected(Some(b"10.0.7")).as_deref(), Some("recalbox-10.0"));
 }

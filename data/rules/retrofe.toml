@@ -1,0 +1,67 @@
+# The export root is RetroFE's own folder, which holds settings.conf, collections, layouts and meta.
+# RetroFE lists the files in a collection's folder of games. The list in meta only adds details, and RetroFE copies it into its database meta.db.
+# A ready-made CoinOPS pack is built on RetroFE. It is read, and never written.
+id = "retrofe"
+name = "RetroFE"
+product = "retrofe"
+writer = "retrofe"
+runs_on = ["windows", "linux", "macos"]
+version = "commit fc73011"
+sources = [
+  "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Collection/CollectionInfoBuilder.cpp",
+  "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
+  "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/GlobalOpts.cpp",
+]
+folders = "retrofe"
+game_lists = { none = "The app doesn't write RetroFE's playlists from your game lists yet." }
+lists = ["meta/hyperlist/{folder}.xml"]
+close = ["RetroFE.exe", "retrofe"]
+before = ["Choose a RetroFE of your own, not a CoinOPS pack."]
+steps = [
+  "Give each new collection a launcher: a file with its name in launchers.windows, launchers.linux or launchers.apple.",
+]
+list_steps = [
+  "Start RetroFE once with -rebuilddatabase, or set metaLock = false in settings.conf. Only then it puts the new titles and details into its database.",
+]
+help = [
+  "RetroFE shows a collection when collections/Main/menu.txt or your own menu names it.",
+  "The settings.conf of a collection names its folder of games and the file types that it shows, in upper and lower case.",
+  "Keep meta.db. With metaLock on, RetroFE doesn't make a new one.",
+]
+never_into = ["coinops"]
+not_established = [
+  "The file names in CoinOPS packs. A pack is recognised by CoinOPS in the name of its folder or of a file in it, or by start.bat and exit.bat.",
+]
+
+media = [
+  { name = "artwork_front", from = ["cover", "box_3d"], path = "collections/{folder}/medium_artwork/artwork_front/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "artwork_back", from = ["back_cover"], path = "collections/{folder}/medium_artwork/artwork_back/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "medium_front", from = ["physical_media"], path = "collections/{folder}/medium_artwork/medium_front/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "logo", from = ["logo"], path = "collections/{folder}/medium_artwork/logo/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "marquee", from = ["marquee"], path = "collections/{folder}/medium_artwork/marquee/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "screenshot", from = ["screenshot"], path = "collections/{folder}/medium_artwork/screenshot/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "screentitle", from = ["title_screen"], path = "collections/{folder}/medium_artwork/screentitle/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "bezel", from = ["bezel"], path = "collections/{folder}/medium_artwork/bezel/{stem}.{ext}", formats = ["png", "jpg", "jpeg", "webp", "gif"] },
+  { name = "video", from = ["video"], path = "collections/{folder}/medium_artwork/video/{stem}.{ext}", formats = ["mp4", "avi", "mkv"] },
+]
+media_not_kept = ["fanart", "mix", "map", "manual", "other"]
+
+[roms]
+path = "collections/{folder}/roms"
+# RetroFE looks into subfolders only for collections that ask for it.
+subfolders = false
+
+[fields]
+title = { name = "description" }
+description = { name = "story", file = "collections/{folder}/medium_artwork/story/{stem}.txt" }
+publisher = { name = "manufacturer" }
+developer = { name = "developer" }
+release_date = { name = "year", changed = "only the year stays" }
+genre = { name = "genre" }
+players = { name = "players" }
+age_rating = { name = "rating" }
+hidden = { name = "exclude.txt", file = "collections/{folder}/exclude.txt" }
+favorite = { name = "favorites.txt", file = "collections/{folder}/playlists/favorites.txt" }
+
+[[detect]]
+all = ["settings.conf", "collections", "layouts"]

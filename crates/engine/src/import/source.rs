@@ -3,13 +3,14 @@
 use super::arcade;
 use super::pictures::{self, Loose, Picture};
 use super::saves;
+use super::tables;
 use super::titles;
 use super::tree::Tree;
 use crate::catalog::matches::Match;
 use crate::catalog::releases::{ReleaseKind, Role};
 use crate::drive::{self, Volume};
 use crate::group::Game;
-use crate::identify;
+use crate::identify::{self, types};
 use crate::progress::Progress;
 use crate::reference::Reference;
 use crate::scan::{FoundFile, Scan, note, scan};
@@ -20,13 +21,15 @@ use formats::arcade::{SetList, has_sets};
 use formats::detect::Found;
 use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
+    UnnamedArtwork,
 };
 use formats::names;
-use formats::paths::{extension, file_name, join};
-use formats::read::{handheld, skyscraper_cache};
+use formats::paths::{extension, file_name, join, parent};
+use formats::pegasus::is_metadata_file;
+use formats::read::{database, handheld, skyscraper_cache};
 use formats::systems;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -138,12 +141,17 @@ pub(super) struct FoundPart {
 #[derive(Debug, Clone)]
 pub(super) struct FoundMedia {
     pub file: SourceFile,
+    /// As the source has it. [`super::Choices::kind`] is what the picture comes in as.
     pub kind: MediaType,
     /// The source may have made it smaller than the original: it takes the place of a picture
     /// that the game has only when that one has fewer pixels (D-102).
     pub smaller: bool,
     /// Another site's picture beside the one the source would use. It only comes beside (D-101).
     pub alternative: bool,
+    /// The folder that the person is asked about, by its position in `library.unnamed`.
+    pub unnamed: Option<usize>,
+    /// The region the source files it under. Otherwise its name may say one.
+    pub region: Option<String>,
 }
 
 impl FoundGame {
@@ -183,10 +191,7 @@ impl Source {
         lists: Lists,
         progress: &dyn Progress,
     ) -> Result<Source> {
-        let volume = match volume_name(request.folder()) {
-            Some(_) => drive::volume(request.folder())?,
-            None => Volume::default(),
-        };
+        let volume = volume(request.folder())?;
         let mut source = Source {
             volume,
             notes: library.notes.clone(),
@@ -213,7 +218,7 @@ impl Source {
             {
                 progress.system(system);
             }
-            let tree = Tree::read(&root, &source.library, progress)?;
+            let tree = Tree::read(&root, &source.library, lists, progress)?;
             source.add_games(&tree, lists);
             let systems: HashSet<_> = source.groups.iter().map(|g| &g.system).collect();
             progress.found(systems.len(), source.games());
@@ -221,8 +226,8 @@ impl Source {
             source.saves.extend(tree.saves);
             scans.push(tree.scan);
         }
+        source.add_unfiled_elsewhere(&scans);
         if is_cache {
-            source.add_cached();
             progress.found(source.groups.len(), source.games());
         }
         if !source.request.chosen.is_file() {
@@ -239,6 +244,7 @@ impl Source {
             pictures.retain(|old| !old.file.path.starts_with(&folder));
             pictures.extend(pictures::among(&artwork));
         }
+        pictures.extend(source.library.loose.iter().filter_map(pictures::unsure));
         source.loose = pictures::attach(&mut source.games, &source.groups, pictures);
         if source.request.chosen.is_file() {
             // The other pictures in the folder belong to games nobody asked for.
@@ -351,10 +357,22 @@ impl Source {
         let mut place: HashMap<String, usize> = HashMap::new();
         for entry in &self.library.entries {
             let Some(path) = tree.relative(&entry.path) else { continue };
-            let Some(game) = tree.grouped.launched(&tree.scan, &path) else { continue };
+            let Some(game) = tree.launched(&path) else {
+                if !tree.scan.below(&path).is_empty() {
+                    let text = "This folder holds several games, so its own picture and details \
+                                belong to none of them.";
+                    self.notes.push(note("ignored-entry", tree.scan.full_path(&path), text));
+                }
+                continue;
+            };
             match place.get(&game.entry) {
-                // The entry of the playlist leads, whatever the order in the list.
-                Some(&known) if game.entry == path => listed[known].1.insert(0, entry.clone()),
+                // A file that no list names adds nothing to a game that one does.
+                Some(&known) if entry.unlisted && !listed[known].1[0].unlisted => {}
+                // The entry of the playlist leads, whatever the order in the list. Of two for
+                // one file the first does.
+                Some(&known) if game.entry == path && listed[known].1[0].path != entry.path => {
+                    listed[known].1.insert(0, entry.clone())
+                }
                 Some(&known) => listed[known].1.push(entry.clone()),
                 None => {
                     place.insert(game.entry.clone(), listed.len());
@@ -368,13 +386,14 @@ impl Source {
             !place.contains_key(&game.entry)
                 && !game.parts.iter().any(|part| claimed.contains(part.path.as_str()))
         };
-        let unlisted: Vec<(Game, Vec<SourceEntry>)> = tree
-            .grouped
-            .games
-            .iter()
-            .filter(is_free)
-            .map(|game| (game.clone(), vec![tree.unlisted_entry(game)]))
-            .collect();
+        let (taken, left): (Vec<&Game>, Vec<&Game>) =
+            tree.grouped.games.iter().filter(is_free).partition(|game| tree.takes_unlisted(game));
+        let left = left.iter().map(|game| &game.entry);
+        let beside = tree.scan.unlisted.iter().flatten();
+        let beside = beside.filter(|path| types::is_game(&types::type_of(path)));
+        self.notes.extend(not_listed(&tree.scan, left.chain(beside)));
+        let unlisted: Vec<(Game, Vec<SourceEntry>)> =
+            taken.into_iter().map(|game| (game.clone(), vec![tree.unlisted_entry(game)])).collect();
         for (game, entries) in listed.into_iter().chain(unlisted) {
             if game.parts.iter().all(|part| tree.is_save(&part.path)) {
                 self.saves.extend(game.parts.iter().map(|part| tree.scan.full_path(&part.path)));
@@ -384,35 +403,36 @@ impl Source {
             self.add_game(tree, &game, entries, lists);
         }
         for entry in &self.library.unfiled.clone() {
-            // Only one that lies in this folder.
-            if let Some(path) = tree.relative(&entry.path) {
-                self.add_unfiled(&tree.system_of(&path), entry);
-            }
+            self.add_unfiled(tree, entry);
         }
     }
 
-    /// The games of a scraper's cache, in the folders of their systems.
-    fn add_cached(&mut self) {
+    /// A game that a list names without its file, if it lies in this folder. It can only bring
+    /// details and media to a game that the vault has.
+    fn add_unfiled(&mut self, tree: &Tree, entry: &SourceEntry) {
+        let Some(path) = tree.relative(&entry.path) else { return };
+        let system = tree.system_for(entry, &self.library).unwrap_or_else(|| tree.system_of(&path));
+        self.add_unfiled_to(&system, entry);
+    }
+
+    /// The same for the games of a folder that isn't there at all, and those of a scraper's cache.
+    fn add_unfiled_elsewhere(&mut self, scans: &[Scan]) {
         for entry in &self.library.unfiled.clone() {
-            let systems = &self.library.systems;
-            if let Some(system) = systems.iter().find(|s| s.folder == entry.folder).cloned() {
-                self.add_unfiled(&system, entry);
+            let mut systems = self.library.systems.iter();
+            let system = systems.find(|system| system.folder == entry.folder).cloned();
+            if let Some(system) = system
+                && !scans.iter().any(|scan| entry.path.starts_with(&scan.root))
+            {
+                self.add_unfiled_to(&system, entry);
             }
         }
     }
 
-    /// A game that a list or a cache names without its file. It can only bring details and media
-    /// to a game that the vault has.
-    fn add_unfiled(&mut self, system: &SourceSystem, entry: &SourceEntry) {
+    fn add_unfiled_to(&mut self, system: &SourceSystem, entry: &SourceEntry) {
         let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
-        let suggestion = if system.system.is_none() { by_name() } else { None };
-        let group = self.group(
-            &system.folder,
-            system.system.is_some(),
-            system.system.clone(),
-            suggestion,
-            None,
-        );
+        let known = entry.system.clone().or(system.system.clone());
+        let suggestion = if known.is_none() { by_name() } else { None };
+        let group = self.group(system, known, suggestion, None);
         let name = entry.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let part = FoundPart { is_entry: true, ..missing_part(name.clone(), Role::Entry) };
         self.games.push(FoundGame {
@@ -425,22 +445,31 @@ impl Source {
             parts: vec![part],
             // Skyscraper's own choice of each kind goes first, to be the main one of a game that
             // has none.
-            media: (entry.media.iter().filter_map(listed_media))
-                .chain(entry.alternatives.media.iter().filter_map(|media| {
-                    Some(FoundMedia { alternative: true, ..listed_media(media)? })
-                }))
-                .collect(),
+            media: (entry
+                .media
+                .iter()
+                .filter_map(|media| listed_media(media, &self.library.unnamed)))
+            .chain(entry.alternatives.media.iter().filter_map(|media| {
+                Some(FoundMedia {
+                    alternative: true,
+                    ..listed_media(media, &self.library.unnamed)?
+                })
+            }))
+            .collect(),
             arcade: None,
             needs: Vec::new(),
         });
     }
 
     fn add_game(&mut self, tree: &Tree, game: &Game, entries: Vec<SourceEntry>, lists: Lists) {
-        let system = tree.system_of(&game.entry);
-        let mut known = system.system.clone();
+        let system = tree
+            .system_for(&entries[0], &self.library)
+            .unwrap_or_else(|| tree.system_of(&game.entry));
+        let named = entries.iter().find_map(|entry| entry.system.clone());
+        let mut known = named.or(system.system.clone());
         let mut candidate = None;
         let mut reason = None;
-        // A folder that the launcher itself ties to a console needs no second opinion.
+        // A game or folder that the launcher itself ties to a console needs no second opinion.
         if known.is_none() {
             let identity = identify::identify(&tree.scan, game, &tree.consoles);
             self.notes.extend(identity.notes);
@@ -452,7 +481,7 @@ impl Source {
             // But only the disc says that it needs another file.
             self.notes.extend(identify::identify(&tree.scan, game, &tree.consoles).notes);
         }
-        let group = self.group(&system.folder, system.system.is_some(), known, candidate, reason);
+        let group = self.group(&system, known, candidate, reason);
         let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
         let found = is_arcade.then(|| arcade::inspect(&tree.scan, game, lists)).flatten();
 
@@ -498,7 +527,8 @@ impl Source {
         parts.retain(|part| seen.insert(part.name.clone()));
         let mut media = Vec::new();
         for entry in &entries {
-            for picture in entry.media.iter().filter_map(listed_media) {
+            let unnamed = &self.library.unnamed;
+            for picture in entry.media.iter().filter_map(|media| listed_media(media, unnamed)) {
                 // The discs of a game often name the same cover.
                 if !media.iter().any(|m: &FoundMedia| m.file.path == picture.file.path) {
                     media.push(picture);
@@ -522,16 +552,20 @@ impl Source {
     /// The group for games of one folder and one console, made on first use.
     fn group(
         &mut self,
-        folder: &str,
-        from_folder: bool,
+        from: &SourceSystem,
         system: Option<String>,
         candidate: Option<String>,
         reason: Option<String>,
     ) -> usize {
-        let id = match &system {
-            Some(system) if !from_folder => format!("{folder}/{system}"),
+        let folder = &from.folder;
+        let mut id = match &system {
+            Some(system) if from.system.as_ref() != Some(system) => format!("{folder}/{system}"),
             _ => folder.to_string(),
         };
+        // The games for the SNES in `Games` aren't those of the folder `Games/snes`.
+        while self.groups.iter().any(|group| group.id == id && group.folder != *folder) {
+            id.push('/');
+        }
         if let Some(index) = self.groups.iter().position(|group| group.id == id) {
             let group = &mut self.groups[index];
             group.suggestion = group.suggestion.take().or(candidate.filter(|_| system.is_none()));
@@ -607,10 +641,27 @@ impl Source {
     }
 }
 
+/// The drive of a source, if it can be unplugged.
+pub(super) fn volume(folder: &Path) -> Result<Volume> {
+    match volume_name(folder) {
+        Some(_) => drive::volume(folder),
+        None => Ok(Volume::default()),
+    }
+}
+
 fn read_library(found: &Found) -> Result<SourceLibrary> {
     let read = |found: &Found| {
         formats::read::read(found).map_err(|problem| Error::Invalid(problem.to_string()))
     };
+    let databases = database::databases(found);
+    if !databases.is_empty() {
+        // A folder of games that isn't here is a question, and needs no database.
+        read(found)?;
+        let databases =
+            databases.iter().map(|path| tables::read(path)).collect::<Result<Vec<_>>>()?;
+        return database::read_tables(found, &databases)
+            .map_err(|problem| Error::Invalid(problem.to_string()));
+    }
     if !found.can_read {
         return read(&Found { product: "folders".into(), ..found.clone() });
     }
@@ -662,7 +713,7 @@ pub(super) fn source_file(scan: &Scan, file: &FoundFile) -> SourceFile {
 }
 
 /// A picture that the source names itself. One that isn't there is skipped.
-fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
+pub(super) fn listed_media(media: &SourceMedia, unnamed: &[UnnamedArtwork]) -> Option<FoundMedia> {
     let about = std::fs::metadata(&media.path).ok().filter(|about| about.is_file())?;
     pictures::listed_type(&media.path)?;
     let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
@@ -671,15 +722,45 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
         kind: media.kind,
         smaller: media.smaller,
         alternative: false,
+        region: media.region.clone(),
+        unnamed: unnamed.iter().position(|folder| media.path.starts_with(&folder.path)),
     })
+}
+
+/// One note for each folder with games that the launcher doesn't list.
+fn not_listed<'a>(scan: &Scan, paths: impl Iterator<Item = &'a String>) -> Vec<Note> {
+    let mut folders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for path in paths {
+        folders.entry(parent(path)).or_default().push(file_name(path));
+    }
+    let note = |(folder, mut names): (&str, Vec<&str>)| {
+        names.sort_unstable();
+        let text = format!(
+            "Files here that the launcher doesn't list: {}, such as {}. They are left out.",
+            names.len(),
+            names[0]
+        );
+        note("not-listed", scan.full_path(folder), &text)
+    };
+    folders.into_iter().map(note).collect()
 }
 
 /// Game lists and notes of launchers. The readers know them.
 fn is_list(name: &str) -> bool {
     let name = name.to_lowercase();
-    name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
+    is_metadata_file(&name)
+        || name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
+        || name.ends_with(".recalbox.conf")
         || matches!(
             name.as_str(),
             "miyoogamelist.xml" | "systeminfo.txt" | "_info.txt" | "map.txt" | "noload.txt"
         )
+}
+
+#[test]
+fn metadata_files_of_pegasus_are_no_unknown_files() {
+    for name in ["metadata.pegasus.txt", "Metadata.txt", "snes.metadata.pegasus.txt"] {
+        assert!(is_list(name), "{name}");
+    }
+    assert!(!is_list("mymetadata.txt"));
 }

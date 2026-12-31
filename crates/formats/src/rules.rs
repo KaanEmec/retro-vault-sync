@@ -5,6 +5,7 @@
 use crate::model::{Field, MediaType};
 use include_dir::{Dir, include_dir};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -43,7 +44,7 @@ pub struct Target {
     /// Name of the software shared by its variants, such as `es-de`.
     pub product: String,
     pub writer: Writer,
-    /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`.
+    /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`, `server`.
     pub runs_on: Vec<String>,
     /// Version the rules were taken from.
     pub version: String,
@@ -51,6 +52,10 @@ pub struct Target {
     pub sources: Vec<String>,
     /// File in `data/folders/` with the target's folders and file types.
     pub folders: String,
+    /// Each person names the consoles, and can keep the games anywhere. An export then looks for
+    /// the name of a console among the lists and pictures too.
+    #[serde(default)]
+    pub own_names: bool,
     /// File systems the card may have. Empty means any.
     #[serde(default)]
     pub file_systems: Vec<String>,
@@ -66,6 +71,10 @@ pub struct Target {
     /// system. The export root is then a home folder two levels down, such as `/home/pi`.
     #[serde(default)]
     pub system_list: Option<String>,
+    /// Files in which the launcher keeps the folders that it searches for games, one whole path on
+    /// each line. The first one whose folder has the launcher's settings gets ours.
+    #[serde(default)]
+    pub folder_lists: Vec<String>,
     /// Folders of this file that the launcher's own settings can move, by the setting's name. When
     /// the one with the games is among them, the person can choose any folder for the games.
     #[serde(default)]
@@ -142,6 +151,10 @@ pub struct Target {
     /// export refuses a folder that has one, or lies below one.
     #[serde(default)]
     pub never_inside: Vec<String>,
+    /// Products from `data/products.toml` that are changed as a whole only, such as a ready-made
+    /// pack. The export refuses a folder that holds one, or lies in one.
+    #[serde(default)]
+    pub never_into: Vec<String>,
     /// More games than the launcher handles well. The plan says so above it.
     #[serde(default)]
     pub most_games: Option<usize>,
@@ -155,11 +168,14 @@ pub struct Target {
 const OPTIONS: &[&str] = &[
     // What every device calls the export root, such as `/storage`. Playlists hold absolute paths.
     "device-root",
+    // A path that fits the target better than a home folder, for the question about the root.
+    "device-example",
     // Imgs folder and MinUI. With `console-config-needed`, the device shows no console without one.
     "console-config",
     "console-config-needed",
     "list-when",
     "section-groups",
+    // Names of arcade sets. Cannoli's `map.txt` hides them.
     "title-file",
     // muOS
     "descriptions",
@@ -168,6 +184,9 @@ const OPTIONS: &[&str] = &[
     // Steam ROM Manager
     "launcher",
     "launcher-options",
+    // Attract-Mode
+    "displays",
+    "emulator-file",
 ];
 
 /// Placeholders allowed in paths. [`MediaSlot::path`] explains the common ones. `{catalogue}`
@@ -191,14 +210,24 @@ pub enum Writer {
     Playlist,
     /// `miyoogamelist.xml`, `gamelist.xml` or `alias.txt` beside the games, or no list.
     ImgsFolder,
-    /// MinUI family: `map.txt`.
+    /// MinUI family and Cannoli: `map.txt`.
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
+    /// HyperSpin 1's `<menu>` lists.
+    Hyperspin,
+    /// The same lists, and the text files of RetroFE's collections.
+    Retrofe,
+    /// Pegasus's `metadata.pegasus.txt` in each console folder.
+    Pegasus,
     /// Folders only, no list.
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
     SteamRomManager,
+    /// The XML files in LaunchBox's `Data/`.
+    Launchbox,
+    /// Lists, emulator files and tags of Attract-Mode.
+    AttractMode,
 }
 
 /// The launcher's collections: one file for each of the person's game lists.
@@ -288,6 +317,10 @@ pub struct Roms {
     /// The launcher lists every disc beside its playlist unless a hidden entry says otherwise.
     #[serde(default)]
     pub hide_discs: bool,
+    /// The launcher finds artwork by itself. A file that is named as in the game database helps it,
+    /// so the export offers such names.
+    #[serde(default)]
+    pub name_from_database: bool,
 }
 
 fn yes() -> bool {
@@ -307,6 +340,9 @@ pub enum DiscLayout {
     Hidden,
     /// `Game/Game.m3u`, with the discs in the same folder (MinUI).
     OwnFolder,
+    /// The same for every game with several files, whatever they are, because a folder is one
+    /// game and each file beside it another one (RomM).
+    OneFolder,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -347,15 +383,33 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    /// Where the value goes instead of the game list.
+    /// Where the value goes instead of the game list: a settings file of `key=value` lines, or
+    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has, or a text file
+    /// of its own, as in Attract-Mode.
     #[serde(default)]
     pub file: Option<String>,
+    /// The vault's names that this version doesn't know although its product does.
+    #[serde(default)]
+    pub unknown: Vec<String>,
+}
+
+impl FieldRule {
+    /// The value without the names that this version doesn't know. `None` when none is left.
+    pub(crate) fn known<'a>(&self, value: &'a str) -> Option<Cow<'a, str>> {
+        if self.unknown.is_empty() {
+            return Some(value.into());
+        }
+        let names = value.split("; ").filter(|name| !self.unknown.iter().any(|not| not == name));
+        let names: Vec<&str> = names.collect();
+        (!names.is_empty()).then(|| names.join("; ").into())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sign {
-    /// Name of the drive, such as `EASYROMS`. It has to match as well.
+    /// Name of the drive, such as `EASYROMS`, or of the root folder with a `*`, such as
+    /// `*coinops*`. It has to match as well.
     #[serde(default)]
     pub volume: Option<String>,
     /// Paths relative to the export root that must all exist. `*` matches within one name.
@@ -372,6 +426,15 @@ pub struct Sign {
     /// What the sign alone says about the version, such as `2606 or later`.
     #[serde(default)]
     pub version: Option<String>,
+    /// Only this program leaves it, so its product counts beside another one although it is weak.
+    #[serde(default)]
+    pub strong: bool,
+    /// The sign doesn't fit when `version_file` names a version before this one, such as `10.1`.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The sign doesn't fit when `version_file` names this version or a later one.
+    #[serde(default)]
+    pub before: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -444,6 +507,7 @@ impl Target {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
         let folders = self.moved_by.values().chain(&self.start_partition);
         let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
+        let folders = folders.chain(&self.folder_lists);
         let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         let fields = fields.chain(self.console_emulator.iter().filter(|path| *path != "list"));
@@ -484,6 +548,11 @@ impl Target {
         target.bios = self.bios.as_deref().and_then(find);
         target.media.retain_mut(|slot| find(&slot.path).map(|path| slot.path = path).is_some());
         target
+    }
+
+    /// Whether the launcher takes no titles and no artwork from an export.
+    pub fn keeps_only_games(&self) -> bool {
+        self.media.is_empty() && self.fields.is_empty()
     }
 
     /// The rule for a field, or `None` when the target loses it.

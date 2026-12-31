@@ -1,0 +1,81 @@
+# The export root is the folder with LaunchBox.exe. Big Box uses the same files.
+# LaunchBox publishes no file schema, so the rules come from its own files and from programs that read and write them.
+# LaunchBox keeps its lists in memory and writes them when it closes, so it has to be closed.
+# It finds pictures by the title of a game, or by its ID, and shows no more than the lists in Data/Platforms.
+# A game that is there keeps its ID, the file it starts and everything the app doesn't know, and one that the person added also its title.
+id = "launchbox"
+name = "LaunchBox"
+product = "launchbox"
+writer = "launchbox"
+runs_on = ["windows"]
+version = "13.x to 14.1"
+sources = [
+  "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/GameStore.cs",
+  "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/SafeXmlWrite.cs",
+  "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Media/MediaResolver.cs",
+  "https://github.com/FlashpointProject/FIL/blob/3719b73ed21b39f2257194e2a8f03054e32f1ab6/app/src/launcher/implementation/launchbox/lb-data.cpp",
+  "https://github.com/mikeleroy101/Game-Collection-App/tree/e1083ae4430a503f6ba72fb97f3438d0b0566f4b/old-platform-files",
+]
+folders = "launchbox"
+game_lists = { none = "The app doesn't write LaunchBox's playlists yet." }
+lists = ["Data/Platforms/{folder}.xml"]
+close = ["LaunchBox.exe", "BigBox.exe"]
+before = ["Close LaunchBox and Big Box. They write their lists when they close."]
+steps = [
+  "Start LaunchBox again.",
+  "If pictures are missing, choose Tools, Refresh All Images.",
+]
+help = [
+  "LaunchBox starts a new game with the emulator that it has for the platform. The report names each platform without one.",
+  "A game that you added in LaunchBox keeps its title there, because its pictures are named after it.",
+  "BIOS files belong to each emulator. The export doesn't copy them.",
+]
+not_established = [
+  "Whether LaunchBox's automatic import of new files adds the discs of a playlist as games of their own.",
+  "Whether LaunchBox fills in the date when a game was added. The export leaves it out.",
+  "Where saves are. Each emulator uses its own folder.",
+]
+
+# The first row for each kind in data/launchbox/images.tsv.
+media = [
+  { name = "Box - Front", from = ["cover"], path = "Images/{folder}/Box - Front/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Box - Back", from = ["back_cover"], path = "Images/{folder}/Box - Back/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Box - 3D", from = ["box_3d"], path = "Images/{folder}/Box - 3D/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Cart - Front", from = ["physical_media"], path = "Images/{folder}/Cart - Front/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Screenshot - Gameplay", from = ["screenshot"], path = "Images/{folder}/Screenshot - Gameplay/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Screenshot - Game Title", from = ["title_screen"], path = "Images/{folder}/Screenshot - Game Title/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Clear Logo", from = ["logo"], path = "Images/{folder}/Clear Logo/{title}-01.{ext}", formats = ["png"] },
+  { name = "Arcade - Marquee", from = ["marquee"], path = "Images/{folder}/Arcade - Marquee/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Fanart - Background", from = ["fanart"], path = "Images/{folder}/Fanart - Background/{title}-01.{ext}", formats = ["png", "jpg"] },
+  { name = "Videos", from = ["video"], path = "Videos/{folder}/{title}-01.{ext}", formats = ["mp4", "mkv", "avi", "wmv", "mov", "webm", "m4v"] },
+  { name = "Manuals", from = ["manual"], path = "Manuals/{folder}/{title}-01.{ext}", formats = ["pdf"] },
+]
+media_not_kept = ["mix", "bezel", "map", "other"]
+
+[roms]
+path = "Games/{folder}"
+
+[fields]
+title = { name = "Title" }
+sort_title = { name = "SortTitle" }
+description = { name = "Notes" }
+developer = { name = "Developer" }
+publisher = { name = "Publisher" }
+genre = { name = "Genre" }
+series = { name = "Series" }
+players = { name = "MaxPlayers", changed = "only the highest number" }
+release_date = { name = "ReleaseDate", changed = "left out when the month or day is missing" }
+rating = { name = "StarRatingFloat" }
+age_rating = { name = "Rating" }
+region = { name = "Region" }
+favorite = { name = "Favorite" }
+hidden = { name = "Hide" }
+completed = { name = "Completed" }
+broken = { name = "Broken" }
+play_count = { name = "PlayCount" }
+play_time = { name = "PlayTime" }
+last_played = { name = "LastPlayedDate" }
+
+[[detect]]
+all = ["Data/Platforms.xml", "Data/Platforms/*.xml"]
+version_file = "Core/LaunchBox.dll"

@@ -1,19 +1,13 @@
 # Products the app recognises besides the targets in `rules/`, and signs of targets that don't
 # start at the export root. Rule files come first, then this file, from the surest sign to the
-# weakest. Signs work as in the rule files.
+# weakest. A target that is named here takes this place. Signs work as in the rule files.
 #
 # inside  products that contain this one, so it isn't a library of its own
 # places  more folders below the root that belong to the product, besides those in its signs and
 #         rule file. Without either, everything below the root does
-# weak    only counts when no other product was recognised
-
-[[product]]
-id = "launchbox"
-name = "LaunchBox"
-
-[[product.sign]]
-all = ["Data/Platforms.xml", "Data/Platforms/*.xml"]
-version_file = "Core/LaunchBox.dll"
+# weak    only counts when no other product was recognised, unless a sign with `strong = true` fits
+# not_from_below  a folder in it that a person chooses is read by itself. For a product that can't
+#         be read, whose signs could stand at the top of a drive
 
 [[product]]
 id = "playnite"
@@ -137,7 +131,7 @@ all = ["RetroPass.xml"]
 [[product]]
 id = "emulationstation"
 name = "EmulationStation"
-inside = ["retrobat", "retropie"]
+inside = ["retrobat", "retropie", "recalbox", "batocera", "knulli"]
 places = ["roms"]
 
 [[product.sign]]
@@ -162,6 +156,52 @@ version = "before 3.0"
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
 
+# Its signs are in its rule file. It is named here so that ES-DE in the same folder comes first.
+[[product]]
+id = "launchbox"
+name = "LaunchBox"
+sign = []
+
+# A first start makes the settings before there is any list.
+[[product]]
+id = "attract-mode"
+name = "Attract-Mode"
+
+[[product.sign]]
+all = ["attract.cfg", "romlists", "emulators"]
+
+# The home folder, OpenEmu's own or the library's, which a person can move.
+[[product]]
+id = "openemu"
+name = "OpenEmu"
+
+[[product.sign]]
+all = ["Library/Application Support/OpenEmu/Game Library/Library.storedata"]
+
+[[product.sign]]
+all = ["Game Library/Library.storedata"]
+
+[[product.sign]]
+all = ["Library.storedata", "roms"]
+
+[[product.sign]]
+all = ["Library.storedata", "Artwork"]
+
+# The home folder or Lutris's data folder. The settings of its games are in `.config`.
+[[product]]
+id = "lutris"
+name = "Lutris"
+places = [".config"]
+
+[[product.sign]]
+all = [".local/share/lutris/pga.db"]
+
+[[product.sign]]
+all = [".var/app/net.lutris.Lutris/data/lutris/pga.db"]
+
+[[product.sign]]
+all = ["pga.db"]
+
 [[product]]
 id = "steam-rom-manager"
 name = "Steam ROM Manager"
@@ -179,17 +219,27 @@ name = "Steam"
 [[product.sign]]
 all = ["config/loginusers.vdf"]
 
+# Its signs are in its rule file. A server can share the games folder of another launcher, which goes first.
 [[product]]
 id = "romm"
 name = "RomM"
 
-[[product.sign]]
-all = ["config/config.yml", "roms"]
-contains = { "config/config.yml" = "filesystem:" }
+# A ready-made pack that is built on RetroFE. No list of the files of a real pack was found. RetroFE
+# runs start.bat and exit.bat for CoinOPS only, and the other two signs go by the name.
+[[product]]
+id = "coinops"
+name = "CoinOPS"
+places = ["meta"]
 
 [[product.sign]]
-all = ["config.yml", "roms"]
-contains = { "config.yml" = "filesystem:" }
+volume = "*coinops*"
+all = ["settings.conf", "collections", "layouts"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "*coinops*"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "start.bat", "exit.bat"]
 
 # What Skyscraper found on the web, by platform. Media and details only: it holds no game file.
 [[product]]
@@ -202,19 +252,19 @@ all = ["db.xml", "quickid.xml"]
 [[product.sign]]
 all = ["*/db.xml", "*/quickid.xml"]
 
-# Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
-id = "retroarch"
-name = "RetroArch"
-inside = [
-  "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
-  "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
-  "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
-  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris",
-]
+id = "retrofe"
+name = "RetroFE"
+inside = ["coinops"]
 
 [[product.sign]]
-all = ["retroarch.cfg", "playlists/*.lpl"]
+all = ["settings.conf", "collections", "layouts"]
+
+# Its rule file has the signs. A folder that holds ES-DE too is read as ES-DE, whose lists say more.
+[[product]]
+id = "hyperspin"
+name = "HyperSpin"
+sign = []
 
 [[product]]
 id = "es-de-roms"
@@ -243,6 +293,58 @@ all = ["*/metadata.pegasus.txt"]
 
 [[product.sign]]
 all = ["*/*.metadata.pegasus.txt"]
+
+# Many programs have a `metadata.txt`. EmuDeck's has a collection and no games, also in folders
+# that belong to a launcher with its own lists.
+[[product.sign]]
+all = ["metadata.txt"]
+none = ["gamelist.xml"]
+contains = { "metadata.txt" = "game:" }
+
+[[product.sign]]
+all = ["*/metadata.txt"]
+none = ["*/gamelist.xml", "systems.txt", "*/systeminfo.txt"]
+contains = { "*/metadata.txt" = "game:" }
+
+[[product.sign]]
+all = ["game_dirs.txt", "settings.txt"]
+
+# Its rule file has the signs. They are folders that this app prepared for Daijisho, with less in
+# them than ES-DE has. So on a card with both, ES-DE comes first.
+[[product]]
+id = "daijisho"
+name = "Daijisho"
+sign = []
+
+# Most firmware ships RetroArch as its player, often with empty playlists. Pegasus and
+# Daijisho start it too, and their lists say more than its playlists. So on a card with one of
+# them, RetroArch comes second.
+[[product]]
+id = "retroarch"
+name = "RetroArch"
+inside = [
+  "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
+  "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
+  "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
+  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
+  "launchbox",
+]
+
+[[product.sign]]
+all = ["retroarch.cfg", "playlists/*.lpl"]
+
+# Its signs are in `data/rules/ludo.toml`. It stands here so that ES-DE and RetroArch in the same
+# home folder go before it.
+[[product]]
+id = "ludo"
+name = "Ludo"
+
+# Its rule file has the signs. It can't be read, so whatever else a folder holds goes first.
+[[product]]
+id = "hyperspin-2"
+name = "HyperSpin 2"
+not_from_below = true
+sign = []
 
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.

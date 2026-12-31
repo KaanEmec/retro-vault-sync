@@ -7,7 +7,9 @@ use crate::model::{ExportGame, Field};
 use crate::paths::file_stem;
 use crate::rules::Target;
 use serde_json::{Map, Value, json};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +20,10 @@ pub enum PlaylistError {
     Encoding,
     #[error("the playlist is compressed")]
     Compressed,
+    #[error("the playlist is compressed in a newer way (version {0})")]
+    NewerCompression(u8),
+    #[error("the compressed playlist is damaged")]
+    Damaged,
     #[error("the playlist isn't valid JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("this isn't a playlist")]
@@ -38,6 +44,53 @@ pub fn read(bytes: &[u8]) -> Result<Map<String, Value>, PlaylistError> {
     match playlist.get("items") {
         Some(Value::Array(_)) => Ok(playlist),
         _ => Err(PlaylistError::NotAPlaylist),
+    }
+}
+
+/// Largest playlist that is unpacked. Real ones have a few megabytes.
+const MAX_UNPACKED: u64 = 256 << 20;
+
+/// A playlist that RetroArch compressed when `playlist_compression` is on, unpacked. Other
+/// bytes come back as they are.
+///
+/// The file starts with `#RZIPv`, the version 1 and `#`, then the chunk size as 4 and the
+/// unpacked size as 8 little-endian bytes. Each chunk follows as its packed size in 4 bytes and
+/// zlib data ([rzip_stream.c](https://github.com/libretro/RetroArch/blob/v1.22.2/libretro-common/streams/rzip_stream.c),
+/// `rzipstream_read_file_header` and `rzipstream_read_chunk`). Unreleased versions also write
+/// version 2, with zstd.
+pub fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, PlaylistError> {
+    let Some(rest) = bytes.strip_prefix(b"#RZIPv") else { return Ok(Cow::Borrowed(bytes)) };
+    let number = |at: usize, len: usize| -> Result<u64, PlaylistError> {
+        let field = rest.get(at..at + len).ok_or(PlaylistError::Damaged)?;
+        Ok(field.iter().rev().fold(0, |value, byte| value << 8 | u64::from(*byte)))
+    };
+    match rest.get(..2) {
+        Some([1, b'#']) => {}
+        Some([version, b'#']) => return Err(PlaylistError::NewerCompression(*version)),
+        _ => return Err(PlaylistError::Damaged),
+    }
+    let (chunk, size) = (number(2, 4)?, number(6, 8)?);
+    if chunk == 0 || size == 0 || size > MAX_UNPACKED {
+        return Err(PlaylistError::Damaged);
+    }
+    let mut unpacked = Vec::with_capacity(size as usize);
+    let mut at = 14;
+    while at < rest.len() {
+        let packed = number(at, 4)? as usize;
+        let data = rest.get(at + 4..at + 4 + packed).ok_or(PlaylistError::Damaged)?;
+        let before = unpacked.len();
+        // The header can claim a chunk of 4 GB. One byte too many is enough to see that.
+        let most = chunk.min(size - before as u64 + 1);
+        let mut chunk_data = flate2::read::ZlibDecoder::new(data).take(most);
+        chunk_data.read_to_end(&mut unpacked).map_err(|_| PlaylistError::Damaged)?;
+        if packed == 0 || unpacked.len() == before || unpacked.len() as u64 > size {
+            return Err(PlaylistError::Damaged);
+        }
+        at += 4 + packed;
+    }
+    match unpacked.len() as u64 == size {
+        true => Ok(Cow::Owned(unpacked)),
+        false => Err(PlaylistError::Damaged),
     }
 }
 
@@ -217,6 +270,85 @@ fn render_ludo(games: &[Game], existing: Option<&[u8]>) -> Result<Vec<u8>, Playl
     Ok(lines.iter().map(|line| format!("{line}\n")).collect::<String>().into_bytes())
 }
 
+/// A playlist, and the lines that can't be read.
+type WithSkipped = (Map<String, Value>, Vec<String>);
+
+/// A list of Ludo as a RetroArch playlist called `name`, with a path, a name and a CRC32 in hex
+/// per line (`playlists.go`).
+pub fn read_ludo(bytes: &[u8], name: &str) -> Result<WithSkipped, PlaylistError> {
+    let database = format!("{name}.lpl");
+    read_lines(bytes, '\t', |fields| {
+        let crc = fields.get(2).map_or("", |crc| crc.trim());
+        let [path, name, ..] = fields else { return None };
+        Some(
+            json!({"path": path, "label": name, "crc32": format!("{crc:0>8}"), "db_name": database}),
+        )
+    })
+}
+
+/// Ludo's history has a path, a name, the system and the core per line (`history.go`).
+pub fn read_ludo_history(bytes: &[u8]) -> Result<WithSkipped, PlaylistError> {
+    read_lines(bytes, ',', |fields| {
+        let [path, name, system, core] = fields else { return None };
+        Some(json!({"path": path, "label": name, "db_name": system, "core_path": core}))
+    })
+}
+
+fn read_lines(
+    bytes: &[u8],
+    separator: char,
+    item: impl Fn(&[String]) -> Option<Value>,
+) -> Result<WithSkipped, PlaylistError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| PlaylistError::Encoding)?;
+    let (mut items, mut skipped) = (Vec::new(), Vec::new());
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        match item(&csv_fields(line, separator)) {
+            Some(item) => items.push(item),
+            None => skipped.push(line.to_string()),
+        }
+    }
+    // Another kind of file has no line that fits.
+    if items.is_empty() && !skipped.is_empty() {
+        return Err(PlaylistError::NotAPlaylist);
+    }
+    let mut playlist = Map::new();
+    playlist.insert("items".into(), Value::Array(items));
+    Ok((playlist, skipped))
+}
+
+/// `"A ""B"""` is `A "B"`. A `"` that doesn't start a field is part of it: Ludo writes its own
+/// lists without quoting.
+fn csv_fields(line: &str, separator: char) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut rest = Some(line);
+    while let Some(text) = rest {
+        let quoted = text.strip_prefix('"').and_then(|inside| {
+            let mut from = 0;
+            loop {
+                let end = from + inside[from..].find('"')?;
+                let after = &inside[end + 1..];
+                if after.starts_with('"') {
+                    from = end + 2;
+                } else if after.is_empty() || after.starts_with(separator) {
+                    return Some((
+                        inside[..end].replace("\"\"", "\""),
+                        after.strip_prefix(separator),
+                    ));
+                } else {
+                    return None;
+                }
+            }
+        });
+        let (field, after) = quoted.unwrap_or_else(|| match text.split_once(separator) {
+            Some((field, after)) => (field.to_string(), Some(after)),
+            None => (text.to_string(), None),
+        });
+        fields.push(field);
+        rest = after;
+    }
+    fields
+}
+
 /// Ludo reads its lists as CSV, where a `"` means something.
 fn tab_field(text: &str) -> String {
     let text = text.replace(['\t', '\n', '\r'], " ");
@@ -235,8 +367,13 @@ pub(crate) fn is_windows(path: &str) -> bool {
 }
 
 /// Windows ignores case and takes both separators.
-fn same_path(path: &str) -> String {
+pub(crate) fn same_path(path: &str) -> String {
     if is_windows(path) { path.replace('\\', "/").to_lowercase() } else { path.to_string() }
+}
+
+/// The file name Ludo looks for. Unlike RetroArch it keeps `"` and `\` (`thumbnail.go`).
+pub fn ludo_thumbnail_name(label: &str) -> String {
+    label.replace(['&', '*', '/', ':', '`', '<', '>', '?', '|'], "_")
 }
 
 /// The file name RetroArch looks for when it shows the picture of a game with this label.

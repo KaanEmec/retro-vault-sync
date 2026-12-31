@@ -46,9 +46,9 @@ fn export_report_accounts_for_every_detail_and_picture() {
     let value = |field| match field {
         Field::Title => long.trim(),
         Field::Rating => "0.86",
-        Field::ReleaseDate => "1998",
+        Field::ReleaseDate => "1998-10",
         Field::LastPlayed => "2024-05-06T07:08:09",
-        Field::Players => "1-4",
+        Field::Players => "2-4",
         Field::Hidden | Field::Favorite | Field::KidGame | Field::Completed | Field::Broken => {
             "true"
         }
@@ -78,7 +78,9 @@ fn export_report_accounts_for_every_detail_and_picture() {
         let report = Report::new(&plan);
         let lost: HashSet<Field> = report.losses.iter().filter_map(|loss| loss.field).collect();
         for &field in Field::ALL {
-            let kept = target.field(field).is_some_and(|rule| rule.changed.is_none());
+            // Cannoli changes only the title of a game with a folder of its own, and this has one file.
+            let one_file_keeps = target.id == "cannoli" && field == Field::Title;
+            let kept = target.field(field).is_some_and(|r| r.changed.is_none() || one_file_keeps);
             assert!(kept != lost.contains(&field), "{}: {field}", target.id);
         }
         let lost: HashSet<MediaType> = report.losses.iter().filter_map(|loss| loss.media).collect();
@@ -124,6 +126,36 @@ fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
         losses[0].text(),
         "1 release date changes: a missing month or day becomes the first."
     );
+}
+
+#[test]
+fn export_report_counts_the_regions_that_an_older_recalbox_does_not_know() {
+    let (dir, vault) = vault();
+    for (title, region) in [("Orbit", "USA; Hong Kong"), ("Drift", "Taiwan"), ("Tide", "Japan")] {
+        let mut release = one_file(&vault, "gba", title, "gba");
+        release.details = details(None, &[(Field::Region, region)]);
+        vault.catalog.add_release(&release).unwrap();
+    }
+    let lost = |target| report(&vault, target, &dir.path().join("card"), &["gba"]).losses;
+    let texts: Vec<_> = lost("recalbox-9").iter().map(Loss::text).collect();
+    let left_out = "1 region changes: a region that Recalbox 9 has no code for is left out.";
+    assert_eq!(texts, ["1 region won't show.", left_out]);
+    assert_eq!(lost("recalbox-10.0"), []);
+}
+
+/// `RomDirectoryWalker.kt` of Cannoli at 7755e37 names a game with discs after its folder.
+#[test]
+fn export_report_names_a_title_that_cannoli_takes_from_the_folder() {
+    let (dir, vault) = vault();
+    voyage(&vault);
+    let losses = report(&vault, "cannoli", &dir.path().join("card"), &["psx"]).losses;
+    let title = losses.iter().find(|loss| loss.field == Some(Field::Title)).unwrap();
+    assert_eq!(
+        title.text(),
+        "1 title changes: a game with a folder of its own shows the name of that folder."
+    );
+    let example = title.example.as_ref().unwrap();
+    assert_eq!((example.vault.as_str(), example.destination.as_str()), ("Voyage & Tide", "Voyage"));
 }
 
 #[test]
@@ -238,4 +270,21 @@ fn export_report_has_a_copy_without_names_and_paths() {
     for secret in ["rbit", "oyage", "ada-", "/", ".gba", ".png"] {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
+}
+
+#[test]
+fn a_folder_only_launcher_says_first_that_titles_and_artwork_stay() {
+    let (dir, vault) = vault();
+    edited(&vault);
+    let only_games: Vec<_> = rules::all().iter().filter(|t| t.keeps_only_games()).collect();
+    assert_eq!(only_games.len(), 8);
+    for target in only_games {
+        let report = report(&vault, &target.id, &dir.path().join(&target.id), &["gba"]);
+        let line = "Titles and artwork stay in your vault.";
+        assert_eq!(report.notices[0].text(), line, "{}", target.id);
+        assert_eq!(report.first_line().as_deref(), Some(line), "{}", target.id);
+        assert_eq!(report.losses[0].text(), "23 edited titles won't show.", "{}", target.id);
+    }
+    let other = report(&vault, "trimui", &dir.path().join("card"), &["gba"]);
+    assert_eq!(other.first_line(), None);
 }

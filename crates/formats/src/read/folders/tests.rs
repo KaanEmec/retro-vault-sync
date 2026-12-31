@@ -46,6 +46,18 @@ mod folders_read {
         assert_eq!(consoles(games.path()), pairs(&[("pico", "?"), ("psx", "psx")]));
     }
 
+    /// `ngc` is Neo Geo Pocket Color for Lemuroid and GameCube for many people. `gcn`, `master` and
+    /// `vita` are names of launchers that the app never recognises.
+    #[test]
+    fn a_name_that_only_a_launcher_without_a_sign_uses_is_a_question() {
+        let games = tree(&["gba/Orbit.gba", "nes/Kite.nes", "ngc/Voyage.iso"]);
+        let expected = [("gba", "gba"), ("nes", "nes"), ("ngc", "?")];
+        assert_eq!(consoles(games.path()), pairs(&expected));
+        let games = tree(&["gcn/A.iso", "master/B.bin", "snes/C.sfc", "vita/D.bin"]);
+        let expected = [("gcn", "?"), ("master", "?"), ("snes", "snes"), ("vita", "?")];
+        assert_eq!(consoles(games.path()), pairs(&expected));
+    }
+
     #[test]
     fn layout_b_gives_its_folders_without_a_console() {
         let temp = tempfile::tempdir().unwrap();

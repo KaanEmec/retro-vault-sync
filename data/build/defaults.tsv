@@ -9,6 +9,11 @@ pico8	pakui	PICO-8
 amiga	knulli		None. KNULLI sorts Amiga games by model into other folders.
 msx	knulli		None. KNULLI sorts MSX games by model into other folders.
 *	vault		None. RetroArch asks for a core on the first start, and plain folders have no emulator.
+*	launchbox		None. LaunchBox starts a game with the emulator that the person chose for the platform.
 *	miyoo-stock		Not known. Miyoo publishes no list.
 *	anbernic-stock		Not known. Anbernic publishes no list.
 *	garlicos		Not known. The card says it in CFW/config/coremapping.json.
+*	console-launcher		Not known. Console Launcher publishes no default.
+*	neostation		Not known. NeoStation marks no core as its default.
+*	cannoli		None. Cannoli has no core for it and opens an app on the device.
+*	romm		None. RomM keeps games for its web page and for other devices, which choose the emulator.

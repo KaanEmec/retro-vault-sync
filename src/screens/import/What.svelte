@@ -9,12 +9,14 @@
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import Icon from '../../parts/Icon.svelte'
+  import ArtworkQuestion from './ArtworkQuestion.svelte'
   import CollectionBar from './CollectionBar.svelte'
   import Dock from './Dock.svelte'
   import FolderQuestion from './FolderQuestion.svelte'
   import { limitName } from './limit'
   import Line from './Line.svelte'
   import OtherFiles from './OtherFiles.svelte'
+  import Others from './Others.svelte'
   import RulesDialog, { ruleName } from './RulesDialog.svelte'
   import { wizard } from './wizard.svelte'
 
@@ -65,7 +67,8 @@
     const blocker = plan.blockers.find((one) => text.import.blocked[one])
     return blocker && text.import.blocked[blocker]
   })
-  const needsFolder = $derived(plan.blockers.includes('question') && route === 'everything')
+  /** Only a part asks beside its games. */
+  const unanswered = $derived(plan.blockers.includes('question') && route !== 'part')
 
   async function chooseVault() {
     try {
@@ -93,6 +96,7 @@
       <p class="muted">{text.import.evidence(...plan.source.evidence)}</p>
     {/if}
   </div>
+  <Others others={plan.source.others} />
   <CollectionBar
     parts={[
       {
@@ -140,6 +144,9 @@
       </Line>
     {/if}
     {#each asked as group (group.id)}<FolderQuestion {group} />{/each}
+    {#if route !== 'part'}
+      {#each plan.artwork as artwork (artwork.id)}<ArtworkQuestion {artwork} />{/each}
+    {/if}
     {#if firstVault}
       <Line
         icon="drive"
@@ -254,7 +261,7 @@
       {text.import.start}
     </Button>
   {:else}
-    <Button kind="primary" disabled={needsFolder} onclick={() => wizard.next()}>
+    <Button kind="primary" disabled={unanswered} onclick={() => wizard.next()}>
       {text.import.next}
     </Button>
   {/if}

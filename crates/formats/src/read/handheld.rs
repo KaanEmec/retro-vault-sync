@@ -5,12 +5,12 @@
 //! [`title_caches`] names the files and [`add_cache_titles`] takes their rows.
 
 use super::card::{self, Art, Games};
-use super::{ReadError, files_in, folders_in, from_list, game_list, note, read_file};
+use super::{ReadError, files_in, folders_in, from_list, game_list, launchbox, note, read_file};
 use crate::detect::Found;
 use crate::gamelist::Dialect;
 use crate::imgs::{parse_alias, parse_favourites, parse_mame_csv};
 use crate::model::{Field, MediaType, Note, SourceEntry, SourceLibrary, SourceSystem};
-use crate::rules::{self, Target};
+use crate::rules::{self, Target, Writer};
 use crate::systems;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -178,6 +178,8 @@ fn named(root: &Path, base: &Path, settings: &Value, key: &str) -> Option<PathBu
 pub struct ConsoleFolders {
     pub games: String,
     pub pictures: Option<String>,
+    /// The folder of a media slot by its name, or the place outside when it isn't in there.
+    pub slots: Vec<(String, Result<String, String>)>,
     /// PICO-8 carts are their own pictures, so the device looks for no other.
     pub own_pictures: bool,
     /// The file with the titles.
@@ -190,6 +192,9 @@ pub fn console_folders(
     target: &Target,
     folder: &str,
 ) -> Option<Result<ConsoleFolders, String>> {
+    if target.writer == Writer::Launchbox {
+        return launchbox::console_folders(root, target, folder).map(Ok);
+    }
     let pattern = target.options.get("console-config")?;
     let of = |name: &str| card::below(root, &pattern.replace("{folder}", name));
     // AnotherStockMix has `Emus/Nintendo_NES` for `Roms/FC`.
@@ -206,7 +211,8 @@ pub fn console_folders(
         let pictures = at("imgpath").filter(|path| !path.is_empty());
         let own_pictures = pictures.as_ref() == Some(&games);
         let pictures = pictures.filter(|_| !own_pictures);
-        Ok(ConsoleFolders { games, pictures, own_pictures, list: at("gamelist") })
+        let (slots, list) = (Vec::new(), at("gamelist"));
+        Ok(ConsoleFolders { games, pictures, slots, own_pictures, list })
     }))
 }
 
