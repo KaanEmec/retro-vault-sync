@@ -29,11 +29,18 @@ use formats::write;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The plans of the apps at one destination, in the order that they are written.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Together {
     pub plans: Vec<Plan>,
     /// Files of each plan that an earlier plan writes, by position, with the id of that app.
     shared: Vec<Vec<(usize, String)>>,
+}
+
+impl From<Plan> for Together {
+    /// An app alone.
+    fn from(plan: Plan) -> Together {
+        Together { plans: vec![plan], shared: vec![Vec::new()] }
+    }
 }
 
 /// Plans each app with what the apps before it put there.
@@ -84,6 +91,17 @@ pub(super) fn plan_looked(
 /// Writes the plans one after another, each as an export of its own. Nothing is written while
 /// one of them can't go on.
 pub fn write(vault: &Vault, together: Together, progress: &dyn Progress) -> Result<Vec<Report>> {
+    write_with(vault, together, &mut |plan| begin(vault, plan), progress)
+}
+
+/// The same, with `begin` giving each export its number just before it is written, such as one
+/// that the window shows in Activity.
+pub fn write_with(
+    vault: &Vault,
+    together: Together,
+    begin: &mut dyn FnMut(&Plan) -> Result<i64>,
+    progress: &dyn Progress,
+) -> Result<Vec<Report>> {
     if let Some(blocker) = together.plans.iter().flat_map(|plan| &plan.blockers).next() {
         return Err(Error::Refused(blocker.text()));
     }
@@ -99,7 +117,7 @@ pub fn write(vault: &Vault, together: Together, progress: &dyn Progress) -> Resu
             }
         }
         let (places, rules) = (plan.places.clone(), rules_of(&plan));
-        let operation = begin(vault, &plan)?;
+        let operation = begin(&plan)?;
         reports.push(run(vault, plan, operation, progress)?);
         note_before(vault, &places, &rules, &again)?;
     }

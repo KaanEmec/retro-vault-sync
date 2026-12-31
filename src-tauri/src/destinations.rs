@@ -5,6 +5,7 @@ use crate::names::place_name;
 use crate::state::App;
 use engine::drive::{self, drive_of};
 use engine::export::check::{self, Problem};
+use engine::export::destinations::{self, Found};
 use formats::detect;
 use formats::rules::{self, Target};
 use serde::Serialize;
@@ -123,6 +124,44 @@ pub fn problem_name(problem: Problem) -> &'static str {
         Problem::Overlap => "overlap",
         Problem::OtherProgram => "other_program",
     }
+}
+
+/// What a folder is to the remembered destinations.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownPlace {
+    pub found: &'static str,
+    /// The destination that it is, or looks like.
+    pub destination_id: Option<i64>,
+    pub name: Option<String>,
+}
+
+/// Which remembered destination a folder is, by the mark of the app's record there. Changes
+/// nothing.
+pub fn recognise_destination(app: &App, path: PathBuf) -> Result<KnownPlace> {
+    app.read(|vault| {
+        let (found, id) = match destinations::recognise(vault, &path)? {
+            Found::New => ("new", None),
+            Found::Remembered(id) => ("remembered", Some(id)),
+            Found::Copy { of } => ("copy", Some(of)),
+            Found::SetUpAgain { of } => ("set_up_again", Some(of)),
+        };
+        let name = id.map(|id| vault.catalog.destination(id)).transpose()?.map(|found| found.name);
+        Ok(KnownPlace { found, destination_id: id, name })
+    })
+}
+
+/// The answer "This is the card": the remembered destination is at this folder from now on, and
+/// takes the mark of the card there. Returns the folders of its apps that stayed where they
+/// were, for the person to check.
+pub fn move_destination_here(
+    app: &App,
+    destination_id: i64,
+    path: PathBuf,
+) -> Result<Vec<PathBuf>> {
+    // An export passes the mark on as it writes.
+    app.refuse_while_copying()?;
+    app.read(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {

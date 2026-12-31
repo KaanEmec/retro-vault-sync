@@ -34,8 +34,18 @@ export interface ApiError {
     | 'source_in_vault'
     /** A folder that the source's settings name isn't here. `folder` has the question. */
     | 'source_folder_missing'
+    /** An update or its resume found a card whose mark differs from that of the destination's
+     *  last export. `card` has the question. */
+    | 'other_card'
   message: string
   folder?: FolderQuestion
+  card?: CardQuestion
+}
+
+/** The answer "This is the card" is `moveDestinationHere(destinationId, path)`. */
+export interface CardQuestion {
+  destinationId: number
+  path: string
 }
 
 export interface FolderQuestion {
@@ -822,6 +832,16 @@ export interface Destination {
   problem: DestinationProblem | null
 }
 
+/** What a folder is to the remembered destinations. */
+export interface KnownPlace {
+  /** `remembered`: this destination, by the mark of its card. `copy`: it looks like this one, but
+   *  its mark can't prove it, so ask whether it is the card. `set_up_again`: this one's place
+   *  without the app's record. */
+  found: 'new' | 'remembered' | 'copy' | 'set_up_again'
+  destinationId: number | null
+  name: string | null
+}
+
 export type DestinationProblem =
   | 'offline'
   | 'read_only'
@@ -893,6 +913,8 @@ export interface ExportRequest {
   switchOnLists?: boolean
   /** When the export updates a remembered destination. */
   update?: UpdateRequest
+  /** The other apps at the destination, planned together with this one. */
+  apps?: ExportRequest[]
 }
 
 export interface UpdateRequest {
@@ -955,6 +977,10 @@ export interface ExportPlan {
   gameLists: ExportList[]
   /** The launcher's settings file, when it doesn't show some of the chosen lists yet. */
   switch: ExportSwitch | null
+  /** The reviews of the other apps at the destination, written after this one in this order.
+   *  `request.apps` has their requests. `startExport` with any of their ids writes them all, and
+   *  only when none of them is blocked. */
+  apps?: ExportPlan[]
 }
 
 export interface ExportList {

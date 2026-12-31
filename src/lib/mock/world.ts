@@ -90,6 +90,9 @@ export class World {
   downloads: string[] = []
   opened: string[] = []
   arcadeList: T.ArcadeList = { path: null, readable: false }
+  /** Remembered destinations. `otherMark`: the card at the place carries another mark than the
+   *  last export's, so an update is refused until the person says that it is the card. */
+  destinations: MockDestination[] = []
   reports: T.Report[] = []
   /** Milliseconds between two steps of long work. */
   tick = 400
@@ -174,8 +177,16 @@ export function vaultAt(path: string): T.Vault {
   return { id: `vault-${path}`, name: parts.at(-1)!, path, volume: parts[2] ?? '' }
 }
 
-export function fail(kind: T.ApiError['kind'], message: string): never {
-  throw { kind, message } satisfies T.ApiError
+export function fail(kind: T.ApiError['kind'], message: string, card?: T.CardQuestion): never {
+  throw { kind, message, ...(card && { card }) } satisfies T.ApiError
+}
+
+export interface MockDestination {
+  id: number
+  name: string
+  path: string
+  targetId: string
+  otherMark: boolean
 }
 
 export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))

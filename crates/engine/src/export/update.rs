@@ -108,15 +108,6 @@ pub fn requests(vault: &Vault, destination: i64) -> Result<Vec<super::Request>> 
     Ok(found.apps.into_iter().map(request).collect())
 }
 
-/// The request of a destination with one app. Bringing changes back and the window's review
-/// of an update know one app at a destination yet, so one with several is refused.
-pub fn request(vault: &Vault, destination: i64) -> Result<super::Request> {
-    let requests = requests(vault, destination)?;
-    <[_; 1]>::try_from(requests).map(|[request]| request).map_err(|_| {
-        Error::Refused("This can't be done yet for a destination with several apps.".into())
-    })
-}
-
 /// Fails unless the card at the root carries the token of the destination's last export. Nothing
 /// else tells a clone from the card it was copied from.
 pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> {
@@ -130,13 +121,21 @@ pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> 
     if token.is_some() && token == destination.token && request.root == destination.root {
         return Ok(());
     }
-    // D-90: a card from before v1.5, or one that was exported to and not confirmed since.
+    // The person can say that it is the card, and then it takes the card's mark.
+    if token.is_some() {
+        return Err(Error::OtherCard {
+            destination: destination.id,
+            folder: request.root.clone(),
+            message: format!(
+                "The mark on this card differs from the one of {name}'s last export, so it may \
+                 be a copy. If it is the card of {name}, say so, and it is updated from now on."
+            ),
+        });
+    }
+    // D-90: a card from before v1.5.
     let is_ours =
         matches!(header(&request.root), Header::Written { vault: by, .. } if by == vault.id());
-    if is_ours
-        && request.root == destination.root
-        && (token.is_none() || destination.token.is_none())
-    {
+    if is_ours && request.root == destination.root {
         return Err(Error::Refused(format!(
             "This card carries no mark that proves it is {name}. Export to it once, then confirm \
              that it is {name}."

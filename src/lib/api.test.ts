@@ -1,6 +1,8 @@
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { api } from './api'
+import { createMock } from './mock'
+import type { ApiError } from './types'
 
 afterEach(() => clearMocks())
 
@@ -32,4 +34,31 @@ test('the window closes only when everyone who was asked agrees', async () => {
   stop()
   await close()
   expect(closed).toBe(1)
+})
+
+test('an update refused for a card with another mark goes on once the person says it is the card', async () => {
+  const { api, world } = createMock()
+  const path = '/Volumes/RETRO'
+  world.destinations.push({
+    id: 7,
+    name: 'Handheld',
+    path,
+    targetId: 'es-de-linux',
+    otherMark: true,
+  })
+  const refused = (await api.planUpdate(7).catch((error) => error)) as ApiError
+  expect(refused.kind).toBe('other_card')
+  expect(refused.card).toEqual({ destinationId: 7, path })
+  expect(await api.recogniseDestination(path)).toEqual({
+    found: 'copy',
+    destinationId: 7,
+    name: 'Handheld',
+  })
+
+  expect(await api.moveDestinationHere(refused.card!.destinationId, refused.card!.path)).toEqual([])
+  expect((await api.recogniseDestination(path)).found).toBe('remembered')
+  const plan = await api.planUpdate(7)
+  expect(plan.update?.destination).toBe('Handheld')
+  expect(plan.request.update).toEqual({ destination: 7, remove: [] })
+  expect((await api.recogniseDestination('/Volumes/OTHER')).found).toBe('new')
 })

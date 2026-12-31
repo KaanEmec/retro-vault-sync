@@ -5,31 +5,39 @@ use crate::arcade::{self, ArcadeList};
 use crate::error::Result;
 use crate::state::App;
 use engine::Error;
+use engine::export::Request;
+use engine::export::apps::{self, Together};
 use engine::export::plan::plan;
-use engine::export::{Plan, Request};
 use engine::progress::Progress;
 use engine::vault::Vault;
 use formats::arcade::has_sets;
 use formats::model::MediaType;
 use std::path::{Path, PathBuf};
 
-/// A list of arcade sets only helps with warnings, so an export goes on without one that can't
-/// be read any more.
-pub fn make_plan(
+/// Plans the apps of the requests together. A list of arcade sets only helps with warnings, so an
+/// export goes on without one that can't be read any more.
+pub fn make_plans(
     app: &App,
     vault: &Vault,
-    request: &ExportRequest,
+    requests: &[ExportRequest],
     progress: &dyn Progress,
-) -> Result<(Plan, ArcadeList)> {
+) -> Result<(Together, ArcadeList)> {
     let has_arcade = vault.catalog.totals()?.iter().any(|total| has_sets(&total.system));
     let path = if has_arcade { arcade::chosen(app)? } else { None };
     let list = ArcadeList { readable: path.is_some(), path: path.clone() };
-    match plan(vault, engine_request(request, path.clone()), progress) {
-        Err(error) if path.is_some_and(|path| is_about(&error, &path)) => {
-            let plan = plan(vault, engine_request(request, None), progress)?;
-            Ok((plan, ArcadeList { readable: false, ..list }))
+    let make = |list: Option<PathBuf>| {
+        let requests: Vec<Request> =
+            requests.iter().map(|request| engine_request(request, list.clone())).collect();
+        match <[Request; 1]>::try_from(requests) {
+            Ok([request]) => plan(vault, request, progress).map(Together::from),
+            Err(requests) => apps::plan(vault, requests, progress),
         }
-        plan => Ok((plan?, list)),
+    };
+    match make(path.clone()) {
+        Err(error) if path.is_some_and(|path| is_about(&error, &path)) => {
+            Ok((make(None)?, ArcadeList { readable: false, ..list }))
+        }
+        plans => Ok((plans?, list)),
     }
 }
 
@@ -80,5 +88,6 @@ pub fn choices(request: Request) -> ExportRequest {
         game_lists: request.game_lists,
         // It changes the launcher's settings, so it is asked again.
         switch_on_lists: false,
+        apps: Vec::new(),
     }
 }

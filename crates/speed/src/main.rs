@@ -26,6 +26,7 @@ use measure::Results;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
+use std::slice;
 use std::time::Instant;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -372,7 +373,7 @@ fn changes_back_work(
         fs::write(place, format!("<?xml version=\"1.0\"?>\n<gameList>\n{entries}</gameList>\n"))?;
     }
     let read = results.time("changes back: read the record and the lists", 30_000, 2, |_| {
-        Ok(export::changes_back::Lists::read(vault, update, &())?)
+        Ok(export::changes_back::Lists::read(vault, slice::from_ref(update), &())?)
     })?;
     let games = update.included().count();
     let favourite = Filter { favorite: true, ..Filter::default() };
@@ -381,11 +382,11 @@ fn changes_back_work(
     let new = update.included().filter(|game| !had.contains(&game.release)).count();
     let brought =
         results.time("changes back: compare 100,000 games and take", 60_000, 1, |_| {
-            Ok(export::changes_back::take(vault, update, &read, &())?)
+            Ok(export::changes_back::take(vault, slice::from_ref(update), &read, &())?)
         })?;
     expect("favourites and games played", (brought.favourites, brought.played), (new, games))?;
     let again = results.time("changes back: compare 100,000 games again", 30_000, 2, |_| {
-        Ok(export::changes_back::take(vault, update, &read, &())?)
+        Ok(export::changes_back::take(vault, slice::from_ref(update), &read, &())?)
     })?;
     expect("games played again", (again.favourites, again.played, again.questions), (0, 0, 0))?;
 
@@ -399,7 +400,7 @@ fn changes_back_work(
     let name = "update review: plan, bring back, plan again";
     let brought = results.time(name, 180_000, 1, |_| {
         let plan = export::plan::plan(vault, request.clone(), &())?;
-        let brought = export::changes_back::from_plan(vault, &plan, &())?;
+        let brought = export::changes_back::from_plans(vault, slice::from_ref(&plan), &())?;
         drop(plan);
         if brought.changed_vault() {
             export::plan::plan(vault, request.clone(), &())?;

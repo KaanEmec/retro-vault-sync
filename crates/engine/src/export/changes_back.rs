@@ -9,10 +9,15 @@
 //! game, the next export writes the vault's, so that counts as shown. A title is never taken by
 //! itself: one that changed there, and that the export didn't make, becomes a question. All of it
 //! is one change, which Undo takes back with its questions.
+//!
+//! Several apps at one destination are one destination. Each list keeps the device's own values,
+//! so a game comes back from the lists of one app only: the first, in the order that they are
+//! written, that shows it and can give anything back. Read in two lists, its plays would count
+//! twice and a favourite would go back and forth between them.
 
 use super::places::Places;
 use super::records::Records;
-use super::{Plan, PlannedGame, Request, lists, place, plan, update};
+use super::{Plan, PlannedGame, Request, apps, lists, place, update};
 use crate::catalog::edits::FieldValue;
 use crate::catalog::questions::{DESTINATION_CHANGE, NewQuestion, Proposal};
 use crate::catalog::seen::Seen;
@@ -50,8 +55,18 @@ pub struct Brought {
     pub unreadable: Vec<String>,
 }
 
-/// The lists at a destination and the games that the card's own record names for this vault.
+/// The lists at a destination that give changes back.
 pub struct Lists {
+    apps: Vec<AppLists>,
+}
+
+/// The lists of one app, and the games that come back from them.
+struct AppLists {
+    /// The position of its plan.
+    plan: usize,
+    /// Its games that no app before it gives back, by position in its plan.
+    games: Vec<usize>,
+    /// The games that the card's own record names for this vault.
     ours: HashSet<String>,
     files: HashMap<String, ListFile>,
 }
@@ -69,47 +84,60 @@ impl Brought {
     }
 }
 
-/// Brings back the changes of a remembered destination on their own. Refused when the card isn't
-/// the one that was written to last.
+/// Brings back the changes of a remembered destination on their own, from every app there.
+/// Refused when the card isn't the one that was written to last.
 pub fn bring(vault: &Vault, destination: i64, progress: &dyn Progress) -> Result<Brought> {
     // The warnings about arcade sets don't matter here.
-    let request = Request { arcade_list: None, ..update::request(vault, destination)? };
-    // The plan checks the card's mark first.
-    let plan = plan::plan(vault, request, progress)?;
-    from_plan(vault, &plan, progress)
+    let requests = update::requests(vault, destination)?;
+    let requests = requests.into_iter().map(|request| Request { arcade_list: None, ..request });
+    // The plans check the card's mark first.
+    let together = apps::plan(vault, requests.collect(), progress)?;
+    from_plans(vault, &together.plans, progress)
 }
 
-/// Brings back the changes of the destination that a plan updates. An update does it before the
-/// review, with the plan that it shows unless the vault changed.
-pub fn from_plan(vault: &Vault, plan: &Plan, progress: &dyn Progress) -> Result<Brought> {
-    let lists = Lists::read(vault, plan, progress)?;
-    take(vault, plan, &lists, progress)
+/// Brings back the changes of the destination that the plans of its apps update. An update does
+/// it before the review, with the plans that it shows unless the vault changed.
+pub fn from_plans(vault: &Vault, plans: &[Plan], progress: &dyn Progress) -> Result<Brought> {
+    let lists = Lists::read(vault, plans, progress)?;
+    take(vault, plans, &lists, progress)
 }
 
 impl Lists {
-    /// Reads the card's record and the lists that the plan's games are in.
-    pub fn read(vault: &Vault, plan: &Plan, progress: &dyn Progress) -> Result<Lists> {
-        let target = &*plan.target;
-        let mut lists = Lists { ours: HashSet::new(), files: HashMap::new() };
-        if readable(target).is_empty() {
-            return Ok(lists);
-        }
-        let rules: Vec<_> =
-            plan.drives.iter().map(|on| place::name_rules(&on.file_system, target)).collect();
-        let records = Records::load(&plan.places, target, &rules, None)?;
-        let ours = format!("{}/", vault.id());
-        for manifest in records.own() {
-            let games = manifest.newest_all().flat_map(|entry| entry.games.split(' '));
-            lists.ours.extend(games.filter(|game| game.starts_with(&ours)).map(String::from));
-        }
-        for game in plan.included() {
-            for path in in_lists(target, game) {
-                if let Entry::Vacant(new) = lists.files.entry(path) {
-                    progress.check()?;
-                    let file = read_list(&plan.places, new.key());
-                    new.insert(file);
+    /// Reads the card's record and the lists that each game comes back from.
+    pub fn read(vault: &Vault, plans: &[Plan], progress: &dyn Progress) -> Result<Lists> {
+        let mut lists = Lists { apps: Vec::new() };
+        let mut given: HashSet<i64> = HashSet::new();
+        for (at, plan) in plans.iter().enumerate() {
+            let target = &*plan.target;
+            if readable(target).is_empty() {
+                continue;
+            }
+            let games = plan.games.iter().enumerate().filter(|(_, game)| {
+                game.excluded.is_none() && !game.needed && given.insert(game.release)
+            });
+            let games: Vec<usize> = games.map(|(position, _)| position).collect();
+            if games.is_empty() {
+                continue;
+            }
+            let mut app = AppLists { plan: at, games, ours: HashSet::new(), files: HashMap::new() };
+            let rules: Vec<_> =
+                plan.drives.iter().map(|on| place::name_rules(&on.file_system, target)).collect();
+            let records = Records::load(&plan.places, target, &rules, None)?;
+            let ours = format!("{}/", vault.id());
+            for manifest in records.own() {
+                let games = manifest.newest_all().flat_map(|entry| entry.games.split(' '));
+                app.ours.extend(games.filter(|game| game.starts_with(&ours)).map(String::from));
+            }
+            for game in app.games.iter().map(|&position| &plan.games[position]) {
+                for path in in_lists(target, game) {
+                    if let Entry::Vacant(new) = app.files.entry(path) {
+                        progress.check()?;
+                        let file = read_list(&plan.places, new.key());
+                        new.insert(file);
+                    }
                 }
             }
+            lists.apps.push(app);
         }
         Ok(lists)
     }
@@ -152,55 +180,69 @@ fn entries(target: &Target, bytes: &[u8]) -> Option<HashMap<String, Fields>> {
 
 /// Compares the vault with what the lists show of this vault's games and takes what changed
 /// there, as one change.
-pub fn take(vault: &Vault, plan: &Plan, lists: &Lists, progress: &dyn Progress) -> Result<Brought> {
-    let Some(destination) = plan.request.update.as_ref().map(|update| update.destination) else {
+pub fn take(
+    vault: &Vault,
+    plans: &[Plan],
+    lists: &Lists,
+    progress: &dyn Progress,
+) -> Result<Brought> {
+    let update = plans.first().and_then(|plan| plan.request.update.as_ref());
+    let Some(destination) = update.map(|update| update.destination) else {
         return Err(Error::Refused("only a remembered destination gives changes back".into()));
     };
-    let target = &*plan.target;
-    let fields = readable(target);
-    let mut brought = Brought {
-        cannot: BACK.into_iter().filter(|field| !fields.contains(field)).collect(),
-        ..Brought::default()
-    };
-    if fields.is_empty() {
+    let giving: Vec<Vec<Field>> = plans.iter().map(|plan| readable(&plan.target)).collect();
+    // What an app that gives something back can't give, or everything when none gives anything.
+    let apps: Vec<&Vec<Field>> = giving.iter().filter(|fields| !fields.is_empty()).collect();
+    let cannot = |field: &Field| apps.is_empty() || apps.iter().any(|app| !app.contains(field));
+    let mut brought =
+        Brought { cannot: BACK.into_iter().filter(cannot).collect(), ..Brought::default() };
+    if lists.apps.is_empty() {
         return Ok(brought);
     }
-    let mut parsed: HashMap<&str, Option<HashMap<String, Fields>>> = HashMap::new();
-    for (path, file) in &lists.files {
-        progress.check()?;
-        let found = match file {
-            ListFile::Missing => continue,
-            ListFile::Unreadable => None,
-            ListFile::Bytes(bytes) => entries(target, bytes),
-        };
-        if found.is_none() {
-            brought.unreadable.push(plan.places.shown(path));
+    let mut parsed: Vec<HashMap<&str, Option<HashMap<String, Fields>>>> = Vec::new();
+    for app in &lists.apps {
+        let plan = &plans[app.plan];
+        let mut found = HashMap::new();
+        for (path, file) in &app.files {
+            progress.check()?;
+            let entries = match file {
+                ListFile::Missing => continue,
+                ListFile::Unreadable => None,
+                ListFile::Bytes(bytes) => entries(&plan.target, bytes),
+            };
+            let name = plan.places.shown(path);
+            if entries.is_none() && !brought.unreadable.contains(&name) {
+                brought.unreadable.push(name);
+            }
+            found.insert(path.as_str(), entries);
         }
-        parsed.insert(path, found);
+        parsed.push(found);
     }
     brought.unreadable.sort();
 
     // Each game with what the list that the launcher reads has of it. `None` when no list has
     // it, or it isn't this vault's game there.
     let ours = format!("{}/", vault.id());
-    let mut there: Vec<(&PlannedGame, Option<&Fields>)> = Vec::new();
-    for game in plan.included() {
-        let in_use = in_lists(target, game).find_map(|path| parsed.get(path.as_str()));
-        let entries = match in_use {
-            Some(None) => continue,
-            Some(Some(entries)) => Some(entries),
-            None => None,
-        };
-        let key = format!("{ours}{}/{}", game.release, game.added_at);
-        let file = listed_as(target, &game.listed.entry);
-        let file = if target.writer == Writer::Minui { file_name(file) } else { file };
-        let entry = entries.filter(|_| lists.ours.contains(&key)).and_then(|e| e.get(file));
-        there.push((game, entry));
+    let mut there: Vec<Shown> = Vec::new();
+    for (app, parsed) in lists.apps.iter().zip(&parsed) {
+        let (plan, fields) = (&plans[app.plan], &giving[app.plan]);
+        let target = &*plan.target;
+        for game in app.games.iter().map(|&position| &plan.games[position]) {
+            let in_use = in_lists(target, game).find_map(|path| parsed.get(path.as_str()));
+            let entries = match in_use {
+                Some(None) => continue,
+                Some(Some(entries)) => Some(entries),
+                None => None,
+            };
+            let key = format!("{ours}{}/{}", game.release, game.added_at);
+            let file = listed_as(target, &game.listed.entry);
+            let file = if target.writer == Writer::Minui { file_name(file) } else { file };
+            let entry = entries.filter(|_| app.ours.contains(&key)).and_then(|e| e.get(file));
+            there.push(Shown { target, fields, game, entry });
+        }
     }
 
     let mut changes = Changes {
-        target,
-        fields: &fields,
         taken: Vec::new(),
         seen: Vec::new(),
         asked: Vec::new(),
@@ -209,23 +251,33 @@ pub fn take(vault: &Vault, plan: &Plan, lists: &Lists, progress: &dyn Progress) 
     };
     for batch in there.chunks(BATCH) {
         progress.check()?;
-        let ids: Vec<i64> = batch.iter().map(|(game, _)| game.release).collect();
-        let values = vault.catalog.details(&ids, &fields)?;
+        let ids: Vec<i64> = batch.iter().map(|shown| shown.game.release).collect();
+        let values = vault.catalog.details(&ids, &BACK)?;
         let seen = vault.catalog.seen(destination, &ids)?;
-        for &(game, entry) in batch {
-            let vault = |field| values.get(&(game.release, field));
-            changes.compare(game, entry, &vault, seen.get(&game.release));
+        for shown in batch {
+            let vault = |field| values.get(&(shown.game.release, field));
+            changes.compare(shown, &vault, seen.get(&shown.game.release));
         }
     }
-    let Changes { taken, seen, asked, favourites, played, .. } = changes;
+    let Changes { taken, seen, asked, favourites, played } = changes;
     brought.questions = vault.catalog.bring_back(destination, &taken, &seen, &asked)?;
     (brought.favourites, brought.played) = (favourites, played);
     Ok(brought)
 }
 
-struct Changes<'t> {
-    target: &'t Target,
-    fields: &'t [Field],
+/// What the lists of one app show of a game.
+#[derive(Clone, Copy)]
+struct Shown<'a> {
+    target: &'a Target,
+    /// What they can give back.
+    fields: &'a [Field],
+    game: &'a PlannedGame,
+    /// `None` when the destination doesn't show it: the next export writes the vault's values
+    /// there.
+    entry: Option<&'a Fields>,
+}
+
+struct Changes {
     taken: Vec<(i64, Field, String)>,
     seen: Vec<(i64, Seen)>,
     asked: Vec<NewQuestion>,
@@ -233,18 +285,16 @@ struct Changes<'t> {
     played: usize,
 }
 
-impl Changes<'_> {
-    /// What changed of one game. `entry` is `None` when the destination doesn't show it: the
-    /// next export writes the vault's values there. `last` is `None` where the vault noted
-    /// nothing, such as for a destination remembered before it did.
+impl Changes {
+    /// What changed of one game. `last` is `None` where the vault noted nothing, such as for a
+    /// destination remembered before it did.
     fn compare<'a>(
         &mut self,
-        game: &PlannedGame,
-        entry: Option<&Fields>,
+        shown: &Shown,
         vault: &dyn Fn(Field) -> Option<&'a FieldValue>,
         last: Option<&Seen>,
     ) {
-        let (target, fields) = (self.target, self.fields);
+        let Shown { target, fields, game, entry } = *shown;
         let release = game.release;
         let shown = |field| vault(field).and_then(FieldValue::shown);
         let there = |field| entry.and_then(|entry: &Fields| entry.get(&field)).map(String::as_str);

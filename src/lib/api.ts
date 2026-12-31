@@ -157,6 +157,12 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
+  /** Which remembered destination a folder is, by the mark of its card. Changes nothing. */
+  recogniseDestination(path: string): Promise<T.KnownPlace>
+  /** "This is the card": the destination is at this folder from now on and takes the mark of the
+   *  card there, after an `other_card` refusal or a `copy`. Answers with the folders of its apps
+   *  that stayed where they were, for the person to check. */
+  moveDestinationHere(destinationId: number, path: string): Promise<string[]>
   /** Where the launcher keeps its games, pictures and lists. Empty when all lie together.
    *  `chosen` holds the folders that the person picked. Without it the launcher's settings
    *  answer. */
@@ -169,8 +175,10 @@ export interface Api {
   exportTotal(request: T.ExportRequest): Promise<T.ExportTotal>
   /** Writes nothing. Call it again after every change of the request. */
   planExport(request: T.ExportRequest): Promise<T.ExportPlan>
-  /** The update of a remembered destination, reviewed like any export: call `planExport` with
-   *  its request after every change. Refused when the card there isn't the one written last. */
+  /** The update of a remembered destination with every app there, reviewed like any export once
+   *  the changes there came back: call `planExport` with its request after every change.
+   *  Refused when the card there isn't the one written last, as `other_card` when the person can
+   *  say that it is. */
   planUpdate(destinationId: number): Promise<T.ExportPlan>
   plannedFiles(
     planId: string,
@@ -188,7 +196,8 @@ export interface Api {
   /** Everything that ran or runs, newest first. */
   operations(): Promise<T.Operation[]>
   stopOperation(operationId: number): Promise<void>
-  /** Checks location, access and space again before it goes on. */
+  /** Checks location, access and space again before it goes on. Refused at once as
+   *  `other_card` when an update's card has another mark. */
   continueOperation(operationId: number): Promise<T.Operation>
   discardPreview(operationId: number): Promise<T.DiscardPreview>
   discardOperation(operationId: number): Promise<void>
@@ -339,6 +348,9 @@ const tauri: Api = {
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
+  recogniseDestination: (path) => invoke('recognise_destination', { path }),
+  moveDestinationHere: (destinationId, path) =>
+    invoke('move_destination_here', { destinationId, path }),
   exportFolders: (targetId, path, chosen) => invoke('export_folders', { targetId, path, chosen }),
   exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),

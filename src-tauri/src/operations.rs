@@ -15,7 +15,7 @@ use engine::vault::Vault;
 use formats::detect;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -68,7 +68,9 @@ pub struct DiscardPreview {
 /// The copy that runs. The engine reports to it and asks it whether to stop.
 pub struct Copy {
     app: Arc<App>,
-    id: i64,
+    /// The operation that copies now. The exports of several apps at one destination come one
+    /// after another.
+    id: AtomicI64,
     stop: AtomicBool,
     over: AtomicBool,
     /// Reading the catalog from the copying thread needs a second handle.
@@ -143,34 +145,26 @@ pub fn start(
             return Err(refused("Another import or export is still running."));
         }
         let (id, reached) = begin(&vault)?;
-        let live = Live {
-            reached,
-            stage: None,
-            system: None,
-            checking: None,
-            started: None,
-            last_event: None,
-        };
         let copy = Arc::new(Copy {
             app: app.clone(),
-            id,
+            id: AtomicI64::new(id),
             stop: AtomicBool::new(false),
             over: AtomicBool::new(false),
             vault: Mutex::new(Some(for_events)),
-            live: Mutex::new(live),
+            live: Mutex::new(Live::new(reached)),
         });
         copying.insert(copy).clone()
     };
     // Both would read from the same drives.
     app.hashing.cancel();
-    let operation = find(app, &vault, copy.id);
+    let operation = find(app, &vault, copy.id());
     if let Ok(operation) = &operation {
         app.emit("operation", operation);
     }
     thread::spawn(move || {
         // Dropped last, so also when the work panics.
         let ended = Ended(copy.app.clone());
-        let result = work(&vault, copy.id, &copy);
+        let result = work(&vault, copy.id(), &copy);
         copy.finish(&vault, result);
         lock(&copy.vault).take();
         drop((copy, vault, ended));
@@ -199,7 +193,34 @@ impl Drop for Ended {
     }
 }
 
+impl Live {
+    fn new(reached: Reached) -> Live {
+        Live { reached, stage: None, system: None, checking: None, started: None, last_event: None }
+    }
+}
+
 impl Copy {
+    fn id(&self) -> i64 {
+        self.id.load(Ordering::Acquire)
+    }
+
+    /// Goes on with the next export, which has this number: the one before is done.
+    pub fn next(&self, vault: &Vault, id: i64, reached: Reached) {
+        let mut live = lock(&self.live);
+        let mut done = std::mem::replace(&mut *live, Live::new(reached)).reached;
+        done.done = done.total;
+        let before = self.id.swap(id, Ordering::AcqRel);
+        drop(live);
+        if let Err(error) = vault.catalog.set_reached(before, &done) {
+            log::failure(&self.app, "noting how far a copy came", &error.into());
+        }
+        for id in [before, id] {
+            if let Ok(operation) = find(&self.app, vault, id) {
+                self.app.emit("operation", &operation);
+            }
+        }
+    }
+
     fn finish(&self, vault: &Vault, result: Result<()>) {
         let mut live = lock(&self.live);
         if let Some(checked) = live.checking.take() {
@@ -207,9 +228,9 @@ impl Copy {
         }
         match &result {
             Ok(()) => live.reached.done = live.reached.total,
-            Err(error) => live.reached.stopped = Some(why(vault, self.id, error)),
+            Err(error) => live.reached.stopped = Some(why(vault, self.id(), error)),
         }
-        if let Err(error) = vault.catalog.set_reached(self.id, &live.reached) {
+        if let Err(error) = vault.catalog.set_reached(self.id(), &live.reached) {
             log::failure(&self.app, "noting how far a copy came", &error.into());
         }
         drop(live);
@@ -220,7 +241,7 @@ impl Copy {
         {
             log::failure(&self.app, "copying", error);
         }
-        if let Ok(operation) = find(&self.app, vault, self.id) {
+        if let Ok(operation) = find(&self.app, vault, self.id()) {
             self.app.emit("operation", &operation);
         }
         self.app.library_changed();
@@ -269,12 +290,12 @@ impl Progress for Copy {
         live.started.get_or_insert_with(Instant::now);
         let handle = lock(&self.vault);
         let Some(vault) = &*handle else { return };
-        let Ok((stored, ..)) = vault.catalog.operation(self.id) else { return };
+        let Ok((stored, ..)) = vault.catalog.operation(self.id()) else { return };
         let operation = self.view(&live, stored);
         if is_first {
             // So that a crash doesn't leave a line without numbers or with an old reason.
             live.reached.stopped = None;
-            let _ = vault.catalog.set_reached(self.id, &live.reached);
+            let _ = vault.catalog.set_reached(self.id(), &live.reached);
         }
         drop((handle, live));
         self.app.emit("operation", &operation);
@@ -339,7 +360,7 @@ fn view(stored: stored::Operation, reached: &Reached) -> Operation {
 
 /// An operation with the numbers of the copy, if it is the one that runs.
 fn with_numbers(app: &App, vault: &Vault, stored: stored::Operation) -> Result<Operation> {
-    if let Some(copy) = app.copy().filter(|copy| copy.id == stored.id) {
+    if let Some(copy) = app.copy().filter(|copy| copy.id() == stored.id) {
         return Ok(copy.view(&lock(&copy.live), stored));
     }
     let reached = vault.catalog.reached(stored.id)?.unwrap_or_default();
@@ -357,7 +378,7 @@ pub fn operations(app: &App) -> Result<Vec<Operation>> {
 
 /// Answers when the copy has ended, so that a window can close right after.
 pub fn stop_operation(app: &App, operation_id: i64) -> Result<()> {
-    let runs = app.copy().is_some_and(|copy| copy.id == operation_id);
+    let runs = app.copy().is_some_and(|copy| copy.id() == operation_id);
     if runs {
         app.stop_copying();
     }

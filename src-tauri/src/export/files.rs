@@ -49,8 +49,8 @@ pub fn planned_files(
     offset: usize,
     limit: usize,
 ) -> Result<PlannedFiles> {
-    let planned = planned(app, &plan_id)?;
-    let plan = &planned.plan;
+    let (planned, at) = planned(app, &plan_id)?;
+    let plan = &planned.together.plans[at];
     let row = |file: &EnginePlannedFile| PlannedFile {
         path: plan.places.shown(&file.path),
         state,

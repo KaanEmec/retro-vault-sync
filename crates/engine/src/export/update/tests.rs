@@ -3,8 +3,8 @@ use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewRelease, Role};
-use crate::export::destinations::{EmulatorFor, choose_emulator, remember_export};
-use crate::export::journal::begin;
+use crate::export::destinations::{EmulatorFor, choose_emulator, move_here, remember_export};
+use crate::export::journal::{begin, check_card};
 use crate::export::place::{Notice, Part};
 use crate::export::plan::build;
 use crate::export::testing::{
@@ -249,7 +249,7 @@ fn destination_update_needs_the_card_with_the_destinations_latest_token() {
     let before = Snapshot::take(&original.card);
     let request = original.request(&[]);
     let refused = build(&original.vault, request.clone(), look(&request, "msdos"), &());
-    assert!(matches!(refused, Err(Error::Refused(_))), "{:?}", refused.map(|plan| plan.files));
+    assert!(matches!(refused, Err(Error::OtherCard { .. })), "{:?}", refused.map(|p| p.files));
     assert!(before.diff(&Snapshot::take(&original.card)).is_empty());
 
     // The card is swapped for another one after the review.
@@ -258,7 +258,7 @@ fn destination_update_needs_the_card_with_the_destinations_latest_token() {
     let record = card.record().replacen(&token(&card), "0123456789abcdef", 1);
     fs::write(card.card.join(RECORD), record).unwrap();
     let before = Snapshot::take(&card.card);
-    assert!(matches!(begin(&card.vault, &plan), Err(Error::Refused(_))));
+    assert!(matches!(begin(&card.vault, &plan), Err(Error::OtherCard { .. })));
     assert!(before.diff(&Snapshot::take(&card.card)).is_empty());
 }
 
@@ -437,7 +437,7 @@ fn destination_update_resumed_on_a_clone_of_an_older_state_is_refused() {
     fs::remove_dir_all(&card.card).unwrap();
     copy_tree(&clone, &card.card);
     let resumed = resume(&card.vault, a, &());
-    assert!(matches!(resumed, Err(Error::Refused(_))), "{:?}", resumed.map(|r| r.games));
+    assert!(matches!(resumed, Err(Error::OtherCard { .. })), "{:?}", resumed.map(|r| r.games));
     assert_eq!(token(&card), latest);
 }
 
@@ -453,8 +453,35 @@ fn destination_update_that_stopped_before_the_card_got_its_token_asks_again() {
     let record = card.record().replacen(&token(&card), &old, 1);
     fs::write(card.card.join(RECORD), record).unwrap();
     let operation = card.vault.catalog.operations().unwrap()[0].id;
-    assert!(matches!(resume(&card.vault, operation, &()), Err(Error::Refused(_))));
+    assert!(matches!(resume(&card.vault, operation, &()), Err(Error::OtherCard { .. })));
     assert!(card.has(KITE));
+}
+
+#[test]
+fn destination_update_refused_for_another_mark_goes_on_once_the_person_says_this_is_the_card() {
+    let card = remembered("es-de-linux");
+    let old = token(&card);
+    card.leave_out(card.kite);
+    let plan = card.plan(&[card.kite]);
+    let stop = Stop { at: 0, looks: AtomicU32::new(0) };
+    assert!(write(&card.vault, plan, &stop).is_err());
+    // The card kept the old mark, as a card put back from a backup has it.
+    let record = card.record().replacen(&token(&card), &old, 1);
+    fs::write(card.card.join(RECORD), record).unwrap();
+    let operation = card.vault.catalog.operations().unwrap()[0].id;
+    let Err(Error::OtherCard { destination, folder, .. }) = check_card(&card.vault, operation)
+    else {
+        panic!("the card was taken")
+    };
+    assert_eq!((destination, &folder), (card.destination, &card.card));
+
+    // "This is the card": the destination takes the card's mark, and the update goes on.
+    move_here(&card.vault, destination, &folder).unwrap();
+    assert_eq!(token(&card), old);
+    check_card(&card.vault, operation).unwrap();
+    resume(&card.vault, operation, &()).unwrap();
+    assert!(!card.has(KITE) && card.has(ORBIT));
+    write(&card.vault, card.plan(&[]), &()).unwrap();
 }
 
 #[test]

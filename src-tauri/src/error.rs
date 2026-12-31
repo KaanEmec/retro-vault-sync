@@ -12,6 +12,18 @@ pub struct ApiError {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<FolderQuestion>,
+    /// With `other_card`: the person can say that the card is the destination's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<CardQuestion>>,
+}
+
+/// A card at a remembered destination's place with another mark than its last export's. The
+/// answer "This is the card" is `move_destination_here` with these.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardQuestion {
+    pub destination_id: i64,
+    pub path: PathBuf,
 }
 
 /// With `source_folder_missing`: a folder that the source's settings name and that isn't here.
@@ -24,7 +36,7 @@ pub struct FolderQuestion {
 
 impl ApiError {
     pub fn new(kind: &'static str, message: impl Into<String>) -> ApiError {
-        ApiError { kind, message: message.into(), folder: None }
+        ApiError { kind, message: message.into(), folder: None, card: None }
     }
 }
 
@@ -46,11 +58,18 @@ impl From<Error> for ApiError {
             Error::NewerVault(_) => "newer_vault",
             Error::AlreadyOpen => "already_open",
             Error::Refused(_) => "refused",
+            Error::OtherCard { .. } => "other_card",
             Error::Invalid(_) => "invalid",
             Error::Wait { .. } => "wait",
             Error::Private(_) => "private",
             Error::Unusable(_) => "unusable",
         };
-        ApiError::new(kind, error.to_string())
+        let card = match &error {
+            Error::OtherCard { destination, folder, .. } => {
+                Some(Box::new(CardQuestion { destination_id: *destination, path: folder.clone() }))
+            }
+            _ => None,
+        };
+        ApiError { card, ..ApiError::new(kind, error.to_string()) }
     }
 }

@@ -7,7 +7,7 @@
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{DatabaseFile, DatabaseSource, FilledDetails, GameDatabase};
-use crate::destinations::{Destination, Drive, ExportTarget};
+use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
@@ -71,7 +71,7 @@ async fn run<T: Send + 'static>(
     let done = tauri::async_runtime::spawn_blocking(move || {
         let result = work(&app);
         if let Err(error) = &result
-            && !matches!(error.kind, "refused" | "cancelled")
+            && !matches!(error.kind, "refused" | "other_card" | "cancelled")
         {
             log::failure(&app, name, error);
         }
@@ -165,6 +165,8 @@ commands! {
         drives() -> Vec<Drive>;
         inspect_destination(path: PathBuf) -> Destination;
         export_targets() -> Vec<ExportTarget>;
+        recognise_destination(path: PathBuf) -> KnownPlace;
+        move_destination_here(destination_id: i64, path: PathBuf) -> Vec<PathBuf>;
     }
     export {
         export_folders(target_id: String, path: PathBuf, chosen: Option<BTreeMap<Part, PathBuf>>)

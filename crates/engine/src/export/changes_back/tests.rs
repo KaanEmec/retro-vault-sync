@@ -64,7 +64,7 @@ impl Card {
 
 fn update_card(vault: &Vault, destination: i64) -> Brought {
     let brought = bring(vault, destination, &()).unwrap();
-    let request = update::request(vault, destination).unwrap();
+    let request = update::requests(vault, destination).unwrap().remove(0);
     write(vault, planned(vault, &request), &()).unwrap();
     brought
 }
@@ -254,7 +254,7 @@ fn changes_back_never_reads_a_clone_as_the_destination() {
     fs::write(&record, text).unwrap();
     play(&card.card, LIST, "Kite.gba", "favorite", "true");
     let refused = bring(&card.vault, card.destination, &());
-    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    assert!(matches!(refused, Err(Error::OtherCard { .. })), "{refused:?}");
     assert_eq!(card.shown(card.kite, Field::Favorite), None);
 }
 
@@ -273,6 +273,48 @@ fn changes_back_is_one_change_that_undo_takes_back() {
     card.bring();
     assert_eq!(card.shown(card.kite, Field::Favorite), None);
     assert_eq!(card.shown(card.orbit, Field::PlayCount), None);
+}
+
+impl Card {
+    /// Adds an app that reads the same place to the destination, after the first.
+    fn with_app(&self, target: &str) {
+        let mut apps = self.vault.catalog.destination(self.destination).unwrap().apps;
+        apps.push(Request { target: target.into(), ..apps[0].clone() });
+        self.vault.catalog.set_apps(self.destination, &apps).unwrap();
+    }
+}
+
+#[test]
+fn changes_back_from_two_apps_that_read_one_list_count_its_plays_once() {
+    let card = remembered();
+    // Batocera reads ROCKNIX's list first.
+    card.with_app("batocera");
+    play(&card.card, LIST, "Kite.gba", "playcount", "3");
+    play(&card.card, LIST, "Orbit.gba", "favorite", "true");
+    let brought = card.bring();
+    assert_eq!((brought.favourites, brought.played, brought.cannot.len()), (1, 1, 0));
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
+    // One change for the whole destination.
+    let change = card.vault.catalog.last_change().unwrap().unwrap();
+    assert_eq!((change.action.as_str(), change.games), ("changes_back", 2));
+    assert_eq!(card.bring(), Brought::default());
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
+}
+
+#[test]
+fn changes_back_from_two_apps_with_lists_of_their_own_reads_each_game_in_one_of_them() {
+    let card = remembered();
+    card.with_app("es-de-linux");
+    // ES-DE keeps a count of its own, which is never added to ROCKNIX's.
+    let list = "ES-DE/gamelists/gba/gamelist.xml";
+    let entry = "<game><path>./Kite.gba</path><playcount>5</playcount></game>";
+    fixtures::write(&card.card, list, format!("<gameList>{entry}</gameList>").as_bytes());
+    play(&card.card, LIST, "Kite.gba", "playcount", "3");
+    assert_eq!(card.bring().played, 1);
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
+    play(&card.card, list, "Kite.gba", "playcount", "9");
+    assert_eq!(card.bring().played, 0);
+    assert_eq!(card.shown(card.kite, Field::PlayCount).as_deref(), Some("3"));
 }
 
 #[test]
@@ -387,6 +429,7 @@ fn changes_back_refuses_to_read_a_list_larger_than_any_real_one() {
     let card = remembered();
     let list = fs::File::options().write(true).open(card.card.join(LIST)).unwrap();
     list.set_len(300 << 20).unwrap();
-    let plan = planned(&card.vault, &update::request(&card.vault, card.destination).unwrap());
+    let request = update::requests(&card.vault, card.destination).unwrap().remove(0);
+    let plan = planned(&card.vault, &request);
     assert!(lists::read(&plan.places, LIST).is_err());
 }

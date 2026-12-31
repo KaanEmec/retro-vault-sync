@@ -1,4 +1,5 @@
 use super::*;
+use crate::destinations::{move_destination_here, recognise_destination};
 use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, plan_update, planned_files, start_export,
 };
@@ -10,7 +11,7 @@ use crate::report::{report, save_report};
 use crate::state::EVENT_PAUSE;
 use crate::system_files::{check_file, system_file_details, system_files};
 use crate::vault::open_vault;
-use engine::catalog::operations::{OperationKind, Reached, StopReason};
+use engine::catalog::operations::{OperationKind, OperationState, Reached, StopReason};
 use engine::export::destinations::remember_export;
 use engine::export::{Answer, Scope, State};
 use engine::locate::{Certainty, Wanted};
@@ -41,6 +42,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
         update: None,
         game_lists: Vec::new(),
         switch_on_lists: false,
+        apps: Vec::new(),
     }
 }
 
@@ -578,6 +580,130 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     let damaged = plan_update(&desk.app, destination).unwrap().update.unwrap();
     let unreadable = &damaged.changes_back.unreadable;
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
+}
+
+/// The card of `remembered_card` with RetroArch beside ES-DE.
+fn card_with_two_apps() -> (Desk, i64) {
+    let (desk, destination) = remembered_card();
+    let vault = desk.app.vault().unwrap();
+    let mut apps = vault.catalog.destination(destination).unwrap().apps;
+    // The root as the device names it, for the paths in the playlists.
+    let root_on_device = Some("/home/ada".into());
+    let retroarch = "retroarch-linux".into();
+    apps.push(engine::export::Request { target: retroarch, root_on_device, ..apps[0].clone() });
+    vault.catalog.set_apps(destination, &apps).unwrap();
+    (desk, destination)
+}
+
+/// The same request with a yes to every warning of its review, and of the reviews of its other
+/// apps.
+fn accepting(review: &crate::export::ExportPlan) -> ExportRequest {
+    let ids = |review: &crate::export::ExportPlan| {
+        review.warnings.iter().map(|warning| warning.id.clone()).collect::<Vec<_>>()
+    };
+    let mut request = review.request.clone();
+    request.accepted_risks = ids(review);
+    for (app, its) in request.apps.iter_mut().zip(&review.apps) {
+        app.accepted_risks = ids(its);
+    }
+    request
+}
+
+#[test]
+fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
+    let (desk, destination) = card_with_two_apps();
+    let list = first_list(&desk.path("card"));
+    let text = fs::read_to_string(&list).unwrap();
+    fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
+
+    let review = plan_update(&desk.app, destination).unwrap();
+    assert_eq!(review.target.id, "es-de-linux");
+    let [retroarch] = &review.apps[..] else { panic!("{:?}", review.apps.len()) };
+    assert_eq!(retroarch.target.id, "retroarch-linux");
+    assert_eq!(review.request.apps[0].target_id, "retroarch-linux");
+    assert!(retroarch.request.apps.is_empty() && retroarch.update.is_some());
+    // What came back is the destination's, once.
+    let back = &review.update.as_ref().unwrap().changes_back;
+    assert_eq!((back.favourites, back.played), (1, 0), "{back:?}");
+    let vault = desk.app.vault().unwrap();
+    let change = vault.catalog.last_change().unwrap().unwrap();
+    assert_eq!((change.action.as_str(), change.games), ("changes_back", 1));
+    // Each app's files can be looked at in its own review.
+    let files = planned_files(&desk.app, retroarch.id.clone(), State::New, 0, 100).unwrap();
+    assert!(files.rows.iter().all(|file| file.path.starts_with(".config/retroarch/")));
+    assert!(!files.rows.is_empty());
+
+    let review = plan_export(&desk.app, accepting(&review)).unwrap();
+    let all = std::iter::once(&review).chain(&review.apps);
+    let blockers: Vec<_> = all.flat_map(|one| &one.blockers).collect();
+    assert!(blockers.is_empty(), "{blockers:?}");
+    let started = start_export(&desk.app, review.id.clone()).unwrap();
+    desk.finished(started.id);
+    let exports: Vec<_> = operations::operations(&desk.app)
+        .unwrap()
+        .into_iter()
+        .filter(|one| one.kind == OperationKind::Export)
+        .collect();
+    // The first export to the card, then one for each app.
+    assert_eq!(exports.len(), 3, "{exports:?}");
+    assert!(exports.iter().all(|one| one.state == OperationState::Done), "{exports:?}");
+    assert!(exports.iter().all(|one| one.done_bytes == one.total_bytes), "{exports:?}");
+    let playlists = desk.path("card/.config/retroarch/playlists");
+    assert!(fs::read_dir(playlists).unwrap().count() > 0);
+    // The card is the destination's, and the next review has nothing to do.
+    let again = plan_update(&desk.app, destination).unwrap();
+    assert!(all_up_to_date(&again), "{:?} {:?}", again.files, again.apps[0].files);
+}
+
+/// Whether no app has a file to write.
+fn all_up_to_date(review: &crate::export::ExportPlan) -> bool {
+    let is_written = |one: &crate::export::ExportPlan| one.files["new"] + one.files["updated"] > 0;
+    !std::iter::once(review).chain(&review.apps).any(is_written)
+}
+
+#[test]
+fn an_update_refused_for_another_mark_on_the_card_offers_this_is_the_card() {
+    let (desk, destination) = remembered_card();
+    let card = desk.path("card");
+    let other_mark = |mark: &str| {
+        let vault = desk.app.vault().unwrap();
+        let token = vault.catalog.destination(destination).unwrap().token.unwrap();
+        let record = card.join(".retro-vault-sync/manifest.tsv");
+        let text = fs::read_to_string(&record).unwrap();
+        assert!(text.contains(&token));
+        fs::write(&record, text.replace(&token, mark)).unwrap();
+    };
+    other_mark("0123456789abcdef");
+    let refused = plan_update(&desk.app, destination).unwrap_err();
+    assert_eq!(refused.kind, "other_card", "{refused:?}");
+    super::shapes::check("ApiError", &refused);
+    let question = refused.card.clone().unwrap();
+    super::shapes::check("CardQuestion", &question);
+    assert_eq!((question.destination_id, &question.path), (destination, &card));
+    let found = recognise_destination(&desk.app, card.clone()).unwrap();
+    super::shapes::check("KnownPlace", &found);
+    assert_eq!((found.found, found.destination_id), ("copy", Some(destination)));
+    assert_eq!(found.name.as_deref(), Some("Card"));
+
+    // "This is the card".
+    let left = move_destination_here(&desk.app, destination, question.path.clone()).unwrap();
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(recognise_destination(&desk.app, card.clone()).unwrap().found, "remembered");
+    let review = plan_update(&desk.app, destination).unwrap();
+
+    // An update that stopped is asked about at once when it goes on.
+    let review = plan_export(&desk.app, accepting(&review)).unwrap();
+    let started = start_export(&desk.app, review.id).unwrap();
+    desk.finished(started.id);
+    let vault = desk.app.vault().unwrap();
+    let report = engine::export::report::Report::open(&vault.catalog, started.id).unwrap();
+    let report = report.unwrap();
+    vault.catalog.set_operation(started.id, OperationState::Interrupted, &report).unwrap();
+    other_mark("fedcba9876543210");
+    let refused = continue_operation(&desk.app, started.id).unwrap_err();
+    assert_eq!(refused.kind, "other_card", "{refused:?}");
+    assert_eq!(refused.card.unwrap().destination_id, destination);
+    assert!(!desk.app.is_copying());
 }
 
 #[test]

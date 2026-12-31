@@ -21,6 +21,7 @@ use engine::Error;
 use engine::catalog::game_lists::GameList;
 use engine::catalog::operations::Reached;
 use engine::catalog::search::SystemTotal;
+use engine::export::apps::{self, Together};
 use engine::export::changes_back::{self, Brought};
 use engine::export::journal::{self, Leftover};
 use engine::export::place;
@@ -72,6 +73,17 @@ pub struct ExportRequest {
     /// A yes to switching them on in the launcher's settings.
     #[serde(default)]
     pub switch_on_lists: bool,
+    /// The other apps at the destination, planned together with this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<ExportRequest>,
+}
+
+impl ExportRequest {
+    /// This app's request and those of the others, in order.
+    fn all(&self) -> Vec<ExportRequest> {
+        let first = ExportRequest { apps: Vec::new(), ..self.clone() };
+        std::iter::once(first).chain(self.apps.iter().cloned()).collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +126,10 @@ pub struct ExportPlan {
     pub game_lists: Vec<ExportList>,
     /// The launcher's settings file, when it doesn't show some of the chosen lists yet.
     pub switch: Option<ExportSwitch>,
+    /// The reviews of the other apps at the destination, which are written after this one, in
+    /// this order. `request.apps` has their requests.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<ExportPlan>,
 }
 
 #[derive(Debug, Serialize)]
@@ -292,12 +308,14 @@ pub struct ExportWarning {
     pub needs_answer: bool,
 }
 
-/// The export under review.
+/// The export under review, with a plan for each app.
 pub struct Planned {
-    id: String,
-    pub plan: Plan,
+    /// Of the review of each app, in the order of the plans.
+    ids: Vec<String>,
+    pub together: Together,
+    /// Of every app.
     blockers: Vec<Blocker>,
-    /// State of the library that the plan was made for.
+    /// State of the library that the plans were made for.
     changes: u64,
 }
 
@@ -317,22 +335,25 @@ pub fn export_total(app: &App, request: ExportRequest) -> Result<ExportTotal> {
 pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     let vault = app.vault()?;
     let changes = app.changes.load(Ordering::Relaxed);
-    let (plan, arcade_list) = request::make_plan(app, &vault, &request, &())?;
-    review(app, &vault, request, (plan, arcade_list), changes, None)
+    let requests = request.all();
+    let planned = request::make_plans(app, &vault, &requests, &())?;
+    review(app, &vault, requests, planned, changes, None)
 }
 
 /// Reviews the update of a remembered destination like any export, once what changed there is
-/// in the vault. Refused when the card at its place isn't the one that it was written to last.
-/// The plan is made again only when the vault changed.
+/// in the vault, with every app there. Refused when the card at its place isn't the one that it
+/// was written to last. The plans are made again only when the vault changed.
 pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
     let vault = app.vault()?;
-    let request = update::request(&vault, destination_id)?;
-    let request = ExportRequest { update: request.update.clone(), ..request::choices(request) };
+    let requests = update::requests(&vault, destination_id)?.into_iter().map(|request| {
+        ExportRequest { update: request.update.clone(), ..request::choices(request) }
+    });
+    let requests: Vec<ExportRequest> = requests.collect();
     let (planned, brought, changes) = app.run_task("update", |progress| {
         // Read before planning, so that a change made meanwhile isn't taken as in the plan.
         let changes = app.changes.load(Ordering::Relaxed);
-        let planned = request::make_plan(app, &vault, &request, progress)?;
-        let brought = changes_back::from_plan(&vault, &planned.0, progress)?;
+        let planned = request::make_plans(app, &vault, &requests, progress)?;
+        let brought = changes_back::from_plans(&vault, &planned.0.plans, progress)?;
         if !brought.changed_vault() {
             return Ok((planned, brought, changes));
         }
@@ -341,27 +362,56 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         let changes = app.changes.load(Ordering::Relaxed);
         // A large plan takes gigabytes, so the old one goes first.
         drop(planned);
-        Ok((request::make_plan(app, &vault, &request, progress)?, brought, changes))
+        Ok((request::make_plans(app, &vault, &requests, progress)?, brought, changes))
     })?;
-    review(app, &vault, request, planned, changes, Some(brought))
+    review(app, &vault, requests, planned, changes, Some(brought))
 }
 
-/// What the window shows of a plan. It keeps the plan for the export.
+/// What the window shows of the plans: the review of the first app, with those of the others in
+/// it. It keeps the plans for the export.
 fn review(
     app: &App,
     vault: &Vault,
-    request: ExportRequest,
-    (plan, arcade_list): (Plan, ArcadeList),
+    mut requests: Vec<ExportRequest>,
+    (together, arcade_list): (Together, ArcadeList),
     changes: u64,
     brought: Option<Brought>,
 ) -> Result<ExportPlan> {
+    let (mut reviews, mut ids, mut all) = (Vec::new(), Vec::new(), Vec::new());
+    for plan in &together.plans {
+        // The plans have an order of their own, with the apps that start games by their whole
+        // paths last.
+        let at = requests.iter().position(|request| request.target_id == plan.target.id);
+        let request = requests.remove(at.ok_or_else(|| refused("An app wasn't planned."))?);
+        let (review, blockers) =
+            review_of(app, vault, request, plan, &arcade_list, brought.clone())?;
+        ids.push(review.id.clone());
+        all.extend(blockers);
+        reviews.push(review);
+    }
+    let mut first = reviews.remove(0);
+    first.request.apps = reviews.iter().map(|review| review.request.clone()).collect();
+    first.apps = reviews;
+    *lock(&app.planned) = Some(Arc::new(Planned { ids, together, blockers: all, changes }));
+    Ok(first)
+}
+
+/// The review of one app's plan, and what blocks it.
+fn review_of(
+    app: &App,
+    vault: &Vault,
+    request: ExportRequest,
+    plan: &Plan,
+    arcade_list: &ArcadeList,
+    brought: Option<Brought>,
+) -> Result<(ExportPlan, Vec<Blocker>)> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
-    let blockers = blockers(app, &plan, &request.accepted_risks);
+    let blockers = blockers(app, plan, &request.accepted_risks);
     let rows = system_files::rows(vault, Some(&plan.target))?;
     let warnings: Vec<ExportWarning> =
-        plan.checks.warnings.iter().map(|found| warning(&plan, found, &rows)).collect();
-    let conflicts: Vec<Conflict> = conflicts(&plan).collect();
+        plan.checks.warnings.iter().map(|found| warning(plan, found, &rows)).collect();
+    let conflicts: Vec<Conflict> = conflicts(plan).collect();
     let answer = ExportPlan {
         id: id.clone(),
         outcome: if !blockers.is_empty() {
@@ -374,7 +424,7 @@ fn review(
             "warnings"
         },
         blockers: blockers.clone(),
-        notices: notices(&plan),
+        notices: notices(plan),
         target: target(&plan.target),
         games: plan.included().count(),
         new_games: plan.included().filter(|game| game.is_new).count(),
@@ -390,8 +440,8 @@ fn review(
                 free_bytes: on.space.free,
             })
             .collect(),
-        systems: systems(&plan, vault.catalog.totals()?),
-        media: media(&plan),
+        systems: systems(plan, vault.catalog.totals()?),
+        media: media(plan),
         system_files: plan
             .files
             .iter()
@@ -403,31 +453,35 @@ fn review(
             plan.files.iter().filter(|f| f.renamed_from.is_some()).count(),
         ),
         warnings,
-        covers: covers::covers(vault, &plan)?,
+        covers: covers::covers(vault, plan)?,
         not_known: plan
             .checks
             .not_known
             .iter()
             .map(|one| NotKnown { text: one.text.clone(), games: one.games.len() })
             .collect(),
-        arcade_list: plan.games.iter().any(|game| has_sets(&game.system)).then_some(arcade_list),
+        arcade_list: plan
+            .games
+            .iter()
+            .any(|game| has_sets(&game.system))
+            .then(|| arcade_list.clone()),
         files: State::ALL.iter().map(|state| (state.as_str(), plan.count(*state))).collect(),
         conflicts,
         update: request
             .update
             .as_ref()
-            .map(|update| update_of(vault, &plan, update, brought.unwrap_or_default()))
+            .map(|update| update_of(vault, plan, update, brought.unwrap_or_default()))
             .transpose()?,
-        game_lists: game_lists(&plan, vault.catalog.game_lists()?),
+        game_lists: game_lists(plan, vault.catalog.game_lists()?),
         switch: plan.switch.as_ref().map(|switch| ExportSwitch {
             place: plan.places.shown(&switch.path),
             names: switch.names.clone(),
             is_there: switch.is_there,
         }),
         request,
+        apps: Vec::new(),
     };
-    *lock(&app.planned) = Some(Arc::new(Planned { id, plan, blockers, changes }));
-    Ok(answer)
+    Ok((answer, blockers))
 }
 
 fn update_of(
@@ -669,20 +723,28 @@ fn warning(plan: &Plan, warning: &Warning, rows: &[Row]) -> ExportWarning {
     }
 }
 
-fn planned(app: &App, id: &str) -> Result<Arc<Planned>> {
-    let planned = lock(&app.planned).clone().filter(|planned| planned.id == id);
-    planned.ok_or_else(|| ApiError::new("invalid", "This plan is no longer open."))
+/// The plans under review, and the position of the app whose review has this id.
+fn planned(app: &App, id: &str) -> Result<(Arc<Planned>, usize)> {
+    let planned = lock(&app.planned).clone();
+    let found = planned.and_then(|planned| {
+        let at = planned.ids.iter().position(|one| one == id)?;
+        Some((planned, at))
+    });
+    found.ok_or_else(|| ApiError::new("invalid", "This plan is no longer open."))
 }
 
 pub fn warning_games(app: &App, plan_id: String, warning_id: String) -> Result<Vec<i64>> {
-    let planned = planned(app, &plan_id)?;
-    let warning = planned.plan.checks.warnings.iter().find(|one| one.id() == warning_id);
+    let (planned, at) = planned(app, &plan_id)?;
+    let warnings = &planned.together.plans[at].checks.warnings;
+    let warning = warnings.iter().find(|one| one.id() == warning_id);
     let warning = warning.ok_or_else(|| ApiError::new("invalid", "This warning is gone."))?;
     Ok(warning.games.clone())
 }
 
+/// Writes the plans of every app under review, one after another, each as an export of its own
+/// in Activity. The review of any of them starts all.
 pub fn start_export(app: &Arc<App>, plan_id: String) -> Result<Operation> {
-    let planned = planned(app, &plan_id)?;
+    let (planned, _) = planned(app, &plan_id)?;
     if app.changes.load(Ordering::Relaxed) != planned.changes {
         return Err(refused("The library changed. Review the export again."));
     }
@@ -690,21 +752,43 @@ pub fn start_export(app: &Arc<App>, plan_id: String) -> Result<Operation> {
     if planned.blockers.iter().any(|blocker| *blocker != Blocker::Busy) {
         return Err(refused("The export isn't ready yet."));
     }
-    let plan = &planned.plan;
-    let reached = Reached {
-        games: plan.included().count() as u64,
-        total: plan.size(|file| plan.is_written(file)),
-        ..Reached::default()
-    };
+    let first = &planned.together.plans[0];
     let for_copy = planned.clone();
-    let begin = |vault: &Vault| Ok((journal::begin(vault, plan)?, reached));
+    let begin = |vault: &Vault| Ok((journal::begin(vault, first)?, reached(first)));
     operations::start(app, begin, move |vault, id, copy: &Copy| {
-        write::run(vault, for_copy.plan.clone(), id, copy)?;
+        let mut first = Some(id);
+        // The next app's export gets its number once the one before is done.
+        let mut begin = |plan: &Plan| match first.take() {
+            Some(id) => Ok(id),
+            None => {
+                let id = journal::begin(vault, plan)?;
+                copy.next(vault, id, reached(plan));
+                Ok(id)
+            }
+        };
+        apps::write_with(vault, for_copy.together.clone(), &mut begin, copy)?;
         Ok(())
     })
 }
 
+/// What an export of this plan will have done.
+fn reached(plan: &Plan) -> Reached {
+    Reached {
+        games: plan.included().count() as u64,
+        total: plan.size(|file| plan.is_written(file)),
+        ..Reached::default()
+    }
+}
+
 pub fn resume(app: &Arc<App>, operation: i64) -> Result<Operation> {
+    // Another card at a remembered destination's place is a question for the person, at once.
+    // Anything else the copy meets as it goes on, and Activity names it.
+    let checked = app.read(|vault| Ok(journal::check_card(vault, operation)?));
+    if let Err(error) = checked
+        && error.card.is_some()
+    {
+        return Err(error);
+    }
     operations::go_on(app, operation, |vault, id, copy: &Copy| {
         write::resume(vault, id, copy)?;
         Ok(())

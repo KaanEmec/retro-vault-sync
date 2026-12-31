@@ -75,6 +75,13 @@ pub(super) fn ready(vault: &Vault, plan: &Plan) -> Result<()> {
     check_closed(&plan.target.close)
 }
 
+/// Fails as going on would when the card at the place of a remembered destination isn't the one
+/// that it was written to last, so that the person can be asked before anything starts again.
+pub fn check_card(vault: &Vault, operation: i64) -> Result<()> {
+    let stored = open(vault, operation, &UNFINISHED)?;
+    super::update::check_card(vault, &stored.request)
+}
+
 /// The export with this number, if it is in one of these states.
 pub(super) fn open(vault: &Vault, operation: i64, states: &[OperationState]) -> Result<Stored> {
     let (found, stored, _) = vault.catalog.operation(operation)?;

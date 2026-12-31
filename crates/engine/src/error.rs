@@ -26,6 +26,12 @@ pub enum Error {
     AlreadyOpen,
     #[error("{0}")]
     Refused(String),
+    /// The card at a remembered destination's place carries this vault's mark, but not that of
+    /// the destination's last export. A mark is random, so nothing tells an older card from a
+    /// newer one or a copy. The person can say that it is the card
+    /// ([`crate::export::destinations::move_here`] with `folder`).
+    #[error("{message}")]
+    OtherCard { destination: i64, folder: PathBuf, message: String },
     #[error("{0}")]
     Invalid(String),
     /// A request online would have sent a path or a name that the person didn't agree to send.

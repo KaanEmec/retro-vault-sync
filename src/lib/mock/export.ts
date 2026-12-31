@@ -11,6 +11,8 @@ type ExportApi = Pick<
   | 'drives'
   | 'inspectDestination'
   | 'exportTargets'
+  | 'recogniseDestination'
+  | 'moveDestinationHere'
   | 'exportFolders'
   | 'exportTotal'
   | 'planExport'
@@ -271,6 +273,9 @@ export function exportApi(world: World): ExportApi {
   }
 
   const find = (id: string) => plans.get(id) ?? fail('invalid', `There is no plan ${id}`)
+  const destinationOf = (id: number) =>
+    world.destinations.find((one) => one.id === id) ??
+    fail('refused', 'This destination is no longer remembered.')
 
   return {
     drives: async () => [...world.drives],
@@ -295,6 +300,21 @@ export function exportApi(world: World): ExportApi {
       }
     },
     exportTargets: async () => targets,
+    async recogniseDestination(path) {
+      const found = world.destinations.find((destination) => destination.path === path)
+      return {
+        found: !found ? 'new' : found.otherMark ? 'copy' : 'remembered',
+        destinationId: found?.id ?? null,
+        name: found?.name ?? null,
+      }
+    },
+    async moveDestinationHere(id, path) {
+      const found = destinationOf(id)
+      const other = world.destinations.find((one) => one.path === path && one.id !== id)
+      if (other) fail('refused', `this place is remembered already, as ${other.name}`)
+      Object.assign(found, { path, otherMark: false })
+      return []
+    },
     async exportFolders(targetId, path, chosen) {
       const target = targets.find((target) => target.id === targetId)
       const parts = Object.entries(partsOf[target?.product ?? ''] ?? {})
@@ -320,8 +340,35 @@ export function exportApi(world: World): ExportApi {
       return { games: ready.length, bytes }
     },
     planExport: async (request) => plan(request),
-    // The mock remembers no destination.
-    planUpdate: async () => fail('refused', 'This destination is no longer remembered.'),
+    async planUpdate(id) {
+      const { name, path, targetId, otherMark } = destinationOf(id)
+      if (otherMark) {
+        const message = `The mark on this card differs from the one of ${name}'s last export.`
+        fail('other_card', message, { destinationId: id, path })
+      }
+      const request: T.ExportRequest = {
+        path,
+        targetId,
+        scope: {
+          systems: [...new Set(world.games.map((game) => game.system))],
+          added: [],
+          removed: [],
+        },
+        media: [...all],
+        answers: [],
+        acceptedRisks: [],
+        update: { destination: id, remove: [] },
+      }
+      const changesBack = { favourites: 0, played: 0, questions: 0, cannot: [], unreadable: [] }
+      const update = {
+        destination: name,
+        addedGames: 0,
+        changedGames: 0,
+        leftOver: [],
+        changesBack,
+      }
+      return { ...plan(request), update }
+    },
     async plannedFiles(id, state, offset, limit) {
       const { plan, added, kept } = find(id)
       const file = (game: MockGame, reason: string | null = null): T.PlannedFile => ({
