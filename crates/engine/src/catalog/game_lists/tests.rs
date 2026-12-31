@@ -184,6 +184,11 @@ fn a_game_moves_to_its_new_place_and_only_those_between_move() {
     assert_eq!(catalog.list_games(list).unwrap(), [e, c, d, a]);
     assert!(matches!(catalog.move_in_list(list, a, 4), Err(Error::Invalid(_))));
     assert!(refused(catalog.move_in_list(list, ids[1], 0)));
+    // A place beyond what SQLite counts must not wrap round to the top.
+    for to in [i64::MAX as u64 + 1, u64::MAX] {
+        assert!(matches!(catalog.move_in_list(list, a, to), Err(Error::Invalid(_))));
+    }
+    assert_eq!(catalog.list_games(list).unwrap(), [e, c, d, a]);
 }
 
 #[test]

@@ -144,12 +144,13 @@ impl Catalog {
                 release,
             )?
             .ok_or_else(|| Error::Refused("the game isn't in this list".into()))?;
+            let no_place = || Error::Invalid("the list has no such place".into());
             let to = at(
                 "SELECT position FROM list_games WHERE list_id = ?1
                  ORDER BY position LIMIT 1 OFFSET ?2",
-                to as i64,
+                i64::try_from(to).map_err(|_| no_place())?,
             )?
-            .ok_or_else(|| Error::Invalid("the list has no such place".into()))?;
+            .ok_or_else(no_place)?;
             let (low, high, step) = if to > from { (from + 1, to, -1) } else { (to, from - 1, 1) };
             self.execute(
                 "UPDATE list_games SET position = position + ?4
