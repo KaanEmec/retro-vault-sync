@@ -12,6 +12,7 @@ use crate::model::{ExportGame, Field, Note};
 use crate::names;
 use crate::paths::{file_name, file_stem, resolve};
 use crate::rules::Target;
+use crate::systems;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PLATFORMS: &str = "Data/Platforms.xml";
@@ -253,7 +254,8 @@ pub(super) fn lists(out: &mut Output, games: &[&ExportGame]) {
         let is_it = |name: &str| launchbox::file_name(name).eq_ignore_ascii_case(folder);
         let row = platform_names.iter().find(|name| is_it(name));
         // The folder's name lacks characters such as `/`.
-        let mut known = launchbox::platforms().iter().map(|platform| platform.name);
+        let known = launchbox::platforms().iter().map(|platform| platform.name);
+        let mut known = known.chain(systems::all().iter().map(|system| system.name));
         let name = row.map(String::as_str).or_else(|| known.find(|name| is_it(name)));
         let name = name.unwrap_or(folder);
         let emulator = emulators.as_ref().and_then(|rows| emulator(rows, name));

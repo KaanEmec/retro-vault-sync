@@ -1,5 +1,5 @@
 use super::*;
-use crate::names;
+use crate::{names, rules};
 use std::collections::HashSet;
 
 /// `es_de` and `launchbox_platform` of the platform ID table in the research notes, whose
@@ -124,14 +124,30 @@ fn an_alternate_name_of_another_console_leads_to_that_one_or_is_asked() {
     }
 }
 
+/// The folder table is built from `platforms.tsv` by a script.
 #[test]
 fn an_export_uses_launchbox_s_own_name() {
-    assert_eq!(platform_name("psx"), Some("Sony Playstation"));
-    assert_eq!(platform_name("neogeo"), Some("SNK Neo Geo AES"));
-    assert_eq!(platform_name("msx2"), Some("Microsoft MSX2"));
-    assert_eq!(platform_name("megadrive"), Some("Sega Genesis"));
-    assert_eq!(platform_name("fpinball"), None);
-    assert_eq!(file_name("Dragon 32/64"), "Dragon 32_64");
+    let set = systems::folders("launchbox").unwrap();
+    let folder = |system: &str| set.for_system(system).unwrap().name;
+    assert_eq!(folder("psx"), "Sony Playstation");
+    assert_eq!(folder("neogeo"), "SNK Neo Geo AES");
+    assert_eq!(folder("msx2"), "Microsoft MSX2");
+    assert_eq!(folder("megadrive"), "Sega Genesis");
+    assert_eq!(folder("dragon32"), "Dragon 32_64");
+    assert_eq!(folder("cps2"), "Arcade");
+    for console in systems::all() {
+        let known = platforms().iter().find(|platform| platform.system == Some(console.id));
+        let own = set.for_system(console.id).unwrap();
+        match known {
+            Some(platform) => assert_eq!(own.name, file_name(platform.name)),
+            // LaunchBox takes a platform of any name, and an import finds the console again.
+            None if own.note.is_empty() => {
+                assert_eq!(own.name, file_name(console.name));
+                assert_eq!(system(console.name, None).map(|found| found.id), Some(console.id));
+            }
+            None => {}
+        }
+    }
 }
 
 #[test]
@@ -154,22 +170,22 @@ fn no_image_type_is_without_a_vault_kind_or_other() {
 
 #[test]
 fn an_export_puts_each_kind_into_launchbox_s_main_type() {
-    let expected = [
-        (MediaType::Cover, Some("Box - Front")),
-        (MediaType::BackCover, Some("Box - Back")),
-        (MediaType::Box3d, Some("Box - 3D")),
-        (MediaType::PhysicalMedia, Some("Cart - Front")),
-        (MediaType::Screenshot, Some("Screenshot - Gameplay")),
-        (MediaType::TitleScreen, Some("Screenshot - Game Title")),
-        (MediaType::Logo, Some("Clear Logo")),
-        (MediaType::Marquee, Some("Arcade - Marquee")),
-        (MediaType::Fanart, Some("Fanart - Background")),
-        (MediaType::Mix, None),
-        (MediaType::Bezel, None),
-        (MediaType::Map, None),
-    ];
-    for (kind, image) in expected {
-        assert_eq!(image_type(kind), image, "{kind}");
+    let target = rules::get("launchbox").unwrap();
+    for kind in MediaType::ALL {
+        let slot = target.media.iter().find(|slot| slot.from == [*kind]);
+        let image = IMAGES.iter().find(|(_, of_type)| of_type == kind).map(|(name, _)| *name);
+        match kind {
+            MediaType::Video => assert_eq!(slot.unwrap().name, "Videos"),
+            MediaType::Manual => assert_eq!(slot.unwrap().name, "Manuals"),
+            // Only what LaunchBox doesn't show is among the others.
+            MediaType::Other => assert!(slot.is_none()),
+            _ => {
+                assert_eq!(slot.map(|slot| slot.name.as_str()), image, "{kind}");
+                let folder =
+                    image.map(|image| format!("Images/{{folder}}/{image}/{{title}}-01.{{ext}}"));
+                assert_eq!(slot.map(|slot| slot.path.clone()), folder, "{kind}");
+            }
+        }
     }
 }
 
@@ -202,8 +218,6 @@ fn every_region_folder_has_a_vault_region() {
 
 #[test]
 fn a_title_becomes_a_file_name_with_a_number() {
-    assert_eq!(media_name("Vampire's Voyage: Dawn", 1), "Vampire_s Voyage_ Dawn-01");
-    assert_eq!(media_name("Orbit", 12), "Orbit-12");
     assert_eq!(file_name("Ultima V: Rise"), "Ultima V_ Rise");
     assert_eq!(file_name("Who? / What*"), "Who_ _ What_");
     assert_eq!(file_name("A<>B\"C|D\\E\u{7}"), "A_B_C_D_E_");

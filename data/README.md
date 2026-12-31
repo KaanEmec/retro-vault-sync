@@ -133,7 +133,7 @@ Paths start at the export root, the folder or card that a person chooses. The fi
 | `{stem}` | `Voyage`. A folder that stands for a game keeps its type: `Orbit.m3u` |
 | `{file}` | `Voyage.chd` |
 | `{ext}` | `png`, the type of the written file |
-| `{title}` | The title with characters such as `&` and `:` replaced by `_`. For Steam ROM Manager, the title that Steam shows |
+| `{title}` | The title with characters such as `&` and `:` replaced by `_`. For Steam ROM Manager, the title that Steam shows. For LaunchBox, the name that it looks for, with the ID of a game whose title others have too |
 | `{libretro}` | `Sony - PlayStation`, the console in the libretro database |
 
 A few targets have their own: `{catalogue}` a console in muOS, `{tag}` the short name in a MinUI folder.

@@ -172,6 +172,21 @@ fn a_new_platform_gets_its_games_its_row_and_its_parent() {
     assert_eq!(written["Data/Emulators.xml"], files["Data/Emulators.xml"]);
 }
 
+/// The name of its file can't have the `/`.
+#[test]
+fn a_platform_keeps_the_characters_that_its_file_name_lacks() {
+    for (system, folder, name) in
+        [("dragon32", "Dragon 32_64", "Dragon 32/64"), ("piece", "P_ECE", "P/ECE")]
+    {
+        let game =
+            ExportGame { system: system.into(), folder: folder.into(), ..game("Orbit.cas", &[]) };
+        let written = after(&Files::new(), &[game]);
+        let list = &written[&format!("Data/Platforms/{folder}.xml")];
+        assert!(list.contains(&format!("<Platform>{name}</Platform>")), "{list}");
+        assert!(written["Data/Platforms.xml"].contains(&format!("<Name>{name}</Name>")));
+    }
+}
+
 #[test]
 fn a_date_that_is_not_complete_is_left_out_and_never_replaces_a_complete_one() {
     let files = there(&[(LIST, EDITED), ("Data/Platforms.xml", PLATFORMS)]);
