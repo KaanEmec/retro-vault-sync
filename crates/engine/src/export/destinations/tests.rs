@@ -3,6 +3,7 @@ use crate::backup;
 use crate::catalog::MIGRATIONS;
 use crate::catalog::destinations::Waiting;
 use crate::catalog::edits::Edit;
+use crate::catalog::files::Status;
 use crate::export::journal::begin;
 use crate::export::place::Part;
 use crate::export::testing::{on_device, planned, single, whole, write};
@@ -295,6 +296,9 @@ fn rules_find_the_games_of_a_console_a_tag_and_a_list_and_follow_a_renamed_tag()
     let choice = Choice { rules, added: vec![], removed: vec![orbit] };
     catalog.set_choice(id, &choice).unwrap();
     assert_eq!(titles(&vault, id), ["Comet", "Kite"]);
+    // What waits is counted by the same rules, against Kite and Orbit of the last export.
+    let waiting = |added, gone| Waiting { added, gone, changed: 0 };
+    assert_eq!(catalog.waiting(id).unwrap(), waiting(1, 1));
 
     catalog.rename_tag("Trip", "Holiday").unwrap();
     let rules = catalog.destination(id).unwrap().choice.rules;
@@ -304,8 +308,15 @@ fn rules_find_the_games_of_a_console_a_tag_and_a_list_and_follow_a_renamed_tag()
         .set_choice(id, &Choice { removed: vec![], ..catalog.destination(id).unwrap().choice })
         .unwrap();
     assert_eq!(titles(&vault, id), ["Comet", "Kite", "Orbit"]);
+    assert_eq!(catalog.waiting(id).unwrap(), waiting(1, 0));
     catalog.set_choice(id, &Choice { rules: rules[..2].to_vec(), ..Choice::default() }).unwrap();
     assert_eq!(titles(&vault, id), ["Comet"], "a deleted list has no games");
+    assert_eq!(catalog.waiting(id).unwrap(), waiting(1, 2));
+    catalog.edit(&[kite], Field::Favorite, &Edit::Set("true".into())).unwrap();
+    catalog.set_choice(id, &Choice { rules: vec![Rule::Favourites], ..Choice::default() }).unwrap();
+    assert_eq!(titles(&vault, id), ["Kite"]);
+    // Kite's favourite mark is written there, too.
+    assert_eq!(catalog.waiting(id).unwrap(), Waiting { changed: 1, ..waiting(0, 1) });
 }
 
 #[test]
@@ -559,4 +570,103 @@ fn an_update_of_two_apps_waits_until_the_last_app_finished() {
     let (plan, second) = plans.next().unwrap();
     run(&vault, plan, second, &()).unwrap();
     assert_eq!(waiting(), 0);
+}
+
+#[test]
+fn only_what_an_export_writes_marks_a_game_changed_and_not_where_it_came_back_from() {
+    let (dir, vault, _card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let second = dir.path().join("two");
+    fs::create_dir_all(&second).unwrap();
+    let (copy, _) = remember_copy(&vault, id, &second, "Travel").unwrap();
+    let waiting = |added, gone, changed| Waiting { added, gone, changed };
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = |id: i64| vault.catalog.releases(&[id]).unwrap()[0].title().to_string();
+    let find = |name: &str| *games.iter().find(|game| title(**game) == name).unwrap();
+    let (kite, orbit) = (find("Kite"), find("Orbit"));
+
+    // A derived index and the condition of a file write nothing new.
+    vault.catalog.rebuild_search().unwrap();
+    let file = vault.catalog.releases(&[kite]).unwrap()[0].parts[0].file.clone().unwrap();
+    vault.catalog.set_status(&[file.id], Status::Missing).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 0, 0));
+    assert_eq!(vault.catalog.destinations_waiting().unwrap(), 0);
+
+    // What came back from the Handheld is there already, and goes only to Travel.
+    let back = [(kite, Field::Favorite, "true".into())];
+    vault.catalog.bring_back(id, &back, &[], &[]).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 0, 0));
+    assert_eq!(vault.catalog.waiting(copy).unwrap(), waiting(0, 0, 1));
+    assert_eq!(vault.catalog.destinations_waiting().unwrap(), 1);
+
+    // A game deleted from the vault is one to take away.
+    vault.catalog.remove(&[orbit], &[]).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 1, 0));
+    assert_eq!(vault.catalog.destinations_waiting().unwrap(), 2);
+}
+
+#[test]
+fn an_update_counts_and_keeps_its_choice_only_once_it_was_written_without_a_failed_file() {
+    let (_dir, vault, _card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let lantern = single(&vault, "gba", "Lantern", "gba");
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = |id: i64| vault.catalog.releases(&[id]).unwrap()[0].title().to_string();
+    let orbit = *games.iter().find(|game| title(**game) == "Orbit").unwrap();
+    let removed = || vault.catalog.destination(id).unwrap().choice.removed;
+
+    // The review took Orbit out. Begun, nothing is kept yet.
+    let mut request = crate::export::update::requests(&vault, id).unwrap().remove(0);
+    request.scope.removed.push(orbit);
+    let plan = planned(&vault, &request);
+    let begun = begin(&vault, &plan).unwrap();
+    assert!(removed().is_empty());
+
+    // Lantern's file left the vault meanwhile, so it fails, and Lantern still waits.
+    let file = vault.catalog.releases(&[lantern]).unwrap()[0].parts[0].file.clone().unwrap();
+    let place = vault.resolve(&file.path).unwrap();
+    let bytes = fs::read(&place).unwrap();
+    fs::remove_file(&place).unwrap();
+    assert_eq!(run(&vault, plan, begun, &()).unwrap().failed.len(), 1);
+    assert_eq!(vault.catalog.waiting(id).unwrap().added, 1);
+    assert!(removed().is_empty());
+
+    // Once all of it is written, nothing waits and the choice is kept.
+    fs::write(&place, bytes).unwrap();
+    crate::export::write::resume(&vault, begun, &()).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), Waiting::default());
+    assert_eq!(removed(), [orbit]);
+}
+
+#[test]
+fn this_is_the_card_in_a_report_takes_the_mark_of_that_export_not_of_the_card_there_now() {
+    let (dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let older = dir.path().join("older");
+    copy_tree(&card, &older);
+    copy_tree(&card, &dir.path().join("oldest"));
+    export_again(&vault, &card, "Meteor");
+    // The older copy gets an export once, whose report asks.
+    fs::rename(&card, dir.path().join("newer")).unwrap();
+    fs::rename(&older, &card).unwrap();
+    assert_eq!(card_of(&vault, id), Card::OtherMark);
+    let (once, _) =
+        write(&vault, planned(&vault, &whole("es-de-linux", &card, &["gba"])), &()).unwrap();
+    let written = token(&card);
+
+    // Before the answer, the oldest copy is plugged in at the place.
+    fs::rename(&card, dir.path().join("written")).unwrap();
+    fs::rename(dir.path().join("oldest"), &card).unwrap();
+    move_to_export(&vault, id, once).unwrap();
+    assert_eq!(vault.catalog.destination(id).unwrap().token, written);
+    assert_eq!(card_of(&vault, id), Card::OtherMark);
+    fs::remove_dir_all(&card).unwrap();
+    fs::rename(dir.path().join("written"), &card).unwrap();
+    assert_eq!(card_of(&vault, id), Card::Ready);
+    // Only an export to its place.
+    let elsewhere = dir.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let (there, _) =
+        write(&vault, planned(&vault, &whole("es-de-linux", &elsewhere, &["gba"])), &()).unwrap();
+    assert!(matches!(move_to_export(&vault, id, there), Err(Error::Refused(_))));
 }

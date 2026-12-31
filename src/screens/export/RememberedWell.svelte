@@ -29,6 +29,15 @@
     <Notice icon="drive" tone="warn" title={words.awayTitle(card)} text={words.awayText(one.name)}>
       <Button kind="link" onclick={() => (task.dialog = 'move')}>{words.elsewhere}</Button>
     </Notice>
+  {:else if one.card === 'no_record'}
+    <Notice
+      icon="sd"
+      tone="warn"
+      title={words.noRecordTitle(card)}
+      text={words.noRecordText(card, one.name)}
+    >
+      <Button kind="link" onclick={() => (task.dialog = 'move')}>{words.elsewhere}</Button>
+    </Notice>
   {:else if one.card === 'no_mark'}
     <Notice
       icon="sd"
@@ -66,7 +75,7 @@
       <Button
         kind="primary"
         icon="arrow"
-        disabled={one.card === 'away'}
+        disabled={one.card === 'away' || one.card === 'no_record'}
         onclick={() => task.reviewUpdate()}
       >
         {words.reviewUpdate}

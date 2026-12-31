@@ -41,8 +41,10 @@ pub enum Found {
 pub enum Card {
     /// The card of its last export, which an update can write to.
     Ready,
-    /// Not connected, or the place holds no record of this vault.
+    /// Not connected.
     Away,
+    /// Connected, without a record of this vault: another card, or one that was set up again.
+    NoRecord,
     /// This vault's record with another mark: a copy, or the card was updated from elsewhere.
     OtherMark,
     /// This vault's record from before marks (D-90).
@@ -60,7 +62,7 @@ pub fn card(vault: &Vault, destination: &Destination) -> Card {
             Some(_) => Card::OtherMark,
             None => Card::NoMark,
         },
-        _ => Card::Away,
+        _ => Card::NoRecord,
     }
 }
 
@@ -128,6 +130,33 @@ pub fn move_here(vault: &Vault, destination: i64, folder: &Path) -> Result<Vec<P
         _ => None,
     };
     vault.catalog.move_destination(destination, &here, folder, token.as_deref())
+}
+
+/// The person says, in the report of an export to the place of a remembered destination, that its
+/// card is the destination. The destination takes the mark that this export wrote and its drive,
+/// not whatever card is at the place now, so that an older copy plugged in later can't take it.
+pub fn move_to_export(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
+    let (found, stored, _) = vault.catalog.operation(operation)?;
+    if found.kind != OperationKind::Export {
+        return Err(Error::Refused("only an export has a card".into()));
+    }
+    if !matches!(found.state, OperationState::Done | OperationState::Partial) {
+        return Err(Error::Refused("only an export that finished wrote its mark".into()));
+    }
+    let Stored { request, identity, token, .. } = serde_json::from_value(stored)
+        .map_err(|e| Error::Invalid(format!("the export can't be read: {e}")))?;
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        let old = catalog.destination(destination)?;
+        if old.root != request.root {
+            return Err(Error::Refused(format!("this export went elsewhere than {}", old.name)));
+        }
+        let now = drive::volume(&request.root).ok().filter(|now| now.id == identity.volume);
+        let mount = now.map_or(old.volume.mount, |now| now.mount);
+        let volume = Volume { id: identity.volume, mount };
+        catalog.move_destination(destination, &volume, &request.root, token.as_deref())?;
+        Ok(())
+    })
 }
 
 /// Adds the app of an export in Activity to the remembered destination at the same place, such

@@ -212,18 +212,22 @@
           />
         {/if}
         {#if task.target}<small>{triedText(task.target)}</small>{/if}
-        {#if task.rememberedHere}
-          {const here = $derived(task.rememberedHere)}
-          <Notice
-            icon={task.hasApp ? 'warn' : 'stack'}
-            tone={task.hasApp ? 'warn' : 'plain'}
-            role="status"
-            title={text.remembered.here(task.placeName(here.path), here.name)}
-            text={task.hasApp
-              ? text.remembered.hasApp(here.name, task.target?.productName ?? '')
-              : text.remembered.hereText(here.name)}
-          />
-        {/if}
+        <!-- There before its text, so that screen readers say the text when it comes. -->
+        <div aria-live="polite">
+          {#if task.rememberedHere}
+            {const here = $derived(task.rememberedHere)}
+            <Notice
+              icon={task.hasApp ? 'warn' : 'stack'}
+              tone={task.hasApp ? 'warn' : 'plain'}
+              title={text.remembered.here(task.placeName(here.path), here.name)}
+              text={task.isBlankHere
+                ? text.remembered.blankText(task.placeName(here.path), here.name)
+                : task.hasApp
+                  ? text.remembered.hasApp(here.name, task.target?.productName ?? '')
+                  : text.remembered.hereText(here.name)}
+            />
+          {/if}
+        </div>
         {#if task.folders?.length && !task.refusal}<Folders folders={task.folders} />{/if}
         <div class="actions">
           <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>

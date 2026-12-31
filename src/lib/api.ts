@@ -77,6 +77,9 @@ export interface Api {
   changeSystem(gameIds: number[], system: string): Promise<void>
   /** Takes `LibrarySummary.lastChange` back. */
   undoChange(): Promise<void>
+  /** Takes back what came back before the review of an update, by `ChangesBack.change`. Refused
+   *  once another change came after it. */
+  undoChangesBack(changeId: number): Promise<void>
   removalPreview(gameIds: number[]): Promise<T.RemovalPreview>
   removeGames(gameIds: number[]): Promise<void>
 
@@ -157,8 +160,12 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
-  /** Every remembered destination with what waits for it, counted from the vault alone. */
+  /** Every remembered destination with what waits for it, counted from the vault alone, and
+   *  whether its card is there. */
   rememberedDestinations(): Promise<T.Remembered[]>
+  /** How many remembered destinations have something waiting, counted from the vault alone.
+   *  Reads no card, so it is quick enough for the header. */
+  destinationsWaiting(): Promise<number>
   /** Remembers the destination of an export in Activity. Answers with its id. */
   rememberDestination(operationId: number, name: string): Promise<number>
   /** Which remembered destination a folder is, by the mark of its card. Changes nothing. */
@@ -167,6 +174,9 @@ export interface Api {
    *  card there, after an `other_card` refusal or a `copy`. Answers with the folders of its apps
    *  that stayed where they were, for the person to check. */
   moveDestinationHere(destinationId: number, path: string): Promise<string[]>
+  /** "This is the card" in the report of an export to the place of a remembered destination: it
+   *  takes the mark that this export wrote, whatever card is there now. */
+  moveDestinationToExport(destinationId: number, operationId: number): Promise<void>
   /** Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
    *  back. */
   forgetDestination(destinationId: number): Promise<void>
@@ -317,6 +327,7 @@ const tauri: Api = {
   deleteTag: (tagId) => invoke('delete_tag', { tagId }),
   changeSystem: (gameIds, system) => invoke('change_system', { gameIds, system }),
   undoChange: () => invoke('undo_change'),
+  undoChangesBack: (changeId) => invoke('undo_changes_back', { changeId }),
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
   newGameList: (name, rule, gameIds) => invoke('new_game_list', { name, rule, gameIds }),
@@ -359,10 +370,13 @@ const tauri: Api = {
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
   rememberedDestinations: () => invoke('remembered_destinations'),
+  destinationsWaiting: () => invoke('destinations_waiting'),
   rememberDestination: (operationId, name) => invoke('remember_destination', { operationId, name }),
   recogniseDestination: (path) => invoke('recognise_destination', { path }),
   moveDestinationHere: (destinationId, path) =>
     invoke('move_destination_here', { destinationId, path }),
+  moveDestinationToExport: (destinationId, operationId) =>
+    invoke('move_destination_to_export', { destinationId, operationId }),
   forgetDestination: (destinationId) => invoke('forget_destination', { destinationId }),
   addDestinationApp: (destinationId, operationId) =>
     invoke('add_destination_app', { destinationId, operationId }),

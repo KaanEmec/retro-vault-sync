@@ -72,8 +72,8 @@ fn work(
             _ => None,
         };
         vault.catalog.set_plan(operation, &stored)?;
-        noted(vault, &stored)?;
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
+        noted(vault, operation, &stored)?;
         return Ok(report);
     }
     let mut replaced = BTreeSet::new();
@@ -106,22 +106,26 @@ fn work(
         Ok(()) => OperationState::Partial,
         Err(_) => OperationState::Interrupted,
     };
-    if state != OperationState::Interrupted {
-        noted(vault, &stored)?;
-    }
     vault.catalog.set_operation(operation, state, &report)?;
+    if state == OperationState::Done {
+        noted(vault, operation, &stored)?;
+    }
     result.map(|()| report)
 }
 
-/// An update finished: what it chose is what waits no longer. With several apps, only once the
-/// last of them finished, which goes on only after those before it.
-fn noted(vault: &Vault, stored: &Stored) -> Result<()> {
+/// An update was written: what it chose is what waits no longer, and the games that the person
+/// ticked in its review go there next time, too (D-116). With several apps, only once each app of
+/// the same start is done without a file that failed.
+fn noted(vault: &Vault, operation: i64, stored: &Stored) -> Result<()> {
     let Some(update) = &stored.request.update else { return Ok(()) };
-    let apps = vault.catalog.destination(update.destination).map_or(0, |found| found.apps.len());
-    if stored.earlier.len() + 1 < apps {
+    let states = vault.catalog.states_begun_with(operation, &stored.earlier)?;
+    if states.iter().any(|state| *state != OperationState::Done) {
         return Ok(());
     }
-    vault.catalog.note_exported(update.destination, &stored.request.scope)
+    vault.catalog.batch(|| {
+        vault.catalog.keep_choice(update.destination, &stored.request.scope)?;
+        vault.catalog.note_exported(update.destination, &stored.request.scope)
+    })
 }
 
 struct Writer<'a> {

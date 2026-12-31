@@ -855,10 +855,11 @@ export interface Remembered {
   singleGames: number
   /** When its last export finished, or when it was remembered. */
   exportedAt: string
-  /** `ready`: its card is there. `away`: not connected. `other_mark`: the card there carries
+  /** `ready`: its card is there. `away`: not connected. `no_record`: connected, without a record
+   *  of this vault, such as another card or one set up again. `other_mark`: the card there carries
    *  another mark, so the person says whether it is the card. `no_mark`: written before marks,
    *  so it needs one export first. */
-  card: 'ready' | 'away' | 'other_mark' | 'no_mark'
+  card: 'ready' | 'away' | 'no_record' | 'other_mark' | 'no_mark'
   /** Counted from the vault alone: games to add, no longer chosen, and changed since. */
   waiting: { added: number; gone: number; changed: number }
 }
@@ -1062,6 +1063,8 @@ export interface ChangesBack {
   cannot: Field[]
   /** Lists there that couldn't be read, as the person names them. */
   unreadable: string[]
+  /** For `undoChangesBack`. `null` when nothing came back. */
+  change: number | null
 }
 
 export interface GoneGame {

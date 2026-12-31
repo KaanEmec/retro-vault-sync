@@ -1465,6 +1465,7 @@ export const text = {
     waiting: (counts: string) => `Changes waiting · ${counts}`,
     upToDate: 'Up to date',
     away: 'Not connected',
+    noRecord: 'Another card at its place',
     awayWaiting: (counts: string) => `Not connected · waiting: ${counts}`,
     otherMark: 'Another mark on the card',
     noMark: 'Card without a mark',
@@ -1484,6 +1485,9 @@ export const text = {
     awayText: (name: string) =>
       `Connect it to update ${name}. What is waiting is counted from your vault.`,
     elsewhere: 'It’s on another card now',
+    noRecordTitle: (card: string) => `${card} has no record of this vault`,
+    noRecordText: (card: string, name: string) =>
+      `It may be another card, or the card was set up again. Choose ${card} under the locations to export to it once. Its report then asks whether it is ${name}.`,
     noMarkTitle: 'This card has no mark yet',
     noMarkText: (card: string, name: string) =>
       `${card} was written by an earlier version of the app, so it can’t show that it is ${name}. Export to it once. Its report then asks whether it is ${name}.`,
@@ -1503,6 +1507,8 @@ export const text = {
     here: (card: string, name: string) => `${card} is remembered as ${name}`,
     hereText: (name: string) =>
       `An export of another app here can be added to ${name} in its report. To update ${name}, choose it above.`,
+    blankText: (card: string, name: string) =>
+      `${card} has no record of ${name}, so this export goes there once. Its report then asks whether it is ${name}.`,
     hasApp: (name: string, app: string) =>
       `${name} has ${app} already. Choose ${name} above to update it.`,
 

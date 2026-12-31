@@ -1,6 +1,6 @@
 //! Imports and exports, for Activity and for continuing after a stop.
 
-use super::{Catalog, from_json, named, to_json};
+use super::{Catalog, from_json, id_list, named, to_json};
 use crate::{Error, Result};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
@@ -171,6 +171,23 @@ impl Catalog {
             |r| r.get(0),
         )?;
         Ok(found.into_iter().next().flatten())
+    }
+
+    /// The states of the exports begun together with this one: those written before it, itself
+    /// and those that go on after it.
+    pub(crate) fn states_begun_with(
+        &self,
+        id: i64,
+        earlier: &[i64],
+    ) -> Result<Vec<OperationState>> {
+        self.rows(
+            "SELECT state FROM operations
+             WHERE id = ?1 OR id IN (SELECT value FROM json_each(?2))
+                OR (id > ?1 AND kind = 'export'
+                    AND ?1 IN (SELECT value FROM json_each(plan, '$.earlier')))",
+            (id, id_list(earlier)),
+            |r| named(r, "state", OperationState::parse),
+        )
     }
 
     /// One import or export with its plan and, once there is one, its report.

@@ -14,12 +14,8 @@
   $effect(() => {
     // After every change of the library, such as an update that finished.
     if (!vaultOpen || !app.summary) return
-    api.rememberedDestinations().then(
-      (all) => {
-        const changes = ({ added, gone, changed }: (typeof all)[number]['waiting']) =>
-          added + gone + changed
-        waiting = all.filter((one) => changes(one.waiting) > 0).length
-      },
+    api.destinationsWaiting().then(
+      (count) => (waiting = count),
       () => (waiting = 0),
     )
   })

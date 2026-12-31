@@ -68,10 +68,6 @@ pub fn begin(vault: &Vault, plan: &Plan) -> Result<i64> {
 /// The same for an app whose export goes on only after these.
 pub(super) fn begin_after(vault: &Vault, plan: &Plan, earlier: &[i64]) -> Result<i64> {
     ready(vault, plan)?;
-    // The games that the person ticked in the review of an update go there next time, too.
-    if let Some(update) = &plan.request.update {
-        vault.catalog.keep_choice(update.destination, &plan.request.scope)?;
-    }
     let stored = Stored { earlier: earlier.to_vec(), ..Stored::new(vault, plan) };
     let place = plan.request.root.to_string_lossy();
     vault.catalog.start_operation(OperationKind::Export, &place, &plan.target.name, &stored)

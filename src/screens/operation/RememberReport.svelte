@@ -77,9 +77,10 @@
 {/snippet}
 
 {#if remembered}
-  <div bind:this={status}>
+  <!-- There before its text, so that screen readers say the text when it comes. -->
+  <div bind:this={status} aria-live="polite">
     {#if said}
-      <Notice icon="verified" tone="good" role="status" title={said} action={inExport} />
+      <Notice icon="verified" tone="good" title={said} action={inExport} />
     {/if}
   </div>
   {#if said}
@@ -104,7 +105,7 @@
           disabled={busy}
           onclick={() =>
             answer(
-              () => api.moveDestinationHere(here.id, report.root),
+              () => api.moveDestinationToExport(here.id, report.operation.id),
               words.fromNow(here.name, card),
             )}
         >

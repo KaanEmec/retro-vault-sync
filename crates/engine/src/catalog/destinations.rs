@@ -266,35 +266,84 @@ impl Catalog {
         })
     }
 
-    /// Notes that the vault changed these games, so that destinations that have them wait.
-    pub(super) fn note_changed(&self, releases: &[i64]) -> Result<()> {
+    /// Notes that the vault changed these games, so that destinations that have them wait. Not
+    /// the destination `from` whose values they are now.
+    pub(super) fn note_changed(&self, releases: &[i64], from: Option<i64>) -> Result<()> {
         for chunk in releases.chunks(CHUNK) {
             self.execute(
                 "UPDATE destination_games SET changed = 1
-                 WHERE NOT changed AND release_id IN (SELECT value FROM json_each(?1))",
-                [id_list(chunk)],
+                 WHERE NOT changed AND destination_id IS NOT ?2
+                   AND release_id IN (SELECT value FROM json_each(?1))",
+                (id_list(chunk), from),
             )?;
         }
         Ok(())
     }
 
-    /// What waits for a destination since its last export.
+    /// What waits for a destination since its last export. One pass over the games, with the
+    /// choice's rules in the query: a rule such as Favourites can take most of the vault, and a
+    /// list of all their ids takes long to make and to read.
     pub fn waiting(&self, id: i64) -> Result<Waiting> {
         self.read(|| {
-            let scope = self.scope_of(&self.destination(id)?.choice)?;
+            let choice = self.destination(id)?.choice;
             let sql = format!(
-                "WITH chosen AS (SELECT id FROM releases WHERE {CHOSEN}),
-                      there AS (SELECT release_id, changed FROM destination_games
-                                WHERE destination_id = ?1)
-                 SELECT (SELECT count(*) FROM chosen
-                         WHERE id NOT IN (SELECT release_id FROM there)),
-                        (SELECT count(*) FROM there WHERE release_id NOT IN (SELECT id FROM chosen)),
-                        (SELECT count(*) FROM there WHERE changed AND release_id IN (SELECT id FROM chosen))"
+                "SELECT count(*), count(release_id), ifnull(sum(changed), 0),
+                        (SELECT count(*) FROM destination_games WHERE destination_id = ?1)
+                 FROM releases LEFT JOIN destination_games
+                   ON destination_id = ?1 AND release_id = releases.id
+                 WHERE {BY_RULES}"
             );
-            let found = self.rows(&sql, chosen_params(id, &scope), |r| {
-                Ok(Waiting { added: r.get(0)?, gone: r.get(1)?, changed: r.get(2)? })
-            })?;
-            Ok(found.into_iter().next().unwrap_or_default())
+            let params = self.rule_params(id, &choice)?;
+            let (chosen, both, changed, there): (usize, usize, usize, usize) =
+                self.rows(&sql, params, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?[0];
+            Ok(Waiting { added: chosen - both, gone: there - both, changed })
+        })
+    }
+
+    /// The parameters of [`BY_RULES`].
+    fn rule_params(&self, id: i64, choice: &Choice) -> Result<RuleParams> {
+        let (mut systems, mut tags, mut favourites) = (Vec::new(), Vec::new(), false);
+        let mut singles = choice.added.clone();
+        for rule in &choice.rules {
+            match rule {
+                Rule::System { system } => systems.push(system.clone()),
+                Rule::Tag { tag } => tags.push(tag.clone()),
+                Rule::Favourites => favourites = true,
+                Rule::List { list } if self.has_list(*list)? => {
+                    singles.extend(self.list_games(*list)?)
+                }
+                Rule::List { .. } => {}
+            }
+        }
+        let names = |names: Vec<String>| serde_json::Value::from(names).to_string();
+        Ok((
+            id,
+            names(systems),
+            id_list(&singles),
+            favourites,
+            id_list(&choice.removed),
+            names(tags),
+        ))
+    }
+
+    /// How many destinations have something waiting. Cheaper than [`Catalog::waiting`] for each:
+    /// a game that the vault changed since waits whether it is chosen or not, and the others
+    /// wait only when the chosen games differ in number from those of the last export or some of
+    /// them aren't of it.
+    pub fn destinations_waiting(&self) -> Result<usize> {
+        self.read(|| {
+            let mut count = 0;
+            for id in self.rows("SELECT id FROM destinations", [], |r| r.get::<_, i64>(0))? {
+                let changed =
+                    "SELECT 1 FROM destination_games WHERE destination_id = ?1 AND changed";
+                if !self.rows(changed, [id], |_| Ok(()))?.is_empty() {
+                    count += 1;
+                    continue;
+                }
+                let Waiting { added, gone, .. } = self.waiting(id)?;
+                count += usize::from(added + gone > 0);
+            }
+            Ok(count)
         })
     }
 
@@ -363,6 +412,20 @@ impl Catalog {
 const CHOSEN: &str = "kind != 'needed'
     AND (system IN (SELECT value FROM json_each(?2)) OR id IN (SELECT value FROM json_each(?3)))
     AND id NOT IN (SELECT value FROM json_each(?4))";
+
+/// The games of a choice, from `releases`, by its rules, with [`Catalog::rule_params`]: as
+/// [`Catalog::scope_of`] finds them. The `+` keeps SQLite from looking each rule up in an index
+/// and joining the results, which takes three times as long as reading every game once.
+const BY_RULES: &str = "kind != 'needed'
+    AND (+system IN (SELECT value FROM json_each(?2)) OR +id IN (SELECT value FROM json_each(?3))
+         OR (?4 AND +id IN (SELECT release_id FROM listing WHERE favorite))
+         OR +id IN (SELECT release_id FROM release_tags JOIN tags ON tags.id = tag_id
+                    WHERE name IN (SELECT value FROM json_each(?6))))
+    AND +id NOT IN (SELECT value FROM json_each(?5))";
+
+/// The destination, its consoles, single games and those of its lists, whether it takes the
+/// favourites, the games it leaves out and its tags.
+type RuleParams = (i64, String, String, bool, String, String);
 
 fn chosen_params(id: i64, scope: &Scope) -> (i64, String, String, String) {
     let systems = serde_json::Value::from(scope.systems.clone()).to_string();

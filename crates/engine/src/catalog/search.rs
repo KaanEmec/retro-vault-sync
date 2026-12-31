@@ -273,7 +273,7 @@ impl Catalog {
                  DROP TABLE IF EXISTS search;",
             )?;
             self.db.execute_batch(include_str!("search.sql"))?;
-            self.touch(&self.all_releases()?);
+            self.touch_listing(&self.all_releases()?);
             Ok(())
         })
     }

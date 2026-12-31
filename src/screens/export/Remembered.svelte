@@ -10,7 +10,10 @@
 <!-- Before the locations, because one of these is chosen most often. -->
 <section class="remembered">
   <div class="kicker">{text.remembered.kicker}</div>
-  {#if task.said}<Notice icon="verified" tone="good" role="status" title={task.said} />{/if}
+  <!-- There before its text, so that screen readers say the text when it comes. -->
+  <div aria-live="polite">
+    {#if task.said}<Notice icon="verified" tone="good" title={task.said} />{/if}
+  </div>
   {#each task.remembered ?? [] as one (one.id)}
     {const status = $derived(statusOf(one))}
     <Row

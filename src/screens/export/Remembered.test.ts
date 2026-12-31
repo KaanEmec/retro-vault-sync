@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/svelte'
-import { vi } from 'vitest'
+import { vi, type MockInstance } from 'vitest'
 import { app } from '../../lib/app.svelte'
 import { titleOf } from '../../lib/mock/games'
 import type { MockDestination, World } from '../../lib/mock/world'
@@ -39,9 +39,21 @@ test('none remembered says where remembered destinations come from', async () =>
 })
 
 test('changes waiting are counted from the vault, in words, and the header counts them', async () => {
-  const { user } = await openApp({ arrange: (world) => handheld(world) })
-  // D-114
-  await user.click(await screen.findByRole('button', { name: 'Export · 1 waiting' }))
+  let cards: MockInstance | undefined
+  const { user, api, world } = await openApp({
+    arrange: (world, api) => {
+      handheld(world)
+      cards = vi.spyOn(api, 'rememberedDestinations')
+    },
+  })
+  // D-114: the header counts after every change, from the vault alone, and reads no card.
+  await screen.findByRole('button', { name: 'Export · 1 waiting' })
+  const counted = vi.spyOn(api, 'destinationsWaiting')
+  cards!.mockClear()
+  world.changed()
+  await waitFor(() => expect(counted).toHaveBeenCalled())
+  expect(cards).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Export · 1 waiting' }))
   const handheldRow = await screen.findByRole('button', { name: /^Handheld/ })
   expect(handheldRow).toHaveTextContent(
     'Handheld SD card · RETRO · ES-DE Changes waiting · 1 to add · 1 no longer chosen · 2 changed',
@@ -114,7 +126,8 @@ test('a destination that is not connected can not be updated, and says why first
   expect(dialog.getByText(/Travel is updated at \/Volumes\/POCKET from now on\./)).toBeVisible()
   await user.click(dialog.getByRole('button', { name: 'This is the card' }))
   expect(move).toHaveBeenCalledWith(3, '/Volumes/POCKET')
-  expect(await screen.findByRole('status')).toHaveTextContent('Travel is now at POCKET.')
+  const moved = await screen.findByText('Travel is now at POCKET.')
+  expect(moved.closest('[aria-live]')).not.toBeNull()
   expect(world.destinations[0]!.path).toBe('/Volumes/POCKET')
   expect(screen.queryByRole('dialog')).toBeNull()
 })
@@ -135,6 +148,47 @@ test('D-115: choosing a remembered place opens its update, and another app goes 
   expect(button('Review export')).toBeEnabled()
 })
 
+test('D-115: a card with the mark of a destination opens its update at a new place', async () => {
+  const { user, world } = await openExport({
+    arrange: (world) => handheld(world, { path: '/Volumes/OLD', mountedAt: '/Volumes/POCKET' }),
+  })
+  await user.click(row(/^SD card POCKET/))
+  await waitFor(() => expect(row(/^Handheld/)).toHaveAttribute('aria-pressed', 'true'))
+  expect(await screen.findByText('Handheld is now at POCKET.')).toBeVisible()
+  expect(world.destinations[0]!.path).toBe('/Volumes/POCKET')
+  expect(within(panel()).getByRole('button', { name: 'Review update' })).toBeEnabled()
+})
+
+test('D-115: a card without a record at a remembered place is exported once, with a note', async () => {
+  const { user } = await openExport({ arrange: (world) => handheld(world, { blank: true }) })
+  expect(row(/^Handheld/)).toHaveTextContent('Another card at its place')
+  await user.click(row(/^Handheld/))
+  expect(within(panel()).getByText('RETRO has no record of this vault')).toBeVisible()
+  expect(within(panel()).getByRole('button', { name: 'Review update' })).toBeDisabled()
+
+  await user.click(row(/^SD card RETRO/))
+  await screen.findByText('ES-DE 3.4.0 detected on RETRO. You can change the format.')
+  expect(row(/^Handheld/)).toHaveAttribute('aria-pressed', 'false')
+  expect(
+    screen.getByText(/^RETRO has no record of Handheld, so this export goes there once\./),
+  ).toBeVisible()
+  await waitFor(() => expect(button('Review export')).toBeEnabled())
+})
+
+test('Undo takes back only what came back, and is refused after another change', async () => {
+  const { user, api, world } = await openExport({ arrange: (world) => handheld(world) })
+  const undo = vi.spyOn(api, 'undoChangesBack')
+  await user.click(row(/^Handheld/))
+  await user.click(button('Review update'))
+  const back = within((await screen.findByText('Back from Handheld')).parentElement!)
+  // Another change after it.
+  await api.setFavorite([world.games[0]!.id], true)
+  await user.click(back.getByRole('button', { name: 'Undo' }))
+  expect(undo).toHaveBeenCalledWith(world.fills)
+  expect(await screen.findByText('This change can no longer be undone.')).toBeVisible()
+  expect(back.queryByText(/was undone/)).toBeNull()
+})
+
 test('an update reviews what came back first, removes only what is ticked, and keeps the ticks', async () => {
   const { user, api, world } = await openExport({ arrange: (world) => handheld(world) })
   const plan = vi.spyOn(api, 'planExport')
@@ -147,6 +201,8 @@ test('an update reviews what came back first, removes only what is ticked, and k
   expect(came.getByText('2 games with a changed favourite mark')).toBeVisible()
   expect(came.getByText('5 games played there')).toBeVisible()
   expect(came.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await user.click(came.getByRole('button', { name: 'Undo' }))
+  expect(await came.findByText('What came back was undone. It isn’t offered again.')).toBeVisible()
 
   const gone = world.games.find((game) => game.system === 'gba')!
   const remove = screen.getByRole('checkbox', { name: /^Remove .+ from RETRO$/ })
@@ -198,9 +254,8 @@ test('forgetting a destination changes nothing at its place and says so', async 
   await user.click(within(panel()).getByRole('button', { name: 'Forget' }))
   await user.click(await screen.findByRole('button', { name: 'Forget Handheld' }))
   expect(forget).toHaveBeenCalledWith(1)
-  expect(await screen.findByRole('status')).toHaveTextContent(
-    'Handheld forgotten. Nothing on RETRO changed.',
-  )
+  const said = await screen.findByText('Handheld forgotten. Nothing on RETRO changed.')
+  expect(said.closest('[aria-live]')).not.toBeNull()
   expect(world.destinations).toEqual([])
   // None is left, so focus is on the first location.
   await waitFor(() => expect(row(/^SD card RETRO/)).toHaveFocus())
@@ -228,10 +283,10 @@ test('a card with another mark is asked about before its update', async () => {
 })
 
 test('a card without a mark is exported once, and its report asks whether it is the card', async () => {
-  const { user, api } = await openExport({
+  const { user, api, world } = await openExport({
     arrange: (world) => handheld(world, { noMark: true }),
   })
-  const move = vi.spyOn(api, 'moveDestinationHere')
+  const move = vi.spyOn(api, 'moveDestinationToExport')
   await user.click(row(/^Handheld/))
   expect(within(panel()).getByText('This card has no mark yet')).toBeVisible()
   await user.click(button('Export once'))
@@ -245,7 +300,8 @@ test('a card without a mark is exported once, and its report asks whether it is 
   const isCard = await screen.findByRole('button', { name: 'This is the card' }, { timeout: 5000 })
   expect(screen.getByText(/RETRO now carries the mark of this export\./)).toBeVisible()
   await user.click(isCard)
-  expect(move).toHaveBeenCalledWith(1, '/Volumes/RETRO')
+  // The mark of this export, whatever card is at the place by now.
+  expect(move).toHaveBeenCalledWith(1, world.lastOperation!.id)
   expect(await screen.findByText('From now on Handheld is updated on RETRO.')).toBeVisible()
 })
 
@@ -257,9 +313,12 @@ test('the report of an export remembers its destination by name', async () => {
   expect(screen.getByText('All of Super Nintendo')).toBeVisible()
   await user.clear(name)
   await user.type(name, 'Living room')
+  // The region is there before its text, so that screen readers say it.
+  const regions = [...document.querySelectorAll('[aria-live]')]
+  const region = regions.find((one) => !one.textContent?.trim())
+  expect(region).toBeDefined()
   await user.click(button('Remember'))
-  const said = await screen.findByText('Remembered as Living room')
-  expect(said.closest('[role=status]')).not.toBeNull()
+  await waitFor(() => expect(region).toHaveTextContent('Remembered as Living room'))
   await waitFor(() => expect(button('Show in Export')).toHaveFocus())
   expect(world.destinations.map((one) => [one.name, one.path, one.apps])).toEqual([
     ['Living room', '/Games/Library', ['es-de-linux']],
@@ -284,6 +343,6 @@ test('the report of another app at a remembered place offers to add it', async (
   app.go({ name: 'operation', id: 1 })
   await user.click(await screen.findByRole('button', { name: 'Add ES-DE' }))
   const said = await screen.findByText('ES-DE was added to Library.')
-  expect(said.closest('[role=status]')).not.toBeNull()
+  expect(said.closest('[aria-live]')).not.toBeNull()
   expect(world.destinations[0]!.apps).toEqual(['minui', 'es-de-linux'])
 })

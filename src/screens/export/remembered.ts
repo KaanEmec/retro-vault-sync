@@ -37,6 +37,7 @@ export function statusOf({ card, waiting }: Remembered): {
   if (card === 'away') {
     return { icon: 'drive', tone: 'plain', words: counts ? words.awayWaiting(counts) : words.away }
   }
+  if (card === 'no_record') return { icon: 'sd', tone: 'warn', words: words.noRecord }
   if (card === 'other_mark') return { icon: 'warn', tone: 'warn', words: words.otherMark }
   if (card === 'no_mark') return { icon: 'sd', tone: 'warn', words: words.noMark }
   return counts

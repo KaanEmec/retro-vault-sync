@@ -106,10 +106,14 @@ class ExportTask {
   )
   /** The remembered destination at the chosen place. */
   rememberedHere = $derived(this.remembered?.find((one) => one.path === this.path) ?? null)
-  /** D-115: an app that a remembered place has is updated there, not exported once. */
+  /** The place is remembered, but the card there has no record of this vault. */
+  isBlankHere = $derived(this.rememberedHere?.card === 'no_record')
+  /** D-115: an app that a remembered place has is updated there, not exported once. A card
+   *  without the destination's record there gets an export once. */
   hasApp = $derived(
     Boolean(
       this.target &&
+      !this.isBlankHere &&
       this.rememberedHere?.card !== 'no_mark' &&
       this.rememberedHere?.apps.some((id) => this.isProduct(id)),
     ),
@@ -208,12 +212,11 @@ class ExportTask {
   }
 
   async choose(way: Way, path: string) {
-    // D-115: a remembered place opens its update, unless another app goes there once.
     const here = this.remembered?.find((one) => one.path === path)
-    if (here && !(this.otherApp && this.rememberedId === here.id)) {
-      return this.chooseRemembered(here.id)
-    }
-    if (!here) this.otherApp = false
+    const once = this.otherApp && here && this.rememberedId === here.id
+    if (!once && (await this.openedByMark(path, here))) return
+    // Anything else goes to a remembered place once.
+    this.otherApp = Boolean(here)
     this.rememberedId = here?.id ?? null
     this.said = null
     this.way = way
@@ -298,6 +301,43 @@ class ExportTask {
   }
 
   // -------------------------------------------------------------- Remembered destinations
+
+  /** D-115: a card that carries the mark of a remembered destination opens its update, wherever
+   *  it is mounted now, such as at a new drive letter. A card at a remembered place that only
+   *  looks like it, such as one with an older mark, opens it too, so that the person is asked.
+   *  Any other card gets a one-time export. */
+  private async openedByMark(path: string, here: T.Remembered | null | undefined) {
+    let known: T.KnownPlace
+    try {
+      known = await api.recogniseDestination(path)
+    } catch {
+      // Not connected, or it can't be read: the place says why once it is chosen.
+      return false
+    }
+    const id = known.destinationId
+    if (known.found === 'remembered' && id !== null) {
+      const found = this.remembered?.find((one) => one.id === id)
+      if (found && found.path !== path) {
+        try {
+          await api.moveDestinationHere(id, path)
+        } catch (error) {
+          app.fail(error)
+          return true
+        }
+        await this.look()
+        this.chooseRemembered(id)
+        this.said = text.remembered.movedTo(found.name, this.placeName(path))
+        return true
+      }
+      this.chooseRemembered(id)
+      return true
+    }
+    if (known.found === 'copy' && here && id === here.id) {
+      this.chooseRemembered(id)
+      return true
+    }
+    return false
+  }
 
   chooseRemembered(id: number) {
     this.rememberedId = id
@@ -393,10 +433,12 @@ class ExportTask {
     this.changedChoice()
   }
 
-  /** Takes back what came back, as one change. */
+  /** Takes back what came back, as one change. Refused once another change came after it. */
   async undoBack() {
+    const change = this.back?.change
+    if (change == null) return
     try {
-      await api.undoChange()
+      await api.undoChangesBack(change)
       this.backUndone = true
     } catch (error) {
       app.fail(error)

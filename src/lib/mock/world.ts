@@ -74,6 +74,9 @@ export class World {
   undo: { change: T.Change; games: MockGame[]; tags: World['tags']; id?: number } | null = null
   /** Runs of Fill in details so far, each one's change id. */
   fills = 0
+  /** The change id of what came back before the review of an update, while it can be undone:
+   *  until the next change, which sets `undo`. */
+  backChange: number | null = null
   /** System files the person added. */
   located = new Set<string>()
   /** The work that runs, and a download beside it. `cancelTask` takes it out. */
@@ -196,9 +199,13 @@ export interface MockDestination {
   changed?: number[]
   /** Written before marks. */
   noMark?: boolean
+  /** Another card, or one set up again, is at its place: no record of this vault. */
+  blank?: boolean
+  /** Its card, with its mark, is mounted at another path now, such as a new drive letter. */
+  mountedAt?: string
   exportedAt?: string
   /** What its next update brings back. */
-  back?: T.ChangesBack
+  back?: Omit<T.ChangesBack, 'change'>
 }
 
 export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))

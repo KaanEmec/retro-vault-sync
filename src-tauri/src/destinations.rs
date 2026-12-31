@@ -151,7 +151,7 @@ pub struct Remembered {
     /// Games chosen one by one.
     pub single_games: usize,
     pub exported_at: String,
-    /// `ready`, `away`, `other_mark` or `no_mark`.
+    /// `ready`, `away`, `no_record`, `other_mark` or `no_mark`.
     pub card: &'static str,
     pub waiting: Waiting,
 }
@@ -177,6 +177,7 @@ pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
                 card: match destinations::card(vault, &found) {
                     Card::Ready => "ready",
                     Card::Away => "away",
+                    Card::NoRecord => "no_record",
                     Card::OtherMark => "other_mark",
                     Card::NoMark => "no_mark",
                 },
@@ -200,6 +201,8 @@ pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
 
 /// Remembers the destination of an export in Activity. Returns its id.
 pub fn remember_destination(app: &App, operation_id: i64, name: String) -> Result<i64> {
+    // An export passes the mark of a remembered destination on as it writes.
+    app.refuse_while_copying()?;
     app.read(|vault| Ok(destinations::remember_export(vault, operation_id, &name)?))
 }
 
@@ -229,6 +232,19 @@ pub fn move_destination_here(
     // An export passes the mark on as it writes.
     app.refuse_while_copying()?;
     app.read(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
+}
+
+/// The answer "This is the card" in the report of an export to the place of a remembered
+/// destination: it takes the mark that this export wrote, whatever card is there now.
+pub fn move_destination_to_export(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
+    app.refuse_while_copying()?;
+    app.read(|vault| Ok(destinations::move_to_export(vault, destination_id, operation_id)?))
+}
+
+/// How many remembered destinations have something waiting, counted from the vault alone, for
+/// the header. Reads no card.
+pub fn destinations_waiting(app: &App) -> Result<usize> {
+    app.read(|vault| Ok(vault.catalog.destinations_waiting()?))
 }
 
 /// Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
