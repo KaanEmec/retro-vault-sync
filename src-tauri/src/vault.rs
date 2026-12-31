@@ -163,7 +163,7 @@ pub fn export_json(app: &App, path: PathBuf) -> Result<()> {
 }
 
 /// Makes `result` what the window shows, and closes the vault from before.
-fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultState> {
+pub(crate) fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultState> {
     app.refuse_while_copying()?;
     let (state, vault) = match result {
         Ok(vault) => (VaultState::Open { vault: info(&vault) }, Some(vault)),
@@ -176,10 +176,26 @@ fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Result<VaultSt
     if let VaultState::Open { vault } = &state {
         remember(app, vault)?;
     }
+    // Undo of its removals ends with it.
+    bin_removed_media(app);
     app.close_vault();
     let waiting = matches!(state, VaultState::DriveOffline { .. }).then(|| path.to_path_buf());
     *lock(&app.open) = Open { vault, waiting, last_backup_check: None };
     Ok(state)
+}
+
+/// Puts the files of pictures that the person removed into the computer's bin. It is for closing
+/// the vault: Undo works until then, also after its drive was away or the app ended without
+/// closing. A failure only leaves the files for the next time.
+pub fn bin_removed_media(app: &App) {
+    // It could bring one of these files to another game meanwhile.
+    app.looking.stop();
+    let binned = app.read(|vault| Ok(engine::manage::bin_removed_media(vault)?));
+    if let Err(error) = binned
+        && error.kind != "refused"
+    {
+        crate::log::failure(app, "bin_removed_media", &error);
+    }
 }
 
 /// The screen for a vault that doesn't open, or `None` when it is just an error.

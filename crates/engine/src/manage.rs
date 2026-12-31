@@ -3,7 +3,7 @@
 //! Files move first and the catalog changes last. Until then the catalog holds a journal of
 //! the moves, so that an error, or the next start after a crash, can put the files back.
 
-use crate::catalog::files::FileKind;
+use crate::catalog::files::{FileKind, StoredFile};
 use crate::catalog::manage::UsedFile;
 use crate::catalog::operations::OperationState;
 use crate::catalog::undo::ImportChanges;
@@ -32,7 +32,7 @@ struct Journal {
     removal: Option<Removing>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 struct Removing {
     games: Vec<i64>,
     /// Folder in the vault that goes to the bin as a whole.
@@ -92,16 +92,9 @@ pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Resul
     let _one = start(vault)?;
     let changes = vault.catalog.import_changes(operation)?.unwrap_or_default();
     let files = vault.catalog.unused_after_undo(&changes, games)?;
-    let folder = format!("Undone import {}", vault.catalog.time_for_name(0)?);
-    let mut moves = Vec::new();
-    for file in &files {
-        if vault.resolve(&file.path)?.exists() {
-            moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
-        }
-    }
-    let files = Some(files.iter().map(|file| file.id).collect());
-    let removal = Removing { games: games.to_vec(), folder, files, import: Some(operation) };
-    remove_with(vault, moves, removal)
+    let removal =
+        Removing { games: games.to_vec(), import: Some(operation), ..Removing::default() };
+    remove_files(vault, &files, "Undone import", removal)
 }
 
 /// Puts the files that a lookup brought, of `files`, and that nothing uses after its Undo, into
@@ -113,16 +106,33 @@ pub(crate) fn remove_unused(vault: &Vault, files: &[i64]) -> Result<()> {
     if unused.is_empty() {
         return Ok(());
     }
-    let folder = format!("Undone lookup {}", vault.catalog.time_for_name(0)?);
+    remove_files(vault, &unused, "Undone lookup", Removing::default())
+}
+
+/// Puts the files of pictures that the person removed, and that nothing else uses, into the
+/// computer's bin, as the vault closes (D-119). Undo of a removal ends here. Without a bin the
+/// files stay until the next time.
+pub fn bin_removed_media(vault: &Vault) -> Result<()> {
+    if !vault.catalog.removed_files()?.is_empty() {
+        let _one = start(vault)?;
+        let files = vault.catalog.removed_files()?;
+        remove_files(vault, &files, "Removed pictures", Removing::default())?;
+    }
+    vault.catalog.forget_removals()
+}
+
+/// Carries out `removal` with these files, which go to the computer's bin in a folder of this
+/// name and the time.
+fn remove_files(vault: &Vault, files: &[StoredFile], name: &str, removal: Removing) -> Result<()> {
+    let folder = format!("{name} {}", vault.catalog.time_for_name(0)?);
     let mut moves = Vec::new();
-    for file in &unused {
+    for file in files {
         if vault.resolve(&file.path)?.exists() {
             moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
         }
     }
-    let files = Some(unused.iter().map(|file| file.id).collect());
-    let removal = Removing { games: Vec::new(), folder, files, import: None };
-    remove_with(vault, moves, removal)
+    let files = Some(files.iter().map(|file| file.id).collect());
+    remove_with(vault, moves, Removing { folder, files, ..removal })
 }
 
 fn remove_with(vault: &Vault, moves: Vec<(String, String)>, removal: Removing) -> Result<()> {

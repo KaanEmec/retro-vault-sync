@@ -120,6 +120,9 @@ const sort: Record<SortKey, string> = {
   status: 'Status',
 }
 
+/** A long value, such as a description, shortened for a name or a line. */
+const cut = (value: string) => (value.length > 40 ? value.slice(0, 38) + '…' : value)
+
 const errors: Partial<Record<ApiError['kind'], string>> = {
   io: 'A file could not be read or written',
   disk_full: 'The drive is full',
@@ -255,6 +258,7 @@ export const text = {
       tags: (games: number) => `Tags changed for ${count(games, 'game')}`,
       system: (games: number) => `System changed for ${count(games, 'game')}`,
       details: (games: number) => `Details filled in for ${count(games, 'game')}`,
+      choices: (games: number) => `What is used changed for ${count(games, 'game')}`,
     },
   },
 
@@ -492,6 +496,73 @@ export const text = {
     discard: 'Discard',
     discardAll: (titles: string) => `Your unsaved edits will be lost: ${titles}.`,
     discardAndClose: 'Discard and close',
+  },
+  // Choosing among a game's pictures and values (J22.8).
+  choose: {
+    pictures: (kind: string, all: number) => `${kind} · ${all} pictures`,
+    picture: (kind: string, at: number, all: number, about: string) =>
+      `${kind} ${at} of ${all}` + (about ? ` · ${about}` : ''),
+    removePicture: (name: string) => `Remove ${name.charAt(0).toLowerCase()}${name.slice(1)}`,
+    inUse: 'In use',
+    inUseName: ' · in use',
+    inUseLine: 'In use:',
+    madeSmaller: 'Made smaller by Skyscraper',
+    smaller: 'Made smaller',
+    yours: 'Edited by you',
+    yoursAdded: 'Added by you',
+    values: (field: string, all: number) => `${field} · ${all} values`,
+    open: (field: string, all: number) => `${field} · ${all} values · choose`,
+    openRemoved: (field: string) => `${field} · undo a removal`,
+    removeValue: (field: string, from: string, value: string) =>
+      `Remove ${field.toLowerCase()} from ${from} · ${cut(value)}`,
+    nowInUse: (name: string) => `${name} is in use now.`,
+    inUseAgain: (name: string) => `${name} is in use again.`,
+    others: 'The others stay beside it.',
+    removed: (name: string, now: string | null) =>
+      `${name} removed.` + (now ? ` ${now} is in use now.` : ''),
+    removedPicture:
+      'Undo works until you close the app. Then the vault’s copy goes to the computer’s bin. A later import or lookup doesn’t bring it back.',
+    removedValue:
+      'Undo works until you close the app. A later import or lookup doesn’t bring it back.',
+    back: (name: string) => `${name} is back.`,
+    valueInUse: (field: string, from: string) => `${field} from ${from} is in use now.`,
+    valueOther: 'The other value stays beside it.',
+    valueAgain: (field: string, value: string) => `${field}: “${cut(value)}” is in use again.`,
+    valueRemoved: (field: string, from: string) => `${field} from ${from} removed.`,
+    valueBack: (field: string, from: string) => `${field} from ${from} is back.`,
+    undone: (what: string) => `Undone. ${what}`,
+    undo: (what: string) => `Undo · ${what}`,
+    // For ticked games.
+    menu: 'Choose what is used',
+    menuText: 'Use the picture or detail from one library or region',
+    title: (games: number) => `Choose what ${count(games, 'game')} ${games === 1 ? 'uses' : 'use'}`,
+    intro:
+      'Where a ticked game has one that fits, it uses that one from now on. Nothing is removed: the others stay beside it, and you can still change each game.',
+    kind: 'Picture or detail',
+    from: 'Use the one from',
+    region: (region: string) => `Region · ${region}`,
+    changes: 'Changes',
+    noChanges: 'None',
+    /** The first few names, and how many more. */
+    named: (games: number, names: string, more: number) =>
+      `${count(games, 'game')} · ${names}` + (more ? ` and ${more} more` : ''),
+    games: (games: number) => count(games, 'game'),
+    already: 'Use it already',
+    own: 'You chose one yourself · stay',
+    none: 'Have none · stay as they are',
+    nothing: (what: string) => `None of the ticked games has a ${what.toLowerCase()}`,
+    apply: (games: number) => (games ? `Use it for ${count(games, 'game')}` : 'Nothing to change'),
+    applied: (games: number, what: string, from: string) =>
+      `${count(games, 'game')} now ${games === 1 ? 'uses' : 'use'} the ${what.toLowerCase()} from ${from}.`,
+    appliedBack: 'Back as it was. The ticked games use what they used before.',
+    /** The games that stay as they are, if any. */
+    unchanged: (own: number, none: number) => {
+      const games = [
+        own && `${count(own, 'game')} where you chose one yourself`,
+        none && `${count(none, 'game')} with none`,
+      ].filter(Boolean)
+      return games.length ? `Unchanged: ${games.join(', ')}.` : ''
+    },
   },
   start: {
     title: 'Bring your games together',
@@ -1159,6 +1230,8 @@ export const text = {
     undoText: (games: number, changed: number) =>
       `${games === 1 ? '1 new game leaves the vault. ' : games ? `${number(games)} new games leave the vault. ` : ''}${changed === 1 ? '1 game gets its pictures and details back as they were.' : changed ? `${number(changed)} games get their pictures and details back as they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
+    leftWithout:
+      'These are left without a cover or other picture, because you removed the ones they had beside it:',
     systemFilesStay: (files: number) =>
       `${count(files, 'system file or setting', 'system files and settings')} this import added ${files === 1 ? 'stays' : 'stay'}.`,
     undoYes: 'Undo import',

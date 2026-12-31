@@ -5,8 +5,8 @@ use super::edits::FieldValue;
 use super::questions::{Proposal, QuestionState};
 use super::releases::NewMedia;
 use super::{Catalog, from_json, named, to_json};
-use crate::Result;
 use crate::online_sources::thumbnails::record_key;
+use crate::{Error, Result};
 use formats::model::{Field, MediaType};
 use serde::{Deserialize, Serialize};
 
@@ -239,6 +239,11 @@ impl Catalog {
                 _ => return Ok((Placed::Waiting, None)),
             }
         }
+        // The person can have removed it, and then it went to the computer's bin.
+        let file = match file {
+            Some(file) => self.files(&[file])?.pop().map(|file| file.id),
+            None => None,
+        };
         let Some(file) = file else { return Ok((Placed::Out, None)) };
         let linked = self.rows(
             "SELECT is_main FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
@@ -258,6 +263,9 @@ impl Catalog {
     pub fn place_found(&self, release: i64, picture: &FoundPicture, take: Take) -> Result<()> {
         self.batch(|| {
             let (placed, file) = self.placed(release, picture)?;
+            if (placed, file) == (Placed::Out, None) && take != Take::Leave {
+                return Err(Error::Refused("this picture is no longer in the vault".into()));
+            }
             let Some(file) = file.filter(|_| placed != Placed::Refused) else { return Ok(()) };
             let kind = picture.kind;
             let before_is_there = |main: (i64, bool)| -> Result<bool> {
@@ -277,7 +285,10 @@ impl Catalog {
                     "DELETE FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
                     (release, file, kind.as_str()),
                 )?;
-                self.set_main_media(release, kind, before.or(self.main_media(release, kind)?))?;
+                // Another one can be the main one by the person's choice since.
+                if placed == Placed::Main {
+                    self.set_main_media(release, kind, before)?;
+                }
             } else {
                 let new = NewMedia {
                     file,

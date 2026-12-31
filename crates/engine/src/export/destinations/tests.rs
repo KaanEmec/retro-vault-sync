@@ -3,14 +3,14 @@ use crate::backup;
 use crate::catalog::MIGRATIONS;
 use crate::catalog::destinations::Waiting;
 use crate::catalog::edits::Edit;
-use crate::catalog::files::Status;
+use crate::catalog::files::{FileKind, Status};
 use crate::export::journal::begin;
 use crate::export::place::Part;
 use crate::export::testing::{on_device, planned, single, whole, write};
 use crate::export::write::run;
-use crate::testing::vault;
+use crate::testing::{self, vault};
 use fixtures::Snapshot;
-use formats::model::Field;
+use formats::model::{Field, MediaType};
 use rusqlite::Connection;
 use std::fs;
 use std::path::PathBuf;
@@ -97,16 +97,8 @@ fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered_an
     let root = vault.root().to_path_buf();
     drop(vault);
     let old = Connection::open(root.join("library.sqlite")).unwrap();
-    // Back to the version before destinations, without the tables of that step and later ones.
-    let at = MIGRATIONS.iter().position(|step| step.contains("CREATE TABLE destinations")).unwrap();
-    for step in &MIGRATIONS[at..] {
-        for table in step.split("CREATE TABLE ").skip(1) {
-            let name = table.split_whitespace().next().unwrap();
-            old.execute_batch(&format!("DROP TABLE {name};")).unwrap();
-        }
-    }
+    crate::testing::back_to_before(&old, "CREATE TABLE destinations");
     old.execute_batch("UPDATE operations SET plan = json_remove(plan, '$.token');").unwrap();
-    old.pragma_update(None, "user_version", at as i64).unwrap();
     drop(old);
 
     let vault = Vault::open(&root).unwrap();
@@ -845,6 +837,30 @@ fn only_what_an_export_writes_marks_a_game_changed_and_not_where_it_came_back_fr
     vault.catalog.remove(&[orbit], &[]).unwrap();
     assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 1, 0));
     assert_eq!(vault.catalog.destinations_waiting().unwrap(), 2);
+}
+
+#[test]
+fn a_removed_or_chosen_picture_waits_for_the_remembered_card() {
+    let (_dir, vault, card, _) = exported();
+    let orbit = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap()[0];
+    let picture = |name: &str, number: u8| {
+        let bytes = fixtures::png(30, 40, [number, 0, 0]);
+        let file = testing::put(&vault, FileKind::Media, name, &bytes);
+        vault.catalog.add_media(orbit, &testing::media(file, MediaType::Cover)).unwrap()
+    };
+    let (first, second) = (picture("media/one.png", 1), picture("media/two.png", 2));
+    let request = whole("es-de-linux", &card, &["gba", "snes"]);
+    let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
+    let id = remember_export(&vault, operation, "Card").unwrap();
+    let waiting = || vault.catalog.waiting(id).unwrap().changed;
+    assert_eq!(waiting(), 0);
+    vault.catalog.choose_main_media(second, MediaType::Cover).unwrap();
+    assert_eq!(waiting(), 1);
+    let update = crate::export::update::requests(&vault, id).unwrap().remove(0);
+    write(&vault, planned(&vault, &update), &()).unwrap();
+    assert_eq!(waiting(), 0);
+    vault.catalog.remove_media(first).unwrap();
+    assert_eq!(waiting(), 1);
 }
 
 #[test]

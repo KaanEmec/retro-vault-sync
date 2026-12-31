@@ -153,6 +153,12 @@ pub fn find_thumbnails(
                 }],
                 ..SourceEntry::default()
             };
+            // The person removed the same picture from the game. It isn't fetched again.
+            let sum = hash::sha256_of(&bytes);
+            if vault.catalog.removed_contents(release, kind)?.contains(&sum) {
+                vault.catalog.keep_record(source, Some(release), &record)?;
+                continue;
+            }
             if is_sure {
                 let file = keep(vault, &game.system, kind, &name, &bytes, progress)?;
                 // The same picture as one that the game has brings nothing.

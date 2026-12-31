@@ -198,6 +198,12 @@
         {#each undoing.editedSince as title, i (i)}<li>{title}</li>{/each}
       </ul>
     {/if}
+    {#if undoing.leftWithout.length}
+      <p>{text.operation.leftWithout}</p>
+      <ul>
+        {#each undoing.leftWithout as title, i (i)}<li>{title}</li>{/each}
+      </ul>
+    {/if}
     {#snippet actions()}
       <Button kind="plain" onclick={() => (undoing = null)}>{text.common.cancel}</Button>
       <Button kind="primary" icon="undo" onclick={undo}>{text.operation.undoYes}</Button>

@@ -89,6 +89,9 @@ class App {
   lookup = $state.raw<LookupStatus | null>(null)
 
   inTask = $derived(tasks.includes(this.place.name))
+  /** Stands for the open vault with its present catalog: another object when another vault or an
+   *  older catalog opens, the same when its drive only comes back. */
+  opened = {}
   private trail: Place[] = []
   /** The vault that ticks and the trail belong to. */
   private vaultId: string | null = null
@@ -153,6 +156,7 @@ class App {
     if (id !== this.vaultId) {
       this.selected.clear()
       this.operation = null
+      this.opened = {}
     }
     this.vaultId = id
     this.trail = []

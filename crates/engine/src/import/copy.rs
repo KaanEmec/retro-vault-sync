@@ -494,7 +494,8 @@ impl<'a> Run<'a> {
     ) -> std::result::Result<Vec<(NewMedia, Slot)>, Failure> {
         // `Dr. Sea.ps3/` is a folder name, and `Sea` no file type.
         let name = if game.is_folder { &game.name } else { stem(&game.name) };
-        let had = existing.map(enrich::had).unwrap_or_default();
+        let had = existing.map(|release| enrich::had_for(self.vault, release, game));
+        let had = had.unwrap_or_default();
         let settle =
             Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: game.key() };
         let taken: Vec<_> = (game.media.iter())
@@ -506,6 +507,11 @@ impl<'a> Run<'a> {
             .collect();
         let mut found = Vec::new();
         for (picture, is_used) in taken {
+            if let Some(release) = existing
+                && self.is_removed(release.id, picture.kind, &picture.file)?
+            {
+                continue;
+            }
             let copied = if is_used {
                 self.picture(&picture.file, picture.kind, system, name, new)
             } else {
@@ -528,9 +534,14 @@ impl<'a> Run<'a> {
             };
             let source = Some(self.source_id);
             let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
-            found.push((NewMedia { smaller: picture.smaller, ..media }, slot));
+            let had = had.get(&picture.kind).copied().unwrap_or_default();
+            found.push((NewMedia { smaller: enrich::beside_only(picture, had), ..media }, slot));
         }
         Ok(found)
+    }
+
+    fn is_removed(&self, release: i64, kind: MediaType, file: &SourceFile) -> Result<bool> {
+        enrich::is_removed(&self.vault.catalog, release, kind, file, self.meter.progress)
     }
 
     /// Whether the app made the picture for this card from one that the game has.
@@ -578,7 +589,9 @@ impl<'a> Run<'a> {
         let release = game.and_then(|game| self.entries.get(game.key())).copied();
         if let Some(id) = release {
             let known = self.vault.catalog.releases(&[id])?;
-            if self.is_copy(&loose.file, known.first()) {
+            if self.is_copy(&loose.file, known.first())
+                || self.is_removed(id, loose.kind, &loose.file)?
+            {
                 return Ok(());
             }
         }

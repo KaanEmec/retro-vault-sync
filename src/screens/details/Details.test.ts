@@ -64,7 +64,8 @@ test('an unknown field of a source is shown with the name of its source', async 
   await user.click(within(panel()).getByText('More details'))
   expect(within(panel()).getByText('sourcenote')).toBeVisible()
   expect(within(panel()).getByText('From the attic box')).toBeVisible()
-  expect(within(panel()).getByText('OLD CARD · ES-DE')).toBeVisible()
+  // The source's name heads its details, apart from the names under the covers.
+  expect(within(panel()).getByText('OLD CARD · ES-DE', { selector: '.source' })).toBeVisible()
 })
 
 test('a detail from a scraper’s cache says which site gave it and when', async () => {

@@ -258,7 +258,7 @@ export interface LibrarySummary {
 }
 
 export interface Change {
-  action: 'favorite' | 'tags' | 'system' | 'details'
+  action: 'favorite' | 'tags' | 'system' | 'details' | 'choices'
   games: number
 }
 
@@ -427,6 +427,66 @@ export interface MediaFile {
   language: string | null
   disc: number | null
   source: string | null
+}
+
+/** A kind of picture or a detail whose alternatives are shown. */
+export type AlternativeKind = { of: 'media'; name: MediaType } | { of: 'detail'; name: Field }
+
+/** Which picture, by its media id, or which value of a detail. */
+export type Pick = { media: number } | { value: string }
+
+/** One picture of a kind or one value of a detail, beside the others (J22.8). */
+export interface Alternative {
+  pick: Pick
+  /** The detail's text, or the file name of a picture. */
+  value: string
+  /** For a picture, its file for `pictureUrl`. */
+  fileId: number | null
+  /** The one the game uses. */
+  current: boolean
+  /** The person chose it: a main picture they picked, or their own value of a detail. */
+  chosen: boolean
+  /** The library it came from. `null` for the person's own value or a database's. */
+  source: string | null
+  /** The site that gave it to the library and when, or the game database that gave it. */
+  provided: Provided | null
+  region: string | null
+  /** Width and height of a picture. */
+  size: [number, number] | null
+  /** Skyscraper may have made the picture smaller. */
+  madeSmaller: boolean
+}
+
+/** A game's alternatives after a choice or a removal, and the change for `undoAlternative`.
+ *  `null` when nothing changed. */
+export interface Chosen {
+  alternatives: Alternative[]
+  change: number | null
+}
+
+/** What a choice for ticked games is made by. */
+export type Among = { source: number } | { region: string }
+
+export interface ChoiceOption {
+  among: Among
+  name: string
+}
+
+export interface ChoiceGame {
+  id: number
+  title: string
+}
+
+/** What a choice for ticked games would do. */
+export interface ChoiceCounts {
+  /** The games that use another one. */
+  changes: ChoiceGame[]
+  /** Games that use it already. */
+  already: number
+  /** Games where the person chose one themselves. They stay as they are. */
+  own: number
+  /** Games that have none from it. */
+  none: number
 }
 
 export interface RemovalPreview {
@@ -798,6 +858,9 @@ export interface UndoImportPreview {
   /** Titles of games edited since the import. Undo takes those edits back too. */
   editedSince: string[]
   editedGames: number[]
+  /** Titles of games that end without a cover or another kind of picture, because the person
+   *  removed the others they had. */
+  leftWithout: string[]
   /** BIOS files that came with the import. They stay. */
   systemFilesStay: number
 }

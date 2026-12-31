@@ -191,6 +191,7 @@ fn last_change(vault: &Vault) -> Result<Option<(Change, i64)>> {
         "tag" | "tags" | "delete_tag" => "tags",
         "system" => "system",
         "database_details" => "details",
+        "choose_for_games" => "choices",
         _ => return Ok(None),
     };
     Ok(Some((Change { action, games: change.games }, change.id)))

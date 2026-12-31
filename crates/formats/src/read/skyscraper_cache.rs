@@ -8,7 +8,8 @@ use super::{ReadError, folders_in, note, read_file};
 use crate::detect::Found;
 use crate::gamelist::{players, release_date, xml};
 use crate::model::{
-    Field, MediaType, Provided, SourceEntry, SourceLibrary, SourceMedia, SourceSystem, utc,
+    Field, MediaType, OtherValue, Provided, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
+    utc,
 };
 use crate::systems;
 use sha1::{Digest, Sha1};
@@ -50,6 +51,11 @@ const MEDIA: [(&str, MediaType); 9] = [
 
 /// Pictures that `cacheResize`, on unless switched off, makes 800 pixels at most.
 const MAY_SHRINK: [&str; 5] = ["cover", "screenshot", "wheel", "marquee", "texture"];
+
+/// Whether Skyscraper may have made the pictures of this kind smaller (D-102).
+pub fn may_shrink(kind: MediaType) -> bool {
+    MEDIA.iter().any(|(name, of)| *of == kind && MAY_SHRINK.contains(name))
+}
 
 /// Reads the cache of one platform, or of all platforms in the folder that holds them. It never
 /// writes, and it opens no connection.
@@ -146,7 +152,8 @@ pub fn quick_ids(platform: &Path) -> HashMap<String, Vec<String>> {
 }
 
 /// One entry per game, with the value of each kind that Skyscraper would choose: the first
-/// source in `priorities.xml`, or else the newest.
+/// source in `priorities.xml`, or else the newest. The other sites' values come beside it as
+/// alternatives (D-101).
 fn entries(platform: &SourceSystem, all: Vec<Resource>) -> Vec<SourceEntry> {
     let order = priorities(&platform.path);
     let paths = quick_ids(&platform.path);
@@ -179,8 +186,12 @@ fn entries(platform: &SourceSystem, all: Vec<Resource>) -> Vec<SourceEntry> {
             sha1: rom.filter(|rom| is_content_id(&id, rom)).map(|_| id.to_lowercase()),
             ..SourceEntry::default()
         };
-        for resource in chosen {
+        for resource in &chosen {
             add(&mut entry, platform, resource);
+        }
+        let others = resources.iter().filter(|r| !chosen.iter().any(|c| std::ptr::eq(*c, *r)));
+        for resource in others {
+            add_other(&mut entry, platform, resource);
         }
         // Only a site's name of the console, say.
         if !entry.fields.is_empty() || !entry.media.is_empty() {
@@ -204,18 +215,51 @@ fn choose<'a>(
 }
 
 fn add(entry: &mut SourceEntry, platform: &SourceSystem, resource: &Resource) {
-    let provided =
-        Provided { by: resource.source.clone(), at: resource.time.map(utc), ..Provided::default() };
-    if let Some((_, kind)) = MEDIA.iter().find(|(name, _)| *name == resource.kind) {
-        entry.media.push(SourceMedia {
-            kind: *kind,
-            path: platform.path.join(&resource.value),
-            guessed: false,
-            smaller: MAY_SHRINK.contains(&resource.kind.as_str()),
-            provided: Some(provided),
-        });
+    if let Some(media) = media(platform, resource) {
+        entry.media.push(media);
         return;
     }
+    let Some((field, value)) = detail(resource) else { return };
+    let raw = resource.value.trim();
+    if value != raw {
+        entry.raw.insert(field, raw.to_string());
+    }
+    entry.fields.insert(field, value);
+    entry.provided.insert(field, provided(resource));
+}
+
+/// A value that Skyscraper wouldn't use. One that says the same as another is left out.
+fn add_other(entry: &mut SourceEntry, platform: &SourceSystem, resource: &Resource) {
+    if let Some(media) = media(platform, resource) {
+        entry.alternatives.media.push(media);
+        return;
+    }
+    let Some((field, value)) = detail(resource) else { return };
+    let others = &mut entry.alternatives.fields;
+    let is_known = entry.fields.get(&field) == Some(&value)
+        || others.iter().any(|other| other.field == field && other.value == value);
+    if !is_known {
+        others.push(OtherValue { field, value, provided: provided(resource) });
+    }
+}
+
+fn provided(resource: &Resource) -> Provided {
+    Provided { by: resource.source.clone(), at: resource.time.map(utc), ..Provided::default() }
+}
+
+fn media(platform: &SourceSystem, resource: &Resource) -> Option<SourceMedia> {
+    let (_, kind) = MEDIA.iter().find(|(name, _)| *name == resource.kind)?;
+    Some(SourceMedia {
+        kind: *kind,
+        path: platform.path.join(&resource.value),
+        guessed: false,
+        smaller: MAY_SHRINK.contains(&resource.kind.as_str()),
+        provided: Some(provided(resource)),
+    })
+}
+
+/// The detail that a value is, converted as the vault keeps it.
+fn detail(resource: &Resource) -> Option<(Field, String)> {
     let raw = resource.value.trim();
     let (field, value) = match resource.kind.as_str() {
         "title" => (Field::Title, Some(raw.to_string())),
@@ -228,14 +272,9 @@ fn add(entry: &mut SourceEntry, platform: &SourceSystem, resource: &Resource) {
         "rating" => (Field::Rating, rating(raw)),
         "tags" => (Field::Genre, Some(genres(raw))),
         // `platform` is the site's name for the console, which the folder says already.
-        _ => return,
+        _ => return None,
     };
-    let Some(value) = value.filter(|value| !value.is_empty()) else { return };
-    if value != raw {
-        entry.raw.insert(field, raw.to_string());
-    }
-    entry.fields.insert(field, value);
-    entry.provided.insert(field, provided);
+    Some((field, value.filter(|value| !value.is_empty())?))
 }
 
 fn is_media(kind: &str) -> bool {

@@ -75,8 +75,8 @@ pub struct NewMedia {
     pub language: Option<String>,
     pub disc: Option<u32>,
     pub source: Option<i64>,
-    /// The source may have made it smaller than the original, as Skyscraper's cache does. It
-    /// never takes the place of the game's main file of its kind.
+    /// It only comes beside the game's main file of its kind, never in its place: a picture that
+    /// the source may have made smaller than the main one, or another site's (D-101, D-102).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub smaller: bool,
 }
@@ -282,8 +282,9 @@ impl Catalog {
         self.batch(|| {
             self.brought_too(release, media)?;
             let id = self.rows(
-                "INSERT INTO media (release_id, file_id, kind, region, language, disc, source_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                "INSERT INTO media (id, release_id, file_id, kind, region, language, disc, source_id)
+                 VALUES (1 + max((SELECT ifnull(max(id), 0) FROM media), (SELECT id FROM last_media)),
+                   ?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT DO UPDATE SET file_id = file_id RETURNING id",
                 (
                     release,
@@ -296,6 +297,12 @@ impl Catalog {
                 ),
                 |r| r.get(0),
             )?[0];
+            // A picture that the person removed, and that is wanted again.
+            self.execute(
+                "DELETE FROM removed_media WHERE release_id = ?1 AND kind = ?2 AND (file_id = ?3
+                   OR content = (SELECT sha256 FROM files WHERE id = ?3))",
+                (release, media.kind.as_str(), media.file),
+            )?;
             self.touch(&[release]);
             self.ensure_main_media(release, media.kind)?;
             Ok(id)

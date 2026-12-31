@@ -11,6 +11,7 @@ mod import_repair;
 mod import_safety;
 mod match_certainty;
 mod recognise;
+mod removed_pictures;
 mod skyscraper_cache;
 
 use super::plan::GroupChoice;

@@ -4,6 +4,7 @@
 //! Every method that writes is one transaction. Wrap several calls in [`Catalog::batch`]
 //! to make them one: that is also what makes writing thousands of games fast.
 
+pub mod alternatives;
 pub mod compare;
 pub mod database_details;
 pub mod destinations;
@@ -178,6 +179,41 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        destination_id INTEGER PRIMARY KEY REFERENCES destinations(id) ON DELETE CASCADE,
        exported_at TEXT NOT NULL
      );",
+    // What the person deleted among a game's alternatives, so that no import brings it back: a
+    // picture by its file and kind, a detail by its value. Both stay in the vault (J22.8).
+    // A removed picture is known by its file's SHA-256, or `file:<id>` without one, so that the
+    // same bytes are known again after its file went to the computer's bin. `file_id` is the
+    // file until then: when the app closes (D-119).
+    "CREATE TABLE removed_media (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       kind TEXT NOT NULL,
+       content TEXT NOT NULL,
+       file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+       PRIMARY KEY (release_id, kind, content)
+     ) WITHOUT ROWID;
+     CREATE INDEX removed_media_file ON removed_media(file_id) WHERE file_id IS NOT NULL;
+     CREATE TABLE removed_values (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, value)
+     ) WITHOUT ROWID;
+     -- The person's own values of a detail that another one took the place of. They stay
+     -- among its alternatives until the person removes them.
+     CREATE TABLE own_values (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, value)
+     ) WITHOUT ROWID;
+     -- The highest id of a link in `media` that is gone. No new one gets it again, because what
+     -- Undo keeps names links by their id: Undo of an import must never take a later picture.
+     CREATE TABLE last_media (id INTEGER NOT NULL);
+     INSERT INTO last_media SELECT ifnull(max(value), 0)
+       FROM import_changes, json_each(import_changes.changes, '$.added_media');
+     CREATE TRIGGER last_media_kept AFTER DELETE ON media
+       WHEN old.id > (SELECT id FROM last_media)
+       BEGIN UPDATE last_media SET id = old.id; END;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

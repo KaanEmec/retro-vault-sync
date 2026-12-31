@@ -570,6 +570,7 @@ export function importApi(world: World): ImportApi {
         gamesChanged: report.gamesUpdated,
         editedSince: edited.map((game) => reference(game).title),
         editedGames: edited.map((game) => game.id),
+        leftWithout: [],
         systemFilesStay: stays.get(operationId) ?? 0,
       }
     },

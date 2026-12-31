@@ -372,16 +372,7 @@ fn a_vault_from_before_lookups_opens_and_looks_up() {
     let root = vault.root().to_path_buf();
     drop(vault);
     let old = rusqlite::Connection::open(root.join("library.sqlite")).unwrap();
-    let migrations = crate::catalog::MIGRATIONS;
-    let at =
-        migrations.iter().position(|step| step.contains("CREATE TABLE found_lookups")).unwrap();
-    // Without the tables of that step and later ones, the last one first.
-    let tables = migrations[at..].iter().flat_map(|step| step.split("CREATE TABLE ").skip(1));
-    for table in tables.collect::<Vec<_>>().into_iter().rev() {
-        let name = table.split_whitespace().next().unwrap();
-        old.execute_batch(&format!("DROP TABLE {name};")).unwrap();
-    }
-    old.pragma_update(None, "user_version", at as i64).unwrap();
+    crate::testing::back_to_before(&old, "CREATE TABLE found_lookups");
     drop(old);
 
     let mut vault = Vault::open(&root).unwrap();
@@ -739,4 +730,109 @@ fn a_detail_that_an_import_brought_after_the_lookup_is_replaced_only_when_the_pe
     take(true).unwrap();
     undo(&vault).unwrap();
     assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap(), kart);
+}
+
+/// The catalog's link of the game's cover with this file.
+fn link(vault: &Vault, release: i64, file: i64) -> i64 {
+    let game = vault.catalog.releases(&[release]).unwrap().remove(0);
+    game.media.iter().find(|media| media.file.id == file).unwrap().id
+}
+
+fn own_cover(vault: &Vault, release: i64, name: &str, bytes: &[u8]) -> i64 {
+    let path = format!("media/snes/covers/{name}.png");
+    let file = crate::testing::put(vault, FileKind::Media, &path, bytes);
+    vault.catalog.add_media(release, &crate::testing::media(file, MediaType::Cover)).unwrap();
+    file
+}
+
+#[test]
+fn a_picture_that_the_person_removed_does_not_come_back_by_a_lookup() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(racer());
+    // By its checksum, and by its name only.
+    let sure = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let by_name = game(&vault, "Orbit Racer (USA).sfc", None);
+    let path = "media/snes/covers/same.png";
+    let same = crate::testing::put(&vault, FileKind::Media, path, &cover());
+    for release in [sure, by_name] {
+        let own = own_cover(&vault, release, &format!("own {release}"), &[b'x', release as u8]);
+        vault.catalog.add_media(release, &crate::testing::media(same, MediaType::Cover)).unwrap();
+        vault.catalog.remove_media(link(&vault, release, same)).unwrap();
+        if release == by_name {
+            // A name is only looked for where the game lacks the kind.
+            let db = rusqlite::Connection::open(vault.root().join("library.sqlite")).unwrap();
+            db.execute("DELETE FROM media WHERE file_id = ?1", [own]).unwrap();
+        }
+    }
+    manage::bin_removed_media(&vault).unwrap();
+    let files = vault.catalog.file_count().unwrap();
+    find_covers(&vault, &online, &site.url, &lists, &[sure, by_name]);
+    assert_eq!((covers(&vault, sure).len(), covers(&vault, by_name).len()), (1, 0));
+    assert_eq!(vault.catalog.questions(QuestionState::Open).unwrap(), []);
+    assert_eq!(vault.catalog.file_count().unwrap(), files);
+
+    let asked = site.asked().len();
+    find_covers(&vault, &online, &site.url, &lists, &[sure, by_name]);
+    assert!(site.asked().len() <= asked, "nor is it fetched again");
+}
+
+#[test]
+fn a_value_that_the_person_deleted_is_neither_filled_in_nor_offered() {
+    let (dir, vault, online, lists) = setup();
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("My Racer".into())).unwrap();
+    vault.catalog.remove_value(orbit, Field::Title, "Orbit Racer").unwrap();
+    vault.catalog.remove_value(orbit, Field::Genre, "Racing").unwrap();
+    let reference = reference(dir.path(), true);
+    let sources = Sources { online: &online, server: "", lists: &lists };
+    let details = LookupPlan { games: vec![orbit], details: true, ..LookupPlan::default() };
+    start(&vault, &details).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    assert_eq!(vault.catalog.found(lookup.id).unwrap()[0].2.fields, []);
+    assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap().shown(), None);
+}
+
+/// The results offer the picture that the person removed since, until its file is gone.
+#[test]
+fn a_removed_picture_comes_back_from_the_results_only_when_the_person_says_so() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(racer());
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let own = own_cover(&vault, orbit, "own", b"own");
+    find_covers(&vault, &online, &site.url, &lists, &[orbit]);
+    let found = covers(&vault, orbit).into_iter().find(|(file, _)| *file != own).unwrap().0;
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    let id = vault.catalog.found(lookup.id).unwrap()[1].2.pictures[0].id.clone();
+    let beside = Choice::Picture { id, take: Take::Beside };
+
+    vault.catalog.remove_media(link(&vault, orbit, found)).unwrap();
+    choose(&vault, orbit, &beside).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, true), (found, false)]);
+    assert!(!vault.catalog.is_removed_media(orbit, found, MediaType::Cover).unwrap());
+
+    vault.catalog.remove_media(link(&vault, orbit, found)).unwrap();
+    manage::bin_removed_media(&vault).unwrap();
+    assert!(matches!(choose(&vault, orbit, &beside), Err(Error::Refused(_))));
+    undo(&vault).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, true)]);
+}
+
+#[test]
+fn undo_of_a_lookup_leaves_a_later_choice_and_a_file_whose_removal_can_be_undone() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(racer());
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let own = own_cover(&vault, orbit, "own", b"own");
+    find_covers(&vault, &online, &site.url, &lists, &[orbit]);
+    let found = covers(&vault, orbit).into_iter().find(|(file, _)| *file != own).unwrap().0;
+    let other = own_cover(&vault, orbit, "other", b"other");
+    vault.catalog.remove_media(link(&vault, orbit, found)).unwrap();
+    let removal = vault.catalog.last_change().unwrap().unwrap().id;
+    vault.catalog.choose_main_media(link(&vault, orbit, other), MediaType::Cover).unwrap();
+
+    undo(&vault).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, false), (other, true)], "their choice stays");
+    manage::undo(&vault, removal).unwrap();
+    assert_eq!(covers(&vault, orbit), [(own, false), (found, false), (other, true)]);
 }

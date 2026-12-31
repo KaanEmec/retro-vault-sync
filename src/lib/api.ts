@@ -65,6 +65,25 @@ export interface Api {
   setMainMedia(mediaId: number, kind: T.MediaType): Promise<T.GameDetails>
   /** Copies a file into the vault. Refused when its content isn't of that kind. */
   addMedia(gameId: number, kind: T.MediaType, path: string): Promise<T.GameDetails>
+  /** The pictures of a kind or the values of a detail, the one in use marked. */
+  alternatives(gameId: number, kind: T.AlternativeKind): Promise<T.Alternative[]>
+  /** How many values each detail has, for those with more than one. */
+  valueCounts(gameId: number): Promise<Partial<Record<T.Field, number>>>
+  /** Uses one. A value other than the imported one becomes the person's own. */
+  chooseAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Removes one from the game. A picture's file stays in the vault until the app closes. No
+   *  import brings it back. */
+  removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Takes back a removal of alternatives until the app closes, or a choice while it is the last
+   *  change. */
+  undoAlternative(change: number): Promise<void>
+  /** The libraries, and for pictures the regions, that ticked games have something from. */
+  choiceOptions(gameIds: number[], kind: T.AlternativeKind): Promise<T.ChoiceOption[]>
+  /** What `applyChoice` would do. Nothing changes. */
+  previewChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<T.ChoiceCounts>
+  /** Uses the picture or value from `among` for ticked games, as one change for `undoChange`.
+   *  Games where the person chose one themselves stay as they are. */
+  applyChoice(gameIds: number[], kind: T.AlternativeKind, among: T.Among): Promise<void>
 
   // Several games
   setFavorite(gameIds: number[], favorite: boolean): Promise<void>
@@ -355,6 +374,14 @@ const tauri: Api = {
   pictureUrl: (fileId, size) => convertFileSrc(`${size}-${fileId}`, 'vault'),
   setMainMedia: (mediaId, kind) => invoke('set_main_media', { mediaId, kind }),
   addMedia: (gameId, kind, path) => invoke('add_media', { gameId, kind, path }),
+  alternatives: (gameId, kind) => invoke('alternatives', { gameId, kind }),
+  valueCounts: (gameId) => invoke('value_counts', { gameId }),
+  chooseAlternative: (gameId, kind, pick) => invoke('choose_alternative', { gameId, kind, pick }),
+  removeAlternative: (gameId, kind, pick) => invoke('remove_alternative', { gameId, kind, pick }),
+  undoAlternative: (change) => invoke('undo_alternative', { change }),
+  choiceOptions: (gameIds, kind) => invoke('choice_options', { gameIds, kind }),
+  previewChoice: (gameIds, kind, among) => invoke('preview_choice', { gameIds, kind, among }),
+  applyChoice: (gameIds, kind, among) => invoke('apply_choice', { gameIds, kind, among }),
 
   setFavorite: (gameIds, favorite) => invoke('set_favorite', { gameIds, favorite }),
   tagsOf: (gameIds) => invoke('tags_of', { gameIds }),

@@ -22,6 +22,7 @@
   import ManageMedia from './ManageMedia.svelte'
   import MediaSection from './MediaSection.svelte'
   import Metadata from './Metadata.svelte'
+  import PictureChoices from './PictureChoices.svelte'
   import PictureView from './PictureView.svelte'
   import { mainOf } from './values'
 
@@ -136,6 +137,7 @@
         onopen={() => game && openMedia(game)}
         onadd={() => game && (open = { dialog: 'manage', game })}
       />
+      {#key `${game.id} ${kind}`}<PictureChoices {game} {kind} />{/key}
       <div class="head">
         <div>
           <h3>{game.title}</h3>
