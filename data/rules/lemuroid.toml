@@ -29,6 +29,7 @@ steps = [
 help = [
   "Lemuroid takes titles and covers from its own database. It shows a game that it doesn't know under its file name, without a cover.",
   "Leave the console folders as they are. Lemuroid needs their names for discs and arcade games.",
+  "A game whose discs lie in folders of their own doesn't show up. Lemuroid takes a playlist only with bare file names.",
   "Lemuroid opens .zip files, but no .7z files.",
   "A file of another type shows up only when Lemuroid's database knows its content.",
   "Choose the folder ROMs itself. Lemuroid also finds the BIOS files in it.",

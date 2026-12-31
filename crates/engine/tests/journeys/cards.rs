@@ -371,6 +371,21 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // other-android.md: only games. Nothing says that these look into subfolders.
+        "beacon" | "console-launcher" | "maker-launcher" | "reset-collection" | "retroframe" => {
+            let mut files = discs("ROMs/psx/Voyage");
+            files.extend(cartridges("ROMs/gba", ""));
+            files.extend(named([("ROMs/psx/Voyage.m3u", Text(BESIDE))]));
+            files
+        }
+        // other-android.md: only games. Lemuroid compares the lines of a playlist with bare file
+        // names, and NeoStation makes a folder for each game with discs, with the playlist in it.
+        "lemuroid" | "neostation" => {
+            let mut files = discs("ROMs/psx/Sea/Voyage");
+            files.extend(cartridges("ROMs/gba", "Hacks/"));
+            files.extend(named([("ROMs/psx/Sea/Voyage/Voyage.m3u", Text(SLOW_DISCS))]));
+            files
+        }
         // onion.md: the stock firmware reads the same list. PNG of at most 250 x 360
         // (onion.md:106, 146).
         "miyoo-stock" => {
@@ -535,7 +550,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 40, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 47, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
