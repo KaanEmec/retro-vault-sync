@@ -43,8 +43,9 @@ pub(super) enum Rendered {
         hidden: Vec<(String, PathBuf)>,
         /// Pictures that a list named and that ours take the place of there: ours and theirs.
         replaced: Vec<(String, Named)>,
-        /// Every emulator choice that the app has there afterwards, by its key.
-        emulators: BTreeMap<String, String>,
+        /// Every emulator choice that the app has there once the lists are, by its key, and
+        /// the file of each.
+        emulators: (BTreeMap<String, String>, BTreeMap<String, String>),
         changed_choices: Vec<ChangedThere>,
     },
     /// The lists need to know where the device sees the root. Holds an example, and what was
@@ -166,7 +167,7 @@ pub(super) fn render(
         pending,
         hidden,
         replaced,
-        emulators: rendered.emulators,
+        emulators: (rendered.emulators, rendered.emulator_files),
         changed_choices: rendered.changed_there,
     })
 }

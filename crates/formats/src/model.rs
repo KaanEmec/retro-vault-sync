@@ -257,9 +257,13 @@ pub struct Rendered {
     pub unreadable: Vec<String>,
     /// Values the target can't take as they are, such as `title-shortened`.
     pub notes: Vec<Note>,
-    /// Every emulator choice that the app has at the destination after these lists, by its
-    /// key. Give it back as [`Choices::written`] next time.
+    /// Every emulator choice that the app has at the destination once these lists are there,
+    /// by its key. Give it back as [`Choices::written`] next time, with the earlier value of
+    /// each key whose file in [`Rendered::emulator_files`] wasn't written: see
+    /// [`crate::write::written_after`].
     pub emulators: BTreeMap<String, String>,
+    /// The file of each choice in [`Rendered::emulators`], and of each one taken back, by its key.
+    pub emulator_files: BTreeMap<String, String>,
     /// Choices that someone changed at the destination since the app wrote them. They stay as
     /// they are there, until the person says yes to [`Choices::replace`].
     pub changed_there: Vec<ChangedThere>,

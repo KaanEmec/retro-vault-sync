@@ -11,7 +11,7 @@ mod steam;
 #[cfg(test)]
 mod tests;
 
-pub use emulator::{Offer, console_refuses, offer, set_choice};
+pub use emulator::{Offer, console_refuses, offer, set_choice, written_after};
 pub use kept::{Kept, kept};
 pub(crate) use place::shown;
 pub use place::{media_place, place};
@@ -97,8 +97,15 @@ pub fn render(
         Writer::Folders => {}
     }
     out.settings(&games);
-    let Output { files, unreadable, notes, emulators, changed_there, .. } = out;
-    Ok(Rendered { files: files.into_iter().collect(), unreadable, notes, emulators, changed_there })
+    let Output { files, unreadable, notes, emulators, emulator_files, changed_there, .. } = out;
+    Ok(Rendered {
+        files: files.into_iter().collect(),
+        unreadable,
+        notes,
+        emulators,
+        emulator_files,
+        changed_there,
+    })
 }
 
 /// Gives games their own titles where the target tells games apart by the title alone, and
@@ -163,6 +170,7 @@ struct Output<'a> {
     unreadable: Vec<String>,
     notes: Vec<Note>,
     emulators: BTreeMap<String, String>,
+    emulator_files: BTreeMap<String, String>,
     changed_there: Vec<ChangedThere>,
 }
 
@@ -176,6 +184,7 @@ impl<'a> Output<'a> {
             unreadable: Vec::new(),
             notes: Vec::new(),
             emulators: BTreeMap::new(),
+            emulator_files: BTreeMap::new(),
             changed_there: Vec::new(),
         }
     }

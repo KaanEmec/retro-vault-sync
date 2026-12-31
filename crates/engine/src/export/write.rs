@@ -121,7 +121,7 @@ struct Writer<'a> {
     given_up_in_lists: Vec<String>,
     /// Folders with new names in them.
     folders: BTreeSet<PathBuf>,
-    /// The emulator choices at the destination, once every list arrived.
+    /// The emulator choices at the destination, once the lists were written.
     emulators: Option<BTreeMap<String, String>>,
     done: u64,
     total: u64,
@@ -368,6 +368,7 @@ impl<'a> Writer<'a> {
         report.skipped.retain(|item| !shown.contains(&item.path));
         let mut stale = BTreeSet::new();
         let mut all_there = true;
+        let mut written = BTreeSet::new();
         for list in lists {
             let mut file = PlannedFile::new(&list.path, What::List);
             (file.state, file.size) = (list.state, list.bytes.len() as u64);
@@ -384,15 +385,21 @@ impl<'a> Writer<'a> {
                         _ => Ok(()),
                     };
                     let bytes = kept.map(|()| Bytes::Text(list.bytes));
-                    if !self.send(&file, bytes, report)? {
+                    if self.send(&file, bytes, report)? {
+                        written.insert(list.path);
+                    } else {
                         stale.insert(list.path);
                         all_there = false;
                     }
                 }
-                _ => {}
+                State::Identical => _ = written.insert(list.path),
+                State::Conflicting => {}
             }
         }
-        self.emulators = all_there.then_some(emulators);
+        // A file that stays as it was keeps the values of the last export.
+        let earlier = &self.plan.request.emulators.written;
+        let emulators = (&emulators.0, &emulators.1);
+        self.emulators = Some(write::written_after(emulators, earlier, |p| written.contains(p)));
         // The launcher would put these older edits on top of the new list.
         for path in pending.merged.iter().chain(&pending.outdated).filter(|_| all_there) {
             let kept = self.keep_old(path);

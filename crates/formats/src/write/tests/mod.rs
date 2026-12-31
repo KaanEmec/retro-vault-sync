@@ -50,7 +50,10 @@ impl Card {
         let target = target(id);
         let rendered = self.render(target, root, games, choices);
         self.0.extend(rendered.files.iter().cloned());
-        let again = Choices { written: rendered.emulators.clone(), ..choices.clone() };
+        let made = |path: &str| rendered.files.iter().any(|(made, _)| made == path);
+        let written = (&rendered.emulators, &rendered.emulator_files);
+        let written = written_after(written, &choices.written, made);
+        let again = Choices { written, ..choices.clone() };
         let again = self.render(target, root, games, &again).files;
         assert_eq!(again, rendered.files, "{id}: second time");
         rendered

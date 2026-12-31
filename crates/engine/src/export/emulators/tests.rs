@@ -276,7 +276,11 @@ const CONF: &str = "system/batocera.conf";
 /// destination. Returns it, and the request that its app makes.
 fn exported_and_remembered(vault: &Vault, card: &Path, kite: i64) -> (i64, Request) {
     let request = request("batocera", card, kite, "libretro/swanstation", "duckstation");
-    let (operation, report) = write(vault, planned(vault, &request), &()).unwrap();
+    remembered_after(vault, &request)
+}
+
+fn remembered_after(vault: &Vault, request: &Request) -> (i64, Request) {
+    let (operation, report) = write(vault, planned(vault, request), &()).unwrap();
     assert!(report.failed.is_empty(), "{:#?}", report.failed);
     let id = remember_export(vault, operation, "Handheld").unwrap();
     (id, app(vault, id))
@@ -284,7 +288,7 @@ fn exported_and_remembered(vault: &Vault, card: &Path, kite: i64) -> (i64, Reque
 
 fn app(vault: &Vault, id: i64) -> Request {
     let app = vault.catalog.destination(id).unwrap().apps.remove(0);
-    Request { scope: whole("batocera", &app.root, &["psx"]).scope, ..app }
+    Request { scope: whole(&app.target, &app.root, &["psx"]).scope, ..app }
 }
 
 #[test]
@@ -343,4 +347,52 @@ fn an_emulator_choice_that_someone_changed_there_needs_a_yes() {
     let emulators = app(&vault, id).emulators;
     assert!(emulators.replace.is_empty());
     assert_eq!(emulators.written["psx"], "libretro/swanstation");
+}
+
+#[test]
+fn an_emulator_choice_waits_for_the_settings_file_that_the_device_makes() {
+    let (_dir, vault, card, [kite, _]) = library(&[]);
+    let (id, request) = exported_and_remembered(&vault, &card, kite);
+    // Nothing was written into a file that isn't there yet.
+    assert!(!card.join(CONF).exists());
+    assert!(request.emulators.written.is_empty(), "{:?}", request.emulators.written);
+
+    // The device makes it at its first start, with its own values.
+    fs::create_dir_all(card.join("system")).unwrap();
+    fs::write(card.join(CONF), "global.ratio=4/3\n").unwrap();
+    let request = app(&vault, id);
+    let plan = planned(&vault, &request);
+    assert!(plan.changed_choices.is_empty(), "{:#?}", plan.changed_choices);
+    export(&vault, &request);
+    let conf = text(&card, CONF);
+    assert!(conf.contains("psx.core=swanstation\n"), "{conf}");
+    assert!(conf.contains("psx[\"Kite.chd\"].emulator=duckstation\n"), "{conf}");
+    assert_eq!(app(&vault, id).emulators.written["psx"], "libretro/swanstation");
+}
+
+#[test]
+fn an_emulator_choice_in_a_file_left_alone_is_taken_back_once_it_can_be() {
+    let (_dir, vault, card, [kite, _]) = library(&[(RETROBAT_SETTINGS, RETROBAT_OLD)]);
+    let mut request = whole("retrobat", &card, &["psx"]);
+    request.emulators.consoles.insert("psx".into(), "libretro/swanstation".into());
+    let (id, _) = remembered_after(&vault, &request);
+    let ours = text(&card, RETROBAT_SETTINGS);
+    assert!(ours.contains("value=\"swanstation\""), "{ours}");
+
+    // The file can't be read for a while, so the export leaves it alone.
+    fs::write(card.join(RETROBAT_SETTINGS), "<config><string").unwrap();
+    choose_emulator(&vault, id, "retrobat", EmulatorFor::Console("psx".into()), None).unwrap();
+    // The game list changes at the same time, so the export writes something.
+    let duckstation = Some("duckstation".to_string());
+    choose_emulator(&vault, id, "retrobat", EmulatorFor::Game(kite), duckstation).unwrap();
+    let plan = planned(&vault, &app(&vault, id));
+    assert_eq!(file(&plan, RETROBAT_SETTINGS).state, State::Excluded);
+    assert_eq!(file(&plan, "roms/psx/gamelist.xml").state, State::Updated);
+    export(&vault, &app(&vault, id));
+    assert_eq!(app(&vault, id).emulators.written["psx"], "swanstation");
+
+    fs::write(card.join(RETROBAT_SETTINGS), &ours).unwrap();
+    export(&vault, &app(&vault, id));
+    assert_eq!(text(&card, RETROBAT_SETTINGS), ours.replace("\"swanstation\"", "\"\""));
+    assert!(!app(&vault, id).emulators.written.contains_key("psx"));
 }

@@ -148,6 +148,25 @@ fn remove(game: &mut ExportGame) {
     game.fields.remove(&Field::Core);
 }
 
+/// What the app has at the destination after an export: the emulator choices of
+/// [`crate::model::Rendered`] whose files were written, and the earlier values of the others.
+pub fn written_after(
+    (emulators, files): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    earlier: &BTreeMap<String, String>,
+    is_written: impl Fn(&str) -> bool,
+) -> BTreeMap<String, String> {
+    let mut written = emulators.clone();
+    for (key, path) in files {
+        if !is_written(path) {
+            match earlier.get(key) {
+                Some(value) => written.insert(key.clone(), value.clone()),
+                None => written.remove(key),
+            };
+        }
+    }
+    written
+}
+
 /// Lines such as `psx["Voyage (EU).cue"].core=swanstation` for the games that have a choice,
 /// by their key. An empty value takes a choice back.
 pub(super) fn settings(target: &Target, games: &[&ExportGame]) -> BTreeMap<String, String> {
@@ -232,8 +251,9 @@ pub(super) fn settle(
                 set_choice(target, &mut game.fields, "");
             }
             let ours = joined(values_of(target, &game.fields));
-            let found = last.and_then(|_| there.game(out, game));
-            if !settled(out, choices, key, last, ours, found) {
+            let path = there.place(out, game);
+            let found = last.and(path.as_deref()).and_then(|path| there.game(out, path, game));
+            if !settled(out, choices, (key, last), ours, (path, found)) {
                 game.fields.remove(&Field::Emulator);
                 game.fields.remove(&Field::Core);
             }
@@ -261,27 +281,28 @@ pub(super) fn settle(
             "list" => name.to_string(),
             _ => joined(console_values(target, name)),
         };
-        let found =
-            path.zip(last).and_then(|(path, _)| Some((there.console(out, &path, game)?, path)));
-        if settled(out, choices, key, last, ours, found) {
+        let found = last.and(path.as_deref()).and_then(|path| there.console(out, path, game));
+        if settled(out, choices, (key, last), ours, (path, found)) {
             consoles.insert(game.folder.clone(), name.to_string());
         }
     }
     consoles
 }
 
-/// Whether our value can go to the destination. Remembers what the app has there afterwards,
-/// and notes a value that someone changed there.
+/// Whether our value can go to the destination. Remembers what the app has there afterwards
+/// and the file it is in, and notes a value that someone changed there.
 fn settled(
     out: &mut Output,
     choices: &Choices,
-    key: String,
-    last: Option<&String>,
+    (key, last): (String, Option<&String>),
     ours: String,
-    there: Option<(String, String)>,
+    (path, there): (Option<String>, Option<String>),
 ) -> bool {
-    let changed = match (last, there) {
-        (Some(last), Some((there, path))) if there != *last && there != ours => {
+    if let Some(path) = &path {
+        out.emulator_files.insert(key.clone(), path.clone());
+    }
+    let changed = match (last, there, path) {
+        (Some(last), Some(there), Some(path)) if there != *last && there != ours => {
             Some((last.clone(), there, path))
         }
         _ => None,
@@ -363,13 +384,14 @@ impl There {
     }
 
     /// A game's choice there, and the file it is in.
-    fn game(&mut self, out: &Output, game: &ExportGame) -> Option<(String, String)> {
+    /// The file that a game's own choice is in.
+    fn place(&mut self, out: &Output, game: &ExportGame) -> Option<String> {
         let place = || out.game_place(game);
-        let path = self.places.entry(game.folder.clone()).or_insert_with(place).clone()?;
-        Some((self.game_in(out, &path, game)?, path))
+        self.places.entry(game.folder.clone()).or_insert_with(place).clone()
     }
 
-    fn game_in(&mut self, out: &Output, path: &str, game: &ExportGame) -> Option<String> {
+    /// A game's choice there.
+    fn game(&mut self, out: &Output, path: &str, game: &ExportGame) -> Option<String> {
         let target = out.target;
         if target.field(Field::Emulator)?.file.is_some() {
             let values = self.settings(out, path)?;
