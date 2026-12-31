@@ -248,6 +248,13 @@ contains = { "*/metadata.txt" = "game:" }
 [[product.sign]]
 all = ["game_dirs.txt", "settings.txt"]
 
+# Its rule file has the signs. They are folders that this app prepared for Daijisho, with less in
+# them than ES-DE has. So on a card with both, ES-DE comes first.
+[[product]]
+id = "daijisho"
+name = "Daijisho"
+sign = []
+
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.
 [[product]]

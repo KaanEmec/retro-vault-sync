@@ -110,7 +110,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 | `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |
 | `kept_at_home` | Folders the launcher makes itself. Games in a folder without them, as on a memory card, mean that it uses the ones in the home folder |
 | `start_partition` | A file on the partition the device starts from, where no games belong |
-| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows. `turned_into` names the files the device makes out of our picture and shows instead |
+| `media` | One line for each kind of picture, video or document, in the order of filling. `from` names the vault's kinds, best first. A slot with `guessed = true` doesn't say what its picture shows. `turned_into` names the files the device makes out of our picture and shows instead. Where two games get the same path with `{stem}`, the export warns that they share a picture |
 | `media_not_kept` | The vault's kinds without a slot. Each kind is either here or in `media`. A file without any `media` and `fields` is for a launcher that takes only games, and the report starts with that |
 | `fields` | Details the target keeps, with its own names. A missing one is reported as lost. `changed` says what happens to the value, `file` where it goes instead of the list |
 | `saves` | Folders with saved games, which the app never changes. Name the games' folder too if saves lie beside the games |
