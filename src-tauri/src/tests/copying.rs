@@ -641,6 +641,7 @@ fn accepting(review: &crate::export::ExportPlan) -> ExportRequest {
 
 #[test]
 fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
+    let _one = one_with_retroarch();
     let (desk, destination) = card_with_two_apps();
     let list = first_list(&desk.path("card"));
     let text = fs::read_to_string(&list).unwrap();
@@ -745,6 +746,7 @@ fn an_update_refused_for_another_mark_on_the_card_offers_this_is_the_card() {
 
 #[test]
 fn a_destination_takes_another_app_of_its_card_and_is_forgotten_without_a_change_there() {
+    let _one = one_with_retroarch();
     let (desk, destination) = remembered_card();
     // RetroArch is exported to the same card.
     let mut request = everything(&desk, "retroarch-linux", "card");
@@ -834,6 +836,7 @@ impl Drop for Open {
 
 #[test]
 fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
+    let _one = one_with_retroarch();
     let (desk, destination) = card_with_two_apps();
     let review = plan_update(&desk.app, destination).unwrap();
     let review = plan_export(&desk.app, accepting(&review)).unwrap();

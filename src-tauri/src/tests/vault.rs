@@ -135,6 +135,7 @@ fn the_log_keeps_the_reason_and_no_login_or_home_folder() {
 /// Every way a settings file of a launcher comes by: read, broken, and on the card.
 #[test]
 fn a_password_in_settings_reaches_no_log_no_message_and_no_file_of_the_app() {
+    let _one = one_with_retroarch();
     const PASSWORD: &str = "invented-word-7291";
     let desk = Desk::new();
     let app = &desk.app;
