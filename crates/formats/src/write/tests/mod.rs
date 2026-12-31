@@ -34,7 +34,13 @@ impl Card {
             root,
             None,
             games,
-            &Destination { read: &read, files: &files, same: &|_, _| false },
+            &Destination {
+                read: &read,
+                files: &files,
+                same: &|_, _| false,
+                is_ours: &|_| false,
+                root: Path::new(""),
+            },
         )
         .unwrap()
     }

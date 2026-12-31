@@ -2,12 +2,14 @@
 //! the main menu, and the names of hidden games. RetroFE lists the files in the folder of games,
 //! and the list only adds details to them.
 
-use super::{Output, leads_to, place, shown};
+use super::hyperspin::leads_to;
+use super::{Output, place, shown};
 use crate::descriptors::text::Text;
 use crate::model::{ExportGame, Field, Note};
 use crate::retrofe::{Collection, Settings, lines};
 use crate::systems;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 pub(super) fn collection(out: &mut Output, games: &[&ExportGame]) {
     let first = games[0];
@@ -57,6 +59,12 @@ fn details(out: &mut Output, games: &[&ExportGame]) {
     descriptions(out, games);
 }
 
+/// Whether a folder in the settings, which start from the export root, is ours.
+fn is_at(written: &str, ours: &str) -> bool {
+    let root = Path::new("");
+    leads_to(written, root, root, ours)
+}
+
 /// Whether the collection takes its games from another folder than the one we write to.
 fn looks_elsewhere(out: &Output, game: &ExportGame) -> bool {
     let folder = game.folder.as_str();
@@ -68,7 +76,7 @@ fn looks_elsewhere(out: &Output, game: &ExportGame) -> bool {
     let ours = place(out.target, &out.target.roms.path, game);
     // New settings of ours name our folder.
     !own.is_empty()
-        && places.is_some_and(|places| !places.split(';').any(|place| leads_to(place, &ours)))
+        && places.is_some_and(|places| !places.split(';').any(|place| is_at(place, &ours)))
 }
 
 /// Takes the games that the vault shows out of the list of hidden ones, where an earlier export can
@@ -194,8 +202,7 @@ fn elsewhere(
     games: &str,
     artwork: &[(&str, String)],
 ) -> Vec<(&'static str, String)> {
-    let is_other =
-        |place: &String, ours: &str| !place.split(';').any(|place| leads_to(place, ours));
+    let is_other = |place: &String, ours: &str| !place.split(';').any(|place| is_at(place, ours));
     let games = collection.games().filter(|place| is_other(place, games));
     let pictures = artwork
         .iter()

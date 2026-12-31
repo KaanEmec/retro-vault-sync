@@ -389,3 +389,128 @@ fn a_games_folder_beside_the_launcher_brings_no_private_files() {
         assert!(names.contains(&"Voyage (Track 1).bin"), "{names:?}");
     }
 }
+
+/// A list, favourites and a game of the person that has the name of ours.
+fn with_their_orbit(root: &Path, more: &[(&str, &[u8])]) -> [(String, Vec<u8>); 2] {
+    let line = "<game name=\"Orbit\"><description>Theirs</description></game>";
+    let list = format!("<menu>{line}</menu>").into_bytes();
+    let kept = [
+        ("Databases/Sega Genesis/Sega Genesis.xml".to_string(), list),
+        ("Databases/Sega Genesis/favorites.txt".to_string(), b"Moss\r\n".to_vec()),
+    ];
+    tree(root, more);
+    kept.iter().for_each(|(path, bytes)| tree(root, &[(path, bytes)]));
+    kept
+}
+
+/// A vault with a favourite Mega Drive game.
+fn favourite_orbit() -> (TempDir, Vault) {
+    let plain = tempdir().unwrap();
+    let list = b"<gameList><game><path>./Orbit.md</path><name>Ours</name>\
+        <favorite>true</favorite></game></gameList>";
+    tree(
+        plain.path(),
+        &[
+            ("ES-DE/settings/es_settings.xml", b""),
+            ("ES-DE/gamelists/megadrive/gamelist.xml", list),
+            ("ROMs/megadrive/Orbit.md", &rom::mega_drive(41)),
+        ],
+    );
+    let (dir, vault) = new_vault();
+    import(&vault, &read(plain.path(), None));
+    (dir, vault)
+}
+
+#[test]
+fn an_entry_for_another_file_with_the_name_of_ours_stays() {
+    let (_dir, vault) = favourite_orbit();
+    let lists = |root: &Path, files: &[(String, Vec<u8>)]| {
+        files.iter().all(|(path, bytes)| fs::read(root.join(path)).unwrap() == *bytes)
+    };
+    let there = tempdir().unwrap();
+    let kept = with_their_orbit(there.path(), &[("Roms/Sega Genesis/Orbit.zip", b"another")]);
+    let request = request(&vault, "hyperspin", there.path());
+    let report = export(&vault, &request);
+    assert!(lists(there.path(), &kept));
+    let is_said = |note: &(String, String)| note.1.contains("Orbit.zip");
+    assert!(report.notes.iter().any(is_said), "{:?}", report.notes);
+
+    // The entry is about our game when no other file has the name, also in the next export.
+    fs::remove_file(there.path().join("Roms/Sega Genesis/Orbit.zip")).unwrap();
+    for _ in 0..2 {
+        let report = export(&vault, &request);
+        assert!(!report.notes.iter().any(is_said));
+        let list = fs::read_to_string(there.path().join(&kept[0].0)).unwrap();
+        assert!(list.contains("<description>Ours</description>"), "{list}");
+    }
+
+    let there = tempdir().unwrap();
+    let list = "meta/hyperlist/Sega Genesis.xml";
+    let theirs = b"<menu><game name=\"Orbit\"><description>Theirs</description></game></menu>";
+    let story = "collections/Sega Genesis/medium_artwork/story/Orbit.txt";
+    tree(
+        there.path(),
+        &[(list, theirs), (story, b"x"), ("collections/Sega Genesis/roms/Orbit.zip", b"another")],
+    );
+    export(&vault, &self::request(&vault, "retrofe", there.path()));
+    assert_eq!(fs::read(there.path().join(list)).unwrap(), theirs);
+    assert!(!there.path().join("collections/Sega Genesis/playlists/favorites.txt").exists());
+}
+
+/// RocketLauncher can lie in HyperSpin, beside it, or where HyperSpin's settings say.
+#[test]
+fn the_games_folder_of_a_rocketlauncher_anywhere_counts() {
+    let (_dir, vault) = favourite_orbit();
+    let emulators = "Settings/Sega Genesis/Emulators.ini";
+    let main = |path: &str| format!("[Main]\r\nHyperlaunch_Path={path}\r\n");
+    for (place, setting, games, is_ours) in [
+        ("HyperSpin/RocketLauncher", None, "D:\\Games\\MD", false),
+        ("HyperSpin/RocketLauncher", None, "..\\Roms\\Sega Genesis", true),
+        ("RocketLauncher", None, "D:\\Games\\MD|E:\\More", false),
+        ("RocketLauncher", None, "..\\Roms\\Sega Genesis", false),
+        ("RocketLauncher", None, "E:\\More|..\\HyperSpin\\Roms\\Sega Genesis\\", true),
+        ("Tools/RL", Some("..\\Tools\\RL\\"), "D:\\Games\\MD", false),
+        ("Tools/RL", Some("..\\Tools\\RL"), "..\\..\\HyperSpin\\Roms\\Sega Genesis", true),
+        // Nobody can read these settings.
+        ("Tools/RL", Some("..\\Gone"), "..\\..\\HyperSpin\\Roms\\Sega Genesis", false),
+        // An old setting that nothing uses.
+        (
+            "RocketLauncher",
+            Some("C:\\Gone\\HyperLaunch"),
+            "..\\HyperSpin\\Roms\\Sega Genesis",
+            true,
+        ),
+    ] {
+        let label = format!("{place} {setting:?} {games}");
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("HyperSpin");
+        let kept = with_their_orbit(&root, &[]);
+        let ini = format!("[ROMS]\r\nRom_Path={games}\r\n");
+        tree(&dir.path().join(place), &[(emulators, ini.as_bytes())]);
+        if let Some(setting) = setting {
+            tree(&root, &[("Settings/Settings.ini", main(setting).as_bytes())]);
+        }
+        let request = request(&vault, "hyperspin", &root);
+        let notices = plan_export(&vault, &request).notices.len();
+        assert_eq!(notices, usize::from(!is_ours), "{label}");
+        export(&vault, &request);
+        let is_kept = fs::read(root.join(&kept[0].0)).unwrap() == kept[0].1;
+        assert_eq!(is_kept, !is_ours, "{label}");
+        let favorites = fs::read_to_string(root.join(&kept[1].0)).unwrap();
+        assert_eq!(favorites.contains("Orbit"), is_ours, "{label}");
+    }
+}
+
+#[test]
+fn the_tracks_of_our_disc_are_no_other_game() {
+    let plain = tempdir().unwrap();
+    let cue = b"FILE \"Orbit.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+    tree(plain.path(), &[("psx/Orbit.cue", cue), ("psx/Orbit.bin", &[5; 4704])]);
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(plain.path(), None));
+    let there = tempdir().unwrap();
+    for _ in 0..2 {
+        let report = export(&vault, &request(&vault, "hyperspin", there.path()));
+        assert!(report.notes.is_empty(), "{:?}", report.notes);
+    }
+}

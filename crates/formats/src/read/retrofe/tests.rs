@@ -316,3 +316,17 @@ fn two_retrofe_collections_with_one_folder_of_other_things_keep_their_consoles()
     let arcade = library.collections.iter().find(|one| one.name == "Arcade").unwrap();
     assert_eq!(arcade.entries, [format!("{SNES}/drift.zip")]);
 }
+
+#[test]
+fn only_included_retrofe_games_come_out_of_a_folder_of_other_things() {
+    let (dir, root) = snes(&[
+        ("settings.conf", "list.path = ../Stuff;../Stuff/\nlist.extensions = zip,sfc\n"),
+        ("include.txt", "Orbit\n"),
+    ]);
+    write(dir.path(), "Stuff/Orbit.zip", b"a");
+    write(dir.path(), "Stuff/Taxes.zip", b"b");
+    let library = read_all(&root);
+    assert_eq!(keys(&library), [format!("{SNES}/Orbit.zip")]);
+    // The folder is there twice, which makes no collection of the console.
+    assert_eq!((library.systems.len(), library.collections.len()), (1, 0));
+}

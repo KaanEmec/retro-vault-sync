@@ -3,7 +3,7 @@
 
 use super::card::{Art, can_be_game, child, files_below, kind, stem};
 use super::es_de::Places;
-use super::hyperspin::{Place, Taken, add_entries, missing_file, note_other_pictures};
+use super::hyperspin::{Place, Taken, add_entries, distinct, missing_file, note_other_pictures};
 use super::{ReadError, files_in, folders_in, note, read_file, system_of};
 use crate::descriptors::text::Text;
 use crate::detect::Found;
@@ -205,6 +205,7 @@ impl<'a> Source<'a> {
                 }
             }
         }
+        let folders = distinct(folders);
         let artwork = |name: &str| match settings.artwork(name) {
             Some(written) => {
                 let folder = place(&written);
@@ -276,7 +277,7 @@ impl<'a> Source<'a> {
             }
         }
         let system = console(found, name);
-        let (mut systems, shares) =
+        let (mut systems, mut shares) =
             taken.systems(&found.root, name, system.clone(), &self.folders, library);
         if systems.is_empty() {
             let (folder, path) = (name.to_string(), self.path.join("roms"));
@@ -306,6 +307,7 @@ impl<'a> Source<'a> {
             // Another collection can have written the same folder in another way.
             let inside = path.strip_prefix(&self.folders[*at]).unwrap_or(path);
             let path = system.path.join(inside);
+            shares |= taken.has(&path);
             let Some(key) = taken.key(system, &path) else { continue };
             let mut entry = self.entry(game, list);
             if self.excluded.contains(game) {
@@ -458,7 +460,8 @@ fn add_collection(
 }
 
 /// The files that RetroFE lists. Without its file types it lists nothing, but the games are there.
-/// In a folder that isn't part of RetroFE, only `included` says then what is a game.
+/// In a folder that isn't part of RetroFE, only the games of `include.txt` come in when it names
+/// some, and without file types nothing else says what is a game.
 fn files(
     root: &Path,
     folders: &[PathBuf],
@@ -474,7 +477,12 @@ fn files(
             true => files_below(folder, |_| false),
             false => files_in(folder).into_iter().map(|(_, path)| path).collect(),
         };
+        let is_own = folder.starts_with(root);
         for path in files {
+            let is_included = included.contains(&stem(&path).to_lowercase());
+            if !(is_own || is_included || included.is_empty() && !types.is_empty()) {
+                continue;
+            }
             let rank = match types.is_empty() {
                 true => {
                     let is_known =

@@ -131,6 +131,13 @@ pub fn recognised_folders() -> impl Iterator<Item = &'static Folder> {
     SETS.iter().flat_map(|set| set.iter())
 }
 
+/// The file types that start games of a console, for any launcher that the app recognises.
+pub(crate) fn game_types(system: &str) -> HashSet<&'static str> {
+    let folders = recognised_folders().filter(|folder| folder.system == system);
+    let types = folders.flat_map(|folder| &folder.extensions);
+    types.map(|kind| kind.trim_start_matches('.')).collect()
+}
+
 impl FolderSet {
     /// None means that the launcher doesn't support the console.
     pub fn for_system(&self, id: &str) -> Option<&Folder> {

@@ -1,7 +1,8 @@
 //! HyperSpin 1. A console is a list in `Databases`. The games can lie on any drive: the settings
 //! of HyperSpin or RocketLauncher name their folders.
 
-use super::card::{Art, below, can_be_game, child, files_below, kind, stem};
+pub(crate) use super::card::below;
+use super::card::{Art, can_be_game, child, files_below, kind, stem};
 use super::es_de::Places;
 use super::{ReadError, files_in, folders_in, key, note, read_file, system_of};
 use crate::descriptors::text::Text;
@@ -41,7 +42,8 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         ..SourceLibrary::default()
     };
     let mut wheels = wheels(&databases, &mut library);
-    let settings = Settings::new(root);
+    let answers: Vec<&Path> = found.moved.values().map(PathBuf::as_path).collect();
+    let settings = Settings::new(root, &answers);
     let places = Places { found, home: root };
     let mut missing = None;
     for wheel in &mut wheels {
@@ -50,6 +52,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         if wheel.folders.is_empty() {
             wheel.folders.extend(below(root, &format!("Roms/{}", wheel.name)));
         }
+        wheel.folders = distinct(std::mem::take(&mut wheel.folders));
         if wheel.folders.is_empty() && !wheel.list.entries.is_empty() {
             wheel.written = written.into_iter().next().map(|place| place.written);
             missing = missing.or(wheel.written.clone());
@@ -68,8 +71,13 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         Reverse((system_of(found, &wheel.name).is_some(), wheel.list.entries.len()))
     });
     let mut taken = Taken::default();
+    let consoles: Vec<(PathBuf, String)> = wheels
+        .iter()
+        .filter_map(|wheel| Some((&wheel.folders, system_of(found, &wheel.name)?)))
+        .flat_map(|(folders, id)| folders.iter().map(move |folder| (real(folder), id.clone())))
+        .collect();
     for wheel in &wheels {
-        read_wheel(found, wheel, &settings, &mut taken, &mut library);
+        read_wheel(found, wheel, &settings, &consoles, &mut taken, &mut library);
     }
     library.systems.sort_by(|a, b| a.folder.cmp(&b.folder));
     note_themes(root, &mut library.notes);
@@ -132,33 +140,54 @@ impl Place {
         if let Some(answer) = places.answered(&self.written) {
             return Some(answer);
         }
-        // The whole share that the person chose a folder on.
         let chosen = places.found.moved.values().map(PathBuf::as_path).chain([places.home]);
-        let chosen = chosen.filter_map(|folder| folder.ancestors().last());
-        if is_on_unknown_server(Path::new(&self.written), chosen) {
+        if is_on_other_server(&self.written, chosen) {
             return None;
         }
-        let written = self.written.replace('\\', "/");
-        let folder = if self.is_absolute() {
-            places.known(&self.written)?
-        } else {
-            let mut path = self.base.clone();
-            for part in written.split('/').filter(|part| !part.is_empty() && *part != ".") {
-                if part != ".." {
-                    path.push(part);
-                } else if !path.pop() {
-                    return None;
-                }
-            }
-            path.is_dir().then_some(path)?
+        let folder = match self.is_absolute() {
+            true => places.known(&self.written)?,
+            false => follow(&self.base, &self.written).filter(|path| path.is_dir())?,
         };
-        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         (!holds_more_than_games(&real(&folder), &real(places.home))).then_some(folder)
     }
 
     pub fn is_absolute(&self) -> bool {
-        self.written.starts_with(['/', '\\']) || self.written.contains(':')
+        is_absolute(&self.written)
     }
+}
+
+fn is_absolute(written: &str) -> bool {
+    written.starts_with(['/', '\\']) || written.contains(':')
+}
+
+/// A path on another share than those that the person chose a folder on.
+fn is_on_other_server<'a>(written: &str, chosen: impl Iterator<Item = &'a Path>) -> bool {
+    let shares = chosen.filter_map(|folder| folder.ancestors().last());
+    is_on_unknown_server(Path::new(written), shares)
+}
+
+/// Where a relative path leads.
+fn follow(base: &Path, written: &str) -> Option<PathBuf> {
+    let mut path = base.to_path_buf();
+    for part in written.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".") {
+        if part != ".." {
+            path.push(part);
+        } else if !path.pop() {
+            return None;
+        }
+    }
+    Some(path)
+}
+
+pub(super) fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The same folder can be in two settings, or twice in one.
+pub(super) fn distinct(mut folders: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    folders.retain(|folder| seen.insert(real(folder)));
+    folders
 }
 
 /// A whole drive, or a folder around the launcher.
@@ -196,7 +225,6 @@ impl Taken {
         folders: &[PathBuf],
         library: &mut SourceLibrary,
     ) -> (Vec<SourceSystem>, bool) {
-        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let mut systems: Vec<SourceSystem> = Vec::new();
         let mut shares = false;
         for path in folders {
@@ -228,6 +256,10 @@ impl Taken {
         (systems, shares)
     }
 
+    pub fn has(&self, path: &Path) -> bool {
+        self.keys.contains_key(path)
+    }
+
     pub fn key(&mut self, system: &SourceSystem, path: &Path) -> Option<String> {
         if let Some(key) = self.keys.get(path) {
             return Some(key.clone());
@@ -238,16 +270,48 @@ impl Taken {
     }
 }
 
+/// It starts the emulators for most people, and then its folders count.
+pub(crate) enum RocketLauncher {
+    None,
+    Here(PathBuf),
+    /// The settings name a folder that isn't here, or that nobody may look into.
+    Away(PathBuf),
+}
+
+/// The folder in HyperSpin's settings, or one in HyperSpin or beside it. `chosen` holds further
+/// folders that the person chose.
+pub(crate) fn rocket_launcher(root: &Path, chosen: &[&Path]) -> RocketLauncher {
+    let settings = below(root, "Settings/Settings.ini").and_then(|path| ini(&path));
+    let written = settings.and_then(|ini| ini.value(Some("main"), "hyperlaunch_path"));
+    let named = written.as_ref().map(|written| {
+        let path = if is_absolute(written) { None } else { follow(root, written) };
+        path.unwrap_or_else(|| PathBuf::from(written))
+    });
+    let is_known = |path: &&PathBuf| {
+        let chosen = chosen.iter().copied().chain([root]);
+        path.is_absolute() && !is_on_other_server(&path.to_string_lossy(), chosen)
+    };
+    let here = named.as_ref().filter(is_known).filter(|path| path.is_dir()).cloned();
+    let near = [Some(root), root.parent()].into_iter().flatten();
+    let near = || near.filter_map(|folder| child(folder, "RocketLauncher")).next();
+    match (here.or_else(near), named) {
+        (Some(folder), _) => RocketLauncher::Here(folder),
+        (None, Some(named)) => RocketLauncher::Away(named),
+        (None, None) => RocketLauncher::None,
+    }
+}
+
 struct Settings {
     root: PathBuf,
-    /// It starts the emulators for most people, and then its folders count.
     rocket_launcher: Option<PathBuf>,
 }
 
 impl Settings {
-    fn new(root: &Path) -> Settings {
-        let near = [Some(root), root.parent()].into_iter().flatten();
-        let rocket_launcher = near.filter_map(|folder| child(folder, "RocketLauncher")).next();
+    fn new(root: &Path, answers: &[&Path]) -> Settings {
+        let rocket_launcher = match rocket_launcher(root, answers) {
+            RocketLauncher::Here(folder) => Some(folder),
+            _ => None,
+        };
         Settings { root: root.into(), rocket_launcher }
     }
 
@@ -291,6 +355,7 @@ fn read_wheel(
     found: &Found,
     wheel: &Wheel,
     settings: &Settings,
+    consoles: &[(PathBuf, String)],
     taken: &mut Taken,
     library: &mut SourceLibrary,
 ) {
@@ -304,19 +369,22 @@ fn read_wheel(
         );
         library.notes.push(note("list-without-folder", &wheel.path, text));
     }
-    let system = system_of(found, &wheel.name);
-    let (mut systems, shares) =
-        taken.systems(&found.root, &wheel.name, system.clone(), &wheel.folders, library);
+    let own = system_of(found, &wheel.name);
+    let (mut systems, mut shares) =
+        taken.systems(&found.root, &wheel.name, own.clone(), &wheel.folders, library);
     if systems.is_empty() {
         // The details can still go to games that the vault has.
         let (folder, path) = (wheel.name.clone(), found.root.join("Roms").join(&wheel.name));
-        let system = SourceSystem { folder, path, system };
+        let system = SourceSystem { folder, path, system: own.clone() };
         library.systems.push(system.clone());
         systems.push(system);
     }
 
     let media = Media::new(found, wheel, settings, library);
-    let mut files = Files::new(&systems, &settings.types(&wheel.name), &wheel.list);
+    // A list such as "Shooters" is for no console and can name games of all of them.
+    let others = consoles.iter().filter(|(_, id)| own.as_ref().is_some_and(|own| own != id));
+    let others: Vec<&Path> = others.map(|(folder, _)| folder.as_path()).collect();
+    let mut files = Files::new(&systems, &others, &settings.types(&wheel.name), &wheel.list);
     let favorites = favorites(wheel);
     let mut collection = SourceCollection { name: wheel.name.clone(), ..Default::default() };
     let mut seen = HashSet::new();
@@ -337,6 +405,7 @@ fn read_wheel(
         }
         match files.0.remove(&listed.name.to_lowercase()) {
             Some((system, path)) => {
+                shares |= taken.has(&path);
                 let Some(key) = taken.key(&systems[system], &path) else { continue };
                 collection.entries.push(key.clone());
                 (entry.key, entry.folder, entry.path) = (key, systems[system].folder.clone(), path);
@@ -367,6 +436,7 @@ fn read_wheel(
             continue;
         }
         seen.insert(name);
+        shares |= taken.has(&path);
         if let Some(key) = taken.key(&systems[system], &path) {
             let folder = systems[system].folder.clone();
             entries.push(SourceEntry { key, folder, path, media, ..SourceEntry::default() });
@@ -426,28 +496,38 @@ fn favorites(wheel: &Wheel) -> HashSet<String> {
 struct Files(HashMap<String, (usize, PathBuf)>);
 
 impl Files {
-    fn new(systems: &[SourceSystem], types: &[String], list: &List) -> Files {
+    /// `others` are the folders of other consoles. One that lies in a folder of this console
+    /// isn't part of it.
+    fn new(systems: &[SourceSystem], others: &[&Path], types: &[String], list: &List) -> Files {
         let listed: HashSet<String> =
             list.entries.iter().map(|entry| entry.name.to_lowercase()).collect();
-        let mut found: Vec<(String, usize, usize, PathBuf)> = Vec::new();
+        // A game in the folder itself goes before a copy in a folder such as `Backup`.
+        let mut found: Vec<(String, usize, usize, usize, PathBuf)> = Vec::new();
         for (index, system) in systems.iter().enumerate() {
+            let place = real(&system.path);
+            let inside = others.iter().filter_map(|other| other.strip_prefix(&place).ok());
+            let inside = inside.filter(|other| other.components().next().is_some());
+            let others: Vec<PathBuf> = inside.map(|other| system.path.join(other)).collect();
             for path in files_below(&system.path, |_| false) {
-                if can_be_game(&path, system.system.as_deref()) {
-                    let rank = rank(&path, types);
-                    found.push((stem(&path).to_lowercase(), rank, index, path));
+                if can_be_game(&path, system.system.as_deref())
+                    && !others.iter().any(|other| path.starts_with(other))
+                {
+                    let (rank, depth) = (rank(&path, types), path.components().count());
+                    let depth = depth - system.path.components().count();
+                    found.push((stem(&path).to_lowercase(), depth, rank, index, path));
                 }
             }
             // An installed game is a folder.
             for (name, path) in folders_in(&system.path) {
                 let name = name.to_lowercase();
                 if listed.contains(&name) && is_one_game(&path, &name, &listed, system) {
-                    found.push((name, usize::MAX, index, path));
+                    found.push((name, usize::MAX, usize::MAX, index, path));
                 }
             }
         }
         found.sort();
         let mut files = HashMap::new();
-        for (name, _, index, path) in found {
+        for (name, _, _, index, path) in found {
             files.entry(name).or_insert((index, path));
         }
         Files(files)
@@ -459,12 +539,7 @@ impl Files {
 fn is_one_game(folder: &Path, name: &str, listed: &HashSet<String>, system: &SourceSystem) -> bool {
     // An installed game often has more than one program.
     const PROGRAMS: [&str; 6] = ["exe", "bat", "cmd", "com", "lnk", "sh"];
-    let same_console = systems::recognised_folders()
-        .filter(|folder| system.system.as_deref().is_some_and(|system| system == folder.system));
-    let types: HashSet<&str> = same_console
-        .flat_map(|folder| &folder.extensions)
-        .map(|kind| kind.trim_start_matches('.'))
-        .collect();
+    let types = system.system.as_deref().map(systems::game_types).unwrap_or_default();
     let files = files_below(folder, |_| false);
     let is_other = |path: &PathBuf| {
         let stem = stem(path).to_lowercase();

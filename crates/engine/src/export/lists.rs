@@ -107,7 +107,10 @@ pub(super) fn render(
         let ours = by_path.get(ours);
         ours.is_some_and(|file| is_same(places, file, theirs))
     };
-    let destination = write::Destination { read: &read, files: &files, same: &same };
+    let is_ours = |path: &str| by_path.get(path).is_some_and(|file| file.state != State::Excluded);
+    let root = places.root();
+    let destination =
+        write::Destination { read: &read, files: &files, same: &same, is_ours: &is_ours, root };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
     let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
@@ -178,7 +181,13 @@ pub(super) fn settle_titles(
 ) -> Vec<Note> {
     let read = |path: &str| read(places, path).ok().flatten();
     let files = |folder: &str| names(places, folder).unwrap_or_default();
-    let destination = write::Destination { read: &read, files: &files, same: &|_, _| false };
+    let destination = write::Destination {
+        read: &read,
+        files: &files,
+        same: &|_, _| false,
+        is_ours: &|_| false,
+        root: places.root(),
+    };
     write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
 }
 

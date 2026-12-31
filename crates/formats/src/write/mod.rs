@@ -6,6 +6,7 @@
 mod attract;
 mod emulator;
 mod handheld;
+mod hyperspin;
 mod kept;
 mod pegasus;
 mod place;
@@ -19,12 +20,13 @@ pub(crate) use place::shown;
 pub use place::{media_place, place};
 
 use crate::gamelist::{self, Dialect};
-use crate::hyperspin::{self, Ini};
+use crate::hyperspin::add_names;
 use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
 use crate::rules::{self, Target, Writer};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 /// What is at the destination now. Paths are relative to the export root, with `/`.
 pub struct Destination<'a> {
@@ -36,6 +38,10 @@ pub struct Destination<'a> {
     /// Whether the file that the export puts at the first path has the same bytes as the one
     /// that is at the second. False when nobody can say.
     pub same: &'a dyn Fn(&str, &str) -> bool,
+    /// Whether the export itself writes a file.
+    pub is_ours: &'a dyn Fn(&str) -> bool,
+    /// The export root on this computer, for the settings of a launcher that lead out of it.
+    pub root: &'a Path,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -144,19 +150,6 @@ pub fn settle_titles(
             steam::settle_titles(target, &root, destination, games)
         }
         _ => Vec::new(),
-    }
-}
-
-/// Whether a folder in a launcher's settings is `ours`, which is relative to the export root. On
-/// the device the root can have any path, so only the end of an absolute one can be compared.
-fn leads_to(written: &str, ours: &str) -> bool {
-    let written = written.trim().replace('\\', "/").to_lowercase();
-    let written = written.trim_start_matches("./").trim_end_matches('/');
-    match written.strip_suffix(&ours.to_lowercase()) {
-        // RocketLauncher writes a path from its own folder, which lies in the root.
-        Some("" | "../") => true,
-        Some(above) => above.ends_with('/') && (above.starts_with('/') || above.contains(':')),
-        None => false,
     }
 }
 
@@ -359,86 +352,6 @@ impl<'a> Output<'a> {
         }
     }
 
-    /// The list of one console. Returns the games whose details are ours to write.
-    fn hyperspin<'b>(
-        &mut self,
-        games: &[&'b ExportGame],
-        is_elsewhere: bool,
-    ) -> Vec<&'b ExportGame> {
-        let target = self.target;
-        let mut first: HashMap<String, &ExportGame> = HashMap::new();
-        for game in games {
-            let name = shown(target, &game.entry).stem.to_lowercase();
-            let other = *first.entry(name).or_insert(game);
-            if !std::ptr::eq(other, *game) {
-                let folder = place(target, &target.roms.path, game);
-                let name = &target.name;
-                let text = format!(
-                    "{name} tells games apart by the name without the type, so it shares an entry \
-                     with {}.",
-                    other.entry
-                );
-                self.note("shared-name", &folder, game, text);
-            }
-        }
-        let Some(path) = self.active_list(games[0]) else { return games.to_vec() };
-        let games = match is_elsewhere {
-            true => self.without_theirs(games, &path),
-            false => games.to_vec(),
-        };
-        match hyperspin::render(target, &games, self.read(&path).as_deref()) {
-            Ok(list) => self.put(path, list),
-            Err(_) => self.leave_alone(path),
-        }
-        games
-    }
-
-    /// When the launcher takes its games from another folder, an entry in the list is about a
-    /// game there. One of ours with the same name can be another game.
-    fn without_theirs<'b>(&mut self, games: &[&'b ExportGame], list: &str) -> Vec<&'b ExportGame> {
-        let list = self.read(list).and_then(|list| hyperspin::read(&list).ok());
-        let list = list.unwrap_or_default().entries;
-        let theirs: HashSet<String> = list.iter().map(|game| game.name.to_lowercase()).collect();
-        let is_theirs = |game: &&&ExportGame| {
-            theirs.contains(&shown(self.target, &game.entry).stem.to_lowercase())
-        };
-        let (left, ours): (Vec<&ExportGame>, Vec<_>) = games.iter().partition(is_theirs);
-        for game in left {
-            let folder = place(self.target, &self.target.roms.path, game);
-            let text = "The list has a game of this name from the other folder. Its details and \
-                        its places in the lists stay as they are.";
-            self.note("other-game", &folder, game, text.into());
-        }
-        ours
-    }
-
-    /// RocketLauncher's folders count where it has them, and otherwise HyperSpin's own. True when
-    /// the games of the launcher are in another folder.
-    fn note_other_games_folder(&mut self, game: &ExportGame) -> bool {
-        let folder = &game.folder;
-        let path = format!("RocketLauncher/Settings/{folder}/Emulators.ini");
-        let theirs = self.read(&path).map(|ini| Ini::new(&ini).rocket_launcher_games());
-        let theirs = theirs.filter(|folders| !folders.is_empty()).map(|folders| (path, folders));
-        let own = || {
-            let path = format!("Settings/{folder}.ini");
-            let games = Ini::new(&self.read(&path)?).own_games()?;
-            Some((path, vec![games]))
-        };
-        let Some((path, folders)) = theirs.or_else(own) else { return false };
-        let ours = place(self.target, &self.target.roms.path, game);
-        if folders.iter().any(|folder| leads_to(folder, &ours)) {
-            return false;
-        }
-        let text = format!(
-            "The settings of {folder} look for its games in {}, so {} doesn't start those that \
-             go to {ours}.",
-            folders.join(" and "),
-            self.target.name
-        );
-        self.notes.push(Note { code: "other-folder".into(), path: Some(path.into()), text });
-        true
-    }
-
     /// The list for a flag, such as `favorites.txt`, and the names of the games that have it.
     fn flagged<'b>(&self, games: &[&'b ExportGame], flag: Field) -> Option<(String, Vec<&'b str>)> {
         let target = self.target;
@@ -453,7 +366,7 @@ impl<'a> Output<'a> {
         if names.is_empty() {
             return;
         }
-        match hyperspin::add_names(&self.read(&path).unwrap_or_default(), names) {
+        match add_names(&self.read(&path).unwrap_or_default(), names) {
             Some(list) => self.put(path, list),
             None => self.leave_alone(path),
         }

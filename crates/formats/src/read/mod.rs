@@ -10,7 +10,7 @@ pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
-mod hyperspin;
+pub(crate) mod hyperspin;
 pub mod launchbox;
 pub mod lutris;
 pub mod minui;

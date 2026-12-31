@@ -40,7 +40,13 @@ fn rendered(
     };
     // What the export puts there is `ROM` in each of these tests.
     let same = |_: &str, there: &str| card.0.get(there).is_some_and(|there| there == ROM);
-    render(target(id), root, command, games, &Destination { read, files: &files, same: &same })
+    render(
+        target(id),
+        root,
+        command,
+        games,
+        &Destination { read, files: &files, same: &same, is_ours: &|_| false, root: Path::new("") },
+    )
 }
 
 fn otter() -> ExportGame {

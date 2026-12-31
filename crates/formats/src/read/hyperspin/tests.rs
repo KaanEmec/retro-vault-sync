@@ -404,3 +404,62 @@ fn hyperspin_on_a_server_finds_its_games_elsewhere_on_that_share() {
     let library = read_all(Path::new(&as_network(&root)));
     assert_eq!((library.entries.len(), codes(&library).len()), (1, 0));
 }
+
+#[test]
+fn a_hyperspin_game_goes_before_its_backup() {
+    for (base, written) in [("Sets", "..\\Sets"), ("HyperSpin/Roms/x", "Roms\\x")] {
+        let ini = format!("[exe info]\nrompath={written}\nromextension=zip,md\n");
+        let (dir, root) = hyperspin(&[
+            ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Orbit"])),
+            ("Settings/Sega Genesis.ini", &ini),
+        ]);
+        for file in ["Orbit.md", "Backup/Orbit.md", "Backup/Orbit.zip"] {
+            write(&dir.path().join(base), file, b"a");
+        }
+        let library = read_all(&root);
+        let keys: Vec<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
+        assert_eq!(keys, ["Sega Genesis/Orbit.md"], "{base}");
+    }
+}
+
+#[test]
+fn hyperspin_consoles_in_the_folder_of_another_keep_their_games() {
+    for (base, written) in [("Sets", "..\\Sets"), ("HyperSpin/Roms", "Roms")] {
+        let (dir, root) = hyperspin(&[
+            ("Databases/MAME/MAME.xml", &list(&["orbit", "tide", "voyage"])),
+            ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Orbit", "Voyage"])),
+            ("Databases/Shooters/Shooters.xml", &list(&["tide", "Voyage"])),
+            ("Settings/MAME.ini", &format!("[exe info]\nrompath={written}\n")),
+            ("Settings/Sega Genesis.ini", &format!("[exe info]\nrompath={written}\\MD\n")),
+            ("Settings/Shooters.ini", &format!("[exe info]\nrompath={written}\n")),
+        ]);
+        for file in ["orbit.zip", "tide.zip", "MD/Orbit.md", "MD/Voyage.md"] {
+            write(&dir.path().join(base), file, b"a");
+        }
+        let library = read_all(&root);
+        let mut keys: Vec<&str> = library.entries.iter().map(|entry| &*entry.key).collect();
+        keys.sort_unstable();
+        let expected =
+            ["MAME/orbit.zip", "MAME/tide.zip", "Sega Genesis/Orbit.md", "Sega Genesis/Voyage.md"];
+        assert_eq!(keys, expected, "{base}");
+        // A list of no console can show games of all of them.
+        let [shooters] = &library.collections[..] else { panic!("{:?}", library.collections) };
+        assert_eq!(shooters.entries, ["MAME/tide.zip", "Sega Genesis/Voyage.md"], "{base}");
+    }
+}
+
+#[test]
+fn a_hyperspin_folder_that_two_settings_name_is_one_folder() {
+    let (dir, root) = hyperspin(&[
+        ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Orbit"])),
+        ("Settings/Sega Genesis.ini", "[exe info]\nrompath=..\\Sets\\\n"),
+        (
+            "RocketLauncher/Settings/Sega Genesis/Emulators.ini",
+            "Rom_Path=..\\..\\Sets|..\\..\\Sets",
+        ),
+    ]);
+    write(dir.path(), "Sets/Orbit.md", b"a");
+    let library = read_all(&root);
+    assert_eq!((library.systems.len(), library.entries.len()), (1, 1));
+    assert_eq!(library.collections.len(), 0, "{:?}", library.collections);
+}

@@ -211,8 +211,13 @@ mod retroarch_family {
     use super::*;
 
     fn refused(id: &str, root: Option<&str>) -> String {
-        let destination =
-            Destination { read: &|_| None, files: &|_| Vec::new(), same: &|_, _| false };
+        let destination = Destination {
+            read: &|_| None,
+            files: &|_| Vec::new(),
+            same: &|_, _| false,
+            is_ours: &|_| false,
+            root: Path::new(""),
+        };
         let games = [titled(id, "snes", "otter.sfc", "Otter")];
         render(target(id), root, None, &games, &destination).unwrap_err().to_string()
     }
