@@ -680,7 +680,7 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
         is_listed
     });
     notes.extend(outside.iter().map(|path| {
-        let text = "RetroArch's favourites, history or a playlist of your own name this game. It is \
+        let text = "The favourites, the history or a playlist of your own names this game. It is \
                     outside the folders of the playlists of systems. Import its folder by itself to \
                     bring it in.";
         note("game-elsewhere", path, text)
