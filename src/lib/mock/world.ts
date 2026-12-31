@@ -84,9 +84,32 @@ export class World {
   answers = new Map<string, T.Answer>()
   /** Incoming changes a test or the preview asks about, beside the unknown games. */
   questions: T.Question[] = []
-  undoAnswers: { answers: Map<string, T.Answer>; games: MockGame[] } | null = null
+  undoAnswers: {
+    answers: Map<string, T.Answer>
+    games: MockGame[]
+    databaseChanges?: T.DatabaseChange[]
+  } | null = null
   lastCheck: T.CheckResult | null = null
   gameDatabase = false
+  projectVersion = '2026.12'
+  /** The databases that were added to the vault, by file or download. */
+  addedDatabases: T.Database[] = []
+  /** The ids in the order of Settings. Others follow. */
+  databaseOrder: string[] = []
+  /** What the last check found, by database. */
+  checked: Record<string, boolean> = {}
+  /** The databases whose site has a newer version. */
+  newerOnSite: string[] = []
+  /** Checking finds no connection. */
+  offline = false
+  /** The databases whose site can't be reached while others can. */
+  unreachable: string[] = []
+  /** The vaults that wait for their copies of the databases that earlier versions kept. */
+  waitingVaults: T.WaitingVault[] = []
+  /** Games that the last database change would match differently, until they are answered. */
+  databaseChanges: T.DatabaseChange[] = []
+  /** What the next update brings. `null` invents two of the first games. */
+  changesOnUpdate: T.DatabaseChange[] | null = null
   /** The systems of each database file that was added, by console name. */
   databaseFiles: Record<string, string | null>[] = []
   /** The databases that were downloaded, and those whose page was opened. */

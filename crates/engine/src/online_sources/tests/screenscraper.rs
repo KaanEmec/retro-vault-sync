@@ -266,6 +266,7 @@ fn about(proposal: &Proposal) -> String {
         Proposal::Field { field, .. } => field.to_string(),
         Proposal::Media(media) => media.kind.to_string(),
         Proposal::Fetched { kind, .. } => kind.to_string(),
+        Proposal::Match { .. } => "match".into(),
     }
 }
 

@@ -307,10 +307,11 @@ pub fn systems(groups: &[GroupChoice]) -> Systems {
     groups.iter().map(|group| (group.id.clone(), group.system.clone())).collect()
 }
 
-/// The app has no game database at first, and an import works without it. A database file
-/// that can't be read is left out, and the others are still used.
+/// The databases in the order of Settings. The app has no game database at first, and an
+/// import works without it. A database file that can't be read is left out, and the others are
+/// still used.
 pub fn lists(app: &App) -> Reference {
-    let (reference, broken) = Reference::open_all(&database::path(app), &database::added(app));
+    let (reference, broken) = Reference::open_all(&database::in_order(app));
     for error in broken {
         log::failure(app, "opening a game database", &error.into());
     }
@@ -699,13 +700,18 @@ pub fn recognise_games(app: &Arc<App>) {
     if app.download.is_running() {
         return;
     }
+    // Claimed before the thread begins, so that Fill in details can't miss it.
+    let stop = match app.hashing.claim("recognise") {
+        Ok(stop) => stop,
+        Err(error) => return log::failure(app, "recognising games", &error),
+    };
     let app = app.clone();
     thread::spawn(move || {
-        let done = app.hashing.run("recognise", |stop| {
+        let done = app.hashing.run_claimed(stop, |stop| -> Result<()> {
             let vault = app.vault()?;
             Ok(engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?)
         });
-        match done.and_then(|done| done) {
+        match done {
             Ok(()) => app.library_changed(),
             // The vault was closed meanwhile.
             Err(error) if matches!(error.kind, "cancelled" | "refused") => {}
