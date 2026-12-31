@@ -376,3 +376,21 @@ test('an arcade list is asked for only with arcade games, and planned with at on
   await user.click(tick('Arcade'))
   await waitFor(() => expect(screen.queryByText('/Games/sets.dat')).toBeNull())
 })
+
+test('names from the game database are offered where the launcher looks for artwork', async () => {
+  const { user, api } = await openReview('RetroFrame')
+  const plan = vi.spyOn(api, 'planExport')
+  expect(within(summary()).getByText('Titles and artwork stay in your vault.')).toBeVisible()
+  const names = tick('Use the names from the game database')
+  expect(names).not.toBeChecked()
+  await user.click(names)
+  await waitFor(() => expect(plan.mock.lastCall![0].databaseNames).toBe(true))
+  expect(names).toBeChecked()
+})
+
+test('other targets offer no names from the game database', async () => {
+  await openReview('MinUI')
+  expect(
+    screen.queryByRole('checkbox', { name: 'Use the names from the game database' }),
+  ).not.toBeInTheDocument()
+})

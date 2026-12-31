@@ -10,6 +10,7 @@ pub mod handheld;
 mod hyperspin;
 pub mod minui;
 pub mod muos;
+pub mod pegasus;
 mod retrofe;
 
 use crate::detect::Found;
@@ -56,6 +57,7 @@ fn reader(product: &str) -> Option<Reader> {
         "muos" => muos::read,
         "hyperspin" => hyperspin::read,
         "retrofe" | "coinops" => retrofe::read,
+        "pegasus" => pegasus::read,
         _ => return None,
     })
 }

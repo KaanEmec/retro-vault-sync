@@ -88,7 +88,7 @@ The image types are the constants of `ImageTypes` in LaunchBox's plugin API (htt
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
-`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Recalbox's is the core with the lowest priority in its `system.ini`; the board can change it. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Recalbox's is the core with the lowest priority in its `system.ini`; the board can change it. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known. Neither is Console Launcher's. NeoStation's is the core that it marks for RetroArch.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |
@@ -120,4 +120,7 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | muos | https://github.com/MustardOS/mustardos.github.io | e094162355f44cb3f6e58737eaa60304ea1a71e0 | MIT |
 | anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
 | garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |
+| lemuroid | https://github.com/Swordfish90/Lemuroid | f101c0d55c52461ae956c6b7680b88092a8a92cb | GPL-3.0 |
+| neostation | https://github.com/misobadev/neostation-frontend | 41a832e3c2d03cd361103a5a8de36400756ba762 | GPL-3.0 |
+| console-launcher | https://github.com/likeich/console-launcher | 9cfc3e35e9e9e65ccdecdfc96f6938689cce5919 | none stated |
 | libretro-database | https://github.com/libretro/libretro-database | ebd053693daaf0b355afad39ef9a0d4d0c892f2f | CC BY-SA 4.0 |

@@ -54,6 +54,8 @@ pub struct ExportTarget {
     pub product: String,
     pub product_name: String,
     pub runs_on: Vec<String>,
+    /// The launcher finds artwork by itself, which works best with names of the game database.
+    pub name_from_database: bool,
     pub tried: Option<Tried>,
 }
 
@@ -152,6 +154,7 @@ pub fn target(target: &Target) -> ExportTarget {
         product: target.product.clone(),
         product_name: detect::product_name(&target.product).unwrap_or(&target.name).into(),
         runs_on: target.runs_on.clone(),
+        name_from_database: target.roms.name_from_database,
         tried: target.tried.as_ref().map(|tried| Tried {
             version: tried.version.clone(),
             device: tried.device.clone(),

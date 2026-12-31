@@ -4,6 +4,7 @@ mod desktop;
 mod emulationstation;
 mod handhelds;
 mod hyperspin;
+mod pegasus;
 mod recalbox_write;
 mod retrofe;
 

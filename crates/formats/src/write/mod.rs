@@ -6,6 +6,7 @@
 mod emulator;
 mod handheld;
 mod kept;
+mod pegasus;
 mod place;
 mod retrofe;
 mod steam;
@@ -54,9 +55,10 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `other-folder`, `own-command`,
-/// `own-menu`, `renamed-console`, `settings-file-missing`, `shared-name`, `shared-picture`,
-/// `shared-title`, `title-shortened`, `unlisted-name`, `unused-user-data`, `value-left-out`.
+/// Codes of the notes: `emulator-left-out`, `not-started`, `other-collection`, `other-folder`,
+/// `other-list`, `other-path`, `own-command`, `own-menu`, `renamed-console`,
+/// `settings-file-missing`, `shared-entry`, `shared-name`, `shared-picture`, `shared-title`,
+/// `title-shortened`, `unlisted-name`, `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -64,7 +66,12 @@ pub fn render(
     games: &[ExportGame],
     destination: &Destination,
 ) -> Result<Rendered, WriteError> {
-    let root = device_root(target, root_on_device)?;
+    let folder_list = pegasus::folder_list(target, destination);
+    let root = match target.writer {
+        // Only the folders in its settings are whole paths.
+        Writer::Pegasus if folder_list.is_none() => String::new(),
+        _ => device_root(target, root_on_device)?,
+    };
     let mut games = games.to_vec();
     games.sort_by(|a, b| (&a.folder, &a.system, &a.entry).cmp(&(&b.folder, &b.system, &b.entry)));
     let mut out = Output::new(target, destination);
@@ -100,6 +107,12 @@ pub fn render(
             }
         }),
         Writer::Retrofe => folders.for_each(|games| retrofe::collection(&mut out, games)),
+        Writer::Pegasus => {
+            folders.for_each(|games| pegasus::metadata(&mut out, games));
+            if let Some(list) = folder_list {
+                pegasus::add_folders(&mut out, &root, list, &games);
+            }
+        }
         Writer::Folders => {}
     }
     out.settings(&games);
@@ -138,7 +151,7 @@ fn leads_to(written: &str, ours: &str) -> bool {
 }
 
 fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteError> {
-    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager) {
+    if !matches!(target.writer, Writer::Playlist | Writer::SteamRomManager | Writer::Pegasus) {
         return Ok(String::new());
     }
     if let Some(root) = target.options.get("device-root") {
@@ -151,7 +164,7 @@ fn device_root(target: &Target, given: Option<&str>) -> Result<String, WriteErro
     } else if runs_on("windows") && target.runs_on.len() == 1 {
         (is_windows, r"D:\Games")
     } else if runs_on("windows") {
-        // Steam on any computer.
+        // Steam or Pegasus on any computer.
         (|root| is_windows(root) || root.starts_with('/'), "/home/ada")
     } else {
         (|root| root.starts_with('/'), "/home/ada")

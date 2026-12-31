@@ -402,7 +402,7 @@ impl Files {
 fn is_one_game(folder: &Path, name: &str, listed: &HashSet<String>, system: &SourceSystem) -> bool {
     // An installed game often has more than one program.
     const PROGRAMS: [&str; 6] = ["exe", "bat", "cmd", "com", "lnk", "sh"];
-    let same_console = systems::every_folder()
+    let same_console = systems::recognised_folders()
         .filter(|folder| system.system.as_deref().is_some_and(|system| system == folder.system));
     let types: HashSet<&str> = same_console
         .flat_map(|folder| &folder.extensions)

@@ -77,6 +77,7 @@ impl Probe {
                 return false;
             }
         }
+        found.is_weak &= !sign.strong;
         found.version = found.version.take().or(version).or_else(|| sign.version.clone());
         for path in evidence {
             if !found.evidence.contains(&path) {

@@ -18,6 +18,7 @@ const onion: ExportTarget = {
   product: 'onion',
   productName: 'Onion',
   runsOn: ['card'],
+  nameFromDatabase: false,
   tried: null,
 }
 function addOnion(api: Api) {
@@ -166,7 +167,7 @@ test('a target moves up when somebody has tried it', async () => {
     ])
   const { user, api } = await openExport()
   expect(groups()).toEqual([
-    ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'MinUI', 'Plain folders'],
+    ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'MinUI', 'Plain folders', 'RetroFrame'],
   ])
   const targets = await api.exportTargets()
   const tried = { version: '20260101', device: 'Test Handheld', date: '2026-12-01' }
@@ -176,7 +177,7 @@ test('a target moves up when somebody has tried it', async () => {
   await waitFor(() =>
     expect(groups()).toEqual([
       ['Tried on a real device', 'MinUI'],
-      ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'Plain folders'],
+      ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'Plain folders', 'RetroFrame'],
     ]),
   )
   await user.selectOptions(format(), 'MinUI')

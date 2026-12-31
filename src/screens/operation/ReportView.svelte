@@ -78,6 +78,7 @@
     {/each}
   </p>
 
+  {#if report.firstLine}<Notice icon="shield" title={report.firstLine} />{/if}
   {#if report.failed.length}
     <Notice icon="missing" tone="bad" title={text.operation.failed(report.failed.length)}>
       <ul>{@render items(report.failed)}</ul>

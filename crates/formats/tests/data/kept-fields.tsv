@@ -5,6 +5,7 @@ Batocera, KNULLI, RetroBat	batocera knulli retrobat	yes	yes	yes	yes	yes	yes
 ArkOS, dArkOS	arkos darkos	yes	yes	yes	yes	yes	yes
 RetroArch	retroarch lakka	yes	no	no	no	yes	yes
 spruceOS	spruceos	yes	no	no	no	yes	no
+Pegasus	pegasus	yes	yes	yes	yes	yes	no
 Allium	allium	yes	no	without players	yes	no	no
 Onion	onion	yes	no	no	no	yes	no
 NextUI	nextui	yes	no	no	no	as a collection	no
@@ -20,4 +21,5 @@ no row, from the card steam-srm.md	steam-rom-manager	yes	no	no	no	no	no
 no row, from the card other-desktop.md	hyperspin	yes	no	without players	no	yes	no
 no row, from the card other-desktop.md	hyperspin-2	no	no	no	no	no	no
 no row, from the card other-desktop.md	retrofe	yes	yes	yes	no	yes	no
+no row, from the card other-android.md	lemuroid neostation beacon reset-collection retroframe console-launcher rglauncher	no	no	no	no	no	no
 no row, from the card recalbox.md	recalbox	yes	yes	yes	yes	yes	yes

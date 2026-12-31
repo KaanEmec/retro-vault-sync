@@ -68,6 +68,10 @@ pub struct Target {
     /// system. The export root is then a home folder two levels down, such as `/home/pi`.
     #[serde(default)]
     pub system_list: Option<String>,
+    /// Files in which the launcher keeps the folders that it searches for games, one whole path on
+    /// each line. The first one whose folder has the launcher's settings gets ours.
+    #[serde(default)]
+    pub folder_lists: Vec<String>,
     /// Folders of this file that the launcher's own settings can move, by the setting's name. When
     /// the one with the games is among them, the person can choose any folder for the games.
     #[serde(default)]
@@ -194,6 +198,8 @@ pub enum Writer {
     Hyperspin,
     /// The same lists, and the text files of RetroFE's collections.
     Retrofe,
+    /// Pegasus's `metadata.pegasus.txt` in each console folder.
+    Pegasus,
     /// Folders only, no list.
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
@@ -219,6 +225,10 @@ pub struct Roms {
     /// The launcher lists every disc beside its playlist unless a hidden entry says otherwise.
     #[serde(default)]
     pub hide_discs: bool,
+    /// The launcher finds artwork by itself. A file that is named as in the game database helps it,
+    /// so the export offers such names.
+    #[serde(default)]
+    pub name_from_database: bool,
 }
 
 fn yes() -> bool {
@@ -320,6 +330,9 @@ pub struct Sign {
     /// What the sign alone says about the version, such as `2606 or later`.
     #[serde(default)]
     pub version: Option<String>,
+    /// Only this program leaves it, so its product counts beside another one although it is weak.
+    #[serde(default)]
+    pub strong: bool,
     /// The sign doesn't fit when `version_file` names a version before this one, such as `10.1`.
     #[serde(default)]
     pub since: Option<String>,
@@ -392,6 +405,7 @@ impl Target {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
         let folders = self.moved_by.values().chain(&self.start_partition);
         let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
+        let folders = folders.chain(&self.folder_lists);
         let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)
@@ -429,6 +443,11 @@ impl Target {
         target.bios = self.bios.as_deref().and_then(find);
         target.media.retain_mut(|slot| find(&slot.path).map(|path| slot.path = path).is_some());
         target
+    }
+
+    /// Whether the launcher takes no titles and no artwork from an export.
+    pub fn keeps_only_games(&self) -> bool {
+        self.media.is_empty() && self.fields.is_empty()
     }
 
     /// The rule for a field, or `None` when the target loses it.

@@ -126,6 +126,8 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "muos" => &["MUOS/info/catalogue/"],
         "hyperspin" => &["HyperSpin.exe", "Databases/", "Media/"],
         "retrofe" => &["settings.conf", "collections/", "layouts/"],
+        "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
+        "pegasus" => &["pegasus-frontend/settings.txt"],
         "cannoli" => &["Config/cannoli.db"],
         _ => &[],
     }
@@ -330,6 +332,7 @@ const HANDHELDS: [&str; 9] = [
 ];
 const CABINETS: [&str; 2] = ["hyperspin", "retrofe"];
 const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
+const PEGASUS: [&str; 2] = ["pegasus", "pegasus-android"];
 
 #[test]
 fn es_de_and_its_bundles_lose_only_what_the_report_names() {
@@ -358,9 +361,21 @@ fn cabinet_launchers_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn pegasus_loses_only_what_the_report_names() {
+    all_there_and_back(&PEGASUS);
+}
+
+#[test]
 fn every_target_is_read_back_or_has_no_reader_yet() {
-    let tried =
-        [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &CABINETS, &["folders"]];
+    let tried = [
+        &ES_DE[..],
+        &EMULATION_STATION,
+        &HANDHELDS,
+        &MINUI_AND_MUOS,
+        &CABINETS,
+        &PEGASUS,
+        &["folders"],
+    ];
     let tried = tried.concat();
     for target in rules::all() {
         let is_tried = tried.contains(&target.id.as_str());
