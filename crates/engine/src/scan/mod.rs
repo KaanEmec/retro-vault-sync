@@ -1,10 +1,12 @@
 //! Lists the files of a source. It only reads, and it never follows a link out of the source.
 
 pub(crate) mod archive;
+mod listed;
 #[cfg(test)]
 mod tests;
 
 pub use archive::Member;
+pub use listed::Listed;
 
 use crate::error::IoPath;
 use crate::progress::Progress;
@@ -65,6 +67,11 @@ impl Scan {
 
 /// Lists everything below `root`. Problems with single files become notes.
 pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
+    scan_only(root, None, progress)
+}
+
+/// Like [`scan`]. In a folder that holds other things as well, `listed` says what is read.
+pub fn scan_only(root: &Path, listed: Option<&Listed>, progress: &dyn Progress) -> Result<Scan> {
     // `./a//b` and `a/./b` are the same source.
     let root: PathBuf = root.components().collect();
     let real_root = fs::canonicalize(&root).at(&root)?;
@@ -75,6 +82,7 @@ pub fn scan(root: &Path, progress: &dyn Progress) -> Result<Scan> {
         scan: Scan { root, files: Vec::new(), notes: Vec::new() },
         trail: BTreeSet::new(),
         links: 0,
+        listed,
         progress,
     };
     walk.folder("", &real_root)?;
@@ -106,6 +114,8 @@ struct Walk<'a> {
     /// Real folders from the root to the current one.
     trail: BTreeSet<PathBuf>,
     links: usize,
+    /// Without it, everything is read.
+    listed: Option<&'a Listed>,
     progress: &'a dyn Progress,
 }
 
@@ -143,6 +153,9 @@ impl Walk<'_> {
             return Ok(());
         }
         let path = join(folder, name);
+        if self.listed.is_some_and(|listed| !listed.takes(&path)) {
+            return Ok(());
+        }
         if is_key_file(name) {
             self.note_keys(&path);
             return Ok(());

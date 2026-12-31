@@ -3,6 +3,7 @@
 use super::arcade;
 use super::pictures::{self, Loose, Picture};
 use super::saves;
+use super::tables;
 use super::titles;
 use super::tree::Tree;
 use crate::catalog::matches::Match;
@@ -23,7 +24,7 @@ use formats::model::{
 };
 use formats::names;
 use formats::paths::{extension, file_name, join};
-use formats::read::handheld;
+use formats::read::{database, handheld};
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -361,6 +362,7 @@ impl Source {
             .games
             .iter()
             .filter(is_free)
+            .filter(|game| tree.takes_unlisted(game))
             .map(|game| (game.clone(), vec![tree.unlisted_entry(game)]))
             .collect();
         for (game, entries) in listed.into_iter().chain(unlisted) {
@@ -382,14 +384,9 @@ impl Source {
         let Some(path) = tree.relative(&entry.path) else { return };
         let system = tree.system_of(&path);
         let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
-        let suggestion = if system.system.is_none() { by_name() } else { None };
-        let group = self.group(
-            &system.folder,
-            system.system.is_some(),
-            system.system.clone(),
-            suggestion,
-            None,
-        );
+        let known = entry.system.clone().or(system.system.clone());
+        let suggestion = if known.is_none() { by_name() } else { None };
+        let group = self.group(&system, known, suggestion, None);
         let name = file_name(&path).to_string();
         let part = FoundPart { is_entry: true, ..missing_part(name.clone(), Role::Entry) };
         self.games.push(FoundGame {
@@ -408,10 +405,11 @@ impl Source {
 
     fn add_game(&mut self, tree: &Tree, game: &Game, entries: Vec<SourceEntry>, lists: Lists) {
         let system = tree.system_of(&game.entry);
-        let mut known = system.system.clone();
+        let named = entries.iter().find_map(|entry| entry.system.clone());
+        let mut known = named.or(system.system.clone());
         let mut candidate = None;
         let mut reason = None;
-        // A folder that the launcher itself ties to a console needs no second opinion.
+        // A game or folder that the launcher itself ties to a console needs no second opinion.
         if known.is_none() {
             let identity = identify::identify(&tree.scan, game, &tree.consoles);
             self.notes.extend(identity.notes);
@@ -423,7 +421,7 @@ impl Source {
             // But only the disc says that it needs another file.
             self.notes.extend(identify::identify(&tree.scan, game, &tree.consoles).notes);
         }
-        let group = self.group(&system.folder, system.system.is_some(), known, candidate, reason);
+        let group = self.group(&system, known, candidate, reason);
         let is_arcade = self.groups[group].system.as_deref().is_some_and(has_sets);
         let found = is_arcade.then(|| arcade::inspect(&tree.scan, game, lists)).flatten();
 
@@ -493,14 +491,14 @@ impl Source {
     /// The group for games of one folder and one console, made on first use.
     fn group(
         &mut self,
-        folder: &str,
-        from_folder: bool,
+        from: &SourceSystem,
         system: Option<String>,
         candidate: Option<String>,
         reason: Option<String>,
     ) -> usize {
+        let folder = &from.folder;
         let id = match &system {
-            Some(system) if !from_folder => format!("{folder}/{system}"),
+            Some(system) if from.system.as_ref() != Some(system) => format!("{folder}/{system}"),
             _ => folder.to_string(),
         };
         if let Some(index) = self.groups.iter().position(|group| group.id == id) {
@@ -582,6 +580,15 @@ fn read_library(found: &Found) -> Result<SourceLibrary> {
     let read = |found: &Found| {
         formats::read::read(found).map_err(|problem| Error::Invalid(problem.to_string()))
     };
+    let databases = database::databases(found);
+    if !databases.is_empty() {
+        // A folder of games that isn't here is a question, and needs no database.
+        read(found)?;
+        let databases =
+            databases.iter().map(|path| tables::read(path)).collect::<Result<Vec<_>>>()?;
+        return database::read_tables(found, &databases)
+            .map_err(|problem| Error::Invalid(problem.to_string()));
+    }
     if !found.can_read {
         return read(&Found { product: "folders".into(), ..found.clone() });
     }
@@ -635,7 +642,7 @@ pub(super) fn source_file(scan: &Scan, file: &FoundFile) -> SourceFile {
 /// A picture that the source names itself. One that isn't there is skipped.
 fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
     let about = std::fs::metadata(&media.path).ok().filter(|about| about.is_file())?;
-    pictures::type_of(&media.path)?;
+    pictures::listed_type(&media.path)?;
     let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     Some(FoundMedia {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },

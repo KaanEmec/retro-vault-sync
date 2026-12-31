@@ -5,7 +5,7 @@ use crate::Result;
 use crate::group::{self, Consoles, Game, Grouped};
 use crate::identify;
 use crate::progress::Progress;
-use crate::scan::{Scan, scan};
+use crate::scan::{Listed, Scan, scan_only};
 use formats::model::{Note, SourceEntry, SourceLibrary, SourceSystem};
 use formats::paths::{join, slashed};
 use std::collections::HashSet;
@@ -19,11 +19,41 @@ pub(super) struct Tree {
     pub systems: Vec<(String, SourceSystem)>,
     /// Saved games that the reader named.
     pub saves: HashSet<PathBuf>,
+    /// Folders that hold other things as well. A file there is no game unless a list names it.
+    listed_only: HashSet<PathBuf>,
 }
 
 impl Tree {
     pub fn read(root: &Path, library: &SourceLibrary, progress: &dyn Progress) -> Result<Tree> {
-        let scan = scan(root, progress)?;
+        if !library.listed_only.iter().any(|folder| folder == root) {
+            return Tree::of(scan_only(root, None, progress)?, library, progress);
+        }
+        let mut listed = Listed::default();
+        let games = library.entries.iter().map(|entry| &entry.path);
+        // Folders of games inside this one are read as a whole.
+        let folders = library.systems.iter().map(|system| &system.path);
+        let folders = folders.filter(|folder| !library.listed_only.contains(folder));
+        for path in games.chain(folders).filter_map(|path| path.strip_prefix(root).ok()) {
+            listed.add(&slashed(path).unwrap_or_default());
+        }
+        loop {
+            let tree = Tree::of(scan_only(root, Some(&listed), progress)?, library, progress)?;
+            // A playlist names its discs, and each disc its tracks.
+            let mut found_more = false;
+            for game in &tree.grouped.games {
+                for part in &game.missing {
+                    found_more |=
+                        listed.add(&part.name) | listed.add(&join(&game.folder, &part.name));
+                }
+            }
+            if !found_more {
+                return Ok(tree);
+            }
+        }
+    }
+
+    fn of(scan: Scan, library: &SourceLibrary, progress: &dyn Progress) -> Result<Tree> {
+        let root = &scan.root;
         let mut systems: Vec<(String, SourceSystem)> = library
             .systems
             .iter()
@@ -45,7 +75,8 @@ impl Tree {
         let grouped = group::group(&scan, &consoles, progress)?;
         let is_save = |note: &&Note| note.code == "save-beside-game";
         let saves = library.notes.iter().filter(is_save).filter_map(|n| n.path.clone()).collect();
-        Ok(Tree { scan, grouped, consoles, systems, saves })
+        let listed_only = library.listed_only.iter().cloned().collect();
+        Ok(Tree { scan, grouped, consoles, systems, saves, listed_only })
     }
 
     pub fn relative(&self, path: &Path) -> Option<String> {
@@ -61,6 +92,11 @@ impl Tree {
         // The tree starts at a system folder, so the last one always holds the path.
         let found = self.systems.iter().find(|(folder, _)| holds(folder));
         found.or(self.systems.last()).map(|(_, system)| system.clone()).unwrap_or_default()
+    }
+
+    /// Whether a game that no list mentions belongs to the source.
+    pub fn takes_unlisted(&self, game: &Game) -> bool {
+        !self.listed_only.contains(&self.system_of(&game.entry).path)
     }
 
     pub fn is_save(&self, path: &str) -> bool {

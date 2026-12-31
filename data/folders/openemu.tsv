@@ -1,0 +1,36 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+atari2600	atari2600		.a26 .bin .zip .7z	Stella							
+atari5200	atari5200		.a52 .bin .zip .7z	Atari800							
+atari7800	atari7800		.a78 .zip .7z	ProSystem							
+atarilynx	atarilynx		.lnx .zip .7z	Mednafen							
+colecovision	colecovision		.col .rom .zip .7z	CrabEmu							
+fds	fds		.fds .zip .7z	Nestopia							
+gamegear	gamegear		.gg .zip .7z	Genesis Plus							
+gb	gb		.gb .gbc .sgb .zip .7z	Gambatte							
+gba	gba		.gba .zip .7z	mGBA							
+gbc	gbc		.gb .gbc .sgb .zip .7z	Gambatte							
+gc	gc		.iso .gcm .gcz .rvz .ciso	Dolphin							
+intellivision	intellivision		.intv .int .bin .rom .zip .7z	Bliss							
+mastersystem	mastersystem		.sms .zip .7z	Genesis Plus							
+megadrive	megadrive		.smd .bin .md .gen .zip .7z	Genesis Plus							
+n64	n64		.n64 .z64 .v64 .zip .7z	Mupen64Plus							
+nds	nds		.nds .zip .7z	DeSmuME							
+nes	nes		.nes .zip .7z	Nestopia					Nestopia | FCEU		
+ngp	ngp		.ngp .ngc .npc .zip .7z	Mednafen							
+ngpc	ngpc		.ngp .ngc .npc .zip .7z	Mednafen							
+odyssey2	odyssey2		.bin .zip .7z	O2EM							
+pcengine	pcengine		.pce .zip .7z	Mednafen							
+pcenginecd	pcenginecd		.cue .ccd	Mednafen							
+pcfx	pcfx		.cue .ccd .m3u	Mednafen							
+psp	psp		.iso .cso	PPSSPP							
+psx	psx		.cue .ccd .m3u .pbp	Mednafen							
+saturn	saturn		.cue .ccd .m3u	Mednafen							
+sega32x	sega32x		.32x .bin .zip .7z	picodrive							
+segacd	segacd		.cue	Genesis Plus							
+sg-1000	sg-1000		.sg .zip .7z	Genesis Plus							
+snes	snes		.smc .snes .fig .sfc .bs .st .zip .7z	Snes9x					Snes9x | BSNES		
+supergrafx	supergrafx		.pce .zip .7z	Mednafen							
+vectrex	vectrex		.vec .gam .bin .zip .7z	VecXGL							
+virtualboy	virtualboy		.vb .zip .7z	Mednafen							
+wonderswan	wonderswan		.ws .wsc .zip .7z	Mednafen							
+wonderswancolor	wonderswancolor		.ws .wsc .zip .7z	Mednafen							

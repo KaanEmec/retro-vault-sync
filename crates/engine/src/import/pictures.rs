@@ -46,7 +46,21 @@ const FOLDERS: &[(MediaType, &[&str])] = &[
 
 /// What a file type is, or `None` when it is no artwork. Pictures count as covers.
 pub(super) fn type_of(path: &Path) -> Option<MediaType> {
-    match extension(&path.to_string_lossy()).as_str() {
+    kind_of(&extension(&path.to_string_lossy()))
+}
+
+/// The same for a picture that the source names, and the type for its copy. OpenEmu's have a name
+/// without one, so there the content says it.
+pub(super) fn listed_type(path: &Path) -> Option<(MediaType, String)> {
+    let file_type = match path.extension() {
+        Some(file_type) => file_type.to_string_lossy().to_lowercase(),
+        None => formats::read::picture_type(path)?.to_string(),
+    };
+    Some((kind_of(&file_type)?, file_type))
+}
+
+fn kind_of(file_type: &str) -> Option<MediaType> {
+    match file_type {
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "qoi" => Some(MediaType::Cover),
         "mp4" | "mkv" | "avi" | "webm" | "mov" | "m4v" => Some(MediaType::Video),
         "pdf" | "cbz" => Some(MediaType::Manual),

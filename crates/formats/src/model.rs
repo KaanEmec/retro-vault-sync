@@ -139,6 +139,10 @@ pub struct SourceLibrary {
     pub settings: Vec<SettingsFile>,
     /// Things the person should know: unreadable lists, entries without a file, skipped logins.
     pub notes: Vec<Note>,
+    /// Folders of `systems` that hold other things as well, such as Downloads. Only the files of
+    /// the games in `entries` are read there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed_only: Vec<PathBuf>,
 }
 
 /// One folder of games in the source.
@@ -159,6 +163,10 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// Vault system id, when the source names the console of the game and its folder holds
+    /// several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
     pub fields: Fields,
     /// The source's own text of `fields` that were converted, such as a rating.
     #[serde(default, skip_serializing_if = "Fields::is_empty")]

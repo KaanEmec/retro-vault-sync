@@ -3,19 +3,23 @@
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
 mod card;
+pub mod database;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
+pub mod lutris;
 pub mod minui;
 pub mod muos;
+pub mod openemu;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
 use crate::rules::{self, Target};
 use crate::systems;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -50,6 +54,9 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
+        // The caller reads their databases, and `database::read_tables` the rest.
+        "openemu" => openemu::read,
+        "lutris" => lutris::read,
         _ => return None,
     })
 }
@@ -94,6 +101,20 @@ pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
         return Err(format!("{size} bytes are too many for this kind of file"));
     }
     fs::read(path).map_err(|e| e.to_string())
+}
+
+/// The type of a picture by its content, for launchers that give it no name with one.
+pub fn picture_type(path: &Path) -> Option<&'static str> {
+    let mut start = Vec::new();
+    File::open(path).ok()?.take(12).read_to_end(&mut start).ok()?;
+    Some(match start[..] {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xff, 0xd8, 0xff, ..] => "jpg",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [b'B', b'M', ..] => "bmp",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => "webp",
+        _ => return None,
+    })
 }
 
 pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
@@ -216,6 +237,8 @@ pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
     }
 }
 
+#[cfg(test)]
+mod openemu_lutris;
 #[cfg(test)]
 mod tests {
     use crate::detect::detect;
