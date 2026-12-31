@@ -1221,6 +1221,7 @@ export const text = {
       macos: 'macOS',
       linux: 'Linux',
       android: 'Android',
+      server: 'A server',
     } as Record<string, string>,
     stillUnsure: 'Still unsure?',
     stillUnsureText:

@@ -313,10 +313,15 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
 
 /// The targets that spell the most of these folder names exactly like this. Every table counts,
 /// also one of a launcher with signs of its own such as Recalbox: the folders can be a copy from
-/// it. When several fit, the import asks.
+/// it. When several fit, the import asks. The table of a server doesn't count, because the
+/// app can't import from one yet: RomM alone would turn `ngc` into GameCube, which other launchers
+/// use for Neo Geo Pocket Color.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
-    for target in rules::all().iter().filter(|target| recognises(&target.product)) {
+    let counts = |target: &&Target| {
+        recognises(&target.product) && !target.runs_on.contains(&"server".into())
+    };
+    for target in rules::all().iter().filter(counts) {
         let Some(folders) = systems::folders(&target.folders) else { continue };
         let spelt = |name: &&String| {
             folders.iter().any(|f| f.name == **name || f.also.contains(&name.as_str()))

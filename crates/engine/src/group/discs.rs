@@ -1,13 +1,13 @@
 //! Playlists, cue sheets and their relatives, and discs that only their names join.
 
-use super::{Game, Grouping, Missing, ReleaseKind, Role};
+use super::{DiscSet, Game, Grouping, Missing, ReleaseKind, Role};
 use crate::Result;
 use crate::identify::types;
 use crate::progress::Progress;
 use formats::descriptors::{self, Reference};
 use formats::names;
 use formats::paths::{extension, file_name, join, parent, resolve, stem};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_DEPTH: usize = 8;
 /// Far above any real playlist or sheet.
@@ -23,8 +23,13 @@ fn is_playlist(path: &str) -> bool {
 
 enum Target {
     Found(String),
-    Missing(String),
+    /// Its name, and why it can't come in.
+    Missing(String, &'static str),
 }
+
+const NOT_THERE: &str = "isn't there";
+/// Such as on another drive.
+const OUTSIDE: &str = "is outside the folder of these games, so it isn't brought in";
 
 impl Grouping<'_> {
     /// Playlists come first, because they claim cue sheets.
@@ -96,9 +101,9 @@ impl Grouping<'_> {
                 }
                 Target::Found(target) => game.add(&target, role, disc),
                 // Most images have no subchannel file.
-                Target::Missing(_) if reference.role == descriptors::Role::Subchannel => {}
-                Target::Missing(name) => {
-                    let text = format!("{} names {name}, which isn't there.", file_name(path));
+                Target::Missing(..) if reference.role == descriptors::Role::Subchannel => {}
+                Target::Missing(name, why) => {
+                    let text = format!("{} names {name}, which {why}.", file_name(path));
                     game.notes.push(self.note("missing-part", path, &text));
                     game.missing.push(Missing { name, role, disc });
                 }
@@ -125,7 +130,7 @@ impl Grouping<'_> {
             let root = self.scan.root.to_string_lossy().replace('\\', "/");
             let Some(rest) = written.strip_prefix(&root).filter(|rest| rest.starts_with('/'))
             else {
-                return Target::Missing(written);
+                return Target::Missing(written, OUTSIDE);
             };
             inside = rest;
         }
@@ -144,7 +149,10 @@ impl Grouping<'_> {
                 return Target::Found(found.to_string());
             }
         }
-        Target::Missing(resolve(folder, inside).unwrap_or(written))
+        match resolve(folder, inside) {
+            Some(path) => Target::Missing(path, NOT_THERE),
+            None => Target::Missing(written, OUTSIDE),
+        }
     }
 
     /// `Orbit (Track 1).bin` without its cue sheet is still one game, and incomplete.
@@ -170,12 +178,77 @@ impl Grouping<'_> {
         }
     }
 
-    /// Joins games that differ only in their disc number.
-    pub(super) fn discs_by_name(&mut self) {
-        let mut sets: BTreeMap<DiscSet, Vec<(u32, Option<char>, usize)>> = BTreeMap::new();
-        let mut listed: HashMap<DiscSet, usize> = HashMap::new();
+    /// Joins the discs that a launcher lists as one game, whatever their names are. Discs that a
+    /// playlist joined already stay as they are. Returns the entries of the joined games.
+    pub(super) fn discs_by_list(&mut self, sets: &[DiscSet]) -> HashSet<String> {
+        let mut joined = HashSet::new();
+        if sets.is_empty() {
+            return joined;
+        }
+        for path in sets.iter().flatten().map(|(_, path)| path) {
+            // A launcher starts it, so it is a game whatever its type.
+            if self.scan.find(path).is_some() && !self.taken.contains(path) {
+                self.push(Game::single(ReleaseKind::Game, path));
+            }
+        }
+        let mut by_entry: HashMap<String, usize> =
+            self.games.iter().enumerate().map(|(at, game)| (game.entry.clone(), at)).collect();
+        // The list can have a track of a disc, whose game starts with the sheet.
+        let sheets = self
+            .games
+            .iter()
+            .enumerate()
+            .filter(|(_, game)| is_descriptor(&game.entry) && !is_playlist(&game.entry));
+        let by_part: HashMap<String, usize> = sheets
+            .flat_map(|(at, game)| game.parts.iter().map(move |part| (part.path.clone(), at)))
+            .collect();
+        let mut games: Vec<Option<Game>> =
+            std::mem::take(&mut self.games).into_iter().map(Some).collect();
+        for set in sets {
+            let mut found = Vec::new();
+            let mut missing = Vec::new();
+            let mut is_apart = false;
+            for (disc, path) in set {
+                let game = Some(path).filter(|path| !is_playlist(path));
+                let at = game.and_then(|path| by_entry.remove(path).or(by_part.get(path).copied()));
+                match at.and_then(|at| games[at].take()) {
+                    Some(game) => found.push((*disc, game)),
+                    None if self.scan.find(path).is_none() => missing.push(Missing {
+                        name: path.clone(),
+                        role: Role::Disc,
+                        disc: Some(*disc),
+                    }),
+                    None => is_apart |= !is_playlist(path),
+                }
+            }
+            if is_apart {
+                // The playlist or sheet of the other discs is a game already.
+                let text = "The launcher lists this as a disc of a game whose playlist doesn't \
+                            name it. It is a game of its own.";
+                for (_, game) in &mut found {
+                    let note = self.note("playlist-differs", &game.entry, text);
+                    game.notes.push(note);
+                }
+            }
+            if found.is_empty() || found.len() + missing.len() == 1 {
+                self.games.extend(found.into_iter().map(|(_, game)| game));
+                continue;
+            }
+            let mut game = join_discs(found);
+            game.missing.extend(missing);
+            joined.insert(game.entry.clone());
+            self.games.push(game);
+        }
+        self.games.extend(games.into_iter().flatten());
+        joined
+    }
+
+    /// Joins games that differ only in their disc number. The discs of `joined` games are known.
+    pub(super) fn discs_by_name(&mut self, joined: &HashSet<String>) {
+        let mut sets: BTreeMap<NamedSet, Vec<(u32, Option<char>, usize)>> = BTreeMap::new();
+        let mut listed: HashMap<NamedSet, usize> = HashMap::new();
         for (index, game) in self.games.iter().enumerate() {
-            if is_playlist(&game.entry) {
+            if is_playlist(&game.entry) || joined.contains(&game.entry) {
                 let discs = game.parts.iter().filter_map(|part| disc_of(&part.path));
                 listed.extend(discs.map(|(set, ..)| (set, index)));
             } else if game.kind == ReleaseKind::Game && !game.is_folder() {
@@ -190,7 +263,8 @@ impl Grouping<'_> {
             std::mem::take(&mut self.games).into_iter().map(Some).collect();
         for (set, mut discs) in sets {
             if let Some(playlist) = listed.get(&set).and_then(|&index| games[index].as_mut()) {
-                let text = "A disc of this game exists that its playlist doesn't list.";
+                let text =
+                    "A disc of this game exists that its playlist or the launcher doesn't list.";
                 playlist.notes.push(self.note("playlist-differs", &playlist.entry, text));
                 continue;
             }
@@ -246,10 +320,10 @@ fn disc_numbers(references: &[Reference]) -> Vec<Option<u32>> {
 }
 
 /// Folder, name without disc number, and file type.
-type DiscSet = (String, String, String);
+type NamedSet = (String, String, String);
 
 /// `Voyage (Disc 2).chd`, also when the number is on the folder: `Voyage (Disc 2)/Voyage.cue`.
-fn disc_of(path: &str) -> Option<(DiscSet, u32, Option<char>)> {
+fn disc_of(path: &str) -> Option<(NamedSet, u32, Option<char>)> {
     let folder = parent(path);
     let name = names::disc_name(file_name(path));
     let folder_name = file_name(folder);

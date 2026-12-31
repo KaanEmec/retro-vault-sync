@@ -294,6 +294,13 @@ describe('source', () => {
     })
   })
 
+  test('a library that has nothing without its games offers no way on without them', async () => {
+    await read('/Games/Games moved')
+    await heading('Where are the games?')
+    expect(button('Choose folder')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Go on without/ })).toBeNull()
+  })
+
   test('a folder dropped on the window is read', async () => {
     const { world } = await openApp()
     world.emit('drop', ['/Volumes/OLD CARD'])
@@ -361,8 +368,8 @@ describe('what to import', () => {
     expect(screen.getByRole('radio', { name: /^Everything/ })).toHaveAccessibleName(/19,964 games$/)
   })
 
-  test('LaunchBox gives its games, and says that edits and artwork stay behind', async () => {
-    await arrive('/Games/LaunchBox')
+  test('Playnite gives its games, and says that edits and artwork stay behind', async () => {
+    await arrive('/Games/Playnite')
     expect(screen.getByText('Game files only')).toBeVisible()
     expect(screen.getByText(/Titles and other edits, Favourites and Artwork stay/)).toBeVisible()
   })

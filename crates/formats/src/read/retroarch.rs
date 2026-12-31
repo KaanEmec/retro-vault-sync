@@ -984,6 +984,7 @@ impl Pictures<'_> {
                 path: folder.join(file),
                 // Ludo has one folder for its one picture, which this app fills with a cover.
                 guessed: self.is_ludo,
+                region: None,
             }));
         }
         media

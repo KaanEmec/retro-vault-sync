@@ -234,6 +234,10 @@ pub enum Reason {
     NoConsole,
     /// The card's launcher knows only the consoles that the card has settings for.
     NotSetUp,
+    /// The settings of a server keep it from showing the games.
+    Hidden {
+        why: String,
+    },
     /// A link there leads out of the chosen folder.
     Elsewhere {
         place: String,
@@ -273,6 +277,7 @@ impl Reason {
             Reason::NotSetUp => {
                 "The device isn't set up for this console, so it wouldn't show the games.".into()
             }
+            Reason::Hidden { why } => why.clone(),
             Reason::Elsewhere { place } => {
                 format!("Its folder is a link to {place}, outside the chosen folder.")
             }
@@ -307,6 +312,7 @@ impl Reason {
             Reason::LeftOut => "left out",
             Reason::NoConsole => "no console folder",
             Reason::NotSetUp => "console not set up on the device",
+            Reason::Hidden { .. } => "hidden by the settings of the server",
             Reason::Elsewhere { .. } => "outside the chosen folder",
             Reason::MissingFile { .. } => "missing in the vault",
             Reason::TooLarge => "too large for the drive",

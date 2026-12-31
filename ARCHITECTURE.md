@@ -40,6 +40,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | --- | --- |
 | `systems` | System ids, names, marks. Folder name to system and back per target, from `data/systems.tsv` and `data/folders/*.tsv` |
 | `rules` | `Target`, `all()`, `get(id)` from `data/rules/*.toml` |
+| `launchbox` | LaunchBox's platforms, image types, region folders, file names and XML elements, from `data/launchbox/` |
 | `names` | No-Intro, Redump, TOSEC and GoodTools file names |
 | `descriptors` | M3U, CUE, GDI, CCD, MDS: references in, rewritten text out |
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml`, with the file beside each list where Recalbox 10 keeps favorites and play counts |
@@ -48,7 +49,7 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `pegasus` | Pegasus's metadata files: tolerant reader and merge |
 | `steam_srm` | The list for Steam ROM Manager's Manual parser: titles, commands quoted for the computer with Steam |
 | `detect` | Which product a folder holds, from the signs in the rule files and `data/products.toml`. `choose` takes the first launcher that will do, for an import or an export, and names the others for the person |
-| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `retroarch`, `pegasus`, `daijisho`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
+| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `launchbox`, `retroarch`, `pegasus`, `daijisho`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
 | `write` | `fn render(target, root_on_device, launch_command, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file. `settle_titles` gives games titles of their own where the target tells them apart by title, keeping those its list has, before the pictures get their names |
 | `bios`, `players`, `arcade` | Lookups: which system files an emulator needs, which file types it opens, which files an arcade set needs |
 | `paths` | Paths as text with `/`, as lists and the catalog hold them |

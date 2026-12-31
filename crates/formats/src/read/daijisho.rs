@@ -165,7 +165,12 @@ fn pictures(prepared: &Path, notes: &mut Vec<Note>) -> BTreeMap<String, Vec<Sour
         }
         files.sort_by_key(|path| rank(path));
         for path in files {
-            let media = SourceMedia { kind: slot.from[0], path: path.clone(), guessed: false };
+            let media = SourceMedia {
+                kind: slot.from[0],
+                path: path.clone(),
+                guessed: false,
+                region: None,
+            };
             found.entry(name_of(&path)).or_default().push(media);
         }
     }

@@ -1,8 +1,8 @@
 //! Artwork that no list mentions: which game it belongs to, and how sure that is.
 
-use super::source::{FoundGame, FoundMedia, Group, SourceFile, source_file};
+use super::source::{FoundGame, FoundMedia, Group, SourceFile, listed_media, source_file};
 use crate::scan::{FoundFile, Scan};
-use formats::model::{Field, MediaType};
+use formats::model::{Field, MediaType, SourceMedia};
 use formats::names::{self, title_key};
 use formats::paths::{extension, file_name, stem};
 use std::collections::{HashMap, HashSet};
@@ -69,9 +69,19 @@ pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Pic
         MediaType::Cover => by_folder().unwrap_or(MediaType::Cover),
         kind => kind,
     };
-    let file = source_file(scan, file);
-    let path = file.path.to_string_lossy().replace('\\', "/").to_lowercase();
-    Some(Picture { kind, stem: stem(&path).to_string(), chosen, file })
+    Some(Picture::of(source_file(scan, file), kind, chosen))
+}
+
+/// One that the reader found, but not a game for it.
+pub(super) fn unsure(media: &SourceMedia) -> Option<Picture> {
+    Some(Picture::of(listed_media(media)?.file, media.kind, false))
+}
+
+impl Picture {
+    fn of(file: SourceFile, kind: MediaType, chosen: bool) -> Picture {
+        let path = file.path.to_string_lossy().replace('\\', "/").to_lowercase();
+        Picture { kind, stem: stem(&path).to_string(), chosen, file }
+    }
 }
 
 fn plain(name: &str) -> String {
@@ -121,7 +131,7 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
-                games[game].media.push(FoundMedia { file: picture.file, kind });
+                games[game].media.push(FoundMedia { file: picture.file, kind, region: None });
             }
         }
     }

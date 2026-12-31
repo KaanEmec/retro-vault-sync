@@ -8,6 +8,7 @@ pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
+pub mod launchbox;
 pub mod minui;
 pub mod muos;
 pub mod pegasus;
@@ -16,6 +17,7 @@ pub mod retroarch;
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::romm;
 use crate::rules::{self, Target};
 use crate::systems;
 use std::fs::{self, FileType};
@@ -61,6 +63,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "launchbox" => launchbox::read,
         "pegasus" => pegasus::read,
         "retroarch" | "lakka" | "ludo" => retroarch::read,
         _ => return None,
@@ -100,6 +103,12 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 /// Largest list or settings file that is read. Real ones have a few megabytes.
 const MAX_TEXT: u64 = 256 * 1024 * 1024;
 
+/// Where a server looks for games, by its own settings in `root`. `None` for other products. The
+/// error says why games can't go there.
+pub fn server_layout(root: &Path, product: &str) -> Option<Result<romm::Layout, String>> {
+    (product == "romm").then(|| romm::Layout::read(root))
+}
+
 /// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
@@ -111,6 +120,24 @@ pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
 
 pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
     Note { code: code.into(), path: Some(path.to_path_buf()), text: text.into() }
+}
+
+/// Whether a folder is where a person keeps everything: the home folder or one above it, or one
+/// such as `Downloads` on any drive. A program that a launcher starts there is no reason to take
+/// the whole folder.
+pub(crate) fn is_personal(folder: &Path) -> bool {
+    // A home folder of another computer, or a copy. A game can have its own `Music`.
+    is_personal_by_name(folder)
+        || ["Downloads", "Desktop"].iter().any(|known| folder.join(known).is_dir())
+}
+
+/// The same without a look into the folder.
+fn is_personal_by_name(folder: &Path) -> bool {
+    // macOS says Movies for Videos.
+    let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos", "Movies"];
+    let name = folder.file_name().unwrap_or_default();
+    std::env::home_dir().is_some_and(|home| home.starts_with(folder))
+        || known.iter().any(|known| name.eq_ignore_ascii_case(known))
 }
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.
@@ -249,6 +276,26 @@ pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use crate::detect::detect;
+
+    #[test]
+    fn a_home_folder_and_its_well_known_folders_are_personal() {
+        let home = std::env::home_dir().unwrap();
+        for folder in [&*home, home.parent().unwrap(), &home.join("Downloads")] {
+            assert!(super::is_personal(folder), "{}", folder.display());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |path: &str| {
+            std::fs::create_dir_all(dir.path().join(path)).unwrap();
+            dir.path().join(path)
+        };
+        // A home folder that was copied here, and a folder that only has such a name.
+        folder("copy/Desktop");
+        assert!(super::is_personal(&folder("copy")));
+        assert!(super::is_personal(&folder("downloads")));
+        // A game can have music of its own, and lie in `Downloads`.
+        folder("downloads/Digger/Music");
+        assert!(!super::is_personal(&folder("downloads/Digger")));
+    }
 
     #[test]
     fn the_folder_of_retroarch_is_named_for_products_that_bring_it() {

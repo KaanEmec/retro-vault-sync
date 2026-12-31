@@ -44,7 +44,7 @@ pub struct Target {
     /// Name of the software shared by its variants, such as `es-de`.
     pub product: String,
     pub writer: Writer,
-    /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`.
+    /// Where the software runs: `windows`, `macos`, `linux`, `android`, `card`, `server`.
     pub runs_on: Vec<String>,
     /// Version the rules were taken from.
     pub version: String,
@@ -236,6 +236,9 @@ pub enum DiscLayout {
     Hidden,
     /// `Game/Game.m3u`, with the discs in the same folder (MinUI).
     OwnFolder,
+    /// The same for every game with several files, whatever they are, because a folder is one
+    /// game and each file beside it another one (RomM).
+    OneFolder,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
