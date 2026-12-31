@@ -268,7 +268,8 @@ fn release_date(raw: &str) -> Option<String> {
 }
 
 fn days(year: u32, month: u32) -> u32 {
-    let is_leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
+    let divides = |by| year.is_multiple_of(by);
+    let is_leap = divides(4) && !divides(100) || divides(400);
     match month {
         2 => 28 + u32::from(is_leap),
         4 | 6 | 9 | 11 => 30,
