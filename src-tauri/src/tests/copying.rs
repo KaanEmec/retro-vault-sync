@@ -581,6 +581,20 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
 }
 
 #[test]
+fn an_update_review_never_takes_a_change_made_meanwhile_as_reviewed() {
+    let (desk, destination) = remembered_card();
+    // An edit in another window while the review plans.
+    desk.on_event(|app, name, payload| {
+        if is_update(name, payload) {
+            app.library_changed();
+        }
+    });
+    let plan = plan_update(&desk.app, destination).unwrap();
+    let refused = start_export(&desk.app, plan.id).unwrap_err();
+    assert!(refused.message.contains("library changed"), "{refused:?}");
+}
+
+#[test]
 fn an_update_review_stopped_after_changes_came_back_says_that_the_library_changed() {
     let (desk, destination) = remembered_card();
     let list = first_list(&desk.path("card"));

@@ -328,19 +328,21 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
     let vault = app.vault()?;
     let request = update::request(&vault, destination_id)?;
     let request = ExportRequest { update: request.update.clone(), ..request::choices(request) };
-    let (planned, brought) = app.run_task("update", |progress| {
+    let (planned, brought, changes) = app.run_task("update", |progress| {
+        // Read before planning, so that a change made meanwhile isn't taken as in the plan.
+        let changes = app.changes.load(Ordering::Relaxed);
         let planned = request::make_plan(app, &vault, &request, progress)?;
         let brought = changes_back::from_plan(&vault, &planned.0, progress)?;
         if !brought.changed_vault() {
-            return Ok((planned, brought));
+            return Ok((planned, brought, changes));
         }
         // Also when Stop is pressed while it plans again.
         app.library_changed();
+        let changes = app.changes.load(Ordering::Relaxed);
         // A large plan takes gigabytes, so the old one goes first.
         drop(planned);
-        Ok((request::make_plan(app, &vault, &request, progress)?, brought))
+        Ok((request::make_plan(app, &vault, &request, progress)?, brought, changes))
     })?;
-    let changes = app.changes.load(Ordering::Relaxed);
     review(app, &vault, request, planned, changes, Some(brought))
 }
 
