@@ -834,10 +834,11 @@ export interface Destination {
 
 /** What a folder is to the remembered destinations. */
 export interface KnownPlace {
-  /** `remembered`: this destination, by the mark of its card. `copy`: it looks like this one, but
-   *  its mark can't prove it, so ask whether it is the card. `set_up_again`: this one's place
-   *  without the app's record. */
-  found: 'new' | 'remembered' | 'copy' | 'set_up_again'
+  /** `remembered`: this destination, by the mark of its card. `twin`: its mark, but on another
+   *  drive or while its card is still at its place, so ask whether it is the card or a copy.
+   *  `copy`: it looks like this one, but its mark can't prove it, so ask whether it is the card.
+   *  `set_up_again`: this one's place without the app's record. */
+  found: 'new' | 'remembered' | 'twin' | 'copy' | 'set_up_again'
   destinationId: number | null
   name: string | null
 }

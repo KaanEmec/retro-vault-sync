@@ -11,13 +11,25 @@
 
   /** D-114: remembered destinations with changes waiting, counted from the vault alone. */
   let waiting = $state(0)
+  let counting = false
+  let isStale = false
+  /** One count at a time. Changes that come meanwhile are counted together afterwards. */
+  async function countWaiting() {
+    isStale = true
+    if (counting) return
+    counting = true
+    while (isStale) {
+      isStale = false
+      waiting = await api.destinationsWaiting().catch(() => 0)
+    }
+    counting = false
+  }
   $effect(() => {
-    // After every change of the library, such as an update that finished.
+    // After every change of the library, such as an update that finished, once it is quiet: in a
+    // large vault a count takes up to a second.
     if (!vaultOpen || !app.summary) return
-    api.destinationsWaiting().then(
-      (count) => (waiting = count),
-      () => (waiting = 0),
-    )
+    const timer = setTimeout(countWaiting, 300)
+    return () => clearTimeout(timer)
   })
 
   function openExport() {

@@ -73,6 +73,30 @@
     />
     <Row icon="dash" title={words.notNow} text={words.notNowText} onclick={close} />
   </Dialog>
+{:else if one && task.dialog === 'twin'}
+  <Dialog closeFirst title={words.cardTitle(one.name)} onclose={close}>
+    <p>{words.twinText(task.placeName(task.twin), one.name, one.path)}</p>
+    <section class="part">
+      <div class="kicker">{words.whyTitle}</div>
+      <ul>
+        <li>{words.twinSame}</li>
+        <li>{words.twinCopy}</li>
+      </ul>
+    </section>
+    <Row
+      icon="check"
+      title={words.isCard}
+      text={words.isCardText(one.name, task.placeName(task.twin))}
+      onclick={() => task.moveHere(task.twin)}
+    />
+    <Row
+      icon="sd"
+      title={words.isCopy}
+      text={words.isCopyText(one.name)}
+      onclick={() => task.exportToCopy()}
+    />
+    <Row icon="dash" title={words.notNow} text={words.twinNotNow} onclick={close} />
+  </Dialog>
 {:else if one && task.dialog === 'move'}
   <Dialog closeFirst title={words.whereTitle(one.name)} onclose={close}>
     <p>{words.whereText(one.name)}</p>

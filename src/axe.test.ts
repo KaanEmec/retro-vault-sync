@@ -469,7 +469,15 @@ test('remembered destinations, their dialogs, an update and remembering one', as
     arrange: (world) =>
       world.destinations.push(
         { ...destination, id: 1, name: 'Handheld', path: '/Volumes/RETRO', there: gb(world) },
-        { ...destination, id: 2, name: 'Travel', path: '/Volumes/TRAVEL', there: [] },
+        {
+          ...destination,
+          id: 2,
+          name: 'Travel',
+          path: '/Volumes/TRAVEL',
+          there: [],
+          mountedAt: '/Volumes/POCKET',
+          isTwin: true,
+        },
       ),
   })
   await expectClean('remembered')
@@ -483,6 +491,10 @@ test('remembered destinations, their dialogs, an update and remembering one', as
   await click(user, 'It’s on another card now')
   await user.click(within(await dialog()).getByRole('button', { name: /^SD card POCKET/ }))
   await expectClean('where is it now')
+  await closeDialog(user)
+  await click(user, /^SD card POCKET/)
+  await dialog()
+  await expectClean('the mark on another drive')
   await closeDialog(user)
   await click(user, /^Handheld/)
   await click(user, 'Review update')

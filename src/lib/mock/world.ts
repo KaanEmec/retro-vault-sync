@@ -226,6 +226,8 @@ export interface MockDestination {
   blank?: boolean
   /** Its card, with its mark, is mounted at another path now, such as a new drive letter. */
   mountedAt?: string
+  /** What is at `mountedAt` is on another drive, so it may be a clone. */
+  isTwin?: boolean
   exportedAt?: string
   /** What its next update brings back. */
   back?: Omit<T.ChangesBack, 'change'>

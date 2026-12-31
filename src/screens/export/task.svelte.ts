@@ -3,6 +3,7 @@
 
 import { api } from '../../lib/api'
 import { app, everyGame, type Place } from '../../lib/app.svelte'
+import { folderName } from '../../lib/format'
 import { errorText, text } from '../../lib/text'
 import type * as T from '../../lib/types'
 
@@ -94,7 +95,9 @@ class ExportTask {
   /** What step 1 says after Forget or a move. */
   said = $state<string | null>(null)
   /** Which dialog about the remembered destination is open. */
-  dialog = $state<'forget' | 'card' | 'move' | null>(null)
+  dialog = $state<'forget' | 'card' | 'twin' | 'move' | null>(null)
+  /** Where the mark of the chosen remembered destination was found, for `twin`. */
+  twin = $state('')
   /** The update as the engine planned it first. The ticks change its games. */
   private base: T.ExportRequest | null = null
   /** The ticks before an update, for the way back. */
@@ -211,10 +214,11 @@ class ExportTask {
     }
   }
 
-  async choose(way: Way, path: string) {
+  /** `isCopy`: the person said that the card there is none of the remembered ones. */
+  async choose(way: Way, path: string, isCopy = false) {
     const here = this.remembered?.find((one) => one.path === path)
     const once = this.otherApp && here && this.rememberedId === here.id
-    if (!once && (await this.openedByMark(path, here))) return
+    if (!once && !isCopy && (await this.openedByMark(path, here))) return
     // Anything else goes to a remembered place once.
     this.otherApp = Boolean(here)
     this.rememberedId = here?.id ?? null
@@ -303,7 +307,8 @@ class ExportTask {
   // -------------------------------------------------------------- Remembered destinations
 
   /** D-115: a card that carries the mark of a remembered destination opens its update, wherever
-   *  it is mounted now, such as at a new drive letter. A card at a remembered place that only
+   *  it is mounted now, such as at a new drive letter. Another drive with that mark may be a
+   *  clone, so the person is asked before the destination moves there. A card at a remembered place that only
    *  looks like it, such as one with an older mark, opens it too, so that the person is asked.
    *  Any other card gets a one-time export. */
   private async openedByMark(path: string, here: T.Remembered | null | undefined) {
@@ -332,6 +337,12 @@ class ExportTask {
       this.chooseRemembered(id)
       return true
     }
+    if (known.found === 'twin' && id !== null) {
+      this.chooseRemembered(id)
+      this.twin = path
+      this.dialog = 'twin'
+      return true
+    }
     if (known.found === 'copy' && here && id === here.id) {
       this.chooseRemembered(id)
       return true
@@ -347,11 +358,22 @@ class ExportTask {
     this.chooseTarget(null)
   }
 
+  /** "It's a copy": it gets a one-time export, and the remembered destination stays. */
+  async exportToCopy() {
+    const path = this.twin
+    this.dialog = null
+    await this.choose(this.wayTo(path), path, true)
+  }
+
+  private wayTo(path: string): Way {
+    return this.drives.some((drive) => drive.path === path) ? 'drive' : 'folder'
+  }
+
   /** A one-time export of another app to the chosen remembered place, which its report adds. */
   async exportOtherApp() {
     const { path } = this.chosenRemembered!
     this.otherApp = true
-    await this.choose(this.drives.some((drive) => drive.path === path) ? 'drive' : 'folder', path)
+    await this.choose(this.wayTo(path), path)
   }
 
   /** A card written before marks gets one export of its first app, and its report asks. */
@@ -367,7 +389,7 @@ class ExportTask {
 
   /** The name of the card or folder at a place. */
   placeName(path: string) {
-    return this.drives.find((drive) => drive.path === path)?.name ?? path.split('/').at(-1)!
+    return this.drives.find((drive) => drive.path === path)?.name ?? folderName(path)
   }
 
   /** Reviews the update of the chosen remembered destination: what came back first, then its own
@@ -761,7 +783,6 @@ class ExportTask {
     this.tickAll(true)
     app.go(place)
     await this.look()
-    const isDrive = this.drives.some((drive) => drive.path === root)
     // Another app than those of a remembered place goes there once, to be added.
     const here = this.remembered?.find((one) => one.path === root)
     const product = (id: string) => this.targets.find((target) => target.id === id)?.product
@@ -769,7 +790,7 @@ class ExportTask {
       this.rememberedId = here.id
       this.otherApp = !here.apps.some((id) => product(id) === product(request.targetId))
     }
-    await this.choose(isDrive ? 'drive' : 'folder', root)
+    await this.choose(this.wayTo(root), root)
     // D-115: step 1 shows the remembered destination instead.
     if (!request || !this.path) return
     this.chooseTarget(this.targets.find((target) => target.id === request.targetId) ?? null)

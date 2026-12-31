@@ -73,6 +73,27 @@ test('changes waiting are counted from the vault, in words, and the header count
   expect(well.getByRole('button', { name: 'Review update' })).toBeEnabled()
 })
 
+test('the header counts once after several changes, and one count at a time', async () => {
+  const { api, world } = await openApp({ arrange: (world) => handheld(world) })
+  await screen.findByRole('button', { name: 'Export · 1 waiting' })
+  let answer = (_: number) => {}
+  const counted = vi
+    .spyOn(api, 'destinationsWaiting')
+    .mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+  for (let change = 0; change < 5; change++) world.changed()
+  await waitFor(() => expect(counted).toHaveBeenCalled())
+  expect(counted).toHaveBeenCalledTimes(1)
+
+  // A change while it counts waits for that count to end.
+  world.changed()
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  expect(counted).toHaveBeenCalledTimes(1)
+  answer(2)
+  await waitFor(() => expect(counted).toHaveBeenCalledTimes(2))
+  answer(3)
+  expect(await screen.findByRole('button', { name: 'Export · 3 waiting' })).toBeVisible()
+})
+
 test('an up-to-date destination with two apps still brings back favourites and plays', async () => {
   const { user } = await openExport({
     arrange: (world) => {
@@ -157,6 +178,33 @@ test('D-115: a card with the mark of a destination opens its update at a new pla
   expect(await screen.findByText('Handheld is now at POCKET.')).toBeVisible()
   expect(world.destinations[0]!.path).toBe('/Volumes/POCKET')
   expect(within(panel()).getByRole('button', { name: 'Review update' })).toBeEnabled()
+})
+
+test('a mark on another drive moves nothing before the answer that it is the card', async () => {
+  const { user, api, world } = await openExport({
+    arrange: (world) =>
+      handheld(world, { path: '/Volumes/OLD', mountedAt: '/Volumes/POCKET', isTwin: true }),
+  })
+  const move = vi.spyOn(api, 'moveDestinationHere')
+  await user.click(row(/^SD card POCKET/))
+  const asked = () => screen.findByRole('dialog', { name: 'Is this the card of Handheld?' })
+  const dialog = within(await asked())
+  expect(dialog.getByText(/^POCKET carries the mark of Handheld/)).toBeVisible()
+  await user.click(dialog.getByRole('button', { name: /^Not now/ }))
+  expect(move).not.toHaveBeenCalled()
+  expect(world.destinations[0]!.path).toBe('/Volumes/OLD')
+
+  // A copy gets an export once, like any other card.
+  await user.click(row(/^SD card POCKET/))
+  await user.click(within(await asked()).getByRole('button', { name: /^It’s a copy/ }))
+  await waitFor(() => expect(row(/^SD card POCKET/)).toHaveAttribute('aria-pressed', 'true'))
+  expect(row(/^Handheld/)).toHaveAttribute('aria-pressed', 'false')
+  expect(move).not.toHaveBeenCalled()
+
+  await user.click(row(/^SD card POCKET/))
+  await user.click(within(await asked()).getByRole('button', { name: /^This is the card/ }))
+  expect(move).toHaveBeenCalledWith(1, '/Volumes/POCKET')
+  expect(await screen.findByText('Handheld is now at POCKET.')).toBeVisible()
 })
 
 test('D-115: a card without a record at a remembered place is exported once, with a note', async () => {

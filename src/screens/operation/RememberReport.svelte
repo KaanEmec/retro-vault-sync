@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
+  import { folderName } from '../../lib/format'
   import { errorText, text } from '../../lib/text'
   import type { ExportTarget, Remembered, Report } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -34,7 +35,7 @@
   }
   $effect(() => {
     // The card's name to start with.
-    name = report.root.split('/').at(-1) ?? ''
+    name = folderName(report.root)
     void load()
   })
 
@@ -45,7 +46,7 @@
   const sameApp = $derived(
     here?.apps.some((id) => productOf(id)?.product === productOf(request.targetId)?.product),
   )
-  const card = $derived(report.root.split('/').at(-1) ?? '')
+  const card = $derived(folderName(report.root))
   const choice = $derived(
     words.choice(
       request.scope.systems.map((id) => app.systemName(id)).join(', '),

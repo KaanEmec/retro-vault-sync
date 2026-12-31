@@ -171,7 +171,7 @@ export interface Api {
   /** Which remembered destination a folder is, by the mark of its card. Changes nothing. */
   recogniseDestination(path: string): Promise<T.KnownPlace>
   /** "This is the card": the destination is at this folder from now on and takes the mark of the
-   *  card there, after an `other_card` refusal or a `copy`. Answers with the folders of its apps
+   *  card there, after an `other_card` refusal, a `twin` or a `copy`. Answers with the folders of its apps
    *  that stayed where they were, for the person to check. */
   moveDestinationHere(destinationId: number, path: string): Promise<string[]>
   /** "This is the card" in the report of an export to the place of a remembered destination: it

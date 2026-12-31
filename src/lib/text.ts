@@ -1535,6 +1535,14 @@ export const text = {
       `Update ${name} here from now on. The review compares with what is really on ${card}.`,
     notNow: 'Not now',
     notNowText: 'Nothing changes. Connect the card you updated last, if it isn’t this one.',
+    twinText: (card: string, name: string, place: string) =>
+      `${card} carries the mark of ${name}, but ${name} was at ${place} before, and this is another drive. Nothing was read or written.`,
+    twinCopy: `this card is a copy of the whole card, such as one made to have two.`,
+    twinSame: 'it is the same card, last used at another computer or in another reader.',
+    isCopy: 'It’s a copy',
+    isCopyText: (name: string) =>
+      `Export to it once. ${name} stays where it is, and the report offers to remember this card too.`,
+    twinNotNow: 'Nothing changes.',
     whereTitle: (name: string) => `Where is ${name} now?`,
     whereText: (name: string) =>
       `Choose the card or folder that holds ${name} now, for example after you copied it to a new card or set the card up again.`,

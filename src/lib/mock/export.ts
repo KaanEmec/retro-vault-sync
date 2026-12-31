@@ -408,12 +408,12 @@ export function exportApi(world: World): ExportApi {
       const moved = world.destinations.find((destination) => destination.mountedAt === path)
       const found = moved ?? world.destinations.find((destination) => destination.path === path)
       const mark = (found: MockDestination) => {
-        if (found === moved) return 'remembered'
+        if (found === moved) return found.isTwin ? 'twin' : 'remembered'
         if (found.blank) return 'set_up_again'
         return found.otherMark || found.noMark ? 'copy' : 'remembered'
       }
       return {
-        found: found ? mark(found) : 'new',
+        found: found ? mark(found) : ('new' as const),
         destinationId: found?.id ?? null,
         name: found?.name ?? null,
       }
@@ -422,7 +422,7 @@ export function exportApi(world: World): ExportApi {
       const found = destinationOf(id)
       const other = world.destinations.find((one) => one.path === path && one.id !== id)
       if (other) fail('refused', `this place is remembered already, as ${other.name}`)
-      Object.assign(found, { path, otherMark: false, blank: false, mountedAt: undefined })
+      Object.assign(found, { path, otherMark: false, blank: false, mountedAt: undefined, isTwin: false })
       return []
     },
     async moveDestinationToExport(id, operationId) {
