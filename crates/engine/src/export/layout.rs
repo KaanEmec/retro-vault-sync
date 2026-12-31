@@ -180,6 +180,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     };
     let nested = !others.iter().all(|(_, other)| is_full(other));
     let (entry, folder) = match discs {
+        DiscLayout::OneFolder => (format!("{stem}/{name}"), stem.to_string()),
         _ if !is_disc => (name.clone(), String::new()),
         DiscLayout::FolderAsFile => (format!("{name}/{name}"), name.clone()),
         DiscLayout::OwnFolder => (format!("{stem}/{name}"), stem.to_string()),

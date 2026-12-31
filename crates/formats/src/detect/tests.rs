@@ -460,6 +460,20 @@ fn of_two_launchers_one_is_taken_and_the_other_is_named() {
 }
 
 #[test]
+fn romm_never_goes_before_another_launcher_and_is_named_beside_it() {
+    for launcher in ["es-de", "emudeck", "launchbox", "onion", "steam-rom-manager"] {
+        let shelf = library(signs_of(launcher));
+        add(shelf.path(), &["roms/snes/Orbit.sfc"]);
+        write(shelf.path(), "config/config.yml", b"filesystem:\n  roms_folder: roms\n");
+        let found = detect(shelf.path());
+        assert_eq!(found[0].product, launcher, "{:?}", products(&found));
+        let (taken, others) = readable(shelf.path());
+        assert_eq!(taken.product, launcher);
+        assert!(products(&others).contains(&"romm"), "{launcher}: {:?}", products(&others));
+    }
+}
+
+#[test]
 fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
     for other in ["retroarch", "playnite"] {
         let card = library(signs_of("es-de"));

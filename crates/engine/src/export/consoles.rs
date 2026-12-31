@@ -14,6 +14,7 @@ use formats::model::{ExportGame, Field, Moved};
 use formats::paths::file_name;
 use formats::read::es_de::{folder_settings, taken_by_name};
 use formats::read::handheld::{console_folders, lacks_console};
+use formats::read::server_layout;
 use formats::rules::{Target, Writer};
 use formats::systems::{self, Folder};
 use formats::write;
@@ -22,8 +23,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// The target with the folders that the launcher's own settings name. EmuDeck and RetroDECK can
-/// move each of them. The export leaves out what is kept outside the export root and says so,
-/// unless the person chose a folder for it.
+/// move each of them, and a server the one with the games. The export leaves out what is kept
+/// outside the export root and says so, unless the person chose a folder for it.
 pub(super) fn follow(
     export: &mut Places,
     target: &'static Target,
@@ -38,6 +39,20 @@ pub(super) fn follow(
             .is_some_and(|set| folders_in(root).iter().any(|name| !set.for_folder(name).is_empty()))
     {
         return Cow::Owned(target.with_folders(&[(above, Some(String::new()))]));
+    }
+    if let Some(layout) = server_layout(root, &target.product) {
+        let usual = target.roms.path.trim_end_matches("/{folder}");
+        return match layout {
+            Ok(layout) if layout.games != usual => {
+                Cow::Owned(target.with_folders(&[(usual, Some(layout.games))]))
+            }
+            Ok(_) => Cow::Borrowed(target),
+            Err(why) => {
+                let text = format!("The export can't start yet. {why}");
+                blockers.push(Blocker::OtherFolder { text });
+                Cow::Borrowed(target)
+            }
+        };
     }
     let mut places = Vec::new();
     // `None` where nothing here says which place it is.
@@ -225,6 +240,7 @@ pub(super) fn settle(
     let root = places.root();
     let above = target.roms.path.strip_suffix("{folder}");
     let there = above.map(|above| folders_in(&places.join(above))).unwrap_or_default();
+    let server = server_layout(root, &target.product).and_then(Result::ok);
     let mut known: HashMap<String, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
     let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
@@ -244,16 +260,23 @@ pub(super) fn settle(
         let listed = &mut draft.game.listed;
         let name = own.as_ref().map_or(usual.name, |own| &own.folder).to_string();
         let console = known.entry(name).or_insert_with_key(|name| {
-            if own.is_some() {
-                listed.folder.clone_from(name);
-            } else if let Some(there) = name_there(target, usual, &there, rules) {
-                listed.folder = there.into();
+            let there = match (&own, &server) {
+                (Some(_), _) => Some(name.clone()),
+                (None, Some(server)) => server.console_folder(usual, &there),
+                (None, None) => name_there(target, usual, &there, rules).map(String::from),
+            };
+            if let Some(there) = there {
+                listed.folder = there;
             }
-            let set_up = !lacks_console(root, target, &listed.folder);
+            let hidden = server.as_ref().and_then(|server| server.hides(&listed.folder));
+            let not_set_up = lacks_console(root, target, &listed.folder);
             Console {
                 settings: settings(root, target, listed, rules, notices),
                 folder: listed.folder.clone(),
-                excluded: (!set_up).then_some(Reason::NotSetUp),
+                excluded: match hidden {
+                    Some(why) => Some(Reason::Hidden { why }),
+                    None => not_set_up.then_some(Reason::NotSetUp),
+                },
             }
         });
         listed.folder.clone_from(&console.folder);

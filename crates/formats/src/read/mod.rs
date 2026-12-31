@@ -16,6 +16,7 @@ pub mod pegasus;
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::romm;
 use crate::rules::{self, Target};
 use crate::systems;
 use std::fs;
@@ -97,6 +98,12 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 
 /// Largest list or settings file that is read. Real ones have a few megabytes.
 const MAX_TEXT: u64 = 256 * 1024 * 1024;
+
+/// Where a server looks for games, by its own settings in `root`. `None` for other products. The
+/// error says why games can't go there.
+pub fn server_layout(root: &Path, product: &str) -> Option<Result<romm::Layout, String>> {
+    (product == "romm").then(|| romm::Layout::read(root))
+}
 
 /// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
