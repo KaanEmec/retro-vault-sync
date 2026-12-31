@@ -7,6 +7,7 @@ pub mod disc;
 mod layouts;
 mod media;
 pub mod rom;
+pub mod screenscraper;
 mod skyscraper;
 mod snapshot;
 

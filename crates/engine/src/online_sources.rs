@@ -8,6 +8,7 @@
 //! queues and the misses name games of a vault, so they are in its catalog and move with it.
 
 mod keys;
+pub mod screenscraper;
 #[cfg(test)]
 mod tests;
 mod thumbnails;
@@ -90,7 +91,7 @@ pub const SCREENSCRAPER: Site = Site {
     id: "screenscraper",
     name: "ScreenScraper",
     sends: &["checksums", "sizes", "file-names", "game-names", "consoles", "account", "app"],
-    // From the reference of its API. J22.2 adds what it needs.
+    // From the reference of its API.
     params: &[
         ("devid", "app"),
         ("devpassword", "app"),
@@ -98,6 +99,7 @@ pub const SCREENSCRAPER: Site = Site {
         ("output", "app"),
         ("romtype", "app"),
         ("gameid", "app"),
+        ("jeuid", "app"),
         ("media", "app"),
         ("ssid", "account"),
         ("sspassword", "account"),
@@ -299,8 +301,8 @@ impl Online {
     /// the person agreed, while the site asked to wait, for a parameter that the site doesn't
     /// list, and for a value that looks like a path. When the site answers that it is asked too
     /// often (429, or 503 while busy), it is left alone as long as it says, and the error is
-    /// [`Error::Wait`]. Other answers go to the site's own code: ScreenScraper's 430 (the day's
-    /// limit), 431 (too many unknown files) and 401 (closed to guests) are for J22.2.
+    /// [`Error::Wait`]. Other answers go to the site's own code, such as
+    /// [`screenscraper::ScreenScraper`] for ScreenScraper's 430, 431 and 401.
     pub fn get(&self, site: &Site, url: &str, query: &[(&str, &str)]) -> Result<Reply> {
         self.may_ask(site)?;
         // A mistake of the app's own code, not of the game: it stops the run.
@@ -353,8 +355,17 @@ impl Online {
             self.wait(site, until)?;
             return Err(Error::Wait { site: site.name.into(), until });
         }
-        let body = response.body_mut().with_config().limit(MAX_ANSWER).read_to_vec();
-        let body = body.map_err(|e| unreachable(&e))?;
+        let body = match response.body_mut().with_config().limit(MAX_ANSWER).read_to_vec() {
+            Err(ureq::Error::BodyExceedsLimit(_)) => {
+                let why = format!("{} sent more than {} MiB.", site.name, MAX_ANSWER >> 20);
+                return Err(Error::Unusable(why));
+            }
+            body => body.map_err(|e| unreachable(&e))?,
+        };
+        // A picture, video or manual doesn't repeat the request, and hiding would change it.
+        if is_media(&body) {
+            return Ok(Reply { status, body, keep: true });
+        }
         let body = hide(&body, &secrets);
         let keep = !holds_password(&body, &secrets);
         Ok(Reply { status, body, keep })
@@ -420,8 +431,8 @@ pub struct Outcome {
 }
 
 /// Looks up the games in a site's queue, oldest first, with `look_up`. A game leaves the queue
-/// when `look_up` succeeds, and when its request would have sent a path ([`Error::Private`]),
-/// with the reason. The run ends early when the site asks to wait; the game that it was asked
+/// when `look_up` succeeds, and with the reason when its request would have sent a path
+/// ([`Error::Private`]) or the site's answer about it can't be used ([`Error::Unusable`]). The run ends early when the site asks to wait; the game that it was asked
 /// about stays first. Another error, such as consent taken back, ends it as well, and the game
 /// stays.
 pub fn work_through(
@@ -444,7 +455,7 @@ pub fn work_through(
         progress.report("lookup", done as u64, queued.len() as u64, "");
         match look_up(*release) {
             Ok(()) => catalog.finish_lookup(site.id, *release)?,
-            Err(Error::Private(why)) => {
+            Err(Error::Private(why) | Error::Unusable(why)) => {
                 catalog.finish_lookup(site.id, *release)?;
                 outcome.refused.push((*release, why));
             }
@@ -460,6 +471,22 @@ pub fn work_through(
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether an answer is a picture, video or manual by its first bytes: PNG, JPEG, GIF, WebP,
+/// BMP, PDF, MP4, Matroska, AVI or a comic book in a zip.
+fn is_media(body: &[u8]) -> bool {
+    let starts = [
+        &b"\x89PNG"[..],
+        b"\xff\xd8\xff",
+        b"GIF8",
+        b"BM",
+        b"%PDF",
+        b"\x1a\x45\xdf\xa3",
+        b"PK\x03\x04",
+    ];
+    let riff = body.starts_with(b"RIFF") && matches!(body.get(8..12), Some(b"WEBP" | b"AVI "));
+    starts.iter().any(|start| body.starts_with(start)) || riff || body.get(4..8) == Some(b"ftyp")
 }
 
 /// Whole seconds since 1970, rounded up, so that a wait is never cut short.

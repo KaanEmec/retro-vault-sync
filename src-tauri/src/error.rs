@@ -49,6 +49,7 @@ impl From<Error> for ApiError {
             Error::Invalid(_) => "invalid",
             Error::Wait { .. } => "wait",
             Error::Private(_) => "private",
+            Error::Unusable(_) => "unusable",
         };
         ApiError::new(kind, error.to_string())
     }

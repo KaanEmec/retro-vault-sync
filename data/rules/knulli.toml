@@ -16,6 +16,7 @@ sources = [
   "https://knulli.org/",
 ]
 folders = "knulli"
+console_emulator = "system/knulli.conf"
 game_lists = { path = "system/configs/emulationstation/collections/custom-{list}.cfg", line = "./{path}" }
 file_systems = ["exFAT", "ext4"]
 start_partition = "knulli-boot.conf"

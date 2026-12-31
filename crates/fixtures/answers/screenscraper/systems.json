@@ -1,0 +1,12 @@
+{
+  "header": { "APIversion": "2.0", "success": "true", "error": "" },
+  "response": {
+    "ssuser": { "id": "invented-member", "maxthreads": "1", "maxrequestspermin": "240", "requeststoday": "119", "maxrequestsperday": "20000" },
+    "systemes": [
+      { "id": 1, "noms": { "nom_eu": "Mega Drive" } },
+      { "id": 3, "noms": { "nom_eu": "NES" } },
+      { "id": "4", "noms": { "nom_eu": "Super Nintendo" } },
+      { "id": 9, "noms": { "nom_eu": "Game Boy" } }
+    ]
+  }
+}

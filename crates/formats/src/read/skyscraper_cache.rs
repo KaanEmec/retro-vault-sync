@@ -259,7 +259,7 @@ fn is_content_id(id: &str, name: &str) -> bool {
 
 /// `1994`, `1994-03` or `1994-03-01`, as sites give dates, or `19940301`. A date such as
 /// `1994-3-1` is left out, as its digits can't be told apart.
-fn date(raw: &str) -> Option<String> {
+pub(crate) fn date(raw: &str) -> Option<String> {
     let dashed = matches!(raw.len(), 4 | 7 | 10)
         && (raw.bytes().enumerate()).all(|(at, b)| (b == b'-') == (at == 4 || at == 7));
     (dashed || raw.len() == 8).then(|| release_date(&raw.replace('-', "")))?

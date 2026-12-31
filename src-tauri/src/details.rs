@@ -12,6 +12,7 @@ use engine::catalog::releases::{Media, Part, Release, Role};
 use engine::catalog::sources::Source;
 use engine::locate::Wanted;
 use engine::media;
+use engine::online_sources::SITES;
 use engine::vault::Vault;
 use formats::detect;
 use formats::model::{Field, MediaType, Provided, SourceEntry};
@@ -309,6 +310,7 @@ fn media_file(media: &Media, source: Option<String>) -> MediaFile {
 /// Such as `OLD CARD · ES-DE`.
 pub fn source_name(source: &Source) -> String {
     let place = Path::new(&source.root).file_name().unwrap_or_default().to_string_lossy();
-    let product = detect::product_name(&source.product).unwrap_or(&source.product);
+    let site = SITES.iter().find(|site| site.id == source.product).map(|site| site.name);
+    let product = detect::product_name(&source.product).or(site).unwrap_or(&source.product);
     if place.is_empty() { product.into() } else { format!("{place} · {product}") }
 }

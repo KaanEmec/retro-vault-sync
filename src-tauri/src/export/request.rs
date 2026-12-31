@@ -49,6 +49,8 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         arcade_list,
         game_lists: request.game_lists.clone(),
         switch_on_lists: request.switch_on_lists,
+        // Only a remembered destination has them, and the window has none yet.
+        emulators: Default::default(),
     }
 }
 

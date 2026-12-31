@@ -8,6 +8,7 @@ mod assign;
 pub mod check;
 mod consoles;
 pub mod destinations;
+pub mod emulators;
 mod game_lists;
 mod gather;
 #[cfg(test)]
@@ -37,11 +38,11 @@ pub mod write;
 
 use crate::Result;
 use crate::drive::{check_same, size_on_drive};
-use formats::model::{ExportGame, MediaType};
+use formats::model::{ChangedThere, ExportGame, MediaType};
 use formats::rules::Target;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
@@ -80,6 +81,34 @@ pub struct Request {
     /// A yes to switching the lists on in the launcher's settings, which changes them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub switch_on_lists: bool,
+    /// Emulators the person chose for consoles and games at this destination.
+    #[serde(default, skip_serializing_if = "Emulators::is_empty")]
+    pub emulators: Emulators,
+}
+
+/// The emulators chosen at one destination, as its target lists them. A game's choice comes
+/// before its console's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Emulators {
+    /// By console id.
+    pub consoles: BTreeMap<String, String>,
+    /// By release id.
+    pub games: BTreeMap<i64, String>,
+    /// Every choice that the last export wrote there, by its key. One that isn't chosen any
+    /// more is taken back, and one that someone changed there since is left alone.
+    pub written: BTreeMap<String, String>,
+    /// Keys of choices that someone changed there and that the person said yes to replacing.
+    pub replace: BTreeSet<String>,
+}
+
+impl Emulators {
+    pub fn is_empty(&self) -> bool {
+        self.consoles.is_empty()
+            && self.games.is_empty()
+            && self.written.is_empty()
+            && self.replace.is_empty()
+    }
 }
 
 /// Whole consoles, with single games added and taken out.
@@ -132,6 +161,9 @@ pub struct Plan {
     pub notices: Vec<place::Notice>,
     /// What the lists can't take as it is: a path and a text.
     pub notes: Vec<(String, String)>,
+    /// Emulator choices that someone changed at the destination since the last export. Each
+    /// stays until its key is in [`Emulators::replace`].
+    pub changed_choices: Vec<ChangedThere>,
     pub blockers: Vec<Blocker>,
     /// The person's game lists that go along, in the order of the request.
     pub game_lists: Vec<PlannedList>,

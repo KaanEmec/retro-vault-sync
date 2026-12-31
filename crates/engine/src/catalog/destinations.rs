@@ -130,6 +130,15 @@ impl Catalog {
         Ok(())
     }
 
+    /// The apps that read a destination, such as with emulators chosen for them.
+    pub fn set_apps(&self, id: i64, apps: &[Request]) -> Result<()> {
+        let sql = "UPDATE destinations SET apps = ?2 WHERE id = ?1";
+        if self.execute(sql, (id, to_json(&apps)?))? == 0 {
+            return Err(gone());
+        }
+        Ok(())
+    }
+
     /// Notes where a destination is now, and the token of the app's record there. On the same
     /// drive the folders of its apps on it move along. On another drive only those below the root
     /// do, and the others are returned for the person to check.

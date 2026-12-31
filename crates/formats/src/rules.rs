@@ -86,6 +86,15 @@ pub struct Target {
     /// Folder of RetroArch's settings, for products that come with RetroArch.
     #[serde(default)]
     pub retroarch: Option<String>,
+    /// Where the emulator chosen for a whole console goes: `list` for ES-DE's tag in the game
+    /// list, a `.conf` file for `key=value` lines, or an XML settings file of `<string>` entries.
+    /// `None` when no source says where the launcher keeps it.
+    #[serde(default)]
+    pub console_emulator: Option<String>,
+    /// A source shows only the core for a whole console, so only the core is written there. A
+    /// name whose core doesn't tell it apart from the others is for single games only.
+    #[serde(default)]
+    pub console_core_only: bool,
     /// Slots in the order they are filled.
     #[serde(default)]
     pub media: Vec<MediaSlot>,
@@ -398,6 +407,12 @@ impl Target {
         if let Some(link) = self.sources.iter().find(|s| !s.starts_with("https://")) {
             return Some(format!("source {link:?} is not a public link"));
         }
+        if self.console_core_only && self.console_emulator.is_none() {
+            return Some("console_core_only without console_emulator".into());
+        }
+        if self.console_emulator.is_some() && self.field(Field::Emulator).is_none() {
+            return Some("console_emulator without an emulator field".into());
+        }
         if self.steps.len() + self.list_steps.len() > 3 {
             return Some("more than three steps".into());
         }
@@ -426,6 +441,7 @@ impl Target {
         let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
         let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
+        let fields = fields.chain(self.console_emulator.iter().filter(|path| *path != "list"));
         let game_lists = self.game_lists.path.iter().chain(&self.game_lists.switch);
         std::iter::once(&self.roms.path)
             .chain(&self.bios)

@@ -15,6 +15,7 @@ use formats::model::{ExportGame, Field, Fields};
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{Folder, FolderSet};
+use formats::write;
 use std::collections::HashSet;
 
 const BATCH: usize = 1000;
@@ -114,7 +115,7 @@ fn draft(
     let choices = choose(target, release, &request.without);
     let mut left_out = choose(target, release, &[]);
     left_out.retain(|choice| request.without.contains(&choice.kind));
-    let listed = ExportGame {
+    let mut listed = ExportGame {
         system: release.system.clone(),
         folder: folder.map_or("", |folder| folder.name).into(),
         entry: placed.entry.clone(),
@@ -124,6 +125,10 @@ fn draft(
     if excluded.is_none() && release.kind != ReleaseKind::Needed {
         losses.add(target, release, &listed, &choices, &request.without);
         losses.add_unknown(release, &origin.unknown);
+    }
+    // Chosen for this destination, so it comes before the vault's own.
+    if let Some(chosen) = request.emulators.games.get(&release.id) {
+        write::set_choice(target, &mut listed.fields, chosen);
     }
     let apart = release.parts.iter().filter(|part| !is_exported(part));
     Draft {

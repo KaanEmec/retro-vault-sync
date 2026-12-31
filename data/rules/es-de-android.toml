@@ -20,6 +20,7 @@ sources = [
   "https://github.com/GenKnot/DuoLauncher/blob/ba8e33cbb99a140205417cdf1300789890f06ccd/README.md",
 ]
 folders = "es-de-android"
+console_emulator = "list"
 game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
 file_systems = ["exFAT", "FAT32"]
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
