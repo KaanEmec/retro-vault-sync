@@ -89,7 +89,10 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         Some(_) => detect::detect(&path).into_iter().find(|found| found.product != "folders"),
         None => None,
     };
-    let is_unsupported = found.as_ref().is_some_and(|found| found.targets.is_empty());
+    let unsupported = found.as_ref().filter(|found| found.targets.is_empty()).map(|found| {
+        let is_ready_made = rules::all().iter().any(|t| t.never_into.contains(&found.product));
+        if is_ready_made { "ready_made" } else { "unsupported" }
+    });
     let detected = found.and_then(|found| {
         // The same signs can stand for several systems. This computer's own comes first.
         let runs_here = |id: &&String| {
@@ -109,7 +112,7 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         online: drive.is_some(),
         free_bytes: drive.and_then(|drive| drive.space).map(|space| space.free),
         detected,
-        problem: problem.map(problem_name).or(is_unsupported.then_some("unsupported")),
+        problem: problem.map(problem_name).or(unsupported),
         path,
     })
 }
@@ -122,6 +125,7 @@ pub fn problem_name(problem: Problem) -> &'static str {
         Problem::InSource => "in_source",
         Problem::Overlap => "overlap",
         Problem::OtherProgram => "other_program",
+        Problem::ReadyMade => "ready_made",
     }
 }
 

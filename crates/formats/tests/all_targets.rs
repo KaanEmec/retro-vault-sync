@@ -94,7 +94,9 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
             match list.rsplit_once('.') {
-                Some((_, "xml")) if target.writer == Writer::Hyperspin => {
+                Some((_, "xml"))
+                    if matches!(target.writer, Writer::Hyperspin | Writer::Retrofe) =>
+                {
                     let game = "<game name=\"mine\"><description>Mine</description></game>";
                     add(&list, &format!("<menu>\n  {game}\n</menu>"))
                 }
@@ -139,7 +141,7 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let list = gamelist::read(bytes, Dialect::of(&target.product)).unwrap();
             list.entries.into_iter().map(|entry| entry.file).collect()
         }
-        Writer::Hyperspin => {
+        Writer::Hyperspin | Writer::Retrofe => {
             let entries = hyperspin::read(bytes).unwrap().entries;
             entries.into_iter().map(|entry| entry.name).collect()
         }
@@ -229,7 +231,7 @@ fn broken_promise(target: &Target) -> Option<String> {
                 let title = &game.fields[&Field::Title];
                 (name, !title.is_empty() && *title != minui::display_name(name))
             }
-            Writer::Hyperspin => (entry.rsplit_once('.').unwrap().0, true),
+            Writer::Hyperspin | Writer::Retrofe => (entry.rsplit_once('.').unwrap().0, true),
             _ => (entry, !target.lists.is_empty()),
         };
         let count = found.iter().filter(|other| *other == name).count();

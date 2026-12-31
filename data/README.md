@@ -100,7 +100,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 
 | Key | Meaning |
 | --- | --- |
-| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin` or `folders` |
+| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin`, `retrofe` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |
@@ -116,10 +116,11 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 | `delete`, `create` | Caches to delete, and empty files the target needs |
 | `close`, `before` | Programs the app checks for, and what only the person can do first |
 | `never_inside` | Signs of another program's own folder, such as Steam's `config/loginusers.vdf`. The export refuses a folder that has one or lies below one |
+| `never_into` | Products from `products.toml` that only change as a whole, such as a CoinOPS pack. The export refuses a folder that holds one or lies in one |
 | `most_games` | More games than the launcher handles well. The plan says so above it |
 | `steps`, `list_steps`, `help` | What is left to do on the device, what is left only after a list changed, three at most together, and tips for games that don't show up |
 | `file_systems` | What the card may have: `FAT32`, `exFAT`, `NTFS`, `ext4`, `btrfs`. Leave out for any |
-| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version |
+| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name or, with a `*`, the name of the root folder, `version_file` names the version |
 
 ## Paths
 

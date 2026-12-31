@@ -17,6 +17,7 @@ pub mod paths;
 pub mod players;
 pub mod playlist;
 pub mod read;
+mod retrofe;
 pub mod rules;
 pub mod steam_srm;
 pub mod systems;

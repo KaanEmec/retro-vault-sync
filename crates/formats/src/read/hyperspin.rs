@@ -96,13 +96,7 @@ fn wheels(databases: &Path, library: &mut SourceLibrary) -> Vec<Wheel> {
                 List::default()
             }
         };
-        if list.repaired > 0 {
-            let text = format!(
-                "{} times an & isn't written as XML asks for it. The list was read as if it were.",
-                list.repaired
-            );
-            library.notes.push(note("repaired-list", &path, text));
-        }
+        library.notes.extend(list.repaired_note(&path));
         let others = files_in(&folder).into_iter().filter(|(_, other)| kind(other) == "xml");
         if others.count() > 1 {
             let text = "HyperSpin has more lists here, for genres and the like. Only the list of \
@@ -115,14 +109,14 @@ fn wheels(databases: &Path, library: &mut SourceLibrary) -> Vec<Wheel> {
 }
 
 /// A folder as the settings name it.
-struct Place {
-    written: String,
+pub(super) struct Place {
+    pub written: String,
     /// What a relative path starts from.
-    base: PathBuf,
+    pub base: PathBuf,
 }
 
 impl Place {
-    fn find(&self, places: &Places) -> Option<PathBuf> {
+    pub fn find(&self, places: &Places) -> Option<PathBuf> {
         let parts = self.written.split(['/', '\\']).filter(|part| !part.is_empty());
         let is_absolute = self.written.starts_with(['/', '\\']) || self.written.contains(':');
         if is_absolute {
@@ -302,10 +296,19 @@ fn read_wheel(
         }
     }
     media.note_unused(&seen, &mut library.notes);
+    add_entries(library, entries, shares.then_some(collection));
+}
+
+/// Adds the games of one console. With `shared`, some of them can be there already, because another
+/// console shows them as well. What that one says about a game stays.
+pub(super) fn add_entries(
+    library: &mut SourceLibrary,
+    mut entries: Vec<SourceEntry>,
+    shared: Option<SourceCollection>,
+) {
     entries.sort_by(|a, b| a.key.cmp(&b.key));
-    // What the wheel that owns the folder says about a game stays.
     let mut known: HashMap<String, usize> = HashMap::new();
-    if shares {
+    if let Some(collection) = shared {
         let old = library.entries.iter().enumerate();
         known = old.map(|(index, entry)| (entry.key.clone(), index)).collect();
         library.collections.push(collection);

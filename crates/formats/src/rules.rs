@@ -130,6 +130,10 @@ pub struct Target {
     /// export refuses a folder that has one, or lies below one.
     #[serde(default)]
     pub never_inside: Vec<String>,
+    /// Products from `data/products.toml` that are changed as a whole only, such as a ready-made
+    /// pack. The export refuses a folder that holds one, or lies in one.
+    #[serde(default)]
+    pub never_into: Vec<String>,
     /// More games than the launcher handles well. The plan says so above it.
     #[serde(default)]
     pub most_games: Option<usize>,
@@ -180,8 +184,10 @@ pub enum Writer {
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
-    /// HyperSpin 1's `<menu>` lists, which RetroFE reads as well.
+    /// HyperSpin 1's `<menu>` lists.
     Hyperspin,
+    /// The same lists, and the text files of RetroFE's collections.
+    Retrofe,
     /// Folders only, no list.
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
@@ -274,7 +280,8 @@ pub struct FieldRule {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sign {
-    /// Name of the drive, such as `EASYROMS`. It has to match as well.
+    /// Name of the drive, such as `EASYROMS`, or of the root folder with a `*`, such as
+    /// `*coinops*`. It has to match as well.
     #[serde(default)]
     pub volume: Option<String>,
     /// Paths relative to the export root that must all exist. `*` matches within one name.

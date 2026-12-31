@@ -191,6 +191,30 @@ contains = { "config/config.yml" = "filesystem:" }
 all = ["config.yml", "roms"]
 contains = { "config.yml" = "filesystem:" }
 
+# A ready-made pack that is built on RetroFE. No list of the files of a real pack was found. RetroFE
+# runs start.bat and exit.bat for CoinOPS only, and the other two signs go by the name.
+[[product]]
+id = "coinops"
+name = "CoinOPS"
+
+[[product.sign]]
+volume = "*coinops*"
+all = ["settings.conf", "collections", "layouts"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "*coinops*"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "start.bat", "exit.bat"]
+
+[[product]]
+id = "retrofe"
+name = "RetroFE"
+inside = ["coinops"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts"]
+
 # Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
 id = "retroarch"

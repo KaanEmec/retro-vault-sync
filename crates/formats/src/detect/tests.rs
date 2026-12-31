@@ -28,6 +28,8 @@ fn products(found: &[Found]) -> Vec<&str> {
 const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["Data/Platforms.xml", "Data/Platforms/Orbit.xml"], "launchbox", "Data"),
     (&["library/database.json", "library/games.db"], "playnite", "library"),
+    (&["settings.conf", "collections/", "layouts/", "meta/"], "retrofe", "collections"),
+    (&["settings.conf", "collections/", "layouts/", "start.bat", "exit.bat"], "coinops", "collections"),
     (&["retrobat.ini", "RetroBat.exe", "roms/snes/", "system/version.info"], "retrobat", "roms"),
     (&["system/recalbox.conf", "roms/snes/Orbit.sfc"], "recalbox", "system"),
     (&["roms/snes/gamelist.xml", "roms/snes/gamelist-userdata.ini"], "recalbox", "roms"),

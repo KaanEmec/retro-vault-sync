@@ -102,6 +102,16 @@ pub fn detect(chosen: &Path) -> Vec<Found> {
     found
 }
 
+/// Whether one of these products is in the folder or in one above it.
+pub fn lies_in(folder: &Path, products: &[String]) -> bool {
+    let mut probe = Probe::default();
+    let named = PRODUCTS.iter().filter(|product| products.contains(&product.id));
+    let signs: Vec<&Sign> = named.flat_map(|product| &product.signs).collect();
+    folder
+        .ancestors()
+        .any(|root| signs.iter().any(|sign| probe.check(sign, root, &mut Found::default())))
+}
+
 /// Folders directly below, without links and hidden ones.
 fn folders_below(probe: &mut Probe, folder: &Path) -> Vec<PathBuf> {
     let names = probe.names(folder);

@@ -78,6 +78,10 @@ The image types are the constants of `ImageTypes` in LaunchBox's plugin API (htt
 | --- | --- | --- | --- |
 | rocketlauncher | https://github.com/tgeselle/vewlixer | 7d95ca65e1a9d53d9fad4833a6ed069797f68cf4 | none stated |
 
+## RetroFE
+
+`folders/retrofe.tsv` is the table of HyperSpin, because the two share their lists. Three names have no dot, because RetroFE reads the name of a list only up to its first dot.
+
 ## Consoles and folders
 
 `systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.

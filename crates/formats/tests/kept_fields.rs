@@ -166,6 +166,11 @@ const CORRECTIONS: &[Correction] = &[
         added: &[Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
         source: "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
     },
+    Correction {
+        products: "retrofe",
+        added: &[Developer, Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
+    },
 ];
 
 /// `https://github.com/owner/name`

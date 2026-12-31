@@ -1138,6 +1138,7 @@ export const text = {
       in_source: 'Games were imported from this folder',
       overlap: 'This folder is already in use',
       other_program: 'This folder belongs to another program',
+      ready_made: 'This is a ready-made pack',
       not_prepared: 'This card is not set up yet',
       unsupported: 'This library cannot be written yet',
     } satisfies Record<DestinationProblem, string>,
@@ -1148,6 +1149,8 @@ export const text = {
       overlap: 'Another part of this export goes there. Choose a folder of its own.',
       other_program:
         'Steam and similar programs change their own folders alone. Choose a folder outside.',
+      ready_made:
+        'The layouts of such a pack depend on exactly the files that it has. Choose a RetroFE of your own.',
       not_prepared:
         'Start the handheld once with this card, so that it creates its folders. Then connect the card again.',
       unsupported: 'Choose another location. Nothing here was changed.',

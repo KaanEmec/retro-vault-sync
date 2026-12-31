@@ -124,6 +124,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "nextui" => &[".userdata/shared/game_logs.sqlite"],
         "muos" => &["MUOS/info/catalogue/"],
         "hyperspin" => &["HyperSpin.exe", "Databases/", "Media/"],
+        "retrofe" => &["settings.conf", "collections/", "layouts/"],
         _ => &[],
     }
 }
@@ -322,7 +323,7 @@ const HANDHELDS: [&str; 9] = [
     "garlicos",
     "anbernic-stock",
 ];
-const CABINETS: [&str; 1] = ["hyperspin"];
+const CABINETS: [&str; 2] = ["hyperspin", "retrofe"];
 const MINUI_AND_MUOS: [&str; 5] = ["minui", "nextui", "myminui", "pakui", "muos"];
 
 #[test]

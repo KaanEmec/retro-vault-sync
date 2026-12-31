@@ -43,3 +43,29 @@ Not tried. Runs on: Windows, Linux. Rules taken from version: 2.0.336. [Rule fil
 
 - Which folder names Auto Import recognises. The names are those that HyperSpin 1 and RocketLauncher use.
 - Which picture types HyperSpin 2 reads besides PNG.
+
+## RetroFE
+
+Not tried. Runs on: Windows, Linux, macOS. Rules taken from version: commit fc73011. [Rule file](../../data/rules/retrofe.toml).
+
+### Before you export
+
+- Choose a RetroFE of your own, not a CoinOPS pack.
+
+### After the export
+
+- Give each new collection a launcher: a file with its name in launchers.windows, launchers.linux or launchers.apple.
+
+### After new titles
+
+- Start RetroFE once with -rebuilddatabase, or set metaLock = false in settings.conf. Only then it puts the new titles and details into its database.
+
+### Games not showing up?
+
+- RetroFE shows a collection when collections/Main/menu.txt or your own menu names it.
+- The settings.conf of a collection names its folder of games and the file types that it shows, in upper and lower case.
+- Keep meta.db. With metaLock on, RetroFE doesn't make a new one.
+
+### Not established
+
+- The file names in CoinOPS packs. A pack is recognised by CoinOPS in the name of its folder or of a file in it, or by start.bat and exit.bat.

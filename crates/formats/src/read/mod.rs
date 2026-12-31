@@ -10,6 +10,7 @@ pub mod handheld;
 mod hyperspin;
 pub mod minui;
 pub mod muos;
+mod retrofe;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -52,6 +53,7 @@ fn reader(product: &str) -> Option<Reader> {
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
         "hyperspin" => hyperspin::read,
+        "retrofe" | "coinops" => retrofe::read,
         _ => return None,
     })
 }

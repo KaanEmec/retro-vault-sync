@@ -24,7 +24,7 @@ fn family(target: &Target) -> (&'static str, &'static str) {
         Writer::ImgsFolder => ("handheld-firmware", "Handheld firmware with picture folders"),
         Writer::Minui => ("minui", "MinUI and its relatives"),
         Writer::Muos => ("muos", "muOS"),
-        Writer::Hyperspin => ("cabinets", "Launchers for arcade cabinets"),
+        Writer::Hyperspin | Writer::Retrofe => ("cabinets", "Launchers for arcade cabinets"),
         Writer::Folders if target.product == "hyperspin-2" => {
             ("cabinets", "Launchers for arcade cabinets")
         }

@@ -7,6 +7,7 @@ mod emulator;
 mod handheld;
 mod kept;
 mod place;
+mod retrofe;
 mod steam;
 #[cfg(test)]
 mod tests;
@@ -52,8 +53,9 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `emulator-left-out`, `not-started`, `own-command`,
-/// `settings-file-missing`, `shared-name`, `shared-picture`, `shared-title`, `title-shortened`.
+/// Codes of the notes: `emulator-left-out`, `not-started`, `other-folder`, `own-command`,
+/// `own-menu`, `renamed-console`, `settings-file-missing`, `shared-name`, `shared-picture`,
+/// `shared-title`, `title-shortened`, `unlisted-name`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,
@@ -90,7 +92,13 @@ pub fn render(
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
         }
-        Writer::Hyperspin => folders.for_each(|games| out.hyperspin(games)),
+        Writer::Hyperspin => folders.for_each(|games| {
+            out.hyperspin(games);
+            if let Some((path, names)) = out.flagged(games, Field::Favorite) {
+                out.add_names(path, &names);
+            }
+        }),
+        Writer::Retrofe => folders.for_each(|games| retrofe::collection(&mut out, games)),
         Writer::Folders => {}
     }
     out.settings(&games);
@@ -272,21 +280,25 @@ impl<'a> Output<'a> {
         let Some(path) = self.active_list(games[0]) else { return };
         match hyperspin::render(target, games, self.read(&path).as_deref()) {
             Ok(list) => self.put(path, list),
-            Err(_) => return self.leave_alone(path),
+            Err(_) => self.leave_alone(path),
         }
-        let Some(path) = target.field(Field::Favorite).and_then(|rule| rule.file.as_ref()) else {
-            return;
-        };
-        let is_favorite = |game: &&&ExportGame| {
-            game.fields.get(&Field::Favorite).is_some_and(|value| value == "true")
-        };
-        let names: Vec<&str> =
-            games.iter().filter(is_favorite).map(|game| shown(target, &game.entry).stem).collect();
+    }
+
+    /// The list for a flag, such as `favorites.txt`, and the names of the games that have it.
+    fn flagged<'b>(&self, games: &[&'b ExportGame], flag: Field) -> Option<(String, Vec<&'b str>)> {
+        let target = self.target;
+        let path = target.field(flag).and_then(|rule| rule.file.as_ref())?;
+        let is_set =
+            |game: &&&'b ExportGame| game.fields.get(&flag).is_some_and(|value| value == "true");
+        let names = games.iter().filter(is_set).map(|game| shown(target, &game.entry).stem);
+        Some((place(target, path, games[0]), names.collect()))
+    }
+
+    fn add_names(&mut self, path: String, names: &[&str]) {
         if names.is_empty() {
             return;
         }
-        let path = place(target, path, games[0]);
-        match hyperspin::add_favorites(&self.read(&path).unwrap_or_default(), &names) {
+        match hyperspin::add_names(&self.read(&path).unwrap_or_default(), names) {
             Some(list) => self.put(path, list),
             None => self.leave_alone(path),
         }

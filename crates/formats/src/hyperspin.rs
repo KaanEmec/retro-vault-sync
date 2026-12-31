@@ -7,12 +7,14 @@ use crate::descriptors::text::Text;
 use crate::gamelist::ListError;
 use crate::gamelist::xml::{self, Element};
 use crate::gamelist::{players, release_date};
-use crate::model::{ExportGame, Field, Fields};
+use crate::model::{ExportGame, Field, Fields, Note};
+use crate::read::note;
 use crate::rules::Target;
 use crate::write::shown as listed;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::path::Path;
 
 #[cfg(test)]
 mod tests;
@@ -42,6 +44,16 @@ pub struct List {
     pub entries: Vec<Entry>,
     /// How many `&` aren't written as XML asks. They were read as they stand.
     pub repaired: usize,
+}
+
+impl List {
+    pub(crate) fn repaired_note(&self, path: &Path) -> Option<Note> {
+        let text = format!(
+            "{} times an & isn't written as XML asks for it. The list was read as if it were.",
+            self.repaired
+        );
+        (self.repaired > 0).then(|| note("repaired-list", path, text))
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -134,7 +146,7 @@ fn encode(field: Field, value: &str) -> String {
 /// What the launcher makes of a vault value.
 pub(crate) fn shown(field: Field, value: &str) -> Option<String> {
     match field {
-        Field::Hidden | Field::Favorite => Some(value.into()),
+        Field::Hidden | Field::Favorite | Field::Description => Some(value.into()),
         _ => decode(field, &encode(field, value)),
     }
 }
@@ -418,9 +430,10 @@ fn ascii(text: &str) -> String {
         .collect()
 }
 
-/// `favorites.txt`, one name in each line, with these names in it. A name that is there stays,
-/// because the person can have chosen it in the launcher. `None` when it can't take a name.
-pub(crate) fn add_favorites(existing: &[u8], names: &[&str]) -> Option<Vec<u8>> {
+/// `favorites.txt` or another list with one name in each line, with these names in it. A name that
+/// is there stays, because the person can have chosen it in the launcher. `None` when it can't take
+/// a name.
+pub(crate) fn add_names(existing: &[u8], names: &[&str]) -> Option<Vec<u8>> {
     let text = Text::decode(existing);
     let mut known: HashSet<String> =
         text.text.lines().map(|line| line.trim().to_lowercase()).collect();

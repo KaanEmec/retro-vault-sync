@@ -40,7 +40,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
         Writer::ImgsFolder => return Kept::Perhaps,
         Writer::Minui if field == Field::Title => Some(map_title(target, game, value)),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
-        Writer::Hyperspin => hyperspin::shown(field, value),
+        Writer::Hyperspin | Writer::Retrofe => hyperspin::shown(field, value),
         Writer::Minui
         | Writer::Muos
         | Writer::Playlist

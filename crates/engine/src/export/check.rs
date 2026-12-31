@@ -7,6 +7,7 @@ use crate::catalog::sources::SourcePlace;
 use crate::drive::{self, Volume, check_apart, drive_of};
 use crate::vault::Vault;
 use crate::{Error, Result};
+use formats::detect;
 use formats::model::ExportGame;
 use formats::rules::{self, Target};
 use formats::write::place;
@@ -23,6 +24,8 @@ pub enum Problem {
     ReadOnly,
     /// It is the folder of another program, such as Steam's, or lies in one.
     OtherProgram,
+    /// It is a ready-made pack such as CoinOPS, or lies in one.
+    ReadyMade,
 }
 
 impl Problem {
@@ -35,6 +38,9 @@ impl Problem {
             Problem::ReadOnly => "it is read-only",
             Problem::OtherProgram => {
                 "it lies in the folder of another program, and only that program changes it"
+            }
+            Problem::ReadyMade => {
+                "it is a ready-made pack, and its layouts depend on exactly the files that it has"
             }
         }
     }
@@ -63,6 +69,7 @@ pub(super) fn problems(
         match folder_problem(vault, folder, &mut sources)? {
             None if places.overlaps(at, target)? => Ok(Some(Problem::Overlap)),
             None if is_inside(folder, &target.never_inside) => Ok(Some(Problem::OtherProgram)),
+            None if is_ready_made(folder, target) => Ok(Some(Problem::ReadyMade)),
             found => Ok(found),
         }
     });
@@ -74,6 +81,11 @@ fn is_inside(folder: &Path, signs: &[String]) -> bool {
     let real = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let above = folder.ancestors().chain(real.ancestors());
     above.into_iter().any(|above| signs.iter().any(|sign| above.join(sign).exists()))
+}
+
+fn is_ready_made(folder: &Path, target: &Target) -> bool {
+    let real = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
+    [folder, &real].iter().any(|folder| detect::lies_in(folder, &target.never_into))
 }
 
 fn is_offline(folder: &Path) -> Result<bool> {

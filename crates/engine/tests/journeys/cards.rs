@@ -160,6 +160,44 @@ const HYPERSPIN_GBA: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </menu>
 "#;
 
+/// The settings of a collection, with every folder written out, because the settings of the whole
+/// RetroFE can move the usual ones.
+const RETROFE_PSX: &str = "\
+list.path = collections/Sony PlayStation/roms
+list.extensions = m3u
+list.includeMissingItems = false
+list.menuSort = yes
+launcher = Sony PlayStation
+media.artwork_front = collections/Sony PlayStation/medium_artwork/artwork_front
+media.artwork_back = collections/Sony PlayStation/medium_artwork/artwork_back
+media.medium_front = collections/Sony PlayStation/medium_artwork/medium_front
+media.logo = collections/Sony PlayStation/medium_artwork/logo
+media.marquee = collections/Sony PlayStation/medium_artwork/marquee
+media.screenshot = collections/Sony PlayStation/medium_artwork/screenshot
+media.screentitle = collections/Sony PlayStation/medium_artwork/screentitle
+media.bezel = collections/Sony PlayStation/medium_artwork/bezel
+media.video = collections/Sony PlayStation/medium_artwork/video
+media.story = collections/Sony PlayStation/medium_artwork/story
+";
+
+const RETROFE_GBA: &str = "\
+list.path = collections/Nintendo Game Boy Advance/roms
+list.extensions = gba
+list.includeMissingItems = false
+list.menuSort = yes
+launcher = Nintendo Game Boy Advance
+media.artwork_front = collections/Nintendo Game Boy Advance/medium_artwork/artwork_front
+media.artwork_back = collections/Nintendo Game Boy Advance/medium_artwork/artwork_back
+media.medium_front = collections/Nintendo Game Boy Advance/medium_artwork/medium_front
+media.logo = collections/Nintendo Game Boy Advance/medium_artwork/logo
+media.marquee = collections/Nintendo Game Boy Advance/medium_artwork/marquee
+media.screenshot = collections/Nintendo Game Boy Advance/medium_artwork/screenshot
+media.screentitle = collections/Nintendo Game Boy Advance/medium_artwork/screentitle
+media.bezel = collections/Nintendo Game Boy Advance/medium_artwork/bezel
+media.video = collections/Nintendo Game Boy Advance/medium_artwork/video
+media.story = collections/Nintendo Game Boy Advance/medium_artwork/story
+";
+
 /// Batocera's tags with region, languages and play time (batocera.md:122-133, knulli.md:87-90).
 const BATOCERA_GBA_ALL: &str = r#"<?xml version="1.0"?>
 <gameList>
@@ -596,6 +634,35 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // other-desktop.md: HyperSpin's list in `meta`, and everything else in the folder of the
+        // collection. The settings and the menu are what RetroFE's source reads.
+        "retrofe" => {
+            let (psx, gba) = ("Sony PlayStation", "Nintendo Game Boy Advance");
+            let own = |name: &str, path: &str| format!("collections/{name}/{path}");
+            let art =
+                |folder: &str| own(gba, &format!("medium_artwork/{folder}/Orbit (World) (Rev 1)"));
+            let mut files = discs(&own(psx, "roms/Voyage"));
+            files.extend(cartridges(&own(gba, "roms"), ""));
+            files.extend(named([
+                (
+                    "collections/Main/menu.txt",
+                    Text("Nintendo Game Boy Advance\nSony PlayStation\n"),
+                ),
+                (&own(psx, "roms/Voyage.m3u"), Text(BESIDE)),
+                (&own(psx, "settings.conf"), Text(RETROFE_PSX)),
+                (&own(gba, "settings.conf"), Text(RETROFE_GBA)),
+                (&own(psx, "playlists/favorites.txt"), Text("Voyage\n")),
+                (&format!("meta/hyperlist/{psx}.xml"), Text(HYPERSPIN_PSX)),
+                (&format!("meta/hyperlist/{gba}.xml"), Text(HYPERSPIN_GBA)),
+                (&own(psx, "medium_artwork/artwork_front/Voyage.png"), VOYAGE),
+                (&format!("{}.png", art("artwork_front")), ORBIT),
+                (&format!("{}.png", art("screenshot")), Shows(SCREEN, Any)),
+                (&format!("{}.png", art("logo")), Shows(LOGO, Any)),
+                (&format!("{}.mp4", art("video")), Game(VIDEO.to_vec())),
+                (&format!("{}.txt", art("story")), Text("A fictional racer.\n")),
+            ]));
+            files
+        }
         other => panic!("{other} has no tree from its card"),
     }
 }
@@ -627,7 +694,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 42, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 43, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {

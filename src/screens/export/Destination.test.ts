@@ -148,6 +148,7 @@ test.each<[DestinationProblem, string]>([
   ['read_only', 'This location is read-only'],
   ['in_vault', 'This folder overlaps your vault'],
   ['in_source', 'Games were imported from this folder'],
+  ['ready_made', 'This is a ready-made pack'],
   ['unsupported', 'This library cannot be written yet'],
 ])('the problem %s is explained and stops the way on', async (problem, title) => {
   const { user } = await openExport({ arrange: (_, api) => see(api, { problem }) })

@@ -3,6 +3,7 @@
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod retrofe;
 
 use super::*;
 use crate::model::{MediaType, Moved};

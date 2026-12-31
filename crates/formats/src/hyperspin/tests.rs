@@ -201,9 +201,9 @@ fn hyperspin_lists_without_a_menu_are_left_alone() {
 
 #[test]
 fn hyperspin_favorites_keep_the_ones_chosen_in_the_launcher() {
-    let add = |old: &[u8], names: &[&str]| add_favorites(old, names).unwrap();
+    let add = |old: &[u8], names: &[&str]| add_names(old, names).unwrap();
     assert_eq!(add(b"", &["Tide", "Orbit"]), b"Tide\nOrbit\n");
     assert_eq!(add(b"Moss\r\ntide", &["Tide", "Orbit"]), b"Moss\r\ntide\r\nOrbit\r\n");
     assert_eq!(add(b"Moss\r\ntide", &["Tide"]), b"Moss\r\ntide");
-    assert_eq!(add_favorites(b"Oc\xe9an\n", &["海"]), None);
+    assert_eq!(add_names(b"Oc\xe9an\n", &["海"]), None);
 }

@@ -1,6 +1,7 @@
 //! Exports with a folder of their own for the pictures and the game lists.
 
 use super::*;
+use crate::destinations::inspect_destination;
 use crate::export::{
     Blocker, ConflictAnswer, ExportFolder, ExportRequest, export_folders, plan_export,
     planned_files, start_export,
@@ -108,4 +109,15 @@ fn a_stopped_export_names_the_folder_that_is_away() {
     std::fs::rename(desk.path("gone"), desk.path("lists")).unwrap();
     continue_operation(&desk.app, id).unwrap();
     is_done(&desk.finished(id));
+}
+
+#[test]
+fn a_coinops_pack_is_named_as_ready_made_before_a_format_is_chosen() {
+    let desk = Desk::with_games();
+    let pack = desk.path("My CoinOPS");
+    let files: [(&str, &[u8]); 3] =
+        [("settings.conf", b""), ("collections/Main/menu.txt", b""), ("layouts/a/b.xml", b"")];
+    fixtures::tree(&pack, &files);
+    let found = inspect_destination(&desk.app, pack).unwrap();
+    assert_eq!((found.problem, found.detected.is_none()), (Some("ready_made"), true));
 }
