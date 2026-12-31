@@ -155,7 +155,7 @@ impl Catalog {
 
     /// Unlinks a picture, video or manual from its game. The file stays in the vault, and no
     /// import links it to the game as this kind again. When it was the main one, the oldest
-    /// other of its kind takes its place. Returns the game.
+    /// other of its kind takes its place. The last one of its kind stays. Returns the game.
     pub fn remove_media(&self, media: i64) -> Result<i64> {
         self.batch(|| {
             let found = self.rows(
@@ -179,6 +179,14 @@ impl Catalog {
             let Some(link) = found.into_iter().next() else {
                 return Err(Error::Invalid(format!("there is no media {media}")));
             };
+            let of_kind: Vec<i64> = self.rows(
+                "SELECT id FROM media WHERE release_id = ?1 AND kind = ?2",
+                (link.release, link.kind.as_str()),
+                |r| r.get(0),
+            )?;
+            if of_kind.len() < 2 {
+                return Err(Error::Refused("a game keeps its last picture of a kind".into()));
+            }
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
             self.ensure_main_media(link.release, link.kind)?;
             self.execute(
@@ -667,5 +675,14 @@ mod tests {
         assert_eq!((count(id), count(other)), (2, 1));
     }
 
+
+    #[test]
+    fn the_last_picture_of_a_kind_is_not_removed_here() {
+        let (catalog, id) = orbit();
+        let file = listed_file(&catalog, FileKind::Media, "media/snes/covers/one.png", 1);
+        let only = catalog.add_media(id, &media(file, MediaType::Cover)).unwrap();
+        assert!(matches!(catalog.remove_media(only), Err(Error::Refused(_))));
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 1);
+    }
 
 }
