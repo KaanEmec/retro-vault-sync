@@ -185,7 +185,8 @@ export interface MockDestination {
   id: number
   name: string
   path: string
-  targetId: string
+  /** Target ids, in order. */
+  apps: string[]
   otherMark: boolean
 }
 

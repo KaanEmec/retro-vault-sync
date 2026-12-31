@@ -13,6 +13,8 @@ type ExportApi = Pick<
   | 'exportTargets'
   | 'recogniseDestination'
   | 'moveDestinationHere'
+  | 'forgetDestination'
+  | 'addDestinationApp'
   | 'exportFolders'
   | 'exportTotal'
   | 'planExport'
@@ -315,6 +317,25 @@ export function exportApi(world: World): ExportApi {
       Object.assign(found, { path, otherMark: false })
       return []
     },
+    async forgetDestination(id) {
+      const found = destinationOf(id)
+      world.destinations = world.destinations.filter((one) => one !== found)
+    },
+    async addDestinationApp(id, operationId) {
+      const found = destinationOf(id)
+      const report = world.reports.find(({ operation }) => operation.id === operationId)
+      const request = report?.request ?? fail('refused', 'only an export has an app')
+      if (request.path !== found.path) {
+        fail('refused', `this export went to another place than ${found.name}`)
+      }
+      if (found.otherMark) {
+        const message = `The mark on this card differs from the one of ${found.name}'s last export.`
+        fail('other_card', message, { destinationId: id, path: found.path })
+      }
+      if (found.apps.includes(request.targetId))
+        fail('refused', `${found.name} has this app already`)
+      found.apps.push(request.targetId)
+    },
     async exportFolders(targetId, path, chosen) {
       const target = targets.find((target) => target.id === targetId)
       const parts = Object.entries(partsOf[target?.product ?? ''] ?? {})
@@ -341,14 +362,14 @@ export function exportApi(world: World): ExportApi {
     },
     planExport: async (request) => plan(request),
     async planUpdate(id) {
-      const { name, path, targetId, otherMark } = destinationOf(id)
+      const { name, path, apps, otherMark } = destinationOf(id)
       if (otherMark) {
         const message = `The mark on this card differs from the one of ${name}'s last export.`
         fail('other_card', message, { destinationId: id, path })
       }
       const request: T.ExportRequest = {
         path,
-        targetId,
+        targetId: apps[0]!,
         scope: {
           systems: [...new Set(world.games.map((game) => game.system))],
           added: [],

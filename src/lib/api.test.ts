@@ -43,7 +43,7 @@ test('an update refused for a card with another mark goes on once the person say
     id: 7,
     name: 'Handheld',
     path,
-    targetId: 'es-de-linux',
+    apps: ['es-de-linux'],
     otherMark: true,
   })
   const refused = (await api.planUpdate(7).catch((error) => error)) as ApiError
@@ -61,4 +61,21 @@ test('an update refused for a card with another mark goes on once the person say
   expect(plan.update?.destination).toBe('Handheld')
   expect(plan.request.update).toEqual({ destination: 7, remove: [] })
   expect((await api.recogniseDestination('/Volumes/OTHER')).found).toBe('new')
+})
+
+test('a remembered destination takes the app of an export at its place and can be forgotten', async () => {
+  const { api, world } = createMock()
+  const report = world.reports[0]!
+  const path = report.request!.path
+  world.destinations.push({ id: 3, name: 'Card', path, apps: ['batocera'], otherMark: false })
+  await api.addDestinationApp(3, report.operation.id)
+  expect(world.destinations[0]!.apps).toEqual(['batocera', report.request!.targetId])
+  await expect(api.addDestinationApp(3, report.operation.id)).rejects.toMatchObject({
+    kind: 'refused',
+  })
+
+  await api.forgetDestination(3)
+  expect(world.destinations).toEqual([])
+  expect((await api.recogniseDestination(path)).found).toBe('new')
+  await expect(api.planUpdate(3)).rejects.toMatchObject({ kind: 'refused' })
 })

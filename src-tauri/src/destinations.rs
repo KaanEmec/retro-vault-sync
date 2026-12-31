@@ -164,6 +164,21 @@ pub fn move_destination_here(
     app.read(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
 }
 
+/// Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
+/// back.
+pub fn forget_destination(app: &App, destination_id: i64) -> Result<()> {
+    // An export passes the destination's mark on as it writes.
+    app.refuse_while_copying()?;
+    app.read(|vault| Ok(vault.catalog.forget_destination(destination_id)?))
+}
+
+/// Adds the app of an export in Activity to the remembered destination at its place, such as
+/// RetroArch beside ES-DE. Refused as `other_card` when the card there carries another mark.
+pub fn add_destination_app(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
+    app.refuse_while_copying()?;
+    app.read(|vault| Ok(destinations::add_app(vault, destination_id, operation_id)?))
+}
+
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {
     Ok(rules::all().iter().map(target).collect())
 }

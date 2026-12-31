@@ -3,7 +3,7 @@ use crate::backup;
 use crate::catalog::MIGRATIONS;
 use crate::catalog::edits::Edit;
 use crate::export::place::Part;
-use crate::export::testing::{planned, single, whole, write};
+use crate::export::testing::{on_device, planned, single, whole, write};
 use crate::testing::vault;
 use fixtures::Snapshot;
 use formats::model::Field;
@@ -350,4 +350,53 @@ fn an_export_with_nothing_to_write_is_remembered_with_the_token_of_the_card() {
     assert!(before.diff(&Snapshot::take(&card)).is_empty());
     let id = remember_export(&vault, operation, "Handheld").unwrap();
     assert_eq!(recognise(&vault, &card).unwrap(), Found::Remembered(id));
+}
+
+#[test]
+fn forgetting_a_destination_changes_nothing_at_its_place() {
+    let (_dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Card").unwrap();
+    let seen = || {
+        let catalog = Connection::open(vault.root().join("library.sqlite")).unwrap();
+        let sql = "SELECT count(*) FROM destination_seen";
+        catalog.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap()
+    };
+    assert!(seen() > 0);
+    let before = Snapshot::take(&card);
+    vault.catalog.forget_destination(id).unwrap();
+    assert!(before.diff(&Snapshot::take(&card)).is_empty());
+    assert!(vault.catalog.destinations().unwrap().is_empty());
+    assert_eq!(seen(), 0);
+    assert_eq!(recognise(&vault, &card).unwrap(), Found::New);
+    assert!(vault.catalog.forget_destination(id).is_err());
+}
+
+#[test]
+fn an_app_joins_a_remembered_destination_only_at_the_card_with_its_latest_mark() {
+    let (_dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Card").unwrap();
+    // RetroArch is exported to the same card.
+    let retroarch = on_device(&vault, whole("retroarch-linux", &card, &["gba"]));
+    let (other, _) = write(&vault, planned(&vault, &retroarch), &()).unwrap();
+    let targets = || {
+        let apps = vault.catalog.destination(id).unwrap().apps;
+        apps.into_iter().map(|app| app.target).collect::<Vec<_>>()
+    };
+
+    // A card with another mark may be a copy.
+    let record = card.join(".retro-vault-sync/manifest.tsv");
+    let text = fs::read_to_string(&record).unwrap();
+    let latest = token(&card).unwrap();
+    fs::write(&record, text.replace(&latest, "0123456789abcdef")).unwrap();
+    assert!(matches!(add_app(&vault, id, other), Err(Error::OtherCard { .. })));
+    assert_eq!(targets(), ["es-de-linux"]);
+
+    fs::write(&record, text).unwrap();
+    add_app(&vault, id, other).unwrap();
+    assert_eq!(targets(), ["es-de-linux", "retroarch-linux"]);
+    assert!(matches!(add_app(&vault, id, other), Err(Error::Refused(_))));
+    assert_eq!(
+        vault.catalog.destination(id).unwrap().apps[1].root_on_device,
+        retroarch.root_on_device
+    );
 }

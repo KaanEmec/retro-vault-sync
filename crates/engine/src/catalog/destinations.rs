@@ -131,6 +131,15 @@ impl Catalog {
         Ok(())
     }
 
+    /// Forgets a destination, with what it showed of each game. Nothing else names it.
+    pub fn forget_destination(&self, id: i64) -> Result<()> {
+        // `destination_seen` goes along with it.
+        if self.execute("DELETE FROM destinations WHERE id = ?1", [id])? == 0 {
+            return Err(gone());
+        }
+        Ok(())
+    }
+
     /// The apps that read a destination, such as with emulators chosen for them.
     pub fn set_apps(&self, id: i64, apps: &[Request]) -> Result<()> {
         let sql = "UPDATE destinations SET apps = ?2 WHERE id = ?1";

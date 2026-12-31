@@ -167,6 +167,8 @@ commands! {
         export_targets() -> Vec<ExportTarget>;
         recognise_destination(path: PathBuf) -> KnownPlace;
         move_destination_here(destination_id: i64, path: PathBuf) -> Vec<PathBuf>;
+        forget_destination(destination_id: i64) -> ();
+        add_destination_app(destination_id: i64, operation_id: i64) -> ();
     }
     export {
         export_folders(target_id: String, path: PathBuf, chosen: Option<BTreeMap<Part, PathBuf>>)

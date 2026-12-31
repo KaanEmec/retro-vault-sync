@@ -8,6 +8,7 @@
 
 use super::journal::Stored;
 use super::manifest::{Header, header};
+use super::update::{Update, check_card};
 use super::{Request, Scope};
 use crate::catalog::destinations::{Choice, Destination, Rule};
 use crate::catalog::operations::OperationKind;
@@ -99,6 +100,33 @@ pub fn move_here(vault: &Vault, destination: i64, folder: &Path) -> Result<Vec<P
         _ => None,
     };
     vault.catalog.move_destination(destination, &here, folder, token.as_deref())
+}
+
+/// Adds the app of an export in Activity to the remembered destination at the same place, such
+/// as RetroArch beside ES-DE, so that the destination's updates take it too. Only while the card
+/// there carries the destination's latest mark, so that an app never joins a copy.
+pub fn add_app(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
+    let (found, stored, _) = vault.catalog.operation(operation)?;
+    if found.kind != OperationKind::Export {
+        return Err(Error::Refused("only an export has an app".into()));
+    }
+    let Stored { request, .. } = serde_json::from_value(stored)
+        .map_err(|e| Error::Invalid(format!("the export can't be read: {e}")))?;
+    let app = Request { scope: Scope::default(), answers: Default::default(), ..request };
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        let Destination { name, root, mut apps, .. } = catalog.destination(destination)?;
+        if app.root != root {
+            return Err(Error::Refused(format!("this export went to another place than {name}")));
+        }
+        let update = Some(Update { destination, ..Update::default() });
+        check_card(vault, &Request { update, ..app.clone() })?;
+        if apps.iter().any(|one| one.target == app.target) {
+            return Err(Error::Refused(format!("{name} has this app already")));
+        }
+        apps.push(app);
+        catalog.set_apps(destination, &apps)
+    })
 }
 
 /// What an emulator is chosen for.

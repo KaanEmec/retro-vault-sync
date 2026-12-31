@@ -1,5 +1,7 @@
 use super::*;
-use crate::destinations::{move_destination_here, recognise_destination};
+use crate::destinations::{
+    add_destination_app, forget_destination, move_destination_here, recognise_destination,
+};
 use crate::export::{
     Blocker, ConflictAnswer, ExportRequest, plan_export, plan_update, planned_files, start_export,
 };
@@ -51,6 +53,9 @@ pub fn export(desk: &Desk, target: &str, folder: &str) -> Operation {
     let mut request = everything(desk, target, folder);
     let plan = plan_export(&desk.app, request.clone()).unwrap();
     request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
+    let conflicts = plan.conflicts.into_iter();
+    let keep = conflicts.map(|one| ConflictAnswer { path: one.path, answer: Answer::Keep });
+    request.answers = keep.collect();
     let plan = plan_export(&desk.app, request).unwrap();
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     let started = start_export(&desk.app, plan.id).unwrap();
@@ -704,6 +709,32 @@ fn an_update_refused_for_another_mark_on_the_card_offers_this_is_the_card() {
     assert_eq!(refused.kind, "other_card", "{refused:?}");
     assert_eq!(refused.card.unwrap().destination_id, destination);
     assert!(!desk.app.is_copying());
+}
+
+#[test]
+fn a_destination_takes_another_app_of_its_card_and_is_forgotten_without_a_change_there() {
+    let (desk, destination) = remembered_card();
+    // RetroArch is exported to the same card.
+    let mut request = everything(&desk, "retroarch-linux", "card");
+    request.device_root = Some("/home/ada".into());
+    let plan = plan_export(&desk.app, request.clone()).unwrap();
+    request.accepted_risks = plan.warnings.into_iter().map(|warning| warning.id).collect();
+    let conflicts = plan.conflicts.into_iter();
+    let keep = conflicts.map(|one| ConflictAnswer { path: one.path, answer: Answer::Keep });
+    request.answers = keep.collect();
+    let plan = plan_export(&desk.app, request).unwrap();
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let done = desk.finished(start_export(&desk.app, plan.id).unwrap().id);
+    add_destination_app(&desk.app, destination, done.id).unwrap();
+    let review = plan_update(&desk.app, destination).unwrap();
+    assert_eq!(review.apps.len(), 1);
+
+    let before = Snapshot::take(&desk.path("card"));
+    forget_destination(&desk.app, destination).unwrap();
+    assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
+    assert!(plan_update(&desk.app, destination).is_err());
+    let found = recognise_destination(&desk.app, desk.path("card")).unwrap();
+    assert_eq!((found.found, found.destination_id), ("new", None));
 }
 
 #[test]

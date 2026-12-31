@@ -163,6 +163,12 @@ export interface Api {
    *  card there, after an `other_card` refusal or a `copy`. Answers with the folders of its apps
    *  that stayed where they were, for the person to check. */
   moveDestinationHere(destinationId: number, path: string): Promise<string[]>
+  /** Forgets a remembered destination. Nothing at its place changes, and Undo doesn't bring it
+   *  back. */
+  forgetDestination(destinationId: number): Promise<void>
+  /** Adds the app of an export in Activity to the remembered destination at its place, such as
+   *  RetroArch beside ES-DE. Refused as `other_card` when the card there carries another mark. */
+  addDestinationApp(destinationId: number, operationId: number): Promise<void>
   /** Where the launcher keeps its games, pictures and lists. Empty when all lie together.
    *  `chosen` holds the folders that the person picked. Without it the launcher's settings
    *  answer. */
@@ -351,6 +357,9 @@ const tauri: Api = {
   recogniseDestination: (path) => invoke('recognise_destination', { path }),
   moveDestinationHere: (destinationId, path) =>
     invoke('move_destination_here', { destinationId, path }),
+  forgetDestination: (destinationId) => invoke('forget_destination', { destinationId }),
+  addDestinationApp: (destinationId, operationId) =>
+    invoke('add_destination_app', { destinationId, operationId }),
   exportFolders: (targetId, path, chosen) => invoke('export_folders', { targetId, path, chosen }),
   exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),
