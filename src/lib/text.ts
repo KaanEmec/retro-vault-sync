@@ -1598,6 +1598,8 @@ export const text = {
     backedUp: (destination: string) => `Saves from ${destination}`,
     copied: (saves: number) => `${count(saves, 'save')} copied into the vault`,
     none: 'No saves there.',
+    noPlace:
+      'The app doesn’t know where the emulators used there keep saves, so it looked for none.',
     noneNew: (saves: number) => `Nothing new. The vault has copies of all ${count(saves, 'save')}.`,
     nothingNew: 'Nothing new.',
     notInVault: (missing: number, saves: number) =>

@@ -23,6 +23,8 @@ game_lists = { none = "Recalbox makes its collections by itself from the details
 lists = ["roms/{folder}/gamelist.xml"]
 bios = "bios"
 saves = ["saves"]
+# Folders of standalone emulators. No source settles which files there are saves.
+saves_unconfirmed = ["saves/*/*"]
 retroarch = "system/.config/retroarch"
 before = ["Turn Recalbox off before you take its drive out, or export over the network with no game running."]
 steps = ["Start Recalbox. If it was running, let it read the lists again when it asks."]

@@ -1222,6 +1222,8 @@ export interface SavesBackup {
   renamed: RenamedSave[]
   /** Folders left out, because no source settles which saves they hold. */
   leftOut: string[]
+  /** The app doesn’t know where the apps there keep saves, so none were looked for. */
+  noPlace: boolean
   /** Links there, which aren't followed. Saves behind them were not copied. */
   links: string[]
   /** Files with console keys there, which are never copied. */

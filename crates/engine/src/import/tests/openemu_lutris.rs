@@ -99,6 +99,29 @@ fn a_game_outside_the_openemu_library_comes_with_its_discs_and_nothing_else() {
     assert!(left_out[0].text.starts_with("Files here that the launcher doesn't list: 2"));
 }
 
+/// OpenEmu's own folder of saves is private, and Downloads holds other people's as well.
+#[test]
+fn only_the_save_of_a_listed_game_comes_from_a_folder_outside_the_openemu_library() {
+    let home = tempdir().unwrap();
+    Connection::open(openemu(home.path())).unwrap().execute_batch(OPENEMU).unwrap();
+    let private = "Library/Application Support/OpenEmu/Nestopia/Battery Saves/100%.sav";
+    for path in [
+        "Downloads/Star Otter.srm",
+        "Downloads/Moss.srm",
+        "Downloads/saves/Moss.srm",
+        "Downloads/Letters/Taxes.sav",
+        private,
+    ] {
+        write(home.path(), path, path.as_bytes());
+    }
+    let source = read(home.path());
+    assert_eq!(source.saves, [home.path().join("Downloads/Star Otter.srm")]);
+    let (_dir, vault) = vault();
+    let saves = import(&vault, &source).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (1, 1));
+    assert_eq!(saves.left_out, ["the emulators used with OpenEmu"]);
+}
+
 /// The newest changes of a program that is still open are in the file beside its database.
 #[test]
 fn openemu_changes_that_are_not_in_the_database_yet_are_read() {

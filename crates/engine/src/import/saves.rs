@@ -11,6 +11,7 @@ use crate::vault::Vault;
 use formats::detect::Found;
 use formats::model::Note;
 use formats::paths::{extension, file_name, join, parent, slashed};
+use formats::read::skyscraper_cache;
 use formats::rules;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
@@ -23,6 +24,7 @@ pub(crate) const FOLDERS: &[&str] = &[
     "save",
     "savefiles",
     "savestates",
+    "save states",
     "states",
     "savedata",
     "memcards",
@@ -35,7 +37,7 @@ pub(crate) const FOLDERS: &[&str] = &[
 ];
 
 /// Folders of save states alone, in lower case.
-const STATE_FOLDERS: &[&str] = &["savestates", "states", "states_ra", ".savestates"];
+const STATE_FOLDERS: &[&str] = &["savestates", "save states", "states", "states_ra", ".savestates"];
 
 /// File types of save states that have no slot number.
 const STATE_TYPES: &[&str] = &["savestate", "p2s", "ppst"];
@@ -95,13 +97,17 @@ pub(crate) fn is_private(folder: &str) -> bool {
     folder == "flatpak" || (folder.starts_with('.') && !FOLDERS.contains(&folder.as_str()))
 }
 
+/// Products that are folders of games or pictures and no launcher, so no emulator belongs to them.
+const NO_LAUNCHER: &[&str] = &["folders", "es-de-roms", "gamelists", skyscraper_cache::PRODUCT];
+
 /// What a launcher's own folders of saves hold.
 #[derive(Default)]
 pub(super) struct OwnFolders {
     pub saves: Vec<PathBuf>,
     /// What couldn't be read there, links that lead out of them, and keys.
     pub notes: Vec<Note>,
-    /// Places there whose files stay, though they may be saves, below the source.
+    /// Places whose files stay, though they may be saves: below the source, or in words when no
+    /// rule knows where they are.
     pub left_out: BTreeSet<String>,
 }
 
@@ -124,6 +130,13 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<O
     // The rules can name a folder inside another one.
     folders.dedup_by(|inner, outer| inner.starts_with(outer));
     let mut own = OwnFolders::default();
+    // Such as LaunchBox, whose emulators lie anywhere, and OpenEmu, which keeps saves in private
+    // folders of its own. Nothing is searched for them.
+    if targets.iter().all(|target| target.saves.is_empty())
+        && !NO_LAUNCHER.contains(&&*found.product)
+    {
+        own.left_out.insert(format!("the emulators used with {}", found.name));
+    }
     for folder in folders {
         let scan = scan(&found.root.join(&folder), progress)?;
         // The MinUI family keeps its states among its own lists and logs.

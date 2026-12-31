@@ -827,6 +827,52 @@ fn an_import_from_batocera_leaves_private_files_and_unsettled_folders_and_names_
 }
 
 #[test]
+fn an_import_from_recalbox_brings_its_saves_and_names_those_of_other_emulators() {
+    let dir = tempdir().unwrap();
+    let share = dir.path().join("share");
+    tree(
+        &share,
+        &[
+            ("system/recalbox.conf", b""),
+            ("roms/gba/Orbit.gba", &rom::gb(1)),
+            ("saves/gba/Orbit.srm", b"battery"),
+            ("saves/gba/Orbit.state1", b"state"),
+            ("saves/psp/PPSSPP/SYSTEM/x.srm", b"standalone"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&share);
+    assert_eq!(source.library.product, "recalbox");
+    let saves = import(&vault, &source).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 2));
+    assert_eq!(saves.left_out, ["saves/psp/PPSSPP"]);
+}
+
+/// A folder beside the launcher that looks like one of saves may be anybody's.
+#[test]
+fn an_import_from_a_launcher_whose_saves_no_rule_knows_searches_nothing_and_says_so() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            ("attract.cfg", b"display Orbit\n"),
+            ("romlists/x.txt", b""),
+            ("emulators/x.cfg", b""),
+            ("saves/Private.srm", b"battery"),
+        ],
+    );
+    let source = read(dir.path());
+    assert_eq!((&*source.library.product, source.saves.len()), ("attract-mode", 0));
+    let saves = planned(&source, &Choices::default(), None).saves.unwrap();
+    assert_eq!((saves.files, saves.left_out.len()), (0, 1));
+    assert!(saves.left_out[0].ends_with("Attract-Mode"), "{:?}", saves.left_out);
+    // Folders of games have no launcher.
+    let plain = tempdir().unwrap();
+    tree(plain.path(), &[("gba/Orbit.gba", &rom::gb(1))]);
+    assert_eq!(planned(&read(plain.path()), &Choices::default(), None).saves, None);
+}
+
+#[test]
 fn an_import_never_counts_a_save_as_in_the_vault_that_isnt_and_brings_back_a_lost_file() {
     let dir = tempdir().unwrap();
     let card = dir.path().join("card");

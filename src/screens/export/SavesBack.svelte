@@ -32,7 +32,9 @@
           ? saves.inVault < saves.found
             ? t.nothingNew
             : t.noneNew(saves.found)
-          : t.none,
+          : saves.noPlace
+            ? t.noPlace
+            : t.none,
   )
 
   function line(copy: BackedUp): string {

@@ -24,7 +24,10 @@ folders = "lemuroid"
 game_lists = { none = "Lemuroid has no collections that a file could hold." }
 file_systems = ["exFAT", "FAT32"]
 bios = "ROMs/bios"
-saves = ["Android/data/com.swordfish.lemuroid/files"]
+saves = [
+  "Android/data/com.swordfish.lemuroid/files/saves",
+  "Android/data/com.swordfish.lemuroid/files/states",
+]
 steps = [
   "In Lemuroid, choose the folder ROMs.",
   "Wait until Lemuroid has read the games. It looks for covers by itself.",
