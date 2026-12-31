@@ -343,6 +343,7 @@ impl<'a> Writer<'a> {
         let mut stale = BTreeSet::new();
         let mut all_there = true;
         // Large lists take a while to make.
+        self.progress.check()?;
         check_closed(&self.plan.target.close)?;
         for list in lists {
             let mut file = PlannedFile::new(&list.path, What::List);

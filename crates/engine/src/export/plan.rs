@@ -22,7 +22,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
 use formats::model::{ExportGame, MediaType};
-use formats::paths::file_name;
+use formats::paths::{file_name, parent};
 use formats::rules::{self, Target};
 use formats::systems;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -118,6 +118,7 @@ pub(super) fn build(
     let records = Records::load(&places, target, &rules)?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
+    judge_renamed(&mut destination, &records, &games, &mut files)?;
     drop(destination);
     let renamed = records.games_under_other_names(&files);
     notices.extend((renamed > 0).then_some(Notice::OtherNames { games: renamed }));
@@ -270,6 +271,38 @@ fn judge(
             destination.judge(file)?;
         }
         destination.judge_rivals(file, &paths)?;
+    }
+    Ok(())
+}
+
+/// Pictures that have the title of their game in the name get another one with the title. The app
+/// takes the older one away.
+fn judge_renamed(
+    destination: &mut Destination,
+    records: &Records,
+    games: &[PlannedGame],
+    files: &mut [PlannedFile],
+) -> Result<()> {
+    let mut older: HashMap<(String, String), Vec<&str>> = HashMap::new();
+    let key = |path: &str, games: &str| (parent(path).to_string(), games.to_string());
+    let is_named = |file: &PlannedFile| {
+        matches!(file.what, What::Media(_))
+            && file.game.is_some_and(|game| games[game].listed.picture_name.is_some())
+    };
+    if !files.iter().any(is_named) {
+        return Ok(());
+    }
+    let paths = files.iter().flat_map(|file| file.planned_as.iter().chain([&file.path]));
+    let planned: HashSet<String> = paths.map(|path| path.to_lowercase()).collect();
+    for entry in records.of_exports() {
+        if !planned.contains(&entry.path.to_lowercase()) {
+            older.entry(key(&entry.path, &entry.games)).or_default().push(&entry.path);
+        }
+    }
+    for file in files.iter_mut().filter(|file| is_named(file)) {
+        for path in older.get(&key(&file.path, &file.games)).into_iter().flatten() {
+            destination.judge_renamed(file, path)?;
+        }
     }
     Ok(())
 }
