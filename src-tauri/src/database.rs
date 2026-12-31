@@ -237,9 +237,14 @@ pub fn remove_database(app: &Arc<App>, id: String) -> Result<()> {
     if id == PROJECT {
         return remove_game_database(app);
     }
-    database_files::remove(&added(app)?, &id)?;
+    let folder = added(app)?;
+    // Recognition reads the databases, and Windows doesn't remove a file that is open. It goes
+    // on without this one.
+    app.hashing.stop();
+    let done = database_files::remove(&folder, &id);
     app.library_changed();
-    Ok(())
+    crate::import::recognise_games(app);
+    Ok(done?)
 }
 
 /// A game that a changed database would match differently.
