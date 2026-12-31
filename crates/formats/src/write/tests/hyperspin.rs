@@ -47,3 +47,40 @@ fn hyperspin_settings_with_another_games_folder_are_named() {
     let notes = notes(&[(&own, &ini("")), (&rocket_launcher, theirs)], &games);
     assert!(notes[0].1.contains("E:\\More"), "{notes:?}");
 }
+
+#[test]
+fn a_game_of_the_same_name_in_another_folder_keeps_its_line() {
+    let line = "<game name=\"Orbit\"><description>Theirs</description></game>";
+    let list = format!("<menu>{line}</menu>");
+    let title = [(Field::Title, "Ours"), (Field::Favorite, "true")];
+    for (target, settings, text, path, favorites) in [
+        (
+            "hyperspin",
+            format!("Settings/{MD}.ini"),
+            "[exe info]\nrompath=",
+            format!("Databases/{MD}/{MD}.xml"),
+            format!("Databases/{MD}/favorites.txt"),
+        ),
+        (
+            "retrofe",
+            format!("collections/{MD}/settings.conf"),
+            "list.extensions = md\nlist.path = ",
+            format!("meta/hyperlist/{MD}.xml"),
+            format!("collections/{MD}/playlists/favorites.txt"),
+        ),
+    ] {
+        let games = [game(target, "megadrive", "Orbit.md", &title)];
+        let elsewhere = format!("{text}D:\\Sets\\MD\n");
+        let mut card = Card::with(&[(&settings, &elsewhere), (&path, &list)]);
+        let rendered = card.update(target, None, &games);
+        let codes: Vec<&str> = rendered.notes.iter().map(|note| note.code.as_str()).collect();
+        assert!(codes.contains(&"other-game") && codes.contains(&"other-folder"), "{codes:?}");
+        assert_eq!(card.text(&path), list, "{target}");
+        assert!(rendered.files.iter().all(|file| file.0 != favorites), "{target}");
+
+        // The same folder means the same game.
+        let mut card = Card::with(&[(&path, &list)]);
+        assert!(card.update(target, None, &games).notes.is_empty(), "{target}");
+        assert!(card.text(&path).contains("<description>Ours</description>"), "{target}");
+    }
+}

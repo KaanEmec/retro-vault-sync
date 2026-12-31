@@ -23,7 +23,7 @@ use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
 use crate::rules::{self, Target, Writer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What is at the destination now. Paths are relative to the export root, with `/`.
 pub struct Destination<'a> {
@@ -56,7 +56,7 @@ pub enum WriteError {
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `other-collection`, `other-folder`,
-/// `other-list`, `other-path`, `own-command`, `own-menu`, `renamed-console`,
+/// `other-game`, `other-list`, `other-path`, `own-command`, `own-menu`, `renamed-console`,
 /// `settings-file-missing`, `shared-entry`, `shared-name`, `shared-picture`, `shared-title`,
 /// `title-shortened`, `unlisted-name`, `unused-user-data`, `value-left-out`.
 pub fn render(
@@ -101,8 +101,9 @@ pub fn render(
             steam::list(&mut out, &root, &command, &games);
         }
         Writer::Hyperspin => folders.for_each(|games| {
-            out.hyperspin(games);
-            if let Some((path, names)) = out.flagged(games, Field::Favorite) {
+            let is_elsewhere = out.note_other_games_folder(games[0]);
+            let games = out.hyperspin(games, is_elsewhere);
+            if let Some((path, names)) = out.flagged(&games, Field::Favorite) {
                 out.add_names(path, &names);
             }
         }),
@@ -335,7 +336,12 @@ impl<'a> Output<'a> {
         }
     }
 
-    fn hyperspin(&mut self, games: &[&ExportGame]) {
+    /// The list of one console. Returns the games whose details are ours to write.
+    fn hyperspin<'b>(
+        &mut self,
+        games: &[&'b ExportGame],
+        is_elsewhere: bool,
+    ) -> Vec<&'b ExportGame> {
         let target = self.target;
         let mut first: HashMap<String, &ExportGame> = HashMap::new();
         for game in games {
@@ -352,16 +358,40 @@ impl<'a> Output<'a> {
                 self.note("shared-name", &folder, game, text);
             }
         }
-        self.note_other_games_folder(games[0]);
-        let Some(path) = self.active_list(games[0]) else { return };
-        match hyperspin::render(target, games, self.read(&path).as_deref()) {
+        let Some(path) = self.active_list(games[0]) else { return games.to_vec() };
+        let games = match is_elsewhere {
+            true => self.without_theirs(games, &path),
+            false => games.to_vec(),
+        };
+        match hyperspin::render(target, &games, self.read(&path).as_deref()) {
             Ok(list) => self.put(path, list),
             Err(_) => self.leave_alone(path),
         }
+        games
     }
 
-    /// RocketLauncher's folders count where it has them, and otherwise HyperSpin's own.
-    fn note_other_games_folder(&mut self, game: &ExportGame) {
+    /// When the launcher takes its games from another folder, an entry in the list is about a
+    /// game there. One of ours with the same name can be another game.
+    fn without_theirs<'b>(&mut self, games: &[&'b ExportGame], list: &str) -> Vec<&'b ExportGame> {
+        let list = self.read(list).and_then(|list| hyperspin::read(&list).ok());
+        let list = list.unwrap_or_default().entries;
+        let theirs: HashSet<String> = list.iter().map(|game| game.name.to_lowercase()).collect();
+        let is_theirs = |game: &&&ExportGame| {
+            theirs.contains(&shown(self.target, &game.entry).stem.to_lowercase())
+        };
+        let (left, ours): (Vec<&ExportGame>, Vec<_>) = games.iter().partition(is_theirs);
+        for game in left {
+            let folder = place(self.target, &self.target.roms.path, game);
+            let text = "The list has a game of this name from the other folder. Its details and \
+                        its places in the lists stay as they are.";
+            self.note("other-game", &folder, game, text.into());
+        }
+        ours
+    }
+
+    /// RocketLauncher's folders count where it has them, and otherwise HyperSpin's own. True when
+    /// the games of the launcher are in another folder.
+    fn note_other_games_folder(&mut self, game: &ExportGame) -> bool {
         let folder = &game.folder;
         let path = format!("RocketLauncher/Settings/{folder}/Emulators.ini");
         let theirs = self.read(&path).map(|ini| Ini::new(&ini).rocket_launcher_games());
@@ -371,10 +401,10 @@ impl<'a> Output<'a> {
             let games = Ini::new(&self.read(&path)?).own_games()?;
             Some((path, vec![games]))
         };
-        let Some((path, folders)) = theirs.or_else(own) else { return };
+        let Some((path, folders)) = theirs.or_else(own) else { return false };
         let ours = place(self.target, &self.target.roms.path, game);
         if folders.iter().any(|folder| leads_to(folder, &ours)) {
-            return;
+            return false;
         }
         let text = format!(
             "The settings of {folder} look for its games in {}, so {} doesn't start those that \
@@ -383,6 +413,7 @@ impl<'a> Output<'a> {
             self.target.name
         );
         self.notes.push(Note { code: "other-folder".into(), path: Some(path.into()), text });
+        true
     }
 
     /// The list for a flag, such as `favorites.txt`, and the names of the games that have it.
@@ -392,7 +423,7 @@ impl<'a> Output<'a> {
         let is_set =
             |game: &&&'b ExportGame| game.fields.get(&flag).is_some_and(|value| value == "true");
         let names = games.iter().filter(is_set).map(|game| shown(target, &game.entry).stem);
-        Some((place(target, path, games[0]), names.collect()))
+        Some((place(target, path, games.first()?), names.collect()))
     }
 
     fn add_names(&mut self, path: String, names: &[&str]) {

@@ -11,6 +11,8 @@ use crate::model::{
     Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia,
     SourceSystem, UnnamedArtwork,
 };
+use crate::names;
+use crate::paths::is_on_unknown_server;
 use crate::systems;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -60,9 +62,12 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     {
         return Err(places.question("games", &written));
     }
-    // Several wheels can show games of one folder. It belongs to the one with the longest list.
-    wheels.sort_by_key(|wheel| Reverse(wheel.list.entries.len()));
-    let mut taken: HashMap<PathBuf, SourceSystem> = HashMap::new();
+    // Several wheels can show games of one folder. A game belongs to the one with the longest
+    // list, and a wheel such as "Shooters" is no console.
+    wheels.sort_by_key(|wheel| {
+        Reverse((system_of(found, &wheel.name).is_some(), wheel.list.entries.len()))
+    });
+    let mut taken = Taken::default();
     for wheel in &wheels {
         read_wheel(found, wheel, &settings, &mut taken, &mut library);
     }
@@ -127,10 +132,11 @@ impl Place {
         if let Some(answer) = places.answered(&self.written) {
             return Some(answer);
         }
-        let written = self.written.replace('\\', "/");
-        if written.starts_with("//") {
+        let chosen = places.found.moved.values().map(PathBuf::as_path).chain([places.home]);
+        if is_on_unknown_server(Path::new(&self.written), chosen) {
             return None;
         }
+        let written = self.written.replace('\\', "/");
         let folder = if self.is_absolute() {
             places.known(&self.written)?
         } else {
@@ -167,6 +173,67 @@ pub(super) fn missing_file(folder: &Path, name: &str) -> PathBuf {
 pub(super) fn note_other_pictures(written: &str, place: &Path) -> Note {
     let text = format!("The settings look for pictures or videos in {written}, which wasn't read.");
     note("artwork-elsewhere", place, text)
+}
+
+/// The folders of games, which several lists can share.
+#[derive(Default)]
+pub(super) struct Taken {
+    /// The consoles of each folder, by its real path.
+    consoles: HashMap<PathBuf, Vec<SourceSystem>>,
+    /// The key of each game, by its file. It belongs to the first list that has it.
+    keys: HashMap<PathBuf, String>,
+}
+
+impl Taken {
+    /// The consoles for the games of one list, and whether another list has some of them.
+    pub fn systems(
+        &mut self,
+        root: &Path,
+        name: &str,
+        system: Option<String>,
+        folders: &[PathBuf],
+        library: &mut SourceLibrary,
+    ) -> (Vec<SourceSystem>, bool) {
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let mut systems: Vec<SourceSystem> = Vec::new();
+        let mut shares = false;
+        for path in folders {
+            let there = self.consoles.entry(real(path)).or_default();
+            shares |= !there.is_empty();
+            let same = match (&system, &there[..]) {
+                (None, [only]) => Some(only),
+                _ => there.iter().find(|other| other.system == system),
+            };
+            if let Some(same) = same {
+                systems.push(same.clone());
+                continue;
+            }
+            let folder = match systems.len() {
+                0 => name.to_string(),
+                others => format!("{name} ({})", others + 1),
+            };
+            let path = there.first().map_or(path, |other| &other.path).clone();
+            // Only the lists say what is a game in a folder that isn't part of the launcher, and
+            // which console a game is for in a folder of several.
+            if !there.is_empty() || !real(&path).starts_with(real(root)) {
+                library.listed_only.push(path.clone());
+            }
+            let new = SourceSystem { folder, path, system: system.clone() };
+            there.push(new.clone());
+            library.systems.push(new.clone());
+            systems.push(new);
+        }
+        (systems, shares)
+    }
+
+    pub fn key(&mut self, system: &SourceSystem, path: &Path) -> Option<String> {
+        if let Some(key) = self.keys.get(path) {
+            return Some(key.clone());
+        }
+        let key = key(system, path)?;
+        self.keys.insert(path.to_path_buf(), key.clone());
+        Some(key)
+    }
 }
 
 struct Settings {
@@ -222,7 +289,7 @@ fn read_wheel(
     found: &Found,
     wheel: &Wheel,
     settings: &Settings,
-    taken: &mut HashMap<PathBuf, SourceSystem>,
+    taken: &mut Taken,
     library: &mut SourceLibrary,
 ) {
     if wheel.folders.is_empty() {
@@ -235,29 +302,13 @@ fn read_wheel(
         );
         library.notes.push(note("list-without-folder", &wheel.path, text));
     }
-    let mut systems: Vec<SourceSystem> = Vec::new();
-    let mut shares = false;
-    for path in &wheel.folders {
-        let real = path.canonicalize().unwrap_or_else(|_| path.clone());
-        if let Some(system) = taken.get(&real) {
-            shares = true;
-            systems.push(system.clone());
-            continue;
-        }
-        let folder = match systems.len() {
-            0 => wheel.name.clone(),
-            others => format!("{} ({})", wheel.name, others + 1),
-        };
-        let system = system_of(found, &wheel.name);
-        let system = SourceSystem { folder, path: path.clone(), system };
-        taken.insert(real, system.clone());
-        library.systems.push(system.clone());
-        systems.push(system);
-    }
+    let system = system_of(found, &wheel.name);
+    let (mut systems, shares) =
+        taken.systems(&found.root, &wheel.name, system.clone(), &wheel.folders, library);
     if systems.is_empty() {
         // The details can still go to games that the vault has.
         let (folder, path) = (wheel.name.clone(), found.root.join("Roms").join(&wheel.name));
-        let system = SourceSystem { folder, path, system: system_of(found, &wheel.name) };
+        let system = SourceSystem { folder, path, system };
         library.systems.push(system.clone());
         systems.push(system);
     }
@@ -284,7 +335,7 @@ fn read_wheel(
         }
         match files.0.remove(&listed.name.to_lowercase()) {
             Some((system, path)) => {
-                let Some(key) = key(&systems[system], &path) else { continue };
+                let Some(key) = taken.key(&systems[system], &path) else { continue };
                 collection.entries.push(key.clone());
                 (entry.key, entry.folder, entry.path) = (key, systems[system].folder.clone(), path);
                 entries.push(entry);
@@ -304,13 +355,17 @@ fn read_wheel(
         }
     }
     // HyperSpin shows only what is in the list, but the pictures of the others are worth having.
+    // Some people list only the first disc of a game.
+    let without_disc = |name: &str| Some(names::disc_name(&format!("{name}.cue"))?.rest);
+    let discs: HashSet<String> = seen.iter().filter_map(|name| without_disc(name)).collect();
     for (name, (system, path)) in files.0 {
         let media = media.of(&name);
-        if media.is_empty() {
+        let is_disc = || without_disc(&name).is_some_and(|rest| discs.contains(&rest));
+        if media.is_empty() && !is_disc() {
             continue;
         }
         seen.insert(name);
-        if let Some(key) = key(&systems[system], &path) {
+        if let Some(key) = taken.key(&systems[system], &path) {
             let folder = systems[system].folder.clone();
             entries.push(SourceEntry { key, folder, path, media, ..SourceEntry::default() });
         }

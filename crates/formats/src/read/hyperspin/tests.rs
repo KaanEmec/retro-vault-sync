@@ -345,3 +345,50 @@ fn a_hyperspin_name_leads_out_of_no_folder_and_videos_elsewhere_are_a_note() {
     assert_eq!(codes, ["entry-without-file", "artwork-elsewhere"].into());
     assert_eq!(library.entries[0].media.len(), 1, "the usual folder counts then");
 }
+
+#[test]
+fn two_hyperspin_consoles_in_one_folder_of_other_things_get_the_games_of_their_lists() {
+    let (dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit", "drift", "both"])),
+        ("Databases/Sega Genesis/Sega Genesis.xml", &list(&["Voyage (Disc 1)", "both"])),
+        ("Databases/Shooters/Shooters.xml", &list(&["drift", "Voyage (Disc 1)", "loner"])),
+        ("Settings/MAME.ini", "[exe info]\nrompath=..\\Stuff\n"),
+        ("Settings/Sega Genesis.ini", "[exe info]\nrompath=..\\Roms\\..\\Stuff\\\n"),
+        ("Settings/Shooters.ini", "[exe info]\nrompath=..\\Stuff\n"),
+    ]);
+    let games = ["orbit", "drift", "both", "loner", "Voyage (Disc 1)", "Voyage (Disc 2)"];
+    let games = games.map(|name| format!("{name}.zip"));
+    for name in games.iter().map(String::as_str).chain(["letters.zip", "taxes.pdf"]) {
+        write(dir.path(), &format!("Stuff/{name}"), name.as_bytes());
+    }
+    let library = read_all(&root);
+    let system = |entry: &SourceEntry| {
+        let mut systems = library.systems.iter();
+        systems.find(|system| system.folder == entry.folder).unwrap().system.clone()
+    };
+    let name = |entry: &SourceEntry| stem(&entry.path);
+    let games: HashMap<String, Option<String>> =
+        library.entries.iter().map(|entry| (name(entry), system(entry))).collect();
+    let console = |id: &str| Some(id.to_string());
+    let expected = [
+        ("orbit", console("mame")),
+        ("drift", console("mame")),
+        ("both", console("mame")),
+        ("Voyage (Disc 1)", console("megadrive")),
+        // Its list names only the first.
+        ("Voyage (Disc 2)", console("megadrive")),
+        // No list says which console it is for.
+        ("loner", None),
+    ];
+    assert_eq!(games, expected.map(|(name, id)| (name.to_string(), id)).into());
+    assert_eq!(library.entries.len(), 6);
+    let stuff = dir.path().join("Stuff").canonicalize().unwrap();
+    let is_stuff = |path: &PathBuf| path.canonicalize().unwrap() == stuff;
+    assert!(!library.listed_only.is_empty() && library.listed_only.iter().all(is_stuff));
+    // Each wheel still shows all of its games.
+    let shown = |name: &str| {
+        let collection = library.collections.iter().find(|one| one.name == name).unwrap();
+        collection.entries.len()
+    };
+    assert_eq!((shown("Shooters"), shown("Sega Genesis")), (3, 2));
+}

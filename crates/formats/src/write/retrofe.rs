@@ -10,10 +10,21 @@ use crate::systems;
 use std::collections::BTreeSet;
 
 pub(super) fn collection(out: &mut Output, games: &[&ExportGame]) {
-    let (target, first) = (out.target, games[0]);
+    let first = games[0];
     let folder = first.folder.as_str();
     note_dots(out, first);
-    out.hyperspin(games);
+    let is_elsewhere = looks_elsewhere(out, first);
+    let ours = out.hyperspin(games, is_elsewhere);
+    if !ours.is_empty() {
+        details(out, &ours);
+    }
+    let is_new = settings(out, games);
+    menu(out, folder, is_new);
+}
+
+/// What the lists and texts of the collection say about these games.
+fn details(out: &mut Output, games: &[&ExportGame]) {
+    let (target, folder) = (out.target, games[0].folder.as_str());
     show_again(out, games);
     let mut names: Vec<&str> = games.iter().map(|game| shown(target, &game.entry).stem).collect();
     let mut unwritable = Vec::new();
@@ -44,8 +55,20 @@ pub(super) fn collection(out: &mut Output, games: &[&ExportGame]) {
         out.note("unlisted-name", &place(target, &target.roms.path, game), game, text.into());
     }
     descriptions(out, games);
-    let is_new = settings(out, games);
-    menu(out, folder, is_new);
+}
+
+/// Whether the collection takes its games from another folder than the one we write to.
+fn looks_elsewhere(out: &Output, game: &ExportGame) -> bool {
+    let folder = game.folder.as_str();
+    let text = |path: &str| Text::decode(&out.read(path).unwrap_or_default()).text;
+    let (global, own) =
+        (text("settings.conf"), text(&format!("collections/{folder}/settings.conf")));
+    let global = Settings::new([global.as_str()]);
+    let places = global.collection(folder, [own.as_str()]).games();
+    let ours = place(out.target, &out.target.roms.path, game);
+    // New settings of ours name our folder.
+    !own.is_empty()
+        && places.is_some_and(|places| !places.split(';').any(|place| leads_to(place, &ours)))
 }
 
 /// Takes the games that the vault shows out of the list of hidden ones, where an earlier export can
@@ -211,6 +234,13 @@ fn menu(out: &mut Output, folder: &str, is_new: bool) {
     let global = Text::decode(&out.read("settings.conf").unwrap_or_default()).text;
     let global = Settings::new([global.as_str()]);
     let first = global.value("firstCollection").unwrap_or("Main");
+    if first == ".." || first.contains(['/', '\\', ':']) {
+        // No name of a collection, and it could lead out of the folder.
+        let text = format!("Add the collection {folder} to your menu, so that RetroFE shows it.");
+        let path = Some("settings.conf".into());
+        out.notes.push(Note { code: "own-menu".into(), path, text });
+        return;
+    }
     let menu = format!("collections/{first}/menu.txt");
     let old = out.read(&menu);
     let is_there = old.as_ref().is_some_and(|old| {

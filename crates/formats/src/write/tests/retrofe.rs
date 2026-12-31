@@ -144,3 +144,13 @@ fn retrofe_text_lists_have_no_name_that_means_something_else() {
     let rendered = card.update("retrofe", None, &[psx("Moss #1.chd", &[]), psx("Tide.chd", &[])]);
     assert_eq!((codes(&rendered), card.text(include)), (vec!["unlisted-name"], "Moss\nTide\n"));
 }
+
+#[test]
+fn a_first_collection_that_leads_out_of_the_folder_is_not_followed() {
+    let settings = "firstCollection = ../../Private\n";
+    let mut card = Card::with(&[("settings.conf", settings)]);
+    let rendered = card.update("retrofe", None, &[psx("Orbit.chd", &[])]);
+    let codes: Vec<&str> = rendered.notes.iter().map(|note| note.code.as_str()).collect();
+    assert_eq!(codes, ["own-menu"]);
+    assert!(rendered.files.iter().all(|file| !file.0.contains("..")));
+}

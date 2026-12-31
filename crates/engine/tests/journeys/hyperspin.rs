@@ -8,7 +8,7 @@ use engine::import::plan::{ArtworkExample, Blocker};
 use engine::import::{Choices, compare, remembered};
 use engine::reference::Reference;
 use engine::vault::Vault;
-use fixtures::{Snapshot, png, rom, tree};
+use fixtures::{Snapshot, png, rom, tree, zip};
 use formats::model::{Field, MediaType};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -320,4 +320,72 @@ fn artwork_is_no_question_when_every_picture_is_skipped() {
     let overwrite = Overwrite { all: Rule::Skip, ..Overwrite::default() };
     let plan = plan_import(&vault, &source, &Choices { overwrite, ..Choices::default() });
     assert_eq!((plan.artwork.len(), plan.blockers), (0, vec![]));
+}
+
+/// Only what the lists name comes out of a folder that isn't the launcher's own.
+#[test]
+fn a_games_folder_beside_the_launcher_brings_no_private_files() {
+    let dir = tempdir().unwrap();
+    let stuff = dir.path().join("Stuff");
+    let cue =
+        b"FILE \"Voyage (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n";
+    tree(
+        &stuff,
+        &[
+            ("Orbit.gba", &rom::gba(31)),
+            ("Moss.sfc", &rom::snes(32, false)),
+            ("Voyage.cue", cue),
+            ("Voyage (Track 1).bin", &[7; 4096]),
+            ("Taxes.zip", &zip(&[("taxes.txt", b"private")])),
+            ("Taxes.pdf", b"private"),
+            ("Photos/Me.png", &png(20, 20, RED)),
+        ],
+    );
+    let (gba, snes) = ("Nintendo Game Boy Advance", "Super Nintendo Entertainment System");
+    let menu = |name: &str| format!("<menu><game name=\"{name}\"/></menu>");
+    let hyperspin = dir.path().join("HyperSpin");
+    let ini = b"[exe info]\nrompath=..\\Stuff\n";
+    let psx = "Sony PlayStation";
+    tree(
+        &hyperspin,
+        &[
+            ("HyperSpin.exe", b""),
+            ("Media/Main Menu/x.txt", b""),
+            ("Databases/Main Menu/Main Menu.xml", b"<menu></menu>"),
+            (&format!("Databases/{gba}/{gba}.xml"), menu("Orbit").as_bytes()),
+            (&format!("Databases/{snes}/{snes}.xml"), menu("Moss").as_bytes()),
+            (&format!("Databases/{psx}/{psx}.xml"), menu("Voyage").as_bytes()),
+            (&format!("Settings/{gba}.ini"), ini),
+            (&format!("Settings/{snes}.ini"), ini),
+            (&format!("Settings/{psx}.ini"), ini),
+        ],
+    );
+    let retrofe = dir.path().join("RetroFE");
+    let conf = |kind: &str| format!("list.path = ../Stuff\nlist.extensions = {kind}\n");
+    tree(
+        &retrofe,
+        &[
+            ("settings.conf", b"layout = Moss\n"),
+            ("layouts/Moss/layout.xml", b"<layout/>"),
+            (&format!("collections/{gba}/settings.conf"), conf("gba").as_bytes()),
+            (&format!("collections/{snes}/settings.conf"), conf("sfc").as_bytes()),
+            (&format!("collections/{psx}/settings.conf"), conf("cue").as_bytes()),
+        ],
+    );
+    for root in [hyperspin, retrofe] {
+        let (_other, vault) = new_vault();
+        import(&vault, &read(&root, None));
+        let mut found = Vec::new();
+        files(vault.root(), "", &mut found);
+        let names: Vec<&str> = found.iter().map(|path| path.rsplit('/').next().unwrap()).collect();
+        assert!(
+            !names.iter().any(|name| name.contains("Taxes") || name.contains("Me")),
+            "{names:?}"
+        );
+        for (title, console) in [("Orbit", "gba"), ("Moss", "snes"), ("Voyage", "psx")] {
+            let game = game(&vault, title);
+            assert_eq!(game.system, console, "{title} from {}", root.display());
+        }
+        assert!(names.contains(&"Voyage (Track 1).bin"), "{names:?}");
+    }
 }

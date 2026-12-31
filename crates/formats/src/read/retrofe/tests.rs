@@ -274,3 +274,45 @@ fn retrofe_settings_lead_to_no_network_folder_or_folder_around_it_without_an_ans
     assert!(codes.contains(&"artwork-elsewhere"), "{codes:?}");
     assert!(library.unfiled[0].path.parent().unwrap().ends_with("collections/Arcade/roms"));
 }
+
+#[test]
+fn two_retrofe_collections_with_one_folder_of_other_things_keep_their_consoles() {
+    let settings = |types: &str| format!("list.path = ../Stuff\nlist.extensions = {types}\n");
+    let (dir, root) = retrofe(
+        "RetroFE",
+        &[
+            ("collections/Arcade/settings.conf", &settings("zip")),
+            (&format!("collections/{SNES}/settings.conf"), &settings("sfc,zip")),
+            ("collections/Sega Genesis/settings.conf", "list.path = ../Other"),
+            ("collections/Sega Genesis/include.txt", "Moss"),
+        ],
+    );
+    for name in ["Orbit.sfc", "Tide.sfc", "drift.zip", "taxes.pdf"] {
+        write(dir.path(), &format!("Stuff/{name}"), name.as_bytes());
+    }
+    // No file types say what a game is there.
+    write(dir.path(), "Other/Moss.zip", b"a");
+    write(dir.path(), "Other/letters.zip", b"b");
+    let library = read_all(&root);
+    let games: BTreeMap<String, Option<&str>> = library
+        .entries
+        .iter()
+        .map(|entry| {
+            let mut systems = library.systems.iter();
+            let system = systems.find(|system| system.folder == entry.folder).unwrap();
+            (stem(&entry.path), system.system.as_deref())
+        })
+        .collect();
+    let expected = [
+        ("Orbit", Some("snes")),
+        ("Tide", Some("snes")),
+        ("drift", Some("snes")),
+        ("Moss", Some("megadrive")),
+    ];
+    assert_eq!(games, expected.map(|(name, id)| (name.to_string(), id)).into());
+    assert_eq!(library.entries.len(), 4);
+    let folders: BTreeSet<_> = library.listed_only.iter().map(|one| one.file_name()).collect();
+    assert_eq!(folders.len(), 2, "{:?}", library.listed_only);
+    let arcade = library.collections.iter().find(|one| one.name == "Arcade").unwrap();
+    assert_eq!(arcade.entries, [format!("{SNES}/drift.zip")]);
+}

@@ -3,8 +3,8 @@
 
 use super::card::{Art, can_be_game, child, files_below, kind, stem};
 use super::es_de::Places;
-use super::hyperspin::{Place, add_entries, missing_file, note_other_pictures};
-use super::{ReadError, files_in, folders_in, key, note, read_file, system_of};
+use super::hyperspin::{Place, Taken, add_entries, missing_file, note_other_pictures};
+use super::{ReadError, files_in, folders_in, note, read_file, system_of};
 use crate::descriptors::text::Text;
 use crate::detect::Found;
 use crate::hyperspin::{self, Entry};
@@ -69,12 +69,13 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     }
     let details = Details::read(root, &mut library);
     // Several collections can show games of one folder. It belongs to the one that it lies in, or
-    // else to the one that shows most.
+    // else to the one that shows most. One such as "Shooters" is no console.
     collections.sort_by_key(|source| {
         let has_own = source.folders.iter().any(|folder| folder.starts_with(&source.path));
-        std::cmp::Reverse((has_own, source.shown()))
+        let is_console = console(found, source.settings.name).is_some();
+        std::cmp::Reverse((has_own, is_console, source.shown()))
     });
-    let mut taken = HashMap::new();
+    let mut taken = Taken::default();
     let mut known = Known::default();
     for source in &collections {
         source.read(found, &details, &mut taken, &mut known, &mut library);
@@ -90,6 +91,12 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         library.notes.push(note("themes-left-out", &root.join("layouts"), text));
     }
     Ok(library)
+}
+
+fn console(found: &Found, collection: &str) -> Option<String> {
+    // A pack has no rules of its own.
+    let rules = Found { product: "retrofe".into(), targets: Vec::new(), ..found.clone() };
+    system_of(&rules, collection)
 }
 
 fn text(path: &Path) -> Option<String> {
@@ -223,10 +230,11 @@ impl<'a> Source<'a> {
             let text = child(path, file).and_then(|file| text(&file)).unwrap_or_default();
             lines(&text).map(str::to_string).collect()
         };
+        let included = names("include.txt");
         Source {
             path: path.into(),
-            files: files(&folders, &settings),
-            included: names("include.txt"),
+            files: files(&found.root, &folders, &settings, &included),
+            included,
             excluded: names("exclude.txt").iter().map(|name| name.to_lowercase()).collect(),
             settings,
             folders,
@@ -249,7 +257,7 @@ impl<'a> Source<'a> {
         &self,
         found: &Found,
         details: &Details,
-        taken: &mut HashMap<PathBuf, SourceSystem>,
+        taken: &mut Taken,
         known: &mut Known,
         library: &mut SourceLibrary,
     ) {
@@ -267,30 +275,12 @@ impl<'a> Source<'a> {
                 return;
             }
         }
-        let mut systems: Vec<SourceSystem> = Vec::new();
-        let mut shares = false;
-        // A pack has no rules of its own.
-        let rules = Found { product: "retrofe".into(), targets: Vec::new(), ..found.clone() };
-        for path in &self.folders {
-            let real = path.canonicalize().unwrap_or_else(|_| path.clone());
-            if let Some(system) = taken.get(&real) {
-                shares = true;
-                systems.push(system.clone());
-                continue;
-            }
-            let folder = match systems.len() {
-                0 => name.to_string(),
-                others => format!("{name} ({})", others + 1),
-            };
-            let system =
-                SourceSystem { folder, path: path.clone(), system: system_of(&rules, name) };
-            taken.insert(real, system.clone());
-            library.systems.push(system.clone());
-            systems.push(system);
-        }
+        let system = console(found, name);
+        let (mut systems, shares) =
+            taken.systems(&found.root, name, system.clone(), &self.folders, library);
         if systems.is_empty() {
             let (folder, path) = (name.to_string(), self.path.join("roms"));
-            let system = SourceSystem { folder, path, system: system_of(&rules, name) };
+            let system = SourceSystem { folder, path, system };
             library.systems.push(system.clone());
             systems.push(system);
         }
@@ -311,9 +301,12 @@ impl<'a> Source<'a> {
         let mut collection = SourceCollection { name: name.into(), ..Default::default() };
         let mut entries = Vec::new();
         let mut left_out = 0;
-        for (game, (system, path)) in &self.files {
-            let system = &systems[*system];
-            let Some(key) = key(system, path) else { continue };
+        for (game, (at, path)) in &self.files {
+            let system = &systems[*at];
+            // Another collection can have written the same folder in another way.
+            let inside = path.strip_prefix(&self.folders[*at]).unwrap_or(path);
+            let path = system.path.join(inside);
+            let Some(key) = taken.key(system, &path) else { continue };
             let mut entry = self.entry(game, list);
             if self.excluded.contains(game) {
                 entry.fields.insert(Field::Hidden, "true".into());
@@ -323,7 +316,7 @@ impl<'a> Source<'a> {
                 collection.entries.push(key.clone());
             }
             known.0.entry(name.to_lowercase()).or_default().insert(game.clone(), key.clone());
-            (entry.key, entry.folder, entry.path) = (key, system.folder.clone(), path.clone());
+            (entry.key, entry.folder, entry.path) = (key, system.folder.clone(), path);
             entries.push(entry);
         }
         if left_out > 0 {
@@ -465,7 +458,14 @@ fn add_collection(
 }
 
 /// The files that RetroFE lists. Without its file types it lists nothing, but the games are there.
-fn files(folders: &[PathBuf], settings: &Collection) -> BTreeMap<String, (usize, PathBuf)> {
+/// In a folder that isn't part of RetroFE, only `included` says then what is a game.
+fn files(
+    root: &Path,
+    folders: &[PathBuf],
+    settings: &Collection,
+    included: &[String],
+) -> BTreeMap<String, (usize, PathBuf)> {
+    let included: BTreeSet<String> = included.iter().map(|name| name.to_lowercase()).collect();
     let types: Vec<String> = settings.types().iter().map(|kind| kind.to_lowercase()).collect();
     let all_below = settings.is_on("list.romHierarchy");
     let mut found: Vec<(String, usize, usize, PathBuf)> = Vec::new();
@@ -476,7 +476,11 @@ fn files(folders: &[PathBuf], settings: &Collection) -> BTreeMap<String, (usize,
         };
         for path in files {
             let rank = match types.is_empty() {
-                true => can_be_game(&path, None).then_some(0),
+                true => {
+                    let is_known =
+                        folder.starts_with(root) || included.contains(&stem(&path).to_lowercase());
+                    (is_known && can_be_game(&path, None)).then_some(0)
+                }
                 false => types.iter().position(|other| *other == kind(&path)),
             };
             found.extend(rank.map(|rank| (stem(&path).to_lowercase(), rank, index, path)));
