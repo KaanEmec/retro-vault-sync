@@ -280,8 +280,9 @@ impl Catalog {
     pub fn add_media(&self, release: i64, media: &NewMedia) -> Result<i64> {
         self.batch(|| {
             let id = self.rows(
-                "INSERT INTO media (release_id, file_id, kind, region, language, disc, source_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                "INSERT INTO media (id, release_id, file_id, kind, region, language, disc, source_id)
+                 VALUES (1 + max((SELECT ifnull(max(id), 0) FROM media), (SELECT id FROM last_media)),
+                   ?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT DO UPDATE SET file_id = file_id RETURNING id",
                 (
                     release,

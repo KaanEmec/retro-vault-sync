@@ -12,7 +12,8 @@ pub(crate) struct UsedFile {
     pub file: StoredFile,
     /// The chosen games that use it.
     pub releases: Vec<i64>,
-    /// Something else needs it too: another game, an emulator, or a question.
+    /// Something else needs it too: another game, also one that Undo can give it back to, an
+    /// emulator, or a question.
     pub elsewhere: bool,
 }
 
@@ -43,7 +44,9 @@ impl Catalog {
                  AND (o.release_id IS NULL OR o.release_id NOT IN chosen))
                OR EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
                OR files.id IN (SELECT file_id FROM asked
-                 WHERE release_id IS NULL OR release_id NOT IN chosen) AS elsewhere
+                 WHERE release_id IS NULL OR release_id NOT IN chosen)
+               OR EXISTS (SELECT 1 FROM removed_media o
+                 WHERE o.file_id = files.id AND o.release_id NOT IN chosen) AS elsewhere
              FROM used JOIN files ON files.id = used.file_id",
             [id_list(releases)],
             |r| Ok((stored_file(r)?, r.get::<_, i64>("used_by")?, r.get("elsewhere")?)),

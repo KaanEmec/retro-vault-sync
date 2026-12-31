@@ -6,11 +6,13 @@
 
 use super::edits::FieldValue;
 use super::files::{StoredFile, stored_file};
+use super::questions::QuestionState;
 use super::undo::Before;
-use super::{CHUNK, Catalog, id_list, named};
+use super::{CHUNK, Catalog, from_json, id_list, named, to_json};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType, Provided};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// A value of a detail, with where it came from.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,10 +26,10 @@ pub struct ValueAlternative {
     pub provided: Option<Provided>,
 }
 
-/// A link of a picture, video or manual to its game, as Undo puts it back. It gets a new id:
-/// another link may have taken the old one meanwhile.
+/// A link of a picture, video or manual to its game, as Undo puts it back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct MediaLink {
+    id: i64,
     release: i64,
     file: i64,
     kind: MediaType,
@@ -37,6 +39,8 @@ pub(super) struct MediaLink {
     source: Option<i64>,
     is_main: bool,
     chosen: bool,
+    /// The main one of its kind once this one was gone.
+    next_main: i64,
 }
 
 impl Catalog {
@@ -155,6 +159,13 @@ impl Catalog {
         Ok(!found.is_empty())
     }
 
+    /// Every value that the person deleted from the alternatives of the game's details.
+    pub(crate) fn removed_values(&self, release: i64) -> Result<Vec<(Field, String)>> {
+        self.rows("SELECT field, value FROM removed_values WHERE release_id = ?1", [release], |r| {
+            Ok((named(r, "field", Field::parse)?, r.get("value")?))
+        })
+    }
+
     /// Unlinks a picture, video or manual from its game. The file stays in the vault, and no
     /// import links it to the game as this kind again. When it was the main one, the oldest
     /// other of its kind takes its place. The last one of its kind stays. Returns the game.
@@ -166,6 +177,7 @@ impl Catalog {
                 [media],
                 |r| {
                     Ok(MediaLink {
+                        id: media,
                         release: r.get("release_id")?,
                         file: r.get("file_id")?,
                         kind: named(r, "kind", MediaType::parse)?,
@@ -175,10 +187,11 @@ impl Catalog {
                         source: r.get("source_id")?,
                         is_main: r.get("is_main")?,
                         chosen: r.get("chosen")?,
+                        next_main: 0,
                     })
                 },
             )?;
-            let Some(link) = found.into_iter().next() else {
+            let Some(mut link) = found.into_iter().next() else {
                 return Err(Error::Invalid(format!("there is no media {media}")));
             };
             let of_kind: Vec<i64> = self.rows(
@@ -191,6 +204,7 @@ impl Catalog {
             }
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
             self.ensure_main_media(link.release, link.kind)?;
+            link.next_main = self.main_media(link.release, link.kind)?.map_or(0, |(id, _)| id);
             self.execute(
                 "INSERT INTO removed_media (release_id, kind, content, file_id)
                  SELECT ?1, ?2, coalesce(sha256, 'file:' || id), id FROM files WHERE id = ?3
@@ -214,9 +228,11 @@ impl Catalog {
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
                AND files.id NOT IN (SELECT json_extract(proposal, '$.file') FROM questions
-                 WHERE json_extract(proposal, '$.file') IS NOT NULL)
+                 WHERE json_extract(proposal, '$.file') IS NOT NULL
+                   AND state IN (?1, ?2))
              ORDER BY files.path",
-            [],
+            // An answered question needs its file no more. An ignored one can be asked again.
+            (QuestionState::Open.as_str(), QuestionState::Ignored.as_str()),
             stored_file,
         )
     }
@@ -238,10 +254,21 @@ impl Catalog {
         Ok(!found.is_empty())
     }
 
-    /// Puts back what [`Catalog::remove_media`] and [`Catalog::remove_value`] deleted, a main
-    /// file as the main one again, unless the person chose another one since.
+    /// The SHA-256 of every file that the person removed from the game's media of this kind,
+    /// also when it is in the computer's bin by now.
+    pub(crate) fn removed_contents(&self, release: i64, kind: MediaType) -> Result<Vec<String>> {
+        self.rows(
+            "SELECT content FROM removed_media WHERE release_id = ?1 AND kind = ?2",
+            (release, kind.as_str()),
+            |r| r.get(0),
+        )
+    }
+
+    /// Puts back what [`Catalog::remove_media`] and [`Catalog::remove_value`] deleted as
+    /// `change`, a main file as the main one again, unless another one was chosen since.
     pub(super) fn restore_removed(
         &self,
+        change: i64,
         media: &[MediaLink],
         values: &[(i64, Field, String)],
     ) -> Result<()> {
@@ -257,9 +284,10 @@ impl Catalog {
             // It is there already when the person made a screenshot with this file the cover.
             self.execute(
                 "INSERT OR IGNORE INTO media
-                   (release_id, file_id, kind, region, language, disc, source_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                   (id, release_id, file_id, kind, region, language, disc, source_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 (
+                    link.id,
                     link.release,
                     link.file,
                     link.kind.as_str(),
@@ -269,15 +297,16 @@ impl Catalog {
                     link.source,
                 ),
             )?;
-            let main = self.main_media(link.release, link.kind)?;
-            if link.is_main && !main.is_some_and(|(_, chosen)| chosen) {
-                let id = self.rows(
-                    "SELECT id FROM media WHERE release_id = ?1 AND kind = ?2 AND file_id = ?3",
-                    (link.release, link.kind.as_str(), link.file),
-                    |r| r.get(0),
-                )?[0];
+            let id = self.rows(
+                "SELECT id FROM media WHERE release_id = ?1 AND kind = ?2 AND file_id = ?3",
+                (link.release, link.kind.as_str(), link.file),
+                |r| r.get(0),
+            )?[0];
+            if link.is_main && self.is_main_again(change, link, id)? {
                 self.set_main_media(link.release, link.kind, Some((id, link.chosen)))?;
             }
+            // Undo of an import can have left the game without a picture of the kind.
+            self.ensure_main_media(link.release, link.kind)?;
             self.execute(
                 "DELETE FROM removed_media WHERE release_id = ?1 AND kind = ?2 AND file_id = ?3",
                 (link.release, link.kind.as_str(), link.file),
@@ -291,6 +320,41 @@ impl Catalog {
             )?;
         }
         Ok(())
+    }
+
+    /// Whether a removed main picture, back as `id`, is the main one again: only what took its
+    /// place by itself gives way. A picture that was chosen since stays, and Undo of that choice
+    /// then brings back this one instead of what had taken its place.
+    fn is_main_again(&self, change: i64, link: &MediaLink, id: i64) -> Result<bool> {
+        let later: Vec<(i64, Before)> = self.rows(
+            "SELECT id, before FROM last_change WHERE id > ?1 ORDER BY id",
+            [change],
+            |r| Ok((r.get(0)?, from_json(&r.get::<_, String>(1)?)?)),
+        )?;
+        let mut main = link.next_main;
+        for (later, mut before) in later {
+            if let Some(removed) = before.removed_media.iter().find(|removed| removed.id == main) {
+                if !removed.is_main {
+                    return Ok(false);
+                }
+                main = removed.next_main;
+            }
+            let chosen = before
+                .main_media
+                .iter_mut()
+                .find(|(release, kind, _)| (*release, *kind) == (link.release, link.kind));
+            if let Some((_, _, was)) = chosen {
+                if was.is_some_and(|(was, _)| was == main) {
+                    *was = Some((id, link.chosen));
+                    self.execute(
+                        "UPDATE last_change SET before = ?2 WHERE id = ?1",
+                        (later, to_json(&before)?),
+                    )?;
+                }
+                return Ok(false);
+            }
+        }
+        Ok(self.main_media(link.release, link.kind)? == Some((main, false)))
     }
 }
 
@@ -325,9 +389,16 @@ impl Catalog {
         kind: MediaType,
         among: &Among,
     ) -> Result<(ForGames, Vec<(i64, i64)>)> {
-        let mut rows: Vec<(i64, i64, bool, bool, bool)> = Vec::new();
+        /// The picture that is in use, and the first one that fits.
+        #[derive(Default)]
+        struct OfGame {
+            main_fits: bool,
+            main_chosen: bool,
+            first: Option<i64>,
+        }
+        let mut found: HashMap<i64, OfGame> = HashMap::new();
         for chunk in releases.chunks(CHUNK) {
-            rows.extend(self.rows(
+            let rows: Vec<(i64, i64, bool, bool, bool)> = self.rows(
                 "SELECT release_id, id, is_main, chosen, region, source_id FROM media
                  WHERE kind = ?1 AND release_id IN (SELECT value FROM json_each(?2))
                  ORDER BY id",
@@ -341,21 +412,28 @@ impl Catalog {
                     };
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, fits))
                 },
-            )?);
+            )?;
+            for (release, media, is_main, chosen, fits) in rows {
+                let game = found.entry(release).or_default();
+                if is_main {
+                    (game.main_fits, game.main_chosen) = (fits, chosen);
+                }
+                if fits {
+                    game.first.get_or_insert(media);
+                }
+            }
         }
         let mut counts = ForGames::default();
         let mut picks = Vec::new();
         for &release in releases {
-            let of_game = || rows.iter().filter(move |row| row.0 == release);
-            let main = of_game().find(|row| row.2);
-            match of_game().find(|row| row.4) {
-                None => counts.none.push(release),
-                Some(_) if main.is_some_and(|main| main.4) => counts.already.push(release),
-                Some(_) if main.is_some_and(|main| main.3) => counts.own.push(release),
-                Some(fits) => {
+            match found.get(&release) {
+                Some(game) if game.main_fits => counts.already.push(release),
+                Some(OfGame { first: Some(_), main_chosen: true, .. }) => counts.own.push(release),
+                Some(&OfGame { first: Some(media), .. }) => {
                     counts.changes.push(release);
-                    picks.push((release, fits.1));
+                    picks.push((release, media));
                 }
+                _ => counts.none.push(release),
             }
         }
         Ok((counts, picks))
@@ -380,6 +458,10 @@ impl Catalog {
                 None => counts.none.push(release),
                 Some((value, _)) if current.shown() == Some(value) => counts.already.push(release),
                 Some(_) if current.is_personal() => counts.own.push(release),
+                // The person doesn't want it.
+                Some((value, _)) if self.is_removed_value(release, field, value)? => {
+                    counts.none.push(release)
+                }
                 Some((value, record)) => {
                     counts.changes.push(release);
                     let raw = record.raw.get(&field).cloned();
@@ -632,6 +714,11 @@ mod tests {
         assert_eq!(genre(edited).shown(), Some("Space"));
         undo(&catalog);
         assert_eq!(genre(comet).shown(), Some("Puzzle"));
+
+        catalog.remove_value(comet, Field::Genre, "Action").unwrap();
+        let counts = catalog.choose_values_for(&games, Field::Genre, cache).unwrap();
+        assert_eq!((counts.changes, counts.none), (vec![], vec![comet, none]));
+        assert_eq!(genre(comet).shown(), Some("Puzzle"), "a removed value isn't brought back");
     }
 
     #[test]
@@ -748,9 +835,105 @@ mod tests {
         catalog.undo(removals[0]).unwrap();
         assert_eq!((linked().len(), main()), (4, covers[3]), "the later choice stays");
         catalog.undo(last()).unwrap();
-        assert_eq!(main(), covers[1]);
+        assert_eq!(main(), covers[0], "as before every removal");
         assert!(catalog.changes().unwrap().is_empty());
         assert!(matches!(catalog.undo(removals[0]), Err(Error::Refused(_))));
+    }
+
+    /// Undo of a removal takes a picture's place back from what took it by itself, never from a
+    /// later choice, in whatever order the person undoes things.
+    #[test]
+    fn undoing_a_removal_leaves_a_later_choice_for_many_games() {
+        let (catalog, id) = orbit();
+        let cache = catalog.add_source("skyscraper-cache", None, "/other").unwrap();
+        let link = |name: &str, source: Option<i64>| {
+            let path = format!("media/snes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            let new = NewMedia { source, ..media(file, MediaType::Cover) };
+            catalog.add_media(id, &new).unwrap()
+        };
+        let (one, two, three) = (link("one", None), link("two", None), link("three", Some(cache)));
+        let main = || catalog.main_media(id, MediaType::Cover).unwrap().unwrap().0;
+        let last = || catalog.last_change().unwrap().unwrap().id;
+        let choose = || {
+            catalog.choose_media_for(&[id], MediaType::Cover, &Among::Source(cache)).unwrap();
+            last()
+        };
+
+        catalog.remove_media(one).unwrap();
+        let removal = last();
+        let bulk = choose();
+        catalog.undo(removal).unwrap();
+        assert_eq!(main(), three, "the later choice stays");
+        catalog.undo(bulk).unwrap();
+        assert_eq!(main(), one, "in use before both");
+
+        // The second one took the first one's place by itself, and was then removed too.
+        catalog.remove_media(one).unwrap();
+        let first = last();
+        catalog.remove_media(two).unwrap();
+        let second = last();
+        catalog.undo(first).unwrap();
+        assert_eq!(main(), one);
+        catalog.undo(second).unwrap();
+        assert_eq!(main(), one);
+        assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 3);
+    }
+
+    /// Undo of an import and the lists it keeps name links by their id.
+    #[test]
+    fn the_id_of_a_link_that_is_gone_is_never_given_again() {
+        let (catalog, id) = orbit();
+        let link = |game: i64, name: &str| {
+            let path = format!("media/snes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            catalog.add_media(game, &media(file, MediaType::Cover)).unwrap()
+        };
+        let (_, two) = (link(id, "one"), link(id, "two"));
+        catalog.remove_media(two).unwrap();
+        let three = link(id, "three");
+        assert!(three > two);
+        undo(&catalog);
+        let ids: Vec<i64> =
+            catalog.releases(&[id]).unwrap()[0].media.iter().map(|m| m.id).collect();
+        assert!(ids.contains(&two), "back under its own id: {ids:?}");
+        // The same when a game takes its links along.
+        catalog.remove(&[id], &[]).unwrap();
+        let other = catalog.add_release(&game("snes", "Comet")).unwrap();
+        assert!(link(other, "comet") > three);
+    }
+
+    /// J22.8 needs no other answer for a hundred thousand ticked games than for ten.
+    #[test]
+    fn a_choice_for_many_ticked_games_takes_time_by_their_number_only() {
+        let catalog = Catalog::in_memory().unwrap();
+        let cache = catalog.add_source("skyscraper-cache", None, "/cache").unwrap();
+        let mut games = Vec::new();
+        let add = |n: usize| {
+            let id = catalog.add_release(&game("gb", &format!("Game {n}")))?;
+            for source in [None, Some(cache)] {
+                let path = format!("media/gb/covers/{n} {source:?}.png");
+                let file = listed_file(&catalog, FileKind::Media, &path, 1);
+                catalog.add_media(id, &NewMedia { source, ..media(file, MediaType::Cover) })?;
+            }
+            Ok(id)
+        };
+        catalog.batch(|| (0..4_000).try_for_each(|n| add(n).map(|id| games.push(id)))).unwrap();
+        // The shortest of a few, because the machine does other things too.
+        let took = |games: &[i64]| {
+            let once = |_| {
+                let start = std::time::Instant::now();
+                let among = Among::Source(cache);
+                let found = catalog.preview_media_for(games, MediaType::Cover, &among).unwrap();
+                assert_eq!(found.changes.len(), games.len());
+                start.elapsed()
+            };
+            (0..5).map(once).min().unwrap()
+        };
+        let (few, many) = (took(&games[..400]), took(&games));
+        // Ten times the games. Looking through every picture for each game takes a hundred
+        // times as long.
+        assert!(many < few * 40, "400 games: {few:?}, 4,000 games: {many:?}");
     }
 
     #[test]

@@ -114,7 +114,9 @@ impl Catalog {
     /// window calls `manage::undo`.
     pub(crate) fn undo(&self, change: i64) -> Result<()> {
         self.batch(|| {
-            self.restore(&self.before(change)?)?;
+            let before = self.before(change)?;
+            self.restore(&before)?;
+            self.restore_removed(change, &before.removed_media, &before.removed_values)?;
             self.execute("DELETE FROM last_change WHERE id = ?1", [change])?;
             Ok(())
         })
@@ -139,7 +141,6 @@ impl Catalog {
         for &media in &before.added_media {
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
         }
-        self.restore_removed(&before.removed_media, &before.removed_values)?;
         for (release, kind, main) in before.main_media.iter().rev() {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);
@@ -348,6 +349,21 @@ impl Catalog {
         )
     }
 
+    /// Games that Undo of an import leaves without a picture of some kind, because the person
+    /// removed the others that they had of it.
+    pub(crate) fn left_without(&self, changes: &ImportChanges) -> Result<Vec<i64>> {
+        self.rows(
+            "WITH added AS MATERIALIZED (SELECT value AS id FROM json_each(?1))
+             SELECT DISTINCT release_id FROM media m WHERE id IN added
+               AND NOT EXISTS (SELECT 1 FROM media o
+                 WHERE o.release_id = m.release_id AND o.kind = m.kind AND o.id NOT IN added)
+               AND EXISTS (SELECT 1 FROM removed_media r
+                 WHERE r.release_id = m.release_id AND r.kind = m.kind)",
+            [id_list(&changes.added_media)],
+            |r| r.get(0),
+        )
+    }
+
     /// Games whose details or main pictures were changed since the import left them.
     pub(crate) fn changed_since(&self, changes: &ImportChanges) -> Result<BTreeSet<i64>> {
         let mut changed = BTreeSet::new();
@@ -429,7 +445,8 @@ impl Catalog {
     }
 
     /// Files that an import brought and that nothing uses once it is undone: neither a game
-    /// that stays, nor an emulator, nor a question that stays.
+    /// that stays, nor an emulator, nor a question that stays. A picture that the person removed
+    /// stays until the app closes, because its removal can still be undone.
     pub(crate) fn unused_after_undo(
         &self,
         changes: &ImportChanges,
@@ -445,6 +462,8 @@ impl Catalog {
                  WHERE o.file_id = files.id AND o.release_id NOT IN gone)
                AND NOT EXISTS (SELECT 1 FROM media o
                  WHERE o.file_id = files.id AND o.id NOT IN added AND o.release_id NOT IN gone)
+               AND NOT EXISTS (SELECT 1 FROM removed_media o
+                 WHERE o.file_id = files.id AND o.release_id NOT IN gone)
                AND NOT EXISTS (SELECT 1 FROM settings_files o WHERE o.file_id = files.id
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)

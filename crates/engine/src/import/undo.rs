@@ -2,6 +2,7 @@
 
 use super::journal;
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::catalog::releases::Release;
 use crate::manage;
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -22,6 +23,9 @@ pub struct ImportUndo {
     pub edited_since: Vec<String>,
     /// Those games, in the same order. Two games can share a title.
     pub edited_games: Vec<i64>,
+    /// Titles of games that end without a cover or another kind of picture, because the person
+    /// removed the others that they had.
+    pub left_without: Vec<String>,
     /// BIOS files and settings that the import put or found in the vault. Undo leaves them,
     /// because an emulator may use them by now.
     pub system_files_stay: usize,
@@ -42,13 +46,17 @@ pub fn undo_preview(vault: &Vault) -> Result<Option<ImportUndo>> {
         }
         let mut edited = catalog.changed_since(&changes)?;
         edited.extend(catalog.edited(&last.added)?);
+        let titles = |games: &[Release]| games.iter().map(|g| g.title().to_string()).collect();
         let edited_since = catalog.releases(&Vec::from_iter(edited))?;
+        let mut left_without = catalog.left_without(&changes)?;
+        left_without.retain(|release| !last.added.contains(release));
         Ok(Some(ImportUndo {
             operation: last.operation,
             games_added: last.added.len(),
             games_changed: changed.len(),
-            edited_since: edited_since.iter().map(|game| game.title().to_string()).collect(),
+            edited_since: titles(&edited_since),
             edited_games: edited_since.iter().map(|game| game.id).collect(),
+            left_without: titles(&catalog.releases(&left_without)?),
             system_files_stay: last.system_files,
         }))
     })
@@ -78,7 +86,9 @@ pub fn undo(vault: &Vault, seen: &ImportUndo) -> Result<()> {
     let Some(now) = undo_preview(vault)?.filter(|now| now.operation == seen.operation) else {
         return Err(Error::Refused("this import can no longer be undone".into()));
     };
-    if now.edited_games.iter().any(|game| !seen.edited_games.contains(game)) {
+    if now.edited_games.iter().any(|game| !seen.edited_games.contains(game))
+        || now.left_without.iter().any(|title| !seen.left_without.contains(title))
+    {
         let text = "games were edited since Undo was shown. Look at it again";
         return Err(Error::Refused(text.into()));
     }

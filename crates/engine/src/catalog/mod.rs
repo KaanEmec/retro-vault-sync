@@ -170,7 +170,15 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        field TEXT NOT NULL,
        value TEXT NOT NULL,
        PRIMARY KEY (release_id, field, value)
-     ) WITHOUT ROWID;",
+     ) WITHOUT ROWID;
+     -- The highest id of a link in `media` that is gone. No new one gets it again, because what
+     -- Undo keeps names links by their id: Undo of an import must never take a later picture.
+     CREATE TABLE last_media (id INTEGER NOT NULL);
+     INSERT INTO last_media SELECT ifnull(max(value), 0)
+       FROM import_changes, json_each(import_changes.changes, '$.added_media');
+     CREATE TRIGGER last_media_kept AFTER DELETE ON media
+       WHEN old.id > (SELECT id FROM last_media)
+       BEGIN UPDATE last_media SET id = old.id; END;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
