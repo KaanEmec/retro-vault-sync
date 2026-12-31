@@ -2,6 +2,7 @@
 
 use super::handheld::has_arcade_names;
 use super::{emulator, shown};
+use crate::attract;
 use crate::gamelist::{self, Dialect};
 use crate::launchbox::values;
 use crate::minui::{self, Launcher, MapEntry};
@@ -48,12 +49,16 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
         Writer::Minui if field == Field::Title => map_title(target, game, value),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
         Writer::Launchbox => values::shown(field, value),
+        Writer::AttractMode if field != Field::Description => {
+            attract::read_value(field, &attract::shown_value(field, value))
+        }
         Writer::Pegasus => pegasus::shown(field, value),
         Writer::Minui
         | Writer::Muos
         | Writer::Playlist
         | Writer::Folders
-        | Writer::SteamRomManager => Some(value.clone()),
+        | Writer::SteamRomManager
+        | Writer::AttractMode => Some(value.clone()),
     };
     match there {
         Some(there) if there == *value => Kept::Same,

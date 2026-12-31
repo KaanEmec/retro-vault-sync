@@ -190,6 +190,11 @@ const CORRECTIONS: &[Correction] = &[
         removed: &[], why: NO_COLUMN,
         source: "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/GameStore.cs",
     },
+    Correction {
+        products: "attract-mode",
+        added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",
+    },
 ];
 
 /// `https://github.com/owner/name`

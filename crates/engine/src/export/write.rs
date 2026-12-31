@@ -334,7 +334,13 @@ impl<'a> Writer<'a> {
         // Somebody can have opened the launcher since the export began. It would write its own
         // lists over ours when it closes.
         check_closed(&self.plan.target.close)?;
-        let rendered = lists::render(&self.plan.target, &places, &self.plan.request, &games)?;
+        let rendered = lists::render(
+            &self.plan.target,
+            &places,
+            &self.plan.request,
+            &games,
+            &self.plan.files,
+        )?;
         let lists::Rendered::Lists { lists, pending, .. } = rendered else {
             return Err(Error::Refused("the lists need an answer that the plan asked for".into()));
         };

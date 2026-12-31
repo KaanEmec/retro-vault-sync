@@ -46,7 +46,7 @@ fn export_report_accounts_for_every_detail_and_picture() {
     let value = |field| match field {
         Field::Title => long.trim(),
         Field::Rating => "0.86",
-        Field::ReleaseDate => "1998",
+        Field::ReleaseDate => "1998-10",
         Field::LastPlayed => "2024-05-06T07:08:09",
         Field::Players => "2-4",
         Field::Hidden | Field::Favorite | Field::KidGame | Field::Completed | Field::Broken => {
@@ -277,7 +277,7 @@ fn a_folder_only_launcher_says_first_that_titles_and_artwork_stay() {
     let (dir, vault) = vault();
     edited(&vault);
     let only_games: Vec<_> = rules::all().iter().filter(|t| t.keeps_only_games()).collect();
-    assert_eq!(only_games.len(), 7);
+    assert_eq!(only_games.len(), 8);
     for target in only_games {
         let report = report(&vault, &target.id, &dir.path().join(&target.id), &["gba"]);
         let line = "Titles and artwork stay in your vault.";

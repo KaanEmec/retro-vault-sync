@@ -2,7 +2,14 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 56 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 59 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+
+## [Attract-Mode](devices/attract-mode.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [Attract-Mode](devices/attract-mode.md#attract-mode) | Linux, Windows, macOS | 2.7.0 | Not tried |
+| [Attract-Mode Plus](devices/attract-mode.md#attract-mode-plus) | Linux, Windows, macOS | 3.2.3 | Not tried |
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -43,6 +50,7 @@ The app has rules to export to 56 targets. None of them has been tried on the re
 | [Console Launcher](devices/folders.md#console-launcher) | Android | 2.0.0-beta.8.9 | Not tried |
 | [Lemuroid](devices/folders.md#lemuroid) | Android | 1.17.0 | Not tried |
 | [NeoStation](devices/folders.md#neostation) | Android, Windows, Linux, macOS | 1.0.0-rc.2 | Not tried |
+| [OpenEmu](devices/folders.md#openemu) | macOS | 2.4.1 | Not tried |
 | [Plain folders](devices/folders.md#plain-folders) | Windows, macOS, Linux, Android, a device's card or drive | 1 | Not tried |
 | [RESET Collection](devices/folders.md#reset-collection) | Android | 2.0 | Not tried |
 | [RetroFrame](devices/folders.md#retroframe) | Android | 0.22.0 | Not tried |

@@ -1,6 +1,7 @@
 //! Launcher formats and target rules. No vault, no database, no Tauri.
 
 pub mod arcade;
+pub mod attract;
 pub mod bios;
 pub mod dat;
 pub mod descriptors;

@@ -1,5 +1,6 @@
 //! Each launcher family, with the real rule files and folder tables.
 
+mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;
@@ -31,7 +32,7 @@ impl Card {
             root,
             None,
             games,
-            &Destination { root: Path::new(""), read: &read, files: &files },
+            &Destination { root: Path::new(""), read: &read, files: &files, same: &|_, _| false },
         )
         .unwrap()
     }

@@ -9,7 +9,7 @@ mod platforms;
 pub(crate) use places::Places;
 pub(crate) use platforms::{below, console_folders, full_path};
 
-use super::{ReadError, files_in, folders_in, note, read_file};
+use super::{ReadError, files_in, folders_in, note, read_file, same_files};
 use crate::descriptors::{self, Kind};
 use crate::detect::Found;
 use crate::gamelist::xml;
@@ -886,30 +886,6 @@ fn disc_of(app: &Record) -> Option<Disc> {
     let side = if app.is("SideA") { 1 } else { u8::from(app.is("SideB")) * 2 };
     let number = app.get("Disc").parse().ok().filter(|number| *number > 0);
     number.or((side > 0).then_some(1)).map(|number| (number, side))
-}
-
-/// Two games can start the same file, such as a disc that is also a game of its own.
-fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
-    let title = |entry: &SourceEntry| {
-        entry.fields.get(&Field::Title).cloned().unwrap_or_else(|| entry.key.clone())
-    };
-    let mut seen: HashMap<&Path, &SourceEntry> = HashMap::new();
-    let mut notes = Vec::new();
-    for entry in entries {
-        if let Some(first) = seen.get(&*entry.path) {
-            let (one, other) = (title(first), title(entry));
-            let mut text =
-                format!("{one} and {other} start the same file, so they come in as one game");
-            if first.folder != entry.folder {
-                text += &format!(" of {}, not of {}", first.folder, entry.folder);
-            }
-            text += ".";
-            notes.push(note("same-file", &entry.path, text));
-        } else {
-            seen.insert(&entry.path, entry);
-        }
-    }
-    notes
 }
 
 /// `Data/Playlists/*.xml` as collections, in LaunchBox's order.

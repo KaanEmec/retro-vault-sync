@@ -14,10 +14,12 @@ pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
     let mut fields = entry.fields.clone();
     add_play_of_discs(&mut fields, game);
     let mut guesses = game.guesses.clone();
-    // Launchers without a title show `orbitk`. The name in the arcade list says more.
-    let title = fields.get(&Field::Title);
-    if title.is_some_and(|title| title.eq_ignore_ascii_case(stem(&game.name)))
-        && guesses.contains_key(&Field::Title)
+    // Launchers without a title show `orbitk`. The name in the arcade list says more, but a title
+    // that only has other capitals than the file, such as `Drift`, is a real one.
+    let file = stem(&game.name);
+    if let (Some(title), Some(guess)) = (fields.get(&Field::Title), guesses.get(&Field::Title))
+        && title.eq_ignore_ascii_case(file)
+        && (title == file || !guess.eq_ignore_ascii_case(title))
     {
         fields.remove(&Field::Title);
     }
