@@ -67,6 +67,8 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
     (&["snes/metadata.pegasus.txt", "nes/metadata.pegasus.txt"], "pegasus", "snes"),
+    (&["roms/snes/metadata.pegasus.txt"], "pegasus", "roms"),
+    (&["game_dirs.txt", "settings.txt"], "pegasus", ""),
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
     (&["config/loginusers.vdf"], "steam", "config"),

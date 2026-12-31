@@ -58,7 +58,7 @@ pub fn place(target: &Target, path: &str, game: &ExportGame) -> String {
 /// Where a picture, video or document of a game belongs, relative to the export root.
 ///
 /// `shared` means that another game in the same folder differs only in its file type. Where the
-/// launcher finds pictures by a tag, both games then get a name that includes the type.
+/// list names the pictures, both games then get a name that includes the type.
 pub fn media_place(
     target: &Target,
     slot: &MediaSlot,
@@ -68,7 +68,8 @@ pub fn media_place(
 ) -> String {
     let shown = shown(target, &game.entry);
     let below_games = slot.path.strip_prefix(&target.roms.path);
-    let by_tag = target.writer == Writer::Gamelist && below_games.is_some();
+    let by_tag =
+        matches!(target.writer, Writer::Gamelist | Writer::Pegasus) && below_games.is_some();
     let stem = if shared && by_tag { shown.name } else { shown.stem };
     let (moved, path) = match (&game.moved, below_games) {
         (Moved { pictures: Some(moved), .. }, _) => {

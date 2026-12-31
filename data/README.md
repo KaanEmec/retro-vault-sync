@@ -100,10 +100,11 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 
 | Key | Meaning |
 | --- | --- |
-| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager` or `folders` |
+| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `pegasus` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |
+| `folder_lists` | Files in which the launcher keeps the folders it searches, one whole path on each line. The first one whose folder has the launcher's settings gets our console folders, and its other lines stay |
 | `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |
 | `kept_at_home` | Folders the launcher makes itself. Games in a folder without them, as on a memory card, mean that it uses the ones in the home folder |
 | `start_partition` | A file on the partition the device starts from, where no games belong |

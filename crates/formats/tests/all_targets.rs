@@ -5,7 +5,7 @@ use formats::gamelist::{self, Dialect};
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
-use formats::{minui, muos, playlist, steam_srm, systems};
+use formats::{minui, muos, pegasus, playlist, steam_srm, systems};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
@@ -102,6 +102,9 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
                 }
                 Some((_, "csv")) => add(&list, "/mine.zip\tMine\t0\n"),
                 Some((_, "json")) => add(&list, r#"[{"title": "Mine", "target": "/mine"}]"#),
+                _ if target.writer == Writer::Pegasus => {
+                    add(&list, "collection: Mine\nlaunch: mine\n\ngame: Mine\nfile: mine.zip\n")
+                }
                 _ => add(&list, "mine.zip\tMine\n"),
             };
         }
@@ -159,6 +162,11 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let items = steam_srm::read(bytes).unwrap();
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
+        Writer::Pegasus => {
+            let metadata = pegasus::parse(std::str::from_utf8(bytes).unwrap());
+            let files = metadata.games().flat_map(|game| game.files().collect::<Vec<_>>());
+            files.map(Into::into).collect()
         }
         Writer::Muos | Writer::Folders => Vec::new(),
     }

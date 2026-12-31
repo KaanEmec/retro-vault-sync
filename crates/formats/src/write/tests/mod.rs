@@ -3,6 +3,7 @@
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod pegasus;
 
 use super::*;
 use crate::model::{MediaType, Moved};

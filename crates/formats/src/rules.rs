@@ -63,6 +63,10 @@ pub struct Target {
     /// system. The export root is then a home folder two levels down, such as `/home/pi`.
     #[serde(default)]
     pub system_list: Option<String>,
+    /// Files in which the launcher keeps the folders that it searches for games, one whole path on
+    /// each line. The first one whose folder has the launcher's settings gets ours.
+    #[serde(default)]
+    pub folder_lists: Vec<String>,
     /// Folders of this file that the launcher's own settings can move, by the setting's name. When
     /// the one with the games is among them, the person can choose any folder for the games.
     #[serde(default)]
@@ -180,6 +184,8 @@ pub enum Writer {
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
+    /// Pegasus's `metadata.pegasus.txt` in each console folder.
+    Pegasus,
     /// Folders only, no list.
     Folders,
     /// A list for the Manual parser of Steam ROM Manager.
@@ -355,6 +361,7 @@ impl Target {
         let lists = [&self.lists, &self.saves, &self.create, &self.delete, &self.pending_edits];
         let folders = self.moved_by.values().chain(&self.start_partition);
         let folders = folders.chain(&self.kept_at_home).chain(&self.system_list);
+        let folders = folders.chain(&self.folder_lists);
         let copies = self.media.iter().flat_map(|slot| &slot.turned_into);
         let fields = self.fields.values().filter_map(|f| f.file.as_ref());
         std::iter::once(&self.roms.path)

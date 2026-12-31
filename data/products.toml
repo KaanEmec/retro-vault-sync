@@ -233,6 +233,21 @@ all = ["*/metadata.pegasus.txt"]
 [[product.sign]]
 all = ["*/*.metadata.pegasus.txt"]
 
+# Many programs have a `metadata.txt`. EmuDeck's has a collection and no games, also in folders
+# that belong to a launcher with its own lists.
+[[product.sign]]
+all = ["metadata.txt"]
+none = ["gamelist.xml"]
+contains = { "metadata.txt" = "game:" }
+
+[[product.sign]]
+all = ["*/metadata.txt"]
+none = ["*/gamelist.xml", "systems.txt", "*/systeminfo.txt"]
+contains = { "*/metadata.txt" = "game:" }
+
+[[product.sign]]
+all = ["game_dirs.txt", "settings.txt"]
+
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.
 [[product]]

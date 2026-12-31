@@ -11,6 +11,7 @@ mod tests;
 pub(crate) mod xml;
 
 pub use dialect::Dialect;
+pub(crate) use dialect::players;
 pub use merge::{render, with_pending_edits};
 
 use crate::model::Fields;

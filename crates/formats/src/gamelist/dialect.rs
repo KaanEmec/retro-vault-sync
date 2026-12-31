@@ -368,7 +368,7 @@ fn rating(raw: &str) -> Value {
 }
 
 /// `1`, `1-4`. An open range such as `2+` has no form in the vault.
-fn players(raw: &str) -> Option<String> {
+pub(crate) fn players(raw: &str) -> Option<String> {
     let (low, high) = raw.split_once('-').unwrap_or((raw, raw));
     let (low, high): (u32, u32) = (low.trim().parse().ok()?, high.trim().parse().ok()?);
     match (low, high) {
