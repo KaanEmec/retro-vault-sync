@@ -305,3 +305,26 @@ test('an offered collection may name the same missing file twice', async () => {
   await user.click(button(/^Couch/))
   expect(dialog().getAllByText('%ROMPATH%/snes/Gone.sfc')).toHaveLength(2)
 })
+
+test('pressing Show more twice while a page is on its way loads it once', async () => {
+  const many = manyGames(300)
+  const ids = many.slice(0, 250).map((game) => game.id)
+  const { user, api } = await openLists((world) => {
+    world.gameLists = [{ id: 1, name: 'Long', rule: null, games: ids }]
+  }, many)
+  const long = await screen.findByRole('complementary', { name: 'Long' })
+  await waitFor(() => expect(within(long).getAllByRole('listitem')).toHaveLength(200))
+  const load = api.gameListGames
+  const loads = vi.fn(async (...args: Parameters<typeof load>) => {
+    await new Promise((done) => setTimeout(done, 150))
+    return load(...args)
+  })
+  api.gameListGames = loads
+  const more = within(long).getByRole('button', { name: 'Show 50 more' })
+  await user.click(more)
+  await user.click(more)
+  await waitFor(() => expect(within(long).getAllByRole('listitem')).toHaveLength(250))
+  await new Promise((done) => setTimeout(done, 300))
+  expect(loads).toHaveBeenCalledExactlyOnceWith(1, 200, 200)
+  expect(within(long).getAllByRole('listitem')).toHaveLength(250)
+})

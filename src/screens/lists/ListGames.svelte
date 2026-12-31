@@ -42,7 +42,15 @@
     }
   }
 
-  async function more() {
+  /** The page on its way, so that a second press doesn't load it again. */
+  let coming: Promise<void> | null = null
+
+  function more() {
+    coming ??= nextPage().finally(() => (coming = null))
+    return coming
+  }
+
+  async function nextPage() {
     await saving
     const before = changes
     try {
