@@ -17,10 +17,8 @@ fn with_database() -> (Desk, i64) {
     let desk = Desk::with_games();
     fs::write(desk.path("gba.dat"), super::database::kite_list("\tusers 2\n")).unwrap();
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
-    let looked = || desk.events("library-changed").len();
-    let before = looked();
-    add_database_file(&desk.app, BTreeMap::new()).unwrap();
-    desk.wait(|| looked() > before);
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
     let query = GameQuery { text: "Kite".into(), ..every_game() };
     let kite = list_games(&desk.app, query, 0, 1).unwrap().rows[0].id;
     (desk, kite)
@@ -185,4 +183,33 @@ fn a_lookup_stopped_while_a_site_asked_to_wait_shows_no_error() {
     assert!(status().sites[0].waits_until.is_some());
     stop_lookup(&desk.app).unwrap();
     assert_eq!((status().state, status().error), ("stopped", None));
+}
+
+#[test]
+fn a_lookup_of_details_waits_for_games_that_are_still_being_recognised() {
+    let (desk, kite) = with_database();
+    let (send, begun) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let app = desk.app.clone();
+    let recognising = std::thread::spawn(move || {
+        let work = |_: &std::sync::atomic::AtomicBool| {
+            send.send(()).unwrap();
+            wait.recv().unwrap();
+        };
+        app.hashing.run("recognise", work).unwrap();
+    });
+    begun.recv().unwrap();
+    let request = LookupRequest {
+        games: vec![kite],
+        kinds: Vec::new(),
+        details: true,
+        scope: "one".into(),
+    };
+    start_lookup(&desk.app, request).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let status = lookup_status(&desk.app).unwrap().unwrap();
+    assert_eq!((status.state, status.sites[0].asked), ("running", 0));
+    go.send(()).unwrap();
+    recognising.join().unwrap();
+    assert_eq!(ended(&desk).sites[0].asked, 1);
 }

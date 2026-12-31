@@ -167,6 +167,7 @@ test('results group the games, and a match by name waits for Same game or Not th
   expect(screen.getByRole('region', { name: 'Night Ferry' })).toHaveTextContent(
     'Only the title matches',
   )
+  expect(status()).toHaveTextContent('Night Ferry: Can’t tell · only the title matches')
 })
 
 test('Accept all answers every match by name of a console at once', async () => {

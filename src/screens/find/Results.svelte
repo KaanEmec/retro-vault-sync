@@ -129,7 +129,9 @@
 
   function move(step: number) {
     const next = flat[Math.max(0, Math.min(flat.length - 1, at + step))]
-    if (next) chosenId = next.id
+    if (!next) return
+    chosenId = next.id
+    said = `${next.title}: ${summary(next)}`
   }
 
   function onkeydown(event: KeyboardEvent) {
