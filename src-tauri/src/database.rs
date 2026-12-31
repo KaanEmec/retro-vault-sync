@@ -7,6 +7,7 @@ use crate::system_files::GameRef;
 use engine::catalog::matches::ANSWER;
 use engine::catalog::questions::Proposal;
 use engine::import::recognise;
+use engine::progress::Progress;
 use engine::reference::database_files::{self, Console, PROJECT, Prepared, Skipped, Support};
 use engine::reference::database_sources::{self as sources, How, Source};
 use engine::reference::{Reference, database_details, database_download as download};
@@ -479,8 +480,16 @@ pub struct FilledDetails {
 
 /// Fills empty details of every game from the databases, as one change that Undo takes back.
 pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
-    let reference = crate::import::lists(app);
     let filled = app.run_task("details", |progress| {
+        // Games that are still being looked up, such as after a database was added, would
+        // quietly get nothing.
+        while app.hashing.is_running() {
+            if progress.cancelled() {
+                return Err(engine::Error::Cancelled.into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let reference = crate::import::lists(app);
         let vault = app.vault()?;
         Ok(database_details::fill(&vault.catalog, &reference, progress)?)
     })?;

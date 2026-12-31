@@ -54,6 +54,28 @@ fn games_are_recognised_on_also_when_the_database_stays_as_it_is() {
     assert_eq!(download_game_database(&desk.app).unwrap_err().kind, "refused");
 }
 
+#[test]
+fn fill_details_waits_for_games_that_are_still_being_looked_up() {
+    let desk = Desk::with_games();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let (started, done) = (channel(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let app = desk.app.clone();
+    let finished = done.clone();
+    let lookup = std::thread::spawn(move || {
+        app.hashing
+            .run("recognise", |_| {
+                started.0.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                finished.store(true, std::sync::atomic::Ordering::SeqCst);
+            })
+            .unwrap();
+    });
+    started.1.recv().unwrap();
+    fill_details(&desk.app).unwrap();
+    assert!(done.load(std::sync::atomic::Ordering::SeqCst), "it waited for the lookup");
+    lookup.join().unwrap();
+}
+
 /// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
 fn kite_list(more: &str) -> String {
     let content = fixtures::rom::gba(2);
@@ -71,10 +93,9 @@ fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_o
     let desk = Desk::with_games();
     fs::write(desk.path("gba.dat"), kite_list("\tusers 2\n")).unwrap();
     read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
-    let looked = || desk.events("library-changed").len();
-    let before = looked();
     add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
-    desk.wait(|| looked() > before);
+    // Some other change can come first: the lookup itself is waited for.
+    desk.wait(|| !desk.app.hashing.is_running());
 
     let filled = fill_details(&desk.app).unwrap();
     let change = filled.change.expect("the run can be undone");
