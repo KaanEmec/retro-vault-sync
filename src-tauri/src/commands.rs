@@ -6,7 +6,10 @@
 
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
-use crate::database::{DatabaseFile, DatabaseSource, FilledDetails, GameDatabase};
+use crate::database::{
+    Database, DatabaseChange, DatabaseFile, DatabaseSource, FilledDetails, GameDatabase,
+    WaitingVault,
+};
 use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
@@ -203,14 +206,20 @@ commands! {
         game_database() -> GameDatabase;
         download_game_database() -> ();
         use_game_database_file(path: PathBuf) -> ();
-        remove_game_database() -> ();
+        databases() -> Vec<Database>;
+        check_databases() -> Vec<Database>;
+        set_database_order(ids: Vec<String>) -> ();
+        remove_database(id: String) -> ();
+        database_changes() -> Vec<DatabaseChange>;
+        databases_waiting() -> Vec<WaitingVault>;
+        stop_waiting_for(id: String) -> ();
         read_database_file(path: PathBuf) -> DatabaseFile;
-        add_database_file(systems: BTreeMap<String, Option<String>>) -> ();
+        add_database_file(systems: BTreeMap<String, Option<String>>, replaces: Option<String>)
+            -> ();
         forget_database_file() -> ();
         fill_details() -> FilledDetails;
         undo_fill(change: i64) -> ();
         database_sources() -> Vec<DatabaseSource>;
-        check_database(source: String) -> Option<bool>;
         download_database(source: String) -> DatabaseFile;
         open_database_page(source: String) -> ();
         credits() -> Value;

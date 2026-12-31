@@ -78,6 +78,17 @@ impl Catalog {
         )
     }
 
+    /// Those of the releases that were looked up before, in some database, since their files or
+    /// console last changed.
+    pub(crate) fn looked_up(&self, releases: &[i64]) -> Result<HashSet<i64>> {
+        let found: Vec<i64> = self.rows(
+            "SELECT release_id FROM lookups WHERE release_id IN (SELECT value FROM json_each(?1))",
+            [id_list(releases)],
+            |r| r.get(0),
+        )?;
+        Ok(found.into_iter().collect())
+    }
+
     /// Keeps the databases that the game was looked up in before, too, so that a vault used on
     /// two computers with different files isn't looked up again at each change. Old versions
     /// of the project's database drop out after a few.
