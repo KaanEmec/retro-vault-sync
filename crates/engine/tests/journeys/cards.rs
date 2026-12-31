@@ -740,7 +740,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 54, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 55, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
