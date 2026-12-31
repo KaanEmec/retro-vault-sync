@@ -15,6 +15,7 @@
   import Backups from '../start/Backups.svelte'
   import RestoreBackup from '../start/RestoreBackup.svelte'
   import About from './About.svelte'
+  import OnlineSources from './OnlineSources.svelte'
 
   const words = text.settings
   const themes: Theme[] = ['system', 'light', 'dark']
@@ -126,6 +127,7 @@
           />
         </section>
         <GameDatabase />
+        <OnlineSources />
         <section class="part">
           <h3 class="kicker">{words.appearance}</h3>
           <Select

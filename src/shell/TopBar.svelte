@@ -2,11 +2,14 @@
   import { app } from '../lib/app.svelte'
   import { text } from '../lib/text'
   import Button from '../parts/Button.svelte'
+  import { find } from '../screens/find/words'
   import Icon from '../parts/Icon.svelte'
   import Logo from './Logo.svelte'
 
   let { vaultOpen, railOpen = $bindable() }: { vaultOpen: boolean; railOpen: boolean } = $props()
   const operation = $derived(app.operation)
+  /** A lookup that runs, waits or can continue. */
+  const looking = $derived(app.lookup && find.header[app.lookup.state])
 
   function openExport() {
     app.go({ name: 'export', games: app.selected.size ? [...app.selected] : undefined })
@@ -39,6 +42,9 @@
         {operation.state === 'running' ? text.shell.copying : text.shell.stopped}
       </Button>
     {:else if vaultOpen}
+      {#if looking}
+        <Button icon="search" onclick={() => app.go({ name: 'find' })}>{looking}</Button>
+      {/if}
       <Button icon="import" onclick={() => app.go({ name: 'import' })}>{text.shell.import}</Button>
       <Button kind="primary" icon="export" onclick={openExport}>
         {app.selected.size ? text.shell.exportSome(app.selected.size) : text.shell.export}
