@@ -1,6 +1,7 @@
 import type { Api } from '../api'
 import type * as T from '../types'
 import { MB, shown, systems, titleOf, type MockGame } from './games'
+import { membersOf } from './game-lists'
 import { startOperation } from './operations'
 import { gamesNeeding, systemFileRows } from './system-files'
 import { fail, mediaBytes, reference, total, type World } from './world'
@@ -49,11 +50,7 @@ const partsOf: Record<string, T.LibraryFolders> = {
 }
 const LOCAL_FREE = 86 * 1024 * MB
 
-/** Invented game lists of the vault, by game id. */
-const gameLists = [
-  { id: 1, name: 'Weekend', games: [22, 23, 12] },
-  { id: 2, name: 'Racing', games: [3, 25] },
-]
+const ordered = 'ES-DE sorts the games of a collection by title, so the order of the list is lost.'
 /** Where each product keeps a list, if it can. */
 const listPlace: Record<string, (name: string) => string> = {
   'es-de': (name) => `ES-DE/collections/custom-${name}.cfg`,
@@ -164,8 +161,35 @@ export function exportApi(world: World): ExportApi {
       drives.push({ path: pictures, bytes: size, freeBytes: freeAt(pictures) })
     }
 
+    const lists = world.gameLists.map((list): T.ExportList => {
+      const { id, name } = list
+      const isChosen = request.gameLists?.includes(id) ?? false
+      const place = isChosen ? listPlace[target.product]?.(name) : undefined
+      const why = isChosen && !place ? 'A plain folder has no lists.' : null
+      const members = world.some(membersOf(world, list))
+      // An earlier export left some there, verified as they are in the vault.
+      const isThere = (game: MockGame) =>
+        isReady.has(game) || (game.status === 'verified' && there.has(game.base))
+      return {
+        id,
+        name,
+        chosen: isChosen,
+        place: place ?? null,
+        why,
+        entries: place ? members.filter(isThere).length : 0,
+        missing: (place ? members.filter((game) => !isThere(game)) : []).map((game) => ({
+          id: game.id,
+          title: titleOf(game),
+          reason: chosen.includes(game) ? 'The vault misses a file of this game.' : null,
+        })),
+        order: place && target.product === 'es-de' ? ordered : null,
+      }
+    })
     const blockers: T.ExportBlocker[] = []
-    if (!ready.length) blockers.push({ cause: 'nothing_chosen' })
+    // A list alone names the games that are there already.
+    if (!ready.length && !lists.some((list) => list.place)) {
+      blockers.push({ cause: 'nothing_chosen' })
+    }
     for (const { path, bytes, freeBytes } of drives) {
       const folder = drives.length > 1 ? path : undefined
       if (bytes > freeBytes) {
@@ -181,27 +205,6 @@ export function exportApi(world: World): ExportApi {
     }
     if (world.lastOperation?.state === 'running') blockers.push({ cause: 'busy' })
     const losses = lossesFor(target, ready, media)
-    const lists = gameLists.map(({ id, name, games }): T.ExportList => {
-      const isChosen = request.gameLists?.includes(id) ?? false
-      const place = isChosen ? listPlace[target.product]?.(name) : undefined
-      const why = isChosen && !place ? 'A plain folder has no lists.' : null
-      const members = games.map((id) => world.game(id))
-      const there = place ? members.filter((game) => isReady.has(game)) : []
-      const missing = place ? members.filter((game) => !isReady.has(game)) : []
-      return {
-        id,
-        name,
-        chosen: isChosen,
-        place: place ?? null,
-        why,
-        entries: there.length,
-        missing: missing.map((game) => ({
-          id: game.id,
-          title: titleOf(game),
-          reason: chosen.includes(game) ? 'The vault misses a file of this game.' : null,
-        })),
-      }
-    })
     const named = lists.filter((list) => list.place).map((list) => list.name)
     const settings = 'ES-DE/settings/es_settings.xml'
     const switchLists =
@@ -214,7 +217,7 @@ export function exportApi(world: World): ExportApi {
       request,
       outcome: blockers.length
         ? 'blocked'
-        : bytes === 0
+        : bytes === 0 && !lists.some((list) => list.place)
           ? 'up_to_date'
           : warnings.length || losses.length
             ? 'warnings'

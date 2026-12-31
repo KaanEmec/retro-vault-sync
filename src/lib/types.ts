@@ -187,6 +187,43 @@ export interface Tag {
   games: number
 }
 
+/** A named list of games for a launcher's collection. A tag describes games, a list names them. */
+export interface GameList {
+  id: number
+  name: string
+  /** `null` for a list by hand. */
+  rule: ListRule | null
+  /** Games of a list by hand. A list by rule is counted when it is opened. */
+  games: number | null
+  /** This version of the app can't read its rule. */
+  broken: boolean
+}
+
+/** The search and filters of a list by rule. Its games are in title order. */
+export interface ListRule {
+  text: string
+  system: string | null
+  region: string | null
+  status: FileStatus | null
+  favorites: boolean
+  /** By name. */
+  tag: string | null
+  missingMedia: MediaType | null
+  edited: boolean
+}
+
+/** A collection that an imported source had, offered as a list. */
+export interface ListOffer {
+  sourceId: number
+  /** Such as `OLD CARD · ES-DE`. */
+  source: string
+  name: string
+  /** Its games in the vault, in its order. */
+  games: GameRef[]
+  /** Entries that lead to no game of the vault. */
+  unresolved: string[]
+}
+
 /** What the rail, the footer and the filters need. */
 export interface LibrarySummary {
   games: number
@@ -198,6 +235,8 @@ export interface LibrarySummary {
   /** Systems with games, by name. */
   systems: SystemCount[]
   tags: Tag[]
+  /** By name. */
+  gameLists: GameList[]
   /** Regions that occur, by name. */
   regions: string[]
   /** A game database is installed. Without one, names come from the files. */
@@ -908,6 +947,8 @@ export interface ExportList {
   /** How many games its file names. */
   entries: number
   missing: MissingGame[]
+  /** What the launcher does instead of keeping its order. */
+  order: string | null
 }
 
 /** A game of a list that won't be at the destination. Without a reason the export can take it. */

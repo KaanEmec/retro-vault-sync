@@ -80,6 +80,25 @@ export interface Api {
   removalPreview(gameIds: number[]): Promise<T.RemovalPreview>
   removeGames(gameIds: number[]): Promise<void>
 
+  // Game lists
+  /** A list by hand with these games, or by rule with the search and filters of `rule`.
+   *  Refused when another list has the name. Answers with its id. */
+  newGameList(name: string, rule: T.GameQuery | null, gameIds: number[]): Promise<number>
+  renameGameList(listId: number, name: string): Promise<void>
+  /** Deletes the list only. Its games and their tags stay. */
+  deleteGameList(listId: number): Promise<void>
+  /** Adds games at the end of a list by hand. A game that is in it keeps its place. */
+  addToGameList(listId: number, gameIds: number[]): Promise<void>
+  /** Gives a list by hand exactly these games in this order. */
+  setGameList(listId: number, gameIds: number[]): Promise<void>
+  /** Its games in its order. A list by rule is in title order. */
+  gameListGames(listId: number, offset: number, limit: number): Promise<T.GamePage>
+  /** Collections of imported sources that wait for a yes or a no. */
+  listOffers(): Promise<T.ListOffer[]>
+  acceptListOffer(sourceId: number, name: string, listName: string): Promise<number>
+  /** It comes again only when its source has it with other games. */
+  declineListOffer(sourceId: number, name: string): Promise<void>
+
   // System files
   /** `exportTarget` is the target of an export that asks for the file. Without it the last
    *  export decides what is missing. The same holds for the details and for locating files. */
@@ -271,6 +290,16 @@ const tauri: Api = {
   undoChange: () => invoke('undo_change'),
   removalPreview: (gameIds) => invoke('removal_preview', { gameIds }),
   removeGames: (gameIds) => invoke('remove_games', { gameIds }),
+  newGameList: (name, rule, gameIds) => invoke('new_game_list', { name, rule, gameIds }),
+  renameGameList: (listId, name) => invoke('rename_game_list', { listId, name }),
+  deleteGameList: (listId) => invoke('delete_game_list', { listId }),
+  addToGameList: (listId, gameIds) => invoke('add_to_game_list', { listId, gameIds }),
+  setGameList: (listId, gameIds) => invoke('set_game_list', { listId, gameIds }),
+  gameListGames: (listId, offset, limit) => invoke('game_list_games', { listId, offset, limit }),
+  listOffers: () => invoke('list_offers'),
+  acceptListOffer: (sourceId, name, listName) =>
+    invoke('accept_list_offer', { sourceId, name, listName }),
+  declineListOffer: (sourceId, name) => invoke('decline_list_offer', { sourceId, name }),
 
   systemFiles: (exportTarget) => invoke('system_files', { exportTarget }),
   systemFileDetails: (id, exportTarget) => invoke('system_file_details', { id, exportTarget }),

@@ -12,6 +12,7 @@ type Events = {
   drop: string[]
 }
 type Task = { name: T.TaskName }
+export type MockList = { id: number; name: string; rule: T.ListRule | null; games: number[] }
 type Step = (progress: { done: number; total: number } & Partial<T.TaskProgress>) => Promise<void>
 type Handlers = { [E in keyof Events]: Set<(payload: Events[E]) => void> }
 
@@ -54,6 +55,21 @@ export class World {
   /** Paths the system dialogs answer with, in order. An empty list answers with a default. */
   picks: (string | null)[] = []
   tags = ['Starter', 'Travel', 'Co-op', 'Must play'].map((name, i) => ({ id: i + 1, name }))
+  /** Game lists by game id. A list by rule finds its games itself. */
+  gameLists: MockList[] = [
+    { id: 1, name: 'Weekend', rule: null, games: [22, 23, 12] },
+    { id: 2, name: 'Racing', rule: null, games: [3, 25] },
+  ]
+  /** Collections of imported sources that wait for an answer. */
+  listOffers: (Omit<T.ListOffer, 'games'> & { games: number[] })[] = [
+    {
+      sourceId: 1,
+      source: 'OLD CARD · ES-DE',
+      name: 'Couch',
+      games: [1, 4],
+      unresolved: ['%ROMPATH%/snes/Gone Away.sfc'],
+    },
+  ]
   /** What `undoChange` puts back. */
   undo: { change: T.Change; games: MockGame[]; tags: World['tags'] } | null = null
   /** System files the person added. */

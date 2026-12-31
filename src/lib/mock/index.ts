@@ -4,6 +4,7 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { attentionApi } from './attention'
 import { exportApi } from './export'
+import { gameListsApi } from './game-lists'
 import type { MockGame } from './games'
 import { importApi } from './import'
 import { libraryApi } from './library'
@@ -22,6 +23,7 @@ export function createMock(games?: MockGame[]): { api: Api; world: World } {
     ...computerApi(world),
     ...vaultApi(world),
     ...libraryApi(world),
+    ...gameListsApi(world),
     ...systemFilesApi(world),
     ...importApi(world),
     ...exportApi(world),
