@@ -5,7 +5,7 @@ use crate::catalog::matches::{ANSWER, Match};
 use crate::catalog::releases::{NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::export::Scope;
-use crate::export::testing::{file, one_file, paths, planned, replace, single, whole};
+use crate::export::testing::{file, one_file, paths, planned, replace, single, whole, write};
 use crate::testing::{game, listed_file, media, part, put, vault, voyage};
 use fixtures::Snapshot;
 use formats::model::{Field, MediaType};
@@ -611,4 +611,34 @@ fn an_edited_title_shows_only_when_the_card_can_have_it_as_a_name() {
         let plan = planned(&vault, &request);
         assert!(plan.losses[0].text().starts_with(text), "{}", plan.losses[0].text());
     }
+}
+
+#[test]
+fn games_that_are_there_under_another_name_are_counted_from_the_record() {
+    let (dir, vault) = vault();
+    for (name, entry) in [("orbit.gba", "Orbit (USA)"), ("kite.gba", "Kite (USA)")] {
+        recognised(&vault, "gba", name, entry);
+    }
+    single(&vault, "gba", "tide", "gba");
+    voyage(&vault);
+    let card = card(&dir);
+    let request =
+        |wanted| Request { database_names: wanted, ..whole("retroframe", &card, &["gba", "psx"]) };
+    let twice = |wanted| {
+        let plan = planned(&vault, &request(wanted));
+        plan.notices.into_iter().find(|notice| matches!(notice, Notice::OtherNames { .. }))
+    };
+    assert_eq!(twice(true), None, "nothing is there yet");
+    write(&vault, planned(&vault, &request(false)), &()).unwrap();
+    assert_eq!(twice(false), None);
+    let found = twice(true).unwrap();
+    assert_eq!(found, Notice::OtherNames { games: 2 });
+    assert!(found.text().starts_with("2 games are there under another name"));
+    write(&vault, planned(&vault, &request(true)), &()).unwrap();
+    // Both names are there now, whichever the next export uses.
+    assert_eq!((twice(true), twice(false)), (Some(found.clone()), Some(found)));
+    fs::remove_file(card.join("ROMs/gba/orbit.gba")).unwrap();
+    assert_eq!(twice(true), Some(Notice::OtherNames { games: 1 }));
+    fs::remove_file(card.join("ROMs/gba/kite.gba")).unwrap();
+    assert_eq!(twice(true), None);
 }

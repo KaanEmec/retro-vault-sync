@@ -7,11 +7,12 @@
 
 use super::manifest::{Entry, FOLDER, Manifest, Owner};
 use super::places::{Places, above};
+use super::{PlannedFile, State, What};
 use crate::Result;
 use crate::file_names::FileSystem;
 use crate::progress::Progress;
 use formats::rules::Target;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,25 @@ impl Records {
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         let (at, below) = self.places.split(path);
         self.own[at].newest(below)
+    }
+
+    /// How many of the planned games of one file are there under another name as well.
+    pub fn games_under_other_names(&self, files: &[PlannedFile]) -> usize {
+        let mut games: HashMap<&str, Vec<&str>> = HashMap::new();
+        for file in files.iter().filter(|f| f.what == What::Game && f.state != State::Excluded) {
+            for game in file.games.split(' ') {
+                games.entry(game).or_default().push(&file.path);
+            }
+        }
+        let mut paths = vec![Vec::new(); self.own.len()];
+        for (game, files) in games {
+            if let [path] = files[..] {
+                let (at, below) = self.places.split(path);
+                paths[at].push((game, below));
+            }
+        }
+        let found = self.own.iter().zip(paths);
+        found.map(|(manifest, games)| manifest.games_under_other_names(&games)).sum()
     }
 
     pub fn open(&mut self, vault: &str) -> Result<()> {

@@ -51,6 +51,8 @@ pub enum Notice {
     HiddenLists { folders: Vec<String>, place: String },
     /// The launcher doesn't look so deep into folders, so these games lie higher up.
     Flattened { games: usize, depth: u32 },
+    /// The app put these games there before under another name. It deletes nothing by itself.
+    OtherNames { games: usize },
     /// More games than the launcher handles well.
     ManyGames { games: usize, most: usize },
 }
@@ -128,6 +130,13 @@ impl Notice {
                 };
                 format!("The device finds games only {depth} {folders} deep. {moved} higher up.")
             }
+            Notice::OtherNames { games: 1 } => "1 game is there under another name as well, from \
+                 an earlier export. That file stays, so the game shows up twice."
+                .into(),
+            Notice::OtherNames { games } => format!(
+                "{games} games are there under another name as well, from an earlier export. \
+                 Those files stay, so the games show up twice."
+            ),
             Notice::ManyGames { games, most } => format!(
                 "You chose {games} games. This launcher gets slow with more than {most}, so \
                  choose your favourites or a few consoles."

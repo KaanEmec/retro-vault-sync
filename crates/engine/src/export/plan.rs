@@ -116,6 +116,8 @@ pub(super) fn build(
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     name_games(vault.id(), &games, &mut files);
     let records = Records::load(&places, target, &rules)?;
+    let renamed = records.games_under_other_names(&files);
+    notices.extend((renamed > 0).then_some(Notice::OtherNames { games: renamed }));
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     drop(destination);

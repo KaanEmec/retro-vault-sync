@@ -10,8 +10,10 @@ use crate::drive::within;
 use crate::error::IoPath;
 use crate::file_names::{FileSystem, key};
 use crate::hash::{self, sha256_of};
+use crate::identify::types::type_of;
 use crate::progress::Progress;
-use std::collections::HashMap;
+use formats::paths::parent;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, Metadata};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -131,6 +133,29 @@ impl Manifest {
     /// The newest file that the app put at this path, whatever became of it.
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         self.entries.get(&key(path, &self.rules))?.last()
+    }
+
+    /// How many of these games also have a file from the app beside the one at their path, with the
+    /// same type. An export under a new name leaves the older file there.
+    pub fn games_under_other_names(&self, games: &[(&str, &str)]) -> usize {
+        if self.entries.is_empty() {
+            return 0;
+        }
+        let place = |path: &str| (key(parent(path), &self.rules), type_of(path));
+        let names: HashSet<String> = games.iter().map(|(_, path)| key(path, &self.rules)).collect();
+        let games: HashMap<&str, _> =
+            games.iter().map(|(game, path)| (*game, place(path))).collect();
+        let older = self.entries.iter().filter(|(name, _)| !names.contains(*name));
+        let mut found = HashSet::new();
+        for entry in older.filter_map(|(_, entries)| entries.last()) {
+            let is_beside =
+                |game: &&str| games.get(game).is_some_and(|at| *at == place(&entry.path));
+            let beside: Vec<&str> = entry.games.split(' ').filter(is_beside).collect();
+            if !beside.is_empty() && self.root.join(&entry.path).is_file() {
+                found.extend(beside);
+            }
+        }
+        found.len()
     }
 
     /// Starts adding lines. Another vault may have written here before, and its lines stay.
