@@ -5,6 +5,7 @@ import type * as T from '../types'
 import { alternativesApi } from './alternatives'
 import { attentionApi } from './attention'
 import { exportApi } from './export'
+import { findApi } from './find'
 import { gameListsApi } from './game-lists'
 import type { MockGame } from './games'
 import { importApi } from './import'
@@ -20,6 +21,7 @@ export { inventedGames, manyGames } from './games'
 export function createMock(games?: MockGame[]): { api: Api; world: World } {
   const world = new World(games)
   world.reports = [earlierReport()]
+  const attention = attentionApi(world)
   const api: Api = {
     ...computerApi(world),
     ...vaultApi(world),
@@ -30,13 +32,15 @@ export function createMock(games?: MockGame[]): { api: Api; world: World } {
     ...importApi(world),
     ...exportApi(world),
     ...operationsApi(world),
-    ...attentionApi(world),
+    ...attention,
     ...databaseApi(world),
+    ...findApi(world, attention.answerQuestions),
     async cancelTask(name) {
       for (const task of world.tasks) if (task.name === name) world.tasks.delete(task)
     },
     onTaskProgress: (handler) => world.on('task', handler),
     onOperation: (handler) => world.on('operation', handler),
+    onLookup: (handler) => world.on('lookup', handler),
     onLibraryChanged: (handler) => world.on('library', handler),
     onVaultChanged: (handler) => world.on('vault', handler),
     onDrop: (handler) => world.on('drop', handler),

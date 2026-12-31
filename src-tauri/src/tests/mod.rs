@@ -5,6 +5,7 @@ mod arcade;
 mod copying;
 mod database;
 mod end_to_end;
+mod find;
 mod folders;
 mod game_lists;
 mod library;

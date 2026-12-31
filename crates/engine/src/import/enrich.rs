@@ -230,7 +230,7 @@ pub fn differences(
             details.values.retain(|field, _| takes_from_another_edition(*field));
         }
         for (field, value) in &vault.catalog.removed_values(release.id)? {
-            details.values.retain(|other, found| (&*other, &*found) != (field, value));
+            details.values.retain(|other, found| other != field || found != value);
         }
         for (&field, value) in &details.values {
             let current = release.fields.get(&field).cloned().unwrap_or_default();
@@ -495,9 +495,11 @@ impl Settle<'_> {
         let had = had(release);
         let mut seen = HashSet::new();
         for new in media {
-            if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind)
-                || catalog.is_removed_media(release.id, new.file, new.kind)?
-            {
+            if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
+                catalog.brought_too(release.id, new)?;
+                continue;
+            }
+            if catalog.is_removed_media(release.id, new.file, new.kind)? {
                 continue;
             }
             let had = had.get(&new.kind).copied().unwrap_or_default();
@@ -598,17 +600,6 @@ impl Settle<'_> {
     }
 }
 
-/// Links pictures that a site online found for a game of the vault as an import with Fill gaps
-/// links them: a kind that the game has keeps its main picture, also one the person chose.
-pub(crate) fn link_found(catalog: &Catalog, release: &Release, media: &[NewMedia]) -> Result<()> {
-    let overwrite = Overwrite::default();
-    let answers = overwrite.answers();
-    let settle = Settle { overwrite: &overwrite, answers: &answers, game: "" };
-    // Nothing of an import to undo: the person removes a picture they don't want.
-    settle.media(catalog, release, media, &mut ImportChanges::default())?;
-    Ok(())
-}
-
 /// [`had`], with the pixels of the main picture of each kind that the game of the source may
 /// bring smaller.
 pub(super) fn had_for(
@@ -628,8 +619,8 @@ pub(super) fn had_for(
     had
 }
 
-/// Whether the person removed a file with the same bytes from the game, so that no import brings them again.
-/// Its file may be in the computer's bin by now, so the vault's files don't tell.
+/// Whether the person removed a file with the same bytes from the game, so that no import brings
+/// them again. Its file may be in the computer's bin by now, so the vault's files don't tell.
 pub(super) fn is_removed(
     catalog: &Catalog,
     release: i64,

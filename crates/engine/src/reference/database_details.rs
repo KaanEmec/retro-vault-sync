@@ -40,7 +40,23 @@ pub struct Filled {
 /// Fills the empty details of every game, as one change that Undo takes back. Nothing is
 /// written before the databases were read for all games, so a stopped run fills nothing.
 pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -> Result<Filled> {
-    let games = catalog.unfilled(&FIELDS)?;
+    let found = find(catalog, reference, None, progress)?;
+    let (games, fields) = catalog.fill_from_databases(&found)?;
+    Ok(Filled { games, fields })
+}
+
+/// What the databases say of the empty details of the games, or only of `only`.
+pub fn find(
+    catalog: &Catalog,
+    reference: &Reference,
+    only: Option<&[i64]>,
+    progress: &dyn Progress,
+) -> Result<Vec<Found>> {
+    let mut games = catalog.unfilled(&FIELDS)?;
+    if let Some(only) = only {
+        let only: std::collections::HashSet<&i64> = only.iter().collect();
+        games.retain(|game| only.contains(&game.release));
+    }
     let mut found = Vec::new();
     for (index, game) in games.iter().enumerate() {
         if index % 1000 == 0 {
@@ -61,11 +77,21 @@ pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -
             }
         }
         let release = game.release;
+        if !values.is_empty() {
+            // One that the person deleted fills nothing. It stays with the others for its Undo.
+            let removed = catalog.removed_values(release)?;
+            let is_removed = |field: Field, value: &str| {
+                removed.iter().any(|(other, gone)| *other == field && gone == value)
+            };
+            values.retain(|&field, found| {
+                found.sort_by_key(|(_, value)| is_removed(field, value));
+                !is_removed(field, &found[0].1)
+            });
+        }
         found.extend(values.into_iter().map(|(field, values)| Found { release, field, values }));
     }
     progress.check()?;
-    let (games, fields) = catalog.fill_from_databases(&found)?;
-    Ok(Filled { games, fields })
+    Ok(found)
 }
 
 /// The field and the value in the app's form, for a detail as a list writes it: libretro's

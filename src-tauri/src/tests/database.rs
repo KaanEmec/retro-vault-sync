@@ -149,7 +149,7 @@ fn a_database_stays_whole_while_a_copy_or_a_task_reads_it() {
 }
 
 /// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
-fn kite_list(more: &str) -> String {
+pub(super) fn kite_list(more: &str) -> String {
     let content = fixtures::rom::gba(2);
     format!(
         "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\

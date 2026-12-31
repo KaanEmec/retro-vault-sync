@@ -1,16 +1,30 @@
 <script lang="ts">
+  import { api } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
   import { markedMedia } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { FileStatus, LibrarySummary } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Select from '../../parts/Select.svelte'
   import Tick from '../../parts/Tick.svelte'
+  import { find } from '../find/words'
   import { list } from './list.svelte'
 
   /** A tag's own place needs no tag filter. */
   let { summary, tagShown }: { summary: LibrarySummary; tagShown: boolean } = $props()
 
   const statuses: FileStatus[] = ['missing', 'changed', 'unknown', 'verified']
+  /** The kinds of picture that a lookup can find. */
+  const findable = ['cover', 'screenshot'] as const
+  const missing = $derived(findable.find((kind) => kind === list.filters.missingMedia))
+
+  async function findMissing(kind: (typeof findable)[number]) {
+    try {
+      app.go({ name: 'find', games: await api.gameIds(list.query), scope: `filter:${kind}` })
+    } catch (error) {
+      app.fail(error)
+    }
+  }
 </script>
 
 <div>
@@ -56,6 +70,11 @@
     ]}
     onchoose={(missingMedia) => list.narrow({ missingMedia })}
   />
+  {#if missing && list.total}
+    <Button kind="link" icon="search" onclick={() => findMissing(missing)}>
+      {find.fromFilter(missing, list.total)}
+    </Button>
+  {/if}
   <Tick
     label={text.vault.edited}
     checked={list.filters.edited}

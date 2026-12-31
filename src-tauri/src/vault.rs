@@ -188,6 +188,8 @@ pub(crate) fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Res
 /// the vault: Undo works until then, also after its drive was away or the app ended without
 /// closing. A failure only leaves the files for the next time.
 pub fn bin_removed_media(app: &App) {
+    // It could bring one of these files to another game meanwhile.
+    app.looking.stop();
     let binned = app.read(|vault| Ok(engine::manage::bin_removed_media(vault)?));
     if let Err(error) = binned
         && error.kind != "refused"

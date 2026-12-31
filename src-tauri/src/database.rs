@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
 #[derive(Debug, Serialize)]
 pub struct GameDatabase {
@@ -232,6 +232,14 @@ pub fn set_database_order(app: &App, ids: Vec<String>) -> Result<()> {
     Ok(database_files::set_order(&vault, &path(app), &ids)?)
 }
 
+/// Stops recognition, which reads the databases, and lets no lookup fill details from them until
+/// the answer is dropped: Windows neither removes nor replaces a file that is open. Filling
+/// takes moments, so it is waited for.
+fn close_databases(app: &App) -> MutexGuard<'_, ()> {
+    app.hashing.stop();
+    lock(&app.looking.databases)
+}
+
 /// Removes a database. Games keep their titles, matches and details.
 pub fn remove_database(app: &Arc<App>, id: String) -> Result<()> {
     // An import, a scan and Fill in details read the databases, and Windows doesn't remove a
@@ -242,8 +250,8 @@ pub fn remove_database(app: &Arc<App>, id: String) -> Result<()> {
             return remove_game_database(app);
         }
         let folder = added(app)?;
-        // Recognition reads them too. It goes on without this one.
-        app.hashing.stop();
+        // Recognition goes on without this one.
+        let _closed = close_databases(app);
         let done = database_files::remove(&folder, &id);
         app.library_changed();
         crate::import::recognise_games(app);
@@ -464,8 +472,7 @@ pub fn add_database_file(
     let mut prepared = prepared.ok_or_else(|| refused("Choose the database file again."))?;
     let downloaded = prepared.take_downloaded();
     let folder = added(app)?;
-    // Recognition reads the databases, and Windows doesn't replace a file that is open.
-    app.hashing.stop();
+    let _closed = close_databases(app);
     let done = database_files::add(prepared, &folder, &systems, replaces.as_deref());
     // The database is in: without this the app only can't say when its lists change.
     if done.is_ok()
@@ -518,10 +525,9 @@ pub fn forget_database_file(app: &App) -> Result<()> {
     Ok(())
 }
 
-/// Recognition reads the database, and Windows doesn't replace a file that is open. It goes on
-/// afterwards, also when nothing was replaced.
+/// Recognition goes on afterwards, also when nothing was replaced.
 fn replace(app: &Arc<App>, work: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
-    app.hashing.stop();
+    let _closed = close_databases(app);
     let done = work(&path(app));
     look_up_now(app);
     done

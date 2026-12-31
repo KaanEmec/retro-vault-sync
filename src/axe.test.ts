@@ -276,6 +276,38 @@ test('needs attention', async () => {
   await expectClean('in order')
 })
 
+test('find artwork and details', async () => {
+  const { user, world } = await openApp({
+    arrange: (world) => {
+      world.gameDatabase = true
+      world.siteWait = '2026-12-31T18:00:00Z'
+    },
+  })
+  app.go({ name: 'find', games: [3, 5, 7, 8, 26], scope: 'ticked' })
+  await heading('What should be looked up?')
+  await expectClean('what to look for')
+  await click(user, 'Start looking up')
+  await dialog()
+  await expectClean('what is sent')
+  await click(user, 'Allow')
+  await heading('Waiting for libretro thumbnails')
+  await expectClean('a site asked to wait')
+  await click(user, 'Stop')
+  await heading('Lookup stopped')
+  await expectClean('stopped')
+  world.siteWait = null
+  await click(user, 'Continue')
+  await heading('5 games looked up')
+  for (const title of ['Echo Run', 'Ion Racer', 'Night Ferry', 'Moon Glider']) {
+    await click(user, new RegExp(`^${title}`))
+    await screen.findByRole('region', { name: title })
+    await expectClean(title)
+  }
+  await click(user, 'Undo this lookup')
+  await screen.findByText('Lookup undone', { selector: 'b' })
+  await expectClean('undone')
+})
+
 test('a picture that fits no game', async () => {
   const side = { text: 'stray.png', field: null, fileId: 210, source: 'OLD CARD' }
   const { user } = await openApp({

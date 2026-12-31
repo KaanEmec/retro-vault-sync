@@ -6,7 +6,6 @@ use std::{fs, thread};
 use formats::model::{Field, SourceEntry};
 
 use super::*;
-use crate::catalog::MIGRATIONS;
 use crate::testing;
 use crate::vault::Vault;
 
@@ -496,15 +495,7 @@ fn an_older_catalog_gets_the_queues_of_sources() {
     let root = vault.root().to_path_buf();
     drop(vault);
     let catalog = rusqlite::Connection::open(root.join(crate::catalog::FILE_NAME)).unwrap();
-    // Back to the version before the queues, without the tables of that step and later ones.
-    let at = MIGRATIONS.iter().position(|step| step.contains("CREATE TABLE online_queue")).unwrap();
-    for step in &MIGRATIONS[at..] {
-        for table in step.split("CREATE TABLE ").skip(1) {
-            let name = table.split_whitespace().next().unwrap();
-            catalog.execute_batch(&format!("DROP TABLE {name};")).unwrap();
-        }
-    }
-    catalog.pragma_update(None, "user_version", at as i64).unwrap();
+    testing::back_to_before(&catalog, "CREATE TABLE online_queue");
     drop(catalog);
 
     let vault = Vault::open(&root).unwrap();

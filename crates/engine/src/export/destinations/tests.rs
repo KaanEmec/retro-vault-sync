@@ -1,6 +1,5 @@
 use super::*;
 use crate::backup;
-use crate::catalog::MIGRATIONS;
 use crate::catalog::edits::Edit;
 use crate::export::journal::begin;
 use crate::export::place::Part;
@@ -95,16 +94,8 @@ fn an_export_of_a_vault_from_before_remembered_destinations_can_be_remembered_an
     let root = vault.root().to_path_buf();
     drop(vault);
     let old = Connection::open(root.join("library.sqlite")).unwrap();
-    // Back to the version before destinations, without the tables of that step and later ones.
-    let at = MIGRATIONS.iter().position(|step| step.contains("CREATE TABLE destinations")).unwrap();
-    for step in &MIGRATIONS[at..] {
-        for table in step.split("CREATE TABLE ").skip(1) {
-            let name = table.split_whitespace().next().unwrap();
-            old.execute_batch(&format!("DROP TABLE {name};")).unwrap();
-        }
-    }
+    crate::testing::back_to_before(&old, "CREATE TABLE destinations");
     old.execute_batch("UPDATE operations SET plan = json_remove(plan, '$.token');").unwrap();
-    old.pragma_update(None, "user_version", at as i64).unwrap();
     drop(old);
 
     let vault = Vault::open(&root).unwrap();

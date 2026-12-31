@@ -286,11 +286,11 @@ fn accepted(matched: &Match) -> Match {
 }
 
 impl Catalog {
-    /// Whether a question about this subject was asked, whatever its answer.
-    pub(crate) fn is_asked(&self, subject: &str) -> Result<bool> {
+    /// The question about this subject, if it was asked, whatever its answer.
+    pub(crate) fn asked(&self, subject: &str) -> Result<Option<i64>> {
         let found: Vec<i64> =
-            self.rows("SELECT 1 FROM questions WHERE subject = ?1", [subject], |r| r.get(0))?;
-        Ok(!found.is_empty())
+            self.rows("SELECT id FROM questions WHERE subject = ?1", [subject], |r| r.get(0))?;
+        Ok(found.first().copied())
     }
 
     pub fn question(&self, id: i64) -> Result<Option<Question>> {
@@ -333,6 +333,7 @@ impl Catalog {
             |r| r.get(0),
         )?;
         if let Some(&media) = known.first() {
+            self.brought_too(release, new)?;
             return Ok(media);
         }
         let media = self.add_media(release, new)?;
