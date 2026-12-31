@@ -894,17 +894,21 @@ export interface ExportPlan {
 export interface ExportUpdate {
   /** The remembered destination's name. */
   destination: string
-  /** Games that are there already and get a new or changed file. */
+  /** Games that aren't there yet. */
+  addedGames: number
+  /** Games that are there and change, also only in a list or by a new place. */
   changedGames: number
-  /** Games that the card's record lists and that are no longer chosen. They stay until the
-   *  person says yes. */
-  noLongerChosen: GoneGame[]
+  /** Games with files there that nothing chosen needs: no longer chosen, or left at an old
+   *  place. They stay until the person says yes. */
+  leftOver: GoneGame[]
 }
 
 export interface GoneGame {
   id: number
   title: string
   system: string
+  /** Still chosen, and the files are at an old place. */
+  chosen: boolean
   /** Files that go with a yes. */
   files: number
   /** Files that someone changed there. They stay. */

@@ -109,11 +109,13 @@ pub struct ExportPlan {
 pub struct ExportUpdate {
     /// The remembered destination's name.
     pub destination: String,
-    /// Games that are there already and get a new or changed file.
+    /// Games that aren't there yet.
+    pub added_games: usize,
+    /// Games that are there and change, also only in a list or by a new place.
     pub changed_games: usize,
-    /// Games that the card's record lists and that are no longer chosen. They stay until the
-    /// person says yes.
-    pub no_longer_chosen: Vec<GoneGame>,
+    /// Games with files there that nothing chosen needs: no longer chosen, or left at an old
+    /// place. They stay until the person says yes.
+    pub left_over: Vec<GoneGame>,
 }
 
 #[derive(Debug, Serialize)]
@@ -122,6 +124,8 @@ pub struct GoneGame {
     pub id: i64,
     pub title: String,
     pub system: String,
+    /// Still chosen, and the files are at an old place.
+    pub chosen: bool,
     /// Files that go with a yes.
     pub files: usize,
     /// Files that someone changed there. They stay.
@@ -329,14 +333,16 @@ fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate
         id: game.release,
         title: game.title.clone(),
         system: game.system.clone(),
+        chosen: game.chosen,
         files: game.files.len(),
         changed: game.changed.iter().map(|path| plan.places.shown(path)).collect(),
         remove: game.remove,
     });
     Ok(ExportUpdate {
         destination: vault.catalog.destination(update.destination)?.name,
-        changed_games: plan.changed().len(),
-        no_longer_chosen: gone.collect(),
+        added_games: plan.added.len(),
+        changed_games: plan.changed.len(),
+        left_over: gone.collect(),
     })
 }
 
