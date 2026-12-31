@@ -284,7 +284,7 @@ fn name_there<'a>(
         let tag = folder_tag(there).1;
         tag.eq_ignore_ascii_case(folder_tag(folder.name).1)
     };
-    // Cannoli knows only the bare tag.
+    // A launcher with bare tags reads no folder with a name before it.
     let has_name = target.writer == Writer::Minui && folder.name.ends_with(')');
     let tagged = || there.iter().find(same_tag).filter(|_| has_name);
     folder.former_names().find_map(find).or_else(tagged).map(String::as_str)
