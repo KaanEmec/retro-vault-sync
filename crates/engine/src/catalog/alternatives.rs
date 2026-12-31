@@ -22,10 +22,10 @@ pub struct ValueAlternative {
     pub provided: Option<Provided>,
 }
 
-/// A link of a picture, video or manual to its game, as Undo puts it back.
+/// A link of a picture, video or manual to its game, as Undo puts it back. It gets a new id:
+/// another link may have taken the old one meanwhile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct MediaLink {
-    id: i64,
     release: i64,
     file: i64,
     kind: MediaType,
@@ -33,6 +33,8 @@ pub(super) struct MediaLink {
     language: Option<String>,
     disc: Option<u32>,
     source: Option<i64>,
+    is_main: bool,
+    chosen: bool,
 }
 
 impl Catalog {
@@ -157,12 +159,11 @@ impl Catalog {
     pub fn remove_media(&self, media: i64) -> Result<i64> {
         self.batch(|| {
             let found = self.rows(
-                "SELECT id, release_id, file_id, kind, region, language, disc, source_id
-                 FROM media WHERE id = ?1",
+                "SELECT release_id, file_id, kind, region, language, disc, source_id, is_main,
+                   chosen FROM media WHERE id = ?1",
                 [media],
                 |r| {
                     Ok(MediaLink {
-                        id: r.get("id")?,
                         release: r.get("release_id")?,
                         file: r.get("file_id")?,
                         kind: named(r, "kind", MediaType::parse)?,
@@ -170,13 +171,14 @@ impl Catalog {
                         language: r.get("language")?,
                         disc: r.get("disc")?,
                         source: r.get("source_id")?,
+                        is_main: r.get("is_main")?,
+                        chosen: r.get("chosen")?,
                     })
                 },
             )?;
             let Some(link) = found.into_iter().next() else {
                 return Err(Error::Invalid(format!("there is no media {media}")));
             };
-            let main = self.main_media(link.release, link.kind)?;
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
             self.ensure_main_media(link.release, link.kind)?;
             self.execute(
@@ -185,11 +187,7 @@ impl Catalog {
             )?;
             self.touch(&[link.release]);
             let release = link.release;
-            let before = Before {
-                main_media: vec![(release, link.kind, main)],
-                removed_media: vec![link],
-                ..Before::default()
-            };
+            let before = Before { removed_media: vec![link], ..Before::default() };
             self.remember("remove_media", &before)?;
             Ok(release)
         })
@@ -210,19 +208,18 @@ impl Catalog {
         Ok(!found.is_empty())
     }
 
-    /// Puts back what [`Catalog::remove_media`] and [`Catalog::remove_value`] deleted. The main
-    /// file of a kind follows from `main_media` of the same change.
+    /// Puts back what [`Catalog::remove_media`] and [`Catalog::remove_value`] deleted, a main
+    /// file as the main one again.
     pub(super) fn restore_removed(
         &self,
         media: &[MediaLink],
         values: &[(i64, Field, String)],
     ) -> Result<()> {
         for link in media {
-            self.execute(
-                "INSERT INTO media (id, release_id, file_id, kind, region, language, disc, source_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            let id = self.insert(
+                "INSERT INTO media (release_id, file_id, kind, region, language, disc, source_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 (
-                    link.id,
                     link.release,
                     link.file,
                     link.kind.as_str(),
@@ -232,6 +229,9 @@ impl Catalog {
                     link.source,
                 ),
             )?;
+            if link.is_main {
+                self.set_main_media(link.release, link.kind, Some((id, link.chosen)))?;
+            }
             self.execute(
                 "DELETE FROM removed_media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
                 (link.release, link.file, link.kind.as_str()),
@@ -609,10 +609,12 @@ mod tests {
         assert_eq!((change.action.as_str(), change.games), ("remove_media", 1));
 
         undo(&catalog);
-        assert_eq!(catalog.main_media(id, MediaType::Cover).unwrap(), Some((first, true)));
-        assert_eq!(catalog.releases(&[id]).unwrap()[0].media.len(), 2);
+        let back = catalog.releases(&[id]).unwrap().remove(0).media;
+        assert_eq!(back.len(), 2);
+        assert_eq!((back[0].file.id, back[0].is_main, back[0].chosen), (file, true, true));
         assert!(!catalog.is_removed_media(id, file, MediaType::Cover).unwrap());
     }
+
     #[test]
     fn the_persons_own_value_stays_an_alternative_when_another_is_chosen() {
         let (catalog, id) = orbit();
@@ -645,6 +647,24 @@ mod tests {
         assert_eq!((counts.changes, counts.own), (vec![id], vec![]));
         let listed: Vec<String> = values(&catalog, id).into_iter().map(|(v, ..)| v).collect();
         assert!(listed.contains(&"Action".to_string()), "the cache's value stays: {listed:?}");
+    }
+
+
+    #[test]
+    fn undoing_a_removal_after_another_picture_was_added_keeps_both() {
+        let (catalog, id) = orbit();
+        let other = catalog.add_release(&game("snes", "Comet")).unwrap();
+        let link = |game: i64, name: &str| {
+            let path = format!("media/snes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            catalog.add_media(game, &media(file, MediaType::Cover)).unwrap()
+        };
+        let (_, newest) = (link(id, "one"), link(id, "two"));
+        catalog.remove_media(newest).unwrap();
+        link(other, "comet");
+        undo(&catalog);
+        let count = |game| catalog.releases(&[game]).unwrap()[0].media.len();
+        assert_eq!((count(id), count(other)), (2, 1));
     }
 
 
