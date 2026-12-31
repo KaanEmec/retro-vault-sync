@@ -8,6 +8,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `products.toml` | Signs of products the app recognises but can't write for |
 | `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
+| `library-systems.tsv` | What OpenEmu and Lutris call a console in their databases, with the vault's console for each. `note` says why `system` is empty: then the game file decides |
 | `launchbox/*.tsv` | LaunchBox's platforms, image types and region folders, with the vault's console, kind and region for each. [LaunchBox tables](#launchbox-tables) explains them |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 

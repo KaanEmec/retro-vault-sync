@@ -70,6 +70,15 @@ The image types are the constants of `ImageTypes` in LaunchBox's plugin API (htt
 | litebox | https://github.com/nixxou/Litebox | b58e3b451fee22c728a7bbfbfa8a7275b5d84e63 | none stated |
 | pegasus-frontend | https://github.com/mmatyas/pegasus-frontend | 3702598cf973c9573645b0ea732abad004427dc3 | GPL-3.0 |
 
+## OpenEmu and Lutris
+
+`library-systems.tsv` and `folders/openemu.tsv` were written by hand. Only facts are taken: names of consoles, file types and emulators. They come from the `Info.plist` files in `OpenEmu/SystemPlugins` and from `platforms` in `lutris/runners`. Which vault console each one means is our own.
+
+| Source | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| openemu | https://github.com/OpenEmu/OpenEmu | 1d205104640d8410659d321809889cbfd06b99a9 | BSD-3-Clause |
+| lutris | https://github.com/lutris/lutris | 1e69cc044cb0b1b38b85866345899c7ca222e73a | GPL-3.0 |
+
 ## Consoles and folders
 
 `systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.
