@@ -686,13 +686,18 @@ pub fn recognise_games(app: &Arc<App>) {
     if app.download.is_running() {
         return;
     }
+    // Claimed before the thread begins, so that Fill in details can't miss it.
+    let stop = match app.hashing.claim("recognise") {
+        Ok(stop) => stop,
+        Err(error) => return log::failure(app, "recognising games", &error),
+    };
     let app = app.clone();
     thread::spawn(move || {
-        let done = app.hashing.run("recognise", |stop| {
+        let done = app.hashing.run_claimed(stop, |stop| -> Result<()> {
             let vault = app.vault()?;
             Ok(engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?)
         });
-        match done.and_then(|done| done) {
+        match done {
             Ok(()) => app.library_changed(),
             // The vault was closed meanwhile.
             Err(error) if matches!(error.kind, "cancelled" | "refused") => {}

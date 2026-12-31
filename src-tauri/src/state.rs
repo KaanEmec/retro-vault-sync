@@ -161,6 +161,13 @@ impl Job {
     /// Runs `work` with a stop sign. The same work again replaces what runs, such as a new
     /// scan. Different work is refused.
     pub fn run<T>(&self, name: &'static str, work: impl FnOnce(&AtomicBool) -> T) -> Result<T> {
+        let stop = self.claim(name)?;
+        Ok(self.run_claimed(stop, work))
+    }
+
+    /// The first half of [`Job::run`]: from now on the work counts as running, also before
+    /// another thread begins it with [`Job::run_claimed`].
+    pub fn claim(&self, name: &'static str) -> Result<Arc<AtomicBool>> {
         let stop = Arc::new(AtomicBool::new(false));
         {
             let mut current = lock(&self.current);
@@ -172,9 +179,13 @@ impl Job {
             }
             *current = Some((name, stop.clone()));
         }
+        Ok(stop)
+    }
+
+    pub fn run_claimed<T>(&self, stop: Arc<AtomicBool>, work: impl FnOnce(&AtomicBool) -> T) -> T {
         let _running = lock(&self.running);
         let _turn = Turn { job: self, stop: stop.clone() };
-        Ok(work(&stop))
+        work(&stop)
     }
 
     pub fn is_running(&self) -> bool {
