@@ -162,6 +162,8 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
                 fits |= probe.check(sign, root, &mut found);
             }
         }
+        // The settings of a launcher in the home folder say nothing about the other folders there.
+        found.is_weak |= product.weak && level > 0;
         // One console folder in a folder of other things isn't a library that starts there.
         if fits && !(found.is_weak && level > 0 && consoles_in(probe, root).len() < 2) {
             all.push(found);

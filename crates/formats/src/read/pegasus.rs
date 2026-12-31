@@ -176,15 +176,20 @@ impl<'a> Reader<'a> {
     /// one of another computer leads to the longest end of it that is below the chosen folder.
     fn here(&mut self, settings: &Path, written: &str) -> Option<PathBuf> {
         if !pegasus::is_whole(written) {
-            return self.files.find(settings, &written.replace('\\', "/"));
+            return self.inside(&plain(&settings.join(written.replace('\\', "/")))?);
         }
-        let own = self.on_this_computer(written);
+        let own = self.inside(Path::new(written));
         own.or_else(|| self.files.find_device(&self.found.root, written))
     }
 
-    fn on_this_computer(&mut self, whole: &str) -> Option<PathBuf> {
-        self.bases.iter().find_map(|base| {
-            self.files.find(base, Path::new(whole).strip_prefix(base).ok()?.to_str()?)
+    /// A file or folder in one of the `bases`, spelled as on the disk. Nothing else is looked for
+    /// on the disk, because asking about a path on a server contacts that server.
+    fn inside(&mut self, path: &Path) -> Option<PathBuf> {
+        let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+        let wanted = lower(path);
+        self.bases.iter().filter(|base| wanted.starts_with(lower(base))).find_map(|base| {
+            let below: PathBuf = path.components().skip(base.components().count()).collect();
+            self.files.find(base, below.to_str()?)
         })
     }
 
@@ -209,8 +214,11 @@ impl<'a> Reader<'a> {
             files.iter().flat_map(|file| file.metadata.games().map(move |game| (file, game)));
         // A file belongs to the entry that leads to it. The others only look like it, such as a
         // whole path on another drive.
-        let is_guess = |(_, game): &(&File, Game)| !game.files().any(|f| folder.join(f).exists());
-        let (guesses, sure): (Vec<_>, Vec<_>) = games.partition(is_guess);
+        let leads_there = |(_, game): &(&File, Game)| {
+            let mut paths = game.files().filter_map(|written| plain(&folder.join(written)));
+            paths.any(|path| self.inside(&path).is_some() && path.exists())
+        };
+        let (sure, guesses): (Vec<_>, Vec<_>) = games.partition(leads_there);
         for (file, game) in sure.into_iter().chain(guesses) {
             self.game(folder, file, game, &mut artwork);
         }
@@ -341,12 +349,9 @@ impl<'a> Reader<'a> {
 
     /// What a metadata file names, spelled as on the disk.
     fn file(&mut self, folder: &Path, written: &str) -> Option<PathBuf> {
-        let there = match pegasus::is_whole(written) {
-            true => self.on_this_computer(written),
-            false => self.files.find(folder, written),
-        };
-        let mut seen = pegasus::seen_from(&file_name(folder), written).into_iter();
-        there.or_else(|| seen.find_map(|file| self.files.find(folder, &file)))
+        let seen = pegasus::seen_from(&file_name(folder), written);
+        let mut ways = std::iter::once(written.to_string()).chain(seen);
+        ways.find_map(|file| self.inside(&plain(&folder.join(file))?))
     }
 
     /// The entry for a file in one of the console folders.

@@ -170,7 +170,8 @@ pub(crate) fn seen_from(folder: &str, written: &str) -> Vec<String> {
     }
     let same = |(a, b): (&&str, &&str)| a.eq_ignore_ascii_case(b);
     let folder: Vec<&str> = folder.split('/').collect();
-    let parts: Vec<&str> = slashed.split('/').collect();
+    let is_name = |part: &&str| !matches!(*part, "" | ".");
+    let parts: Vec<&str> = slashed.split('/').filter(is_name).collect();
     let after = (folder.len()..parts.len())
         .filter(|&end| parts[end - folder.len()..end].iter().zip(&folder).all(same));
     after.map(|end| parts[end..].join("/")).collect()

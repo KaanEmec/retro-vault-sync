@@ -181,6 +181,26 @@ fn pegasus_beside_another_launcher_is_named_only_for_its_settings() {
 }
 
 #[test]
+fn the_settings_of_pegasus_in_the_home_folder_claim_nothing_else_there() {
+    for settings in
+        ["AppData/Local/pegasus-frontend/game_dirs.txt", ".config/pegasus-frontend/game_dirs.txt"]
+    {
+        for (chosen, inside, product) in [
+            ("Downloads/Old", "psx/", "folders"),
+            ("Desktop/snes", "Orbit.sfc", "folders"),
+            ("Card", "roms/snes/gamelist.xml", "gamelists"),
+            ("Batocera", "system/batocera.conf", "batocera"),
+        ] {
+            let home = library(&[settings, &format!("{chosen}/{inside}")]);
+            let (taken, others) = readable(&home.path().join(chosen));
+            assert_eq!((&*taken.product, products(&others)), (product, vec![]), "{chosen}");
+        }
+        // The home folder itself is still Pegasus's.
+        assert_eq!(readable(library(&[settings]).path()).0.product, "pegasus");
+    }
+}
+
+#[test]
 fn a_drive_name_identifies_a_card() {
     for (volume, expected) in [
         ("EASYROMS", vec!["arkos", "darkos"]),

@@ -54,8 +54,8 @@ pub enum WriteError {
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
 /// Codes of the notes: `emulator-left-out`, `not-started`, `other-collection`, `other-list`,
-/// `own-command`, `settings-file-missing`, `shared-entry`, `shared-picture`, `shared-title`,
-/// `title-shortened`, `unused-user-data`, `value-left-out`.
+/// `other-path`, `own-command`, `settings-file-missing`, `shared-entry`, `shared-picture`,
+/// `shared-title`, `title-shortened`, `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
     root_on_device: Option<&str>,

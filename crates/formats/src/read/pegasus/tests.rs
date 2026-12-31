@@ -324,6 +324,30 @@ fn a_whole_path_takes_no_game_from_the_entry_that_leads_to_it() {
     assert!(twice.len() == 1 && twice[0].starts_with("Old drive"), "{twice:?}");
 }
 
+/// The other one is there on this computer, but nobody chose its folder.
+#[test]
+fn a_backup_on_this_computer_takes_no_game_either() {
+    let backup = library(&[("snes/Tide.sfc", "old")]);
+    let old = backup.path().join("snes/Tide.sfc");
+    let list = format!(
+        "game: Backup\nfile: {}\n\ngame: Tide\nfile: Tide.sfc\n\n\
+         game: Orbit\nfile: /storage/1/roms//./snes/Orbit.sfc\n",
+        old.display()
+    );
+    let dir = library(&[
+        ("roms/snes/metadata.pegasus.txt", &list),
+        ("roms/snes/Tide.sfc", "1"),
+        ("roms/snes/Orbit.sfc", "2"),
+    ]);
+    let library = read(dir.path());
+    assert_eq!(keys(&library), ["snes/Orbit.sfc", "snes/Tide.sfc"]);
+    let tide = entry(&library, "snes/Tide.sfc");
+    assert_eq!(field(tide, Field::Title), "Tide");
+    assert_eq!(tide.path, dir.path().join("roms/snes/Tide.sfc"));
+    let twice = notes(&library, "entry-twice");
+    assert!(twice.len() == 1 && twice[0].starts_with("Backup"), "{twice:?}");
+}
+
 /// Pegasus takes the name from the list, so this is what it shows.
 #[test]
 fn artwork_below_the_name_in_the_list_belongs_to_the_game() {

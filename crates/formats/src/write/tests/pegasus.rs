@@ -101,6 +101,28 @@ fn a_new_game_below_another_collection_too_is_named() {
     assert_eq!(codes(&rendered), [""; 0]);
 }
 
+/// A link or a mapped drive can lead to our file, which the export doesn't see.
+#[test]
+fn an_entry_that_only_ends_like_a_game_of_ours_gets_one_note() {
+    let entry = |file: &str| format!("\ngame: Theirs\nfile: {file}\n");
+    let list = |files: &[&str]| {
+        let entries = files.iter().map(|file| entry(file)).collect::<String>();
+        format!("collection: Super Nintendo\n{entries}")
+    };
+    let games = [titled("Orbit.sfc", "Orbit"), titled("Tide.sfc", "Tide")];
+    let mut card = Card::with(&[(LIST, &list(&["E:/Games/snes/orbit.sfc", "/mnt/snes/Tide.sfc"]))]);
+    let rendered = card.update("pegasus", None, &games);
+    assert_eq!(codes(&rendered), ["other-path"]);
+    let text = &rendered.notes[0].text;
+    assert!(text.contains("names E:/Games/snes/orbit.sfc and 1 more,"), "{text}");
+    // Ours, a game of another console, and a file of its own that is there.
+    let hack = "/storage/1/roms/snes/hacks/snes/Tide.sfc";
+    let theirs = list(&["/storage/1/roms/./snes/Orbit.sfc", "E:/Games/nes/Tide.sfc", hack]);
+    let mut card = Card::with(&[(LIST, &theirs), ("roms/snes/hacks/snes/Tide.sfc", "")]);
+    assert_eq!(codes(&card.update("pegasus", None, &games)), [""; 0]);
+    assert_eq!(card.text(LIST).matches("Orbit.sfc").count(), 1);
+}
+
 /// Before the export too, because nothing starts without it.
 #[test]
 fn the_person_hears_about_the_launch_line_before_the_export() {

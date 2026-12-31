@@ -29,7 +29,7 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
         files: out.destination.files,
         tells_capitals_apart: (out.destination.read)(&in_capitals).is_none(),
     };
-    let Ok(Merged { bytes, joined, also_in }) =
+    let Ok(Merged { bytes, joined, also_in, lookalikes }) =
         pegasus::render(target, &folder, &collection, games, old.as_deref(), &drive)
     else {
         return out.leave_alone(path);
@@ -46,6 +46,17 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
             also_in.join(" and ")
         );
         out.note("other-collection", &folder, games[0], text);
+    }
+    if let Some(file) = lookalikes.first() {
+        let more = match lookalikes.len() {
+            1 => String::new(),
+            count => format!(" and {} more", count - 1),
+        };
+        let text = format!(
+            "The list names {file}{more}, which can be the same file as a game here. The export \
+             can't tell and leaves such entries as they are, so Pegasus may show a game twice."
+        );
+        out.note("other-path", &folder, games[0], text);
     }
     let mut named: HashMap<String, &str> = HashMap::new();
     for (name, other) in &others {

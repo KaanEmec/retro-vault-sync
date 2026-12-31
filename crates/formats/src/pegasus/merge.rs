@@ -2,10 +2,10 @@
 
 use super::{
     Entry, Game, KEYS, Metadata, asset, asset_key, console, entry, file_in, is_whole, lines,
-    one_line, parse, value,
+    one_line, parse, seen_from, value,
 };
 use crate::model::{ExportGame, Field};
-use crate::paths::{self, file_stem};
+use crate::paths::{self, file_name, file_stem};
 use crate::rules::Target;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -26,6 +26,8 @@ pub struct Merged {
     /// The collections besides that of the console that new games are in, because Pegasus puts a
     /// game into every collection above it.
     pub also_in: Vec<String>,
+    /// Files that end like one of ours, whose entries stay as they are.
+    pub lookalikes: Vec<String>,
 }
 
 /// What the export root is on.
@@ -122,6 +124,20 @@ pub fn render(
             None => added.push(new_game(target, folder, game)),
         }
     }
+    // A link or a mapped drive can lead to our file, and nothing here tells.
+    let is_lookalike = |written: &&str| {
+        let is_ours = |file: &str| ours_in_lower.contains(&file.to_lowercase());
+        let mut seen = seen_from(file_name(folder), written).into_iter();
+        let ends_like_ours =
+            seen.any(|file| paths::resolve(folder, &file).is_some_and(|file| is_ours(&file)));
+        let is_another = |file: String| !is_ours(&file) && drive.finds(&file);
+        is_whole(written)
+            && ends_like_ours
+            && !file_in(folder, written, is_known).is_some_and(is_another)
+    };
+    let left = known.iter().enumerate().filter(|(index, _)| !taken.contains(index));
+    let left = left.flat_map(|(_, game)| game.files().collect::<Vec<_>>());
+    let lookalikes = left.filter(is_lookalike).map(String::from).collect();
     let end = old.split('\n').count() - usize::from(old.ends_with('\n') || old.is_empty());
     let mut also_in = Vec::new();
     if let Some(game) = games.first().filter(|_| !added.is_empty()) {
@@ -143,7 +159,7 @@ pub fn render(
         }
     }
     let bytes = [mark.as_bytes(), &edits.apply(old)].concat();
-    Ok(Merged { bytes, joined, also_in })
+    Ok(Merged { bytes, joined, also_in, lookalikes })
 }
 
 /// The first line of the comments that belong to the collection at this line: those right above
