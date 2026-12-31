@@ -52,7 +52,6 @@ genre = { name = "genre" }
 players = { name = "players" }
 release_date = { name = "releasedate", changed = "a missing month or day becomes the first" }
 rating = { name = "rating" }
-region = { name = "region", changed = "a region that Recalbox has no code for is left out" }
 favorite = { name = "favorite" }
 hidden = { name = "hidden" }
 play_count = { name = "playcount" }
@@ -60,6 +59,12 @@ play_time = { name = "timeplayed" }
 last_played = { name = "lastplayed" }
 emulator = { name = "emulator", changed = "only an emulator and core that Recalbox lists for the console are used" }
 core = { name = "core", changed = "only an emulator and core that Recalbox lists for the console are used" }
+
+[fields.region]
+name = "region"
+changed = "a region that Recalbox 9 has no code for is left out"
+# `Regions.cpp` of 9.2.3 has the codes ar, at, be, ch, hk, ie, mx, sg, tw, ua and za commented out.
+unknown = ["Argentina", "Austria", "Belgium", "Switzerland", "Hong Kong", "Ireland", "Mexico", "Singapore", "Taiwan", "Ukraine", "South Africa"]
 
 # The share names the version that last started from it. Without that file each version fits.
 # A list with a file for favourites beside it comes from 10.0 or later.
