@@ -125,13 +125,17 @@ pub(crate) const MIGRATIONS: &[&str] = &[
      ) WITHOUT ROWID;
      CREATE INDEX online_misses_until ON online_misses(until);",
     // What each remembered destination showed of a game when its changes were last brought
-    // back, so that what was played there is added once. Empty where it can't give it back.
+    // back, so that what was played there is added once and a change is told from the vault's.
+    // Empty where it can't give it back. `exported_title` is the title the next export writes.
     "CREATE TABLE destination_seen (
        destination_id INTEGER NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
        release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
        favorite INTEGER,
        play_count INTEGER,
        play_time INTEGER,
+       last_played TEXT,
+       title TEXT,
+       exported_title TEXT,
        PRIMARY KEY (destination_id, release_id)
      ) WITHOUT ROWID;
      CREATE INDEX destination_seen_release ON destination_seen(release_id);",

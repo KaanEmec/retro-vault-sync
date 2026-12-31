@@ -1,10 +1,11 @@
 use super::*;
 use crate::catalog::edits::Edit;
-use crate::catalog::questions::QuestionState;
+use crate::catalog::questions::{Question, QuestionState};
 use crate::export::destinations::remember_export;
 use crate::export::testing::{on_device, one_file, planned, whole, write};
 use crate::testing::vault;
 use fixtures::Snapshot;
+use rusqlite::Connection;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -91,7 +92,7 @@ fn changes_back_a_favourite_set_on_the_handheld_is_in_the_vault_after_an_update(
     let card = remembered();
     play(&card.card, LIST, "Kite.gba", "favorite", "true");
     let brought = card.update();
-    assert_eq!((brought.favourites, brought.played, brought.titles), (1, 0, 0));
+    assert_eq!((brought.favourites, brought.played, brought.questions), (1, 0, 0));
     assert_eq!(card.shown(card.kite, Field::Favorite).as_deref(), Some("true"));
     assert!(card.vault.catalog.field(card.kite, Field::Favorite).unwrap().is_personal());
     assert_eq!(card.shown(card.orbit, Field::Favorite), None);
@@ -180,21 +181,21 @@ fn changes_back_an_edited_title_in_the_vault_is_never_replaced_without_a_questio
     card.vault.catalog.edit(&[card.kite], Field::Title, &Edit::Set("My Kite".into())).unwrap();
     // The card still shows the title from before the edit. The export made it, so it is no
     // change.
-    assert_eq!(card.bring().titles, 0);
+    assert_eq!(card.bring().questions, 0);
     card.update();
     assert!(card.list().contains("<name>My Kite</name>"), "{}", card.list());
 
     play(&card.card, LIST, "Kite.gba", "name", "Kite DX");
     play(&card.card, LIST, "Orbit.gba", "name", "Orbit Deluxe");
-    assert_eq!(card.bring().titles, 2);
+    assert_eq!(card.bring().questions, 2);
     assert_eq!(card.shown(card.kite, Field::Title).as_deref(), Some("My Kite"));
     assert_eq!(card.shown(card.orbit, Field::Title).as_deref(), Some("Orbit"));
     // The same title is asked about once.
-    assert_eq!(card.bring().titles, 0);
+    assert_eq!(card.bring().questions, 0);
 
     let asked = card.vault.catalog.questions(QuestionState::Open).unwrap();
     let kite = asked.iter().find(|question| question.release == Some(card.kite)).unwrap();
-    assert_eq!(kite.group, DESTINATION_TITLE);
+    assert_eq!(kite.group, DESTINATION_CHANGE);
     card.vault.catalog.answer(&[kite.id], QuestionState::Accepted).unwrap();
     let title = card.vault.catalog.field(card.kite, Field::Title).unwrap();
     assert_eq!((title.shown(), title.imported.as_deref()), (Some("Kite DX"), Some("Kite")));
@@ -210,7 +211,7 @@ fn changes_back_a_title_that_the_export_shortened_is_no_change() {
     let map = fs::read_to_string(card.card.join("Roms/Game Boy Advance (GBA)/map.txt"));
     assert!(map.as_ref().is_ok_and(|map| map.contains("Kite") && !map.contains(long)), "{map:?}");
     let brought = card.bring();
-    assert_eq!(brought.titles, 0);
+    assert_eq!(brought.questions, 0);
     let cannot = [Field::Favorite, Field::PlayCount, Field::PlayTime, Field::LastPlayed];
     assert_eq!(brought.cannot, cannot);
 }
@@ -290,4 +291,102 @@ fn changes_back_names_a_list_that_cant_be_read_and_takes_nothing_from_it() {
     assert_eq!(brought.unreadable.len(), 1, "{brought:?}");
     assert!(brought.unreadable[0].ends_with("gamelist.xml"), "{brought:?}");
     assert_eq!(card.vault.catalog.last_change().unwrap(), None);
+}
+
+impl Card {
+    fn open_questions(&self) -> Vec<Question> {
+        self.vault.catalog.questions(QuestionState::Open).unwrap()
+    }
+
+    /// The catalog as another program sees it.
+    fn catalog(&self) -> Connection {
+        Connection::open(self.vault.root().join("library.sqlite")).unwrap()
+    }
+
+    fn undo(&self) {
+        let change = self.vault.catalog.last_change().unwrap().unwrap();
+        crate::manage::undo(&self.vault, change.id).unwrap();
+    }
+}
+
+#[test]
+fn changes_back_a_title_edited_again_after_the_export_is_no_question() {
+    let card = remembered();
+    let edit = |title: &str| {
+        card.vault.catalog.edit(&[card.kite], Field::Title, &Edit::Set(title.into())).unwrap()
+    };
+    edit("Kite B");
+    card.update();
+    edit("Kite C");
+    card.bring();
+    assert_eq!(card.open_questions(), []);
+    // The same without an update in between: the card still shows what the export wrote first.
+    edit("Kite D");
+    card.bring();
+    assert_eq!(card.open_questions(), []);
+    assert_eq!(card.shown(card.kite, Field::Title).as_deref(), Some("Kite D"));
+}
+
+#[test]
+fn changes_back_undone_takes_back_the_last_time_played_and_its_questions() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "lastplayed", "20261230T201500");
+    play(&card.card, LIST, "Orbit.gba", "name", "Orbit Deluxe");
+    card.bring();
+    assert_eq!(card.open_questions().len(), 1);
+    card.undo();
+    assert_eq!(card.shown(card.kite, Field::LastPlayed), None);
+    assert_eq!(card.open_questions(), []);
+    card.bring();
+    assert_eq!(card.shown(card.kite, Field::LastPlayed), None);
+}
+
+#[test]
+fn changes_back_asks_once_when_two_cards_bring_the_same_new_title() {
+    let card = remembered();
+    let other = card.card.with_file_name("other");
+    let second = export_to(&card.vault, &other, "rocknix", "Second handheld");
+    play(&card.card, LIST, "Kite.gba", "name", "Kite DX");
+    play(&other, LIST, "Kite.gba", "name", "Kite DX");
+    card.bring();
+    bring(&card.vault, second, &()).unwrap();
+    assert_eq!(card.open_questions().len(), 1);
+}
+
+#[test]
+fn changes_back_asks_about_a_favourite_against_an_edit_where_nothing_was_seen_before() {
+    let card = remembered();
+    // As a destination remembered before the vault noted what destinations show.
+    card.catalog().execute_batch("DELETE FROM destination_seen").unwrap();
+    card.vault.catalog.edit(&[card.kite], Field::Favorite, &Edit::Set("false".into())).unwrap();
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    play(&card.card, LIST, "Orbit.gba", "favorite", "true");
+    let brought = card.bring();
+    assert_eq!((brought.favourites, brought.questions), (1, 1));
+    assert_eq!(card.shown(card.kite, Field::Favorite).as_deref(), Some("false"));
+    assert_eq!(card.shown(card.orbit, Field::Favorite).as_deref(), Some("true"));
+    let asked = card.open_questions();
+    assert_eq!((asked.len(), asked[0].release), (1, Some(card.kite)));
+}
+
+#[test]
+fn changes_back_without_changes_writes_nothing_to_the_catalog() {
+    let card = remembered();
+    play(&card.card, LIST, "Kite.gba", "playcount", "2");
+    card.bring();
+    let other = card.catalog();
+    let version =
+        || -> i64 { other.pragma_query_value(None, "data_version", |r| r.get(0)).unwrap() };
+    let before = version();
+    card.bring();
+    assert_eq!(version(), before);
+}
+
+#[test]
+fn changes_back_refuses_to_read_a_list_larger_than_any_real_one() {
+    let card = remembered();
+    let list = fs::File::options().write(true).open(card.card.join(LIST)).unwrap();
+    list.set_len(300 << 20).unwrap();
+    let plan = planned(&card.vault, &update::request(&card.vault, card.destination).unwrap());
+    assert!(lists::read(&plan.places, LIST).is_err());
 }

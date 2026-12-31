@@ -353,7 +353,7 @@ fn changes_back_work(
     let again = results.time("changes back: compare 100,000 games again", 30_000, 2, |_| {
         Ok(export::changes_back::take(vault, update, &read, &())?)
     })?;
-    expect("games played again", (again.favourites, again.played, again.titles), (0, 0, 0))
+    expect("games played again", (again.favourites, again.played, again.questions), (0, 0, 0))
 }
 
 /// Adds lines for files of every game to the card's record, up to a million. Few of them are

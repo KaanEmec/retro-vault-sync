@@ -30,6 +30,8 @@ pub(super) struct Before {
     pub matches: Vec<(i64, Option<Match>)>,
     /// Fields that game databases filled, each with its releases. They were empty before.
     pub filled: Vec<(Field, Vec<i64>)>,
+    /// Questions that the change asked. They go with it.
+    pub asked: Vec<i64>,
 }
 
 impl Before {
@@ -125,6 +127,10 @@ impl Catalog {
                 None => drop(self.execute("DELETE FROM matches WHERE release_id = ?1", [release])?),
             }
         }
+        self.execute(
+            "DELETE FROM questions WHERE id IN (SELECT value FROM json_each(?1))",
+            [id_list(&before.asked)],
+        )?;
         for state in QuestionState::ALL {
             let ids: Vec<i64> =
                 before.questions.iter().filter(|(_, s)| s == state).map(|(id, _)| *id).collect();

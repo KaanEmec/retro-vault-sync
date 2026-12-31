@@ -7,12 +7,13 @@ use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
 use formats::model::{ChangedThere, Choices, ExportGame, Field, Fields, Note};
 use formats::paths::resolve;
+use formats::read::MAX_TEXT;
 use formats::rules::Target;
 use formats::write::{self, WriteError};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// Stands for a list that is there and can't be read. It can't be understood either, so the
@@ -374,8 +375,16 @@ pub(super) fn read(places: &Places, path: &str) -> Result<Option<Vec<u8>>> {
     bytes(&readable(places, path)?)
 }
 
+/// A list larger than any real one is refused before it fills the memory.
 fn bytes(place: &Path) -> Result<Option<Vec<u8>>> {
-    match fs::read(place) {
+    let read = || {
+        let size = fs::metadata(place)?.len();
+        if size > MAX_TEXT {
+            return Err(io::Error::other(format!("{size} bytes are too many for a list")));
+        }
+        fs::read(place)
+    };
+    match read() {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(e).at(place),

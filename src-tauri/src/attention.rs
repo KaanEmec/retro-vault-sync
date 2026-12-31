@@ -7,7 +7,7 @@ use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
 use engine::catalog::questions::{
-    DESTINATION_TITLE, Proposal, Question as Asked, QuestionState, UNMATCHED,
+    DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState, UNMATCHED,
 };
 use engine::catalog::releases::{NewMedia, Release};
 use engine::health::{self, Depth, LastCheck};
@@ -284,7 +284,7 @@ fn question(
                 FILE_NAME_MATCH => "The file name is similar.",
                 DATABASE_MATCH => "Another game database knows the file by this title.",
                 NAME_MATCH => FOUND_BY_NAME,
-                DESTINATION_TITLE => "Someone changed the title at a remembered destination.",
+                DESTINATION_CHANGE => "Someone changed it at a remembered destination.",
                 _ => "The source says something else.",
             };
             // The window shows both as a suggested match.

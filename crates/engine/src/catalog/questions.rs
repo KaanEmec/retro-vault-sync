@@ -19,9 +19,9 @@ pub const UNMATCHED: &str = "unmatched-media";
 /// others, as the main one only when its kind has none.
 pub const NAME_MATCH: &str = "online-name-match";
 
-/// The group of titles that someone changed at a remembered destination. A yes makes the title
-/// the person's own, and the value that came in stays underneath.
-pub const DESTINATION_TITLE: &str = "destination-title";
+/// The group of details that someone changed at a remembered destination, such as a title. A yes
+/// makes the value the person's own, and the one that came in stays underneath.
+pub const DESTINATION_CHANGE: &str = "destination-change";
 
 /// Whether a group is [`NAME_MATCH`], or one of its parts, such as `online-name-match:snes`
 /// for what can be answered together for a console.
@@ -191,7 +191,7 @@ impl Catalog {
                 before.fields.push((release, *field, current));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Field { field, value, .. } if question.group == DESTINATION_TITLE => {
+            Proposal::Field { field, value, .. } if question.group == DESTINATION_CHANGE => {
                 let current = self.field(release, *field)?;
                 let value =
                     FieldValue { edited: Some(value.clone()), cleared: false, ..current.clone() };

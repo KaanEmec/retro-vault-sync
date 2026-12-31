@@ -11,11 +11,15 @@ use formats::model::Field;
 use std::collections::HashMap;
 
 /// A destination's own values of one game. `None` where it can't give one back.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Seen {
     pub favorite: Option<bool>,
     pub play_count: Option<i64>,
     pub play_time: Option<i64>,
+    pub last_played: Option<String>,
+    pub title: Option<String>,
+    /// The title that the next export writes there, which is no change when it comes back.
+    pub exported_title: Option<String>,
 }
 
 /// A detail as the vault shows it, from a row of `release_fields`.
@@ -27,11 +31,12 @@ impl Catalog {
     /// and plays that another destination brings back later must not count again.
     pub(super) fn note_vault_values(&self, destination: i64, scope: &Scope) -> Result<()> {
         let sql = format!(
-            "INSERT OR IGNORE INTO destination_seen
-               (destination_id, release_id, favorite, play_count, play_time)
+            "INSERT OR IGNORE INTO destination_seen (destination_id, release_id, favorite,
+               play_count, play_time, last_played, title, exported_title)
              SELECT ?1, id, COALESCE(lower(({SHOWN}'favorite')) = 'true', 0),
                COALESCE(CAST(({SHOWN}'play_count') AS INTEGER), 0),
-               COALESCE(CAST(({SHOWN}'play_time') AS INTEGER), 0)
+               COALESCE(CAST(({SHOWN}'play_time') AS INTEGER), 0),
+               ({SHOWN}'last_played'), ({SHOWN}'title'), ({SHOWN}'title')
              FROM releases
              WHERE (system IN (SELECT value FROM json_each(?2))
                     OR id IN (SELECT value FROM json_each(?3)))
@@ -54,6 +59,9 @@ impl Catalog {
                     favorite: r.get("favorite")?,
                     play_count: r.get("play_count")?,
                     play_time: r.get("play_time")?,
+                    last_played: r.get("last_played")?,
+                    title: r.get("title")?,
+                    exported_title: r.get("exported_title")?,
                 };
                 Ok((r.get("release_id")?, seen))
             },
@@ -82,8 +90,9 @@ impl Catalog {
     }
 
     /// Takes values that a destination gave back as the person's own, notes what it showed and
-    /// asks the questions: one change, which Undo takes back. What it showed stays noted after an
-    /// Undo, so that the same plays don't come back. Returns how many questions are new.
+    /// asks the questions: one change, which Undo takes back with its questions. What it showed
+    /// stays noted after an Undo, so that the same values don't come back. `seen` holds only
+    /// what differs from what was noted. Returns how many questions are new.
     pub(crate) fn bring_back(
         &self,
         destination: i64,
@@ -103,16 +112,25 @@ impl Catalog {
             }
             for (release, seen) in seen {
                 self.execute(
-                    "INSERT OR REPLACE INTO destination_seen
-                       (destination_id, release_id, favorite, play_count, play_time)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    (destination, release, seen.favorite, seen.play_count, seen.play_time),
+                    "INSERT OR REPLACE INTO destination_seen (destination_id, release_id, favorite,
+                       play_count, play_time, last_played, title, exported_title)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    (
+                        destination,
+                        release,
+                        seen.favorite,
+                        seen.play_count,
+                        seen.play_time,
+                        &seen.last_played,
+                        &seen.title,
+                        &seen.exported_title,
+                    ),
                 )?;
             }
-            let mut new = 0;
             for question in asked {
-                new += usize::from(self.ask(question)?);
+                before.asked.extend(self.ask_id(question)?);
             }
+            let new = before.asked.len();
             self.remember("changes_back", &before)?;
             Ok(new)
         })

@@ -2,18 +2,19 @@
 //! last time played and titles, only of the games that the card's own record says this vault put
 //! there. It reads the destination and never writes to it.
 //!
-//! Counts add up over destinations. The vault notes what each one showed last and adds only what
-//! was played there since, so two updates in a row count it once. A count that went down, after
-//! a reset or on a card from a backup, adds nothing. Where a list has no value, or no entry for a
-//! chosen game, the next export writes the vault's, so that counts as shown. A title is never
-//! taken by itself: one that the export didn't make becomes a question. All of it is one change,
-//! which Undo takes back.
+//! The vault notes what each destination showed last (D-96). A value that changed only there
+//! comes back as the person's own. Counts add up over destinations: only what was played there
+//! since counts, so two updates in a row count it once, and a count that went down, after a reset
+//! or on a card from a backup, adds nothing. Where a list has no value, or no entry for a chosen
+//! game, the next export writes the vault's, so that counts as shown. A title is never taken by
+//! itself: one that changed there, and that the export didn't make, becomes a question. All of it
+//! is one change, which Undo takes back with its questions.
 
 use super::places::Places;
 use super::records::Records;
 use super::{Plan, PlannedGame, Request, lists, place, plan, update};
 use crate::catalog::edits::FieldValue;
-use crate::catalog::questions::{DESTINATION_TITLE, NewQuestion, Proposal};
+use crate::catalog::questions::{DESTINATION_CHANGE, NewQuestion, Proposal};
 use crate::catalog::seen::Seen;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -40,8 +41,8 @@ pub struct Brought {
     pub favourites: usize,
     /// Games with plays or play time added, or played later than the vault knew.
     pub played: usize,
-    /// New questions about titles changed there.
-    pub titles: usize,
+    /// New questions about titles changed there, and favourites against an edit.
+    pub questions: usize,
     /// What the destination can't give back: its rule file has no place for it, or the app
     /// can't read where it is kept.
     pub cannot: Vec<Field>,
@@ -61,15 +62,28 @@ enum ListFile {
     Bytes(Vec<u8>),
 }
 
-/// Brings back the changes of a remembered destination on their own. An update does the same
-/// before it is planned. Refused when the card isn't the one that was written to last.
+impl Brought {
+    /// Whether the vault changed, so that a plan made before is out of date.
+    pub fn changed_vault(&self) -> bool {
+        self.favourites + self.played > 0
+    }
+}
+
+/// Brings back the changes of a remembered destination on their own. Refused when the card isn't
+/// the one that was written to last.
 pub fn bring(vault: &Vault, destination: i64, progress: &dyn Progress) -> Result<Brought> {
     // The warnings about arcade sets don't matter here.
     let request = Request { arcade_list: None, ..update::request(vault, destination)? };
     // The plan checks the card's mark first.
     let plan = plan::plan(vault, request, progress)?;
-    let lists = Lists::read(vault, &plan, progress)?;
-    take(vault, &plan, &lists, progress)
+    from_plan(vault, &plan, progress)
+}
+
+/// Brings back the changes of the destination that a plan updates. An update does it before the
+/// review, with the plan that it shows unless the vault changed.
+pub fn from_plan(vault: &Vault, plan: &Plan, progress: &dyn Progress) -> Result<Brought> {
+    let lists = Lists::read(vault, plan, progress)?;
+    take(vault, plan, &lists, progress)
 }
 
 impl Lists {
@@ -187,7 +201,6 @@ pub fn take(vault: &Vault, plan: &Plan, lists: &Lists, progress: &dyn Progress) 
     let mut changes = Changes {
         target,
         fields: &fields,
-        destination,
         taken: Vec::new(),
         seen: Vec::new(),
         asked: Vec::new(),
@@ -201,12 +214,11 @@ pub fn take(vault: &Vault, plan: &Plan, lists: &Lists, progress: &dyn Progress) 
         let seen = vault.catalog.seen(destination, &ids)?;
         for &(game, entry) in batch {
             let vault = |field| values.get(&(game.release, field));
-            let last = seen.get(&game.release).copied().unwrap_or_default();
-            changes.compare(game, entry, &vault, last);
+            changes.compare(game, entry, &vault, seen.get(&game.release));
         }
     }
     let Changes { taken, seen, asked, favourites, played, .. } = changes;
-    brought.titles = vault.catalog.bring_back(destination, &taken, &seen, &asked)?;
+    brought.questions = vault.catalog.bring_back(destination, &taken, &seen, &asked)?;
     (brought.favourites, brought.played) = (favourites, played);
     Ok(brought)
 }
@@ -214,7 +226,6 @@ pub fn take(vault: &Vault, plan: &Plan, lists: &Lists, progress: &dyn Progress) 
 struct Changes<'t> {
     target: &'t Target,
     fields: &'t [Field],
-    destination: i64,
     taken: Vec<(i64, Field, String)>,
     seen: Vec<(i64, Seen)>,
     asked: Vec<NewQuestion>,
@@ -224,15 +235,16 @@ struct Changes<'t> {
 
 impl Changes<'_> {
     /// What changed of one game. `entry` is `None` when the destination doesn't show it: the
-    /// next export writes the vault's values there.
+    /// next export writes the vault's values there. `last` is `None` where the vault noted
+    /// nothing, such as for a destination remembered before it did.
     fn compare<'a>(
         &mut self,
         game: &PlannedGame,
         entry: Option<&Fields>,
         vault: &dyn Fn(Field) -> Option<&'a FieldValue>,
-        last: Seen,
+        last: Option<&Seen>,
     ) {
-        let (target, fields, destination) = (self.target, self.fields, self.destination);
+        let (target, fields) = (self.target, self.fields);
         let release = game.release;
         let shown = |field| vault(field).and_then(FieldValue::shown);
         let there = |field| entry.and_then(|entry: &Fields| entry.get(&field)).map(String::as_str);
@@ -243,12 +255,18 @@ impl Changes<'_> {
             let ours = is_true(shown(Field::Favorite));
             // A launcher leaves out a mark that isn't set.
             let mark = entry.map(|_| is_true(there(Field::Favorite)));
-            let changed = mark.filter(|mark| *mark != last.favorite.unwrap_or(ours));
-            let new = match changed {
-                Some(mark) if mark != ours => {
-                    self.taken.push((release, Field::Favorite, mark.to_string()));
-                    self.favourites += 1;
-                    mark
+            let before = last.and_then(|last| last.favorite);
+            let new = match mark {
+                Some(mark) if mark != before.unwrap_or(ours) && mark != ours => {
+                    // Without a note, nothing tells which side changed.
+                    if before.is_none() && vault(Field::Favorite).is_some_and(|v| v.is_personal()) {
+                        self.ask(release, Field::Favorite, &mark.to_string());
+                        ours
+                    } else {
+                        self.taken.push((release, Field::Favorite, mark.to_string()));
+                        self.favourites += 1;
+                        mark
+                    }
                 }
                 _ => ours,
             };
@@ -262,7 +280,8 @@ impl Changes<'_> {
             }
             let ours = number(shown(field)).unwrap_or(0);
             let count = number(there(field));
-            let since = count.map_or(0, |count| count - last_of(&last, field).unwrap_or(ours));
+            let before = last.and_then(|last| last_of(last, field)).unwrap_or(ours);
+            let since = count.map_or(0, |count| count - before);
             let new = if since > 0 {
                 let new = ours.saturating_add(since);
                 self.taken.push((release, field, new.to_string()));
@@ -274,32 +293,49 @@ impl Changes<'_> {
             // Without a value there, the next export writes the vault's.
             *slot = Some(count.unwrap_or(new));
         }
-        if fields.contains(&Field::LastPlayed)
-            && let Some(when) = there(Field::LastPlayed).filter(|when| !when.is_empty())
-            && Some(when) > shown(Field::LastPlayed)
-        {
-            self.taken.push((release, Field::LastPlayed, when.to_string()));
-            played = true;
+        if fields.contains(&Field::LastPlayed) {
+            let when = there(Field::LastPlayed).filter(|when| !when.is_empty());
+            let before = last.and_then(|last| last.last_played.as_deref());
+            let ours = shown(Field::LastPlayed);
+            let later = when.filter(|when| Some(*when) != before && Some(*when) > ours);
+            if let Some(when) = later {
+                self.taken.push((release, Field::LastPlayed, when.to_string()));
+                played = true;
+            }
+            seen.last_played = when.or(ours).map(String::from);
         }
         self.played += usize::from(played);
-        if fields.contains(&Field::Title)
-            && let Some(title) = there(Field::Title).filter(|title| !title.trim().is_empty())
-            && !is_echo(target, game, vault(Field::Title), title)
-        {
-            self.asked.push(NewQuestion {
-                group: DESTINATION_TITLE.into(),
-                subject: format!("{DESTINATION_TITLE}:{destination}:{release}:{title}"),
-                release: Some(release),
-                proposal: Proposal::Field {
-                    field: Field::Title,
-                    value: title.into(),
-                    raw: None,
-                    source: None,
-                    matched: None,
-                },
-            });
+        if fields.contains(&Field::Title) {
+            // What the export writes there next, which is no change when it comes back.
+            let exported = game.listed.fields.get(&Field::Title).unwrap_or(&game.title);
+            let title = there(Field::Title).filter(|title| !title.trim().is_empty());
+            if let Some(title) = title
+                && !is_echo(target, game, vault(Field::Title), last, title)
+            {
+                self.ask(release, Field::Title, title);
+            }
+            seen.title = Some(title.unwrap_or(exported).to_string());
+            seen.exported_title = Some(exported.clone());
         }
-        self.seen.push((release, seen));
+        if last != Some(&seen) {
+            self.seen.push((release, seen));
+        }
+    }
+
+    /// Asks once about a value that came from any destination.
+    fn ask(&mut self, release: i64, field: Field, value: &str) {
+        self.asked.push(NewQuestion {
+            group: DESTINATION_CHANGE.into(),
+            subject: format!("{DESTINATION_CHANGE}:{release}:{field}:{value}"),
+            release: Some(release),
+            proposal: Proposal::Field {
+                field,
+                value: value.into(),
+                raw: None,
+                source: None,
+                matched: None,
+            },
+        });
     }
 }
 
@@ -315,12 +351,27 @@ fn number(value: Option<&str>) -> Option<i64> {
     value?.parse().ok().filter(|count| *count >= 0)
 }
 
-/// Whether the export itself made this title of the vault's, now or before an edit: the vault's
-/// title, the one that the export gives the game, or what the launcher makes of either.
-fn is_echo(target: &Target, game: &PlannedGame, ours: Option<&FieldValue>, there: &str) -> bool {
-    let vault = ours.into_iter().flat_map(|ours| [ours.shown(), ours.imported.as_deref()]);
+/// Whether the title there is no change: it is the one that was there last, or the export made
+/// it of the vault's title, now or as it was sent last. Without a note, the title from before
+/// an edit counts too.
+fn is_echo(
+    target: &Target,
+    game: &PlannedGame,
+    ours: Option<&FieldValue>,
+    last: Option<&Seen>,
+    there: &str,
+) -> bool {
     let listed = game.listed.fields.get(&Field::Title).map(String::as_str);
-    let mut titles = vault.flatten().chain(listed).chain([game.title.as_str()]);
+    let vault = ours.into_iter().flat_map(|ours| {
+        let before = ours.imported.as_deref().filter(|_| last.is_none());
+        [ours.shown(), before]
+    });
+    let noted = last.into_iter().flat_map(|last| [&last.title, &last.exported_title]);
+    let mut titles = vault
+        .flatten()
+        .chain(noted.flatten().map(String::as_str))
+        .chain(listed)
+        .chain([game.title.as_str()]);
     titles.any(|title| {
         let made = || {
             let fields = [(Field::Title, title.to_string())].into();

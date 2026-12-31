@@ -87,7 +87,7 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 }
 
 /// Largest list or settings file that is read. Real ones have a few megabytes.
-const MAX_TEXT: u64 = 256 * 1024 * 1024;
+pub const MAX_TEXT: u64 = 256 * 1024 * 1024;
 
 /// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
