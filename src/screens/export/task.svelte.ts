@@ -170,8 +170,10 @@ class ExportTask {
       const destination = await api.inspectDestination(path)
       if (path !== this.path) return
       this.destination = destination
-      const detected = this.targets.find((target) => target.id === destination.detected?.targetId)
+      const { targetId, product } = destination.detected ?? {}
+      const detected = this.targets.find((target) => target.id === targetId)
       if (detected && !this.product) this.chooseTarget(detected)
+      else if (targetId === null && !this.product && !this.refusal) this.chooseProduct(product!)
       else await this.findFolders()
     } catch (error) {
       if (path === this.path) this.destination = null

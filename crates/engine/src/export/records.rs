@@ -99,7 +99,8 @@ impl Records {
     /// How many of the planned games of one file are there under another name as well.
     pub fn games_under_other_names(&self, files: &[PlannedFile]) -> usize {
         let mut games: HashMap<&str, Vec<&str>> = HashMap::new();
-        for file in files.iter().filter(|f| f.what == What::Game && f.state != State::Excluded) {
+        let is_left_out = |state| matches!(state, State::Excluded | State::Conflicting);
+        for file in files.iter().filter(|f| f.what == What::Game && !is_left_out(f.state)) {
             for game in file.games.split(' ') {
                 games.entry(game).or_default().push(&file.path);
             }

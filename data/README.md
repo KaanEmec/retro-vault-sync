@@ -121,7 +121,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 | `most_games` | More games than the launcher handles well. The plan says so above it |
 | `steps`, `list_steps`, `help` | What is left to do on the device, what is left only after a list changed, three at most together, and tips for games that don't show up |
 | `file_systems` | What the card may have: `FAT32`, `exFAT`, `NTFS`, `ext4`, `btrfs`. Leave out for any |
-| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version |
+| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version. With `since` and `before` the sign doesn't fit a version outside that range, when the file names one |
 
 ## Paths
 

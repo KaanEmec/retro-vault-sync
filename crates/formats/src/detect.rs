@@ -288,7 +288,9 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
     names.filter(|name| systems::is_known(name)).collect()
 }
 
-/// The targets that spell the most of these folder names exactly like this.
+/// The targets that spell the most of these folder names exactly like this. Every table counts,
+/// also one of a launcher with signs of its own such as Recalbox: the folders can be a copy from
+/// it. When several fit, the import asks.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
     for target in rules::all().iter().filter(|target| recognises(&target.product)) {

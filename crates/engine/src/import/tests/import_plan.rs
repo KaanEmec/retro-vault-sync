@@ -375,3 +375,20 @@ fn a_file_type_of_a_launcher_without_a_sign_makes_no_game() {
     games.sort();
     assert_eq!(games, ["Kite", "Moon", "Star"]);
 }
+
+#[test]
+fn files_that_recalbox_keeps_beside_a_game_are_no_unknown_files() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            ("system/recalbox.conf", b""),
+            ("roms/gb/gamelist-userdata.ini", b"\n"),
+            ("roms/gb/orbit.gb", &rom::gb(1)),
+            ("roms/gb/orbit.gb.recalbox.conf", b"gb.ratio=1/1\n"),
+        ],
+    );
+    let source = read(dir.path());
+    assert_eq!(source.games.len(), 1);
+    assert!(source.unknown.is_empty(), "{:?}", source.unknown);
+}

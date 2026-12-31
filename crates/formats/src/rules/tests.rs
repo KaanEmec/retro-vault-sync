@@ -315,6 +315,7 @@ mod kept_fields {
     fn sample(field: Field) -> &'static str {
         match field {
             Players => "1-4",
+            Region => "Europe",
             Rating => "0.86",
             ReleaseDate => "1998-10-03",
             LastPlayed => "1998-10-03T12:30:00",

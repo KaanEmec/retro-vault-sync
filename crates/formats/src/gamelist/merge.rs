@@ -17,7 +17,7 @@ mod tests;
 const NEW_LIST: &str = "<?xml version=\"1.0\"?>\n<gameList>\n</gameList>\n";
 
 /// Set on the device while playing, so a value that is there wins over the vault's.
-const DEVICE_FIELDS: [Field; 4] =
+pub(super) const DEVICE_FIELDS: [Field; 4] =
     [Field::Favorite, Field::PlayCount, Field::PlayTime, Field::LastPlayed];
 
 /// The list of one system folder with these games in it.
@@ -253,15 +253,20 @@ impl<'a> Document<'a> {
         }
         for (tag, path) in &update.media {
             match current(tag) {
-                None => self.insert(game, &node(tag, &format!("./{path}")), edits),
+                None => self.insert(game, &node(tag, &self.written(path)), edits),
                 Some(element) => {
                     let old = xml::decode(&self.text[element.inner.clone()]);
                     if self.dialect.file(&old) != *path {
-                        edits.push(self.set(element, &format!("./{path}")));
+                        edits.push(self.set(element, &self.written(path)));
                     }
                 }
             }
         }
+    }
+
+    /// A path below the system folder, as the program writes it.
+    fn written(&self, path: &str) -> String {
+        if self.dialect.writes_bare_paths { path.into() } else { format!("./{path}") }
     }
 
     fn set(&self, element: &Element, value: &str) -> Edit {
@@ -288,7 +293,7 @@ impl<'a> Document<'a> {
 
         let mut game = format!("{outer}<game>");
         let mut add = |tag: &str, value: &str| game += &format!("{inner}{}", node(tag, value));
-        add("path", &format!("./{}", update.file));
+        add("path", &self.written(update.file));
         // Allium refuses a whole list when one game has no name.
         if !update
             .fields
@@ -304,7 +309,7 @@ impl<'a> Document<'a> {
             }
         }
         for (tag, path) in &update.media {
-            add(tag, &format!("./{path}"));
+            add(tag, &self.written(path));
         }
         game + outer + "</game>"
     }

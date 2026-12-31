@@ -642,6 +642,20 @@ fn games_that_are_there_under_another_name_are_counted_from_the_record() {
     assert_eq!((twice(true), twice(false)), (Some(found.clone()), Some(found)));
     fs::remove_file(card.join("ROMs/gba/orbit.gba")).unwrap();
     assert_eq!(twice(true), Some(Notice::OtherNames { games: 1 }));
-    fs::remove_file(card.join("ROMs/gba/kite.gba")).unwrap();
+    fs::write(card.join("ROMs/gba/kite.gba"), "the person's own").unwrap();
     assert_eq!(twice(true), None);
+}
+
+#[test]
+fn a_game_that_is_not_written_is_not_there_twice() {
+    let (dir, vault) = vault();
+    recognised(&vault, "gba", "orbit.gba", "Orbit (USA)");
+    let card = card(&dir);
+    let request =
+        |wanted| Request { database_names: wanted, ..whole("retroframe", &card, &["gba"]) };
+    write(&vault, planned(&vault, &request(false)), &()).unwrap();
+    fs::write(card.join("ROMs/gba/Orbit (USA).gba"), "the person's own").unwrap();
+    let plan = planned(&vault, &request(true));
+    assert_eq!(file(&plan, "ROMs/gba/Orbit (USA).gba").state, State::Conflicting);
+    assert!(!plan.notices.iter().any(|notice| matches!(notice, Notice::OtherNames { .. })));
 }

@@ -151,7 +151,11 @@ impl Manifest {
             let is_beside =
                 |game: &&str| games.get(game).is_some_and(|at| *at == place(&entry.path));
             let beside: Vec<&str> = entry.games.split(' ').filter(is_beside).collect();
-            if !beside.is_empty() && self.root.join(&entry.path).is_file() {
+            let is_there = || {
+                let file = fs::metadata(self.root.join(&entry.path));
+                file.is_ok_and(|file| file.is_file() && file.len() == entry.size)
+            };
+            if !beside.is_empty() && is_there() {
                 found.extend(beside);
             }
         }

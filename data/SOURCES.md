@@ -76,7 +76,7 @@ The image types are the constants of `ImageTypes` in LaunchBox's plugin API (htt
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
-`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known. Neither is Console Launcher's. NeoStation's is the core that it marks for RetroArch.
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Recalbox's is the core with the lowest priority in its `system.ini`; the board can change it. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known. Neither is Console Launcher's. NeoStation's is the core that it marks for RetroArch.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |
@@ -88,6 +88,7 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | knulli | https://github.com/knulli-cfw/knulli-linux | 57afa662009641d181f57241bcc480119b131530 | GPL-2.0-or-later |
 | retrobat | https://github.com/RetroBat-Official/retrobat | fa66f6874a67acdb6f3674cbf60c4496d7f9fe26 | LGPL-3.0, the project as a whole CC BY-NC-SA 4.0 |
 | retropie | https://github.com/RetroPie/RetroPie-Setup | 506a49909ffcf5b10219b6abfd7f279740035785 | GPL-3.0 |
+| recalbox | https://gitlab.com/recalbox/recalbox | 2e816090adaf7c52474598d20b9af79079aed10f | MIT for recalbox-romfs2, the project as a whole its own non-commercial licence |
 | darkos | https://github.com/christianhaitian/dArkOS | 03847ff9bfdec0b9224e1f0428a48fff0bd9f047 | per component, no single licence |
 | darkosre | https://github.com/southoz/dArkOSRE-R36 | 3f372c85aa53a26b265c3dc0c2661ec0fae5faf0 | none stated |
 | rocknix | https://github.com/ROCKNIX/distribution | 434bb0281d03eecbca42fcb17e7d8da65f0d2fbe | GPL-2.0 |

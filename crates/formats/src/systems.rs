@@ -224,7 +224,7 @@ impl Folder {
 }
 
 /// `8.4.1-stable` as 8, 4, 1.
-fn numbers(version: &str) -> Vec<u32> {
+pub(crate) fn numbers(version: &str) -> Vec<u32> {
     let end = version.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(version.len());
     version[..end].split('.').map_while(|number| number.parse().ok()).collect()
 }
@@ -253,7 +253,7 @@ macro_rules! tables {
         [$(($name, $exact_case, include_str!(concat!("../../../data/folders/", $name, ".tsv")))),*]
     };
 }
-static TABLES: [(&str, bool, &str); 36] = tables![
+static TABLES: [(&str, bool, &str); 37] = tables![
     "vault" false,
     "es-de-windows" true,
     "es-de-macos" true,
@@ -266,6 +266,7 @@ static TABLES: [(&str, bool, &str); 36] = tables![
     "knulli" false,
     "retrobat" false,
     "retropie" true,
+    "recalbox" false,
     "arkos" true,
     "darkos" true,
     "darkosre" true,

@@ -14,6 +14,8 @@ pub struct Dialect {
     not_known: &'static [(Field, &'static str)],
     /// A `<path>` without `./` in front still leads to the game.
     pub(super) bare_paths: bool,
+    /// The program writes its paths without `./`.
+    pub(super) writes_bare_paths: bool,
     /// `\` separates folders.
     pub(super) backslashes: bool,
     /// Which one counts when a tag appears twice: the last one with a value, or the first.
@@ -28,6 +30,10 @@ pub struct Dialect {
     genres_with_comma: bool,
     /// Regions and languages are the short codes that choose a flag, such as `eu` and `en,fr`.
     short_codes: bool,
+    /// Regions are Recalbox's codes with a comma between them. Others are dropped.
+    region_codes: bool,
+    /// A game's emulator counts only with a core beside it.
+    pub(crate) needs_core: bool,
     /// The program only reads a list again when its size changes (Allium).
     pub(super) size_must_change: bool,
     /// Elements and attributes the program doesn't know are gone after it saves its list,
@@ -62,6 +68,7 @@ static CLASSIC: Dialect = Dialect {
     media: &["image", "thumbnail"],
     not_known: &[DEVELOPER, PUBLISHER, GENRE, (Field::Players, "1")],
     bare_paths: false,
+    writes_bare_paths: false,
     backslashes: false,
     last_counts: false,
     any_case_flags: false,
@@ -69,6 +76,8 @@ static CLASSIC: Dialect = Dialect {
     rating_in_tenths: false,
     genres_with_comma: false,
     short_codes: false,
+    region_codes: false,
+    needs_core: false,
     size_must_change: false,
     forgets_unknown_tags: true,
 };
@@ -169,11 +178,60 @@ const LANGUAGES: [(&str, &str); 5] =
 
 static RETROBAT: Dialect = Dialect { backslashes: true, ..BATOCERA };
 
+/// From `Regions.cpp`, for the names that the vault uses. `Deserialize4Regions` drops a code it
+/// doesn't know, and each code with a space before it. Export and Scandinavia have none.
+const RECALBOX_REGIONS: [(&str, &str); 39] = [
+    ("USA", "us"),
+    ("Europe", "eu"),
+    ("Japan", "jp"),
+    ("World", "wor"),
+    ("Asia", "asi"),
+    ("Australia", "au"),
+    ("Brazil", "br"),
+    ("Canada", "ca"),
+    ("China", "cn"),
+    ("France", "fr"),
+    ("Germany", "de"),
+    ("Hong Kong", "hk"),
+    ("Italy", "it"),
+    ("Korea", "kr"),
+    ("Netherlands", "nl"),
+    ("Spain", "es"),
+    ("Sweden", "se"),
+    ("Taiwan", "tw"),
+    ("UK", "uk"),
+    ("Russia", "ru"),
+    ("Latin America", "ame"),
+    ("South Africa", "za"),
+    ("New Zealand", "nz"),
+    ("Singapore", "sg"),
+    ("Ireland", "ie"),
+    ("Switzerland", "ch"),
+    ("Ukraine", "ua"),
+    ("Austria", "at"),
+    ("Belgium", "be"),
+    ("Denmark", "dk"),
+    ("Finland", "fi"),
+    ("Greece", "gr"),
+    ("Norway", "no"),
+    ("Poland", "pl"),
+    ("Portugal", "pt"),
+    ("Argentina", "ar"),
+    ("Mexico", "mx"),
+    ("Israel", "il"),
+    ("Czechia", "cz"),
+];
+
+/// `maps` holds `<map title="" path=""/>` elements. Up to 10.0.7 the cover is `thumbnail`, from
+/// 10.1 it is `box`.
 static RECALBOX: Dialect = Dialect {
     tags: &[COMMON, FLAGS, EMULATOR, &[("region", Field::Region), ("timeplayed", Field::PlayTime)]],
-    media: &["image", "thumbnail", "video", "box", "logo", "manual", "map"],
+    media: &["image", "thumbnail", "video", "box", "logo", "manual", "map", "maps", "tips"],
     not_known: &[(Field::Players, "1")],
+    writes_bare_paths: true,
     one_player_number: false,
+    region_codes: true,
+    needs_core: true,
     forgets_unknown_tags: true,
     ..RETROPIE
 };
@@ -261,6 +319,17 @@ impl Dialect {
                 let known = REGIONS.iter().find(|(_, code)| code.eq_ignore_ascii_case(raw));
                 Some(known.map_or(raw, |(name, _)| *name).to_string())
             }
+            Field::Region if self.region_codes => {
+                let name = |written: &str| {
+                    let is_it = |(name, code): &&(&str, &str)| {
+                        code.eq_ignore_ascii_case(written) || name.eq_ignore_ascii_case(written)
+                    };
+                    let known = RECALBOX_REGIONS.iter().find(is_it).map(|(name, _)| *name);
+                    let long = written.eq_ignore_ascii_case("United Kingdom").then_some("UK");
+                    known.or(long).unwrap_or(written).to_string()
+                };
+                Some(raw.split(',').map(str::trim).map(name).collect::<Vec<_>>().join("; "))
+            }
             Field::Language if self.short_codes => {
                 let name = |code: &str| {
                     let known =
@@ -318,6 +387,12 @@ impl Dialect {
             Field::Region if self.short_codes => {
                 let code = |name: &str| REGIONS.iter().find(|(known, _)| *known == name);
                 value.split("; ").find_map(code).map_or(value, |(_, code)| *code).to_string()
+            }
+            Field::Region if self.region_codes => {
+                let code = |name: &str| RECALBOX_REGIONS.iter().find(|(known, _)| *known == name);
+                let codes: Vec<&str> =
+                    value.split("; ").filter_map(code).map(|(_, code)| *code).collect();
+                Some(codes.join(",")).filter(|codes| !codes.is_empty())?
             }
             Field::Language if self.short_codes => {
                 let code = |name: &str| {
