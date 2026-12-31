@@ -225,6 +225,7 @@ export function findApi(world: World, answer: Api['answerQuestions']): FindApi {
       sameFile: count(['same_file']),
       toCheck: count(['same_name', 'title_only']),
       nothing: count(['nothing']),
+      recognising: state === 'running' && request.details && world.recognising,
       open: [...lookup.found.values()].filter((found) => found.questions.length && !found.answer)
         .length,
       error: null,

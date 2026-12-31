@@ -476,6 +476,7 @@ impl Settle<'_> {
         let mut seen = HashSet::new();
         for new in media {
             if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
+                catalog.brought_too(release.id, new)?;
                 continue;
             }
             let had = had.get(&new.kind).copied().unwrap_or_default();

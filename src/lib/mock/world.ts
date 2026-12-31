@@ -124,6 +124,8 @@ export class World {
   lookup: MockLookup | null = null
   thumbnailsAllowed: boolean | null = null
   siteWait: string | null = null
+  /** Games are still being recognised, which a lookup of details waits for. */
+  recognising = false
   verdicts: Record<number, T.Verdict> = {}
   /** Milliseconds between two steps of long work. */
   tick = 400

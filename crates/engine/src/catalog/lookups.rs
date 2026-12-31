@@ -51,8 +51,8 @@ pub struct Lookup {
 pub enum How {
     /// By its checksum: the same file.
     SameFile,
-    /// By the set name of an arcade game, or by a match that the person accepted before. Only
-    /// the databases find so, and only details.
+    /// By the serial of a disc, by the set name of an arcade game, or by a match that the person
+    /// accepted before. Only the databases find so, and only details.
     Known,
     /// By the whole name with region. Can't tell; answered together per console.
     SameName,
@@ -102,6 +102,15 @@ pub struct FoundField {
     pub gap: bool,
     /// The detail before the lookup changed it, while it is changed.
     pub before: Option<FieldValue>,
+}
+
+impl FoundField {
+    /// Whether the game has the found value from the lookup now. An import or the person can
+    /// bring another one after it.
+    pub fn is_taken(&self, current: &FieldValue) -> bool {
+        let now = if self.gap { &current.imported } else { &current.edited };
+        self.before.is_some() && now.as_ref() == Some(&self.value)
+    }
 }
 
 /// What the person makes of a found picture.
@@ -306,7 +315,7 @@ impl Catalog {
     ) -> Result<Option<FieldValue>> {
         self.batch(|| {
             let current = self.field(release, found.field)?;
-            match (take, &found.before) {
+            match (take, found.before.as_ref().filter(|_| found.is_taken(&current))) {
                 (true, None) => {
                     let value = match found.gap {
                         true => FieldValue {
@@ -334,23 +343,19 @@ impl Catalog {
                     Ok(Some(current))
                 }
                 (false, Some(before)) => {
-                    // A value that the person changed or an import brought since stays.
-                    let value = Some(&found.value);
-                    if !found.gap && current.edited.as_ref() == value {
+                    // A value that an import has too stays.
+                    if !found.gap {
                         let (edited, cleared) = (before.edited.clone(), before.cleared);
                         let value = FieldValue { edited, cleared, ..current };
                         self.put_field(release, found.field, &value)?;
-                    } else if found.gap
-                        && current.imported.as_ref() == value
-                        && current.source.is_none()
-                    {
+                    } else if current.source.is_none() {
                         let (edited, cleared) = (current.edited, current.cleared);
                         let value = FieldValue { edited, cleared, ..before.clone() };
                         self.put_field(release, found.field, &value)?;
                     }
                     Ok(None)
                 }
-                (_, before) => Ok(before.clone()),
+                (_, before) => Ok(before.cloned()),
             }
         })
     }
@@ -366,7 +371,8 @@ impl Catalog {
     /// Takes back what the lookup brought: its pictures and details leave, with the site's
     /// records of them, so that the next lookup can find them again, and the questions it asked
     /// are forgotten, except "Not the same". A picture that the person made the main one
-    /// elsewhere since stays, as a detail changed since does. Returns the files that left.
+    /// elsewhere since stays, and so does one that an import or the person brought too, as a
+    /// detail changed since does. Returns the files that left.
     pub fn undo_lookup(&self, lookup: i64) -> Result<Vec<i64>> {
         self.batch(|| {
             let mut files = Vec::new();
@@ -377,6 +383,14 @@ impl Catalog {
                         && !picture.made_main
                         && self.is_chosen(release, picture, file)?
                     {
+                        continue;
+                    }
+                    if let Some(file) = file
+                        && self.is_also_from_elsewhere(release, picture, file)?
+                    {
+                        if picture.made_main {
+                            self.place_found(release, picture, Take::Beside)?;
+                        }
                         continue;
                     }
                     files.extend(file);
@@ -400,6 +414,22 @@ impl Catalog {
             files.dedup();
             Ok(files)
         })
+    }
+
+    /// Whether an import or the person added the same picture after the lookup, whose own it is
+    /// since then ([`Catalog::brought_too`]).
+    fn is_also_from_elsewhere(
+        &self,
+        release: i64,
+        picture: &FoundPicture,
+        file: i64,
+    ) -> Result<bool> {
+        let sources: Vec<Option<i64>> = self.rows(
+            "SELECT source_id FROM media WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3",
+            (release, file, picture.kind.as_str()),
+            |r| r.get(0),
+        )?;
+        Ok(sources.first().is_some_and(|source| *source != picture.source))
     }
 
     /// Whether the person chose the picture as the main one of its kind.

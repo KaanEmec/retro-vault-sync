@@ -29,6 +29,10 @@
   let reading = $state.raw<OnlineSource | null>(null)
 
   const site = $derived(setup?.sites[0] ?? null)
+  /** A lookup that didn't ask every game yet, whose queue the new one takes. */
+  const unfinished = $derived(
+    !!app.lookup && ['running', 'waiting', 'stopped', 'closed'].includes(app.lookup.state),
+  )
   const siteOff = $derived(site?.allowed === false)
   const mediaKinds = $derived(kinds.filter((kind) => kind !== 'details') as MediaType[])
   const usable = $derived(
@@ -193,6 +197,9 @@
           <Notice icon="warn" tone="warn" title={find.noDatabaseTitle} text={find.noDatabaseText} />
         {/if}
         <Notice icon="shield" tone="good" title={find.keptTitle} text={find.keptText} />
+        {#if unfinished}
+          <Notice icon="warn" tone="warn" title={find.replacesTitle} text={find.replacesText} />
+        {/if}
         <div class="actions">
           <Button
             kind="primary"

@@ -1,6 +1,6 @@
 //! The queue of games to look up at each site online, and what the sites didn't find.
 
-use super::Catalog;
+use super::{Catalog, to_json};
 use crate::Result;
 
 impl Catalog {
@@ -22,6 +22,15 @@ impl Catalog {
         self.rows("SELECT release_id FROM online_queue WHERE site = ?1 ORDER BY id", [site], |r| {
             r.get(0)
         })
+    }
+
+    /// Those of these games that the person didn't delete since.
+    pub fn still_there(&self, games: &[i64]) -> Result<Vec<i64>> {
+        self.rows(
+            "SELECT id FROM releases WHERE id IN (SELECT value FROM json_each(?1))",
+            [to_json(&games)?],
+            |r| r.get(0),
+        )
     }
 
     pub fn finish_lookup(&self, site: &str, release: i64) -> Result<()> {

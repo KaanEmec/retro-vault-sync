@@ -66,6 +66,9 @@
       text={find.waitText(dateTime(waiting.waitsUntil))}
     />
   {/if}
+  {#if status.recognising}
+    <Notice icon="clock" title={find.recognisingTitle} text={find.recognisingText} />
+  {/if}
   {#if online}<small>{find.noDailyLimit}</small>{/if}
   {#if status.error}
     <Notice icon="warn" tone="bad" title={find.errorTitle} text={status.error} />

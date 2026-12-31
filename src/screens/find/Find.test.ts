@@ -74,13 +74,22 @@ test('Game details looks up one game, asks once what is sent, and after Not now 
 test('the lookup shows how far it is, and Stop keeps the queue for Continue', async () => {
   const { user, world } = await lookUp([ECHO_RUN, ION_RACER, NIGHT_FERRY], (world) => {
     world.tick = 300
+    world.recognising = true
   })
   await user.click(button('Start looking up'))
   await heading('Looking up 3 games')
   await waitFor(() => expect(screen.getAllByText('1 of 3 asked')).toHaveLength(2))
   expect(screen.getByText('33%')).toHaveAttribute('aria-live', 'polite')
   expect(screen.getByText('No site that the app asks now has a daily limit.')).toBeVisible()
+  expect(screen.getByText('Your games are still being recognised')).toBeVisible()
   await user.click(button('Stop'))
+  await heading('Lookup stopped')
+  expect(screen.queryByText('Your games are still being recognised')).toBeNull()
+  // A new one says that it takes the place of this one.
+  app.go({ name: 'find', games: [ECHO_RUN], scope: 'one' })
+  await heading('What should be looked up?')
+  expect(screen.getByText('This replaces the unfinished lookup')).toBeVisible()
+  app.go({ name: 'find' })
   await heading('Lookup stopped')
   const asked = world.lookup!.asked
   world.tick = 5
@@ -207,6 +216,19 @@ test('an edited title changes only when the person takes the new one', async () 
   await user.click(button('Undo: Players'))
   await waitFor(() => expect(shown(world.game(ION_RACER), 'players')).toBeNull())
   expect(await screen.findByRole('button', { name: 'Fill in: Players' })).toBeVisible()
+})
+
+test('a detail that an import brought after the lookup is compared, not shown as empty', async () => {
+  const { user, world } = await lookUp([ION_RACER])
+  await user.click(button('Start looking up'))
+  await results(1)
+  world.lookup!.found.get(ION_RACER)!.fields.find((one) => one.field === 'players')!.mine = '1-4'
+  await user.click(button('Undo: Players'))
+  const players = await screen.findByRole('group', { name: 'Players' })
+  expect(screen.getByRole('cell', { name: '1-4' })).toBeVisible()
+  expect(button('Keep mine', players)).toHaveAttribute('aria-pressed', 'true')
+  await user.click(button('Take the new one', players))
+  await waitFor(() => expect(shown(world.game(ION_RACER), 'players')).toBe('1-2'))
 })
 
 test('a game known by its set name says so, not that its checksum is known', async () => {

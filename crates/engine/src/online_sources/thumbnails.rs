@@ -20,7 +20,6 @@ use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
 use super::{LIBRETRO_THUMBNAILS, Online, Outcome, encoded, screenscraper, work_through};
 use crate::catalog::files::FileKind;
 use crate::catalog::lookups::{FoundPicture, How};
-use crate::catalog::matches::ANSWER;
 use crate::catalog::questions::{NAME_MATCH, NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::error::IoPath;
@@ -44,7 +43,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Looks up the games in the queue of the libretro thumbnails at `server`, for pictures of
 /// `kinds`, with the lists of its pictures kept in the folder `lists` of this computer. A
-/// picture found by the name that the game database gave the game's file from its content is
+/// picture found by the name that the game database gave the game's file by its checksum is
 /// linked as an import with Fill gaps links it, and a cover of such a game that has one comes
 /// beside it (D-111). One found by a name that only the file or the database by name gave
 /// becomes a question that can be answered for the whole console, and one found by its title
@@ -76,7 +75,7 @@ pub fn find_thumbnails(
         let fetched: HashSet<MediaType> =
             records.flat_map(|(_, entry)| entry.media.into_iter().map(|m| m.kind)).collect();
         let had: HashSet<MediaType> = game.media.iter().map(|media| media.kind).collect();
-        let (name, by_content) = name_of(vault, &game)?;
+        let (name, by_checksum) = name_of(vault, &game)?;
         let wanted = FOLDERS.into_iter().filter(|(_, kind)| kinds.contains(kind));
         for (folder, kind) in wanted.filter(|(_, kind)| !fetched.contains(kind)) {
             // Only a cover comes beside one that the game has, and only from a sure match.
@@ -104,7 +103,7 @@ pub fn find_thumbnails(
                 }
             }
             let Some((console, found, how)) = best else { continue };
-            let is_sure = how == Match::Name && by_content;
+            let is_sure = how == Match::Name && by_checksum;
             if had.contains(&kind) && !is_sure {
                 continue;
             }
@@ -248,20 +247,20 @@ fn keep(
     copy::add(vault, fetched.path(), &sha256, FileKind::Media, &wanted, progress)
 }
 
-/// The name to look for, and whether the game database gave it from the file's content: its
-/// checksum or serial, and not a match by name, also not one that the person accepted. Else the
+/// The name to look for, and whether the game database gave it by the file's checksum. Else the
 /// file's own name, or the title. The arcade databases name a game by its set, such as `sf2`,
 /// and the thumbnails by its description, which is the title that the database gave; an edited
-/// title isn't used.
+/// title isn't used. The title of an imported library takes its place and may name another set,
+/// so it is looked for but proves nothing.
 fn name_of(vault: &Vault, game: &Release) -> Result<(String, bool)> {
     if let Some(found) = vault.catalog.matches(&[game.id])?.remove(&game.id) {
-        let by_content = !matches!(found.algo.as_str(), "name" | ANSWER);
-        if !matches!(found.database.as_str(), "arcade" | "mame") {
-            return Ok((found.entry, by_content));
+        let by_checksum = found.by_checksum();
+        if !found.names_a_set() {
+            return Ok((found.entry, by_checksum));
         }
-        let title = game.fields.get(&Field::Title).and_then(|title| title.imported.clone());
-        if let Some(description) = title {
-            return Ok((description, by_content));
+        let title = game.fields.get(&Field::Title);
+        if let Some((title, name)) = title.and_then(|t| Some((t, t.imported.clone()?))) {
+            return Ok((name, by_checksum && title.source.is_none()));
         }
     }
     let file = game.entry().map(|part| Path::new(&part.name));

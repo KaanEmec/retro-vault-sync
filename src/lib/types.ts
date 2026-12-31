@@ -1486,6 +1486,8 @@ export interface LookupStatus {
   sameFile: number
   toCheck: number
   nothing: number
+  /** It waits until the games are recognised to fill their details. */
+  recognising: boolean
   /** Questions of this lookup that wait for an answer. */
   open: number
   /** Why it stopped by itself, such as no connection. */

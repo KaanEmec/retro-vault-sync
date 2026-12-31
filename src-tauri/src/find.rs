@@ -23,13 +23,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The lookup that runs in the background, and why the last one stopped by itself.
 pub struct Looking {
     job: Job,
     error: Mutex<Option<String>>,
+    /// Held while details are filled from the databases, and while a database changes: Windows
+    /// neither removes nor replaces a file that is open.
+    pub databases: Mutex<()>,
     /// The thumbnails' server. Tests ask none.
     pub server: Mutex<String>,
 }
@@ -39,6 +42,7 @@ impl Default for Looking {
         Looking {
             job: Job::default(),
             error: Mutex::default(),
+            databases: Mutex::default(),
             server: Mutex::new(THUMBNAILS_SERVER.into()),
         }
     }
@@ -119,6 +123,8 @@ pub struct LookupStatus {
     pub same_file: usize,
     pub to_check: usize,
     pub nothing: usize,
+    /// It waits until the games are recognised, such as after an import, to fill their details.
+    pub recognising: bool,
     /// Questions of this lookup that wait for an answer.
     pub open: usize,
     /// Why it stopped by itself, such as no connection.
@@ -160,6 +166,7 @@ pub struct FoundGame {
 #[derive(Debug, Serialize)]
 pub struct FoundValue {
     pub field: Field,
+    /// `None` where it was empty. An import can have brought a value since.
     pub mine: Option<String>,
     pub found: String,
     /// The person's own edit.
@@ -414,20 +421,29 @@ fn go_on(app: &Arc<App>) {
 fn work(app: &App, stop: &AtomicBool) -> Result<()> {
     let vault = app.vault()?;
     let online = online(app);
-    let reference = import::lists(app);
     let lists = app.folders.data.join("thumbnail-lists");
     let server = lock(&app.looking.server).clone();
-    let sources =
-        Sources { online: &online, server: &server, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &server, lists: &lists };
     let progress = Reporter { app, stop, last: Mutex::new(None) };
-    let lookup = vault.catalog.lookup()?;
-    // The details of games that are still being recognised, such as after a database was
-    // added, would quietly stay empty.
-    while lookup.as_ref().is_some_and(|l| l.plan.details) && app.hashing.is_running() {
+    let mut lacks_details = lookup::lacks_details(&vault)?;
+    while lacks_details {
         if progress.cancelled() {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(20));
+        // Not waited for, so that Stop works while a database is downloaded.
+        let databases = app.looking.databases.try_lock();
+        // The details of games that are still being recognised, such as after a database was
+        // added, would quietly stay empty.
+        if matches!(databases, Err(TryLockError::WouldBlock)) || app.hashing.is_running() {
+            drop(databases);
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        match lookup::fill_details(&vault, &import::lists(app), &progress) {
+            Ok(()) => lacks_details = false,
+            Err(Error::Cancelled) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        }
     }
     loop {
         match lookup::run(&vault, &sources, &progress) {
@@ -482,12 +498,14 @@ fn send(app: &App) {
 
 fn status(app: &App) -> Result<Option<LookupStatus>> {
     let running = app.looking.job.is_running();
+    let hashing = app.hashing.is_running();
     let online = online(app);
     let waits = online.waits_until(&LIBRETRO_THUMBNAILS)?.map(|until| utc(until * 1000));
     let error = lock(&app.looking.error).clone();
     app.read(|vault| {
         Ok(vault.catalog.read(|| {
-            let Some(lookup) = vault.catalog.lookup()? else { return Ok(None) };
+            let Some(mut lookup) = vault.catalog.lookup()? else { return Ok(None) };
+            lookup.plan.games = vault.catalog.still_there(&lookup.plan.games)?;
             let found = vault.catalog.found(lookup.id)?;
             let queued: HashSet<i64> = (lookup.plan.sites.iter())
                 .map(|site| vault.catalog.queued_lookups(site))
@@ -516,6 +534,8 @@ fn status(app: &App) -> Result<Option<LookupStatus>> {
                 LookupState::Finished => "finished",
                 LookupState::Undone => "undone",
             };
+            let details_done = found.iter().any(|(_, site, _)| site == DATABASES);
+            let is_filling = state == "running" && lookup.plan.details && !details_done;
             Ok(Some(LookupStatus {
                 state,
                 scope: lookup.plan.scope.clone(),
@@ -527,6 +547,7 @@ fn status(app: &App) -> Result<Option<LookupStatus>> {
                 same_file: count(&["same_file"]),
                 to_check: count(&["same_name", "title_only"]),
                 nothing: count(&["nothing"]),
+                recognising: is_filling && hashing,
                 open: open_questions(vault, &found)?.len(),
                 error: error.filter(|_| lookup.state == LookupState::Stopped),
             }))
@@ -598,18 +619,20 @@ fn results(vault: &Vault) -> engine::Result<Vec<FoundGame>> {
         for (site, found) in by_game.get(&game.id).map(Vec::as_slice).unwrap_or_default() {
             for field in &found.fields {
                 let current = catalog.field(game.id, field.field)?;
-                let mine = match &field.before {
+                let taken = field.is_taken(&current);
+                let mine = match field.before.as_ref().filter(|_| taken) {
                     Some(before) => before.shown().map(String::from),
                     None => current.shown().map(String::from),
                 }
                 .or_else(|| (field.field == Field::Title).then(|| game.title().to_string()));
                 fields.push(FoundValue {
                     field: field.field,
-                    edited: field.before.as_ref().unwrap_or(&current).is_personal(),
-                    mine: mine.filter(|_| !field.gap),
+                    edited: (field.before.as_ref().filter(|_| taken).unwrap_or(&current))
+                        .is_personal(),
+                    mine,
                     found: field.value.clone(),
                     gap: field.gap,
-                    taken: field.before.is_some(),
+                    taken,
                     by: field.by.clone(),
                 });
             }

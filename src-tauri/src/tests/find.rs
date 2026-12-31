@@ -1,5 +1,5 @@
 use super::*;
-use crate::database::{add_database_file, read_database_file};
+use crate::database::{add_database_file, databases, read_database_file, remove_database};
 use crate::details::{DetailChanges, game_details, save_details};
 use crate::find::{
     FoundChoice, LookupRequest, LookupStatus, answer_online_source, choose_found, continue_lookup,
@@ -208,4 +208,143 @@ fn a_lookup_of_details_waits_for_games_that_are_still_being_recognised() {
     go.send(()).unwrap();
     recognising.join().unwrap();
     assert_eq!(ended(&desk).sites[0].asked, 1);
+}
+
+/// The small library, its database, and a lookup that waits for a site which asks for an hour.
+fn waiting_lookup() -> (Desk, i64) {
+    use std::io::{Read, Write};
+    let (desk, kite) = with_database();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let answer = "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\n\
+                          Content-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    *crate::state::lock(&desk.app.looking.server) = url;
+    answer_online_source(&desk.app, "libretro-thumbnails".into(), true).unwrap();
+    let request = LookupRequest {
+        games: vec![kite],
+        kinds: vec![MediaType::Logo],
+        details: true,
+        scope: "one".into(),
+    };
+    start_lookup(&desk.app, request).unwrap();
+    desk.wait(|| lookup_status(&desk.app).unwrap().unwrap().state == "waiting");
+    (desk, kite)
+}
+
+/// Windows neither removes nor replaces a file that is open.
+#[test]
+fn a_database_is_replaced_and_removed_while_a_lookup_waits_for_its_site() {
+    let (desk, _) = waiting_lookup();
+    fs::write(desk.path("new.dat"), super::database::kite_list("\tusers 4\n")).unwrap();
+    read_database_file(&desk.app, desk.path("new.dat")).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), Some("0001".into())).unwrap();
+    let id = databases(&desk.app).unwrap()[0].id.clone();
+    remove_database(&desk.app, id).unwrap();
+    assert!(databases(&desk.app).unwrap().is_empty());
+    assert_eq!(lookup_status(&desk.app).unwrap().unwrap().state, "waiting", "it goes on");
+    stop_lookup(&desk.app).unwrap();
+}
+
+#[test]
+fn details_wait_until_a_database_has_changed_and_stop_still_works() {
+    let (desk, kite) = with_database();
+    let changing = crate::state::lock(&desk.app.looking.databases);
+    let request =
+        LookupRequest { games: vec![kite], kinds: Vec::new(), details: true, scope: "one".into() };
+    start_lookup(&desk.app, request).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let status = lookup_status(&desk.app).unwrap().unwrap();
+    assert_eq!((status.state, status.sites[0].asked), ("running", 0));
+    stop_lookup(&desk.app).unwrap();
+    drop(changing);
+    continue_lookup(&desk.app).unwrap();
+    assert_eq!(ended(&desk).sites[0].asked, 1);
+}
+
+#[test]
+fn a_lookup_says_that_it_waits_for_recognising() {
+    let (desk, kite) = with_database();
+    let (send, begun) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let app = desk.app.clone();
+    let recognising = std::thread::spawn(move || {
+        let work = |_: &std::sync::atomic::AtomicBool| {
+            send.send(()).unwrap();
+            wait.recv().unwrap();
+        };
+        app.hashing.run("recognise", work).unwrap();
+    });
+    begun.recv().unwrap();
+    let request =
+        LookupRequest { games: vec![kite], kinds: Vec::new(), details: true, scope: "one".into() };
+    assert!(start_lookup(&desk.app, request).unwrap().recognising);
+    go.send(()).unwrap();
+    recognising.join().unwrap();
+    assert!(!ended(&desk).recognising);
+}
+
+#[test]
+fn a_game_deleted_after_its_lookup_is_no_longer_counted() {
+    let (desk, _) = waiting_lookup();
+    stop_lookup(&desk.app).unwrap();
+    let query = GameQuery { text: "Kite".into(), ..every_game() };
+    let kite = list_games(&desk.app, query, 0, 1).unwrap().rows[0].id;
+    crate::library::remove_games(&desk.app, vec![kite]).unwrap();
+    let status = lookup_status(&desk.app).unwrap().unwrap();
+    assert_eq!(status.games, 0);
+    assert!(status.sites.iter().all(|site| (site.asked, site.total) == (0, 0)), "{status:?}");
+}
+
+#[test]
+fn undo_leaves_a_cover_that_a_library_imported_since_has_too() {
+    use std::io::{Read, Write};
+    let (desk, kite) = with_database();
+    let cover = fixtures::png(600, 800, [7, 7, 7]);
+    let served = cover.clone();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = [0; 4096];
+            let read = stream.read(&mut head).unwrap();
+            let body = match String::from_utf8_lossy(&head[..read]).contains(".png ") {
+                true => served.clone(),
+                false => b"<a href=\"Kite%20%28Europe%29.png\">x</a>\n".to_vec(),
+            };
+            let length = body.len();
+            let head =
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    *crate::state::lock(&desk.app.looking.server) = url;
+    answer_online_source(&desk.app, "libretro-thumbnails".into(), true).unwrap();
+    let request = LookupRequest {
+        games: vec![kite],
+        kinds: vec![MediaType::Cover],
+        details: false,
+        scope: "one".into(),
+    };
+    start_lookup(&desk.app, request).unwrap();
+    ended(&desk);
+    let covers = || {
+        let game = desk.app.read(|vault| Ok(vault.catalog.releases(&[kite])?.remove(0))).unwrap();
+        game.media.iter().filter(|media| media.kind == MediaType::Cover).count()
+    };
+    assert_eq!(covers(), 1, "the lookup brought it");
+    let path = "ES-DE/downloaded_media/gba/covers/Kite (Europe).png";
+    fixtures::tree(&desk.path("source"), &[(path, &cover)]);
+    desk.import("source", None);
+    assert_eq!(covers(), 1, "one, now of the library too");
+    undo_lookup(&desk.app).unwrap();
+    assert_eq!(covers(), 1);
 }

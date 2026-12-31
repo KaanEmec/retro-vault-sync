@@ -58,6 +58,9 @@ export const find = {
   keptTitle: 'Your edits and choices stay',
   keptText:
     'A site never replaces a title, detail or picture you edited or chose, unless you choose the new one. Nothing is sent before you allow a site.',
+  replacesTitle: 'This replaces the unfinished lookup',
+  replacesText:
+    'Its games that weren’t asked yet leave the queue, and it can no longer be undone. What it brought stays.',
   start: 'Start looking up',
 
   // The question before a site's first use
@@ -91,6 +94,9 @@ export const find = {
   waitTitle: (site: string) => `${site} asked to wait`,
   waitText: (until: string) =>
     `Its answer says to ask again at ${until}. The rest waits in its queue and continues by itself then. If the app is closed then, it continues when you open it and choose Continue.`,
+  recognisingTitle: 'Your games are still being recognised',
+  recognisingText:
+    'The lookup starts by itself after that, so that no game misses its details.',
   noDailyLimit: 'No site that the app asks now has a daily limit.',
   closedTitle: 'Continues where it stopped',
   closedText: (asked: number, total: number) =>
@@ -135,7 +141,7 @@ export const find = {
   sameFileWhy:
     'The game database knows this file by its checksum, and what was found has its full name. Missing pictures and empty details were filled in.',
   knownWhy:
-    'The game databases know this game by its set name or by your earlier answer, not by its checksum. Empty details were filled in where a database has them.',
+    'The game databases know this game by its serial, its set name or your earlier answer, not by its checksum. Empty details were filled in where a database has them.',
   sameNameWhy: (site: string) =>
     `${site} has a picture with this game’s whole name, but nothing says it is this file. Nothing of it is in your vault before you answer.`,
   titleOnlyWhy: (site: string) =>

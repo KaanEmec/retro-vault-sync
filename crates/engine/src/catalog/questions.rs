@@ -333,6 +333,7 @@ impl Catalog {
             |r| r.get(0),
         )?;
         if let Some(&media) = known.first() {
+            self.brought_too(release, new)?;
             return Ok(media);
         }
         let media = self.add_media(release, new)?;

@@ -16,7 +16,6 @@ use formats::model::{Field, MediaType};
 use formats::names;
 
 use crate::catalog::lookups::{Found, FoundField, How, LookupPlan, LookupState, Take};
-use crate::catalog::matches::ANSWER;
 use crate::online_sources::{LIBRETRO_THUMBNAILS, Online, Outcome, find_thumbnails, screenscraper};
 use crate::progress::Progress;
 use crate::reference::{Reference, database_details};
@@ -40,7 +39,6 @@ pub struct Sources<'a> {
     pub server: &'a str,
     /// The kept lists of the thumbnails' pictures on this computer.
     pub lists: &'a Path,
-    pub reference: &'a Reference,
 }
 
 /// What the person makes of one thing that a lookup found for a game.
@@ -57,9 +55,19 @@ pub fn start(vault: &Vault, plan: &LookupPlan) -> Result<i64> {
     vault.catalog.start_lookup(plan)
 }
 
-/// Goes on with the last lookup where it stopped, until every game was asked or a site asks to
-/// wait. A stop leaves it running in the catalog, as a closed app does; the window notes the
-/// person's own stop.
+/// Whether the last lookup still has to fill details, with [`fill_details`] before [`run`].
+pub fn lacks_details(vault: &Vault) -> Result<bool> {
+    let Some(lookup) = vault.catalog.lookup()? else { return Ok(false) };
+    let is_open = matches!(lookup.state, LookupState::Running | LookupState::Stopped);
+    let is_done = || -> Result<bool> {
+        Ok(vault.catalog.found(lookup.id)?.iter().any(|(_, site, _)| site == DATABASES))
+    };
+    Ok(is_open && lookup.plan.details && !is_done()?)
+}
+
+/// Goes on with the last lookup at the sites where it stopped, until every game was asked or a
+/// site asks to wait. A stop leaves it running in the catalog, as a closed app does; the window
+/// notes the person's own stop.
 pub fn run(vault: &Vault, sources: &Sources, progress: &dyn Progress) -> Result<Outcome> {
     let catalog = &vault.catalog;
     let lookup = catalog.lookup()?.ok_or_else(|| Error::Refused("nothing was looked up".into()))?;
@@ -68,10 +76,6 @@ pub fn run(vault: &Vault, sources: &Sources, progress: &dyn Progress) -> Result<
     }
     catalog.set_lookup_state(lookup.id, LookupState::Running)?;
     let plan = &lookup.plan;
-    let details_done = catalog.found(lookup.id)?.iter().any(|(_, site, _)| site == DATABASES);
-    if plan.details && !details_done {
-        fill_details(vault, sources.reference, lookup.id, plan, progress)?;
-    }
     let mut outcome = Outcome::default();
     if plan.sites.iter().any(|site| site == LIBRETRO_THUMBNAILS.id) {
         let (server, lists) = (sources.server, sources.lists);
@@ -94,21 +98,22 @@ pub fn run(vault: &Vault, sources: &Sources, progress: &dyn Progress) -> Result<
     Ok(outcome)
 }
 
-/// Fills the empty details of the lookup's games that a database recognised, and offers each
-/// title that a database names otherwise. All at once: it needs no connection.
-fn fill_details(
-    vault: &Vault,
-    reference: &Reference,
-    lookup: i64,
-    plan: &LookupPlan,
-    progress: &dyn Progress,
-) -> Result<()> {
+/// Fills the empty details of the last lookup's games that a database recognised, and offers
+/// each title that a database names otherwise. All at once: it needs no connection. It is apart
+/// from [`run`] so that no database stays open while a site is asked or waited for: Windows
+/// neither removes nor replaces an open file.
+pub fn fill_details(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let found = database_details::find(catalog, reference, Some(&plan.games), progress)?;
+    let lookup = catalog.lookup()?.ok_or_else(|| Error::Refused("nothing was looked up".into()))?;
+    catalog.set_lookup_state(lookup.id, LookupState::Running)?;
+    let (lookup, plan) = (lookup.id, &lookup.plan);
+    let mut found = database_details::find(catalog, reference, Some(&plan.games), progress)?;
     let matches = catalog.matches(&plan.games)?;
-    let games: HashMap<i64, _> =
-        catalog.releases(&plan.games)?.into_iter().map(|game| (game.id, game)).collect();
     catalog.batch(|| {
+        // Read inside the change: a game that the person deleted meanwhile is left out.
+        let games: HashMap<i64, _> =
+            catalog.releases(&plan.games)?.into_iter().map(|game| (game.id, game)).collect();
+        found.retain(|found| games.contains_key(&found.release));
         let filled: HashSet<(Field, i64)> = (catalog.fill_found(&found)?.into_iter())
             .flat_map(|(field, releases)| releases.into_iter().map(move |r| (field, r)))
             .collect();
@@ -143,7 +148,7 @@ fn fill_details(
                 }
             }
             let how = match matched {
-                Some(matched) if matched.algo != ANSWER => Some(How::SameFile),
+                Some(matched) if matched.by_checksum() => Some(How::SameFile),
                 Some(_) => Some(How::Known),
                 None => (!fields.is_empty()).then_some(How::Known),
             };

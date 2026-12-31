@@ -163,10 +163,12 @@
       verdict: one.verdict,
       answer: one.answer,
       filled:
-        one.fields.filter((field) => field.taken && field.gap).length +
+        one.fields.filter((field) => field.taken && isGap(field)).length +
         one.pictures.filter((picture) => ['beside', 'main'].includes(picture.placed)).length,
-      compare: one.fields.filter((field) => !field.gap).length,
+      compare: one.fields.filter((field) => !isGap(field)).length,
     })
+  /** Not one that an import brought a value for after the lookup, which is compared. */
+  const isGap = (field: FoundValue) => field.gap && field.mine === null
   const fieldName = (field: FoundValue) => text.fields[field.field]
 
   function pictureState(picture: FoundPicture): string {
@@ -377,10 +379,10 @@
                       </td>
                       <td>
                         <b>{field.found}</b>
-                        <small>{field.gap ? find.wasMissing(field.by) : field.by}</small>
+                        <small>{isGap(field) ? find.wasMissing(field.by) : field.by}</small>
                       </td>
                       <td class="choice">
-                        {#if field.gap}
+                        {#if isGap(field)}
                           <span>{field.taken ? find.filledIn : find.leftEmpty}</span>
                           {#if !undone}
                             <Button

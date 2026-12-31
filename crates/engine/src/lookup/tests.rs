@@ -7,8 +7,9 @@ use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
 use crate::catalog::lookups::{FoundPicture, LookupPlan, LookupState, Placed, Take};
-use crate::catalog::matches::Match;
+use crate::catalog::matches::{ANSWER, Match};
 use crate::catalog::questions::QuestionState;
+use crate::catalog::releases::{NewMedia, Role};
 use crate::online_sources::thumbnails::tests::{NoKeys, SNES, cover, game, page, pretend, setup};
 use crate::reference::database_files::{add, files, read_files};
 use crate::vault::Vault;
@@ -31,6 +32,19 @@ fn reference(dir: &Path, genre: bool) -> Reference {
     let (reference, broken) = Reference::open_all(&files(&databases).unwrap());
     assert!(broken.is_empty(), "{broken:?}");
     reference
+}
+
+/// Fills the details and asks the sites, as the app does one after the other.
+fn look_up(
+    vault: &Vault,
+    reference: &Reference,
+    sources: &Sources,
+    progress: &dyn Progress,
+) -> Result<Outcome> {
+    if lacks_details(vault)? {
+        fill_details(vault, reference, progress)?;
+    }
+    run(vault, sources, progress)
 }
 
 fn plan(games: &[i64], kinds: &[MediaType], details: bool) -> LookupPlan {
@@ -82,10 +96,9 @@ fn a_lookup_fills_gaps_and_an_edited_title_changes_only_when_the_person_takes_th
     let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
     vault.catalog.edit(&[orbit], Field::Title, &Edit::Set("My Racer".into())).unwrap();
     let reference = reference(dir.path(), true);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[orbit], &[MediaType::Cover], true)).unwrap();
-    assert_eq!(run(&vault, &sources, &()).unwrap(), Outcome::default());
+    assert_eq!(look_up(&vault, &reference, &sources, &()).unwrap(), Outcome::default());
 
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     assert_eq!(lookup.state, LookupState::Finished);
@@ -131,10 +144,9 @@ fn a_found_cover_leaves_comes_beside_or_becomes_main_as_the_person_chooses() {
     let own = crate::testing::put(&vault, FileKind::Media, "media/snes/covers/own.png", b"own");
     vault.catalog.add_media(orbit, &crate::testing::media(own, MediaType::Cover)).unwrap();
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[orbit], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let found = covers(&vault, orbit).iter().find(|(file, _)| *file != own).unwrap().0;
     assert_eq!(covers(&vault, orbit), [(own, true), (found, false)], "beside by itself");
 
@@ -163,10 +175,9 @@ fn a_name_match_waits_and_its_undo_keeps_not_the_same() {
     let tidal = game(&vault, "Tidal Drift (Europe).sfc", None);
     let cafe = game(&vault, "Café Rally (France).sfc", None);
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[tidal, cafe], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     let found = vault.catalog.found(lookup.id).unwrap();
     let how: Vec<Option<How>> = found.iter().map(|(_, _, found)| found.how).collect();
@@ -204,11 +215,10 @@ fn closing_the_app_during_500_lookups_goes_on_where_it_stopped() {
         .map(|(n, name)| game(&vault, &format!("{n}.sfc"), Some(name)))
         .collect();
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&games, &[MediaType::Cover], false)).unwrap();
     let closing = CloseAfter { after: 200, reached: Default::default() };
-    assert!(matches!(run(&vault, &sources, &closing), Err(Error::Cancelled)));
+    assert!(matches!(look_up(&vault, &reference, &sources, &closing), Err(Error::Cancelled)));
     let asked = site.asked().len();
     assert_eq!(asked, 202, "the list and the covers of the first 201 games");
     assert_eq!(vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap().len(), 300);
@@ -223,9 +233,8 @@ fn closing_the_app_during_500_lookups_goes_on_where_it_stopped() {
     let mut vault = Vault::open(&root).unwrap();
     vault.bin = fixtures::bin;
     let online = Online::new(&dir.path().join("settings"), Box::new(NoKeys));
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
-    assert_eq!(run(&vault, &sources, &()).unwrap(), Outcome::default());
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
+    assert_eq!(look_up(&vault, &reference, &sources, &()).unwrap(), Outcome::default());
 
     // Only the cover that was being fetched when the app closed is asked again.
     let mut asked = site.asked();
@@ -259,13 +268,12 @@ fn a_picture_of_a_game_cut_off_part_way_is_in_the_results_and_its_undo() {
     ]);
     let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     let kinds = [MediaType::Cover, MediaType::Screenshot];
     start(&vault, &plan(&[orbit], &kinds, false)).unwrap();
-    assert!(run(&vault, &sources, &()).is_err());
+    assert!(look_up(&vault, &reference, &sources, &()).is_err());
     assert_eq!(kinds_of(&vault, orbit, MediaType::Cover), 1);
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
 
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     assert_eq!(lookup.state, LookupState::Finished);
@@ -278,7 +286,7 @@ fn a_picture_of_a_game_cut_off_part_way_is_in_the_results_and_its_undo() {
 
     // The same lookup again finds them again.
     start(&vault, &plan(&[orbit], &kinds, false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     assert_eq!(kinds_of(&vault, orbit, MediaType::Cover), 1);
     assert_eq!(kinds_of(&vault, orbit, MediaType::Screenshot), 1);
 }
@@ -294,10 +302,9 @@ fn undo_keeps_a_found_cover_that_the_person_chose_as_main_since() {
     let own = crate::testing::put(&vault, FileKind::Media, "media/snes/covers/own.png", b"own");
     vault.catalog.add_media(orbit, &crate::testing::media(own, MediaType::Cover)).unwrap();
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[orbit], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let game = vault.catalog.releases(&[orbit]).unwrap().remove(0);
     let theirs = game.media.iter().find(|m| m.kind == MediaType::Cover && m.file.id != own);
     let (media, found) = theirs.map(|m| (m.id, m.file.id)).unwrap();
@@ -317,15 +324,14 @@ fn undo_keeps_a_question_that_an_earlier_lookup_asked() {
     ]);
     let tidal = game(&vault, "Tidal Drift (Europe).sfc", None);
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[tidal], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     let question = vault.catalog.found(lookup.id).unwrap()[0].2.pictures[0].question.unwrap();
 
     start(&vault, &plan(&[tidal], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     let again = &vault.catalog.found(lookup.id).unwrap()[0].2.pictures[0];
     assert_eq!(again.question, Some(question));
@@ -381,10 +387,9 @@ fn a_vault_from_before_lookups_opens_and_looks_up() {
         (format!("{SNES}/Named_Boxarts/Orbit Racer (USA).png"), cover()),
     ]);
     let reference = reference(dir.path(), false);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[orbit], &[MediaType::Cover], false)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     assert_eq!(covers(&vault, orbit).len(), 1);
 }
 
@@ -435,10 +440,9 @@ fn a_match_by_name_that_the_person_accepted_fills_details_but_its_cover_still_as
     let answered = Match { algo: ANSWER.into(), verified: false, ..matched };
     vault.catalog.set_match(orbit, &answered).unwrap();
     let reference = reference(dir.path(), true);
-    let sources =
-        Sources { online: &online, server: &site.url, lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: &site.url, lists: &lists };
     start(&vault, &plan(&[orbit], &[MediaType::Cover], true)).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
 
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     let found = vault.catalog.found(lookup.id).unwrap();
@@ -477,10 +481,10 @@ fn an_arcade_game_is_known_by_its_set_name_which_is_never_offered_as_its_title()
     };
     vault.catalog.set_match(games[1], &matched).unwrap();
     let reference = reference(dir.path(), false);
-    let sources = Sources { online: &online, server: "", lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: "", lists: &lists };
     let details = LookupPlan { games: games.clone(), details: true, ..LookupPlan::default() };
     start(&vault, &details).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let lookup = vault.catalog.lookup().unwrap().unwrap();
     let found = vault.catalog.found(lookup.id).unwrap();
     let how: Vec<Option<How>> = found.iter().map(|(_, _, found)| found.how).collect();
@@ -500,10 +504,10 @@ fn undo_leaves_what_an_import_or_the_person_said_since() {
         game(&vault, "b.sfc", Some("Orbit Racer (USA)")),
     ];
     let reference = reference(dir.path(), true);
-    let sources = Sources { online: &online, server: "", lists: &lists, reference: &reference };
+    let sources = Sources { online: &online, server: "", lists: &lists };
     let details = LookupPlan { games: games.to_vec(), details: true, ..LookupPlan::default() };
     start(&vault, &details).unwrap();
-    run(&vault, &sources, &()).unwrap();
+    look_up(&vault, &reference, &sources, &()).unwrap();
     let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
     let brought = Imported {
         source: Some(source),
@@ -517,4 +521,214 @@ fn undo_leaves_what_an_import_or_the_person_said_since() {
     let genre = |game| vault.catalog.field(game, Field::Genre).unwrap();
     assert_eq!((genre(games[0]).shown(), genre(games[0]).source), (Some("Racing"), Some(source)));
     assert_eq!((genre(games[1]).shown(), genre(games[1]).imported), (Some("Kart"), None));
+}
+
+fn racer() -> Vec<(String, Vec<u8>)> {
+    vec![
+        (format!("{SNES}/Named_Boxarts/"), page(&["Orbit Racer (USA)"])),
+        (format!("{SNES}/Named_Boxarts/Orbit Racer (USA).png"), cover()),
+    ]
+}
+
+/// Looks for covers of `games`, and for their details in no database.
+fn find_covers(vault: &Vault, online: &Online, server: &str, lists: &Path, games: &[i64]) {
+    let reference = Reference::none();
+    let sources = Sources { online, server, lists };
+    start(vault, &plan(games, &[MediaType::Cover], true)).unwrap();
+    look_up(vault, &reference, &sources, &()).unwrap();
+}
+
+#[test]
+fn undo_leaves_a_cover_that_an_import_or_the_person_brought_too() {
+    for own in [false, true] {
+        let (_dir, vault, online, lists) = setup();
+        let site = pretend(racer());
+        let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+        find_covers(&vault, &online, &site.url, &lists, &[orbit]);
+        let file = covers(&vault, orbit)[0].0;
+        let es = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+        let media = NewMedia {
+            source: (!own).then_some(es),
+            ..crate::testing::media(file, MediaType::Cover)
+        };
+        match own {
+            true => vault.catalog.add_own_media(orbit, &media).unwrap(),
+            false => vault.catalog.add_media(orbit, &media).unwrap(),
+        };
+        undo(&vault).unwrap();
+        assert_eq!(covers(&vault, orbit), [(file, true)], "own: {own}");
+    }
+}
+
+#[test]
+fn undo_makes_the_old_cover_main_again_when_an_import_has_the_new_one_too() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(racer());
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let old = crate::testing::put(&vault, FileKind::Media, "media/snes/covers/own.png", b"own");
+    vault.catalog.add_media(orbit, &crate::testing::media(old, MediaType::Cover)).unwrap();
+    find_covers(&vault, &online, &site.url, &lists, &[orbit]);
+    let lookup = vault.catalog.lookup().unwrap().unwrap();
+    let id = vault.catalog.found(lookup.id).unwrap()[1].2.pictures[0].id.clone();
+    choose(&vault, orbit, &Choice::Picture { id, take: Take::Main }).unwrap();
+    let new = covers(&vault, orbit).into_iter().find(|(_, main)| *main).unwrap().0;
+    let es = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let media = NewMedia { source: Some(es), ..crate::testing::media(new, MediaType::Cover) };
+    vault.catalog.add_media(orbit, &media).unwrap();
+    undo(&vault).unwrap();
+    assert_eq!(covers(&vault, orbit), [(old, true), (new, false)]);
+}
+
+/// The title that a gamelist gave replaces that of the arcade list, and may name another set.
+#[test]
+fn an_arcade_title_of_an_imported_library_brings_no_cover_by_itself() {
+    // The arcade list's own title, the library's, and an archive that shares only one file.
+    for (of_library, verified, covers_after) in
+        [(false, true, 2), (true, true, 1), (false, false, 1)]
+    {
+        let (_dir, vault, online, lists) = setup();
+        let site = pretend(vec![
+            ("/MAME/Named_Boxarts/".into(), page(&["Moon Kite"])),
+            ("/MAME/Named_Boxarts/Moon Kite.png".into(), cover()),
+        ]);
+        let mut new = crate::testing::game("arcade", "");
+        let rom = crate::testing::put(&vault, FileKind::Rom, "roms/arcade/mkitew.zip", b"w");
+        new.parts.push(crate::testing::part("mkitew.zip", rom, Role::Entry));
+        let es = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+        let source = of_library.then_some(es);
+        new.details = crate::testing::details(source, &[(Field::Title, "Moon Kite")]);
+        let moon = vault.catalog.add_release(&new).unwrap();
+        let own = crate::testing::put(&vault, FileKind::Media, "media/arcade/own.png", b"own");
+        vault.catalog.add_media(moon, &crate::testing::media(own, MediaType::Cover)).unwrap();
+        let matched = Match {
+            database: "arcade".into(),
+            list: "MAME".into(),
+            version: "1".into(),
+            entry: "mkitew".into(),
+            algo: "crc32".into(),
+            verified,
+        };
+        vault.catalog.set_match(moon, &matched).unwrap();
+        find_covers(&vault, &online, &site.url, &lists, &[moon]);
+        assert_eq!(covers(&vault, moon).len(), covers_after, "{of_library} {verified}");
+        let lookup = vault.catalog.lookup().unwrap().unwrap();
+        let how = if verified { How::SameFile } else { How::Known };
+        assert_eq!(vault.catalog.found(lookup.id).unwrap()[0].2.how, Some(how));
+    }
+}
+
+#[test]
+fn only_a_checksum_says_that_a_game_is_the_same_file() {
+    let how_and_covers = |algo: &str| {
+        let (_dir, vault, online, lists) = setup();
+        let site = pretend(racer());
+        let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+        let matched = vault.catalog.matches(&[orbit]).unwrap().remove(&orbit).unwrap();
+        vault.catalog.set_match(orbit, &Match { algo: algo.into(), ..matched }).unwrap();
+        let own = crate::testing::put(&vault, FileKind::Media, "media/snes/covers/own.png", b"own");
+        vault.catalog.add_media(orbit, &crate::testing::media(own, MediaType::Cover)).unwrap();
+        find_covers(&vault, &online, &site.url, &lists, &[orbit]);
+        let lookup = vault.catalog.lookup().unwrap().unwrap();
+        (vault.catalog.found(lookup.id).unwrap()[0].2.how, covers(&vault, orbit).len())
+    };
+    for algo in ["sha1", "md5", "crc32"] {
+        assert_eq!(how_and_covers(algo), (Some(How::SameFile), 2), "{algo}");
+    }
+    for algo in ["serial", "answer"] {
+        assert_eq!(how_and_covers(algo), (Some(How::Known), 1), "{algo}");
+    }
+}
+
+/// Deletes a game in `library` as the window does, with its own connection.
+fn delete(library: &Path, release: i64) {
+    let direct = rusqlite::Connection::open(library).unwrap();
+    direct.pragma_update(None, "foreign_keys", true).unwrap();
+    direct.execute("DELETE FROM releases WHERE id = ?1", [release]).unwrap();
+}
+
+#[test]
+fn a_game_deleted_while_its_picture_comes_is_skipped() {
+    use std::io::{Read, Write};
+    let (_dir, vault, online, lists) = setup();
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let tidal = game(&vault, "b.sfc", Some("Tidal Drift (USA)"));
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let library = vault.root().join("library.sqlite");
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = [0; 4096];
+            let read = stream.read(&mut head).unwrap();
+            let head = String::from_utf8_lossy(&head[..read]).into_owned();
+            if head.contains("Orbit") {
+                delete(&library, orbit);
+            }
+            let body = match head.contains(".png ") {
+                true => cover(),
+                false => page(&["Orbit Racer (USA)", "Tidal Drift (USA)"]),
+            };
+            let length = body.len();
+            let head =
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        }
+    });
+    find_covers(&vault, &online, &url, &lists, &[orbit, tidal]);
+    assert!(vault.catalog.releases(&[orbit]).unwrap().is_empty());
+    assert_eq!(covers(&vault, tidal).len(), 1);
+    assert_eq!(vault.catalog.lookup().unwrap().unwrap().state, LookupState::Finished);
+}
+
+/// Deletes a game once the databases were read, before what they said is written.
+struct DeleteLate<'a> {
+    library: &'a Path,
+    release: i64,
+    checks: std::sync::atomic::AtomicUsize,
+}
+
+impl Progress for DeleteLate<'_> {
+    fn cancelled(&self) -> bool {
+        // Asked before the first game and after the last one.
+        if self.checks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+            delete(self.library, self.release);
+        }
+        false
+    }
+}
+
+#[test]
+fn a_game_deleted_while_details_are_read_is_skipped() {
+    let (dir, vault, _online, _lists) = setup();
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let tidal = game(&vault, "b.sfc", Some("Orbit Racer (USA)"));
+    let reference = reference(dir.path(), true);
+    start(&vault, &plan(&[orbit, tidal], &[], true)).unwrap();
+    let library = vault.root().join("library.sqlite");
+    let late = DeleteLate { library: &library, release: orbit, checks: Default::default() };
+    fill_details(&vault, &reference, &late).unwrap();
+    assert!(vault.catalog.releases(&[orbit]).unwrap().is_empty());
+    assert_eq!(vault.catalog.field(tidal, Field::Genre).unwrap().shown(), Some("Racing"));
+}
+
+#[test]
+fn a_detail_that_an_import_brought_after_the_lookup_is_replaced_only_when_the_person_says_so() {
+    let (dir, vault, _online, _lists) = setup();
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    let reference = reference(dir.path(), true);
+    start(&vault, &plan(&[orbit], &[], true)).unwrap();
+    fill_details(&vault, &reference, &()).unwrap();
+    let es = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let brought = crate::testing::details(Some(es), &[(Field::Genre, "Kart")]);
+    vault.catalog.merge_fields(orbit, &brought).unwrap();
+    let kart = vault.catalog.field(orbit, Field::Genre).unwrap();
+    let genre = || vault.catalog.field(orbit, Field::Genre).unwrap().shown().map(String::from);
+    let take = |take| choose(&vault, orbit, &Choice::Field { field: Field::Genre, take });
+    take(false).unwrap();
+    assert_eq!(genre().as_deref(), Some("Kart"));
+    take(true).unwrap();
+    assert_eq!(genre().as_deref(), Some("Racing"));
+    undo(&vault).unwrap();
+    assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap(), kart);
 }
