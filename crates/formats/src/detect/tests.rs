@@ -44,6 +44,7 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["Roms/Game Boy (GB)/.media/"], "nextui", "Roms"),
     (&["Roms/Game Boy (GB)/Imgs/"], "myminui", "Roms"),
     (&["Roms/Game Boy (GB)/.res/"], "pakui", "Roms"),
+    (&["Config/cannoli.db", "Roms/GB/", "Art/GB/", "BIOS/"], "cannoli", "Roms"),
     (&["MUOS/info/catalogue/", "ROMS/"], "muos", "ROMS"),
     (&[".allium/config/consoles.toml", "Roms/GB/"], "allium", "Roms"),
     (&["spruce/", "App/PyUI/", "Emu/", "Roms/GB/"], "spruceos", "Roms"),

@@ -148,6 +148,7 @@ const OPTIONS: &[&str] = &[
     "console-config-needed",
     "list-when",
     "section-groups",
+    // Names of arcade sets. Cannoli's `map.txt` hides them.
     "title-file",
     // muOS
     "descriptions",
@@ -176,7 +177,7 @@ pub enum Writer {
     Playlist,
     /// `miyoogamelist.xml`, `gamelist.xml` or `alias.txt` beside the games, or no list.
     ImgsFolder,
-    /// MinUI family: `map.txt`.
+    /// MinUI family and Cannoli: `map.txt`.
     Minui,
     /// muOS name files and catalogue texts.
     Muos,
