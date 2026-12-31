@@ -264,8 +264,30 @@ export interface Api {
   /** The download page of a database whose site refuses apps. */
   openDatabasePage(source: string): Promise<void>
 
+  // Find artwork and details
+  /** What the games lack, and the sites that may be asked. Nothing is sent. */
+  lookupSetup(gameIds: number[]): Promise<T.LookupSetup>
+  onlineSources(): Promise<T.OnlineSource[]>
+  /** The answer to what a site is sent. */
+  answerOnlineSource(site: string, allow: boolean): Promise<void>
+  /** Answers at once; `onLookup` tells how far it is. The lookup before can't be undone then. */
+  startLookup(request: T.LookupRequest): Promise<T.LookupStatus>
+  /** The last lookup, until the next one starts. */
+  lookupStatus(): Promise<T.LookupStatus | null>
+  stopLookup(): Promise<void>
+  /** Goes on where it stopped, also after the app was closed. */
+  continueLookup(): Promise<T.LookupStatus>
+  lookupResults(): Promise<T.FoundGame[]>
+  chooseFound(gameId: number, choice: T.FoundChoice): Promise<void>
+  /** Takes back everything the last lookup brought. "Not the same" stays. */
+  undoLookup(): Promise<void>
+  /** Address of a picture found online that waits for an answer. */
+  foundPictureUrl(questionId: number): string
+
   // Events
   onTaskProgress(handler: (progress: T.TaskProgress) => void): Promise<Stop>
+  /** At most a few times a second while looking up, and when it ends. */
+  onLookup(handler: (status: T.LookupStatus) => void): Promise<Stop>
   /** At most a few times a second while copying, and at every change of state. */
   onOperation(handler: (operation: T.Operation) => void): Promise<Stop>
   /** Games, files, tags or questions changed: load again what is shown. */
@@ -418,7 +440,20 @@ const tauri: Api = {
   downloadDatabase: (source) => invoke('download_database', { source }),
   openDatabasePage: (source) => invoke('open_database_page', { source }),
 
+  lookupSetup: (gameIds) => invoke('lookup_setup', { gameIds }),
+  onlineSources: () => invoke('online_sources'),
+  answerOnlineSource: (site, allow) => invoke('answer_online_source', { site, allow }),
+  startLookup: (request) => invoke('start_lookup', { request }),
+  lookupStatus: () => invoke('lookup_status'),
+  stopLookup: () => invoke('stop_lookup'),
+  continueLookup: () => invoke('continue_lookup'),
+  lookupResults: () => invoke('lookup_results'),
+  chooseFound: (gameId, choice) => invoke('choose_found', { gameId, choice }),
+  undoLookup: () => invoke('undo_lookup'),
+  foundPictureUrl: (questionId) => convertFileSrc(`found-${questionId}`, 'vault'),
+
   onTaskProgress: (handler) => on('task-progress', handler),
+  onLookup: (handler) => on('lookup', handler),
   onOperation: (handler) => on('operation', handler),
   onLibraryChanged: (handler) => on('library-changed', handler),
   onVaultChanged: (handler) => on('vault-changed', handler),

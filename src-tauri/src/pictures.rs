@@ -1,7 +1,7 @@
 //! The `vault` protocol: `small-<file id>` is a thumbnail and `full-<file id>` the original of a
 //! picture or video. It serves only media that the catalog knows. `source-<scan id>-<picture>`
 //! is a picture of the source being imported, read where it lies: only one that the scan
-//! found.
+//! found. `found-<question id>` is a picture found online that waits in the cache for an answer.
 
 use crate::review;
 use crate::state::{App, lock};
@@ -36,6 +36,11 @@ pub fn answer(app: &App, path: &str, range: Option<&str>) -> Answer {
     {
         let found =
             picture.parse().ok().and_then(|picture| review::source_picture(app, scan, picture));
+        return found.and_then(|path| serve(&path, range)).unwrap_or_else(missing);
+    }
+    // A picture found online that waits for the person's answer.
+    if let Some(question) = path.strip_prefix("found-").and_then(|id| id.parse().ok()) {
+        let found = crate::find::waiting_picture(app, question);
         return found.and_then(|path| serve(&path, range)).unwrap_or_else(missing);
     }
     let Some((size, id)) = path.split_once('-') else { return missing() };

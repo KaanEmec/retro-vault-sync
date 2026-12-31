@@ -14,6 +14,7 @@ use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
+use crate::find::{FoundChoice, FoundGame, LookupRequest, LookupSetup, LookupStatus, OnlineSource};
 use crate::game_lists::ListOffer;
 use crate::import::{ImportChoices, ImportPlan, ScanRequest};
 use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
@@ -202,6 +203,18 @@ commands! {
         undo_answers() -> ();
         check_files(quick: bool) -> CheckResult;
     }
+    find {
+        lookup_setup(game_ids: Vec<i64>) -> LookupSetup;
+        online_sources() -> Vec<OnlineSource>;
+        answer_online_source(site: String, allow: bool) -> ();
+        start_lookup(request: LookupRequest) -> LookupStatus;
+        lookup_status() -> Option<LookupStatus>;
+        stop_lookup() -> ();
+        continue_lookup() -> LookupStatus;
+        lookup_results() -> Vec<FoundGame>;
+        choose_found(game_id: i64, choice: FoundChoice) -> ();
+        undo_lookup() -> ();
+    }
     database {
         game_database() -> GameDatabase;
         download_game_database() -> ();
@@ -245,8 +258,11 @@ mod tests {
         let api = include_str!("../../src/lib/api.ts");
         let interface = api.split("export interface Api {").nth(1).unwrap();
         let interface = interface.split("\n}\n").next().unwrap();
-        // These listen to events or build an address.
-        let is_command = |name: &&str| !name.starts_with("on") && !name.ends_with("ictureUrl");
+        // These listen to events, such as `onLookup`, or build an address.
+        let is_event = |name: &str| {
+            name.strip_prefix("on").is_some_and(|rest| rest.starts_with(char::is_uppercase))
+        };
+        let is_command = |name: &&str| !is_event(name) && !name.ends_with("ictureUrl");
         let methods = interface.lines().filter_map(|line| {
             let name = line.strip_prefix("  ")?.split_once('(')?.0;
             name.chars().all(char::is_alphanumeric).then_some(name)

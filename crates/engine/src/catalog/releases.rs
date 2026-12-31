@@ -276,9 +276,11 @@ impl Catalog {
     }
 
     /// Links a picture, video or manual. The first one of its kind becomes the main one.
-    /// Linking the same file again changes nothing. Returns the id of the link.
+    /// Linking the same file again only does what [`Catalog::brought_too`] says. Returns the id
+    /// of the link.
     pub fn add_media(&self, release: i64, media: &NewMedia) -> Result<i64> {
         self.batch(|| {
+            self.brought_too(release, media)?;
             let id = self.rows(
                 "INSERT INTO media (release_id, file_id, kind, region, language, disc, source_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -298,6 +300,18 @@ impl Catalog {
             self.ensure_main_media(release, media.kind)?;
             Ok(id)
         })
+    }
+
+    /// A picture that a game has from an online site, which has no folder, belongs from now on to
+    /// the import or the person that brings the same one, so that Undo of the lookup leaves it.
+    pub(crate) fn brought_too(&self, release: i64, media: &NewMedia) -> Result<()> {
+        self.execute(
+            "UPDATE media SET source_id = ?4
+             WHERE release_id = ?1 AND file_id = ?2 AND kind = ?3
+               AND source_id IN (SELECT id FROM sources WHERE volume = '' AND root = '')",
+            (release, media.file, media.kind.as_str(), media.source),
+        )?;
+        Ok(())
     }
 
     /// Links a file that the person added. When it becomes the main one, it is their choice,

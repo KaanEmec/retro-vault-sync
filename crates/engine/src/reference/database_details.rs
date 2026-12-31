@@ -40,7 +40,23 @@ pub struct Filled {
 /// Fills the empty details of every game, as one change that Undo takes back. Nothing is
 /// written before the databases were read for all games, so a stopped run fills nothing.
 pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -> Result<Filled> {
-    let games = catalog.unfilled(&FIELDS)?;
+    let found = find(catalog, reference, None, progress)?;
+    let (games, fields) = catalog.fill_from_databases(&found)?;
+    Ok(Filled { games, fields })
+}
+
+/// What the databases say of the empty details of the games, or only of `only`.
+pub fn find(
+    catalog: &Catalog,
+    reference: &Reference,
+    only: Option<&[i64]>,
+    progress: &dyn Progress,
+) -> Result<Vec<Found>> {
+    let mut games = catalog.unfilled(&FIELDS)?;
+    if let Some(only) = only {
+        let only: std::collections::HashSet<&i64> = only.iter().collect();
+        games.retain(|game| only.contains(&game.release));
+    }
     let mut found = Vec::new();
     for (index, game) in games.iter().enumerate() {
         if index % 1000 == 0 {
@@ -64,8 +80,7 @@ pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -
         found.extend(values.into_iter().map(|(field, values)| Found { release, field, values }));
     }
     progress.check()?;
-    let (games, fields) = catalog.fill_from_databases(&found)?;
-    Ok(Filled { games, fields })
+    Ok(found)
 }
 
 /// The field and the value in the app's form, for a detail as a list writes it: libretro's
