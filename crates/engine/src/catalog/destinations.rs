@@ -3,7 +3,7 @@
 //! list or a new favourite belongs there too. A one-time export remembers nothing.
 
 use super::search::{Filter, Sort};
-use super::{Catalog, from_json, to_json};
+use super::{CHUNK, Catalog, from_json, id_list, to_json};
 use crate::drive::Volume;
 use crate::export::{Request, Scope};
 use crate::{Error, Result};
@@ -28,6 +28,18 @@ pub struct Destination {
     /// export has an older one. `None` when the export came from an earlier version.
     pub token: Option<String>,
     pub remembered_at: String,
+    /// When its last export finished, or when it was remembered.
+    pub exported_at: String,
+}
+
+/// What waits for a destination, counted from the vault alone: the games chosen now against
+/// those chosen at its last export, and those of both that the vault changed since. The review
+/// counts again with what is on the card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Waiting {
+    pub added: usize,
+    pub gone: usize,
+    pub changed: usize,
 }
 
 /// Which games go to a destination.
@@ -67,6 +79,7 @@ fn destination(r: &Row) -> rusqlite::Result<Destination> {
         apps: from_json(&r.get::<_, String>("apps")?)?,
         choice: from_json(&r.get::<_, String>("choice")?)?,
         token: r.get("token")?,
+        exported_at: r.get::<_, Option<String>>("exported_at")?.unwrap_or(r.get("remembered_at")?),
         remembered_at: r.get("remembered_at")?,
     })
 }
@@ -101,7 +114,9 @@ impl Catalog {
                 ),
             )?;
             self.take_token(id, token)?;
-            self.note_vault_values(id, &self.scope_of(choice)?)?;
+            let scope = self.scope_of(choice)?;
+            self.note_vault_values(id, &scope)?;
+            self.note_exported(id, &scope)?;
             Ok(id)
         })
     }
@@ -229,6 +244,94 @@ impl Catalog {
         })
     }
 
+    /// An export to a destination finished with these games chosen. Nothing for one that was
+    /// forgotten meanwhile.
+    pub(crate) fn note_exported(&self, id: i64, scope: &Scope) -> Result<()> {
+        self.batch(|| {
+            self.execute("DELETE FROM destination_games WHERE destination_id = ?1", [id])?;
+            let sql = format!(
+                "INSERT INTO destination_games (destination_id, release_id)
+                 SELECT ?1, id FROM releases
+                 WHERE {CHOSEN} AND EXISTS (SELECT 1 FROM destinations WHERE id = ?1)"
+            );
+            self.execute(&sql, chosen_params(id, scope))?;
+            let sql = "UPDATE destinations
+                       SET exported_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1";
+            self.execute(sql, [id])?;
+            Ok(())
+        })
+    }
+
+    /// Notes that the vault changed these games, so that destinations that have them wait.
+    pub(super) fn note_changed(&self, releases: &[i64]) -> Result<()> {
+        for chunk in releases.chunks(CHUNK) {
+            self.execute(
+                "UPDATE destination_games SET changed = 1
+                 WHERE NOT changed AND release_id IN (SELECT value FROM json_each(?1))",
+                [id_list(chunk)],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// What waits for a destination since its last export.
+    pub fn waiting(&self, id: i64) -> Result<Waiting> {
+        self.read(|| {
+            let scope = self.scope_of(&self.destination(id)?.choice)?;
+            let sql = format!(
+                "WITH chosen AS (SELECT id FROM releases WHERE {CHOSEN}),
+                      there AS (SELECT release_id, changed FROM destination_games
+                                WHERE destination_id = ?1)
+                 SELECT (SELECT count(*) FROM chosen
+                         WHERE id NOT IN (SELECT release_id FROM there)),
+                        (SELECT count(*) FROM there WHERE release_id NOT IN (SELECT id FROM chosen)),
+                        (SELECT count(*) FROM there WHERE changed AND release_id IN (SELECT id FROM chosen))"
+            );
+            let found = self.rows(&sql, chosen_params(id, &scope), |r| {
+                Ok(Waiting { added: r.get(0)?, gone: r.get(1)?, changed: r.get(2)? })
+            })?;
+            Ok(found.into_iter().next().unwrap_or_default())
+        })
+    }
+
+    /// The person ticked other games in the review of an update, and the destination keeps that
+    /// choice for later updates (D-116). Its rules other than whole consoles stay, and their games
+    /// that the person took out stay away.
+    pub fn keep_choice(&self, id: i64, scope: &Scope) -> Result<()> {
+        self.batch(|| {
+            let old = self.destination(id)?.choice;
+            let others: Vec<Rule> =
+                old.rules.into_iter().filter(|rule| !matches!(rule, Rule::System { .. })).collect();
+            let of_rules =
+                self.scope_of(&Choice { rules: others.clone(), ..Choice::default() })?.added;
+            // Games of those rules that the scope doesn't take.
+            let left_out: Vec<i64> = self.rows(
+                "SELECT value FROM json_each(?1)
+                 WHERE value NOT IN (SELECT value FROM json_each(?2))
+                   AND value NOT IN (SELECT id FROM releases
+                                     WHERE system IN (SELECT value FROM json_each(?3))
+                                       AND id NOT IN (SELECT value FROM json_each(?4)))",
+                (
+                    id_list(&of_rules),
+                    id_list(&scope.added),
+                    serde_json::Value::from(scope.systems.clone()).to_string(),
+                    id_list(&scope.removed),
+                ),
+                |r| r.get(0),
+            )?;
+            let systems =
+                scope.systems.iter().map(|system| Rule::System { system: system.clone() });
+            let of_rules: BTreeSet<i64> = of_rules.into_iter().collect();
+            let removed: BTreeSet<i64> = scope.removed.iter().copied().chain(left_out).collect();
+            let choice = Choice {
+                rules: systems.chain(others).collect(),
+                added: scope.added.iter().copied().filter(|id| !of_rules.contains(id)).collect(),
+                removed: removed.into_iter().collect(),
+            };
+            self.set_choice(id, &choice)
+        })
+    }
+
     /// A rule for a tag follows it when it is renamed.
     pub(super) fn follow_tag(&self, old: &str, new: &str) -> Result<()> {
         for mut destination in self.destinations()? {
@@ -250,6 +353,16 @@ impl Catalog {
     fn has_list(&self, list: i64) -> Result<bool> {
         Ok(!self.rows("SELECT 1 FROM game_lists WHERE id = ?1", [list], |_| Ok(()))?.is_empty())
     }
+}
+
+/// The games of a scope, from `releases`, with [`chosen_params`].
+const CHOSEN: &str = "kind != 'needed'
+    AND (system IN (SELECT value FROM json_each(?2)) OR id IN (SELECT value FROM json_each(?3)))
+    AND id NOT IN (SELECT value FROM json_each(?4))";
+
+fn chosen_params(id: i64, scope: &Scope) -> (i64, String, String, String) {
+    let systems = serde_json::Value::from(scope.systems.clone()).to_string();
+    (id, systems, id_list(&scope.added), id_list(&scope.removed))
 }
 
 fn gone() -> Error {

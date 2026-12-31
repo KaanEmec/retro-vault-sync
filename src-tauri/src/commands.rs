@@ -7,7 +7,7 @@
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{DatabaseFile, DatabaseSource, FilledDetails, GameDatabase};
-use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
+use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace, Remembered};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
@@ -165,6 +165,8 @@ commands! {
         drives() -> Vec<Drive>;
         inspect_destination(path: PathBuf) -> Destination;
         export_targets() -> Vec<ExportTarget>;
+        remembered_destinations() -> Vec<Remembered>;
+        remember_destination(operation_id: i64, name: String) -> i64;
         recognise_destination(path: PathBuf) -> KnownPlace;
         move_destination_here(destination_id: i64, path: PathBuf) -> Vec<PathBuf>;
         forget_destination(destination_id: i64) -> ();

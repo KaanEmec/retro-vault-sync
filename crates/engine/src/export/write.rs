@@ -72,6 +72,7 @@ fn work(
             _ => None,
         };
         vault.catalog.set_plan(operation, &stored)?;
+        noted(vault, &stored)?;
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
         return Ok(report);
     }
@@ -105,8 +106,19 @@ fn work(
         Ok(()) => OperationState::Partial,
         Err(_) => OperationState::Interrupted,
     };
+    if state != OperationState::Interrupted {
+        noted(vault, &stored)?;
+    }
     vault.catalog.set_operation(operation, state, &report)?;
     result.map(|()| report)
+}
+
+/// An update finished: what it chose is what waits no longer.
+fn noted(vault: &Vault, stored: &Stored) -> Result<()> {
+    match &stored.request.update {
+        Some(update) => vault.catalog.note_exported(update.destination, &stored.request.scope),
+        None => Ok(()),
+    }
 }
 
 struct Writer<'a> {

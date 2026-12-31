@@ -188,6 +188,17 @@ export interface MockDestination {
   /** Target ids, in order. */
   apps: string[]
   otherMark: boolean
+  /** Its games. Every console when left out. */
+  scope?: T.ExportScope
+  /** Games chosen at its last export, and those the vault changed since. Its games now when left
+   *  out. */
+  there?: number[]
+  changed?: number[]
+  /** Written before marks. */
+  noMark?: boolean
+  exportedAt?: string
+  /** What its next update brings back. */
+  back?: T.ChangesBack
 }
 
 export const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))

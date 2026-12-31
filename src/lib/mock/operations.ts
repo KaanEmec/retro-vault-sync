@@ -15,8 +15,8 @@ type OperationsApi = Pick<
 
 /** What only an import has can be left out. */
 type ImportOnly = 'gamesUpdated' | 'filledDetails' | 'replaced' | 'later' | 'undo'
-export type NewReport = Omit<T.Report, 'operation' | 'failed' | ImportOnly> &
-  Partial<Pick<T.Report, ImportOnly>>
+export type NewReport = Omit<T.Report, 'operation' | 'failed' | 'updated' | ImportOnly> &
+  Partial<Pick<T.Report, 'updated' | ImportOnly>>
 
 /** One export from yesterday, so that Activity isn't empty. */
 export function earlierReport(): T.Report {
@@ -57,6 +57,7 @@ export function earlierReport(): T.Report {
     replaced: 0,
     later: 0,
     undo: null,
+    updated: null,
     request: {
       path: '/Games/Library',
       targetId: 'es-de-linux',
@@ -91,7 +92,7 @@ export function startOperation(
     secondsLeft: null,
     stopped: null,
   }
-  const later = { gamesUpdated: 0, filledDetails: 0, replaced: 0, later: 0, undo: null }
+  const later = { gamesUpdated: 0, filledDetails: 0, replaced: 0, later: 0, undo: null, updated: null }
   world.reports = [{ ...later, ...report, operation, failed: [] }, ...world.reports]
   finishers.set(operation, whenDone)
   world.emit('operation', { ...operation })

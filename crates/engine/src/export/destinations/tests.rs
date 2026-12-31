@@ -1,6 +1,7 @@
 use super::*;
 use crate::backup;
 use crate::catalog::MIGRATIONS;
+use crate::catalog::destinations::Waiting;
 use crate::catalog::edits::Edit;
 use crate::export::journal::begin;
 use crate::export::place::Part;
@@ -444,4 +445,96 @@ fn an_app_joins_a_remembered_destination_only_at_the_card_with_its_latest_mark()
         vault.catalog.destination(id).unwrap().apps[1].root_on_device,
         retroarch.root_on_device
     );
+}
+
+#[test]
+fn what_waits_for_a_destination_is_counted_from_the_vault_and_its_update_ends_it() {
+    let (dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let waiting = |added, gone, changed| Waiting { added, gone, changed };
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 0, 0));
+    assert_eq!(card_of(&vault, id), Card::Ready);
+
+    let lantern = single(&vault, "gba", "Lantern", "gba");
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = |id: i64| vault.catalog.releases(&[id]).unwrap()[0].title().to_string();
+    let kite = *games.iter().find(|game| title(**game) == "Kite").unwrap();
+    let orbit = *games.iter().find(|game| title(**game) == "Orbit").unwrap();
+    vault.catalog.edit(&[kite], Field::Title, &Edit::Set("Kite DX".into())).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(1, 0, 1));
+    // A game that isn't there yet only counts as one to add.
+    vault.catalog.edit(&[lantern], Field::Favorite, &Edit::Set("true".into())).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(1, 0, 1));
+
+    // D-116: the review took Orbit out, and the destination keeps that.
+    let mut request = crate::export::update::requests(&vault, id).unwrap().remove(0);
+    request.scope.removed.push(orbit);
+    write(&vault, planned(&vault, &request), &()).unwrap();
+    let destination = vault.catalog.destination(id).unwrap();
+    assert_eq!(destination.choice.removed, [orbit]);
+    assert!(destination.exported_at >= destination.remembered_at);
+    // Orbit stays on the card without a yes, and isn't counted again.
+    assert!(card.join("ROMs/gba/Orbit.gba").exists());
+    assert_eq!(vault.catalog.waiting(id).unwrap(), waiting(0, 0, 0));
+    assert_eq!(titles(&vault, id), ["Kite DX", "Lantern"]);
+
+    // An older copy of the card carries another mark, and a card away isn't there.
+    let older = dir.path().join("older");
+    copy_tree(&card, &older);
+    export_again(&vault, &card, "Meteor");
+    fs::rename(&card, dir.path().join("away")).unwrap();
+    assert_eq!(card_of(&vault, id), Card::Away);
+    fs::rename(&older, &card).unwrap();
+    assert_eq!(card_of(&vault, id), Card::OtherMark);
+}
+
+#[test]
+fn a_kept_choice_keeps_rules_other_than_consoles_and_what_the_person_took_out_of_them() {
+    let (_dir, vault, _card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let games = vault.catalog.list_ids(&Default::default(), Default::default(), false).unwrap();
+    let title = |id: i64| vault.catalog.releases(&[id]).unwrap()[0].title().to_string();
+    let find = |name: &str| *games.iter().find(|game| title(**game) == name).unwrap();
+    let (comet, kite, orbit) = (find("Comet"), find("Kite"), find("Orbit"));
+    vault.catalog.edit(&[comet, kite], Field::Favorite, &Edit::Set("true".into())).unwrap();
+    let choice = Choice { rules: vec![Rule::Favourites], ..Choice::default() };
+    vault.catalog.set_choice(id, &choice).unwrap();
+
+    // Comet unticked, Orbit ticked, and every game of the SNES besides.
+    let scope = Scope { systems: vec!["snes".into()], added: vec![kite, orbit], removed: vec![] };
+    vault.catalog.keep_choice(id, &scope).unwrap();
+    let kept = vault.catalog.destination(id).unwrap().choice;
+    let snes = Rule::System { system: "snes".into() };
+    assert_eq!(
+        kept,
+        Choice { rules: vec![snes, Rule::Favourites], added: vec![orbit], removed: vec![] }
+    );
+    let scope = Scope { systems: vec![], added: vec![kite], removed: vec![] };
+    vault.catalog.keep_choice(id, &scope).unwrap();
+    let kept = vault.catalog.destination(id).unwrap().choice;
+    assert_eq!(kept, Choice { rules: vec![Rule::Favourites], added: vec![], removed: vec![comet] });
+    assert_eq!(titles(&vault, id), ["Kite"]);
+}
+
+fn card_of(vault: &Vault, id: i64) -> Card {
+    card(vault, &vault.catalog.destination(id).unwrap())
+}
+
+#[test]
+fn a_destination_remembered_before_waiting_was_counted_starts_with_the_games_that_it_showed() {
+    let (_dir, vault, _card, operation) = exported();
+    let id = remember_export(&vault, operation, "Handheld").unwrap();
+    let root = vault.root().to_path_buf();
+    drop(vault);
+    let at = MIGRATIONS.iter().position(|step| step.contains("TABLE destination_games")).unwrap();
+    let old = Connection::open(root.join("library.sqlite")).unwrap();
+    old.execute_batch("DROP TABLE destination_games; ALTER TABLE destinations DROP exported_at;")
+        .unwrap();
+    old.execute_batch(MIGRATIONS[at]).unwrap();
+    drop(old);
+
+    let vault = Vault::open(&root).unwrap();
+    assert_eq!(vault.catalog.waiting(id).unwrap(), Waiting::default());
+    let destination = vault.catalog.destination(id).unwrap();
+    assert_eq!(destination.exported_at, destination.remembered_at);
 }

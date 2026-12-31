@@ -3,9 +3,10 @@
 use crate::error::Result;
 use crate::names::place_name;
 use crate::state::App;
+use engine::catalog::destinations::Rule;
 use engine::drive::{self, drive_of};
 use engine::export::check::{self, Problem};
-use engine::export::destinations::{self, Found};
+use engine::export::destinations::{self, Card, Found};
 use formats::detect;
 use formats::rules::{self, Target};
 use serde::Serialize;
@@ -134,6 +135,72 @@ pub struct KnownPlace {
     /// The destination that it is, or looks like.
     pub destination_id: Option<i64>,
     pub name: Option<String>,
+}
+
+/// A remembered destination as Export shows it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Remembered {
+    pub id: i64,
+    pub name: String,
+    pub path: PathBuf,
+    /// Target ids, in the order they are written.
+    pub apps: Vec<String>,
+    /// Consoles whose every game goes there.
+    pub systems: Vec<String>,
+    /// Games chosen one by one.
+    pub single_games: usize,
+    pub exported_at: String,
+    /// `ready`, `away`, `other_mark` or `no_mark`.
+    pub card: &'static str,
+    pub waiting: Waiting,
+}
+
+/// Counted from the vault alone.
+#[derive(Debug, Serialize)]
+pub struct Waiting {
+    pub added: usize,
+    pub gone: usize,
+    pub changed: usize,
+}
+
+/// Every remembered destination, with what waits for it and whether its card is there.
+pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
+    app.read(|vault| {
+        let one = |found: engine::catalog::destinations::Destination| -> Result<Remembered> {
+            let waiting = vault.catalog.waiting(found.id)?;
+            let systems = found.choice.rules.iter().filter_map(|rule| match rule {
+                Rule::System { system } => Some(system.clone()),
+                _ => None,
+            });
+            Ok(Remembered {
+                card: match destinations::card(vault, &found) {
+                    Card::Ready => "ready",
+                    Card::Away => "away",
+                    Card::OtherMark => "other_mark",
+                    Card::NoMark => "no_mark",
+                },
+                id: found.id,
+                apps: found.apps.iter().map(|app| app.target.clone()).collect(),
+                systems: systems.collect(),
+                single_games: found.choice.added.len(),
+                exported_at: found.exported_at,
+                waiting: Waiting {
+                    added: waiting.added,
+                    gone: waiting.gone,
+                    changed: waiting.changed,
+                },
+                name: found.name,
+                path: found.root,
+            })
+        };
+        vault.catalog.destinations()?.into_iter().map(one).collect()
+    })
+}
+
+/// Remembers the destination of an export in Activity. Returns its id.
+pub fn remember_destination(app: &App, operation_id: i64, name: String) -> Result<i64> {
+    app.read(|vault| Ok(destinations::remember_export(vault, operation_id, &name)?))
 }
 
 /// Which remembered destination a folder is, by the mark of the app's record there. Changes

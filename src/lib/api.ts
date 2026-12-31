@@ -157,6 +157,10 @@ export interface Api {
   drives(): Promise<T.Drive[]>
   inspectDestination(path: string): Promise<T.Destination>
   exportTargets(): Promise<T.ExportTarget[]>
+  /** Every remembered destination with what waits for it, counted from the vault alone. */
+  rememberedDestinations(): Promise<T.Remembered[]>
+  /** Remembers the destination of an export in Activity. Answers with its id. */
+  rememberDestination(operationId: number, name: string): Promise<number>
   /** Which remembered destination a folder is, by the mark of its card. Changes nothing. */
   recogniseDestination(path: string): Promise<T.KnownPlace>
   /** "This is the card": the destination is at this folder from now on and takes the mark of the
@@ -354,6 +358,9 @@ const tauri: Api = {
   drives: () => invoke('drives'),
   inspectDestination: (path) => invoke('inspect_destination', { path }),
   exportTargets: () => invoke('export_targets'),
+  rememberedDestinations: () => invoke('remembered_destinations'),
+  rememberDestination: (operationId, name) =>
+    invoke('remember_destination', { operationId, name }),
   recogniseDestination: (path) => invoke('recognise_destination', { path }),
   moveDestinationHere: (destinationId, path) =>
     invoke('move_destination_here', { destinationId, path }),

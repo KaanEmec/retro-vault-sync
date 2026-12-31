@@ -58,7 +58,7 @@ export interface FolderQuestion {
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */
-export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file'
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file' | 'update'
 
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
@@ -842,6 +842,27 @@ export interface KnownPlace {
   name: string | null
 }
 
+/** A remembered destination as step 1 of Export shows it. */
+export interface Remembered {
+  id: number
+  name: string
+  path: string
+  /** Target ids, in the order they are written. */
+  apps: string[]
+  /** Consoles whose every game goes there. */
+  systems: string[]
+  /** Games chosen one by one. */
+  singleGames: number
+  /** When its last export finished, or when it was remembered. */
+  exportedAt: string
+  /** `ready`: its card is there. `away`: not connected. `other_mark`: the card there carries
+   *  another mark, so the person says whether it is the card. `no_mark`: written before marks,
+   *  so it needs one export first. */
+  card: 'ready' | 'away' | 'other_mark' | 'no_mark'
+  /** Counted from the vault alone: games to add, no longer chosen, and changed since. */
+  waiting: { added: number; gone: number; changed: number }
+}
+
 export type DestinationProblem =
   | 'offline'
   | 'read_only'
@@ -1235,6 +1256,8 @@ export interface Report {
   /** What an export was about, to do the same again. Without answers and accepted risks,
    *  because the destination has changed since. */
   request: ExportRequest | null
+  /** The remembered destination that an export updated. */
+  updated: number | null
   /** Only for an import: games of the vault that got media or details, details filled in,
    *  pictures and details replaced, and questions that wait in Needs attention. */
   gamesUpdated: number

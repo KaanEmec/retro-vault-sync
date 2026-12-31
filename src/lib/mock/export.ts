@@ -4,13 +4,15 @@ import { MB, shown, systems, titleOf, type MockGame } from './games'
 import { membersOf } from './game-lists'
 import { startOperation } from './operations'
 import { gamesNeeding, systemFileRows } from './system-files'
-import { fail, mediaBytes, reference, total, type World } from './world'
+import { fail, mediaBytes, reference, total, type MockDestination, type World } from './world'
 
 type ExportApi = Pick<
   Api,
   | 'drives'
   | 'inspectDestination'
   | 'exportTargets'
+  | 'rememberedDestinations'
+  | 'rememberDestination'
   | 'recogniseDestination'
   | 'moveDestinationHere'
   | 'forgetDestination'
@@ -227,7 +229,10 @@ export function exportApi(world: World): ExportApi {
         ? { place: settings, names: named, isThere: request.path !== '/Volumes/RETRO' }
         : null
 
+    const update = request.update && updateOf(destinationOf(request.update.destination), request)
+
     const result: T.ExportPlan = {
+      ...(update && { update }),
       id: `plan-${plans.size + 1}`,
       request,
       outcome: blockers.length
@@ -275,9 +280,57 @@ export function exportApi(world: World): ExportApi {
   }
 
   const find = (id: string) => plans.get(id) ?? fail('invalid', `There is no plan ${id}`)
-  const destinationOf = (id: number) =>
-    world.destinations.find((one) => one.id === id) ??
-    fail('refused', 'This destination is no longer remembered.')
+  function destinationOf(id: number) {
+    return (
+      world.destinations.find((one) => one.id === id) ??
+      fail('refused', 'This destination is no longer remembered.')
+    )
+  }
+  const everySystem = (): T.ExportScope => ({
+    systems: [...new Set(world.games.map((game) => game.system))],
+    added: [],
+    removed: [],
+  })
+  const scopeOf = (destination: MockDestination) => destination.scope ?? everySystem()
+  const idsOf = (scope: T.ExportScope) => chosenFor({ scope } as T.ExportRequest).map((g) => g.id)
+  /** What waits for a destination, from the vault alone. */
+  function waiting(destination: MockDestination) {
+    const chosen = idsOf(scopeOf(destination))
+    const there = destination.there ?? chosen
+    const changed = new Set(destination.changed)
+    return {
+      added: chosen.filter((id) => !there.includes(id)).length,
+      gone: there.filter((id) => !chosen.includes(id)).length,
+      changed: there.filter((id) => changed.has(id) && chosen.includes(id)).length,
+    }
+  }
+  function cardOf({ path, otherMark, noMark }: MockDestination): T.Remembered['card'] {
+    const drive = driveOf(path)
+    if ((drive && !drive.online) || (!drive && !path.startsWith('/Games'))) return 'away'
+    return otherMark ? 'other_mark' : noMark ? 'no_mark' : 'ready'
+  }
+  /** What the review of an update says, against what the destination had at its last export. */
+  function updateOf(destination: MockDestination, request: T.ExportRequest): T.ExportUpdate {
+    const chosen = idsOf(request.scope)
+    const there = destination.there ?? idsOf(scopeOf(destination))
+    const changed = new Set(destination.changed)
+    const remove = request.update?.remove ?? []
+    return {
+      destination: destination.name,
+      addedGames: chosen.filter((id) => !there.includes(id)).length,
+      changedGames: there.filter((id) => changed.has(id) && chosen.includes(id)).length,
+      leftOver: world.some(there.filter((id) => !chosen.includes(id))).map((game) => ({
+        id: game.id,
+        title: titleOf(game),
+        system: game.system,
+        chosen: false,
+        files: 1 + game.media.length,
+        changed: [],
+        remove: remove.includes(game.id),
+      })),
+      changesBack: { favourites: 0, played: 0, questions: 0, cannot: [], unreadable: [] },
+    }
+  }
 
   return {
     drives: async () => [...world.drives],
@@ -302,6 +355,42 @@ export function exportApi(world: World): ExportApi {
       }
     },
     exportTargets: async () => targets,
+    async rememberedDestinations() {
+      return world.destinations.map((destination): T.Remembered => {
+        const { id, name, path, apps, exportedAt } = destination
+        const scope = scopeOf(destination)
+        return {
+          id,
+          name,
+          path,
+          apps: [...apps],
+          systems: [...scope.systems],
+          singleGames: scope.added.length,
+          exportedAt: exportedAt ?? '2026-12-20T18:40:00Z',
+          card: cardOf(destination),
+          waiting: waiting(destination),
+        }
+      })
+    },
+    async rememberDestination(operationId, typed) {
+      const report = world.reports.find(({ operation }) => operation.id === operationId)
+      const request = report?.request ?? fail('refused', 'only an export has a destination')
+      const name = typed.trim() || fail('invalid', 'a destination needs a name')
+      const other = world.destinations.find((one) => one.path === request.path)
+      if (other) fail('refused', `this place is remembered already, as ${other.name}`)
+      const id = Math.max(0, ...world.destinations.map((one) => one.id)) + 1
+      world.destinations.push({
+        id,
+        name,
+        path: request.path,
+        apps: [request.targetId],
+        otherMark: false,
+        scope: structuredClone(request.scope),
+        there: idsOf(request.scope),
+        exportedAt: report!.operation.endedAt ?? undefined,
+      })
+      return id
+    },
     async recogniseDestination(path) {
       const found = world.destinations.find((destination) => destination.path === path)
       return {
@@ -362,33 +451,36 @@ export function exportApi(world: World): ExportApi {
     },
     planExport: async (request) => plan(request),
     async planUpdate(id) {
-      const { name, path, apps, otherMark } = destinationOf(id)
-      if (otherMark) {
+      const destination = destinationOf(id)
+      const { name, path, apps } = destination
+      const card = cardOf(destination)
+      if (card === 'other_mark') {
         const message = `The mark on this card differs from the one of ${name}'s last export.`
         fail('other_card', message, { destinationId: id, path })
       }
-      const request: T.ExportRequest = {
+      if (card === 'no_mark') {
+        fail('refused', `This card carries no mark that proves it is ${name}. Export to it once.`)
+      }
+      if (card === 'away') fail('refused', `${name} is not connected.`)
+      await world.work('update', async (step) => step({ done: 1, total: 1 }))
+      const one = (targetId: string): T.ExportRequest => ({
         path,
-        targetId: apps[0]!,
-        scope: {
-          systems: [...new Set(world.games.map((game) => game.system))],
-          added: [],
-          removed: [],
-        },
+        targetId,
+        scope: structuredClone(scopeOf(destination)),
         media: [...all],
         answers: [],
         acceptedRisks: [],
         update: { destination: id, remove: [] },
+      })
+      const [first, ...others] = apps.map(one)
+      const request = { ...first!, apps: others }
+      const changesBack = destination.back ?? updateOf(destination, request).changesBack
+      const answer = plan(request)
+      return {
+        ...answer,
+        update: { ...answer.update!, changesBack },
+        ...(others.length && { apps: others.map((other) => plan(other)) }),
       }
-      const changesBack = { favourites: 0, played: 0, questions: 0, cannot: [], unreadable: [] }
-      const update = {
-        destination: name,
-        addedGames: 0,
-        changedGames: 0,
-        leftOver: [],
-        changesBack,
-      }
-      return { ...plan(request), update }
     },
     async plannedFiles(id, state, offset, limit) {
       const { plan, added, kept } = find(id)
@@ -432,7 +524,7 @@ export function exportApi(world: World): ExportApi {
       const { plan, added } = find(id)
       if (plan.outcome === 'blocked') fail('refused', 'This export is not ready yet.')
       const { request, target, conflicts, losses, files } = plan
-      return startOperation(
+      const operation = startOperation(
         world,
         {
           kind: 'export',
@@ -456,13 +548,23 @@ export function exportApi(world: World): ExportApi {
           saves: null,
           steps: [`Open ${target.productName} again to refresh its list.`],
           help: ['Check the game folder that is set in the software.'],
-          request: { ...request, answers: [], acceptedRisks: [] },
+          request: { ...request, answers: [], acceptedRisks: [], update: undefined },
+          updated: request.update?.destination ?? null,
         },
         () => {
           const there = (installed[`${target.product} in ${request.path}`] ??= new Set())
           for (const game of added) there.add(game.base)
+          const updated = world.destinations.find((one) => one.id === request.update?.destination)
+          if (updated) {
+            Object.assign(updated, { there: idsOf(request.scope), changed: [], back: undefined })
+            updated.exportedAt = '2026-12-30T10:26:00Z'
+          }
         },
       )
+      // The games ticked in the review of an update go there next time, too.
+      const updated = world.destinations.find((one) => one.id === request.update?.destination)
+      if (updated) updated.scope = structuredClone(request.scope)
+      return operation
     },
   }
 }

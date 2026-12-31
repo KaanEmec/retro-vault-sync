@@ -36,6 +36,34 @@ pub enum Found {
     SetUpAgain { of: i64 },
 }
 
+/// What is at the place of a remembered destination now, by the app's record there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Card {
+    /// The card of its last export, which an update can write to.
+    Ready,
+    /// Not connected, or the place holds no record of this vault.
+    Away,
+    /// This vault's record with another mark: a copy, or the card was updated from elsewhere.
+    OtherMark,
+    /// This vault's record from before marks (D-90).
+    NoMark,
+}
+
+/// Looks at the place of a remembered destination. Changes nothing.
+pub fn card(vault: &Vault, destination: &Destination) -> Card {
+    if !destination.root.is_dir() {
+        return Card::Away;
+    }
+    match header(&destination.root) {
+        Header::Written { vault: by, token } if by == vault.id() => match token {
+            Some(token) if destination.token.as_ref() == Some(&token) => Card::Ready,
+            Some(_) => Card::OtherMark,
+            None => Card::NoMark,
+        },
+        _ => Card::Away,
+    }
+}
+
 /// Remembers the destination of an export in Activity, with its games as rules: whole consoles
 /// and single games.
 pub fn remember_export(vault: &Vault, operation: i64, name: &str) -> Result<i64> {

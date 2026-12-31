@@ -143,6 +143,19 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // own, so another app's say nothing about what was played since. Empty for the vault's own
     // values, noted when a destination is remembered.
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
+    // The games chosen for each remembered destination at its last export, and when that was, so
+    // that Export counts what waits for it from the vault alone. `changed`: the vault changed the
+    // game since. A destination from before starts with the games it showed.
+    "CREATE TABLE destination_games (
+       destination_id INTEGER NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       changed INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY (destination_id, release_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX destination_games_release ON destination_games(release_id);
+     INSERT INTO destination_games (destination_id, release_id)
+       SELECT destination_id, release_id FROM destination_seen;
+     ALTER TABLE destinations ADD COLUMN exported_at TEXT;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.
@@ -240,7 +253,9 @@ impl Catalog {
         let result = work();
         let touched = self.touched.take().unwrap_or_default();
         let value = result?;
-        self.refresh_listing(&Vec::from_iter(touched))?;
+        let touched = Vec::from_iter(touched);
+        self.refresh_listing(&touched)?;
+        self.note_changed(&touched)?;
         tx.commit()?;
         Ok(value)
     }
