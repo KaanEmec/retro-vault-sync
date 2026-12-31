@@ -14,7 +14,7 @@ mod tests;
 pub(crate) mod thumbnails;
 
 pub use keys::{Keys, SystemKeys};
-pub use thumbnails::{SERVER as THUMBNAILS_SERVER, find_thumbnails};
+pub use thumbnails::{SERVER as THUMBNAILS_SERVER, cover_request, find_thumbnails};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;

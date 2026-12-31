@@ -188,6 +188,17 @@ pub fn find_thumbnails(
     outcome
 }
 
+/// The address at which the cover of a game would be asked, to show the person exactly what is
+/// sent before they agree. `None` for a console that the site doesn't have.
+pub fn cover_request(vault: &Vault, release: i64) -> Result<Option<String>> {
+    let Some(game) = vault.catalog.releases(&[release])?.pop() else { return Ok(None) };
+    let Some(console) = LIBRETRO_THUMBNAILS.ids_of(&game.system).first().copied() else {
+        return Ok(None);
+    };
+    let (name, _) = name_of(vault, &game)?;
+    Ok(Some(format!("{SERVER}/{console}/{}/{}.png", FOLDERS[0].0, thumbnail_name(&name))))
+}
+
 /// Fetches the picture at `url`, known to the site as `picture`, unless the site didn't have it
 /// before. `None` when the site doesn't give it, which is remembered.
 fn fetch(vault: &Vault, online: &Online, url: &str, picture: &str) -> Result<Option<Vec<u8>>> {

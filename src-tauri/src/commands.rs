@@ -11,6 +11,7 @@ use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
+use crate::find::{FoundChoice, FoundGame, LookupRequest, LookupSetup, LookupStatus, OnlineSource};
 use crate::game_lists::ListOffer;
 use crate::import::{ImportChoices, ImportPlan, ScanRequest};
 use crate::library::{GamePage, GameQuery, LibrarySummary, RemovalPreview, System, Tag};
@@ -198,6 +199,18 @@ commands! {
         answer_questions(question_ids: Vec<i64>, answer: Answer, game_id: Option<i64>) -> ();
         undo_answers() -> ();
         check_files(quick: bool) -> CheckResult;
+    }
+    find {
+        lookup_setup(game_ids: Vec<i64>) -> LookupSetup;
+        online_sources() -> Vec<OnlineSource>;
+        answer_online_source(site: String, allow: bool) -> ();
+        start_lookup(request: LookupRequest) -> LookupStatus;
+        lookup_status() -> Option<LookupStatus>;
+        stop_lookup() -> ();
+        continue_lookup() -> LookupStatus;
+        lookup_results() -> Vec<FoundGame>;
+        choose_found(game_id: i64, choice: FoundChoice) -> ();
+        undo_lookup() -> ();
     }
     database {
         game_database() -> GameDatabase;

@@ -53,7 +53,7 @@ fn games_are_recognised_on_also_when_the_database_stays_as_it_is() {
 }
 
 /// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
-fn kite_list(more: &str) -> String {
+pub(super) fn kite_list(more: &str) -> String {
     let content = fixtures::rom::gba(2);
     format!(
         "clrmamepro (\n\tname \"Nintendo - Game Boy Advance\"\n)\n\ngame (\n\
