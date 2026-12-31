@@ -101,6 +101,18 @@ test('a question, a conflict and a risk are answered on the way', async () => {
   await arrived(/^\d+ games exported and checked$/)
 })
 
+test('another launcher of the card is read with keys', async () => {
+  const { user } = await openVault('inspector', ['/Volumes/SHARED CARD'])
+  await press(user, 'Import')
+  await press(user, /^Local folder/)
+  await arrived('What do you want from SHARED CARD?')
+  await press(user, 'Read MinUI instead')
+  await screen.findByRole('button', { name: 'Read ES-DE instead' })
+  await arrived('What do you want from SHARED CARD?')
+  await press(user, 'Start import')
+  await arrived('1 game imported and checked')
+})
+
 test('matches and a comparison are answered with keys, and Escape goes back', async () => {
   const { user } = await openVault('inspector', ['/Volumes/BIG CARD'])
   await press(user, 'Import')

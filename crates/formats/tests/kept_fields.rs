@@ -103,6 +103,12 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/EmuELEC/emuelec-emulationstation/blob/3de652c69481de5fad2178ceebb9470950b3e683/es-app/src/MetaData.cpp",
     },
     Correction {
+        products: "recalbox",
+        added: &[Developer, Publisher, Hidden, LastPlayed, Region, PlayTime, Emulator, Core], removed: &[],
+        why: "No column. Recalbox has no sort title and no kid game flag.",
+        source: "https://gitlab.com/recalbox/recalbox/-/blob/2e816090adaf7c52474598d20b9af79079aed10f/projects/frontend/es-app/src/games/MetadataDescriptor.cpp",
+    },
+    Correction {
         products: "retroarch lakka",
         added: &[], removed: &[Favorite],
         why: "Favourites are in content_favorites.lpl, which belongs to the device.",

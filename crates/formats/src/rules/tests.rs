@@ -98,6 +98,7 @@ fn the_same_library_differs_only_in_folders_and_file_types_on_each_desktop() {
 fn an_android_gallery_skips_the_artwork_and_only_that() {
     assert_eq!(target("es-de-android").create, ["ES-DE/downloaded_media/.nomedia"]);
     assert_eq!(target("retroarch-android").create, ["RetroArch/thumbnails/.nomedia"]);
+    assert_eq!(target("cannoli").create, ["Art/.nomedia"]);
 }
 
 #[test]
@@ -166,6 +167,14 @@ fn lakka_and_ludo_have_their_own_folders_and_lists() {
     assert_eq!(ludo.lists, [".local/share/ludo/playlists/{libretro}.csv"]);
     assert_eq!(ludo.media.len(), 1);
     assert_eq!(ludo.media[0].from[0], MediaType::Cover);
+}
+
+/// The database in `Config` belongs to the app on the device.
+#[test]
+fn no_path_of_cannoli_leads_to_its_database() {
+    let cannoli = target("cannoli");
+    assert!(cannoli.templates().all(|path| !path.starts_with("Config")));
+    assert!(cannoli.delete.is_empty());
 }
 
 #[test]
@@ -309,6 +318,7 @@ mod kept_fields {
     fn sample(field: Field) -> &'static str {
         match field {
             Players => "1-4",
+            Region => "Europe",
             Rating => "0.86",
             ReleaseDate => "1998-10-03",
             LastPlayed => "1998-10-03T12:30:00",

@@ -20,4 +20,4 @@ atarixe	atari800	*	The Atari XE runs Atari 800 programs, with the same emulator.
 singe	daphne	*	The LaserDisc emulator plays both.
 segacd	megadrive	minui myminui	The Mega Drive emulator plays Sega CD discs in the same folder.
 fds	nes	minui myminui	The NES emulator plays disk games in the same folder.
-pcenginecd	pcengine	minui nextui myminui	The PC Engine emulator plays discs in the same folder.
+pcenginecd	pcengine	minui nextui myminui cannoli	The PC Engine emulator plays discs in the same folder.

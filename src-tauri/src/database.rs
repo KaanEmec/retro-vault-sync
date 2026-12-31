@@ -234,17 +234,21 @@ pub fn set_database_order(app: &App, ids: Vec<String>) -> Result<()> {
 
 /// Removes a database. Games keep their titles, matches and details.
 pub fn remove_database(app: &Arc<App>, id: String) -> Result<()> {
-    if id == PROJECT {
-        return remove_game_database(app);
-    }
-    let folder = added(app)?;
-    // Recognition reads the databases, and Windows doesn't remove a file that is open. It goes
-    // on without this one.
-    app.hashing.stop();
-    let done = database_files::remove(&folder, &id);
-    app.library_changed();
-    crate::import::recognise_games(app);
-    Ok(done?)
+    // An import, a scan and Fill in details read the databases, and Windows doesn't remove a
+    // file that is open.
+    app.refuse_while_copying()?;
+    app.task.run("files", |_| {
+        if id == PROJECT {
+            return remove_game_database(app);
+        }
+        let folder = added(app)?;
+        // Recognition reads them too. It goes on without this one.
+        app.hashing.stop();
+        let done = database_files::remove(&folder, &id);
+        app.library_changed();
+        crate::import::recognise_games(app);
+        Ok(done?)
+    })?
 }
 
 /// A game that a changed database would match differently.

@@ -78,7 +78,9 @@ fn export_report_accounts_for_every_detail_and_picture() {
         let report = Report::new(&plan);
         let lost: HashSet<Field> = report.losses.iter().filter_map(|loss| loss.field).collect();
         for &field in Field::ALL {
-            let kept = target.field(field).is_some_and(|rule| rule.changed.is_none());
+            // Cannoli changes only the title of a game with a folder of its own, and this has one file.
+            let one_file_keeps = target.id == "cannoli" && field == Field::Title;
+            let kept = target.field(field).is_some_and(|r| r.changed.is_none() || one_file_keeps);
             assert!(kept != lost.contains(&field), "{}: {field}", target.id);
         }
         let lost: HashSet<MediaType> = report.losses.iter().filter_map(|loss| loss.media).collect();
@@ -124,6 +126,36 @@ fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
         losses[0].text(),
         "1 release date changes: a missing month or day becomes the first."
     );
+}
+
+#[test]
+fn export_report_counts_the_regions_that_an_older_recalbox_does_not_know() {
+    let (dir, vault) = vault();
+    for (title, region) in [("Orbit", "USA; Hong Kong"), ("Drift", "Taiwan"), ("Tide", "Japan")] {
+        let mut release = one_file(&vault, "gba", title, "gba");
+        release.details = details(None, &[(Field::Region, region)]);
+        vault.catalog.add_release(&release).unwrap();
+    }
+    let lost = |target| report(&vault, target, &dir.path().join("card"), &["gba"]).losses;
+    let texts: Vec<_> = lost("recalbox-9").iter().map(Loss::text).collect();
+    let left_out = "1 region changes: a region that Recalbox 9 has no code for is left out.";
+    assert_eq!(texts, ["1 region won't show.", left_out]);
+    assert_eq!(lost("recalbox-10.0"), []);
+}
+
+/// `RomDirectoryWalker.kt` of Cannoli at 7755e37 names a game with discs after its folder.
+#[test]
+fn export_report_names_a_title_that_cannoli_takes_from_the_folder() {
+    let (dir, vault) = vault();
+    voyage(&vault);
+    let losses = report(&vault, "cannoli", &dir.path().join("card"), &["psx"]).losses;
+    let title = losses.iter().find(|loss| loss.field == Some(Field::Title)).unwrap();
+    assert_eq!(
+        title.text(),
+        "1 title changes: a game with a folder of its own shows the name of that folder."
+    );
+    let example = title.example.as_ref().unwrap();
+    assert_eq!((example.vault.as_str(), example.destination.as_str()), ("Voyage & Tide", "Voyage"));
 }
 
 #[test]

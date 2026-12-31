@@ -229,6 +229,25 @@ def emuelec():
         entries.append(Entry(folder, [folder], extensions(s.get("extensions", [])), emulator(default[0], default[1])))
     return entries
 
+def recalbox():
+    """One system.ini per console. The core with the lowest priority starts. `priority.<board>` and
+    `[core.N.<board>]` change that on some boards (SystemHolder.py of recalbox-romfs2)."""
+    entries = []
+    for f in paths("recalbox", "package/recalbox-romfs2/systems/*/system.ini"):
+        sections, section = collections.defaultdict(dict), ""
+        for line in read(f).splitlines():
+            if m := re.match(r"\s*\[([^\]]+)\]", line): section = m[1]
+            elif m := re.match(r"\s*([\w.]+)\s*=\s*(.*?)\s*$", line): sections[section][m[1]] = m[2].strip('"')
+        folder = sections["system"].get("roms.folder", "").replace("%ROOT%/", "")
+        cores = [s for name, s in sections.items() if re.fullmatch(r"core\.\d+", name)]
+        best = sorted(cores, key=lambda s: int(s["priority"]))
+        boards = any(k.startswith("priority.") for s in cores for k in s) or any(re.fullmatch(r"core\.\d+\.\w+", n) for n in sections)
+        entries.append(Entry(folder, [folder], extensions(" ".join(s.get("extensions", "") for s in cores).replace("!", "").split()),
+                             emulator(best[0]["emulator"], best[0]["core"]) if best else "",
+                             emulators=[emulator(s["emulator"], s["core"]) for s in best],
+                             emulator_note="Differs by board." if boards else ""))
+    return entries
+
 def onion(packages=("Emu", "RApp")):
     """The package name ends in the emulator: "Atari - 2600 (Stella 2014)". RApp holds the optional ones."""
     entries = {}
@@ -308,6 +327,12 @@ def pakui():
     cores["THIRTYTWOX"] = cores.pop("THIRTYWOX")   # misspelt in the list
     return [e._replace(emulator=e.emulator or cores.get(e.folder[e.folder.rindex("(") + 1:-1], "")) for e in minui("pakui")]
 
+def cannoli():
+    """Folders are plain tags. A console without a core opens in an app on the device."""
+    platforms = json.loads(read(paths("cannoli", "app/src/main/assets/platforms.json")[0]))
+    core = lambda platform: platform.get("core", "").replace("_libretro", "")
+    return [Entry(tag, [tag], "", f"libretro/{core(p)}" if core(p) else "") for tag, p in platforms.items()]
+
 def muos():
     """Any alias works as a folder name. The artwork folder has its own name."""
     def default(m):
@@ -349,12 +374,16 @@ for row in NAMES.values():
 # Folder names that mean different consoles on different launchers.
 AMBIGUOUS = {
     "ngc": {"ngpc": "crossmix allium"},   # elsewhere people use it for GameCube
-    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec",
+    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec recalbox",
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
 }
 
+# A name that one launcher alone uses for another console: its PC games are Windows games, for GameNative and GameHub.
+OWN_NAMES = {("cannoli", "pc"): "windows"}
+
 def resolve(target, name):
     n = tag(name)
+    if (target, n) in OWN_NAMES: return [OWN_NAMES[target, n]]
     if n in AMBIGUOUS: return [console for console, targets in AMBIGUOUS[n].items() if target in targets.split()]
     return OWNER.get(n, [])
 
@@ -434,6 +463,7 @@ FOLDER_SETS = {
     "knulli": knulli,
     "retrobat": lambda: es_systems("retrobat", "system/templates/emulationstation/es_systems.cfg"),
     "retropie": retropie,
+    "recalbox": recalbox,
     "arkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3326", exact=True),
     "darkos": lambda: es_systems("darkos", "Emulationstation/es_systems.cfg.rk3566", exact=True),
     "darkosre": lambda: es_systems("darkosre", "files/ROOTFS/etc/emulationstation/es_systems.cfg", exact=True),
@@ -448,6 +478,7 @@ FOLDER_SETS = {
     "nextui": lambda: minui("nextui"),
     "myminui": lambda: minui("myminui"),
     "pakui": pakui,
+    "cannoli": cannoli,
     "spruceos": spruceos,
     "allium": allium,
     "koriki": koriki,
@@ -475,7 +506,7 @@ def write_sources():
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
-`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Recalbox's is the core with the lowest priority in its `system.ini`; the board can change it. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |

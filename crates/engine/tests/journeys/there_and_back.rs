@@ -106,6 +106,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "emuelec" => &["bios/"],
         "knulli" => &["system/knulli.conf"],
         "retrobat" => &["retrobat.ini", "RetroBat.exe"],
+        "recalbox" => &["system/recalbox.conf"],
         "retropie" => &["RetroPie/BIOS/"],
         "arkos" | "darkos" | "darkosre" => &["bios/", "launchimages/", "bgmusic/"],
         "rocknix" => &["roms/bios/", "roms/savestates/"],
@@ -122,6 +123,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "minui" => &[".system/rg35xx/paks/"],
         "nextui" => &[".userdata/shared/game_logs.sqlite"],
         "muos" => &["MUOS/info/catalogue/"],
+        "cannoli" => &["Config/cannoli.db"],
         _ => &[],
     }
 }
@@ -289,10 +291,13 @@ const ES_DE: [&str; 7] = [
     "emudeck-windows",
     "retrodeck",
 ];
-const EMULATION_STATION: [&str; 10] = [
+const EMULATION_STATION: [&str; 13] = [
     "batocera",
     "knulli",
     "retrobat",
+    "recalbox-9",
+    "recalbox-10.0",
+    "recalbox-10.1",
     "retropie",
     "arkos",
     "darkos",
@@ -312,7 +317,7 @@ const HANDHELDS: [&str; 9] = [
     "garlicos",
     "anbernic-stock",
 ];
-const MINUI_AND_MUOS: [&str; 5] = ["minui", "nextui", "myminui", "pakui", "muos"];
+const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
 const ANDROID_LAUNCHERS: [&str; 1] = ["daijisho"];
 
 #[test]

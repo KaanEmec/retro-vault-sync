@@ -28,8 +28,23 @@ export interface ApiError {
     | 'source_in_vault'
     /** A folder that the source's settings name isn't here. `folder` has the question. */
     | 'source_folder_missing'
+    /** The chosen launcher is no longer in the source. The message names it. */
+    | 'source_changed'
   message: string
   folder?: FolderQuestion
+  /** With a problem of a source: the other launchers in its folder, to read instead. */
+  others?: OtherLibrary[]
+}
+
+/** A launcher that was recognised beside the one that is read or proposed. */
+export interface OtherLibrary {
+  product: string
+  name: string
+  root: string
+  /** The name of its folder, when it is in another one. */
+  place: string | null
+  /** False when the app only recognises it. */
+  canRead: boolean
 }
 
 export interface FolderQuestion {
@@ -465,6 +480,8 @@ export interface ScanRequest {
   mediaPath: string | null
   /** Answers to `source_folder_missing`: where each configured folder is. */
   folders?: Record<string, string>
+  /** The launcher that the person chose, where the folder holds several. */
+  library?: Pick<OtherLibrary, 'product' | 'root'>
 }
 
 /** What the person decided in the import wizard. `scanSource` answers with the usual ones. */
@@ -596,6 +613,8 @@ export interface ImportSource {
   support: 'full' | 'games_only'
   /** What `games_only` leaves behind. */
   staysBehind: string[]
+  /** The other launchers in the folder, which this reading leaves out. */
+  others: OtherLibrary[]
 }
 
 /** A folder of the collection. In the wizard it is one system. */
@@ -769,8 +788,20 @@ export interface Destination {
   fileSystem: string | null
   online: boolean
   freeBytes: number | null
-  detected: { targetId: string; name: string; version: string | null; evidence: string[] } | null
+  detected: Detected | null
   problem: DestinationProblem | null
+}
+
+/** The software that a folder is prepared for. */
+export interface Detected {
+  /** `null` when several versions of the product fit, so the person chooses one. */
+  targetId: string | null
+  product: string
+  name: string
+  version: string | null
+  evidence: string[]
+  /** The other launchers in the folder. */
+  others: OtherLibrary[]
 }
 
 export type DestinationProblem =
