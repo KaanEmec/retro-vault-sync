@@ -207,10 +207,11 @@ mod es_de_read {
 
         let mut found = files.found("home");
         let error = crate::read::read(&found).unwrap_err();
-        let ReadError::FolderMissing { holds, configured, suggestion } = error else {
+        let ReadError::FolderMissing { holds, configured, suggestion, games } = error else {
             panic!("{error}")
         };
         assert_eq!((holds, configured.as_str(), suggestion), ("games", "/home/gone/ROMs", None));
+        assert_eq!(games, None, "nothing is left without this folder");
 
         found.moved.insert(configured, files.at("data/ROMs"));
         let library = crate::read::read(&found).unwrap();
@@ -289,6 +290,17 @@ mod es_de_read {
         assert_eq!(keys(&library), ["psx/Sea/Tide.cue"]);
         assert!(library.entries[0].fields.is_empty());
         assert_eq!(codes(&library), ["artwork-without-game"]);
+    }
+
+    #[test]
+    fn artwork_belongs_to_a_file_before_a_folder_of_the_same_name() {
+        let files = Files::new(&[
+            ("ES-DE/gamelists/mame/gamelist.xml", &list("")),
+            ("ES-DE/downloaded_media/mame/covers/orbitk.png", ""),
+            ("ROMs/mame/orbitk.zip", ""),
+            ("ROMs/mame/orbitk/orbitk.chd", ""),
+        ]);
+        assert_eq!(keys(&files.read("")), ["mame/orbitk.zip"]);
     }
 
     #[test]

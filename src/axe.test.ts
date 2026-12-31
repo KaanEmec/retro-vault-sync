@@ -324,7 +324,7 @@ describe('import', () => {
 
   test.each([
     ['/Games/Private', 'Cannot read this location'],
-    ['/Games/LaunchBox', 'What do you want from LaunchBox?'],
+    ['/Games/Playnite', 'What do you want from Playnite?'],
     ['/Games/Cabinet', 'What do you want from Cabinet?'],
     ['/Games/Media collection', 'What do you want from Media collection?'],
     ['/Volumes/SHARED CARD', 'What do you want from SHARED CARD?'],

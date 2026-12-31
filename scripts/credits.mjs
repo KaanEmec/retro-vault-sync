@@ -32,6 +32,12 @@ function dataSources() {
       'own licence, no commercial use',
       'https://gitlab.com/recalbox/recalbox',
     ),
+    credit(
+      'data',
+      'LaunchBox alternate platform names, facts only',
+      'none stated, used on legal advice',
+      'https://gamesdb.launchbox-app.com/',
+    ),
     ...lists.map((line) => {
       const [name, licence] = line.split('\t')
       return credit('data', `Game database: ${name}`, licence, '')
