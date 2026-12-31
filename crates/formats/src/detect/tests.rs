@@ -63,6 +63,7 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["CLV-P-ABCDE/CLV-P-ABCDE.desktop"], "hakchi", "CLV-P-ABCDE"),
     (&["tico/roms/snes/"], "tico", "tico"),
     (&["RetroPass.xml"], "retropass", ""),
+    (&["Daijisho-import/gba/gamelist.xml", "ROMs/gba/"], "daijisho", "Daijisho-import"),
     (&["ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"], "es-de", "ES-DE"),
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),

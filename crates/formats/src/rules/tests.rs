@@ -217,9 +217,11 @@ mod artwork_rules {
     }
 
     /// Flat names would let two games called `Orbit` in different subfolders share a picture.
+    /// Daijisho looks at nothing else, so an export to it warns about them.
     #[test]
     fn games_with_the_same_file_name_get_different_pictures() {
-        for target in all().iter().filter(|t| t.writer == Writer::Gamelist) {
+        let lists = all().iter().filter(|t| t.writer == Writer::Gamelist);
+        for target in lists.filter(|t| t.id != "daijisho") {
             for slot in &target.media {
                 assert!(slot.path.contains("{dir}{stem}"), "{} {}", target.id, slot.name);
             }
@@ -284,7 +286,8 @@ mod kept_fields {
             assert_eq!(changed(id, Players), Some("only the highest number"), "{id}");
         }
         for target in all().iter().filter(|t| t.writer == Writer::Gamelist) {
-            assert!(target.fields[&ReleaseDate].changed.is_some(), "{}", target.id);
+            let date = target.field(ReleaseDate);
+            assert!(date.is_none_or(|rule| rule.changed.is_some()), "{}", target.id);
         }
     }
 
@@ -335,9 +338,9 @@ mod kept_fields {
                 let written = list.contains(&format!("<{}>", rule.name));
                 assert_eq!(written, rule.file.is_none(), "{} {}", target.id, rule.name);
             }
-            // ES-DE finds pictures by file name, so its list names none.
-            let by_tag = target.fields.values().all(|rule| rule.name != "altemulator");
             for slot in &target.media {
+                // Pictures that aren't beside the games are found by file name.
+                let by_tag = slot.path.starts_with(&target.roms.path);
                 let written = list.contains(&format!("<{}>", slot.name));
                 assert_eq!(written, by_tag, "{} {}", target.id, slot.name);
             }

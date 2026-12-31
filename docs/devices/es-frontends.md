@@ -4,6 +4,36 @@
 
 [All supported devices](../devices.md)
 
+## Daijisho
+
+Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../data/rules/daijisho.toml).
+
+### Before you export
+
+- Daijisho takes titles and pictures only by hand, console by console, and again after you add games. ES-DE on Android shows more of your library without that, so it is the easier choice.
+
+### After the export
+
+- In Daijisho, open Settings, Library and turn on Do not scrape preview media. Then add each console with its folder in ROMs, and sync.
+- Edit each console. Use Import Preview Media for its box-art, screenshots and titles folders in Daijisho-import, then Import Skraper UI generated gamelist.xml file or dat file. Sync again.
+- Repeat the second step whenever you add games. Full help: https://github.com/TapiocaFox/Daijishou/wiki/How-to-Use-Daijish%C5%8D#import-scraped-media
+
+### Games not showing up?
+
+- Each console has its own folder for the import, such as Daijisho-import/psx.
+- If the import from a memory card fails, copy Daijisho-import to the internal storage and choose it there.
+- Without Do not scrape preview media, Daijisho can replace the imported pictures with its own.
+- Daijisho doesn't list the .bin file of a PlayStation game. It starts the game from its .cue, .chd, .m3u or .pbp file.
+- Merge playable items puts discs, regions and versions with similar titles into one entry. Turn it off if a game is missing.
+- Daijisho has no folder for system files. Each emulator looks in its own.
+
+### Not established
+
+- Whether Daijisho matches the list by the whole path or by the file name alone. Games in subfolders may stay without their titles.
+- Whether it keeps more of the list than path, title, description and genre. That it keeps the genre is known only from its users.
+- Whether the discs beside a playlist are listed as games of their own.
+- Whether a .nomedia file would hide the pictures from the import. The export writes none, so the phone's gallery can show them.
+
 ## EmuDeck on Linux and Steam Deck
 
 Not tried. Runs on: Linux. Rules taken from version: 2.7. [Rule file](../../data/rules/emudeck.toml).

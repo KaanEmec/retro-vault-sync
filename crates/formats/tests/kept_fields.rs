@@ -23,6 +23,7 @@ fn research(product: &str) -> BTreeSet<Field> {
     for (cell, fields) in row[2..].iter().zip(columns) {
         match *cell {
             "no" => {}
+            "genre only" => kept.extend([Genre]),
             "without players" => kept.extend([ReleaseDate, Genre]),
             _ => kept.extend(fields),
         }
