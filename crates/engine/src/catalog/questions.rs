@@ -6,13 +6,18 @@ use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
 use crate::{Error, Result};
-use formats::model::Field;
+use formats::model::{Field, MediaType};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 
 /// The group of pictures that nobody could place. Linking one doesn't make it the main one
 /// of a game that has another.
 pub const UNMATCHED: &str = "unmatched-media";
+
+/// The group of what a site online suggests for a game that it found only by name. A yes never
+/// replaces anything: a detail is filled only while it is empty, and a picture comes beside the
+/// others, as the main one only when its kind has none.
+pub const NAME_MATCH: &str = "online-name-match";
 
 formats::named_enum! {
     QuestionState {
@@ -41,6 +46,11 @@ pub enum Proposal {
     /// Link a file that is already in the vault to the game. It becomes the main one, except
     /// in the group [`UNMATCHED`].
     Media(NewMedia),
+    /// A picture fetched online for a match that the person hasn't confirmed. It waits at
+    /// `path` in the vault's rebuildable `cache/` folder and goes into the vault only on yes,
+    /// by
+    /// [`crate::online_sources::screenscraper::answer`].
+    Fetched { path: String, kind: MediaType, region: Option<String>, source: Option<i64> },
 }
 
 #[derive(Debug, Clone)]
@@ -155,6 +165,22 @@ impl Catalog {
             return Err(Error::Refused("choose the game first".into()));
         };
         match &question.proposal {
+            Proposal::Field { field, value, raw, source, .. } if question.group == NAME_MATCH => {
+                let current = self.field(release, *field)?;
+                // Filled meanwhile, by the person or another source.
+                if current.is_personal() || (current.shown().is_some() && current.source.is_some())
+                {
+                    return Ok(());
+                }
+                let value = FieldValue {
+                    imported: Some(value.clone()),
+                    raw: raw.clone(),
+                    source: *source,
+                    ..current.clone()
+                };
+                before.fields.push((release, *field, current));
+                self.put_field(release, *field, &value)
+            }
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
                     before.matches.push((release, self.matches(&[release])?.remove(&release)));
@@ -169,11 +195,30 @@ impl Catalog {
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Media(new) if question.group == UNMATCHED => {
+            Proposal::Media(new) if question.group == UNMATCHED || question.group == NAME_MATCH => {
                 self.link_media(release, new, before).map(drop)
             }
             Proposal::Media(new) => self.link_main_media(release, new, before),
+            Proposal::Fetched { .. } => {
+                Err(Error::Refused("a fetched picture is stored before it is linked".into()))
+            }
         }
+    }
+
+    pub fn question(&self, id: i64) -> Result<Option<Question>> {
+        Ok(self.rows("SELECT * FROM questions WHERE id = ?1", [id], question)?.pop())
+    }
+
+    /// Takes back a question, so that the same evidence may ask it again.
+    pub(crate) fn forget_question(&self, id: i64) -> Result<()> {
+        self.execute("DELETE FROM questions WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Replaces what a question proposes, such as a fetched picture once it is stored.
+    pub(crate) fn set_proposal(&self, id: i64, proposal: &Proposal) -> Result<()> {
+        self.execute("UPDATE questions SET proposal = ?2 WHERE id = ?1", (id, to_json(proposal)?))?;
+        Ok(())
     }
 
     /// Whether the question is about a picture of the region that its game is of.

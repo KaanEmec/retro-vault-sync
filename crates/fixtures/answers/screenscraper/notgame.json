@@ -1,0 +1,11 @@
+{
+  "header": { "APIversion": "2.0", "success": "true", "error": "" },
+  "response": {
+    "jeu": {
+      "id": "1",
+      "notgame": "true",
+      "noms": [{ "region": "wor", "text": "ZZZ(notgame):Invented placeholder" }],
+      "medias": []
+    }
+  }
+}

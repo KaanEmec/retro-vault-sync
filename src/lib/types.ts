@@ -26,6 +26,8 @@ export interface ApiError {
     | 'wait'
     /** A request online would have sent a path. The message says which game. */
     | 'private'
+    /** A site's answer about one game can't be used. The message says why. */
+    | 'unusable'
     /** The three problems a source can have (see `scanSource`). */
     | 'source_empty'
     | 'source_unreadable'

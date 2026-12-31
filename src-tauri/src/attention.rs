@@ -12,6 +12,7 @@ use engine::health::{self, Depth, LastCheck};
 use engine::import::recognise::{DATABASE_MATCH, FILE_NAME_MATCH};
 use engine::locate::Wanted;
 use engine::manage;
+use engine::online_sources::screenscraper::{self, NAME_MATCH};
 use engine::system_files as engine_files;
 use engine::vault::Vault;
 use formats::model::{Field, MediaType};
@@ -22,6 +23,9 @@ use std::fs;
 use time::OffsetDateTime;
 
 const EXAMPLES: usize = 12;
+
+/// Why a site's suggestion is a question.
+const FOUND_BY_NAME: &str = "Found online by the file name, not by the checksum.";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -246,7 +250,7 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
 fn picture(proposal: &Proposal) -> Option<i64> {
     match proposal {
         Proposal::Media(media) => Some(media.file),
-        Proposal::Field { .. } => None,
+        Proposal::Field { .. } | Proposal::Fetched { .. } => None,
     }
 }
 
@@ -277,6 +281,7 @@ fn question(
             let evidence = match asked.group.as_str() {
                 FILE_NAME_MATCH => "The file name is similar.",
                 DATABASE_MATCH => "Another game database knows the file by this title.",
+                NAME_MATCH => FOUND_BY_NAME,
                 _ => "The source says something else.",
             };
             // The window shows both as a suggested match.
@@ -296,9 +301,17 @@ fn question(
             };
             // It stays such a question when a picked game was taken back.
             match game.filter(|_| asked.group != UNMATCHED) {
+                Some(_) if asked.group == NAME_MATCH => ("media", current, incoming, FOUND_BY_NAME),
                 Some(_) => ("media", current, incoming, "The source has another file."),
                 None => (UNMATCHED, None, incoming, "Its name leads to no single game."),
             }
+        }
+        // The window that shows the waiting picture itself comes with J22.5.
+        Proposal::Fetched { path, kind, source: from, .. } => {
+            let current = game.and_then(|game| main_picture(game, kind, &source));
+            let text = file_name(&path).into();
+            let incoming = QuestionSide { text, field: None, file_id: None, source: source(from) };
+            ("media", current, incoming, FOUND_BY_NAME)
         }
     };
     Question {
@@ -369,12 +382,12 @@ pub fn answer_questions(
     };
     app.change(|vault| {
         let catalog = &vault.catalog;
-        Ok(catalog.batch(|| {
-            if let Some(game) = game_id {
-                question_ids.iter().try_for_each(|id| catalog.pick_game(*id, game))?;
-            }
-            catalog.answer(&question_ids, state)
-        })?)
+        if let Some(game) = game_id {
+            catalog
+                .batch(|| question_ids.iter().try_for_each(|id| catalog.pick_game(*id, game)))?;
+        }
+        // Pictures that wait in the cache are stored on yes and deleted otherwise.
+        Ok(screenscraper::answer(vault, &question_ids, state, &())?)
     })
 }
 
