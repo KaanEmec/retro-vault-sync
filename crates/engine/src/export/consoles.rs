@@ -238,12 +238,15 @@ pub(super) fn settle(
             };
             let new_name = || usual.name_in(version.unwrap_or_default()).into();
             listed.folder = there.unwrap_or_else(new_name);
-            let set_up = !lacks_console(root, target, &listed.folder)
-                && server.as_ref().is_none_or(|server| server.shows(&listed.folder));
+            let hidden = server.as_ref().and_then(|server| server.hides(&listed.folder));
+            let not_set_up = lacks_console(root, target, &listed.folder);
             Console {
                 settings: settings(root, target, listed, rules, notices),
                 folder: listed.folder.clone(),
-                excluded: (!set_up).then_some(Reason::NotSetUp),
+                excluded: match hidden {
+                    Some(why) => Some(Reason::Hidden { why }),
+                    None => not_set_up.then_some(Reason::NotSetUp),
+                },
             }
         });
         listed.folder.clone_from(&console.folder);

@@ -188,6 +188,7 @@ fn check(
             _ if game.needed => {}
             (Some(Reason::NoConsole), _) => checker.no_console(game),
             (Some(Reason::NotSetUp), _) => checker.not_set_up(game),
+            (Some(Reason::Hidden { why }), _) => checker.hidden(game, why),
             (None, Some(folder)) => {
                 let file = draft.entry_file();
                 let starts_a_file = file.is_some() || draft.placed.playlist.is_some();

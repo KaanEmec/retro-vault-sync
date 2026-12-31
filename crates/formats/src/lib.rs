@@ -21,3 +21,4 @@ pub mod rules;
 pub mod steam_srm;
 pub mod systems;
 pub mod write;
+mod yaml;

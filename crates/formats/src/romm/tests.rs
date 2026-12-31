@@ -53,6 +53,10 @@ fn a_folder_with_another_name_that_romm_takes_is_not_made_twice() {
     let layout = layout(CARD, &[]).unwrap();
     assert_eq!(folder(&layout, "megadrive", &["megadrive"]).as_deref(), Some("megadrive"));
     assert_eq!(folder(&layout, "megadrive", &["genesis", "megadrive"]).as_deref(), Some("genesis"));
+    // For RomM `pc` is Windows, and elsewhere DOS.
+    assert_eq!(folder(&layout, "windows", &["pc"]).as_deref(), Some("pc"));
+    assert_eq!(folder(&layout, "dos", &["pc"]), None);
+    assert_eq!(folder(&layout, "doom", &["gzdoom"]).as_deref(), Some("gzdoom"));
     // Japan's machine is a platform of its own.
     assert_eq!(folder(&layout, "snes", &["sfam"]).as_deref(), Some("super_nes"));
 }
@@ -112,7 +116,7 @@ fn the_games_can_have_a_folder_with_another_name() {
 #[test]
 fn a_console_whose_games_lie_deeper_is_not_shown() {
     let layout = layout(CARD, &[]).unwrap();
-    assert!(layout.shows("nes") && layout.shows("snes"));
+    assert_eq!((layout.hides("nes"), layout.hides("snes")), (None, None));
     let config = "
 filesystem:
   structure:
@@ -120,11 +124,13 @@ filesystem:
     SNES: roms/{platform}/{region}/{game}
     psx: roms/psx/{game}
 exclude:
-  platforms: [gba]
+  platforms: ['gb*']
 ";
     let own = self::layout(config, &[]).unwrap();
-    let shown = ["snes", "psx", "gba", "nes"].map(|folder| own.shows(folder));
-    assert_eq!(shown, [false, true, false, true]);
+    let hidden = ["snes", "gba"].map(|folder| own.hides(folder).unwrap());
+    assert!(hidden[0].contains("config.yml expects the games of snes in folders below"));
+    assert!(hidden[1].contains("config.yml excludes the folder gba"));
+    assert_eq!((own.hides("psx"), own.hides("nes")), (None, None));
 
     let deeper = "filesystem: {structure: {default: 'roms/{platform}/{region}/{game}'}}";
     let problem = self::layout(deeper, &[]).unwrap_err();
@@ -134,11 +140,42 @@ exclude:
     );
 }
 
+/// The answers are those of Python's `fnmatch`.
+#[test]
+fn an_excluded_platform_can_be_a_pattern() {
+    for (pattern, name, fit) in [
+        ("snes", "snes", true),
+        ("sn*", "snes", true),
+        ("sn*", "nes", false),
+        ("*e*s", "snes", true),
+        ("*", "", true),
+        ("", "nes", false),
+        ("?nes", "snes", true),
+        ("?nes", "nes", false),
+        ("SN*", "snes", false),
+        ("ps[x2]", "ps2", true),
+        ("ps[1-3]", "ps2", true),
+        ("ps[!1-3]", "ps2", false),
+        ("ps[!1-3]", "psx", true),
+        ("[]a]", "]", true),
+        ("ps[x", "ps[x", true),
+    ] {
+        assert_eq!(fits(pattern, name), fit, "{pattern} {name}");
+    }
+}
+
 #[test]
 fn settings_that_romm_cannot_use_stop_the_export() {
     for config in ["filesystem: [", "filesystem: {structure: {default: 'roms/{game}'}}"] {
         assert!(layout(config, &["roms/snes/"]).is_err(), "{config}");
     }
+    let mut bomb = "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_string();
+    for level in 1..10 {
+        let ten = vec![format!("*a{}", level - 1); 10].join(", ");
+        bomb += &format!("a{level}: &a{level} [{ten}]\n");
+    }
+    let problem = layout(&bomb, &["roms/snes/"]).unwrap_err();
+    assert!(problem.contains("config.yml can't be read: it is too large"), "{problem}");
 }
 
 #[test]
@@ -159,6 +196,9 @@ fn no_setting_leads_out_of_the_library() {
 fn the_folder_around_the_library_leads_to_it() {
     let problem = layout("", &["library/roms/snes/Star Otter (USA).sfc"]).unwrap_err();
     assert!(problem.ends_with("Choose the folder library instead."), "{problem}");
+    // A console that nobody knows, in structure B.
+    let problem = layout("", &["myconsole/roms/Game.bin"]).unwrap_err();
+    assert!(problem.contains("structure B") && !problem.contains("myconsole"), "{problem}");
 }
 
 /// RomM's example for Docker has `library` and `config` beside each other.

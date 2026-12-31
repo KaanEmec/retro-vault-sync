@@ -191,8 +191,9 @@ static MIYOO: Dialect = Dialect {
     ..RETROPIE
 };
 
-/// From `gamelist_handler.py`. RomM splits these three at the comma, and takes regions and
-/// languages by their names.
+/// From `gamelist_handler.py`. RomM takes regions and languages by their names. It splits these
+/// three at the comma, and also `family`, `developer` and `publisher`, which the vault keeps as one
+/// text.
 static ROMM: Dialect = Dialect {
     tags: &[
         COMMON,

@@ -99,5 +99,7 @@ fn games_stay_behind_where_the_server_looks_in_other_folders() {
     let left = |system: &str| {
         plan.games.iter().find(|game| game.system == system).unwrap().excluded.clone()
     };
-    assert_eq!((left("snes"), left("psx")), (Some(Reason::NotSetUp), None));
+    let why = "RomM's config.yml expects the games of snes in folders below that one.";
+    assert_eq!((left("snes"), left("psx")), (Some(Reason::Hidden { why: why.into() }), None));
+    assert!(plan.warnings.iter().any(|warning| warning.text == why));
 }

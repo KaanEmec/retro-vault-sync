@@ -6,9 +6,10 @@
 
 use crate::read::read_file;
 use crate::systems::{self, Folder};
+use crate::yaml;
 use std::collections::BTreeMap;
 use std::path::Path;
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::Yaml;
 
 /// Below the library, or beside it as in RomM's own example for Docker.
 const CONFIG: [&str; 3] = ["config/config.yml", "config.yml", "../config/config.yml"];
@@ -45,10 +46,7 @@ impl Layout {
             Some(file) => {
                 let unreadable = |problem| format!("{} can't be read: {problem}.", file.display());
                 let bytes = read_file(file).map_err(unreadable)?;
-                let text = String::from_utf8_lossy(&bytes);
-                let read = YamlLoader::load_from_str(text.trim_start_matches('\u{feff}'));
-                let mut read = read.map_err(|problem| unreadable(problem.to_string()))?;
-                if read.is_empty() { Yaml::BadValue } else { read.swap_remove(0) }
+                yaml::load(&String::from_utf8_lossy(&bytes)).map_err(unreadable)?
             }
         };
         let system = &yaml["system"];
@@ -112,10 +110,15 @@ impl Layout {
         fitting.first().copied().or_else(not_made_yet).cloned()
     }
 
-    /// Whether RomM lists the games that lie directly in this console folder.
-    pub fn shows(&self, folder: &str) -> bool {
-        !self.excluded.iter().any(|name| name == folder)
-            && *self.own.get(&folder.to_lowercase()).unwrap_or(&self.others)
+    /// Why RomM doesn't list the games that lie directly in this console folder. `None` when it does.
+    pub fn hides(&self, folder: &str) -> Option<String> {
+        if self.excluded.iter().any(|pattern| fits(pattern, folder)) {
+            return Some(format!("RomM's config.yml excludes the folder {folder}."));
+        }
+        let direct = *self.own.get(&folder.to_lowercase()).unwrap_or(&self.others);
+        (!direct).then(|| {
+            format!("RomM's config.yml expects the games of {folder} in folders below that one.")
+        })
     }
 }
 
@@ -137,13 +140,23 @@ fn on_disk(
         }
     };
     let is_console =
-        |name: &String| named.contains_key(&name.to_lowercase()) || systems::is_known(name);
+        |name: &str| named.contains_key(&name.to_lowercase()) || systems::is_known(name);
     match inside.first() {
-        Some(_) if inside.iter().any(is_console) => Err(structure_b(folder)),
-        Some(library) => Err(format!(
-            "The games of this server lie in {library}/{folder}. Choose the folder {library} \
-             instead."
-        )),
+        Some(_) if inside.iter().any(|name| is_console(name)) => Err(structure_b(folder)),
+        // The folders in it are consoles, or games of a console with a name nobody knows.
+        Some(library) => {
+            let mut below =
+                std::fs::read_dir(root.join(library).join(folder)).into_iter().flatten();
+            let is_library = below
+                .any(|entry| entry.is_ok_and(|e| is_console(&e.file_name().to_string_lossy())));
+            Err(match is_library {
+                true => format!(
+                    "The games of this server lie in {library}/{folder}. Choose the folder \
+                     {library} instead."
+                ),
+                false => structure_b(folder),
+            })
+        }
         None => {
             let games = if folder == "." { String::new() } else { folder.to_string() };
             Ok(Template { games, between: Vec::new() })
@@ -154,6 +167,48 @@ fn on_disk(
 /// Whether this is the name of one folder, which never leads out of the one it is in.
 fn is_name(name: &str) -> bool {
     !["", ".", ".."].contains(&name) && !name.contains(['/', '\\', ':'])
+}
+
+/// Whether a name fits a pattern of `exclude.platforms`, which RomM reads with Python's `fnmatch`:
+/// `*`, `?`, `[a-c]` and `[!a-c]`.
+fn fits(pattern: &str, name: &str) -> bool {
+    let name: Vec<char> = name.chars().collect();
+    let pattern: Vec<char> = pattern.chars().collect();
+    // Whether the pattern so far fits the first characters of the name, for each number of them.
+    let mut fits = vec![false; name.len() + 1];
+    fits[0] = true;
+    let mut rest = &pattern[..];
+    while let [first, after @ ..] = rest {
+        rest = after;
+        if *first == '*' {
+            (0..name.len()).for_each(|at| fits[at + 1] |= fits[at]);
+            continue;
+        }
+        let negated = after.first() == Some(&'!');
+        let set = &after[usize::from(negated)..];
+        // A `]` right at the start is one of the characters.
+        let end = set.iter().skip(1).position(|c| *c == ']').filter(|_| *first == '[');
+        if let Some(end) = end {
+            rest = &set[end + 2..];
+        }
+        for at in (0..name.len()).rev() {
+            let one = match end {
+                Some(end) => in_set(&set[..=end], name[at]) != negated,
+                None => *first == '?' || *first == name[at],
+            };
+            fits[at + 1] = fits[at] && one;
+        }
+        fits[0] = false;
+    }
+    fits[name.len()]
+}
+
+fn in_set(set: &[char], wanted: char) -> bool {
+    match set {
+        [low, '-', high, rest @ ..] => (low..=high).contains(&&wanted) || in_set(rest, wanted),
+        [one, rest @ ..] => *one == wanted || in_set(rest, wanted),
+        [] => false,
+    }
 }
 
 fn structure_b(between: &str) -> String {
