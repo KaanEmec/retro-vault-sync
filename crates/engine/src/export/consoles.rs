@@ -46,7 +46,8 @@ pub(super) fn follow(
                 Cow::Owned(target.with_folders(&[(usual, Some(layout.games))]))
             }
             Ok(_) => Cow::Borrowed(target),
-            Err(text) => {
+            Err(why) => {
+                let text = format!("The export can't start yet. {why}");
                 blockers.push(Blocker::OtherFolder { text });
                 Cow::Borrowed(target)
             }

@@ -151,7 +151,8 @@ fn on_disk(
 fn structure_b(between: &str) -> String {
     format!(
         "This server keeps its games in a folder {between} inside the folder of each console \
-         (RomM's structure B). The app can only export to the usual structure, {USUAL}."
+         (RomM's structure B). The app can only export to the usual structure, {USUAL}. Change \
+         the server to it, or choose another library."
     )
 }
 

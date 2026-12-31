@@ -12,6 +12,8 @@ use tempfile::{TempDir, tempdir};
 fn vault() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
     let discs = b"Moon Couriers (Disc 1).chd\nMoon Couriers (Disc 2).chd\n";
+    let list = b"<gameList><game><path>./Moon Couriers v1.1.m3u</path><name>Moon Couriers</name>\
+                 </game></gameList>";
     let media = "ES-DE/downloaded_media/psx";
     tree(
         home.path(),
@@ -21,6 +23,7 @@ fn vault() -> (TempDir, Vault) {
             ("ROMs/psx/Moon Couriers (Disc 2).chd", &bytes(4, 4000)),
             ("ROMs/snes/Star Otter (USA).sfc", &rom::snes(5, false)),
             ("ES-DE/settings/es_settings.xml", b""),
+            ("ES-DE/gamelists/psx/gamelist.xml", list),
             (&format!("{media}/covers/Moon Couriers v1.1.png"), &png(300, 200, [200, 0, 0])),
             (&format!("{media}/manuals/Moon Couriers v1.1.pdf"), b"%PDF-1.4 guide"),
         ],
@@ -66,7 +69,9 @@ fn the_games_follow_the_folders_that_config_yml_names() {
     assert!(!server.path().join("roms").exists() && !server.path().join("games/snes").exists());
     let list = std::fs::read_to_string(server.path().join("games/psx/gamelist.xml")).unwrap();
     assert_eq!(list.matches("<game>").count(), 1, "two discs are one game");
-    assert!(list.contains("<path>./Moon Couriers v1.1</path>"), "{list}");
+    for line in ["<path>./Moon Couriers v1.1</path>", "<name>Moon Couriers</name>"] {
+        assert!(list.contains(line), "{line} isn't in {list}");
+    }
     assert!(plan_export(&vault, &request).is_up_to_date());
 }
 
@@ -79,7 +84,7 @@ fn structure_b_stops_the_export_with_the_reason_and_nothing_is_written() {
     let request = request(&vault, "romm", server.path());
     let plan = engine::export::plan::plan(&vault, request, &()).unwrap();
     let [Blocker::OtherFolder { text }] = &plan.blockers[..] else { panic!("one reason") };
-    assert!(text.contains("structure B"), "{text}");
+    assert!(text.starts_with("The export can't start yet.") && text.contains("structure B"));
     assert!(engine::export::journal::begin(&vault, &plan).is_err());
     assert!(before.diff(&Snapshot::take(server.path())).is_empty());
 }
