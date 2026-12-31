@@ -10,10 +10,10 @@ use engine::import::enrich::Kind;
 use engine::manage;
 use engine::media;
 use engine::vault::Vault;
-use formats::model::Provided;
+use formats::model::{Field, Provided};
 use formats::read::skyscraper_cache;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Which picture or value is meant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,7 +25,7 @@ pub enum Pick {
     Value(String),
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Alternative {
     pub pick: Pick,
@@ -72,6 +72,16 @@ pub struct ChoiceCounts {
     pub own: u64,
     /// Games that have none from it.
     pub none: u64,
+    /// The change that `undo_alternative` takes back, once it is made.
+    pub change: Option<i64>,
+}
+
+/// A game's alternatives after a choice or a removal, and the change that `undo_alternative`
+/// takes back. `None` when nothing changed.
+#[derive(Debug, Serialize)]
+pub struct Chosen {
+    pub alternatives: Vec<Alternative>,
+    pub change: Option<i64>,
 }
 
 /// Changes that Undo of this screen takes back.
@@ -82,14 +92,26 @@ pub fn alternatives(app: &App, game_id: i64, kind: Kind) -> Result<Vec<Alternati
     app.read(|vault| list(vault, game_id, kind))
 }
 
+/// How many values each detail of a game has, for those with more than one.
+pub fn value_counts(app: &App, game_id: i64) -> Result<BTreeMap<Field, usize>> {
+    app.read(|vault| {
+        let game = vault.catalog.releases(&[game_id])?.pop();
+        let game = game.ok_or_else(|| refused("This game is no longer in the vault."))?;
+        let mut counts = BTreeMap::new();
+        for &field in game.fields.keys() {
+            let found = vault.catalog.value_alternatives(game_id, field)?.len();
+            if found > 1 {
+                counts.insert(field, found);
+            }
+        }
+        Ok(counts)
+    })
+}
+
 /// Uses a picture or a value. A value other than the imported one becomes the person's own.
-pub fn choose_alternative(
-    app: &App,
-    game_id: i64,
-    kind: Kind,
-    pick: Pick,
-) -> Result<Vec<Alternative>> {
+pub fn choose_alternative(app: &App, game_id: i64, kind: Kind, pick: Pick) -> Result<Chosen> {
     app.change(|vault| {
+        let before = last_change(vault)?;
         match (kind, &pick) {
             (Kind::Media(kind), Pick::Media(media)) => {
                 of_game(vault, game_id, *media)?;
@@ -100,19 +122,15 @@ pub fn choose_alternative(
             }
             _ => return Err(mismatch()),
         }
-        list(vault, game_id, kind)
+        chosen(vault, game_id, kind, before)
     })
 }
 
 /// Removes a picture from the game, keeping its file in the vault, or a value from a detail's
 /// alternatives. No import brings it back. Undo does.
-pub fn remove_alternative(
-    app: &App,
-    game_id: i64,
-    kind: Kind,
-    pick: Pick,
-) -> Result<Vec<Alternative>> {
+pub fn remove_alternative(app: &App, game_id: i64, kind: Kind, pick: Pick) -> Result<Chosen> {
     app.change(|vault| {
+        let before = last_change(vault)?;
         match (kind, &pick) {
             (Kind::Media(_), Pick::Media(media)) => {
                 of_game(vault, game_id, *media)?;
@@ -123,15 +141,27 @@ pub fn remove_alternative(
             }
             _ => return Err(mismatch()),
         }
-        list(vault, game_id, kind)
+        chosen(vault, game_id, kind, before)
     })
 }
 
-/// Takes back the last choice or removal of this screen, also one for ticked games.
-pub fn undo_alternative(app: &App) -> Result<()> {
+fn last_change(vault: &Vault) -> Result<Option<i64>> {
+    Ok(vault.catalog.last_change()?.map(|change| change.id))
+}
+
+/// The alternatives, with the change that was just made, if one was.
+fn chosen(vault: &Vault, game_id: i64, kind: Kind, before: Option<i64>) -> Result<Chosen> {
+    let change = last_change(vault)?.filter(|change| Some(*change) != before);
+    Ok(Chosen { alternatives: list(vault, game_id, kind)?, change })
+}
+
+/// Takes back a choice or removal of this screen, also one for ticked games, while it is the
+/// last change.
+pub fn undo_alternative(app: &App, change: i64) -> Result<()> {
     app.change(|vault| {
         let last = vault.catalog.last_change()?;
-        let last = last.filter(|last| UNDONE_HERE.contains(&last.action.as_str()));
+        let last =
+            last.filter(|last| last.id == change && UNDONE_HERE.contains(&last.action.as_str()));
         let last = last.ok_or_else(|| refused("This change can no longer be undone."))?;
         Ok(manage::undo(vault, last.id)?)
     })
@@ -186,7 +216,8 @@ pub fn preview_choice(
             }
             (Kind::Detail(_), Among::Region(_)) => return Err(mismatch()),
         };
-        choice_counts(vault, counts)
+        let change = last_change(vault)?.filter(|_| !counts.changes.is_empty());
+        Ok(ChoiceCounts { change, ..choice_counts(vault, counts)? })
     })
 }
 
@@ -206,7 +237,8 @@ pub fn apply_choice(
             }
             (Kind::Detail(_), Among::Region(_)) => return Err(mismatch()),
         };
-        choice_counts(vault, counts)
+        let change = last_change(vault)?.filter(|_| !counts.changes.is_empty());
+        Ok(ChoiceCounts { change, ..choice_counts(vault, counts)? })
     })
 }
 
@@ -279,6 +311,7 @@ fn choice_counts(vault: &Vault, counts: ForGames) -> Result<ChoiceCounts> {
         already: counts.already.len() as u64,
         own: counts.own.len() as u64,
         none: counts.none.len() as u64,
+        change: None,
     })
 }
 

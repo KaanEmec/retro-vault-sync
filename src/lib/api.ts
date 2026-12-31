@@ -67,12 +67,16 @@ export interface Api {
   addMedia(gameId: number, kind: T.MediaType, path: string): Promise<T.GameDetails>
   /** The pictures of a kind or the values of a detail, the one in use marked. */
   alternatives(gameId: number, kind: T.AlternativeKind): Promise<T.Alternative[]>
+  /** How many values each detail has, for those with more than one. */
+  valueCounts(gameId: number): Promise<Partial<Record<T.Field, number>>>
   /** Uses one. A value other than the imported one becomes the person's own. */
-  chooseAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Alternative[]>
-  /** Removes one from the game. A picture's file stays in the vault. No import brings it back. */
-  removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Alternative[]>
-  /** Takes back the last choice or removal of alternatives, also one for ticked games. */
-  undoAlternative(): Promise<void>
+  chooseAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Removes one from the game. A picture's file stays in the vault until the app closes. No
+   *  import brings it back. */
+  removeAlternative(gameId: number, kind: T.AlternativeKind, pick: T.Pick): Promise<T.Chosen>
+  /** Takes back a choice or removal of alternatives, also one for ticked games, while it is the
+   *  last change. */
+  undoAlternative(change: number): Promise<void>
   /** The libraries, and for pictures the regions, that ticked games have something from. */
   choiceOptions(gameIds: number[], kind: T.AlternativeKind): Promise<T.ChoiceOption[]>
   /** What `applyChoice` would do. Nothing changes. */
@@ -321,9 +325,10 @@ const tauri: Api = {
   setMainMedia: (mediaId, kind) => invoke('set_main_media', { mediaId, kind }),
   addMedia: (gameId, kind, path) => invoke('add_media', { gameId, kind, path }),
   alternatives: (gameId, kind) => invoke('alternatives', { gameId, kind }),
+  valueCounts: (gameId) => invoke('value_counts', { gameId }),
   chooseAlternative: (gameId, kind, pick) => invoke('choose_alternative', { gameId, kind, pick }),
   removeAlternative: (gameId, kind, pick) => invoke('remove_alternative', { gameId, kind, pick }),
-  undoAlternative: () => invoke('undo_alternative'),
+  undoAlternative: (change) => invoke('undo_alternative', { change }),
   choiceOptions: (gameIds, kind) => invoke('choice_options', { gameIds, kind }),
   previewChoice: (gameIds, kind, among) => invoke('preview_choice', { gameIds, kind, among }),
   applyChoice: (gameIds, kind, among) => invoke('apply_choice', { gameIds, kind, among }),

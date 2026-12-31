@@ -457,6 +457,13 @@ export interface Alternative {
   madeSmaller: boolean
 }
 
+/** A game's alternatives after a choice or a removal, and the change for `undoAlternative`.
+ *  `null` when nothing changed. */
+export interface Chosen {
+  alternatives: Alternative[]
+  change: number | null
+}
+
 /** What a choice for ticked games is made by. */
 export type Among = { source: number } | { region: string }
 
@@ -480,6 +487,8 @@ export interface ChoiceCounts {
   own: number
   /** Games that have none from it. */
   none: number
+  /** The change for `undoAlternative`, once it is made. */
+  change: number | null
 }
 
 export interface RemovalPreview {

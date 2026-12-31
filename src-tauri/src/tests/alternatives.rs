@@ -26,20 +26,25 @@ fn a_cover_is_chosen_and_removed_and_undo_brings_it_back() {
     check("Alternative", &all[0]);
     let current: Vec<(bool, bool)> = all.iter().map(|a| (a.current, a.chosen)).collect();
     assert_eq!(current, [(true, true), (false, false)], "the one in use first");
-    let card = &all[1];
+    let card = all[1].clone();
     assert_eq!(card.size, Some([600, 800]));
     assert!(card.source.is_some() && !card.made_smaller);
 
     let first = card.pick.clone();
     let chosen = choose_alternative(app, orbit, cover, first.clone()).unwrap();
-    assert!(chosen.iter().any(|a| a.pick == first && a.current && a.chosen));
-    let left = remove_alternative(app, orbit, cover, first.clone()).unwrap();
-    assert_eq!(left.len(), 1);
-    assert!(left[0].current, "the other one is in use");
+    check("Chosen", &chosen);
+    let all = &chosen.alternatives;
+    assert!(all.iter().any(|a| a.pick == first && a.current && a.chosen));
+    let removed = remove_alternative(app, orbit, cover, first.clone()).unwrap();
+    assert_eq!(removed.alternatives.len(), 1);
+    assert!(removed.alternatives[0].current, "the other one is in use");
     assert!(undo_change(app).is_err(), "the library's Undo leaves it to this screen");
-    undo_alternative(app).unwrap();
+    let (earlier, last) = (chosen.change.unwrap(), removed.change.unwrap());
+    assert!(undo_alternative(app, earlier).is_err(), "only the last change is undone");
+    undo_alternative(app, last).unwrap();
     let back = alternatives(app, orbit, cover).unwrap();
-    assert_eq!(back.iter().find(|a| a.current).map(|a| &a.pick), Some(&first));
+    let file = back.iter().find(|a| a.current).map(|a| a.file_id);
+    assert_eq!(file, Some(card.file_id), "back in use, under a new id");
 
     let genre = Kind::Detail(Field::Genre);
     assert!(remove_alternative(app, orbit, genre, first).is_err(), "a picture is no value");
@@ -68,6 +73,20 @@ fn choosing_for_ticked_games_counts_first_and_leaves_the_persons_own_choice() {
     assert_eq!((counts.changes.len(), counts.already, counts.own), (0, 0, 1));
     let all = alternatives(app, orbit, cover).unwrap();
     assert_eq!(all[0].source, None, "the person's own choice stays");
+    assert_eq!(counts.change, None, "nothing changed");
     let detail = Kind::Detail(Field::Genre);
     assert!(preview_choice(app, vec![orbit], detail, Among::Region("Europe".into())).is_err());
+}
+
+#[test]
+fn a_detail_with_more_than_one_value_is_counted() {
+    let desk = Desk::with_games();
+    let (app, orbit) = (&desk.app, orbit(&desk));
+    assert_eq!(value_counts(app, orbit).unwrap().get(&Field::Genre), None);
+    let genre = Kind::Detail(Field::Genre);
+    for own in ["Space", "Sport"] {
+        let own = Pick::Value(own.into());
+        assert!(choose_alternative(app, orbit, genre, own).unwrap().change.is_some());
+    }
+    assert_eq!(value_counts(app, orbit).unwrap().get(&Field::Genre), Some(&2));
 }

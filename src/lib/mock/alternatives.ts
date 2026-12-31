@@ -9,6 +9,7 @@ import { fail, type World } from './world'
 type AlternativesApi = Pick<
   Api,
   | 'alternatives'
+  | 'valueCounts'
   | 'chooseAlternative'
   | 'removeAlternative'
   | 'undoAlternative'
@@ -27,7 +28,8 @@ const SOURCES: T.ChoiceOption[] = [
 export function alternativesApi(world: World): AlternativesApi {
   /** By `<game>:<kind>`, made on first use. */
   let lists = new Map<string, T.Alternative[]>()
-  let undo: Map<string, T.Alternative[]> | null = null
+  let undo: { change: number; lists: Map<string, T.Alternative[]> } | null = null
+  let changes = 0
   const key = (gameId: number, kind: T.AlternativeKind) => `${gameId}:${kind.of}:${kind.name}`
 
   function invented(gameId: number, kind: T.AlternativeKind): T.Alternative[] {
@@ -54,13 +56,18 @@ export function alternativesApi(world: World): AlternativesApi {
         },
       ].filter((alternative) => alternative.value.trim() !== '(cache)')
     }
+    // Covers and screenshots, with file ids that `pictureUrl` draws: the game's own and an added
+    // one's.
+    const own = ['cover', 'screenshot'].indexOf(kind.name) * 2
+    if (own < 0 || !game.media.includes(kind.name)) return []
     const id = 90_000 + gameId * 100
+    const fileId = gameId * 10 + own
     return [
       {
         ...base,
         pick: { media: id },
         value: `${game.base}.png`,
-        fileId: id,
+        fileId,
         current: true,
         source: CARD,
         region: game.region,
@@ -70,10 +77,10 @@ export function alternativesApi(world: World): AlternativesApi {
         ...base,
         pick: { media: id + 1 },
         value: `${game.base} (2).png`,
-        fileId: id + 1,
+        fileId: 1e9 + fileId + 9,
         current: false,
         source: CACHE,
-        provided: { by: 'screenscraper' },
+        provided: { by: 'thegamesdb' },
         size: [800, 600],
         madeSmaller: true,
       },
@@ -91,15 +98,15 @@ export function alternativesApi(world: World): AlternativesApi {
       ? alternative.region === among.region
       : alternative.source === SOURCES.find((source) => same(source.among, among))?.name
 
-  function change(gameId: number, kind: T.AlternativeKind, next: T.Alternative[]) {
-    undo = new Map(lists)
+  function change(gameId: number, kind: T.AlternativeKind, next: T.Alternative[]): T.Chosen {
+    undo = { change: ++changes, lists: new Map(lists) }
     lists = new Map(lists).set(key(gameId, kind), next)
     world.changed()
-    return next
+    return { alternatives: next, change: changes }
   }
 
   function counts(gameIds: number[], kind: T.AlternativeKind, among: T.Among): T.ChoiceCounts {
-    const result: T.ChoiceCounts = { changes: [], already: 0, own: 0, none: 0 }
+    const result: T.ChoiceCounts = { changes: [], already: 0, own: 0, none: 0, change: null }
     for (const id of gameIds) {
       const all = list(id, kind)
       const found = all.find((alternative) => fits(alternative, among))
@@ -113,6 +120,14 @@ export function alternativesApi(world: World): AlternativesApi {
 
   return {
     alternatives: async (gameId, kind) => list(gameId, kind),
+    async valueCounts(gameId) {
+      const counts: Partial<Record<T.Field, number>> = {}
+      for (const field of ['description', 'developer', 'genre', 'release_date'] as const) {
+        const found = list(gameId, { of: 'detail', name: field }).length
+        if (found > 1) counts[field] = found
+      }
+      return counts
+    },
     async chooseAlternative(gameId, kind, pick) {
       const all = list(gameId, kind)
       if (!all.some((alternative) => same(alternative.pick, pick))) {
@@ -131,6 +146,7 @@ export function alternativesApi(world: World): AlternativesApi {
       const all = list(gameId, kind)
       const gone = all.find((alternative) => same(alternative.pick, pick))
       if (!gone) fail('refused', 'This picture is no longer with this game.')
+      if (kind.of === 'media' && all.length < 2) fail('refused', 'a game keeps its last picture')
       if (gone.current && kind.of === 'detail') {
         fail('refused', 'Choose another value before deleting this one.')
       }
@@ -141,9 +157,9 @@ export function alternativesApi(world: World): AlternativesApi {
         alternative === next ? { ...alternative, current: true, chosen: false } : alternative
       return change(gameId, kind, left.map(used))
     },
-    async undoAlternative() {
-      if (!undo) fail('refused', 'This change can no longer be undone.')
-      lists = undo
+    async undoAlternative(change) {
+      if (undo?.change !== change) fail('refused', 'This change can no longer be undone.')
+      lists = undo.lists
       undo = null
       world.changed()
     },
@@ -170,9 +186,10 @@ export function alternativesApi(world: World): AlternativesApi {
         })
         lists.set(key(id, kind), all.map(used))
       }
-      undo = before
+      if (!result.changes.length) return result
+      undo = { change: ++changes, lists: before }
       world.changed()
-      return result
+      return { ...result, change: changes }
     },
   }
 }

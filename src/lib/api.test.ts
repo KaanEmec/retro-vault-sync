@@ -87,10 +87,14 @@ test('the invented vault chooses and removes alternatives, and Undo brings one b
   expect(own.current && !cache.current).toBe(true)
   expect(cache.madeSmaller).toBe(true)
   const chosen = await api.chooseAlternative(1, cover, cache.pick)
-  expect(chosen.map((alternative) => alternative.current)).toEqual([false, true])
+  expect(chosen.alternatives.map((alternative) => alternative.current)).toEqual([false, true])
   const left = await api.removeAlternative(1, cover, cache.pick)
-  expect(left).toEqual([{ ...own, current: true, chosen: false }])
-  await api.undoAlternative()
+  expect(left.alternatives).toEqual([{ ...own, current: true, chosen: false }])
+  await expect(api.removeAlternative(1, cover, own.pick)).rejects.toMatchObject({
+    kind: 'refused',
+  })
+  await expect(api.undoAlternative(chosen.change!)).rejects.toMatchObject({ kind: 'refused' })
+  await api.undoAlternative(left.change!)
   expect((await api.alternatives(1, cover))[1]!.current).toBe(true)
 
   const genre = { of: 'detail', name: 'genre' } as const
@@ -102,6 +106,9 @@ test('the invented vault chooses and removes alternatives, and Undo brings one b
   const preview = await api.previewChoice([1, 2], cover, { source: 2 })
   expect(preview.changes.map((game) => game.id)).toEqual([2])
   expect(preview.own).toBe(1)
-  expect(await api.applyChoice([1, 2], cover, { source: 2 })).toEqual(preview)
+  const applied = await api.applyChoice([1, 2], cover, { source: 2 })
+  expect(applied).toEqual({ ...preview, change: applied.change })
   expect((await api.alternatives(2, cover))[1]!.current).toBe(true)
+  await api.undoAlternative(applied.change!)
+  expect((await api.alternatives(2, cover))[0]!.current).toBe(true)
 })
