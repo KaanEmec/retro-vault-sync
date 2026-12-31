@@ -29,6 +29,7 @@ export const icons = {
   import: 'M12 3v12l-5-5m5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4',
   inspector: 'M3 4h18v16H3zM15 4v16',
   link: 'M9 15l6-6m-8 2-3 3a4.3 4.3 0 0 0 6 6l3-3m-2-10 3-3a4.3 4.3 0 0 1 6 6l-3 3',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   manual: 'M12 6C9 4 6 4 2 5v14q5-2 10 0 5-2 10 0V5q-5-1-10 1v13',
   menu: 'M3 6h18M3 12h18M3 18h18',
   missing: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 3.5v.15',

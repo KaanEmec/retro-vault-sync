@@ -9,7 +9,7 @@ import type { Api } from './lib/api'
 import type { World } from './lib/mock'
 import type { ExportPlan, Operation, VaultState } from './lib/types'
 import { openApp } from './open-app'
-import { changePlans, openExport, openReview } from './screens/export/open-export'
+import { changePlans, chooseLibrary, openExport, openReview } from './screens/export/open-export'
 
 type User = Awaited<ReturnType<typeof openApp>>['user']
 
@@ -458,6 +458,65 @@ describe('export', () => {
       arrange: (_, api) =>
         changePlans(api, () => ({ ...change, outcome: change.blockers ? 'blocked' : 'warnings' })),
     })
+    await expectClean('review')
+  })
+})
+
+describe('game lists', () => {
+  test('the screen, a list by hand and its dialogs', async () => {
+    const { user } = await openVault()
+    await goTo(user, 'Game lists')
+    await screen.findByRole('complementary', { name: 'Racing' })
+    await screen.findByRole('region', { name: 'From your imports' })
+    await expectClean('lists')
+    await user.click(screen.getAllByRole('listitem')[0]!)
+    await click(user, 'Move Echo Run down')
+    await expectClean('moved')
+    await click(user, 'Add to list')
+    await screen.findByRole('checkbox', { name: 'Echo Run' })
+    await expectClean('add games')
+    await closeDialog(user)
+    await click(user, 'Rename or delete Racing')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Weekend')
+    await click(user, 'Rename')
+    await screen.findByText('another list is called Weekend')
+    await expectClean('a name that is taken')
+    await closeDialog(user)
+    await click(user, /^Couch/)
+    await dialog()
+    await expectClean('an offer')
+    await closeDialog(user)
+  })
+
+  test('a new list by rule with its games, and an empty list', async () => {
+    const { user } = await openApp({ arrange: (world) => (world.gameLists = []) })
+    await goTo(user, 'Game lists')
+    await screen.findByText(/^No lists yet/)
+    await expectClean('no lists')
+    await click(user, 'New list')
+    await user.click(screen.getByRole('radio', { name: /^By a rule/ }))
+    await user.click(screen.getByRole('checkbox', { name: 'Favourites only' }))
+    await screen.findByText('8 games match now')
+    await expectClean('a rule')
+    await user.click(screen.getByRole('radio', { name: /^Chosen by hand/ }))
+    await user.type(screen.getByLabelText('Name'), 'Empty')
+    await click(user, 'Make list')
+    await screen.findByText(/^No games yet/)
+    await expectClean('an empty list')
+  })
+
+  test.each([
+    ['ES-DE', 'Linux'],
+    ['Plain folders', undefined],
+  ])('the export of a list as %s', async (format, platform) => {
+    const { user } = await openApp()
+    await goTo(user, 'Game lists')
+    await click(user, 'Export list')
+    await screen.findByRole('heading', { name: 'Export game list Racing' })
+    await expectClean('destination')
+    await chooseLibrary(user, format, platform)
+    await screen.findByRole('region', { name: 'Game list Racing' })
     await expectClean('review')
   })
 })

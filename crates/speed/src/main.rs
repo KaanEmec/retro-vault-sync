@@ -3,6 +3,7 @@
 //! `cargo run --release -p speed` takes three to six minutes and 2 GB in the temporary
 //! folder (`TMPDIR`). It fails when a count is wrong or a limit is exceeded.
 
+mod details;
 mod library;
 mod lists;
 mod measure;
@@ -67,6 +68,7 @@ fn main() -> Result<()> {
     let imported = import_work(&vault, folder.path(), &mut results)?;
     results.time("recognise: read 15,000 new games", 60_000, 1, recognise)?;
     export_work(&vault, &contents, &imported, folder.path(), &mut results)?;
+    details::work(&vault, folder.path(), &mut results)?;
     drop(vault);
     check_work(&folder.path().join("small"), &mut results)?;
     folder.close()?;
@@ -176,6 +178,9 @@ fn game_lists(
     let games = results
         .time("game lists: 10,000 games by hand", 500, 20, |_| Ok(catalog.list_games(by_hand)?))?;
     expect("games of the list by hand", games.len(), 10_000)?;
+    results.time("game lists: one move in 10,000 games by hand", 500, 20, |run| {
+        Ok(catalog.move_in_list(by_hand, games[run], 9_999 - run as u64)?)
+    })?;
     Ok(())
 }
 

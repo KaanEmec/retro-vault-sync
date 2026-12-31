@@ -1,7 +1,7 @@
 //! Uncertain things that wait for the person.
 
 use super::edits::FieldValue;
-use super::matches::Match;
+use super::matches::{ANSWER, Match};
 use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
@@ -18,6 +18,12 @@ pub const UNMATCHED: &str = "unmatched-media";
 /// replaces anything: a detail is filled only while it is empty, and a picture comes beside the
 /// others, as the main one only when its kind has none.
 pub const NAME_MATCH: &str = "online-name-match";
+
+/// Whether a group is [`NAME_MATCH`], or one of its parts, such as `online-name-match:snes`
+/// for what can be answered together for a console.
+pub fn is_name_match(group: &str) -> bool {
+    group.strip_prefix(NAME_MATCH).is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+}
 
 formats::named_enum! {
     QuestionState {
@@ -165,7 +171,7 @@ impl Catalog {
             return Err(Error::Refused("choose the game first".into()));
         };
         match &question.proposal {
-            Proposal::Field { field, value, raw, source, .. } if question.group == NAME_MATCH => {
+            Proposal::Field { field, value, raw, source, .. } if is_name_match(&question.group) => {
                 let current = self.field(release, *field)?;
                 // Filled meanwhile, by the person or another source.
                 if current.is_personal() || (current.shown().is_some() && current.source.is_some())
@@ -184,7 +190,11 @@ impl Catalog {
             Proposal::Field { field, value, raw, source, matched } => {
                 if let Some(matched) = matched {
                     before.matches.push((release, self.matches(&[release])?.remove(&release)));
-                    self.set_match(release, matched)?;
+                    let mut matched = matched.clone();
+                    if matched.algo == "name" {
+                        matched.algo = ANSWER.into();
+                    }
+                    self.set_match(release, &matched)?;
                 }
                 let value = FieldValue {
                     imported: Some(value.clone()),
@@ -195,7 +205,9 @@ impl Catalog {
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Media(new) if question.group == UNMATCHED || question.group == NAME_MATCH => {
+            Proposal::Media(new)
+                if question.group == UNMATCHED || is_name_match(&question.group) =>
+            {
                 self.link_media(release, new, before).map(drop)
             }
             Proposal::Media(new) => self.link_main_media(release, new, before),
@@ -203,6 +215,13 @@ impl Catalog {
                 Err(Error::Refused("a fetched picture is stored before it is linked".into()))
             }
         }
+    }
+
+    /// Whether a question about this subject was asked, whatever its answer.
+    pub(crate) fn is_asked(&self, subject: &str) -> Result<bool> {
+        let found: Vec<i64> =
+            self.rows("SELECT 1 FROM questions WHERE subject = ?1", [subject], |r| r.get(0))?;
+        Ok(!found.is_empty())
     }
 
     pub fn question(&self, id: i64) -> Result<Option<Question>> {

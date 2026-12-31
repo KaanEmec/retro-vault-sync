@@ -213,7 +213,7 @@
   </p>
   <div class="actions">
     <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
-      {text.export.start(total.games)}
+      {task.list !== null && !total.games ? text.export.startList : text.export.start(total.games)}
     </Button>
   </div>
 </aside>

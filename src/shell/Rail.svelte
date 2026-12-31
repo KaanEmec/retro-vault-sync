@@ -45,6 +45,7 @@
       {@render item(games({ kind: 'system', system: id }), name, null, count, id)}
     {/each}
   {/if}
+  {@render item({ name: 'lists' }, text.shell.gameLists, 'list', summary.gameLists.length)}
   {#if summary.tags.length}
     <h2 class="kicker">{text.shell.tags}</h2>
     {#each summary.tags as tag (tag.id)}

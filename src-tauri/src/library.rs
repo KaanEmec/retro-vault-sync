@@ -2,6 +2,7 @@
 
 use crate::database;
 use crate::error::{Result, refused};
+use crate::game_lists::GameList;
 use crate::state::App;
 use engine::catalog::edits::Edit;
 use engine::catalog::files::Status;
@@ -82,6 +83,7 @@ pub struct LibrarySummary {
     pub problems: usize,
     pub systems: Vec<SystemCount>,
     pub tags: Vec<Tag>,
+    pub game_lists: Vec<GameList>,
     pub regions: Vec<String>,
     pub game_database: bool,
     pub last_change: Option<Change>,
@@ -172,6 +174,7 @@ pub fn library_summary(app: &App) -> Result<LibrarySummary> {
             problems: crate::attention::open_problems(vault)?,
             systems,
             tags: tags(catalog.tags()?),
+            game_lists: catalog.game_lists()?.into_iter().map(GameList::from).collect(),
             regions: catalog.regions()?,
             game_database: database::is_installed(app),
             last_change: last_change(vault)?.map(|(change, _)| change),
@@ -187,6 +190,7 @@ fn last_change(vault: &Vault) -> Result<Option<(Change, i64)>> {
         "favorite" => "favorite",
         "tag" | "tags" | "delete_tag" => "tags",
         "system" => "system",
+        "database_details" => "details",
         _ => return Ok(None),
     };
     Ok(Some((Change { action, games: change.games }, change.id)))
@@ -202,7 +206,7 @@ pub fn all_systems(_: &App) -> Result<Vec<System>> {
     Ok(all)
 }
 
-fn filter(vault: &Vault, query: &GameQuery) -> Result<Filter> {
+pub fn filter(vault: &Vault, query: &GameQuery) -> Result<Filter> {
     Ok(Filter {
         text: query.text.clone(),
         system: query.system.clone(),
@@ -236,34 +240,46 @@ fn sort(query: &GameQuery) -> Sort {
 pub fn list_games(app: &App, query: GameQuery, offset: u64, limit: u64) -> Result<GamePage> {
     app.read(|vault| {
         let filter = filter(vault, &query)?;
-        let page = vault.catalog.list(&filter, sort(&query), query.descending, offset, limit)?;
-        let incomplete: Vec<i64> =
-            page.rows.iter().filter(|r| r.status == Status::Missing).map(|r| r.id).collect();
-        let mut discs: HashMap<i64, Option<u32>> = vault
-            .catalog
-            .releases(&incomplete)?
-            .iter()
-            .map(|release| (release.id, release.missing_disc()))
-            .collect();
-        let row = |row: Row| GameRow {
-            missing_disc: discs.remove(&row.id).flatten(),
-            id: row.id,
-            title: row.title,
-            system: row.system,
-            favorite: row.favorite,
-            edited: row.edited,
-            genre: Some(row.genre).filter(|genre| !genre.is_empty()),
-            tags: row.tags,
-            region: Some(row.region).filter(|region| !region.is_empty()),
-            bytes: row.size,
-            status: row.status.into(),
-            media: row.media,
-        };
-        Ok(GamePage {
-            total: page.total,
-            bytes: page.bytes,
-            rows: page.rows.into_iter().map(row).collect(),
-        })
+        page(vault, &filter, sort(&query), query.descending, offset, limit)
+    })
+}
+
+/// One page of the matching games.
+pub fn page(
+    vault: &Vault,
+    filter: &Filter,
+    sort: Sort,
+    descending: bool,
+    offset: u64,
+    limit: u64,
+) -> Result<GamePage> {
+    let page = vault.catalog.list(filter, sort, descending, offset, limit)?;
+    let incomplete: Vec<i64> =
+        page.rows.iter().filter(|r| r.status == Status::Missing).map(|r| r.id).collect();
+    let mut discs: HashMap<i64, Option<u32>> = vault
+        .catalog
+        .releases(&incomplete)?
+        .iter()
+        .map(|release| (release.id, release.missing_disc()))
+        .collect();
+    let row = |row: Row| GameRow {
+        missing_disc: discs.remove(&row.id).flatten(),
+        id: row.id,
+        title: row.title,
+        system: row.system,
+        favorite: row.favorite,
+        edited: row.edited,
+        genre: Some(row.genre).filter(|genre| !genre.is_empty()),
+        tags: row.tags,
+        region: Some(row.region).filter(|region| !region.is_empty()),
+        bytes: row.size,
+        status: row.status.into(),
+        media: row.media,
+    };
+    Ok(GamePage {
+        total: page.total,
+        bytes: page.bytes,
+        rows: page.rows.into_iter().map(row).collect(),
     })
 }
 

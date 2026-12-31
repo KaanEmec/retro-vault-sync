@@ -5,6 +5,7 @@ mod copying;
 mod database;
 mod end_to_end;
 mod folders;
+mod game_lists;
 mod library;
 mod shapes;
 mod vault;

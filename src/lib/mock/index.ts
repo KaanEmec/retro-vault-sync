@@ -4,6 +4,7 @@ import type { Api } from '../api'
 import type * as T from '../types'
 import { attentionApi } from './attention'
 import { exportApi } from './export'
+import { gameListsApi } from './game-lists'
 import type { MockGame } from './games'
 import { importApi } from './import'
 import { libraryApi } from './library'
@@ -22,6 +23,7 @@ export function createMock(games?: MockGame[]): { api: Api; world: World } {
     ...computerApi(world),
     ...vaultApi(world),
     ...libraryApi(world),
+    ...gameListsApi(world),
     ...systemFilesApi(world),
     ...importApi(world),
     ...exportApi(world),
@@ -204,6 +206,42 @@ function databaseApi(world: World) {
     },
     forgetDatabaseFile: async () => {
       read = null
+    },
+    /** Gives the players, developer, publisher and series that a game lacks, from one database. */
+    async fillDetails(): Promise<T.FilledDetails> {
+      const known: Partial<Record<T.Field, string>> = {
+        players: '1-2',
+        developer: 'Invented Studio',
+        publisher: 'Invented House',
+        series: 'Invented Saga',
+      }
+      let details = 0
+      const before = world.games
+      world.games = world.games.map((game) => {
+        const empty = (Object.keys(known) as T.Field[]).filter(
+          (field) => !(field in game.original) && !(field in game.edits),
+        )
+        if (!empty.length) return game
+        details += empty.length
+        const filled = Object.fromEntries(empty.map((field) => [field, known[field]]))
+        const by = Object.fromEntries(empty.map((field) => [field, 'libretro-database']))
+        return { ...game, original: { ...game.original, ...filled }, filledBy: by }
+      })
+      const games = world.games.filter((game, i) => game !== before[i]).length
+      const change = details ? ++world.fills : null
+      if (change) {
+        const undo = { change: { action: 'details' as const, games }, games: before }
+        world.undo = { ...undo, tags: world.tags, id: change }
+      }
+      world.changed()
+      return { games, details, change }
+    },
+    async undoFill(change: number) {
+      const undo = world.undo
+      if (!undo || undo.id !== change) fail('refused', 'This change can no longer be undone.')
+      world.games = undo.games
+      world.undo = null
+      world.changed()
     },
     databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
     checkDatabase: async (id: string) => (id === 'nplayers' ? true : null),

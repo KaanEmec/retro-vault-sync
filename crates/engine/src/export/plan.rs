@@ -215,7 +215,15 @@ pub(super) fn finish(
         let unnoted = identical.filter_map(|file| records.newest(&file.path));
         plan.unnoted = unnoted.filter(|entry| !records.serves(entry)).count();
         plan.notices.extend(consoles::elsewhere(plan));
-        if plan.included().next().is_none() {
+        // A game list alone can name games that an earlier export left there. One that would
+        // name none is nothing to export.
+        let names_games = |file: &PlannedFile| {
+            let list = plan.game_lists.iter().find(|list| list.path.as_ref() == Some(&file.path));
+            file.what == What::GameList
+                && matches!(file.state, State::New | State::Updated | State::Identical)
+                && list.is_some_and(|list| list.entries > 0)
+        };
+        if plan.included().next().is_none() && !plan.files.iter().any(names_games) {
             plan.blockers.push(Blocker::NothingChosen);
         }
     }
