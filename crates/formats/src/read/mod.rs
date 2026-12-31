@@ -13,13 +13,15 @@ pub mod launchbox;
 pub mod minui;
 pub mod muos;
 pub mod pegasus;
+pub mod retroarch;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
 use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::romm;
 use crate::rules::{self, Target};
 use crate::systems;
-use std::fs;
+use std::fs::{self, FileType};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -38,6 +40,8 @@ pub enum ReadError {
         configured: String,
         /// A folder that is probably meant.
         suggestion: Option<PathBuf>,
+        /// Where the configured folder really is, when it is here behind a link.
+        link_to: Option<PathBuf>,
         /// How many games are there, when the rest of the library can come in without them. An
         /// empty path as the answer leaves them out. `None`: the library needs this folder.
         games: Option<usize>,
@@ -63,6 +67,7 @@ fn reader(product: &str) -> Option<Reader> {
         "attract-mode" => attract::read,
         "launchbox" => launchbox::read,
         "pegasus" => pegasus::read,
+        "retroarch" | "lakka" | "ludo" => retroarch::read,
         _ => return None,
     })
 }
@@ -100,6 +105,12 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 /// Largest list or settings file that is read. Real ones have a few megabytes.
 const MAX_TEXT: u64 = 256 * 1024 * 1024;
 
+/// Where a server looks for games, by its own settings in `root`. `None` for other products. The
+/// error says why games can't go there.
+pub fn server_layout(root: &Path, product: &str) -> Option<Result<romm::Layout, String>> {
+    (product == "romm").then(|| romm::Layout::read(root))
+}
+
 /// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
@@ -133,23 +144,40 @@ fn is_personal_by_name(folder: &Path) -> bool {
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.
 pub(crate) fn folders_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_dir()).collect()
+    let is_folder = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_dir(),
+        false => kind.is_dir(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_folder(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 /// Names and paths of the files in a folder, sorted, without hidden ones.
 pub(crate) fn files_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_file()).collect()
+    let is_file = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_file(),
+        false => kind.is_file(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_file(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 fn children(folder: &Path) -> impl Iterator<Item = (String, PathBuf)> {
-    let mut found: Vec<_> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|child| (child.file_name().to_string_lossy().into_owned(), child.path()))
-        .filter(|(name, _)| !name.starts_with('.'))
+    kinds(folder).map(|(name, path, _)| (name, path))
+}
+
+/// With what each one is. The listing says that itself, while asking for each path opens every
+/// file on Windows.
+fn kinds(folder: &Path) -> impl Iterator<Item = (String, PathBuf, FileType)> {
+    let children = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut found: Vec<_> = children
+        .filter_map(|child| {
+            let name = child.file_name().to_string_lossy().into_owned();
+            Some((name, child.path(), child.file_type().ok()?))
+        })
+        .filter(|(name, ..)| !name.starts_with('.'))
         .collect();
-    found.sort();
+    found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     found.into_iter()
 }
 

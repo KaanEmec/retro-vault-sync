@@ -227,7 +227,7 @@ impl<'a> Places<'a> {
         let suggestion = bases
             .find(|base| some.iter().any(|parts| self.below(base, parts).exists()))
             .map(Path::to_path_buf);
-        ReadError::FolderMissing { holds, configured, suggestion, games }
+        ReadError::FolderMissing { holds, configured, suggestion, link_to: None, games }
     }
 
     /// Where a drive or share is here: the person's answer, or the drive itself. An empty path

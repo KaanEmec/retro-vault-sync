@@ -294,6 +294,17 @@ test('an untried target is named as such again', async () => {
   expect(summary()).toHaveTextContent('Not tried on a real device yet. Saves are untouched.')
 })
 
+test.each([
+  ['linux', true],
+  ['server', false],
+  ['card', false],
+])('a launcher that runs on %s is to be closed first: %s', async (system, isClosed) => {
+  await planned((plan) => ({ target: { ...plan.target, runsOn: [system] } }))
+  expect(summary()).toHaveTextContent('Saves are untouched.')
+  const text = summary().textContent
+  expect(text.includes('Close MinUI before exporting.')).toBe(isClosed)
+})
+
 test('a place that went away can be checked again', async () => {
   const { user, api } = await openReview('MinUI')
   const away = { kind: 'destination_offline', message: '/Games is not connected' }

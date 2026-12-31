@@ -329,3 +329,73 @@ mod daijisho_write {
         assert!(target.before[1].contains("ES-DE") && target.before[1].contains("discs"));
     }
 }
+
+/// The library of RomM's research card: a game on two discs in a folder with a dot in its name,
+/// and a cartridge in a list that ES-DE has written to.
+mod romm_write {
+    use super::*;
+
+    const ID: &str = "romm";
+
+    fn moon_couriers() -> ExportGame {
+        let fields = [
+            (Field::Title, "Moon Couriers"),
+            (Field::Genre, "Racing; Puzzle"),
+            (Field::Region, "USA; Europe"),
+            (Field::Language, "En; Fr"),
+            (Field::Players, "1-4"),
+            (Field::Rating, "0.75"),
+            (Field::PlayCount, "7"),
+            (Field::Favorite, "true"),
+        ];
+        let entry = "Moon Couriers v1.1/Moon Couriers v1.1.m3u";
+        let game = with_media(ID, game(ID, "psx", entry, &fields), MediaType::Cover, "png");
+        with_media(ID, game, MediaType::Manual, "pdf")
+    }
+
+    #[test]
+    fn a_game_with_discs_is_its_folder_and_its_media_have_the_whole_name() {
+        let game = moon_couriers();
+        let media: Vec<&str> = game.media.iter().map(|(_, path)| path.as_str()).collect();
+        let expected =
+            ["roms/psx/covers/Moon Couriers v1.1.png", "roms/psx/manuals/Moon Couriers v1.1.pdf"];
+        assert_eq!(media, expected);
+        let mut card = Card::default();
+        let out = card.update(ID, None, &[game]);
+        assert_eq!(paths(&out), ["roms/psx/gamelist.xml"]);
+        // RomM splits genres, regions and languages at the comma. It keeps play counts and
+        // favorites for each of its users, and reads none from here.
+        let list = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Moon Couriers v1.1</path>
+		<name>Moon Couriers</name>
+		<genre>Racing, Puzzle</genre>
+		<players>1-4</players>
+		<rating>0.75</rating>
+		<region>USA, Europe</region>
+		<lang>En, Fr</lang>
+		<cover>./covers/Moon Couriers v1.1.png</cover>
+		<manual>./manuals/Moon Couriers v1.1.pdf</manual>
+	</game>
+</gameList>
+"#;
+        assert_eq!(card.text("roms/psx/gamelist.xml"), list);
+    }
+
+    #[test]
+    fn an_installed_game_in_folders_is_one_entry_too() {
+        let mut card = Card::default();
+        card.update(ID, None, &[titled(ID, "ps3", "Tide v2.0/PS3_GAME/USRDIR/EBOOT.BIN", "Tide")]);
+        assert!(card.text("roms/ps3/gamelist.xml").contains("<path>./Tide v2.0</path>"));
+    }
+
+    #[test]
+    fn a_list_that_es_de_or_romm_wrote_keeps_what_is_not_ours() {
+        let path = "roms/snes/gamelist.xml";
+        let old = "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n\t<label>Snes9x</label>\n</alternativeEmulator>\n<gameList>\n\t<game><path>./Star Otter (USA).sfc</path><name>Otter</name><igdb_id>42</igdb_id></game>\n</gameList>\n";
+        let mut card = Card::with(&[(path, old)]);
+        card.update(ID, None, &[titled(ID, "snes", "Star Otter (USA).sfc", "Star Otter")]);
+        assert_eq!(card.text(path), old.replace("<name>Otter<", "<name>Star Otter<"));
+    }
+}

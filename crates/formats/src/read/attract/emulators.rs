@@ -90,6 +90,7 @@ impl Emulators {
             holds,
             configured: configured.clone(),
             suggestion: suggestion.clone(),
+            link_to: None,
             games: None,
         };
         if used.iter().all(|emulator| emulator.games.is_empty())
