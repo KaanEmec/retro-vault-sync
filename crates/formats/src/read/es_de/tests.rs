@@ -397,3 +397,31 @@ mod es_de_read {
         assert_eq!(codes(&library), ["broken-config"]);
     }
 }
+
+/// Asking about a folder on a server that isn't there takes 20 seconds.
+#[test]
+fn no_server_that_only_the_settings_and_lists_name_is_contacted() {
+    let start = std::time::Instant::now();
+    let server = r"\\192.0.2.7\games";
+    let files = Files::new(&[
+        ("ES-DE/settings/es_settings.xml", &settings(server, server)),
+        ("ES-DE/gamelists/snes/gamelist.xml", &list("")),
+        ("ROMs/snes/Orbit.sfc", "1"),
+    ]);
+    let problem = crate::read::read(&files.found("ES-DE")).unwrap_err();
+    assert!(matches!(problem, ReadError::FolderMissing { holds: "games", .. }), "{problem:?}");
+
+    files.add("ES-DE/settings/es_settings.xml", &settings(&files.text("ROMs"), &files.text("m")));
+    std::fs::create_dir(files.at("m")).unwrap();
+    let far = r"\\192.0.2.7\games\snes\Tide.sfc";
+    files.add("ES-DE/gamelists/snes/gamelist.xml", &list(&game(far, "Tide")));
+    files
+        .add("ES-DE/collections/custom-Harbour.cfg", &format!("{far}\n%ROMPATH%/snes/Orbit.sfc\n"));
+    let system =
+        format!("<systemList><system><name>far</name><path>{server}</path></system></systemList>");
+    files.add("ES-DE/custom_systems/es_systems.xml", &system);
+    let library = files.read("ES-DE");
+    assert_eq!(library.collections[0].entries, ["snes/Orbit.sfc"]);
+    assert_eq!(library.collections[0].missing, [far]);
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}

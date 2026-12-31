@@ -154,6 +154,14 @@ impl<'a> Reader<'a> {
         };
         let mut folders = Vec::new();
         for line in lines(&bytes) {
+            if super::is_on_foreign_server(self.found, Path::new(&line)) {
+                let text = format!(
+                    "It names the folder {line} on a server, which wasn't read. To bring in its \
+                     games, import that folder."
+                );
+                self.library.notes.push(note("folder-missing", &list, text));
+                continue;
+            }
             // The games can lie outside the chosen folder, also beside a portable Pegasus.
             let there = plain(&settings.join(&line)).filter(|there| there.is_dir());
             let folder = match pegasus::is_whole(&line) {

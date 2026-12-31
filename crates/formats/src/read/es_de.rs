@@ -63,7 +63,7 @@ fn settings(path: PathBuf) -> SettingsFile {
 
 /// The console folders that hold something.
 fn consoles(found: &Found, roots: &Roots) -> Vec<Console> {
-    let custom = custom_systems(roots);
+    let custom = custom_systems(found, roots);
     let mut folders = folders_in(&roots.games);
     // The person's own systems can lie anywhere.
     for (path, _) in &custom {
@@ -111,7 +111,7 @@ struct CustomSystem {
 }
 
 /// `custom_systems/es_systems.xml`, where the name of a system and its folder can differ.
-fn custom_systems(roots: &Roots) -> Vec<(PathBuf, CustomSystem)> {
+fn custom_systems(found: &Found, roots: &Roots) -> Vec<(PathBuf, CustomSystem)> {
     let Some(data) = &roots.app_data else { return Vec::new() };
     let Ok(bytes) = read_file(&data.join("custom_systems/es_systems.xml")) else {
         return Vec::new();
@@ -126,7 +126,8 @@ fn custom_systems(roots: &Roots) -> Vec<(PathBuf, CustomSystem)> {
         };
         let path = in_games(&value("path")?, roots);
         let platform = value("platform").unwrap_or_default();
-        path.is_dir().then_some((path, CustomSystem { name: value("name")?, platform }))
+        let is_here = !super::is_on_foreign_server(found, &path) && path.is_dir();
+        is_here.then_some((path, CustomSystem { name: value("name")?, platform }))
     };
     systems.filter(|e| e.name == "system").filter_map(system).collect()
 }
@@ -254,9 +255,10 @@ fn read_collections(folder: &Path, roots: &Roots, library: &mut SourceLibrary) {
 fn key_of(line: &str, roots: &Roots, systems: &[SourceSystem]) -> Option<String> {
     let path = in_games(line, roots);
     systems.iter().find_map(|system| {
-        let here = path.exists().then(|| path.clone());
-        let path = here.or_else(|| super::on_this_computer(line, system))?;
+        // The disk isn't asked about a path outside, which can be on a server.
         super::key(system, &path)
+            .filter(|_| path.exists())
+            .or_else(|| super::key(system, &super::on_this_computer(line, system)?))
     })
 }
 
