@@ -3,7 +3,7 @@
 //! database. A name alone never makes a match right, and two systems never share a game.
 
 use super::again::{Compared, looks_of, own_card};
-use super::enrich::{Had, Look, had};
+use super::enrich::{Had, Look, had_for};
 use super::plan::Choices;
 use super::recognise::forms;
 use super::source::{FoundGame, Source};
@@ -358,7 +358,7 @@ pub fn candidates(
         let (mut looks, mut has) = (HashMap::new(), HashMap::new());
         for release in vault.catalog.releases(&ids)?.iter().filter(|r| r.system == system) {
             looks.insert(release.id, looks_of(game, release, own.as_ref()));
-            has.insert(release.id, had(release));
+            has.insert(release.id, had_for(vault, release, game));
         }
         let files: Vec<_> = game.files().map(|(_, file)| file.size).collect();
         let fields = &game.entries[0].fields;

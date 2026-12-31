@@ -1,7 +1,7 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::enrich::{Brought, Had, Kind, Look, Settle, had, look};
+use super::enrich::{Brought, Had, Kind, Look, Settle, had_for, look};
 use super::known::{Held, KnownFiles};
 use super::layout::details;
 use super::match_certainty::Matcher;
@@ -133,7 +133,7 @@ pub(super) fn compare_with(
         let same = releases_with(game, &found, &vault.catalog)?;
         let mut looks = Vec::new();
         for release in known.iter().chain(&same) {
-            compared.media.entry(release.id).or_insert_with(|| had(release));
+            compared.media.entry(release.id).or_insert_with(|| had_for(vault, release, game));
             looks.push((release.id, looks_of(game, release, own)));
         }
         if let Some(own) = own {

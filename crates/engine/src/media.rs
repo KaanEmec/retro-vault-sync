@@ -14,6 +14,18 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+/// Width and height of a picture, read from its first bytes, whatever its name. `None` for a
+/// file that is no picture or can't be read.
+pub fn size(path: &Path) -> Option<(u32, u32)> {
+    let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    reader.into_dimensions().ok()
+}
+
+/// How many pixels a picture has.
+pub(crate) fn pixels(path: &Path) -> Option<u64> {
+    size(path).map(|(width, height)| u64::from(width) * u64::from(height))
+}
+
 /// Longest side of a small picture. Enough for the cover grid on a dense screen.
 const SMALL: u32 = 400;
 

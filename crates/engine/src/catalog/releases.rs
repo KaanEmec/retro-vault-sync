@@ -75,8 +75,8 @@ pub struct NewMedia {
     pub language: Option<String>,
     pub disc: Option<u32>,
     pub source: Option<i64>,
-    /// The source may have made it smaller than the original, as Skyscraper's cache does. It
-    /// never takes the place of the game's main file of its kind.
+    /// It only comes beside the game's main file of its kind, never in its place: a picture that
+    /// the source may have made smaller than the main one, or another site's (D-101, D-102).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub smaller: bool,
 }

@@ -2,19 +2,21 @@
 //! import may replace, on every route. The rule "Ask me" shows the differences side by side,
 //! and what isn't answered waits in Needs attention. A personal edit is never replaced by a
 //! rule, only by an answer for its own game, and a replaced picture stays in the vault. A picture
-//! that the source may have made smaller never takes the place of one that the game has.
+//! that the source may have made smaller takes the place of one that the game has only when that
+//! one has fewer pixels, and another site's picture only comes beside.
 
 use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
 use super::match_certainty::{Candidate, Verdict, accepted, takes_from_another_edition};
 use super::plan::Choices;
 use super::selection;
-use super::source::Source;
+use super::source::{FoundGame, FoundMedia, Source};
 use crate::catalog::Catalog;
 use crate::catalog::edits::{FieldValue, Imported};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::catalog::undo::ImportChanges;
+use crate::media::pixels;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
@@ -238,15 +240,15 @@ pub fn differences(
                 ));
             }
         }
-        let had = had(release);
+        let had = had_for(vault, release, game);
         let mut seen = HashSet::new();
         for picture in &game.media {
             let held = compared.held.get(&picture.file.path);
             let is_linked =
                 release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
             let had = had.get(&picture.kind).copied().unwrap_or_default();
-            // A picture that may have been made smaller only comes beside, so nothing is asked.
-            if is_linked || !had.any || picture.smaller || !seen.insert(picture.kind) {
+            // A picture that only comes beside is asked about by nobody.
+            if is_linked || !had.any || beside_only(picture, had) || !seen.insert(picture.kind) {
                 continue;
             }
             let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
@@ -339,6 +341,9 @@ pub(crate) struct Had {
     pub any: bool,
     /// The person chose the main one.
     pub chosen: bool,
+    /// How many pixels the main picture has, read only when a picture that the source may have
+    /// made smaller comes (D-102).
+    pub main_pixels: Option<u64>,
 }
 
 /// `is_first` tells the first new file of its kind for the game from the others: only it can
@@ -427,6 +432,10 @@ impl Settle<'_> {
     ) -> Result<Brought> {
         let mut brought = Brought::default();
         for (&field, value) in &details.values {
+            // The person deleted it from the detail's alternatives.
+            if catalog.is_removed_value(release, field, value)? {
+                continue;
+            }
             let kind = Kind::Detail(field);
             let current = catalog.field(release, field)?;
             let raw = details.raw.get(&field).cloned();
@@ -475,7 +484,9 @@ impl Settle<'_> {
         let had = had(release);
         let mut seen = HashSet::new();
         for new in media {
-            if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind) {
+            if release.media.iter().any(|m| m.file.id == new.file && m.kind == new.kind)
+                || catalog.is_removed_media(release.id, new.file, new.kind)?
+            {
                 continue;
             }
             let had = had.get(&new.kind).copied().unwrap_or_default();
@@ -540,9 +551,9 @@ impl Settle<'_> {
         brings
     }
 
-    /// Where a new picture goes. One that may have been made smaller never takes the place of
-    /// the main one, and isn't asked about. It comes beside it, where the person can choose it.
-    fn place(&self, kind: MediaType, had: Had, is_first: bool, smaller: bool) -> Placing {
+    /// Where a new picture goes. One that only comes beside never takes the place of the main
+    /// one, and isn't asked about. It comes beside it, where the person can choose it.
+    fn place(&self, kind: MediaType, had: Had, is_first: bool, beside: bool) -> Placing {
         let rule = self.overwrite.rule(Kind::Media(kind));
         match placing(
             rule,
@@ -550,16 +561,16 @@ impl Settle<'_> {
             self.answers.of(Kind::Media(kind), self.game, had.chosen),
             is_first,
         ) {
-            Placing::Main { .. } | Placing::Ask if smaller => Placing::Link,
+            Placing::Main { .. } | Placing::Ask if beside => Placing::Link,
             placing => placing,
         }
     }
 
     /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
-    pub fn count_media(&self, kind: MediaType, had: Had, smaller: bool, effects: &mut Effects) {
+    pub fn count_media(&self, kind: MediaType, had: Had, beside: bool, effects: &mut Effects) {
         let rule = self.overwrite.rule(Kind::Media(kind));
-        effects.questions += usize::from(rule == Rule::Ask && !smaller);
-        match self.place(kind, had, true, smaller) {
+        effects.questions += usize::from(rule == Rule::Ask && !beside);
+        match self.place(kind, had, true, beside) {
             Placing::Main { .. } => effects.replaced += 1,
             Placing::Ask => effects.unanswered += 1,
             Placing::Link => {
@@ -585,6 +596,36 @@ pub(crate) fn link_found(catalog: &Catalog, release: &Release, media: &[NewMedia
     // Nothing of an import to undo: the person removes a picture they don't want.
     settle.media(catalog, release, media, &mut ImportChanges::default())?;
     Ok(())
+}
+
+/// [`had`], with the pixels of the main picture of each kind that the game of the source may
+/// bring smaller.
+pub(super) fn had_for(
+    vault: &Vault,
+    release: &Release,
+    game: &FoundGame,
+) -> HashMap<MediaType, Had> {
+    let mut had = had(release);
+    for picture in game.media.iter().filter(|picture| picture.smaller && !picture.alternative) {
+        let Some(kind) = had.get_mut(&picture.kind).filter(|kind| kind.main_pixels.is_none())
+        else {
+            continue;
+        };
+        let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
+        kind.main_pixels = main.and_then(|main| pixels(&vault.resolve(&main.file.path).ok()?));
+    }
+    had
+}
+
+/// Whether a picture only comes beside the game's main one of its kind, never in its place:
+/// another site's picture (D-101), or one that the source may have made smaller, unless the main
+/// one has fewer pixels still (D-80, D-102). A main picture that can't be read counts as larger.
+pub(super) fn beside_only(picture: &FoundMedia, had: Had) -> bool {
+    let is_larger = || {
+        let new = pixels(&picture.file.path);
+        had.main_pixels.zip(new).is_some_and(|(main, new)| new > main)
+    };
+    picture.alternative || picture.smaller && !is_larger()
 }
 
 /// What a game has of each kind of media.

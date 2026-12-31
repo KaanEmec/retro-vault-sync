@@ -1,5 +1,6 @@
 //! Taking back the person's last change.
 
+use super::alternatives::MediaLink;
 use super::edits::{FieldValue, MainMedia};
 use super::files::{StoredFile, stored_file};
 use super::matches::Match;
@@ -32,6 +33,10 @@ pub(super) struct Before {
     pub filled: Vec<(Field, Vec<i64>)>,
     /// Questions that the change asked. They go with it.
     pub asked: Vec<i64>,
+    /// Links of media that the person deleted.
+    pub removed_media: Vec<MediaLink>,
+    /// Values that the person deleted from a detail's alternatives.
+    pub removed_values: Vec<(i64, Field, String)>,
 }
 
 impl Before {
@@ -40,9 +45,11 @@ impl Before {
         let tags = self.tags.iter().flat_map(|(.., games)| games);
         let media = self.main_media.iter().map(|(game, ..)| game);
         let filled = self.filled.iter().flat_map(|(_, games)| games);
-        let systems = self.systems.keys();
-        fields.chain(tags).chain(media).chain(systems).chain(filled).collect::<HashSet<_>>().len()
-            as u64
+        let systems = self.systems.keys().copied();
+        let values = self.removed_values.iter().map(|(game, ..)| *game);
+        let removed = self.removed_media.iter().map(MediaLink::release).chain(values);
+        let games = fields.chain(tags).chain(media).chain(filled).copied();
+        games.chain(systems).chain(removed).collect::<HashSet<_>>().len() as u64
     }
 }
 
@@ -51,7 +58,7 @@ impl Before {
 pub struct Change {
     pub id: i64,
     /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers`,
-    /// `system` or `database_details`.
+    /// `system`, `database_details`, `choose_value`, `remove_media` or `remove_value`.
     pub action: String,
     /// Games that Undo would change.
     pub games: u64,
@@ -115,6 +122,7 @@ impl Catalog {
         for &media in &before.added_media {
             self.execute("DELETE FROM media WHERE id = ?1", [media])?;
         }
+        self.restore_removed(&before.removed_media, &before.removed_values)?;
         for (release, kind, main) in before.main_media.iter().rev() {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);

@@ -20,7 +20,8 @@ pub const FEBRUARY: u64 = 1_769_904_000_000;
 
 /// Writes the cache into `folder`, such as `cache/snes`. Each game has a title, two descriptions
 /// (`priorities.xml` puts the older one first), a release date, genres, players, a rating, a
-/// cover of 800 by 600, a screenshot, fanart of 1280 by 720, and a wheel whose file is missing.
+/// cover of 800 by 600, a screenshot, fanart of 1280 by 720 and an older one of 1920 by 1080 from
+/// another site, and a wheel whose file is missing.
 pub fn skyscraper_cache(folder: &Path, games: &[CachedGame]) {
     let mut db = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<resources>\n");
     let mut quick = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<quickids>\n");
@@ -50,6 +51,9 @@ pub fn skyscraper_cache(folder: &Path, games: &[CachedGame]) {
             write(folder, &path, &bytes);
             resource(kind, "screenscraper", JANUARY, &path);
         }
+        let older = format!("fanarts/thegamesdb/{id}");
+        write(folder, &older, &png(1920, 1080, [200, 180, 40]));
+        resource("fanart", "thegamesdb", JANUARY - 1000, &older);
         resource("wheel", "screenscraper", JANUARY, &format!("wheels/screenscraper/{id}"));
         if !game.rom.is_empty() {
             quick.push_str(&format!(

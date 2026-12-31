@@ -109,6 +109,41 @@ fn skyscraper_cache_pictures_that_may_be_smaller_are_marked() {
 }
 
 #[test]
+fn other_sites_values_of_a_skyscraper_cache_come_beside_its_own_choice() {
+    let (dir, orbit, _) = cache();
+    let library = open(&dir.path().join("cache"));
+    let game = entry(&library, &format!("snes/{orbit}"));
+    assert_eq!(game.fields[&Field::Description], "Invented story of Orbit & friends.");
+    let newer = OtherValue {
+        field: Field::Description,
+        value: "A newer invented story.".into(),
+        provided: provided("thegamesdb", "2026-02-01T00:00:00Z"),
+    };
+    assert_eq!(game.alternatives.fields, [newer]);
+    let [older] = &game.alternatives.media[..] else { panic!("{:?}", game.alternatives.media) };
+    assert_eq!(older.kind, MediaType::Fanart);
+    assert!(older.path.ends_with(format!("fanarts/thegamesdb/{orbit}")));
+    assert!(!older.smaller, "Skyscraper leaves fanart as it is");
+    assert_eq!(older.provided.as_ref().unwrap().by, "thegamesdb");
+    assert!(game.media.iter().all(|media| !media.path.starts_with(&older.path)));
+}
+
+#[test]
+fn a_skyscraper_cache_value_that_says_the_same_is_no_alternative() {
+    let db = "<resource id=\"a\" type=\"title\" source=\"screenscraper\" timestamp=\"2\">Orbit</resource>
+        <resource id=\"a\" type=\"title\" source=\"thegamesdb\" timestamp=\"1\">Orbit</resource>
+        <resource id=\"a\" type=\"title\" source=\"igdb\" timestamp=\"1\">Orbit II</resource>
+        <resource id=\"a\" type=\"title\" source=\"arcadedb\" timestamp=\"1\">Orbit II</resource>
+        <resource id=\"a\" type=\"platform\" source=\"igdb\" timestamp=\"1\">SNES</resource>\n";
+    let dir = platform(db, None);
+    let library = open(&dir.path().join("snes"));
+    let others = &library.unfiled[0].alternatives.fields;
+    let values: Vec<(&str, &str)> =
+        others.iter().map(|o| (o.value.as_str(), o.provided.by.as_str())).collect();
+    assert_eq!(values, [("Orbit II", "igdb")]);
+}
+
+#[test]
 fn a_skyscraper_cache_id_of_a_name_is_no_checksum() {
     let (dir, orbit, drift) = cache();
     let library = open(&dir.path().join("cache"));

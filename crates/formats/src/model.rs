@@ -172,6 +172,33 @@ pub struct SourceEntry {
     /// SHA-1 of the launched file as the source recorded it, for an entry without its file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha1: Option<String>,
+    /// What other sites said beside `fields` and `media`, for a source that keeps several, such
+    /// as a scraper's cache (D-101).
+    #[serde(default, skip_serializing_if = "Alternatives::is_empty")]
+    pub alternatives: Alternatives,
+}
+
+/// Values that a source keeps beside the ones it would use itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alternatives {
+    /// Each differs from the field's value and from the others of its field.
+    pub fields: Vec<OtherValue>,
+    pub media: Vec<SourceMedia>,
+}
+
+impl Alternatives {
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty() && self.media.is_empty()
+    }
+}
+
+/// A value of a detail that another site gave.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OtherValue {
+    pub field: Field,
+    pub value: String,
+    pub provided: Provided,
 }
 
 /// Where a value came from: the site or tool that gave it, and when, as

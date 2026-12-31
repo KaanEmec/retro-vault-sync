@@ -2,8 +2,10 @@
 //! game file: its SHA-1 finds the same file, and a name alone is a question.
 
 use super::*;
+use crate::catalog::alternatives::ValueAlternative;
 use crate::catalog::edits::Edit;
 use crate::import::match_certainty::{Likeness, Verdict, candidates};
+use crate::media;
 use crate::testing::vault;
 use fixtures::{CachedGame, Snapshot, png, rom, skyscraper_cache};
 use formats::model::{Field, MediaType, Provided};
@@ -27,6 +29,10 @@ fn main_file(game: &Release, kind: MediaType) -> Option<String> {
 /// A vault with Orbit and Star Hopper from an ES-DE card, with their checksums read. Orbit has
 /// a description, a cover of 1600 by 1200 pixels and small fanart.
 fn vault_with_games() -> (TempDir, TempDir, Vault) {
+    vault_with(&png(1600, 1200, [1, 2, 3]), &png(64, 36, [4, 5, 6]))
+}
+
+fn vault_with(cover: &[u8], fanart: &[u8]) -> (TempDir, TempDir, Vault) {
     let card = tempdir().unwrap();
     let files: [(&str, &[u8]); 5] = [
         ("ROMs/snes/Orbit (USA).sfc", &rom::snes(1, false)),
@@ -36,8 +42,8 @@ fn vault_with_games() -> (TempDir, TempDir, Vault) {
             b"<gameList><game><path>./Orbit (USA).sfc</path><name>Orbit</name>\
               <desc>Mine.</desc></game></gameList>",
         ),
-        ("ES-DE/downloaded_media/snes/covers/Orbit (USA).png", &png(1600, 1200, [1, 2, 3])),
-        ("ES-DE/downloaded_media/snes/fanart/Orbit (USA).png", &png(64, 36, [4, 5, 6])),
+        ("ES-DE/downloaded_media/snes/covers/Orbit (USA).png", cover),
+        ("ES-DE/downloaded_media/snes/fanart/Orbit (USA).png", fanart),
     ];
     fixtures::tree(card.path(), &files);
     let (dir, vault) = vault();
@@ -230,4 +236,96 @@ fn undo_takes_back_exactly_what_a_skyscraper_cache_import_brought() {
     let moved: Vec<_> = diff.added.iter().chain(&diff.removed).filter(is_game_or_media).collect();
     assert!(moved.is_empty(), "{moved:?}");
     assert_eq!(undo_preview(&vault).unwrap(), None, "nothing is left to undo");
+}
+
+/// D-102: a picture that Skyscraper may have made smaller is still the better one when the main
+/// picture has fewer pixels. The rules still decide whether anything replaces the main one.
+#[test]
+fn a_skyscraper_cache_picture_takes_the_place_only_of_a_main_picture_with_fewer_pixels() {
+    let (_card, _vault_dir, vault) = vault_with(&png(320, 240, [1, 2, 3]), &png(64, 36, [4, 5, 6]));
+    let old = main_file(&release(&vault, "Orbit"), MediaType::Cover).unwrap();
+    let (_dir, source) = cache();
+    let compared = compare(&source, &vault, &()).unwrap();
+    let asking = media_only(Overwrite { all: Rule::Ask, ..Overwrite::default() });
+    let asked = differences(&vault, &source, &compared, &asking, &[]).unwrap();
+    assert!(asked.iter().any(|difference| difference.kind == Kind::Media(MediaType::Cover)));
+
+    start(&vault, &source, &media_only(Overwrite::default()), &()).unwrap();
+    let cover = main_file(&release(&vault, "Orbit"), MediaType::Cover);
+    assert_eq!(cover.as_ref(), Some(&old), "Fill gaps keeps what the game has");
+
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    let plan = planned(&source, &overwrite, Some(&vault));
+    let report = start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!(plan.effects.replaced, report.replaced);
+    let game = release(&vault, "Orbit");
+    let main = main_file(&game, MediaType::Cover).unwrap();
+    assert_eq!(media::size(&vault.resolve(&main).unwrap()), Some((800, 600)));
+    assert!(game.media.iter().any(|media| media.file.path == old), "the old one stays beside");
+}
+
+/// D-101: other sites' values come in beside the ones that Skyscraper would choose, which stay
+/// what the game uses.
+#[test]
+fn other_sites_values_of_a_skyscraper_cache_come_beside_its_choice() {
+    let fanart = |vault: &Vault| {
+        let game = release(vault, "Orbit");
+        let all = game.media.iter().filter(|m| m.kind == MediaType::Fanart).count();
+        let main = main_file(&game, MediaType::Fanart).unwrap();
+        (all, media::size(&vault.resolve(&main).unwrap()).unwrap())
+    };
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    let (_dir, source) = cache();
+    let (_card, _vault_dir, vault) = vault_with_games();
+    start(&vault, &source, &overwrite, &()).unwrap();
+    assert_eq!(fanart(&vault), (3, (1280, 720)), "the card's, Skyscraper's and the other site's");
+    // Also when the game has Skyscraper's own fanart already.
+    let theirs = fixtures::jpeg(1280, 720, [90, 20, 20]);
+    let (_other_card, _other_dir, other) = vault_with(&png(1600, 1200, [1, 2, 3]), &theirs);
+    start(&other, &source, &overwrite, &()).unwrap();
+    assert_eq!(fanart(&other), (2, (1280, 720)));
+
+    let orbit = release(&vault, "Orbit").id;
+    let found = vault.catalog.value_alternatives(orbit, Field::Description).unwrap();
+    let values: Vec<(&str, bool, Option<&str>)> =
+        found.iter().map(|found| (found.value.as_str(), found.current, by(found))).collect();
+    assert_eq!(
+        values,
+        [
+            ("Invented story of Orbit & friends.", true, Some("screenscraper")),
+            ("Mine.", false, None),
+            ("A newer invented story.", false, Some("thegamesdb")),
+        ]
+    );
+}
+
+fn by(found: &ValueAlternative) -> Option<&str> {
+    found.provided.as_ref().map(|provided| provided.by.as_str())
+}
+
+/// What the person deleted stays deleted when the same cache is imported again, and its file
+/// stays in the vault.
+#[test]
+fn a_deleted_alternative_from_a_skyscraper_cache_does_not_come_back() {
+    let (_card, _vault_dir, vault) = vault_with_games();
+    let (_dir, source) = cache();
+    let overwrite = media_only(Overwrite { all: Rule::Overwrite, ..Overwrite::default() });
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let game = release(&vault, "Orbit");
+    let other = |game: &Release| {
+        let size = |path: &str| media::size(&vault.resolve(path).unwrap());
+        let mut fanart = game.media.iter().filter(|m| m.kind == MediaType::Fanart);
+        fanart.find(|m| size(&m.file.path) == Some((1920, 1080))).map(|m| m.id)
+    };
+    let picture = other(&game).expect("the other site's fanart");
+    let files = vault.catalog.file_count().unwrap();
+    vault.catalog.remove_media(picture).unwrap();
+    vault.catalog.remove_value(game.id, Field::Description, "A newer invented story.").unwrap();
+    assert_eq!(vault.catalog.file_count().unwrap(), files, "the file stays in the vault");
+
+    start(&vault, &source, &overwrite, &()).unwrap();
+    let game = release(&vault, "Orbit");
+    assert_eq!(other(&game), None);
+    let values = vault.catalog.value_alternatives(game.id, Field::Description).unwrap();
+    assert!(values.iter().all(|found| found.value != "A newer invented story."));
 }

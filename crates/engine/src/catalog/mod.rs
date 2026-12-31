@@ -4,6 +4,7 @@
 //! Every method that writes is one transaction. Wrap several calls in [`Catalog::batch`]
 //! to make them one: that is also what makes writing thousands of games fast.
 
+pub mod alternatives;
 pub mod compare;
 pub mod database_details;
 pub mod destinations;
@@ -143,6 +144,20 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // own, so another app's say nothing about what was played since. Empty for the vault's own
     // values, noted when a destination is remembered.
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
+    // What the person deleted among a game's alternatives, so that no import brings it back: a
+    // picture by its file and kind, a detail by its value. Both stay in the vault (J22.8).
+    "CREATE TABLE removed_media (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+       kind TEXT NOT NULL,
+       PRIMARY KEY (release_id, file_id, kind)
+     ) WITHOUT ROWID;
+     CREATE TABLE removed_values (
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       field TEXT NOT NULL,
+       value TEXT NOT NULL,
+       PRIMARY KEY (release_id, field, value)
+     ) WITHOUT ROWID;",
 ];
 
 /// How many ids one query gets, so that memory stays small in a large vault.

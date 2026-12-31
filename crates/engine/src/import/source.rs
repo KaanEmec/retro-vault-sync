@@ -139,9 +139,11 @@ pub(super) struct FoundPart {
 pub(super) struct FoundMedia {
     pub file: SourceFile,
     pub kind: MediaType,
-    /// The source may have made it smaller than the original: it never takes the place of a
-    /// picture that the game has.
+    /// The source may have made it smaller than the original: it takes the place of a picture
+    /// that the game has only when that one has fewer pixels (D-102).
     pub smaller: bool,
+    /// Another site's picture beside the one the source would use. It only comes beside (D-101).
+    pub alternative: bool,
 }
 
 impl FoundGame {
@@ -421,7 +423,13 @@ impl Source {
             is_folder: false,
             entries: vec![entry.clone()],
             parts: vec![part],
-            media: entry.media.iter().filter_map(listed_media).collect(),
+            // Skyscraper's own choice of each kind goes first, to be the main one of a game that
+            // has none.
+            media: (entry.media.iter().filter_map(listed_media))
+                .chain(entry.alternatives.media.iter().filter_map(|media| {
+                    Some(FoundMedia { alternative: true, ..listed_media(media)? })
+                }))
+                .collect(),
             arcade: None,
             needs: Vec::new(),
         });
@@ -662,6 +670,7 @@ fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
         smaller: media.smaller,
+        alternative: false,
     })
 }
 

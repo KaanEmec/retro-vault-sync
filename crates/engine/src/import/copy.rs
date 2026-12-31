@@ -494,7 +494,8 @@ impl<'a> Run<'a> {
     ) -> std::result::Result<Vec<(NewMedia, Slot)>, Failure> {
         // `Dr. Sea.ps3/` is a folder name, and `Sea` no file type.
         let name = if game.is_folder { &game.name } else { stem(&game.name) };
-        let had = existing.map(enrich::had).unwrap_or_default();
+        let had = existing.map(|release| enrich::had_for(self.vault, release, game));
+        let had = had.unwrap_or_default();
         let settle =
             Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: game.key() };
         let taken: Vec<_> = (game.media.iter())
@@ -528,7 +529,8 @@ impl<'a> Run<'a> {
             };
             let source = Some(self.source_id);
             let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
-            found.push((NewMedia { smaller: picture.smaller, ..media }, slot));
+            let had = had.get(&picture.kind).copied().unwrap_or_default();
+            found.push((NewMedia { smaller: enrich::beside_only(picture, had), ..media }, slot));
         }
         Ok(found)
     }
