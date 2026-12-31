@@ -239,7 +239,7 @@ mod windows {
     use std::io;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         GetDiskFreeSpaceExW, GetDiskFreeSpaceW, GetDriveTypeW, GetLogicalDrives,
         GetVolumeInformationW, GetVolumePathNameW,
@@ -384,14 +384,17 @@ mod windows {
         let mut process = PROCESSENTRY32W { dwSize: size, ..Default::default() };
         let mut names = Vec::new();
         // SAFETY: `list` is open until the end, and `process` says how large it is.
-        unsafe {
+        let end = unsafe {
             let mut is_there = Process32FirstW(list, &mut process);
             while is_there != 0 {
                 names.push(text(&process.szExeFile));
                 is_there = Process32NextW(list, &mut process);
             }
+            let end = io::Error::last_os_error();
             CloseHandle(list);
-        }
-        Ok(names)
+            end
+        };
+        // With a list cut short, an export would go on beside a launcher that runs.
+        if end.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32) { Ok(names) } else { Err(end) }
     }
 }

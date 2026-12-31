@@ -26,6 +26,7 @@ use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::channel;
 
 pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
     let summary = crate::library::library_summary(&desk.app).unwrap();
@@ -196,6 +197,46 @@ fn a_copy_stops_also_before_its_first_file() {
     };
     operations::go_on(&desk.app, id, copies).unwrap();
     is_done(&desk.finished(id));
+}
+
+/// An export planned at once would be refused if the library still changed after its plan.
+#[test]
+fn games_are_looked_up_from_the_moment_a_copy_has_ended_however_it_ended() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let id = export(&desk, "folders", "card").id;
+    let changes = || desk.app.changes.load(Ordering::Relaxed);
+    let ends: [fn() -> crate::error::Result<()>; 4] = [
+        || Ok(()),
+        || Err(engine::Error::Cancelled.into()),
+        || Err(engine::Error::Invalid("odd".into()).into()),
+        || panic!("a copy that breaks"),
+    ];
+    for (number, end) in ends.into_iter().enumerate() {
+        let (go, wait) = channel();
+        let looked = desk.events("library-changed").len();
+        let copies = move |_: &Vault, _: i64, _: &Copy| {
+            wait.recv().unwrap();
+            end()
+        };
+        operations::go_on(&desk.app, id, copies).unwrap();
+        // The lookup waits for the vault, so it can't be over before this test looks.
+        let open = lock(&desk.app.open);
+        go.send(()).unwrap();
+        while desk.app.is_copying() {
+            std::hint::spin_loop();
+        }
+        let (is_looking, before) = (desk.app.hashing.is_running(), changes());
+        desk.app.wait_for_copy();
+        let after = changes();
+        drop(open);
+        assert!(is_looking, "end {number}: the lookup is claimed");
+        assert_eq!(before, after, "end {number}: the library changed later");
+        desk.wait(|| !desk.app.hashing.is_running());
+        // The copy that breaks tells nothing itself.
+        let told = if number == 3 { 1 } else { 2 };
+        desk.wait(|| desk.events("library-changed").len() >= looked + told);
+    }
 }
 
 #[test]

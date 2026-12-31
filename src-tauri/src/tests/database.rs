@@ -12,6 +12,7 @@ use crate::library::{library_summary, list_games, set_favorite};
 use engine::Error;
 use engine::progress::Progress;
 use engine::reference::database_files;
+use fixtures::Snapshot;
 use formats::model::Field;
 use formats::model::Provided;
 use std::collections::BTreeMap;
@@ -104,6 +105,47 @@ fn a_database_is_removed_while_games_are_being_looked_up_in_it() {
     assert!(lookup.join().unwrap(), "the lookup was stopped first");
     assert!(databases(&desk.app).unwrap().is_empty());
     desk.wait(|| desk.events("library-changed").len() > looked + 1);
+}
+
+#[test]
+fn a_database_stays_whole_while_a_copy_or_a_task_reads_it() {
+    let desk = Desk::with_games();
+    fs::write(desk.path("gba.dat"), kite_list("")).unwrap();
+    read_database_file(&desk.app, desk.path("gba.dat")).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let folder = crate::database::added(&desk.app).unwrap();
+    let before = Snapshot::take(&folder);
+    let is_refused = |id: &str| {
+        let error = remove_database(&desk.app, id.into()).unwrap_err();
+        assert_eq!(error.kind, "refused", "{}", error.message);
+        assert!(!desk.app.hashing.is_running(), "no lookup begins either");
+    };
+
+    let filling = desk.app.run_task("details", |_| {
+        let open = crate::import::lists(&desk.app);
+        is_refused("0001");
+        is_refused("project");
+        drop(open);
+        Ok(())
+    });
+    filling.unwrap();
+
+    let id = operations(&desk.app).unwrap()[0].id;
+    let (go, wait) = channel();
+    let copies = move |_: &engine::vault::Vault, _: i64, _: &crate::operations::Copy| {
+        wait.recv().unwrap();
+        Ok(())
+    };
+    crate::operations::go_on(&desk.app, id, copies).unwrap();
+    is_refused("0001");
+    is_refused("project");
+    go.send(()).unwrap();
+    desk.finished(id);
+
+    assert!(before.diff(&Snapshot::take(&folder)).is_empty(), "nothing was noted as removed");
+    remove_database(&desk.app, "0001".into()).unwrap();
+    assert!(databases(&desk.app).unwrap().is_empty());
 }
 
 /// A libretro-shaped list that knows Kite by its content, with a genre and `more`.
