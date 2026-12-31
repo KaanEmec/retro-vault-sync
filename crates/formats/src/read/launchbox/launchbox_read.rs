@@ -900,7 +900,7 @@ fn a_program_brings_its_own_folder_and_no_other() {
     let expected =
         ["Programs/Tide", "Programs/Desktop/start.exe", "Programs/Foam 2", "Programs/Reef"];
     assert_eq!(paths, expected);
-    assert_eq!(codes(&library), ["root-folder", "program-alone"]);
+    assert_eq!(codes(&library), ["root-folder", "root-folder", "program-alone"]);
     // An installed game of a console is its folder.
     let rows = game("b1", "Orbit", r"..\PS3\Orbit\PS3_GAME\USRDIR\EBOOT.BIN");
     let file = "PS3/Orbit/PS3_GAME/USRDIR/EBOOT.BIN";
@@ -932,26 +932,26 @@ fn a_root_folder_comes_in_only_when_no_other_game_lies_in_it() {
     let library = read_at(&root);
     assert_eq!(name(&library.entries[0].path, drive.path()), "Games");
     let [note] = &library.notes[..] else { panic!("{:?}", library.notes) };
-    assert!(note.text.starts_with("Tide comes in with all of its root folder "));
-    assert!(note.text.ends_with("Games: 3 files."), "{}", note.text);
+    assert!(note.text.starts_with("Tide brings the whole folder "), "{}", note.text);
+    assert!(note.text.ends_with("Games. Files in it: 3."), "{}", note.text);
 
     // A game of another platform, which is no program.
     let sea = format!("<LaunchBox>{}</LaunchBox>", game("b1", "Sea", r"..\Games\Sea.nes"));
     fixtures::write(&root, "Data/Platforms/Nintendo Entertainment System.xml", sea.as_bytes());
     assert_eq!(codes(&read_at(&root)), ["program-alone"]);
 
-    // The program's own folder needs no note.
-    let tide = with(
-        game("a1", "Tide", r"..\Games\Tide\start.exe"),
-        r"<RootFolder>..\Games\Tide</RootFolder>",
-    );
-    let (paths, codes) = brought("Windows", &[tide], &["Games/Tide/start.exe"]);
-    assert_eq!((&*paths, codes.len()), (&["Games/Tide".to_string()][..], 0));
+    // A game can have a `Desktop`, and then only its name tells it from a home folder.
+    let rooted = |title: &str| {
+        with(game("a1", title, r"..\G\Tide\x.exe"), r"<RootFolder>..\G\Tide</RootFolder>")
+    };
+    let files = ["G/Tide/x.exe", "G/Tide/Desktop/icon.png"];
+    assert_eq!(brought("Windows", &[rooted("The Tide")], &files).0, ["G/Tide"]);
+    assert_eq!(brought("Windows", &[rooted("Sea")], &files).0, ["G/Tide/x.exe"]);
 }
 
 /// `Steam.exe` with a command line starts any game, and its folder holds the person's account.
 #[test]
-fn a_windows_program_with_a_command_line_comes_alone() {
+fn a_windows_program_with_a_command_line_comes_alone_unless_launchbox_names_its_folder() {
     let command = "<CommandLine>-applaunch 70</CommandLine>";
     let rows = [
         with(game("a1", "Tide", r"..\Steam\Steam.exe"), command),
@@ -962,8 +962,8 @@ fn a_windows_program_with_a_command_line_comes_alone() {
     ];
     let files = ["Steam/Steam.exe", "Steam/config/account.txt", "Shop/bin/shop.exe"];
     let (paths, codes) = brought("Windows", &rows, &files);
-    assert_eq!(paths, ["Steam/Steam.exe", "Shop/bin/shop.exe"]);
-    assert_eq!(codes, ["program-alone"]);
+    assert_eq!(paths, ["Steam/Steam.exe", "Shop"]);
+    assert_eq!(codes, ["root-folder", "program-alone"]);
     let rows = [with(game("a1", "Tide", r"..\dos\Tide\T.EXE"), command)];
     assert_eq!(brought("MS-DOS", &rows, &["dos/Tide/T.EXE"]).0, ["dos/Tide"]);
 }
@@ -987,18 +987,83 @@ fn a_dos_or_scummvm_game_brings_the_folder_of_its_program() {
     let (paths, codes) = brought("MS-DOS", &dos, &files);
     let expected = ["dos/Digger", "dos/both/TIDE.EXE", "dos/both/SEA.BAT", "LaunchBox/FOAM.EXE"];
     assert_eq!(paths, expected);
-    assert_eq!(codes, ["program-alone"]);
+    assert_eq!(codes, ["root-folder", "program-alone"]);
 
-    let data = |folder: &str| {
-        let folder = format!("<ScummVMGameDataFolderPath>{folder}</ScummVMGameDataFolderPath>");
-        with(game("b1", "Isle", ""), &folder)
-    };
+    let data = |folder: &str| with(game("b1", "Isle", ""), &data(folder));
     let den = game("b2", "Den", r"..\scummvm\Den\x.scummvm");
     let files = ["scummvm/Isle/000.LFL", "scummvm/Den/x.scummvm", "scummvm/Den/DEN.000"];
     let (paths, codes) = brought("ScummVM", &[data(r"..\scummvm\Isle"), den.clone()], &files);
-    assert_eq!((paths, codes.len()), (vec!["scummvm/Isle".into(), "scummvm/Den".into()], 0));
+    assert_eq!(paths, ["scummvm/Isle", "scummvm/Den"]);
+    assert_eq!(codes, ["root-folder"]);
     let (paths, codes) = brought("ScummVM", &[data(r"..\scummvm"), den], &files);
-    assert_eq!((paths, codes), (vec!["scummvm/Den".into()], vec!["not-a-file".into()]));
+    assert_eq!(paths, ["scummvm/Den"]);
+    assert_eq!(codes, ["not-a-file", "root-folder"]);
+}
+
+fn data(folder: &str) -> String {
+    format!("<ScummVMGameDataFolderPath>{folder}</ScummVMGameDataFolderPath>")
+}
+
+/// A program can lie among anything else, so the person has to see what comes with it.
+#[test]
+fn every_folder_that_a_program_brings_is_named_with_its_files() {
+    let rows = [game("a1", "Digger", r"..\Stuff\DIG.EXE")].concat();
+    let files = ["Stuff/DIG.EXE", "Stuff/tax.pdf", "Stuff/old/letter.txt"];
+    let (drive, root) = library("MS-DOS", &rows, &files);
+    let library = read_at(&root);
+    assert_eq!(name(&library.entries[0].path, drive.path()), "Stuff");
+    let folder = drive.path().join("Stuff");
+    let text = format!("Digger brings the whole folder {}. Files in it: 3.", folder.display());
+    assert_eq!(library.notes.iter().map(|note| &*note.text).collect::<Vec<_>>(), [text]);
+}
+
+#[test]
+fn two_entries_for_one_game_and_entries_without_a_file_keep_no_folder_back() {
+    let rows = [
+        game("a1", "Digger", r"..\dos\Digger\DIG.EXE"),
+        game("a2", "Digger too", r"..\dos\Digger\DIG.EXE"),
+        game("a3", "Gone", r"..\dos\Digger\GONE.EXE"),
+    ];
+    let files = ["dos/Digger/DIG.EXE", "dos/Digger/LEVELS.DAT"];
+    let (paths, codes) = brought("MS-DOS", &rows, &files);
+    assert_eq!(paths, ["dos/Digger", "dos/Digger"]);
+    assert_eq!(codes, ["root-folder", "root-folder", "entry-without-file", "same-file"]);
+
+    let isle = |id, title| with(game(id, title, ""), &data(r"..\scummvm\Isle"));
+    let rows = [isle("b1", "Isle"), isle("b2", "Isle (VGA)")];
+    let (paths, codes) = brought("ScummVM", &rows, &["scummvm/Isle/000.LFL"]);
+    assert_eq!(paths, ["scummvm/Isle", "scummvm/Isle"]);
+    assert_eq!(codes, ["same-file"]);
+}
+
+#[test]
+fn another_program_in_the_folder_of_a_game_is_no_second_game() {
+    let command = "<CommandLine>/setup</CommandLine>";
+    let config = app("a1", r"..\G\Sea\config.exe", "<UseEmulator>true</UseEmulator>")
+        .replace("</AdditionalApplication>", &format!("{command}</AdditionalApplication>"));
+    let rows = [game("a1", "Sea", r"..\G\Sea\Sea.exe"), config];
+    let files = ["G/Sea/Sea.exe", "G/Sea/config.exe"];
+    assert_eq!(brought("Windows", &rows, &files).0, ["G/Sea"]);
+}
+
+#[test]
+fn an_emulator_that_is_listed_as_a_program_never_brings_its_folder() {
+    let rows = [
+        with(
+            game("a1", "Tide", r"..\Emulators\DOSBox\DOSBox.exe"),
+            r"<RootFolder>..\Emulators\DOSBox</RootFolder>",
+        ),
+        game("a2", "Sea", r"..\dos\Sea\dosbox.conf"),
+    ];
+    let files = ["Emulators/DOSBox/DOSBox.exe", "Emulators/DOSBox/x.txt", "dos/Sea/dosbox.conf"];
+    let (paths, codes) = brought("MS-DOS", &rows, &files);
+    assert_eq!(paths, ["Emulators/DOSBox/DOSBox.exe", "dos/Sea"]);
+    assert_eq!(codes, ["root-folder", "program-alone"]);
+
+    let isle = game("b1", "Isle", r"..\ScummVM\scummvm.exe");
+    let files = ["ScummVM/scummvm.exe", "ScummVM/games/isle/000.LFL"];
+    let folder = data(r"..\ScummVM\games\isle");
+    assert_eq!(brought("ScummVM", &[with(isle, &folder)], &files).0, ["ScummVM/games/isle"]);
 }
 
 /// Away from Windows every drive has a folder that the person chose.
@@ -1027,5 +1092,5 @@ fn a_folder_with_a_person_s_own_files_never_comes_in_whole() {
     let files = ["Me/downloads/DIG.EXE", "Me/Desktop/default.xex", "Me/Foam/FOAM.BAT"];
     let (paths, codes) = brought("MS-DOS", &rows, &files);
     assert_eq!(paths, ["Me/downloads/DIG.EXE", "Me/Desktop/default.xex", "Me/Foam"]);
-    assert_eq!(codes, ["not-a-file", "program-alone"]);
+    assert_eq!(codes, ["root-folder", "not-a-file", "program-alone"]);
 }

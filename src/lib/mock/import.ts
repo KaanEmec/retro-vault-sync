@@ -531,6 +531,7 @@ export function importApi(world: World): ImportApi {
           systems: [...systems],
         },
         {
+          firstLine: null,
           root: ready.vaultPath,
           folders: {},
           gamesAdded: ready.newGames,

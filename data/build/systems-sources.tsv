@@ -27,4 +27,7 @@ cannoli	https://github.com/CannoliHQ/cannoli	7755e376b6add0bbd25ea19104c368b7a40
 muos	https://github.com/MustardOS/mustardos.github.io	e094162355f44cb3f6e58737eaa60304ea1a71e0	MIT	/_data/core_manifest/core.json
 anbernic-stock	https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification	9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4	none stated	/Tiny-scraper/tiny_scraper/systems.py
 garlicos	https://github.com/prosthetichead/GarlicPress	8b6f77811822993d060e4c2812c4b2f4946eef33	MIT	/models/Models.cs
+lemuroid	https://github.com/Swordfish90/Lemuroid	f101c0d55c52461ae956c6b7680b88092a8a92cb	GPL-3.0	/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/GameSystem.kt /retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/SystemID.kt /retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/CoreID.kt
+neostation	https://github.com/misobadev/neostation-frontend	41a832e3c2d03cd361103a5a8de36400756ba762	GPL-3.0	/assets/systems/*.json
+console-launcher	https://github.com/likeich/console-launcher	9cfc3e35e9e9e65ccdecdfc96f6938689cce5919	none stated	/platforms/*.json
 libretro-database	https://github.com/libretro/libretro-database	ebd053693daaf0b355afad39ef9a0d4d0c892f2f	CC BY-SA 4.0	

@@ -1,0 +1,112 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+3do	3do		.bin .chd .cue .iso .m3u .zip	libretro/opera							
+amiga	amiga	amiga600,amiga500	.7z .adf .adz .ccd .chd .cue .dms .fdi .fs-uae .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	libretro/puae							
+amiga1200	amiga1200	amiga4000	.7z .adf .adz .ccd .chd .cue .dms .fdi .fs-uae .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	libretro/puae							
+amigacd32	amigacd32		.7z .adf .adz .ccd .chd .cue .dms .fdi .fs-uae .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	libretro/puae							
+amstradcpc	amstradcpc	cpc	.7z .cdt .cpr .dsk .kcr .m3u .sna .tap .voc .zip	libretro/cap32							
+apple2	apple2	appleii	.2img .2mg .apl .bin .cmd .do .dsk .gz .hdv .iie .m3u .nib .po .woz .yaml .zip	libretro/applewin							
+arcade	arcade	consolearcade,cps	.7z .chd .cmd .zip	libretro/fbneo	fbneo						
+arcadia	arcadia		.7z .bin .zip	libretro/mamemess							
+arduboy	arduboy		.arduboy .hex	libretro/ardens							
+atari2600	atari2600	a2600	.7z .a26 .bin .zip	libretro/stella							
+atari5200	atari5200	a5200	.7z .a52 .atr .atx .bin .car .cas .cdm .com .rom .xex .xfd .zip	libretro/a5200							
+atari7800	atari7800	a7800	.7z .a78 .bin .zip	libretro/prosystem							
+atari800	atari800	a800	.7z .atr .atx .bin .car .cas .cdm .com .rom .xex .xfd .zip	libretro/atari800							
+atarijaguar	atarijaguar	jaguar	.7z .abs .bin .cof .j64 .jag .prg .rom .zip	libretro/virtualjaguar							
+atarijaguarcd	atarijaguarcd		.bigpimg .cdi .chd .cue	libretro/virtualjaguar							
+atarilynx	atarilynx	lynx	.7z .lnx .o .zip	libretro/handy							
+atarist	atarist		.7z .acsi .ahd .ctr .dim .gem .gz .ide .ipf .m3u .m3u8 .msa .scsi .shd .st .stx .vhd .zip .zst	libretro/hatari							
+atarixe	atari800		.7z .atr .atx .bin .car .cas .cdm .com .rom .xex .xfd .zip	libretro/atari800				The Atari XE runs Atari 800 programs, with the same emulator.			
+atomiswave	aw		.7z .bin .chd .dat .lst .zip	libretro/flycast							
+bbcmicro	bbcmicro		.dsd .ssd	libretro/b2							
+c64	c64		.7z .bin .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .lnx .m3u .p00 .prg .t64 .tap .x64 .x6z .zip	libretro/vice_x64							
+cdimono1	cdimono1	cdi	.chd .cue .iso	libretro/same_cdi							
+cdtv	amigacdtv		.7z .adf .adz .ccd .chd .cue .dms .fdi .fs-uae .hdf .hdz .info .ipf .iso .lha .m3u .mds .nrg .rp9 .slave .uae .zip	libretro/puae							
+channelf	channelf		.7z .bin .chf .zip	libretro/freechaf							
+colecovision	colecovision	coleco	.7z .bin .cas .col .cv .dsk .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/bluemsx							
+cps1	cps1		.7z .zip	libretro/fbneo	fbneo						
+cps2	cps2		.7z .zip	libretro/fbneo	fbneo						
+cps3	cps3		.7z .zip	libretro/fbneo	fbneo						
+dos	dos	pc	.7z .bat .com .conf .cue .dosz .exe .ima .img .ins .iso .m3u .m3u8 .vhd .zip	libretro/dosbox_pure							
+dreamcast	dreamcast	dc	.7z .bin .cdi .chd .cue .elf .gdi .lst .m3u .zip	libretro/flycast							
+easyrpg	rpgmaker		.easyrpg .ldb .zip	libretro/easyrpg							
+fbneo	fbneo	fbn,fba	.7z .ccd .cue .iso .rar .zip	libretro/fbneo	fbneo						
+fds	fds		.7z .bin .fds .m3u .nes .nsf .qd .rom .unf .unif .zip	libretro/fceumm							
+gameandwatch	gameandwatch	gw	.7z .mgw .zip	libretro/gw							
+gamegear	gamegear	gg	.68k .7z .bin .bms .chd .col .cue .gen .gg .iso .m3u .md .mdx .pco .rom .sg .sgd .smd .sms .zip	libretro/genesis_plus_gx							
+gb	gb		.7z .bin .cgb .dmg .gb .gbc .gbs .rom .sgb .zip	libretro/gambatte							
+gba	gba		.7z .agb .bin .cgb .dmg .gb .gba .gbc .gbz .sgb .zip	libretro/mgba							
+gbc	gbc		.7z .bin .cgb .dmg .gb .gbc .gbs .rom .sgb .zip	libretro/gambatte							
+gc	gc		.ciso .dff .dol .elf .gcm .gcz .iso .m3u .rvz .tgc .wad .wbfs .wia	libretro/dolphin							
+gx4000	gx4000		.7z .cdt .cpr .dsk .kcr .m3u .sna .tap .voc .zip	libretro/cap32							
+intellivision	intellivision		.7z .bin .int .rom .zip	libretro/freeintv							
+mame	mame	mame-advmame	.7z .chd .cmd .zip	libretro/mamearcade	mame						
+mastersystem	mastersystem	mark3,sms	.32x .68k .7z .bin .bms .chd .col .cue .gen .gg .iso .m3u .md .mdx .pco .sg .sgd .smd .sms .zip	libretro/genesis_plus_gx							
+megadrive	megadrive	genesis,md,megadrivejp	.32x .68k .7z .bin .bms .chd .cue .gen .gg .iso .m3u .md .mdx .pco .sg .sgd .smd .sms .zip	libretro/genesis_plus_gx							
+megaduck	megaduck		.7z .bin .zip	libretro/sameduck							
+model2	model2		.7z .zip	libretro/mamearcade	mame						
+model3	model3		.7z .chd .zip	libretro/supermodel							
+msx	msx	msx1	.7z .cas .col .dsk .fdi .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/bluemsx							
+msx2	msx2		.7z .cas .col .dsk .fdi .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/bluemsx							
+msxturbor	msxturbor		.7z .cas .col .dsk .fdi .m3u .mx1 .mx2 .ri .rom .sc .sg .zip	libretro/bluemsx							
+multivision	multivision		.7z .bin .cas .col .dsk .gg .m3u .mx1 .mx2 .ri .rom .sc .sg .sms .zip	libretro/genesis_plus_gx							
+n3ds	n3ds	3ds	.3ds .3dsx .app .axf .cci .cia .cxi .elf .z3dsx .zcci .zcia .zcxi	libretro/citra							
+n64	n64		.7z .bin .d64 .n64 .ndd .u1 .v64 .z64 .zip	libretro/mupen64plus_next_gles3							
+n64dd	n64dd	64dd	.7z .bin .d64 .n64 .ndd .u1 .v64 .z64 .zip	libretro/mupen64plus_next_gles3							
+naomi	naomi	naomigd	.7z .chd .dat .lst .zip	libretro/flycast							
+naomi2	naomi2		.7z .chd .dat .lst .zip	libretro/flycast							
+nds	nds		.7z .bin .nds .rar .zip	libretro/melonds							
+neogeo	neogeo		.7z .iso .neo .zip	libretro/fbneo	fbneo						
+neogeocd	neogeocd	ngcd,neogeocdjp	.chd .cue	libretro/neocd							
+nes	nes	fc,famicom	.7z .bin .fds .nes .nsf .qd .rom .unf .unif .zip	libretro/fceumm							
+ngp	ngp		.7z .ngc .ngp .zip	libretro/mednafen_ngp							
+ngpc	ngpc		.7z .ngc .ngp .zip							Not known. NeoStation marks no core as its default.	
+odyssey2	odyssey2	videopac	.7z .bin .zip	libretro/o2em							
+palm	palm		.img .pdb .pqa .prc	libretro/mu							
+pc88	pc88	pc8000	.d88 .m3u .u88	libretro/quasi88							
+pc98	pc98		.2hd .7z .88d .98d .cmd .d88 .d98 .dup .fdd .fdi .hdd .hdi .hdm .hdn .m3u .nhd .tfd .thd .xdf .zip	libretro/np2kai							
+pcengine	tg16	pce	.7z .ccd .chd .cue .m3u .pce .sgx .toc .zip	libretro/mednafen_supergrafx							
+pcenginecd	pcenginecd	tgcd,tg-cd	.7z .ccd .chd .cue .m3u .pce .sgx .toc .zip	libretro/mednafen_supergrafx							
+pcfx	pcfx		.ccd .chd .cue .m3u .toc	libretro/mednafen_pcfx							
+pet	pet	cpet	.bin .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .lnx .p00 .prg .t64 .tap .x64 .x6z .zip	libretro/vice_xpet							
+pgm	fbneo		.7z .ccd .cue .iso .rar .zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+pico8	pico8	p8	.p8 .png	libretro/retro8							
+plus4	plus4	cplus4	.bin .crt .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .lnx .p00 .prg .t64 .tap .x64 .x6z .zip	libretro/vice_xplus4							
+pokemini	pokemini	poke	.7z .min .zip	libretro/pokemini							
+ps2	ps2		.bin .chd .ciso .cso .elf .gz .img .iso .isz .m3u .mdf	libretro/play							
+ps3	ps3		.chd .desktop .iso .lnk .pkg .ps3							Not known. NeoStation marks no core as its default.	
+psp	psp	pspminis	.chd .cso .elf .iso .pbp .prx	libretro/ppsspp							
+psvita	psvita	vita	.psvita							Not known. NeoStation marks no core as its default.	
+psx	psx	ps1,ps	.bin .cbn .ccd .chd .cue .ecm .exe .img .iso .m3u .mds .pbp .psexe .psf .toc	libretro/mednafen_psx_hw							
+satellaview	satellaview		.7z .bml .bs .bsx .dx2 .fig .gb .gbc .gd3 .gd7 .rom .sfc .smc .st .swc .zip	libretro/snes9x							
+saturn	saturn	saturnjp	.bin .ccd .chd .cue .iso .m3u .mds .toc .zip	libretro/mednafen_saturn							
+scummvm	scummvm		.dpt .scummvm	libretro/scummvm							
+sega32x	sega32x	32x,sega32xjp,sega32xna	.32x .68k .7z .bin .chd .cue .gen .gg .iso .m3u .md .pco .sgd .smd .sms .zip	libretro/picodrive							
+segacd	segacd	megacd,megacdjp,scd	.32x .68k .7z .bin .bms .chd .cue .gen .gg .iso .m3u .md .mdx .pco .sg .sgd .smd .sms .zip	libretro/genesis_plus_gx							
+segapico	pico		.7z .md .zip	libretro/picodrive							
+sg-1000	sg-1000	sg1000	.7z .bin .cas .col .dsk .gg .m3u .mx1 .mx2 .ri .rom .sc .sg .sms .zip	libretro/genesis_plus_gx							
+sgb	sgb		.7z .bin .cgb .dmg .gb .gbc .gbs .rom .sgb .zip	libretro/gambatte							
+snes	snes	sfc,snesna	.7z .bml .bs .bsx .dx2 .fig .gb .gbc .gd3 .gd7 .rom .sfc .smc .st .swc .zip	libretro/snes9x							
+sufami	sufami		.7z .bml .bs .bsx .dx2 .fig .gb .gbc .gd3 .gd7 .rom .sfc .smc .st .swc .zip	libretro/snes9x							
+supergrafx	supergrafx		.7z .ccd .chd .cue .m3u .pce .sgx .toc .zip	libretro/mednafen_supergrafx							
+supervision	supervision		.7z .bin .sv .zip	libretro/potator							
+switch	switch		.nca .nro .nso .nsp .nsz .nup .nutshell .xci .xcz							Not known. NeoStation marks no core as its default.	
+tic80	tic80		.tic	libretro/tic80							
+triforce	triforce		.gcm .gcz .iso .wia							Not known. NeoStation marks no core as its default.	
+uzebox	uzebox		.7z .uze .zip	libretro/uzem							
+vc4000	vc4000		.zip	libretro/mamemess							
+vectrex	vectrex		.7z .bin .vec .zip	libretro/vecx							
+vic20	vic20		.20 .40 .60 .a0 .b0 .bin .cmd .crt .d2m .d4m .d64 .d6z .d71 .d7z .d80 .d81 .d82 .d8z .g41 .g4z .g64 .g6z .gz .m3u .nbz .nib .p00 .prg .rom .t64 .tap .vfl .vsf .x64 .x6z .zip	libretro/vice_xvic							
+virtualboy	virtualboy	vb	.7z .bin .vb .vboy .zip	libretro/mednafen_vb							
+wasm4	wasm4		.wasm	libretro/wasm4							
+wii	wii		.ciso .dff .dol .elf .gcm .gcz .iso .m3u .rvz .tgc .wad .wbfs .wia	libretro/dolphin							
+wiiu	wiiu		.rpx .wua .wud .wux							Not known. NeoStation marks no core as its default.	
+windows	windows		.amazon .app .appimage .battlenet .customgame .desktop .droiddeck .ea .epic .exe .gamejolt .gog .itch .lnk .localgameid .pcgame .rockstar .sh .steam .ubisoft .xbox							Not known. NeoStation marks no core as its default.	
+wonderswan	wonderswan	ws,wswan	.7z .pc2 .ws .wsc .zip	libretro/mednafen_wswan							
+wonderswancolor	wsc	wswanc	.7z .pc2 .ws .wsc .zip	libretro/mednafen_wswan							
+x1	x1		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	libretro/x1							
+x68000	x68000		.2hd .7z .88d .cmd .d88 .dim .dup .hdf .hdm .img .m3u .xdf .zip	libretro/px68k							
+xbox	xbox		.iso .xbe .xiso							Not known. NeoStation marks no core as its default.	
+xbox360	xbox360		.iso .xex .zar							Not known. NeoStation marks no core as its default.	
+zx81	zx81		.7z .p .t81 .tzx .zip	libretro/81							
+zxspectrum	zxspectrum	zxs	.7z .dsk .m3u .rzx .scl .tap .trd .tzx .z80 .zip	libretro/fuse							

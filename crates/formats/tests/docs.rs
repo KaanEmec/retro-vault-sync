@@ -27,6 +27,7 @@ fn family(target: &Target) -> (&'static str, &'static str) {
         Writer::Folders => ("folders", "Plain folders"),
         Writer::SteamRomManager => ("steam", "Steam"),
         Writer::Launchbox => ("launchbox", "LaunchBox"),
+        Writer::Pegasus => ("pegasus", "Pegasus"),
     }
 }
 

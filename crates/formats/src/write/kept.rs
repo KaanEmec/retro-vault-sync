@@ -6,6 +6,7 @@ use crate::gamelist::{self, Dialect};
 use crate::launchbox::values;
 use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field};
+use crate::pegasus;
 use crate::rules::{Target, Writer};
 use crate::steam_srm;
 
@@ -47,6 +48,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
         Writer::Minui if field == Field::Title => map_title(target, game, value),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
         Writer::Launchbox => values::shown(field, value),
+        Writer::Pegasus => pegasus::shown(field, value),
         Writer::Minui
         | Writer::Muos
         | Writer::Playlist

@@ -20,6 +20,8 @@ use std::path::PathBuf;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
+    /// What the person has to know about an export before anything else.
+    pub first_line: Option<String>,
     pub operation: Operation,
     pub root: PathBuf,
     /// Parts of an export that have a folder of their own.
@@ -69,6 +71,7 @@ pub fn report(app: &App, operation_id: i64) -> Result<Report> {
 /// Of a copy that did nothing yet.
 fn empty(operation: Operation, root: PathBuf) -> Report {
     Report {
+        first_line: None,
         operation,
         root,
         folders: BTreeMap::new(),
@@ -147,6 +150,7 @@ fn of_export(vault: &Vault, operation: Operation) -> Result<Report> {
     };
     let report = empty(operation, root);
     Ok(Report {
+        first_line: done.first_line(),
         folders: done.folders,
         games_added: done.games_added,
         files_written: done.files_written,
@@ -179,11 +183,12 @@ pub fn save_report(app: &App, operation_id: i64, path: PathBuf, anonymous: bool)
 
 fn header(report: &Report) -> Vec<String> {
     let operation = &report.operation;
-    let mut lines = vec![
+    let mut lines: Vec<String> = report.first_line.iter().cloned().collect();
+    lines.extend([
         format!("Retro Vault Sync {}, {}", engine::VERSION, std::env::consts::OS),
         format!("{} ({}): {}", operation.kind, operation.product_name, operation.state),
         format!("Started: {}", operation.started_at),
-    ];
+    ]);
     lines.extend(operation.ended_at.as_ref().map(|time| format!("Ended: {time}")));
     lines
 }

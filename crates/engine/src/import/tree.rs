@@ -150,7 +150,7 @@ impl Tree {
         let folders: HashSet<&str> = listed.iter().map(|path| parent(path)).collect();
         let mut wanted = HashSet::new();
         for path in &listed {
-            let game = self.grouped.launched(&self.scan, path);
+            let game = self.launched(path);
             let found = game.and_then(|game| arcade::inspect(&self.scan, &game, lists));
             let names = found.into_iter().flat_map(|found| found.needed);
             wanted.extend(names.map(|name| join(parent(path), &name).to_lowercase()));
@@ -181,7 +181,7 @@ impl Tree {
         let find = |entry: &SourceEntry| {
             let path = self.relative(&entry.path)?;
             let sheet = sheet_of.get(&path.to_lowercase())?;
-            let game = self.grouped.launched(&self.scan, &path)?;
+            let game = self.launched(&path)?;
             (!has_sheet(&game)).then(|| sheet.to_string())
         };
         library.entries.iter().filter_map(find).collect()
@@ -197,6 +197,12 @@ impl Tree {
         let tracks = tracks.unwrap_or_default();
         let tracks = tracks.iter().filter_map(|track| resolve(parent(sheet), &track.path()));
         tracks.map(|track| track.to_lowercase()).collect()
+    }
+
+    /// The game that an entry of a list starts. A list that names every game means a folder as one.
+    pub fn launched(&self, path: &str) -> Option<Game> {
+        let is_whole = self.listed_only.contains(&self.system_of(path).path);
+        self.grouped.launched(&self.scan, path, is_whole)
     }
 
     /// The system that an entry names. Its folder can lie in the folder of another system.

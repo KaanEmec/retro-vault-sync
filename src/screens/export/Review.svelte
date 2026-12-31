@@ -85,6 +85,17 @@
             <p>{text.export.noMedia}</p>
           {/each}
         </section>
+        {#if plan.target.nameFromDatabase}
+          <section class="part">
+            <div class="kicker">{text.export.names}</div>
+            <Tick
+              label={text.export.databaseNames}
+              checked={task.databaseNames}
+              ontick={(on) => task.tickDatabaseNames(on)}
+            />
+            <p>{text.export.databaseNamesText}</p>
+          </section>
+        {/if}
       {/if}
     </div>
     {#if plan}

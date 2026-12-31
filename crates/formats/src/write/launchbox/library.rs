@@ -398,8 +398,10 @@ fn platforms(target: &Target, destination: &Destination) -> Vec<Platform> {
         let folder = rules::file_name(&name);
         let games = below(destination.root, record.get("Folder"));
         let games = games.filter(|games| !games.is_empty());
+        // An import asks about a name such as `MAME`, which LaunchBox has for all of `Arcade`.
+        let system = rules::system(&name, Some(record.get("ScrapeAs")));
         Platform {
-            system: rules::system(&name, Some(record.get("ScrapeAs"))).map(|system| system.id),
+            system: system.or_else(|| systems::find(&name)).map(|system| system.id),
             games: games.unwrap_or_else(|| target.roms.path.replace("{folder}", &folder)),
             folder,
         }

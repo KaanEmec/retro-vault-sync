@@ -1,0 +1,33 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+arcade	fbneo		.zip	libretro/fbneo	fbneo			This target has no general arcade folder.	libretro/fbneo		
+atari2600	atari2600		.a26 .zip	libretro/stella					libretro/stella		
+atari7800	atari7800		.a78 .bin .zip	libretro/prosystem					libretro/prosystem		
+atarilynx	lynx		.lnx .zip	libretro/handy					libretro/handy		
+cps1	fbneo		.zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	libretro/fbneo		
+cps2	fbneo		.zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	libretro/fbneo		
+cps3	fbneo		.zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	libretro/fbneo		
+dos	dos		.dosz .zip	libretro/dosbox_pure					libretro/dosbox_pure		
+fbneo	fbneo		.zip	libretro/fbneo	fbneo				libretro/fbneo		
+gamegear	gg		.gg .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx		
+gb	gb		.gb .zip	libretro/gambatte					libretro/gambatte		
+gba	gba		.gba .zip	libretro/mgba					libretro/mgba		
+gbc	gbc		.gbc .zip	libretro/gambatte					libretro/gambatte		
+gc	gcn		.gcm .gcz .iso .m3u .rvz .zip	libretro/dolphin					libretro/dolphin		
+mame	mame2003plus		.zip	libretro/mame2003_plus	mame2003_plus				libretro/mame2003_plus		
+mastersystem	sms		.sms .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx		
+megadrive	md		.gen .md .smd .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx		
+n3ds	3ds		.3ds .zip	libretro/citra					libretro/citra | libretro/azahar		
+n64	n64		.n64 .z64 .zip	libretro/mupen64plus_next_gles3					libretro/mupen64plus_next_gles3		
+nds	nds		.nds .zip	libretro/desmume					libretro/desmume | libretro/melonds		
+nes	nes		.nes .zip	libretro/fceumm					libretro/fceumm		
+ngp	ngp		.ngp .zip	libretro/mednafen_ngp					libretro/mednafen_ngp		
+ngpc	ngc		.ngc .zip	libretro/mednafen_ngp					libretro/mednafen_ngp		
+pcengine	pce		.bin .pce .zip	libretro/mednafen_pce_fast					libretro/mednafen_pce_fast		
+pgm	fbneo		.zip	libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.	libretro/fbneo		
+ps2	ps2		.chd .cso .cue .iso .m3u .zip	libretro/armsx2					libretro/armsx2		
+psp	psp		.cso .iso .pbp .zip	libretro/ppsspp					libretro/ppsspp		
+psx	psx		.chd .cue .iso .m3u .pbp .zip	libretro/pcsx_rearmed					libretro/pcsx_rearmed		
+segacd	scd		.chd .cue .iso .zip	libretro/genesis_plus_gx					libretro/genesis_plus_gx		
+snes	snes		.sfc .smc .zip	libretro/snes9x					libretro/snes9x		
+wonderswan	ws		.ws .zip	libretro/mednafen_wswan					libretro/mednafen_wswan		
+wonderswancolor	wsc		.wsc .zip	libretro/mednafen_wswan					libretro/mednafen_wswan		

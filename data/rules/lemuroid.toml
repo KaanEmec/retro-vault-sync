@@ -1,0 +1,63 @@
+# The export root is the shared storage or the memory card. Lemuroid is given its folder `ROMs`.
+# It knows a game by its content, then by its file name, and by the path only when both fail. The path
+# counts when it has Lemuroid's short name of the console in it, so the folders have these names.
+# It takes a disc of a playlist by the bare file name. With a folder in that line it drops the playlist
+# and its discs, so both lie in one folder.
+# It shows titles and covers of its own database, which it asks by content first, so better file names
+# would gain nothing.
+id = "lemuroid"
+name = "Lemuroid"
+product = "lemuroid"
+writer = "folders"
+runs_on = ["android"]
+version = "1.17.0"
+sources = [
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/GameSystem.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/SystemID.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/LemuroidLibrary.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/library/StorageFilesMerger.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/storage/local/DocumentFileParser.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/bios/BiosManager.kt",
+  "https://github.com/Swordfish90/Lemuroid/blob/f101c0d55c52461ae956c6b7680b88092a8a92cb/lemuroid-metadata-libretro-db/src/main/java/com/swordfish/lemuroid/metadata/libretrodb/LibretroDBMetadataProvider.kt",
+]
+folders = "lemuroid"
+file_systems = ["exFAT", "FAT32"]
+bios = "ROMs/bios"
+saves = ["Android/data/com.swordfish.lemuroid/files"]
+steps = [
+  "In Lemuroid, choose the folder ROMs.",
+  "Wait until Lemuroid has read the games. It looks for covers by itself.",
+]
+help = [
+  "Lemuroid takes titles and covers from its own database. It shows a game that it doesn't know under its file name, without a cover.",
+  "Leave the console folders as they are. Lemuroid needs their names for discs and arcade games.",
+  "A game whose discs lie in folders of their own doesn't show up. Lemuroid takes a playlist only with bare file names.",
+  "Lemuroid opens .zip files, but no .7z files.",
+  "A file of another type shows up only when Lemuroid's database knows its content.",
+  "Choose the folder ROMs itself. Lemuroid also finds the BIOS files in it.",
+]
+not_established = [
+  "Whether Lemuroid starts Neo Geo games, which need a BIOS set beside them. It has no console folder for them here.",
+  "Whether Lemuroid takes the folder ROMs again by itself after the card was exchanged.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+discs = "own-folder"

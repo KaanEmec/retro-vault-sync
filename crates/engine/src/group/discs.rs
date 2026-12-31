@@ -193,6 +193,15 @@ impl Grouping<'_> {
         }
         let mut by_entry: HashMap<String, usize> =
             self.games.iter().enumerate().map(|(at, game)| (game.entry.clone(), at)).collect();
+        // The list can have a track of a disc, whose game starts with the sheet.
+        let sheets = self
+            .games
+            .iter()
+            .enumerate()
+            .filter(|(_, game)| is_descriptor(&game.entry) && !is_playlist(&game.entry));
+        let by_part: HashMap<String, usize> = sheets
+            .flat_map(|(at, game)| game.parts.iter().map(move |part| (part.path.clone(), at)))
+            .collect();
         let mut games: Vec<Option<Game>> =
             std::mem::take(&mut self.games).into_iter().map(Some).collect();
         for set in sets {
@@ -201,7 +210,8 @@ impl Grouping<'_> {
             let mut is_apart = false;
             for (disc, path) in set {
                 let game = Some(path).filter(|path| !is_playlist(path));
-                match game.and_then(|path| by_entry.remove(path)).and_then(|at| games[at].take()) {
+                let at = game.and_then(|path| by_entry.remove(path).or(by_part.get(path).copied()));
+                match at.and_then(|at| games[at].take()) {
                     Some(game) => found.push((*disc, game)),
                     None if self.scan.find(path).is_none() => missing.push(Missing {
                         name: path.clone(),

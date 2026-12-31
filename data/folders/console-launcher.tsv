@@ -1,0 +1,111 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+3do	3do									Not known. Console Launcher publishes no default.	
+amiga	amiga									Not known. Console Launcher publishes no default.	
+amiga1200	amiga							One folder for all Amiga models.		Not known. Console Launcher publishes no default.	
+amstradcpc	cpc									Not known. Console Launcher publishes no default.	
+apple2	appleii									Not known. Console Launcher publishes no default.	
+arcade	fbneo							This target has no general arcade folder.		Not known. Console Launcher publishes no default.	
+arcadia	arcadia									Not known. Console Launcher publishes no default.	
+arduboy	arduboy									Not known. Console Launcher publishes no default.	
+atari2600	atari2600									Not known. Console Launcher publishes no default.	
+atari5200	atari5200									Not known. Console Launcher publishes no default.	
+atari7800	atari7800									Not known. Console Launcher publishes no default.	
+atarijaguar	jaguar									Not known. Console Launcher publishes no default.	
+atarijaguarcd	jaguarcd									Not known. Console Launcher publishes no default.	
+atarilynx	lynx									Not known. Console Launcher publishes no default.	
+atarist	atarist									Not known. Console Launcher publishes no default.	
+atomiswave	atomiswave									Not known. Console Launcher publishes no default.	
+bbcmicro	bbcmicro									Not known. Console Launcher publishes no default.	
+c64	c64									Not known. Console Launcher publishes no default.	
+cdimono1	cdi									Not known. Console Launcher publishes no default.	
+channelf	channelf									Not known. Console Launcher publishes no default.	
+chip-8	chip8									Not known. Console Launcher publishes no default.	
+colecovision	coleco									Not known. Console Launcher publishes no default.	
+cps1	cps1									Not known. Console Launcher publishes no default.	
+cps2	cps2									Not known. Console Launcher publishes no default.	
+cps3	cps3									Not known. Console Launcher publishes no default.	
+doom	doom									Not known. Console Launcher publishes no default.	
+dos	dos									Not known. Console Launcher publishes no default.	
+dreamcast	dreamcast									Not known. Console Launcher publishes no default.	
+easyrpg	rpgmaker									Not known. Console Launcher publishes no default.	
+fbneo	fbneo									Not known. Console Launcher publishes no default.	
+fds	fds									Not known. Console Launcher publishes no default.	
+flash	flash									Not known. Console Launcher publishes no default.	
+gameandwatch	gw									Not known. Console Launcher publishes no default.	
+gamegear	gamegear									Not known. Console Launcher publishes no default.	
+gb	gb									Not known. Console Launcher publishes no default.	
+gba	gba									Not known. Console Launcher publishes no default.	
+gbc	gbc									Not known. Console Launcher publishes no default.	
+gc	gc									Not known. Console Launcher publishes no default.	
+intellivision	intellivision									Not known. Console Launcher publishes no default.	
+j2me	j2me									Not known. Console Launcher publishes no default.	
+lowresnx	lowresnx									Not known. Console Launcher publishes no default.	
+mame	mame									Not known. Console Launcher publishes no default.	
+mastersystem	master									Not known. Console Launcher publishes no default.	
+megadrive	genesis	genesismsu								Not known. Console Launcher publishes no default.	
+megaduck	megaduck									Not known. Console Launcher publishes no default.	
+model3	model3									Not known. Console Launcher publishes no default.	
+msx	msx									Not known. Console Launcher publishes no default.	
+msx2	msx							One folder for MSX and MSX2. The emulator plays both.		Not known. Console Launcher publishes no default.	
+n3ds	3ds									Not known. Console Launcher publishes no default.	
+n64	n64									Not known. Console Launcher publishes no default.	
+namco2x6	namcops2									Not known. Console Launcher publishes no default.	
+naomi	naomi									Not known. Console Launcher publishes no default.	
+nds	nds	ndsi								Not known. Console Launcher publishes no default.	
+neogeo	neogeo									Not known. Console Launcher publishes no default.	
+neogeocd	neogeocd									Not known. Console Launcher publishes no default.	
+nes	nes									Not known. Console Launcher publishes no default.	
+ngage	ngage									Not known. Console Launcher publishes no default.	
+ngp	ngp									Not known. Console Launcher publishes no default.	
+ngpc	ngpc									Not known. Console Launcher publishes no default.	
+odyssey2	odyssey2									Not known. Console Launcher publishes no default.	
+palm	palm									Not known. Console Launcher publishes no default.	
+pc88	pc88									Not known. Console Launcher publishes no default.	
+pc98	pc98									Not known. Console Launcher publishes no default.	
+pcengine	tg16									Not known. Console Launcher publishes no default.	
+pcenginecd	tgcd									Not known. Console Launcher publishes no default.	
+pcfx	pcfx									Not known. Console Launcher publishes no default.	
+pet	pet									Not known. Console Launcher publishes no default.	
+pgm	fbneo							FinalBurn Neo plays this board, so its games go there.		Not known. Console Launcher publishes no default.	
+pico8	pico8									Not known. Console Launcher publishes no default.	
+plus4	plus4									Not known. Console Launcher publishes no default.	
+pokemini	pokemini									Not known. Console Launcher publishes no default.	
+ps2	ps2									Not known. Console Launcher publishes no default.	
+ps3	ps3									Not known. Console Launcher publishes no default.	
+psp	psp	pspminis								Not known. Console Launcher publishes no default.	
+psvita	vita									Not known. Console Launcher publishes no default.	
+psx	psx									Not known. Console Launcher publishes no default.	
+quake	quake									Not known. Console Launcher publishes no default.	
+satellaview	satellaview									Not known. Console Launcher publishes no default.	
+saturn	saturn									Not known. Console Launcher publishes no default.	
+scummvm	scummvm									Not known. Console Launcher publishes no default.	
+sega32x	sega32x									Not known. Console Launcher publishes no default.	
+segacd	segacd									Not known. Console Launcher publishes no default.	
+segapico	pico									Not known. Console Launcher publishes no default.	
+sg-1000	sg1000									Not known. Console Launcher publishes no default.	
+snes	snes	snesmsu1								Not known. Console Launcher publishes no default.	
+stv	stv									Not known. Console Launcher publishes no default.	
+supergrafx	supergrafx									Not known. Console Launcher publishes no default.	
+supervision	supervision									Not known. Console Launcher publishes no default.	
+switch	switch									Not known. Console Launcher publishes no default.	
+tic80	tic80									Not known. Console Launcher publishes no default.	
+triforce	triforce									Not known. Console Launcher publishes no default.	
+tvgc	elektor									Not known. Console Launcher publishes no default.	
+uzebox	uzebox									Not known. Console Launcher publishes no default.	
+vc4000	vc4000									Not known. Console Launcher publishes no default.	
+vectrex	vectrex									Not known. Console Launcher publishes no default.	
+vic20	vic20									Not known. Console Launcher publishes no default.	
+videopacplus	g7400									Not known. Console Launcher publishes no default.	
+virtualboy	virtualboy									Not known. Console Launcher publishes no default.	
+wasm4	wasm4									Not known. Console Launcher publishes no default.	
+wii	wii	wiiware								Not known. Console Launcher publishes no default.	
+wiiu	wiiu									Not known. Console Launcher publishes no default.	
+windows	windows									Not known. Console Launcher publishes no default.	
+wonderswan	ws									Not known. Console Launcher publishes no default.	
+wonderswancolor	wsc									Not known. Console Launcher publishes no default.	
+x1	x1									Not known. Console Launcher publishes no default.	
+x68000	x68000									Not known. Console Launcher publishes no default.	
+xbox	xbox									Not known. Console Launcher publishes no default.	
+xbox360	xbox360									Not known. Console Launcher publishes no default.	
+zx81	zx81									Not known. Console Launcher publishes no default.	
+zxspectrum	zxspectrum									Not known. Console Launcher publishes no default.	

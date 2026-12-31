@@ -23,6 +23,7 @@ use formats::model::{
 };
 use formats::names;
 use formats::paths::{extension, file_name, join, parent};
+use formats::pegasus::is_metadata_file;
 use formats::read::handheld;
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -340,7 +341,14 @@ impl Source {
         let mut place: HashMap<String, usize> = HashMap::new();
         for entry in &self.library.entries {
             let Some(path) = tree.relative(&entry.path) else { continue };
-            let Some(game) = tree.grouped.launched(&tree.scan, &path) else { continue };
+            let Some(game) = tree.launched(&path) else {
+                if !tree.scan.below(&path).is_empty() {
+                    let text = "This folder holds several games, so its own picture and details \
+                                belong to none of them.";
+                    self.notes.push(note("ignored-entry", tree.scan.full_path(&path), text));
+                }
+                continue;
+            };
             match place.get(&game.entry) {
                 // The entry of the playlist leads, whatever the order in the list. Of two for
                 // one file the first does.
@@ -697,10 +705,19 @@ fn not_listed<'a>(scan: &Scan, paths: impl Iterator<Item = &'a String>) -> Vec<N
 /// Game lists and notes of launchers. The readers know them.
 fn is_list(name: &str) -> bool {
     let name = name.to_lowercase();
-    name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
+    is_metadata_file(&name)
+        || name.starts_with("gamelist") && (name.contains(".xml") || name.ends_with(".ini"))
         || name.ends_with(".recalbox.conf")
         || matches!(
             name.as_str(),
             "miyoogamelist.xml" | "systeminfo.txt" | "_info.txt" | "map.txt" | "noload.txt"
         )
+}
+
+#[test]
+fn metadata_files_of_pegasus_are_no_unknown_files() {
+    for name in ["metadata.pegasus.txt", "Metadata.txt", "snes.metadata.pegasus.txt"] {
+        assert!(is_list(name), "{name}");
+    }
+    assert!(!is_list("mymetadata.txt"));
 }

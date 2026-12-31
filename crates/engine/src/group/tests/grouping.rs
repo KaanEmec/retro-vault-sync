@@ -40,7 +40,7 @@ fn every_file_of_a_game_leads_to_the_whole_game() {
     for path in ["Voyage.m3u", "D1/Day.cue", "D2/Night.bin"] {
         assert_eq!(source.launched(&format!("ROMs/psx/Sea/{path}")), source.grouped.games[0]);
     }
-    assert_eq!(source.grouped.launched(&source.scan, "ROMs/psx/Sea/gone.cue"), None);
+    assert_eq!(source.grouped.launched(&source.scan, "ROMs/psx/Sea/gone.cue", false), None);
     // Launchers can start types that nobody else calls a game.
     let picture = source.launched("Alternates/Sea/Voyage.png");
     assert_eq!(parts(&picture), ["Voyage.png entry"]);

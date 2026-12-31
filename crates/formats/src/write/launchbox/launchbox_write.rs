@@ -3,7 +3,7 @@
 
 use crate::model::{ExportGame, Field, MediaType, Rendered};
 use crate::rules;
-use crate::write::{Destination, media_place, render, settle_titles};
+use crate::write::{Destination, media_place, render, settle_folders, settle_titles};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -55,6 +55,10 @@ fn export(files: &Files, games: &[ExportGame]) -> Rendered {
     };
     let destination = Destination { root: Path::new(ROOT), read: &read, files: &names };
     let mut games = games.to_vec();
+    let settled = settle_folders(target, &destination, &games.iter().collect::<Vec<_>>());
+    for (game, settled) in games.iter_mut().zip(settled.unwrap()) {
+        (game.folder, game.moved.games) = (settled.folder, settled.games);
+    }
     let mut settled: Vec<&mut ExportGame> = games.iter_mut().collect();
     let mut notes = settle_titles(target, None, &destination, &mut settled);
     let mut rendered = render(target, None, None, &games, &destination).unwrap();
@@ -251,14 +255,20 @@ fn a_game_that_the_person_made_a_part_of_another_or_moved_stays_there() {
     assert_eq!(codes(&export(&files, &[game("Orbit.chd", &[])])), ["part-of-game"]);
     assert_eq!(after(&files, &[game("Orbit.chd", &[])]), files);
 
-    let empty = there(&[("Data/Platforms.xml", PLATFORMS)]);
+    // The person moved it into a platform of their own.
+    let platforms = PLATFORMS.replace(
+        "</LaunchBox>",
+        "<Platform><Name>My Favourites</Name><Notes /></Platform></LaunchBox>",
+    );
+    let empty = there(&[("Data/Platforms.xml", &platforms)]);
     let mut moved = after(&empty, &[game("Orbit.chd", &[])]);
     let list = moved.remove(LIST).unwrap();
+    moved.remove("Data/Parents.xml");
     moved.insert("Data/Platforms/My Favourites.xml".into(), list);
-    let rendered = export(&moved, &[game("Orbit.chd", &[])]);
-    assert!(codes(&rendered).contains(&"other-platform"), "{:?}", rendered.notes);
-    let written = after(&moved, &[game("Orbit.chd", &[])]);
-    assert!(!written[LIST].contains("Orbit"));
+    assert_eq!(after(&moved, &[game("Orbit.chd", &[])]), moved);
+    let written = after(&moved, &[game("Orbit.chd", &[(Field::Developer, "Moss")])]);
+    assert!(written["Data/Platforms/My Favourites.xml"].contains("Moss"));
+    assert_eq!(written.len(), moved.len());
 }
 
 #[test]
@@ -267,7 +277,11 @@ fn pictures_are_named_after_the_title_in_launchbox_or_the_id_of_a_shared_one() {
     let cover = target.media.iter().find(|slot| slot.from == [MediaType::Cover]).unwrap();
     let files = there(&[(LIST, EDITED), ("Data/Platforms.xml", PLATFORMS)]);
     let read = |path: &str| files.get(path).map(|text| text.clone().into_bytes());
-    let destination = Destination { root: Path::new(ROOT), read: &read, files: &|_| Vec::new() };
+    let destination = Destination {
+        root: Path::new(ROOT),
+        read: &read,
+        files: &|_| vec!["Sony Playstation.xml".into()],
+    };
     let title = |title: &str| [(Field::Title, title.to_string())].into();
     let long = "Tide ".repeat(60);
     let mut games = [
@@ -345,4 +359,278 @@ fn a_platform_with_another_name_keeps_it() {
     let written = after(&files, &[mine]);
     assert!(written["Data/Platforms/PS_ Mine.xml"].contains("<Platform>PS: Mine</Platform>"));
     assert_eq!(written["Data/Platforms.xml"], row);
+}
+
+/// One platform file with these games: ID, title, file and more elements of each.
+fn list_of(games: &[(&str, &str, &str, &str)]) -> String {
+    let game = |(id, title, file, more): &(&str, &str, &str, &str)| {
+        format!(
+            "<Game><ID>{id}</ID><Title>{title}</Title><ApplicationPath>{file}</ApplicationPath>\
+             {more}</Game>"
+        )
+    };
+    format!("<LaunchBox>{}</LaunchBox>", games.iter().map(game).collect::<String>())
+}
+
+fn count(list: &str) -> usize {
+    list.matches("<Game>").count()
+}
+
+#[test]
+fn a_hack_with_the_file_name_of_the_original_keeps_its_details() {
+    let hack = r"..\Roms\Hacks\Orbit.chd";
+    let own = "<Developer>Fan</Developer><Notes>My hack.</Notes>";
+    let list = list_of(&[(ID, "Orbit Kaizo", hack, own)]);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let orbit = [game("Orbit.chd", &[(Field::Title, "Orbit"), (Field::Developer, "Moss")])];
+    let rendered = export(&files, &orbit);
+    assert_eq!(codes(&rendered), ["same-file-name", "no-emulator"]);
+    assert!(rendered.notes[0].text.contains("Orbit Kaizo"), "{}", rendered.notes[0].text);
+    let written = after(&files, &orbit);
+    assert!(written[LIST].starts_with(list.strip_suffix("</LaunchBox>").unwrap()));
+    assert_eq!(count(&written[LIST]), 2);
+    assert!(written[LIST].contains(r"Games\Sony Playstation\Orbit.chd"));
+}
+
+/// With the title too it is the same game, but nobody knows whose details are better.
+#[test]
+fn a_game_known_by_its_file_name_and_title_gets_only_what_it_lacks() {
+    let own = "<Developer>Fan</Developer><Notes></Notes>";
+    let list = list_of(&[(ID, "The Orbit!", r"..\Roms\Orbit.cue", own)]);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let fields =
+        [(Field::Title, "Orbit"), (Field::Developer, "Moss"), (Field::Description, "A moon.")];
+    let games = [game("Orbit.chd", &fields)];
+    assert_eq!(codes(&export(&files, &games)), ["title-kept", "other-file"]);
+    let expected = list.replace("<Notes></Notes>", "<Notes>A moon.</Notes>");
+    assert_eq!(after(&files, &games)[LIST], expected);
+
+    // Two of them: nobody can tell which one it is.
+    let two = list_of(&[
+        (ID, "Orbit", r"..\Roms\Orbit.cue", ""),
+        ("b2", "Orbit", r"..\Old\Orbit.cue", ""),
+    ]);
+    let files = there(&[(LIST, &two), ("Data/Platforms.xml", PLATFORMS)]);
+    assert_eq!(count(&after(&files, &games)[LIST]), 3);
+}
+
+#[test]
+fn a_game_that_starts_another_file_now_belongs_to_that_file() {
+    let files = there(&[("Data/Platforms.xml", PLATFORMS)]);
+    let orbit = |by| game("Orbit.chd", &[(Field::Title, "Orbit"), (Field::Developer, by)]);
+    let kite = game("Kite.chd", &[(Field::Title, "Kite"), (Field::Developer, "Reed")]);
+    let mut written = after(&files, &[orbit("Moss")]);
+    let list = written[LIST].replace("Orbit.chd", "Kite.chd");
+    written.insert(LIST.into(), list);
+    for games in [[kite.clone(), orbit("Fern")], [orbit("Fern"), kite]] {
+        let list = &after(&written, &games)[LIST];
+        assert_eq!(count(list), 2);
+        let ids: Vec<&str> = list.split("<ID>").skip(1).map(|rest| &rest[..36]).collect();
+        assert_ne!(ids[0], ids[1]);
+        let (first, second) = list.split_once("</Game>").unwrap();
+        assert!(first.contains("Kite.chd") && first.contains("Reed"), "{list}");
+        assert!(second.contains("Orbit.chd") && second.contains("Fern"), "{list}");
+    }
+}
+
+fn row(name: &str, more: &str) -> String {
+    format!("<Platform><Name>{name}</Name><Notes />{more}</Platform>")
+}
+
+fn on(system: &str, folder: &str, entry: &str, fields: &[(Field, &str)]) -> ExportGame {
+    ExportGame { system: system.into(), folder: folder.into(), ..game(entry, fields) }
+}
+
+/// The platforms and the number of games in each.
+fn counts(files: &Files) -> Vec<(&str, usize)> {
+    let lists = files.iter().filter_map(|(path, list)| {
+        Some((path.strip_prefix("Data/Platforms/")?.strip_suffix(".xml")?, count(list)))
+    });
+    lists.collect()
+}
+
+#[test]
+fn a_console_with_a_platform_of_another_name_gets_no_second_one() {
+    let platforms = |rows: &[String]| format!("<LaunchBox>{}</LaunchBox>", rows.concat());
+    let cases = [
+        ("mame", "Arcade", "orbit.zip", vec!["MAME"]),
+        ("cps2", "Arcade", "orbit.zip", vec!["Arcade Games", "Capcom Play System II"]),
+        ("nes", "Nintendo Entertainment System", "o.nes", vec!["Nintendo Famicom"]),
+        ("megadrive", "Sega Genesis", "o.md", vec!["Sega Genesis", "Sega Mega Drive"]),
+        ("neogeo", "SNK Neo Geo AES", "orbit.zip", vec!["SNK Neo Geo AES", "SNK Neo Geo MVS"]),
+    ];
+    for (system, folder, entry, names) in cases {
+        // The last platform has the game, once in its own folder and once outside.
+        let last = names.last().unwrap();
+        let rows: Vec<String> = names.iter().map(|name| row(name, "")).collect();
+        for place in [format!(r"Games\{last}"), r"..\Roms".into()] {
+            let list = list_of(&[("a1", "Orbit", &format!(r"{place}\{entry}"), "")]);
+            let path = format!("Data/Platforms/{last}.xml");
+            let files = there(&[(&path, &list), ("Data/Platforms.xml", &platforms(&rows))]);
+            let games = [on(system, folder, entry, &[(Field::Title, "Orbit")])];
+            assert_eq!(after(&files, &games), files, "{last}, {place}");
+        }
+        // A new game goes to the platform that has one of the vault's already.
+        let there_already = format!(r"Games\{last}\{entry}");
+        let list = list_of(&[("a1", "Orbit", &there_already, "")]);
+        let path = format!("Data/Platforms/{last}.xml");
+        let files = there(&[(&path, &list), ("Data/Platforms.xml", &platforms(&rows))]);
+        let games =
+            [on(system, folder, entry, &[]), on(system, folder, &format!("new {entry}"), &[])];
+        assert_eq!(counts(&after(&files, &games)), [(*last, 2)]);
+    }
+}
+
+#[test]
+fn a_new_game_goes_to_the_first_of_several_platforms_and_the_note_names_them() {
+    let scrape_as = "<ScrapeAs>Sony Playstation</ScrapeAs>";
+    let rows = [row("PS US", scrape_as), row("PS JP", scrape_as)].concat();
+    let files = there(&[("Data/Platforms.xml", &format!("<LaunchBox>{rows}</LaunchBox>"))]);
+    let games = [game("Orbit.chd", &[]), game("Kite.chd", &[])];
+    let rendered = export(&files, &games);
+    assert_eq!(codes(&rendered), ["several-platforms", "no-emulator"]);
+    assert!(rendered.notes[0].text.contains("PS JP, PS US. New games go to PS JP."));
+    assert_eq!(counts(&after(&files, &games)), [("PS JP", 2)]);
+}
+
+#[test]
+fn a_version_outside_launchbox_is_found_like_a_game() {
+    let version = format!(
+        "<AdditionalApplication><GameID>{ID}</GameID><ApplicationPath>..\\Roms\\Orbit (Japan).chd\
+         </ApplicationPath><UseEmulator>true</UseEmulator></AdditionalApplication></LaunchBox>"
+    );
+    let list = list_of(&[(ID, "Orbit", r"..\Roms\Orbit (USA).chd", "")]);
+    let list = list.replace("</LaunchBox>", &version);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let title = [(Field::Title, "Orbit")];
+    let games = [game("Orbit (USA).chd", &title), game("Orbit (Japan).chd", &title)];
+    assert_eq!(codes(&export(&files, &games)), ["part-of-game", "other-file"]);
+    assert_eq!(after(&files, &games), files);
+}
+
+#[test]
+fn a_whole_path_into_launchbox_itself_is_the_same_file() {
+    let file = |path: &str| {
+        let slash = if cfg!(windows) { "\\" } else { "/" };
+        format!("{ROOT}/Games/Sony Playstation/{path}").to_uppercase().replace(['\\', '/'], slash)
+    };
+    let file = |path: &str| match cfg!(windows) {
+        true => file(path),
+        false => format!("{ROOT}/Games/Sony Playstation/{path}"),
+    };
+    let list = list_of(&[
+        (ID, "Voyage", &file("Voyage.chd"), ""),
+        ("b2", "Voyage Hack", &file("x/../Hacks/Voyage.chd"), ""),
+    ]);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let games = [
+        game("Voyage.chd", &[(Field::Title, "Voyage")]),
+        game("Hacks/Voyage.chd", &[(Field::Title, "Voyage Hack")]),
+    ];
+    assert_eq!(codes(&export(&files, &games)), [""; 0]);
+    assert_eq!(after(&files, &games), files);
+}
+
+#[test]
+fn discs_that_the_person_has_as_games_stay_beside_the_playlist() {
+    let disc = |number: u8| format!(r"Games\Sony Playstation\Voyage (Disc {number}).cue");
+    let list =
+        list_of(&[(ID, "Voyage (Disc 1)", &disc(1), ""), ("b2", "Voyage (Disc 2)", &disc(2), "")]);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let games = [game("Voyage.m3u", &[(Field::Title, "Voyage")])];
+    assert_eq!(codes(&export(&files, &games)), ["same-file-name", "no-emulator"]);
+    let written = after(&files, &games);
+    assert!(written[LIST].starts_with(list.strip_suffix("</LaunchBox>").unwrap()));
+    assert_eq!(count(&written[LIST]), 3);
+}
+
+/// LaunchBox escapes `&` twice in some names.
+#[test]
+fn a_platform_with_an_escaped_name_gets_no_second_row() {
+    let rows = |name: &str, more| {
+        let row = row(name, "<ScrapeAs>Sony Playstation</ScrapeAs>");
+        format!("<LaunchBox>{row}{more}</LaunchBox>")
+    };
+    let platforms = rows("Ones &amp;amp; Twos", "");
+    let files = there(&[
+        ("Data/Platforms.xml", &platforms),
+        (
+            "Data/Emulators.xml",
+            "<LaunchBox><EmulatorPlatform><Emulator>e1</Emulator><Platform>Ones &amp; Twos\
+             </Platform></EmulatorPlatform></LaunchBox>",
+        ),
+    ]);
+    let written = after(&files, &[game("Orbit.chd", &[])]);
+    assert_eq!(written["Data/Platforms.xml"], platforms);
+    let list = &written["Data/Platforms/Ones & Twos.xml"];
+    assert!(list.contains("<Platform>Ones &amp;amp; Twos</Platform>"), "{list}");
+    assert!(list.contains("<Emulator>e1</Emulator>"), "{list}");
+}
+
+#[test]
+fn a_parent_that_an_earlier_export_could_not_add_comes_later() {
+    let files = there(&[("Data/Parents.xml", "<LaunchBox><Parent>")]);
+    let games = [game("Orbit.chd", &[])];
+    let rendered = export(&files, &games);
+    assert_eq!(rendered.unreadable, ["Data/Parents.xml"]);
+    let texts = rendered.files.into_iter().map(|(p, b)| (p, String::from_utf8(b).unwrap()));
+    let written = after(&texts.collect(), &games);
+    assert!(written["Data/Parents.xml"].contains("<PlatformName>Sony Playstation<"));
+}
+
+#[test]
+fn a_day_or_hour_that_never_was_is_left_out() {
+    let files = there(&[("Data/Platforms.xml", PLATFORMS)]);
+    let written = |date: &str, played: &str| {
+        let fields = [(Field::ReleaseDate, date), (Field::LastPlayed, played)];
+        let list = after(&files, &[game("Orbit.chd", &fields)]).remove(LIST).unwrap();
+        (list.contains("ReleaseDate"), list.contains("LastPlayedDate"))
+    };
+    assert_eq!(written("2000-02-29", "2024-06-09T23:59:59"), (true, true));
+    for date in ["1998-02-31", "1900-02-29", "1998-13-01", "1998-00-10", "0000-01-01"] {
+        assert_eq!(written(date, &format!("{date}T10:00:00")), (false, false), "{date}");
+    }
+    assert_eq!(written("1998-3-05", "2024-06-09T25:61:61"), (false, false));
+}
+
+#[test]
+fn letters_that_xml_cannot_have_are_left_out() {
+    let files = there(&[("Data/Platforms.xml", PLATFORMS)]);
+    let text = "a\u{ffff}b\u{fffe}c\u{1}d]]>e";
+    let list = after(&files, &[game("Orbit.chd", &[(Field::Description, text)])]);
+    assert!(list[LIST].contains("<Notes>abcd]]&gt;e</Notes>"), "{}", list[LIST]);
+}
+
+#[test]
+fn a_file_that_says_another_encoding_stays_as_it_is() {
+    let first = "<?xml version=\"1.0\"";
+    let games = [game("Voyage.chd", &[(Field::Developer, "Moss")])];
+    for (encoding, is_read) in [("windows-1252", false), ("utf-8", true)] {
+        let list = EDITED.replace(first, &format!("{first} encoding='{encoding}'"));
+        let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+        let rendered = export(&files, &games);
+        assert_eq!(rendered.unreadable.is_empty(), is_read, "{encoding}");
+        assert_eq!(rendered.files.iter().any(|(path, _)| path == LIST), is_read, "{encoding}");
+    }
+}
+
+#[test]
+fn several_emulators_without_a_default_are_named_as_such() {
+    let emulator = |id| {
+        format!(
+            "<EmulatorPlatform><Emulator>{id}</Emulator><Platform>Sony Playstation</Platform>\
+             <Default>false</Default></EmulatorPlatform>"
+        )
+    };
+    let emulators = format!("<LaunchBox>{}{}</LaunchBox>", emulator("e1"), emulator("e2"));
+    let files = there(&[("Data/Platforms.xml", PLATFORMS), ("Data/Emulators.xml", &emulators)]);
+    let rendered = export(&files, &[game("Orbit.chd", &[])]);
+    assert_eq!(codes(&rendered), ["no-emulator"]);
+    assert!(rendered.notes[0].text.starts_with("LaunchBox has several emulators and no default"));
+}
+
+#[test]
+fn a_line_end_of_windows_in_a_description_is_no_change() {
+    let kept = crate::launchbox::values::shown(Field::Description, "One.\r\nTwo.");
+    assert_eq!(kept.as_deref(), Some("One.\r\nTwo."));
 }

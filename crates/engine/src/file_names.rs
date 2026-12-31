@@ -161,7 +161,8 @@ fn clashes(paths: &[String], rules: &[FileSystem]) -> Vec<Vec<usize>> {
         .collect()
 }
 
-fn safe_name(name: &str, rules: &[FileSystem]) -> String {
+/// One name as `rules` allow it.
+pub(crate) fn safe_name(name: &str, rules: &[FileSystem]) -> String {
     if matches!(name, "" | "." | "..") {
         return "_".into();
     }

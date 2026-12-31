@@ -3,6 +3,7 @@
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
 mod card;
+pub mod daijisho;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
@@ -10,6 +11,7 @@ pub mod handheld;
 pub mod launchbox;
 pub mod minui;
 pub mod muos;
+pub mod pegasus;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -47,6 +49,7 @@ type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
 fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "daijisho" => daijisho::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
         | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
@@ -57,6 +60,7 @@ fn reader(product: &str) -> Option<Reader> {
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
         "launchbox" => launchbox::read,
+        "pegasus" => pegasus::read,
         _ => return None,
     })
 }
@@ -111,13 +115,18 @@ pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
 /// such as `Downloads` on any drive. A program that a launcher starts there is no reason to take
 /// the whole folder.
 pub(crate) fn is_personal(folder: &Path) -> bool {
+    // A home folder of another computer, or a copy. A game can have its own `Music`.
+    is_personal_by_name(folder)
+        || ["Downloads", "Desktop"].iter().any(|known| folder.join(known).is_dir())
+}
+
+/// The same without a look into the folder.
+fn is_personal_by_name(folder: &Path) -> bool {
     // macOS says Movies for Videos.
     let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos", "Movies"];
     let name = folder.file_name().unwrap_or_default();
     std::env::home_dir().is_some_and(|home| home.starts_with(folder))
         || known.iter().any(|known| name.eq_ignore_ascii_case(known))
-        // A home folder of another computer, or a copy. A game can have its own `Music`.
-        || ["Downloads", "Desktop"].iter().any(|known| folder.join(known).is_dir())
 }
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.

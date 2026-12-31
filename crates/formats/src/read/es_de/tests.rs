@@ -293,6 +293,17 @@ mod es_de_read {
     }
 
     #[test]
+    fn artwork_belongs_to_a_file_before_a_folder_of_the_same_name() {
+        let files = Files::new(&[
+            ("ES-DE/gamelists/mame/gamelist.xml", &list("")),
+            ("ES-DE/downloaded_media/mame/covers/orbitk.png", ""),
+            ("ROMs/mame/orbitk.zip", ""),
+            ("ROMs/mame/orbitk/orbitk.chd", ""),
+        ]);
+        assert_eq!(keys(&files.read("")), ["mame/orbitk.zip"]);
+    }
+
+    #[test]
     fn two_entries_with_one_name_share_the_artwork() {
         let games = [game("./Tide.cue", "Tide"), game("./Tide.m3u", "Tide")].concat();
         let files = Files::new(&[
