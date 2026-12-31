@@ -4,7 +4,7 @@
 //! the vault, and no import brings a deleted one back. Each is one change that Undo takes back.
 
 use super::undo::Before;
-use super::{Catalog, named};
+use super::{CHUNK, Catalog, id_list, named};
 use crate::{Error, Result};
 use formats::model::{Field, MediaType, Provided};
 use serde::{Deserialize, Serialize};
@@ -232,6 +232,168 @@ impl Catalog {
     }
 }
 
+/// What one picture or value is chosen by for many games at once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Among {
+    /// The library it came from, by its id.
+    Source(i64),
+    /// The region of a picture, such as `Europe`.
+    Region(String),
+}
+
+/// What choosing for many games does, by game, before anything changes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ForGames {
+    /// Games that would use another one.
+    pub changes: Vec<i64>,
+    /// Games that use it already.
+    pub already: Vec<i64>,
+    /// Games where the person chose one themselves. They stay as they are (D-60).
+    pub own: Vec<i64>,
+    /// Games that have none from it.
+    pub none: Vec<i64>,
+}
+
+impl Catalog {
+    /// For each game, the first picture of `kind` that fits `among` and what using it means.
+    fn media_choices(
+        &self,
+        releases: &[i64],
+        kind: MediaType,
+        among: &Among,
+    ) -> Result<(ForGames, Vec<(i64, i64)>)> {
+        let mut rows: Vec<(i64, i64, bool, bool, bool)> = Vec::new();
+        for chunk in releases.chunks(CHUNK) {
+            rows.extend(self.rows(
+                "SELECT release_id, id, is_main, chosen, region, source_id FROM media
+                 WHERE kind = ?1 AND release_id IN (SELECT value FROM json_each(?2))
+                 ORDER BY id",
+                (kind.as_str(), id_list(chunk)),
+                |r| {
+                    let fits = match among {
+                        Among::Source(source) => r.get::<_, Option<i64>>(5)? == Some(*source),
+                        Among::Region(region) => {
+                            r.get::<_, Option<String>>(4)?.as_ref() == Some(region)
+                        }
+                    };
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, fits))
+                },
+            )?);
+        }
+        let mut counts = ForGames::default();
+        let mut picks = Vec::new();
+        for &release in releases {
+            let of_game = || rows.iter().filter(move |row| row.0 == release);
+            let main = of_game().find(|row| row.2);
+            match of_game().find(|row| row.4) {
+                None => counts.none.push(release),
+                Some(_) if main.is_some_and(|main| main.4) => counts.already.push(release),
+                Some(_) if main.is_some_and(|main| main.3) => counts.own.push(release),
+                Some(fits) => {
+                    counts.changes.push(release);
+                    picks.push((release, fits.1));
+                }
+            }
+        }
+        Ok((counts, picks))
+    }
+
+    /// For each game, the value of `field` that the source itself gives, not one of its
+    /// alternatives, and what using it means.
+    fn value_choices(
+        &self,
+        releases: &[i64],
+        field: Field,
+        source: i64,
+    ) -> Result<(ForGames, Vec<(i64, String)>)> {
+        let mut counts = ForGames::default();
+        let mut picks = Vec::new();
+        for &release in releases {
+            let records = self.records(release)?;
+            let of_source = records.iter().filter(|(id, _)| *id == source);
+            let value = of_source.into_iter().find_map(|(_, record)| record.fields.get(&field));
+            let current = self.field(release, field)?;
+            match value {
+                None => counts.none.push(release),
+                Some(value) if current.shown() == Some(value) => counts.already.push(release),
+                Some(_) if current.is_personal() => counts.own.push(release),
+                Some(value) => {
+                    counts.changes.push(release);
+                    picks.push((release, value.clone()));
+                }
+            }
+        }
+        Ok((counts, picks))
+    }
+
+    /// What [`Catalog::choose_media_for`] would do.
+    pub fn preview_media_for(
+        &self,
+        releases: &[i64],
+        kind: MediaType,
+        among: &Among,
+    ) -> Result<ForGames> {
+        Ok(self.media_choices(releases, kind, among)?.0)
+    }
+
+    /// Makes the first picture of `kind` that fits `among` the main one of each game, apart from
+    /// games where the person chose one themselves. It is a choice for now, not a rule that
+    /// later imports follow, so it marks none as the person's own and can run again. One Undo
+    /// takes it back.
+    pub fn choose_media_for(
+        &self,
+        releases: &[i64],
+        kind: MediaType,
+        among: &Among,
+    ) -> Result<ForGames> {
+        self.batch(|| {
+            let (counts, picks) = self.media_choices(releases, kind, among)?;
+            let mut before = Before::default();
+            for (release, media) in picks {
+                before.main_media.push((release, kind, self.main_media(release, kind)?));
+                self.set_main_media(release, kind, Some((media, false)))?;
+                self.touch(&[release]);
+            }
+            self.remember("choose_for_games", &before)?;
+            Ok(counts)
+        })
+    }
+
+    /// What [`Catalog::choose_values_for`] would do.
+    pub fn preview_values_for(
+        &self,
+        releases: &[i64],
+        field: Field,
+        source: i64,
+    ) -> Result<ForGames> {
+        Ok(self.value_choices(releases, field, source)?.0)
+    }
+
+    /// Makes the source's value the one each game shows, as [`Catalog::choose_value`] does,
+    /// apart from games where the person has their own. One Undo takes it back.
+    pub fn choose_values_for(
+        &self,
+        releases: &[i64],
+        field: Field,
+        source: i64,
+    ) -> Result<ForGames> {
+        self.batch(|| {
+            let (counts, picks) = self.value_choices(releases, field, source)?;
+            let mut before = Before::default();
+            for (release, value) in picks {
+                let old = self.field(release, field)?;
+                let edited = (old.imported.as_deref() != Some(&value)).then_some(value);
+                let new = super::edits::FieldValue { edited, cleared: false, ..old.clone() };
+                self.put_field(release, field, &new)?;
+                before.fields.push((release, field, old));
+            }
+            self.remember("choose_for_games", &before)?;
+            Ok(counts)
+        })
+    }
+}
+
 impl MediaLink {
     pub(super) fn release(&self) -> i64 {
         self.release
@@ -243,7 +405,7 @@ mod tests {
     use super::*;
     use crate::catalog::edits::Edit;
     use crate::catalog::files::FileKind;
-    use crate::catalog::releases::NewRelease;
+    use crate::catalog::releases::{NewMedia, NewRelease};
     use crate::testing::{details, game, listed_file, media};
     use formats::model::{OtherValue, SourceEntry};
 
@@ -325,6 +487,84 @@ mod tests {
         undo(&catalog);
         assert_eq!(values(&catalog, id).len(), 3);
         assert!(!catalog.is_removed_value(id, Field::Genre, "Shooter").unwrap());
+    }
+
+    #[test]
+    fn choosing_for_many_games_counts_first_and_leaves_the_persons_own_choice() {
+        let catalog = Catalog::in_memory().unwrap();
+        let (card, cache) = (
+            catalog.add_source("es-de", None, "/card").unwrap(),
+            catalog.add_source("skyscraper-cache", None, "/cache").unwrap(),
+        );
+        let mut games = Vec::new();
+        let link = |id: i64, name: &str, source: Option<i64>| {
+            let path = format!("media/snes/covers/{name}.png");
+            let file = listed_file(&catalog, FileKind::Media, &path, 1);
+            let new = NewMedia { source, ..media(file, MediaType::Cover) };
+            catalog.add_media(id, &new).unwrap()
+        };
+        for title in ["Changes", "Already", "Own", "None"] {
+            let id = catalog.add_release(&game("snes", title)).unwrap();
+            link(id, &format!("{title} card"), Some(card));
+            games.push(id);
+        }
+        let changes = link(games[0], "Changes cache", Some(cache));
+        let already = link(games[1], "Already cache", Some(cache));
+        catalog.choose_main_media(already, MediaType::Cover).unwrap();
+        link(games[2], "Own cache", Some(cache));
+        let own = catalog.releases(&[games[2]]).unwrap()[0].media[0].id;
+        catalog.choose_main_media(own, MediaType::Cover).unwrap();
+
+        let among = Among::Source(cache);
+        let expected = ForGames {
+            changes: vec![games[0]],
+            already: vec![games[1]],
+            own: vec![games[2]],
+            none: vec![games[3]],
+        };
+        assert_eq!(catalog.preview_media_for(&games, MediaType::Cover, &among).unwrap(), expected);
+        let main = |id| catalog.main_media(id, MediaType::Cover).unwrap();
+        let before: Vec<_> = games.iter().map(|&id| main(id)).collect();
+        assert_eq!(catalog.choose_media_for(&games, MediaType::Cover, &among).unwrap(), expected);
+        assert_eq!(main(games[0]), Some((changes, false)), "no lasting choice of the person");
+        assert_eq!(main(games[2]), Some((own, true)));
+        let change = catalog.last_change().unwrap().unwrap();
+        assert_eq!((change.action.as_str(), change.games), ("choose_for_games", 1));
+        undo(&catalog);
+        assert_eq!(games.iter().map(|&id| main(id)).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn choosing_a_sources_value_for_many_games_leaves_an_edit() {
+        let (catalog, orbit) = orbit();
+        let cache = catalog.field(orbit, Field::Genre).unwrap().source.unwrap();
+        let card = catalog.add_source("es-de", None, "/card").unwrap();
+        let details = details(Some(card), &[(Field::Genre, "Puzzle")]);
+        let comet = catalog.add_release(&NewRelease { details, ..game("snes", "Comet") }).unwrap();
+        let mut record = SourceEntry { key: "snes/comet".into(), ..SourceEntry::default() };
+        record.fields.insert(Field::Genre, "Action".into());
+        catalog.keep_record(cache, Some(comet), &record).unwrap();
+        let edited = catalog.add_release(&game("snes", "Edited")).unwrap();
+        record.key = "snes/edited".into();
+        catalog.keep_record(cache, Some(edited), &record).unwrap();
+        catalog.edit(&[edited], Field::Genre, &Edit::Set("Space".into())).unwrap();
+        let none = catalog.add_release(&game("snes", "None")).unwrap();
+
+        let games = [orbit, comet, edited, none];
+        let expected = ForGames {
+            changes: vec![comet],
+            already: vec![orbit],
+            own: vec![edited],
+            none: vec![none],
+        };
+        assert_eq!(catalog.preview_values_for(&games, Field::Genre, cache).unwrap(), expected);
+        assert_eq!(catalog.choose_values_for(&games, Field::Genre, cache).unwrap(), expected);
+        let genre = |id| catalog.field(id, Field::Genre).unwrap();
+        assert_eq!(genre(comet).shown(), Some("Action"));
+        assert_eq!(genre(comet).imported.as_deref(), Some("Puzzle"), "the original stays");
+        assert_eq!(genre(edited).shown(), Some("Space"));
+        undo(&catalog);
+        assert_eq!(genre(comet).shown(), Some("Puzzle"));
     }
 
     #[test]

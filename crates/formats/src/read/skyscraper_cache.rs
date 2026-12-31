@@ -52,6 +52,11 @@ const MEDIA: [(&str, MediaType); 9] = [
 /// Pictures that `cacheResize`, on unless switched off, makes 800 pixels at most.
 const MAY_SHRINK: [&str; 5] = ["cover", "screenshot", "wheel", "marquee", "texture"];
 
+/// Whether Skyscraper may have made the pictures of this kind smaller (D-102).
+pub fn may_shrink(kind: MediaType) -> bool {
+    MEDIA.iter().any(|(name, of)| *of == kind && MAY_SHRINK.contains(name))
+}
+
 /// Reads the cache of one platform, or of all platforms in the folder that holds them. It never
 /// writes, and it opens no connection.
 pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
