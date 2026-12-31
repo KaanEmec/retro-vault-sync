@@ -3,6 +3,7 @@
 //! used and deletes those they don't want (D-101, D-111). Deleting keeps every file and value in
 //! the vault, and no import brings a deleted one back. Each is one change that Undo takes back.
 
+use super::edits::FieldValue;
 use super::undo::Before;
 use super::{CHUNK, Catalog, id_list, named};
 use crate::{Error, Result};
@@ -113,7 +114,7 @@ impl Catalog {
                 )?;
             }
             let edited = (old.imported.as_deref() != Some(value)).then(|| value.to_string());
-            let new = super::edits::FieldValue { edited, cleared: false, ..old.clone() };
+            let new = FieldValue { edited, cleared: false, ..old.clone() };
             if new != old {
                 self.put_field(release, field, &new)?;
                 let before = Before { fields: vec![(release, field, old)], ..Before::default() };
@@ -321,21 +322,25 @@ impl Catalog {
         releases: &[i64],
         field: Field,
         source: i64,
-    ) -> Result<(ForGames, Vec<(i64, String)>)> {
+    ) -> Result<(ForGames, Vec<(i64, FieldValue)>)> {
         let mut counts = ForGames::default();
         let mut picks = Vec::new();
         for &release in releases {
             let records = self.records(release)?;
-            let of_source = records.iter().filter(|(id, _)| *id == source);
-            let value = of_source.into_iter().find_map(|(_, record)| record.fields.get(&field));
+            let record = records.iter().find(|(id, r)| *id == source && r.fields.contains_key(&field));
             let current = self.field(release, field)?;
-            match value {
+            match record.map(|(_, record)| (&record.fields[&field], record)) {
                 None => counts.none.push(release),
-                Some(value) if current.shown() == Some(value) => counts.already.push(release),
+                Some((value, _)) if current.shown() == Some(value) => {
+                    counts.already.push(release)
+                }
                 Some(_) if current.is_personal() => counts.own.push(release),
-                Some(value) => {
+                Some((value, record)) => {
                     counts.changes.push(release);
-                    picks.push((release, value.clone()));
+                    let raw = record.raw.get(&field).cloned();
+                    let imported = Some(value.clone());
+                    let value = FieldValue { imported, raw, source: Some(source), ..current };
+                    picks.push((release, value));
                 }
             }
         }
@@ -385,8 +390,10 @@ impl Catalog {
         Ok(self.value_choices(releases, field, source)?.0)
     }
 
-    /// Makes the source's value the one each game shows, as [`Catalog::choose_value`] does,
-    /// apart from games where the person has their own. One Undo takes it back.
+    /// Makes the source's value the one each game shows, apart from games where the person has
+    /// their own. It becomes the imported value, as if that source had given it, so it is no
+    /// choice of the person: it can run again, and imports can change it (D-121). The value it
+    /// replaces stays in its source's record. One Undo takes it back.
     pub fn choose_values_for(
         &self,
         releases: &[i64],
@@ -397,11 +404,8 @@ impl Catalog {
             let (counts, picks) = self.value_choices(releases, field, source)?;
             let mut before = Before::default();
             for (release, value) in picks {
-                let old = self.field(release, field)?;
-                let edited = (old.imported.as_deref() != Some(&value)).then_some(value);
-                let new = super::edits::FieldValue { edited, cleared: false, ..old.clone() };
-                self.put_field(release, field, &new)?;
-                before.fields.push((release, field, old));
+                before.fields.push((release, field, self.field(release, field)?));
+                self.put_field(release, field, &value)?;
             }
             self.remember("choose_for_games", &before)?;
             Ok(counts)
@@ -550,13 +554,15 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_sources_value_for_many_games_leaves_an_edit() {
+    fn choosing_a_sources_value_for_many_games_leaves_an_edit_and_keeps_the_original() {
         let (catalog, orbit) = orbit();
         let cache = catalog.field(orbit, Field::Genre).unwrap().source.unwrap();
         let card = catalog.add_source("es-de", None, "/card").unwrap();
         let details = details(Some(card), &[(Field::Genre, "Puzzle")]);
         let comet = catalog.add_release(&NewRelease { details, ..game("snes", "Comet") }).unwrap();
         let mut record = SourceEntry { key: "snes/comet".into(), ..SourceEntry::default() };
+        record.fields.insert(Field::Genre, "Puzzle".into());
+        catalog.keep_record(card, Some(comet), &record).unwrap();
         record.fields.insert(Field::Genre, "Action".into());
         catalog.keep_record(cache, Some(comet), &record).unwrap();
         let edited = catalog.add_release(&game("snes", "Edited")).unwrap();
@@ -576,7 +582,8 @@ mod tests {
         assert_eq!(catalog.choose_values_for(&games, Field::Genre, cache).unwrap(), expected);
         let genre = |id| catalog.field(id, Field::Genre).unwrap();
         assert_eq!(genre(comet).shown(), Some("Action"));
-        assert_eq!(genre(comet).imported.as_deref(), Some("Puzzle"), "the original stays");
+        let listed = catalog.value_alternatives(comet, Field::Genre).unwrap();
+        assert_eq!(listed[1].value, "Puzzle", "the original stays among the alternatives");
         assert_eq!(genre(edited).shown(), Some("Space"));
         undo(&catalog);
         assert_eq!(genre(comet).shown(), Some("Puzzle"));
@@ -620,4 +627,25 @@ mod tests {
         catalog.remove_value(id, Field::Genre, "Space").unwrap();
         assert_eq!(listed(&catalog), ["Shooter", "Action", "Arcade"]);
     }
+    #[test]
+    fn a_choice_for_many_games_is_no_own_choice_and_can_be_made_again() {
+        let (catalog, id) = orbit();
+        let other = |root: &str, genre: &str| {
+            let source = catalog.add_source("es-de", None, root).unwrap();
+            let mut record = SourceEntry { key: "snes/orbit".into(), ..SourceEntry::default() };
+            record.fields.insert(Field::Genre, genre.into());
+            catalog.keep_record(source, Some(id), &record).unwrap();
+            source
+        };
+        let (b, c) = (other("/b", "Puzzle"), other("/c", "Racing"));
+        catalog.choose_values_for(&[id], Field::Genre, b).unwrap();
+        let genre = catalog.field(id, Field::Genre).unwrap();
+        assert_eq!((genre.shown(), genre.is_personal()), (Some("Puzzle"), false));
+        let counts = catalog.preview_values_for(&[id], Field::Genre, c).unwrap();
+        assert_eq!((counts.changes, counts.own), (vec![id], vec![]));
+        let listed: Vec<String> = values(&catalog, id).into_iter().map(|(v, ..)| v).collect();
+        assert!(listed.contains(&"Action".to_string()), "the cache's value stays: {listed:?}");
+    }
+
+
 }
