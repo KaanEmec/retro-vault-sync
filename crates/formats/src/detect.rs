@@ -115,8 +115,15 @@ pub fn choose(mut found: Vec<Found>, fits: impl Fn(&Found) -> bool) -> (Found, V
     let is_launcher = |one: &Found| one.product != "folders" && !is_own(one, &all);
     let first = found.iter().position(|one| is_launcher(one) && fits(one)).unwrap_or(0);
     let chosen = found.remove(first);
-    found.retain(is_launcher);
-    (chosen, found)
+    let mut others: Vec<Found> = Vec::new();
+    for one in found.into_iter().filter(is_launcher) {
+        // One place that fits two names, such as ArkOS and dArkOS, isn't two launchers.
+        let is_same = |other: &Found| other.root == one.root && other.evidence == one.evidence;
+        if !is_same(&chosen) && !others.iter().any(is_same) {
+            others.push(one);
+        }
+    }
+    (chosen, others)
 }
 
 /// Folders directly below, without links and hidden ones.

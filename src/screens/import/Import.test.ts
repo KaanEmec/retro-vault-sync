@@ -133,9 +133,9 @@ describe('source', () => {
     const { user, api } = await arrive('/Volumes/SHARED CARD')
     expect(screen.getByText('1 system, 3 games · ES-DE 3.4.0')).toBeVisible()
     const others = within(screen.getByRole('group', { name: 'Other launchers here' }))
-    expect(others.getByText('MinUI was recognised here too')).toBeVisible()
+    expect(others.getByText('Also recognised here: MinUI')).toBeVisible()
     // One that the app can't read is named and has nothing to click.
-    expect(others.getByText('RetroArch was recognised here too')).toBeVisible()
+    expect(others.getByText('Also recognised here: RetroArch')).toBeVisible()
     expect(others.getAllByRole('button')).toHaveLength(1)
 
     const scanSource = vi.spyOn(api, 'scanSource')
@@ -145,7 +145,7 @@ describe('source', () => {
     const request = { path: '/Volumes/SHARED CARD', mediaPath: null, library }
     expect(scanSource).toHaveBeenLastCalledWith(request)
     expect(button('Read ES-DE instead')).toBeVisible()
-    expect(screen.queryByText('MinUI was recognised here too')).toBeNull()
+    expect(screen.queryByText('Also recognised here: MinUI')).toBeNull()
 
     // Another reading of the same source keeps the launcher, and another source forgets it.
     wizard.setMediaPath('/Games/Covers')
@@ -173,6 +173,25 @@ describe('source', () => {
     await user.click(button('Read MinUI in Handheld instead'))
     await what('SHARED CARD')
     expect(screen.getByText('1 system, 1 game · MinUI')).toBeVisible()
+  })
+
+  test('when the chosen launcher is gone, the page says so and offers the one that is left', async () => {
+    const message = 'MinUI is no longer in /Volumes/SHARED CARD.'
+    const root = '/Volumes/SHARED CARD'
+    const others = [{ product: 'es-de', name: 'ES-DE', root, place: null, canRead: true }]
+    const { user } = await arrive(root, (_, api) => {
+      const { scanSource } = api
+      api.scanSource = async (request) => {
+        if (request.library?.product === 'minui') throw { kind: 'source_changed', message, others }
+        return scanSource(request)
+      }
+    })
+    await user.click(button('Read MinUI instead'))
+    await heading('This source has changed')
+    expect(screen.getByText(new RegExp(message))).toBeVisible()
+    await user.click(button('Read ES-DE instead'))
+    await what('SHARED CARD')
+    expect(screen.getByText('1 system, 3 games · ES-DE 3.4.0')).toBeVisible()
   })
 
   test('reading says what it found so far', async () => {

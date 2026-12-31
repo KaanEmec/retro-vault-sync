@@ -28,6 +28,8 @@ export interface ApiError {
     | 'source_in_vault'
     /** A folder that the source's settings name isn't here. `folder` has the question. */
     | 'source_folder_missing'
+    /** The chosen launcher is no longer in the source. The message names it. */
+    | 'source_changed'
   message: string
   folder?: FolderQuestion
   /** With a problem of a source: the other launchers in its folder, to read instead. */

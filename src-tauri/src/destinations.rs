@@ -88,8 +88,11 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         _ => Some(drive_of(&path)?),
     };
     let found = drive.as_ref().map(|_| {
-        // One that the app can write is proposed before one that it only recognises.
-        detect::choose(detect::detect(&path), |found| !found.targets.is_empty())
+        let found = detect::detect(&path);
+        // One that the app can write is proposed before one that it only recognises, but one
+        // in another folder doesn't make this folder its own.
+        let root = found.first().map(|first| first.root.clone());
+        detect::choose(found, |one| !one.targets.is_empty() && Some(&one.root) == root.as_ref())
     });
     let found = found.filter(|(found, _)| found.product != "folders");
     let is_unsupported = found.as_ref().is_some_and(|(found, _)| found.targets.is_empty());
@@ -100,7 +103,7 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         };
         let target = found.targets.iter().find(runs_here).or(found.targets.first())?.clone();
         Some(Detected {
-            others: OtherLibrary::beside(&found, others),
+            others: OtherLibrary::beside(&found.root, others),
             target_id: target,
             name: found.name,
             version: found.version,

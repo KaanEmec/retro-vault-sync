@@ -3,7 +3,7 @@ use engine::Error;
 use formats::detect::Found;
 use serde::Serialize;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
@@ -32,9 +32,10 @@ pub struct OtherLibrary {
 }
 
 impl OtherLibrary {
-    pub fn beside(chosen: &Found, others: Vec<Found>) -> Vec<OtherLibrary> {
+    /// `root` is the folder of the one that is read or proposed.
+    pub fn beside(root: &Path, others: Vec<Found>) -> Vec<OtherLibrary> {
         let others = others.into_iter().map(|other| OtherLibrary {
-            place: (other.root != chosen.root).then(|| place_name(&other.root)),
+            place: (other.root != root).then(|| place_name(&other.root)),
             product: other.product,
             name: other.name,
             root: other.root,

@@ -28,6 +28,11 @@ fn games_of_es_de(card: &Path, folder: &Path) {
     write(card, "ES-DE/settings/es_settings.xml", settings.as_bytes());
 }
 
+fn playnite(folder: &Path) {
+    write(folder, "library/database.json", b"");
+    write(folder, "library/games.db", b"");
+}
+
 fn reading(card: &Path, product: &str) -> ScanRequest {
     let library = Library { product: product.into(), root: card.into() };
     ScanRequest { library: Some(library), ..request(card) }
@@ -57,10 +62,11 @@ fn a_card_with_two_launchers_names_the_other_one_and_reads_the_chosen_one() {
     assert_eq!((&*plan.source.origin.product, plan.new_games), ("es-de", 3));
     assert_eq!(names(&plan.source.others), ["MinUI"]);
 
-    // The other card in the reader has no ES-DE.
+    // The other card in the reader has no ES-DE, and MinUI can be read instead.
     std::fs::remove_dir_all(card.join("ES-DE")).unwrap();
     let error = scan_source(&desk.app, reading(&card, "es-de")).unwrap_err();
-    assert_eq!(error.kind, "source_unreadable");
+    assert_eq!((error.kind, names(&error.others)), ("source_changed", vec!["MinUI"]));
+    assert!(error.others[0].place.is_none(), "{error:?}");
     assert!(error.message.starts_with("ES-DE is no longer in"), "{error:?}");
     assert!(desk.scan("card").source.others.is_empty());
 }
@@ -84,7 +90,7 @@ fn launchers_in_folders_of_their_own_are_named_with_their_folder() {
 fn a_launcher_that_cannot_be_read_is_named_and_the_readable_one_is_read() {
     let signs: [(&str, &[&str]); 2] = [
         ("RetroArch", &["retroarch.cfg", "playlists/Orbit.lpl"]),
-        ("LaunchBox", &["Data/Platforms.xml", "Data/Platforms/Orbit.xml"]),
+        ("Playnite", &["library/database.json", "library/games.db"]),
     ];
     for (name, files) in signs {
         let desk = Desk::new();
@@ -104,15 +110,14 @@ fn a_launcher_that_cannot_be_read_is_named_and_the_readable_one_is_read() {
 fn a_launcher_alone_that_cannot_be_read_is_the_same_at_every_import() {
     let desk = Desk::new();
     let card = desk.path("card");
-    write(&card, "Data/Platforms.xml", b"");
-    write(&card, "Data/Platforms/Orbit.xml", b"");
+    playnite(&card);
     write(&card, "gb/Tide (World).gb", &rom::gb(7));
     let read = || {
         let source = desk.scan("card").source;
         (source.origin.product_name, source.support, source.others.len())
     };
     let first = read();
-    assert_eq!(first, ("LaunchBox".into(), "games_only", 0));
+    assert_eq!(first, ("Playnite".into(), "games_only", 0));
     is_done(&desk.import("card", Some("vault")));
     assert_eq!(read(), first);
 }
@@ -166,16 +171,23 @@ fn an_export_names_the_other_launchers_of_the_card() {
     assert_eq!((&*detected.target_id, names(&detected.others)), ("minui", vec!["ES-DE"]));
     check("Detected", &detected);
 
-    // LaunchBox can't be written, but ES-DE beside it can.
+    // Playnite can't be written, but ES-DE beside it can.
     let shelf = desk.path("shelf");
     library(&shelf);
     games_of_es_de(&shelf, &shelf.join("ROMs"));
-    write(&shelf, "Data/Platforms.xml", b"");
-    write(&shelf, "Data/Platforms/Orbit.xml", b"");
+    playnite(&shelf);
     let place = seen("shelf");
     let detected = place.detected.unwrap();
-    assert_eq!((&*detected.name, names(&detected.others)), ("ES-DE", vec!["LaunchBox"]));
+    assert_eq!((&*detected.name, names(&detected.others)), ("ES-DE", vec!["Playnite"]));
     assert_eq!(place.problem, None);
+
+    // ES-DE in a folder of its own doesn't make the shelf around it a place for an export.
+    let computer = desk.path("other/Computer");
+    playnite(&desk.path("other"));
+    library(&computer);
+    games_of_es_de(&computer, &computer.join("ROMs"));
+    let place = seen("other");
+    assert_eq!((place.problem, place.detected.is_none()), (Some("unsupported"), true));
 
     let single = desk.path("single");
     library(&single);
@@ -197,4 +209,16 @@ fn a_target_that_the_person_picks_is_recognised_behind_the_proposed_one() {
     let plan = plan_export(&desk.app, everything(&desk, "onion", "card")).unwrap();
     let notices = serde_json::to_string(&plan.notices).unwrap();
     assert!(notices.contains("0.0.7"), "{notices}");
+}
+
+#[test]
+fn recalbox_with_its_own_emulationstation_can_be_imported() {
+    let desk = Desk::new();
+    let card = desk.path("card");
+    write(&card, "system/recalbox.conf", b"");
+    write(&card, "system/.emulationstation/es_systems.cfg", b"<systemList/>");
+    write(&card, "roms/snes/Orbit.sfc", &rom::gb(7));
+    let plan = desk.scan("card");
+    assert_eq!((&*plan.source.origin.product, plan.new_games), ("recalbox", 1));
+    assert!(plan.source.others.is_empty());
 }

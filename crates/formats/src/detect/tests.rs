@@ -261,12 +261,12 @@ fn a_folder_with_artwork_comes_after_the_one_with_games() {
 }
 
 #[test]
-fn launchbox_is_recognised_but_cannot_be_read() {
-    let library = library(signs_of("launchbox"));
+fn playnite_is_recognised_but_cannot_be_read() {
+    let library = library(signs_of("playnite"));
     let found = first(library.path());
     assert!(!found.can_read && found.targets.is_empty());
     let error = read::read(&found).unwrap_err();
-    assert_eq!(error.to_string(), "LaunchBox is recognised, but the app can't read it yet");
+    assert_eq!(error.to_string(), "Playnite is recognised, but the app can't read it yet");
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn of_two_launchers_one_is_taken_and_the_other_is_named() {
 
 #[test]
 fn a_launcher_that_cannot_be_read_gives_way_to_one_that_can() {
-    for other in ["retroarch", "launchbox"] {
+    for other in ["retroarch", "playnite"] {
         let card = library(signs_of("es-de"));
         add(card.path(), signs_of(other));
         let (taken, others) = readable(card.path());
@@ -374,6 +374,35 @@ fn a_folder_with_one_launcher_has_no_others() {
     let card = library(&["system/recalbox.conf", "roms/snes/gamelist.xml", "roms/snes/Orbit.sfc"]);
     let (taken, others) = readable(card.path());
     assert_eq!((&*taken.product, products(&others)), ("recalbox", vec![]));
+    // The settings of a firmware's own EmulationStation.
+    for (firmware, settings) in [
+        ("recalbox", &["system/recalbox.conf"][..]),
+        ("batocera", &["system/batocera.conf"]),
+        ("knulli", &["system/knulli.conf", "system/batocera.conf"]),
+    ] {
+        let card = library(&["system/.emulationstation/es_systems.cfg", "roms/snes/Orbit.sfc"]);
+        add(card.path(), settings);
+        let (taken, others) = readable(card.path());
+        assert_eq!((&*taken.product, products(&others)), (firmware, vec![]));
+    }
+    let folders = ["thumbnails/", "savefiles/", "savestates/", "remappings/"];
+    let card = library(&folders);
+    add(card.path(), signs_of("retroarch"));
+    let (taken, others) = readable(card.path());
+    assert_eq!((&*taken.product, products(&others)), ("lakka", vec![]));
     let shelf = library(&["Shelf/Voyage.m3u"]);
     assert_eq!(readable(shelf.path()).0.product, "folders");
+}
+
+#[test]
+fn one_place_that_fits_two_names_is_not_two_launchers() {
+    let drives = tempfile::tempdir().unwrap();
+    let card = drives.path().join("EASYROMS");
+    add(&card, &["bios/", "psx/"]);
+    let (taken, others) = readable(&card);
+    assert_eq!((&*taken.product, products(&others)), ("arkos", vec![]));
+    // Neither when another launcher is taken.
+    add(&card, signs_of("es-de"));
+    let (_, others) = choose(detect(&card), |found| found.product == "es-de");
+    assert_eq!(products(&others), ["arkos"]);
 }

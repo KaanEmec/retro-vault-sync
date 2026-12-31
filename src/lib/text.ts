@@ -129,6 +129,7 @@ const errors: Partial<Record<ApiError['kind'], string>> = {
   drive_offline: 'The drive is not connected',
   destination_offline: 'The drive is not connected',
   vault_missing: 'There is no vault in this folder',
+  source_changed: 'This source has changed',
 }
 
 export const text = {
@@ -713,7 +714,7 @@ export const text = {
       version ? `${product} ${version}` : product,
     evidence: (...evidence: string[]) => `Recognised by ${evidence.join(', ')}`,
     others: 'Other launchers here',
-    other: (other: OtherLibrary) => `${launcher(other)} was recognised here too`,
+    other: (other: OtherLibrary) => `Also recognised here: ${launcher(other)}`,
     otherText: (other: OtherLibrary) =>
       other.canRead
         ? 'Its game lists, favourites and artwork are not part of this reading.'

@@ -363,12 +363,14 @@ fn recognise(app: &App, request: &ScanRequest) -> Result<(Found, Vec<OtherLibrar
     let wanted = match (&request.library, app.vault()) {
         (Some(Library { product, root }), _) => {
             let is_wanted = |one: &Found| one.product == *product && one.root == *root;
-            let gone = || {
+            let Some(wanted) = launchers.iter().position(is_wanted) else {
                 let name = detect::product_name(product).unwrap_or(product);
                 let text = format!("{name} is no longer in {}.", root.display());
-                ApiError::new("source_unreadable", text)
+                launchers.retain(|one| one.product != "folders");
+                let others = OtherLibrary::beside(root, launchers);
+                return Err(ApiError { others, ..ApiError::new("source_changed", text) });
             };
-            launchers.iter().position(is_wanted).ok_or_else(gone)?
+            wanted
         }
         (None, Ok(vault)) if launchers.len() > 1 => {
             engine_import::imported_last(path, &launchers, &vault)?.unwrap_or(0)
@@ -376,7 +378,7 @@ fn recognise(app: &App, request: &ScanRequest) -> Result<(Found, Vec<OtherLibrar
         _ => 0,
     };
     let found = launchers.remove(wanted);
-    let others = OtherLibrary::beside(&found, launchers);
+    let others = OtherLibrary::beside(&found.root, launchers);
     Ok((found, others))
 }
 
