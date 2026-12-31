@@ -7,6 +7,7 @@
   import Tick from '../../parts/Tick.svelte'
   import { firstBlocker } from './blockers'
   import GameLists from './GameLists.svelte'
+  import ListReview from './ListReview.svelte'
   import Summary from './Summary.svelte'
   import Systems from './Systems.svelte'
   import { task } from './task.svelte'
@@ -66,7 +67,11 @@
   {/if}
   <div class="split">
     <div>
-      <Systems />
+      {#if task.list === null}
+        <Systems />
+      {:else if plan}
+        <ListReview {plan} />
+      {/if}
       {#if plan}
         <section class="part">
           <div class="kicker">{text.export.media}</div>
