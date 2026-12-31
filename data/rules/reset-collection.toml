@@ -1,0 +1,55 @@
+# The export root is the shared storage or the memory card. In RESET Collection a person adds each
+# console and chooses its folder, so the folders have the names that ES-DE uses.
+# The export writes no `.nomedia`: the app finds pictures through Android's list of media, and such a
+# file hides them from it.
+# Nothing says that it looks into subfolders, so all games lie directly in the console folder.
+id = "reset-collection"
+name = "RESET Collection"
+product = "reset-collection"
+writer = "folders"
+runs_on = ["android"]
+version = "2.0"
+sources = [
+  "https://github.com/ResetCollection/support/wiki/Fix-if-images-are-not-showing-on-Android-11-and-above",
+  "https://github.com/ResetCollection/support/wiki",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "vault"
+file_systems = ["exFAT", "FAT32"]
+steps = [
+  "In RESET Collection, add each console and choose its folder, such as ROMs/psx.",
+]
+help = [
+  "A game is named after its file. Titles and other details stay in the vault.",
+  "Pictures missing? Delete the file .nomedia in Pictures/reset_collection, then restart the device. The gallery shows the pictures then too.",
+  "Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether RESET Collection looks into subfolders.",
+  "Whether it shows each disc of a game beside its playlist.",
+  "Whether it finds artwork by itself.",
+  "Which file types it shows.",
+  "The format of its library and of its backups.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+subfolders = false

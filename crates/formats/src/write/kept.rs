@@ -6,6 +6,7 @@ use crate::attract;
 use crate::gamelist::{self, Dialect};
 use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field};
+use crate::pegasus;
 use crate::rules::{Target, Writer};
 use crate::steam_srm;
 
@@ -49,6 +50,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
         Writer::AttractMode if field != Field::Description => {
             attract::read_value(field, &attract::shown_value(field, value))
         }
+        Writer::Pegasus => pegasus::shown(field, value),
         Writer::Minui
         | Writer::Muos
         | Writer::Playlist

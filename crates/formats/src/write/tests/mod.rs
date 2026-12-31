@@ -4,6 +4,7 @@ mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod pegasus;
 mod recalbox_write;
 
 use super::*;
