@@ -5,7 +5,7 @@
 # inside  products that contain this one, so it isn't a library of its own
 # places  more folders below the root that belong to the product, besides those in its signs and
 #         rule file. Without either, everything below the root does
-# weak    only counts when no other product was recognised
+# weak    only counts when no other product was recognised, unless a sign with `strong = true` fits
 
 [[product]]
 id = "launchbox"

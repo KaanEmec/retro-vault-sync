@@ -81,17 +81,30 @@ release_date = { name = "release" }
 rating = { name = "rating" }
 description = { name = "description" }
 
+# The search stops at the first sign that fits, so the strong ones come first.
 [[detect]]
-all = ["roms/*/metadata.pegasus.txt"]
+all = ["AppData/Local/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+[[detect]]
+all = [".config/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+[[detect]]
+all = ["Library/Preferences/pegasus-frontend/game_dirs.txt"]
+strong = true
+
+# A portable one has its program or `portable.txt` beside its settings.
+[[detect]]
+all = ["config/game_dirs.txt", "pegasus-fe*"]
+strong = true
+
+[[detect]]
+all = ["config/game_dirs.txt", "portable.txt"]
+strong = true
 
 [[detect]]
 all = ["config/game_dirs.txt"]
 
 [[detect]]
-all = ["AppData/Local/pegasus-frontend/game_dirs.txt"]
-
-[[detect]]
-all = [".config/pegasus-frontend/game_dirs.txt"]
-
-[[detect]]
-all = ["Library/Preferences/pegasus-frontend/game_dirs.txt"]
+all = ["roms/*/metadata.pegasus.txt"]

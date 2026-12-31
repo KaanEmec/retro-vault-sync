@@ -79,8 +79,10 @@ release_date = { name = "release" }
 rating = { name = "rating" }
 description = { name = "description" }
 
-[[detect]]
-all = ["roms/*/metadata.pegasus.txt"]
-
+# The search stops at the first sign that fits, so the strong one comes first.
 [[detect]]
 all = ["pegasus-frontend/game_dirs.txt"]
+strong = true
+
+[[detect]]
+all = ["roms/*/metadata.pegasus.txt"]

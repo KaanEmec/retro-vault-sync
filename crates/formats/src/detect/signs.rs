@@ -67,6 +67,7 @@ impl Probe {
         }
         let file = sign.version_file.as_ref().and_then(|file| self.find(root, file));
         let version = file.and_then(|file| version(&root.join(file)));
+        found.is_weak &= !sign.strong;
         found.version = found.version.take().or(version).or_else(|| sign.version.clone());
         for path in evidence {
             if !found.evidence.contains(&path) {

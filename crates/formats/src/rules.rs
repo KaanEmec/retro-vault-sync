@@ -296,6 +296,9 @@ pub struct Sign {
     /// What the sign alone says about the version, such as `2606 or later`.
     #[serde(default)]
     pub version: Option<String>,
+    /// Only this program leaves it, so its product counts beside another one although it is weak.
+    #[serde(default)]
+    pub strong: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

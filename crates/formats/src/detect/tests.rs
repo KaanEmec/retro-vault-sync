@@ -148,6 +148,38 @@ fn pegasus_is_known_by_its_lists_and_its_settings() {
     }
 }
 
+/// A metadata file can be left from anything, and an export for Pegasus makes one. Its settings
+/// are there only where Pegasus is.
+#[test]
+fn pegasus_beside_another_launcher_is_named_only_for_its_settings() {
+    let beside = |other: &str, paths: &[&str]| {
+        let card = library(signs_of(other));
+        add(card.path(), &["roms/snes/metadata.pegasus.txt"]);
+        add(card.path(), paths);
+        let (taken, others) = readable(card.path());
+        (taken.product, Vec::from_iter(others.into_iter().map(|one| one.product)))
+    };
+    let pegasus = || vec!["pegasus".to_string()];
+    for settings in [
+        &["pegasus-frontend/game_dirs.txt"][..],
+        &[".config/pegasus-frontend/game_dirs.txt"],
+        &["AppData/Local/pegasus-frontend/game_dirs.txt"],
+        &["Library/Preferences/pegasus-frontend/game_dirs.txt"],
+        &["config/game_dirs.txt", "portable.txt"],
+        &["config/game_dirs.txt", "pegasus-fe.exe"],
+    ] {
+        assert_eq!(beside("es-de", settings), ("es-de".into(), pegasus()), "{settings:?}");
+        // RetroArch's folder can't be read, and Pegasus can.
+        let expected = ("pegasus".into(), vec!["retroarch".into()]);
+        assert_eq!(beside("retroarch", settings), expected, "{settings:?}");
+    }
+    // Any program can have a file of this name in a folder `config`.
+    for nothing in [&[][..], &["config/game_dirs.txt"]] {
+        assert_eq!(beside("es-de", nothing), ("es-de".into(), vec![]), "{nothing:?}");
+        assert_eq!(beside("retroarch", nothing), ("retroarch".into(), vec![]), "{nothing:?}");
+    }
+}
+
 #[test]
 fn a_drive_name_identifies_a_card() {
     for (volume, expected) in [
