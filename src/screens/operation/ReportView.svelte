@@ -11,6 +11,7 @@
   import Losses from '../../parts/Losses.svelte'
   import Notice from '../../parts/Notice.svelte'
   import { task } from '../export/task.svelte'
+  import RememberReport from './RememberReport.svelte'
   import SaveReport from './SaveReport.svelte'
   import { headline, isPartial } from './headline'
 
@@ -147,6 +148,9 @@
     {/if}
   </section>
 
+  {#if !isImport && report.request && ['done', 'partial'].includes(operation.state)}
+    <RememberReport {report} />
+  {/if}
   {#if report.undo === 'possible'}
     <Notice icon="undo" title={text.operation.undoLine} text={text.operation.undoLineText}>
       {#snippet action()}

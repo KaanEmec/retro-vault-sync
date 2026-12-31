@@ -155,6 +155,13 @@ pub(super) fn draft(
         }
     }
 
+    let marked = match records.token() {
+        Some(token) => catalog.with_token(token)?,
+        None => None,
+    };
+    let drive = &drives[0].identity.volume;
+    let is_copy = marked.is_some_and(|found| !found.is_at(&request.root, drive));
+
     let (losses, covers) = losses.finish();
     let mut plan = Plan {
         target: followed,
@@ -179,6 +186,7 @@ pub(super) fn draft(
         kept_in_lists: HashMap::new(),
         switch: None,
         unnoted: 0,
+        is_copy,
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();

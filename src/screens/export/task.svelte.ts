@@ -3,6 +3,7 @@
 
 import { api } from '../../lib/api'
 import { app, everyGame, type Place } from '../../lib/app.svelte'
+import { folderName } from '../../lib/format'
 import { errorText, text } from '../../lib/text'
 import type * as T from '../../lib/types'
 
@@ -78,7 +79,48 @@ class ExportTask {
   private watching = false
   private games: { library: T.LibrarySummary | null; systems: Map<number, string> } | null = null
 
+  /** Remembered destinations. `null` until the engine answered. */
+  remembered = $state.raw<T.Remembered[] | null>(null)
+  /** The remembered destination that step 1 shows, or whose update is under review. */
+  rememberedId = $state<number | null>(null)
+  /** A one-time export of another app goes to the place of `rememberedId`, to be added there. */
+  otherApp = $state(false)
+  /** The review is the update of `rememberedId`, with the destination's own games. */
+  updating = $state(false)
+  /** What came back before the review of the update, and whether it was undone. */
+  back = $state.raw<T.ChangesBack | null>(null)
+  backUndone = $state(false)
+  /** Games no longer chosen whose files the person agreed to remove. */
+  remove = $state.raw<number[]>([])
+  /** What step 1 says after Forget or a move. */
+  said = $state<string | null>(null)
+  /** Which dialog about the remembered destination is open. */
+  dialog = $state<'forget' | 'card' | 'twin' | 'move' | null>(null)
+  /** Where the mark of the chosen remembered destination was found, for `twin`. */
+  twin = $state('')
+  /** The update as the engine planned it first. The ticks change its games. */
+  private base: T.ExportRequest | null = null
+  /** The ticks before an update, for the way back. */
+  private before: Record<string, Ticks> | null = null
+
   target = $derived(this.targets.find((target) => target.id === this.targetId))
+  chosenRemembered = $derived(
+    this.remembered?.find((one) => one.id === this.rememberedId && !this.otherApp) ?? null,
+  )
+  /** The remembered destination at the chosen place. */
+  rememberedHere = $derived(this.remembered?.find((one) => one.path === this.path) ?? null)
+  /** The place is remembered, but the card there has no record of this vault. */
+  isBlankHere = $derived(this.rememberedHere?.card === 'no_record')
+  /** D-115: an app that a remembered place has is updated there, not exported once. A card
+   *  without the destination's record there gets an export once. */
+  hasApp = $derived(
+    Boolean(
+      this.target &&
+      !this.isBlankHere &&
+      this.rememberedHere?.card !== 'no_mark' &&
+      this.rememberedHere?.apps.some((id) => this.isProduct(id)),
+    ),
+  )
   /** Why nothing can go to this place. */
   refusal = $derived.by(() => {
     if (!this.destination) return null
@@ -91,7 +133,7 @@ class ExportTask {
   apart = $derived(this.folders?.filter((folder) => folder.isApart) ?? [])
   isSplit = $derived(this.apart.length > 0)
   chosen = $derived(
-    Boolean(this.target && this.destination && !this.refusal) &&
+    Boolean(this.target && this.destination && !this.refusal && !this.hasApp) &&
       this.picked === this.seen &&
       (this.folders?.every((folder) => !folder.problem) ?? false),
   )
@@ -134,6 +176,9 @@ class ExportTask {
   private reset(place: ExportPlace) {
     this.place = place
     this.step = 'destination'
+    this.rememberedId = this.back = this.base = this.before = this.said = this.dialog = null
+    this.otherApp = this.updating = false
+    this.remove = []
     this.way = this.path = this.destination = this.product = this.targetId = null
     this.folders = this.picked = null
     this.leftOut = []
@@ -158,14 +203,26 @@ class ExportTask {
   /** Looks again which drives are there, and at the chosen place. */
   async look() {
     try {
-      ;[this.drives, this.targets] = await Promise.all([api.drives(), api.exportTargets()])
+      ;[this.drives, this.targets, this.remembered] = await Promise.all([
+        api.drives(),
+        api.exportTargets(),
+        api.rememberedDestinations(),
+      ])
       if (this.path) await this.inspect(this.path)
     } catch (error) {
       app.fail(error)
     }
   }
 
-  async choose(way: Way, path: string) {
+  /** `isCopy`: the person said that the card there is none of the remembered ones. */
+  async choose(way: Way, path: string, isCopy = false) {
+    const here = this.remembered?.find((one) => one.path === path)
+    const once = this.otherApp && here && this.rememberedId === here.id
+    if (!once && !isCopy && (await this.openedByMark(path, here))) return
+    // Anything else goes to a remembered place once.
+    this.otherApp = Boolean(here)
+    this.rememberedId = here?.id ?? null
+    this.said = null
     this.way = way
     if (path !== this.path) {
       this.path = path
@@ -241,8 +298,221 @@ class ExportTask {
   }
 
   async changeDestination() {
+    if (this.updating && this.planning && !this.base) this.stopUpdate()
+    if (this.updating) this.leaveUpdate()
     this.step = 'destination'
     await this.look()
+  }
+
+  // -------------------------------------------------------------- Remembered destinations
+
+  /** D-115: a card that carries the mark of a remembered destination opens its update, wherever
+   *  it is mounted now, such as at a new drive letter. Another drive with that mark may be a
+   *  clone, so the person is asked before the destination moves there. A card at a remembered
+   *  place that only looks like it, such as one with an older mark, opens it too, so that the
+   *  person is asked. Any other card gets a one-time export. */
+  private async openedByMark(path: string, here: T.Remembered | null | undefined) {
+    let known: T.KnownPlace
+    try {
+      known = await api.recogniseDestination(path)
+    } catch {
+      // Not connected, or it can't be read: the place says why once it is chosen.
+      return false
+    }
+    const id = known.destinationId
+    if (known.found === 'remembered' && id !== null) {
+      const found = this.remembered?.find((one) => one.id === id)
+      if (found && found.path !== path) {
+        let stayed: string[]
+        try {
+          stayed = await api.moveDestinationHere(id, path)
+        } catch (error) {
+          app.fail(error)
+          return true
+        }
+        await this.look()
+        this.chooseRemembered(id)
+        this.said = this.moved(text.remembered.movedTo(found.name, this.placeName(path)), stayed)
+        return true
+      }
+      this.chooseRemembered(id)
+      return true
+    }
+    if (known.found === 'twin' && id !== null) {
+      this.chooseRemembered(id)
+      this.askTwin(path)
+      return true
+    }
+    if (known.found === 'copy' && here && id === here.id) {
+      this.chooseRemembered(id)
+      return true
+    }
+    return false
+  }
+
+  /** Says where a destination is now, and which folders of its apps stayed behind. */
+  private moved(said: string, stayed: string[]) {
+    return stayed.length ? `${said} ${text.remembered.stayed(stayed.join(', '))}` : said
+  }
+
+  private askTwin(path: string) {
+    this.twin = path
+    this.dialog = 'twin'
+  }
+
+  /** Asks whether the card at the place of the chosen remembered destination is its card. */
+  private askCard() {
+    const { card, path } = this.chosenRemembered!
+    if (card === 'other_drive') this.askTwin(path)
+    else this.dialog = 'card'
+  }
+
+  chooseRemembered(id: number) {
+    this.rememberedId = id
+    this.otherApp = false
+    this.said = null
+    this.way = this.path = this.destination = null
+    this.chooseTarget(null)
+  }
+
+  /** "It's a copy": it gets a one-time export, and the remembered destination stays. */
+  async exportToCopy() {
+    const path = this.twin
+    this.dialog = null
+    await this.choose(this.wayTo(path), path, true)
+  }
+
+  private wayTo(path: string): Way {
+    return this.drives.some((drive) => drive.path === path) ? 'drive' : 'folder'
+  }
+
+  /** A one-time export of another app to the chosen remembered place, which its report adds. */
+  async exportOtherApp() {
+    const { path } = this.chosenRemembered!
+    this.otherApp = true
+    await this.choose(this.wayTo(path), path)
+  }
+
+  /** A card written before marks gets one export of its first app, and its report asks. */
+  async exportOnce() {
+    const [first] = this.chosenRemembered!.apps
+    await this.exportOtherApp()
+    this.chooseTarget(this.targets.find((target) => target.id === first) ?? null)
+  }
+
+  private isProduct(id: string) {
+    return this.targets.find((target) => target.id === id)?.product === this.target?.product
+  }
+
+  /** The name of the card or folder at a place. */
+  placeName(path: string) {
+    return this.drives.find((drive) => drive.path === path)?.name ?? folderName(path)
+  }
+
+  /** Reviews the update of the chosen remembered destination: what came back first, then its own
+   *  games, which the person may change for this and later updates (D-116). */
+  async reviewUpdate() {
+    const id = this.rememberedId!
+    if (['other_mark', 'other_drive'].includes(this.chosenRemembered!.card)) {
+      this.askCard()
+      return
+    }
+    this.before ??= this.ticks
+    this.updating = true
+    this.step = 'review'
+    this.backUndone = false
+    this.remove = []
+    this.plan = this.sum = this.plannedSum = this.problem = this.back = this.base = null
+    this.forgetAnswers()
+    this.planning = true
+    try {
+      const plan = await api.planUpdate(id)
+      if (!this.updating || this.rememberedId !== id) return
+      const { request } = plan
+      this.base = request
+      this.back = plan.update?.changesBack ?? null
+      this.path = request.path
+      this.targetId = request.targetId
+      this.product = this.target?.product ?? null
+      this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
+      this.gameLists = request.gameLists ?? []
+      this.ticks = await this.scopeTicks(request.scope)
+      this.plan = plan
+    } catch (error) {
+      const { kind } = error as T.ApiError
+      if (kind === 'cancelled' || kind === 'other_card') {
+        await this.changeDestination()
+        if (kind === 'other_card' && this.chosenRemembered) this.askCard()
+      } else if (this.updating) {
+        this.problem = errorText(error)
+      }
+    } finally {
+      this.planning = false
+    }
+  }
+
+  private leaveUpdate() {
+    this.updating = false
+    this.base = this.back = this.plan = this.problem = null
+    this.way = this.path = this.destination = null
+    this.chooseTarget(null)
+    this.leftOut = []
+    this.gameLists = this.place?.list ? [this.place.list] : []
+    if (this.before) this.ticks = this.before
+    this.before = null
+  }
+
+  /** Stops bringing changes back. Nothing was planned yet. */
+  stopUpdate() {
+    api.cancelTask('update').catch((error) => app.fail(error))
+  }
+
+  tickRemove(game: number, on: boolean) {
+    this.remove = on ? [...this.remove, game] : this.remove.filter((other) => other !== game)
+    this.changedChoice()
+  }
+
+  /** Takes back what came back, as one change. Refused once another change came after it. */
+  async undoBack() {
+    const change = this.back?.change
+    if (change == null) return
+    try {
+      await api.undoChangesBack(change)
+      this.backUndone = true
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  async forget() {
+    const { id, name, path } = this.chosenRemembered!
+    try {
+      await api.forgetDestination(id)
+      this.dialog = this.rememberedId = null
+      await this.look()
+      this.said = text.remembered.forgotten(name, this.placeName(path))
+    } catch (error) {
+      app.fail(error)
+    }
+  }
+
+  /** "This is the card": the remembered destination is at `path` from now on. An answer about
+   *  its own place opens the review. */
+  async moveHere(path: string) {
+    const { id, name, path: before } = this.chosenRemembered!
+    try {
+      const stayed = await api.moveDestinationHere(id, path)
+      this.dialog = null
+      await this.look()
+      const said =
+        path === before
+          ? text.remembered.fromNow(name, this.placeName(path))
+          : text.remembered.movedTo(name, this.placeName(path))
+      this.said = this.moved(said, stayed)
+      if (path === before) await this.reviewUpdate()
+    } catch (error) {
+      app.fail(error)
+    }
   }
 
   // -------------------------------------------------------------- Games and media
@@ -434,26 +704,40 @@ class ExportTask {
     this.changedChoice()
   }
 
-  private request(): T.ExportRequest {
+  private scope(): T.ExportScope {
     const all = Object.entries(this.ticks)
     const whole = all.filter(([, ticks]) => ticks.whole)
     const parts = all.filter(([, ticks]) => !ticks.whole)
+    return {
+      systems: whole.map(([system]) => system),
+      added: parts.flatMap(([, ticks]) => [...ticks.except]),
+      removed: whole.flatMap(([, ticks]) => [...ticks.except]),
+    }
+  }
+
+  private request(): T.ExportRequest {
+    const chosen = {
+      scope: this.scope(),
+      media: kinds.filter((kind) => !this.leftOut.includes(kind)),
+      answers: this.answers,
+      acceptedRisks: this.acceptedRisks,
+      gameLists: this.gameLists,
+      switchOnLists: this.switchOnLists,
+    }
+    if (this.updating && this.base) {
+      // Every app of the destination takes the same games.
+      const update = { destination: this.rememberedId!, remove: this.remove }
+      const { scope } = chosen
+      const apps = this.base.apps?.map((app) => ({ ...app, scope, update }))
+      return { ...this.base, ...chosen, update, apps }
+    }
     return {
       path: this.path!,
       targetId: this.targetId!,
       folders: this.apartFolders(),
       deviceRoot: this.deviceRoot,
       launchCommand: this.launchCommand,
-      scope: {
-        systems: whole.map(([system]) => system),
-        added: parts.flatMap(([, ticks]) => [...ticks.except]),
-        removed: whole.flatMap(([, ticks]) => [...ticks.except]),
-      },
-      media: kinds.filter((kind) => !this.leftOut.includes(kind)),
-      answers: this.answers,
-      acceptedRisks: this.acceptedRisks,
-      gameLists: this.gameLists,
-      switchOnLists: this.switchOnLists,
+      ...chosen,
     }
   }
 
@@ -470,6 +754,8 @@ class ExportTask {
 
   /** Plans one request at a time. Choices made meanwhile are planned together afterwards. */
   async replan() {
+    // The update's first plan comes with what came back.
+    if (this.updating && !this.base) return
     void this.addUp()
     this.stale = true
     if (this.planning) return
@@ -514,9 +800,16 @@ class ExportTask {
     this.tickAll(true)
     app.go(place)
     await this.look()
-    const isDrive = this.drives.some((drive) => drive.path === root)
-    await this.choose(isDrive ? 'drive' : 'folder', root)
-    if (!request) return
+    // Another app than those of a remembered place goes there once, to be added.
+    const here = this.remembered?.find((one) => one.path === root)
+    const product = (id: string) => this.targets.find((target) => target.id === id)?.product
+    if (here && request) {
+      this.rememberedId = here.id
+      this.otherApp = !here.apps.some((id) => product(id) === product(request.targetId))
+    }
+    await this.choose(this.wayTo(root), root)
+    // D-115: step 1 shows the remembered destination instead.
+    if (!request || !this.path) return
     this.chooseTarget(this.targets.find((target) => target.id === request.targetId) ?? null)
     this.picked = request.folders ?? {}
     await this.findFolders()
@@ -524,22 +817,22 @@ class ExportTask {
     this.launchCommand = request.launchCommand
     this.leftOut = kinds.filter((kind) => !request.media.includes(kind))
     this.gameLists = request.gameLists ?? []
-    await this.tickScope(request.scope)
-    if (this.chosen) await this.review()
-  }
-
-  private async tickScope({ systems, added, removed }: T.ExportScope) {
     try {
-      // Games may have left the vault or changed their system since.
-      const [some, others] = await Promise.all([this.bySystem(added), this.bySystem(removed)])
-      const ticks = this.systems.map(({ id }) => {
-        const whole = systems.includes(id)
-        return [id, { whole, except: new Set((whole ? others : some)[id]) }]
-      })
-      this.setTicks(Object.fromEntries(ticks))
+      this.setTicks(await this.scopeTicks(request.scope))
     } catch (error) {
       app.fail(error)
     }
+    if (this.chosen) await this.review()
+  }
+
+  private async scopeTicks({ systems, added, removed }: T.ExportScope) {
+    // Games may have left the vault or changed their system since.
+    const [some, others] = await Promise.all([this.bySystem(added), this.bySystem(removed)])
+    const ticks = this.systems.map(({ id }) => {
+      const whole = systems.includes(id)
+      return [id, { whole, except: new Set((whole ? others : some)[id]) }]
+    })
+    return Object.fromEntries(ticks) as Record<string, Ticks>
   }
 
   /** Shows a card as soon as it is plugged in. */

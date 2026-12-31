@@ -10,7 +10,7 @@ use crate::database::{
     Database, DatabaseChange, DatabaseFile, DatabaseSource, FilledDetails, GameDatabase,
     WaitingVault,
 };
-use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace};
+use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace, Remembered};
 use crate::details::{DetailChanges, GameDetails};
 use crate::error::{Result, refused};
 use crate::export::{ExportFolder, ExportPlan, ExportRequest, ExportTotal, PlannedFiles};
@@ -122,6 +122,7 @@ commands! {
         delete_tag(tag_id: i64) -> ();
         change_system(game_ids: Vec<i64>, system: String) -> ();
         undo_change() -> ();
+        undo_changes_back(change_id: i64) -> ();
         removal_preview(game_ids: Vec<i64>) -> RemovalPreview;
         remove_games(game_ids: Vec<i64>) -> ();
     }
@@ -169,8 +170,12 @@ commands! {
         drives() -> Vec<Drive>;
         inspect_destination(path: PathBuf) -> Destination;
         export_targets() -> Vec<ExportTarget>;
+        remembered_destinations() -> Vec<Remembered>;
+        remember_destination(operation_id: i64, name: String) -> i64;
         recognise_destination(path: PathBuf) -> KnownPlace;
         move_destination_here(destination_id: i64, path: PathBuf) -> Vec<PathBuf>;
+        move_destination_to_export(destination_id: i64, operation_id: i64) -> ();
+        destinations_waiting() -> usize;
         forget_destination(destination_id: i64) -> ();
         add_destination_app(destination_id: i64, operation_id: i64) -> ();
     }

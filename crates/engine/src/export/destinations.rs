@@ -25,8 +25,12 @@ pub enum Found {
     /// No remembered destination.
     New,
     /// This remembered destination, by the token of its last export. Its place may have changed,
-    /// such as for a renamed card: [`move_here`] notes it once the person goes on.
+    /// such as for a renamed card: [`move_here`] notes it without a question.
     Remembered(i64),
+    /// The mark of this destination on another drive, or elsewhere while its own card is still at
+    /// its place: a clone, or the same card at a computer that gives it another id. Ask before it
+    /// moves.
+    Twin { of: i64 },
     /// A record that can't prove which card this is, at what looks like this destination: a copy
     /// made before its last export, a card from an earlier version, or another vault's record.
     /// Ask whether it is this destination or a copy.
@@ -34,6 +38,45 @@ pub enum Found {
     /// The drive and place of this destination without the app's record: the card was set up
     /// again.
     SetUpAgain { of: i64 },
+}
+
+/// What is at the place of a remembered destination now, by the app's record there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Card {
+    /// The card of its last export, which an update can write to.
+    Ready,
+    /// Its mark on another drive: a clone, or the same card at a computer that gives it another
+    /// id.
+    OtherDrive,
+    /// Not connected.
+    Away,
+    /// Connected, without a record of this vault: another card, or one that was set up again.
+    NoRecord,
+    /// This vault's record with another mark: a copy, or the card was updated from elsewhere.
+    OtherMark,
+    /// This vault's record from before marks (D-90).
+    NoMark,
+}
+
+/// Looks at the place of a remembered destination. Changes nothing.
+pub fn card(vault: &Vault, destination: &Destination) -> Card {
+    if !destination.root.is_dir() {
+        return Card::Away;
+    }
+    match header(&destination.root) {
+        Header::Written { vault: by, token } if by == vault.id() => match token {
+            Some(token) if destination.token.as_ref() == Some(&token) => {
+                match drive::volume(&destination.root) {
+                    Ok(here) if destination.is_at(&destination.root, &here.id) => Card::Ready,
+                    Ok(_) => Card::OtherDrive,
+                    Err(_) => Card::Away,
+                }
+            }
+            Some(_) => Card::OtherMark,
+            None => Card::NoMark,
+        },
+        _ => Card::NoRecord,
+    }
 }
 
 /// Remembers the destination of an export in Activity, with its games as rules: whole consoles
@@ -54,12 +97,18 @@ pub fn remember_export(vault: &Vault, operation: i64, name: &str) -> Result<i64>
     let choice = Choice { rules, added, removed };
     let catalog = &vault.catalog;
     catalog.batch(|| {
-        if let Some(other) = at_place(&catalog.destinations()?, &request.root, &volume) {
-            return Err(taken(other));
-        }
+        free(&catalog.destinations()?, None, &request.root, &volume, token.as_deref())?;
         let app = Request { scope: Scope::default(), answers: Default::default(), ..request };
         let apps = std::slice::from_ref(&app);
-        catalog.add_destination(name, &volume, &app.root, token.as_deref(), apps, &choice)
+        let id =
+            catalog.add_destination(name, &volume, &app.root, token.as_deref(), apps, &choice)?;
+        if found.state == OperationState::Done {
+            // The report can be opened long after the export.
+            catalog.note_added_since(id, &found.started_at)?;
+        } else {
+            catalog.forget_games(id)?;
+        }
+        Ok(id)
     })
 }
 
@@ -75,9 +124,7 @@ pub fn remember_copy(
     let here = drive::volume(folder)?;
     let catalog = &vault.catalog;
     catalog.batch(|| {
-        if let Some(other) = at_place(&catalog.destinations()?, folder, &here) {
-            return Err(taken(other));
-        }
+        free(&catalog.destinations()?, None, folder, &here, None)?;
         let Destination { volume, root, apps, choice, .. } = catalog.destination(of)?;
         // Moved here, so that the folders of its apps come along.
         let id = catalog.add_destination(name, &volume, &root, None, &apps, &choice)?;
@@ -86,20 +133,58 @@ pub fn remember_copy(
 }
 
 /// The person says that a remembered destination is at `folder`: a renamed card, one set up again
-/// or moved to a new one. It takes the token of the record there. Returns the folders of its apps
-/// that stayed where they were, for the person to check.
+/// or moved to a new one. It takes the token of the record there. With another one than that of its
+/// last export, nothing says which games are there, so every game waits for the update, which
+/// looks. Returns the folders of its apps that stayed where they were, for the person to check.
 pub fn move_here(vault: &Vault, destination: i64, folder: &Path) -> Result<Vec<PathBuf>> {
     let here = drive::volume(folder)?;
-    if let Some(other) = at_place(&vault.catalog.destinations()?, folder, &here)
-        && other.id != destination
-    {
-        return Err(taken(other));
-    }
     let token = match header(folder) {
         Header::Written { vault: by, token } if by == vault.id() => token,
         _ => None,
     };
-    vault.catalog.move_destination(destination, &here, folder, token.as_deref())
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        let destinations = catalog.destinations()?;
+        free(&destinations, Some(destination), folder, &here, token.as_deref())?;
+        if token.is_none() || token != catalog.destination(destination)?.token {
+            catalog.forget_games(destination)?;
+        }
+        catalog.move_destination(destination, &here, folder, token.as_deref())
+    })
+}
+
+/// The person says, in the report of an export to the place of a remembered destination, that its
+/// card is the destination. The destination takes the mark that this export wrote and its drive,
+/// not whatever card is at the place now, so that an older copy plugged in later can't take it.
+pub fn move_to_export(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
+    let (found, stored, _) = vault.catalog.operation(operation)?;
+    if found.kind != OperationKind::Export {
+        return Err(Error::Refused("only an export has a card".into()));
+    }
+    if !matches!(found.state, OperationState::Done | OperationState::Partial) {
+        return Err(Error::Refused("only an export that finished wrote its mark".into()));
+    }
+    let Stored { request, identity, token, .. } = serde_json::from_value(stored)
+        .map_err(|e| Error::Invalid(format!("the export can't be read: {e}")))?;
+    let catalog = &vault.catalog;
+    catalog.batch(|| {
+        let old = catalog.destination(destination)?;
+        if old.root != request.root {
+            return Err(Error::Refused(format!("this export went elsewhere than {}", old.name)));
+        }
+        let now = drive::volume(&request.root).ok().filter(|now| now.id == identity.volume);
+        let mount = now.map_or(old.volume.mount, |now| now.mount);
+        let volume = Volume { id: identity.volume, mount };
+        catalog.move_destination(destination, &volume, &request.root, token.as_deref())?;
+        // What is on this card is what this export put there. A file that failed isn't told apart,
+        // so then every game waits for the update, which looks.
+        catalog.forget_games(destination)?;
+        if found.state == OperationState::Done {
+            catalog.note_exported(destination, &request.scope)?;
+            catalog.note_added_since(destination, &found.started_at)?;
+        }
+        Ok(())
+    })
 }
 
 /// Adds the app of an export in Activity to the remembered destination at the same place, such
@@ -128,22 +213,24 @@ pub fn add_app(vault: &Vault, destination: i64, operation: i64) -> Result<()> {
             return Err(Error::Refused(format!("{name} has this app already")));
         }
         apps.push(app);
+        // The new app can lack some of the chosen games, so every game waits for the next update.
+        catalog.forget_games(destination)?;
         catalog.set_apps(destination, &apps)
     })
 }
 
 /// Forgets a remembered destination. Nothing at its place changes. Refused while an update of it
-/// stopped and can go on, which needs it.
+/// stopped and has to go on or be given up first. One that only had files that failed is over.
 pub fn forget(vault: &Vault, destination: i64) -> Result<()> {
     let catalog = &vault.catalog;
     catalog.batch(|| {
         let name = catalog.destination(destination)?.name;
         let operations = catalog.operations()?.into_iter().filter(|operation| {
             operation.kind == OperationKind::Export
-                && journal::UNFINISHED.contains(&operation.state)
+                && operation.state == OperationState::Interrupted
         });
         for operation in operations {
-            let stopped = journal::open(vault, operation.id, &journal::UNFINISHED).ok();
+            let stopped = journal::open(vault, operation.id, &[operation.state]).ok();
             let update = stopped.and_then(|stopped| stopped.request.update);
             if update.is_some_and(|update| update.destination == destination) {
                 return Err(Error::Refused(format!(
@@ -237,7 +324,17 @@ fn recognise_on(vault: &Vault, folder: &Path, here: &Volume) -> Result<Found> {
         && ours
         && let Some(found) = destinations.iter().find(|d| d.token.as_ref() == Some(token))
     {
-        return Ok(Found::Remembered(found.id));
+        // Nothing moves at its own place. A renamed card isn't at the old one any more.
+        let is_card = match found.root == folder {
+            true => found.is_at(folder, &here.id),
+            false => {
+                found.volume.is_drive(&here.id) == Some(true) && card(vault, found) != Card::Ready
+            }
+        };
+        return Ok(match is_card {
+            true => Found::Remembered(found.id),
+            false => Found::Twin { of: found.id },
+        });
     }
     let same_drive = at_place(&destinations, folder, here);
     if header == Header::Missing {
@@ -258,21 +355,48 @@ fn at_place<'a>(
     folder: &Path,
     here: &Volume,
 ) -> Option<&'a Destination> {
+    destinations.iter().find(|found| is_same_place(found, folder, here))
+}
+
+fn is_same_place(found: &Destination, folder: &Path, here: &Volume) -> bool {
     let place = below(folder, &here.mount);
-    destinations.iter().find(|found| {
-        found.volume.id == here.id
-            && (found.root == folder
-                || place.is_some() && below(&found.root, &found.volume.mount) == place)
-    })
+    found.volume.id == here.id
+        && (found.root == folder
+            || found.volume.is_drive(&here.id) == Some(true)
+                && place.is_some()
+                && below(&found.root, &found.volume.mount) == place)
+}
+
+/// Fails when a remembered destination other than `own` is at this folder already. At another
+/// drive letter or mount, a card with a mark of its own is another card, although one made from the
+/// same image has the same drive id.
+fn free(
+    destinations: &[Destination],
+    own: Option<i64>,
+    folder: &Path,
+    here: &Volume,
+    token: Option<&str>,
+) -> Result<()> {
+    let is_other_card = |found: &Destination| {
+        found.root != folder
+            && token.is_some()
+            && found.token.is_some()
+            && found.token.as_deref() != token
+    };
+    let taken = destinations.iter().find(|found| {
+        Some(found.id) != own && is_same_place(found, folder, here) && !is_other_card(found)
+    });
+    match taken {
+        Some(other) => {
+            Err(Error::Refused(format!("this place is remembered already, as {}", other.name)))
+        }
+        None => Ok(()),
+    }
 }
 
 /// The path below the mount of its drive. `None` when the mount isn't known.
 fn below<'a>(path: &'a Path, mount: &Path) -> Option<&'a Path> {
     (!mount.as_os_str().is_empty()).then(|| path.strip_prefix(mount).ok()).flatten()
-}
-
-fn taken(other: &Destination) -> Error {
-    Error::Refused(format!("this place is remembered already, as {}", other.name))
 }
 
 #[cfg(test)]

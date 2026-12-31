@@ -157,6 +157,7 @@ export const text = {
     import: 'Import',
     export: 'Export',
     exportSome: (games: number) => `Export · ${number(games)}`,
+    exportWaiting: (destinations: number) => `Export · ${number(destinations)} waiting`,
     copying: 'Copying',
     stopped: 'Stopped',
     backToVault: 'Back to vault',
@@ -1449,6 +1450,153 @@ export const text = {
     edited: (field: Field) => `Your edit · ${fields[field]}`,
 
     again: 'Export again',
+  },
+  remembered: {
+    kicker: 'Remembered',
+    none: 'None yet. After an export, its report offers to remember the destination. This list then shows what is waiting for it.',
+    counts: ({ added, gone, changed }: { added: number; gone: number; changed: number }) =>
+      [
+        added ? `${number(added)} to add` : '',
+        gone ? `${number(gone)} no longer chosen` : '',
+        changed ? `${number(changed)} changed` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    waiting: (counts: string) => `Changes waiting · ${counts}`,
+    upToDate: 'Up to date',
+    away: 'Not connected',
+    noRecord: 'Another card at its place',
+    awayWaiting: (counts: string) => `Not connected · waiting: ${counts}`,
+    otherMark: 'Another mark on the card',
+    otherDrive: 'Another drive at its place',
+    noMark: 'Card without a mark',
+    wellKicker: 'Remembered destination',
+    app: 'App',
+    apps: 'Apps',
+    games: 'Games',
+    lastUpdate: 'Last update',
+    waitingName: 'Waiting',
+    nothing: 'Nothing',
+    /** Such as `All of Game Boy · 2 single games`. `systems` are their names, joined. */
+    choice: (systems: string, singles: number) =>
+      [systems ? `All of ${systems}` : '', singles ? count(singles, 'single game') : '']
+        .filter(Boolean)
+        .join(' · ') || 'No games',
+    awayTitle: (card: string) => `${card} is not connected`,
+    awayText: (name: string) =>
+      `Connect it to update ${name}. What is waiting is counted from your vault.`,
+    elsewhere: 'It’s on another card now',
+    noRecordTitle: (card: string) => `${card} has no record of this vault`,
+    noRecordText: (card: string, name: string) =>
+      `It may be another card, or the card was set up again. Choose ${card} under the locations to export to it once. Its report then asks whether it is ${name}.`,
+    noMarkTitle: 'This card has no mark yet',
+    noMarkText: (card: string, name: string) =>
+      `${card} was written by an earlier version of the app, so it can’t show that it is ${name}. Export to it once. Its report then asks whether it is ${name}.`,
+    otherMarkTitle: (card: string, name: string) =>
+      `${card} doesn’t carry the mark of ${name}’s last update`,
+    otherMarkText:
+      'Review update asks whether it is the card first. Nothing is written before that.',
+    otherDriveTitle: (name: string) => `This is another drive than at ${name}’s last update`,
+    nothingToWrite: 'Nothing to write',
+    nothingToWriteText: (name: string) =>
+      `${name} has every game of its choice. Review update still brings back favourites and plays.`,
+    shared: 'Each update writes every app. Files they share are written once.',
+    ownGames: 'It takes its own games, not the ones ticked in the vault.',
+    forget: 'Forget',
+    reviewUpdate: 'Review update',
+    exportOnce: 'Export once',
+    otherApp: 'Export another app here',
+    here: (card: string, name: string) => `${card} is remembered as ${name}`,
+    hereText: (name: string) =>
+      `An export of another app here can be added to ${name} in its report. To update ${name}, choose it above.`,
+    blankText: (card: string, name: string) =>
+      `${card} has no record of ${name}, so this export goes there once. Its report then asks whether it is ${name}.`,
+    hasApp: (name: string, app: string) =>
+      `${name} has ${app} already. Choose ${name} above to update it.`,
+
+    forgetTitle: (name: string) => `Forget ${name}?`,
+    forgetText: (name: string) =>
+      `The app stops remembering ${name}: its name, its choice of games and what came back from it.`,
+    nothingChanges: (card: string) => `Nothing on ${card} changes`,
+    staysText: 'Games, pictures, game lists, saves and settings stay as they are.',
+    forgetLater: (card: string) =>
+      `Favourites and plays made there since the last update won’t come back. You can still export to ${card}, and remember it again in that export’s report.`,
+    forgetYes: (name: string) => `Forget ${name}`,
+    forgotten: (name: string, card: string) => `${name} forgotten. Nothing on ${card} changed.`,
+
+    cardTitle: (name: string) => `Is this the card of ${name}?`,
+    cardText: (card: string, name: string, last: string) =>
+      `${card} is connected, but it doesn’t carry the mark of ${name}’s last update (${last}). Nothing was read or written.`,
+    whyTitle: 'This happens when',
+    whyOlder: (name: string) =>
+      `this card is a copy of ${name} made before its last update, or it was put back from a backup of the card. Its mark is older.`,
+    whyNewer: (name: string) =>
+      `${name} was updated later from another copy of this vault, or this vault was put back from a backup. The card’s mark is newer than the vault knows.`,
+    isCard: 'This is the card',
+    isCardText: (name: string, card: string) =>
+      `Update ${name} here from now on. The review compares with what is really on ${card}.`,
+    notNow: 'Not now',
+    notNowText: 'Nothing changes. Connect the card you updated last, if it isn’t this one.',
+    /** `place`: where the destination was, or `null` for another drive at the same place. */
+    twinText: (card: string, name: string, place: string | null) =>
+      place
+        ? `${card} carries the mark of ${name}, but ${name} was at ${place} before. Nothing was written.`
+        : `${card} carries the mark of ${name}, but it is another drive than at the last update. Nothing was written.`,
+    twinCopy: 'this is a copy of everything on it, such as one made to have two.',
+    twinSame: 'it is the same card, last used at another computer or in another reader.',
+    isCopy: 'It’s a copy',
+    isCopyText: (name: string) =>
+      `Export to it once. ${name} stays where it is, and the report offers to remember this card too.`,
+    twinNotNow: 'Nothing changes.',
+    whereTitle: (name: string) => `Where is ${name} now?`,
+    whereText: (name: string) =>
+      `Choose the card or folder that holds ${name} now, for example after you copied it to a new card or set the card up again.`,
+    onlyFree: 'Places that are remembered already are not listed.',
+    whatChanges: 'What changes',
+    whatChangesText: (name: string, place: string) =>
+      `${name} is updated at ${place} from now on. Its games and what came back stay. The next update compares with what is there and copies what is missing. Nothing is written before that update.`,
+    fromNow: (name: string, card: string) => `From now on ${name} is updated on ${card}.`,
+    movedTo: (name: string, place: string) => `${name} is now at ${place}.`,
+    stayed: (folders: string) => `These folders stayed where they were, so check them: ${folders}`,
+
+    bringing: (name: string) => `Bringing back changes from ${name}`,
+    stop: 'Stop',
+    inVault: 'Already in your vault. Your edits stayed.',
+    undo: 'Undo',
+    undone: 'What came back was undone. It isn’t offered again.',
+    goneTitle: (games: number) => `No longer chosen · ${number(games)}`,
+    goneText: (card: string) => `Their files stay on ${card} unless you tick a game.`,
+    remove: (title: string, card: string) => `Remove ${title} from ${card}`,
+    oldPlace: 'Files at an old place',
+    files: (files: number) => count(files, 'file'),
+    changedStay: (files: number) => `${count(files, 'file')} you changed there stay`,
+    alwaysStay: 'Files you changed there, saves, settings and other people’s files always stay.',
+    shares: (apps: string) => `Each update writes ${apps}. Files they share are written once.`,
+    update: (name: string) => `Update ${name}`,
+    toAdd: 'To add',
+    changed: 'Changed',
+    noLonger: 'No longer chosen',
+
+    rememberTitle: 'Remember this destination',
+    rememberText:
+      'Next time, step 1 of Export shows what is waiting for it, and one review updates it. Nothing is written before that review.',
+    name: 'Name of this destination',
+    nextTime: 'Games next time',
+    followNew: 'New games of a whole console go along. Single games stay as they are.',
+    remember: 'Remember',
+    rememberedAs: (name: string) => `Remembered as ${name}`,
+    showsWaiting: 'Step 1 of Export shows what waits for it.',
+    showInExport: 'Show in Export',
+    addApp: (app: string) => `Add ${app}`,
+    addAppText: (app: string, apps: string) =>
+      `Add ${app} to it, so that each update writes ${apps} and ${app} together.`,
+    appAdded: (app: string, name: string) => `${app} was added to ${name}.`,
+    upToDateNow: (name: string) => `${name} is up to date`,
+    notAllThere: (name: string) => `Not every file reached ${name}`,
+    notAllThereText: 'The files that failed are named in this report.',
+    waitsNow: (name: string, counts: string) => `Waiting for ${name} · ${counts}`,
+    noMarkReportText: (card: string, name: string) =>
+      `${card} now carries the mark of this export. Say that it is ${name}, so that it can be updated from now on.`,
   },
   activity: {
     title: 'Activity',

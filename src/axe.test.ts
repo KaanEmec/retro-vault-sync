@@ -494,6 +494,49 @@ describe('export', () => {
   })
 })
 
+test('remembered destinations, their dialogs, an update and remembering one', async () => {
+  const gb = (world: World) => world.games.filter((g) => g.system === 'gb').map((g) => g.id)
+  const destination = { otherMark: false, apps: ['es-de-linux'] }
+  const { user } = await openExport({
+    arrange: (world) =>
+      world.destinations.push(
+        { ...destination, id: 1, name: 'Handheld', path: '/Volumes/RETRO', there: gb(world) },
+        {
+          ...destination,
+          id: 2,
+          name: 'Travel',
+          path: '/Volumes/TRAVEL',
+          there: [],
+          mountedAt: '/Volumes/POCKET',
+          isTwin: true,
+        },
+      ),
+  })
+  await expectClean('remembered')
+  await click(user, /^Handheld/)
+  await expectClean('a remembered destination')
+  await click(user, 'Forget')
+  await dialog()
+  await expectClean('forget')
+  await closeDialog(user)
+  await click(user, /^Travel/)
+  await click(user, 'It’s on another card now')
+  await user.click(within(await dialog()).getByRole('button', { name: /^SD card POCKET/ }))
+  await expectClean('where is it now')
+  await closeDialog(user)
+  await click(user, /^SD card POCKET/)
+  await dialog()
+  await expectClean('the mark on another drive')
+  await closeDialog(user)
+  await click(user, /^Handheld/)
+  await click(user, 'Review update')
+  await screen.findByText('Back from Handheld')
+  await expectClean('update')
+  app.go({ name: 'operation', id: 1 })
+  await screen.findByRole('textbox', { name: 'Name of this destination' })
+  await expectClean('remember')
+})
+
 describe('game lists', () => {
   test('the screen, a list by hand and its dialogs', async () => {
     const { user } = await openVault()

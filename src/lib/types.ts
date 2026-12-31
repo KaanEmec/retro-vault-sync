@@ -58,7 +58,7 @@ export interface FolderQuestion {
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */
-export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file'
+export type TaskName = 'scan' | 'check' | 'rebuild' | 'database' | 'database-file' | 'update'
 
 /** Progress of work the person waits for on one screen. Copying has `Operation` instead. */
 export interface TaskProgress {
@@ -834,12 +834,36 @@ export interface Destination {
 
 /** What a folder is to the remembered destinations. */
 export interface KnownPlace {
-  /** `remembered`: this destination, by the mark of its card. `copy`: it looks like this one, but
-   *  its mark can't prove it, so ask whether it is the card. `set_up_again`: this one's place
-   *  without the app's record. */
-  found: 'new' | 'remembered' | 'copy' | 'set_up_again'
+  /** `remembered`: this destination, by the mark of its card. `twin`: its mark, but on another
+   *  drive or while its card is still at its place, so ask whether it is the card or a copy.
+   *  `copy`: it looks like this one, but its mark can't prove it, so ask whether it is the card.
+   *  `set_up_again`: this one's place without the app's record. */
+  found: 'new' | 'remembered' | 'twin' | 'copy' | 'set_up_again'
   destinationId: number | null
   name: string | null
+}
+
+/** A remembered destination as step 1 of Export shows it. */
+export interface Remembered {
+  id: number
+  name: string
+  path: string
+  /** Target ids, in the order they are written. */
+  apps: string[]
+  /** Consoles whose every game goes there. */
+  systems: string[]
+  /** Games chosen one by one. */
+  singleGames: number
+  /** When its last export finished, or when it was remembered. */
+  exportedAt: string
+  /** `ready`: its card is there. `away`: not connected. `no_record`: connected, without a record
+   *  of this vault, such as another card or one set up again. `other_mark`: the card there carries
+   *  another mark, so the person says whether it is the card. `other_drive`: its mark on another
+   *  drive, such as a copy, so the person says it, too. `no_mark`: written before marks, so it
+   *  needs one export first. */
+  card: 'ready' | 'away' | 'no_record' | 'other_mark' | 'other_drive' | 'no_mark'
+  /** Counted from the vault alone: games to add, no longer chosen, and changed since. */
+  waiting: { added: number; gone: number; changed: number }
 }
 
 export type DestinationProblem =
@@ -1041,6 +1065,8 @@ export interface ChangesBack {
   cannot: Field[]
   /** Lists there that couldn't be read, as the person names them. */
   unreadable: string[]
+  /** For `undoChangesBack`. `null` when nothing came back. */
+  change: number | null
 }
 
 export interface GoneGame {
@@ -1235,6 +1261,8 @@ export interface Report {
   /** What an export was about, to do the same again. Without answers and accepted risks,
    *  because the destination has changed since. */
   request: ExportRequest | null
+  /** The remembered destination that an export updated. */
+  updated: number | null
   /** Only for an import: games of the vault that got media or details, details filled in,
    *  pictures and details replaced, and questions that wait in Needs attention. */
   gamesUpdated: number

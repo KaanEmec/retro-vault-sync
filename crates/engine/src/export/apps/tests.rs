@@ -595,8 +595,17 @@ fn several_apps_stopped_in_the_first_app_go_on_each_by_itself() {
     resume(&card.vault, retroarch.id, &()).unwrap();
     assert!(card.has(PLAYLIST) && card.text(PLAYLIST).contains("Lantern.gba"));
     assert!(card.text(GAMELIST).contains("Lantern.gba"));
-    // Alone, RetroArch can't take ES-DE's copy of a game on several discs: the next update does.
+    // Alone, RetroArch can't take ES-DE's copy of a game on several discs: the next update does,
+    // and the destination waits for it.
+    let voyage = || {
+        let playlist = ".config/retroarch/playlists/Sony - PlayStation.lpl";
+        card.has(playlist) && card.text(playlist).contains("Voyage")
+    };
+    assert!(!voyage());
+    assert_eq!(card.vault.catalog.waiting(destination).unwrap().added, 1);
     write(&card.vault, card.update(destination, &[], &[]), &()).unwrap();
+    assert!(voyage());
+    assert_eq!(card.vault.catalog.destinations_waiting().unwrap(), 0);
     let again = card.update(destination, &[], &[]);
     assert!(again.plans.iter().all(Plan::is_up_to_date), "{:?}", written_now(&again));
 }

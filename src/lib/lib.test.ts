@@ -1,4 +1,4 @@
-import { bytes, count } from './format'
+import { bytes, count, folderName } from './format'
 import { genreMark } from './genres'
 import { systemMark } from './systems'
 import { errorText, text } from './text'
@@ -73,4 +73,10 @@ test('the texts use the agreed words', () => {
   for (const old of [/send to device/i, /add games/i, /cover grid/i, /\bplayable\b/i, /—/]) {
     expect(words).not.toMatch(old)
   }
+})
+
+test('the last folder of a path is its name, on Windows too', () => {
+  expect(folderName('/Volumes/RETRO')).toBe('RETRO')
+  expect(folderName('E:\\Handheld\\')).toBe('Handheld')
+  expect(folderName('E:\\')).toBe('E:')
 })

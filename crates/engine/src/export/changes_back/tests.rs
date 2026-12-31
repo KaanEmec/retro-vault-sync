@@ -468,3 +468,21 @@ fn changes_back_refuses_to_read_a_list_larger_than_any_real_one() {
     let plan = planned(&card.vault, &request);
     assert!(lists::read(&plan.places, LIST).is_err());
 }
+
+#[test]
+fn changes_back_wait_only_for_the_other_destination_until_they_are_undone() {
+    let card = remembered();
+    let second = export_to(&card.vault, &card.card.with_file_name("second"), "rocknix", "Travel");
+    let changed = |id| card.vault.catalog.waiting(id).unwrap().changed;
+    play(&card.card, LIST, "Kite.gba", "favorite", "true");
+    play(&card.card, LIST, "Orbit.gba", "playcount", "2");
+    card.bring();
+    // The card shows them already, and the other one doesn't.
+    assert_eq!((changed(card.destination), changed(second)), (0, 2));
+    update_card(&card.vault, second);
+    assert_eq!((changed(card.destination), changed(second)), (0, 0));
+
+    // Undone, the vault differs from both.
+    card.undo();
+    assert_eq!((changed(card.destination), changed(second)), (2, 2));
+}

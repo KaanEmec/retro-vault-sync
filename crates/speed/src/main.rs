@@ -283,7 +283,34 @@ fn export_work(
     })?;
     let again = results.time("export: plan 5,000 games again", 5000, 3, |_| plan(imported))?;
     expect("nothing new to export", again.is_up_to_date(), true)?;
-    update_work(vault, &root, operation, imported, results)
+    update_work(vault, &root, operation, imported, results)?;
+    waiting_work(vault, folder, results)
+}
+
+/// Five more remembered destinations, which take every console and the favourites besides. Export
+/// counts what waits for one, and the header how many of the six have anything waiting, after
+/// every change.
+fn waiting_work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
+    let mut rules: Vec<Rule> =
+        SYSTEMS.iter().map(|system| Rule::System { system: system.to_string() }).collect();
+    rules.push(Rule::Favourites);
+    let choice = Choice { rules, ..Choice::default() };
+    let volume = engine::drive::Volume { id: "speed".into(), mount: Default::default() };
+    let apps = [export::Request { target: "es-de-linux".into(), ..Default::default() }];
+    let mut ids = Vec::new();
+    for at in 0..5 {
+        let root = folder.join(format!("waiting-{at}"));
+        ids.push(vault.catalog.add_destination("Card", &volume, &root, None, &apps, &choice)?);
+    }
+    let waiting = results.time("waiting: count for one destination", 250, 5, |_| {
+        Ok(vault.catalog.waiting(ids[0])?)
+    })?;
+    expect("games waiting", waiting, Default::default())?;
+    let count = results.time("waiting: destinations with any, of six", 1000, 5, |_| {
+        Ok(vault.catalog.destinations_waiting()?)
+    })?;
+    // The card of the update before, whose update was only planned.
+    expect("destinations waiting", count, 1)
 }
 
 /// The card of the last export is remembered, with a record of 1,000,000 files for all games.

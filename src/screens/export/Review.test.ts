@@ -426,6 +426,7 @@ test('an update says what came back from the destination and what could not', as
       questions: 1,
       cannot: ['play_time' as const],
       unreadable: ['/Games/Library/roms/gba/gamelist.xml'],
+      change: 1,
     },
   }
   await planned(() => ({ update }))

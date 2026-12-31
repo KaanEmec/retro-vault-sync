@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { app } from '../../lib/app.svelte'
+  import { isFree } from '../../lib/keys'
   import { text } from '../../lib/text'
   import TaskHead from '../../parts/TaskHead.svelte'
   import Destination from './Destination.svelte'
@@ -19,8 +20,16 @@
     const here = place
     untrack(() => void task.open(here))
   })
+
+  /** Escape goes back to step 1, also from the review of an update. */
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !isFree(event) || task.step !== 'review') return
+    event.preventDefault()
+    void task.changeDestination()
+  }
 </script>
 
+<svelte:window {onkeydown} />
 <TaskHead
   title={listName ? text.export.listTitle(listName) : text.export.title}
   steps={text.export.steps}
