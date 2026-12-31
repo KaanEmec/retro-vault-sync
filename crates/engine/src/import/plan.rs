@@ -469,7 +469,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     let takes_any = choices.takes_system_files();
     let is_needed = |file: &&FoundSystemFile| {
         file.uses.iter().any(|one| systems.contains(one.system.as_str()))
-            || needed_names.contains(&file_name(&file.path.to_string_lossy()).to_lowercase())
+            || file
+                .path
+                .file_name()
+                .is_some_and(|name| needed_names.contains(&name.to_string_lossy().to_lowercase()))
     };
     let files =
         source.system.files.iter().filter(|file| takes_any && (takes_all || is_needed(file)));

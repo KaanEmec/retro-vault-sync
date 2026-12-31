@@ -72,6 +72,24 @@
   "kind": "data"
  },
  {
+  "name": "romm",
+  "licence": "AGPL-3.0",
+  "url": "https://github.com/rommapp/romm",
+  "kind": "data"
+ },
+ {
+  "name": "litebox",
+  "licence": "none stated",
+  "url": "https://github.com/nixxou/Litebox",
+  "kind": "data"
+ },
+ {
+  "name": "pegasus-frontend",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/mmatyas/pegasus-frontend",
+  "kind": "data"
+ },
+ {
   "name": "es-de",
   "licence": "MIT",
   "url": "https://gitlab.com/es-de/emulationstation-de",
@@ -207,6 +225,12 @@
   "name": "pakui",
   "licence": "empty licence file",
   "url": "https://github.com/tenlevels/PakUI",
+  "kind": "data"
+ },
+ {
+  "name": "cannoli",
+  "licence": "GPL-3.0",
+  "url": "https://github.com/CannoliHQ/cannoli",
   "kind": "data"
  },
  {

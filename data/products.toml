@@ -137,7 +137,7 @@ all = ["RetroPass.xml"]
 [[product]]
 id = "emulationstation"
 name = "EmulationStation"
-inside = ["retrobat", "retropie"]
+inside = ["retrobat", "retropie", "recalbox", "batocera", "knulli"]
 places = ["roms"]
 
 [[product.sign]]
@@ -199,11 +199,17 @@ inside = [
   "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
   "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
   "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
-  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris",
+  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
 ]
 
 [[product.sign]]
 all = ["retroarch.cfg", "playlists/*.lpl"]
+
+# Its signs are in `data/rules/ludo.toml`. It stands here so that ES-DE and RetroArch in the same
+# home folder go before it.
+[[product]]
+id = "ludo"
+name = "Ludo"
 
 [[product]]
 id = "es-de-roms"

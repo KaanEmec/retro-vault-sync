@@ -359,7 +359,7 @@ export function importApi(world: World): ImportApi {
         } as const
         throw { kind: 'source_folder_missing', message: 'Not chosen.', folder } satisfies T.ApiError
       }
-      const found = collectionAt(next.path, next.mediaPath !== null)
+      const found = collectionAt(next.path, next.mediaPath !== null, next.library?.product)
       const systems = found.groups.map((group) => group.system)
       const steps = Math.min(4, found.games.length)
       await world.work('scan', async (step) => {

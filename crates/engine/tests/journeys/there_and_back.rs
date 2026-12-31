@@ -132,6 +132,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "muos" => &["MUOS/info/catalogue/"],
         "lakka" => &["savefiles/", "savestates/", "remappings/"],
         "ludo" => &[".local/share/ludo/playlists/"],
+        "cannoli" => &["Config/cannoli.db"],
         _ => &[],
     }
 }
@@ -327,7 +328,7 @@ const HANDHELDS: [&str; 9] = [
     "garlicos",
     "anbernic-stock",
 ];
-const MINUI_AND_MUOS: [&str; 5] = ["minui", "nextui", "myminui", "pakui", "muos"];
+const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
 const RETROARCH: [&str; 7] = [
     "retroarch-windows",
     "retroarch-macos",

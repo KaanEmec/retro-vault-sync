@@ -1,0 +1,59 @@
+system	folder	also	extensions	default_emulator	arcade_set	artwork	catalogue	note	emulators	emulator_note	former
+amiga	AMIGA			libretro/puae							
+amiga1200	AMIGA			libretro/puae				One folder for all Amiga models.			
+arcade	FBN			libretro/fbneo	fbneo			This target has no general arcade folder.			
+atari2600	ATARI2600			libretro/stella							
+atari5200	ATARI5200			libretro/atari800							
+atari7800	ATARI7800			libretro/prosystem							
+atarijaguar	JAGUAR			libretro/virtualjaguar							
+atarilynx	LYNX			libretro/handy							
+colecovision	COLECOVISION			libretro/bluemsx							
+cps1	FBN			libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+cps2	FBN			libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+cps3	FBN			libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+dos	DOS			libretro/dosbox_pure							
+dreamcast	DC			libretro/flycast							
+fbneo	FBN			libretro/fbneo	fbneo						
+fds	FDS			libretro/nestopia							
+gamegear	GG			libretro/genesis_plus_gx							
+gb	GB			libretro/gambatte							
+gba	GBA			libretro/mgba							
+gbc	GBC			libretro/gambatte							
+gc	GC									None. Cannoli has no core for it and opens an app on the device.	
+intellivision	INTELLIVISION			libretro/freeintv							
+mame	MAME			libretro/mame2003_plus	mame2003_plus						
+mastersystem	SMS			libretro/genesis_plus_gx							
+megadrive	MD			libretro/genesis_plus_gx							
+n3ds	3DS									None. Cannoli has no core for it and opens an app on the device.	
+n64	N64									None. Cannoli has no core for it and opens an app on the device.	
+nds	NDS			libretro/melonds							
+neogeo	NEOGEO			libretro/fbneo	fbneo						
+nes	NES			libretro/nestopia							
+ngp	NGP			libretro/mednafen_ngp							
+ngpc	NGPC			libretro/mednafen_ngp							
+pcengine	PCE			libretro/mednafen_pce_fast							
+pcenginecd	PCE			libretro/mednafen_pce_fast				The PC Engine emulator plays discs in the same folder.			
+pcfx	PCFX			libretro/mednafen_pcfx							
+pgm	FBN			libretro/fbneo	fbneo			FinalBurn Neo plays this board, so its games go there.			
+pico8	PICO8									None. Cannoli has no core for it and opens an app on the device.	
+pokemini	POKEMINI			libretro/pokemini							
+ps2	PS2									None. Cannoli has no core for it and opens an app on the device.	
+ps3	PS3									None. Cannoli has no core for it and opens an app on the device.	
+psp	PSP			libretro/ppsspp							
+psvita	PSVITA									None. Cannoli has no core for it and opens an app on the device.	
+psx	PS			libretro/pcsx_rearmed							
+saturn	SATURN			libretro/mednafen_saturn							
+scummvm	SCUMMVM			libretro/scummvm							
+sega32x	32X			libretro/picodrive							
+segacd	SEGACD			libretro/genesis_plus_gx							
+sg-1000	SG1000			libretro/genesis_plus_gx							
+snes	SNES			libretro/snes9x							
+supergrafx	SUPERGRAFX			libretro/mednafen_supergrafx							
+switch	NSW									None. Cannoli has no core for it and opens an app on the device.	
+vectrex	VECTREX			libretro/vecx							
+virtualboy	VIRTUALBOY			libretro/mednafen_vb							
+wii	WII									None. Cannoli has no core for it and opens an app on the device.	
+wiiu	WIIU									None. Cannoli has no core for it and opens an app on the device.	
+windows	PC									None. Cannoli has no core for it and opens an app on the device.	
+wonderswan	WS			libretro/mednafen_wswan							
+wonderswancolor	WSC			libretro/mednafen_wswan							

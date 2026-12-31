@@ -105,7 +105,6 @@ fn an_address_in_a_list_is_never_visited() {
 
 /// The link appears after the person has seen the plan.
 #[test]
-#[cfg(unix)]
 fn a_folder_that_becomes_a_link_after_the_preview_leads_no_file_outside() {
     let home = tempdir().unwrap();
     fixtures::layout_a(home.path());
@@ -117,7 +116,7 @@ fn a_folder_that_becomes_a_link_after_the_preview_leads_no_file_outside() {
     tree(outer.path(), &[("card/", b""), ("outside/diary.txt", b"private")]);
     let plan = plan_export(&vault, &request(&vault, "es-de-linux", &card));
     fs::create_dir(card.join("ROMs")).unwrap();
-    std::os::unix::fs::symlink(&outside, card.join("ROMs/gba")).unwrap();
+    fixtures::link(&outside, &card.join("ROMs/gba"));
 
     let written = write(&vault, plan, &());
     let names: Vec<_> = fs::read_dir(&outside).unwrap().map(|e| e.unwrap().file_name()).collect();
