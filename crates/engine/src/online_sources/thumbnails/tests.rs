@@ -9,8 +9,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::catalog::matches::Match;
-use crate::catalog::questions::QuestionState;
-use crate::online_sources::{Keys, decoded, lock};
+use crate::catalog::questions::{Proposal, QuestionState};
+use crate::online_sources::{Keys, decoded, lock, screenscraper};
 use crate::testing;
 use std::time::Instant;
 
@@ -177,10 +177,10 @@ fn libretro_thumbnails_find_the_cover_of_a_game_known_by_checksum_whose_file_was
     assert_eq!(title.file.path, "media/snes/title-screens/Orbit Racer (USA).png");
     // Where they came from goes with them.
     let records = vault.catalog.records(orbit).unwrap();
-    assert_eq!(records.len(), 1);
     let (source, record) = &records[0];
     assert_eq!(covers[0].source, Some(*source));
-    let kinds: Vec<MediaType> = record.media.iter().map(|m| m.kind).collect();
+    let kinds: Vec<MediaType> =
+        records.iter().flat_map(|(_, record)| record.media.iter().map(|m| m.kind)).collect();
     assert_eq!(kinds, [MediaType::Cover, MediaType::TitleScreen]);
     let provided = record.media[0].provided.clone().unwrap();
     assert_eq!(provided.by, "libretro-thumbnails");
@@ -242,7 +242,7 @@ fn libretro_thumbnails_ask_for_no_file_again_on_a_second_run() {
     // A refused picture isn't fetched again either.
     let open = vault.catalog.questions(QuestionState::Open).unwrap();
     let ids: Vec<i64> = open.iter().map(|q| q.id).collect();
-    vault.catalog.answer(&ids, QuestionState::Rejected).unwrap();
+    screenscraper::answer(&vault, &ids, QuestionState::Rejected, &()).unwrap();
     vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &games).unwrap();
     run(&vault, &online, &site, &lists);
     assert_eq!(site.asked(), first);
@@ -264,17 +264,26 @@ fn libretro_thumbnails_ask_about_a_cover_found_by_a_name_alone_and_never_link_it
     let groups: Vec<(Option<i64>, &str)> =
         open.iter().map(|q| (q.release, q.group.as_str())).collect();
     // The same title only is answered game by game; the same whole name for the console.
-    let by_title = format!("media:cover:libretro-thumbnails:game-{tidal}");
-    assert_eq!(
-        groups,
-        [(Some(tidal), by_title.as_str()), (Some(cafe), "media:cover:libretro-thumbnails:snes")]
-    );
+    let by_title = format!("online-name-match:game-{tidal}");
+    assert_eq!(groups, [(Some(tidal), by_title.as_str()), (Some(cafe), "online-name-match:snes")]);
 
-    // A yes links it as the main cover.
-    vault.catalog.answer(&[open[0].id], QuestionState::Accepted).unwrap();
+    // A yes brings it in as the main cover of a game without one.
+    screenscraper::answer(&vault, &[open[0].id], QuestionState::Accepted, &()).unwrap();
     let release = vault.catalog.releases(&[tidal]).unwrap().remove(0);
-    assert_eq!(release.media[0].file.path, "media/snes/covers/Tidal Drift (USA).png");
+    assert_eq!(release.media[0].file.path, "media/snes/covers/Tidal Drift (Europe).png");
+    let bytes = fs::read(vault.resolve(&release.media[0].file.path).unwrap()).unwrap();
+    assert_eq!(bytes, fixtures::png(8, 8, [1, 2, 3]));
     assert!(release.media[0].is_main);
+
+    // A yes to a picture that the cache lost asks the site again.
+    let Proposal::Fetched { path, .. } = &open[1].proposal else { panic!("{:?}", open[1]) };
+    fs::remove_file(vault.resolve(path).unwrap()).unwrap();
+    screenscraper::answer(&vault, &[open[1].id], QuestionState::Accepted, &()).unwrap();
+    assert_eq!(vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap(), [cafe]);
+    let asked = site.asked().len();
+    run(&vault, &online, &site, &lists);
+    assert_eq!(site.asked().len(), asked + 1);
+    assert_eq!(vault.catalog.questions(QuestionState::Open).unwrap().len(), 1);
 }
 
 #[test]
@@ -326,9 +335,11 @@ fn libretro_thumbnails_keep_a_record_for_each_game_that_finds_one_picture() {
     vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[europe, japan]).unwrap();
     run(&vault, &online, &site, &lists);
     assert_eq!(site.asked(), first, "nothing was asked again");
-    for release in [europe, japan] {
-        assert_eq!(vault.catalog.records(release).unwrap().len(), 1, "{release}");
-    }
+    let source = vault.catalog.add_source(LIBRETRO_THUMBNAILS.id, None, "").unwrap();
+    let mut keys: Vec<String> = vault.catalog.known_entries(source).unwrap().into_keys().collect();
+    keys.sort();
+    let picture = format!("{}/Named_Boxarts/Tidal Drift (USA)", &SNES[1..]);
+    assert_eq!(keys, [format!("{europe}/{picture}"), format!("{japan}/{picture}")]);
 }
 
 #[test]
@@ -387,4 +398,41 @@ fn libretro_thumbnails_are_asked_once_a_second_unless_the_site_says_otherwise() 
     let first = Instant::now();
     online.get(&LIBRETRO_THUMBNAILS, &format!("{}/b", site.url), &[]).unwrap();
     assert!(first.elapsed() >= Duration::from_millis(990), "{:?}", first.elapsed());
+}
+
+#[test]
+fn libretro_thumbnails_leave_nothing_in_the_vault_after_a_no() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(covers_only());
+    let tidal = game(&vault, "Tidal Drift (Europe).sfc", None);
+    let files = vault.catalog.file_count().unwrap();
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[tidal]).unwrap();
+    run(&vault, &online, &site, &lists);
+    assert_eq!(vault.catalog.file_count().unwrap(), files, "the picture waits outside the vault");
+
+    let open = vault.catalog.questions(QuestionState::Open).unwrap();
+    screenscraper::answer(&vault, &[open[0].id], QuestionState::Rejected, &()).unwrap();
+    assert_eq!(vault.catalog.file_count().unwrap(), files);
+    let waiting = vault.resolve("cache/online").unwrap();
+    assert!(fs::read_dir(&waiting).map_or(true, |mut entries| entries.next().is_none()));
+    assert!(!vault.resolve("media/snes/covers").unwrap().exists());
+}
+
+#[test]
+fn libretro_thumbnails_keep_a_cover_chosen_after_the_question_main_on_a_yes() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(covers_only());
+    let cafe = game(&vault, "Café Rally (France).sfc", None);
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[cafe]).unwrap();
+    run(&vault, &online, &site, &lists);
+    let own = testing::put(&vault, FileKind::Media, "media/snes/covers/mine.png", &cover());
+    vault.catalog.add_own_media(cafe, &testing::media(own, MediaType::Cover)).unwrap();
+
+    let open = vault.catalog.questions(QuestionState::Open).unwrap();
+    screenscraper::answer(&vault, &[open[0].id], QuestionState::Accepted, &()).unwrap();
+    let release = vault.catalog.releases(&[cafe]).unwrap().remove(0);
+    let covers: Vec<(i64, bool, bool)> =
+        release.media.iter().map(|m| (m.file.id, m.is_main, m.chosen)).collect();
+    assert_eq!(covers.len(), 2, "the new cover comes beside: {covers:?}");
+    assert!(covers.contains(&(own, true, true)), "{covers:?}");
 }
