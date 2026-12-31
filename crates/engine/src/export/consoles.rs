@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// The target with the folders that the launcher's own settings name. EmuDeck and RetroDECK can
-/// move each of them, and a server the one with the games. The export leaves out what is kept outside the export root and says so,
-/// unless the person chose a folder for it.
+/// move each of them, and a server the one with the games. The export leaves out what is kept
+/// outside the export root and says so, unless the person chose a folder for it.
 pub(super) fn follow(
     export: &mut Places,
     target: &'static Target,

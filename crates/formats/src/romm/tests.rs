@@ -142,6 +142,20 @@ fn settings_that_romm_cannot_use_stop_the_export() {
 }
 
 #[test]
+fn no_setting_leads_out_of_the_library() {
+    for config in [
+        "filesystem: {roms_folder: ../games}",
+        "filesystem: {roms_folder: 'C:\\games'}",
+        "filesystem: {structure: {default: 'C:/games/{platform}/{game}'}}",
+    ] {
+        let problem = layout(config, &[]).unwrap_err();
+        assert!(problem.contains("outside its library"), "{problem}");
+    }
+    let named = layout("system: {platforms: {'../snes': snes}}", &[]).unwrap();
+    assert_eq!(folder(&named, "snes", &[]), None);
+}
+
+#[test]
 fn the_folder_around_the_library_leads_to_it() {
     let problem = layout("", &["library/roms/snes/Star Otter (USA).sfc"]).unwrap_err();
     assert!(problem.ends_with("Choose the folder library instead."), "{problem}");

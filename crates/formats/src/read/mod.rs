@@ -88,13 +88,13 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 /// Largest list or settings file that is read. Real ones have a few megabytes.
 const MAX_TEXT: u64 = 256 * 1024 * 1024;
 
-/// A whole small file, or a sentence that says why not.
 /// Where a server looks for games, by its own settings in `root`. `None` for other products. The
 /// error says why games can't go there.
 pub fn server_layout(root: &Path, product: &str) -> Option<Result<romm::Layout, String>> {
     (product == "romm").then(|| romm::Layout::read(root))
 }
 
+/// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > MAX_TEXT {

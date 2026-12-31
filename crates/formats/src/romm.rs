@@ -68,6 +68,11 @@ impl Layout {
             return Err("RomM's config.yml has a folder structure that RomM doesn't accept.".into());
         };
         let games = template.games.clone();
+        if !games.is_empty() && !games.split('/').all(is_name) {
+            return Err(format!(
+                "RomM's config.yml names a folder outside its library for the games: {games}."
+            ));
+        }
         let others = template.between.is_empty();
         structure.remove("firmware");
         let own = structure.into_iter().map(|(folder, declared)| {
@@ -103,7 +108,7 @@ impl Layout {
         fitting.sort_by_key(|name| {
             (!name.eq_ignore_ascii_case(usual.name), !self.named.contains_key(&name.to_lowercase()))
         });
-        let not_made_yet = || self.named.keys().find(|name| is_for(name));
+        let not_made_yet = || self.named.keys().find(|name| is_name(name) && is_for(name));
         fitting.first().copied().or_else(not_made_yet).cloned()
     }
 
@@ -144,6 +149,11 @@ fn on_disk(
             Ok(Template { games, between: Vec::new() })
         }
     }
+}
+
+/// Whether this is the name of one folder, which never leads out of the one it is in.
+fn is_name(name: &str) -> bool {
+    !["", ".", ".."].contains(&name) && !name.contains(['/', '\\', ':'])
 }
 
 fn structure_b(between: &str) -> String {
