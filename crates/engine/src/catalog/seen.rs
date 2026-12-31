@@ -95,15 +95,17 @@ impl Catalog {
     /// Takes values that a destination gave back as the person's own, notes what it showed and
     /// asks the questions: one change, which Undo takes back with its questions. What it showed
     /// stays noted after an Undo, so that the same values don't come back. `seen` holds only
-    /// what differs from what was noted. Returns how many questions are new.
+    /// what differs from what was noted. Returns how many questions are new, and the id of the
+    /// change when there is one to undo.
     pub(crate) fn bring_back(
         &self,
         destination: i64,
         taken: &[(i64, Field, String)],
         seen: &[(i64, Seen)],
         asked: &[NewQuestion],
-    ) -> Result<usize> {
+    ) -> Result<(usize, Option<i64>)> {
         self.batch(|| {
+            self.brought_from(destination);
             let mut before = Before::default();
             for (release, field, value) in taken {
                 let old = self.field(*release, *field)?;
@@ -135,8 +137,7 @@ impl Catalog {
                 before.asked.extend(self.ask_id(question)?);
             }
             let new = before.asked.len();
-            self.remember("changes_back", &before)?;
-            Ok(new)
+            Ok((new, self.remember("changes_back", &before)?))
         })
     }
 }

@@ -203,7 +203,8 @@ impl Catalog {
                     (question.id, answer.as_str()),
                 )?;
             }
-            self.remember("answers", &before)
+            self.remember("answers", &before)?;
+            Ok(())
         })
     }
 

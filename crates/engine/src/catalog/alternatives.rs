@@ -145,7 +145,10 @@ impl Catalog {
             )?;
             let removed_values = vec![(release, field, value.to_string())];
             let before = Before { removed_values, ..Before::default() };
-            if added > 0 { self.remember("remove_value", &before) } else { Ok(()) }
+            if added > 0 {
+                self.remember("remove_value", &before)?;
+            }
+            Ok(())
         })
     }
 

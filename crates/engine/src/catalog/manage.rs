@@ -98,7 +98,8 @@ impl Catalog {
         self.batch(|| {
             let systems = self.systems_of(releases)?;
             self.put_systems(systems.keys().map(|&id| (id, system)))?;
-            self.remember("system", &Before { systems, ..Before::default() })
+            self.remember("system", &Before { systems, ..Before::default() })?;
+            Ok(())
         })
     }
 

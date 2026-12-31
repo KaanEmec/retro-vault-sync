@@ -27,6 +27,7 @@ type LibraryApi = Pick<
   | 'deleteTag'
   | 'changeSystem'
   | 'undoChange'
+  | 'undoChangesBack'
   | 'removalPreview'
   | 'removeGames'
 >
@@ -237,6 +238,13 @@ export function libraryApi(world: World): LibraryApi {
       world.changed()
     },
     changeSystem: async (ids, system) => change(ids, 'system', (game) => ({ ...game, system })),
+    async undoChangesBack(change) {
+      if (world.undo || world.backChange !== change) {
+        fail('refused', 'This change can no longer be undone.')
+      }
+      world.backChange = null
+      world.changed()
+    },
     async undoChange() {
       if (!world.undo) return
       world.games = world.undo.games

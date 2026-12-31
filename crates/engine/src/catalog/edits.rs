@@ -163,7 +163,8 @@ impl Catalog {
             for &release in releases {
                 self.edit_one(release, field, edit, &mut before)?;
             }
-            self.remember(field.as_str(), &before)
+            self.remember(field.as_str(), &before)?;
+            Ok(())
         })
     }
 
@@ -174,7 +175,8 @@ impl Catalog {
             for (field, edit) in edits {
                 self.edit_one(release, *field, edit, &mut before)?;
             }
-            self.remember("details", &before)
+            self.remember("details", &before)?;
+            Ok(())
         })
     }
 
@@ -240,6 +242,7 @@ impl Catalog {
         kind: MediaType,
         main: MainMedia,
     ) -> Result<()> {
+        self.touch(&[release]);
         self.execute(
             "UPDATE media SET is_main = 0, chosen = 0 WHERE release_id = ?1 AND kind = ?2",
             (release, kind.as_str()),

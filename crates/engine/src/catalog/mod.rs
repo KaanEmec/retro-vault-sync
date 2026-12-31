@@ -162,6 +162,23 @@ pub(crate) const MIGRATIONS: &[&str] = &[
        PRIMARY KEY (lookup_id, release_id, site)
      ) WITHOUT ROWID;
      CREATE INDEX found_games_release ON found_games(release_id);",
+    // The games chosen for each remembered destination at its last export, and when that was, so
+    // that Export counts what waits for it from the vault alone. `changed`: the vault changed the
+    // game since. A game deleted from the vault stays until the next export, which takes it
+    // away. A destination from before starts with the games it showed.
+    "CREATE TABLE destination_games (
+       destination_id INTEGER NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+       release_id INTEGER NOT NULL,
+       changed INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY (destination_id, release_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX destination_games_release ON destination_games(release_id);
+     INSERT INTO destination_games (destination_id, release_id)
+       SELECT destination_id, release_id FROM destination_seen;
+     CREATE TABLE destination_exports (
+       destination_id INTEGER PRIMARY KEY REFERENCES destinations(id) ON DELETE CASCADE,
+       exported_at TEXT NOT NULL
+     );",
     // What the person deleted among a game's alternatives, so that no import brings it back: a
     // picture by its file and kind, a detail by its value. Both stay in the vault (J22.8).
     // A removed picture is known by its file's SHA-256, or `file:<id>` without one, so that the
@@ -204,8 +221,18 @@ const CHUNK: usize = 500;
 
 pub struct Catalog {
     db: Connection,
-    /// Releases whose row in the search index is out of date, while a batch runs.
-    touched: RefCell<Option<BTreeSet<i64>>>,
+    /// What a batch changed, while it runs.
+    touched: RefCell<Option<Touched>>,
+}
+
+#[derive(Default)]
+struct Touched {
+    /// Releases whose row in the list and the search index is out of date.
+    listing: BTreeSet<i64>,
+    /// Releases with something changed that an export writes: files, chosen media or details.
+    exported: BTreeSet<i64>,
+    /// The destination that the changed values came back from, which shows them already.
+    from: Option<i64>,
 }
 
 impl Catalog {
@@ -290,11 +317,15 @@ impl Catalog {
             return work();
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        self.touched.replace(Some(BTreeSet::new()));
+        self.touched.replace(Some(Touched::default()));
         let result = work();
         let touched = self.touched.take().unwrap_or_default();
         let value = result?;
-        self.refresh_listing(&Vec::from_iter(touched))?;
+        self.refresh_listing(&Vec::from_iter(touched.listing))?;
+        // One that isn't brought up to date yet, such as in a test, has no destinations to tell.
+        if !self.is_older()? {
+            self.note_changed(&Vec::from_iter(touched.exported), touched.from)?;
+        }
         tx.commit()?;
         Ok(value)
     }
@@ -317,10 +348,32 @@ impl Catalog {
         work()
     }
 
-    /// Notes that the list and the search index must be brought up to date for these releases.
+    /// Notes that these releases changed in what an export writes, so that the list and the
+    /// search index must be brought up to date and remembered destinations wait.
     fn touch(&self, releases: &[i64]) {
+        self.touch_listing(releases);
+        self.touch_exported(releases);
+    }
+
+    /// Notes that the list and the search index must be brought up to date for these releases.
+    /// Nothing that an export writes changed.
+    fn touch_listing(&self, releases: &[i64]) {
         if let Some(touched) = self.touched.borrow_mut().as_mut() {
-            touched.extend(releases);
+            touched.listing.extend(releases);
+        }
+    }
+
+    /// Notes that something an export writes changed, which the list doesn't show.
+    fn touch_exported(&self, releases: &[i64]) {
+        if let Some(touched) = self.touched.borrow_mut().as_mut() {
+            touched.exported.extend(releases);
+        }
+    }
+
+    /// The values that this batch changes came back from this destination.
+    fn brought_from(&self, destination: i64) {
+        if let Some(touched) = self.touched.borrow_mut().as_mut() {
+            touched.from = Some(destination);
         }
     }
 

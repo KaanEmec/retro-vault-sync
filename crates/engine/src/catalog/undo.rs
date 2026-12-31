@@ -72,16 +72,17 @@ pub struct Change {
 
 impl Catalog {
     /// Keeps what the last change replaced. A change that changed nothing isn't one.
-    pub(super) fn remember(&self, action: &str, before: &Before) -> Result<()> {
+    /// Returns the id of the change, or `None` when nothing changed.
+    pub(super) fn remember(&self, action: &str, before: &Before) -> Result<Option<i64>> {
         if *before == Before::default() {
-            return Ok(());
+            return Ok(None);
         }
         self.forget_undo()?;
-        self.execute(
+        let id = self.insert(
             "INSERT INTO last_change (action, before) VALUES (?1, ?2)",
             (action, to_json(before)?),
         )?;
-        Ok(())
+        Ok(Some(id))
     }
 
     /// Must run with every change that a later Undo would collide with: an import that

@@ -198,6 +198,11 @@
 
   <section class="part">
     <div class="kicker">{text.export.changes}</div>
+    {#if plan.update}
+      <Info name={text.remembered.toAdd} value={number(plan.update.addedGames)} />
+      <Info name={text.remembered.changed} value={number(plan.update.changedGames)} />
+      <Info name={text.remembered.noLonger} value={number(plan.update.leftOver.length)} />
+    {/if}
     <Info name={text.export.toCopy} value={number(plan.newGames)} />
     <Info name={text.export.alreadyThere} value={number(plan.games - plan.newGames)} />
     <Info name={text.export.excluded} value={number(plan.excludedGames)} />
@@ -213,7 +218,13 @@
   </p>
   <div class="actions">
     <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
-      {task.list !== null && !total.games ? text.export.startList : text.export.start(total.games)}
+      {#if task.updating && plan.update}
+        {text.remembered.update(plan.update.destination)}
+      {:else}
+        {task.list !== null && !total.games
+          ? text.export.startList
+          : text.export.start(total.games)}
+      {/if}
     </Button>
   </div>
 </aside>

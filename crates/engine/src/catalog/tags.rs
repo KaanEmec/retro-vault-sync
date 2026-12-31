@@ -50,7 +50,8 @@ impl Catalog {
                     before.tags.push((self.spelling(name)?, !on, changed));
                 }
             }
-            self.remember("tags", &before)
+            self.remember("tags", &before)?;
+            Ok(())
         })
     }
 
@@ -68,7 +69,8 @@ impl Catalog {
         if !changed.is_empty() {
             before.tags.push((self.spelling(name)?, had, changed));
         }
-        self.remember(action, &before)
+        self.remember(action, &before)?;
+        Ok(())
     }
 
     /// The name as it is stored, for Undo.
@@ -94,7 +96,8 @@ impl Catalog {
                AND tag_id = (SELECT id FROM tags WHERE name = ?2) RETURNING release_id"
         };
         let changed = self.rows(sql, (id_list(releases), name), |r| r.get(0))?;
-        self.touch(&changed);
+        // No app is given the tags. A rule for one counts the games it has instead.
+        self.touch_listing(&changed);
         Ok(changed)
     }
 
@@ -115,7 +118,7 @@ impl Catalog {
             if self.rows(other, [old, new], |_| Ok(()))?.is_empty() {
                 // The tag keeps its id, so a list that shows it stays open.
                 self.execute("UPDATE tags SET name = ?2 WHERE name = ?1", [old, new])?;
-                self.touch(&games);
+                self.touch_listing(&games);
                 return Ok(());
             }
             self.put_tag(&games, old, false)?;

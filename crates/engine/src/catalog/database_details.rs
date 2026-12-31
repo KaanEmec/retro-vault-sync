@@ -178,10 +178,13 @@ impl Catalog {
     }
 
     /// Of the details that databases fill, the list and search show only the genre. Listing a
-    /// game anew takes as long as reading it, so the others leave it alone.
+    /// game anew takes as long as reading it, so the others leave it alone. An export writes
+    /// them all.
     fn touch_listed(&self, release: i64, field: Field) {
         if field == Field::Genre {
             self.touch(&[release]);
+        } else {
+            self.touch_exported(&[release]);
         }
     }
 }

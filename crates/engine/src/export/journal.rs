@@ -4,6 +4,7 @@ use super::check::check;
 use super::manifest::Manifest;
 use super::report::Report;
 use super::{KEPT, Plan, Request};
+use crate::catalog::destinations::Choice;
 use crate::catalog::operations::{OperationKind, OperationState};
 use crate::drive::{Identity, check_closed, check_same};
 use crate::vault::Vault;
@@ -35,6 +36,10 @@ pub(super) struct Stored {
     /// written before it. It goes on only once they are done, as it may need their files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<i64>,
+    /// Of an update: what its destination takes from now on (D-116), once this export came to its
+    /// end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<Choice>,
 }
 
 impl Stored {
@@ -47,6 +52,7 @@ impl Stored {
             kept_in: format!("{KEPT}/{vault}-{}", Uuid::new_v4().simple()),
             token: Some(Uuid::new_v4().simple().to_string()),
             earlier: Vec::new(),
+            choice: None,
         }
     }
 
@@ -68,9 +74,14 @@ pub fn begin(vault: &Vault, plan: &Plan) -> Result<i64> {
 /// The same for an app whose export goes on only after these.
 pub(super) fn begin_after(vault: &Vault, plan: &Plan, earlier: &[i64]) -> Result<i64> {
     ready(vault, plan)?;
-    let stored = Stored { earlier: earlier.to_vec(), ..Stored::new(vault, plan) };
+    let catalog = &vault.catalog;
+    let mut stored = Stored { earlier: earlier.to_vec(), ..Stored::new(vault, plan) };
+    if let Some(update) = &plan.request.update {
+        stored.choice = Some(catalog.choice_with(update.destination, &plan.request.scope)?);
+        catalog.note_begun(update.destination)?;
+    }
     let place = plan.request.root.to_string_lossy();
-    vault.catalog.start_operation(OperationKind::Export, &place, &plan.target.name, &stored)
+    catalog.start_operation(OperationKind::Export, &place, &plan.target.name, &stored)
 }
 
 /// The checks of the plan once more, because time has passed.

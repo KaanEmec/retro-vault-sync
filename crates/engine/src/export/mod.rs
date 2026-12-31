@@ -192,6 +192,9 @@ pub struct Plan {
     /// Files that are there as this app needs them, whose line in the record doesn't name this
     /// app yet. The record needs it, or another app could take them away.
     pub(crate) unnoted: usize,
+    /// The card carries the mark of a remembered destination that is elsewhere, as a copy does.
+    /// The export gives it one of its own, also when nothing else is to write.
+    pub(crate) is_copy: bool,
 }
 
 /// One of the person's game lists, as it will be at the destination.
@@ -584,6 +587,7 @@ impl Plan {
         !self.files.iter().any(|file| self.is_written(file))
             && self.removed().is_empty()
             && self.unnoted == 0
+            && !self.is_copy
     }
 
     pub fn is_written(&self, file: &PlannedFile) -> bool {

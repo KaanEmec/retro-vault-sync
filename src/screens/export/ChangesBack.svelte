@@ -1,8 +1,15 @@
 <script lang="ts">
   import { text } from '../../lib/text'
   import type { ChangesBack } from '../../lib/types'
+  import Button from '../../parts/Button.svelte'
 
-  let { destination, back }: { destination: string; back: ChangesBack } = $props()
+  /** `onundo` takes it all back, as one change. */
+  let {
+    destination,
+    back,
+    undone = false,
+    onundo,
+  }: { destination: string; back: ChangesBack; undone?: boolean; onundo?: () => void } = $props()
   /** What came back, one line each. */
   const lines = $derived(
     [
@@ -16,11 +23,21 @@
 
 <section class="part">
   <div class="kicker">{text.export.cameBack(destination)}</div>
-  {#each lines as line (line)}
-    <p>{line}</p>
+  {#if undone}
+    <p>{text.remembered.undone}</p>
   {:else}
-    <p>{text.export.nothingBack}</p>
-  {/each}
+    {#each lines as line (line)}
+      <p>{line}</p>
+    {:else}
+      <p>{text.export.nothingBack}</p>
+    {/each}
+    {#if onundo && lines.length}
+      <div class="between">
+        <small>{text.remembered.inVault}</small>
+        <Button kind="link" icon="undo" onclick={onundo}>{text.remembered.undo}</Button>
+      </div>
+    {/if}
+  {/if}
   {#each back.unreadable as list (list)}
     <p class="bad">{text.export.unreadableBack(list)}</p>
   {/each}
