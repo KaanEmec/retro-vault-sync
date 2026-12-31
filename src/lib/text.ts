@@ -686,7 +686,7 @@ export const text = {
       artwork: 'Where is the artwork?',
     },
     whereIsText: (configured: string) =>
-      `The settings of this library name ${configured}. That folder is not on this computer.`,
+      `This library names ${configured}. That folder is not on this computer.`,
     chooseFolder: 'Choose folder',
     useFolder: 'Use this folder',
     withoutArtwork: 'Go on without artwork',
