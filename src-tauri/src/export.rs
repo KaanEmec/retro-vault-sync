@@ -319,9 +319,10 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
     blockers
 }
 
-/// The games are left out in any case when there is no folder for their console.
+/// The games are left out in any case when there is no folder for their console, and a wrong
+/// picture keeps no game from starting.
 fn needs_answer(warning: &Warning) -> bool {
-    warning.cause != Cause::Console
+    !matches!(warning.cause, Cause::Console | Cause::SameName)
 }
 
 /// What only the person can do comes first, such as closing the launcher on a handheld.

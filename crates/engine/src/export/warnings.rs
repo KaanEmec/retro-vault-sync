@@ -1,4 +1,4 @@
-//! Games that may not start at the destination, grouped by one cause each.
+//! Games that may not start or show as they should at the destination, grouped by one cause each.
 //!
 //! What no source settles is kept apart in [`Checks::not_known`] and never warned about.
 
@@ -11,7 +11,7 @@ use crate::system_files::sources::facts;
 use formats::arcade::{self, Entry, SetList, Why};
 use formats::bios::{self, BiosFile, Found, Level, Need, Query, State};
 use formats::model::{ExportGame, Field};
-use formats::paths::file_name;
+use formats::paths::{file_name, parent};
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{self, Folder};
@@ -25,6 +25,8 @@ formats::named_enum! {
         FileFormat = "file_format",
         Playlist = "playlist",
         ArcadeSet = "arcade_set",
+        /// Games in different folders with one file name, where the launcher looks at nothing else.
+        SameName = "same_name",
         /// The destination has no folder for the console.
         Console = "console",
     }
@@ -149,6 +151,33 @@ impl<'a> Checker<'a> {
         }
         if arcade::has_sets(&game.system) {
             self.arcade_set(game, hashes);
+        }
+    }
+
+    /// Games that share their pictures, because the target finds those by the file name alone.
+    pub fn same_names<'g>(&mut self, games: impl Iterator<Item = &'g PlannedGame>) {
+        let by_name_alone = |path: &String| path.contains("{stem}") && !path.contains("{dir}");
+        if !self.target.media.iter().any(|slot| by_name_alone(&slot.path)) {
+            return;
+        }
+        let mut named: BTreeMap<(&str, String), Vec<&PlannedGame>> = BTreeMap::new();
+        for game in games {
+            let name = split_type(file_name(&game.listed.entry)).0.to_lowercase();
+            named.entry((&game.listed.folder, name)).or_default().push(game);
+        }
+        let folder = |game: &&PlannedGame| parent(&game.listed.entry).to_lowercase();
+        for games in named.into_values() {
+            if games.iter().map(folder).collect::<BTreeSet<_>>().len() < 2 {
+                continue;
+            }
+            for game in games {
+                let text = format!(
+                    "{} finds pictures by the file name alone. These games have the name of \
+                     another one in a different folder, so both can show the same picture.",
+                    self.target.name
+                );
+                self.warn(Cause::SameName, game, text, None);
+            }
         }
     }
 

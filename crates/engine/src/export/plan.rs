@@ -182,6 +182,8 @@ fn check(
             checker.add_set(&draft.game);
         }
     }
+    let shown = drafts.iter().map(|draft| &draft.game);
+    checker.same_names(shown.filter(|game| game.excluded.is_none() && !game.needed));
     for (draft, lost_names) in drafts.iter().zip(lost_names) {
         let game = &draft.game;
         match (&game.excluded, draft.folder) {

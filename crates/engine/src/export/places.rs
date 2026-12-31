@@ -66,17 +66,21 @@ pub fn usual_folder(target: &Target, part: Part) -> Option<&str> {
         return None;
     }
     let games = above(&target.roms.path);
+    let pictures = || {
+        let mut folders = target.media.iter().map(|slot| above(&slot.path));
+        let first = folders.next()?;
+        folders.all(|folder| folder == first).then_some(first)
+    };
+    let lists = || target.lists.first().map(|list| above(list));
     let folder = match part {
         // Only a launcher with a setting for it finds the games in any folder.
         Part::Games => {
             return Some(games).filter(|games| target.moved_by.values().any(|m| m == games));
         }
-        Part::Pictures => {
-            let mut folders = target.media.iter().map(|slot| above(&slot.path));
-            let first = folders.next()?;
-            folders.all(|folder| folder == first).then_some(first)?
-        }
-        Part::Lists => above(target.lists.first()?),
+        // In one folder with each other, neither can go without the other.
+        Part::Pictures | Part::Lists if pictures() == lists() => return None,
+        Part::Pictures => pictures()?,
+        Part::Lists => lists()?,
         Part::SystemFiles => return None,
     };
     let is_apart = !folder.is_empty() && !is_in(folder, games) && !is_in(games, folder);
@@ -299,6 +303,7 @@ mod tests {
         for id in ["onion", "batocera", "knulli", "retropie", "minui", "trimui", "crossmix"] {
             assert_eq!(of(id), [], "{id}");
         }
+        assert_eq!(of("daijisho"), [], "its pictures and lists are in one folder");
     }
 
     #[test]

@@ -9,8 +9,10 @@ use crate::devices::*;
 use crate::support::*;
 use Fit::{Any, Canvas, Within};
 use Is::{Game, Shows, Text};
+use engine::catalog::edits::Edit;
 use engine::export::place::Notice;
-use formats::model::MediaType;
+use engine::export::warnings::Cause;
+use formats::model::{Field, MediaType};
 use tempfile::TempDir;
 
 const SLOW_DISCS: &str = "D1/Day.cue\nD2/Night.cue\n";
@@ -200,6 +202,30 @@ const SPRUCE_GBA: &str = r#"<?xml version="1.0"?>
 		<path>./Orbit (World) (Rev 1).gba</path>
 		<name>Orbit &amp; Moon</name>
 		<image>./Imgs/Orbit (World) (Rev 1).png</image>
+	</game>
+</gameList>
+"#;
+
+/// Only path, name, description and genre are known to arrive (daijisho.md, Write).
+const DAIJISHO_PSX: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Sea/Voyage.m3u</path>
+		<name>Voyage &amp; Tide</name>
+	</game>
+</gameList>
+"#;
+
+const DAIJISHO_GBA: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Hacks/Drift.gba</path>
+		<name>Drift</name>
+	</game>
+	<game>
+		<path>./Orbit (World) (Rev 1).gba</path>
+		<name>Orbit &amp; Moon</name>
+		<desc>A fictional racer.</desc>
 	</game>
 </gameList>
 "#;
@@ -483,6 +509,24 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // daijisho.md: ES-DE's folders for the games, and beside them one folder for each console
+        // with its list and flat folders of pictures. No logo and no video. At most 512 pixels
+        // (media.md, Target limits).
+        "daijisho" => {
+            let mut files = discs("ROMs/psx/Sea/Voyage");
+            files.extend(cartridges("ROMs/gba", "Hacks/"));
+            let (psx, gba) = ("Daijisho-import/psx", "Daijisho-import/gba");
+            let orbit = "Orbit (World) (Rev 1).png";
+            files.extend(named([
+                ("ROMs/psx/Sea/Voyage.m3u", Text(BESIDE)),
+                (&format!("{psx}/gamelist.xml"), Text(DAIJISHO_PSX)),
+                (&format!("{gba}/gamelist.xml"), Text(DAIJISHO_GBA)),
+                (&format!("{psx}/box-art/Voyage.png"), Shows(ALTERNATE, Within(512, 512))),
+                (&format!("{gba}/box-art/{orbit}"), Shows(BLUE, Within(512, 512))),
+                (&format!("{gba}/screenshots/{orbit}"), Shows(SCREEN, Within(512, 512))),
+            ]));
+            files
+        }
         // steam-srm.md: one list for the Manual parser in EmuDeck's folders, and the pictures
         // named after the titles in it, in Steam's sizes. RetroArch opens the playlist, so
         // the discs are beside it.
@@ -535,7 +579,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 40, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 41, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
@@ -571,4 +615,74 @@ fn knulli_gets_a_game_two_folders_deep_one_folder_higher_up() {
         ])
         .collect(),
     );
+}
+
+/// Daijisho binds a picture to the file name alone (daijisho.md, At a glance). A second cartridge
+/// with the same name has a number since it is in the vault, so it keeps its own picture. The files
+/// of a disc image find each other by name, so those get no number.
+#[test]
+fn daijisho_warns_about_two_games_with_one_file_name_in_different_folders() {
+    let home = tempfile::tempdir().unwrap();
+    let covers = "ES-DE/downloaded_media";
+    let disc = |seed| fixtures::disc::raw(&fixtures::disc::ps1(seed, "ABCD_000.01"), 2);
+    let sheet = b"[CloneCD]\r\nVersion=3\r\n";
+    let files: [(&str, &[u8]); 12] = [
+        ("ES-DE/gamelists/gba/gamelist.xml", b"<gameList></gameList>"),
+        ("ROMs/gba/Glide.gba", &fixtures::rom::gba(23)),
+        ("ROMs/gba/Hacks/Glide.gba", &fixtures::rom::gba(24)),
+        ("ROMs/psx/Tide.ccd", sheet),
+        ("ROMs/psx/Tide.img", &disc(25)),
+        ("ROMs/psx/Hacks/Tide.ccd", sheet),
+        ("ROMs/psx/Hacks/Tide.img", &disc(26)),
+        (&format!("{covers}/gba/covers/Glide.png"), &fixtures::png(30, 40, BLUE)),
+        (&format!("{covers}/gba/covers/Hacks/Glide.png"), &fixtures::png(30, 40, SCREEN)),
+        (&format!("{covers}/psx/covers/Tide.png"), &fixtures::png(30, 40, BLUE)),
+        (&format!("{covers}/psx/covers/Hacks/Tide.png"), &fixtures::png(30, 40, SCREEN)),
+        ("ES-DE/settings/es_settings.xml", b""),
+    ];
+    fixtures::tree(home.path(), &files);
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let card = tempfile::tempdir().unwrap();
+    let warned = |target| {
+        let plan = plan_export(&vault, &request(&vault, target, card.path()));
+        assert_eq!(plan.included().count(), 4, "all games go along");
+        let warnings = plan.checks.warnings.into_iter();
+        let warnings = warnings.filter(|warning| warning.cause == Cause::SameName);
+        warnings.map(|warning| (warning.system, warning.games.len())).collect::<Vec<_>>()
+    };
+    assert_eq!(warned("es-de-android"), [], "it has pictures in subfolders");
+    assert_eq!(warned("daijisho"), [("psx".to_string(), 2)]);
+
+    let report = export(&vault, &request(&vault, "daijisho", card.path()));
+    let art = |file: &str| card.path().join("Daijisho-import").join(file).is_file();
+    assert!(art("gba/box-art/Glide.png") && art("gba/box-art/Glide (2).png"));
+    let left: Vec<_> = report.skipped.iter().filter_map(|item| item.path.as_deref()).collect();
+    assert_eq!(left, ["Daijisho-import/psx/box-art/Tide.png"], "the second game's own cover");
+}
+
+#[test]
+fn daijisho_report_names_the_details_and_media_that_stay_behind() {
+    let (_dir, vault) = vault();
+    let orbit = game(&vault, "Orbit & Moon").id;
+    for (field, value) in [(Field::Rating, "0.8"), (Field::Players, "1-4")] {
+        vault.catalog.edit(&[orbit], field, &Edit::Set(value.into())).unwrap();
+    }
+    let more = [(MediaType::Video, "clip.mp4", VIDEO), (MediaType::Manual, "book.pdf", b"%PDF-1")];
+    let files = tempfile::tempdir().unwrap();
+    for (kind, name, bytes) in more {
+        let file = files.path().join(name);
+        std::fs::write(&file, bytes).unwrap();
+        engine::media::add(&vault, orbit, kind, &file, &()).unwrap();
+    }
+    let card = tempfile::tempdir().unwrap();
+    let report = export(&vault, &request(&vault, "daijisho", card.path()));
+    for text in [
+        "1 edited rating won't show.",
+        "1 edited number of players won't show.",
+        "1 game has a video that won't show.",
+        "1 game has a manual that won't show.",
+    ] {
+        assert!(names(&report, text), "{text} in {:?}", report.losses);
+    }
 }

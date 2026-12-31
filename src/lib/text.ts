@@ -1272,6 +1272,7 @@ export const text = {
       file_format: 'File type may not open',
       playlist: 'Discs may be listed wrongly',
       arcade_set: 'Arcade set may not match',
+      same_name: 'Same file name in two folders',
       excluded: 'Left out',
     } satisfies Record<ExportWarning['cause'], string>,
     affected: (titles: string, more: number) =>
