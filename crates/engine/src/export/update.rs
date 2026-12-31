@@ -27,6 +27,7 @@ use super::places::{Places, common_rules};
 use super::records::Records;
 use super::{KEPT, Plan, Source, What, apps, place};
 use crate::catalog::releases::ReleaseKind;
+use crate::drive;
 use crate::file_names::{FileSystem, key};
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -119,7 +120,17 @@ pub(super) fn check_card(vault: &Vault, request: &super::Request) -> Result<()> 
     };
     let name = &destination.name;
     if token.is_some() && token == destination.token && request.root == destination.root {
-        return Ok(());
+        if destination.is_at(&request.root, &drive::volume(&request.root)?.id) {
+            return Ok(());
+        }
+        return Err(Error::OtherCard {
+            destination: destination.id,
+            folder: request.root.clone(),
+            message: format!(
+                "This is another drive than {name}'s last export went to, so it may be a copy. \
+                 If it is the card of {name}, say so, and it is updated from now on."
+            ),
+        });
     }
     // Moved since, such as an update that stopped before the person said where the card is now.
     // Saying that this is the card would take the destination back.

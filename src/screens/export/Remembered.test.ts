@@ -94,6 +94,23 @@ test('the header counts once after several changes, and one count at a time', as
   expect(await screen.findByRole('button', { name: 'Export · 3 waiting' })).toBeVisible()
 })
 
+test('the header counts again after Forget, and keeps its number when a count fails', async () => {
+  const { user, api, world } = await openApp({ arrange: (world) => handheld(world) })
+  const waiting = () => screen.findByRole('button', { name: 'Export · 1 waiting' })
+  await waiting()
+  const failed = vi.spyOn(api, 'destinationsWaiting').mockRejectedValueOnce({ kind: 'io' })
+  world.changed()
+  await waitFor(() => expect(failed).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  await user.click(await waiting())
+  await user.click(await screen.findByRole('button', { name: /^Handheld/ }))
+  await user.click(button('Forget'))
+  await user.click(await screen.findByRole('button', { name: 'Forget Handheld' }))
+  await screen.findByText(/^Handheld forgotten/)
+  app.backToVault()
+  expect(await screen.findByRole('button', { name: 'Export' })).toBeVisible()
+})
+
 test('an up-to-date destination with two apps still brings back favourites and plays', async () => {
   const { user } = await openExport({
     arrange: (world) => {
@@ -180,6 +197,38 @@ test('D-115: a card with the mark of a destination opens its update at a new pla
   expect(within(panel()).getByRole('button', { name: 'Review update' })).toBeEnabled()
 })
 
+test('a card at a new place names the folders that stayed behind', async () => {
+  const { user, api } = await openExport({
+    arrange: (world) => handheld(world, { path: '/Volumes/OLD', mountedAt: '/Volumes/POCKET' }),
+  })
+  vi.spyOn(api, 'moveDestinationHere').mockResolvedValue(['/Volumes/OLD/pictures'])
+  await user.click(row(/^SD card POCKET/))
+  expect(
+    await screen.findByText(/These folders stayed where they were.*\/Volumes\/OLD\/pictures$/),
+  ).toBeVisible()
+})
+
+test('a copy at the place of its card is asked about, and nothing is written before', async () => {
+  const { user, api } = await openExport({ arrange: (world) => handheld(world, { isTwin: true }) })
+  const plan = vi.spyOn(api, 'planUpdate')
+  expect(row(/^Handheld/)).toHaveTextContent('Another drive at its place')
+  const asked = () => screen.findByRole('dialog', { name: 'Is this the card of Handheld?' })
+  for (const first of [
+    () => user.click(row(/^SD card RETRO/)),
+    () => user.click(button('Review update')),
+  ]) {
+    await first()
+    const dialog = within(await asked())
+    expect(dialog.getByText(/it is another drive than at the last update/)).toBeVisible()
+    expect(dialog.queryByRole('button', { name: /^It’s a copy/ })).toBeNull()
+    await user.click(dialog.getByRole('button', { name: /^Not now/ }))
+  }
+  expect(plan).not.toHaveBeenCalled()
+  await user.click(button('Review update'))
+  await user.click(within(await asked()).getByRole('button', { name: /^This is the card/ }))
+  expect(await screen.findByText('Back from Handheld')).toBeVisible()
+})
+
 test('a mark on another drive moves nothing before the answer that it is the card', async () => {
   const { user, api, world } = await openExport({
     arrange: (world) =>
@@ -189,7 +238,12 @@ test('a mark on another drive moves nothing before the answer that it is the car
   await user.click(row(/^SD card POCKET/))
   const asked = () => screen.findByRole('dialog', { name: 'Is this the card of Handheld?' })
   const dialog = within(await asked())
-  expect(dialog.getByText(/^POCKET carries the mark of Handheld/)).toBeVisible()
+  // It may also be a copy in a folder of the same drive.
+  expect(
+    dialog.getByText(
+      'POCKET carries the mark of Handheld, but Handheld was at /Volumes/OLD before. Nothing was written.',
+    ),
+  ).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Not now/ }))
   expect(move).not.toHaveBeenCalled()
   expect(world.destinations[0]!.path).toBe('/Volumes/OLD')
@@ -388,6 +442,20 @@ test('the report of an update with a failed file says what still waits', async (
   })
   app.go({ name: 'operation', id: 1 })
   await screen.findByText('Waiting for Handheld · 1 to add · 1 no longer chosen · 2 changed')
+  expect(screen.queryByText('Handheld is up to date')).toBeNull()
+})
+
+test('the report of an update with a failed file says so when nothing waits', async () => {
+  await openApp({
+    arrange: (world) => {
+      handheld(world, { there: ids(world, 'gb'), changed: [] })
+      const report = world.reports.find(({ operation }) => operation.id === 1)!
+      Object.assign(report, { updated: 1 })
+      report.operation.state = 'partial'
+    },
+  })
+  app.go({ name: 'operation', id: 1 })
+  expect(await screen.findByText('Not every file reached Handheld')).toBeVisible()
   expect(screen.queryByText('Handheld is up to date')).toBeNull()
 })
 

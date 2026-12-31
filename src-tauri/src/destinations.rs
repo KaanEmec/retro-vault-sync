@@ -151,7 +151,7 @@ pub struct Remembered {
     /// Games chosen one by one.
     pub single_games: usize,
     pub exported_at: String,
-    /// `ready`, `away`, `no_record`, `other_mark` or `no_mark`.
+    /// `ready`, `away`, `no_record`, `other_mark`, `other_drive` or `no_mark`.
     pub card: &'static str,
     pub waiting: Waiting,
 }
@@ -180,6 +180,7 @@ pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
                 Card::Away => "away",
                 Card::NoRecord => "no_record",
                 Card::OtherMark => "other_mark",
+                Card::OtherDrive => "other_drive",
                 Card::NoMark => "no_mark",
             },
             id: found.id,
@@ -199,7 +200,7 @@ pub fn remembered_destinations(app: &App) -> Result<Vec<Remembered>> {
 pub fn remember_destination(app: &App, operation_id: i64, name: String) -> Result<i64> {
     // An export passes the mark of a remembered destination on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::remember_export(vault, operation_id, &name)?))
+    app.change(|vault| Ok(destinations::remember_export(vault, operation_id, &name)?))
 }
 
 /// Which remembered destination a folder is, by the mark of the app's record there. Changes
@@ -228,14 +229,14 @@ pub fn move_destination_here(
 ) -> Result<Vec<PathBuf>> {
     // An export passes the mark on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
+    app.change(|vault| Ok(destinations::move_here(vault, destination_id, &path)?))
 }
 
 /// The answer "This is the card" in the report of an export to the place of a remembered
 /// destination: it takes the mark that this export wrote, whatever card is there now.
 pub fn move_destination_to_export(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::move_to_export(vault, destination_id, operation_id)?))
+    app.change(|vault| Ok(destinations::move_to_export(vault, destination_id, operation_id)?))
 }
 
 /// How many remembered destinations have something waiting, counted from the vault alone, for
@@ -250,14 +251,14 @@ pub fn destinations_waiting(app: &App) -> Result<usize> {
 pub fn forget_destination(app: &App, destination_id: i64) -> Result<()> {
     // An export passes the destination's mark on as it writes.
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::forget(vault, destination_id)?))
+    app.change(|vault| Ok(destinations::forget(vault, destination_id)?))
 }
 
 /// Adds the app of an export in Activity to the remembered destination at its place, such as
 /// RetroArch beside ES-DE. Refused as `other_card` when the card there carries another mark.
 pub fn add_destination_app(app: &App, destination_id: i64, operation_id: i64) -> Result<()> {
     app.refuse_while_copying()?;
-    app.read(|vault| Ok(destinations::add_app(vault, destination_id, operation_id)?))
+    app.change(|vault| Ok(destinations::add_app(vault, destination_id, operation_id)?))
 }
 
 pub fn export_targets(_: &App) -> Result<Vec<ExportTarget>> {

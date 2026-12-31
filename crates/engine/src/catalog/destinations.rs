@@ -87,6 +87,14 @@ fn destination(r: &Row) -> rusqlite::Result<Destination> {
     })
 }
 
+impl Destination {
+    /// Whether it is at this folder on the drive with this id. A drive without an id of its own
+    /// says nothing against it.
+    pub fn is_at(&self, root: &Path, drive: &str) -> bool {
+        self.root == root && self.volume.is_drive(drive) != Some(false)
+    }
+}
+
 impl Catalog {
     /// Remembers a destination. Returns its id.
     pub fn add_destination(
@@ -181,17 +189,18 @@ impl Catalog {
             let old = self.destination(id)?;
             let mount = &old.volume.mount;
             let is_unknown = mount.as_os_str().is_empty();
+            let is_same = old.volume.is_drive(&volume.id).unwrap_or(*mount == volume.mount);
             // The computer's own drive at `/` holds the folders of the other drives, too. A drive
             // letter of Windows holds only its own.
             let holds_all = mount == Path::new("/");
-            let same_drive = old.volume.id == volume.id && !is_unknown && !holds_all;
+            let same_drive = is_same && !is_unknown && !holds_all;
             let mut left = Vec::new();
             let mut moved = |path: &mut PathBuf| {
                 if let Ok(below) = path.strip_prefix(&old.root) {
                     *path = root.join(below);
                 } else if let Some(below) = path.strip_prefix(mount).ok().filter(|_| same_drive) {
                     *path = volume.mount.join(below);
-                } else if old.volume.id != volume.id || is_unknown {
+                } else if !is_same || is_unknown {
                     left.push(path.clone());
                 }
             };
@@ -217,9 +226,23 @@ impl Catalog {
         })
     }
 
-    /// An export replaced the token of a card: the destination that had it has the new one.
-    pub(crate) fn pass_token(&self, before: &str, token: &str) -> Result<()> {
-        self.execute("UPDATE destinations SET token = ?2 WHERE token = ?1", [before, token])?;
+    /// The remembered destination whose card carries this token.
+    pub(crate) fn with_token(&self, token: &str) -> Result<Option<Destination>> {
+        let found = self.rows(&format!("{SELECT} WHERE token = ?1"), [token], destination)?;
+        Ok(found.into_iter().next())
+    }
+
+    /// An export replaced the token at this folder on this drive: the destination there that had
+    /// it has the new one. A copy elsewhere takes the token from nobody.
+    pub(crate) fn pass_token(
+        &self,
+        before: &str,
+        token: &str,
+        (root, drive): (&Path, &str),
+    ) -> Result<()> {
+        if let Some(found) = self.with_token(before)?.filter(|found| found.is_at(root, drive)) {
+            self.execute("UPDATE destinations SET token = ?2 WHERE id = ?1", (found.id, token))?;
+        }
         Ok(())
     }
 

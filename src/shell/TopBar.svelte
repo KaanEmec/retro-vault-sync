@@ -23,7 +23,8 @@
     counting = true
     while (isStale) {
       isStale = false
-      waiting = await api.destinationsWaiting().catch(() => 0)
+      // One that fails says nothing, so the last number stays.
+      waiting = await api.destinationsWaiting().catch(() => waiting)
     }
     counting = false
   }

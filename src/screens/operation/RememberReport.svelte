@@ -9,6 +9,7 @@
   import Info from '../../parts/Info.svelte'
   import Notice from '../../parts/Notice.svelte'
   import TextField from '../../parts/TextField.svelte'
+  import { isPartial } from './headline'
 
   /** The report of a finished export offers to remember its destination, or says what it is. */
   let { report }: { report: Report } = $props()
@@ -89,12 +90,21 @@
   {:else if updated}
     <!-- Something waits after a file that failed, or after changes since. -->
     {const counts = $derived(words.counts(updated.waiting))}
-    <Notice
-      icon={counts ? 'changed' : 'verified'}
-      tone={counts ? 'warn' : 'good'}
-      title={counts ? words.waitsNow(updated.name, counts) : words.upToDateNow(updated.name)}
-      text={words.showsWaiting}
-    />
+    {#if !counts && isPartial(report)}
+      <Notice
+        icon="warn"
+        tone="warn"
+        title={words.notAllThere(updated.name)}
+        text={words.notAllThereText}
+      />
+    {:else}
+      <Notice
+        icon={counts ? 'changed' : 'verified'}
+        tone={counts ? 'warn' : 'good'}
+        title={counts ? words.waitsNow(updated.name, counts) : words.upToDateNow(updated.name)}
+        text={words.showsWaiting}
+      />
+    {/if}
   {:else if here?.card === 'other_mark' && sameApp}
     <Notice
       icon="sd"

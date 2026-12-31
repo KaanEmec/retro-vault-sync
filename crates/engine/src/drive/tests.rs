@@ -44,6 +44,19 @@ fn this_computer_lists_its_drives_and_knows_the_one_holding_a_folder() {
 }
 
 #[test]
+fn a_zero_serial_number_and_a_device_name_say_nothing_about_the_drive() {
+    let same =
+        |one: &str, other: &str| Volume { id: one.into(), mount: PathBuf::new() }.is_drive(other);
+    assert_eq!(same("1A2B-3C4D", "1A2B-3C4D"), Some(true));
+    assert_eq!(same("1A2B-3C4D", "0000-3C4D"), Some(false));
+    assert_eq!(same("//nas/games", "//nas/games"), Some(true));
+    for unknown in ["", "0000-0000", "/dev/sdb1", r"E:\"] {
+        assert_eq!(same(unknown, unknown), None, "{unknown}");
+        assert_eq!(same("1A2B-3C4D", unknown), None, "{unknown}");
+    }
+}
+
+#[test]
 fn a_share_that_is_gone_is_offline_never_empty_or_full() {
     let parent = tempdir().unwrap();
     let share = parent.path().join("share");

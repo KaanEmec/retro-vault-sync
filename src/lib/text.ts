@@ -1468,6 +1468,7 @@ export const text = {
     noRecord: 'Another card at its place',
     awayWaiting: (counts: string) => `Not connected · waiting: ${counts}`,
     otherMark: 'Another mark on the card',
+    otherDrive: 'Another drive at its place',
     noMark: 'Card without a mark',
     wellKicker: 'Remembered destination',
     app: 'App',
@@ -1495,6 +1496,7 @@ export const text = {
       `${card} doesn’t carry the mark of ${name}’s last update`,
     otherMarkText:
       'Review update asks whether it is the card first. Nothing is written before that.',
+    otherDriveTitle: (name: string) => `This is another drive than at ${name}’s last update`,
     nothingToWrite: 'Nothing to write',
     nothingToWriteText: (name: string) =>
       `${name} has every game of its choice. Review update still brings back favourites and plays.`,
@@ -1535,9 +1537,12 @@ export const text = {
       `Update ${name} here from now on. The review compares with what is really on ${card}.`,
     notNow: 'Not now',
     notNowText: 'Nothing changes. Connect the card you updated last, if it isn’t this one.',
-    twinText: (card: string, name: string, place: string) =>
-      `${card} carries the mark of ${name}, but ${name} was at ${place} before, and this is another drive. Nothing was read or written.`,
-    twinCopy: `this card is a copy of the whole card, such as one made to have two.`,
+    /** `place`: where the destination was, or `null` for another drive at the same place. */
+    twinText: (card: string, name: string, place: string | null) =>
+      place
+        ? `${card} carries the mark of ${name}, but ${name} was at ${place} before. Nothing was written.`
+        : `${card} carries the mark of ${name}, but it is another drive than at the last update. Nothing was written.`,
+    twinCopy: 'this is a copy of everything on it, such as one made to have two.',
     twinSame: 'it is the same card, last used at another computer or in another reader.',
     isCopy: 'It’s a copy',
     isCopyText: (name: string) =>
@@ -1587,6 +1592,8 @@ export const text = {
       `Add ${app} to it, so that each update writes ${apps} and ${app} together.`,
     appAdded: (app: string, name: string) => `${app} was added to ${name}.`,
     upToDateNow: (name: string) => `${name} is up to date`,
+    notAllThere: (name: string) => `Not every file reached ${name}`,
+    notAllThereText: 'The files that failed are named in this report.',
     waitsNow: (name: string, counts: string) => `Waiting for ${name} · ${counts}`,
     noMarkReportText: (card: string, name: string) =>
       `${card} now carries the mark of this export. Say that it is ${name}, so that it can be updated from now on.`,

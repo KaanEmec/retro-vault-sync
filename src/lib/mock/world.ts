@@ -237,7 +237,7 @@ export interface MockDestination {
   blank?: boolean
   /** Its card, with its mark, is mounted at another path now, such as a new drive letter. */
   mountedAt?: string
-  /** What is at `mountedAt` is on another drive, so it may be a clone. */
+  /** What is at `mountedAt`, or else at its own place, is on another drive, so it may be a clone. */
   isTwin?: boolean
   exportedAt?: string
   /** What its next update brings back. */

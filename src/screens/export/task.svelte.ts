@@ -308,9 +308,9 @@ class ExportTask {
 
   /** D-115: a card that carries the mark of a remembered destination opens its update, wherever
    *  it is mounted now, such as at a new drive letter. Another drive with that mark may be a
-   *  clone, so the person is asked before the destination moves there. A card at a remembered place that only
-   *  looks like it, such as one with an older mark, opens it too, so that the person is asked.
-   *  Any other card gets a one-time export. */
+   *  clone, so the person is asked before the destination moves there. A card at a remembered
+   *  place that only looks like it, such as one with an older mark, opens it too, so that the
+   *  person is asked. Any other card gets a one-time export. */
   private async openedByMark(path: string, here: T.Remembered | null | undefined) {
     let known: T.KnownPlace
     try {
@@ -323,15 +323,16 @@ class ExportTask {
     if (known.found === 'remembered' && id !== null) {
       const found = this.remembered?.find((one) => one.id === id)
       if (found && found.path !== path) {
+        let stayed: string[]
         try {
-          await api.moveDestinationHere(id, path)
+          stayed = await api.moveDestinationHere(id, path)
         } catch (error) {
           app.fail(error)
           return true
         }
         await this.look()
         this.chooseRemembered(id)
-        this.said = text.remembered.movedTo(found.name, this.placeName(path))
+        this.said = this.moved(text.remembered.movedTo(found.name, this.placeName(path)), stayed)
         return true
       }
       this.chooseRemembered(id)
@@ -339,8 +340,7 @@ class ExportTask {
     }
     if (known.found === 'twin' && id !== null) {
       this.chooseRemembered(id)
-      this.twin = path
-      this.dialog = 'twin'
+      this.askTwin(path)
       return true
     }
     if (known.found === 'copy' && here && id === here.id) {
@@ -348,6 +348,23 @@ class ExportTask {
       return true
     }
     return false
+  }
+
+  /** Says where a destination is now, and which folders of its apps stayed behind. */
+  private moved(said: string, stayed: string[]) {
+    return stayed.length ? `${said} ${text.remembered.stayed(stayed.join(', '))}` : said
+  }
+
+  private askTwin(path: string) {
+    this.twin = path
+    this.dialog = 'twin'
+  }
+
+  /** Asks whether the card at the place of the chosen remembered destination is its card. */
+  private askCard() {
+    const { card, path } = this.chosenRemembered!
+    if (card === 'other_drive') this.askTwin(path)
+    else this.dialog = 'card'
   }
 
   chooseRemembered(id: number) {
@@ -396,8 +413,8 @@ class ExportTask {
    *  games, which the person may change for this and later updates (D-116). */
   async reviewUpdate() {
     const id = this.rememberedId!
-    if (this.chosenRemembered?.card === 'other_mark') {
-      this.dialog = 'card'
+    if (['other_mark', 'other_drive'].includes(this.chosenRemembered!.card)) {
+      this.askCard()
       return
     }
     this.before ??= this.ticks
@@ -425,7 +442,7 @@ class ExportTask {
       const { kind } = error as T.ApiError
       if (kind === 'cancelled' || kind === 'other_card') {
         await this.changeDestination()
-        if (kind === 'other_card') this.dialog = 'card'
+        if (kind === 'other_card' && this.chosenRemembered) this.askCard()
       } else if (this.updating) {
         this.problem = errorText(error)
       }
@@ -491,7 +508,7 @@ class ExportTask {
         path === before
           ? text.remembered.fromNow(name, this.placeName(path))
           : text.remembered.movedTo(name, this.placeName(path))
-      this.said = stayed.length ? `${said} ${text.remembered.stayed(stayed.join(', '))}` : said
+      this.said = this.moved(said, stayed)
       if (path === before) await this.reviewUpdate()
     } catch (error) {
       app.fail(error)

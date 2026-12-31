@@ -75,7 +75,8 @@
   </Dialog>
 {:else if one && task.dialog === 'twin'}
   <Dialog closeFirst title={words.cardTitle(one.name)} onclose={close}>
-    <p>{words.twinText(task.placeName(task.twin), one.name, one.path)}</p>
+    {const isElsewhere = $derived(task.twin !== one.path)}
+    <p>{words.twinText(task.placeName(task.twin), one.name, isElsewhere ? one.path : null)}</p>
     <section class="part">
       <div class="kicker">{words.whyTitle}</div>
       <ul>
@@ -89,12 +90,16 @@
       text={words.isCardText(one.name, task.placeName(task.twin))}
       onclick={() => task.moveHere(task.twin)}
     />
-    <Row
-      icon="sd"
-      title={words.isCopy}
-      text={words.isCopyText(one.name)}
-      onclick={() => task.exportToCopy()}
-    />
+    <!-- One place is one remembered destination, so a copy at the card's own place can't be
+         another one. -->
+    {#if isElsewhere}
+      <Row
+        icon="sd"
+        title={words.isCopy}
+        text={words.isCopyText(one.name)}
+        onclick={() => task.exportToCopy()}
+      />
+    {/if}
     <Row icon="dash" title={words.notNow} text={words.twinNotNow} onclick={close} />
   </Dialog>
 {:else if one && task.dialog === 'move'}

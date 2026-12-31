@@ -190,6 +190,21 @@ impl Catalog {
         )
     }
 
+    /// Whether a later update of this destination came to its end, other than those begun
+    /// together with this export.
+    pub(crate) fn has_later_update(&self, id: i64, destination: i64) -> Result<bool> {
+        let found = self.rows(
+            "SELECT 1 FROM operations
+             WHERE id > ?1 AND kind = 'export' AND state IN ('done', 'partial')
+               AND json_extract(plan, '$.request.update.destination') = ?2
+               AND ?1 NOT IN (SELECT value FROM json_each(plan, '$.earlier'))
+             LIMIT 1",
+            [id, destination],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
+    }
+
     /// One import or export with its plan and, once there is one, its report.
     pub fn operation(&self, id: i64) -> Result<(Operation, Value, Option<Value>)> {
         let found = self.rows("SELECT * FROM operations WHERE id = ?1", [id], |r| {

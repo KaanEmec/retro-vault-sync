@@ -73,7 +73,7 @@ fn work(
         };
         vault.catalog.set_plan(operation, &stored)?;
         vault.catalog.set_operation(operation, OperationState::Done, &report)?;
-        noted(vault, operation, &stored)?;
+        noted(vault, operation, &stored, again)?;
         return Ok(report);
     }
     let mut replaced = BTreeSet::new();
@@ -107,25 +107,28 @@ fn work(
         Err(_) => OperationState::Interrupted,
     };
     vault.catalog.set_operation(operation, state, &report)?;
-    noted(vault, operation, &stored)?;
+    noted(vault, operation, &stored, again)?;
     result.map(|()| report)
 }
 
 /// An update came to its end: the games that the person ticked in its review go there next time,
 /// too (D-116), also when a file failed. What it chose waits no longer once no file failed. With
-/// several apps, each app of the same start has to be there.
-fn noted(vault: &Vault, operation: i64, stored: &Stored) -> Result<()> {
+/// several apps, each app of the same start has to be there. One that goes on `again` by itself
+/// can't take what the others wrote, such as a playlist, so then the games go on waiting for the
+/// next update. After a later update the older one says nothing about the destination any more.
+fn noted(vault: &Vault, operation: i64, stored: &Stored, again: bool) -> Result<()> {
     let Some(update) = &stored.request.update else { return Ok(()) };
     let states = vault.catalog.states_begun_with(operation, &stored.earlier)?;
     let ended = |state: &_| matches!(state, OperationState::Done | OperationState::Partial);
-    if !states.iter().all(ended) {
+    if !states.iter().all(ended) || vault.catalog.has_later_update(operation, update.destination)? {
         return Ok(());
     }
+    let is_apart = again && states.len() > 1;
     vault.catalog.batch(|| {
         if let Some(choice) = stored.choice.clone() {
             vault.catalog.keep_choice(update.destination, choice)?;
         }
-        if states.contains(&OperationState::Partial) {
+        if is_apart || states.contains(&OperationState::Partial) {
             return Ok(());
         }
         vault.catalog.note_exported(update.destination, &stored.request.scope)
@@ -167,11 +170,12 @@ impl<'a> Writer<'a> {
         let mut records = Records::load(&plan.places, &plan.target, &rules, None)?;
         let before = records.token().map(String::from);
         let token = stored.token.as_deref();
-        // A remembered destination goes on being the card that was exported to. The vault notes
+        // A remembered destination goes on being the card at its place. The vault notes
         // the token first: a stop before the card has it leaves the card one behind, and then the
         // person is asked, so no clone is ever taken for the card by itself.
         if let (Some(before), Some(token)) = (before, token) {
-            vault.catalog.pass_token(&before, token)?;
+            let place = (&*plan.request.root, &*stored.identity.volume);
+            vault.catalog.pass_token(&before, token, place)?;
         }
         // The files that are there already are this app's, too. Opening the record saves that, so
         // a stop from here on can't let another app take them away.

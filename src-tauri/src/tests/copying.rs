@@ -765,7 +765,9 @@ fn an_update_refused_for_another_mark_on_the_card_offers_this_is_the_card() {
     assert_eq!(found.name.as_deref(), Some("Card"));
 
     // "This is the card".
+    let looked = desk.events("library-changed").len();
     let left = move_destination_here(&desk.app, destination, question.path.clone()).unwrap();
+    assert_eq!(desk.events("library-changed").len(), looked + 1);
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(recognise_destination(&desk.app, card.clone()).unwrap().found, "remembered");
     let review = plan_update(&desk.app, destination).unwrap();
@@ -799,12 +801,18 @@ fn a_destination_takes_another_app_of_its_card_and_is_forgotten_without_a_change
     let plan = plan_export(&desk.app, request).unwrap();
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     let done = desk.finished(start_export(&desk.app, plan.id).unwrap().id);
+    // The header counts again after each of these.
+    let told = || desk.events("library-changed").len();
+    let looked = told();
     add_destination_app(&desk.app, destination, done.id).unwrap();
+    assert_eq!(told(), looked + 1);
     let review = plan_update(&desk.app, destination).unwrap();
     assert_eq!(review.apps.len(), 1);
 
     let before = Snapshot::take(&desk.path("card"));
+    let looked = told();
     forget_destination(&desk.app, destination).unwrap();
+    assert_eq!(told(), looked + 1);
     assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
     assert!(plan_update(&desk.app, destination).is_err());
     let found = recognise_destination(&desk.app, desk.path("card")).unwrap();
@@ -932,7 +940,10 @@ fn a_remembered_destination_says_what_waits_and_what_is_at_its_place() {
     stop_operation(&desk.app, started.id).unwrap();
     desk.finished(started.id);
 
+    let told = || desk.events("library-changed").len();
+    let looked = told();
     let id = remember_destination(&desk.app, done.id, " Card ".into()).unwrap();
+    assert_eq!(told(), looked + 1);
     let again = remember_destination(&desk.app, done.id, "Again".into()).unwrap_err();
     assert_eq!(again.kind, "refused", "{again:?}");
     let shown = || remembered_destinations(&desk.app).unwrap().remove(0);

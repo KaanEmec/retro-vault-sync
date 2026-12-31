@@ -306,10 +306,12 @@ export function exportApi(world: World): ExportApi {
       changed: there.filter((id) => changed.has(id) && chosen.includes(id)).length,
     }
   }
-  function cardOf({ path, otherMark, noMark, blank }: MockDestination): T.Remembered['card'] {
+  function cardOf(destination: MockDestination): T.Remembered['card'] {
+    const { path, otherMark, noMark, blank, isTwin, mountedAt } = destination
     const drive = driveOf(path)
     if ((drive && !drive.online) || (!drive && !path.startsWith('/Games'))) return 'away'
     if (blank) return 'no_record'
+    if (isTwin && !mountedAt) return 'other_drive'
     return otherMark ? 'other_mark' : noMark ? 'no_mark' : 'ready'
   }
   const hasWaiting = (destination: MockDestination) =>
@@ -402,13 +404,15 @@ export function exportApi(world: World): ExportApi {
         there: idsOf(request.scope),
         exportedAt: report!.operation.endedAt ?? undefined,
       })
+      world.changed()
       return id
     },
     async recogniseDestination(path) {
       const moved = world.destinations.find((destination) => destination.mountedAt === path)
       const found = moved ?? world.destinations.find((destination) => destination.path === path)
       const mark = (found: MockDestination) => {
-        if (found === moved) return found.isTwin ? 'twin' : 'remembered'
+        if (found.isTwin) return 'twin'
+        if (found === moved) return 'remembered'
         if (found.blank) return 'set_up_again'
         return found.otherMark || found.noMark ? 'copy' : 'remembered'
       }
@@ -422,6 +426,8 @@ export function exportApi(world: World): ExportApi {
       const found = destinationOf(id)
       const other = world.destinations.find((one) => one.path === path && one.id !== id)
       if (other) fail('refused', `this place is remembered already, as ${other.name}`)
+      // Nothing says which games an older card or a blank one has.
+      if (found.otherMark || found.blank) found.there = []
       Object.assign(found, {
         path,
         otherMark: false,
@@ -429,6 +435,7 @@ export function exportApi(world: World): ExportApi {
         mountedAt: undefined,
         isTwin: false,
       })
+      world.changed()
       return []
     },
     async moveDestinationToExport(id, operationId) {
@@ -439,10 +446,12 @@ export function exportApi(world: World): ExportApi {
         fail('refused', `this export went elsewhere than ${found.name}`)
       }
       Object.assign(found, { otherMark: false, noMark: false, blank: false })
+      world.changed()
     },
     async forgetDestination(id) {
       const found = destinationOf(id)
       world.destinations = world.destinations.filter((one) => one !== found)
+      world.changed()
     },
     async addDestinationApp(id, operationId) {
       const found = destinationOf(id)
@@ -458,6 +467,7 @@ export function exportApi(world: World): ExportApi {
       if (found.apps.includes(request.targetId))
         fail('refused', `${found.name} has this app already`)
       found.apps.push(request.targetId)
+      world.changed()
     },
     async exportFolders(targetId, path, chosen) {
       const target = targets.find((target) => target.id === targetId)
@@ -488,7 +498,7 @@ export function exportApi(world: World): ExportApi {
       const destination = destinationOf(id)
       const { name, path, apps } = destination
       const card = cardOf(destination)
-      if (card === 'other_mark') {
+      if (card === 'other_mark' || card === 'other_drive') {
         const message = `The mark on this card differs from the one of ${name}'s last export.`
         fail('other_card', message, { destinationId: id, path })
       }

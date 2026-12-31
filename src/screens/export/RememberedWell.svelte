@@ -45,11 +45,13 @@
       title={words.noMarkTitle}
       text={words.noMarkText(card, one.name)}
     />
-  {:else if one.card === 'other_mark'}
+  {:else if one.card === 'other_mark' || one.card === 'other_drive'}
     <Notice
       icon="warn"
       tone="warn"
-      title={words.otherMarkTitle(card, one.name)}
+      title={one.card === 'other_mark'
+        ? words.otherMarkTitle(card, one.name)
+        : words.otherDriveTitle(one.name)}
       text={words.otherMarkText}
     />
   {:else if !counts}
