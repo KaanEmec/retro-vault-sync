@@ -79,7 +79,8 @@ pub(super) fn here(root: &Path, path: &str) -> Option<PathBuf> {
     let inside = resolve("", path)?;
     let native = (!cfg!(windows)).then(|| Path::new("/").join(&inside));
     let in_home = ["home/", "Users/", "var/home/"].iter().find_map(|homes| {
-        let (person, inside) = inside.strip_prefix(homes)?.split_once('/')?;
+        let path = inside.strip_prefix(homes)?;
+        let (person, inside) = path.split_once('/').unwrap_or((path, ""));
         let is_here = !cfg!(windows) && Path::new("/").join(homes).join(person).is_dir();
         Some(root.join(inside)).filter(|path| !is_here || path.exists())
     });
@@ -141,6 +142,7 @@ mod tests {
             let real = root.join(path.replace("Music/../", ""));
             assert_eq!(there(&format!("{nobody}/{path}")), Some(real));
         }
+        assert_eq!(there(nobody), Some(root.to_path_buf()));
         // `..` can't lead out of the root unseen: this is `/Secret`, as if it was written so.
         let secret = if cfg!(windows) { root.join("Secret") } else { "/Secret".into() };
         assert_eq!(there(&format!("{nobody}/../../Secret")), Some(secret.clone()));

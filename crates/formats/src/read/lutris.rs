@@ -189,8 +189,8 @@ fn read_library(
                 library.notes.push(note("entry-without-file", file, text));
                 continue;
             }
-            let whole = game_folder(game, runner, file)
-                .filter(|folder| is_own(&found.root, listed, game, folder));
+            let whole =
+                game_folder(game, runner, file).filter(|folder| is_own(data, listed, game, folder));
             if whole.is_none() && file.is_dir() {
                 let text = format!(
                     "{name}: Lutris names a folder that can hold more than this game. It was \
@@ -345,24 +345,24 @@ fn has_console_files(folder: &Path) -> bool {
 }
 
 /// Whether nothing else is known to lie in a folder.
-fn is_own(root: &Path, listed: &Listed, game: &Game, folder: &Path) -> bool {
+fn is_own(data: &Path, listed: &Listed, game: &Game, folder: &Path) -> bool {
     let below = listed.range((folder.to_path_buf(), 0)..);
     let mut below = below.take_while(|(path, _)| path.starts_with(folder));
     // One game can be there twice.
     let is_same =
         |(path, number): &(PathBuf, usize)| *number == game.number || game.files.contains(path);
-    !is_shared(root, folder) && below.all(is_same)
+    !is_shared(data, folder) && below.all(is_same)
 }
 
-/// Whether a folder is the library, a home folder or one that everybody has, or holds one of
+/// Whether a folder is that of Lutris, a home folder or one that everybody has, or holds one of
 /// these. It never comes in as one game.
-fn is_shared(root: &Path, folder: &Path) -> bool {
+fn is_shared(data: &Path, folder: &Path) -> bool {
     let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos"];
     let is = |levels: usize, names: &[&str]| {
         names.iter().any(|name| name.eq_ignore_ascii_case(&name_above(folder, levels)))
     };
     folder.parent().is_none()
-        || root.starts_with(folder)
+        || data.starts_with(folder)
         || is(0, &known)
         || is(1, &["home", "Users"])
         // A game can have a folder for its own music, but none for downloads.

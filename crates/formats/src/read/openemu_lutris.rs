@@ -619,6 +619,19 @@ fn a_folder_that_holds_more_than_one_lutris_game_never_comes_in_whole() {
     }
 }
 
+/// The home folder of somebody with one game and no other folder.
+#[test]
+fn the_folder_that_holds_lutris_itself_is_no_game() {
+    for directory in ["/home/ada", "~/", "/home/ada/.local"] {
+        let home = tempdir().unwrap();
+        let file = format!("{directory}/MOSS.EXE");
+        let settings = format!("main_file: {file}");
+        let game = ("Moss", "dosbox", directory, settings.as_str());
+        let library = some_lutris(home.path(), &[game], &["MOSS.EXE", ".local/MOSS.EXE"]);
+        assert!(library.entries[0].path.ends_with("MOSS.EXE"), "{directory}");
+    }
+}
+
 #[test]
 fn a_folder_of_one_lutris_game_comes_in_whole() {
     let home = tempdir().unwrap();
