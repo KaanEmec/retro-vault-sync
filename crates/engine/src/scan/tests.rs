@@ -248,6 +248,7 @@ mod links {
         assert_eq!(notes(&scan), [("unreadable", "Orbit.nes")]);
     }
 
+    #[cfg_attr(windows, ignore = "opens 70,000 files, minutes of work with a virus scanner")]
     #[test]
     fn a_scan_of_50_000_files_can_be_stopped() {
         let dir = tempfile::tempdir().unwrap();
