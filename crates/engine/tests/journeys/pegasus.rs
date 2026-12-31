@@ -115,3 +115,21 @@ fn an_export_beside_a_persons_pegasus_files_changes_only_what_the_vault_changed(
     export(&vault, &request(&vault, "pegasus", card.path()));
     assert!(before.diff(&Snapshot::take(card.path())).is_empty(), "the second export");
 }
+
+/// Artwork lies below the name in the list. Only where capitals count does Pegasus need the name
+/// on the drive.
+#[test]
+fn a_list_in_other_capitals_is_respelled_only_where_the_drive_tells_them_apart() {
+    let home = tempdir().unwrap();
+    library(home.path());
+    let (_dir, vault) = new_vault();
+    import(&vault, &read(home.path(), None));
+    let card = tempdir().unwrap();
+    let old = "collection: Super Nintendo\ngame: Loose Game\nfile: LOOSE game.sfc\n";
+    tree(card.path(), &[(LIST, old.as_bytes())]);
+    let ignores_capitals = card.path().join(LIST.to_uppercase()).exists();
+    export(&vault, &request(&vault, "pegasus", card.path()));
+    let list = fs::read_to_string(card.path().join(LIST)).unwrap();
+    assert_eq!(list.matches("game: Loose Game\n").count(), 1, "{list}");
+    assert_eq!(list.contains("file: LOOSE game.sfc\n"), ignores_capitals, "{list}");
+}

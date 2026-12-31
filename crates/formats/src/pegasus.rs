@@ -9,7 +9,7 @@ mod merge;
 #[cfg(test)]
 mod tests;
 
-pub use merge::{Merged, NotText, render};
+pub use merge::{Drive, Merged, NotText, render};
 
 use crate::gamelist::players;
 use crate::model::{Field, MediaType};
@@ -141,14 +141,16 @@ pub(crate) fn console(collection: &[Entry]) -> Option<&'static System> {
 }
 
 /// A file as a metadata file in `folder` writes it, below the export root. `None` when it leads
-/// out of that.
-pub(crate) fn file_in(folder: &str, written: &str) -> Option<String> {
-    let slashed = written.replace('\\', "/");
-    match is_whole(&slashed) {
-        // The device's own root isn't known, but the console folder is.
-        true => paths::resolve(folder, after_folder(&slashed, paths::file_name(folder))?),
-        false => paths::resolve(folder, &slashed),
-    }
+/// out of that. Of the files that a whole path can mean, the first that `is_known` counts.
+pub(crate) fn file_in(
+    folder: &str,
+    written: &str,
+    is_known: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let mut files = seen_from(folder, written);
+    files = files.iter().filter_map(|file| paths::resolve(folder, file)).collect();
+    let known = if files.len() > 1 { files.iter().position(|file| is_known(file)) } else { None };
+    files.into_iter().nth(known.unwrap_or(0))
 }
 
 /// Whether a path starts at a drive or at the root of a device.
@@ -158,10 +160,20 @@ pub(crate) fn is_whole(written: &str) -> bool {
     rest.starts_with(['/', '\\'])
 }
 
-/// What follows the folder of this name in a path with `/` in it.
-pub(crate) fn after_folder<'a>(slashed: &'a str, name: &str) -> Option<&'a str> {
-    let folder = format!("/{}/", name.to_ascii_lowercase());
-    Some(&slashed[slashed.to_ascii_lowercase().rfind(&folder)? + folder.len()..])
+/// What a path can mean as seen from `folder`, with `/` in it. Where a whole path starts on its
+/// device isn't known, but the folder is, so it can be what follows any folder of that name. The
+/// longest comes first.
+pub(crate) fn seen_from(folder: &str, written: &str) -> Vec<String> {
+    let slashed = written.replace('\\', "/");
+    if !is_whole(&slashed) {
+        return vec![slashed];
+    }
+    let same = |(a, b): (&&str, &&str)| a.eq_ignore_ascii_case(b);
+    let folder: Vec<&str> = folder.split('/').collect();
+    let parts: Vec<&str> = slashed.split('/').collect();
+    let after = (folder.len()..parts.len())
+        .filter(|&end| parts[end - folder.len()..end].iter().zip(&folder).all(same));
+    after.map(|end| parts[end..].join("/")).collect()
 }
 
 impl<'a> Game<'a> {

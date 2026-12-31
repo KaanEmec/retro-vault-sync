@@ -219,9 +219,12 @@ fn a_pegasus_game_with_several_files_and_one_without_any() {
     assert_eq!(field(&library.unfiled[0], Field::Rating), "0.5");
     assert_eq!(notes(&library, "several-files").len(), 1);
     assert_eq!(notes(&library, "entry-twice").len(), 1);
-    // The last one leads out of the chosen folder.
+    // The file of Else is outside the chosen folder.
     let missing = notes(&library, "entry-without-file");
-    assert!(missing.len() == 3 && missing[2].contains("../Else.sfc"), "{missing:?}");
+    assert!(
+        missing.len() == 3 && missing.iter().any(|text| text.contains("../Else.sfc")),
+        "{missing:?}"
+    );
     // In the library, but not in this console.
     let library = read(dir.path());
     assert_eq!(notes(&library, "entry-outside").len(), 1);
@@ -279,6 +282,60 @@ fn a_portable_pegasus_names_its_favourites_as_seen_from_its_settings() {
     assert_eq!(notes(&library, "folder-missing"), [""; 0]);
     let outside = notes(&library, "favourite-without-file");
     assert!(outside.len() == 1 && outside[0].contains("secret"), "{outside:?}");
+}
+
+/// Its games lie beside its folder, which is the chosen one.
+#[test]
+fn a_portable_pegasus_leads_to_games_outside_its_folder() {
+    let dir = library(&[
+        ("Pegasus/config/game_dirs.txt", "../../Games/snes\n../../Games/gone\n"),
+        ("Pegasus/config/favorites.txt", "../../Games/snes/Tide.sfc\n"),
+        ("Games/snes/metadata.pegasus.txt", "game: Tide\nfile: Tide.sfc\n"),
+        ("Games/snes/Tide.sfc", "1"),
+    ]);
+    let library = read(&dir.path().join("Pegasus"));
+    assert_eq!(keys(&library), ["snes/Tide.sfc"]);
+    let tide = entry(&library, "snes/Tide.sfc");
+    assert_eq!(tide.path, dir.path().join("Games/snes/Tide.sfc"));
+    assert_eq!(field(tide, Field::Favorite), "true");
+    let missing = notes(&library, "folder-missing");
+    assert!(missing.len() == 1 && missing[0].contains("Games/gone"), "{missing:?}");
+}
+
+/// Where a whole path starts on its device isn't known, so it is only a guess.
+#[test]
+fn a_whole_path_takes_no_game_from_the_entry_that_leads_to_it() {
+    let list = "game: Old drive\nfile: E:/Backup/snes/Tide.sfc\nrating: 10%\n\n\
+                game: Tide\nfile: Tide.sfc\nrating: 50%\n\n\
+                game: Hack\nfile: /storage/1A2B/roms/snes/hacks/snes/Orbit.sfc\n\n\
+                game: Orbit\nfile: /storage/1A2B/roms/snes/Orbit.sfc\n";
+    let dir = library(&[
+        ("roms/snes/metadata.pegasus.txt", list),
+        ("roms/snes/Tide.sfc", "1"),
+        ("roms/snes/Orbit.sfc", "2"),
+        ("roms/snes/hacks/snes/Orbit.sfc", "3"),
+    ]);
+    let library = read(dir.path());
+    let titles = ["snes/Tide.sfc", "snes/hacks/snes/Orbit.sfc", "snes/Orbit.sfc"]
+        .map(|key| field(entry(&library, key), Field::Title));
+    assert_eq!(titles, ["Tide", "Hack", "Orbit"]);
+    assert_eq!(field(entry(&library, "snes/Tide.sfc"), Field::Rating), "0.5");
+    let twice = notes(&library, "entry-twice");
+    assert!(twice.len() == 1 && twice[0].starts_with("Old drive"), "{twice:?}");
+}
+
+/// Pegasus takes the name from the list, so this is what it shows.
+#[test]
+fn artwork_below_the_name_in_the_list_belongs_to_the_game() {
+    let dir = library(&[
+        ("snes/metadata.pegasus.txt", "game: Waves\nfile: SUB/TIDE.sfc\n"),
+        ("snes/sub/Tide.sfc", "1"),
+        ("snes/media/SUB/TIDE/boxFront.png", "p"),
+        ("snes/media/sub/Orbit/boxFront.png", "p"),
+    ]);
+    let library = read(dir.path());
+    let expected = [(MediaType::Cover, "boxFront.png".to_string())];
+    assert_eq!(media(entry(&library, "snes/sub/Tide.sfc")), expected);
 }
 
 #[test]

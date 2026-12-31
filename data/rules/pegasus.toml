@@ -31,14 +31,14 @@ folder_lists = [
 ]
 close = ["pegasus-fe.exe", "pegasus-fe"]
 before = [
-  "The export can't know which program starts your games. They show up in Pegasus, but start only after you add a launch line to the metadata.pegasus.txt of each console. Lines that are there stay.",
+  "The export can't know which program starts your games. They show up in Pegasus, but start only where their collection has a launch line. Add it to the metadata.pegasus.txt of each console, unless a metadata.txt beside it has one. Lines that are there stay.",
 ]
 steps = [
   "If Pegasus doesn't show the new consoles, add each folder in roms to its game directories in the settings.",
   "Start Pegasus again, or reload the games in its menu.",
 ]
 list_steps = [
-  "Where a metadata.pegasus.txt has no launch line, write one below its collection line. Without it the games don't start.",
+  "Games start with the launch line of their collection, in metadata.pegasus.txt or in a metadata.txt beside it. Where neither has one, write it below the collection line of metadata.pegasus.txt.",
 ]
 help = [
   'An example of a launch line: launch: retroarch -L snes9x_libretro "{file.path}"',

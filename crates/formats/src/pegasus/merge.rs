@@ -1,14 +1,16 @@
 //! Writes games into a metadata file and leaves everything else in it as it is.
 
 use super::{
-    Entry, Game, KEYS, Metadata, asset, asset_key, console, entry, file_in, lines, one_line, parse,
-    value,
+    Entry, Game, KEYS, Metadata, asset, asset_key, console, entry, file_in, is_whole, lines,
+    one_line, parse, value,
 };
 use crate::model::{ExportGame, Field};
 use crate::paths::{self, file_stem};
 use crate::rules::Target;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+
+const MARK: char = '\u{feff}';
 
 /// The file isn't UTF-8 text.
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -21,9 +23,41 @@ pub struct Merged {
     /// Games without an entry of their own, by their position, with the title of the entry that
     /// already names their file beside that of another game.
     pub joined: Vec<(usize, String)>,
-    /// Other collections that new games are in too, because Pegasus puts a game into every
-    /// collection above it.
+    /// The collections besides that of the console that new games are in, because Pegasus puts a
+    /// game into every collection above it.
     pub also_in: Vec<String>,
+}
+
+/// What the export root is on.
+pub struct Drive<'a> {
+    /// The names of the files in a folder.
+    pub files: &'a dyn Fn(&str) -> Vec<String>,
+    /// Whether `Tide.sfc` and `TIDE.sfc` are two files there.
+    pub tells_capitals_apart: bool,
+}
+
+impl Drive<'_> {
+    pub(crate) fn has(&self, file: &str, is_same: fn(&str, &str) -> bool) -> bool {
+        let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
+        (self.files)(folder).iter().any(|there| is_same(there, name))
+    }
+
+    /// Whether the file is there in any capitals.
+    pub(crate) fn finds(&self, file: &str) -> bool {
+        self.has(file, |a, b| a.to_lowercase() == b.to_lowercase())
+    }
+}
+
+/// An entry's way to name a file of ours. The surest is the least.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Named {
+    /// A whole path only looks like our file, and can be on another drive.
+    is_whole: bool,
+    /// Set for the game that asks, see `render`.
+    is_respelled: bool,
+    /// Pegasus refuses a file that an earlier game has, so the first one counts.
+    game: usize,
+    file: String,
 }
 
 /// The metadata file of one console folder with these games in it.
@@ -31,38 +65,46 @@ pub struct Merged {
 /// `folder` is that folder below the export root, and `collection` the lines that open the
 /// collection when the file has none. Only keys named in the target's rules change, and only for
 /// `games`. A field that is missing there stays as it is in the file, and an empty one is
-/// cleared. When nothing changes, the result is `existing`, byte for byte. `is_there` says whether
-/// the export root has a file, spelled exactly like this.
+/// cleared. When nothing changes, the result is `existing`, byte for byte.
 pub fn render(
     target: &Target,
     folder: &str,
     collection: &str,
     games: &[&ExportGame],
     existing: Option<&[u8]>,
-    is_there: &dyn Fn(&str) -> bool,
+    drive: &Drive,
 ) -> Result<Merged, NotText> {
     let existing = existing.unwrap_or_default();
     let old = std::str::from_utf8(existing).map_err(|_| NotText)?;
+    // The first line can change, and the byte order mark isn't part of it.
+    let (mark, old) = old.split_at(if old.starts_with(MARK) { MARK.len_utf8() } else { 0 });
     let metadata = parse(old);
     let known: Vec<Game> = metadata.games().collect();
-    // Pegasus refuses a file that an earlier game has, so the first one counts.
-    let mut by_file: HashMap<String, usize> = HashMap::new();
-    let mut in_other_case: HashMap<String, (usize, String)> = HashMap::new();
+    let ours: HashSet<String> = games.iter().map(|game| place(folder, game)).collect();
+    let ours_in_lower: HashSet<String> = ours.iter().map(|file| file.to_lowercase()).collect();
+    let is_known = |file: &str| ours_in_lower.contains(&file.to_lowercase()) || drive.finds(file);
+    let mut named: HashMap<String, Vec<Named>> = HashMap::new();
     for (index, game) in known.iter().enumerate() {
-        for file in game.files().filter_map(|file| file_in(folder, file)) {
-            in_other_case.entry(file.to_lowercase()).or_insert((index, file.clone()));
-            by_file.entry(file).or_insert(index);
+        for written in game.files() {
+            let Some(file) = file_in(folder, written, is_known) else { continue };
+            let is_whole = is_whole(written);
+            let one = Named { is_whole, is_respelled: false, game: index, file };
+            named.entry(one.file.to_lowercase()).or_default().push(one);
         }
     }
-    let ours: HashSet<String> = games.iter().map(|game| place(folder, game)).collect();
     let find = |game: &ExportGame| {
         let file = place(folder, game);
-        by_file.get(&file).copied().or_else(|| {
-            let (index, theirs) = in_other_case.get(&file.to_lowercase())?;
-            // Two files that differ only in case are on a drive that tells them apart.
-            let is_another = ours.contains(theirs) || is_there(theirs) && is_there(&file);
-            (!is_another).then_some(*index)
-        })
+        let exact = |a: &str, b: &str| a == b;
+        // Two files that differ only in case are on a drive that tells them apart.
+        let is_another = |theirs: &str| {
+            theirs != file
+                && (ours.contains(theirs) || drive.has(theirs, exact) && drive.has(&file, exact))
+        };
+        let all = named.get(&file.to_lowercase())?.iter();
+        let all = all.filter(|one| !is_another(&one.file));
+        let surest =
+            all.map(|one| Named { is_respelled: one.file != file, ..one.clone() }).min()?;
+        Some((surest.game, surest.file))
     };
     let mut edits = Edits::default();
     let mut joined = Vec::new();
@@ -70,10 +112,13 @@ pub fn render(
     let mut added = Vec::new();
     for (index, game) in games.iter().enumerate() {
         match find(game) {
-            Some(place) if taken.insert(place) => {
+            Some((place, theirs)) if taken.insert(place) => {
+                if drive.tells_capitals_apart && theirs != self::place(folder, game) {
+                    respell(folder, known[place], &theirs, game, &mut edits);
+                }
                 change(target, folder, known[place], game, &mut edits)
             }
-            Some(place) => joined.push((index, known[place].title().to_string())),
+            Some((place, _)) => joined.push((index, known[place].title().to_string())),
             None => added.push(new_game(target, folder, game)),
         }
     }
@@ -84,10 +129,7 @@ pub fn render(
         also_in = above;
         match next {
             Some(next) => {
-                // A comment right above a collection is about it.
-                let above = old.split('\n').take(next).collect::<Vec<_>>();
-                let comments = above.iter().rev().take_while(|line| line.starts_with('#')).count();
-                let at = next - comments;
+                let at = with_comments(old, next);
                 let games = added.iter().map(|game| format!("{game}\n"));
                 edits.0.push((at..at, games.collect()));
             }
@@ -100,23 +142,48 @@ pub fn render(
             }
         }
     }
-    Ok(Merged { bytes: edits.apply(old), joined, also_in })
+    let bytes = [mark.as_bytes(), &edits.apply(old)].concat();
+    Ok(Merged { bytes, joined, also_in })
 }
 
-/// The collection for new games is the one of this console, or the first one when none is. They
-/// go to its end, before the line of the next collection, because a game joins every collection
-/// above it. The names are those of the others that it joins.
+/// The first line of the comments that belong to the collection at this line: those right above
+/// it, and otherwise a paragraph of its own above it, such as a banner.
+fn with_comments(text: &str, collection: usize) -> usize {
+    let lines: Vec<&str> = text.split('\n').take(collection).collect();
+    let is_blank = |line: &&&str| line.trim().is_empty();
+    let start = |end: usize| {
+        end - lines[..end].iter().rev().take_while(|line| line.starts_with('#')).count()
+    };
+    if start(collection) < collection {
+        return start(collection);
+    }
+    let end = collection - lines.iter().rev().take_while(is_blank).count();
+    let banner = start(end);
+    // Below other lines a comment is about them.
+    let is_alone = lines[..banner].last().iter().all(is_blank);
+    if banner < end && is_alone { banner } else { collection }
+}
+
+/// The collection for new games is the one with our name, else one of this console, else the first
+/// one. They go to its end, before the line of the next collection, because a game joins every
+/// collection above it. The names are those of the others that it joins, and that of the first
+/// one when none is about the console.
 fn place_for_new(metadata: &Metadata, system: &str, ours: &str) -> (Vec<String>, Option<usize>) {
     let name = |entries: &[Entry]| entries[0].values[0].clone();
     let our_name = parse(ours).collections().next().map(name);
     let all: Vec<&[Entry]> = metadata.collections().collect();
-    let is_ours = |entries: &&[Entry]| {
-        Some(name(entries)) == our_name || console(entries).is_some_and(|known| known.id == system)
-    };
-    let at = all.iter().position(is_ours).unwrap_or(0);
-    // The same name twice is one collection.
-    let above: BTreeSet<String> = all.iter().take(at).map(|entries| name(entries)).collect();
-    let above = above.into_iter().filter(|other| *other != name(all[at])).collect();
+    let has_our_name = |entries: &&[Entry]| Some(name(entries)) == our_name;
+    let is_ours = |entries: &&[Entry]| console(entries).is_some_and(|known| known.id == system);
+    let ours = all.iter().position(has_our_name).or_else(|| all.iter().position(is_ours));
+    let at = ours.unwrap_or(0);
+    let mut above: Vec<String> = Vec::new();
+    for other in all.iter().take(at + 1).map(|entries| name(entries)) {
+        // The same name twice is one collection.
+        let is_own = ours.is_some_and(|ours| other == name(all[ours]));
+        if !is_own && !above.contains(&other) {
+            above.push(other);
+        }
+    }
     (above, all.get(at + 1).map(|next| next[0].lines.start))
 }
 
@@ -165,7 +232,6 @@ fn new_game(target: &Target, folder: &str, game: &ExportGame) -> String {
 
 fn change(target: &Target, folder: &str, old: Game, new: &ExportGame, edits: &mut Edits) {
     let end = old.entries.last().map_or(0, |last| last.lines.end);
-    respell(folder, old, new, edits);
     let title = title(new);
     if new.fields.contains_key(&Field::Title) && old.title() != title {
         edits.0.push((old.entries[0].lines.clone(), format!("game: {title}\n")));
@@ -196,14 +262,12 @@ fn change(target: &Target, folder: &str, old: Game, new: &ExportGame, edits: &mu
     }
 }
 
-/// Writes the file as it is on the drive, because Pegasus finds only that where case counts.
-fn respell(folder: &str, old: Game, new: &ExportGame, edits: &mut Edits) {
-    let ours = place(folder, new);
-    let file = |written: &str| file_in(folder, written).unwrap_or_default();
-    if old.files().any(|written| file(written) == ours) {
-        return;
-    }
-    let is_ours = |written: &String| file(written).to_lowercase() == ours.to_lowercase();
+/// Writes the file as it is on the drive, because Pegasus finds only that where case counts. Not
+/// elsewhere: Pegasus looks for `media/TIDE` when the list says `TIDE.sfc`.
+fn respell(folder: &str, old: Game, theirs: &str, new: &ExportGame, edits: &mut Edits) {
+    let is_ours = |written: &String| {
+        file_in(folder, written, |file| file == theirs).is_some_and(|file| file == theirs)
+    };
     let lines = old.entries.iter().filter(|entry| matches!(&*entry.key, "file" | "files"));
     if let Some(old) = lines.into_iter().find(|entry| entry.values.iter().any(is_ours)) {
         let respelled = |written: &String| match is_ours(written) {
@@ -223,8 +287,8 @@ fn add_picture(folder: &str, old: Game, name: &str, path: &str, end: usize, edit
         asset_key(&entry.key).and_then(asset).is_some_and(|(usual, _)| Some(usual) == kind)
     };
     let there: Vec<&Entry> = old.entries.iter().filter(same_kind).collect();
-    let plain = |written: &str| file_in(folder, written).unwrap_or_default();
     let ours = format!("{folder}/{path}");
+    let plain = |written: &str| file_in(folder, written, |file| file == ours).unwrap_or_default();
     if there.iter().flat_map(|entry| &entry.values).any(|written| plain(written) == ours) {
         return;
     }

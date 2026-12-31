@@ -10,7 +10,7 @@ Not tried. Runs on: Windows, macOS, Linux. Rules taken from version: alpha16-113
 
 ### Before you export
 
-- The export can't know which program starts your games. They show up in Pegasus, but start only after you add a launch line to the metadata.pegasus.txt of each console. Lines that are there stay.
+- The export can't know which program starts your games. They show up in Pegasus, but start only where their collection has a launch line. Add it to the metadata.pegasus.txt of each console, unless a metadata.txt beside it has one. Lines that are there stay.
 
 ### After the export
 
@@ -19,7 +19,7 @@ Not tried. Runs on: Windows, macOS, Linux. Rules taken from version: alpha16-113
 
 ### After new titles
 
-- Where a metadata.pegasus.txt has no launch line, write one below its collection line. Without it the games don't start.
+- Games start with the launch line of their collection, in metadata.pegasus.txt or in a metadata.txt beside it. Where neither has one, write it below the collection line of metadata.pegasus.txt.
 
 ### Games not showing up?
 
@@ -42,7 +42,7 @@ Not tried. Runs on: Android. Rules taken from version: alpha16-113. [Rule file](
 ### Before you export
 
 - Close Pegasus on the device.
-- The export can't know which program starts your games. They show up in Pegasus, but start only after you add a launch line to the metadata.pegasus.txt of each console. Lines that are there stay.
+- The export can't know which program starts your games. They show up in Pegasus, but start only where their collection has a launch line. Add it to the metadata.pegasus.txt of each console, unless a metadata.txt beside it has one. Lines that are there stay.
 
 ### After the export
 
@@ -51,7 +51,7 @@ Not tried. Runs on: Android. Rules taken from version: alpha16-113. [Rule file](
 
 ### After new titles
 
-- Where a metadata.pegasus.txt has no launch line, write one below its collection line. Without it the games don't start.
+- Games start with the launch line of their collection, in metadata.pegasus.txt or in a metadata.txt beside it. Where neither has one, write it below the collection line of metadata.pegasus.txt.
 
 ### Games not showing up?
 

@@ -46,7 +46,8 @@ fn merged(old: &str, games: &[ExportGame]) -> String {
     let target = rules::get("pegasus").unwrap();
     let write = |old: &str| {
         let old = Some(old.as_bytes());
-        let new = render(target, "roms/snes", "collection: New\n", &games, old, &|_| false);
+        let drive = Drive { files: &|_| Vec::new(), tells_capitals_apart: true };
+        let new = render(target, "roms/snes", "collection: New\n", &games, old, &drive);
         String::from_utf8(new.unwrap().bytes).unwrap()
     };
     let new = write(old);
@@ -326,6 +327,35 @@ fn a_new_game_goes_below_the_collection_of_its_console() {
     let old = "collection: Mine\n\n# the second\ncollection: Hacks\n";
     let new = old.replace("# the second", "game: Tide\nfile: Tide.sfc\n\n# the second");
     assert_eq!(merged(old, &[game("Tide.sfc", &[])]), new);
+    // Our name says more than the console, which the hacks have too.
+    let old = "collection: SNES Hacks\nshortname: snes\n\ncollection: New\nlaunch: go\n\n\
+               collection: Kids\nshortname: snes\n";
+    let new = old.replace("collection: Kids", "game: Tide\nfile: Tide.sfc\n\ncollection: Kids");
+    assert_eq!(merged(old, &[game("Tide.sfc", &[])]), new);
+}
+
+#[test]
+fn a_banner_stays_with_its_collection_and_a_comment_with_its_game() {
+    for (above, banner) in [
+        ("# last of snes\n\n", "####\n# GBA\n####\n\n"),
+        ("\n", "# GBA\n \t\n\n"),
+        ("# last of snes\n\n", "# GBA\n# two\n"),
+        ("# last of snes\n\n", ""),
+    ] {
+        let start = format!("collection: New\ngame: Orbit\nfile: Orbit.sfc\n{above}");
+        let old = format!("{start}{banner}collection: GBA\n");
+        let new = format!("{start}game: Tide\nfile: Tide.sfc\n\n{banner}collection: GBA\n");
+        assert_eq!(merged(&old, &[game("Tide.sfc", &[])]), new);
+    }
+}
+
+#[test]
+fn a_byte_order_mark_stays_when_the_first_line_changes() {
+    let old = "\u{feff}game: Tide\nfile: Tide.sfc\n";
+    let waves = [game("Tide.sfc", &[(Field::Title, "Waves")])];
+    assert_eq!(merged(old, &waves), old.replace("Tide\n", "Waves\n"));
+    let empty = merged("\u{feff}", &[game("Tide.sfc", &[])]);
+    assert_eq!(empty, "\u{feff}collection: New\n\ngame: Tide\nfile: Tide.sfc\n");
 }
 
 /// Windows and most cards don't tell capitals apart, so a second entry would name the same file.
@@ -349,13 +379,60 @@ fn an_entry_in_other_capitals_or_by_a_detour_is_ours() {
     assert!(merged(old, &tide).starts_with(&format!("{old}\ngame: Tide\nfile: sub/Tide.sfc\n")));
 }
 
+/// Pegasus finds the file there either way, and `media/TIDE` only below the name in the list.
+#[test]
+fn a_file_keeps_its_capitals_where_the_drive_ignores_them() {
+    let old = "collection: A\ngame: Tide\nfile: TIDE.sfc\n";
+    let target = rules::get("pegasus").unwrap();
+    let tide = game("Tide.sfc", &[(Field::Rating, "0.5")]);
+    let drive = Drive { files: &|_| vec!["TIDE.sfc".into()], tells_capitals_apart: false };
+    let new = render(target, "roms/snes", "", &[&tide], Some(old.as_bytes()), &drive).unwrap();
+    assert_eq!(String::from_utf8(new.bytes).unwrap(), format!("{old}rating: 50%\n"));
+}
+
+/// Where a whole path starts on its device isn't known, so it is only a guess.
+#[test]
+fn a_whole_path_means_our_file_only_where_nothing_surer_does() {
+    let fields = [(Field::Title, "Tide"), (Field::Rating, "0.5")];
+    let tide = game("Tide.sfc", &fields);
+    let entry = |title: &str, file: &str| format!("game: {title}\nfile: {file}\n");
+    let changed = |file: &str| format!("game: Tide\nfile: {file}\nrating: 50%\n");
+    // Another folder of the console's name is another folder.
+    let backup = entry("Old drive", "E:/Backup/snes/Tide.sfc");
+    let old = format!("collection: A\n{backup}");
+    assert_eq!(
+        merged(&old, std::slice::from_ref(&tide)),
+        format!("{old}\n{}", changed("Tide.sfc"))
+    );
+    // The other one leads to our file whatever the drive.
+    let device = entry("Other card", "/storage/1A2B/roms/snes/Tide.sfc");
+    for file in ["Tide.sfc", "../snes/Tide.sfc"] {
+        let old = format!("collection: A\n{device}\n{}", entry("Mine", file));
+        let new = format!("collection: A\n{device}\n{}", changed(file));
+        assert_eq!(merged(&old, std::slice::from_ref(&tide)), new);
+    }
+    // The longest end that is there counts, and it is another game.
+    let hack = entry("Hack", "/storage/1A2B/roms/snes/hacks/roms/snes/Tide.sfc");
+    let target = rules::get("pegasus").unwrap();
+    let old = format!("collection: A\n{hack}");
+    for (there, is_ours) in [("roms/snes/hacks/roms/snes", false), ("roms/snes", true)] {
+        let files =
+            |folder: &str| Vec::from_iter((folder == there).then(|| "Tide.sfc".to_string()));
+        let drive = Drive { files: &files, tells_capitals_apart: true };
+        let new = render(target, "roms/snes", "", &[&tide], Some(old.as_bytes()), &drive).unwrap();
+        let new = String::from_utf8(new.bytes).unwrap();
+        assert_eq!(new.contains("game: Hack\n"), !is_ours, "{new}");
+    }
+}
+
 #[test]
 fn two_files_that_differ_only_in_capitals_stay_two_games_where_the_drive_has_both() {
     let old = "collection: A\ngame: Mine\nfile: tide.sfc\n";
     let added = format!("{old}\ngame: Tide\nfile: Tide.sfc\n");
     let target = rules::get("pegasus").unwrap();
     let tide = game("Tide.sfc", &[]);
-    let both = |file: &str| ["roms/snes/tide.sfc", "roms/snes/Tide.sfc"].contains(&file);
+    let both = |_: &str| vec!["tide.sfc".to_string(), "Tide.sfc".to_string()];
+    let both = Drive { files: &both, tells_capitals_apart: true };
     let new = render(target, "roms/snes", "", &[&tide], Some(old.as_bytes()), &both).unwrap();
     assert_eq!(String::from_utf8(new.bytes).unwrap(), added);
     // Both are games of ours.
@@ -412,7 +489,8 @@ fn two_games_that_are_one_in_the_file_stay_one() {
     ];
     let target = rules::get("pegasus").unwrap();
     let games: Vec<&ExportGame> = games.iter().collect();
-    let new = render(target, "roms/snes", "", &games, Some(old), &|_| false).unwrap();
+    let drive = Drive { files: &|_| Vec::new(), tells_capitals_apart: true };
+    let new = render(target, "roms/snes", "", &games, Some(old), &drive).unwrap();
     assert!(String::from_utf8(new.bytes).unwrap().contains("game: First\nfiles:\n  Orbit 1.sfc\n"));
     assert_eq!(new.joined, [(1, "Orbit".to_string())]);
 }
@@ -420,10 +498,9 @@ fn two_games_that_are_one_in_the_file_stay_one() {
 #[test]
 fn a_pegasus_file_in_another_encoding_is_refused() {
     let target = rules::get("pegasus").unwrap();
-    assert_eq!(
-        render(target, "roms/snes", "", &[], Some(b"game: Oc\xe9an"), &|_| false),
-        Err(NotText)
-    );
+    let drive = Drive { files: &|_| Vec::new(), tells_capitals_apart: true };
+    let old = Some(&b"game: Oc\xe9an"[..]);
+    assert_eq!(render(target, "roms/snes", "", &[], old, &drive), Err(NotText));
 }
 
 /// A name in a rule file that the reader doesn't know would be lost.

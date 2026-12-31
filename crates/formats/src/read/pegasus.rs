@@ -154,10 +154,11 @@ impl<'a> Reader<'a> {
         };
         let mut folders = Vec::new();
         for line in lines(&bytes) {
-            let there = Path::new(&line);
-            let folder = match there.is_absolute() && there.is_dir() {
-                true => Some(there.to_path_buf()),
-                false => self.here(settings, &line),
+            // The games can lie outside the chosen folder, also beside a portable Pegasus.
+            let there = plain(&settings.join(&line)).filter(|there| there.is_dir());
+            let folder = match pegasus::is_whole(&line) {
+                true => there.or_else(|| self.here(settings, &line)),
+                false => self.here(settings, &line).or(there),
             };
             match folder.filter(|folder| folder.is_dir()) {
                 Some(folder) if folders.contains(&folder) => {}
@@ -203,11 +204,15 @@ impl<'a> Reader<'a> {
         }
         let searched = self.add_systems(folder, &files);
         let mut artwork = Artwork::of(&searched);
-        for file in &files {
-            self.collections(folder, file);
-            for game in file.metadata.games() {
-                self.game(folder, file, game, &mut artwork);
-            }
+        files.iter().for_each(|file| self.collections(folder, file));
+        let games =
+            files.iter().flat_map(|file| file.metadata.games().map(move |game| (file, game)));
+        // A file belongs to the entry that leads to it. The others only look like it, such as a
+        // whole path on another drive.
+        let is_guess = |(_, game): &(&File, Game)| !game.files().any(|f| folder.join(f).exists());
+        let (guesses, sure): (Vec<_>, Vec<_>) = games.partition(is_guess);
+        for (file, game) in sure.into_iter().chain(guesses) {
+            self.game(folder, file, game, &mut artwork);
         }
         self.games_with_only_artwork(&mut artwork);
         self.library.notes.append(&mut artwork.notes);
@@ -336,13 +341,12 @@ impl<'a> Reader<'a> {
 
     /// What a metadata file names, spelled as on the disk.
     fn file(&mut self, folder: &Path, written: &str) -> Option<PathBuf> {
-        if pegasus::is_whole(written) {
-            let there = self.on_this_computer(written);
-            // From another computer: what follows the folder's name.
-            return there.or_else(|| self.files.find(folder, &relative_to(folder, written)?));
-        }
-        let there = self.files.find(folder, written);
-        there.or_else(|| self.files.find(folder, &written.replace('\\', "/")))
+        let there = match pegasus::is_whole(written) {
+            true => self.on_this_computer(written),
+            false => self.files.find(folder, written),
+        };
+        let mut seen = pegasus::seen_from(&file_name(folder), written).into_iter();
+        there.or_else(|| seen.find_map(|file| self.files.find(folder, &file)))
     }
 
     /// The entry for a file in one of the console folders.
@@ -365,7 +369,7 @@ impl<'a> Reader<'a> {
         for written in game.files() {
             let path = self.file(folder, written);
             match path {
-                Some(path) => there.push(path),
+                Some(path) => there.push((path, written)),
                 None if pegasus::is_address(written) => {
                     let text = format!("{title} starts {written}, which is no file.");
                     say("entry-without-file", text);
@@ -373,8 +377,9 @@ impl<'a> Reader<'a> {
                 None => {
                     let text = format!("{title} names {written}, which isn't in this library.");
                     say("entry-without-file", text);
-                    let written = relative_to(folder, written);
-                    missing.extend(written.and_then(|written| plain(&folder.join(written))));
+                    let file = pegasus::seen_from(&file_name(folder), written).into_iter().next();
+                    let path = file.and_then(|file| plain(&folder.join(file)));
+                    missing.extend(path.map(|path| (path, written)));
                 }
             }
         }
@@ -393,7 +398,7 @@ impl<'a> Reader<'a> {
         let is_unfiled = there.is_empty();
         // Without any of its files, one entry can still bring its details to a game of the vault.
         let paths = if is_unfiled { missing.into_iter().take(1).collect() } else { there };
-        for path in paths {
+        for (path, written) in paths {
             let Some(mut entry) = self.entry(&path) else {
                 if !is_unfiled {
                     let text = "The list names a game outside its console folder.";
@@ -403,12 +408,17 @@ impl<'a> Reader<'a> {
             };
             if self.entries.contains_key(&entry.key) {
                 let text =
-                    format!("{title} names a file that an earlier game has, so it is left out.");
+                    format!("{title} names a file that another game has, so it is left out.");
                 self.library.notes.push(note("entry-twice", &path, text));
                 continue;
             }
             self.details(folder, game, &mut entry);
             artwork.add(&path, title, &mut entry.media);
+            // Pegasus takes the name from the list, whose capitals can differ from the disk's.
+            for file in pegasus::seen_from(&file_name(folder), written) {
+                let as_written = plain(&folder.join(file)).filter(|other| is_same(other, &path));
+                as_written.iter().for_each(|file| artwork.add(file, "", &mut entry.media));
+            }
             match is_unfiled {
                 true => self.library.unfiled.push(entry),
                 false => {
@@ -569,14 +579,9 @@ fn lines(bytes: &[u8]) -> Vec<String> {
     lines.filter(|line| !line.is_empty() && !line.starts_with('#')).map(Into::into).collect()
 }
 
-/// A path as seen from the folder of a metadata file, with `/` in it. The device's own root isn't
-/// known, but the folder's name is. `None` for a whole path without it.
-fn relative_to(folder: &Path, written: &str) -> Option<String> {
-    let slashed = written.replace('\\', "/");
-    match pegasus::is_whole(written) {
-        true => pegasus::after_folder(&slashed, &file_name(folder)).map(Into::into),
-        false => Some(slashed),
-    }
+/// Whether two paths differ only in capitals.
+fn is_same(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
 /// The artwork of a key such as `assets.boxfront`. Pegasus has no names for manuals and 3D boxes,

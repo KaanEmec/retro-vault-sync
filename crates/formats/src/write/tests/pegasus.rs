@@ -88,7 +88,17 @@ fn a_new_game_below_another_collection_too_is_named() {
     let rendered = card.update("pegasus", None, &[titled("Orbit.sfc", "Orbit")]);
     assert_eq!(card.text(LIST), format!("{theirs}\ngame: Orbit\nfile: Orbit.sfc\n"));
     assert_eq!(codes(&rendered), ["other-collection"]);
-    assert!(rendered.notes[0].text.contains("in Best ones,"), "{:?}", rendered.notes);
+    assert!(rendered.notes[0].text.contains("collection Best ones,"), "{:?}", rendered.notes);
+    // None is known to be about the console, so the first one takes them.
+    let theirs = "collection: Best ones\n\ncollection: Kids\n";
+    let mut card = Card::with(&[(LIST, theirs)]);
+    let rendered = card.update("pegasus", None, &[titled("Orbit.sfc", "Orbit")]);
+    assert_eq!(codes(&rendered), ["other-collection"]);
+    assert!(rendered.notes[0].text.contains("collection Best ones,"), "{:?}", rendered.notes);
+    // The usual case has nothing to say.
+    let mut card = Card::with(&[(LIST, "collection: Super Nintendo\n")]);
+    let rendered = card.update("pegasus", None, &[titled("Orbit.sfc", "Orbit")]);
+    assert_eq!(codes(&rendered), [""; 0]);
 }
 
 /// Before the export too, because nothing starts without it.

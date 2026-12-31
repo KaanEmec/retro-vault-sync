@@ -2,7 +2,8 @@
 
 use super::{Destination, Output, place};
 use crate::model::ExportGame;
-use crate::pegasus::{self, Merged, Metadata, is_metadata_file, one_line};
+use crate::paths::file_name;
+use crate::pegasus::{self, Drive, Merged, Metadata, is_metadata_file, one_line};
 use crate::playlist::same_path;
 use crate::rules::Target;
 use crate::systems;
@@ -23,12 +24,13 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
     }
     let collection = collection(games[0], &others);
     let old = out.read(&path);
-    let is_there = |file: &str| {
-        let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
-        (out.destination.files)(folder).iter().any(|there| there == name)
+    let in_capitals = format!("{folder}/{}", file_name(&path).to_uppercase());
+    let drive = Drive {
+        files: out.destination.files,
+        tells_capitals_apart: (out.destination.read)(&in_capitals).is_none(),
     };
     let Ok(Merged { bytes, joined, also_in }) =
-        pegasus::render(target, &folder, &collection, games, old.as_deref(), &is_there)
+        pegasus::render(target, &folder, &collection, games, old.as_deref(), &drive)
     else {
         return out.leave_alone(path);
     };
@@ -39,8 +41,8 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
     }
     if !also_in.is_empty() {
         let text = format!(
-            "New games in this list are also in {}, because Pegasus puts a game into every \
-             collection above it.",
+            "New games in this list are in the collection {}, because Pegasus puts a game into \
+             every collection above it.",
             also_in.join(" and ")
         );
         out.note("other-collection", &folder, games[0], text);
@@ -48,7 +50,8 @@ pub(super) fn metadata(out: &mut Output, games: &[&ExportGame]) {
     let mut named: HashMap<String, &str> = HashMap::new();
     for (name, other) in &others {
         let files = other.games().flat_map(|game| game.files().collect::<Vec<_>>());
-        let files = files.filter_map(|file| pegasus::file_in(&folder, file));
+        let files =
+            files.filter_map(|file| pegasus::file_in(&folder, file, |file| drive.finds(file)));
         named.extend(files.map(|file| (file.to_lowercase(), name.as_str())));
     }
     for game in games {
