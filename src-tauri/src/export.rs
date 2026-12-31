@@ -334,6 +334,8 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         if !brought.changed_vault() {
             return Ok((planned, brought));
         }
+        // A large plan takes gigabytes, so the old one goes first.
+        drop(planned);
         Ok((request::make_plan(app, &vault, &request, progress)?, brought))
     })?;
     if brought.changed_vault() {

@@ -366,6 +366,7 @@ fn changes_back_work(
     let brought = results.time(name, 180_000, 1, |_| {
         let plan = export::plan::plan(vault, request.clone(), &())?;
         let brought = export::changes_back::from_plan(vault, &plan, &())?;
+        drop(plan);
         if brought.changed_vault() {
             export::plan::plan(vault, request.clone(), &())?;
         }
