@@ -428,7 +428,13 @@ mod tests {
     fn a_record_of_the_last_version_is_read_and_its_files_stay_those_of_any_app() {
         let card = tempfile::tempdir().unwrap();
         let game = "vault/1/2026-12-30T01:02:03Z";
-        let old = format!("retro-vault-sync manifest 2\tvault\naa\t5\t7\tbb\t{game}\tA\tb.gba\n");
+        // The last line is that of a file whose name Windows can look for, as it does when the
+        // record is opened.
+        let old = format!(
+            "retro-vault-sync manifest 2\tvault\n\
+             aa\t5\t7\tbb\t{game}\tA\tb.gba\n\
+             cc\t5\t7\tdd\t{game}\tC.gba\n"
+        );
         fixtures::write(card.path(), ".retro-vault-sync/manifest.tsv", old.as_bytes());
         let mut manifest = Manifest::load(card.path(), &[]).unwrap();
         let entry = manifest.newest("A\tb.gba").unwrap();

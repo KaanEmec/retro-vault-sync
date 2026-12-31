@@ -539,6 +539,8 @@ fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
         let card = card();
         let stop = Stop { at, looks: AtomicU32::new(0) };
         let stopped = write(&card.vault, card.both(), &stop).is_err();
+        let was_told = stop.looks.load(Ordering::Relaxed) > at;
+        assert!(!stopped || was_told, "the export failed before step {at}");
         let operations = card.vault.catalog.operations().unwrap();
         // Each app's export is in Activity from the start, and none stays running.
         assert_eq!(operations.len(), 2, "step {at}");

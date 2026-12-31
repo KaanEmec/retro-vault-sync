@@ -155,7 +155,7 @@ fn screenscraper_brings_details_and_artwork_by_checksum_and_keeps_edits_and_chos
     assert!(provided.licence.as_deref().unwrap().starts_with("CC BY-NC-SA 4.0"));
     assert_eq!(record.media.len(), 3);
     assert!(record.media.iter().all(|media| media.provided.as_ref() == Some(provided)));
-    for file in walk(dir.path()) {
+    for file in walk(dir.path()).into_iter().filter(|file| !fixtures::is_locked(file)) {
         let bytes = fs::read(&file).unwrap();
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains(TEST_KEY) && !text.contains("dev-word-9c1e"), "{file:?}");

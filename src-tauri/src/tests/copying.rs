@@ -790,9 +790,16 @@ impl Open {
     fn retroarch(folder: &Path) -> Open {
         // A copy of `sleep` with the name, as macOS lists the file's name and not the first
         // argument.
-        let program = folder.join("retroarch");
-        fs::copy("/bin/sleep", &program).unwrap();
-        Open(std::process::Command::new(program).arg("30").spawn().unwrap())
+        #[cfg(unix)]
+        let (from, name, wait) = ("/bin/sleep", "retroarch", &["30"]);
+        // Windows has no `sleep`, but `ping` waits a second between two calls.
+        #[cfg(windows)]
+        let (from, name, wait) =
+            (r"C:\Windows\System32\PING.EXE", "retroarch.exe", &["-n", "30", "127.0.0.1"]);
+        let program = folder.join(name);
+        fs::copy(from, &program).unwrap();
+        let mut program = std::process::Command::new(program);
+        Open(program.args(wait).stdout(std::process::Stdio::null()).spawn().unwrap())
     }
 }
 
