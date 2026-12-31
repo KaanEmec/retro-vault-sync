@@ -78,7 +78,7 @@ pub(super) fn build(
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes) = catalog.read(|| {
-        let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
+        let (drafts, losses) = gather(catalog, &request, target, folders, &common, progress)?;
         let checker = Checker::new(catalog, target, arcade)?;
         let hashes = set_hashes(catalog, &checker, &drafts)?;
         Ok((drafts, losses, checker, hashes))

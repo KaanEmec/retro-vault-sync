@@ -1,14 +1,16 @@
 //! Reads the chosen games from the catalog, once and in batches.
 
-use super::layout::{self, Placed, is_exported, split_type};
+use super::layout::{self, Placed, is_exported, split_whole_type};
 use super::media::{Choice, choose};
 use super::report::Losses;
 use super::{PlannedGame, Reason, Request, Scope};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::files::{Status, StoredFile};
+use crate::catalog::matches::ANSWER;
 use crate::catalog::releases::{Part, Release, ReleaseKind, Role};
 use crate::catalog::sources::Origin;
+use crate::file_names::{ANY_DRIVE, FileSystem, key, safe_name};
 use crate::progress::Progress;
 use formats::arcade;
 use formats::descriptors;
@@ -53,6 +55,7 @@ pub(super) fn gather(
     request: &Request,
     target: &Target,
     folders: &'static FolderSet,
+    rules: &[FileSystem],
     progress: &dyn Progress,
 ) -> Result<(Vec<Draft>, Losses)> {
     let mut drafts = Vec::new();
@@ -61,7 +64,7 @@ pub(super) fn gather(
     let total = ids.len() as u64;
     let mut seen: HashSet<i64> = ids.iter().copied().collect();
     let names = match request.database_names && target.roms.name_from_database {
-        true => database_names(catalog, folders, &ids, progress)?,
+        true => database_names(catalog, folders, &ids, rules, progress)?,
         false => HashMap::new(),
     };
     let mut add = |ids: &[i64], drafts: &mut Vec<Draft>| -> Result<()> {
@@ -100,15 +103,23 @@ fn chosen(catalog: &Catalog, scope: &Scope) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
-/// The names that the game database has for games of one file. A name that another chosen game of
-/// the same folder has or wants too isn't used, because one of the two would stay behind.
+/// The file names that the game database has for games of one file, as `rules` allow them. A name
+/// that another chosen game of the same folder has or wants too isn't used, because one of the two
+/// would stay behind.
 fn database_names(
     catalog: &Catalog,
     folders: &'static FolderSet,
     ids: &[i64],
+    rules: &[FileSystem],
     progress: &dyn Progress,
 ) -> Result<HashMap<i64, String>> {
-    let mut names = HashMap::new();
+    // Also without the type, because games that differ only in it would share their saved games.
+    let taken = |folder: &'static str, name: &str| {
+        let name = safe_name(name, rules);
+        let stem = split_whole_type(&name).0;
+        [stem, &name].map(|name| (folder, key(name, ANY_DRIVE)))
+    };
+    let mut names: HashMap<i64, (&'static str, String)> = HashMap::new();
     let mut users: HashMap<(&str, String), HashSet<i64>> = HashMap::new();
     for batch in ids.chunks(BATCH) {
         progress.check()?;
@@ -116,26 +127,35 @@ fn database_names(
         for release in catalog.releases(batch)? {
             let Some(folder) = folders.for_system(&release.system) else { continue };
             let mut uses = |name: &str| {
-                let name = split_type(file_name(name)).0.to_lowercase();
-                users.entry((folder.name, name)).or_default().insert(release.id);
+                for name in taken(folder.name, name) {
+                    users.entry(name).or_default().insert(release.id);
+                }
             };
-            release.parts.iter().for_each(|part| uses(&part.name));
+            for part in &release.parts {
+                uses(file_name(&part.name));
+                // It goes out under the number that it has in the vault.
+                part.file.iter().for_each(|file| uses(file_name(&file.path)));
+            }
             let parts: Vec<&Part> = release.parts.iter().filter(|p| is_exported(p)).collect();
             let [part] = parts[..] else { continue };
             if has_fixed_names(&release) || descriptors::kind_of(&part.name).is_some() {
                 continue;
             }
-            // A match by name alone rests on the name that the file has already.
-            let found = matches.remove(&release.id).filter(|found| found.algo != "name");
+            // Only equal bytes or the person can say that this is the game. A hack has the serial
+            // of the original as well, and a match by name rests on the name that is there already.
+            let is_sure = |algo: &str| ["sha1", "md5", "crc32", ANSWER].contains(&algo);
+            let found = matches.remove(&release.id).filter(|found| is_sure(&found.algo));
             if let Some(name) = found.map(|found| found.entry).filter(|e| !e.contains(['/', '\\']))
             {
-                uses(&format!("{name}{}", split_type(&part.name).1));
+                let kind = split_whole_type(file_name(&part.name)).1;
+                let name = safe_name(&format!("{name}{kind}"), rules);
+                uses(&name);
                 names.insert(release.id, (folder.name, name));
             }
         }
     }
-    let is_free = |folder, name: &str| users[&(folder, name.to_lowercase())].len() == 1;
-    names.retain(|_, (folder, name)| is_free(*folder, name));
+    let is_free = |name: &(&str, String)| users.get(name).is_none_or(|games| games.len() < 2);
+    names.retain(|_, (folder, name)| taken(folder, name).iter().all(is_free));
     Ok(names.into_iter().map(|(id, (_, name))| (id, name)).collect())
 }
 
