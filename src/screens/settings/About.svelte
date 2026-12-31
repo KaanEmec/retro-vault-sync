@@ -2,7 +2,7 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
-  import type { ApiError, Credit, NewVersion } from '../../lib/types'
+  import type { ApiError, Credit, Database, NewVersion } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import Notice from '../../parts/Notice.svelte'
@@ -15,6 +15,12 @@
   let credits = $state.raw<Credit[]>([])
   api.credits().then(
     (list) => (credits = list),
+    (error) => app.fail(error),
+  )
+  /** Every database in use, with its version (J25.5). */
+  let databases = $state.raw<Database[]>([])
+  api.databases().then(
+    (list) => (databases = list),
     (error) => app.fail(error),
   )
 
@@ -89,6 +95,20 @@
       </ul>
     {/if}
   {/each}
+  <h3>{text.gameDatabase.inUse}</h3>
+  {#if databases.length}
+    <ul aria-label={text.gameDatabase.inUse}>
+      {#each databases as database (database.id)}
+        <li>
+          <b>{database.name}</b>
+          <small>{database.version} · {text.gameDatabase.licenceOf(database.licence)}</small>
+          <small class="url">{database.credit}</small>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p>{text.gameDatabase.noneInUse}</p>
+  {/if}
   <p>{words.logs}</p>
   {#snippet actions()}
     <Button icon="doc" onclick={() => api.showLogs().catch((error) => app.fail(error))}>

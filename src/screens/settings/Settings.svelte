@@ -6,7 +6,6 @@
   import type { Backup, VaultStorage } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
-  import GameDatabase from '../../parts/GameDatabase.svelte'
   import Info from '../../parts/Info.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Progress from '../../parts/Progress.svelte'
@@ -15,6 +14,7 @@
   import Backups from '../start/Backups.svelte'
   import RestoreBackup from '../start/RestoreBackup.svelte'
   import About from './About.svelte'
+  import Databases from './Databases.svelte'
 
   const words = text.settings
   const themes: Theme[] = ['system', 'light', 'dark']
@@ -125,7 +125,7 @@
             onclick={() => (dialog = 'move')}
           />
         </section>
-        <GameDatabase />
+        <Databases />
         <section class="part">
           <h3 class="kicker">{words.appearance}</h3>
           <Select

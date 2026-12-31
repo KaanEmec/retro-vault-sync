@@ -5,7 +5,7 @@ use crate::measure::Results;
 use crate::{Result, expect};
 use engine::reference::Reference;
 use engine::reference::database_details::{FIELDS, fill};
-use engine::reference::database_files::{add, read};
+use engine::reference::database_files::{add, files, read};
 use engine::vault::Vault;
 use formats::paths::file_stem;
 use std::collections::BTreeMap;
@@ -58,8 +58,8 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
         members.iter().map(|(name, text)| (name.as_str(), *text)).collect();
     let databases = folder.join("databases");
     fixtures::write(folder, "details.zip", &fixtures::zip(&members));
-    add(read(&folder.join("details.zip"), &databases, &())?, &databases, &BTreeMap::new())?;
-    let (reference, broken) = Reference::open_all(&folder.join("none.sqlite"), &databases);
+    add(read(&folder.join("details.zip"), &databases, &())?, &databases, &BTreeMap::new(), None)?;
+    let (reference, broken) = Reference::open_all(&files(&databases)?);
     expect("databases that can't be read", broken.len(), 0)?;
 
     let filled = results.time("details: fill 6 details of each game", 60_000, 1, |_| {

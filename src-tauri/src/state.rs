@@ -47,6 +47,9 @@ pub struct App {
     pub database_file: Mutex<Option<Prepared>>,
     /// Chosen during the first import. The new vault remembers it then.
     pub arcade_list: Mutex<Option<PathBuf>>,
+    /// The vaults, by name, that wait for their copies of the databases that earlier versions
+    /// kept in the app's data folder.
+    pub old_databases: Mutex<Vec<crate::database::WaitingVault>>,
     /// Goes up when the library changes or another vault opens.
     pub changes: AtomicU64,
     /// Goes up when the vault closes, so that work begun with it can tell.
@@ -80,6 +83,7 @@ impl App {
             planned: Mutex::default(),
             database_file: Mutex::default(),
             arcade_list: Mutex::default(),
+            old_databases: Mutex::default(),
             changes: AtomicU64::new(0),
             vaults: AtomicU64::new(0),
         }
