@@ -115,12 +115,12 @@ fn our_folders_join_those_in_the_settings_of_pegasus() {
 fn pegasus_needs_the_root_only_where_its_settings_are() {
     let games = [titled("Orbit.sfc", "Orbit")];
     // Any program can have a folder `config`.
-    let card = Card::with(&[("config/other.txt", "")]);
+    let card = Card::with(&[("config/settings.txt", "")]);
     assert_eq!(paths(&card.render(target("pegasus"), None, &games)), [LIST]);
 
     let read = |_: &str| None;
     let files = |folder: &str| match folder {
-        "config" => vec!["settings.txt".to_string()],
+        ".config/pegasus-frontend" => vec!["settings.txt".to_string()],
         _ => Vec::new(),
     };
     let destination = Destination { read: &read, files: &files };

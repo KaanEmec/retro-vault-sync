@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 40 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 42 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -65,6 +65,13 @@ The app has rules to export to 40 targets. None of them has been tried on the re
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
 | [muOS](devices/muos.md#muos) | a device's card or drive | 2612 | Not tried |
+
+## [Pegasus](devices/pegasus.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [Pegasus](devices/pegasus.md#pegasus) | Windows, macOS, Linux | alpha16-113 | Not tried |
+| [Pegasus on Android](devices/pegasus.md#pegasus-on-android) | Android | alpha16-113 | Not tried |
 
 ## [Players with playlists](devices/playlists.md)
 

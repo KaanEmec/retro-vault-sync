@@ -66,12 +66,16 @@ fn collection(game: &ExportGame, others: &[(String, Metadata)]) -> String {
 }
 
 /// The file with the folders that Pegasus searches, where its settings are at the destination.
-/// It makes both files itself, so either of them shows that the folder is Pegasus's own.
+/// It makes both files itself. Other programs have a `settings.txt` too, so that one counts only
+/// in a folder of Pegasus's name.
 pub(super) fn folder_list<'a>(target: &'a Target, destination: &Destination) -> Option<&'a str> {
     let is_in_use = |list: &&String| {
         let folder = list.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let files = (destination.files)(folder);
-        files.iter().any(|file| file == "settings.txt" || list.ends_with(&format!("/{file}")))
+        let is_its_own = folder.ends_with("pegasus-frontend");
+        let has = |name: &String| {
+            is_its_own && name == "settings.txt" || list.ends_with(&format!("/{name}"))
+        };
+        (destination.files)(folder).iter().any(has)
     };
     target.folder_lists.iter().find(is_in_use).map(String::as_str)
 }

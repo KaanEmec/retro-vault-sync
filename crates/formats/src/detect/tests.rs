@@ -67,7 +67,6 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&[".emulationstation/settings/es_settings.xml", ".emulationstation/gamelists/"], "es-de", ".emulationstation"),
     (&["systems.txt", "snes/systeminfo.txt", "nes/systeminfo.txt"], "es-de-roms", "snes"),
     (&["snes/metadata.pegasus.txt", "nes/metadata.pegasus.txt"], "pegasus", "snes"),
-    (&["roms/snes/metadata.pegasus.txt"], "pegasus", "roms"),
     (&["game_dirs.txt", "settings.txt"], "pegasus", ""),
     (&["retroarch.cfg", "playlists/Orbit.lpl"], "retroarch", "playlists"),
     (&["userData/userConfigurations.json"], "steam-rom-manager", "userData"),
@@ -129,6 +128,23 @@ fn a_console_folder_leads_to_the_library_around_it() {
     add(card.path(), &["Emulation/roms/psx/Sea/Voyage.chd"]);
     let found = first(&card.path().join("Emulation/roms/psx/Sea"));
     assert_eq!((&*found.product, &*found.root), ("emudeck", card.path()));
+}
+
+/// What the export makes, and what Pegasus keeps on each system.
+#[test]
+fn pegasus_is_known_by_its_lists_and_its_settings() {
+    for paths in [
+        &["roms/snes/metadata.pegasus.txt"][..],
+        &[".config/pegasus-frontend/game_dirs.txt"],
+        &["AppData/Local/pegasus-frontend/game_dirs.txt"],
+        &["Library/Preferences/pegasus-frontend/game_dirs.txt"],
+        &["config/game_dirs.txt"],
+        &["pegasus-frontend/game_dirs.txt"],
+    ] {
+        let card = library(paths);
+        let found = first(card.path());
+        assert_eq!((&*found.product, &*found.root), ("pegasus", card.path()), "{paths:?}");
+    }
 }
 
 #[test]
