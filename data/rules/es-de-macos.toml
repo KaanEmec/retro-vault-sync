@@ -15,7 +15,7 @@ sources = [
 ]
 folders = "es-de-macos"
 console_emulator = "list"
-game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml" }
+game_lists = { path = "ES-DE/collections/custom-{list}.cfg", line = "%ROMPATH%/{folder}/{entry}", forbidden = "*\",./:;<>\\|\t\n\r", no_console_names = true, switch = "ES-DE/settings/es_settings.xml", order = "ES-DE sorts the games of a collection by title, so the order of the list is lost." }
 lists = ["ES-DE/gamelists/{folder}/gamelist.xml"]
 close = ["ES-DE"]
 steps = ["Start ES-DE again."]
