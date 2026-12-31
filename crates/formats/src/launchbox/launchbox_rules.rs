@@ -135,6 +135,7 @@ fn an_export_uses_launchbox_s_own_name() {
     assert_eq!(folder("megadrive"), "Sega Genesis");
     assert_eq!(folder("dragon32"), "Dragon 32_64");
     assert_eq!(folder("cps2"), "Arcade");
+    assert_eq!(folder("sgb"), "Nintendo Game Boy");
     for console in systems::all() {
         let known = platforms().iter().find(|platform| platform.system == Some(console.id));
         let own = set.for_system(console.id).unwrap();
@@ -143,7 +144,8 @@ fn an_export_uses_launchbox_s_own_name() {
             // LaunchBox takes a platform of any name, and an import finds the console again.
             None if own.note.is_empty() => {
                 assert_eq!(own.name, file_name(console.name));
-                assert_eq!(system(console.name, None).map(|found| found.id), Some(console.id));
+                let found = system(console.name, None).map(|found| found.id);
+                assert_eq!(found, Some(console.id));
             }
             None => {}
         }

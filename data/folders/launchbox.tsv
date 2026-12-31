@@ -104,7 +104,7 @@ love	LOVE									None. LaunchBox starts a game with the emulator that the perso
 lowresnx	LowRes NX									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 lutro	Lutro									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 macintosh	Apple Mac OS									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
-mame	Arcade							MAME sets go into the general arcade folder.		None. LaunchBox starts a game with the emulator that the person chose for the platform.	
+mame	Arcade							LaunchBox keeps these games in this platform.		None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 mastersystem	Sega Master System									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 mc10	Tandy MC-10									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 megadrive	Sega Genesis									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
@@ -194,7 +194,7 @@ segaai	Sega AI Computer									None. LaunchBox starts a game with the emulator 
 segacd	Sega CD									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 segapico	Sega Pico									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 sg-1000	Sega SG-1000									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
-sgb	Super Game Boy									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
+sgb	Nintendo Game Boy							LaunchBox keeps these games in this platform.		None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 singe	Singe LaserDisc Games									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 snes	Super Nintendo Entertainment System									None. LaunchBox starts a game with the emulator that the person chose for the platform.	
 socrates	VTech Socrates									None. LaunchBox starts a game with the emulator that the person chose for the platform.	

@@ -424,14 +424,19 @@ def folder_table(target, entries):
 
 def launchbox():
     """LaunchBox takes a platform of any name. It knows those in data/launchbox/platforms.tsv, so a console gets
-    the first one of its own there, then the one that every target gives it, then our name for it."""
+    the first one of its own there, then the one that LaunchBox calls by the console's name or that every target
+    gives it, then our name for it."""
     # As in `file_name` of crates/formats/src/launchbox.rs.
     file_name = lambda name: re.sub("_+", "_", re.sub("[<>:\"/\\\\|?*'\x00-\x1f]", "_", name)).strip()
     row = lambda name, note="": {**dict.fromkeys(COLUMNS, ""), "folder": file_name(name), "note": note}
-    rows = {}
-    for line in read(os.path.join(DATA, "launchbox/platforms.tsv")).splitlines()[1:]:
-        name, console, _ = line.split("\t")
+    lines = lambda table: [line.split("\t") for line in read(os.path.join(DATA, f"launchbox/{table}.tsv")).splitlines()[1:]]
+    rows, other_names = {}, collections.defaultdict(set)
+    for name, console, _ in lines("platforms"):
         if console: rows.setdefault(console, row(name))
+    for name, alternate, *_ in lines("alternates"): other_names[alternate].add(name)
+    for console in NAMES.keys() - rows.keys():
+        names = other_names[NAMES[console]["name"]]
+        if len(names) == 1: rows[console] = row(*names, "LaunchBox keeps these games in this platform.")
     for rule in SHARED:
         host = next((h for h in rule["shares"].split() if h in rows and not rows[h]["note"]), None)
         if rule["sets"] == "*" and host and rule["system"] not in rows: rows[rule["system"]] = {**rows[host], "note": rule["note"]}

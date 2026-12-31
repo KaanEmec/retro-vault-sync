@@ -175,9 +175,10 @@ fn a_new_platform_gets_its_games_its_row_and_its_parent() {
 /// The name of its file can't have the `/`.
 #[test]
 fn a_platform_keeps_the_characters_that_its_file_name_lacks() {
-    for (system, folder, name) in
-        [("dragon32", "Dragon 32_64", "Dragon 32/64"), ("piece", "P_ECE", "P/ECE")]
-    {
+    for (system, folder, name) in [
+        ("dragon32", "Dragon 32_64", "Dragon 32/64"),
+        ("piece", "Aquaplus P_ECE", "Aquaplus P/ECE"),
+    ] {
         let game =
             ExportGame { system: system.into(), folder: folder.into(), ..game("Orbit.cas", &[]) };
         let written = after(&Files::new(), &[game]);
