@@ -150,6 +150,12 @@
   "kind": "data"
  },
  {
+  "name": "recalbox",
+  "licence": "MIT for recalbox-romfs2, the project as a whole its own non-commercial licence",
+  "url": "https://gitlab.com/recalbox/recalbox",
+  "kind": "data"
+ },
+ {
   "name": "darkos",
   "licence": "per component, no single licence",
   "url": "https://github.com/christianhaitian/dArkOS",
