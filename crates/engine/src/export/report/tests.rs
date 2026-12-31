@@ -78,7 +78,9 @@ fn export_report_accounts_for_every_detail_and_picture() {
         let report = Report::new(&plan);
         let lost: HashSet<Field> = report.losses.iter().filter_map(|loss| loss.field).collect();
         for &field in Field::ALL {
-            let kept = target.field(field).is_some_and(|rule| rule.changed.is_none());
+            // Cannoli changes only the title of a game with several discs, and this has one file.
+            let one_file_keeps = target.id == "cannoli" && field == Field::Title;
+            let kept = target.field(field).is_some_and(|r| r.changed.is_none() || one_file_keeps);
             assert!(kept != lost.contains(&field), "{}: {field}", target.id);
         }
         let lost: HashSet<MediaType> = report.losses.iter().filter_map(|loss| loss.media).collect();
@@ -124,6 +126,21 @@ fn export_report_shows_what_a_target_makes_of_a_value_and_no_false_alarm() {
         losses[0].text(),
         "1 release date changes: a missing month or day becomes the first."
     );
+}
+
+/// `RomDirectoryWalker.kt` of Cannoli at 7755e37 names a game with discs after its folder.
+#[test]
+fn export_report_names_a_title_that_cannoli_takes_from_the_folder() {
+    let (dir, vault) = vault();
+    voyage(&vault);
+    let losses = report(&vault, "cannoli", &dir.path().join("card"), &["psx"]).losses;
+    let title = losses.iter().find(|loss| loss.field == Some(Field::Title)).unwrap();
+    assert_eq!(
+        title.text(),
+        "1 title changes: a game with several discs shows the name of its folder."
+    );
+    let example = title.example.as_ref().unwrap();
+    assert_eq!((example.vault.as_str(), example.destination.as_str()), ("Voyage & Tide", "Voyage"));
 }
 
 #[test]
