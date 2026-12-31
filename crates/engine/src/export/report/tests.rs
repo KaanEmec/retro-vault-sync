@@ -271,3 +271,20 @@ fn export_report_has_a_copy_without_names_and_paths() {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
 }
+
+#[test]
+fn a_folder_only_launcher_says_first_that_titles_and_artwork_stay() {
+    let (dir, vault) = vault();
+    edited(&vault);
+    let only_games: Vec<_> = rules::all().iter().filter(|t| t.keeps_only_games()).collect();
+    assert_eq!(only_games.len(), 7);
+    for target in only_games {
+        let report = report(&vault, &target.id, &dir.path().join(&target.id), &["gba"]);
+        let line = "Titles and artwork stay in your vault.";
+        assert_eq!(report.notices[0].text(), line, "{}", target.id);
+        assert_eq!(report.first_line().as_deref(), Some(line), "{}", target.id);
+        assert_eq!(report.losses[0].text(), "23 edited titles won't show.", "{}", target.id);
+    }
+    let other = report(&vault, "trimui", &dir.path().join("card"), &["gba"]);
+    assert_eq!(other.first_line(), None);
+}

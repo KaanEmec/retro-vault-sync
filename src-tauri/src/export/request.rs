@@ -45,6 +45,7 @@ pub fn engine_request(request: &ExportRequest, arcade_list: Option<PathBuf>) -> 
         launch_command: request.launch_command.clone(),
         scope: request.scope.clone(),
         without: MediaType::ALL.iter().copied().filter(is_left_out).collect(),
+        database_names: request.database_names,
         answers: request.answers.iter().map(|a| (a.path.clone(), a.answer.clone())).collect(),
         arcade_list,
     }
@@ -62,6 +63,7 @@ pub fn choices(request: Request) -> ExportRequest {
         device_root: request.root_on_device,
         launch_command: request.launch_command,
         scope: request.scope,
+        database_names: request.database_names,
         answers: Vec::new(),
         accepted_risks: Vec::new(),
     }

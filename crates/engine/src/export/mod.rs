@@ -65,6 +65,9 @@ pub struct Request {
     /// Kinds of media that the person leaves out this time.
     #[serde(default)]
     pub without: Vec<MediaType>,
+    /// Name games after the game database, where the launcher looks for artwork by file name.
+    #[serde(default)]
+    pub database_names: bool,
     /// What to do with files that someone else changed, by the path of the planned file. Without
     /// an answer they stay.
     #[serde(default)]

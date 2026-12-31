@@ -29,6 +29,9 @@ pub struct Found {
     pub version: Option<String>,
     /// What was seen, relative to `root`, such as `ES-DE/settings/es_settings.xml`.
     pub evidence: Vec<String>,
+    /// Only counts when no other product was recognised.
+    #[serde(default)]
+    pub is_weak: bool,
     /// False for products that are only recognised.
     pub can_read: bool,
     /// The product inside this one, such as ES-DE inside EmuDeck.
@@ -82,6 +85,11 @@ pub fn product_name(id: &str) -> Option<&'static str> {
     PRODUCTS.iter().find(|product| product.id == id).map(|product| product.name.as_str())
 }
 
+/// Whether [`detect`] can find libraries of this product. Any folder can be read as plain folders.
+pub(crate) fn recognises(product: &str) -> bool {
+    product == "folders" || PRODUCTS.iter().any(|known| known.id == product)
+}
+
 /// Looks at the chosen folder, the folders above it and one level down. The best match is first.
 ///
 /// Several results are a question for the person, see [`choose`]. There is always at least one
@@ -108,8 +116,8 @@ pub fn choose(mut found: Vec<Found>, fits: impl Fn(&Found) -> bool) -> (Found, V
     // Plain folders are what is left without a launcher, and game lists in the folders of one
     // that can't be read are its own.
     let is_own = |weak: &Found, all: &[Found]| {
-        let mut others = all.iter().filter(|other| !is_weak(other));
-        is_weak(weak) && others.any(|other| holds(other, weak))
+        let mut others = all.iter().filter(|other| !other.is_weak);
+        weak.is_weak && others.any(|other| holds(other, weak))
     };
     let all = found.clone();
     let is_launcher = |one: &Found| one.product != "folders" && !is_own(one, &all);
@@ -141,6 +149,7 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
             product: product.id.clone(),
             name: product.name.clone(),
             root: root.to_path_buf(),
+            is_weak: product.weak,
             can_read: read::can_read(&product.id),
             ..Found::default()
         };
@@ -158,8 +167,10 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
                 fits |= probe.check(sign, root, &mut found);
             }
         }
+        // The settings of a launcher in the home folder say nothing about the other folders there.
+        found.is_weak |= product.weak && level > 0;
         // One console folder in a folder of other things isn't a library that starts there.
-        if fits && !(product.weak && level > 0 && consoles_in(probe, root).len() < 2) {
+        if fits && !(found.is_weak && level > 0 && consoles_in(probe, root).len() < 2) {
             all.push(found);
         }
     }
@@ -192,11 +203,6 @@ fn product(found: &Found) -> &'static Product {
     PRODUCTS.iter().find(|p| p.id == found.product).expect("every candidate comes from the list")
 }
 
-/// Plain folders are in no list and hold nothing.
-fn is_weak(found: &Found) -> bool {
-    found.product == "folders" || product(found).weak
-}
-
 fn holds(outer: &Found, inner: &Found) -> bool {
     owns(product(outer), &outer.root, &inner.root)
 }
@@ -207,12 +213,11 @@ fn without_repeats(mut candidates: Vec<Found>) -> Vec<Found> {
     candidates.retain(|this| {
         !all.iter().any(|other| {
             let repeat = other.product == this.product && other.root != this.root;
-            let better =
-                product(this).weak && !product(other).weak && (other.can_read || !this.can_read);
+            let better = this.is_weak && !other.is_weak && (other.can_read || !this.can_read);
             (repeat || better) && holds(other, this)
         })
     });
-    candidates.sort_by_key(|f| (product(f).weak, f.root.components().count()));
+    candidates.sort_by_key(|f| (f.is_weak, f.root.components().count()));
     candidates
 }
 
@@ -269,6 +274,7 @@ fn plain_folders(probe: &mut Probe, chosen: &Path, always: bool) -> Vec<Found> {
             targets: targets_naming(&evidence),
             root,
             evidence,
+            is_weak: true,
             can_read: true,
             ..Found::default()
         }
@@ -285,10 +291,15 @@ fn consoles_in(probe: &mut Probe, root: &Path) -> Vec<String> {
 
 /// The targets that spell the most of these folder names exactly like this. Every table counts,
 /// also one of a launcher with signs of its own such as Recalbox: the folders can be a copy from
-/// it. When several fit, the import asks.
+/// it. When several fit, the import asks. The table of a server doesn't count, because the
+/// app can't import from one yet: RomM alone would turn `ngc` into GameCube, which other launchers
+/// use for Neo Geo Pocket Color.
 fn targets_naming(names: &[String]) -> Vec<String> {
     let mut best = (1, Vec::new());
-    for target in rules::all() {
+    let counts = |target: &&Target| {
+        recognises(&target.product) && !target.runs_on.contains(&"server".into())
+    };
+    for target in rules::all().iter().filter(counts) {
         let Some(folders) = systems::folders(&target.folders) else { continue };
         let spelt = |name: &&String| {
             folders.iter().any(|f| f.name == **name || f.also.contains(&name.as_str()))

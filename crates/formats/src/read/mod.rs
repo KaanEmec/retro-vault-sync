@@ -9,6 +9,7 @@ pub mod folders;
 pub mod handheld;
 pub mod minui;
 pub mod muos;
+pub mod pegasus;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -53,6 +54,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "pegasus" => pegasus::read,
         _ => return None,
     })
 }

@@ -162,6 +162,17 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/goweiwen/Allium/blob/a82a8a722792e140c4dfbb4b1864a23c95949e81/crates/allium-launcher/src/entry/gamelist.rs",
     },
     Correction {
+        products: "pegasus",
+        added: &[SortTitle, Developer, Publisher], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/providers/pegasus_metadata/PegasusMetadata.cpp",
+    },
+    Correction {
+        products: "pegasus",
+        added: &[], removed: &[Favorite],
+        why: "Favourites are in favorites.txt in Pegasus's settings, which belong to the person who plays.",
+        source: "https://github.com/mmatyas/pegasus-frontend/blob/3702598cf973c9573645b0ea732abad004427dc3/src/backend/Paths.cpp",
+    },
+    Correction {
         products: "romm",
         added: &[SortTitle, Developer, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
         source: "https://github.com/rommapp/romm/blob/5c58486bfbf647878f23812c6e1919d7b63fe6ed/backend/handler/metadata/gamelist_handler.py",
