@@ -63,8 +63,8 @@ pub(super) fn read(
                 unlisted: false,
                 fields: entry.fields,
                 raw: entry.raw,
-                media: Vec::new(),
                 extra: entry.extra,
+                ..SourceEntry::default()
             };
             choices.apply(&system.name, &relative, &mut game);
             if product == "recalbox" {

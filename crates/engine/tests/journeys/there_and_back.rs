@@ -404,7 +404,9 @@ fn every_target_is_read_back_or_has_no_reader_yet() {
         &PEGASUS,
     ];
     let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders"]].concat();
-    for target in rules::all() {
+    // OpenEmu's library is read, but what an export makes for it is a plain folder to drag into
+    // its window. `cards.rs` has that one.
+    for target in rules::all().iter().filter(|target| target.id != "openemu") {
         let is_tried = tried.contains(&target.id.as_str());
         assert_eq!(is_tried, read::can_read(&target.product), "{}", target.id);
     }
