@@ -390,7 +390,6 @@ fn a_finished_change_is_on_the_drive() {
 mod import_enrich {
     use super::*;
     use crate::catalog::edits::FieldValue;
-    use crate::catalog::releases::NewMedia;
     use crate::catalog::undo::ImportChanges;
 
     #[test]

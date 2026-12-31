@@ -4,6 +4,8 @@
 use super::*;
 use crate::catalog::files::FileKind;
 use crate::catalog::questions::QuestionState;
+use crate::catalog::undo::ImportChanges;
+use crate::import::enrich::Settle;
 use crate::testing::{game, media, put, vault};
 use fixtures::{png, rom, write};
 use formats::model::{Field, MediaType};
@@ -201,4 +203,19 @@ fn a_deleted_value_is_not_asked_about_again() {
     assert_eq!(differences, 1);
     vault.catalog.remove_value(orbit, Field::Genre, "Genre 2").unwrap();
     assert_eq!(asked(), (0, questions - 1));
+}
+
+/// Whoever brings files that are in the vault already, as an online site does.
+#[test]
+fn a_removed_picture_is_not_linked_again_whoever_brings_it() {
+    let (_dir, vault) = vault();
+    let orbit = vault.catalog.add_release(&game("gb", "Orbit")).unwrap();
+    let file = put(&vault, FileKind::Media, "media/gb/covers/a.png", b"a");
+    let link = vault.catalog.add_media(orbit, &media(file, COVER)).unwrap();
+    remove(&vault, link);
+    let release = vault.catalog.releases(&[orbit]).unwrap().remove(0);
+    let (overwrite, mut changes) = (Overwrite::default(), ImportChanges::default());
+    let settle = Settle { overwrite: &overwrite, answers: &overwrite.answers(), game: "" };
+    settle.media(&vault.catalog, &release, &[media(file, COVER)], &mut changes).unwrap();
+    assert_eq!(covers(&vault, orbit), []);
 }
