@@ -230,6 +230,49 @@ fn several_regions_are_written_in_the_form_that_recalbox_reads() {
     }
 }
 
+/// `Regions.cpp` of 9.2.3 lacks codes that 10.0 has.
+#[test]
+fn version_9_leaves_out_and_reports_the_regions_that_it_does_not_know() {
+    let newer = [
+        ("Argentina", "ar"),
+        ("Austria", "at"),
+        ("Belgium", "be"),
+        ("Hong Kong", "hk"),
+        ("Ireland", "ie"),
+        ("Mexico", "mx"),
+        ("Singapore", "sg"),
+        ("South Africa", "za"),
+        ("Switzerland", "ch"),
+        ("Taiwan", "tw"),
+        ("Ukraine", "ua"),
+    ];
+    for id in VERSIONS {
+        let check = |region: &str, written: Option<&str>, expected: Kept| {
+            let game = voyage(id, &[(Field::Region, region)]);
+            assert_eq!(kept(target(id), &game, Field::Region), expected, "{id} {region}");
+            let mut card = Card::default();
+            card.update(id, None, &[game]);
+            let tag = written.map(|codes| format!("<region>{codes}</region>"));
+            let list = card.text(LIST);
+            assert!(list.contains(tag.as_deref().unwrap_or("<name>")), "{id} {region}: {list}");
+            assert_eq!(list.contains("<region>"), tag.is_some(), "{id} {region}: {list}");
+        };
+        let is_9 = id == "recalbox-9";
+        for (name, code) in newer {
+            let (codes, both) = (format!("us,{code}"), format!("USA; {name}"));
+            if is_9 {
+                check(name, None, Kept::Nothing);
+                check(&both, Some("us"), Kept::As("USA".into()));
+            } else {
+                check(name, Some(code), Kept::Same);
+                check(&both, Some(&codes), Kept::Same);
+            }
+        }
+        check("Scandinavia", None, Kept::Nothing);
+        check("USA; Europe", Some("us,eu"), Kept::Same);
+    }
+}
+
 #[test]
 fn a_game_that_the_list_names_by_its_absolute_path_keeps_what_the_device_counted() {
     let old = "<gameList><game><path>/recalbox/share/roms/psx/Sea/Voyage (EU).chd</path>\

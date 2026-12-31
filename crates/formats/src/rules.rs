@@ -5,6 +5,7 @@
 use crate::model::{Field, MediaType};
 use include_dir::{Dir, include_dir};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -273,6 +274,21 @@ pub struct FieldRule {
     /// with `{folder}` a file for user data beside each list, as Recalbox 10 has.
     #[serde(default)]
     pub file: Option<String>,
+    /// The vault's names that this version doesn't know although its product does.
+    #[serde(default)]
+    pub unknown: Vec<String>,
+}
+
+impl FieldRule {
+    /// The value without the names that this version doesn't know. `None` when none is left.
+    pub(crate) fn known<'a>(&self, value: &'a str) -> Option<Cow<'a, str>> {
+        if self.unknown.is_empty() {
+            return Some(value.into());
+        }
+        let names = value.split("; ").filter(|name| !self.unknown.iter().any(|not| not == name));
+        let names: Vec<&str> = names.collect();
+        (!names.is_empty()).then(|| names.join("; ").into())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
