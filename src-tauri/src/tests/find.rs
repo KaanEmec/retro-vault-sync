@@ -7,6 +7,7 @@ use crate::find::{
     undo_lookup,
 };
 use crate::library::list_games;
+use engine::catalog::edits::Imported;
 use engine::catalog::lookups::{Found, FoundPicture, How, LookupPlan, LookupState};
 use formats::model::{Field, MediaType};
 use std::collections::{BTreeMap, HashMap};
@@ -347,4 +348,29 @@ fn undo_leaves_a_cover_that_a_library_imported_since_has_too() {
     assert_eq!(covers(), 1, "one, now of the library too");
     undo_lookup(&desk.app).unwrap();
     assert_eq!(covers(), 1);
+}
+
+#[test]
+fn a_detail_that_a_library_brought_after_the_lookup_is_shown_beside_the_found_one() {
+    let (desk, kite) = with_database();
+    let request =
+        LookupRequest { games: vec![kite], kinds: Vec::new(), details: true, scope: "one".into() };
+    start_lookup(&desk.app, request).unwrap();
+    ended(&desk);
+    let genre = || {
+        let fields = lookup_results(&desk.app).unwrap().remove(0).fields;
+        let genre = fields.into_iter().find(|value| value.field == Field::Genre).unwrap();
+        (genre.mine, genre.taken)
+    };
+    assert_eq!(genre(), (None, true));
+    let kart = |vault: &engine::vault::Vault| {
+        let library = vault.catalog.add_source("es-de", None, "/cards/old")?;
+        let values = BTreeMap::from([(Field::Genre, "Kart".to_string())]);
+        let brought = Imported { source: Some(library), values, ..Imported::default() };
+        Ok(vault.catalog.merge_fields(kite, &brought)?)
+    };
+    desk.app.change(kart).unwrap();
+    assert_eq!(genre(), (Some("Kart".into()), false));
+    choose_found(&desk.app, kite, FoundChoice::Field { field: Field::Genre, take: true }).unwrap();
+    assert_eq!(genre(), (Some("Kart".into()), true));
 }

@@ -725,10 +725,13 @@ fn a_detail_that_an_import_brought_after_the_lookup_is_replaced_only_when_the_pe
     let kart = vault.catalog.field(orbit, Field::Genre).unwrap();
     let genre = || vault.catalog.field(orbit, Field::Genre).unwrap().shown().map(String::from);
     let take = |take| choose(&vault, orbit, &Choice::Field { field: Field::Genre, take });
-    take(false).unwrap();
-    assert_eq!(genre().as_deref(), Some("Kart"));
+    for _ in 0..2 {
+        take(true).unwrap();
+        assert_eq!(genre().as_deref(), Some("Racing"));
+        take(false).unwrap();
+        assert_eq!(genre().as_deref(), Some("Kart"));
+    }
     take(true).unwrap();
-    assert_eq!(genre().as_deref(), Some("Racing"));
     undo(&vault).unwrap();
     assert_eq!(vault.catalog.field(orbit, Field::Genre).unwrap(), kart);
 }
