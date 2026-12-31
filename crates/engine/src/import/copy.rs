@@ -507,6 +507,11 @@ impl<'a> Run<'a> {
             .collect();
         let mut found = Vec::new();
         for (picture, is_used) in taken {
+            if let Some(release) = existing
+                && self.is_removed(release.id, picture.kind, &picture.file)?
+            {
+                continue;
+            }
             let copied = if is_used {
                 self.picture(&picture.file, picture.kind, system, name, new)
             } else {
@@ -533,6 +538,10 @@ impl<'a> Run<'a> {
             found.push((NewMedia { smaller: enrich::beside_only(picture, had), ..media }, slot));
         }
         Ok(found)
+    }
+
+    fn is_removed(&self, release: i64, kind: MediaType, file: &SourceFile) -> Result<bool> {
+        enrich::is_removed(&self.vault.catalog, release, kind, file, self.meter.progress)
     }
 
     /// Whether the app made the picture for this card from one that the game has.
@@ -580,7 +589,9 @@ impl<'a> Run<'a> {
         let release = game.and_then(|game| self.entries.get(game.key())).copied();
         if let Some(id) = release {
             let known = self.vault.catalog.releases(&[id])?;
-            if self.is_copy(&loose.file, known.first()) {
+            if self.is_copy(&loose.file, known.first())
+                || self.is_removed(id, loose.kind, &loose.file)?
+            {
                 return Ok(());
             }
         }

@@ -10,13 +10,15 @@ use super::layout::details;
 use super::match_certainty::{Candidate, Verdict, accepted, takes_from_another_edition};
 use super::plan::Choices;
 use super::selection;
-use super::source::{FoundGame, FoundMedia, Source};
+use super::source::{FoundGame, FoundMedia, Source, SourceFile};
 use crate::catalog::Catalog;
 use crate::catalog::edits::{FieldValue, Imported};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::catalog::undo::ImportChanges;
+use crate::hash;
 use crate::media::pixels;
+use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::model::{Field, MediaType};
@@ -227,6 +229,9 @@ pub fn differences(
         if is_match && !is_same_file(candidates, index, release.id) {
             details.values.retain(|field, _| takes_from_another_edition(*field));
         }
+        for (field, value) in &vault.catalog.removed_values(release.id)? {
+            details.values.retain(|other, found| (&*other, &*found) != (field, value));
+        }
         for (&field, value) in &details.values {
             let current = release.fields.get(&field).cloned().unwrap_or_default();
             if let Look::Differs { personal } = look(&current, value)
@@ -249,14 +254,10 @@ pub fn differences(
             let had = had.get(&picture.kind).copied().unwrap_or_default();
             // A picture that only comes beside is asked about by nobody, and neither is one that
             // the person removed from the game.
-            let is_removed = match held {
-                Some(&file) => vault.catalog.is_removed_media(release.id, file, picture.kind)?,
-                None => false,
-            };
             if is_linked
-                || is_removed
                 || !had.any
                 || beside_only(picture, had)
+                || is_removed(&vault.catalog, release.id, picture.kind, &picture.file, &())?
                 || !seen.insert(picture.kind)
             {
                 continue;
@@ -625,6 +626,27 @@ pub(super) fn had_for(
         kind.main_pixels = main.and_then(|main| pixels(&vault.resolve(&main.file.path).ok()?));
     }
     had
+}
+
+/// Whether the person removed a file with the same bytes from the game, so that no import brings them again.
+/// Its file may be in the computer's bin by now, so the vault's files don't tell.
+pub(super) fn is_removed(
+    catalog: &Catalog,
+    release: i64,
+    kind: MediaType,
+    file: &SourceFile,
+    progress: &dyn Progress,
+) -> Result<bool> {
+    let removed = catalog.removed_contents(release, kind)?;
+    if removed.is_empty() {
+        return Ok(false);
+    }
+    match hash::sha256(&file.path, progress) {
+        Ok(sha256) => Ok(removed.contains(&sha256)),
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        // Copying it says what is wrong.
+        Err(_) => Ok(false),
+    }
 }
 
 /// Whether a picture only comes beside the game's main one of its kind, never in its place:

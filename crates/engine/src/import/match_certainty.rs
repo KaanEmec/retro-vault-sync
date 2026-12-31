@@ -357,7 +357,7 @@ pub fn candidates(
         let ids: Vec<i64> = suggestions.iter().map(|found| found.release).collect();
         let (mut looks, mut has) = (HashMap::new(), HashMap::new());
         for release in vault.catalog.releases(&ids)?.iter().filter(|r| r.system == system) {
-            looks.insert(release.id, looks_of(game, release, own.as_ref()));
+            looks.insert(release.id, looks_of(&vault.catalog, game, release, own.as_ref())?);
             has.insert(release.id, had_for(vault, release, game));
         }
         let files: Vec<_> = game.files().map(|(_, file)| file.size).collect();
