@@ -28,8 +28,9 @@ use tempfile::TempDir;
 type Hook = Box<dyn Fn(&App, &str, &Value) + Send>;
 
 pub struct Desk {
-    pub dir: TempDir,
+    /// Goes before the folder, because Windows removes no vault that is open.
     pub app: Arc<App>,
+    pub dir: TempDir,
     events: Arc<Mutex<Vec<(String, Value)>>>,
     hook: Arc<Mutex<Option<Hook>>>,
 }

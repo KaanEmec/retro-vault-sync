@@ -211,7 +211,8 @@ impl Places {
     pub fn shown(&self, path: &str) -> String {
         match self.split(path).0 {
             0 => path.into(),
-            _ => self.join(path).display().to_string(),
+            // Written with one kind of slash on Windows, too.
+            _ => self.join(path).components().collect::<PathBuf>().display().to_string(),
         }
     }
 
@@ -309,12 +310,18 @@ mod tests {
         }
     }
 
+    /// A whole path on this system.
+    fn whole(path: &str) -> PathBuf {
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        format!("{drive}{path}").into()
+    }
+
     #[test]
     fn a_path_belongs_to_the_folder_that_stands_for_its_usual_one() {
         let target = rules::get("es-de-linux").unwrap();
-        let folders = [(Part::Lists, "/lists".into()), (Part::Pictures, "/pictures".into())];
+        let folders = [(Part::Lists, whole("/lists")), (Part::Pictures, whole("/pictures"))];
         let request =
-            Request { root: "/card".into(), folders: folders.into(), ..Request::default() };
+            Request { root: whole("/card"), folders: folders.into(), ..Request::default() };
         let places = Places::new(&request, target).unwrap();
         for (path, place) in [
             ("ROMs/gba/Orbit.gba", "/card/ROMs/gba/Orbit.gba"),
@@ -323,7 +330,7 @@ mod tests {
             ("ES-DE/gamelists-old/a.xml", "/card/ES-DE/gamelists-old/a.xml"),
             ("ES-DE/downloaded_media/gba/covers/Orbit.png", "/pictures/gba/covers/Orbit.png"),
         ] {
-            assert_eq!(places.join(path), Path::new(place), "{path}");
+            assert_eq!(places.join(path), whole(place), "{path}");
         }
         assert_eq!(places.shown("ROMs/gba/Orbit.gba"), "ROMs/gba/Orbit.gba");
     }
@@ -331,8 +338,8 @@ mod tests {
     #[test]
     fn system_files_below_the_old_folder_of_the_games_stay_there() {
         let target = rules::get("retrodeck").unwrap();
-        let folders = [(Part::Games, "/card".into())].into();
-        let request = Request { root: "/home".into(), folders, ..Request::default() };
+        let folders = [(Part::Games, whole("/card"))].into();
+        let request = Request { root: whole("/home"), folders, ..Request::default() };
         let mut places = Places::new(&request, target).unwrap();
         let bios = "retrodeck/roms/bios";
         places.follow(&target.with_folders(&[("retrodeck/bios", Some(bios.into()))]));
@@ -341,7 +348,7 @@ mod tests {
             ("retrodeck/roms/gba/Orbit.gba", "/card/gba/Orbit.gba"),
             ("retrodeck/roms/bios-hacks/a.bin", "/card/bios-hacks/a.bin"),
         ] {
-            assert_eq!(places.join(path), Path::new(place), "{path}");
+            assert_eq!(places.join(path), whole(place), "{path}");
         }
     }
 

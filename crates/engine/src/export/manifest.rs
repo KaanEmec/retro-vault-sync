@@ -284,8 +284,8 @@ impl Manifest {
         self.entries.remove(&key(path, &self.rules));
     }
 
-    /// Writes the whole record again, without lines that no longer count.
-    pub fn save(&self, vault: &str) -> Result<()> {
+    /// Writes the whole record again, without lines that no longer count, and ends adding lines.
+    pub fn save(&mut self, vault: &str) -> Result<()> {
         let mut entries: Vec<&Entry> = self.entries.values().flatten().collect();
         entries.sort_by(|a, b| a.path.cmp(&b.path));
         let lines: String = entries.into_iter().map(line).collect();
@@ -295,6 +295,8 @@ impl Manifest {
         file.write_all(format!("{HEADER}\t{vault}{token}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
         remove_companion(&new);
+        // On FAT32 and exFAT, Windows replaces no file that is open.
+        self.log = None;
         fs::rename(&new, &self.path).at(&self.path)
     }
 
