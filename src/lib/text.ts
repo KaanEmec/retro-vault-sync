@@ -1250,7 +1250,7 @@ export const text = {
     forExample: (example: string, why?: string) =>
       why ? `${why} For example ${example}` : `For example ${example}`,
     use: 'Use this path',
-    launchCommand: 'How does Steam start a game?',
+    launchCommand: 'How is a game started?',
     launchCommandText:
       'The program and its options. {file} stands for the game, {core} for the RetroArch core of its console.',
     useCommand: 'Use this command',

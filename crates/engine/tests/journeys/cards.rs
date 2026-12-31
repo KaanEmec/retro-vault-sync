@@ -105,6 +105,41 @@ const STEAM_LIST: &str = r#"[
 ]
 "#;
 
+/// The columns by position, and the header that the program writes (other-desktop.md).
+const ATTRACT_PSX: &str = "\
+#Name;Title;Emulator;CloneOf;Year;Manufacturer;Category;Players;Rotation;Control;Status;DisplayCount;DisplayType;AltRomname;AltTitle;Extra;Buttons;Series;Language;Region;Rating
+Voyage;Voyage & Tide;psx;;1998;;;;;;;;;;;;;;;;
+";
+const ATTRACT_GBA: &str = "\
+#Name;Title;Emulator;CloneOf;Year;Manufacturer;Category;Players;Rotation;Control;Status;DisplayCount;DisplayType;AltRomname;AltTitle;Extra;Buttons;Series;Language;Region;Rating
+Drift;Drift;gba;;;;;;;;;;;;;;;;;;
+Orbit (World) (Rev 1);Orbit & Moon;gba;;1998;;;;;;;;;;;;;;\"En; Fr\";World;
+";
+const ATTRACT_PSX_EMULATOR: &str = "\
+executable           /usr/bin/retroarch
+args                 -L mednafen_psx \"[romfilename]\"
+rompath              /home/ada/roms/psx
+romext               .m3u
+system               PlayStation
+artwork    snap            /home/ada/artwork/psx/snap
+artwork    wheel           /home/ada/artwork/psx/wheel
+artwork    marquee         /home/ada/artwork/psx/marquee
+artwork    flyer           /home/ada/artwork/psx/flyer
+artwork    fanart          /home/ada/artwork/psx/fanart
+";
+const ATTRACT_GBA_EMULATOR: &str = "\
+executable           /usr/bin/retroarch
+args                 -L mgba \"[romfilename]\"
+rompath              /home/ada/roms/gba
+romext               .gba
+system               Game Boy Advance
+artwork    snap            /home/ada/artwork/gba/snap
+artwork    wheel           /home/ada/artwork/gba/wheel
+artwork    marquee         /home/ada/artwork/gba/marquee
+artwork    flyer           /home/ada/artwork/gba/flyer
+artwork    fanart          /home/ada/artwork/gba/fanart
+";
+
 /// Batocera's tags with region, languages and play time (batocera.md:122-133, knulli.md:87-90).
 const BATOCERA_GBA_ALL: &str = r#"<?xml version="1.0"?>
 <gameList>
@@ -504,6 +539,28 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // other-desktop.md: a line per game by the name of its file, artwork by the same name
+        // below a folder for each label, and the favourites in a tag file. The program doesn't
+        // look into subfolders, so Drift moves up.
+        "attract-mode" | "attract-mode-plus" => {
+            let mut files = discs("roms/psx/Voyage");
+            files.extend(cartridges("roms/gba", ""));
+            files.extend(named([
+                ("roms/psx/Voyage.m3u", Text(BESIDE)),
+                ("romlists/psx.txt", Text(ATTRACT_PSX)),
+                ("romlists/psx.tag", Text("Voyage;psx\n")),
+                ("romlists/gba.txt", Text(ATTRACT_GBA)),
+                ("emulators/psx.cfg", Text(ATTRACT_PSX_EMULATOR)),
+                ("emulators/gba.cfg", Text(ATTRACT_GBA_EMULATOR)),
+                ("scraper/gba/overview/Orbit (World) (Rev 1).txt", Text("A fictional racer.\n")),
+                ("artwork/psx/flyer/Voyage.png", VOYAGE),
+                ("artwork/gba/flyer/Orbit (World) (Rev 1).png", ORBIT),
+                ("artwork/gba/snap/Orbit (World) (Rev 1).png", Shows(SCREEN, Any)),
+                ("artwork/gba/snap/Orbit (World) (Rev 1).mp4", Game(VIDEO.to_vec())),
+                ("artwork/gba/wheel/Orbit (World) (Rev 1).png", Shows(LOGO, Any)),
+            ]));
+            files
+        }
         other => panic!("{other} has no tree from its card"),
     }
 }
@@ -535,7 +592,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 40, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 42, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {

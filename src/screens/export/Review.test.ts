@@ -149,7 +149,7 @@ test('lists with full paths ask where the device sees the folder', async () => {
   expect(roots.at(-1)).toBe('/storage/1A2B-3C4D')
 })
 
-test('a list for Steam asks for the command that starts a game when none is known', async () => {
+test('a launcher asks for the command that starts a game when none is known', async () => {
   const example = '/usr/bin/retroarch -L {core} {file}'
   const commands: (string | undefined)[] = []
   const { user } = await planned(({ request }) => {
@@ -158,7 +158,7 @@ test('a list for Steam asks for the command that starts a game when none is know
     const why = request.launchCommand ? 'The program can\'t hold a quote.' : undefined
     return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example, why }] }
   })
-  expect(summary()).toHaveTextContent('How does Steam start a game?')
+  expect(summary()).toHaveTextContent('How is a game started?')
   expect(summary()).toHaveTextContent(`For example ${example}`)
   expect(startButton()).toBeDisabled()
   await user.type(screen.getByRole('textbox'), '/usr/bin/"x')

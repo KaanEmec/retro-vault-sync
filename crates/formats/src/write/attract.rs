@@ -94,7 +94,9 @@ fn named<'a>(out: &mut Output, games: &[&'a ExportGame]) -> Named<'a> {
     let mut named = Named::new();
     let mut left_out = Vec::new();
     for &game in games {
-        if game.fields.get(&Field::Hidden).is_some_and(|hidden| hidden == "true") {
+        // A disc behind a playlist. A game that the person hid has more, and the program has no
+        // mark for it, which the report says.
+        if game.fields.keys().eq([&Field::Hidden]) {
             continue;
         }
         let shown = shown(target, &game.entry);

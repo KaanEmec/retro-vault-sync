@@ -122,6 +122,7 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "minui" => &[".system/rg35xx/paks/"],
         "nextui" => &[".userdata/shared/game_logs.sqlite"],
         "muos" => &["MUOS/info/catalogue/"],
+        "attract-mode" => &["attract.cfg"],
         _ => &[],
     }
 }
@@ -313,6 +314,7 @@ const HANDHELDS: [&str; 9] = [
     "anbernic-stock",
 ];
 const MINUI_AND_MUOS: [&str; 5] = ["minui", "nextui", "myminui", "pakui", "muos"];
+const DESKTOP: [&str; 2] = ["attract-mode", "attract-mode-plus"];
 
 #[test]
 fn es_de_and_its_bundles_lose_only_what_the_report_names() {
@@ -336,8 +338,14 @@ fn the_minui_family_muos_and_plain_folders_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn desktop_launchers_lose_only_what_the_report_names() {
+    all_there_and_back(&DESKTOP);
+}
+
+#[test]
 fn every_target_is_read_back_or_has_no_reader_yet() {
-    let tried = [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &["folders"]];
+    let tried =
+        [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &DESKTOP, &["folders"]];
     let tried = tried.concat();
     for target in rules::all() {
         let is_tried = tried.contains(&target.id.as_str());

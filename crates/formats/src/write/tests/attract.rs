@@ -113,12 +113,13 @@ fn attract_games_that_the_program_would_mix_up_or_skip_are_named() {
     let same = |entry| titled("attract-mode", "snes", entry, entry);
     let mut hidden = same("Moss.sfc");
     hidden.fields.insert(Field::Hidden, "true".into());
-    let games = [same("Orbit.smc7"), same("Orbit.sfc"), same("#1.sfc"), hidden];
+    let disc = game("attract-mode", "snes", "Orbit (Disc 1).cue", &[(Field::Hidden, "true")]);
+    let games = [same("Orbit.smc7"), same("Orbit.sfc"), same("#1.sfc"), hidden, disc];
     let mut card = Card::with(&[("attract.cfg", SETTINGS)]);
     let rendered = export(&mut card, "attract-mode", ROOT, COMMAND, &games).unwrap();
     let list = card.text("romlists/snes.txt").lines().map(values);
     let listed: Vec<String> = list.filter_map(|line| line.get(1).cloned()).collect();
-    assert_eq!(listed, ["Orbit.sfc"]);
+    assert_eq!(listed, ["Moss.sfc", "Orbit.sfc"]);
     assert_eq!(codes(&rendered), ["not-started", "not-started"]);
 }
 
