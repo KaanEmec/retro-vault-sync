@@ -95,8 +95,7 @@ export const find = {
   waitText: (until: string) =>
     `Its answer says to ask again at ${until}. The rest waits in its queue and continues by itself then. If the app is closed then, it continues when you open it and choose Continue.`,
   recognisingTitle: 'Your games are still being recognised',
-  recognisingText:
-    'The lookup starts by itself after that, so that no game misses its details.',
+  recognisingText: 'The lookup starts by itself after that, so that no game misses its details.',
   noDailyLimit: 'No site that the app asks now has a daily limit.',
   closedTitle: 'Continues where it stopped',
   closedText: (asked: number, total: number) =>
