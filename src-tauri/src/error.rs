@@ -51,6 +51,8 @@ pub struct FolderQuestion {
     pub holds: &'static str,
     pub configured: String,
     pub suggestion: Option<PathBuf>,
+    /// How many games are there, when they can be left out with an empty path.
+    pub games: Option<usize>,
 }
 
 impl ApiError {

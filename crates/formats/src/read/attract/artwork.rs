@@ -98,7 +98,7 @@ impl Artwork {
                 for path in first.unwrap_or_default() {
                     self.used.insert(path.clone());
                     if !media.iter().any(|known| known.path == path) {
-                        media.push(SourceMedia { kind, path, guessed });
+                        media.push(SourceMedia { kind, path, guessed, region: None });
                     }
                 }
             }

@@ -270,6 +270,12 @@
   "kind": "data"
  },
  {
+  "name": "LaunchBox alternate platform names, facts only",
+  "licence": "none stated, used on legal advice",
+  "url": "https://gamesdb.launchbox-app.com/",
+  "kind": "data"
+ },
+ {
   "name": "Game database: mame",
   "licence": "CC0-1.0",
   "url": "",

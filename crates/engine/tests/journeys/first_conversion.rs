@@ -240,7 +240,7 @@ fn first_conversion_names_broken_discs_and_keeps_awkward_values() {
     for note in [
         "This playlist leads back to Circle.m3u.",
         "Gap.cue names Gap.bin, which isn't there.",
-        "Far.m3u names /Users/ada/Discs/Far (Disc 1).chd, which isn't there.",
+        "Far.m3u names /Users/ada/Discs/Far (Disc 1).chd, which is outside the folder of these games, so it isn't brought in.",
     ] {
         assert!(notes.contains(&note), "{notes:?}");
     }

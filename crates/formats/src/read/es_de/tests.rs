@@ -207,10 +207,11 @@ mod es_de_read {
 
         let mut found = files.found("home");
         let error = crate::read::read(&found).unwrap_err();
-        let ReadError::FolderMissing { holds, configured, suggestion } = error else {
+        let ReadError::FolderMissing { holds, configured, suggestion, games } = error else {
             panic!("{error}")
         };
         assert_eq!((holds, configured.as_str(), suggestion), ("games", "/home/gone/ROMs", None));
+        assert_eq!(games, None, "nothing is left without this folder");
 
         found.moved.insert(configured, files.at("data/ROMs"));
         let library = crate::read::read(&found).unwrap();

@@ -89,6 +89,7 @@ impl Emulators {
             holds,
             configured: configured.clone(),
             suggestion: suggestion.clone(),
+            games: None,
         };
         if used.iter().all(|emulator| emulator.games.is_empty())
             && let Some(folder) = used.iter().find_map(|emulator| emulator.missing.as_ref())

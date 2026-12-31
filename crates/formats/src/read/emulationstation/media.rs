@@ -92,7 +92,7 @@ impl ByName {
             if let Some((_, path)) = found
                 && !media.iter().any(|m| m.path == *path)
             {
-                media.push(SourceMedia { kind, path: path.clone(), guessed });
+                media.push(SourceMedia { kind, path: path.clone(), guessed, region: None });
             }
         }
     }

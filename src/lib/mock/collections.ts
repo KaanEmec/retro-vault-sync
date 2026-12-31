@@ -106,11 +106,11 @@ const folders: Omit<T.ImportSource, 'path'> = {
   staysBehind: [],
   others: [],
 }
-const launchbox: Omit<T.ImportSource, 'path'> = {
-  product: 'launchbox',
-  productName: 'LaunchBox',
+const playnite: Omit<T.ImportSource, 'path'> = {
+  product: 'playnite',
+  productName: 'Playnite',
   version: null,
-  evidence: ['Data/Platforms.xml'],
+  evidence: ['library/database.json'],
   support: 'games_only',
   staysBehind: ['Titles and other edits', 'Favourites', 'Artwork'],
   others: [],
@@ -130,14 +130,14 @@ const smallDetails = bit('title') | bit('genre') | bit('release_date') | bit('pl
 /** The small sources of v1.0: three games in one folder, or a single file. */
 function small(name: string, withMedia: boolean): Collection {
   const single = /\.\w+$/.test(name)
-  const recognised = name === 'OLD CARD' || name === 'LaunchBox' || single
+  const recognised = name === 'OLD CARD' || name === 'Playnite' || single
   const id = name === 'Cabinet' ? 'arcade' : recognised ? 'snes' : 'Family picks'
   const system = id === 'Family picks' ? null : id
   const media = withMedia ? bit('cover') | bit('screenshot') | bit('video') : 0
   const old = name === 'OLD CARD'
   return {
     ...empty,
-    source: old ? es : name === 'LaunchBox' ? launchbox : folders,
+    source: old ? es : name === 'Playnite' ? playnite : folders,
     groups: [
       {
         id,

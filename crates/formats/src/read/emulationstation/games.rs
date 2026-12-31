@@ -56,6 +56,7 @@ pub(super) fn read(
                 library.notes.push(note("ignored-entry", &path, text));
             }
             let mut game = SourceEntry {
+                discs: Vec::new(),
                 key,
                 folder: system.folder.clone(),
                 path,
@@ -75,7 +76,7 @@ pub(super) fn read(
                     continue;
                 };
                 let (kind, guessed) = kind_of_tag(tag);
-                game.media.push(SourceMedia { kind, path, guessed });
+                game.media.push(SourceMedia { kind, path, guessed, region: None });
             }
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
