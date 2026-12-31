@@ -339,8 +339,11 @@ impl Source {
             let Some(path) = tree.relative(&entry.path) else { continue };
             let Some(game) = tree.grouped.launched(&tree.scan, &path) else { continue };
             match place.get(&game.entry) {
-                // The entry of the playlist leads, whatever the order in the list.
-                Some(&known) if game.entry == path => listed[known].1.insert(0, entry.clone()),
+                // The entry of the playlist leads, whatever the order in the list. Of two for
+                // one file the first does.
+                Some(&known) if game.entry == path && listed[known].1[0].path != entry.path => {
+                    listed[known].1.insert(0, entry.clone())
+                }
                 Some(&known) => listed[known].1.push(entry.clone()),
                 None => {
                     place.insert(game.entry.clone(), listed.len());
@@ -494,10 +497,14 @@ impl Source {
         reason: Option<String>,
     ) -> usize {
         let folder = &from.folder;
-        let id = match &system {
+        let mut id = match &system {
             Some(system) if from.system.as_ref() != Some(system) => format!("{folder}/{system}"),
             _ => folder.to_string(),
         };
+        // The games for the SNES in `Games` aren't those of the folder `Games/snes`.
+        while self.groups.iter().any(|group| group.id == id && group.folder != *folder) {
+            id.push('/');
+        }
         if let Some(index) = self.groups.iter().position(|group| group.id == id) {
             let group = &mut self.groups[index];
             group.suggestion = group.suggestion.take().or(candidate.filter(|_| system.is_none()));

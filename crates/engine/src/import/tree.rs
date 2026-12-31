@@ -72,6 +72,15 @@ impl Tree {
                 consoles.insert(path.clone(), system.clone());
             }
         }
+        // Discs of two consoles that lie in one folder with the same name are two games.
+        for entry in &library.entries {
+            let path = entry.path.strip_prefix(root).ok().and_then(slashed);
+            if let (Some(path), Some(system)) = (path, &entry.system)
+                && scan.find(&path).is_some()
+            {
+                consoles.insert(path, system.clone());
+            }
+        }
         let grouped = group::group(&scan, &consoles, progress)?;
         let is_save = |note: &&Note| note.code == "save-beside-game";
         let saves = library.notes.iter().filter(is_save).filter_map(|n| n.path.clone()).collect();

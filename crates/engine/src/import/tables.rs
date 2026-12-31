@@ -18,19 +18,33 @@ const FILES: [&str; 3] = ["", "-wal", "-journal"];
 
 /// All tables of a database with their rows.
 pub(super) fn read(path: &Path) -> Result<Database> {
+    read_while(path, || ())
+}
+
+/// A program that is open can write between the copy of one file and the next. A test does that
+/// in `copied`.
+pub(super) fn read_while(path: &Path, copied: impl FnOnce()) -> Result<Database> {
     let folder = tempfile::tempdir().at(std::env::temp_dir())?;
     let copy = folder.path().join("library.sqlite");
     let before = state(path);
-    for end in FILES {
-        let from = with_end(path, end);
-        if end.is_empty() || from.is_file() {
+    let mut has_all = true;
+    for (end, about) in FILES.iter().zip(before) {
+        if end.is_empty() || about.is_some() {
+            let (from, to) = (with_end(path, end), with_end(&copy, end));
+            let mut from = match File::open(&from) {
+                // Its program has just taken in the changes.
+                Err(error) if error.kind() == io::ErrorKind::NotFound && !end.is_empty() => {
+                    has_all = false;
+                    continue;
+                }
+                file => file.at(&from)?,
+            };
             // Not `fs::copy`: a copy that can't be written couldn't take in its changes.
-            let to = with_end(&copy, end);
-            let mut to = File::create(&to).at(&to)?;
-            io::copy(&mut File::open(&from).at(&from)?, &mut to).at(&from)?;
+            io::copy(&mut from, &mut File::create(&to).at(&to)?).at(path)?;
         }
     }
-    if state(path) != before {
+    copied();
+    if !has_all || state(path) != before {
         return Err(Error::Invalid(format!(
             "{} changed while it was read. Close the program that uses it, and try again.",
             path.display()
@@ -57,8 +71,21 @@ fn with_end(path: &Path, end: &str) -> PathBuf {
 
 fn tables(copy: &Path) -> rusqlite::Result<BTreeMap<String, Vec<Row>>> {
     let db = Connection::open(copy)?;
+    // The rows of a file that was cut short or damaged can be wrong without an error.
+    let check: String = db.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+    if check != "ok" {
+        let damaged = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT);
+        return Err(rusqlite::Error::SqliteFailure(
+            damaged,
+            Some("the database is damaged".into()),
+        ));
+    }
+    // A virtual table can need a part of SQLite that only its program has.
     let names: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table'
+             AND sql NOT LIKE 'CREATE VIRTUAL %'",
+        )?
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let mut tables = BTreeMap::new();

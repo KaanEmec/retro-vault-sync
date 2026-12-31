@@ -131,6 +131,32 @@ mod tests {
     }
 
     #[test]
+    fn paths_of_another_computer_count_below_the_chosen_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        fixtures::write(root, "Games/Orbit.nes", b"x");
+        let nobody = "/home/nobody-has-this-name";
+        let there = |path: &str| here(root, path);
+        for path in ["Games/Orbit.nes", "Games/Gone.nes", "Music/../Games/Orbit.nes"] {
+            let real = root.join(path.replace("Music/../", ""));
+            assert_eq!(there(&format!("{nobody}/{path}")), Some(real));
+        }
+        // `..` can't lead out of the root unseen: this is `/Secret`, as if it was written so.
+        let secret = if cfg!(windows) { root.join("Secret") } else { "/Secret".into() };
+        assert_eq!(there(&format!("{nobody}/../../Secret")), Some(secret.clone()));
+        assert_eq!(there("/Secret"), Some(secret));
+        assert_eq!(there("/home/../../Secret"), None);
+    }
+
+    #[test]
+    fn two_folders_never_have_one_label() {
+        let root = Path::new("/home/ada");
+        assert_eq!(label(root, Path::new("/home/ada/roms")), "roms");
+        assert_eq!(label(root, Path::new("/roms")), "/roms");
+        assert_eq!(label(root, root), "/home/ada");
+    }
+
+    #[test]
     fn every_name_in_the_table_is_known_or_open() {
         let table = include_str!("../../../../data/library-systems.tsv");
         for line in table.lines().skip(1) {

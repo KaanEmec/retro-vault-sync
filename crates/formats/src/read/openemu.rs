@@ -2,7 +2,7 @@
 //! `Artwork` without a file type (other-desktop.md).
 
 use super::database::{Database, Row, console, here, label, number, text, time};
-use super::{ReadError, files_in, folders_in, key, note, picture_type};
+use super::{ReadError, files_in, folders_in, key, note, picture_type, same_files};
 use crate::detect::Found;
 use crate::model::{
     Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
@@ -75,6 +75,7 @@ fn read_library(
     let games = by_key(database.table("ZGAME")?);
     let images = by_key(database.table("ZIMAGE")?);
     let consoles = by_key(database.table("ZSYSTEM")?);
+    let mut screenshots = screenshots(found, database, &mut library.notes);
     let mut systems = Systems::new(found, roms);
     let mut keys: HashMap<&str, Vec<String>> = HashMap::new();
     for rom in database.table("ZROM")? {
@@ -102,6 +103,8 @@ fn read_library(
         describe(&mut entry, rom, game);
         let image = game.and_then(|game| images.get(text(game, "ZBOXIMAGE")?).copied());
         entry.media.extend(image.and_then(|image| cover(database, image, &mut library.notes)));
+        let own = text(rom, "Z_PK").and_then(|rom| screenshots.remove(rom));
+        entry.media.extend(own.into_iter().flatten());
         if let Some(game) = game.and_then(|game| text(game, "Z_PK")) {
             keys.entry(game).or_default().push(entry.key.clone());
         }
@@ -114,6 +117,23 @@ fn read_library(
         }
     }
     library.entries.sort_by(|a, b| a.key.cmp(&b.key));
+    library.notes.extend(same_files(&library.entries));
+    let left: Vec<SourceMedia> = screenshots.into_values().flatten().collect();
+    if let Some(first) = left.first() {
+        let text = format!(
+            "Screenshots of OpenEmu that belong to no game in its library: {}. They were left out.",
+            left.len()
+        );
+        library.notes.push(note("screenshots-left-out", &first.path, text));
+    }
+    let states = database.tables.get("ZSAVESTATE").map_or(0, Vec::len);
+    if states > 0 {
+        let text = format!(
+            "OpenEmu has save states: {states}. Only the program that made one can use it, so \
+             they were left out."
+        );
+        library.notes.push(note("save-states", &database.path, text));
+    }
     systems.finish(library);
     library.collections = collections(database, &keys);
     Ok(())
@@ -143,7 +163,9 @@ fn decode(address: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(address.len());
     let mut rest = address.as_bytes();
     while let [first, after @ ..] = rest {
-        let code = after.get(..2).filter(|code| *first == b'%' && code.is_ascii());
+        // Not `is_ascii`: `+5` is a number too.
+        let is_code = |code: &&[u8]| code.iter().all(u8::is_ascii_hexdigit);
+        let code = after.get(..2).filter(|code| *first == b'%' && is_code(code));
         let code =
             code.and_then(|code| u8::from_str_radix(std::str::from_utf8(code).ok()?, 16).ok());
         bytes.push(code.unwrap_or(*first));
@@ -216,6 +238,34 @@ fn cover(database: &Database, image: &Row, notes: &mut Vec<Note>) -> Option<Sour
     Some(SourceMedia { kind: MediaType::Cover, path, guessed: false })
 }
 
+/// The screenshots by the row of their game file. OpenEmu keeps them beside its library, with an
+/// address like that of a game.
+fn screenshots<'a>(
+    found: &Found,
+    database: &'a Database,
+    notes: &mut Vec<Note>,
+) -> BTreeMap<&'a str, Vec<SourceMedia>> {
+    let folder = database.path.ancestors().nth(2).unwrap_or(&found.root).join("Screenshots");
+    let mut known: BTreeMap<&str, Vec<SourceMedia>> = BTreeMap::new();
+    let mut missing = 0;
+    for row in database.tables.get("ZSCREENSHOT").into_iter().flatten() {
+        let path = text(row, "ZLOCATION").and_then(|location| place(found, &folder, location));
+        match path.filter(|path| picture_type(path).is_some()) {
+            Some(path) => {
+                let rom = text(row, "ZROM").unwrap_or_default();
+                let kind = MediaType::Screenshot;
+                known.entry(rom).or_default().push(SourceMedia { kind, path, guessed: false });
+            }
+            None => missing += 1,
+        }
+    }
+    if missing > 0 {
+        let text = format!("Screenshots that OpenEmu lists, but that aren't there: {missing}.");
+        notes.push(note("media-missing", &folder, text));
+    }
+    known
+}
+
 /// The folders of games with the consoles that OpenEmu gives the games in them.
 struct Systems<'a> {
     found: &'a Found,
@@ -236,7 +286,13 @@ impl<'a> Systems<'a> {
                 Some(first) => (self.roms.join(first), first.as_os_str().to_string_lossy().into()),
                 None => (self.roms.to_path_buf(), ROMS.to_string()),
             },
-            Err(_) => (folder.to_path_buf(), label(&self.found.root, folder)),
+            Err(_) => {
+                let name = label(&self.found.root, folder);
+                // `~/Game Boy` isn't the `Game Boy` of the library.
+                let is_taken = name == ROMS || self.roms.join(&name).is_dir();
+                let whole = || folder.to_string_lossy().replace('\\', "/");
+                (folder.to_path_buf(), if is_taken { whole() } else { name })
+            }
         };
         let new = SourceSystem { folder: name, path: path.clone(), system: None };
         let (folder, consoles) = self.known.entry(path).or_insert((new, Vec::new()));

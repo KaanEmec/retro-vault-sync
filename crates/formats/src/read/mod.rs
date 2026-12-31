@@ -15,9 +15,10 @@ pub mod openemu;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
-use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::model::{Field, Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
 use crate::rules::{self, Target};
 use crate::systems;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -121,6 +122,32 @@ pub fn picture_type(path: &Path) -> Option<&'static str> {
 
 pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
     Note { code: code.into(), path: Some(path.to_path_buf()), text: text.into() }
+}
+
+/// Two games of a list can start the same file. The first one leads.
+fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
+    let title = |entry: &SourceEntry| {
+        entry.fields.get(&Field::Title).cloned().unwrap_or_else(|| entry.key.clone())
+    };
+    let mut seen: HashMap<&Path, &SourceEntry> = HashMap::new();
+    let mut notes = Vec::new();
+    for entry in entries {
+        if let Some(first) = seen.get(&*entry.path) {
+            let (one, other) = (title(first), title(entry));
+            let mut text =
+                format!("{one} and {other} start the same file, so they come in as one game");
+            if let (Some(leads), Some(other)) = (&first.system, &entry.system)
+                && leads != other
+            {
+                text += &format!(", with the console of {one}");
+            }
+            text += ".";
+            notes.push(note("same-file", &entry.path, text));
+        } else {
+            seen.insert(&entry.path, entry);
+        }
+    }
+    notes
 }
 
 /// Names and paths of the folders in a folder, sorted, without hidden ones.

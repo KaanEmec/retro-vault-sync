@@ -6,6 +6,7 @@ use super::{ReadError, picture_type};
 use crate::detect::{Found, detect};
 use crate::model::{Field, MediaType, SourceEntry, SourceLibrary};
 use fixtures::{jpeg, tree, write};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use tempfile::{TempDir, tempdir};
 
@@ -187,6 +188,111 @@ fn an_openemu_picture_of_an_unknown_type_is_noted() {
     );
     assert!(library.entries[0].media.is_empty());
     assert_eq!(notes(&library, "unknown-picture").len(), 1);
+}
+
+/// The address is decoded once: `%25` stands for `%`, and what follows it stays.
+#[test]
+fn openemu_addresses_are_decoded_once() {
+    let home = tempdir().unwrap();
+    for name in ["100%41.nes", "50%+5.nes", "7%.nes"] {
+        write(home.path(), &format!("{LIBRARY}/roms/Nintendo (NES)/{name}"), b"x");
+    }
+    let library = openemu(
+        home.path(),
+        &[
+            SYSTEMS,
+            ("ZIMAGE", &[]),
+            ("ZGAME", &["Z_PK=1 ZSYSTEM=1"]),
+            (
+                "ZROM",
+                &[
+                    "ZGAME=1 ZLOCATION=Nintendo%20(NES)/100%2541.nes",
+                    "ZGAME=1 ZLOCATION=Nintendo%20(NES)/50%+5.nes",
+                    "ZGAME=1 ZLOCATION=Nintendo%20(NES)/7%.nes",
+                ],
+            ),
+        ],
+    );
+    let expected = ["100%41.nes", "50%+5.nes", "7%.nes"].map(|n| format!("Nintendo (NES)/{n}"));
+    assert_eq!(keys(&library), expected);
+}
+
+/// OpenEmu's data model has a screenshot and a save state name their game file, and keeps both
+/// in folders beside the one of the library.
+#[test]
+fn openemu_screenshots_come_with_their_game_and_save_states_are_told() {
+    let home = tempdir().unwrap();
+    let shots = "Library/Application Support/OpenEmu/Screenshots";
+    let picture = jpeg(8, 8, [0, 200, 0]);
+    write(home.path(), &format!("{shots}/Drift 100%.png"), &picture);
+    write(home.path(), &format!("{shots}/Nobody.png"), &picture);
+    let library = openemu(
+        home.path(),
+        &[
+            SYSTEMS,
+            ("ZIMAGE", &[]),
+            ("ZGAME", &["Z_PK=3 ZNAME=Drift ZSYSTEM=3"]),
+            ("ZROM", &["Z_PK=9 ZGAME=3 ZLOCATION=Game%20Boy/Drift.gbc"]),
+            (
+                "ZSCREENSHOT",
+                &[
+                    "Z_PK=1 ZROM=9 ZLOCATION=Drift%20100%25.png",
+                    "Z_PK=2 ZROM=9 ZLOCATION=Gone.png",
+                    "Z_PK=3 ZLOCATION=Nobody.png",
+                ],
+            ),
+            ("ZSAVESTATE", &["Z_PK=1 ZROM=9 ZLOCATION=x.oesavestate", "Z_PK=2 ZROM=9"]),
+        ],
+    );
+    let [shot] = &library.entries[0].media[..] else { panic!("{:?}", library.entries) };
+    assert_eq!(shot.kind, MediaType::Screenshot);
+    assert_eq!(shot.path, home.path().join(shots).join("Drift 100%.png"));
+    for (code, number) in
+        [("media-missing", "1"), ("screenshots-left-out", "1"), ("save-states", "2")]
+    {
+        let told = notes(&library, code);
+        assert!(matches!(told[..], [text] if text.contains(number)), "{code}: {told:?}");
+    }
+}
+
+/// `Game Boy` in the home folder isn't the one in the library.
+#[test]
+fn openemu_folders_with_the_same_name_are_told_apart() {
+    let home = tempdir().unwrap();
+    for file in ["Game Boy/Drift.gbc", "roms/Moss.nes", "roms/Game Boy/Reef.gbc"] {
+        write(home.path(), file, b"x");
+    }
+    write(home.path(), &format!("{LIBRARY}/roms/Loose.nes"), b"x");
+    let library = openemu(
+        home.path(),
+        &[
+            SYSTEMS,
+            ("ZIMAGE", &[]),
+            ("ZGAME", &["Z_PK=1 ZSYSTEM=1", "Z_PK=2 ZSYSTEM=2", "Z_PK=3 ZSYSTEM=3"]),
+            (
+                "ZROM",
+                &[
+                    "ZGAME=3 ZLOCATION=Game%20Boy/Drift.gbc",
+                    "ZGAME=2 ZLOCATION=file:///Users/ada/Game%20Boy/Drift.gbc",
+                    "ZGAME=1 ZLOCATION=Loose.nes",
+                    "ZGAME=2 ZLOCATION=file:///Users/ada/roms/Moss.nes",
+                    "ZGAME=2 ZLOCATION=file:///Users/ada/roms/Game%20Boy/Reef.gbc",
+                ],
+            ),
+        ],
+    );
+    assert_eq!(library.entries.len(), 5);
+    let mut unique = keys(&library);
+    unique.dedup();
+    assert_eq!(unique.len(), 5, "{unique:?}");
+    let folders: BTreeSet<&str> = library.systems.iter().map(|system| &*system.folder).collect();
+    assert_eq!(folders.len(), library.systems.len(), "{folders:?}");
+    let outside =
+        library.entries.iter().find(|entry| entry.path == home.path().join("Game Boy/Drift.gbc"));
+    assert!(
+        outside.unwrap().folder.ends_with("/Game Boy"),
+        "enough of the path to tell them apart"
+    );
 }
 
 #[test]
@@ -560,4 +666,25 @@ fn lutris_disks_folders_and_absent_games_are_told_apart() {
     assert_eq!(told.len(), 2);
     assert!(told[0].starts_with("Quest: Lutris starts the folder /home/ada/Games/Quest"));
     assert!(told[1].starts_with("Story: Lutris starts the folder /home/ada/Games/Story"));
+}
+
+/// The first game leads, as with every list, and the note names the other.
+#[test]
+fn two_games_that_start_one_file_are_noted() {
+    let home = tempdir().unwrap();
+    write(home.path(), "Games/Same.zip", b"x");
+    write(home.path(), &format!("{LUTRIS}/games/same.yml"), &yml("/home/ada/Games/Same.zip"));
+    write(home.path(), &format!("{LUTRIS}/pga.db"), b"read by the engine");
+    let found = found(home.path(), "lutris");
+    let games: &[&str] = &[
+        "name=First runner=snes9x platform=Nintendo_SNES configpath=same",
+        "name=Second runner=mednafen platform=Nintendo_NES configpath=same",
+    ];
+    let database = database(databases(&found).remove(0), &[("games", games)]);
+    let library = read_tables(&found, &[database]).unwrap();
+    assert_eq!(library.entries.len(), 2, "both bring their details");
+    assert_eq!(library.entries[0].system.as_deref(), Some("snes"));
+    let text = "First and Second start the same file, so they come in as one game, with the \
+                console of First.";
+    assert_eq!(notes(&library, "same-file"), [text]);
 }

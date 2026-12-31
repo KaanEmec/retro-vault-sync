@@ -3,7 +3,7 @@
 //! plays come in.
 
 use super::database::{Database, Row, console, here, label, number, text, time};
-use super::{ReadError, key, note, read_file};
+use super::{ReadError, key, note, read_file, same_files};
 use crate::detect::Found;
 use crate::model::{
     Field, MediaType, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
@@ -80,6 +80,7 @@ pub fn read_tables(found: &Found, databases: &[Database]) -> Result<SourceLibrar
         library.listed_only.push(path);
     }
     library.entries.sort_by(|a, b| a.key.cmp(&b.key));
+    library.notes.extend(same_files(&library.entries));
     Ok(library)
 }
 
