@@ -218,7 +218,13 @@ fn broken_promise(target: &Target) -> Option<String> {
             Writer::Minui => {
                 let name = entry.rsplit('/').next().unwrap_or(entry);
                 let title = &game.fields[&Field::Title];
-                (name, !title.is_empty() && *title != minui::display_name(name))
+                let titled = match target.id.as_str() {
+                    // It names a game with discs after its folder, and any other title than the
+                    // whole file name gets a line.
+                    "cannoli" => name.rsplit_once('.').is_some_and(|(stem, _)| title != stem),
+                    _ => *title != minui::display_name(name),
+                };
+                (name, !title.is_empty() && titled)
             }
             _ => (entry, !target.lists.is_empty()),
         };

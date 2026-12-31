@@ -1,12 +1,54 @@
 //! The text files of MinUI, NextUI, MyMinUI and PakUI: `map.txt`, folder tags and
-//! collections.
+//! collections. Cannoli on Android took over `map.txt` and the tags, with rules of its own.
 
-use crate::paths::file_name;
+use crate::paths::{file_name, file_stem};
 use std::collections::BTreeMap;
 
-/// The launchers read lines into 256 bytes, which leaves 254 before the line end.
-/// A longer line is split and corrupts the next entry.
+/// The MinUI family reads lines into 256 bytes, which leaves 254 before the line end.
+/// A longer line is split and corrupts the next entry. Cannoli reads lines of any length.
 const MAX_LINE: usize = 254;
+
+/// Whose rules a `map.txt` follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Launcher {
+    /// MinUI and its forks.
+    Minui,
+    Cannoli,
+}
+
+impl Launcher {
+    pub fn of(product: &str) -> Launcher {
+        if product == "cannoli" { Launcher::Cannoli } else { Launcher::Minui }
+    }
+
+    /// The name in the list without a `map.txt` line.
+    pub fn display_name(self, file: &str) -> String {
+        match self {
+            Launcher::Minui => display_name(file),
+            Launcher::Cannoli => without_brackets(self.stem(file)),
+        }
+    }
+
+    /// The name that a game's picture has, without its type.
+    pub fn stem(self, file: &str) -> &str {
+        let cart = file.len().checked_sub(".p8.png".len()).filter(|&end| {
+            let kind = file.get(end..);
+            self == Launcher::Cannoli && kind.is_some_and(|k| k.eq_ignore_ascii_case(".p8.png"))
+        });
+        cart.map_or_else(|| file_stem(file), |end| &file[..end])
+    }
+
+    /// Cannoli shows what a file name has in brackets when two games have the same title, but
+    /// not for a game with a line in `map.txt`.
+    pub fn tells_apart(self, file: &str) -> bool {
+        self == Launcher::Cannoli && self.display_name(file) != self.stem(file)
+    }
+
+    /// Whether the launcher shows this title, and only this, without a line.
+    fn shows(self, file: &str, title: &str) -> bool {
+        title == self.display_name(file) && !self.tells_apart(file)
+    }
+}
 
 /// One `file name<TAB>title` line. A title that starts with `.` hides the entry.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +89,7 @@ pub struct MapEntry {
     pub file: String,
     /// `None` leaves the title on the card as it is.
     pub title: Option<String>,
+    /// Only for the MinUI family.
     pub hidden: bool,
 }
 
@@ -60,7 +103,7 @@ pub struct MapFile {
 
 /// Merges by file name. Lines of other files, and lines that can't be read, stay as
 /// they are. A title that the launcher would show anyway gets no line.
-pub fn render_map(existing: &[u8], entries: &[MapEntry]) -> MapFile {
+pub fn render_map(launcher: Launcher, existing: &[u8], entries: &[MapEntry]) -> MapFile {
     let mut wanted: BTreeMap<&str, &MapEntry> = entries
         .iter()
         .filter(|entry| entry.title.is_some() || entry.hidden)
@@ -72,7 +115,7 @@ pub fn render_map(existing: &[u8], entries: &[MapEntry]) -> MapFile {
         match map_line(line).filter(|old| ours.contains_key(old.file.as_str())) {
             Some(old) => {
                 if let Some(entry) = wanted.remove(old.file.as_str()) {
-                    push_line(&mut out, entry, Some(&old));
+                    push_line(launcher, &mut out, entry, Some(&old));
                 }
             }
             None => {
@@ -82,27 +125,29 @@ pub fn render_map(existing: &[u8], entries: &[MapEntry]) -> MapFile {
         }
     }
     for entry in wanted.into_values() {
-        push_line(&mut out, entry, None);
+        push_line(launcher, &mut out, entry, None);
     }
     out
 }
 
-fn push_line(out: &mut MapFile, entry: &MapEntry, old: Option<&MapLine>) {
+fn push_line(launcher: Launcher, out: &mut MapFile, entry: &MapEntry, old: Option<&MapLine>) {
     let clean = |text: &str| text.replace(['\t', '\r', '\n'], " ").trim().to_string();
     if entry.file.contains(['\t', '\r', '\n']) {
         return;
     }
-    let shown = display_name(&entry.file);
     let title = match &entry.title {
         Some(title) => clean(title),
-        None => old.map_or_else(|| shown.clone(), |line| line.title.clone()),
+        None => old.map_or_else(|| launcher.display_name(&entry.file), |line| line.title.clone()),
     };
-    let title = title.trim_start_matches('.');
+    let (title, max) = match launcher {
+        Launcher::Minui => (title.trim_start_matches('.'), MAX_LINE),
+        Launcher::Cannoli => (title.as_str(), usize::MAX),
+    };
     let mark = if entry.hidden { "." } else { "" };
-    if title.is_empty() || (!entry.hidden && title == shown) {
+    if title.is_empty() || (!entry.hidden && launcher.shows(&entry.file, title)) {
         return;
     }
-    let room = MAX_LINE.saturating_sub(entry.file.len() + 1 + mark.len());
+    let room = max.saturating_sub(entry.file.len() + 1 + mark.len());
     let mut end = title.len().min(room);
     while !title.is_char_boundary(end) {
         end -= 1;
@@ -144,6 +189,26 @@ pub fn display_name(file: &str) -> String {
         name = unsorted.strip_prefix(')').unwrap_or(name);
     }
     name.trim().to_string()
+}
+
+/// A name without any `(...)` and `[...]`, unless nothing else is in it. Cannoli shows the folder
+/// of a game like this.
+pub fn without_brackets(name: &str) -> String {
+    let mut out = name.to_string();
+    let mut from = 0;
+    while let Some(open) = out[from..].find(['(', '[']).map(|at| from + at) {
+        let close = if out[open..].starts_with('(') { ')' } else { ']' };
+        from = match out[open..].find(close) {
+            Some(end) => {
+                let start = out[..open].trim_end().len();
+                out.replace_range(start..=open + end, "");
+                start
+            }
+            None => open + 1,
+        };
+    }
+    let out = out.trim();
+    if out.is_empty() { name.to_string() } else { out.to_string() }
 }
 
 /// Menu name and emulator tag of a folder directly below `Roms`. The tag is the text

@@ -3,7 +3,7 @@
 use super::handheld::has_arcade_names;
 use super::{emulator, shown};
 use crate::gamelist::Dialect;
-use crate::minui::{self, MapEntry, display_name};
+use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field};
 use crate::rules::{Target, Writer};
 use crate::steam_srm;
@@ -53,9 +53,14 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
 }
 
 fn map_title(target: &Target, game: &ExportGame, title: &str) -> String {
-    let file = shown(target, &game.entry).name.to_string();
-    let label = display_name(&file);
+    let launcher = Launcher::of(&target.product);
+    let shown = shown(target, &game.entry);
+    let file = shown.name.to_string();
+    if launcher == Launcher::Cannoli && shown.is_folder {
+        return minui::without_brackets(&file);
+    }
+    let label = launcher.display_name(&file);
     let entry = MapEntry { file, title: Some(title.into()), hidden: false };
-    let map = minui::render_map(&[], &[entry]);
+    let map = minui::render_map(launcher, &[], &[entry]);
     minui::parse_map(&map.bytes).pop().map_or(label, |line| line.title)
 }

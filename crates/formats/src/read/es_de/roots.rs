@@ -1,5 +1,6 @@
 //! Where ES-DE, EmuDeck and RetroDECK keep games, lists and artwork. Every one of these
-//! folders can be moved, so the settings come before the usual places.
+//! folders can be moved, so the settings come before the usual places. Cannoli can move only
+//! its games.
 
 use super::super::{ReadError, note, read_file};
 use crate::detect::Found;
@@ -68,6 +69,7 @@ pub fn folder_settings(home: &Path, product: &str) -> BTreeMap<String, PathBuf> 
     let mut values = match product {
         "emudeck" => emudeck_settings(home),
         "retrodeck" => retrodeck_settings(&home.join(RETRODECK).join("retrodeck")),
+        "cannoli" => cannoli_settings(home),
         _ => return BTreeMap::new(),
     };
     if product == "emudeck"
@@ -193,6 +195,31 @@ fn retrodeck(found: &Found, notes: &mut Vec<Note>) -> Result<Roots, ReadError> {
         media,
         saves: None,
     })
+}
+
+/// The folder with Cannoli's games, which its advanced settings can move.
+pub(in crate::read) fn cannoli_games(found: &Found) -> Result<Option<PathBuf>, ReadError> {
+    let home = &found.root;
+    let settings = cannoli_settings(home);
+    let places = Places { found, home };
+    settings.get("rom_directory").map(|folder| places.locate("games", folder)).transpose()
+}
+
+fn cannoli_settings(home: &Path) -> Values {
+    let json = read_file(&home.join("Config/settings.json")).ok();
+    let json = json.and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let folder = json.as_ref().and_then(|json| json["rom_directory"].as_str());
+    let folder = folder.map(str::trim).filter(|folder| !folder.is_empty());
+    let folder = folder.map(|folder| in_folder_of_same_name(home, folder));
+    folder.map(|folder| ("rom_directory".into(), folder)).into_iter().collect()
+}
+
+/// `/storage/1A2B-3C4D/Cannoli/Roms` lies below a chosen folder with the name `Cannoli`.
+fn in_folder_of_same_name(home: &Path, configured: &str) -> String {
+    let name = home.file_name().unwrap_or_default().to_string_lossy();
+    let inside = configured.split_once(&format!("/{name}/")).map(|(_, inside)| home.join(inside));
+    let inside = inside.filter(|folder| !name.is_empty() && folder.is_dir());
+    inside.map_or_else(|| configured.into(), |folder| folder.to_string_lossy().into_owned())
 }
 
 /// Finds folders that the settings of another computer may name.

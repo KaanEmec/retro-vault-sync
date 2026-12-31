@@ -1,9 +1,10 @@
 //! Lists of the small handheld firmwares. Most of them exist only to change a title.
 
 use super::{Output, place, shown};
+use crate::arcade;
 use crate::gamelist::{self, Dialect};
 use crate::imgs::{append_mame_csv, parse_alias, render_alias};
-use crate::minui::{self, MapEntry, display_name};
+use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field, MediaType};
 use crate::muos;
 use crate::paths::{extension, file_stem, parent};
@@ -190,33 +191,56 @@ fn arcade_titles(out: &mut Output, path: &str, games: &[&ExportGame]) {
 /// `map.txt` in every folder with a title that the launcher wouldn't show by itself.
 pub(super) fn minui(out: &mut Output, games: &[&ExportGame]) {
     let target = out.target;
+    let launcher = Launcher::of(&target.product);
     let Some(list) = target.lists.first() else { return };
     let mut maps: BTreeMap<String, Vec<&ExportGame>> = BTreeMap::new();
     for game in games {
-        maps.entry(place(target, list, game)).or_default().push(game);
+        // Cannoli names a game with discs after its folder, whatever `map.txt` says.
+        if launcher == Launcher::Minui || !shown(target, &game.entry).is_folder {
+            maps.entry(place(target, list, game)).or_default().push(game);
+        }
     }
     for (path, games) in maps {
         let mut titles: HashMap<String, &ExportGame> = HashMap::new();
         let mut entries = Vec::new();
         let folder = place(target, &target.roms.path, games[0]);
-        for game in games {
-            let file = shown(target, &game.entry).name.to_string();
-            let title = match game.fields.get(&Field::Title) {
-                Some(title) if title.is_empty() => Some(display_name(&file)),
-                title => title.cloned(),
-            };
-            let label = title.clone().unwrap_or_else(|| display_name(&file));
-            if let Some(other) = titles.insert(label, game) {
-                let text =
-                    format!("{} has the same title. Both show their file names.", other.entry);
+        let label = |game: &ExportGame| {
+            let title = game.fields.get(&Field::Title).filter(|title| !title.is_empty());
+            let name = shown(target, &game.entry).name;
+            title.cloned().unwrap_or_else(|| launcher.display_name(name))
+        };
+        let mut same: HashMap<String, usize> = HashMap::new();
+        games.iter().for_each(|game| *same.entry(label(game)).or_default() += 1);
+        for &game in &games {
+            let (file, label) = (shown(target, &game.entry).name.to_string(), label(game));
+            let title = game.fields.get(&Field::Title);
+            let is_cleared = title.is_some_and(String::is_empty);
+            let mut title = title.map(|_| label.clone());
+            if title.is_some()
+                && (is_cleared || same[&label] > 1)
+                && launcher.tells_apart(&file)
+                && label == launcher.display_name(&file)
+            {
+                // Without a line the list also shows what the file name has in brackets.
+                title = Some(String::new());
+            } else if let Some(other) = titles.insert(label, game) {
+                let both = match launcher {
+                    Launcher::Minui => "Both show their file names.",
+                    Launcher::Cannoli => "Both look the same in the list.",
+                };
+                let text = format!("{} has the same title. {both}", other.entry);
                 out.note("shared-title", &folder, game, text);
             }
             let hidden = game.fields.get(&Field::Hidden).is_some_and(|hidden| hidden == "true");
+            let hidden = hidden && target.field(Field::Hidden).is_some();
             entries.push((game, MapEntry { file, title, hidden }));
         }
         let old = out.read(&path);
         let wanted: Vec<MapEntry> = entries.iter().map(|(_, entry)| entry.clone()).collect();
-        let map = minui::render_map(old.as_deref().unwrap_or_default(), &wanted);
+        let mut map = minui::render_map(launcher, old.as_deref().unwrap_or_default(), &wanted);
+        if !map.bytes.is_empty() && arcade::has_sets(&games[0].system) {
+            map.bytes.extend(arcade_lines(out, &folder, &map.bytes, &wanted));
+        }
         for (game, _) in entries.iter().filter(|(_, entry)| map.shortened.contains(&entry.file)) {
             let text = "The title and the file name are too long for one line.".to_string();
             out.note("title-shortened", &folder, game, text);
@@ -225,6 +249,20 @@ pub(super) fn minui(out: &mut Output, games: &[&ExportGame]) {
             out.put(path, map.bytes);
         }
     }
+}
+
+/// Cannoli takes the names of arcade sets from the `title-file` only while their folder has no
+/// `map.txt`. Lines for the sets that would lose their name with it.
+fn arcade_lines(out: &Output, folder: &str, map: &[u8], wanted: &[MapEntry]) -> Vec<u8> {
+    let titles = out.target.options.get("title-file").and_then(|path| out.read(path));
+    let mut there: HashSet<String> = (out.destination.files)(folder).into_iter().collect();
+    there.extend(wanted.iter().map(|entry| entry.file.clone()));
+    minui::parse_map(map).iter().for_each(|line| _ = there.remove(&line.file));
+    let decided = wanted.iter().filter(|entry| entry.title.is_some());
+    decided.for_each(|entry| _ = there.remove(&entry.file));
+    let lines = minui::parse_map(&titles.unwrap_or_default());
+    let lines = lines.into_iter().filter(|line| there.remove(&line.file));
+    lines.flat_map(|line| format!("{}\t{}\n", line.file, line.title).into_bytes()).collect()
 }
 
 /// Names by file stem and descriptions. Both are flat, however deep a game lies.

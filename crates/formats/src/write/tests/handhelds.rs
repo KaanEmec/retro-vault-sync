@@ -277,6 +277,102 @@ mod anbernic_write {
     }
 }
 
+/// other-android.md, "Cannoli", and its source at 7755e37.
+mod cannoli_write {
+    use super::*;
+
+    const MAP: &str = "Roms/GBA/map.txt";
+
+    fn arcade(entry: &str, fields: &[(Field, &str)]) -> ExportGame {
+        game("cannoli", "mame", entry, fields)
+    }
+
+    #[test]
+    fn cannoli_gets_the_lines_of_the_android_fixture() {
+        let moss = titled("cannoli", "gba", "Moss Kart (Europe).gba", "Moss Kart");
+        let moss = with_media("cannoli", moss, MediaType::Cover, "png");
+        assert_eq!(moss.folder, "GBA");
+        assert_eq!(moss.media[0].1, "Art/GBA/Moss Kart (Europe).png");
+        let mut card = Card::default();
+        card.update("cannoli", None, std::slice::from_ref(&moss));
+        assert_eq!(card.text(MAP), "Moss Kart (Europe).gba\tMoss Kart\n");
+        let bios = target("cannoli").bios.as_ref().unwrap();
+        assert_eq!(place(target("cannoli"), bios, &moss), "BIOS/GBA");
+    }
+
+    #[test]
+    fn a_hand_written_title_in_cannoli_survives_and_a_cleared_one_goes() {
+        let mut card = Card::with(&[(MAP, "Mine.gba\tMy Name\nMoss (EU).gba\tMoss!\n")]);
+        for (title, map) in
+            [("Moss 2", "Mine.gba\tMy Name\nMoss (EU).gba\tMoss 2\n"), ("", "Mine.gba\tMy Name\n")]
+        {
+            card.update("cannoli", None, &[titled("cannoli", "gba", "Moss (EU).gba", title)]);
+            assert_eq!(card.text(MAP), map);
+        }
+        // The vault says nothing about the title.
+        let mut card = Card::with(&[(MAP, "Moss (EU).gba\tMoss!\n")]);
+        card.update("cannoli", None, &[game("cannoli", "gba", "Moss (EU).gba", &[])]);
+        assert_eq!(card.text(MAP), "Moss (EU).gba\tMoss!\n");
+    }
+
+    #[test]
+    fn a_game_with_discs_is_named_by_its_folder_in_cannoli_and_the_report_knows() {
+        let voyage = titled("cannoli", "psx", "Dr. Moss (EU)/Dr. Moss (EU).m3u", "The Voyage");
+        let voyage = with_media("cannoli", voyage, MediaType::Cover, "png");
+        // The picture goes by the playlist, so nothing of the name is cut.
+        assert_eq!(voyage.media[0].1, "Art/PS/Dr. Moss (EU).png");
+        let there = kept(target("cannoli"), &voyage, Field::Title);
+        assert_eq!(there, Kept::As("Dr. Moss".into()));
+        assert!(Card::default().update("cannoli", None, &[voyage]).files.is_empty());
+    }
+
+    #[test]
+    fn a_pico8_cart_in_cannoli_finds_its_picture_without_both_types() {
+        let cart = game("cannoli", "pico8", "Orbit.p8.png", &[]);
+        let cart = with_media("cannoli", cart, MediaType::Cover, "png");
+        assert_eq!(cart.media[0].1, "Art/PICO8/Orbit.png");
+    }
+
+    /// Cannoli shows `(EU)` and `(USA)` for two games called Orbit, unless `map.txt` names them.
+    #[test]
+    fn two_games_with_one_title_stay_different_in_cannoli() {
+        let [eu, usa] = ["Orbit (EU).gba", "Orbit (USA).gba"]
+            .map(|entry| titled("cannoli", "gba", entry, "Orbit"));
+        let out = Card::default().update("cannoli", None, &[eu.clone(), usa]);
+        assert!(out.files.is_empty() && out.notes.is_empty());
+        let others = ["Drift.gba", "Glide.gba"].map(|e| titled("cannoli", "gba", e, "Orbit"));
+        let [drift, glide] = others;
+        let out = Card::default().update("cannoli", None, &[eu, drift, glide]);
+        assert_eq!(codes(&out), ["shared-title"]);
+        assert!(out.notes[0].text.ends_with("Both look the same in the list."));
+    }
+
+    /// `ArcadeTitleLookup.kt`: a folder with a `map.txt` gets no name from `arcade_map.txt`.
+    #[test]
+    fn a_new_map_in_an_arcade_folder_of_cannoli_keeps_the_names_of_the_other_sets() {
+        const NAMES: &str = "moss.zip\tMoss Fighter\norbitk.zip\tOrbit Kings\ngone.zip\tGone\n\
+                             tide.zip\tTide\n";
+        let files = [("Config/arcade_map.txt", NAMES), ("Roms/MAME/moss.zip", "")];
+        let mut card = Card::with(&files);
+        let silent = arcade("tide.zip", &[]);
+        assert!(card.update("cannoli", None, std::slice::from_ref(&silent)).files.is_empty());
+        let games = [silent, arcade("orbitk.zip", &[(Field::Title, "Orbit!")])];
+        card.update("cannoli", None, &games);
+        let map = "orbitk.zip\tOrbit!\nmoss.zip\tMoss Fighter\ntide.zip\tTide\n";
+        assert_eq!(card.text("Roms/MAME/map.txt"), map);
+        assert_eq!(card.text("Config/arcade_map.txt"), NAMES);
+        card.update("cannoli", None, &games);
+        assert_eq!(card.text("Roms/MAME/map.txt"), map);
+    }
+
+    #[test]
+    fn a_hidden_game_is_shown_in_cannoli_and_its_mark_is_no_part_of_the_title() {
+        let hidden = game("cannoli", "gba", "Orbit.gba", &[(Field::Hidden, "true")]);
+        assert!(target("cannoli").field(Field::Hidden).is_none());
+        assert!(Card::default().update("cannoli", None, &[hidden]).files.is_empty());
+    }
+}
+
 mod minui_write {
     use super::*;
 

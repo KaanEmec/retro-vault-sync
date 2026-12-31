@@ -1,0 +1,76 @@
+# The export root is Cannoli's own folder, which the person chose in its setup: `Cannoli` on the shared storage or a card.
+# {tag} is the console folder. Cannoli knows the consoles only by these tags.
+# Pictures lie flat in the folder of the tag, so games in subfolders would share them. Games are therefore flat too.
+# Cannoli moves the discs of a game into a folder by itself. An export does it first, and then no picture loses its game.
+# A game that is a folder shows the folder's name, without what is in brackets. `map.txt` has no say there.
+# `map.txt` replaces the names of `title-file` for its whole folder, so a new one takes over those of the games there.
+# Collections, favourites and play times are in `Config/cannoli.db`, which belongs to the device and is never written.
+# Without `.nomedia` every cover appears in the phone's gallery.
+id = "cannoli"
+name = "Cannoli"
+product = "cannoli"
+writer = "minui"
+runs_on = ["android"]
+version = "1.9.1"
+sources = [
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/assets/platforms.json",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/config/CannoliPaths.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/settings/SettingsRepository.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/ArcadeTitleLookup.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/ArtworkLookup.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/RomDirectoryWalker.kt",
+  "https://github.com/CannoliHQ/cannoli/blob/7755e376b6add0bbd25ea19104c368b7a40b979f/app/src/main/java/dev/cannoli/scorza/util/RomNaming.kt",
+  "https://cannoli.dev/documentation/directory-structure/",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "cannoli"
+file_systems = ["exFAT", "FAT32"]
+lists = ["Roms/{folder}/{dir}map.txt"]
+bios = "BIOS/{tag}"
+saves = ["Saves", "Save States"]
+create = ["Art/.nomedia"]
+before = ["Close Cannoli on the device."]
+steps = ["Start Cannoli again."]
+help = [
+  "Choose Cannoli's own folder, which holds Roms, Art and Config.",
+  "Cannoli lists every file. A game with many files, such as a GDI image or an installed DOS game, becomes a folder with all of them. As CHD or ZIP it is one game.",
+  "Cannoli has no emulator of its own for some consoles, such as N64 and PS2. Install an app for them.",
+]
+not_established = [
+  "Whether Cannoli looks for new games in every console folder when it starts.",
+]
+media_not_kept = [
+  "back_cover",
+  "physical_media",
+  "logo",
+  "marquee",
+  "fanart",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+discs = "own-folder"
+subfolders = false
+
+[[media]]
+name = "Art"
+from = ["cover", "box_3d", "mix", "screenshot", "title_screen"]
+path = "Art/{tag}/{stem}.png"
+formats = ["png"]
+
+[fields]
+title = { name = "map.txt", changed = "a game with several discs shows the name of its folder" }
+
+[moved_by]
+rom_directory = "Roms"
+
+[options]
+title-file = "Config/arcade_map.txt"
+
+[[detect]]
+all = ["Config/cannoli.db"]

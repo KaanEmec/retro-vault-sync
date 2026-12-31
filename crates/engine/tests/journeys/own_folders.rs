@@ -407,6 +407,47 @@ fn games_that_the_settings_keep_outside_the_chosen_folder_stop_the_export() {
     assert!(plan.files.iter().all(|file| !file.path.ends_with(".png")));
 }
 
+/// Cannoli's `rom_directory` (`SettingsRepository.kt` at 7755e37). The database stays as it is.
+#[test]
+fn games_go_where_the_settings_of_cannoli_say_or_nowhere() {
+    let (_dir, vault) = vault();
+    let top = tempdir().unwrap();
+    let home = top.path().join("Cannoli");
+    let settings = |folder: &str| format!(r#"{{"rom_directory":"{folder}"}}"#).into_bytes();
+    tree(
+        &home,
+        &[
+            ("Config/settings.json", &settings("/storage/1A2B-3C4D/Cannoli/Games")),
+            ("Config/cannoli.db", b"theirs"),
+            ("Roms/GBA/", b""),
+            ("Games/GBA/map.txt", b"Mine.gba\tMy Name\n"),
+        ],
+    );
+    let mut request = request(&vault, "cannoli", &home);
+    request.scope.removed = vec![game(&vault, "Drift").id];
+    export(&vault, &request);
+    let map = "Mine.gba\tMy Name\nOrbit.gba\tOrbit & Moon\n";
+    assert_eq!(text(&home, "Games/GBA/map.txt"), map);
+    assert!(home.join("Games/GBA/Orbit.gba").is_file() && home.join("Art/GBA/Orbit.png").is_file());
+    assert_eq!(fs::read_dir(home.join("Roms/GBA")).unwrap().count(), 0);
+    assert_eq!(text(&home, "Config/cannoli.db"), "theirs");
+    assert_eq!(fs::read_dir(home.join("Config")).unwrap().count(), 2);
+
+    fs::write(home.join("Config/settings.json"), settings("/storage/1A2B-3C4D/Other")).unwrap();
+    let plan = planned(&vault, "cannoli", &home);
+    assert!(other_folder(&plan).unwrap().starts_with("Cannoli keeps its games in "));
+}
+
+/// Cannoli knows only the bare tag, so a folder of MinUI on the same card isn't its own.
+#[test]
+fn cannoli_gets_its_own_folder_beside_one_of_minui() {
+    let (_dir, vault) = vault();
+    let card = tempdir().unwrap();
+    folders(card.path(), &["Roms/Game Boy Advance (GBA)"]);
+    export(&vault, &request(&vault, "cannoli", card.path()));
+    assert!(card.path().join("Roms/GBA/Orbit.gba").is_file());
+}
+
 #[test]
 fn games_of_retrodeck_on_a_memory_card_go_there_without_lists_and_pictures_nobody_reads() {
     let (_dir, vault) = vault();
