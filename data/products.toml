@@ -215,6 +215,12 @@ inside = ["coinops"]
 [[product.sign]]
 all = ["settings.conf", "collections", "layouts"]
 
+# Its rule file has the signs. A folder that holds ES-DE too is read as ES-DE, whose lists say more.
+[[product]]
+id = "hyperspin"
+name = "HyperSpin"
+sign = []
+
 # Most firmware ships RetroArch as its player, often with empty playlists.
 [[product]]
 id = "retroarch"
@@ -228,6 +234,12 @@ inside = [
 
 [[product.sign]]
 all = ["retroarch.cfg", "playlists/*.lpl"]
+
+# Its rule file has the signs. It can't be read, so whatever else a folder holds goes first.
+[[product]]
+id = "hyperspin-2"
+name = "HyperSpin 2"
+sign = []
 
 [[product]]
 id = "es-de-roms"

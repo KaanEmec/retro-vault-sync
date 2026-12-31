@@ -29,6 +29,8 @@ const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["Data/Platforms.xml", "Data/Platforms/Orbit.xml"], "launchbox", "Data"),
     (&["library/database.json", "library/games.db"], "playnite", "library"),
     (&["settings.conf", "collections/", "layouts/", "meta/"], "retrofe", "collections"),
+    (&["HyperSpin.exe", "Databases/", "Media/"], "hyperspin", "Databases"),
+    (&["Media/Sega Genesis/Logos - Game/"], "hyperspin-2", "Media"),
     (&["settings.conf", "collections/", "layouts/", "start.bat", "exit.bat"], "coinops", "collections"),
     (&["retrobat.ini", "RetroBat.exe", "roms/snes/", "system/version.info"], "retrobat", "roms"),
     (&["system/recalbox.conf", "roms/snes/Orbit.sfc"], "recalbox", "system"),
@@ -120,6 +122,25 @@ fn choosing_the_parent_or_a_child_finds_the_same_library() {
             let found = first(chosen);
             assert_eq!((&*found.product, &*found.root), (*product, &*root), "{chosen:?}");
         }
+    }
+}
+
+/// The app takes the first result. ES-DE keeps more details than the others, and nobody can read
+/// HyperSpin 2.
+#[test]
+fn of_two_launchers_in_one_folder_the_one_that_says_more_is_first() {
+    for (better, other) in [
+        ("es-de", "hyperspin"),
+        ("es-de", "retrofe"),
+        ("es-de", "hyperspin-2"),
+        ("retrofe", "hyperspin-2"),
+        ("hyperspin", "hyperspin-2"),
+    ] {
+        let folder = library(signs_of(other));
+        assert_eq!(first(folder.path()).product, other);
+        add(folder.path(), signs_of(better));
+        let found = detect(folder.path());
+        assert_eq!(products(&found), [better, other]);
     }
 }
 
