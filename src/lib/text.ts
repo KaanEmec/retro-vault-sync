@@ -16,6 +16,8 @@ import type {
   CheckResult,
   DestinationProblem,
   ExportWarning,
+  GameList,
+  ListRule,
   ExcludedFiles,
   Field,
   FileStatus,
@@ -168,6 +170,7 @@ export const text = {
     systems: 'Systems',
     allSystems: 'All systems',
     tags: 'Tags',
+    gameLists: 'Game lists',
     lastImport: 'Last import',
     activity: 'Activity',
     settings: 'Settings',
@@ -213,6 +216,8 @@ export const text = {
     addMedia: 'Add media',
     addMediaFor: (system: string) => `Add media to ${system}`,
     exportSelected: 'Export selected',
+    makeList: 'Make a game list',
+    makeListText: 'Name a list that starts with these games',
     range: (first: number, last: number, all: number) =>
       `${number(first)}–${number(last)} of ${number(all)}`,
     noMatch: 'No matching games',
@@ -271,6 +276,84 @@ export const text = {
     delete: 'Delete tag',
     deleteText: (games: number) =>
       `Deleting it takes the tag from ${count(games, 'game')}. The games stay in the vault.`,
+  },
+  lists: {
+    title: 'Game lists',
+    intro:
+      'A list names games for a launcher’s collection. Tags, ticked games and the games themselves stay as they are.',
+    new: 'New list',
+    mine: 'My lists',
+    none: 'No lists yet. Make one here, or tick games in the vault and choose Make a game list.',
+    count: (list: GameList) =>
+      list.broken ? 'Rule can’t be read' : list.rule ? 'By rule' : count(list.games ?? 0, 'game'),
+    offers: 'From your imports',
+    offerText: (source: string, games: number) => `${source} · ${count(games, 'game')}`,
+    manage: (name: string) => `Rename or delete ${name}`,
+    byHand: (games: number) => `${count(games, 'game')} · in your order`,
+    byRule: (rule: string, games: number) => `${count(games, 'game')} · ${rule} · in title order`,
+    broken:
+      'This version of the app can’t read the rule of this list. You can rename or delete it.',
+    empty: 'No games yet. Add some with Add to list.',
+    add: 'Add to list',
+    export: 'Export list',
+    keys: 'To move a game, focus its row and press Alt+Up or Alt+Down.',
+    up: (title: string) => `Move ${title} up`,
+    down: (title: string) => `Move ${title} down`,
+    remove: (title: string) => `Remove ${title} from the list`,
+    moved: (title: string, at: number, of: number) => `${title} moved to place ${at} of ${of}.`,
+    removed: (title: string) => `${title} removed from the list. It stays in the vault.`,
+    more: (games: number) => `And ${count(games, 'more game')}.`,
+    /** Such as `Favourites, Racing tag, “night”`. */
+    rule: (rule: ListRule, systemName: (id: string) => string) =>
+      list(
+        [
+          rule.favorites ? 'Favourites' : '',
+          rule.system ? systemName(rule.system) : '',
+          rule.tag ? `tag ${rule.tag}` : '',
+          rule.region ?? '',
+          rule.status ? status[rule.status] : '',
+          rule.missingMedia ? `without ${media[rule.missingMedia].toLowerCase()}` : '',
+          rule.edited ? 'edited' : '',
+          rule.text ? `“${rule.text}”` : '',
+        ].filter(Boolean),
+      ) || 'Every game',
+
+    newTitle: 'New game list',
+    name: 'Name',
+    how: 'Games',
+    hand: 'Chosen by hand',
+    handText: 'You choose the games and their order.',
+    ticked: (games: number) => `Starts with the ${count(games, 'ticked game')}.`,
+    ruleWay: 'By a rule',
+    ruleText: 'Every game that matches, now and later, in title order.',
+    words: 'Search words',
+    system: 'System',
+    anySystem: 'Any system',
+    anyTag: 'Any tag',
+    anyRegion: 'Any region',
+    favorites: 'Favourites only',
+    matches: (games: number) => `${count(games, 'game')} match now`,
+    make: 'Make list',
+
+    addTitle: (name: string) => `Add to ${name}`,
+    search: 'Search vault',
+    inList: 'In the list',
+    shown: (shown: number, all: number) =>
+      shown < all ? `Showing ${number(shown)} of ${number(all)}. Search to narrow them.` : '',
+    addSome: (games: number) => (games ? `Add ${count(games, 'game')}` : 'Add to list'),
+
+    manageTitle: (name: string) => `List ${name}`,
+    rename: 'Rename',
+    delete: 'Delete list',
+    deleteText: 'Deleting the list deletes no game and no tag.',
+
+    offerTitle: (name: string) => `Make a list of ${name}?`,
+    offerFrom: (source: string) => `${source} had this collection. Its games are in the vault now.`,
+    unresolved: (entries: number) =>
+      `${count(entries, 'entry', 'entries')} ${entries === 1 ? 'leads' : 'lead'} to no game in the vault:`,
+    accept: 'Make list',
+    decline: 'No list',
+    declineText: 'Without a list it is offered again only when the source has other games in it.',
   },
   changeSystem: {
     title: (games: number) => `Change system of ${count(games, 'game')}`,
@@ -1116,6 +1199,8 @@ export const text = {
   },
   export: {
     title: 'Export',
+    listTitle: (name: string) => `Export game list ${name}`,
+    startList: 'Export the list',
     steps: ['Destination', 'Review export'],
 
     where: 'Where should the files go?',
@@ -1244,6 +1329,20 @@ export const text = {
     switchOn: (names: string, launcher: string) => `Switch ${names} on in ${launcher}`,
     switchOnText: (place: string) =>
       `This changes the launcher's settings in ${place}. Otherwise switch the lists on there.`,
+    gameList: (name: string) => `Game list ${name}`,
+    noListFormat: 'This format has no game lists',
+    onlyGames: 'Export only the games',
+    listFile: 'List file',
+    listWhich: 'Which games does the list name?',
+    listOnly: 'Only games already there',
+    listOnlyText: 'Nothing is copied. The list names the games that an earlier export left there.',
+    listAll: 'Include missing games',
+    listAllText: 'This export copies the missing games too, and the list names them.',
+    listShows: (games: number, launcher: string) =>
+      `${launcher} will show ${count(games, 'game')} in this list.`,
+    listNamed: 'In the list',
+    listNotThere: 'Not there · left out of the list',
+    listBehind: (reason: string) => `Left out · ${reason}`,
     switchMissing: (place: string) =>
       `${place} isn't there yet. Start the launcher once, or switch the lists on there yourself.`,
 

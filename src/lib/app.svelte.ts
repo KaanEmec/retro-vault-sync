@@ -24,8 +24,10 @@ export type Place =
   | { name: 'attention'; item?: string }
   /** `path` is read at once. `limit` asks only for media and details of a system or games. */
   | { name: 'import'; path?: string; limit?: ImportLimit }
-  /** Without `games` everything is ticked. */
-  | { name: 'export'; games?: number[] }
+  /** Without `games` everything is ticked. `list` exports one game list. */
+  | { name: 'export'; games?: number[]; list?: number }
+  /** `list` is shown, or else the first one. */
+  | { name: 'lists'; list?: number }
   /** A running or stopped copy, and afterwards its report. */
   | { name: 'operation'; id: number }
   | { name: 'activity' }

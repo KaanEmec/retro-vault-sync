@@ -132,11 +132,13 @@ button {
   cursor: pointer;
   transition: background-color 0.13s ease;
 }
-button:disabled {
+/* `aria-disabled` keeps a button focusable, such as Move up at the top of a list. */
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.42;
   cursor: default;
 }
-button:not(:disabled):hover {
+button:not(:disabled, [aria-disabled='true']):hover {
   background-color: var(--soft);
 }
 :focus-visible {
