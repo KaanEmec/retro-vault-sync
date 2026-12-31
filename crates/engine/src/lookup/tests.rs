@@ -375,7 +375,12 @@ fn a_vault_from_before_lookups_opens_and_looks_up() {
     let migrations = crate::catalog::MIGRATIONS;
     let at =
         migrations.iter().position(|step| step.contains("CREATE TABLE found_lookups")).unwrap();
-    old.execute_batch("DROP TABLE found_games; DROP TABLE found_lookups;").unwrap();
+    // Without the tables of that step and later ones, the last one first.
+    let tables = migrations[at..].iter().flat_map(|step| step.split("CREATE TABLE ").skip(1));
+    for table in tables.collect::<Vec<_>>().into_iter().rev() {
+        let name = table.split_whitespace().next().unwrap();
+        old.execute_batch(&format!("DROP TABLE {name};")).unwrap();
+    }
     old.pragma_update(None, "user_version", at as i64).unwrap();
     drop(old);
 

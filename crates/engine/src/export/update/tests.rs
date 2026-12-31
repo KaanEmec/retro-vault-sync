@@ -240,13 +240,21 @@ fn destination_update_removes_only_what_the_cards_own_record_lists_for_this_vaul
 #[test]
 fn destination_update_needs_the_card_with_the_destinations_latest_token() {
     let original = remembered("es-de-linux");
-    // A clone of the card gets an export, and with it the destination's newest token. The
-    // destination's place still names the original card.
+    // An export to a clone of the card takes nothing from the destination.
     let clone = original.card.with_file_name("clone");
     copy_tree(&original.card, &clone);
     add(&original.vault, "Lantern");
-    let to_clone = whole("es-de-linux", &clone, &["gba"]);
-    write(&original.vault, planned(&original.vault, &to_clone), &()).unwrap();
+    let to = |card: &Path| {
+        let request = whole("es-de-linux", card, &["gba"]);
+        write(&original.vault, planned(&original.vault, &request), &()).unwrap();
+    };
+    to(&clone);
+    assert_eq!(original.plan(&[]).added.len(), 1);
+    // The card gets one, and with it the destination's newest token. Then the clone takes its
+    // place.
+    to(&original.card);
+    fs::rename(&original.card, original.card.with_file_name("away")).unwrap();
+    fs::rename(&clone, &original.card).unwrap();
     let before = Snapshot::take(&original.card);
     let request = original.request(&[]);
     let refused = build(&original.vault, request.clone(), look(&request, "msdos"), &());
