@@ -10,6 +10,7 @@ pub mod destinations;
 pub mod edits;
 pub mod files;
 pub mod game_lists;
+pub mod lookups;
 pub(crate) mod manage;
 pub mod matches;
 pub mod online;
@@ -144,6 +145,23 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // own, so another app's say nothing about what was played since. Empty for the vault's own
     // values, noted when a destination is remembered.
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
+    // The last Find artwork and details, as JSON of `lookups::LookupPlan`, until the next one,
+    // and what it found for each game at each site, as JSON of `lookups::Found`, so that its
+    // results and Undo outlast closing the app.
+    "CREATE TABLE found_lookups (
+       id INTEGER PRIMARY KEY,
+       plan TEXT NOT NULL,
+       state TEXT NOT NULL,
+       started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+     );
+     CREATE TABLE found_games (
+       lookup_id INTEGER NOT NULL REFERENCES found_lookups(id) ON DELETE CASCADE,
+       release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+       site TEXT NOT NULL,
+       found TEXT NOT NULL,
+       PRIMARY KEY (lookup_id, release_id, site)
+     ) WITHOUT ROWID;
+     CREATE INDEX found_games_release ON found_games(release_id);",
     // Copies of saved games, brought from devices and sources and never written to one (D-113).
     // Each copy stays until the person removes it. `slot` is what the copies of one save share:
     // `game:<release>:<core>:<ending>`, or the place it was found for one of no single game.

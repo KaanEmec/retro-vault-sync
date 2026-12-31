@@ -22,6 +22,21 @@ pub const ANSWER: &str = "answer";
 /// How many databases a game remembers being looked up in.
 const KEPT_LOOKUPS: usize = 8;
 
+impl Match {
+    /// Whether the game's file is the entry's by its checksum. A serial, a name and the person's
+    /// answer say no such thing, and neither does an arcade archive that shares only some of its
+    /// files with the set, which is unverified.
+    pub fn by_checksum(&self) -> bool {
+        matches!(self.algo.as_str(), "sha1" | "md5" | "crc32")
+            && (self.verified || !self.names_a_set())
+    }
+
+    /// Whether the entry is the name of an arcade set, such as `sf2`, and not of a game.
+    pub fn names_a_set(&self) -> bool {
+        matches!(self.database.as_str(), "arcade" | "mame")
+    }
+}
+
 impl Catalog {
     /// A game that becomes another entry loses the details that databases filled in for the
     /// one before. The next filling brings those of the new one.

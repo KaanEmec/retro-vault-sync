@@ -11,10 +11,10 @@ mod keys;
 pub mod screenscraper;
 #[cfg(test)]
 mod tests;
-mod thumbnails;
+pub(crate) mod thumbnails;
 
 pub use keys::{Keys, SystemKeys};
-pub use thumbnails::{SERVER as THUMBNAILS_SERVER, find_thumbnails};
+pub use thumbnails::{SERVER as THUMBNAILS_SERVER, cover_request, find_thumbnails};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -463,6 +463,8 @@ pub fn work_through(
                 outcome.waits_until = Some(until);
                 return Ok(outcome);
             }
+            // The person deleted the game while it was looked up: nothing can be noted for it.
+            Err(_) if catalog.still_there(&[*release])?.is_empty() => {}
             Err(error) => return Err(error),
         }
     }

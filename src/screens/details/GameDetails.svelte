@@ -18,6 +18,7 @@
   import EditDetails, { hasDraft } from './EditDetails.svelte'
   import GameFiles from './GameFiles.svelte'
   import GameSaves from './GameSaves.svelte'
+  import { find } from '../find/words'
   import Gallery from './Gallery.svelte'
   import ManageMedia from './ManageMedia.svelte'
   import MediaSection from './MediaSection.svelte'
@@ -212,6 +213,12 @@
       <div class="export">
         <Button icon="export" onclick={() => game && app.go({ name: 'export', games: [game.id] })}>
           {text.details.exportGame}
+        </Button>
+        <Button
+          icon="search"
+          onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
+        >
+          {find.fromDetails}
         </Button>
       </div>
     </div>

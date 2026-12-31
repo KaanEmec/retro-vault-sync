@@ -128,7 +128,7 @@ fn version(file: &Path) -> Option<String> {
 fn program_version(bytes: &[u8]) -> Option<String> {
     let key: Vec<u8> = "ProductVersion\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
     let at = bytes.windows(key.len()).position(|part| part == key)? + key.len();
-    let units = bytes[at..].chunks_exact(2).map(|unit| u16::from_le_bytes([unit[0], unit[1]]));
+    let units = bytes[at..].as_chunks().0.iter().map(|unit| u16::from_le_bytes(*unit));
     let text: Vec<u16> = units.skip_while(|u| *u == 0).take_while(|u| *u != 0).take(60).collect();
     String::from_utf16(&text).ok().filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
 }

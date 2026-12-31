@@ -6,6 +6,7 @@
 use crate::catalog::files::{FileKind, StoredFile};
 use crate::catalog::manage::UsedFile;
 use crate::catalog::operations::OperationState;
+use crate::catalog::undo::ImportChanges;
 use crate::copy::{Present, free_place};
 use crate::durable;
 use crate::error::IoPath;
@@ -111,6 +112,27 @@ pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Resul
     let files = Some(files.iter().map(|file| file.id).collect());
     let removal =
         Removing { games: games.to_vec(), folder, files, import: Some(operation), saves: None };
+    remove_with(vault, moves, removal)
+}
+
+/// Puts the files that a lookup brought, of `files`, and that nothing uses after its Undo, into
+/// the computer's bin. Without a bin they stay in the vault, unused.
+pub(crate) fn remove_unused(vault: &Vault, files: &[i64]) -> Result<()> {
+    let _one = start(vault)?;
+    let brought = ImportChanges { added_files: files.to_vec(), ..ImportChanges::default() };
+    let unused = vault.catalog.unused_after_undo(&brought, &[])?;
+    if unused.is_empty() {
+        return Ok(());
+    }
+    let folder = format!("Undone lookup {}", vault.catalog.time_for_name(0)?);
+    let mut moves = Vec::new();
+    for file in &unused {
+        if vault.resolve(&file.path)?.exists() {
+            moves.push((file.path.clone(), format!("{folder}/{}", file.path)));
+        }
+    }
+    let files = Some(unused.iter().map(|file| file.id).collect());
+    let removal = Removing { games: Vec::new(), folder, files, import: None, saves: None };
     remove_with(vault, moves, removal)
 }
 

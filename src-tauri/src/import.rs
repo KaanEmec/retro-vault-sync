@@ -714,10 +714,13 @@ pub fn recognise_games(app: &Arc<App>) {
     thread::spawn(move || {
         let done = app.hashing.run_claimed(stop, |stop| -> Result<()> {
             let vault = app.vault()?;
-            Ok(engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?)
+            engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?;
+            // Before it counts as ended, as at the end of a copy.
+            app.changes.fetch_add(1, Ordering::Relaxed);
+            Ok(())
         });
         match done {
-            Ok(()) => app.library_changed(),
+            Ok(()) => app.emit("library-changed", &()),
             // The vault was closed meanwhile.
             Err(error) if matches!(error.kind, "cancelled" | "refused") => {}
             Err(error) => log::failure(&app, "recognising games", &error),

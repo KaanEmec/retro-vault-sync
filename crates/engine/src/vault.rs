@@ -17,7 +17,7 @@ use crate::{Error, Result, backup, bin, manage};
 use formats::model::MediaType;
 use std::fs::{self, File, TryLockError};
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Arc;
 
 /// Folders with managed files. `backups`, `databases` and `cache` hold nothing the catalog
@@ -200,12 +200,20 @@ pub fn check_present(root: &Path) -> Result<()> {
     Err(Error::VaultMissing(root.to_path_buf()))
 }
 
-/// The folder where the drive of `path` appears, for drives that can be unplugged.
+/// The folder where the drive of `path` appears, for drives that can be unplugged. On Windows
+/// that is each one but the drive with the system.
 fn volume(path: &Path) -> Option<PathBuf> {
     let mut parts = path.components();
     let first = parts.next()?;
-    if let Component::Prefix(_) = first {
-        return Some(Path::new(&first).join(Component::RootDir));
+    if let Component::Prefix(prefix) = first {
+        let own = std::env::var("SystemDrive").unwrap_or_default();
+        let is_own = match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+                own.bytes().next().is_some_and(|own| own.eq_ignore_ascii_case(&letter))
+            }
+            _ => false,
+        };
+        return (!is_own).then(|| Path::new(&first).join(Component::RootDir));
     }
     let names: Vec<&str> = parts.filter_map(|p| p.as_os_str().to_str()).collect();
     let depth = match names[..] {

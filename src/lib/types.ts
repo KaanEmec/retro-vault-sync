@@ -1512,3 +1512,142 @@ export interface Credit {
   url: string
   kind: 'app' | 'data' | 'library'
 }
+
+// ---------------------------------------------------------------- Find artwork and details
+
+/** What a lookup can look for: the kinds of picture of the libretro thumbnails, and details. */
+export type FindKind = 'cover' | 'screenshot' | 'title_screen' | 'logo' | 'details'
+
+export interface LookupSetup {
+  games: SetupGame[]
+  /** How many of the games lack each kind, in the order offered. */
+  missing: [FindKind, number][]
+  sites: OnlineSource[]
+  /** A game database or database file is there, so details can be filled. */
+  databases: boolean
+}
+
+export interface SetupGame {
+  id: number
+  title: string
+  system: string
+  lacks: FindKind[]
+}
+
+/** A site that the app may ask online. ScreenScraper is set aside (D-118). */
+export interface OnlineSource {
+  id: string
+  name: string
+  /** What leaves the computer: `game-names`, `consoles`, `app`. */
+  sends: string[]
+  licence: string
+  /** `null` until the person answered. After "Not now" only Settings asks again. */
+  allowed: boolean | null
+  /** The request for the cover of the first game, exactly as it would be sent. */
+  example: string | null
+  /** UTC until which the site asked not to be asked. */
+  waitsUntil: string | null
+}
+
+export interface LookupRequest {
+  games: number[]
+  kinds: MediaType[]
+  details: boolean
+  /** Where the person started: `one`, `ticked` or `filter:<kind>`. */
+  scope: string
+}
+
+/** `closed`: it ran when the app closed, and goes on with Continue. */
+export type LookupState = 'running' | 'waiting' | 'stopped' | 'closed' | 'finished' | 'undone'
+
+export interface LookupStatus {
+  state: LookupState
+  scope: string
+  games: number
+  kinds: MediaType[]
+  details: boolean
+  startedAt: string
+  sites: SiteProgress[]
+  sameFile: number
+  toCheck: number
+  nothing: number
+  /** It waits until the games are recognised to fill their details. */
+  recognising: boolean
+  /** Questions of this lookup that wait for an answer. */
+  open: number
+  /** Why it stopped by itself, such as no connection. */
+  error: string | null
+}
+
+export interface SiteProgress {
+  /** A site's id, or `databases`. */
+  id: string
+  asked: number
+  total: number
+  /** No remaining site has a daily limit; a site may still ask to wait. */
+  waitsUntil: string | null
+}
+
+export type Verdict = 'same_file' | 'known' | 'same_name' | 'title_only' | 'nothing' | 'queued'
+
+export interface FoundGame {
+  id: number
+  title: string
+  system: string
+  region: string | null
+  verdict: Verdict
+  /** The person's answer to a match by name. */
+  answer: 'yes' | 'no' | null
+  /** The questions of a match by name, answered together. */
+  questions: number[]
+  file: string | null
+  fields: FoundValue[]
+  pictures: FoundPicture[]
+  credits: FoundCredit[]
+}
+
+export interface FoundValue {
+  field: Field
+  /** The game's own value, `null` where it was empty. */
+  mine: string | null
+  found: string
+  edited: boolean
+  /** It was empty, and the lookup filled it. */
+  gap: boolean
+  /** The game shows the found value. */
+  taken: boolean
+  /** The database that gave it. */
+  by: string
+}
+
+export interface FoundPicture {
+  /** The site's name of the picture. */
+  id: string
+  kind: MediaType
+  how: 'same_file' | 'same_name' | 'title_only'
+  site: string
+  placed: 'waiting' | 'refused' | 'out' | 'beside' | 'main'
+  /** Found beside one of its kind that the game has. */
+  beside: boolean
+  /** In the vault, for `pictureUrl`. */
+  fileId: number | null
+  /** Waiting in the cache, for `foundPictureUrl`. */
+  question: number | null
+  /** The game's own main picture of the kind. */
+  yours: number | null
+  chosen: boolean
+}
+
+export interface FoundCredit {
+  site: string
+  by: string[]
+  /** Fields and kinds that came from it. */
+  what: string[]
+  id: string | null
+  at: string
+  licence: string | null
+}
+
+export type FoundChoice =
+  | { about: 'picture'; id: string; take: 'leave' | 'beside' | 'main' }
+  | { about: 'field'; field: Field; take: boolean }

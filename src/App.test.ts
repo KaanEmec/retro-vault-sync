@@ -113,6 +113,20 @@ test('the strip follows a copy while another place is open', async () => {
   expect(await screen.findByText('Copy stopped · OLD CARD')).toBeVisible()
 })
 
+test('a stopped copy shows when a vault opens, also while the last lookup is still read', async () => {
+  const { user, api, world } = await openApp()
+  world.tick = 40
+  const plan = await api.scanSource({ path: '/Volumes/OLD CARD', mediaPath: null })
+  await api.startImport(plan.scanId, plan.choices)
+  await user.click(await screen.findByRole('button', { name: 'Stop' }))
+  await screen.findByText('Copy stopped · OLD CARD')
+  api.lookupStatus = () => new Promise(() => {})
+  app.operation = null
+  await waitFor(() => expect(screen.queryByText('Copy stopped · OLD CARD')).toBeNull())
+  void app.setVault(await api.openLastVault())
+  expect(await screen.findByText('Copy stopped · OLD CARD')).toBeVisible()
+})
+
 test('new games appear in the rail when an import is done', async () => {
   const { api } = await openApp()
   const plan = await api.scanSource({ path: '/Volumes/OLD CARD', mediaPath: null })

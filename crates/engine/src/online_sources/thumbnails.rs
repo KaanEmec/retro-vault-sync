@@ -14,21 +14,21 @@ use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use formats::libretro_thumbnails::{FOLDERS, Found, List, read_list, thumbnail_name};
+use formats::libretro_thumbnails::{FOLDERS, Found as Match, List, read_list, thumbnail_name};
 use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
 
 use super::{LIBRETRO_THUMBNAILS, Online, Outcome, encoded, screenscraper, work_through};
 use crate::catalog::files::FileKind;
+use crate::catalog::lookups::{FoundPicture, How};
 use crate::catalog::questions::{NAME_MATCH, NewQuestion, Proposal};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::error::IoPath;
-use crate::import::enrich::link_found;
 use crate::progress::Progress;
 use crate::vault::{Vault, media_folder};
 use crate::{Error, Result, copy, hash};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The site's own server.
 pub const SERVER: &str = "https://thumbnails.libretro.com";
@@ -41,20 +41,25 @@ const MISS_DAYS: u32 = 30;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// Looks up the games in the queue of the libretro thumbnails at `server`, with the lists of
-/// its pictures kept in the folder `lists` of this computer. A picture found by the name that
-/// the game database gave the game's file from its content is linked as an import with Fill
-/// gaps links it. One found by a name that only the file or the database by name gave becomes
-/// a question that can be answered for the whole console, and one found by its title alone a
-/// question of its own, as Check matches asks them (J26.4). Their pictures wait in the cache
-/// and go into the vault only on yes, by [`screenscraper::answer`]; a yes never pushes a
-/// picture aside.
+/// Looks up the games in the queue of the libretro thumbnails at `server`, for pictures of
+/// `kinds`, with the lists of its pictures kept in the folder `lists` of this computer. A
+/// picture found by the name that the game database gave the game's file by its checksum is
+/// linked as an import with Fill gaps links it, and a cover of such a game that has one comes
+/// beside it (D-111). One found by a name that only the file or the database by name gave
+/// becomes a question that can be answered for the whole console, and one found by its title
+/// alone a question of its own, as Check matches asks them (J26.4). Their pictures wait in the
+/// cache and go into the vault only on yes, by [`screenscraper::answer`]; a yes never pushes a
+/// picture aside. `on_found` gets each picture inside the change that adds it or asks about it,
+/// so that a game cut off part-way still has a record of it, and `None` when the game is done,
+/// before it leaves the queue.
 pub fn find_thumbnails(
     vault: &Vault,
     online: &Online,
     server: &str,
     lists: &Path,
+    kinds: &[MediaType],
     progress: &dyn Progress,
+    mut on_found: impl FnMut(i64, Option<&FoundPicture>) -> Result<()>,
 ) -> Result<Outcome> {
     let site = &LIBRETRO_THUMBNAILS;
     let source = vault.catalog.add_source(site.id, None, "")?;
@@ -63,17 +68,22 @@ pub fn find_thumbnails(
     let outcome = work_through(&vault.catalog, online, site, progress, |release| {
         let Some(game) = vault.catalog.releases(&[release])?.pop() else { return Ok(()) };
         let consoles = site.ids_of(&game.system);
-        // A kind the game has, or one the site gave it before, which the person may have taken
-        // away. One that was asked about is left out below.
+        // A kind the site gave before, which the person may have taken away. One that was asked
+        // about is left out below.
         let records =
             vault.catalog.records(release)?.into_iter().filter(|(from, _)| *from == source);
-        let fetched = records.flat_map(|(_, entry)| entry.media.into_iter().map(|m| m.kind));
-        let had: HashSet<MediaType> =
-            game.media.iter().map(|media| media.kind).chain(fetched).collect();
-        let (name, by_content) = name_of(vault, &game)?;
-        for (folder, kind) in FOLDERS.into_iter().filter(|(_, kind)| !had.contains(kind)) {
+        let fetched: HashSet<MediaType> =
+            records.flat_map(|(_, entry)| entry.media.into_iter().map(|m| m.kind)).collect();
+        let had: HashSet<MediaType> = game.media.iter().map(|media| media.kind).collect();
+        let (name, by_checksum) = name_of(vault, &game)?;
+        let wanted = FOLDERS.into_iter().filter(|(_, kind)| kinds.contains(kind));
+        for (folder, kind) in wanted.filter(|(_, kind)| !fetched.contains(kind)) {
+            // Only a cover comes beside one that the game has, and only from a sure match.
+            if had.contains(&kind) && kind != MediaType::Cover {
+                continue;
+            }
             // A whole name in any of the console's folders comes before a title in the first.
-            let mut best: Option<(&str, String, Found)> = None;
+            let mut best: Option<(&str, String, Match)> = None;
             for &console in &consoles {
                 let list = match known.entry((console, folder)) {
                     Entry::Occupied(list) => list.into_mut(),
@@ -82,8 +92,8 @@ pub fn find_thumbnails(
                     }
                 };
                 match list.find(&name) {
-                    Some((found, Found::Name)) => {
-                        best = Some((console, found.to_string(), Found::Name));
+                    Some((found, Match::Name)) => {
+                        best = Some((console, found.to_string(), Match::Name));
                         break;
                     }
                     Some((found, how)) if best.is_none() => {
@@ -93,20 +103,46 @@ pub fn find_thumbnails(
                 }
             }
             let Some((console, found, how)) = best else { continue };
-            let is_sure = how == Found::Name && by_content;
-            let subject = format!("{}:{release}:{kind}:{found}", site.id);
-            // Asked before, whatever the answer. A yes to a picture that the cache lost takes
-            // the question back and queues the game again.
-            if !is_sure && vault.catalog.is_asked(&subject)? {
+            let is_sure = how == Match::Name && by_checksum;
+            if had.contains(&kind) && !is_sure {
                 continue;
             }
             let picture = format!("{console}/{folder}/{found}.png");
+            let subject = format!("{}:{release}:{kind}:{found}", site.id);
+            let how_found = match how {
+                _ if is_sure => How::SameFile,
+                Match::Name => How::SameName,
+                Match::Title => How::TitleOnly,
+            };
+            let name = format!("{found}.png");
+            let region = NewMedia::named(0, kind, &name, None).region;
+            let mut found_picture = FoundPicture {
+                kind,
+                how: how_found,
+                id: picture.clone(),
+                file: None,
+                region: region.clone(),
+                source: Some(source),
+                beside: had.contains(&kind),
+                main_before: None,
+                question: None,
+                earlier: false,
+                made_main: false,
+            };
+            // Asked before, whatever the answer. A yes to a picture that the cache lost takes
+            // the question back and queues the game again.
+            if !is_sure && let Some(asked) = vault.catalog.asked(&subject)? {
+                let picture =
+                    FoundPicture { question: Some(asked), earlier: true, ..found_picture };
+                on_found(release, Some(&picture))?;
+                continue;
+            }
             let url = format!("{server}/{}/{folder}/{}.png", encoded(console), encoded(&found));
             let Some(bytes) = fetch(vault, online, &url, &picture)? else { continue };
             // Each game keeps its own record of each picture.
             let folder = format!("{release}/{console}/{folder}");
             let record = SourceEntry {
-                key: format!("{folder}/{found}"),
+                key: record_key(release, &picture),
                 folder,
                 media: vec![SourceMedia {
                     kind,
@@ -117,34 +153,61 @@ pub fn find_thumbnails(
                 }],
                 ..SourceEntry::default()
             };
-            let name = format!("{found}.png");
             if is_sure {
                 let file = keep(vault, &game.system, kind, &name, &bytes, progress)?;
-                let media = NewMedia::named(file, kind, &name, Some(source));
-                link_found(&vault.catalog, &game, &[media])?;
-                vault.catalog.keep_record(source, Some(release), &record)?;
+                // The same picture as one that the game has brings nothing.
+                let same = game.media.iter().any(|media| media.file.id == file);
+                vault.catalog.batch(|| {
+                    if !same {
+                        let media = NewMedia::named(file, kind, &name, Some(source));
+                        found_picture.main_before = vault.catalog.main_media(release, kind)?;
+                        found_picture.file = Some(file);
+                        vault.catalog.add_media(release, &media)?;
+                        on_found(release, Some(&found_picture))?;
+                    }
+                    vault.catalog.keep_record(source, Some(release), &record)
+                })?;
                 continue;
             }
             // The picture waits outside the vault until the person says yes (D-91).
             let Some(path) = screenscraper::wait(vault, &bytes, kind)? else { continue };
-            let region = NewMedia::named(0, kind, &name, None).region;
             let group = match how {
-                Found::Name => format!("{NAME_MATCH}:{}", game.system),
-                Found::Title => format!("{NAME_MATCH}:game-{release}"),
+                Match::Name => format!("{NAME_MATCH}:{}", game.system),
+                Match::Title => format!("{NAME_MATCH}:game-{release}"),
             };
-            vault.catalog.ask(&NewQuestion {
-                group,
-                subject,
-                release: Some(release),
-                proposal: Proposal::Fetched { path, kind, region, source: Some(source) },
+            vault.catalog.batch(|| {
+                let (asked, earlier) = vault.catalog.ask_or_find(&NewQuestion {
+                    group,
+                    subject,
+                    release: Some(release),
+                    proposal: Proposal::Fetched { path, kind, region, source: Some(source) },
+                })?;
+                // Belongs to no game until the person says so.
+                vault.catalog.keep_record(source, None, &record)?;
+                let picture = FoundPicture { question: Some(asked), earlier, ..found_picture };
+                on_found(release, Some(&picture))
             })?;
-            // Belongs to no game until the person says so.
-            vault.catalog.keep_record(source, None, &record)?;
         }
-        Ok(())
+        on_found(release, None)
     });
     screenscraper::forget_waiting(vault)?;
     outcome
+}
+
+/// The key of the record that a game keeps of a picture of the site, by the site's name of it.
+pub(crate) fn record_key(release: i64, picture: &str) -> String {
+    format!("{release}/{}", picture.strip_suffix(".png").unwrap_or(picture))
+}
+
+/// The address at which the cover of a game would be asked, to show the person exactly what is
+/// sent before they agree. `None` for a console that the site doesn't have.
+pub fn cover_request(vault: &Vault, release: i64) -> Result<Option<String>> {
+    let Some(game) = vault.catalog.releases(&[release])?.pop() else { return Ok(None) };
+    let Some(console) = LIBRETRO_THUMBNAILS.ids_of(&game.system).first().copied() else {
+        return Ok(None);
+    };
+    let (name, _) = name_of(vault, &game)?;
+    Ok(Some(format!("{SERVER}/{console}/{}/{}.png", FOLDERS[0].0, thumbnail_name(&name))))
 }
 
 /// Fetches the picture at `url`, known to the site as `picture`, unless the site didn't have it
@@ -184,19 +247,20 @@ fn keep(
     copy::add(vault, fetched.path(), &sha256, FileKind::Media, &wanted, progress)
 }
 
-/// The name to look for, and whether the game database gave it from the file's content: its
-/// checksum or serial. Else the file's own name, or the title. The arcade databases name a game
-/// by its set, such as `sf2`, and the thumbnails by its description, which is the title that
-/// the database gave; an edited title isn't used.
+/// The name to look for, and whether the game database gave it by the file's checksum. Else the
+/// file's own name, or the title. The arcade databases name a game by its set, such as `sf2`,
+/// and the thumbnails by its description, which is the title that the database gave; an edited
+/// title isn't used. The title of an imported library takes its place and may name another set,
+/// so it is looked for but proves nothing.
 fn name_of(vault: &Vault, game: &Release) -> Result<(String, bool)> {
     if let Some(found) = vault.catalog.matches(&[game.id])?.remove(&game.id) {
-        let by_content = found.algo != "name";
-        if !matches!(found.database.as_str(), "arcade" | "mame") {
-            return Ok((found.entry, by_content));
+        let by_checksum = found.by_checksum();
+        if !found.names_a_set() {
+            return Ok((found.entry, by_checksum));
         }
-        let title = game.fields.get(&Field::Title).and_then(|title| title.imported.clone());
-        if let Some(description) = title {
-            return Ok((description, by_content));
+        let title = game.fields.get(&Field::Title);
+        if let Some((title, name)) = title.and_then(|t| Some((t, t.imported.clone()?))) {
+            return Ok((name, by_checksum && title.source.is_none()));
         }
     }
     let file = game.entry().map(|part| Path::new(&part.name));

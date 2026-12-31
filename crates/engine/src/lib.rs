@@ -17,6 +17,7 @@ pub mod health;
 pub mod identify;
 pub mod import;
 pub mod locate;
+pub mod lookup;
 pub mod manage;
 pub mod media;
 pub mod new_version;

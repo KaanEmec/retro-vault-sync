@@ -54,6 +54,8 @@ pub struct App {
     pub changes: AtomicU64,
     /// Goes up when the vault closes, so that work begun with it can tell.
     pub vaults: AtomicU64,
+    /// Find artwork and details, which runs beside everything else.
+    pub looking: crate::find::Looking,
 }
 
 /// The vault that the window shows, or why it doesn't open.
@@ -86,6 +88,7 @@ impl App {
             old_databases: Mutex::default(),
             changes: AtomicU64::new(0),
             vaults: AtomicU64::new(0),
+            looking: Default::default(),
         }
     }
 
@@ -159,6 +162,7 @@ impl App {
         *lock(&self.open) = Open::default();
         self.task.stop();
         self.hashing.stop();
+        self.looking.stop();
         self.wait_for_copy();
         *lock(&self.planned) = None;
         self.vaults.fetch_add(1, Ordering::SeqCst);
