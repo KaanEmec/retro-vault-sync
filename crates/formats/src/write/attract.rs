@@ -44,11 +44,11 @@ fn emulator_file(target: &Target, game: &ExportGame) -> String {
 }
 
 /// Everything for the games of one console folder.
-pub(super) fn console(
+pub(super) fn console<'a>(
     out: &mut Output,
     root: &str,
     command: Option<&Command>,
-    games: &[&ExportGame],
+    games: &[&'a ExportGame],
 ) {
     let target = out.target;
     let named = named(out, games);
@@ -64,21 +64,24 @@ pub(super) fn console(
         return;
     }
     if let Some(tags) = target.field(Field::Favorite).and_then(|rule| rule.file.as_ref()) {
-        let is_favourite = |game: &ExportGame| {
-            game.fields.get(&Field::Favorite).is_some_and(|value| value == "true")
+        // A game without the detail keeps what the person chose on the device.
+        let marked = |(name, game): (&&'a str, &&ExportGame)| {
+            Some((*name, game.fields.get(&Field::Favorite)? == "true"))
         };
-        let names = named.iter().filter(|(_, game)| is_favourite(game)).map(|(name, _)| *name);
-        let names: Vec<&str> = names.collect();
-        if !names.is_empty() {
-            let path = place(target, tags, first);
-            change(out, &path, |old| merge_tags(old, emulator, &names));
+        let marked: Vec<(&str, bool)> = named.iter().filter_map(marked).collect();
+        let path = place(target, tags, first);
+        if marked.iter().any(|(_, is_favourite)| *is_favourite) || out.read(&path).is_some() {
+            change(out, &path, |old| merge_tags(old, emulator, &marked));
         }
     }
     if let Some(texts) = target.field(Field::Description).and_then(|rule| rule.file.as_ref()) {
         for game in named.values() {
-            let text = game.fields.get(&Field::Description).filter(|text| !text.is_empty());
-            let Some(text) = text else { continue };
+            let Some(text) = game.fields.get(&Field::Description) else { continue };
             let path = place(target, texts, game);
+            // A description that the person cleared leaves an empty file.
+            if text.is_empty() && out.read(&path).is_none() {
+                continue;
+            }
             let same = |old: &Vec<u8>| old.trim_ascii_end() == text.trim_end().as_bytes();
             let old = out.read(&path).filter(same);
             out.put(path, old.unwrap_or_else(|| format!("{text}\n").into_bytes()));

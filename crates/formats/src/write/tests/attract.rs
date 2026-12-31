@@ -144,3 +144,16 @@ fn attract_shows_the_year_and_the_most_players_of_what_the_vault_has() {
     assert_eq!(shown(Field::Title, "Orbit; Again"), Kept::Same);
     assert_eq!(shown(Field::Description, "One.\nTwo."), Kept::Same);
 }
+
+#[test]
+fn attract_a_cleared_favourite_and_description_are_gone_after_the_next_export() {
+    let overview = "scraper/snes/overview/Star Otter (USA).txt";
+    let mut card = Card::with(&[("attract.cfg", SETTINGS)]);
+    export(&mut card, "attract-mode", ROOT, COMMAND, &[otter()]).unwrap();
+    let mut cleared = otter();
+    cleared.fields.insert(Field::Favorite, "false".into());
+    cleared.fields.insert(Field::Description, String::new());
+    export(&mut card, "attract-mode", ROOT, COMMAND, &[cleared]).unwrap();
+    assert_eq!(card.text("romlists/snes.tag"), "");
+    assert_eq!(card.text(overview).trim(), "");
+}

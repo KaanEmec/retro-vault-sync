@@ -123,10 +123,13 @@ fn attract_players_are_the_most_that_can_play() {
 #[test]
 fn attract_a_tag_file_keeps_its_lines_whichever_version_wrote_them() {
     let both = "lampq\norbit;mame\n";
-    assert_eq!(merge_tags(both, "mame", &["lampq", "orbit"]), both);
-    assert_eq!(merge_tags(both, "mame", &["moss"]), "lampq\norbit;mame\nmoss;mame\n");
+    assert_eq!(merge_tags(both, "mame", &[("lampq", true), ("orbit", true)]), both);
+    assert_eq!(merge_tags(both, "mame", &[("moss", true)]), "lampq\norbit;mame\nmoss;mame\n");
+    let old = "lampq\norbit;mame\norbit;fbneo\n";
+    let cleared = [("lampq", false), ("orbit", false)];
+    assert_eq!(merge_tags(old, "mame", &cleared), "orbit;fbneo\n");
     // The tag of another emulator's game.
-    assert_eq!(merge_tags("orbit;fbneo", "mame", &["orbit"]), "orbit;fbneo\norbit;mame\n");
+    assert_eq!(merge_tags("orbit;fbneo", "mame", &[("orbit", true)]), "orbit;fbneo\norbit;mame\n");
 }
 
 fn emulator() -> Emulator<'static> {

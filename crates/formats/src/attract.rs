@@ -220,11 +220,22 @@ fn changed_line(line: &str, new: impl Iterator<Item = (usize, Field, String)>) -
     is_changed.then(|| raw.join(";"))
 }
 
-/// The tag file with these games in it. A line with only a name already means each of them.
-pub fn merge_tags(existing: &str, emulator: &str, names: &[&str]) -> String {
+/// The tag file with the favourites in it, and without the other games. A line with only a name
+/// already means each of them.
+pub fn merge_tags(existing: &str, emulator: &str, games: &[(&str, bool)]) -> String {
     let mut lines = Lines::of(existing);
+    let of = |name: &str, line: &[String]| {
+        matches!(line, [known, rest @ ..] if known == name
+            && rest.first().is_none_or(|known| known.is_empty() || known == emulator))
+    };
+    let others: HashSet<&str> =
+        games.iter().filter(|(_, is_favourite)| !is_favourite).map(|(name, _)| *name).collect();
+    lines.0.retain(|line| {
+        let line = values(line);
+        line.first().is_none_or(|name| !others.contains(name.as_str()) || !of(name, &line))
+    });
     let known: HashSet<Vec<String>> = lines.0.iter().map(|line| values(line)).collect();
-    for name in names {
+    for (name, _) in games.iter().filter(|(_, is_favourite)| *is_favourite) {
         let both = vec![name.to_string(), emulator.to_string()];
         if !known.contains(&both) && !known.contains(&both[..1]) {
             lines.push(&format!("{};{}", written(name), written(emulator)));
