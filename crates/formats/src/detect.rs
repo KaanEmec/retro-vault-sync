@@ -153,6 +153,7 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
                 found.targets.push(target.id.clone());
             }
         }
+        keep_near(&mut found.targets, root, chosen);
         // Looking into every folder beside the ones above would be slow and prove nothing.
         let near = |sign: &&Sign| level < 2 || !sign.all.iter().any(|path| path.starts_with('*'));
         let mut fits = !found.targets.is_empty();
@@ -168,6 +169,23 @@ fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> V
         }
     }
     all
+}
+
+/// A home folder can hold two installs of one launcher, such as RetroArch and its Flatpak. When
+/// the person chose the folder of one, the other isn't meant.
+fn keep_near(targets: &mut Vec<String>, root: &Path, chosen: &Path) {
+    let is_near = |id: &String| {
+        let paths = rules::get(id).into_iter().flat_map(Target::templates);
+        // The folder around the first name that differs between consoles or games.
+        let mut folders = paths.map(|path| match path.split_once('{') {
+            Some((fixed, _)) => root.join(fixed.rsplit_once('/').map_or("", |(folder, _)| folder)),
+            None => root.join(path),
+        });
+        folders.any(|folder| folder.starts_with(chosen) || chosen.starts_with(&folder))
+    };
+    if targets.iter().any(is_near) {
+        targets.retain(is_near);
+    }
 }
 
 /// Whether a folder at or below `root` is part of the product. A home folder with ES-DE in it

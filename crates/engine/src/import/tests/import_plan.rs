@@ -70,6 +70,20 @@ fn saves_in_a_folder_of_their_own_are_found() {
 }
 
 #[test]
+fn saves_of_another_install_in_the_same_home_folder_are_not_looked_at() {
+    let dir = tempdir().unwrap();
+    let flatpak = ".var/app/org.libretro.RetroArch/config/retroarch";
+    for base in [".config/retroarch", flatpak] {
+        write(dir.path(), &format!("{base}/retroarch.cfg"), b"");
+        write(dir.path(), &format!("{base}/playlists/.keep"), b"");
+        write(dir.path(), &format!("{base}/saves/Orbit.srm"), b"save");
+    }
+    let own = dir.path().join(flatpak);
+    let saves = planned(&read(&own), &Choices::default(), None).saves.unwrap();
+    assert_eq!((saves.files, saves.place), (1, own.join("saves")));
+}
+
+#[test]
 fn lists_and_logs_of_a_launcher_are_no_saves() {
     let dir = tempdir().unwrap();
     tree(

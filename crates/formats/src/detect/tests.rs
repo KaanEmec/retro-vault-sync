@@ -412,3 +412,17 @@ fn one_place_that_fits_two_names_is_not_two_launchers() {
     let (_, others) = choose(detect(&card), |found| found.product == "es-de");
     assert_eq!(products(&others), ["arkos"]);
 }
+
+#[test]
+fn the_folder_of_one_of_two_installs_stands_for_its_own_target() {
+    let home = library(&[
+        ".config/retroarch/retroarch.cfg",
+        ".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg",
+        "ROMs/snes/Orbit.sfc",
+    ]);
+    let targets = |chosen: &str| first(&home.path().join(chosen)).targets;
+    assert_eq!(targets(".config/retroarch"), ["retroarch-linux"]);
+    assert_eq!(targets(".var/app/org.libretro.RetroArch"), ["retroarch-flatpak"]);
+    assert_eq!(targets("").len(), 2);
+    assert_eq!(targets("ROMs").len(), 2);
+}
