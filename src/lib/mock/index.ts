@@ -205,12 +205,13 @@ function databaseApi(world: World) {
     forgetDatabaseFile: async () => {
       read = null
     },
-    /** Gives the players, developer and publisher that a game lacks, from one database. */
+    /** Gives the players, developer, publisher and series that a game lacks, from one database. */
     async fillDetails(): Promise<T.FilledDetails> {
       const known: Partial<Record<T.Field, string>> = {
         players: '1-2',
         developer: 'Invented Studio',
         publisher: 'Invented House',
+        series: 'Invented Saga',
       }
       let details = 0
       const before = world.games
@@ -225,10 +226,20 @@ function databaseApi(world: World) {
         return { ...game, original: { ...game.original, ...filled }, filledBy: by }
       })
       const games = world.games.filter((game, i) => game !== before[i]).length
-      if (details)
-        world.undo = { change: { action: 'details', games }, games: before, tags: world.tags }
+      const change = details ? ++world.fills : null
+      if (change) {
+        const undo = { change: { action: 'details' as const, games }, games: before }
+        world.undo = { ...undo, tags: world.tags, id: change }
+      }
       world.changed()
-      return { games, details }
+      return { games, details, change }
+    },
+    async undoFill(change: number) {
+      const undo = world.undo
+      if (!undo || undo.id !== change) fail('refused', 'This change can no longer be undone.')
+      world.games = undo.games
+      world.undo = null
+      world.changed()
     },
     databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
     checkDatabase: async (id: string) => (id === 'nplayers' ? true : null),

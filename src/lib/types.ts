@@ -211,6 +211,8 @@ export interface Change {
 export interface FilledDetails {
   games: number
   details: number
+  /** What `undoFill` takes back, `null` when the run filled nothing. */
+  change: number | null
 }
 
 export type SortKey = 'title' | 'system' | 'region' | 'bytes' | 'status'

@@ -399,12 +399,32 @@ test('empty details are filled in from the databases, and the run is undone as o
   )
   expect(world.games).toBe(before)
 
+  expect(part.queryByRole('button', { name: 'Undo' })).toBeNull()
+
+  // A second run that fills nothing leaves the Undo of the first one.
   await fill()
+  await waitFor(() => expect(world.games).not.toBe(before))
   await fill()
   await waitFor(() =>
     expect(part.getByRole('status')).toHaveTextContent('No database knows more about the games.'),
   )
-  expect(part.queryByRole('button', { name: 'Undo' })).toBeNull()
+  await user.click(part.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(world.games).toBe(before))
+})
+
+test('Undo of filled-in details takes back nothing newer', async () => {
+  const { user, world, api } = await openSettings()
+  const part = within(await database())
+  await user.click(part.getByRole('button', { name: 'Fill in empty details' }))
+  await waitFor(() => expect(part.getByRole('button', { name: 'Undo' })).toBeVisible())
+  const first = world.games[0]!.id
+  await api.setFavorite([first], true)
+  const newer = world.undo
+  await user.click(part.getByRole('button', { name: 'Undo' }))
+  expect(await screen.findByText('This change can no longer be undone.')).toBeVisible()
+  expect(world.undo).toBe(newer)
+  expect(world.game(first).favorite).toBe(true)
+  expect(world.games.some((game) => game.filledBy)).toBe(true)
 })
 
 test('a site that refuses apps opens in the browser and the person chooses the file', async () => {

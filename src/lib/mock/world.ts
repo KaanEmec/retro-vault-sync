@@ -53,7 +53,9 @@ export class World {
   picks: (string | null)[] = []
   tags = ['Starter', 'Travel', 'Co-op', 'Must play'].map((name, i) => ({ id: i + 1, name }))
   /** What `undoChange` puts back. */
-  undo: { change: T.Change; games: MockGame[]; tags: World['tags'] } | null = null
+  undo: { change: T.Change; games: MockGame[]; tags: World['tags']; id?: number } | null = null
+  /** Runs of Fill in details so far, each one's change id. */
+  fills = 0
   /** System files the person added. */
   located = new Set<string>()
   /** The work that runs, and a download beside it. `cancelTask` takes it out. */

@@ -272,7 +272,7 @@ fn fields(
             field,
             value: value.shown().map(String::from),
             edited: value.is_personal(),
-            source: name_of(value.source).or(database.clone()).filter(|_| value.imported.is_some()),
+            source: name_of(value.source).filter(|_| value.imported.is_some()),
             provided: database.map(|by| Provided { by }),
             original: value.imported,
         }

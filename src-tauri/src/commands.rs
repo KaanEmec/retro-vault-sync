@@ -189,6 +189,7 @@ commands! {
         add_database_file(systems: BTreeMap<String, Option<String>>) -> ();
         forget_database_file() -> ();
         fill_details() -> FilledDetails;
+        undo_fill(change: i64) -> ();
         database_sources() -> Vec<DatabaseSource>;
         check_database(source: String) -> Option<bool>;
         download_database(source: String) -> DatabaseFile;

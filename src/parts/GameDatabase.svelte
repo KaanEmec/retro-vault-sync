@@ -105,8 +105,10 @@
     filling = true
     fillStatus = words.filling
     try {
-      filled = await api.fillDetails()
-      fillStatus = words.filled(filled.details, filled.games)
+      const run = await api.fillDetails()
+      fillStatus = words.filled(run.details, run.games)
+      // A run that filled nothing leaves the Undo of the one before.
+      if (run.change !== null) filled = run
     } catch (error) {
       fillStatus = ''
       app.fail(error)
@@ -117,10 +119,12 @@
 
   async function unfill() {
     try {
-      await api.undoChange()
+      if (filled?.change == null) return
+      await api.undoFill(filled.change)
       filled = null
       fillStatus = words.unfilled
     } catch (error) {
+      filled = null
       app.fail(error)
     }
   }
@@ -236,7 +240,7 @@
     <p class="apart">{words.fillText}</p>
     <div class="line">
       <Button icon="edit" disabled={filling} onclick={fill}>{words.fill}</Button>
-      {#if filled?.details}
+      {#if filled}
         <Button kind="link" icon="undo" onclick={unfill}>{text.common.undo}</Button>
       {/if}
     </div>

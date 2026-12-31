@@ -201,6 +201,8 @@ pub fn add_database_file(app: &Arc<App>, systems: BTreeMap<String, Option<String
 pub struct FilledDetails {
     pub games: usize,
     pub details: usize,
+    /// What `undo_fill` takes back, while nothing else changed since.
+    pub change: Option<i64>,
 }
 
 /// Fills empty details of every game from the databases, as one change that Undo takes back.
@@ -211,7 +213,14 @@ pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
         Ok(database_details::fill(&vault.catalog, &reference, progress)?)
     })?;
     app.library_changed();
-    Ok(FilledDetails { games: filled.games, details: filled.fields })
+    let last = app.read(|vault| Ok(vault.catalog.last_change()?))?;
+    let change = last.filter(|last| filled.fields > 0 && last.action == "database_details");
+    Ok(FilledDetails { games: filled.games, details: filled.fields, change: change.map(|c| c.id) })
+}
+
+/// Takes back one run of Fill in details, and nothing else: a newer change refuses it.
+pub fn undo_fill(app: &Arc<App>, change: i64) -> Result<()> {
+    app.change(|vault| Ok(engine::manage::undo(vault, change)?))
 }
 
 pub fn forget_database_file(app: &App) -> Result<()> {
