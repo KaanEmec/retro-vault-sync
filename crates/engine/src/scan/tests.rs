@@ -185,17 +185,16 @@ impl Progress for StopAfter {
     }
 }
 
-#[cfg(unix)]
 mod links {
     use super::*;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use fixtures::link;
 
     #[test]
     fn a_link_loop_ends_and_is_reported() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "psx/Sea/Orbit.chd", b"x");
         write(dir.path(), "snes/Orbit.sfc", b"x");
-        symlink(dir.path(), dir.path().join("psx/Sea/again")).unwrap();
+        link(dir.path(), &dir.path().join("psx/Sea/again"));
         let scan = scan(dir.path(), &()).unwrap();
         assert_eq!(paths(&scan), ["psx/Sea/Orbit.chd", "snes/Orbit.sfc"]);
         assert_eq!(notes(&scan), [("link-loop", "psx/Sea/again")]);
@@ -206,8 +205,8 @@ mod links {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "a/Orbit.nes", b"x");
         write(dir.path(), "b/Orbit.sfc", b"x");
-        symlink(dir.path().join("b"), dir.path().join("a/to-b")).unwrap();
-        symlink(dir.path().join("a"), dir.path().join("b/to-a")).unwrap();
+        link(&dir.path().join("b"), &dir.path().join("a/to-b"));
+        link(&dir.path().join("a"), &dir.path().join("b/to-a"));
         let scan = scan(dir.path(), &()).unwrap();
         assert_eq!(
             paths(&scan),
@@ -222,18 +221,20 @@ mod links {
         write(outside.path(), "private.nes", b"x");
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "megadrive/Orbit.md", b"x");
-        symlink("megadrive", dir.path().join("genesis")).unwrap();
-        symlink(outside.path(), dir.path().join("nes")).unwrap();
-        symlink("gone.nes", dir.path().join("broken.nes")).unwrap();
+        link(Path::new("megadrive"), &dir.path().join("genesis"));
+        link(outside.path(), &dir.path().join("nes"));
+        link(Path::new("gone"), &dir.path().join("broken"));
         let scan = scan(dir.path(), &()).unwrap();
         assert_eq!(paths(&scan), ["genesis/Orbit.md", "megadrive/Orbit.md"]);
         assert_eq!(scan.files[0].link_to.as_deref(), Some("megadrive/Orbit.md"));
         assert_eq!(scan.files[1].link_to, None);
-        assert_eq!(notes(&scan), [("link-outside", "nes"), ("unreadable", "broken.nes")]);
+        assert_eq!(notes(&scan), [("link-outside", "nes"), ("unreadable", "broken")]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_file_that_cannot_be_read_is_reported() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "Orbit.nes", b"x");
         let locked = dir.path().join("Orbit.nes");
@@ -247,6 +248,7 @@ mod links {
         assert_eq!(notes(&scan), [("unreadable", "Orbit.nes")]);
     }
 
+    #[cfg_attr(windows, ignore = "opens 70,000 files, which took minutes")]
     #[test]
     fn a_scan_of_50_000_files_can_be_stopped() {
         let dir = tempfile::tempdir().unwrap();
@@ -255,7 +257,7 @@ mod links {
             write(dir.path(), &format!("000/{n}.nes"), b"");
         }
         for n in 1..100 {
-            symlink("000", dir.path().join(format!("{n:03}"))).unwrap();
+            link(Path::new("000"), &dir.path().join(format!("{n:03}")));
         }
         let stop = StopAfter(20_000, AtomicUsize::new(0));
         assert!(matches!(scan(dir.path(), &stop), Err(Error::Cancelled)));

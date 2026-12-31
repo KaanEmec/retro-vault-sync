@@ -165,7 +165,7 @@ fn export_report_names_the_chosen_cover_and_changed_file_names() {
     let mut odd = one_file(&vault, "gba", "What", "gba");
     odd.parts = vec![part(
         "What?.gba",
-        put(&vault, FileKind::Rom, "roms/gba/What?.gba", b"odd"),
+        put(&vault, FileKind::Rom, "roms/gba/What_.gba", b"odd"),
         crate::catalog::releases::Role::Entry,
     )];
     vault.catalog.add_release(&odd).unwrap();

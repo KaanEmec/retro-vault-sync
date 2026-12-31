@@ -26,13 +26,6 @@ pub(super) fn without_login(source: &str) -> String {
     }
 }
 
-/// Names from `tasklist /FO CSV /NH`.
-#[cfg(any(windows, test))]
-pub(super) fn tasklist(output: &str) -> Vec<String> {
-    let first = |line: &str| Some(line.strip_prefix('"')?.split_once('"')?.0.to_string());
-    output.lines().filter_map(first).collect()
-}
-
 /// One line of `/proc/self/mounts` or `/etc/fstab`.
 #[cfg(any(target_os = "linux", test))]
 #[derive(Debug, PartialEq, Eq)]
