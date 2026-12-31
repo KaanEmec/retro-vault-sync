@@ -12,7 +12,10 @@
 //!
 //! Where several apps share the destination, a file goes only once none of them needs it any
 //! more, as the record says, and only where none of them would still show its game in its menu.
-//! The files that only apps that left the destination need go after a yes of their own.
+//! The files that only apps that left the destination need go after a yes of their own, but only
+//! those that the app made whole: games, pictures and the lists that are its menu. Its settings
+//! and the lists that keep the person's edits stay (D-90). A line that doesn't say which apps
+//! need a file, from before v1.5, is for any of them.
 //!
 //! The drive alone doesn't prove the card, because a clone has the same id (D-83). So the card at
 //! the root has to carry the token of the destination's last export before anything is planned
