@@ -2,6 +2,7 @@
 
 import { screen, waitFor, within } from '@testing-library/svelte'
 import { app, type Layout } from './lib/app.svelte'
+import { titleOf } from './lib/mock/games'
 import { openApp } from './open-app'
 
 type Opened = Awaited<ReturnType<typeof openApp>>
@@ -157,6 +158,26 @@ test('a copy that is stopped and continued keeps the focus on its heading', asyn
   world.tick = 5
   await press(user, 'Continue')
   await arrived('3 games imported and checked')
+})
+
+test('a game is looked up, what was found is answered, and the lookup is undone', async () => {
+  const { user, world } = await openVault('inspector')
+  world.gameDatabase = true
+  const { id } = world.games.find((game) => titleOf(game) === 'Alpine Run')!
+  world.verdicts[id] = 'title_only'
+  await user.keyboard('{ArrowDown}{ArrowDown}')
+  await waitFor(() => expect(row(/^Alpine Run,/)).toHaveFocus())
+  await press(user, 'Find artwork and details')
+  await arrived('What should be looked up?')
+  await press(user, 'Start looking up')
+  await press(user, 'Allow')
+  await arrived('1 game looked up')
+  await press(user, 'Same game')
+  await waitFor(() => expect(world.lookup!.found.get(id)!.answer).toBe('yes'))
+  await press(user, 'Undo this lookup')
+  await screen.findByRole('button', { name: 'Look up again' })
+  await press(user, 'Done')
+  await screen.findByText(/^42 games/)
 })
 
 test('an answered line passes the focus on to the next one', async () => {
