@@ -8,6 +8,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `products.toml` | Signs of products the app recognises but can't write for |
 | `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
+| `launchbox/*.tsv` | LaunchBox's platforms, image types and region folders, with the vault's console, kind and region for each. [LaunchBox tables](#launchbox-tables) explains them |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
 ## Add a target
@@ -80,6 +81,18 @@ Then add it to the `tables!` list in `crates/formats/src/systems.rs` and raise t
 - Add a row with the fields it keeps to `crates/formats/tests/data/kept-fields.tsv`. Other fields go into `CORRECTIONS` in `crates/formats/tests/kept_fields.rs`, with a source.
 - With `roms.hide_discs`, add the id to `a_launcher_that_lists_every_disc_is_told_to_hide_them` in the same file.
 - The app can recognise it from `detect`, but can't import from it until `reader` in `crates/formats/src/read/mod.rs` names it.
+
+## LaunchBox tables
+
+LaunchBox has no rule file yet. Its names are in `launchbox/`, and `crates/formats/src/launchbox.rs` reads them. Each table has a header line and tabs between the cells. The first row for a console, kind or region is the one an export uses.
+
+| Table | Columns |
+| --- | --- |
+| `platforms.tsv` | `platform`: LaunchBox's name, spelt as in its own list. `system`: the vault console. `note`: why `system` is empty, or what else the platform holds |
+| `images.tsv` | `type`: an image type, which is also its folder. `kind`: the vault kind. A type that isn't here becomes `other` |
+| `regions.tsv` | `folder`: a region folder below an image type. `region`: the vault region, or the same name when the vault has none |
+
+A row without `system` makes the app ask the person. `cargo test -p formats launchbox_rules` checks the tables.
 
 ## Keys
 

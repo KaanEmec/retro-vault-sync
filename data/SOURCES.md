@@ -56,6 +56,20 @@ From these loaders only the file types are taken that each emulator opens or ref
 
 The database is not in this repository. `build/gamedb-download.sh` fetches the lists and `cargo run --release -p gamedb -- <folder> games.sqlite` builds it. `gamedb/sources.tsv` states the terms of every source in it. Other sources are refused. `gamedb/lists.tsv` maps each list to a console, matched by hand against the names inside the lists (checked on 2026-12-30). `gamedb/retool-LICENSE.txt` is the notice that travels with the Retool clone lists.
 
+## LaunchBox
+
+`launchbox/*.tsv` were written by hand. Only facts are taken: LaunchBox's names of platforms, image types and region folders. Which vault console, kind and region each one means is our own.
+
+LaunchBox's own platform list, `Platforms.xml` in https://gamesdb.launchbox-app.com/Metadata.zip, is not shipped, nor are its alternate names. Neither https://gamesdb.launchbox-app.com/ nor https://www.launchbox-app.com/ states a licence or terms of use for the data; the only legal texts linked are a privacy policy and "Copyright © Unbroken Software, LLC 2026. All rights reserved." (read on 2026-12-31). Every name in `platforms.tsv` was checked against that file, dated 2026-12-31, and is spelt as there. `platforms.tsv` holds the names of the platform ID table in our research notes, which come from RomM, and the other names of the list whose console the vault knows. A platform that isn't in it is looked up like a folder name, and otherwise the person is asked.
+
+The image types are the constants of `ImageTypes` in LaunchBox's plugin API (https://github.com/CostinTanasoiu/LaunchboxPlugins/blob/acc44010a8876109f4809755de6528f73402eb86/_Dependencies/Unbroken.LaunchBox.Plugins.xml), and the region folders LaunchBox's own fallback list as LiteBox records it. The rule for file names follows Pegasus and LiteBox. Licences checked on 2026-12-31.
+
+| Source | Repository | Commit | Licence |
+| --- | --- | --- | --- |
+| romm | https://github.com/rommapp/romm | d2734fc64027fab52cb2eb1c3e71b3ca9d251d37 | AGPL-3.0 |
+| litebox | https://github.com/nixxou/Litebox | b58e3b451fee22c728a7bbfbfa8a7275b5d84e63 | none stated |
+| pegasus-frontend | https://github.com/mmatyas/pegasus-frontend | 3702598cf973c9573645b0ea732abad004427dc3 | GPL-3.0 |
+
 ## Consoles and folders
 
 `systems.tsv` and `folders/*.tsv` are built by `build/systems.py` from the files below. Only facts are taken: folder names, file types and emulator names. The names of consoles, the rules for shared folders and the list of folders left out are our own, in `build/`.
@@ -90,6 +104,7 @@ Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles
 | nextui | https://github.com/LoveRetro/NextUI | b6ec1343c0a2636ddaf2502fde52cff237c67377 | PolyForm Noncommercial 1.0.0 |
 | myminui | https://github.com/Turro75/MyMinUI | 2d73a4662cd5d07bbd1127a62394106b1f141de9 | none stated |
 | pakui | https://github.com/tenlevels/PakUI | 52dc699f28fefa1489ddf9c9a7addd2163633271 | empty licence file |
+| cannoli | https://github.com/CannoliHQ/cannoli | 7755e376b6add0bbd25ea19104c368b7a40b979f | GPL-3.0 |
 | muos | https://github.com/MustardOS/mustardos.github.io | e094162355f44cb3f6e58737eaa60304ea1a71e0 | MIT |
 | anbernic-stock | https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification | 9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4 | none stated |
 | garlicos | https://github.com/prosthetichead/GarlicPress | 8b6f77811822993d060e4c2812c4b2f4946eef33 | MIT |

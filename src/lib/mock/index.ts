@@ -155,15 +155,70 @@ const sources: T.DatabaseSource[] = [
 
 function databaseApi(world: World) {
   let read: T.DatabaseFile | null = null
+  /** The source of the database that was read last, when it was downloaded. */
+  let readFrom: T.DatabaseSource | null = null
   const release = { version: '2026.12', bytes: 48 * 1024 ** 2 }
   const source = 'https://example.org/games.sqlite.gz'
   const set = async (value: boolean) => {
     world.gameDatabase = value
     world.changed()
   }
+  /** Each database that was downloaded, or the project's, says what the last check found. */
+  const newer = (id: string, kind: T.Database['kind']) =>
+    kind === 'file' ? null : (world.checked[id] ?? null)
+  function databases(): T.Database[] {
+    const project: T.Database[] = world.gameDatabase
+      ? [
+          {
+            id: 'project',
+            name: 'Retro Vault Sync game database',
+            kind: 'project',
+            source: null,
+            consoles: 52,
+            games: 61400,
+            bytes: release.bytes,
+            version: world.projectVersion,
+            licence: 'Each source’s own terms',
+            credit: 'Built by this project from invented lists of public domain.',
+            newer: null,
+            size: world.newerOnSite.includes('project') ? '48 MB' : null,
+            unreachable: false,
+          },
+        ]
+      : []
+    const all = [...project, ...world.addedDatabases].map((one) => ({
+      ...one,
+      newer: newer(one.id, one.kind),
+      unreachable: false,
+    }))
+    const place = (id: string) => {
+      const at = world.databaseOrder.indexOf(id)
+      return at < 0 ? Infinity : at
+    }
+    return all.sort((a, b) => place(a.id) - place(b.id))
+  }
+  /** What an update would match differently: the arranged games, else two invented ones. */
+  function afterUpdate() {
+    world.databaseChanges =
+      world.changesOnUpdate ??
+      world.games.slice(0, 2).map((game, i) => ({
+        questionId: 9000 + game.id,
+        game: {
+          id: game.id,
+          title: game.edits.title ?? game.original.title ?? '',
+          system: game.system,
+        },
+        now: i ? `${game.original.title} (Europe)` : null,
+        file: `${game.base}.${game.extension}`,
+        after: `${game.original.title} (Europe) (Rev 1)`,
+        title: i ? null : `${game.original.title} Deluxe`,
+        edited: 'title' in game.edits,
+        chosen: false,
+      }))
+  }
   return {
     gameDatabase: async (): Promise<T.GameDatabase> => ({
-      installed: world.gameDatabase ? release : null,
+      installed: world.gameDatabase ? { ...release, version: world.projectVersion } : null,
       offer: world.gameDatabase ? null : { ...release, source },
     }),
     async downloadGameDatabase() {
@@ -172,11 +227,44 @@ function databaseApi(world: World) {
           await step({ done: (release.bytes / 4) * part, total: release.bytes })
         }
       })
+      if (world.gameDatabase) {
+        world.projectVersion = '2027.01'
+        world.newerOnSite = world.newerOnSite.filter((id) => id !== 'project')
+        world.checked.project = false
+        afterUpdate()
+      }
       await set(true)
     },
     useGameDatabaseFile: () => set(true),
-    removeGameDatabase: () => set(false),
+    databases: async () => databases(),
+    async checkDatabases() {
+      const away = (id: string) => world.offline || world.unreachable.includes(id)
+      for (const one of databases()) {
+        if (one.kind !== 'file' && !away(one.id)) {
+          world.checked[one.id] = world.newerOnSite.includes(one.id)
+        }
+      }
+      return databases().map((one) => ({ ...one, unreachable: one.kind !== 'file' && away(one.id) }))
+    },
+    databasesWaiting: async () => [...world.waitingVaults],
+    async stopWaitingFor(id: string) {
+      world.waitingVaults = world.waitingVaults.filter((vault) => vault.id !== id)
+    },
+    async setDatabaseOrder(ids: string[]) {
+      const known = databases().map((one) => one.id)
+      if ([...ids].sort().join() !== [...known].sort().join()) {
+        fail('refused', 'The databases changed meanwhile. Try again.')
+      }
+      world.databaseOrder = ids
+    },
+    async removeDatabase(id: string) {
+      if (id === 'project') return set(false)
+      world.addedDatabases = world.addedDatabases.filter((one) => one.id !== id)
+      world.changed()
+    },
+    databaseChanges: async () => world.databaseChanges,
     async readDatabaseFile(path: string): Promise<T.DatabaseFile> {
+      readFrom = null
       const name = path.split(/[\\/]/).pop()!
       if (!/\.(dat|xml|ini|zip)$/i.test(name)) {
         fail('refused', `${name} holds no game list or support file`)
@@ -196,10 +284,37 @@ function databaseApi(world: World) {
       }
       return read
     },
-    async addDatabaseFile(systems: Record<string, string | null>) {
-      if (!read) fail('refused', 'Choose the database file again.')
-      read = null
+    async addDatabaseFile(systems: Record<string, string | null>, replaces: string | null) {
+      if (!read) return fail('refused', 'Choose the database file again.')
+      const kept = read.consoles.filter((one) => systems[one.name] ?? one.system)
       world.databaseFiles.push(systems)
+      const old = world.addedDatabases.find((one) => one.id === replaces)
+      if (replaces && !old) fail('invalid', `${replaces} is no added database file`)
+      if (old) {
+        Object.assign(old, { version: '30 Dec 2026', name: readFrom?.name ?? read.name })
+        world.newerOnSite = world.newerOnSite.filter((id) => id !== old.id)
+        if (old.kind !== 'file') world.checked[old.id] = false
+        afterUpdate()
+      } else {
+        const last = Math.max(0, ...world.addedDatabases.map((one) => Number(one.id)))
+        world.addedDatabases.push({
+          id: String(last + 1).padStart(4, '0'),
+          name: readFrom?.name ?? read.name,
+          kind: readFrom ? 'download' : 'file',
+          source: readFrom?.id ?? null,
+          consoles: new Set(kept.map((one) => systems[one.name] ?? one.system)).size,
+          games: kept.reduce((sum, one) => sum + one.games, 0),
+          bytes: 1.2 * 1024 ** 2,
+          version: '29 Dec 2026',
+          licence: readFrom?.licence ?? null,
+          credit: readFrom?.credit ?? `Added by you from ${read.name}`,
+          newer: null,
+          size: readFrom?.size ?? null,
+          unreachable: false,
+        })
+        if (readFrom) world.checked[world.addedDatabases.at(-1)!.id] = false
+      }
+      read = null
       world.changed()
     },
     forgetDatabaseFile: async () => {
@@ -242,11 +357,11 @@ function databaseApi(world: World) {
       world.changed()
     },
     databaseSources: async (): Promise<T.DatabaseSource[]> => sources,
-    checkDatabase: async (id: string) => (id === 'nplayers' ? true : null),
     async downloadDatabase(id: string): Promise<T.DatabaseFile> {
       const source = sources.find((one) => one.id === id && one.how !== 'person')
       if (!source) return fail('refused', 'The app may not download this database.')
       world.downloads.push(id)
+      readFrom = source
       await world.work('database-file', async (step) => {
         for (let done = 0; done <= 2; done++) await step({ done, total: 2 })
       })

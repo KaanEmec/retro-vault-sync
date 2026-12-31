@@ -1,7 +1,7 @@
 //! Traps of the launchers' own folder lists, and the handheld table from the research.
 
 use formats::systems::{Folder, FolderSet, all, find, folders, get};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const HANDHELDS: &str = include_str!("data/handheld-folders.tsv");
 /// Written by `data/build/crosswalk.py`.
@@ -150,6 +150,33 @@ fn folders_shared_by_two_consoles_name_both_with_their_own_console_first() {
     assert_eq!(consoles("minui", "Sega Genesis (MD)"), ["megadrive", "segacd"]);
     assert_eq!(consoles("minui", "MD"), ["megadrive", "segacd"]);
     assert_eq!(consoles("nextui", "Sega Genesis (MD)"), ["megadrive"]);
+}
+
+/// The tags of other-android.md, "Cannoli". Consoles that share a folder have a note, so the one
+/// without is what the tag stands for.
+#[test]
+fn every_tag_of_cannoli_leads_to_one_console() {
+    const TAGS: &str = "GB GBC GBA NES FDS SNES N64 NDS GG SMS MD SG1000 32X SEGACD SATURN PS PSP \
+        DC LYNX JAGUAR ATARI2600 ATARI5200 ATARI7800 PCE PCFX PICO8 NGP NGPC WS WSC NEOGEO MAME \
+        FBN VIRTUALBOY POKEMINI COLECOVISION VECTREX INTELLIVISION SUPERGRAFX DOS SCUMMVM AMIGA \
+        PC PS2 GC WII 3DS WIIU PSVITA PS3 NSW";
+    let mut consoles_met = HashSet::new();
+    for tag in TAGS.split_whitespace() {
+        let own = set("cannoli").iter().filter(|f| f.name == tag && f.note.is_empty());
+        let own: Vec<&str> = own.map(|folder| folder.system).collect();
+        assert_eq!(own.len(), 1, "{tag}: {own:?}");
+        assert_eq!(consoles("cannoli", tag)[0], own[0], "{tag}");
+        assert!(consoles_met.insert(own[0]), "{tag}");
+    }
+    let known: HashSet<&str> = set("cannoli").iter().map(|folder| folder.name).collect();
+    assert_eq!(known, TAGS.split_whitespace().collect());
+    for (tag, system) in
+        [("PC", "windows"), ("PS", "psx"), ("NSW", "switch"), ("FBN", "fbneo"), ("GC", "gc")]
+    {
+        assert_eq!(consoles("cannoli", tag)[0], system);
+    }
+    // Elsewhere a PC folder still holds DOS games.
+    assert_eq!(find("PC").unwrap().id, "dos");
 }
 
 #[test]

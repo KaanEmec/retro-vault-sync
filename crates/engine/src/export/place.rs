@@ -44,6 +44,9 @@ pub enum Notice {
         /// The folder to choose instead, when there is one.
         choose: Option<String>,
     },
+    /// The launcher's settings name a place on the device that is taken for a folder in the chosen
+    /// one, only because both have the same name.
+    TakenByName { settings: String, folder: String },
     /// The launcher uses a new list beside the games from now on, and not the one that is outside
     /// the chosen folder.
     HiddenLists { folders: Vec<String>, place: String },
@@ -112,6 +115,11 @@ impl Notice {
             Notice::Elsewhere { what, folders, place, choose } => {
                 elsewhere(*what, folders, place, choose.as_deref())
             }
+            Notice::TakenByName { settings, folder } => format!(
+                "The launcher's settings keep the games in {settings}. The export takes that for \
+                 {folder}, because the folders have the same name. If the launcher's \
+                 folder is on another storage, the games don't show up there."
+            ),
             Notice::HiddenLists { folders, place } => format!(
                 "The launcher takes the games of {} from a new list beside them from now on. It \
                  has everything from the old one, which stays in {place} and isn't used any more.",

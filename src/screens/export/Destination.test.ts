@@ -72,6 +72,21 @@ test('recognised software is chosen with its evidence and can be corrected', asy
   expect(next()).toBeEnabled()
 })
 
+test('a card with several launchers names the others beside the proposal', async () => {
+  const { user } = await openExport({
+    arrange: (world) => (world.picks = ['/Volumes/SHARED CARD']),
+  })
+  await user.click(row(/RETRO/))
+  await screen.findByText(/^ES-DE 3\.4\.0 detected on RETRO/)
+  expect(screen.queryByText(/^Also recognised here/)).toBeNull()
+  await user.click(row(/^Local folder/))
+  await screen.findByText('ES-DE 3.4.0 detected on SHARED CARD. You can change the format.')
+  const others = 'Also recognised here: MinUI and RetroArch.'
+  expect(screen.getByText(new RegExp(`^${others}`))).toBeVisible()
+  await user.selectOptions(format(), 'MinUI')
+  expect(next()).toBeEnabled()
+})
+
 test('an Onion card is recognised without a question', async () => {
   const evidence = ['.tmp_update/onionVersion']
   const { user } = await openExport({
@@ -84,6 +99,7 @@ test('an Onion card is recognised without a question', async () => {
           name: 'Onion',
           version: '4.3.1',
           evidence,
+          others: [],
         },
       })
     },
@@ -108,7 +124,7 @@ test('a version that the card does not tell is asked for', async () => {
       const targets = api.exportTargets
       api.exportTargets = async () => [...(await targets()), ...versions]
       const open = { targetId: null, product: 'recalbox', name: 'Recalbox', version: null }
-      see(api, { detected: { ...open, evidence } })
+      see(api, { detected: { ...open, evidence, others: [] } })
     },
   })
   await user.click(row(/POCKET/))

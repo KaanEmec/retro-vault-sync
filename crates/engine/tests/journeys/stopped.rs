@@ -20,6 +20,16 @@ pub struct End {
     pub crash: bool,
 }
 
+impl End {
+    /// For a test that stops at one step after the other until an export finishes. It would go on
+    /// forever with an export that fails by itself, or that has no last step.
+    pub fn check(&self, finished: bool) {
+        let was_told = self.step.load(Ordering::Relaxed) > self.at;
+        assert!(finished || was_told, "the export failed before step {}", self.at);
+        assert!(self.at < 200, "the export does not come to an end");
+    }
+}
+
 impl Progress for End {
     fn report(&self, _: &str, _: u64, _: u64, _: &str) {
         self.cancelled();
@@ -147,6 +157,7 @@ fn stops_anywhere(target: &str, every: u32, crash: bool, continues: bool) {
         let end = End { at, step: AtomicU32::new(0), crash };
         let result = catch_unwind(AssertUnwindSafe(|| write(&vault, plan, &end)));
         finished = matches!(result, Ok(Ok(_)));
+        end.check(finished);
         assert_eq!(gone(&card), None, "step {at}");
 
         // The app starts again.

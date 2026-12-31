@@ -50,7 +50,7 @@ fn reader(product: &str) -> Option<Reader> {
         }
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
-        "minui" | "nextui" | "myminui" | "pakui" => minui::read,
+        "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
         _ => return None,
     })

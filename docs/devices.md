@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 43 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 44 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 
@@ -58,6 +58,7 @@ The app has rules to export to 43 targets. None of them has been tried on the re
 
 | Target | Runs on | Rules from version | Tried |
 | --- | --- | --- | --- |
+| [Cannoli](devices/minui.md#cannoli) | Android | 1.9.1 | Not tried |
 | [MinUI](devices/minui.md#minui) | a device's card or drive | 20251127-1 | Not tried |
 | [MyMinUI](devices/minui.md#myminui) | a device's card or drive | 20260805 | Not tried |
 | [NextUI](devices/minui.md#nextui) | a device's card or drive | 6.15.0 | Not tried |

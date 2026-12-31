@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog::edits::Edit;
 use crate::catalog::questions::{Proposal, QuestionState};
 use crate::reference::database_download;
 use crate::testing::vault;
@@ -6,7 +7,7 @@ use fixtures::{disc, rom, tree, write, zip};
 use formats::model::Field;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
 /// A database with one entry per `(file in a list, entry, serial, content)`.
 fn database(folder: &Path, games: &[(&str, &str, &str, &[u8])]) -> Reference {
@@ -204,6 +205,12 @@ fn a_game_is_looked_up_once_in_each_database() {
     let newer = database(newer.path(), &games);
     assert_eq!(open(&newer), [game.id]);
     recognise(&vault, &newer, &()).unwrap();
+    assert!(open(&newer).is_empty());
+    // Nothing changes before the person's yes.
+    assert_eq!(titles(&vault), ["Star Hoper"]);
+    let asked = vault.catalog.database_updates().unwrap();
+    assert_eq!(asked.len(), 1);
+    vault.catalog.answer(&[asked[0].id], QuestionState::Accepted).unwrap();
     assert_eq!(titles(&vault), ["Star Hopper"]);
 }
 
@@ -267,4 +274,105 @@ fn a_change_back_to_the_old_console_is_looked_up_again() {
     let change = vault.catalog.last_change().unwrap().unwrap().id;
     crate::manage::undo(&vault, change).unwrap();
     assert_eq!((look_ups(&vault, &reference), look_ups(&vault, &reference)), (1, 0));
+}
+
+/// `Star Hopper` is known by its name only, `moon` not at all, until the newer database.
+fn before_and_after_an_update(dir: &Path) -> (Vault, TempDir, Reference) {
+    let (source, lists) = (dir.join("source"), dir.join("lists"));
+    write(&source, "snes/Star Hopper (Europe).sfc", &rom::snes(1, false));
+    write(&source, "snes/moon.sfc", &rom::snes(2, false));
+    let older = [("no-intro/snes.dat", "Star Hopper (Europe)", "", &b"another dump"[..])];
+    let reference = database(&lists.join("older"), &older);
+    let (vault_dir, vault) = vault();
+    import(&vault, &read(&source));
+    recognise(&vault, &reference, &()).unwrap();
+    assert_eq!(titles(&vault), ["Star Hopper", "moon"]);
+    let newer = [
+        ("no-intro/snes.dat", "Star Hopper Turbo (Europe) (Rev 1)", "", &rom::snes(1, false)[..]),
+        ("no-intro/snes.dat", "Moon Garden (Japan)", "", &rom::snes(2, false)[..]),
+    ];
+    (vault, vault_dir, database(&lists.join("newer"), &newer))
+}
+
+/// The entry of each game, by its id.
+fn entries(vault: &Vault) -> BTreeMap<i64, Option<String>> {
+    let ids = vault.catalog.all_releases().unwrap();
+    let mut found = vault.catalog.matches(&ids).unwrap();
+    ids.iter().map(|id| (*id, found.remove(id).map(|found| found.entry))).collect()
+}
+
+fn game_titled(vault: &Vault, title: &str) -> Release {
+    releases(vault).into_iter().find(|game| game.title() == title).unwrap()
+}
+
+#[test]
+fn an_update_changes_no_title_and_no_match_before_a_yes_and_an_edited_title_stays() {
+    let dir = tempdir().unwrap();
+    let (vault, _vault_dir, newer) = before_and_after_an_update(dir.path());
+    let hopper = game_titled(&vault, "Star Hopper").id;
+    vault.catalog.edit(&[hopper], Field::Title, &Edit::Set("My Hopper".into())).unwrap();
+    let before = entries(&vault);
+    assert_eq!(before[&hopper].as_deref(), Some("Star Hopper (Europe)"));
+    assert_eq!(before.values().flatten().count(), 1);
+
+    recognise(&vault, &newer, &()).unwrap();
+    assert_eq!(
+        (titles(&vault), entries(&vault)),
+        (vec!["My Hopper".into(), "moon".into()], before.clone())
+    );
+    // Settings asks, and Needs attention stays empty.
+    assert!(vault.catalog.questions(QuestionState::Open).unwrap().is_empty());
+    let asked: Vec<i64> = vault.catalog.database_updates().unwrap().iter().map(|q| q.id).collect();
+    assert_eq!(asked.len(), 2);
+
+    vault.catalog.answer(&asked, QuestionState::Accepted).unwrap();
+    assert_eq!(titles(&vault), ["Moon Garden", "My Hopper"]);
+    assert_eq!(game_titled(&vault, "Moon Garden").shown(Field::Region), Some("Japan"));
+    let turbo = game_titled(&vault, "My Hopper");
+    assert!(turbo.shown(Field::Revision).is_some(), "a guess follows the match");
+    assert_eq!(entries(&vault)[&hopper].as_deref(), Some("Star Hopper Turbo (Europe) (Rev 1)"));
+
+    // Undo puts back both matches and titles, and asks again.
+    let change = vault.catalog.last_change().unwrap().unwrap();
+    vault.catalog.undo(change.id).unwrap();
+    assert_eq!(
+        (titles(&vault), entries(&vault)),
+        (vec!["My Hopper".into(), "moon".into()], before)
+    );
+    assert_eq!(vault.catalog.database_updates().unwrap().len(), 2);
+}
+
+#[test]
+fn kept_matches_are_not_asked_about_again_and_never_wait_in_needs_attention() {
+    let dir = tempdir().unwrap();
+    let (vault, _vault_dir, newer) = before_and_after_an_update(dir.path());
+    recognise(&vault, &newer, &()).unwrap();
+    let asked: Vec<i64> = vault.catalog.database_updates().unwrap().iter().map(|q| q.id).collect();
+    vault.catalog.answer(&asked, QuestionState::Rejected).unwrap();
+    assert_eq!(titles(&vault), ["Star Hopper", "moon"]);
+    assert!(vault.catalog.database_updates().unwrap().is_empty());
+    assert!(vault.catalog.questions(QuestionState::Rejected).unwrap().is_empty());
+
+    // A still newer version with the same entries asks nothing.
+    let newest = [
+        ("no-intro/snes.dat", "Star Hopper Turbo (Europe) (Rev 1)", "", &rom::snes(1, false)[..]),
+        ("no-intro/snes.dat", "Moon Garden (Japan)", "", &rom::snes(2, false)[..]),
+        ("no-intro/snes.dat", "High Tide (Europe)", "", &rom::snes(3, false)[..]),
+    ];
+    recognise(&vault, &database(&dir.path().join("newest"), &newest), &()).unwrap();
+    assert!(vault.catalog.database_updates().unwrap().is_empty());
+    assert_eq!(titles(&vault), ["Star Hopper", "moon"]);
+}
+
+#[test]
+fn a_newer_look_up_replaces_what_nobody_answered() {
+    let dir = tempdir().unwrap();
+    let (vault, _vault_dir, newer) = before_and_after_an_update(dir.path());
+    recognise(&vault, &newer, &()).unwrap();
+    assert_eq!(vault.catalog.database_updates().unwrap().len(), 2);
+    // The newest version knows only what the vault has already.
+    let newest = [("no-intro/snes.dat", "Star Hopper (Europe)", "", &b"another dump"[..])];
+    let newest = [newest[0], ("no-intro/snes.dat", "High Tide (Europe)", "", &b"other"[..])];
+    recognise(&vault, &database(&dir.path().join("newest"), &newest), &()).unwrap();
+    assert!(vault.catalog.database_updates().unwrap().is_empty());
 }

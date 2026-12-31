@@ -95,6 +95,7 @@ const es: Omit<T.ImportSource, 'path'> = {
   evidence: ['ES-DE/gamelists', 'ES-DE/downloaded_media'],
   support: 'full',
   staysBehind: [],
+  others: [],
 }
 const folders: Omit<T.ImportSource, 'path'> = {
   product: 'folders',
@@ -103,6 +104,7 @@ const folders: Omit<T.ImportSource, 'path'> = {
   evidence: [],
   support: 'full',
   staysBehind: [],
+  others: [],
 }
 const launchbox: Omit<T.ImportSource, 'path'> = {
   product: 'launchbox',
@@ -111,6 +113,14 @@ const launchbox: Omit<T.ImportSource, 'path'> = {
   evidence: ['Data/Platforms.xml'],
   support: 'games_only',
   staysBehind: ['Titles and other edits', 'Favourites', 'Artwork'],
+  others: [],
+}
+const minui: Omit<T.ImportSource, 'path'> = {
+  ...es,
+  product: 'minui',
+  productName: 'MinUI',
+  version: null,
+  evidence: ['.system', 'Roms'],
 }
 
 const empty = { lists: [], noGameFiles: false, saves: 0, settings: [], excluded: [] }
@@ -378,7 +388,32 @@ function mediaOnly(): Collection {
   }
 }
 
-export function collectionAt(path: string, withMedia: boolean): Collection {
+/** The launchers on a card for a handheld that starts two of them, beside a third. */
+export function launchersAt(path: string, chosen: string): T.OtherLibrary[] {
+  const launcher = (product: string, name: string, canRead = true) => ({
+    product,
+    name,
+    root: path,
+    place: null,
+    canRead,
+  })
+  if (!path.endsWith('/SHARED CARD')) return []
+  return [
+    launcher('es-de', 'ES-DE'),
+    launcher('minui', 'MinUI'),
+    launcher('retroarch', 'RetroArch', false),
+  ].filter((one) => one.product !== chosen)
+}
+
+/** ES-DE with three games, or MinUI with a single one. */
+function shared(path: string, product: string): Collection {
+  const isMinui = product === 'minui'
+  const collection = small(isMinui ? 'Voyage.sfc' : 'OLD CARD', !isMinui)
+  const source = { ...(isMinui ? minui : es), others: launchersAt(path, product) }
+  return { ...collection, source }
+}
+
+export function collectionAt(path: string, withMedia: boolean, product = 'es-de'): Collection {
   const name = path.split('/').at(-1)!
   const found =
     name === 'BIG CARD'
@@ -387,7 +422,9 @@ export function collectionAt(path: string, withMedia: boolean): Collection {
         ? attic()
         : name === 'Media collection'
           ? mediaOnly()
-          : small(name, withMedia || name === 'OLD CARD')
+          : name === 'SHARED CARD'
+            ? shared(path, product)
+            : small(name, withMedia || name === 'OLD CARD')
   // One folder can't hold two files of one name.
   const taken = new Set<string>()
   for (const game of found.games) {

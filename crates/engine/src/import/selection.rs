@@ -5,13 +5,15 @@
 use super::again::{self, Compared, ComparedGame};
 use super::enrich::Limit;
 use super::plan::{Choices, GroupChoice, title};
-use super::source::{FoundGame, Source};
+use super::source::{FoundGame, Source, volume};
 use crate::Result;
 use crate::catalog::releases::ReleaseKind;
-use crate::catalog::sources::Remembered;
+use crate::catalog::sources::{self, Remembered};
 use crate::vault::Vault;
+use formats::detect::Found;
 use formats::model::Field;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 formats::named_enum! {
     /// Whether an import takes a game, and why.
@@ -210,6 +212,22 @@ pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
     }
     choices.left_out = remembered.left_out;
     Ok(choices)
+}
+
+/// Which of the libraries that were recognised in a folder the vault imported last, so that the next
+/// import of the folder starts with it.
+pub fn imported_last(folder: &Path, found: &[Found], vault: &Vault) -> Result<Option<usize>> {
+    let volume = volume(folder)?;
+    let mut sources = vault.catalog.sources()?;
+    sources.sort_by(|a, b| (&a.imported_at, a.id).cmp(&(&b.imported_at, b.id)));
+    let index_of = |source: &sources::Source| {
+        found.iter().position(|found| {
+            source.product == found.product
+                && source.volume.id == volume.id
+                && Path::new(&source.root) == found.root
+        })
+    };
+    Ok(sources.iter().rev().find_map(index_of))
 }
 
 /// What the next import of the source starts with. Games that the vault has aren't left out:

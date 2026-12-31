@@ -1,7 +1,7 @@
 //! Reading a source, reviewing what comes in, and starting the import.
 
 use crate::arcade::{self, ArcadeList};
-use crate::error::{ApiError, FolderQuestion, Result, refused};
+use crate::error::{ApiError, FolderQuestion, OtherLibrary, Result, refused};
 use crate::names::place_name;
 use crate::operations::{self, Copy, Operation};
 use crate::review::best;
@@ -40,6 +40,16 @@ pub struct ScanRequest {
     /// Answers to `source_folder_missing`: the folder as the settings name it, and where it is.
     #[serde(default)]
     pub folders: BTreeMap<String, PathBuf>,
+    /// The launcher that the person chose, where the folder holds several.
+    #[serde(default)]
+    pub library: Option<Library>,
+}
+
+/// One of the libraries that were recognised in a folder.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Library {
+    pub product: String,
+    pub root: PathBuf,
 }
 
 /// What the person decided in the wizard, in the window's words. Every field has to be there
@@ -278,12 +288,15 @@ pub struct ImportSource {
     pub origin: engine_import::plan::Origin,
     pub support: &'static str,
     pub stays_behind: Vec<&'static str>,
+    /// The other launchers in the folder, which this reading leaves out.
+    pub others: Vec<OtherLibrary>,
 }
 
 /// The source that was read last. It stays for other choices and for the import.
 pub struct Scan {
     pub id: String,
     pub source: Source,
+    others: Vec<OtherLibrary>,
     /// The list that its arcade games were compared with.
     arcade: ArcadeList,
     /// What the open vault has of it, and the state of the library that this is true for.
@@ -307,10 +320,11 @@ pub fn systems(groups: &[GroupChoice]) -> Systems {
     groups.iter().map(|group| (group.id.clone(), group.system.clone())).collect()
 }
 
-/// The app has no game database at first, and an import works without it. A database file
-/// that can't be read is left out, and the others are still used.
+/// The databases in the order of Settings. The app has no game database at first, and an
+/// import works without it. A database file that can't be read is left out, and the others are
+/// still used.
 pub fn lists(app: &App) -> Reference {
-    let (reference, broken) = Reference::open_all(&database::path(app), &database::added(app));
+    let (reference, broken) = Reference::open_all(&database::in_order(app));
     for error in broken {
         log::failure(app, "opening a game database", &error.into());
     }
@@ -318,7 +332,6 @@ pub fn lists(app: &App) -> Reference {
 }
 
 pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
     app.run_task("scan", |progress| {
         if let Ok(vault) = app.vault() {
             let chosen = [Some(request.path.clone()), request.media_path.clone()];
@@ -327,54 +340,87 @@ pub fn scan_source(app: &App, request: ScanRequest) -> Result<ImportPlan> {
                 return Err(ApiError::new("source_in_vault", message));
             }
         }
-        let (arcade, list) = arcade::open(app)?;
-        let source = read(app, request, one(&list), progress)?;
-        // The answers for its folders, and what the last import of it left out.
-        let usual = match app.vault() {
-            Ok(vault) => engine_import::remembered(&source, &vault)?,
-            Err(_) => Choices::default(),
-        };
-        let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
-        let pictures = source.pictures().map(Path::to_path_buf).collect();
-        let scan = Arc::new(Scan {
-            id,
-            source,
-            arcade,
-            compared: Mutex::default(),
-            candidates: Mutex::default(),
-            pictures,
-        });
-        let plan = plan(app, &scan, ImportChoices::usual(usual), progress)?;
-        if plan.groups.iter().all(|group| group.group.games == 0)
-            && plan.system_files.is_empty()
-            && plan.media.is_empty()
-        {
-            let message = format!("{} has no games.", scan.source.request.chosen.display());
-            return Err(ApiError::new("source_empty", message));
-        }
-        *lock(&app.scan) = Some(scan);
-        Ok(plan)
+        let (found, others) = recognise(app, &request)?;
+        read(app, request, found, others.clone(), progress)
+            .map_err(|error| ApiError { others, ..error })
     })
+}
+
+/// The library to read, and the other launchers in the folder. The one that the person chose or
+/// imported last comes first, and otherwise the first that the app can read.
+fn recognise(app: &App, request: &ScanRequest) -> Result<(Found, Vec<OtherLibrary>)> {
+    let path = &request.path;
+    if let Err(error) = std::fs::metadata(path) {
+        return Err(ApiError::new("source_unreadable", format!("{}: {error}", path.display())));
+    }
+    let (first, others) = detect::choose(detect::detect(path), |found| found.can_read);
+    if path.is_file() {
+        // Only the file is read, whatever is around it.
+        return Ok((first, Vec::new()));
+    }
+    let mut launchers = vec![first];
+    launchers.extend(others);
+    let wanted = match (&request.library, app.vault()) {
+        (Some(Library { product, root }), _) => {
+            let is_wanted = |one: &Found| one.product == *product && one.root == *root;
+            let Some(wanted) = launchers.iter().position(is_wanted) else {
+                let name = detect::product_name(product).unwrap_or(product);
+                let text = format!("{name} is no longer in {}.", root.display());
+                launchers.retain(|one| one.product != "folders");
+                let others = OtherLibrary::beside(root, launchers);
+                return Err(ApiError { others, ..ApiError::new("source_changed", text) });
+            };
+            wanted
+        }
+        (None, Ok(vault)) if launchers.len() > 1 => {
+            engine_import::imported_last(path, &launchers, &vault)?.unwrap_or(0)
+        }
+        _ => 0,
+    };
+    let found = launchers.remove(wanted);
+    let others = OtherLibrary::beside(&found.root, launchers);
+    Ok((found, others))
 }
 
 fn read(
     app: &App,
     request: ScanRequest,
-    arcade: &[SetList],
+    mut found: Found,
+    others: Vec<OtherLibrary>,
     progress: &TaskReporter,
-) -> Result<Source> {
-    let ScanRequest { path, media_path, folders } = request;
-    if let Err(error) = std::fs::metadata(&path) {
-        return Err(ApiError::new("source_unreadable", format!("{}: {error}", path.display())));
-    }
-    let mut found = detect::detect(&path).into_iter().next().unwrap_or_else(|| Found {
-        product: "folders".into(),
-        root: path.clone(),
-        ..Found::default()
+) -> Result<ImportPlan> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let (arcade, list) = arcade::open(app)?;
+    found.moved = request.folders;
+    let request = Request { chosen: request.path, found, media: request.media_path };
+    let lists = Lists { reference: &lists(app), arcade: one(&list) };
+    let source = read_source(request, lists, progress)?;
+    // The answers for its folders, and what the last import of it left out.
+    let usual = match app.vault() {
+        Ok(vault) => engine_import::remembered(&source, &vault)?,
+        Err(_) => Choices::default(),
+    };
+    let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
+    let pictures = source.pictures().map(Path::to_path_buf).collect();
+    let scan = Arc::new(Scan {
+        id,
+        source,
+        others,
+        arcade,
+        compared: Mutex::default(),
+        candidates: Mutex::default(),
+        pictures,
     });
-    found.moved = folders;
-    let request = Request { chosen: path, found, media: media_path };
-    read_source(request, Lists { reference: &lists(app), arcade }, progress)
+    let plan = plan(app, &scan, ImportChoices::usual(usual), progress)?;
+    if plan.groups.iter().all(|group| group.group.games == 0)
+        && plan.system_files.is_empty()
+        && plan.media.is_empty()
+    {
+        let message = format!("{} has no games.", scan.source.request.chosen.display());
+        return Err(ApiError::new("source_empty", message));
+    }
+    *lock(&app.scan) = Some(scan);
+    Ok(plan)
 }
 
 fn one(list: &Option<Arc<SetList>>) -> &[SetList] {
@@ -398,7 +444,7 @@ fn question(found: &Found, message: String) -> ApiError {
         && let Err(ReadError::FolderMissing { holds, configured, suggestion }) = read::read(found)
     {
         error.kind = "source_folder_missing";
-        error.folder = Some(FolderQuestion { holds, configured, suggestion });
+        error.folder = Some(Box::new(FolderQuestion { holds, configured, suggestion }));
     }
     error
 }
@@ -508,6 +554,7 @@ fn plan(
                 true => Vec::new(),
                 false => vec!["Titles and other edits", "Favourites", "Artwork"],
             },
+            others: scan.others.clone(),
         },
         choices,
         groups: plan
@@ -685,14 +732,22 @@ pub fn recognise_games(app: &Arc<App>) {
     if app.download.is_running() {
         return;
     }
+    // Claimed before the thread begins, so that Fill in details can't miss it.
+    let stop = match app.hashing.claim("recognise") {
+        Ok(stop) => stop,
+        Err(error) => return log::failure(app, "recognising games", &error),
+    };
     let app = app.clone();
     thread::spawn(move || {
-        let done = app.hashing.run("recognise", |stop| {
+        let done = app.hashing.run_claimed(stop, |stop| -> Result<()> {
             let vault = app.vault()?;
-            Ok(engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?)
+            engine_import::recognise(&vault, &lists(&app), &Quiet(stop))?;
+            // Before it counts as ended, as at the end of a copy.
+            app.changes.fetch_add(1, Ordering::Relaxed);
+            Ok(())
         });
-        match done.and_then(|done| done) {
-            Ok(()) => app.library_changed(),
+        match done {
+            Ok(()) => app.emit("library-changed", &()),
             // The vault was closed meanwhile.
             Err(error) if matches!(error.kind, "cancelled" | "refused") => {}
             Err(error) => log::failure(&app, "recognising games", &error),

@@ -28,8 +28,23 @@ export interface ApiError {
     | 'source_in_vault'
     /** A folder that the source's settings name isn't here. `folder` has the question. */
     | 'source_folder_missing'
+    /** The chosen launcher is no longer in the source. The message names it. */
+    | 'source_changed'
   message: string
   folder?: FolderQuestion
+  /** With a problem of a source: the other launchers in its folder, to read instead. */
+  others?: OtherLibrary[]
+}
+
+/** A launcher that was recognised beside the one that is read or proposed. */
+export interface OtherLibrary {
+  product: string
+  name: string
+  root: string
+  /** The name of its folder, when it is in another one. */
+  place: string | null
+  /** False when the app only recognises it. */
+  canRead: boolean
 }
 
 export interface FolderQuestion {
@@ -465,6 +480,8 @@ export interface ScanRequest {
   mediaPath: string | null
   /** Answers to `source_folder_missing`: where each configured folder is. */
   folders?: Record<string, string>
+  /** The launcher that the person chose, where the folder holds several. */
+  library?: Pick<OtherLibrary, 'product' | 'root'>
 }
 
 /** What the person decided in the import wizard. `scanSource` answers with the usual ones. */
@@ -596,6 +613,8 @@ export interface ImportSource {
   support: 'full' | 'games_only'
   /** What `games_only` leaves behind. */
   staysBehind: string[]
+  /** The other launchers in the folder, which this reading leaves out. */
+  others: OtherLibrary[]
 }
 
 /** A folder of the collection. In the wizard it is one system. */
@@ -769,15 +788,20 @@ export interface Destination {
   fileSystem: string | null
   online: boolean
   freeBytes: number | null
-  detected: {
-    /** `null` when several versions of the product fit, so the person chooses one. */
-    targetId: string | null
-    product: string
-    name: string
-    version: string | null
-    evidence: string[]
-  } | null
+  detected: Detected | null
   problem: DestinationProblem | null
+}
+
+/** The software that a folder is prepared for. */
+export interface Detected {
+  /** `null` when several versions of the product fit, so the person chooses one. */
+  targetId: string | null
+  product: string
+  name: string
+  version: string | null
+  evidence: string[]
+  /** The other launchers in the folder. */
+  others: OtherLibrary[]
 }
 
 export type DestinationProblem =
@@ -1175,6 +1199,56 @@ export interface GameDatabase {
   installed: { version: string; bytes: number } | null
   /** What can be downloaded, or `null` when it is already here. */
   offer: { version: string; bytes: number; source: string } | null
+}
+
+/** One game database in Settings. Their order says which one fills in a detail where two
+ *  differ. */
+export interface Database {
+  /** `project`, or the number of an added one. */
+  id: string
+  name: string
+  /** The project's own, a download from `source`, or a file from the person's computer. */
+  kind: 'project' | 'download' | 'file'
+  source: string | null
+  consoles: number
+  /** Each edition and disc of a game counts once. */
+  games: number
+  bytes: number
+  version: string
+  /** `null` when the file doesn't say. */
+  licence: string | null
+  /** Where it came from and on which terms, for the credits. */
+  credit: string
+  /** Whether its site has a newer version, as the last check found. `null` before a check,
+   *  and for a file. */
+  newer: boolean | null
+  /** What an update downloads, as its site says. */
+  size: string | null
+  /** Check now couldn't reach its site. */
+  unreachable: boolean
+}
+
+/** A game that a changed database would match differently. */
+export interface DatabaseChange {
+  questionId: number
+  game: GameRef
+  /** The entry that it is matched with now, `null` while it has none. */
+  now: string | null
+  /** The name of its file, for a game without a match. */
+  file: string
+  after: string
+  /** The title that it gets, `null` when it keeps its own. */
+  title: string | null
+  /** The person edited its title, and that stays. */
+  edited: boolean
+  /** The person chose its present match, so it isn't ticked. */
+  chosen: boolean
+}
+
+/** A vault that waits for its copies of the databases that earlier versions kept. */
+export interface WaitingVault {
+  id: string
+  name: string
 }
 
 /** What a database file that the person dropped or picked brings, before it is added. */
