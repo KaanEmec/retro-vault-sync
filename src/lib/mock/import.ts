@@ -51,6 +51,7 @@ export const usualChoices = (groups: T.ImportGroupChoice[]): T.ImportChoices => 
   answers: [],
   rest: {},
   limit: null,
+  artwork: {},
 })
 
 /** How a game of the collection stands to the vault. */
@@ -297,6 +298,7 @@ export function importApi(world: World): ImportApi {
       leftOutGames: n.leftOutGames,
       restoredFiles: 0,
       media: totals,
+      artwork: [],
       systemFiles: [],
       settings: collection.settings,
       excluded: collection.excluded,

@@ -497,6 +497,8 @@ export interface ImportChoices {
   rest: Partial<Record<ImportKind, CompareAnswer>>
   /** Only media and details for one system or for some games of the vault. */
   limit: ImportLimit | null
+  /** What the pictures of a numbered artwork folder show, by `PlannedArtwork.id`. */
+  artwork: Record<string, MediaType>
 }
 
 /** Everything, a part, or media and details for games that are in the vault. */
@@ -542,6 +544,8 @@ export interface ImportPlan {
   /** Missing or changed files of the vault that the source has. The import puts them back. */
   restoredFiles: number
   media: MediaTotal[]
+  /** Artwork folders that the launcher only numbers, if chosen games have pictures in them. */
+  artwork: PlannedArtwork[]
   systemFiles: string[]
   settings: string[]
   /** Files that aren't copied, by reason. */
@@ -620,6 +624,20 @@ export interface ImportGroup {
   examples: string[]
   /** Some of its games are taken and it has no system. */
   question: boolean
+}
+
+/** Such as `Artwork1` of HyperSpin, which each person fills with what they like. */
+export interface PlannedArtwork {
+  id: string
+  /** The console as the source names it. */
+  folder: string
+  name: string
+  /** Pictures of the chosen games. */
+  files: number
+  /** Up to three pictures for `sourcePictureUrl`, each with its game. */
+  examples: { picture: number; game: string }[]
+  /** The person's answer. The import waits for it. */
+  kind: MediaType | null
 }
 
 /** Favourites or a custom collection of the source. */

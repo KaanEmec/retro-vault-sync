@@ -209,6 +209,7 @@ pub fn remembered(source: &Source, vault: &Vault) -> Result<Choices> {
         }
     }
     choices.left_out = remembered.left_out;
+    choices.artwork = remembered.artwork;
     Ok(choices)
 }
 
@@ -221,7 +222,10 @@ pub(super) fn to_remember(
     compared: &Compared,
     before: Remembered,
 ) -> Remembered {
-    let mut remembered = Remembered::default();
+    // An answer for a folder that this import didn't need stays for the next one.
+    let mut artwork = before.artwork;
+    artwork.extend(choices.artwork.clone());
+    let mut remembered = Remembered { artwork, ..Remembered::default() };
     // Media and details alone, or a limited import, choose no games, so what Only a part left
     // out last time stays left out (D-48).
     if choices.no_new_games || choices.limit.is_some() {

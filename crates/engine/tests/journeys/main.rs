@@ -9,6 +9,7 @@ mod cards;
 mod chain;
 mod devices;
 mod first_conversion;
+mod hyperspin;
 mod moved_folders;
 mod negative;
 mod one_folder;

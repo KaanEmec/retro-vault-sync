@@ -43,11 +43,12 @@ System ids are the ES-DE names (`psx`, `snes`) with regional twins folded into o
 | `names` | No-Intro, Redump, TOSEC and GoodTools file names |
 | `descriptors` | M3U, CUE, GDI, CCD, MDS: references in, rewritten text out |
 | `gamelist` | Tolerant `gamelist.xml` reader, writer and merge for all EmulationStation dialects and `miyoogamelist.xml` |
+| `hyperspin` | HyperSpin 1's `<menu>` lists: a reader that repairs a bare `&`, and a writer that keeps every byte it doesn't change |
 | `playlist` | RetroArch `.lpl` and Ludo `.csv` |
 | `minui`, `muos`, `imgs` | Their small list formats |
 | `steam_srm` | The list for Steam ROM Manager's Manual parser: titles, commands quoted for the computer with Steam |
 | `detect` | Which product a folder holds, from the signs in the rule files and `data/products.toml` |
-| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
+| `read` | One reader per family: `es_de`, `emulationstation`, `handheld`, `minui`, `muos`, `hyperspin`, `folders`. Each is `fn read(&Found)`, chosen by `read::read` |
 | `write` | `fn render(target, root_on_device, launch_command, games, destination) -> Rendered`, chosen by `Target::writer`. `place` and `media_place` fill the paths of a rule file. `settle_titles` gives games titles of their own where the target tells them apart by title, keeping those its list has, before the pictures get their names |
 | `bios`, `players`, `arcade` | Lookups: which system files an emulator needs, which file types it opens, which files an arcade set needs |
 | `paths` | Paths as text with `/`, as lists and the catalog hold them |

@@ -241,16 +241,17 @@ pub fn differences(
         let mut seen = HashSet::new();
         for picture in &game.media {
             let held = compared.held.get(&picture.file.path);
+            let media = choices.kind(source, picture);
             let is_linked =
-                release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == picture.kind);
-            let had = had.get(&picture.kind).copied().unwrap_or_default();
-            if is_linked || !had.any || !seen.insert(picture.kind) {
+                release.media.iter().any(|m| Some(&m.file.id) == held && m.kind == media);
+            let had = had.get(&media).copied().unwrap_or_default();
+            if is_linked || !had.any || !seen.insert(media) {
                 continue;
             }
-            let main = release.media.iter().find(|m| m.kind == picture.kind && m.is_main);
+            let main = release.media.iter().find(|m| m.kind == media && m.is_main);
             let old = main.map(|main| main.file.path.as_str());
             let new = picture.file.path.to_string_lossy().into_owned();
-            found.push(difference(Kind::Media(picture.kind), old, new, had.chosen));
+            found.push(difference(Kind::Media(media), old, new, had.chosen));
         }
     }
     Ok(found)

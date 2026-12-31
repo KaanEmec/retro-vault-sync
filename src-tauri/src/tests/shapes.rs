@@ -13,6 +13,7 @@ use crate::report::report;
 use crate::system_files::{system_file_details, system_files};
 use crate::vault::{open_last_vault, vault_storage};
 use engine::catalog::operations::{StopReason, Stopped};
+use engine::import::plan::{ArtworkExample, PlannedArtwork};
 use serde::Serialize;
 use serde_json::to_value;
 use std::collections::BTreeSet;
@@ -162,6 +163,15 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
             differs: Vec::new(),
         },
     );
+    let artwork = PlannedArtwork {
+        id: text(),
+        folder: text(),
+        name: text(),
+        files: 1,
+        examples: vec![ArtworkExample { picture: 0, game: text() }],
+        kind: None,
+    };
+    check("PlannedArtwork", &artwork);
     check("KnownValue", &KnownValue { field: formats::model::Field::Title, value: text() });
     check("Stopped", &Stopped { reason: StopReason::Person, detail: text() });
     for reason in StopReason::ALL {

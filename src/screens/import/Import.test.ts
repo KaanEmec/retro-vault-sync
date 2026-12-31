@@ -279,12 +279,41 @@ describe('what to import', () => {
     expect(screen.getByText(/Sunward \(USA\).*Golden Vista.*Quiet Planet/)).toBeVisible()
     expect(screen.getByText('Found: file type of one console')).toBeVisible()
     expect(start()).toBeDisabled()
-    expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.')
+    expect(dock()).toHaveTextContent('Answer the questions about your folders first.')
     await user.click(button('Use Super Nintendo'))
     await waitFor(() => expect(start()).toBeEnabled())
     // The question stays, so that the answer can change.
     await answer(user, 'PlayStation')
     await waitFor(() => expect(dock()).toHaveTextContent('990 MB of'))
+  })
+
+  test('a numbered artwork folder is asked for once, with pictures from it', async () => {
+    const { user } = await arrive('/Volumes/OLD CARD', (_world, api) =>
+      changePlans(api, (plan) => {
+        const kind = plan.choices.artwork['MAME/Artwork1'] ?? null
+        const examples = [
+          { picture: 0, game: 'Sunward' },
+          { picture: 16, game: 'Golden Vista' },
+        ]
+        return {
+          artwork: [
+            { id: 'MAME/Artwork1', folder: 'MAME', name: 'Artwork1', files: 2, examples, kind },
+          ],
+          blockers: kind ? plan.blockers : ['question'],
+        }
+      }),
+    )
+    expect(screen.getByText('What does Artwork1 of “MAME” show?')).toBeVisible()
+    expect(screen.getByText('2 pictures. Your answer is for all of them.')).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Golden Vista' })).toHaveAttribute('src')
+    expect(start()).toBeDisabled()
+    const kind = screen.getByLabelText('Kind of Artwork1 of MAME')
+    expect(within(kind).queryByRole('option', { name: 'Video' })).toBeNull()
+    await user.selectOptions(kind, '3D box')
+    await waitFor(() => expect(start()).toBeEnabled())
+    expect(wizard.choices!.artwork).toEqual({ 'MAME/Artwork1': 'box_3d' })
+    // The question stays, so that the answer can change.
+    expect(screen.getByLabelText('Kind of Artwork1 of MAME')).toHaveDisplayValue('3D box')
   })
 
   test('an unknown folder can be left out', async () => {
@@ -707,7 +736,7 @@ describe('only a part', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select Family picks' }))
     await user.click(screen.getByRole('button', { name: 'Games' }))
     await waitFor(() =>
-      expect(dock()).toHaveTextContent('Choose a system for each folder, or leave it out.'),
+      expect(dock()).toHaveTextContent('Answer the questions about your folders first.'),
     )
     expect(next()).toBeDisabled()
   })
@@ -758,6 +787,30 @@ describe('only a part', () => {
     await user.keyboard('{/Shift}')
     // The range takes the state of the game clicked before.
     expect(dock()).toHaveTextContent('3 games selected')
+  })
+
+  test('a part asks about numbered artwork beside its games', async () => {
+    const { user } = await arrive('/Volumes/BIG CARD', (_world, api) =>
+      changePlans(api, (plan) => {
+        const kind = plan.choices.artwork['MAME/Artwork1'] ?? null
+        const row = {
+          id: 'MAME/Artwork1',
+          folder: 'MAME',
+          name: 'Artwork1',
+          files: 1,
+          examples: [],
+        }
+        return plan.choices.picked?.length
+          ? { artwork: [{ ...row, kind }], blockers: kind ? [] : ['question'] }
+          : {}
+      }),
+    )
+    await choose(user)
+    await user.click(screen.getAllByRole('checkbox', { name: /^Select / })[0]!)
+    expect(await screen.findByText('What does Artwork1 of “MAME” show?')).toBeVisible()
+    await waitFor(() => expect(next()).toBeDisabled())
+    await user.selectOptions(screen.getByLabelText('Kind of Artwork1 of MAME'), 'Cover')
+    await waitFor(() => expect(next()).toBeEnabled())
   })
 
   test('an unknown folder is asked for only when its games are chosen', async () => {
