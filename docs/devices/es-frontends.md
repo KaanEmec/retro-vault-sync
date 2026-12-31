@@ -30,7 +30,7 @@ Not tried. Runs on: Android. Rules taken from version: 1.5.0. [Rule file](../../
 
 ### Game lists
 
-No source says how Daijishō takes collections from a file.
+No source says how Daijisho takes collections from a file.
 
 ### Not established
 
