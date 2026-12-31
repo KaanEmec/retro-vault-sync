@@ -2,7 +2,7 @@ import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { api } from './api'
 import { createMock } from './mock'
-import type { ApiError } from './types'
+import type { Alternative, ApiError } from './types'
 
 afterEach(() => clearMocks())
 
@@ -83,7 +83,7 @@ test('a remembered destination takes the app of an export at its place and can b
 test('the invented vault chooses and removes alternatives, and Undo brings one back', async () => {
   const { api } = createMock()
   const cover = { of: 'media', name: 'cover' } as const
-  const [own, cache] = await api.alternatives(1, cover)
+  const [own, cache] = (await api.alternatives(1, cover)) as [Alternative, Alternative]
   expect(own.current && !cache.current).toBe(true)
   expect(cache.madeSmaller).toBe(true)
   const chosen = await api.chooseAlternative(1, cover, cache.pick)
@@ -91,10 +91,10 @@ test('the invented vault chooses and removes alternatives, and Undo brings one b
   const left = await api.removeAlternative(1, cover, cache.pick)
   expect(left).toEqual([{ ...own, current: true, chosen: false }])
   await api.undoAlternative()
-  expect((await api.alternatives(1, cover))[1].current).toBe(true)
+  expect((await api.alternatives(1, cover))[1]!.current).toBe(true)
 
   const genre = { of: 'detail', name: 'genre' } as const
-  const [inUse] = await api.alternatives(1, genre)
+  const inUse = (await api.alternatives(1, genre))[0]!
   await expect(api.removeAlternative(1, genre, inUse.pick)).rejects.toMatchObject({
     kind: 'refused',
   })
@@ -103,5 +103,5 @@ test('the invented vault chooses and removes alternatives, and Undo brings one b
   expect(preview.changes.map((game) => game.id)).toEqual([2])
   expect(preview.own).toBe(1)
   expect(await api.applyChoice([1, 2], cover, { source: 2 })).toEqual(preview)
-  expect((await api.alternatives(2, cover))[1].current).toBe(true)
+  expect((await api.alternatives(2, cover))[1]!.current).toBe(true)
 })
