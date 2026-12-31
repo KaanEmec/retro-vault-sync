@@ -11,7 +11,7 @@ pub struct ApiError {
     pub kind: &'static str,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub folder: Option<FolderQuestion>,
+    pub folder: Option<Box<FolderQuestion>>,
 }
 
 /// With `source_folder_missing`: a folder that the source's settings name and that isn't here.

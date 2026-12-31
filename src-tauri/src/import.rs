@@ -399,7 +399,8 @@ fn question(found: &Found, message: String) -> ApiError {
             read::read(found)
     {
         error.kind = "source_folder_missing";
-        error.folder = Some(FolderQuestion { holds, configured, suggestion, games });
+        let question = FolderQuestion { holds, configured, suggestion, games };
+        error.folder = Some(Box::new(question));
     }
     error
 }
