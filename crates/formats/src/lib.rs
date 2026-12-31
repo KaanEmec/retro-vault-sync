@@ -7,6 +7,7 @@ pub mod descriptors;
 pub mod detect;
 pub mod gamelist;
 pub mod imgs;
+pub mod launchbox;
 pub mod minui;
 pub mod model;
 pub mod muos;
