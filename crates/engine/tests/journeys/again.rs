@@ -187,6 +187,10 @@ fn files_that_are_no_longer_wanted_stay_or_the_report_names_them() {
         .into_iter()
         .map(|target| {
             let card = tempdir().unwrap();
+            if target.starts_with("attract-mode") {
+                // Without a layout the report says that the displays are missing.
+                write(card.path(), "attract.cfg", b"display Moss\n\tlayout Moss\n");
+            }
             let request = request(&vault, target, card.path());
             export(&vault, &request);
             (target, request, Snapshot::take(card.path()), card)
@@ -213,7 +217,9 @@ fn files_that_are_no_longer_wanted_stay_or_the_report_names_them() {
         let texts: Vec<_> = report.notes.iter().map(|(_, text)| text.as_str()).collect();
         // The others only take one file type, or have pictures under the new title.
         match target {
-            "es-de-linux" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1).jpg."]),
+            "es-de-linux" | "attract-mode" | "attract-mode-plus" => {
+                assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1).jpg."]);
+            }
             "batocera" => assert_eq!(texts, ["Replaced by Orbit (World) (Rev 1)-thumb.jpg."]),
             _ => assert_eq!(texts, [] as [&str; 0], "{target}"),
         }
