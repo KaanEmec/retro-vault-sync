@@ -414,16 +414,16 @@ fn a_file_is_located_for_the_export_that_asks_for_it() {
 fn a_card_with_es_de_and_daijisho_is_read_and_offered_as_es_de() {
     let desk = Desk::with_games();
     let card = desk.path("card");
-    fs::create_dir(&card).unwrap();
-    is_done(&export(&desk, "daijisho", "card"));
-    assert_eq!(desk.scan("card").source.product, "daijisho");
-    let offered = || inspect_destination(&desk.app, card.clone()).unwrap().detected.unwrap();
-    assert_eq!(offered().target_id, "daijisho");
-
-    is_done(&export(&desk, "es-de-android", "card"));
-    fixtures::write(&card, "ES-DE/settings/es_settings.xml", b"");
-    assert_eq!(desk.scan("card").source.product, "es-de");
-    assert!(offered().target_id.starts_with("es-de-"), "{}", offered().target_id);
+    let list = b"<gameList><game><path>./Orbit.gba</path><name>Orbit</name></game></gameList>";
+    let orbit = rom::gba(7);
+    tree(&card, &[("Daijisho-import/gba/gamelist.xml", list), ("ROMs/gba/Orbit.gba", &orbit)]);
+    let taken_for = || {
+        let detected = inspect_destination(&desk.app, card.clone()).unwrap().detected.unwrap();
+        (desk.scan("card").source.origin.product, detected.name)
+    };
+    assert_eq!(taken_for(), ("daijisho".into(), "Daijisho".into()));
+    tree(&card, &[("ES-DE/settings/es_settings.xml", b""), ("ES-DE/gamelists/", b"")]);
+    assert_eq!(taken_for(), ("es-de".into(), "ES-DE".into()));
 }
 
 /// The files of a disc image find each other by name, so two of one name keep it.
