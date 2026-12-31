@@ -38,6 +38,18 @@ impl Placed {
             *path = join(folder, path);
         }
     }
+
+    /// Names a game of one file after the game database. Its file type stays.
+    pub fn rename(&mut self, name: &str) {
+        let [(_, path)] = &mut self.files[..] else { return };
+        let kind = split_type(path).1;
+        let new = format!("{name}{kind}");
+        if new != *path {
+            self.renamed_from.get_or_insert_with(|| path.clone());
+            self.entry.clone_from(&new);
+            *path = new;
+        }
+    }
 }
 
 /// The folders that the game had below its console folder, for a target that looks into them.

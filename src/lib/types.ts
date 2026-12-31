@@ -809,6 +809,8 @@ export interface ExportTarget {
   product: string
   productName: string
   runsOn: string[]
+  /** It finds artwork by itself, which works best with names of the game database. */
+  nameFromDatabase: boolean
   /** `null` when nobody has tried it on the real thing. */
   tried: { version: string; device: string; date: string } | null
 }
@@ -835,6 +837,8 @@ export interface ExportRequest {
   scope: ExportScope
   /** Kinds of media to copy. */
   media: MediaType[]
+  /** Name games after the game database. Only for a target with `nameFromDatabase`. */
+  databaseNames?: boolean
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
@@ -1048,6 +1052,8 @@ export interface DiscardPreview {
 }
 
 export interface Report {
+  /** What the person has to know about an export before anything else. */
+  firstLine: string | null
   operation: Operation
   /** Exact root folder. */
   root: string

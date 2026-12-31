@@ -32,6 +32,7 @@ pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
             ..Scope::default()
         },
         media: MediaType::ALL.to_vec(),
+        database_names: false,
         answers: Vec::new(),
         accepted_risks: Vec::new(),
     }
@@ -524,4 +525,20 @@ fn size_games_and_losses_follow_the_ticked_consoles_and_media() {
     assert!(!covers_lost(&plan("minui", &|request| request
         .media
         .retain(|kind| *kind != MediaType::Cover))));
+}
+
+#[test]
+fn a_report_for_a_launcher_that_takes_only_games_starts_with_what_stays() {
+    let desk = Desk::with_games();
+    for (target, is_first) in [("lemuroid", true), ("trimui", false)] {
+        fs::create_dir(desk.path(target)).unwrap();
+        let done = export(&desk, target, target);
+        for anonymous in [false, true] {
+            let path = desk.path("report.txt");
+            save_report(&desk.app, done.id, path.clone(), anonymous).unwrap();
+            let text = fs::read_to_string(&path).unwrap();
+            let line = "Titles and artwork stay in your vault.\n";
+            assert_eq!(text.starts_with(line), is_first, "{target}: {text}");
+        }
+    }
 }

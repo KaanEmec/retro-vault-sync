@@ -1228,6 +1228,10 @@ export const text = {
     media: 'Media for new games',
     noMedia: 'The new games have no media.',
     vaultOnly: 'Vault only',
+    names: 'File names',
+    databaseNames: 'Use the names from the game database',
+    databaseNamesText:
+      'The launcher looks for artwork by itself, and may find more with these names. A game that you exported under another name before is there twice then, and saved games stay with the old name. Games with several files keep their names.',
     mediaSize: (kind: MediaType, files: number, size: number) =>
       kind === 'video' ? `${count(files, 'video')} · ${bytes(size)}` : bytes(size),
 

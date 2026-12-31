@@ -17,6 +17,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "code")]
 pub enum Notice {
+    /// The launcher takes nothing but the games. It is the first notice.
+    OnlyGames,
     /// The card has none of the target's files, as if its handheld never started with it.
     NotPrepared,
     /// The device can't read a card in this format.
@@ -76,6 +78,7 @@ impl Part {
 impl Notice {
     pub fn text(&self) -> String {
         match self {
+            Notice::OnlyGames => "Titles and artwork stay in your vault.".into(),
             Notice::NotPrepared => "This card has no files of the chosen system. Start the \
                  handheld with it once, or check that this is the right card."
                 .into(),

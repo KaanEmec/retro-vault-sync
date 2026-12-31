@@ -1,0 +1,57 @@
+# The export root is the shared storage or the memory card. In RetroFrame a person adds the folders
+# with games. The console folders have the names that ES-DE uses, whose commands it starts games with.
+# Nothing says that it looks into subfolders, so all games lie directly in the console folder.
+id = "retroframe"
+name = "RetroFrame"
+product = "retroframe"
+writer = "folders"
+runs_on = ["android"]
+version = "0.22.0"
+sources = [
+  "https://github.com/Haguilar91/retroframe/blob/354e4a3c11d6bb72acb2972a9c9b8f5022740c42/index.html",
+  "https://github.com/Haguilar91/retroframe/blob/354e4a3c11d6bb72acb2972a9c9b8f5022740c42/README.md",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "vault"
+file_systems = ["exFAT", "FAT32"]
+steps = [
+  "In RetroFrame, add your game folders, such as ROMs/psx.",
+  "Choose an emulator for each console. RetroFrame gets covers by itself.",
+]
+help = [
+  "A game is named after its file. Titles and other details stay in the vault.",
+  "RetroFrame gets covers and details from the servers of the libretro project.",
+  "RetroFrame needs Android 11 or later.",
+  "Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether to add the folder ROMs or each console folder.",
+  "Whether RetroFrame knows a console by the name of its folder.",
+  "Whether it looks into subfolders.",
+  "Whether it shows each disc of a game beside its playlist.",
+  "Which file types it shows.",
+  "Whether it finds covers by file name or by content.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+subfolders = false
+name_from_database = true

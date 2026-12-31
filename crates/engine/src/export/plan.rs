@@ -70,6 +70,9 @@ pub(super) fn build(
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
     let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
     let (mut notices, blockers) = (look.notices, look.blockers);
+    if target.keeps_only_games() {
+        notices.insert(0, Notice::OnlyGames);
+    }
     let rules: Vec<_> = drives.iter().map(|on| name_rules(&on.file_system, target)).collect();
     let common = common_rules(&rules);
     let catalog = &vault.catalog;

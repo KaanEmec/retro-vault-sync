@@ -205,6 +205,10 @@ pub struct Roms {
     /// The launcher lists every disc beside its playlist unless a hidden entry says otherwise.
     #[serde(default)]
     pub hide_discs: bool,
+    /// The launcher finds artwork by itself. A file that is named as in the game database helps it,
+    /// so the export offers such names.
+    #[serde(default)]
+    pub name_from_database: bool,
 }
 
 fn yes() -> bool {
@@ -392,6 +396,11 @@ impl Target {
         target.bios = self.bios.as_deref().and_then(find);
         target.media.retain_mut(|slot| find(&slot.path).map(|path| slot.path = path).is_some());
         target
+    }
+
+    /// Whether the launcher takes no titles and no artwork from an export.
+    pub fn keeps_only_games(&self) -> bool {
+        self.media.is_empty() && self.fields.is_empty()
     }
 
     /// The rule for a field, or `None` when the target loses it.

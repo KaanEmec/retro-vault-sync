@@ -24,7 +24,16 @@ const target = (
   product: string,
   productName: string,
   runsOn: string,
-): T.ExportTarget => ({ id, name, product, productName, runsOn: [runsOn], tried: null })
+  nameFromDatabase = false,
+): T.ExportTarget => ({
+  id,
+  name,
+  product,
+  productName,
+  runsOn: [runsOn],
+  nameFromDatabase,
+  tried: null,
+})
 
 const targets = [
   target('es-de-linux', 'ES-DE on Linux', 'es-de', 'ES-DE', 'linux'),
@@ -33,6 +42,7 @@ const targets = [
   target('retroarch-linux', 'RetroArch on Linux', 'retroarch', 'RetroArch', 'linux'),
   target('minui', 'MinUI', 'minui', 'MinUI', 'card'),
   target('folders', 'Plain folders', 'folders', 'Plain folders', 'card'),
+  target('lemuroid', 'Lemuroid', 'lemuroid', 'Lemuroid', 'android', true),
 ]
 const all: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 const mediaOf: Record<string, T.MediaType[]> = {
@@ -40,7 +50,10 @@ const mediaOf: Record<string, T.MediaType[]> = {
   retroarch: ['cover', 'screenshot'],
   minui: [],
   folders: all,
+  lemuroid: [],
 }
+/** What the engine says first when a launcher takes nothing but games. */
+const onlyGames = 'Titles and artwork stay in your vault.'
 
 /** Where a product keeps what it can also have in another folder. */
 const partsOf: Record<string, T.LibraryFolders> = {
@@ -181,7 +194,7 @@ export function exportApi(world: World): ExportApi {
             ? 'warnings'
             : 'ready',
       blockers,
-      notices: [],
+      notices: request.targetId === 'lemuroid' ? [onlyGames] : [],
       target,
       games: ready.length,
       newGames: fresh.length,
@@ -317,6 +330,7 @@ export function exportApi(world: World): ExportApi {
           totalBytes: plan.bytes,
         },
         {
+          firstLine: request.targetId === 'lemuroid' ? onlyGames : null,
           root: request.path,
           folders: request.folders ?? {},
           gamesAdded: added.length,
@@ -346,7 +360,7 @@ function lossesFor(target: T.ExportTarget, games: MockGame[], media: T.ExportMed
   const losses: T.Loss[] = []
   const edited = games.filter((game) => 'title' in game.edits)
   const [first] = edited
-  if (first && ['minui', 'folders'].includes(target.product)) {
+  if (first && ['minui', 'folders', 'lemuroid'].includes(target.product)) {
     losses.push({
       kind: 'edit',
       field: 'title',

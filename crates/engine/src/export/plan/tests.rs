@@ -1,5 +1,6 @@
 use super::*;
 use crate::catalog::files::FileKind;
+use crate::catalog::matches::Match;
 use crate::catalog::releases::{NewRelease, Role};
 use crate::catalog::system::{SystemGroup, SystemUse};
 use crate::export::Scope;
@@ -467,4 +468,46 @@ fn export_plan_never_reaches_into_steams_own_folder() {
         assert!(!real.starts_with(&steam_folder), "{}", real.display());
     }
     assert!(before.diff(&Snapshot::take(&steam_folder)).is_empty());
+}
+
+#[test]
+fn games_get_the_names_of_the_game_database_only_when_the_person_wants_them() {
+    let (dir, vault) = vault();
+    let recognised = |title: &str, algo: &str, entry: &str| {
+        let id = single(&vault, "gba", title, "gba");
+        let found = Match {
+            database: "invented".into(),
+            list: "Nintendo - Game Boy Advance".into(),
+            version: "1".into(),
+            entry: entry.into(),
+            algo: algo.into(),
+            verified: true,
+        };
+        vault.catalog.set_match(id, &found).unwrap();
+    };
+    recognised("orbit", "sha1", "Orbit (USA)");
+    // The match rests on the file name, so it says nothing new.
+    recognised("comet", "name", "Comet (Europe)");
+    // Two copies of one game can't have the same name.
+    recognised("voyage", "sha1", "Voyage (USA)");
+    recognised("voyage copy", "sha1", "Voyage (USA)");
+    // Another game has the name already.
+    recognised("lander", "sha1", "Moon Lander");
+    single(&vault, "gba", "Moon Lander", "gba");
+
+    let own = ["Moon Lander", "comet", "lander", "orbit", "voyage copy", "voyage"];
+    let better = ["Moon Lander", "Orbit (USA)", "comet", "lander", "voyage copy", "voyage"];
+    // RESET Collection finds no artwork by itself.
+    for (target, wanted, names) in
+        [("retroframe", false, own), ("retroframe", true, better), ("reset-collection", true, own)]
+    {
+        let request = Request { database_names: wanted, ..whole(target, &card(&dir), &["gba"]) };
+        let plan = planned(&vault, &request);
+        let mut found = paths(&plan);
+        found.sort();
+        assert_eq!(found, names.map(|name| format!("ROMs/gba/{name}.gba")), "{target}");
+        let renamed = plan.files.iter().filter_map(|file| file.renamed_from.as_deref());
+        let expected: &[&str] = if names == better { &["orbit.gba"] } else { &[] };
+        assert_eq!(renamed.collect::<Vec<_>>(), expected);
+    }
 }

@@ -329,6 +329,41 @@ def garlicos():
     return [Entry(folder, [folder], "", (re.search(r"^Arcade \((.+)\)$|$", label)[1] or ""))
             for label, folder in re.findall(r'new GarlicSystem\("([^"]*)",\s*"([^"]*)"', text)]
 
+def lemuroid():
+    """Lemuroid takes a game's console from the path when the file doesn't tell, and looks there for its own short
+    names. Zip files are opened. Other archives aren't."""
+    names = dict(re.findall(r'^\s*(\w+)\("(\w+)"\)', read(paths("lemuroid", "**/SystemID.kt")[0]), re.M))
+    cores = dict(re.findall(r'^    (\w+)\(\s*"(\w+)"', read(paths("lemuroid", "**/CoreID.kt")[0]), re.M))
+    entries = []
+    for block in re.split(r"^ +GameSystem\(\n", read(paths("lemuroid", "**/GameSystem.kt")[0]), flags=re.M)[1:]:
+        types = re.findall(r"(?:unique|supported)Extensions = listOf\((.*?)\)", block)
+        choices = [f"libretro/{cores[c]}" for c in re.findall(r"\bCoreID\.(\w+),", block)]
+        folder = names[re.search(r"SystemID\.(\w+)", block)[1]]
+        entries.append(Entry(folder, [folder], extensions(re.findall(r'"(\w+)"', " ".join(types)) + ["zip"]), choices[0],
+                             emulators=choices))
+    return entries
+
+def neostation():
+    """It takes several names for each console. Only those that are known here are kept, because the others are
+    whole titles, and lower case where it has both: some emulators don't start games otherwise. Its lists of
+    changed games are no consoles."""
+    entries = []
+    for f in paths("neostation", "assets/systems/*.json"):
+        c = lenient_json(f)
+        s, folders = c["system"], c["system"].get("folders", [])
+        if s["id"] in ("all", "collections", "favorites", "android_games") or s["id"].endswith("-hacks"): continue
+        started = [json.dumps(e["platforms"].get("android", "")) for e in c.get("emulators", []) if e.get("default_core")]
+        cores = {m[1] for e in started if (m := re.search(r'LIBRETRO \\"(\w+)', e))}
+        known = [n for n in folders if resolve("neostation", n)] or folders
+        entries.append(Entry("", [n for n in known if n == n.lower()] or known, extensions(s["extensions"]),
+                             f"libretro/{cores.pop()}" if len(cores) == 1 else ""))
+    return entries
+
+def console_launcher():
+    """The short names of its platforms. It has no list of file types that differs by console."""
+    index = json.loads(read(paths("console-launcher", "platforms/index.json")[0]))
+    return [Entry(p["platformShortname"], [p["platformShortname"]]) for p in index["platformList"]]
+
 
 # --- Which console a folder belongs to
 
@@ -348,9 +383,11 @@ for row in NAMES.values():
     for n in [row["id"], *filter(None, row["aliases"].split(","))]: OWNER[n].append(row["id"])
 # Folder names that mean different consoles on different launchers.
 AMBIGUOUS = {
-    "ngc": {"ngpc": "crossmix allium"},   # elsewhere people use it for GameCube
-    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec",
+    "ngc": {"ngpc": "crossmix allium lemuroid"},   # elsewhere people use it for GameCube
+    "pico": {"segapico": "batocera knulli arkos darkos darkosre emuelec neostation console-launcher",
              "pico8": "onion miyoo-stock crossmix allium koriki anbernic-stock garlicos muos"},
+    "master": {"mastersystem": "console-launcher"},
+    "rpgmaker": {"easyrpg": "neostation console-launcher"},   # elsewhere it can be a newer RPG Maker
 }
 
 def resolve(target, name):
@@ -454,6 +491,9 @@ FOLDER_SETS = {
     "anbernic-stock": anbernic,
     "garlicos": garlicos,
     "muos": muos,
+    "lemuroid": lemuroid,
+    "neostation": neostation,
+    "console-launcher": console_launcher,
 }
 COLUMNS = ["system", "folder", "also", "extensions", "default_emulator", "arcade_set", "artwork", "catalogue", "note", "emulators",
            "emulator_note", "former"]
@@ -475,7 +515,7 @@ def write_sources():
 
 Miyoo publishes no list for its stock system, so `miyoo-stock` uses the consoles built into Onion, which replaced that system. ArkOS published its last lists in 2020, so `arkos` uses dArkOS for the same devices, by the same author.
 
-`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known.
+`default_emulator` is what the launcher starts when nobody chose anything. Where it depends on the device, the most common one comes first and `emulator_note` says the rest. ES-DE's is the first command of its list. RetroArch has none: it asks for a core on the first start (`menu/cbs/menu_cbs_ok.c`, v1.22.2). RetroPie's come from its package scripts, read for six kinds of devices. Miyoo's and Anbernic's stock systems publish no list, and GarlicOS keeps its own on the card, so theirs aren't known. Neither is Console Launcher's. NeoStation's is the core that it marks for RetroArch.
 
 | Source | Repository | Commit | Licence |
 | --- | --- | --- | --- |

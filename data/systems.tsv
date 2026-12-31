@@ -9,7 +9,7 @@ amiga1200	Commodore Amiga 1200	A1200	Commodore - Amiga	amiga4000
 amigacd32	Commodore Amiga CD32	CD32	Commodore - CD32	amigacd
 amstradcpc	Amstrad CPC	CPC	Amstrad - CPC	cpc,amstrad
 apfm1000	APF M1000	APF M1000		
-apple2	Apple II	Apple II	Apple - II	apple
+apple2	Apple II	Apple II	Apple - II	apple,appleii
 apple2gs	Apple IIGS	IIGS		
 aquarius	Mattel Aquarius	Aquarius		
 arcade	Arcade	Arcade	MAME; FBNeo - Arcade Games	consolearcade,cps,varcade
@@ -81,7 +81,7 @@ gametank	GameTank	GameTank		gt,libgametank
 gb	Game Boy	GB	Nintendo - Game Boy	gbh,gb2players,dmg,gameboy,gbdmg,gbhacks,ngb,nintendogameboy,nintendogb,originalgameboy,tgb_dual
 gba	Game Boy Advance	GBA	Nintendo - Game Boy Advance	gbah,gbav,gba2players,mgba,agb,gameboyadvance,gbadvance,gbahacks,gbsp,ngba,ningba,nintendogameboyadvance,nintendogba
 gbc	Game Boy Color	GBC	Nintendo - Game Boy Color	gbch,gbc2players,bgb,cgb,gameboycolor,gbchacks,gbcolor,ngbc,ningbc,nintendogameboycolor,nintendogbc
-gc	Nintendo GameCube	GC	Nintendo - GameCube	gamecube
+gc	Nintendo GameCube	GC	Nintendo - GameCube	gamecube,gcn
 gmaster	Hartung Game Master	GMaster	Hartung - Game Master	gamemaster
 gp32	GamePark GP32	GP32	GamePark - GP32	
 gx4000	Amstrad GX4000	GX4000	Amstrad - GX4000	amstradgx4000
@@ -107,7 +107,7 @@ macintosh	Apple Macintosh	Mac		mac,vmac,applemacintosh,minivmac
 mame	MAME	MAME	MAME	mame-libretro,mame2003plus,mame2010,mame2003,mame2000,mame-mame4all,mame-advmame,advmame,mba
 mastersystem	Sega Master System	SMS	Sega - Master System - Mark III	mark3,ms,sms,ggsms,mastersystemhacks,segamastersystem,segams,segasms,segms,smsgg
 mc10	Tandy MC-10	MC-10		
-megadrive	Sega Mega Drive / Genesis	MD	Sega - Mega Drive - Genesis	genesis,md,megadrivejp,megadrive-japan,megadriveh,genh,mdhacks,megadrive-msu,megadrivemsu,msu-md,msumd,mdmsu,gen,genesishacks,genmd,gens,kega,mdgen,mdmsu1,megadrivehacks,nomad,segagenesis,segagenesismsu,segamdmsu,segamegadrive
+megadrive	Sega Mega Drive / Genesis	MD	Sega - Mega Drive - Genesis	genesis,md,megadrivejp,megadrive-japan,megadriveh,genh,mdhacks,megadrive-msu,megadrivemsu,msu-md,msumd,mdmsu,genesismsu,gen,genesishacks,genmd,gens,kega,mdgen,mdmsu1,megadrivehacks,nomad,segagenesis,segagenesismsu,segamdmsu,segamegadrive
 megaduck	Mega Duck	Mega Duck		cougarboy,sameduck
 microvsn	MB Microvision	Microvision		
 microw8	MicroW8	MicroW8	MicroW8	uw8
@@ -134,7 +134,7 @@ namco10	Namco System 10	Namco 10	MAME
 namco11	Namco System 11	Namco 11	MAME	
 namco12	Namco System 12	Namco 12	MAME	
 namco22	Namco System 22	Namco 22	MAME	
-namco2x6	Namco System 246 and 256	Namco 246		
+namco2x6	Namco System 246 and 256	Namco 246		namcops2
 namco3xx	Namco System 357, 359 and 369	Namco 357		
 naomi	Sega NAOMI	NAOMI	Sega - Naomi	naomigd,seganaomi,arcnaomi
 naomi2	Sega NAOMI 2	NAOMI 2	Sega - Naomi 2	
@@ -157,7 +157,7 @@ pc88	NEC PC-8800	PC-88	NEC - PC-88	pc8000,pceightyeight,pc80,necpc8000,necpc88,p
 pc98	NEC PC-9800	PC-98	NEC - PC-98	pcninetyeight,np2pi,necpc98,ninetyeight
 pcarcade	PC Arcade Games	PC Arcade		teknoparrot
 pcengine	PC Engine / TurboGrafx-16	PCE	NEC - PC Engine - TurboGrafx 16	tg16,pce,turbografx,necpce,necpcengine,nectg16,necturbografx,necturbografx16,tg,tgfx,tgrafx,tgrafx16,turbografx16,turbographix
-pcenginecd	PC Engine CD / TurboGrafx-CD	PCE CD	NEC - PC Engine CD - TurboGrafx-CD	tg-cd,pcecd,tg16cd,turbografxcd,necpcecd,necpcenginecd,nectgcd,necturbografxcd,tgcd,turbocd
+pcenginecd	PC Engine CD / TurboGrafx-CD	PCE CD	NEC - PC Engine CD - TurboGrafx-CD	tg-cd,pcecd,tg16cd,turbografxcd,tgcd,necpcecd,necpcenginecd,nectgcd,necturbografxcd,turbocd
 pcfx	NEC PC-FX	PC-FX	NEC - PC-FX	necpcfx,pc-fx
 pcw	Amstrad PCW	PCW		
 pdp1	DEC PDP-1	PDP-1		
@@ -174,7 +174,7 @@ ps2	PlayStation 2	PS2	Sony - PlayStation 2
 ps3	PlayStation 3	PS3	Sony - PlayStation 3; Sony - PlayStation 3 (PSN)	
 ps4	PlayStation 4	PS4		
 psp	PlayStation Portable	PSP	Sony - PlayStation Portable; Sony - PlayStation Portable (PSN)	pspminis,playstationportable,ppsspp,sonyplaystationportable,sonypsp
-psvita	PlayStation Vita	Vita	Sony - PlayStation Vita	
+psvita	PlayStation Vita	Vita	Sony - PlayStation Vita	vita
 psx	PlayStation	PS1	Sony - PlayStation	ps,ps1,epsxe,pbp,pbps,pcsx,playstation,playstationchds,playstationpbps,pschd,pschds,psiso,psisos,psone,pspbp,pspbps,psxchd,psxchds,psxiso,psxisos,psxpbp,psxpbps,sonyplaystation,sonyps,sonyps1,sonypsx
 psxarcade	PlayStation Based Arcade	PS1 Arcade	MAME	
 puzzlescript	PuzzleScript	PuzzleScript	PuzzleScript	puzzle
@@ -191,7 +191,7 @@ scummvm	ScummVM	ScummVM	ScummVM	lucasart,lucasarts,scumm
 scv	Epoch Super Cassette Vision	SCV	Epoch - Super Cassette Vision	epochsupercassettevision,supercassettevision
 sega32x	Sega 32X	32X	Sega - 32X	32x,thirtytwox,md32x,sega32xjp,sega32xna,gen32x,s32x,sega32
 segaai	Sega AI Computer	Sega AI		
-segacd	Sega CD / Mega-CD	SCD	Sega - Mega-CD - Sega CD	megacd,mdcd,megacdjp,gencd,genesiscd,gensegacd,mdsegacd,megadrivecd,scd,segamcd,segamegacd,segascd,segasegacd
+segacd	Sega CD / Mega-CD	SCD	Sega - Mega-CD - Sega CD	megacd,mdcd,megacdjp,scd,gencd,genesiscd,gensegacd,mdsegacd,megadrivecd,segamcd,segamegacd,segascd,segasegacd
 segapico	Sega Pico	Pico	Sega - PICO	
 sg-1000	Sega SG-1000	SG-1000	Sega - SG-1000	sg1000,segasgone,segasg1000,sg1k,sgonethousand
 sgb	Super Game Boy	SGB	Nintendo - Game Boy	sgb-msu1,supergameboy
@@ -223,14 +223,14 @@ trs-80	Tandy TRS-80	TRS-80		trs80
 tutor	Tomy Tutor	Tutor		
 tvc	Videoton TV-Computer	TVC	Videoton - TV-Computer	videoton
 tvgames	Plug and Play TV Games	TV Games		plugnplay
-tvgc	Elektor TV Games Computer	TVGC	Elektor - TV Games Computer	
+tvgc	Elektor TV Games Computer	TVGC	Elektor - TV Games Computer	elektor
 type-x	Taito Type X	Type X		
 uzebox	Uzebox	Uzebox	Uzebox	
 vc4000	Interton VC 4000	VC 4000	Interton - VC 4000	
 vectrex	Vectrex	Vectrex	GCE - Vectrex	vecrtex,gce,gcevectrex,vec
 vg5000	Philips VG 5000	VG 5000		vg5k
 vic20	Commodore VIC-20	VIC-20	Commodore - VIC-20	vic,c20,commodorevic20
-videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	
+videopacplus	Philips Videopac+ G7400	G7400	Philips - Videopac+	g7400
 vircon32	Vircon32	Vircon32	Vircon32	
 virtualboy	Virtual Boy	VB	Nintendo - Virtual Boy	vb,nintendovb,nintendovitrualboy,nvb,virtboy,virtuaboy
 vis	Tandy Video Information System	VIS		

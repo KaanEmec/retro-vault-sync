@@ -1,6 +1,6 @@
 //! Reads the chosen games from the catalog, once and in batches.
 
-use super::layout::{self, Placed, is_exported};
+use super::layout::{self, Placed, is_exported, split_type};
 use super::media::{Choice, choose};
 use super::report::Losses;
 use super::{PlannedGame, Reason, Request, Scope};
@@ -11,11 +11,13 @@ use crate::catalog::releases::{Part, Release, ReleaseKind, Role};
 use crate::catalog::sources::Origin;
 use crate::progress::Progress;
 use formats::arcade;
+use formats::descriptors;
 use formats::model::{ExportGame, Field, Fields};
+use formats::paths::file_name;
 use formats::players::{self, Answer};
 use formats::rules::Target;
 use formats::systems::{Folder, FolderSet};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const BATCH: usize = 1000;
 
@@ -58,6 +60,10 @@ pub(super) fn gather(
     let ids = chosen(catalog, &request.scope)?;
     let total = ids.len() as u64;
     let mut seen: HashSet<i64> = ids.iter().copied().collect();
+    let names = match request.database_names && target.roms.name_from_database {
+        true => database_names(catalog, folders, &ids, progress)?,
+        false => HashMap::new(),
+    };
     let mut add = |ids: &[i64], drafts: &mut Vec<Draft>| -> Result<()> {
         for batch in ids.chunks(BATCH) {
             progress.check()?;
@@ -67,7 +73,9 @@ pub(super) fn gather(
                 // Its game isn't in the vault.
                 if release.kind != ReleaseKind::Orphan {
                     let origin = origins.remove(&release.id).unwrap_or_default();
-                    drafts.push(draft(request, target, folders, &release, &origin, &mut losses));
+                    let name = names.get(&release.id).map(String::as_str);
+                    let losses = &mut losses;
+                    drafts.push(draft(request, target, folders, &release, &origin, name, losses));
                 }
             }
         }
@@ -92,17 +100,60 @@ fn chosen(catalog: &Catalog, scope: &Scope) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
+/// The names that the game database has for games of one file. A name that another chosen game of
+/// the same folder has or wants too isn't used, because one of the two would stay behind.
+fn database_names(
+    catalog: &Catalog,
+    folders: &'static FolderSet,
+    ids: &[i64],
+    progress: &dyn Progress,
+) -> Result<HashMap<i64, String>> {
+    let mut names = HashMap::new();
+    let mut users: HashMap<(&str, String), HashSet<i64>> = HashMap::new();
+    for batch in ids.chunks(BATCH) {
+        progress.check()?;
+        let mut matches = catalog.matches(batch)?;
+        for release in catalog.releases(batch)? {
+            let Some(folder) = folders.for_system(&release.system) else { continue };
+            let mut uses = |name: &str| {
+                let name = split_type(file_name(name)).0.to_lowercase();
+                users.entry((folder.name, name)).or_default().insert(release.id);
+            };
+            release.parts.iter().for_each(|part| uses(&part.name));
+            let parts: Vec<&Part> = release.parts.iter().filter(|p| is_exported(p)).collect();
+            let [part] = parts[..] else { continue };
+            if has_fixed_names(&release) || descriptors::kind_of(&part.name).is_some() {
+                continue;
+            }
+            // A match by name alone rests on the name that the file has already.
+            let found = matches.remove(&release.id).filter(|found| found.algo != "name");
+            if let Some(name) = found.map(|found| found.entry).filter(|e| !e.contains(['/', '\\']))
+            {
+                uses(&format!("{name}{}", split_type(&part.name).1));
+                names.insert(release.id, (folder.name, name));
+            }
+        }
+    }
+    let is_free = |folder, name: &str| users[&(folder, name.to_lowercase())].len() == 1;
+    names.retain(|_, (folder, name)| is_free(*folder, name));
+    Ok(names.into_iter().map(|(id, (_, name))| (id, name)).collect())
+}
+
 fn draft(
     request: &Request,
     target: &Target,
     folders: &'static FolderSet,
     release: &Release,
     origin: &Origin,
+    name: Option<&str>,
     losses: &mut Losses,
 ) -> Draft {
     let folder = folders.for_system(&release.system);
     let with_playlists = folder.is_some_and(|folder| shows_playlists(target, folder, release));
     let mut placed = layout::place(release, target.roms.discs, with_playlists);
+    if let Some(name) = name {
+        placed.rename(name);
+    }
     let had = layout::subfolder(target, release, &origin.folder);
     let kept = layout::reachable(target, &had, &placed.entry);
     placed.move_into(kept);
