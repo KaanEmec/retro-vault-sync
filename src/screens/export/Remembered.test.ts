@@ -107,6 +107,7 @@ test('a destination that is not connected can not be updated, and says why first
   const move = vi.spyOn(api, 'moveDestinationHere')
   await user.click(well.getByRole('button', { name: 'It’s on another card now' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Where is Travel now?' }))
+  expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus()
   expect(dialog.queryByRole('button', { name: /Studio NAS/ })).toBeNull()
   expect(dialog.getByRole('button', { name: 'This is the card' })).toBeDisabled()
   await user.click(dialog.getByRole('button', { name: /^SD card POCKET/ }))
@@ -188,9 +189,12 @@ test('forgetting a destination changes nothing at its place and says so', async 
   await user.click(within(panel()).getByRole('button', { name: 'Forget' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Forget Handheld?' }))
   expect(dialog.getByText('Nothing on RETRO changes')).toBeVisible()
-  // Escape changes nothing.
+  // Focus starts on Close, so the explanation is read before the choice.
+  expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus()
+  // Escape changes nothing, and focus goes back to Forget.
   await user.keyboard('{Escape}')
   expect(world.destinations).toHaveLength(1)
+  expect(within(panel()).getByRole('button', { name: 'Forget' })).toHaveFocus()
   await user.click(within(panel()).getByRole('button', { name: 'Forget' }))
   await user.click(await screen.findByRole('button', { name: 'Forget Handheld' }))
   expect(forget).toHaveBeenCalledWith(1)
@@ -213,6 +217,7 @@ test('a card with another mark is asked about before its update', async () => {
   const dialog = within(
     await screen.findByRole('dialog', { name: 'Is this the card of Handheld?' }),
   )
+  expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus()
   expect(dialog.getByText(/a copy of Handheld made before its last update/)).toBeVisible()
   await user.click(dialog.getByRole('button', { name: /^Not now/ }))
   expect(move).not.toHaveBeenCalled()

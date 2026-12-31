@@ -47,7 +47,7 @@
 </script>
 
 {#if one && task.dialog === 'forget'}
-  <Dialog title={words.forgetTitle(one.name)} onclose={close}>
+  <Dialog closeFirst title={words.forgetTitle(one.name)} onclose={close}>
     <p>{words.forgetText(one.name)}</p>
     <Notice icon="shield" tone="good" title={words.nothingChanges(card)} text={words.staysText} />
     <p>{words.forgetLater(card)}</p>
@@ -56,7 +56,7 @@
     {/snippet}
   </Dialog>
 {:else if one && task.dialog === 'card'}
-  <Dialog title={words.cardTitle(one.name)} onclose={close}>
+  <Dialog closeFirst title={words.cardTitle(one.name)} onclose={close}>
     <p>{words.cardText(card, one.name, dateTime(one.exportedAt))}</p>
     <section class="part">
       <div class="kicker">{words.whyTitle}</div>
@@ -74,7 +74,7 @@
     <Row icon="dash" title={words.notNow} text={words.notNowText} onclick={close} />
   </Dialog>
 {:else if one && task.dialog === 'move'}
-  <Dialog title={words.whereTitle(one.name)} onclose={close}>
+  <Dialog closeFirst title={words.whereTitle(one.name)} onclose={close}>
     <p>{words.whereText(one.name)}</p>
     {#each free as drive (drive.path)}
       <Row
