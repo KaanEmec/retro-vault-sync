@@ -96,7 +96,7 @@ impl Lists {
         }
         let rules: Vec<_> =
             plan.drives.iter().map(|on| place::name_rules(&on.file_system, target)).collect();
-        let records = Records::load(&plan.places, target, &rules)?;
+        let records = Records::load(&plan.places, target, &rules, None)?;
         let ours = format!("{}/", vault.id());
         for manifest in records.own() {
             let games = manifest.newest_all().flat_map(|entry| entry.games.split(' '));

@@ -23,8 +23,10 @@ use std::time::UNIX_EPOCH;
 /// Everything the app keeps for itself at a destination.
 pub(super) const FOLDER: &str = ".retro-vault-sync";
 const NAME: &str = "manifest.tsv";
-const HEADER: &str = "retro-vault-sync manifest 2";
-/// Its lines don't say which games a file is for.
+const HEADER: &str = "retro-vault-sync manifest 3";
+/// Its lines don't say which apps need a file.
+const HEADER_2: &str = "retro-vault-sync manifest 2\t";
+/// Its lines don't say which games a file is for either.
 const OLD_HEADER: &str = "retro-vault-sync manifest 1\t";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +41,9 @@ pub(super) struct Entry {
     /// The games that the file is for, as in [`PlannedFile::games`](super::PlannedFile). Empty
     /// for a file without a game, and in older records.
     pub games: String,
+    /// The ids of the apps at the destination that need the file, with a space between them.
+    /// Empty in older records, where it can be any of them.
+    pub apps: String,
 }
 
 impl Entry {
@@ -48,6 +53,28 @@ impl Entry {
         let is_known = |game| self.games.split(' ').any(|known| known == game);
         self.games.is_empty() || games.is_empty() || games.split(' ').any(is_known)
     }
+
+    /// The apps that need the file. `None` when the record doesn't say.
+    pub fn apps(&self) -> Option<impl Iterator<Item = &str> + Clone> {
+        (!self.apps.is_empty()).then(|| self.apps.split(' '))
+    }
+
+    /// Whether this app may take the file as its own. Unknown counts as yes.
+    pub fn serves(&self, app: &str) -> bool {
+        self.apps().is_none_or(|mut apps| apps.any(|one| one == app))
+    }
+}
+
+/// `apps` with `app` as well, in order. Unknown stays unknown, as any app can need the file.
+pub(super) fn with_app(apps: &str, app: &str) -> String {
+    if apps.is_empty() {
+        return String::new();
+    }
+    let mut all: Vec<&str> = apps.split(' ').filter(|one| !one.is_empty()).collect();
+    all.push(app);
+    all.sort_unstable();
+    all.dedup();
+    all.join(" ")
 }
 
 pub(super) struct Manifest {
@@ -87,7 +114,9 @@ pub(super) fn header(root: &Path) -> Header {
 }
 
 fn parse_header(line: &str) -> Header {
-    let rest = line.strip_prefix(&format!("{HEADER}\t")).or_else(|| line.strip_prefix(OLD_HEADER));
+    let rest = line.strip_prefix(&format!("{HEADER}\t"));
+    let rest =
+        rest.or_else(|| line.strip_prefix(HEADER_2)).or_else(|| line.strip_prefix(OLD_HEADER));
     let Some(rest) = rest else { return Header::Unreadable };
     let mut fields = rest.split('\t').map(String::from);
     let vault = fields.next().unwrap_or_default();
@@ -131,11 +160,15 @@ impl Manifest {
         };
         // A line without its end was cut by a stop, and its file was never started.
         let complete = text.rfind('\n').map_or("", |end| &text[..end]);
-        let is_old = complete.starts_with(OLD_HEADER);
+        let version = match complete {
+            _ if complete.starts_with(OLD_HEADER) => 1,
+            _ if complete.starts_with(HEADER_2) => 2,
+            _ => 3,
+        };
         if let Some(Header::Written { token, .. }) = complete.lines().next().map(parse_header) {
             manifest.token = token;
         }
-        for entry in complete.lines().skip(1).filter_map(|line| parse(line, is_old)) {
+        for entry in complete.lines().skip(1).filter_map(|line| parse(line, version)) {
             manifest.add(entry);
         }
         Ok(manifest)
@@ -168,11 +201,6 @@ impl Manifest {
         }
         let sha256 = hash::sha256(place, progress)?;
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
-    }
-
-    /// A path as the drive tells names apart.
-    pub fn key(&self, path: &str) -> String {
-        key(path, &self.rules)
     }
 
     /// The newest file that the app put at this path, whatever became of it.
@@ -209,12 +237,20 @@ impl Manifest {
 
     /// Notes that the person gave up a file for these games. It goes like one of the app's own,
     /// also when the export stops before that, and stays if anyone changes it until then.
-    pub fn adopt(&mut self, path: &str, place: &Path, games: &str) -> Result<()> {
+    pub fn adopt(&mut self, path: &str, place: &Path, games: &str, app: &str) -> Result<()> {
         let Ok(found) = fs::metadata(place) else { return Ok(()) };
         let (size, mtime) = (found.len(), mtime(&found));
         let (sha256, made_from) = (String::new(), String::new());
-        let games = games.into();
-        self.intend(Entry { path: path.into(), sha256, size, mtime, made_from, games })
+        let (games, apps) = (games.into(), app.into());
+        self.intend(Entry { path: path.into(), sha256, size, mtime, made_from, games, apps })
+    }
+
+    /// Notes that this app needs the file that the app put at this path, too.
+    pub fn note_app(&mut self, path: &str, app: &str) {
+        let newest = self.entries.get_mut(&key(path, &self.rules)).and_then(|all| all.last_mut());
+        if let Some(entry) = newest.filter(|entry| !entry.serves(app)) {
+            entry.apps = with_app(&entry.apps, app);
+        }
     }
 
     /// The file is in place. Only the newest line still counts.
@@ -323,19 +359,25 @@ pub(super) fn mtime(found: &Metadata) -> u128 {
 }
 
 fn line(entry: &Entry) -> String {
-    let Entry { path, sha256, size, mtime, made_from, games } = entry;
-    format!("{sha256}\t{size}\t{mtime}\t{made_from}\t{games}\t{path}\n")
+    let Entry { path, sha256, size, mtime, made_from, games, apps } = entry;
+    format!("{sha256}\t{size}\t{mtime}\t{made_from}\t{games}\t{apps}\t{path}\n")
 }
 
-fn parse(line: &str, is_old: bool) -> Option<Entry> {
-    let mut cells = line.splitn(if is_old { 5 } else { 6 }, '\t');
+/// A line of a record of this version.
+fn parse(line: &str, version: u8) -> Option<Entry> {
+    let mut cells = line.splitn(4 + usize::from(version), '\t');
+    let mut newer = |since: u8| match version >= since {
+        true => cells.next().map(String::from),
+        false => Some(String::new()),
+    };
     Some(Entry {
-        sha256: cells.next()?.into(),
-        size: cells.next()?.parse().ok()?,
-        mtime: cells.next()?.parse().ok()?,
-        made_from: cells.next()?.into(),
-        games: if is_old { String::new() } else { cells.next()?.into() },
-        path: cells.next().filter(|path| !path.is_empty())?.into(),
+        sha256: newer(1)?,
+        size: newer(1)?.parse().ok()?,
+        mtime: newer(1)?.parse().ok()?,
+        made_from: newer(1)?,
+        games: newer(2)?,
+        apps: newer(3)?,
+        path: newer(1).filter(|path| !path.is_empty())?,
     })
 }
 
@@ -354,6 +396,7 @@ mod tests {
             mtime: 0,
             made_from: String::new(),
             games: games.into(),
+            apps: String::new(),
         };
         assert!(of(kite).is_for(kite) && of(&both).is_for(orbit) && of(kite).is_for(&both));
         // The id was used again after a restore from a backup, or in another vault.
@@ -377,6 +420,29 @@ mod tests {
         assert_eq!(Manifest::load(card.path(), &[]).unwrap().token(), Some("token"));
         let written = Header::Written { vault: "vault".into(), token: Some("token".into()) };
         assert_eq!(header(card.path()), written);
+    }
+
+    #[test]
+    fn a_record_of_the_last_version_is_read_and_its_files_stay_those_of_any_app() {
+        let card = tempfile::tempdir().unwrap();
+        let game = "vault/1/2026-12-30T01:02:03Z";
+        let old = format!("retro-vault-sync manifest 2\tvault\naa\t5\t7\tbb\t{game}\tA\tb.gba\n");
+        fixtures::write(card.path(), ".retro-vault-sync/manifest.tsv", old.as_bytes());
+        let mut manifest = Manifest::load(card.path(), &[]).unwrap();
+        let entry = manifest.newest("A\tb.gba").unwrap();
+        assert_eq!((&*entry.games, entry.apps().is_none()), (game, true));
+        assert!(entry.serves("es-de-linux") && entry.serves("retroarch-linux"));
+        manifest.note_app("A\tb.gba", "retroarch-linux");
+        manifest.note_app("A\tb.gba", "es-de-linux");
+        manifest.note_app("A\tb.gba", "retroarch-linux");
+        manifest.open("vault", None).unwrap();
+        let manifest = Manifest::load(card.path(), &[]).unwrap();
+        let entry = manifest.newest("A\tb.gba").unwrap();
+        // Any app can need it still.
+        assert_eq!((&*entry.games, &*entry.apps), (game, ""));
+        assert!(entry.serves("batocera"));
+        assert_eq!(with_app("", "batocera"), "");
+        assert_eq!(with_app("retroarch-linux", "batocera"), "batocera retroarch-linux");
     }
 
     #[test]

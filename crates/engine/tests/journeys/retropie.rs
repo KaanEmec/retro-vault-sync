@@ -242,8 +242,8 @@ fn retropie_over_an_older_export_points_the_playlist_at_the_new_discs_and_delete
     let text =
         fs::read_to_string(&record).unwrap().replace("Sea/.multi-disc/Voyage/", "Sea/Voyage/");
     let line = |line: &str| match line.split('\t').collect::<Vec<_>>()[..] {
-        [_, _, _, _, games, path] if path.ends_with("Sea/Voyage.m3u") => {
-            format!("{sha256}\t{}\t0\t{sha256}\t{games}\t{path}\n", old.len())
+        [_, _, _, _, games, apps, path] if path.ends_with("Sea/Voyage.m3u") => {
+            format!("{sha256}\t{}\t0\t{sha256}\t{games}\t{apps}\t{path}\n", old.len())
         }
         _ => format!("{line}\n"),
     };

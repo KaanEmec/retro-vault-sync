@@ -1,6 +1,7 @@
 //! Works out every file of an export. It reads the vault and the destination and writes to
 //! neither.
 
+use super::apps::OtherApps;
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
@@ -9,8 +10,8 @@ use super::gather::{Draft, gather};
 use super::layout::split_type;
 use super::lists::{self, List};
 use super::place::{self, Look, Notice, name_rules};
-use super::places::common_rules;
-use super::records::Records;
+use super::places::{OnDrive, common_rules};
+use super::records::{Read, Records};
 use super::states::Destination;
 use super::update;
 use super::warnings::{Checker, Subject};
@@ -55,7 +56,7 @@ pub fn total(catalog: &Catalog, request: &Request) -> Result<(u64, u64)> {
     catalog.size_of(&request.scope, &systems, &kinds, block)
 }
 
-fn target(request: &Request) -> Result<&'static Target> {
+pub(super) fn target(request: &Request) -> Result<&'static Target> {
     rules::get(&request.target)
         .ok_or_else(|| Error::Invalid(format!("there are no rules for {:?}", request.target)))
 }
@@ -66,6 +67,32 @@ pub(super) fn build(
     look: Look,
     progress: &dyn Progress,
 ) -> Result<Plan> {
+    let (others, mut read) = (OtherApps::default(), Read::default());
+    let mut drafted = [draft(vault, request, look, &others, &mut read, progress)?];
+    finish(vault, &mut drafted, progress)?;
+    let [drafted] = drafted;
+    Ok(drafted.plan)
+}
+
+/// A plan with its files and lists, before it is compared with what the app left there.
+pub(super) struct Drafted {
+    pub plan: Plan,
+    records: Records,
+    rules: Vec<Vec<FileSystem>>,
+    /// Every game list of the vault.
+    all_lists: game_lists::Names,
+}
+
+/// Plans the files and lists of one app. `others` are what the apps before it at the same
+/// destination put there.
+pub(super) fn draft(
+    vault: &Vault,
+    request: Request,
+    look: Look,
+    others: &OtherApps,
+    read: &mut Read,
+    progress: &dyn Progress,
+) -> Result<Drafted> {
     update::check_card(vault, &request)?;
     let Look { target: followed, places, drives, .. } = look;
     let target: &Target = &followed;
@@ -94,7 +121,7 @@ pub(super) fn build(
     let version = look.launcher_version.as_deref();
     consoles::settle(&mut drafts, &places, target, version, &common, &mut notices);
     let mut files = Vec::new();
-    let mut assigner = Assigner::new(vault, target, (&places, &drives), &common);
+    let mut assigner = Assigner::new(vault, target, (&places, &drives), &common, others);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
     check(&mut checker, &drafts, &lost_names, &hashes);
     let (checks, system_files) = checker.finish();
@@ -118,7 +145,7 @@ pub(super) fn build(
 
     let mut games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     name_games(vault.id(), &games, &mut files);
-    let records = Records::load(&places, target, &rules)?;
+    let records = Records::load(&places, target, &rules, Some(read))?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
     drop(destination);
@@ -145,11 +172,13 @@ pub(super) fn build(
         blockers,
         request,
         gone: Vec::new(),
+        gone_apps: Vec::new(),
         added: Vec::new(),
         changed: Vec::new(),
         game_lists,
         kept_in_lists: HashMap::new(),
         switch: None,
+        unnoted: 0,
     };
     let titles = titles.into_iter().map(|note| {
         let path = note.path.unwrap_or_default();
@@ -162,23 +191,49 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
-    update::compare(vault, &mut plan, &records, progress)?;
-    plan.notices.extend(update::notice(&plan));
-    game_lists::add(vault, &mut plan, &records, &rules, &all_lists, progress)?;
-    plan.notices.extend(consoles::elsewhere(&plan));
-    // A game list alone can name games that an earlier export left there. One that would name
-    // none is nothing to export.
-    let names_games = |file: &PlannedFile| {
-        let list = plan.game_lists.iter().find(|list| list.path.as_ref() == Some(&file.path));
-        file.what == What::GameList
-            && matches!(file.state, State::New | State::Updated | State::Identical)
-            && list.is_some_and(|list| list.entries > 0)
-    };
-    if plan.included().next().is_none() && !plan.files.iter().any(names_games) {
-        plan.blockers.push(Blocker::NothingChosen);
+    Ok(Drafted { plan, records, rules, all_lists })
+}
+
+/// Compares the plans of the apps at one destination with what the app left there, and adds the
+/// person's game lists.
+pub(super) fn finish(
+    vault: &Vault,
+    drafted: &mut [Drafted],
+    progress: &dyn Progress,
+) -> Result<()> {
+    let mut all =
+        update::AllPlans::of(vault, &drafted.iter().map(|one| &one.plan).collect::<Vec<_>>());
+    for at in 0..drafted.len() {
+        let (before, rest) = drafted.split_at_mut(at);
+        let (one, after) = rest.split_first_mut().expect("a plan at each position");
+        let others: Vec<&Plan> = before.iter().chain(after.iter()).map(|one| &one.plan).collect();
+        update::compare(vault, &mut one.plan, &one.records, &others, &mut all, progress)?;
     }
-    plan.blockers.extend(full_drives(&plan));
-    Ok(plan)
+    // An update removes these, so no list may name them.
+    let all = drafted.iter().flat_map(|one| &one.plan.gone);
+    let removed: HashSet<i64> = all.filter(|game| game.remove).map(|game| game.release).collect();
+    for Drafted { plan, records, rules, all_lists } in drafted.iter_mut() {
+        game_lists::add(vault, plan, records, rules, all_lists, &removed, progress)?;
+        let identical = plan.files.iter().filter(|file| file.state == State::Identical);
+        let unnoted = identical.filter_map(|file| records.newest(&file.path));
+        plan.unnoted = unnoted.filter(|entry| !records.serves(entry)).count();
+        plan.notices.extend(consoles::elsewhere(plan));
+        // A game list alone can name games that an earlier export left there. One that would
+        // name none is nothing to export.
+        let names_games = |file: &PlannedFile| {
+            let list = plan.game_lists.iter().find(|list| list.path.as_ref() == Some(&file.path));
+            file.what == What::GameList
+                && matches!(file.state, State::New | State::Updated | State::Identical)
+                && list.is_some_and(|list| list.entries > 0)
+        };
+        if plan.included().next().is_none() && !plan.files.iter().any(names_games) {
+            plan.blockers.push(Blocker::NothingChosen);
+        }
+    }
+    for (at, blocker) in full_drives(&drafted.iter().map(|one| &one.plan).collect::<Vec<_>>()) {
+        drafted[at].plan.blockers.push(blocker);
+    }
+    Ok(())
 }
 
 /// What is inside the arcade archives, when there is a list to compare them with.
@@ -410,19 +465,31 @@ pub(super) fn present_games(plan: &Plan, is_there: impl Fn(usize) -> bool) -> Ve
     entries
 }
 
-/// The drives without enough room. Two places on one drive share what is free there.
-fn full_drives(plan: &Plan) -> Vec<Blocker> {
-    let full = plan.first_on_drive().filter_map(|first| {
-        let on = &plan.drives[first];
-        let missing = needed(plan, |file| plan.drive(file) == first).checked_sub(on.space.free)?;
-        let folder = (plan.drives.len() > 1).then(|| on.identity.path.clone());
-        (missing > 0).then_some(Blocker::Space { missing, folder })
+/// The drives without enough room, each with the position of the first plan on it. Two places
+/// on one drive share what is free there, and so do the apps at one destination.
+fn full_drives(plans: &[&Plan]) -> Vec<(usize, Blocker)> {
+    let mut drives: Vec<(usize, &OnDrive, u64)> = Vec::new();
+    for (at, plan) in plans.iter().enumerate() {
+        for first in plan.first_on_drive() {
+            let on = &plan.drives[first];
+            let need = needed(plan, |file| plan.drive(file) == first);
+            let volume = &on.identity.volume;
+            match drives.iter_mut().find(|(_, known, _)| known.identity.volume == *volume) {
+                Some((_, _, all)) => *all += need,
+                None => drives.push((at, on, need)),
+            }
+        }
+    }
+    let full = drives.into_iter().filter_map(|(at, on, need)| {
+        let missing = need.checked_sub(on.space.free).filter(|missing| *missing > 0)?;
+        let folder = (plans[at].drives.len() > 1).then(|| on.identity.path.clone());
+        Some((at, Blocker::Space { missing, folder }))
     });
     full.collect()
 }
 
 /// Room for the new files, and for one copy at a time while its older version is still there.
-fn needed(plan: &Plan, is_here: impl Fn(&PlannedFile) -> bool) -> u64 {
+pub(super) fn needed(plan: &Plan, is_here: impl Fn(&PlannedFile) -> bool) -> u64 {
     let written = || plan.files.iter().filter(|file| plan.is_written(file) && is_here(file));
     let new = |file: &PlannedFile| plan.on_drive(file, file.size);
     let old = |file: &PlannedFile| plan.on_drive(file, file.old_size);

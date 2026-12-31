@@ -1,4 +1,3 @@
-use super::request as request_of;
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
@@ -71,7 +70,7 @@ fn add(vault: &Vault, title: &str) -> i64 {
 impl Card {
     /// The update with a yes for removing these games.
     fn request(&self, remove: &[i64]) -> Request {
-        let mut request = request(&self.vault, self.destination).unwrap();
+        let mut request = request_of(&self.vault, self.destination).unwrap();
         request.update.as_mut().unwrap().remove = remove.to_vec();
         request
     }
@@ -93,6 +92,12 @@ impl Card {
     fn record(&self) -> String {
         fs::read_to_string(self.card.join(RECORD)).unwrap()
     }
+}
+
+/// The update of a destination with one app.
+fn request_of(vault: &Vault, destination: i64) -> Result<Request> {
+    let [app] = <[Request; 1]>::try_from(requests(vault, destination)?).unwrap();
+    Ok(app)
 }
 
 /// The titles of the games at these positions.
@@ -378,7 +383,9 @@ fn destination_update_removes_a_file_only_while_its_line_is_for_the_games_that_g
     // Since the plan, a chosen game's file came to the same name, where case doesn't count.
     fixtures::write(&card.card, KITE, b"another game");
     let sha256 = crate::hash::sha256_of(b"another game");
-    append(&card, &format!("{sha256}\t12\t0\t\t{}\tROMs/gba/KITE.gba", game_of(&card, ORBIT)));
+    let line =
+        format!("{sha256}\t12\t0\t\t{}\tes-de-linux\tROMs/gba/KITE.gba", game_of(&card, ORBIT));
+    append(&card, &line);
     let (_, report) = write(&card.vault, plan, &()).unwrap();
     assert_eq!(fs::read(card.card.join(KITE)).unwrap(), b"another game");
     assert!(report.skipped.iter().any(|item| item.path.as_deref() == Some(KITE)));
@@ -476,18 +483,6 @@ fn destination_update_counts_a_game_at_a_new_place_as_changed_and_offers_its_old
 }
 
 #[test]
-fn destination_update_refuses_a_destination_with_several_apps() {
-    let card = remembered("es-de-linux");
-    let found = card.vault.catalog.destination(card.destination).unwrap();
-    let other = Request { target: "retroarch-linux".into(), ..found.apps[0].clone() };
-    let apps = [found.apps[0].clone(), other];
-    let place = card.card.with_file_name("other");
-    let catalog = &card.vault.catalog;
-    let id = catalog.add_destination("Two", &found.volume, &place, None, &apps, &found.choice);
-    assert!(matches!(request(&card.vault, id.unwrap()), Err(Error::Refused(_))));
-}
-
-#[test]
 fn destination_update_keeps_a_file_that_a_chosen_game_shares() {
     let card = remembered("es-de-linux");
     card.leave_out(card.kite);
@@ -507,7 +502,7 @@ fn destination_update_keeps_the_files_of_no_game() {
     let card = remembered("es-de-linux");
     card.leave_out(card.kite);
     fixtures::write(&card.card, BIOS, b"bios");
-    append(&card, &format!("{}\t4\t0\t\t\t{BIOS}", crate::hash::sha256_of(b"bios")));
+    append(&card, &format!("{}\t4\t0\t\t\t\t{BIOS}", crate::hash::sha256_of(b"bios")));
     let plan = card.plan(&[card.kite]);
     assert_eq!(plan.removed(), BTreeSet::from([KITE, KITE_COVER]));
     write(&card.vault, plan, &()).unwrap();

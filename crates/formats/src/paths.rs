@@ -54,6 +54,23 @@ pub fn resolve(folder: &str, reference: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Whether a path can come from a pattern such as `roms/{folder}/images/{stem}-thumb.{ext}`.
+pub fn fits(pattern: &str, path: &str) -> bool {
+    let mut fixed = pattern.split('{').map(|part| part.split_once('}').map_or(part, |p| p.1));
+    let Some(mut rest) = fixed.next().and_then(|start| path.strip_prefix(start)) else {
+        return false;
+    };
+    let all = fixed.all(|part| match rest.rfind(part) {
+        // `{stem}` can itself contain the next fixed part, so take the last one that is left.
+        Some(at) if !part.is_empty() => {
+            rest = &rest[at + part.len()..];
+            true
+        }
+        _ => part.is_empty(),
+    });
+    all && (rest.is_empty() || pattern.ends_with('}'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +94,17 @@ mod tests {
             ("nes/Orbit.v1", "Orbit.v1")
         );
         assert_eq!(extension("nes/Orbit.v1.NES"), "nes");
+    }
+
+    #[test]
+    fn a_path_fits_a_pattern_only_to_its_end() {
+        let list = ".config/retroarch/playlists/{libretro}.lpl";
+        assert!(fits(list, ".config/retroarch/playlists/Sony - PlayStation.lpl"));
+        assert!(!fits(list, ".config/retroarch/playlists/Sony - PlayStation.lpl.bak"));
+        assert!(!fits(list, ".config/retroarch/thumbnails/Kite.png"));
+        assert!(fits(
+            "roms/{folder}/images/{stem}-thumb.{ext}",
+            "roms/gba/images/a-thumb-thumb.png"
+        ));
     }
 }

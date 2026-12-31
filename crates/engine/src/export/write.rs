@@ -140,7 +140,7 @@ impl<'a> Writer<'a> {
     ) -> Result<Self> {
         let rules = plan.drives.iter().map(|on| place::name_rules(&on.file_system, &plan.target));
         let rules: Vec<_> = rules.collect();
-        let mut records = Records::load(&plan.places, &plan.target, &rules)?;
+        let mut records = Records::load(&plan.places, &plan.target, &rules, None)?;
         let before = records.token().map(String::from);
         let token = stored.token.as_deref();
         // A remembered destination goes on being the card that was exported to. The vault notes
@@ -149,6 +149,10 @@ impl<'a> Writer<'a> {
         if let (Some(before), Some(token)) = (before, token) {
             vault.catalog.pass_token(&before, token)?;
         }
+        // The files that are there already are this app's, too. Opening the record saves that, so
+        // a stop from here on can't let another app take them away.
+        let identical = plan.files.iter().filter(|file| file.state == State::Identical);
+        identical.for_each(|file| records.note_app(&file.path));
         records.open(vault.id(), token)?;
         let is_there = |file: &PlannedFile| match file.state {
             State::Excluded => false,
@@ -400,7 +404,10 @@ impl<'a> Writer<'a> {
                         all_there = false;
                     }
                 }
-                State::Identical => _ = written.insert(list.path),
+                State::Identical => {
+                    self.records.note_app(&list.path);
+                    written.insert(list.path);
+                }
                 State::Conflicting => {}
             }
         }
@@ -450,6 +457,7 @@ impl<'a> Writer<'a> {
         let mut ours = Vec::new();
         for file in files {
             if file.state == State::Identical {
+                self.records.note_app(&file.path);
                 ours.push(file);
             } else if self.plan.is_written(&file) {
                 let kept = match file.state {
@@ -547,6 +555,19 @@ impl<'a> Writer<'a> {
                         reason,
                     });
                 }
+            }
+        }
+        for app in self.plan.gone_apps.iter().filter(|app| app.remove) {
+            if let Some(path) = app.files.iter().find(|path| done.contains(*path)) {
+                let text = format!(
+                    "{} is no longer at the destination, so its files were removed.",
+                    app.name
+                );
+                report.notes.push((self.plan.places.shown(path), text));
+            }
+            for path in &app.changed {
+                let path = Some(self.plan.places.shown(path));
+                report.skipped.push(Item { title: None, path, reason: Reason::ChangedThere });
             }
         }
         for game in self.plan.gone.iter().filter(|game| game.remove) {

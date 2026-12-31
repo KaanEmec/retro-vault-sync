@@ -1,5 +1,6 @@
 //! Gives every file its path at the destination.
 
+use super::apps::{self, OtherApps};
 use super::gather::Draft;
 use super::layout::{self, split_type};
 use super::media::{Choice, expected_size, is_picture, paths};
@@ -31,6 +32,8 @@ pub(super) struct Assigner<'a> {
     taken: HashMap<String, (String, String)>,
     /// Folders above the files in `taken`.
     folders: HashSet<String>,
+    /// What the apps before this one at the destination put there.
+    others: &'a OtherApps,
 }
 
 /// A picture that may be there under another file type.
@@ -48,9 +51,10 @@ impl<'a> Assigner<'a> {
         target: &'a Target,
         there: (&'a Places, &'a [OnDrive]),
         rules: &'a [FileSystem],
+        others: &'a OtherApps,
     ) -> Self {
         let (taken, folders) = (HashMap::new(), HashSet::new());
-        Assigner { vault, target, there, rules, taken, folders }
+        Assigner { vault, target, there, rules, taken, folders, others }
     }
 
     fn fits(&self, file: &PlannedFile) -> bool {
@@ -85,7 +89,9 @@ impl<'a> Assigner<'a> {
                 let range = start..start + count;
                 start = range.end;
                 let is_refused = range.clone().any(|at| refused.contains(&at));
-                draft.game.excluded = if is_refused {
+                draft.game.excluded = if self.adopt(index, draft, files) {
+                    None
+                } else if is_refused {
                     Some(Reason::NameRefused)
                 } else {
                     let (old, new) = (&planned[range.clone()], &names.paths[range]);
@@ -95,6 +101,38 @@ impl<'a> Assigner<'a> {
             lost_names.push(lost);
         }
         Ok(lost_names)
+    }
+
+    /// Takes the copy of a game on several files that an app before this one put in the same
+    /// console's folder, when this launcher starts each game by its whole path. Then both apps
+    /// share it, whatever the names that this launcher would give it.
+    fn adopt(&mut self, index: usize, draft: &mut Draft, files: &mut Vec<PlannedFile>) -> bool {
+        if !apps::by_whole_path(self.target) {
+            return false;
+        }
+        let Some((entry, copy)) = self.others.copy_of(draft.game.release) else { return false };
+        let base = place(self.target, &self.target.roms.path, &draft.game.listed);
+        let folder = format!("{}/", apps::whole(self.there.0, &base));
+        let below = |path: &str| path.strip_prefix(&folder).map(String::from);
+        let paths: Option<Vec<String>> = copy.iter().map(|file| below(&file.path)).collect();
+        let (Some(entry), Some(paths)) = (below(entry), paths) else { return false };
+        for (path, other) in paths.into_iter().zip(copy) {
+            let path = format!("{base}/{path}");
+            let file = PlannedFile {
+                size: other.size,
+                game: Some(index),
+                source: other.source.clone(),
+                made_from: other.made_from.clone(),
+                ..PlannedFile::new(&path, What::Game)
+            };
+            if self.take(&file, &draft.game.title) {
+                files.push(file);
+            } else {
+                draft.game.shared.push(file.path);
+            }
+        }
+        draft.game.listed.entry = entry;
+        true
     }
 
     /// `old` and `new` are the wanted and the final paths of the game's files, in the order of
@@ -299,8 +337,12 @@ impl<'a> Assigner<'a> {
         }
     }
 
-    /// The game whose other file already has this path.
+    /// The game or app whose other file already has this path.
     fn holder(&self, file: &PlannedFile) -> Option<String> {
+        let other_app = self.others.holder(self.there.0, &file.path, &file.made_from);
+        if let Some(app) = other_app {
+            return Some(app.to_string());
+        }
         let key = key(&file.path, self.rules);
         if self.folders.contains(&key) {
             return Some("A folder".into());

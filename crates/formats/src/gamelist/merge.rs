@@ -4,7 +4,7 @@ use super::dialect::{Value, is_absolute};
 use super::xml::{self, Element};
 use super::{Dialect, ListError, counting, path, text};
 use crate::model::{ExportGame, Field, MediaType};
-use crate::paths::file_stem;
+use crate::paths::{file_stem, fits};
 use crate::rules::Target;
 use crate::write::shown;
 use std::borrow::Cow;
@@ -85,22 +85,6 @@ fn slot<'a>(target: &'a Target, kind: MediaType, path: &str) -> Option<&'a str> 
     let mut slots = target.media.iter().filter(|slot| slot.from.contains(&kind));
     let first = slots.clone().next()?;
     Some(&slots.find(|slot| fits(&slot.path, path)).unwrap_or(first).name)
-}
-
-/// Whether a path can come from a pattern such as `roms/{folder}/images/{stem}-thumb.{ext}`.
-fn fits(pattern: &str, path: &str) -> bool {
-    let mut fixed = pattern.split('{').map(|part| part.split_once('}').map_or(part, |p| p.1));
-    let Some(mut rest) = fixed.next().and_then(|start| path.strip_prefix(start)) else {
-        return false;
-    };
-    fixed.all(|part| match rest.rfind(part) {
-        // `{stem}` can itself contain the next fixed part, so take the last one that is left.
-        Some(at) if !part.is_empty() => {
-            rest = &rest[at + part.len()..];
-            true
-        }
-        _ => part.is_empty(),
-    })
 }
 
 fn merge(

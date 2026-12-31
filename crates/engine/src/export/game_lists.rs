@@ -1,6 +1,7 @@
 //! The person's game lists at the destination: a file for each, which names the games that will
 //! be there, and the launcher's settings that show them.
 
+use super::apps::OtherApps;
 use super::assign::Assigner;
 use super::consoles;
 use super::gather::gather;
@@ -55,6 +56,7 @@ pub(super) fn add(
     records: &Records,
     rules: &[Vec<FileSystem>],
     all: &[(i64, String)],
+    removed: &HashSet<i64>,
     progress: &dyn Progress,
 ) -> Result<()> {
     left_behind(vault.id(), plan, records, all)?;
@@ -70,7 +72,7 @@ pub(super) fn add(
             Err(no) => list.why = Some(why_not(&target, no)),
         }
     }
-    plan.kept_in_lists = already_there(vault, plan, records, rules, progress)?;
+    plan.kept_in_lists = already_there(vault, plan, records, rules, removed, progress)?;
     plan.game_lists = missing(vault, plan, |index| !plan.files[index].is_blocked())?;
     let members = members(plan, |index| !plan.files[index].is_blocked());
     let lists: Vec<GameList> = members.iter().map(|(_, list)| list.clone()).collect();
@@ -193,12 +195,10 @@ fn already_there(
     plan: &Plan,
     records: &Records,
     rules: &[Vec<FileSystem>],
+    removed: &HashSet<i64>,
     progress: &dyn Progress,
 ) -> Result<HashMap<i64, ExportGame>> {
     let chosen: HashSet<i64> = plan.games.iter().map(|game| game.release).collect();
-    // An update removes these, so no list may name them.
-    let removed: HashSet<i64> =
-        plan.gone.iter().filter(|game| game.remove).map(|game| game.release).collect();
     let lists = plan.game_lists.iter().filter(|list| list.path.is_some());
     let ids = lists.flat_map(|list| &list.games).copied();
     let mut ids: Vec<i64> =
@@ -217,7 +217,7 @@ fn already_there(
     let version = plan.launcher_version.as_deref();
     consoles::settle(&mut drafts, &plan.places, target, version, &common, &mut Vec::new());
     let mut files = Vec::new();
-    Assigner::new(vault, target, (&plan.places, &plan.drives), &common)
+    Assigner::new(vault, target, (&plan.places, &plan.drives), &common, &OtherApps::default())
         .games(&mut drafts, &mut files)?;
     let games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     name_games(vault.id(), &games, &mut files);

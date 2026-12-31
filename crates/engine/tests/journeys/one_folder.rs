@@ -60,7 +60,9 @@ fn lines(root: &Path, folder: &Path, found: &mut Vec<String>) {
             let text = fs::read_to_string(&path).unwrap();
             let rows = text.lines().skip(1).map(|line| {
                 let cells: Vec<&str> = line.split('\t').collect();
-                let [sha256, size, _, made_from, games, path] = cells[..] else { panic!("{line}") };
+                let [sha256, size, _, made_from, games, _, path] = cells[..] else {
+                    panic!("{line}")
+                };
                 let of_picture = path.ends_with(".png");
                 let written = if of_picture { String::new() } else { format!("{sha256} {size}") };
                 // `<vault>/<game>/<time>`
