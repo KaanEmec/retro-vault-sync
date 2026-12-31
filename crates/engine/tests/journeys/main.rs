@@ -18,6 +18,7 @@ mod pegasus;
 mod promises;
 mod refused_folders;
 mod regional_covers;
+mod retroarch;
 mod retropie;
 mod romm;
 mod separate_folders;

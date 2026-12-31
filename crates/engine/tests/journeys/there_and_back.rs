@@ -93,6 +93,14 @@ pub fn library(home: &std::path::Path) {
 
 /// What the device leaves on its card before the first export, by product.
 fn device_files(target: &Target) -> &'static [&'static str] {
+    match target.id.as_str() {
+        "retroarch-windows" => return &["retroarch.exe", "retroarch.cfg"],
+        "retroarch-linux" => return &[".config/retroarch/retroarch.cfg"],
+        "retroarch-flatpak" => {
+            return &[".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"];
+        }
+        _ => {}
+    }
     match target.product.as_str() {
         "es-de" => &["ES-DE/settings/es_settings.xml", "ES-DE/gamelists/"],
         "emudeck" => &[
@@ -123,6 +131,8 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "minui" => &[".system/rg35xx/paks/"],
         "nextui" => &[".userdata/shared/game_logs.sqlite"],
         "muos" => &["MUOS/info/catalogue/"],
+        "lakka" => &["savefiles/", "savestates/", "remappings/"],
+        "ludo" => &[".local/share/ludo/playlists/"],
         "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
         "pegasus" => &["pegasus-frontend/settings.txt"],
         "cannoli" => &["Config/cannoli.db"],
@@ -213,7 +223,8 @@ fn there_and_back(vault: &Vault, target: &str) {
     let report = export(vault, &request(vault, id, card));
     let before = Snapshot::take(card);
     let (_dir, other) = new_vault();
-    let source = read(card, None);
+    // RetroArch names the folders as the device sees them. The suggestion is the answer.
+    let source = read_answering(card);
     // ArkOS and dArkOS look the same.
     let is_known = detect(card).iter().any(|found| found.product == target.product);
     assert!(is_known, "{id} isn't recognised");
@@ -228,7 +239,11 @@ fn there_and_back(vault: &Vault, target: &str) {
         let same =
             |other: &Release| other.system == game.system && content(other) == content(&game);
         let at = back.iter().position(same);
-        let theirs = back.remove(at.unwrap_or_else(|| panic!("{id}: no {}", game.title())));
+        let mut theirs = back.remove(at.unwrap_or_else(|| panic!("{id}: no {}", game.title())));
+        if *id == "ludo" {
+            // Its one picture is in the folder for screenshots, and the export put the cover there.
+            theirs.media.iter_mut().for_each(|media| media.kind = MediaType::Cover);
+        }
         compare(target, &game, &theirs, &mut lost);
         let main = |vault, game| {
             let all = pictures(vault, game).into_iter();
@@ -320,6 +335,15 @@ const HANDHELDS: [&str; 9] = [
     "anbernic-stock",
 ];
 const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
+const RETROARCH: [&str; 7] = [
+    "retroarch-windows",
+    "retroarch-macos",
+    "retroarch-linux",
+    "retroarch-flatpak",
+    "retroarch-android",
+    "lakka",
+    "ludo",
+];
 const ANDROID_LAUNCHERS: [&str; 1] = ["daijisho"];
 const PEGASUS: [&str; 2] = ["pegasus", "pegasus-android"];
 
@@ -345,6 +369,13 @@ fn the_minui_family_muos_and_plain_folders_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn retroarch_lakka_and_ludo_lose_only_what_the_report_names() {
+    // Ludo keeps the `"` of a title in the name of its picture, which no Windows drive can hold.
+    let targets = if cfg!(windows) { &RETROARCH[..6] } else { &RETROARCH[..] };
+    all_there_and_back(targets);
+}
+
+#[test]
 fn android_launchers_lose_only_what_the_report_names() {
     all_there_and_back(&ANDROID_LAUNCHERS);
 }
@@ -356,7 +387,7 @@ fn pegasus_loses_only_what_the_report_names() {
 
 #[test]
 fn every_target_is_read_back_or_has_no_reader_yet() {
-    let tried = [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &PEGASUS];
+    let tried = [&ES_DE[..], &EMULATION_STATION, &HANDHELDS, &MINUI_AND_MUOS, &RETROARCH, &PEGASUS];
     let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders"]].concat();
     for target in rules::all() {
         let is_tried = tried.contains(&target.id.as_str());

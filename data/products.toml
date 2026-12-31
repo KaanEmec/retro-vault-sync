@@ -184,21 +184,6 @@ all = ["config/loginusers.vdf"]
 id = "romm"
 name = "RomM"
 
-# Most firmware ships RetroArch as its player, often with empty playlists.
-[[product]]
-id = "retroarch"
-name = "RetroArch"
-inside = [
-  "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
-  "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
-  "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
-  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
-  "launchbox",
-]
-
-[[product.sign]]
-all = ["retroarch.cfg", "playlists/*.lpl"]
-
 [[product]]
 id = "es-de-roms"
 name = "ES-DE games folder without its settings"
@@ -248,6 +233,29 @@ all = ["game_dirs.txt", "settings.txt"]
 id = "daijisho"
 name = "Daijisho"
 sign = []
+
+# Most firmware ships RetroArch as its player, often with empty playlists. Pegasus and
+# Daijisho start it too, and their lists say more than its playlists. So on a card with one of
+# them, RetroArch comes second.
+[[product]]
+id = "retroarch"
+name = "RetroArch"
+inside = [
+  "retrobat", "recalbox", "knulli", "batocera", "retropie", "retrodeck", "emudeck",
+  "minui", "nextui", "myminui", "pakui", "muos", "allium", "spruceos", "onion", "crossmix",
+  "trimui", "miyoo-stock", "koriki", "garlicos", "anbernic-stock",
+  "arkos", "darkos", "amberelec", "rocknix", "emuelec", "autobleem", "project-eris", "lakka",
+  "launchbox",
+]
+
+[[product.sign]]
+all = ["retroarch.cfg", "playlists/*.lpl"]
+
+# Its signs are in `data/rules/ludo.toml`. It stands here so that ES-DE and RetroArch in the same
+# home folder go before it.
+[[product]]
+id = "ludo"
+name = "Ludo"
 
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.

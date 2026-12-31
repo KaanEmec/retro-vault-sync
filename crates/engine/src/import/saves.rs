@@ -67,6 +67,7 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
     let mut folders: Vec<PathBuf> = rules::all()
         .iter()
         .filter(|target| target.product == found.product)
+        .filter(|target| found.targets.is_empty() || found.targets.contains(&target.id))
         .flat_map(|target| &target.saves)
         // In a games folder saves lie beside the games, and the scan has seen them.
         .filter(|folder| !folder.contains('{'))
