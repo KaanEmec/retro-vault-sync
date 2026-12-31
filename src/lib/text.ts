@@ -1500,6 +1500,7 @@ export const text = {
     empty: 'No copies of saves yet. Updates of a remembered destination and imports bring them.',
     from: (place: string, date: string) => `From ${place} · ${date}`,
     newest: 'Newest',
+    inVault: (path: string) => `In the vault: ${path}`,
     question: 'Asked in Needs attention',
     kinds: { save: 'Save', state: 'Save state' } as Record<SaveKind, string>,
     remove: (name: string) => `Remove ${name}`,

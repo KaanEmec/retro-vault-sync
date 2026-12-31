@@ -260,7 +260,7 @@ pub fn files_in(folder: &Path, below: &str, progress: &dyn Progress) -> Result<L
                 if may_be_save() {
                     looked.links.insert(path);
                 }
-            } else if !is_no_save(&path) {
+            } else if kind.is_file() && !is_no_save(&path) {
                 match entry.metadata() {
                     Ok(about) if is_save(&path, about.len()) => {
                         let (shown, path) = (path.clone(), entry.path());

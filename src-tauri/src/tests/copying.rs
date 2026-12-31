@@ -667,6 +667,8 @@ fn a_save_put_back_to_an_older_copy_is_a_question_in_needs_attention() {
             .text
             .starts_with(save.file_name().unwrap().to_str().unwrap())
     );
+    // A much smaller save is told from the one that was played.
+    assert!(question.incoming.text.ends_with(", 7 bytes"), "{}", question.incoming.text);
     super::shapes::check("Question", question);
 
     let accept = crate::attention::Answer::Accept;

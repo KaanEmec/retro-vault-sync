@@ -342,9 +342,10 @@ fn question(
         Proposal::Save { copy } => {
             let side = |copy: &SaveCopy| QuestionSide {
                 text: format!(
-                    "{}, {}",
+                    "{}, {}, {} bytes",
                     copy.name,
-                    &copy.brought_at[..10.min(copy.brought_at.len())]
+                    &copy.brought_at[..10.min(copy.brought_at.len())],
+                    copy.size
                 ),
                 field: None,
                 file_id: None,

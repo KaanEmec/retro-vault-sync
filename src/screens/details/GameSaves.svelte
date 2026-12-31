@@ -43,7 +43,9 @@
               </small>
               <small>{t.from(copy.cameFrom, date(copy.broughtAt))}</small>
               {#if copy.asked}<small class="warn">{t.question}</small>{/if}
-              <small class="mono">{copy.path}</small>
+              <!-- Two emulators can keep a save each, and only the folder tells them apart. -->
+              <small class="mono">{copy.foundAt}</small>
+              <small class="mono">{t.inVault(copy.path)}</small>
             </div>
             <Button kind="link" title={t.removeText} onclick={() => (asking = copy)}>
               {t.remove(copy.name)}

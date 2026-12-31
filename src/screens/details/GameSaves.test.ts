@@ -10,12 +10,12 @@ const copy = (id: number, cameFrom: string, newest: boolean, asked = false): Sav
   system: 'snes',
   kind: 'save',
   name: `Alpine Run ${id}.srm`,
-  foundAt: '.config/retroarch/saves/Alpine Run.srm',
+  foundAt: `.config/retroarch/saves/${id === 2 ? 'mGBA' : 'gpSP'}/Alpine Run.srm`,
   cameFrom,
   broughtAt: '2026-12-30T10:00:00Z',
   backup: id,
   size: 8192,
-  path: `saves/snes/21/${id}/Alpine Run.srm`,
+  path: `saves/${id}a/${id}a`,
   newest,
   asked,
 })
@@ -39,6 +39,8 @@ test('Game details lists the copies of a game’s saves, and one is removed with
   expect(within(panel()).getByText('Save · 8 KB · Newest')).toBeVisible()
   expect(within(panel()).getByText('Asked in Needs attention')).toBeVisible()
   expect(within(panel()).getByText(/^From Deck ·/)).toBeVisible()
+  expect(within(panel()).getByText('.config/retroarch/saves/mGBA/Alpine Run.srm')).toBeVisible()
+  expect(within(panel()).getByText('In the vault: saves/2a/2a')).toBeVisible()
 
   // Asked first: Keep it changes nothing.
   within(panel()).getByRole('button', { name: 'Remove Alpine Run 2.srm' }).focus()
