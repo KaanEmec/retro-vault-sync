@@ -369,10 +369,9 @@ fn files(folder: &Path) -> Vec<String> {
 fn attract_mode_keeps_the_names_that_a_person_wrote_in_capitals() {
     let (_dir, vault) = filled();
     let card = tempdir().unwrap();
-    let list = b"#Name;Title;Emulator\nOrbit (World) (Rev 1);My Orbit;GBA;;1998\n";
     let theirs: Files = &[
         ("attract.cfg", b"display GBA\n\tlayout Moss\n\tromlist GBA\n"),
-        ("romlists/GBA.txt", list),
+        ("romlists/GBA.txt", b"#Name;Title;Emulator\nOrbit (World) (Rev 1);My Orbit;GBA;;1998\n"),
         ("romlists/GBA.tag", b"Orbit (World) (Rev 1);GBA\n"),
         ("emulators/GBA.cfg", b"executable mgba\nrompath roms/gba\nromext .gba\n"),
     ];
