@@ -276,7 +276,7 @@ fn cannoli_games_in_another_folder_are_read_there_or_asked_for() {
     assert!(note.text.contains("/storage/emulated/0/Cannoli/Games"));
 }
 
-/// MinUI compares the exact file name, and of two lines NextUI's own reader took this one.
+/// The MinUI family compares the exact file name.
 #[test]
 fn a_space_after_the_file_name_makes_a_line_for_no_game_of_minui() {
     let folder = "Roms/Game Boy Advance (GBA)";
