@@ -50,20 +50,20 @@ colecovision	ColecoVision					ColecoVision				None. The person chooses the emula
 colortvgame	Nintendo Color TV-Game					Nintendo Color TV-Game				None. The person chooses the emulator of each system.	
 commanderx16	Commander X16					Commander X16				None. The person chooses the emulator of each system.	
 cps1	Capcom Play System					Capcom Play System				None. The person chooses the emulator of each system.	
-cps2	Capcom Play System II	Capcom Play System 2				Capcom Play System II				None. The person chooses the emulator of each system.	
-cps3	Capcom Play System III	Capcom Play System 3				Capcom Play System III				None. The person chooses the emulator of each system.	
+cps2	Capcom Play System II					Capcom Play System II				None. The person chooses the emulator of each system.	Capcom Play System 2
+cps3	Capcom Play System III					Capcom Play System III				None. The person chooses the emulator of each system.	Capcom Play System 3
 crvision	VTech CreatiVision					VTech CreatiVision				None. The person chooses the emulator of each system.	
 ctvboy	Compact Vision TV Boy					Compact Vision TV Boy				None. The person chooses the emulator of each system.	
 daphne	Daphne					Daphne				None. The person chooses the emulator of each system.	
 dice	DICE					DICE				None. The person chooses the emulator of each system.	
 doom	Doom					Doom				None. The person chooses the emulator of each system.	
-dos	Microsoft MS-DOS	DOS				Microsoft MS-DOS				None. The person chooses the emulator of each system.	
+dos	Microsoft MS-DOS					Microsoft MS-DOS				None. The person chooses the emulator of each system.	DOS
 dragon32	Dragon Data Dragon					Dragon Data Dragon				None. The person chooses the emulator of each system.	
 dreamcast	Sega Dreamcast					Sega Dreamcast				None. The person chooses the emulator of each system.	
 easyrpg	RPG Maker 2000 and 2003					RPG Maker 2000 and 2003				None. The person chooses the emulator of each system.	
 electron	Acorn Electron					Acorn Electron				None. The person chooses the emulator of each system.	
 enterprise	Enterprise 64 and 128					Enterprise 64 and 128				None. The person chooses the emulator of each system.	
-fbneo	Final Burn Alpha	FinalBurn Neo				Final Burn Alpha				None. The person chooses the emulator of each system.	
+fbneo	Final Burn Alpha					Final Burn Alpha				None. The person chooses the emulator of each system.	FinalBurn Neo
 fds	Nintendo Famicom Disk System					Nintendo Famicom Disk System				None. The person chooses the emulator of each system.	
 flash	Flash Games					Flash Games				None. The person chooses the emulator of each system.	
 fm7	Fujitsu FM-7					Fujitsu FM-7				None. The person chooses the emulator of each system.	
@@ -105,9 +105,9 @@ lowresnx	LowRes NX					LowRes NX				None. The person chooses the emulator of eac
 lutro	Lutro					Lutro				None. The person chooses the emulator of each system.	
 macintosh	Apple Macintosh					Apple Macintosh				None. The person chooses the emulator of each system.	
 mame	MAME					MAME				None. The person chooses the emulator of each system.	
-mastersystem	Sega Master System	Sega Mark III				Sega Master System				None. The person chooses the emulator of each system.	
+mastersystem	Sega Master System					Sega Master System				None. The person chooses the emulator of each system.	Sega Mark III
 mc10	Tandy MC-10					Tandy MC-10				None. The person chooses the emulator of each system.	
-megadrive	Sega Genesis	Sega Mega Drive				Sega Genesis				None. The person chooses the emulator of each system.	
+megadrive	Sega Genesis					Sega Genesis				None. The person chooses the emulator of each system.	Sega Mega Drive
 megaduck	Creatronic Mega Duck					Creatronic Mega Duck				None. The person chooses the emulator of each system.	
 microvsn	Milton Bradley MicroVision					Milton Bradley MicroVision				None. The person chooses the emulator of each system.	
 microw8	MicroW8					MicroW8				None. The person chooses the emulator of each system.	
@@ -142,11 +142,11 @@ native32	Sunplus Native 32					Sunplus Native 32				None. The person chooses the
 nds	Nintendo DS					Nintendo DS				None. The person chooses the emulator of each system.	
 neogeo	SNK Neo Geo	SNK Neo Geo AES,SNK Neo Geo MVS				SNK Neo Geo				None. The person chooses the emulator of each system.	
 neogeocd	SNK Neo Geo CD					SNK Neo Geo CD				None. The person chooses the emulator of each system.	
-nes	Nintendo Entertainment System	Nintendo Famicom				Nintendo Entertainment System				None. The person chooses the emulator of each system.	
+nes	Nintendo Entertainment System					Nintendo Entertainment System				None. The person chooses the emulator of each system.	Nintendo Famicom
 ngage	Nokia N-Gage					Nokia N-Gage				None. The person chooses the emulator of each system.	
 ngp	SNK Neo Geo Pocket					SNK Neo Geo Pocket				None. The person chooses the emulator of each system.	
 ngpc	SNK Neo Geo Pocket Color					SNK Neo Geo Pocket Color				None. The person chooses the emulator of each system.	
-odyssey2	Magnavox Odyssey 2	Philips Videopac				Magnavox Odyssey 2				None. The person chooses the emulator of each system.	
+odyssey2	Magnavox Odyssey 2					Magnavox Odyssey 2				None. The person chooses the emulator of each system.	Philips Videopac
 onscripter	ONScripter					ONScripter				None. The person chooses the emulator of each system.	
 openbor	OpenBOR					OpenBOR				None. The person chooses the emulator of each system.	
 oric	Tangerine Oric					Tangerine Oric				None. The person chooses the emulator of each system.	
@@ -156,8 +156,8 @@ pc60	NEC PC-6000					NEC PC-6000				None. The person chooses the emulator of eac
 pc88	NEC PC-8801					NEC PC-8801				None. The person chooses the emulator of each system.	
 pc98	NEC PC-9801					NEC PC-9801				None. The person chooses the emulator of each system.	
 pcarcade	Arcade PC					Arcade PC				None. The person chooses the emulator of each system.	
-pcengine	NEC TurboGrafx-16	NEC PC Engine				NEC TurboGrafx-16				None. The person chooses the emulator of each system.	
-pcenginecd	NEC TurboGrafx-CD	NEC PC Engine-CD				NEC TurboGrafx-CD				None. The person chooses the emulator of each system.	
+pcengine	NEC TurboGrafx-16					NEC TurboGrafx-16				None. The person chooses the emulator of each system.	NEC PC Engine
+pcenginecd	NEC TurboGrafx-CD					NEC TurboGrafx-CD				None. The person chooses the emulator of each system.	NEC PC Engine-CD
 pcfx	NEC PC-FX					NEC PC-FX				None. The person chooses the emulator of each system.	
 pcw	Amstrad PCW					Amstrad PCW				None. The person chooses the emulator of each system.	
 pdp1	DEC PDP-1					DEC PDP-1				None. The person chooses the emulator of each system.	
@@ -184,25 +184,25 @@ pyxel	Pyxel					Pyxel				None. The person chooses the emulator of each system.
 quake	Quake					Quake				None. The person chooses the emulator of each system.	
 rx78	Bandai Gundam RX-78					Bandai Gundam RX-78				None. The person chooses the emulator of each system.	
 samcoupe	MGT Sam Coupe					MGT Sam Coupe				None. The person chooses the emulator of each system.	
-satellaview	Nintendo Satellaview	Nintendo BS-X Satellaview				Nintendo Satellaview				None. The person chooses the emulator of each system.	
+satellaview	Nintendo Satellaview					Nintendo Satellaview				None. The person chooses the emulator of each system.	Nintendo BS-X Satellaview
 saturn	Sega Saturn	Sega Saturn Japan				Sega Saturn				None. The person chooses the emulator of each system.	
 sc3000	Sega SC-3000					Sega SC-3000				None. The person chooses the emulator of each system.	
 scummvm	ScummVM					ScummVM				None. The person chooses the emulator of each system.	
 scv	Epoch Super Cassette Vision					Epoch Super Cassette Vision				None. The person chooses the emulator of each system.	
-sega32x	Sega 32X	Sega Mega Drive 32X				Sega 32X				None. The person chooses the emulator of each system.	
+sega32x	Sega 32X					Sega 32X				None. The person chooses the emulator of each system.	Sega Mega Drive 32X
 segaai	Sega AI Computer					Sega AI Computer				None. The person chooses the emulator of each system.	
-segacd	Sega CD	Sega Mega-CD				Sega CD				None. The person chooses the emulator of each system.	
+segacd	Sega CD					Sega CD				None. The person chooses the emulator of each system.	Sega Mega-CD
 segapico	Sega Pico					Sega Pico				None. The person chooses the emulator of each system.	
 sg-1000	Sega SG-1000					Sega SG-1000				None. The person chooses the emulator of each system.	
 sgb	Nintendo Super Game Boy					Nintendo Super Game Boy				None. The person chooses the emulator of each system.	
 singe	Singe LaserDisc Games					Singe LaserDisc Games				None. The person chooses the emulator of each system.	
-snes	Super Nintendo Entertainment System	Nintendo Super Famicom				Super Nintendo Entertainment System				None. The person chooses the emulator of each system.	
+snes	Super Nintendo Entertainment System					Super Nintendo Entertainment System				None. The person chooses the emulator of each system.	Nintendo Super Famicom
 socrates	VTech Socrates					VTech Socrates				None. The person chooses the emulator of each system.	
 solarus	Solarus					Solarus				None. The person chooses the emulator of each system.	
 spectravideo	Spectravideo					Spectravideo				None. The person chooses the emulator of each system.	
 studio2	RCA Studio II					RCA Studio II				None. The person chooses the emulator of each system.	
 stv	Sega ST-V					Sega ST-V				None. The person chooses the emulator of each system.	
-sufami	Nintendo Sufami Turbo	Bandai Sufami Turbo				Nintendo Sufami Turbo				None. The person chooses the emulator of each system.	
+sufami	Nintendo Sufami Turbo					Nintendo Sufami Turbo				None. The person chooses the emulator of each system.	Bandai Sufami Turbo
 supergrafx	NEC SuperGrafx					NEC SuperGrafx				None. The person chooses the emulator of each system.	
 supervision	Watara Supervision					Watara Supervision				None. The person chooses the emulator of each system.	
 supracan	Funtech Super Acan					Funtech Super Acan				None. The person chooses the emulator of each system.	
@@ -240,7 +240,7 @@ vsmile	VTech VSmile	VTech V.Smile				VTech VSmile				None. The person chooses th
 wasm4	WASM-4					WASM-4				None. The person chooses the emulator of each system.	
 wii	Nintendo Wii	Nintendo WiiWare				Nintendo Wii				None. The person chooses the emulator of each system.	
 wiiu	Nintendo Wii U					Nintendo Wii U				None. The person chooses the emulator of each system.	
-windows	Microsoft Windows	PC Games,Games for Windows,Windows Games				Microsoft Windows				None. The person chooses the emulator of each system.	
+windows	Microsoft Windows					Microsoft Windows				None. The person chooses the emulator of each system.	PC Games,Games for Windows,Windows Games
 windows3x	Microsoft Windows 3x	Microsoft Windows 3.x				Microsoft Windows 3x				None. The person chooses the emulator of each system.	
 windows9x	Windows 9x					Windows 9x				None. The person chooses the emulator of each system.	
 wonderswan	Bandai WonderSwan					Bandai WonderSwan				None. The person chooses the emulator of each system.	

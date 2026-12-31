@@ -38,21 +38,81 @@ const ALWAYS: [&str; 8] =
 /// They follow from the title and the file, so there is nothing to keep.
 const DERIVED: [&str; 4] = ["name", "@index", "@image", "crc"];
 
+/// The settings of HyperSpin and RocketLauncher.
+pub(crate) struct Ini(String);
+
+impl Ini {
+    pub fn new(bytes: &[u8]) -> Ini {
+        Ini(Text::decode(bytes).text)
+    }
+
+    /// Without a section, the key counts wherever it is.
+    pub fn value(&self, section: Option<&str>, key: &str) -> Option<String> {
+        let mut here = section.is_none();
+        for line in self.0.lines().map(str::trim) {
+            if let Some(name) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
+                here = section.is_none_or(|section| name.trim().eq_ignore_ascii_case(section));
+            } else if here
+                && let Some((name, value)) = line.split_once('=')
+                && name.trim().eq_ignore_ascii_case(key)
+            {
+                return Some(value.trim().to_string()).filter(|value| !value.is_empty());
+            }
+        }
+        None
+    }
+
+    /// HyperSpin's own setting for the folder of a console's games.
+    pub fn own_games(&self) -> Option<String> {
+        self.value(Some("exe info"), "rompath")
+    }
+
+    /// The same of RocketLauncher, which knows several.
+    pub fn rocket_launcher_games(&self) -> Vec<String> {
+        let folders = self.value(None, "rom_path").unwrap_or_default();
+        let folders = folders.split('|').map(str::trim).filter(|folder| !folder.is_empty());
+        folders.map(str::to_string).collect()
+    }
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct List {
     /// In the order of the wheel.
     pub entries: Vec<Entry>,
     /// How many `&` aren't written as XML asks. They were read as they stand.
     pub repaired: usize,
+    /// How many entries have no name. Nothing says which game they are for.
+    pub nameless: usize,
+    /// The encoding that the list declares, when it needs one that the app can't read. Values
+    /// with other letters than A to Z are left out then.
+    pub unknown_encoding: Option<String>,
 }
 
 impl List {
-    pub(crate) fn repaired_note(&self, path: &Path) -> Option<Note> {
-        let text = format!(
+    /// What the person should know about how the list was read.
+    pub(crate) fn notes(&self, path: &Path) -> impl Iterator<Item = Note> {
+        let repaired = format!(
             "{} times an & isn't written as XML asks for it. The list was read as if it were.",
             self.repaired
         );
-        (self.repaired > 0).then(|| note("repaired-list", path, text))
+        let nameless = format!(
+            "{} entries have no name, so nothing says which game they are for.",
+            self.nameless
+        );
+        let encoding = self.unknown_encoding.as_ref().map(|encoding| {
+            let text = format!(
+                "This list is written in {encoding}, which the app can't read. Names, titles and details \
+                 with other letters than A to Z were left out."
+            );
+            note("unknown-encoding", path, text)
+        });
+        [
+            (self.repaired > 0).then(|| note("repaired-list", path, repaired)),
+            (self.nameless > 0).then(|| note("entry-without-name", path, nameless)),
+            encoding,
+        ]
+        .into_iter()
+        .flatten()
     }
 }
 
@@ -70,9 +130,35 @@ pub struct Entry {
 pub fn read(bytes: &[u8]) -> Result<List, ListError> {
     let text = Text::decode(bytes).text;
     let top = xml::elements(&text)?;
-    let menu = menu(&top)?;
-    let entries = games(menu).filter_map(|game| entry(&text, game)).collect();
-    Ok(List { entries, repaired: bare_ampersands(&text) })
+    menu(&top)?;
+    let games: Vec<&Element> =
+        top.iter().filter(|element| element.name == "menu").flat_map(games).collect();
+    let mut entries: Vec<Entry> = games.iter().filter_map(|game| entry(&text, game)).collect();
+    let nameless = games.len() - entries.len();
+    let unknown_encoding = unknown_encoding(bytes, &text);
+    if unknown_encoding.is_some() {
+        entries.retain(|entry| entry.name.is_ascii());
+        for entry in &mut entries {
+            entry.fields.retain(|_, value| value.is_ascii());
+            entry.raw.retain(|_, value| value.is_ascii());
+            entry.extra.retain(|(_, value)| value.is_ascii());
+        }
+    }
+    Ok(List { entries, repaired: bare_ampersands(&text), nameless, unknown_encoding })
+}
+
+/// The encoding in the first line, when the bytes need it and [`Text::decode`] has read them as
+/// something else.
+fn unknown_encoding(bytes: &[u8], text: &str) -> Option<String> {
+    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return None;
+    }
+    std::str::from_utf8(bytes).err()?;
+    let first_line = text.trim_start().strip_prefix("<?xml")?.split("?>").next()?;
+    let (_, value) = first_line.split_once("encoding")?;
+    let name = value.split(['"', '\'']).nth(1)?;
+    let known = ["utf-8", "us-ascii", "iso-8859-1", "latin1", "windows-1252", "cp1252"];
+    (!known.iter().any(|known| name.eq_ignore_ascii_case(known))).then(|| name.to_string())
 }
 
 fn menu(top: &[Element]) -> Result<&Element, ListError> {
@@ -242,8 +328,16 @@ struct Document<'a> {
 impl<'a> Document<'a> {
     fn parse(bytes: &'a [u8]) -> Result<Self, ListError> {
         let text = Text::decode(bytes);
+        // Its names can't be compared with those of the games.
+        if unknown_encoding(bytes, &text.text).is_some() {
+            return Err(ListError::Encoding);
+        }
         let mut top = xml::elements(&text.text)?;
         menu(&top)?;
+        // Nobody knows whether HyperSpin reads a second one, so a new entry has no sure place.
+        if let Some(second) = top.iter().filter(|element| element.name == "menu").nth(1) {
+            return Err(ListError::broken(&text.text, second.outer.start, &"a second <menu>"));
+        }
         let at = top.iter().position(|element| element.name == "menu").unwrap_or_default();
         let menu = top.swap_remove(at);
         let mut names = HashMap::new();
@@ -269,6 +363,8 @@ impl<'a> Document<'a> {
     }
 
     fn change(&self, old: &Element, target: &Target, game: &ExportGame, edits: &mut Vec<Edit>) {
+        let space = self.space_inside(old).unwrap_or_default();
+        let mut added = String::new();
         for (tag, field, value) in values(target, game) {
             let mut new = encode(field, value);
             if field == Field::Title && new.is_empty() {
@@ -277,9 +373,7 @@ impl<'a> Document<'a> {
             let Some(element) = old.children.iter().find(|child| child.name == tag) else {
                 // Without the tag a game is shown.
                 if !new.is_empty() && (field, new.as_str()) != (Field::Hidden, "Yes") {
-                    let at = old.children.last().map_or(old.inner.start, |last| last.outer.end);
-                    let space = self.space_inside(old).unwrap_or_default();
-                    edits.push((at..at, format!("{space}{}", node(tag, &new))));
+                    added += &format!("{space}{}", node(tag, &new));
                 }
                 continue;
             };
@@ -292,6 +386,16 @@ impl<'a> Document<'a> {
                 edits.push(self.set(element, &new));
             }
         }
+        if added.is_empty() {
+            return;
+        }
+        let end = old.outer.end;
+        edits.push(match old.children.last() {
+            Some(last) => (last.outer.end..last.outer.end, added),
+            // `<game name="Orbit"/>`
+            None if old.inner.start == end => (end - 2..end, format!(">{added}</{}>", old.name)),
+            None => (old.inner.start..old.inner.start, added),
+        });
     }
 
     fn set(&self, element: &Element, value: &str) -> Edit {

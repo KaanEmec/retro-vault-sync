@@ -207,8 +207,12 @@ pub(super) fn settle(
     notices: &mut Vec<Notice>,
 ) {
     let root = places.root();
-    let above = target.roms.path.strip_suffix("{folder}");
-    let there = above.map(|above| folders_in(&places.join(above))).unwrap_or_default();
+    // The launcher shows the console of a list, wherever its games and pictures are.
+    let others = target.lists.iter().chain(target.media.iter().map(|slot| &slot.path));
+    let above: BTreeSet<&str> =
+        others.filter(|_| target.own_names).filter_map(|path| above_console(path)).collect();
+    let above = above.into_iter().chain(above_console(&target.roms.path));
+    let there: Vec<_> = above.map(|above| folders_in(&places.join(above))).collect();
     let mut known: HashMap<&str, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
     let (mut no_titles, mut own_pictures) = (BTreeSet::new(), BTreeSet::new());
@@ -216,7 +220,7 @@ pub(super) fn settle(
         let Some(usual) = draft.folder else { continue };
         let listed = &mut draft.game.listed;
         let console = known.entry(usual.name).or_insert_with(|| {
-            let there = name_there(target, usual, &there, rules);
+            let there = there.iter().find_map(|there| name_there(target, usual, there, rules));
             let new_name = || usual.name_in(version.unwrap_or_default());
             listed.folder = there.unwrap_or_else(new_name).into();
             let set_up = !lacks_console(root, target, &listed.folder);
@@ -256,6 +260,11 @@ pub(super) fn settle(
     }
     notices.extend(no_titles.into_iter().map(|folder| Notice::NoTitles { folder }));
     notices.extend(own_pictures.into_iter().map(|folder| Notice::OwnPictures { folder }));
+}
+
+/// The folder that holds the folders of the consoles.
+fn above_console(path: &str) -> Option<&str> {
+    path.split_once("{folder}").map(|(above, _)| above).filter(|above| above.ends_with('/'))
 }
 
 /// Names of the folders directly in this one.

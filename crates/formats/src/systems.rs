@@ -187,9 +187,9 @@ impl Folder {
             })
     }
 
-    /// The names in older versions, without the versions.
+    /// The names in older versions, without the versions, and those that people use.
     pub fn former_names(&self) -> impl Iterator<Item = &'static str> {
-        self.former.iter().filter_map(|name| name.split(' ').next())
+        self.former.iter().filter_map(|name| name.split(" before ").next())
     }
 
     /// The name that a version of the launcher uses, such as `8.3.0`.

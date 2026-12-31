@@ -6,7 +6,7 @@ use super::es_de::Places;
 use super::{ReadError, files_in, folders_in, key, note, read_file, system_of};
 use crate::descriptors::text::Text;
 use crate::detect::Found;
-use crate::hyperspin::{self, List};
+use crate::hyperspin::{self, Ini, List};
 use crate::model::{
     Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia,
     SourceSystem, UnnamedArtwork,
@@ -96,7 +96,7 @@ fn wheels(databases: &Path, library: &mut SourceLibrary) -> Vec<Wheel> {
                 List::default()
             }
         };
-        library.notes.extend(list.repaired_note(&path));
+        library.notes.extend(list.notes(&path));
         let others = files_in(&folder).into_iter().filter(|(_, other)| kind(other) == "xml");
         if others.count() > 1 {
             let text = "HyperSpin has more lists here, for genres and the like. Only the list of \
@@ -148,21 +148,20 @@ impl Settings {
     }
 
     fn own(&self, console: &str) -> Option<Ini> {
-        Ini::read(&below(&self.root, &format!("Settings/{console}.ini"))?)
+        ini(&below(&self.root, &format!("Settings/{console}.ini"))?)
     }
 
     /// The folders with the games of a console.
     fn games(&self, console: &str) -> Vec<Place> {
         let mut found = Vec::new();
         if let Some(base) = &self.rocket_launcher
-            && let Some(ini) = below(base, &format!("Settings/{console}/Emulators.ini"))
-            && let Some(folders) = Ini::read(&ini).and_then(|ini| ini.value(None, "rom_path"))
+            && let Some(path) = below(base, &format!("Settings/{console}/Emulators.ini"))
+            && let Some(ini) = ini(&path)
         {
-            let folders = folders.split('|').map(str::trim).filter(|folder| !folder.is_empty());
-            let place = |written: &str| Place { written: written.into(), base: base.clone() };
-            found.extend(folders.map(place));
+            let place = |written| Place { written, base: base.clone() };
+            found.extend(ini.rocket_launcher_games().into_iter().map(place));
         }
-        let own = self.own(console).and_then(|ini| ini.value(Some("exe info"), "rompath"));
+        let own = self.own(console).and_then(|ini| ini.own_games());
         found.extend(own.map(|written| Place { written, base: self.root.clone() }));
         found
     }
@@ -180,28 +179,8 @@ impl Settings {
     }
 }
 
-struct Ini(String);
-
-impl Ini {
-    fn read(path: &Path) -> Option<Ini> {
-        Some(Ini(Text::decode(&read_file(path).ok()?).text))
-    }
-
-    /// Without a section, the key counts wherever it is.
-    fn value(&self, section: Option<&str>, key: &str) -> Option<String> {
-        let mut here = section.is_none();
-        for line in self.0.lines().map(str::trim) {
-            if let Some(name) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
-                here = section.is_none_or(|section| name.trim().eq_ignore_ascii_case(section));
-            } else if here
-                && let Some((name, value)) = line.split_once('=')
-                && name.trim().eq_ignore_ascii_case(key)
-            {
-                return Some(value.trim().to_string()).filter(|value| !value.is_empty());
-            }
-        }
-        None
-    }
+fn ini(path: &Path) -> Option<Ini> {
+    Some(Ini::new(&read_file(path).ok()?))
 }
 
 fn read_wheel(
@@ -212,7 +191,8 @@ fn read_wheel(
     library: &mut SourceLibrary,
 ) {
     if wheel.folders.is_empty() {
-        let text = "Nothing here says where the games of this list are, so none came in.";
+        let text = "Nothing here says where the games of this list are, so none came in. Titles and \
+                    pictures can still go to games that the vault has.";
         library.notes.push(note("list-without-folder", &wheel.path, text));
     }
     let mut systems: Vec<SourceSystem> = Vec::new();
@@ -296,15 +276,17 @@ fn read_wheel(
         }
     }
     media.note_unused(&seen, &mut library.notes);
-    add_entries(library, entries, shares.then_some(collection));
+    add_entries(library, entries, shares.then_some(collection), &wheel.path);
 }
 
 /// Adds the games of one console. With `shared`, some of them can be there already, because another
-/// console shows them as well. What that one says about a game stays.
+/// console shows them as well. What that one says about a game stays. `place` is for the note
+/// about it.
 pub(super) fn add_entries(
     library: &mut SourceLibrary,
     mut entries: Vec<SourceEntry>,
     shared: Option<SourceCollection>,
+    place: &Path,
 ) {
     entries.sort_by(|a, b| a.key.cmp(&b.key));
     let mut known: HashMap<String, usize> = HashMap::new();
@@ -313,17 +295,26 @@ pub(super) fn add_entries(
         known = old.map(|(index, entry)| (entry.key.clone(), index)).collect();
         library.collections.push(collection);
     }
+    let mut differ = 0;
     for entry in entries {
         match known.get(&entry.key) {
             Some(&index) => {
                 let old = &mut library.entries[index];
                 for (field, value) in entry.fields {
+                    differ += usize::from(old.fields.get(&field).is_some_and(|old| *old != value));
                     old.fields.entry(field).or_insert(value);
                 }
                 old.media.extend(entry.media);
             }
             None => library.entries.push(entry),
         }
+    }
+    if differ > 0 {
+        let text = format!(
+            "{differ} titles or details here differ from those of another list with the same games, \
+             which were taken."
+        );
+        library.notes.push(note("other-values", place, text));
     }
 }
 

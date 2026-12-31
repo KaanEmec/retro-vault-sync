@@ -83,7 +83,7 @@ fn work(
         Goal { vault: Some(vault.root()), space, compared: Some(&compared), ..Goal::default() };
     let plan = plan::plan(source, choices, &goal)?;
     if plan.blockers.contains(&Blocker::Question) {
-        return Err(Error::Refused("choose a console for every folder first".into()));
+        return Err(Error::Refused("answer the questions about the folders first".into()));
     }
     if plan.missing_bytes > 0 {
         let text = format!("the vault's drive needs {} more bytes", plan.missing_bytes);

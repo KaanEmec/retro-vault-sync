@@ -181,6 +181,38 @@ fn hyperspin_wheels_of_one_folder_are_one_console_and_a_collection() {
     assert_eq!(library.unnamed[0].folder, "Capcom Classics");
     let drift = library.entries.iter().find(|entry| entry.key == "MAME/drift.zip").unwrap();
     assert_eq!(drift.media.len(), 2);
+    assert_eq!(codes(&library), ["entry-without-file"]);
+
+    // Both say something about it. The longer list counts.
+    let titled = |title: &str| {
+        format!("<menu><game name=\"drift\"><description>{title}</description></game></menu>")
+    };
+    write(
+        &root,
+        "Databases/MAME/MAME.xml",
+        titled("Drift").replace("</menu>", "<game name=\"orbit\"/></menu>").as_bytes(),
+    );
+    let other = "Databases/Capcom Classics/Capcom Classics.xml";
+    write(&root, other, titled("Drift II").as_bytes());
+    let library = read_all(&root);
+    let drift = library.entries.iter().find(|entry| entry.key == "MAME/drift.zip").unwrap();
+    assert_eq!(drift.fields[&Field::Title], "Drift");
+    assert_eq!(codes(&library), ["other-values"]);
+}
+
+#[test]
+fn hyperspin_videos_can_lie_in_a_folder_that_the_settings_name() {
+    let (_dir, root) = hyperspin(&[
+        ("Databases/MAME/MAME.xml", &list(&["orbit"])),
+        ("Settings/MAME.ini", "[video defaults]\npath=Media\\Clips\\\n"),
+        ("Roms/MAME/orbit.zip", "a"),
+        ("Media/Clips/orbit.mp4", "a"),
+        ("Media/MAME/Video/orbit.mp4", "not used"),
+    ]);
+    let library = read_all(&root);
+    let videos: Vec<&Path> =
+        library.entries[0].media.iter().map(|media| media.path.as_path()).collect();
+    assert_eq!(videos, [root.join("Media/Clips/orbit.mp4")]);
 }
 
 #[test]
@@ -218,7 +250,11 @@ fn hyperspin_2_is_recognised_by_its_folders_and_its_database_is_not_read() {
     write(dir.path(), "Media/Sega Genesis/Logos - Game/Moss.png", b"a");
     let found = detect(dir.path()).remove(0);
     assert_eq!((&*found.product, found.can_read), ("hyperspin-2", false));
+    // Its database lies in the home folder, which would become the library with all that is in it.
     let home = tempdir().unwrap();
     write(home.path(), ".HyperHQ/main.hsdata", b"private");
-    assert_eq!(detect(home.path()).remove(0).product, "hyperspin-2");
+    write(home.path(), "Roms/snes/Moss.sfc", b"a");
+    for chosen in [home.path().to_path_buf(), home.path().join("Roms")] {
+        assert!(detect(&chosen).iter().all(|found| found.product != "hyperspin-2"));
+    }
 }

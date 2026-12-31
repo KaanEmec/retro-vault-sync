@@ -64,7 +64,7 @@ Only `system` (an id from `systems.tsv`), `folder` and one of `default_emulator`
 | `arcade_set` | The arcade set the emulator needs, such as `fbneo` |
 | `artwork`, `catalogue` | Artwork folder if it has another name, and the muOS catalogue name |
 | `emulator_note` | Needed when `default_emulator` is empty: why, or that it isn't known |
-| `former` | Names of the folder in older versions, such as `gw before 8.4.1`. Imports read them, and an export uses such a folder when the new one isn't there |
+| `former` | Names of the folder in older versions, such as `gw before 8.4.1`, or other names that people give the same console, such as `Sega Mega Drive`. Imports read them, and an export uses such a folder when the usual one isn't there |
 | `note` | Needed when two consoles share a folder: all but one of them say why |
 
 A table has more than ten consoles. The larger tables here are built by `build/systems.py`; a table you write by hand stays as you wrote it.
@@ -102,6 +102,7 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 | --- | --- |
 | `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin`, `retrofe` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing |
+| `own_names` | Each person names the consoles, as in HyperSpin. An export then looks for the name of a console among the lists and pictures too, not only among the games |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |
 | `moved_by` | Settings of the launcher that can move a folder of this file: the setting's name and the folder |

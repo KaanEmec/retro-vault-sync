@@ -146,7 +146,7 @@ impl Details {
                     continue;
                 }
             };
-            library.notes.extend(list.repaired_note(&path));
+            library.notes.extend(list.notes(&path));
             let collection = name.split('.').next().unwrap_or_default().to_lowercase();
             let games = lists.entry(collection).or_default();
             games.extend(list.entries.into_iter().map(|game| (game.name.to_lowercase(), game)));
@@ -334,7 +334,7 @@ impl<'a> Source<'a> {
             library.unfiled.push(entry);
         }
         self.note_unused(&included, library);
-        add_entries(library, entries, shares.then_some(collection));
+        add_entries(library, entries, shares.then_some(collection), &self.path);
     }
 
     /// What is known about a game, by its name in lower case.

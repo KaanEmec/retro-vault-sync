@@ -2,7 +2,7 @@
 //! the main menu, and the names of hidden games. RetroFE lists the files in the folder of games,
 //! and the list only adds details to them.
 
-use super::{Output, place, shown};
+use super::{Output, leads_to, place, shown};
 use crate::descriptors::text::Text;
 use crate::model::{ExportGame, Field, Note};
 use crate::retrofe::{Collection, Settings, lines};
@@ -150,8 +150,7 @@ fn settings(out: &mut Output, games: &[&ExportGame]) -> bool {
     let collection = global.collection(folder, [text.text.as_str()]);
     for (what, place) in elsewhere(&collection, &games_folder, &artwork) {
         let text = format!(
-            "This collection takes its {what} from {place}, so RetroFE doesn't see the exported \
-             ones."
+            "{folder} takes its {what} from {place}, so RetroFE doesn't see the exported ones."
         );
         let path = Some(path.clone().into());
         out.notes.push(Note { code: "other-folder".into(), path, text });
@@ -172,12 +171,8 @@ fn elsewhere(
     games: &str,
     artwork: &[(&str, String)],
 ) -> Vec<(&'static str, String)> {
-    let is_other = |place: &String, ours: &str| {
-        let mut places = place.split(';').map(|place| place.trim().replace('\\', "/"));
-        !places.any(|place| {
-            place.trim_start_matches("./").trim_end_matches('/').eq_ignore_ascii_case(ours)
-        })
-    };
+    let is_other =
+        |place: &String, ours: &str| !place.split(';').any(|place| leads_to(place, ours));
     let games = collection.games().filter(|place| is_other(place, games));
     let pictures = artwork
         .iter()

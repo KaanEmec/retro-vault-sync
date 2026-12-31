@@ -32,7 +32,7 @@ pub enum ListError {
 }
 
 impl ListError {
-    fn broken(text: &str, at: usize, problem: &dyn std::fmt::Display) -> ListError {
+    pub(crate) fn broken(text: &str, at: usize, problem: &dyn std::fmt::Display) -> ListError {
         let before = &text.as_bytes()[..at.min(text.len())];
         let line = 1 + before.iter().filter(|b| **b == b'\n').count();
         ListError::Broken { line, problem: problem.to_string() }

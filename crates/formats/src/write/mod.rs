@@ -17,7 +17,7 @@ pub(crate) use place::shown;
 pub use place::{media_place, place};
 
 use crate::gamelist::{self, Dialect};
-use crate::hyperspin;
+use crate::hyperspin::{self, Ini};
 use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::playlist::{self, is_windows};
 use crate::rules::{Target, Writer};
@@ -120,6 +120,19 @@ pub fn settle_titles(
             steam::settle_titles(target, &root, destination, games)
         }
         _ => Vec::new(),
+    }
+}
+
+/// Whether a folder in a launcher's settings is `ours`, which is relative to the export root. On
+/// the device the root can have any path, so only the end of an absolute one can be compared.
+fn leads_to(written: &str, ours: &str) -> bool {
+    let written = written.trim().replace('\\', "/").to_lowercase();
+    let written = written.trim_start_matches("./").trim_end_matches('/');
+    match written.strip_suffix(&ours.to_lowercase()) {
+        // RocketLauncher writes a path from its own folder, which lies in the root.
+        Some("" | "../") => true,
+        Some(above) => above.ends_with('/') && (above.starts_with('/') || above.contains(':')),
+        None => false,
     }
 }
 
@@ -277,11 +290,37 @@ impl<'a> Output<'a> {
                 self.note("shared-name", &folder, game, text);
             }
         }
+        self.note_other_games_folder(games[0]);
         let Some(path) = self.active_list(games[0]) else { return };
         match hyperspin::render(target, games, self.read(&path).as_deref()) {
             Ok(list) => self.put(path, list),
             Err(_) => self.leave_alone(path),
         }
+    }
+
+    /// RocketLauncher's folders count where it has them, and otherwise HyperSpin's own.
+    fn note_other_games_folder(&mut self, game: &ExportGame) {
+        let folder = &game.folder;
+        let path = format!("RocketLauncher/Settings/{folder}/Emulators.ini");
+        let theirs = self.read(&path).map(|ini| Ini::new(&ini).rocket_launcher_games());
+        let theirs = theirs.filter(|folders| !folders.is_empty()).map(|folders| (path, folders));
+        let own = || {
+            let path = format!("Settings/{folder}.ini");
+            let games = Ini::new(&self.read(&path)?).own_games()?;
+            Some((path, vec![games]))
+        };
+        let Some((path, folders)) = theirs.or_else(own) else { return };
+        let ours = place(self.target, &self.target.roms.path, game);
+        if folders.iter().any(|folder| leads_to(folder, &ours)) {
+            return;
+        }
+        let text = format!(
+            "The settings of {folder} look for its games in {}, so {} doesn't start those that \
+             go to {ours}.",
+            folders.join(" and "),
+            self.target.name
+        );
+        self.notes.push(Note { code: "other-folder".into(), path: Some(path.into()), text });
     }
 
     /// The list for a flag, such as `favorites.txt`, and the names of the games that have it.

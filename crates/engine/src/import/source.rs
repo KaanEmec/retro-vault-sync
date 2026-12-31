@@ -217,6 +217,7 @@ impl Source {
             source.saves.extend(tree.saves);
             scans.push(tree.scan);
         }
+        source.add_unfiled_elsewhere();
         if !source.request.chosen.is_file() {
             source.find_system_files(&scans, progress)?;
         }
@@ -376,15 +377,27 @@ impl Source {
             self.add_game(tree, &game, entries, lists);
         }
         for entry in &self.library.unfiled.clone() {
-            self.add_unfiled(tree, entry);
+            if let Some(path) = tree.relative(&entry.path) {
+                self.add_unfiled(entry, &tree.system_of(&path));
+            }
         }
     }
 
-    /// A game that a list names without its file, if it lies in this folder. It can only bring
-    /// details and media to a game that the vault has.
-    fn add_unfiled(&mut self, tree: &Tree, entry: &SourceEntry) {
-        let Some(path) = tree.relative(&entry.path) else { return };
-        let system = tree.system_of(&path);
+    /// Games of consoles whose folder isn't here, such as those of a list alone.
+    fn add_unfiled_elsewhere(&mut self) {
+        let systems = self.library.systems.iter().filter(|system| !system.path.is_dir());
+        let systems: HashMap<String, SourceSystem> =
+            systems.map(|system| (system.folder.clone(), system.clone())).collect();
+        for entry in self.library.unfiled.clone() {
+            if let Some(system) = systems.get(&entry.folder) {
+                self.add_unfiled(&entry, system);
+            }
+        }
+    }
+
+    /// A game that a list names without its file. It can only bring details and media to a game
+    /// that the vault has.
+    fn add_unfiled(&mut self, entry: &SourceEntry, system: &SourceSystem) {
         let by_name = || systems::find(&system.folder).map(|system| system.id.to_string());
         let suggestion = if system.system.is_none() { by_name() } else { None };
         let group = self.group(
@@ -394,7 +407,7 @@ impl Source {
             suggestion,
             None,
         );
-        let name = file_name(&path).to_string();
+        let name = folder_name(&entry.path);
         let part = FoundPart { is_entry: true, ..missing_part(name.clone(), Role::Entry) };
         self.games.push(FoundGame {
             group,

@@ -49,6 +49,8 @@ pub enum Notice {
     HiddenLists { folders: Vec<String>, place: String },
     /// The launcher doesn't look so deep into folders, so these games lie higher up.
     Flattened { games: usize, depth: u32 },
+    /// The launcher's settings look for a console somewhere else than an export puts it.
+    OtherFolder { text: String },
     /// More games than the launcher handles well.
     ManyGames { games: usize, most: usize },
 }
@@ -125,6 +127,7 @@ impl Notice {
                 };
                 format!("The device finds games only {depth} {folders} deep. {moved} higher up.")
             }
+            Notice::OtherFolder { text } => text.clone(),
             Notice::ManyGames { games, most } => format!(
                 "You chose {games} games. This launcher gets slow with more than {most}, so \
                  choose your favourites or a few consoles."

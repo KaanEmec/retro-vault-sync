@@ -566,8 +566,13 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     Ok(plan)
 }
 
-/// The folders whose pictures the taken games have, in the order of the source.
+/// The folders whose pictures the taken games have, in the order of the source. There are none when
+/// every kind of picture is skipped, because no answer changes anything then.
 fn artwork(source: &Source, choices: &Choices, taken: &[Take]) -> Vec<PlannedArtwork> {
+    let is_picture = |kind: &&MediaType| !matches!(kind, MediaType::Video | MediaType::Manual);
+    if !MediaType::ALL.iter().filter(is_picture).any(|kind| choices.takes(*kind)) {
+        return Vec::new();
+    }
     let folders = source.library.unnamed.iter().map(|folder| {
         let id = artwork_id(folder);
         PlannedArtwork {

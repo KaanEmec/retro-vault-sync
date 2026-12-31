@@ -51,6 +51,10 @@ pub struct Target {
     pub sources: Vec<String>,
     /// File in `data/folders/` with the target's folders and file types.
     pub folders: String,
+    /// Each person names the consoles, and can keep the games anywhere. An export then looks for
+    /// the name of a console among the lists and pictures too.
+    #[serde(default)]
+    pub own_names: bool,
     /// File systems the card may have. Empty means any.
     #[serde(default)]
     pub file_systems: Vec<String>,

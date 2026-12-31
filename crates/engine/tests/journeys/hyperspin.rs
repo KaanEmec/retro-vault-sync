@@ -2,8 +2,11 @@
 
 use crate::support::*;
 use engine::export::report::LossKind;
+use engine::import::enrich::{Kind, Overwrite, Rule, differences};
+use engine::import::match_certainty::candidates;
 use engine::import::plan::{ArtworkExample, Blocker};
-use engine::import::{Choices, remembered};
+use engine::import::{Choices, compare, remembered};
+use engine::reference::Reference;
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree};
 use formats::model::{Field, MediaType};
@@ -158,4 +161,163 @@ fn a_hyperspin_2_export_has_no_list_and_the_report_says_that_titles_stay_behind(
     let titles = report.losses.iter().find(|loss| loss.field == Some(Field::Title)).unwrap();
     assert_eq!((titles.kind, &*titles.text()), (LossKind::Field, "1 title won't show."));
     assert!(report.steps.iter().any(|step| step.contains("Auto Import")));
+}
+
+/// A vault with a Mega Drive and a Game Boy Advance game.
+fn two_consoles() -> (TempDir, Vault) {
+    let plain = tempdir().unwrap();
+    tree(
+        plain.path(),
+        &[("megadrive/Tide.md", &rom::mega_drive(32)), ("gba/Orbit.gba", &rom::gba(33))],
+    );
+    let (dir, vault) = new_vault();
+    import(&vault, &read(plain.path(), None));
+    (dir, vault)
+}
+
+#[test]
+fn an_export_follows_the_consoles_that_a_person_has_named() {
+    let (_dir, vault) = two_consoles();
+    let theirs = "Sega Mega Drive";
+    let there = |files: &[(&str, &[u8])]| {
+        let dir = tempdir().unwrap();
+        tree(dir.path(), files);
+        dir
+    };
+    // A wheel whose games are somewhere else, so there is no folder for them.
+    let list = b"<menu><game name=\"Moss\"><description>My Moss</description></game></menu>";
+    let root = there(&[(&format!("Databases/{theirs}/{theirs}.xml"), list)]);
+    let report = export(&vault, &request(&vault, "hyperspin", root.path()));
+    assert_eq!(report.notices, []);
+    let written = root.path().join(format!("Databases/{theirs}/{theirs}.xml"));
+    let written = fs::read_to_string(written).unwrap();
+    assert!(written.contains("My Moss") && written.contains("name=\"Tide\""), "{written}");
+    assert!(root.path().join(format!("Roms/{theirs}/Tide.md")).is_file());
+    assert!(!root.path().join("Databases/Sega Genesis").exists());
+
+    // HyperSpin 2 has no list, only its folders of pictures.
+    let root = there(&[(&format!("Media/{theirs}/Logos - Game/Moss.png"), b"mine")]);
+    export(&vault, &request(&vault, "hyperspin-2", root.path()));
+    assert!(root.path().join(format!("Roms/{theirs}/Tide.md")).is_file());
+
+    let settings = format!("collections/{theirs}/settings.conf");
+    let root = there(&[(&settings, b"list.extensions = md\n")]);
+    export(&vault, &request(&vault, "retrofe", root.path()));
+    assert!(root.path().join(format!("collections/{theirs}/roms/Tide.md")).is_file());
+    assert!(!root.path().join("collections/Sega Genesis").exists());
+}
+
+#[test]
+fn a_games_folder_that_the_settings_move_away_is_said_before_the_export() {
+    let (_dir, vault) = two_consoles();
+    let ini = b"[exe info]\nrompath=D:\\Sets\n";
+    let conf = b"list.path = D:/Sets\nlist.extensions = md\n";
+    for (target, path, text) in [
+        ("hyperspin", "Settings/Sega Genesis.ini", &ini[..]),
+        ("retrofe", "collections/Sega Genesis/settings.conf", conf),
+    ] {
+        let root = tempdir().unwrap();
+        tree(root.path(), &[(path, text)]);
+        let plan = plan_export(&vault, &request(&vault, target, root.path()));
+        let said: Vec<String> = plan.notices.iter().map(|notice| notice.text()).collect();
+        let [said] = &said[..] else { panic!("{target}: {said:?}") };
+        assert!(said.contains("Sega Genesis") && said.contains("Sets"), "{said}");
+    }
+}
+
+#[test]
+fn a_list_alone_brings_titles_and_pictures_to_games_of_the_vault() {
+    let (_dir, root) = cabinet();
+    let (_other, vault) = new_vault();
+    let plain = tempdir().unwrap();
+    tree(plain.path(), &[("gba/Tide.gba", &rom::gba(22))]);
+    import(&vault, &read(plain.path(), None));
+    fs::remove_dir_all(root.join("Roms/Nintendo Game Boy Advance")).unwrap();
+    let source = read(&root, None);
+    assert!(source.notes.iter().any(|note| note.code == "list-without-folder"));
+
+    let matches = |choices: &Choices| {
+        let compared = compare(&source, &vault, &()).unwrap();
+        candidates(&vault, &source, &compared, choices, &Reference::none(), &()).unwrap()
+    };
+    let found = matches(&Choices::default());
+    let [tide] = &found[..] else { panic!("{} candidates", found.len()) };
+    let mut choices = Choices { no_new_games: true, ..Choices::default() };
+    choices.matched.insert(tide.key.clone(), tide.suggestions[0].release);
+    choices.artwork.insert("Nintendo Game Boy Advance/Artwork1".into(), MediaType::Cover);
+    import_with(&vault, &source, &choices);
+    assert_eq!(kinds(&vault, "Tide"), [MediaType::Cover, MediaType::Logo]);
+}
+
+#[test]
+fn an_answer_about_artwork_counts_wherever_covers_are_compared() {
+    let (_dir, root) = cabinet();
+    let id = "Nintendo Game Boy Advance/Artwork1";
+    let as_cover = |choices: Choices| Choices {
+        artwork: [(id.to_string(), MediaType::Cover)].into(),
+        ..choices
+    };
+    let ask = Overwrite { all: Rule::Ask, ..Overwrite::default() };
+    // The vault has Tide in another file, and Orbit as it is here, both with another cover.
+    let old = tempdir().unwrap();
+    tree(
+        old.path(),
+        &[
+            ("ES-DE/settings/es_settings.xml", b""),
+            ("ES-DE/gamelists/", b""),
+            ("ROMs/gba/Orbit (World).gba", &rom::gba(21)),
+            ("ROMs/gba/Tide.gba", &rom::gba(99)),
+            ("ES-DE/downloaded_media/gba/covers/Orbit (World).png", &png(200, 300, GREEN)),
+            ("ES-DE/downloaded_media/gba/covers/Tide.png", &png(200, 300, GREEN)),
+        ],
+    );
+    let (_other, vault) = new_vault();
+    import(&vault, &read(old.path(), None));
+    let source = read(&root, None);
+    let compared = compare(&source, &vault, &()).unwrap();
+
+    let covers = |choices: &Choices| {
+        let found = differences(&vault, &source, &compared, choices, &[]).unwrap();
+        found.iter().filter(|one| one.kind == Kind::Media(MediaType::Cover)).count()
+    };
+    let asked = Choices { overwrite: ask, ..Choices::default() };
+    assert_eq!(covers(&asked), 0, "nobody has said yet what it is");
+    assert_eq!(covers(&as_cover(asked)), 1, "the cover of Orbit");
+
+    let cover = |choices: &Choices| {
+        let found = candidates(&vault, &source, &compared, choices, &Reference::none(), &());
+        let found = found.unwrap();
+        let tide = found.iter().find(|one| one.key.ends_with("/Tide.gba")).unwrap();
+        tide.cover.as_deref().map(colour)
+    };
+    assert_eq!(cover(&Choices::default()), None);
+    assert_eq!(cover(&as_cover(Choices::default())), Some([100, 20, 20]));
+}
+
+#[test]
+fn an_answer_stays_for_an_import_that_did_not_need_it() {
+    let (_dir, root) = cabinet();
+    let source = read(&root, None);
+    let (_other, vault) = new_vault();
+    let gba = ("Nintendo Game Boy Advance/Artwork1".to_string(), MediaType::Cover);
+    let snes = ("Super Nintendo Entertainment System/Artwork1".to_string(), MediaType::Box3d);
+    for (game, answer) in [
+        ("Nintendo Game Boy Advance/Tide.gba", &gba),
+        ("Super Nintendo Entertainment System/Moss.sfc", &snes),
+    ] {
+        let picked = Some([game.to_string()].into());
+        let artwork = [answer.clone()].into();
+        import_with(&vault, &source, &Choices { picked, artwork, ..Choices::default() });
+    }
+    assert_eq!(remembered(&source, &vault).unwrap().artwork, [gba, snes].into());
+}
+
+#[test]
+fn artwork_is_no_question_when_every_picture_is_skipped() {
+    let (_dir, root) = cabinet();
+    let source = read(&root, None);
+    let (_other, vault) = new_vault();
+    let overwrite = Overwrite { all: Rule::Skip, ..Overwrite::default() };
+    let plan = plan_import(&vault, &source, &Choices { overwrite, ..Choices::default() });
+    assert_eq!((plan.artwork.len(), plan.blockers), (0, vec![]));
 }

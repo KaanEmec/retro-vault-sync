@@ -13,6 +13,7 @@ sources = [
   "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
 ]
 folders = "hyperspin"
+own_names = true
 lists = ["Databases/{folder}/{folder}.xml"]
 close = ["HyperSpin.exe", "HyperHQ.exe"]
 steps = [

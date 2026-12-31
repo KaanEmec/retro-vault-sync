@@ -3,6 +3,7 @@
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod hyperspin;
 mod retrofe;
 
 use super::*;

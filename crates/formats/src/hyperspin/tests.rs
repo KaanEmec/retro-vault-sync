@@ -207,3 +207,59 @@ fn hyperspin_favorites_keep_the_ones_chosen_in_the_launcher() {
     assert_eq!(add(b"Moss\r\ntide", &["Tide"]), b"Moss\r\ntide");
     assert_eq!(add_names(b"Oc\xe9an\n", &["海"]), None);
 }
+
+#[test]
+fn hyperspin_details_of_an_entry_without_any_go_between_its_tags() {
+    let old = b"<menu>\n\t<game name=\"Orbit\"/>\n\t<game name=\"Tide\"></game>\n</menu>";
+    let games = [
+        game("Orbit.sfc", &[(Field::Title, "Orbit II"), (Field::Genre, "Racing")]),
+        game("Tide.sfc", &[(Field::Title, "Tide II")]),
+    ];
+    let new = written(&games, Some(old));
+    let list = read(&new).unwrap();
+    let title = |at: usize| list.entries[at].fields[&Field::Title].as_str();
+    assert_eq!((list.entries.len(), title(0), title(1)), (2, "Orbit II", "Tide II"));
+    assert_eq!(list.entries[0].fields[&Field::Genre], "Racing");
+    let new = text(new);
+    assert!(new.contains("<game name=\"Orbit\"><description>Orbit II</description>"), "{new}");
+    assert_eq!(text(written(&games, Some(new.as_bytes()))), new, "a second time");
+}
+
+#[test]
+fn hyperspin_lists_in_an_encoding_of_other_letters_give_no_garbled_titles() {
+    // `Океан` in windows-1251, which looks like `Îêåàí` in windows-1252.
+    let old = b"<?xml version=\"1.0\" encoding=\"windows-1251\"?><menu><game name=\"Orbit\">\
+        <description>\xce\xea\xe5\xe0\xed</description><genre>Racing</genre></game>\
+        <game name=\"\xce\xea\xe5\xe0\xed\"><description>Tide</description></game></menu>";
+    let list = read(old).unwrap();
+    assert_eq!(list.unknown_encoding.as_deref(), Some("windows-1251"));
+    let [orbit] = &list.entries[..] else { panic!("{:?}", list.entries) };
+    assert_eq!(orbit.fields, [(Field::Genre, "Racing".to_string())].into());
+    let codes: Vec<String> = list.notes(Path::new("a.xml")).map(|note| note.code).collect();
+    assert_eq!(codes, ["unknown-encoding"]);
+    // An export can't tell which entry is which game either.
+    assert!(render(target(), &[&game("a.sfc", &[])], Some(old)).is_err());
+
+    // Without such letters any encoding reads the same, and many lists are UTF-8 in truth.
+    for known in [
+        "<?xml version='1.0' encoding='shift_jis'?><menu/>",
+        "<?xml version=\"1.0\" encoding=\"windows-1251\"?><menu><game name=\"Океан\"/></menu>",
+    ] {
+        assert_eq!(read(known.as_bytes()).unwrap().unknown_encoding, None);
+    }
+    let latin =
+        b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><menu><game name=\"Oc\xe9an\"/></menu>";
+    assert_eq!(read(latin).unwrap().entries[0].name, "Océan");
+}
+
+#[test]
+fn hyperspin_entries_without_a_name_are_counted_and_a_second_menu_is_read_too() {
+    let list = "<menu><game><description>Orbit</description></game><game name=\"Tide\"/></menu>\
+                <menu><game name=\"Moss\"/></menu>";
+    let found = read(list.as_bytes()).unwrap();
+    let names: Vec<&str> = found.entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!((names, found.nameless), (vec!["Tide", "Moss"], 1));
+    let codes: Vec<String> = found.notes(Path::new("a.xml")).map(|note| note.code).collect();
+    assert_eq!(codes, ["entry-without-name"]);
+    assert!(render(target(), &[&game("Moss.sfc", &[])], Some(list.as_bytes())).is_err());
+}

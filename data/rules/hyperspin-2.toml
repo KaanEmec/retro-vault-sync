@@ -13,6 +13,7 @@ sources = [
   "https://docs.hyperspin-fe.com/docs/hyperhq/data-and-reinstall",
 ]
 folders = "hyperspin"
+own_names = true
 steps = [
   "In HyperHQ, open Settings > Library > Auto Import, pick the folder Roms and look over the consoles it found.",
   "Refresh the games of consoles that HyperHQ already has.",
@@ -54,6 +55,3 @@ subfolders = false
 
 [[detect]]
 all = ["Media/*/Logos - Game"]
-
-[[detect]]
-all = [".HyperHQ/main.hsdata"]
