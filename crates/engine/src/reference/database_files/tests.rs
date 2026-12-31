@@ -150,9 +150,13 @@ fn each_format_brings_its_games_and_suggests_its_console() {
 fn support_files_keep_their_details_by_set() {
     let dir = tempdir().unwrap();
     let databases = dir.path().join("databases");
-    let id =
-        add(prepare(dir.path(), "catver.ini", CATVER.as_bytes()), &databases, &BTreeMap::new())
-            .unwrap();
+    let id = add(
+        prepare(dir.path(), "catver.ini", CATVER.as_bytes()),
+        &databases,
+        &BTreeMap::new(),
+        None,
+    )
+    .unwrap();
     let db = Connection::open(databases.join(format!("{id}.sqlite"))).unwrap();
     let mut query = db.prepare("SELECT field, value FROM details WHERE name = 'orbitk'").unwrap();
     let details: Vec<(String, String)> =
@@ -213,7 +217,7 @@ fn an_unknown_console_is_asked_and_a_list_without_one_is_left_out() {
     // Without an answer the gizmo list is left out, and the person may change a suggestion.
     let answers =
         BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), Some("sega32x".into()))]);
-    let id = add(prepared, &databases, &answers).unwrap();
+    let id = add(prepared, &databases, &answers, None).unwrap();
     let added = databases.join(format!("{id}.sqlite"));
     assert_eq!(lookup(&added, &sha1(b"6")), None);
     let found = lookup(&added, &"a".repeat(40)).unwrap();
@@ -228,17 +232,17 @@ fn an_unknown_console_is_asked_and_a_list_without_one_is_left_out() {
         ("Invented - Gizmo".to_string(), Some("snes".to_string())),
         ("Sega - Mega Drive - Genesis".to_string(), None),
     ]);
-    let id = add(prepared, &databases, &answers).unwrap();
+    let id = add(prepared, &databases, &answers, None).unwrap();
     let added = databases.join(format!("{id}.sqlite"));
     assert_eq!(lookup(&added, &sha1(b"6")).unwrap().system, "snes");
     assert_eq!(lookup(&added, &"a".repeat(40)), None);
 
     let prepared = prepare(dir.path(), "pack.zip", &pack);
     let nothing = BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), None)]);
-    assert!(matches!(add(prepared, &databases, &nothing), Err(Error::Refused(_))));
+    assert!(matches!(add(prepared, &databases, &nothing, None), Err(Error::Refused(_))));
     let prepared = prepare(dir.path(), "pack.zip", &pack);
     let unknown = BTreeMap::from([("Invented - Gizmo".to_string(), Some("gizmo".to_string()))]);
-    assert!(add(prepared, &databases, &unknown).is_err());
+    assert!(add(prepared, &databases, &unknown, None).is_err());
 }
 
 #[test]
@@ -247,11 +251,11 @@ fn added_files_stay_apart_from_the_project_database_and_each_is_removed_alone() 
     let databases = dir.path().join("databases");
     let project = dir.path().join("games.sqlite");
     let first = prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes());
-    let first = add(first, &databases, &BTreeMap::new()).unwrap();
+    let first = add(first, &databases, &BTreeMap::new(), None).unwrap();
     // A read that is never added leaves nothing behind.
     drop(prepare(dir.path(), "mame.xml", LISTXML.as_bytes()));
     let second = prepare(dir.path(), "megadriv.xml", SOFTWARE_LIST.as_bytes());
-    let second = add(second, &databases, &BTreeMap::new()).unwrap();
+    let second = add(second, &databases, &BTreeMap::new(), None).unwrap();
     assert_eq!((first.as_str(), second.as_str()), ("0001", "0002"));
     assert_eq!(files(&databases).unwrap().len(), 2);
     assert_eq!(fs::read_dir(&databases).unwrap().count(), 2);
@@ -267,8 +271,10 @@ fn added_files_stay_apart_from_the_project_database_and_each_is_removed_alone() 
     assert!(!project.exists());
 }
 
+/// The project's database first, then the added files.
 fn open_all(project: &Path, databases: &Path) -> Reference {
-    let (reference, broken) = Reference::open_all(project, databases);
+    let paths = [vec![project.to_path_buf()], files(databases).unwrap()].concat();
+    let (reference, broken) = Reference::open_all(&paths);
     assert!(broken.is_empty(), "{broken:?}");
     reference
 }
@@ -313,15 +319,17 @@ fn removing_an_added_file_changes_no_title_and_no_edit() {
             ("Not Mine (Japan)", &content(3)),
         ],
     );
-    let id = add(prepare(dir.path(), "snes.dat", list.as_bytes()), &databases, &BTreeMap::new())
-        .unwrap();
+    let id =
+        add(prepare(dir.path(), "snes.dat", list.as_bytes()), &databases, &BTreeMap::new(), None)
+            .unwrap();
     // A later file knows one of them by another name. The first file that knows a game decides.
     let other = logiqx(
         "Nintendo - Super Nintendo Entertainment System",
         "",
         &[("Moon Racer Turbo (USA)", &content(2))],
     );
-    add(prepare(dir.path(), "other.dat", other.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "other.dat", other.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let mut titles: Vec<String> = vault
         .catalog
@@ -377,7 +385,7 @@ fn a_real_pack_loads_with_its_time_and_size() {
     let reasons: HashSet<&str> = prepared.skipped.iter().map(|s| s.reason.as_str()).collect();
     println!("skipped because: {reasons:?}");
     let start = std::time::Instant::now();
-    let id = add(prepared, &databases, &BTreeMap::new()).unwrap();
+    let id = add(prepared, &databases, &BTreeMap::new(), None).unwrap();
     let added = fs::metadata(databases.join(format!("{id}.sqlite"))).unwrap().len();
     println!("added in {:.1?}, {added} bytes", start.elapsed());
     let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -421,7 +429,8 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
     import(&vault, &source);
     // The first file knows the title only, from another dump.
     let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
-    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let open = |vault: &Vault| vault.catalog.questions(QuestionState::Open).unwrap();
     let asked: Vec<i64> = open(&vault).iter().map(|q| q.id).collect();
@@ -431,11 +440,16 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
 
     // The second file knows the very file under another title.
     let second = snes_list(&[("Hopper Deluxe (USA)", &content(1))]);
-    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     assert_eq!(title(&vault), "Star Hopper", "the person's yes stays");
-    let asked = open(&vault);
-    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
+    // Settings asks, and Needs attention stays empty (D-103). Settings knows the match is the
+    // person's choice, and leaves it unticked.
+    assert!(open(&vault).is_empty());
+    let asked = vault.catalog.database_updates().unwrap();
+    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-update"));
+    assert!(vault.catalog.accepted_title(asked[0].release.unwrap()).unwrap());
     let matched = || {
         let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
         found.into_values().next().map(|found| (found.database, found.entry, found.verified))
@@ -462,12 +476,14 @@ fn a_name_match_of_the_first_database_survives_a_content_match_of_a_later_one() 
     let (_vault_dir, vault) = vault();
     import(&vault, &source);
     let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
-    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let found = || vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
     assert_eq!(found().into_values().next().unwrap().database, "a.dat");
     let second = snes_list(&[("Hopper Deluxe (USA)", &content(1))]);
-    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let found = found().into_values().next().unwrap();
     assert_eq!((found.database.as_str(), title(&vault).as_str()), ("a.dat", "Star Hopper"));
@@ -483,7 +499,8 @@ fn an_accepted_name_match_stays_the_person_s_when_the_game_is_looked_up_again() 
     let (_vault_dir, vault) = vault();
     import(&vault, &source);
     let first = snes_list(&[("Star Hopper (Europe)", &content(99))]);
-    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "a.dat", first.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     let game = vault.catalog.all_releases().unwrap()[0];
     let found = || vault.catalog.matches(&[game]).unwrap().remove(&game).unwrap();
@@ -493,7 +510,8 @@ fn an_accepted_name_match_stays_the_person_s_when_the_game_is_looked_up_again() 
     vault.catalog.set_match(game, &answer).unwrap();
 
     let second = snes_list(&[("Moon Racer (Europe)", &content(2))]);
-    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new()).unwrap();
+    add(prepare(dir.path(), "b.dat", second.as_bytes()), &databases, &BTreeMap::new(), None)
+        .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     assert_eq!(found(), answer);
 }
@@ -511,7 +529,7 @@ fn a_vault_used_with_other_files_on_another_computer_is_not_looked_up_again() {
         let list = snes_list(&[(game, b"another game")]);
         fs::create_dir_all(computer).unwrap();
         let file = format!("{game}.dat");
-        add(prepare(dir.path(), &file, list.as_bytes()), computer, &BTreeMap::new()).unwrap();
+        add(prepare(dir.path(), &file, list.as_bytes()), computer, &BTreeMap::new(), None).unwrap();
     }
     let [here, there] = computers.map(|computer| open_all(&project, &computer));
     recognise(&vault, &here, &()).unwrap();
@@ -527,10 +545,10 @@ fn a_vault_used_with_other_files_on_another_computer_is_not_looked_up_again() {
 fn a_database_file_that_cant_be_read_is_left_out_and_the_others_are_used() {
     let dir = tempdir().unwrap();
     let databases = dir.path().join("databases");
-    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new())
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new(), None)
         .unwrap();
     fs::write(databases.join("0002.sqlite"), b"not a database").unwrap();
-    let (reference, broken) = Reference::open_all(&dir.path().join("games.sqlite"), &databases);
+    let (reference, broken) = Reference::open_all(&files(&databases).unwrap());
     assert_eq!(broken.len(), 1);
     assert_eq!(reference.lists().unwrap().len(), 1);
 }
@@ -545,8 +563,12 @@ fn added_files_keep_their_order_past_9999() {
     copy("0002");
     // Too large for a number: not one that the app gave.
     copy("99999999999999999999999");
-    let id =
-        add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &databases, &BTreeMap::new());
+    let id = add(
+        prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()),
+        &databases,
+        &BTreeMap::new(),
+        None,
+    );
     assert_eq!(id.unwrap(), "10000");
     let names: Vec<String> = files(&databases)
         .unwrap()
@@ -611,5 +633,184 @@ fn no_number_is_left_after_the_largest_one() {
     fs::create_dir_all(&databases).unwrap();
     fs::write(databases.join(format!("{}.sqlite", u64::MAX)), b"").unwrap();
     let prepared = prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes());
-    assert!(add(prepared, &databases, &BTreeMap::new()).is_err());
+    assert!(add(prepared, &databases, &BTreeMap::new(), None).is_err());
+}
+
+/// Reads a list into the vault's folder, as the app does.
+fn add_to_vault(vault: &Vault, dir: &Path, name: &str, content: &str) -> String {
+    write(&dir.join("desk"), name, content.as_bytes());
+    let prepared = read(&dir.join("desk").join(name), &folder(vault), &()).unwrap();
+    add(prepared, &folder(vault), &BTreeMap::new(), None).unwrap()
+}
+
+fn ids(vault: &Vault, project: &Path) -> Vec<String> {
+    in_order(vault, project).unwrap().into_iter().map(|(id, _)| id).collect()
+}
+
+#[test]
+fn the_vault_keeps_the_order_of_its_databases_and_a_new_one_goes_last() {
+    let dir = tempdir().unwrap();
+    let project = dir.path().join("games.sqlite");
+    let (vault_dir, vault) = vault();
+    add_to_vault(&vault, dir.path(), "md.dat", CLRMAMEPRO);
+    add_to_vault(&vault, dir.path(), "megadriv.xml", SOFTWARE_LIST);
+    assert!(folder(&vault).starts_with(vault.root()));
+    assert_eq!(ids(&vault, &project), ["0001", "0002"]);
+    fs::write(&project, b"").unwrap();
+    assert_eq!(ids(&vault, &project), [PROJECT, "0001", "0002"]);
+
+    let order = ["0002", PROJECT, "0001"].map(String::from);
+    set_order(&vault, &project, &order).unwrap();
+    add_to_vault(&vault, dir.path(), "mame.xml", LISTXML);
+    assert_eq!(ids(&vault, &project), ["0002", PROJECT, "0001", "0003"]);
+    // The first one decides.
+    let paths: Vec<_> = in_order(&vault, &project).unwrap().into_iter().map(|(_, p)| p).collect();
+    let (reference, _) = Reference::open_all(&paths);
+    let lists: Vec<String> = reference.lists().unwrap().into_iter().map(|l| l.name).collect();
+    assert_eq!(lists[0], "megadriv");
+
+    // An order that misses one, or names one twice, is refused.
+    assert!(set_order(&vault, &project, &order).is_err());
+    let twice = ["0002", "0002", "0001", "0003"].map(String::from);
+    assert!(set_order(&vault, &project, &twice).is_err());
+    // It moves with the vault.
+    drop(vault);
+    let vault = Vault::open(&vault_dir.path().join("vault")).unwrap();
+    assert_eq!(ids(&vault, &project), ["0002", PROJECT, "0001", "0003"]);
+}
+
+#[test]
+fn a_newer_file_takes_the_place_of_the_one_it_replaces() {
+    let dir = tempdir().unwrap();
+    let (_vault_dir, vault) = vault();
+    add_to_vault(&vault, dir.path(), "md.dat", CLRMAMEPRO);
+    add_to_vault(&vault, dir.path(), "megadriv.xml", SOFTWARE_LIST);
+    let about_first = || about(&folder(&vault).join("0001.sqlite")).unwrap();
+    let before = about_first();
+    assert_eq!((before.name.as_str(), before.consoles), ("md.dat", 1));
+    assert_eq!(before.games, 1, "two editions of one game");
+    assert_eq!(before.version, "20261201");
+    assert_eq!(before.notice, "Added by you from md.dat");
+    assert!(before.bytes > 0);
+
+    let newer = CLRMAMEPRO.replace("20261201", "20270101");
+    write(&dir.path().join("desk"), "md new.dat", newer.as_bytes());
+    let read_newer = || read(&dir.path().join("desk/md new.dat"), &folder(&vault), &()).unwrap();
+    let none = BTreeMap::new();
+    assert!(add(read_newer(), &folder(&vault), &none, Some("0009")).is_err());
+    assert_eq!(add(read_newer(), &folder(&vault), &none, Some("0001")).unwrap(), "0001");
+    assert_eq!(files(&folder(&vault)).unwrap().len(), 2);
+    assert_eq!(
+        (about_first().version.as_str(), about_first().name.as_str()),
+        ("20270101", "md new.dat")
+    );
+}
+
+#[test]
+fn databases_move_from_the_app_s_folder_into_every_vault_and_a_stopped_move_loses_nothing() {
+    let dir = tempdir().unwrap();
+    let old = dir.path().join("app data").join(FOLDER);
+    fs::create_dir_all(&old).unwrap();
+    let to_32x =
+        BTreeMap::from([("Sega - Mega Drive - Genesis".to_string(), Some("sega32x".to_string()))]);
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &old, &to_32x, None).unwrap();
+    add(
+        prepare(dir.path(), "megadriv.xml", SOFTWARE_LIST.as_bytes()),
+        &old,
+        &BTreeMap::new(),
+        None,
+    )
+    .unwrap();
+    fs::write(
+        old.join("downloads.json"),
+        r#"{"redump":{"https://x":{"tag":"a","asked":1,"changed":true}}}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(old.join("downloads/0a0b")).unwrap();
+    let (_blocked_dir, blocked) = vault();
+    let (_a_dir, a) = vault();
+    let (_b_dir, b) = vault();
+    // The third vault is on a drive that is away.
+    let away = "a vault that is away".to_string();
+    let all = [a.id().to_string(), b.id().to_string(), away.clone()];
+    add_to_vault(&a, dir.path(), "mame.xml", LISTXML);
+    // The same lists, for another console.
+    add_to_vault(&a, dir.path(), "md.dat", CLRMAMEPRO);
+
+    // The vault's folder can't be made: everything stays where it was.
+    fs::write(folder(&blocked), b"a file in the way").unwrap();
+    assert!(move_into(&old, &blocked, &all).is_err());
+    assert_eq!(files(&old).unwrap().len(), 2);
+
+    // A move that stopped after copying the second one but before writing that down.
+    fs::copy(old.join("0002.sqlite"), folder(&a).join("0003.sqlite")).unwrap();
+    assert_eq!(move_into(&old, &a, &all).unwrap(), [b.id(), away.as_str()]);
+    let in_vault = |vault: &Vault| -> Vec<(String, usize)> {
+        let found = files(&folder(vault)).unwrap();
+        let about = found.iter().map(|path| about(path).unwrap());
+        about.map(|about| (about.name, about.consoles)).collect()
+    };
+    let with = |names: &[&str]| -> Vec<(String, usize)> {
+        names.iter().map(|name| (name.to_string(), 1)).collect()
+    };
+    let systems_of = |vault: &Vault| -> Vec<String> {
+        let found = files(&folder(vault)).unwrap();
+        let open = |path: &PathBuf| Connection::open(path).unwrap();
+        let system = |db: Connection| db.query_row("SELECT system FROM lists", [], |r| r.get(0));
+        found.iter().map(|path| system(open(path)).unwrap()).collect()
+    };
+    assert_eq!(in_vault(&a), with(&["mame.xml", "md.dat", "megadriv.xml", "md.dat"]));
+    assert_eq!(systems_of(&a)[1..], ["megadrive", "megadrive", "sega32x"], "each once");
+    assert_eq!(files(&old).unwrap().len(), 2, "until every vault has its copy");
+    let memory = fs::read_to_string(folder(&a).join("downloads.json")).unwrap();
+    assert!(memory.contains("https://x"), "{memory}");
+
+    // A database that the person removed from a vault doesn't come back.
+    remove(&folder(&a), "0004").unwrap();
+    assert_eq!(move_into(&old, &a, &all).unwrap(), [b.id(), away.as_str()]);
+    assert_eq!(in_vault(&a).len(), 3);
+
+    assert_eq!(move_into(&old, &b, &all).unwrap(), [away.as_str()]);
+    assert_eq!(in_vault(&b), with(&["md.dat", "megadriv.xml"]));
+    assert!(fs::read_to_string(folder(&b).join("downloads.json")).unwrap().contains("https://x"));
+    assert_eq!(files(&old).unwrap().len(), 2);
+    assert!(old.join("downloads.json").exists());
+
+    // The person doesn't wait for the vault that is away: every other one has its copies.
+    stop_waiting(&old, &away).unwrap();
+    assert_eq!(move_into(&old, &b, &all).unwrap(), Vec::<String>::new());
+    assert!(files(&old).unwrap().is_empty());
+    for gone in ["downloads.json", "downloads", COPIED] {
+        assert!(!old.join(gone).exists(), "{gone}");
+    }
+    assert_eq!(in_vault(&b).len(), 2);
+    assert!(move_into(&old, &a, &all).unwrap().is_empty());
+    assert!(move_into(&dir.path().join("never there"), &a, &all).unwrap().is_empty());
+}
+
+#[test]
+fn a_database_removed_after_a_stopped_move_stays_removed() {
+    let dir = tempdir().unwrap();
+    let old = dir.path().join("app data").join(FOLDER);
+    fs::create_dir_all(&old).unwrap();
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &old, &BTreeMap::new(), None)
+        .unwrap();
+    let (_vault_dir, vault) = vault();
+    // The move stopped after the copy and before it was written down.
+    fs::create_dir_all(folder(&vault)).unwrap();
+    fs::copy(old.join("0001.sqlite"), folder(&vault).join("0001.sqlite")).unwrap();
+    remove(&folder(&vault), "0001").unwrap();
+    assert!(move_into(&old, &vault, &[vault.id().to_string()]).unwrap().is_empty());
+    assert!(files(&folder(&vault)).unwrap().is_empty(), "it doesn't come back");
+    assert!(files(&old).unwrap().is_empty());
+
+    // A newer file that took the place of an older one doesn't bring the older one back.
+    let list = prepare(dir.path(), "megadriv.xml", SOFTWARE_LIST.as_bytes());
+    add(list, &old, &BTreeMap::new(), None).unwrap();
+    fs::copy(old.join("0001.sqlite"), folder(&vault).join("0001.sqlite")).unwrap();
+    let newer = CLRMAMEPRO.replace("20261201", "20270101");
+    let read_newer = prepare(dir.path(), "md new.dat", newer.as_bytes());
+    add(read_newer, &folder(&vault), &BTreeMap::new(), Some("0001")).unwrap();
+    assert!(move_into(&old, &vault, &[vault.id().to_string()]).unwrap().is_empty());
+    assert_eq!(files(&folder(&vault)).unwrap().len(), 1);
 }

@@ -115,11 +115,23 @@ export function attentionApi(world: World): AttentionApi {
         fail('refused', 'Choose the game first.')
       }
       if (gameId !== undefined) world.game(gameId)
+      const changes = world.databaseChanges
+      const asked = changes.filter((change) => ids.includes(change.questionId))
       world.answer(
         ids.map((id) => `question-${id}`),
         answer,
       )
-      if (answer === 'accept') accept(ids)
+      if (asked.length) {
+        // Questions after a database update, which Settings asks (D-103).
+        world.undoAnswers = { ...world.undoAnswers!, databaseChanges: changes }
+        world.databaseChanges = changes.filter((change) => !asked.includes(change))
+        if (answer === 'accept') {
+          world.games = world.games.map((game) => {
+            const title = asked.find((change) => change.game.id === game.id)?.title
+            return title ? { ...game, original: { ...game.original, title } } : game
+          })
+        }
+      } else if (answer === 'accept') accept(ids)
       world.changed()
     },
     async undoAnswers() {

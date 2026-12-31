@@ -5,7 +5,7 @@ use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
 use crate::catalog::matches::{ANSWER, Match};
-use crate::catalog::questions::{NewQuestion, Proposal};
+use crate::catalog::questions::{DATABASE_UPDATE, NewQuestion, Proposal};
 use crate::catalog::releases::{Part, Release, Role};
 use crate::group::discs::is_descriptor;
 use crate::hash::{self, HEADERLESS, RAW};
@@ -35,13 +35,7 @@ const PAUSE: Duration = Duration::from_secs(1);
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
     let databases = reference.ids()?;
-    let releases =
-        if databases.is_empty() { Vec::new() } else { catalog.releases_to_look_up(&databases)? };
-    for (index, chunk) in releases.chunks(STEP).enumerate() {
-        progress.check()?;
-        progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
-        catalog.batch(|| look_up(vault, reference, &databases, chunk))?;
-    }
+    look_up_again(vault, reference, progress)?;
     let mut after = 0;
     loop {
         let files = catalog.files_without_hashes(after, STEP)?;
@@ -68,6 +62,22 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
         keep(vault, reference, &databases, &read)?;
         result?;
     }
+}
+
+/// Looks up the games that weren't looked up in every database yet, without reading files.
+/// Right after a database was added or updated, this says which games it would match
+/// differently, as questions of [`DATABASE_UPDATE`].
+pub fn look_up_again(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
+    let catalog = &vault.catalog;
+    let databases = reference.ids()?;
+    let releases =
+        if databases.is_empty() { Vec::new() } else { catalog.releases_to_look_up(&databases)? };
+    for (index, chunk) in releases.chunks(STEP).enumerate() {
+        progress.check()?;
+        progress.report("recognise", (index * STEP) as u64, releases.len() as u64, "");
+        catalog.batch(|| look_up(vault, reference, &databases, chunk))?;
+    }
+    Ok(())
 }
 
 /// Stores the hashes of files, and looks up the games that use them.
@@ -125,6 +135,8 @@ fn look_up(
         return Ok(());
     }
     let known = catalog.matches(releases)?;
+    // Looked up before in other databases, or other versions: a database changed.
+    let seen = catalog.looked_up(releases)?;
     for release in catalog.releases(releases)? {
         let is_known = known.get(&release.id).is_some_and(|found| found.verified);
         // Arcade sets are known by their lists of files, which the import compares.
@@ -145,7 +157,18 @@ fn look_up(
             None => reference.name(&release.system, name)?,
         };
         let stored = known.get(&release.id);
+        if seen.contains(&release.id) {
+            catalog.forget_database_updates(release.id)?;
+        }
         match found {
+            // After a database changed, nothing changes before the person's yes, which Settings
+            // asks for, also for a match that the person chose (D-103, D-104).
+            Some(found)
+                if seen.contains(&release.id)
+                    && stored.is_none_or(|stored| !is_entry(stored, &found)) =>
+            {
+                ask_update(catalog, release.id, &found)?;
+            }
             // A database sets the title only while it is the guess from the file name. Another
             // match, or an answer of the person, is never replaced without a yes.
             Some(found) if stored.is_none() && !catalog.answered_title(release.id)? => {
@@ -279,19 +302,35 @@ fn match_of(found: &reference::Match) -> Match {
     }
 }
 
-fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()> {
+/// The title, region and revision that a match gives.
+fn guesses(found: &reference::Match) -> Fields {
     let guesses = [
         (Field::Title, Some(&found.title)),
         (Field::Region, found.region.as_ref()),
         (Field::Revision, found.revision.as_ref()),
     ];
-    let values: Fields =
-        guesses.into_iter().filter_map(|(field, value)| Some((field, value?.clone()))).collect();
+    guesses.into_iter().filter_map(|(field, value)| Some((field, value?.clone()))).collect()
+}
+
+fn store(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()> {
+    let values = guesses(found);
     catalog.batch(|| {
         catalog.set_match(release, &match_of(found))?;
         catalog.merge_fields(release, &Imported { source: None, values, raw: Fields::new() })?;
         Ok(())
     })
+}
+
+/// The same entry is asked about once, whatever the answer was: kept matches stay kept.
+fn ask_update(catalog: &Catalog, release: i64, found: &reference::Match) -> Result<()> {
+    let (source, list, entry) = (&found.source, &found.list, &found.entry);
+    catalog.ask(&NewQuestion {
+        group: DATABASE_UPDATE.into(),
+        subject: format!("{DATABASE_UPDATE}:{release}:{source}:{list}:{entry}"),
+        release: Some(release),
+        proposal: Proposal::Match { matched: match_of(found), values: guesses(found) },
+    })?;
+    Ok(())
 }
 
 fn ask_title(

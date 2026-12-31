@@ -1544,8 +1544,6 @@ export const text = {
 
   gameDatabase: {
     title: 'Game database',
-    holds:
-      'Names, regions and fingerprints of known games, from No-Intro, Redump and MAME lists. It helps to recognise files. The app works without it.',
     noOffer: 'No download is offered yet. You can still use a database file you already have.',
     size: 'Download size',
     source: 'Source',
@@ -1557,18 +1555,11 @@ export const text = {
     stop: 'Stop',
     useFile: 'Use a downloaded file',
     notNow: 'Not now',
-    installed: 'Installed',
-    newer: 'Newer version',
-    version: (version: string, size: number) => `${version} · ${bytes(size)}`,
     remove: 'Remove',
-    removeTitle: 'Remove the game database?',
-    removeExplain: 'Games keep their titles and matches. Later imports are not matched against it.',
     addFile: 'Add a list file',
     addFileTitle: 'Add a list file to recognise games',
     reading: (name: string) => `Reading ${name}`,
     readingProgress: (done: number, total: number) => `${number(done)} of ${number(total)} files`,
-    apart:
-      'Lists from No-Intro, Redump, TOSEC or MAME, a zip with a whole pack, or support files such as catver.ini. They stay on this computer beside the game database, and each can be removed alone.',
     brings: (games: number, consoles: number) =>
       `${count(games, 'game')} for ${count(consoles, 'system')}`,
     lists: (lists: number, games: number) => `${count(lists, 'list')} · ${count(games, 'game')}`,
@@ -1584,7 +1575,6 @@ export const text = {
     add: 'Add',
     adding: (name: string) => `Adding ${name}…`,
     nothing: 'Choose a system for at least one list.',
-    downloadsTitle: 'Download a database',
     fill: 'Fill in empty details',
     fillText:
       'Genre, year, players, developer, publisher and series of every game, where a database knows them. Details from your libraries, your edits and details you cleared stay as they are.',
@@ -1604,7 +1594,6 @@ export const text = {
     forVault:
       'Only lists for the systems in this vault are downloaded. You see what a database brings before anything is added.',
     noDownloads: 'No database that the app may download has lists for the systems in this vault.',
-    changed: 'A newer version is on its site.',
     fromSite: 'From its own site',
     refusesApps:
       'These sites don’t let apps download. Download the file in your browser, then choose it here.',
@@ -1612,6 +1601,97 @@ export const text = {
     openPage: (site: string) => `Open ${site} in the browser`,
     opened: 'Opened in your browser.',
     chooseDownloaded: 'Choose the downloaded file',
+    // Settings: every database, its order and updates (J25.5)
+    titles: 'Game databases',
+    noneText:
+      'They recognise your games by their checksums. Without one, games are recognised by their file names only. The app works without them.',
+    listText:
+      'They recognise your games by their checksums and fill in empty details. They are kept in this vault, so they move with it.',
+    status: 'Status',
+    none: 'No game database',
+    others: 'Other databases',
+    addDatabase: 'Add a database',
+    addTitle: 'Add a game database',
+    projectRow: 'Retro Vault Sync game database',
+    allInUse: 'Every database the app may download is in use.',
+    fromComputer: 'From this computer',
+    chooseFile: 'Choose a file',
+    chooseFileText: 'A list, or a zip of many lists, that you downloaded yourself',
+    listLabel: 'Game databases, first wins',
+    order:
+      'When two databases give a different detail, the higher one fills it in. Your edits and imported details always stay.',
+    checkText:
+      'Only Check now asks the sites, and only for the date of each list. The request names only the app and its version. Credits are in About and logs.',
+    checkNow: 'Check now',
+    checkAgain: 'Check again',
+    checking: 'Checking…',
+    checkedAt: (time: string) => `Checked at ${time}`,
+    notChecked: 'Not checked yet',
+    offline: 'No connection',
+    offlineText: 'Newer versions can’t be checked now. Your databases keep working.',
+    someOffline: (...names: string[]) => `${list(names)} can’t be reached`,
+    someOfflineText: 'The other answers stand. Your databases keep working.',
+    waiting: (...vaults: string[]) => `Waiting for ${list(vaults)}`,
+    stopWaiting: (vault: string) => `Don’t wait for ${vault}`,
+    waitingText:
+      'Game databases that you added in an earlier version stay in the app’s folder until each vault you opened here has its own copy. Open each one once.',
+    updates: (databases: number) => `${count(databases, 'database')} can be updated`,
+    updatesText: 'Only their dates were asked for. Nothing was downloaded.',
+    upToDate: 'Up to date',
+    newerFlag: 'Newer version',
+    unchecked: 'Not checked',
+    addedByYou: 'Added by you',
+    moveUp: (name: string) => `Move ${name} up`,
+    moveDown: (name: string) => `Move ${name} down`,
+    moved: (name: string, place: number, total: number) =>
+      `${name} moved to place ${place} of ${total}.`,
+    content: (consoles: number, games: number) =>
+      consoles || games
+        ? `${count(consoles, 'console')} · ${count(games, 'game')}`
+        : 'Details of arcade sets',
+    licenceOf: (licence: string | null) => `Licence: ${licence ?? 'not stated in the file'}`,
+    fromProject: 'Downloaded from Retro Vault Sync releases',
+    fromSource: (name: string) => `Downloaded by the app from the site of ${name}`,
+    fromFile: 'Added by you from a file',
+    update: (size: string | null) => (size ? `Update · ${size}` : 'Update'),
+    updateLabel: (name: string, size: string | null) =>
+      size ? `Update ${name} · ${size}` : `Update ${name}`,
+    chooseNewer: 'Choose a newer file',
+    chooseNewerLabel: (name: string) => `Choose a newer file for ${name}`,
+    removeLabel: (name: string) => `Remove ${name}`,
+    removeOne: (name: string) => `Remove ${name}?`,
+    removeOneText:
+      'Games keep their titles, matches and details. Later imports are not matched against it.',
+    removed: (name: string) => `${name} removed`,
+    removedText: 'Games keep their titles, matches and details.',
+    added: (name: string) => `${name} added`,
+    updated: (name: string) => `${name} updated`,
+    noChange: 'No game in your vault gets a different match.',
+    replaceTitle: 'Use this newer file?',
+    replace: 'Use this file',
+    changesTitle: (games: number) => `${count(games, 'game')} would get a different match`,
+    changesText: (name: string | null) =>
+      `${name ?? 'A changed database'} recognises these games in your vault differently. Nothing changes before you choose.`,
+    now: (entry: string) => `Now: ${entry}`,
+    unmatched: (file: string) => `Now: unmatched · ${file}`,
+    after: (entry: string, title: string | null, edited: boolean) =>
+      `After: ${entry}${edited ? ' · your title stays' : title ? ` · title becomes ${title}` : ''}`,
+    changeTick: (title: string, entry: string) => `${title}: change the match to ${entry}`,
+    changesNote: 'Titles you edited stay yours. A game you leave unticked keeps its present match.',
+    chosen: 'You chose this match',
+    keepAll: 'Keep all as they are',
+    change: (matches: number) =>
+      matches ? `Change ${count(matches, 'match', 'matches')}` : 'Change matches',
+    changed: (matches: number) => `${count(matches, 'match', 'matches')} changed`,
+    changedText: 'Titles you edited stayed as they were.',
+    kept: 'Matches kept',
+    keptText:
+      'Your games keep their present match. The new version is used for games you import later.',
+    undone: 'Matches are back as they were',
+    pending: (games: number) => `${count(games, 'game')} would get a different match`,
+    review: 'Review',
+    inUse: 'Game databases in use',
+    noneInUse: 'None. A database added in Settings is listed here with its version and licence.',
   },
 }
 

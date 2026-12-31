@@ -7,30 +7,27 @@
   import Dialog from './Dialog.svelte'
   import Info from './Info.svelte'
 
-  /** The databases for this vault. One that the app may download is fetched only after a yes;
-   *  for one whose site refuses apps the page opens in the browser and the person chooses the
-   *  file. The list with order, Update and Remove belongs to Settings later (J25.5). */
+  /** Adds a database to this vault. One that the app may download is fetched only after a yes,
+   *  and one already `inUse` is updated in Settings instead; for one whose site refuses apps
+   *  the page opens in the browser and the person chooses the file. No site is asked before. */
   let {
+    inUse = [],
     ondownload,
     onclose,
-  }: { ondownload: (source: DatabaseSource) => void; onclose: () => void } = $props()
+  }: {
+    inUse?: string[]
+    ondownload: (source: DatabaseSource) => void
+    onclose: () => void
+  } = $props()
 
   const words = text.gameDatabase
   let sources = $state.raw<DatabaseSource[] | null>(null)
   let asking = $state.raw<DatabaseSource | null>(null)
   let opened = $state('')
-  /** Filled in as each site answers, after the list shows. */
-  let changed = $state<Record<string, boolean | null>>({})
 
   $effect(() => {
     api.databaseSources().then(
-      async (all) => {
-        sources = all
-        // One site at a time. Without a connection nothing is said.
-        for (const { id } of all.filter((one) => one.how !== 'person')) {
-          changed[id] = await api.checkDatabase(id).catch(() => null)
-        }
-      },
+      (all) => (sources = all),
       (error) => {
         onclose()
         app.fail(error)
@@ -38,7 +35,9 @@
     )
   })
 
-  const downloads = $derived(sources?.filter((one) => one.how !== 'person') ?? [])
+  const downloads = $derived(
+    sources?.filter((one) => one.how !== 'person' && !inUse.includes(one.id)) ?? [],
+  )
   const fromSite = $derived(sources?.filter((one) => one.how === 'person') ?? [])
 
   async function open(source: DatabaseSource) {
@@ -78,13 +77,15 @@
     {/snippet}
   </Dialog>
 {:else}
-  <Dialog title={words.downloadsTitle} {onclose}>
+  <Dialog title={words.addTitle} {onclose}>
     {#if !sources}
       <p role="status">{words.loadingSources}</p>
     {:else}
       <p>{words.forVault}</p>
       <h3 class="kicker">{words.download}</h3>
-      {#if !downloads.length}<p>{words.noDownloads}</p>{/if}
+      {#if !downloads.length}
+        <p>{sources.some((one) => inUse.includes(one.id)) ? words.allInUse : words.noDownloads}</p>
+      {/if}
       <ul aria-label={words.download}>
         {#each downloads as source (source.id)}
           <li>
@@ -92,7 +93,6 @@
               <b>{source.name}</b>
               <small>{source.content}</small>
               <small>{source.size} · {source.licence} · {source.site}</small>
-              {#if changed[source.id]}<small role="status">{words.changed}</small>{/if}
             </div>
             <Button
               icon="import"
@@ -129,6 +129,16 @@
         </ul>
         <Button icon="folder" onclick={choose}>{words.chooseDownloaded}</Button>
       {/if}
+      <h3 class="kicker">{words.fromComputer}</h3>
+      <ul aria-label={words.fromComputer}>
+        <li>
+          <div class="grow">
+            <b>{words.chooseFile}</b>
+            <small>{words.chooseFileText}</small>
+          </div>
+          <Button icon="folder" onclick={choose}>{words.chooseFile}</Button>
+        </li>
+      </ul>
     {/if}
     {#snippet actions()}
       <Button onclick={onclose}>{text.common.close}</Button>
