@@ -245,6 +245,29 @@ fn game_lists_name_the_games_that_an_earlier_export_left_there() {
 }
 
 #[test]
+fn game_lists_go_alone_and_name_only_the_games_already_there() {
+    let (_dir, vault, card, [_, kite, _], list) = weekend();
+    export(&vault, &whole("es-de-linux", &card, &["snes"]));
+    let before = walk(&card);
+
+    // No game is chosen: the list names the two that the last export left there.
+    let request = Request { game_lists: vec![list], ..whole("es-de-linux", &card, &[]) };
+    let plan = planned(&vault, &request);
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    let missing = Missing { release: kite, title: "Kite".into(), reason: None };
+    assert_eq!((plan.game_lists[0].entries, &plan.game_lists[0].missing), (2, &vec![missing]));
+    export(&vault, &request);
+    assert_eq!(text(&card, WEEKEND), "%ROMPATH%/snes/Star Otter.sfc\n%ROMPATH%/snes/Salt.sfc\n");
+    let mut after = walk(&card);
+    after.retain(|path| !before.contains(path));
+    assert_eq!(after, [card.join(WEEKEND)]);
+
+    // Without a list there is still nothing to export.
+    let blockers = planned(&vault, &whole("es-de-linux", &card, &[])).blockers;
+    assert!(blockers.contains(&Blocker::NothingChosen), "{blockers:?}");
+}
+
+#[test]
 fn game_lists_say_why_es_de_would_skip_a_name() {
     let (_dir, vault, card, [otter, ..], _) = weekend();
     for (name, why) in [

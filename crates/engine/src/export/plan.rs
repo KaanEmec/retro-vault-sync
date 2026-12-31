@@ -159,7 +159,10 @@ pub(super) fn build(
     add_lists(&mut plan, &records, &rules, progress)?;
     game_lists::add(vault, &mut plan, &records, &rules, &all_lists, progress)?;
     plan.notices.extend(consoles::elsewhere(&plan));
-    if plan.included().next().is_none() {
+    // A game list alone can name games that an earlier export left there.
+    let has_list =
+        plan.files.iter().any(|f| f.what == What::GameList && f.state != State::Excluded);
+    if plan.included().next().is_none() && !has_list {
         plan.blockers.push(Blocker::NothingChosen);
     }
     plan.blockers.extend(full_drives(&plan));
