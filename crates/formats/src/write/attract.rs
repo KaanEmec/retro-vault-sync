@@ -111,11 +111,15 @@ pub(super) fn console<'a>(
     games: &[&'a ExportGame],
 ) {
     let target = out.target;
-    let named = named(out, games);
+    let mut named = named(out, games);
     let Some(first) = named.values().next().copied() else { return };
     let (emulator_file, emulator) = emulator_file(out, first);
     let Some(path) = out.active_list(first) else { return };
     let (path, romlist) = spelled(out, path);
+    leave_games_of_the_person(out, root, (&emulator_file, &emulator), &path, &mut named);
+    if named.is_empty() {
+        return;
+    }
     let any_case = ignores_case(out, &path);
     let listed: Vec<Game> =
         named.iter().map(|(name, game)| Game { name, fields: fields(target, game) }).collect();
@@ -139,6 +143,86 @@ pub(super) fn console<'a>(
     write_texts(out, &emulator, &named);
     write_emulator(out, root, command, &emulator_file, &named);
     add_display(out, first, &romlist);
+}
+
+/// Takes out the games that the person's emulator file would not start, because it finds another
+/// game of the same name in a folder before ours. The line and the description are about that one.
+fn leave_games_of_the_person(
+    out: &mut Output,
+    root: &str,
+    (emulator_file, emulator): (&str, &Name),
+    list: &str,
+    named: &mut Named,
+) {
+    let target = out.target;
+    let text = |path: &str| {
+        let bytes = out.read(path).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    let there = text(emulator_file);
+    let Some(first) = named.values().next().copied() else { return };
+    let folders = attract::folders_before_ours(
+        &there,
+        &emulator.text,
+        &our_emulator(target, root, named, first),
+    );
+    if folders.is_empty() {
+        return;
+    }
+    let any_case = ignores_case(out, emulator_file);
+    let plain = |name: &str| if any_case { name.to_lowercase() } else { name.to_string() };
+    let theirs: HashSet<String> = attract::names_of_the_person(&text(list), emulator)
+        .iter()
+        .map(|name| plain(name))
+        .collect();
+    let mut left: HashSet<&str> = HashSet::new();
+    // Games whose file there is the same, so it doesn't matter which one the program starts.
+    let mut same: HashSet<&str> = HashSet::new();
+    let mut notes = Vec::new();
+    for (written, inside) in folders {
+        let mut files: HashMap<String, Vec<String>> = HashMap::new();
+        for file in inside.iter().flat_map(|folder| (out.destination.files)(folder)) {
+            files.entry(plain(file_stem(&file))).or_default().push(file);
+        }
+        let mut stay = Vec::new();
+        for (&name, game) in named.iter() {
+            if left.contains(name) || same.contains(name) {
+                continue;
+            }
+            let ours = format!("{}/{}", place(target, &target.roms.path, game), game.entry);
+            let is_same = |folder: &str, file: &String| {
+                (out.destination.same)(&ours, &format!("{folder}/{file}"))
+            };
+            let is_other = match (&inside, files.get(&plain(name))) {
+                (Some(_), None) => continue,
+                (Some(folder), Some(files)) => !files.iter().all(|file| is_same(folder, file)),
+                // Nobody looks outside the destination, so only a line says that a game is there.
+                (None, _) if theirs.contains(&plain(name)) => true,
+                (None, _) => continue,
+            };
+            if is_other {
+                left.insert(name);
+                stay.push(name);
+            } else {
+                same.insert(name);
+            }
+        }
+        if let Some(name) = stay.first() {
+            let why = match inside {
+                Some(_) => "which has other games with the same names",
+                None => "which this export can't compare",
+            };
+            let text = format!(
+                "Your emulator {} first looks in {written}, {why}. So the lines and descriptions \
+                 of {} exported games there stay as they are, such as {name}.",
+                emulator.text,
+                stay.len()
+            );
+            notes.push(Note { code: "kept-line".into(), path: Some(list.into()), text });
+        }
+    }
+    named.retain(|name, _| !left.contains(name));
+    out.notes.extend(notes);
 }
 
 /// The descriptions, each in a file of its own.
@@ -243,15 +327,13 @@ fn change(out: &mut Output, path: &str, new: impl Fn(&str) -> String) -> bool {
     }
 }
 
-fn write_emulator(
-    out: &mut Output,
-    root: &str,
-    command: Option<&Command>,
-    path: &str,
+/// What the emulator file needs for these games.
+fn our_emulator<'a>(
+    target: &'a Target,
+    root: &'a str,
     named: &Named,
-) {
-    let target = out.target;
-    let Some(first) = named.values().next().copied() else { return };
+    first: &'a ExportGame,
+) -> Emulator<'a> {
     let mut types: Vec<String> = named.values().map(|game| extension(&game.entry)).collect();
     types.sort();
     types.dedup();
@@ -265,13 +347,25 @@ fn write_emulator(
             artwork.push((&slot.name, folder));
         }
     }
-    let emulator = Emulator {
+    Emulator {
         root,
         system: systems::get(&first.system).map_or(&first.folder, |system| system.name),
         games: on_device(root, &place(target, &target.roms.path, first)),
         types,
         artwork,
-    };
+    }
+}
+
+fn write_emulator(
+    out: &mut Output,
+    root: &str,
+    command: Option<&Command>,
+    path: &str,
+    named: &Named,
+) {
+    let target = out.target;
+    let Some(first) = named.values().next().copied() else { return };
+    let emulator = our_emulator(target, root, named, first);
     if out.read(path).is_some() {
         change(out, path, |old| merge_emulator(old, &emulator));
         return;

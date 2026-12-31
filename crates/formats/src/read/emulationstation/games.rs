@@ -60,6 +60,7 @@ pub(super) fn read(
                 key,
                 folder: system.folder.clone(),
                 path,
+                unlisted: false,
                 fields: entry.fields,
                 raw: entry.raw,
                 media: Vec::new(),

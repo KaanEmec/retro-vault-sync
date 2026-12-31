@@ -25,7 +25,7 @@ const TARGETS: [&str; 8] = [
     "attract-mode-plus",
 ];
 
-fn filled() -> (TempDir, Vault) {
+pub fn filled() -> (TempDir, Vault) {
     let home = tempdir().unwrap();
     library(home.path());
     let (dir, vault) = new_vault();

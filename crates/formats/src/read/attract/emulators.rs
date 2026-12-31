@@ -1,11 +1,12 @@
 //! `emulators/<name>.cfg`: where the games and the artwork of an emulator are.
 
 use super::super::card::child;
-use super::super::{ReadError, carry, files_in, folders_in, note, parts, read_file};
+use super::super::{ReadError, carry, files_in, folders_in, is_personal, note, parts, read_file};
 use super::artwork::kind_of;
 use crate::attract;
 use crate::detect::Found;
 use crate::model::Note;
+use crate::paths::is_on_unknown_server;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -253,10 +254,22 @@ impl Emulator {
         Some((folder, folder.join(format!("{name}{kind}"))))
     }
 
+    /// Whether a file has one of the types that the program looks for.
+    pub fn takes(&self, file: &str) -> bool {
+        let file = file.to_lowercase();
+        self.types.iter().any(|kind| kind != FOLDERS && file.ends_with(&kind.to_lowercase()))
+    }
+
+    /// The program makes a list of every folder in the folder with games. Where that is a home
+    /// folder, its `Documents` is no game, and neither is the library itself.
+    fn is_game(&self, folder: &Path) -> bool {
+        folder.is_dir() && !self.file.starts_with(folder) && !is_personal(folder)
+    }
+
     fn fits(&self, folder: &Path, file: &str, name: &str) -> bool {
         let kind = file.get(name.len()..).unwrap_or_default();
         self.types.iter().any(|known| match known.as_str() {
-            FOLDERS => kind.is_empty() && folder.join(file).is_dir(),
+            FOLDERS => kind.is_empty() && self.is_game(&folder.join(file)),
             known => known.eq_ignore_ascii_case(kind),
         })
     }
@@ -345,7 +358,11 @@ fn locate(found: &Found, start: (&Path, bool), written: &str) -> Place {
     }
     // Only a path that means the same on this computer, which `/roms` on Windows doesn't.
     let here = PathBuf::from(written);
-    if let Some(folder) = real(here.clone()) {
+    // Another folder on the server of the library contacts no new one.
+    let share = root.ancestors().last();
+    let chosen = share.into_iter().chain(found.moved.values().map(PathBuf::as_path));
+    let is_unknown = is_on_unknown_server(&here, chosen);
+    if !is_unknown && let Some(folder) = real(here.clone()) {
         return Place::Here(folder);
     }
     let parts = parts(slashed);
@@ -353,7 +370,8 @@ fn locate(found: &Found, start: (&Path, bool), written: &str) -> Place {
     if let Some(folder) = end(root, &parts, 1).or_else(beside) {
         return Place::Here(folder);
     }
-    match here.parent().is_some_and(|parent| parent.is_absolute() && parent.is_dir()) {
+    let is_near = |parent: &Path| parent.is_absolute() && parent.is_dir();
+    match !is_unknown && here.parent().is_some_and(is_near) {
         true => Place::Missing(here),
         false => elsewhere(slashed),
     }

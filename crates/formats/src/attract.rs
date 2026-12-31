@@ -9,6 +9,7 @@
 //!   Each of them reads both.
 
 use crate::model::Field;
+use crate::paths::resolve;
 use crate::playlist::is_windows;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -48,6 +49,9 @@ const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
 
 /// What released versions write.
 const WRITTEN: usize = 21;
+/// A line that the export adds has an empty column behind the last one of any version, which
+/// skips it. So the next export knows the line from one of the person.
+const ADDED: usize = COLUMNS.len() + 1;
 pub const EMULATOR: usize = 2;
 
 pub fn column(name: &str) -> Option<usize> {
@@ -127,6 +131,13 @@ pub fn written(value: &str) -> String {
     // A `\` before the last quote would make it part of the value. The program drops the space.
     let space = if value.ends_with('\\') { " " } else { "" };
     format!("\"{}{space}\"", value.replace('"', "\\\""))
+}
+
+/// Whether the name in a line is only that of a file. The program looks for it in the folders of
+/// its emulator, and a path would lead out of them, on Windows even to a server.
+pub fn is_plain(name: &str) -> bool {
+    let is_drive = name.as_bytes().get(1) == Some(&b':');
+    !is_drive && !name.contains(['/', '\\']) && !["", ".", ".."].contains(&name)
 }
 
 /// The vault's form of a value in a list. `None` when it says nothing or has no form there.
@@ -220,7 +231,7 @@ pub fn merge_list(existing: &str, emulator: &Name, games: &[Game], any_case: boo
                 }
             }
             None => {
-                let mut cells = vec![String::new(); WRITTEN];
+                let mut cells = vec![String::new(); ADDED];
                 cells[0] = written(game.name);
                 cells[1] = written(game.name);
                 cells[EMULATOR] = written(&emulator.text);
@@ -230,6 +241,50 @@ pub fn merge_list(existing: &str, emulator: &Name, games: &[Game], any_case: boo
         }
     }
     lines.0.concat()
+}
+
+/// The names in the lines for an emulator that no export added.
+pub fn names_of_the_person(list: &str, emulator: &Name) -> HashSet<String> {
+    let lines = list.lines().filter(|line| cells(line).len() != ADDED);
+    let named = lines.filter_map(|line| match &values(line)[..] {
+        [name, _, other, ..] if emulator.is(other) => Some(name.clone()),
+        _ => None,
+    });
+    named.collect()
+}
+
+/// The folders in which the person's emulator file looks for a game before it comes to ours: as
+/// they are written there, and below the library if they are in it.
+pub fn folders_before_ours(
+    existing: &str,
+    name: &str,
+    emulator: &Emulator,
+) -> Vec<(String, Option<String>)> {
+    let settings: Vec<(&str, &str)> = existing.lines().filter_map(setting).collect();
+    let is_moved = settings.iter().any(|(key, value)| *key == "workdir" && !value.is_empty());
+    let last = settings.iter().rfind(|(key, _)| *key == "rompath");
+    let written = last.map(|(_, value)| list(value)).unwrap_or_default();
+    let ours = below(&emulator.games, emulator.root);
+    let folders = written.into_iter().map(|written| {
+        let path = whole(&written.replace("[emulator]", name), emulator.root, !is_moved);
+        let is_relative = !path.contains(':') && !path.starts_with(['/', '~', '$', '%']);
+        let inside = match is_relative && !is_moved {
+            true => resolve("", &path),
+            false => below(&path, emulator.root),
+        };
+        let is_ours = same_folder(&path, &emulator.games) || inside.is_some() && inside == ours;
+        (!is_ours).then_some((written, inside))
+    });
+    folders.map_while(|folder| folder).collect()
+}
+
+/// A path relative to the library, if it is in it.
+fn below(path: &str, root: &str) -> Option<String> {
+    let path = path.replace('\\', "/");
+    let root = root.trim_end_matches(['/', '\\']);
+    let (start, rest) = path.split_at_checked(root.len())?;
+    let is_inside = same_folder(start, root) && (rest.is_empty() || rest.starts_with('/'));
+    is_inside.then(|| resolve("", rest.trim_start_matches('/')))?
 }
 
 /// How many of these games have a line for another emulator too, by its name.

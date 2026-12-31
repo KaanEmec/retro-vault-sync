@@ -411,3 +411,134 @@ fn an_answer_for_a_folder_named_after_the_emulator_is_used() {
     found.moved.insert(configured, games.path().into());
     assert_eq!(read(&found).unwrap().entries.len(), 1);
 }
+
+/// The fixture with an emulator `gba` whose file has these lines.
+fn with_gba(settings: &str, more: &[(&str, &str)]) -> TempDir {
+    library(
+        &[&[("emulators/gba.cfg", settings), ("romlists/New.txt", "drift;Drift;gba\n")], more]
+            .concat(),
+    )
+}
+
+/// Windows contacts a server only to say whether a folder is there. A path that starts like that
+/// of a server stands for one here, and leads to a folder that is really there.
+#[cfg(windows)]
+#[test]
+fn a_folder_on_a_server_is_asked_for_and_not_looked_for() {
+    let games = tempfile::tempdir().unwrap();
+    fixtures::write(games.path(), "drift.gba", b"1");
+    let real = games.path().display();
+    let (server, slashed) = (format!(r"\\?\{real}"), format!(r"//?/{real}"));
+    assert!(Path::new(&server).is_dir());
+    for (settings, asked) in [
+        (format!("rompath {server}\nromext .gba\n"), "games"),
+        (format!("rompath {slashed}\nromext .gba\n"), "games"),
+        (format!("workdir {server}\nrompath ./\nromext .gba\n"), "games"),
+        (format!("rompath roms/gba\nromext .gba\nartwork snap {server}\n"), "artwork"),
+    ] {
+        let dir = with_gba(&settings, &[("roms/gba/moss.gba", "2")]);
+        // Only this emulator is in a list.
+        std::fs::remove_file(dir.path().join("romlists/All.txt")).unwrap();
+        let mut found = detect(dir.path()).remove(0);
+        let result = read(&found);
+        let Err(ReadError::FolderMissing { holds, configured, .. }) = result else {
+            panic!("{settings}: {result:?}")
+        };
+        assert_eq!(holds, asked, "{settings}");
+        // The answer of the person can be on the server.
+        found.moved.insert(configured, PathBuf::from(&server));
+        assert!(read(&found).is_ok(), "{settings}");
+    }
+}
+
+#[test]
+fn a_name_in_a_list_that_leads_elsewhere_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let whole = dir.path().join("secret/diary").display().to_string();
+    let names = ["../../../secret/diary", r"..\..\..\secret\diary", &whole, "", ".."];
+    let list: String = names.iter().map(|name| format!("{name};Diary;gba\n")).collect();
+    let root = dir.path().join("library");
+    for (path, text) in [
+        ("attract.cfg", ""),
+        ("romlists/New.txt", &*format!("{list}drift;Drift;gba\n")),
+        ("emulators/gba.cfg", "rompath roms/gba\nromext .gba\n"),
+        ("roms/gba/drift.gba", "1"),
+        ("scraper/gba/overview/drift.txt", "Fine."),
+        ("../secret/diary.gba", "2"),
+        ("../secret/diary.txt", "private"),
+        ("secret/diary.txt", "private"),
+    ] {
+        fixtures::write(&root, path, text.as_bytes());
+    }
+    let library = read(&detect(&root).remove(0)).unwrap();
+    let keys: Vec<&str> = library.entries.iter().map(|entry| entry.key.as_str()).collect();
+    assert_eq!((keys, library.unfiled.len()), (vec!["gba/drift.gba"], 0));
+    assert_eq!(codes(&library), ["ignored-entry"]);
+    assert!(library.notes[0].text.starts_with("4 lines were left out"), "{:?}", library.notes);
+}
+
+#[test]
+fn only_files_with_a_type_of_the_emulator_come_from_a_folder_with_games() {
+    let more = [
+        ("Stuff/drift.gba", "1"),
+        ("Stuff/moss.GBA", "2"),
+        ("Stuff/taxes.pdf", "private"),
+        ("Stuff/Documents/letter.gba", "private"),
+    ];
+    let dir = with_gba("rompath Stuff\nromext .gba;<DIR>\n", &more);
+    // The program lists every folder as a game.
+    fixtures::write(dir.path(), "romlists/New.txt", b"drift;Drift;gba\nDocuments;;gba\n");
+    let found = open(&dir);
+    let of_gba = found.entries.iter().filter(|entry| entry.folder == "gba");
+    let of_gba: Vec<_> = of_gba.map(|entry| (entry.key.as_str(), entry.unlisted)).collect();
+    assert_eq!(of_gba, [("gba/drift.gba", false), ("gba/moss.GBA", true)]);
+    assert!(found.listed_only.contains(&dir.path().join("Stuff")));
+
+    // In a folder with everything of a person, the type says nothing.
+    let more = [("Downloads/drift.gba", "1"), ("Downloads/moss.gba", "2")];
+    let dir = with_gba("rompath Downloads\nromext .gba\n", &more);
+    let found = open(&dir);
+    assert!(found.entries.iter().all(|entry| !entry.unlisted), "{:?}", found.entries);
+}
+
+#[test]
+fn emulators_that_share_a_folder_each_get_their_own_games() {
+    let dir = library(&[
+        ("romlists/All.txt", "orbit;Orbit;snes\ndrift;Drift;gba\nboth;Both;gba\n"),
+        ("romlists/Snes.txt", "both;Both;snes\n"),
+        ("emulators/gba.cfg", "rompath roms/flat\nromext .gba;.zip\n"),
+        ("emulators/snes.cfg", "rompath roms/flat\nromext .sfc;.zip\n"),
+        ("roms/flat/orbit.sfc", "1"),
+        ("roms/flat/drift.gba", "2"),
+        ("roms/flat/both.zip", "3"),
+        ("roms/flat/moss.sfc", "4"),
+        ("roms/flat/nobody.zip", "5"),
+    ]);
+    let library = open(&dir);
+    let system = |entry: &SourceEntry| {
+        let system = library.systems.iter().find(|system| system.folder == entry.folder).unwrap();
+        system.system.clone()
+    };
+    let found =
+        library.entries.iter().map(|entry| (relative(dir.path(), &entry.path), system(entry)));
+    let mut found: Vec<_> = found.filter(|(path, _)| path.contains("flat")).collect();
+    found.sort();
+    let of = |file: &str, system: Option<&str>| {
+        (format!("roms/flat/{file}"), system.map(str::to_string))
+    };
+    let expected = [
+        of("both.zip", Some("gba")),
+        of("drift.gba", Some("gba")),
+        of("moss.sfc", Some("snes")),
+        // Without a console it becomes a question.
+        of("nobody.zip", None),
+        of("orbit.sfc", Some("snes")),
+    ];
+    assert_eq!(found, expected);
+    let shared: Vec<_> = library.notes.iter().filter(|note| note.code == "same-file").collect();
+    let [note] = shared[..] else { panic!("{shared:?}") };
+    assert_eq!(
+        note.text,
+        "The lists name this file for gba and for snes. It comes in as a game of gba."
+    );
+}

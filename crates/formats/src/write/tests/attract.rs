@@ -5,6 +5,7 @@ use crate::attract::values;
 
 const ROOT: Option<&str> = Some("/home/ada/.attract");
 const COMMAND: Option<&str> = Some("/usr/bin/retroarch -L {core} {file}");
+const ROM: &[u8] = b"the exported game";
 const SETTINGS: &str =
     "display\tArcade\n\tlayout               Moss\n\tromlist              mame\n";
 
@@ -37,7 +38,9 @@ fn rendered(
         let names = card.0.keys().filter_map(|path| path.strip_prefix(folder)?.strip_prefix('/'));
         names.filter(|name| !name.contains('/')).map(str::to_string).collect()
     };
-    render(target(id), root, command, games, &Destination { read, files: &files })
+    // What the export puts there is `ROM` in each of these tests.
+    let same = |_: &str, there: &str| card.0.get(there).is_some_and(|there| there == ROM);
+    render(target(id), root, command, games, &Destination { read, files: &files, same: &same })
 }
 
 fn otter() -> ExportGame {
@@ -60,7 +63,7 @@ fn attract_gets_a_list_an_emulator_a_favourite_a_description_and_a_display() {
     let list = card.text("romlists/snes.txt");
     assert_eq!(
         list.lines().nth(1).unwrap(),
-        "Star Otter (USA);\"Star Otter; Again\";snes;;1993;Fable Soft;;2;;;;;;;;;;;;;"
+        "Star Otter (USA);\"Star Otter; Again\";snes;;1993;Fable Soft;;2;;;;;;;;;;;;;;;;;"
     );
     assert_eq!(card.text("romlists/snes.tag"), "Star Otter (USA);snes\n");
     let overview = "scraper/snes/overview/Star Otter (USA).txt";
@@ -273,5 +276,86 @@ fn attract_the_question_about_the_folder_shows_one_that_fits() {
         let error = export(&mut Card::default(), id, None, COMMAND, &[otter()]).unwrap_err();
         let WriteError::DeviceRoot { example, .. } = error else { panic!("{error}") };
         assert_eq!(example, r"/home/ada/.attract or D:\Attract");
+    }
+}
+
+/// The person's own Orbit in another folder of their emulator, with its line and description.
+fn orbit_of_the_person(rompath: &str) -> Card {
+    let emulator = format!("executable snes9x\nrompath {rompath}\nromext .sfc\n");
+    Card::with(&[
+        ("attract.cfg", SETTINGS),
+        ("romlists/snes.txt", "Orbit;My Own Hack;snes;;2020\n"),
+        ("romlists/snes.tag", "Orbit;snes\n"),
+        ("emulators/snes.cfg", &emulator),
+        ("scraper/snes/overview/Orbit.txt", "My own text"),
+    ])
+}
+
+fn orbit_and_moss(title: &str) -> [ExportGame; 2] {
+    let details =
+        [(Field::Title, title), (Field::Description, "A racer."), (Field::Favorite, "false")];
+    ["Orbit.sfc", "Moss.sfc"].map(|entry| game("attract-mode", "snes", entry, &details))
+}
+
+const OF_ORBIT: [&str; 2] = ["romlists/snes.tag", "scraper/snes/overview/Orbit.txt"];
+
+#[test]
+fn attract_a_line_for_another_game_of_the_same_name_stays_and_the_report_says_so() {
+    for (rompath, there) in [
+        ("$HOME/.attract/mygames", "mygames/Orbit.sfc"),
+        ("/home/ada/.attract/[emulator]/", "snes/Orbit.sfc"),
+        ("mygames;/srv/roms", "mygames/Orbit.SFC"),
+    ] {
+        let old = orbit_of_the_person(rompath);
+        let mut card = Card(old.0.clone());
+        card.0.insert(there.into(), b"another game".to_vec());
+        let rendered =
+            export(&mut card, "attract-mode", ROOT, None, &orbit_and_moss("New")).unwrap();
+        assert_eq!(codes(&rendered), ["kept-line"], "{rompath}");
+        assert!(rendered.notes[0].text.contains("of 1 exported games there stay"));
+        assert!(rendered.notes[0].text.ends_with("such as Orbit."));
+        let list = card.text("romlists/snes.txt");
+        assert!(list.starts_with("Orbit;My Own Hack;snes;;2020\nMoss;New;snes;"), "{list}");
+        for path in OF_ORBIT {
+            assert_eq!(card.text(path), old.text(path), "{path}");
+        }
+        assert_eq!(card.text("scraper/snes/overview/Moss.txt"), "A racer.\n");
+
+        // Without a line of theirs, ours would start their game under our title.
+        card.0.insert("romlists/snes.txt".into(), b"#Name\n".to_vec());
+        export(&mut card, "attract-mode", ROOT, None, &orbit_and_moss("New")).unwrap();
+        assert!(!card.text("romlists/snes.txt").contains("Orbit"));
+
+        // The same game gets the details of the vault.
+        let mut card = Card(old.0.clone());
+        card.0.insert(there.into(), ROM.to_vec());
+        let rendered =
+            export(&mut card, "attract-mode", ROOT, None, &orbit_and_moss("New")).unwrap();
+        assert_eq!(codes(&rendered), [""; 0], "{rompath}");
+        assert!(card.text("romlists/snes.txt").starts_with("Orbit;New;snes;;2020\n"));
+    }
+}
+
+#[test]
+fn attract_games_outside_the_library_keep_their_lines_and_those_of_the_export_follow_the_vault() {
+    for (root, rompath) in [
+        ("/home/ada/.attract", "../roms/snes"),
+        ("/home/ada/.attract", "/srv/roms"),
+        (r"D:\Attract", r"\nas\roms"),
+        (r"D:\Attract", r"D:\Attract Old\roms"),
+    ] {
+        let old = orbit_of_the_person(rompath);
+        let mut card = Card(old.0.clone());
+        for title in ["First", "Second"] {
+            let games = orbit_and_moss(title);
+            let rendered = export(&mut card, "attract-mode", Some(root), None, &games).unwrap();
+            assert_eq!(codes(&rendered), ["kept-line"], "{rompath}");
+            let list = card.text("romlists/snes.txt");
+            let expected = format!("Orbit;My Own Hack;snes;;2020\nMoss;{title};snes;");
+            assert!(list.starts_with(&expected), "{list}");
+            for path in OF_ORBIT {
+                assert_eq!(card.text(path), old.text(path), "{path}");
+            }
+        }
     }
 }

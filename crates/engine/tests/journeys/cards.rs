@@ -107,15 +107,16 @@ const STEAM_LIST: &str = r#"[
 ]
 "#;
 
-/// The columns by position, and the header that the program writes (other-desktop.md).
+/// The columns by position, and the header that the program writes (other-desktop.md). The empty
+/// ones at the end are the mark of the export, and no version reads the last.
 const ATTRACT_PSX: &str = "\
 #Name;Title;Emulator;CloneOf;Year;Manufacturer;Category;Players;Rotation;Control;Status;DisplayCount;DisplayType;AltRomname;AltTitle;Extra;Buttons;Series;Language;Region;Rating
-Voyage;Voyage & Tide;psx;;1998;;;;;;;;;;;;;;;;
+Voyage;Voyage & Tide;psx;;1998;;;;;;;;;;;;;;;;;;;;
 ";
 const ATTRACT_GBA: &str = "\
 #Name;Title;Emulator;CloneOf;Year;Manufacturer;Category;Players;Rotation;Control;Status;DisplayCount;DisplayType;AltRomname;AltTitle;Extra;Buttons;Series;Language;Region;Rating
-Drift;Drift;gba;;;;;;;;;;;;;;;;;;
-Orbit (World) (Rev 1);Orbit & Moon;gba;;1998;;;;;;;;;;;;;;\"En; Fr\";World;
+Drift;Drift;gba;;;;;;;;;;;;;;;;;;;;;;
+Orbit (World) (Rev 1);Orbit & Moon;gba;;1998;;;;;;;;;;;;;;\"En; Fr\";World;;;;;
 ";
 const ATTRACT_PSX_EMULATOR: &str = "\
 executable           /usr/bin/retroarch

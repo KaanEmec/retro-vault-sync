@@ -31,6 +31,9 @@ pub struct Destination<'a> {
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// Names of the files directly in a folder.
     pub files: &'a dyn Fn(&str) -> Vec<String>,
+    /// Whether the file that the export puts at the first path has the same bytes as the one
+    /// that is at the second. False when nobody can say.
+    pub same: &'a dyn Fn(&str, &str) -> bool,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -54,7 +57,7 @@ pub enum WriteError {
 /// Pass `None` when nobody knows it. The rule file wins where it is always the same.
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
-/// Codes of the notes: `display-missing`, `emulator-left-out`, `listed-twice`, `not-started`,
+/// Codes of the notes: `display-missing`, `emulator-left-out`, `kept-line`, `listed-twice`, `not-started`,
 /// `other-collection`, `other-list`, `other-path`, `own-command`, `settings-file-missing`,
 /// `shared-entry`, `shared-picture`, `shared-title`, `title-shortened`, `unused-user-data`,
 /// `value-left-out`.

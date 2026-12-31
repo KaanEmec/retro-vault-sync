@@ -73,7 +73,12 @@ fn attract_a_new_list_has_the_header_and_every_column() {
         (19, Field::Region, "USA"),
     ];
     let list = merge_list("", &named("snes"), &[Game { name: "Star Otter (USA)", fields }], false);
-    assert_eq!(list, format!("{HEADER}{OTTER}"));
+    // The mark of the export is behind the last column that any version reads.
+    let ours = OTTER.replace('\n', ";;;;\n");
+    assert_eq!(list, format!("{HEADER}{ours}"));
+    assert_eq!(names_of_the_person(&list, &named("snes")), HashSet::new());
+    let theirs = names_of_the_person(OTTER, &named("snes"));
+    assert_eq!(theirs, HashSet::from(["Star Otter (USA)".to_string()]));
 }
 
 #[test]
@@ -97,7 +102,7 @@ fn attract_a_list_keeps_other_lines_and_the_columns_that_the_vault_does_not_have
         lines[2],
         "lampq;\"Lamp Quest; Part 2\";mame;;1988;;;2P sim;90;joystick;good;1;raster;;;x;2;;;;18;320;240;60"
     );
-    assert_eq!(lines[3], format!("orbit;Orbit;mame{}", ";".repeat(18)));
+    assert_eq!(lines[3], format!("orbit;Orbit;mame{}", ";".repeat(22)));
     assert_eq!(lines[4..], [""]);
 }
 

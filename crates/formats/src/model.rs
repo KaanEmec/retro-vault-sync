@@ -166,6 +166,9 @@ pub struct SourceEntry {
     pub folder: String,
     /// The launched file or folder.
     pub path: PathBuf,
+    /// No list names it. Only its file type says that the launcher takes it for a game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// The disc number and file of each disc, in order, when the source itself says which files
     /// are the discs of this game. Otherwise their names tell.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
