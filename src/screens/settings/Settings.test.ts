@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/svelte'
+import { app } from '../../lib/app.svelte'
 import { openApp, railItem } from '../../open-app'
 
 type Arrange = NonNullable<Parameters<typeof openApp>[0]>['arrange']
@@ -62,9 +63,11 @@ test('restoring a backup asks which one and then once more before it changes any
   expect(restored).toEqual([])
   await user.click(row('Restore catalog backup'))
   await user.click(within(dialog()).getByRole('button', { name: /41 games/ }))
+  const { opened } = app
   await user.click(button('Restore backup'))
   await noDialog()
   expect(restored).toEqual(['b1'])
+  expect(app.opened, 'what could be undone in the replaced catalog').not.toBe(opened)
 })
 
 test('rebuilding asks first, shows progress and changes no game', async () => {

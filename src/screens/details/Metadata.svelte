@@ -6,6 +6,7 @@
   import type { Field, FieldValue, GameDetails } from '../../lib/types'
   import Icon from '../../parts/Icon.svelte'
   import Disclosure from './Disclosure.svelte'
+  import { pickedOf } from './picked.svelte'
   import ValueChoices from './ValueChoices.svelte'
   import { coreFields, fieldText } from './values'
 
@@ -59,16 +60,22 @@
 
 {#snippet values(field: Field)}
   {const all = $derived(counts[field] ?? 0)}
-  {#if all > 1}
+  <!-- With one value left, a removal can still be undone there. -->
+  {const label = $derived(
+    all > 1
+      ? text.choose.open(text.fields[field], all)
+      : text.choose.openRemoved(text.fields[field]),
+  )}
+  {#if all > 1 || pickedOf(game.id, { of: 'detail', name: field }).last}
     <button
       type="button"
       class="count"
       aria-expanded={open === field}
-      aria-label={text.choose.open(text.fields[field], all)}
-      title={text.choose.open(text.fields[field], all)}
+      aria-label={label}
+      title={label}
       onclick={() => (open = open === field ? null : field)}
     >
-      <Icon name="stack" size={12} />{all}
+      <Icon name={all > 1 ? 'stack' : 'undo'} size={12} />{all > 1 ? all : ''}
     </button>
   {/if}
 {/snippet}

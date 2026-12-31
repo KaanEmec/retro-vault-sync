@@ -15,7 +15,21 @@
   let dialog = $state<'tags' | 'more' | 'system' | 'remove' | 'list' | 'choose' | null>(null)
   const games = $derived(app.selected.size)
   const change = $derived(list.canUndo ? app.summary?.lastChange : null)
+  const isChoice = $derived(change?.action === 'choices')
+  const said = $derived(
+    change
+      ? (isChoice && list.said) || text.vault.changed[change.action](change.games)
+      : list.saidBack,
+  )
+  let bar = $state<HTMLElement>()
   const close = () => (dialog = null)
+
+  async function undo() {
+    if (!isChoice) return list.undo()
+    // Its button goes, and the one that closes the line stays.
+    bar?.querySelector<HTMLElement>('button:last-of-type')?.focus()
+    await list.undo(text.choose.appliedBack)
+  }
 
   function setFavorite(favorite: boolean) {
     void list.change(api.setFavorite([...app.selected], favorite))
@@ -24,19 +38,20 @@
 </script>
 
 <!-- Both texts stay in the page while empty, so that screen readers announce what appears. -->
-<div class={['bulk', { filled: change }]}>
-  <span role="status">
+<div class={['bulk', { filled: said }]} bind:this={bar}>
+  <span role="status">{said}</span>
+  {#if said}
     {#if change}
-      {change.action === 'choices' ? list.said : text.vault.changed[change.action](change.games)}
+      <Button kind="link" icon="undo" onclick={undo}>{text.common.undo}</Button>
     {/if}
-  </span>
-  {#if change}
-    <Button kind="link" icon="undo" onclick={() => list.undo()}>{text.common.undo}</Button>
     <Button
       kind="icon"
       icon="close"
       label={text.common.close}
-      onclick={() => (list.canUndo = false)}
+      onclick={() => {
+        list.canUndo = false
+        list.saidBack = ''
+      }}
     />
   {/if}
 </div>

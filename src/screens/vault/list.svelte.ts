@@ -56,8 +56,9 @@ class GameList {
   sought = $state(false)
   /** The last change to several games was made here, so the list offers to undo it. */
   canUndo = $state(false)
-  /** What the last choice for ticked games did. */
+  /** What the last choice for ticked games did, and what its Undo did. */
   said = $state('')
+  saidBack = $state('')
 
   /** Where the person was before searching and filtering. */
   private before: Position | null = null
@@ -88,6 +89,7 @@ class GameList {
   async open(place: VaultPlace) {
     if (place === this.place) return this.reload()
     this.place = place
+    this.saidBack = ''
     this.search = ''
     this.filters = noFilters()
     this.filtersOpen = false
@@ -249,18 +251,23 @@ class GameList {
   async change(work: Promise<void>, said = '') {
     try {
       await work
-      this.said = said
+      // A change that changed nothing leaves the last choice the one to undo.
+      if (said) this.said = said
+      this.saidBack = ''
       this.canUndo = true
     } catch (error) {
       app.fail(error)
     }
   }
 
-  async undo() {
+  /** `back` is the line that then stays. */
+  async undo(back = '') {
+    this.saidBack = back
     this.canUndo = false
     try {
       await api.undoChange()
     } catch (error) {
+      this.saidBack = ''
       app.fail(error)
     }
   }

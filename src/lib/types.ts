@@ -858,6 +858,9 @@ export interface UndoImportPreview {
   /** Titles of games edited since the import. Undo takes those edits back too. */
   editedSince: string[]
   editedGames: number[]
+  /** Titles of games that end without a cover or another kind of picture, because the person
+   *  removed the others they had. */
+  leftWithout: string[]
   /** BIOS files that came with the import. They stay. */
   systemFilesStay: number
 }

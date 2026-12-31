@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/svelte'
+import type { UserEvent } from '@testing-library/user-event'
 import type { World } from '../../lib/mock'
 import { openApp } from '../../open-app'
 import { pickedOf } from './picked.svelte'
@@ -9,6 +10,11 @@ const ALPINE = 21
 const panel = () => screen.getByRole('complementary', { name: 'Game details' })
 const status = (text: string | RegExp) =>
   waitFor(() => expect(within(panel()).getByText(text)).toBeVisible())
+
+async function go(user: UserEvent, name: string) {
+  await user.click(await screen.findByRole('row', { name: new RegExp(`^${name},`) }))
+  await within(panel()).findByRole('heading', { name })
+}
 
 async function openAlpine() {
   const opened = await openApp({
@@ -109,6 +115,59 @@ test('a removal can still be undone after other changes and on coming back to th
   expect(await api.alternatives(ALPINE, cover)).toHaveLength(2)
 })
 
+test('the note and Undo go with what happened since the person came back', async () => {
+  const { user, api } = await openAlpine()
+  const cover = { of: 'media', name: 'cover' } as const
+  const undo = () => within(panel()).queryAllByRole('button', { name: /^Undo · Cover/ })
+  await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  // Only looked at, left and opened again.
+  await go(user, 'Afterglow')
+  await go(user, 'Alpine Run')
+  await user.click(await within(panel()).findByRole('button', { name: /^Remove cover 2 of 2/ }))
+  await status(/^Cover 2 of 2 · .* removed\.$/)
+  await user.click(undo()[0]!)
+  await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  expect(undo()).toEqual([])
+
+  await user.click(within(panel()).getByRole('button', { name: /^Remove cover 1 of 2/ }))
+  await status(/^Cover 1 of 2 · .* removed\./)
+  await go(user, 'Afterglow')
+  await go(user, 'Alpine Run')
+  await status(/^Cover 1 of 2 · .* removed\./)
+  await user.click(undo()[0]!)
+  await within(panel()).findByRole('group', { name: 'Cover · 2 pictures' })
+  expect(await api.alternatives(ALPINE, cover)).toHaveLength(2)
+})
+
+test('a removed value can be undone on coming back, although one value is left', async () => {
+  const { user } = await openAlpine()
+  const choose = { name: 'Genre · 2 values · choose' }
+  await user.click(await within(panel()).findByRole('button', choose))
+  await user.click(await within(panel()).findByRole('button', { name: /^Remove genre from sky/ }))
+  await within(panel()).findByRole('button', { name: /^Undo · Genre/ })
+  await go(user, 'Afterglow')
+  await go(user, 'Alpine Run')
+  await user.click(await within(panel()).findByRole('button', { name: 'Genre · undo a removal' }))
+  await user.click(await within(panel()).findByRole('button', { name: /^Undo · Genre/ }))
+  await within(panel()).findByRole('button', choose)
+  expect(within(panel()).queryByRole('button', { name: 'Genre · undo a removal' })).toBeNull()
+})
+
+test('Undo of a removal outlives an unplugged drive, but not another vault', async () => {
+  const { world } = await openAlpine()
+  const open = world.vault as Extract<typeof world.vault, { state: 'open' }>
+  const picked = () => pickedOf(ALPINE, { of: 'media', name: 'cover' })
+  const before = picked()
+  const { name, path, volume } = open.vault
+  world.emit('vault', { state: 'drive_offline', name, path, volume })
+  await screen.findByRole('button', { name: 'Retry' })
+  world.emit('vault', { state: 'open', vault: { ...open.vault } })
+  await screen.findByRole('row', { name: /^Alpine Run,/ })
+  expect(picked()).toBe(before)
+  world.emit('vault', { state: 'open', vault: { ...open.vault, id: 'another' } })
+  await waitFor(() => expect(picked()).not.toBe(before))
+})
+
 test('several removals are undone one after the other, the last one first', async () => {
   const { api } = await openApp()
   const undone = vi.spyOn(api, 'undoAlternative').mockResolvedValue()
@@ -169,6 +228,32 @@ test('for ticked games it counts first, and Undo in the vault takes the choice b
   await user.keyboard('{Enter}')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull())
   expect((await api.alternatives(ALPINE, cover))[0]!.current).toBe(true)
+  const back = screen.getByText('Back as it was. The ticked games use what they used before.')
+  expect(back).toHaveAttribute('role', 'status')
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(back.textContent).toBe('')
+})
+
+test('a change that changes nothing leaves the choice for ticked games and its line', async () => {
+  const { user, api } = await openApp()
+  await screen.findByText(/^42 games/)
+  await user.click(screen.getByLabelText('Select Alpine Run'))
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('button', { name: /^Choose what is used/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: /^Choose what/ }))
+  await user.selectOptions(
+    await dialog.findByLabelText('Use the one from'),
+    'skyscraper · Skyscraper cache',
+  )
+  await user.click(await dialog.findByRole('button', { name: 'Use it for 1 game' }))
+  await screen.findByText(/^1 game now uses the cover/)
+  // It is a favourite already, so the engine changes and remembers nothing.
+  const favorite = vi.spyOn(api, 'setFavorite').mockResolvedValue()
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('button', { name: /^Mark as favourites/ }))
+  await waitFor(() => expect(favorite).toHaveBeenCalled())
+  expect(screen.getByText(/^1 game now uses the cover/)).toBeVisible()
 })
 
 test('the note in the vault counts the ticked games that stay as they are', async () => {

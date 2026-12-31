@@ -16,12 +16,15 @@ interface Undoable extends Said {
 }
 
 /** What can be undone among a game's pictures of a kind or values of a detail: every removal
- *  until the vault closes (D-119), and the last choice. */
+ *  until the vault closes (D-119), and the last choice. It outlives the component that first asked
+ *  for it, and a `$derived` here wouldn't. */
 export class Picked {
   private undoable = $state.raw<Undoable[]>([])
   /** What Undo just did. */
   undone = $state('')
-  last = $derived(this.undoable.at(-1))
+  get last() {
+    return this.undoable.at(-1)
+  }
 
   /** The alternatives after a choice, or `null` when it failed. */
   choose = (work: Promise<Chosen>, say: (after: Alternative[]) => Said) =>
@@ -67,15 +70,14 @@ export class Picked {
   }
 }
 
-/** By the vault as it was opened: when it opens again, its removed pictures are in the bin. */
+/** By the vault that is open: when it closed, its removed pictures are in the bin. */
 const kept = new WeakMap<object, Map<string, Picked>>()
 
 /** What can be undone for a game's pictures of a kind or values of a detail, the same when the
  *  person comes back to the game. */
 export function pickedOf(gameId: number, kind: AlternativeKind): Picked {
-  const vault = app.vault ?? {}
-  const all = kept.get(vault) ?? new Map<string, Picked>()
-  kept.set(vault, all)
+  const all = kept.get(app.opened) ?? new Map<string, Picked>()
+  kept.set(app.opened, all)
   const key = `${gameId} ${kind.of} ${kind.name}`
   const picked = all.get(key) ?? new Picked()
   all.set(key, picked)

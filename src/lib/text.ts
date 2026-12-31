@@ -257,6 +257,7 @@ export const text = {
       tags: (games: number) => `Tags changed for ${count(games, 'game')}`,
       system: (games: number) => `System changed for ${count(games, 'game')}`,
       details: (games: number) => `Details filled in for ${count(games, 'game')}`,
+      choices: (games: number) => `What is used changed for ${count(games, 'game')}`,
     },
   },
 
@@ -510,6 +511,7 @@ export const text = {
     yoursAdded: 'Added by you',
     values: (field: string, all: number) => `${field} · ${all} values`,
     open: (field: string, all: number) => `${field} · ${all} values · choose`,
+    openRemoved: (field: string) => `${field} · undo a removal`,
     removeValue: (field: string, from: string, value: string) =>
       `Remove ${field.toLowerCase()} from ${from} · ${cut(value)}`,
     nowInUse: (name: string) => `${name} is in use now.`,
@@ -518,8 +520,9 @@ export const text = {
     removed: (name: string, now: string | null) =>
       `${name} removed.` + (now ? ` ${now} is in use now.` : ''),
     removedPicture:
-      'Undo works until you close the app. Then the vault’s copy goes to the computer’s bin. A later import doesn’t bring it back.',
-    removedValue: 'Undo works until you close the app. A later import doesn’t bring it back.',
+      'Undo works until you close the app. Then the vault’s copy goes to the computer’s bin. A later import or lookup doesn’t bring it back.',
+    removedValue:
+      'Undo works until you close the app. A later import or lookup doesn’t bring it back.',
     back: (name: string) => `${name} is back.`,
     valueInUse: (field: string, from: string) => `${field} from ${from} is in use now.`,
     valueOther: 'The other value stays beside it.',
@@ -550,6 +553,7 @@ export const text = {
     apply: (games: number) => (games ? `Use it for ${count(games, 'game')}` : 'Nothing to change'),
     applied: (games: number, what: string, from: string) =>
       `${count(games, 'game')} now ${games === 1 ? 'uses' : 'use'} the ${what.toLowerCase()} from ${from}.`,
+    appliedBack: 'Back as it was. The ticked games use what they used before.',
     /** The games that stay as they are, if any. */
     unchanged: (own: number, none: number) => {
       const games = [
@@ -1225,6 +1229,8 @@ export const text = {
     undoText: (games: number, changed: number) =>
       `${games === 1 ? '1 new game leaves the vault. ' : games ? `${number(games)} new games leave the vault. ` : ''}${changed === 1 ? '1 game gets its pictures and details back as they were.' : changed ? `${number(changed)} games get their pictures and details back as they were.` : ''}`.trim(),
     editedSince: 'You edited these since the import. Undo takes the edits back too:',
+    leftWithout:
+      'These are left without a cover or other picture, because you removed the ones they had beside it:',
     systemFilesStay: (files: number) =>
       `${count(files, 'system file or setting', 'system files and settings')} this import added ${files === 1 ? 'stays' : 'stay'}.`,
     undoYes: 'Undo import',

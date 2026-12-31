@@ -16,7 +16,10 @@
   async function restore() {
     busy = true
     try {
-      await app.setVault(await api.restoreBackup(vaultPath, backup.id))
+      const restored = await api.restoreBackup(vaultPath, backup.id)
+      // The older catalog knows nothing of what could be undone in this one.
+      app.opened = {}
+      await app.setVault(restored)
       // Files may have come and gone since the backup.
       void checkFiles(true)
     } catch (error) {
