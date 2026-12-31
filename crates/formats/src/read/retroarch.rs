@@ -1,8 +1,10 @@
 //! RetroArch and Lakka: one playlist per system, favourites and history in playlists of their
-//! own, play time in small log files, and thumbnails found by name (retroarch.md).
+//! own, play time in small log files, and thumbnails found by name (retroarch.md). Ludo has the
+//! same parts, with simpler lists.
 //!
-//! Playlists hold absolute paths, often of another device. One answer says where a folder of
-//! that device is now, and it moves every path below it.
+//! Playlists hold absolute paths, often of another device or another drive. One answer says
+//! where a folder of games is now, and it moves every path below it. Nothing outside the chosen
+//! library and those answers is read.
 
 use super::{ReadError, files_in, folders_in, key, note, read_file};
 use crate::detect::Found;
@@ -13,8 +15,8 @@ use crate::model::{
 use crate::playlist::{self, is_windows, thumbnail_name};
 use crate::systems;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
 
 #[cfg(test)]
 mod retroarch_read;
@@ -39,6 +41,9 @@ const THUMBNAILS: [(&str, MediaType); 4] = [
     ("Named_Logos", MediaType::Logo),
 ];
 
+/// Ludo's folder below the home folder.
+const LUDO: &str = ".local/share/ludo";
+
 /// In RetroArch's order. It shows the others only with `playlist_allow_non_png`, but they are
 /// the person's pictures either way.
 const PICTURE_TYPES: [&str; 5] = ["png", "jpg", "jpeg", "bmp", "tga"];
@@ -49,11 +54,15 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         version: found.version.clone(),
         ..SourceLibrary::default()
     };
-    let folders = Folders::of(&found.root, &mut library.notes);
+    let is_ludo = found.product == "ludo";
+    let (folders, ending) = match is_ludo {
+        true => (Folders::of_ludo(&found.root, &mut library.notes), ".csv"),
+        false => (Folders::of(found, &mut library.notes), ".lpl"),
+    };
     let mut items = Vec::new();
     for (name, path) in files_in(&folders.playlists) {
-        if name.to_lowercase().ends_with(".lpl") && !name.starts_with("content_") {
-            let list = Kind::Playlist(name[..name.len() - 4].to_string());
+        if name.to_lowercase().ends_with(ending) && !name.starts_with("content_") {
+            let list = Kind::Playlist(name[..name.len() - ending.len()].to_string());
             items.extend(items_of(&path, list, &mut library));
         }
     }
@@ -70,7 +79,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         return Err(question);
     }
     let games = merge(&items, placed, &mut library.notes);
-    let mut pictures = Pictures::new(folders.thumbnails);
+    let mut pictures = Pictures { folder: folders.thumbnails, is_ludo, listed: HashMap::new() };
     let logs = Logs::new(&folders.logs);
     let by_stem = count_stems(&games, &items);
     let (systems, system_of) = systems_of(&games, &items);
@@ -94,7 +103,7 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
         let cores: Vec<&str> = game.items.iter().map(|&i| items[i].core_name.as_str()).collect();
         let stem = lead.stem();
         let shared = by_stem.get(&stem).is_some_and(|count| *count > 1);
-        entry.fields.extend(logs.play(&stem, &cores, shared));
+        entry.fields.extend(logs.play(&stem, &cores, shared, &mut library.notes));
         for name in ["crc32", "core_name", "core_path"] {
             let value = game.items.iter().find_map(|&i| items[i].raw(name));
             entry.extra.extend(value.map(|value| (name.to_string(), value)));
@@ -137,14 +146,19 @@ struct Folders {
 }
 
 impl Folders {
-    fn of(root: &Path, notes: &mut Vec<Note>) -> Folders {
+    fn of(found: &Found, notes: &mut Vec<Note>) -> Folders {
+        let root = &found.root;
         let base = BASES
             .iter()
             .map(|below| root.join(below))
             .find(|base| base.join("playlists").is_dir() || base.join("retroarch.cfg").is_file())
             .unwrap_or_else(|| root.to_path_buf());
-        let settings = Settings::read(&base, root, notes);
         let support = root.join(MAC_SUPPORT);
+        // Lakka and macOS keep the settings apart from the playlists.
+        let config = [&base, &root.join(".config/retroarch"), &support.join("config")]
+            .map(|folder| folder.join("retroarch.cfg"));
+        let config = config.iter().find(|path| path.is_file()).unwrap_or(&config[0]);
+        let settings = Settings::read(config, &base, found, notes);
         let playlists = settings.folder("playlist_directory").unwrap_or(base.join("playlists"));
         let thumbnails = settings.folder("thumbnails_directory").unwrap_or_else(|| {
             let usual = [base.join("thumbnails"), support.join("thumbnails")];
@@ -178,49 +192,82 @@ impl Folders {
             settings: config,
         }
     }
+
+    /// Ludo has no favourites and counts no play time.
+    fn of_ludo(root: &Path, notes: &mut Vec<Note>) -> Folders {
+        let base = root.join(LUDO);
+        let found = Found { root: root.to_path_buf(), ..Found::default() };
+        let config = root.join(".config/ludo/settings.toml");
+        let settings = Settings::read(&config, &base, &found, notes);
+        let folder = |key: &str, usual: &str| settings.folder(key).unwrap_or(base.join(usual));
+        Folders {
+            playlists: folder("playlists_dir", "playlists"),
+            thumbnails: folder("thumbnail_dir", "thumbnails"),
+            favourites: None,
+            history: Some(base.join("history.csv")).filter(|path| path.is_file()),
+            logs: base.join("logs"),
+            settings: None,
+            system: Some(folder("system_dir", "system")).filter(|folder| folder.is_dir()),
+        }
+    }
 }
 
-/// The folders that `retroarch.cfg` names. The file also holds logins, so nothing else ever
-/// leaves this type.
+/// The folders that `retroarch.cfg` or Ludo's `settings.toml` names. The first also holds
+/// logins, so nothing else ever leaves this type.
 struct Settings {
     values: HashMap<String, PathBuf>,
 }
 
 impl Settings {
-    const KEYS: [&str; 6] = [
+    const KEYS: [&str; 9] = [
         "playlist_directory",
         "thumbnails_directory",
         "content_favorites_path",
         "content_history_path",
         "runtime_log_directory",
         "system_directory",
+        "playlists_dir",
+        "thumbnail_dir",
+        "system_dir",
     ];
 
-    fn read(base: &Path, root: &Path, notes: &mut Vec<Note>) -> Settings {
-        let path = base.join("retroarch.cfg");
-        let text = read_file(&path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    fn read(path: &Path, base: &Path, found: &Found, notes: &mut Vec<Note>) -> Settings {
+        let root = &found.root;
+        let text = read_file(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         let mut values = HashMap::new();
+        let usual = base.strip_prefix(root).unwrap_or(Path::new("")).to_string_lossy();
+        let usual = parts(&usual);
         for line in text.unwrap_or_default().lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             let (name, value) = (name.trim(), value.trim().trim_matches('"'));
             if !Self::KEYS.contains(&name) || value.is_empty() || value == "default" {
                 continue;
             }
+            let written = parts(value);
+            let below =
+                |folder: &Path, rest: &[&str]| folder.join(rest.iter().collect::<PathBuf>());
+            // In a copy of a library, the settings still name the original's own folders.
+            let own = written.windows(usual.len().max(1)).position(|part| part == usual);
             // `:\` is the folder of retroarch.exe, and `~` the home folder.
-            let local = match (value.strip_prefix(':'), value.strip_prefix('~')) {
-                (Some(rest), _) => base.join(rest.trim_start_matches(['/', '\\'])),
-                (_, Some(rest)) => root.join(rest.trim_start_matches(['/', '\\'])),
+            let local = match (written.split_first(), own) {
+                (Some((&":", rest)), _) => below(base, rest),
+                (Some((&"~", rest)), _) => below(root, rest),
+                (Some((&"storage", rest)), _) if found.product == "lakka" => below(root, rest),
+                (_, Some(at)) => below(base, &written[at + usual.len()..]),
                 _ => PathBuf::from(value),
             };
-            if local.exists() {
-                values.insert(name.to_string(), local);
-            } else {
-                let text = format!(
-                    "RetroArch's settings name {value} for {name}. It isn't on this computer, so \
-                     the usual place was read."
-                );
-                notes.push(note("folder-elsewhere", &path, text));
+            if is_inside(root, &local) && (own.is_some() || local.exists()) {
+                values.extend(local.exists().then(|| (name.to_string(), local)));
+                continue;
             }
+            let place = match local.is_absolute() && local.exists() {
+                true => "It is outside the folder that you chose",
+                false => "It isn't on this computer",
+            };
+            let text = format!(
+                "The settings name {value} for {name}. {place}, so the usual place was read."
+            );
+            notes.push(note("folder-elsewhere", path, text));
         }
         Settings { values }
     }
@@ -228,6 +275,17 @@ impl Settings {
     fn folder(&self, name: &str) -> Option<PathBuf> {
         self.values.get(name).cloned()
     }
+}
+
+/// Whether a path is below the folder, as written. Windows and macOS usually ignore case.
+fn is_inside(folder: &Path, path: &Path) -> bool {
+    let same = |a: Component, b: Component| match cfg!(any(windows, target_os = "macos")) {
+        true => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+        false => a == b,
+    };
+    let mut parts = path.components();
+    folder.components().all(|part| parts.next().is_some_and(|other| same(part, other)))
+        && parts.all(|part| matches!(part, Component::Normal(_)))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -242,6 +300,9 @@ enum Kind {
 #[derive(Debug)]
 struct Item {
     kind: Kind,
+    /// From the playlist of a system, which RetroArch made by scanning a folder of games. The
+    /// others gather games from anywhere.
+    is_scanned: bool,
     /// The path as written, without the part inside an archive.
     file: String,
     /// The file inside the archive, after `#`.
@@ -280,8 +341,13 @@ impl Item {
 /// The entries of one playlist. A broken one becomes a note.
 fn items_of(path: &Path, kind: Kind, library: &mut SourceLibrary) -> Vec<Item> {
     let list = read_file(path).and_then(|bytes| {
-        let bytes = playlist::unpack(&bytes).map_err(|e| e.to_string())?;
-        playlist::read(&bytes).map_err(|e| e.to_string())
+        let list =
+            match (path.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("csv")), &kind) {
+                (true, Kind::Playlist(name)) => playlist::read_ludo(&bytes, name),
+                (true, _) => playlist::read_ludo_history(&bytes),
+                _ => playlist::unpack(&bytes).and_then(|bytes| playlist::read(&bytes)),
+            };
+        list.map_err(|e| e.to_string())
     });
     let list = match list {
         Ok(list) => list,
@@ -296,6 +362,8 @@ fn items_of(path: &Path, kind: Kind, library: &mut SourceLibrary) -> Vec<Item> {
     let base = list.get("base_content_directory").and_then(Value::as_str);
     let base = base.filter(|base| !base.is_empty()).map(str::to_string);
     let entries = list.get("items").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let name = if let Kind::Playlist(name) = &kind { Some(name.as_str()) } else { None };
+    let is_console = name.is_some_and(|name| systems::find(name).is_some());
     let mut items = Vec::new();
     for entry in entries {
         let written = text(entry, "path");
@@ -304,19 +372,29 @@ fn items_of(path: &Path, kind: Kind, library: &mut SourceLibrary) -> Vec<Item> {
             continue;
         }
         let (file, member) = split_archive(&written);
+        let db_name = text(entry, "db_name");
         items.push(Item {
             kind: kind.clone(),
+            // A scan names each game's database after the playlist, also with a name of the
+            // person's own (`manual_content_scan.c`).
+            is_scanned: is_console || name.is_some_and(|name| database(&db_name) == name),
             file: file.to_string(),
             member: member.map(str::to_string),
             label: text(entry, "label"),
             core_name: text(entry, "core_name"),
             core_path: text(entry, "core_path"),
             crc32: text(entry, "crc32"),
-            db_name: text(entry, "db_name"),
+            db_name,
             base: base.clone(),
         });
     }
     items
+}
+
+/// `A|B` is `A`, without the file type.
+fn database(db_name: &str) -> &str {
+    let name = db_name.split('|').next().unwrap_or_default();
+    name.strip_suffix(".lpl").unwrap_or(name)
 }
 
 /// `C:\roms\pack.zip#Lamp Quest.sfc` is a file in an archive. A `#` elsewhere, such as in a
@@ -336,115 +414,147 @@ enum Place {
     Here(PathBuf),
     /// The folder is known, and the file isn't in it.
     Gone(PathBuf),
-    /// On another device, and nobody said where its folder is now.
+    /// On another device or outside the library, and nobody said where its folder is.
     Elsewhere,
+    /// The person goes on without the games of this folder.
+    LeftOut,
 }
 
 /// Answers to [`ReadError::FolderMissing`], as path parts, the longest first.
 struct Places<'a> {
     found: &'a Found,
-    answers: Vec<(Vec<String>, PathBuf)>,
+    answers: Vec<(Vec<&'a str>, &'a Path)>,
 }
 
 impl<'a> Places<'a> {
     fn new(found: &'a Found) -> Places<'a> {
-        let mut answers = Vec::new();
-        for (old, new) in &found.moved {
-            let old: Vec<String> = parts(old).into_iter().map(str::to_string).collect();
-            answers.push((old.clone(), new.clone()));
-            // If `C:\Games\snes` is now `/Volumes/Games/snes`, then `C:\Games` is `/Volumes/Games`.
-            let (mut old, mut new) = (old, new.clone());
-            while let (Some(last), Some(name)) = (old.last(), new.file_name())
-                && old.len() > 1
-                && last.eq_ignore_ascii_case(&name.to_string_lossy())
-            {
-                old.pop();
-                new.pop();
-            }
-            answers.push((old, new));
-        }
+        let answers = found.moved.iter().map(|(old, new)| (parts(old), new.as_path()));
+        let mut answers: Vec<_> = answers.collect();
         answers.sort_by_key(|(old, _)| std::cmp::Reverse(old.len()));
         Places { found, answers }
     }
 
     fn place(&self, written: &str) -> Place {
         let path = Path::new(written);
-        if path.is_absolute() && path.exists() {
+        let is_ours = path.is_absolute() && is_inside(&self.found.root, path);
+        if is_ours && path.exists() {
             return Place::Here(path.to_path_buf());
         }
         let parts = parts(written);
+        if parts.contains(&"..") {
+            return Place::Elsewhere;
+        }
+        // Windows ignores case, and so does a playlist written there.
+        let find = |folder: &Path, rest: &[&str]| {
+            let here = folder.join(rest.iter().collect::<PathBuf>());
+            match here.exists() {
+                true => Place::Here(here),
+                false => is_windows(written)
+                    .then(|| any_case(folder, rest))
+                    .flatten()
+                    .map_or(Place::Gone(here), Place::Here),
+            }
+        };
+        let has_folder = |path: &Path| path.parent().is_some_and(Path::is_dir);
         for (old, new) in &self.answers {
-            let is_below = parts.len() > old.len()
-                && old.iter().zip(&parts).all(|(a, b)| a.eq_ignore_ascii_case(b));
-            if is_below {
-                let rest = &parts[old.len()..];
-                let here = new.join(rest.iter().collect::<PathBuf>());
-                // Windows ignores case, and so does a playlist written there.
-                let found = here
-                    .exists()
-                    .then_some(here.clone())
-                    .or_else(|| is_windows(written).then(|| any_case(new, rest)).flatten());
-                return found.map_or(Place::Gone(here), Place::Here);
+            if parts.len() > old.len() && starts_with(&parts, old) {
+                return match new.as_os_str().is_empty() {
+                    true => Place::LeftOut,
+                    false => find(new, &parts[old.len()..]),
+                };
             }
         }
-        match path.is_absolute() && path.parent().is_some_and(Path::is_dir) {
+        // The home folder, and all of Lakka's data, are the root of the library.
+        if parts[0] == "~" || parts[0] == "storage" && self.found.product == "lakka" {
+            match find(&self.found.root, &parts[1..]) {
+                Place::Gone(path) if !has_folder(&path) => {}
+                place => return place,
+            }
+        }
+        match is_ours && has_folder(path) {
             true => Place::Gone(path.to_path_buf()),
             false => Place::Elsewhere,
         }
     }
 
-    /// Where the folder of the first game from another device is now. Its playlist's base, or
-    /// else the folder that all games of that device share, so that one answer is enough.
-    /// History alone asks nothing: see `merge`.
+    /// Where the folder of the first game from another device or drive is now. Its playlist's
+    /// base, or else the folder that all games of that device share, so that one answer is
+    /// enough. Only playlists of systems ask: see `merge`.
     fn question(&self, items: &[Item], placed: &[Place]) -> Option<ReadError> {
-        let away: Vec<&Item> = items
+        let away: Vec<(&Item, Vec<&str>)> = items
             .iter()
             .zip(placed)
-            .filter(|(item, p)| **p == Place::Elsewhere && item.kind != Kind::History)
+            .filter(|(item, place)| **place == Place::Elsewhere && item.is_scanned)
+            .map(|(item, _)| (item, parts(&item.file)))
             // A bare file name has no folder to ask about.
-            .filter(|(item, _)| parts(&item.file).len() > 1)
-            .map(|(i, _)| i)
+            .filter(|(_, parts)| parts.len() > 1 && !parts.contains(&".."))
             .collect();
-        let first = away.first()?;
-        let written = parts(&first.file);
+        let (first, written) = away.first()?;
         let base = first.base.as_deref().filter(|base| {
             let base = parts(base);
-            base.len() < written.len()
-                && base.iter().zip(&written).all(|(a, b)| a.eq_ignore_ascii_case(b))
+            !base.is_empty() && base.len() < written.len() && starts_with(written, &base)
         });
-        let configured = match base {
-            Some(base) => base.trim_end_matches(['/', '\\']).to_string(),
+        let count = match base {
+            Some(base) => parts(base).len(),
             None => {
-                let mut shared = written.len() - 1;
-                for item in away.iter().filter(|item| parts(&item.file).first() == written.first())
-                {
-                    let other = parts(&item.file);
+                // `/storage` and the like hold several drives, and a server several shares.
+                let holds_drives = first.file.starts_with(r"\\")
+                    || ["storage", "mnt", "Volumes"].contains(&written[0]);
+                let least = if holds_drives && written.len() > 2 { 2 } else { 1 };
+                let beside = away.iter().filter(|(_, other)| starts_with(other, &written[..least]));
+                let shared = beside.map(|(_, other)| {
                     let same = written.iter().zip(&other[..other.len() - 1]);
-                    shared =
-                        shared.min(same.take_while(|(a, b)| a.eq_ignore_ascii_case(b)).count());
-                }
-                prefix(&first.file, shared.max(1))
+                    same.take_while(|(a, b)| a.eq_ignore_ascii_case(b)).count()
+                });
+                shared.min().unwrap_or_default().clamp(least, written.len() - 1)
             }
         };
-        let suggestion = self.suggestion(&written, parts(&configured).len());
+        let configured = prefix(&first.file, count);
+        let old = &written[..count];
+        let below = away.iter().map(|(_, parts)| parts).filter(|parts| starts_with(parts, old));
+        // The first games may be gone, so some more are looked for.
+        let suggestion = below
+            .take(20)
+            .find_map(|written| self.near(written, count))
+            .or_else(|| self.beside(old))
+            .or_else(|| Some(PathBuf::from(&configured)).filter(|f| f.is_absolute() && f.is_dir()));
         Some(ReadError::FolderMissing { holds: "games", configured, suggestion })
     }
 
-    /// The longest end of a game's path that is a file near the library tells where the
-    /// first `configured` parts of it are.
-    fn suggestion(&self, written: &[&str], configured: usize) -> Option<PathBuf> {
-        let bases: Vec<&Path> = self.found.root.ancestors().collect();
-        for start in 0..written.len().saturating_sub(1) {
-            let end: PathBuf = written[start..].iter().collect();
-            let Some(base) = bases.iter().find(|base| base.join(&end).is_file()) else { continue };
-            let folder = match start <= configured {
-                true => base.join(written[start..configured].iter().collect::<PathBuf>()),
-                false => base.ancestors().nth(start - configured)?.to_path_buf(),
-            };
-            return Some(folder).filter(|folder| folder.is_dir());
-        }
-        None
+    /// The longest end of a game's path that is a file in the library or beside it tells where
+    /// the first `count` parts of the path are.
+    fn near(&self, written: &[&str], count: usize) -> Option<PathBuf> {
+        let root = self.found.root.as_path();
+        // A drive letter is no folder name.
+        let first = usize::from(written[0].ends_with(':'));
+        let below = |base: &Path, parts: &[&str]| base.join(parts.iter().collect::<PathBuf>());
+        (first..=count).find_map(|start| {
+            let mut bases = [Some(root), root.parent()].into_iter().flatten();
+            let base = bases.find(|base| below(base, &written[start..]).is_file())?;
+            Some(below(base, &written[start..count]))
+        })
     }
+
+    /// If `C:\Games\snes` is now `/Volumes/Games/snes`, then `C:\Games` is probably
+    /// `/Volumes/Games`. That is only a suggestion, because nobody chose that folder.
+    fn beside(&self, folder: &[&str]) -> Option<PathBuf> {
+        self.answers.iter().find_map(|(old, new)| {
+            let (mut old, mut new) = (&old[..], *new);
+            while let (Some((last, above)), Some(name)) = (old.split_last(), new.file_name())
+                && last.eq_ignore_ascii_case(&name.to_string_lossy())
+            {
+                (old, new) = (above, new.parent()?);
+            }
+            let is_below = !old.is_empty() && starts_with(folder, old);
+            let here = new.join(folder.get(old.len()..)?.iter().collect::<PathBuf>());
+            Some(here).filter(|here| is_below && here.is_dir())
+        })
+    }
+}
+
+/// Whether a path starts with these parts, whatever their case.
+fn starts_with(path: &[&str], start: &[&str]) -> bool {
+    path.len() >= start.len() && path.iter().zip(start).all(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
 /// The file below `folder` whose names differ from these at most in case.
@@ -472,14 +582,16 @@ fn parts(path: &str) -> Vec<&str> {
     path.split(['/', '\\']).filter(|part| !part.is_empty()).collect()
 }
 
-/// The first `count` parts of a path as written, such as `C:\Games`.
+/// The first `count` parts of a path as written, such as `C:\Games` or `C:\`.
 fn prefix(path: &str, count: usize) -> String {
     let mut seen = 0;
     let mut in_part = false;
     for (at, char) in path.char_indices() {
         if char == '/' || char == '\\' {
             if in_part && seen == count {
-                return path[..at].to_string();
+                // `C:` alone would be the folder that Windows last used on that drive.
+                let end = if path[..at].ends_with(':') { at + 1 } else { at };
+                return path[..end].to_string();
             }
             in_part = false;
         } else if !in_part {
@@ -501,13 +613,24 @@ struct Game {
 fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game> {
     let mut games: Vec<Game> = Vec::new();
     let mut known: HashMap<String, usize> = HashMap::new();
+    let mut left_out = 0;
+    let mut outside: BTreeSet<PathBuf> = BTreeSet::new();
     for (index, place) in placed.into_iter().enumerate() {
+        let written = Path::new(&items[index].file);
         let (path, is_here) = match place {
             Place::Here(path) => (path, true),
             Place::Gone(path) if path.parent().is_some_and(Path::is_dir) => (path, false),
+            Place::LeftOut => {
+                left_out += usize::from(items[index].is_scanned);
+                continue;
+            }
+            Place::Elsewhere if written.is_absolute() && written.exists() => {
+                outside.insert(written.to_path_buf());
+                continue;
+            }
             _ => {
                 let text = "The playlist names a game in a folder that isn't there.";
-                notes.push(note("entry-without-file", Path::new(&items[index].file), text));
+                notes.push(note("entry-without-file", written, text));
                 continue;
             }
         };
@@ -522,23 +645,31 @@ fn merge(items: &[Item], placed: Vec<Place>, notes: &mut Vec<Note>) -> Vec<Game>
             }
         }
     }
-    // History also names games started once from anywhere, such as a download folder. Only
-    // those in a folder of the playlists come in, so that no such folder is read whole.
-    let listed: Vec<PathBuf> = games
+    // Favourites, history and collections also name games from anywhere, such as a download
+    // folder. Only those in a folder of the systems' playlists come in, so that no other folder
+    // is read whole.
+    let listed: HashSet<PathBuf> = games
         .iter()
-        .filter(|game| game.items.iter().any(|&i| items[i].kind != Kind::History))
+        .filter(|game| game.items.iter().any(|&i| items[i].is_scanned))
         .filter_map(|game| Some(game.path.parent()?.to_path_buf()))
         .collect();
     games.retain(|game| {
-        let is_listed = game.items.iter().any(|&i| items[i].kind != Kind::History)
-            || listed.iter().any(|folder| game.path.starts_with(folder));
+        let is_listed = game.path.ancestors().skip(1).any(|folder| listed.contains(folder));
         if !is_listed {
-            let text = "RetroArch's history names a game outside the folders of its playlists. \
-                        Import its folder by itself to bring it in.";
-            notes.push(note("history-elsewhere", &game.path, text));
+            outside.insert(game.path.clone());
         }
         is_listed
     });
+    notes.extend(outside.iter().map(|path| {
+        let text = "RetroArch's favourites, history or a playlist of your own name this game. It is \
+                    outside the folders of the playlists of systems. Import its folder by itself to \
+                    bring it in.";
+        note("game-elsewhere", path, text)
+    }));
+    if left_out > 0 {
+        let text = format!("{left_out} games of the playlists were left out, as you chose.");
+        notes.push(Note { code: "games-left-out".into(), path: None, text });
+    }
     for game in &games {
         let mut members: Vec<&str> =
             game.items.iter().filter_map(|&i| items[i].member.as_deref()).collect();
@@ -569,8 +700,7 @@ fn count_stems(games: &[Game], items: &[Item]) -> HashMap<String, usize> {
 fn thumbnail_folder(game: &Game, items: &[Item]) -> String {
     let named = game.items.iter().map(|&i| &items[i]).find(|item| !item.db_name.is_empty());
     if let Some(item) = named {
-        let name = item.db_name.split('|').next().unwrap_or_default();
-        let name = name.strip_suffix(".lpl").unwrap_or(name);
+        let name = database(&item.db_name);
         return if name.starts_with("MAME") { "MAME".into() } else { name.to_string() };
     }
     let list = game.items.iter().find_map(|&i| match &items[i].kind {
@@ -585,7 +715,8 @@ fn thumbnail_folder(game: &Game, items: &[Item]) -> String {
 /// another of the same console is part of it. A folder with games of several consoles has none,
 /// so that the person is asked.
 fn systems_of(games: &[Game], items: &[Item]) -> (Vec<SourceSystem>, Vec<usize>) {
-    let mut folders: Vec<(PathBuf, Option<String>)> = Vec::new();
+    // A game without a known database says nothing about its folder.
+    let mut folders: Vec<(PathBuf, BTreeSet<String>)> = Vec::new();
     let mut known: HashMap<&std::ffi::OsStr, usize> = HashMap::new();
     let mut consoles: HashMap<String, Option<String>> = HashMap::new();
     let mut folder_of = Vec::with_capacity(games.len());
@@ -596,12 +727,10 @@ fn systems_of(games: &[Game], items: &[Item]) -> (Vec<SourceSystem>, Vec<usize>)
             .or_insert_with_key(|name| systems::find(name).map(|system| system.id.to_string()))
             .clone();
         let at = *known.entry(folder.as_os_str()).or_insert_with(|| {
-            folders.push((folder.to_path_buf(), console.clone()));
+            folders.push((folder.to_path_buf(), BTreeSet::new()));
             folders.len() - 1
         });
-        if folders[at].1 != console {
-            folders[at].1 = None;
-        }
+        folders[at].1.extend(console);
         folder_of.push(at);
     }
     let mut order: Vec<usize> = (0..folders.len()).collect();
@@ -609,82 +738,112 @@ fn systems_of(games: &[Game], items: &[Item]) -> (Vec<SourceSystem>, Vec<usize>)
     let mut kept: Vec<SourceSystem> = Vec::new();
     let mut system_of = vec![0; folders.len()];
     for at in order {
-        let (folder, console) = &folders[at];
+        let (folder, consoles) = &folders[at];
+        let console = consoles.first().filter(|_| consoles.len() == 1).cloned();
         let outer = kept.iter().position(|system| {
-            console.is_some() && system.system == *console && folder.starts_with(&system.path)
+            console.is_some() && system.system == console && folder.starts_with(&system.path)
         });
         system_of[at] = outer.unwrap_or_else(|| {
             let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            kept.push(SourceSystem { folder: name, path: folder.clone(), system: console.clone() });
+            kept.push(SourceSystem { folder: name, path: folder.clone(), system: console });
             kept.len() - 1
         });
+    }
+    // Two folders called `snes` would give two games the same key.
+    let mut named: HashMap<String, usize> = HashMap::new();
+    kept.iter().for_each(|system| *named.entry(system.folder.clone()).or_default() += 1);
+    for system in kept.iter_mut().filter(|system| named[&system.folder] > 1) {
+        let above = system.path.parent().and_then(Path::file_name).unwrap_or_default();
+        system.folder = format!("{} ({})", system.folder, above.to_string_lossy());
     }
     (kept, folder_of.into_iter().map(|at| system_of[at]).collect())
 }
 
 /// Thumbnails by RetroArch 1.22.2's rule: the file name, then the label, then the label
-/// before ` (`, each with `&*/:`"<>?\|` as `_` (`gfx_thumbnail_update_path`). Each folder is
-/// listed once.
-/// File names of pictures by their name without type, PNG first.
-type Named = HashMap<String, String>;
-
+/// before ` (`, each with `&*/:`"<>?\|` as `_` (`gfx_thumbnail_update_path`). Ludo looks for its
+/// one name only. Each folder is listed once.
 struct Pictures {
     folder: PathBuf,
+    is_ludo: bool,
     /// By system: each kind's folder and its pictures.
     listed: HashMap<String, Vec<(MediaType, PathBuf, Named)>>,
 }
 
-impl Pictures {
-    fn new(folder: PathBuf) -> Pictures {
-        Pictures { folder, listed: HashMap::new() }
+/// The files of a folder. The name as written goes first. Another case also counts, because
+/// Windows and macOS ignore it.
+#[derive(Default)]
+struct Named {
+    exact: HashSet<String>,
+    any_case: HashMap<String, String>,
+    has_other_types: bool,
+}
+
+impl Named {
+    fn of(folder: &Path) -> Named {
+        let mut named = Named::default();
+        for (name, _) in files_in(folder) {
+            let lower = name.to_lowercase();
+            named.has_other_types |= !lower.ends_with(".png");
+            named.any_case.entry(lower).or_insert_with(|| name.clone());
+            named.exact.insert(name);
+        }
+        named
     }
 
+    /// A PNG of any name goes before every other type, which RetroArch doesn't show by default.
+    fn find(&self, names: &[String]) -> Option<String> {
+        let (png, others) = PICTURE_TYPES.split_at(1);
+        let others = if self.has_other_types { others } else { &[] };
+        [png, others].into_iter().find_map(|types| {
+            let files = names
+                .iter()
+                .flat_map(|name| types.iter().map(move |kind| format!("{name}.{kind}")));
+            files.into_iter().find_map(|file| match self.exact.contains(&file) {
+                true => Some(file),
+                false => self.any_case.get(&file.to_lowercase()).cloned(),
+            })
+        })
+    }
+}
+
+impl Pictures {
     fn of(&mut self, system: &str, item: &Item) -> Vec<SourceMedia> {
         let stem = item.stem();
         let label = if item.label.is_empty() { stem.as_str() } else { item.label.as_str() };
         let short = label.find(" (").filter(|at| *at > 0).map(|at| &label[..at]);
-        let names: Vec<String> = [Some(stem.as_str()), Some(label), short]
-            .into_iter()
-            .flatten()
-            .map(thumbnail_name)
-            .collect();
+        let names: Vec<String> = match self.is_ludo {
+            true => vec![playlist::ludo_thumbnail_name(label)],
+            false => [Some(stem.as_str()), Some(label), short]
+                .into_iter()
+                .flatten()
+                .map(thumbnail_name)
+                .collect(),
+        };
         let base = &self.folder;
         let kinds = self.listed.entry(system.to_string()).or_insert_with(|| {
             let list = |(folder, kind): (&str, MediaType)| {
                 let folder = base.join(system).join(folder);
-                let mut pictures = HashMap::new();
-                for (name, _) in files_in(&folder) {
-                    let Some((stem, kind)) = name.rsplit_once('.') else { continue };
-                    let Some(rank) = PICTURE_TYPES.iter().position(|known| *known == kind) else {
-                        continue;
-                    };
-                    let better = |old: &String| {
-                        let old = old.rsplit_once('.').map_or("", |(_, kind)| kind);
-                        PICTURE_TYPES.iter().position(|known| *known == old) > Some(rank)
-                    };
-                    if pictures.get(stem).is_none_or(better) {
-                        pictures.insert(stem.to_string(), name.clone());
-                    }
-                }
+                let pictures = Named::of(&folder);
                 (kind, folder, pictures)
             };
             THUMBNAILS.into_iter().map(list).collect()
         });
         let mut media = Vec::new();
         for (kind, folder, pictures) in kinds.iter() {
-            let found = names.iter().find_map(|name| pictures.get(name));
+            let found = pictures.find(&names);
             media.extend(found.map(|file| SourceMedia {
                 kind: *kind,
                 path: folder.join(file),
-                guessed: false,
+                // Ludo has one folder for its one picture, which this app fills with a cover.
+                guessed: self.is_ludo,
             }));
         }
         media
     }
 }
 
-/// Play time from `<logs>/<core>/<file name>.lrtl`, or `<logs>/<file name>.lrtl` when the logs
-/// aren't kept per core (`runtime_file.c`).
+/// Play time from `<logs>/<core>/<file name>.lrtl` and `<logs>/<file name>.lrtl`, the sum of all
+/// cores (`runtime_file.c`). With both settings on, RetroArch writes each session to both.
 struct Logs {
     /// By file name: the core's folder, if any, and the log.
     by_name: HashMap<String, Vec<(Option<String>, PathBuf)>>,
@@ -710,21 +869,40 @@ impl Logs {
         Logs { by_name }
     }
 
-    /// The time, count and last day of every log of the game. When another game has a file
-    /// of the same name, only logs of its own cores count.
-    fn play(&self, stem: &str, cores: &[&str], shared: bool) -> Vec<(Field, String)> {
+    /// The time, count and last day of the game: of the log for all cores, or else of the logs
+    /// of every core together. When another game has a file of the same name, only logs of its
+    /// own cores count.
+    fn play(
+        &self,
+        stem: &str,
+        cores: &[&str],
+        shared: bool,
+        notes: &mut Vec<Note>,
+    ) -> Vec<(Field, String)> {
         let logs = self.by_name.get(stem).map_or(&[][..], Vec::as_slice);
-        let (mut seconds, mut count, mut last) = (0u64, 0u64, String::new());
-        for (core, path) in logs {
-            let is_own = core.as_ref().is_some_and(|core| {
-                let core = core.to_lowercase();
-                cores.iter().any(|name| name.to_lowercase().contains(&core))
-            });
-            if shared && !is_own {
-                continue;
+        let read = |path: &PathBuf| serde_json::from_slice::<Value>(&read_file(path).ok()?).ok();
+        let all = logs.iter().find(|(core, _)| core.is_none()).filter(|_| !shared);
+        let logs: Vec<Value> = match all.and_then(|(_, path)| read(path)) {
+            Some(log) => vec![log],
+            None => {
+                let is_own = |core: &Option<String>| {
+                    let Some(core) = core.as_ref().map(|core| core.to_lowercase()) else {
+                        return false;
+                    };
+                    !shared || cores.iter().any(|name| name.to_lowercase().contains(&core))
+                };
+                let own = logs.iter().filter(|(core, _)| is_own(core));
+                let own: Vec<Value> = own.filter_map(|(_, path)| read(path)).collect();
+                if let Some((_, path)) = logs.first().filter(|_| shared && own.is_empty()) {
+                    let text = "Several games have this file name, and the log doesn't say which \
+                                one was played. Its play time was left out.";
+                    notes.push(note("play-time-shared", path, text));
+                }
+                own
             }
-            let Ok(bytes) = read_file(path) else { continue };
-            let Ok(log) = serde_json::from_slice::<Value>(&bytes) else { continue };
+        };
+        let (mut seconds, mut count, mut last) = (0u64, 0u64, String::new());
+        for log in logs {
             let text =
                 |key: &str| log.get(key).and_then(Value::as_str).unwrap_or("").trim().to_string();
             let time: Vec<u64> =

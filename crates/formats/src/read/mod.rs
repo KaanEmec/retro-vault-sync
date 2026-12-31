@@ -51,7 +51,7 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" => minui::read,
         "muos" => muos::read,
-        "retroarch" | "lakka" => retroarch::read,
+        "retroarch" | "lakka" | "ludo" => retroarch::read,
         _ => return None,
     })
 }

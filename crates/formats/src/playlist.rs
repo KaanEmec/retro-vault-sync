@@ -244,6 +244,73 @@ fn render_ludo(games: &[Game], existing: Option<&[u8]>) -> Result<Vec<u8>, Playl
     Ok(lines.iter().map(|line| format!("{line}\n")).collect::<String>().into_bytes())
 }
 
+/// A list of Ludo as a RetroArch playlist called `name`, with a path, a name and a CRC32 in hex
+/// per line (`playlists.go`).
+pub fn read_ludo(bytes: &[u8], name: &str) -> Result<Map<String, Value>, PlaylistError> {
+    let database = format!("{name}.lpl");
+    read_lines(bytes, '\t', |fields| {
+        let crc = fields.get(2).map_or("", |crc| crc.trim());
+        let [path, name, ..] = fields else { return None };
+        Some(
+            json!({"path": path, "label": name, "crc32": format!("{crc:0>8}"), "db_name": database}),
+        )
+    })
+}
+
+/// Ludo's history has a path, a name, the system and the core per line (`history.go`).
+pub fn read_ludo_history(bytes: &[u8]) -> Result<Map<String, Value>, PlaylistError> {
+    read_lines(bytes, ',', |fields| {
+        let [path, name, system, core] = fields else { return None };
+        Some(json!({"path": path, "label": name, "db_name": system, "core_path": core}))
+    })
+}
+
+fn read_lines(
+    bytes: &[u8],
+    separator: char,
+    item: impl Fn(&[String]) -> Option<Value>,
+) -> Result<Map<String, Value>, PlaylistError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| PlaylistError::Encoding)?;
+    let lines = text.lines().filter(|line| !line.is_empty());
+    let items: Option<Vec<Value>> = lines.map(|line| item(&csv_fields(line, separator))).collect();
+    let mut playlist = Map::new();
+    playlist.insert("items".into(), Value::Array(items.ok_or(PlaylistError::NotAPlaylist)?));
+    Ok(playlist)
+}
+
+/// `"A ""B"""` is `A "B"`. A `"` that doesn't start a field is part of it: Ludo writes its own
+/// lists without quoting.
+fn csv_fields(line: &str, separator: char) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut rest = Some(line);
+    while let Some(text) = rest {
+        let quoted = text.strip_prefix('"').and_then(|inside| {
+            let mut from = 0;
+            loop {
+                let end = from + inside[from..].find('"')?;
+                let after = &inside[end + 1..];
+                if after.starts_with('"') {
+                    from = end + 2;
+                } else if after.is_empty() || after.starts_with(separator) {
+                    return Some((
+                        inside[..end].replace("\"\"", "\""),
+                        after.strip_prefix(separator),
+                    ));
+                } else {
+                    return None;
+                }
+            }
+        });
+        let (field, after) = quoted.unwrap_or_else(|| match text.split_once(separator) {
+            Some((field, after)) => (field.to_string(), Some(after)),
+            None => (text.to_string(), None),
+        });
+        fields.push(field);
+        rest = after;
+    }
+    fields
+}
+
 /// Ludo reads its lists as CSV, where a `"` means something.
 fn tab_field(text: &str) -> String {
     let text = text.replace(['\t', '\n', '\r'], " ");
@@ -264,6 +331,11 @@ pub(crate) fn is_windows(path: &str) -> bool {
 /// Windows ignores case and takes both separators.
 fn same_path(path: &str) -> String {
     if is_windows(path) { path.replace('\\', "/").to_lowercase() } else { path.to_string() }
+}
+
+/// The file name Ludo looks for. Unlike RetroArch it keeps `"` and `\` (`thumbnail.go`).
+pub fn ludo_thumbnail_name(label: &str) -> String {
+    label.replace(['&', '*', '/', ':', '`', '<', '>', '?', '|'], "_")
 }
 
 /// The file name RetroArch looks for when it shows the picture of a game with this label.
