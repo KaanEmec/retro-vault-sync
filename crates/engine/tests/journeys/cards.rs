@@ -147,6 +147,42 @@ const RETROPIE_PSX: &str = r#"<?xml version="1.0"?>
 </gameList>
 "#;
 
+/// Recalbox's tags: `timeplayed`, a region by its name, and no `sortname` or `lang`
+/// (recalbox.md: Read). Up to 10.0 the cover is `thumbnail`, from 10.1 `box` beside `logo`.
+/// Recalbox also reads paths with `./` and the user fields in the list.
+const RECALBOX_PSX: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Sea/Voyage.m3u</path>
+		<name>Voyage &amp; Tide</name>
+		<releasedate>19981003T000000</releasedate>
+		<rating>0.8</rating>
+		<favorite>true</favorite>
+		<{cover}>./media/boxes/Sea/Voyage.png</{cover}>
+	</game>
+</gameList>
+"#;
+
+const RECALBOX_GBA: &str = r#"<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Hacks/Drift.gba</path>
+		<name>Drift</name>
+	</game>
+	<game>
+		<path>./Orbit (World) (Rev 1).gba</path>
+		<name>Orbit &amp; Moon</name>
+		<desc>A fictional racer.</desc>
+		<releasedate>19980412T000000</releasedate>
+		<region>World</region>
+		<timeplayed>125</timeplayed>
+		<image>./media/images/Orbit (World) (Rev 1).png</image>
+		<{cover}>./media/boxes/Orbit (World) (Rev 1).png</{cover}>{logo}
+		<video>./media/videos/Orbit (World) (Rev 1).mp4</video>
+	</game>
+</gameList>
+"#;
+
 /// KNULLI knows no `sortname` (knulli.md).
 const KNULLI_PSX: &str = ARKOS_PSX;
 
@@ -226,6 +262,34 @@ fn beside_the_games(
         (&format!("{images}-marquee.png"), Shows(LOGO, Any)),
         (&format!("{root}gba/videos/Orbit (World) (Rev 1)-video.mp4"), Game(VIDEO.to_vec())),
     ]));
+    files
+}
+
+/// Recalbox: lists beside the games, and artwork in the scraper's folders of `media`, bound by
+/// tag only. Files that a playlist names never show up as games of their own (recalbox.md).
+fn recalbox(cover: &str) -> Vec<(String, Is)> {
+    let (roms, orbit) = ("roms/", "Orbit (World) (Rev 1)");
+    let logo = match cover {
+        "box" => format!("\n\t\t<logo>./media/wheels/{orbit}.png</logo>"),
+        _ => String::new(),
+    };
+    let leaked = |text: &str| -> &'static str {
+        text.replace("{cover}", cover).replace("{logo}", &logo).leak()
+    };
+    let mut files = discs(&format!("{roms}psx/Sea/Voyage"));
+    files.extend(cartridges(&format!("{roms}gba"), "Hacks/"));
+    files.extend(named([
+        (&format!("{roms}psx/Sea/Voyage.m3u"), Text(BESIDE)),
+        (&format!("{roms}psx/gamelist.xml"), Text(leaked(RECALBOX_PSX))),
+        (&format!("{roms}gba/gamelist.xml"), Text(leaked(RECALBOX_GBA))),
+        (&format!("{roms}psx/media/boxes/Sea/Voyage.png"), VOYAGE),
+        (&format!("{roms}gba/media/boxes/{orbit}.png"), ORBIT),
+        (&format!("{roms}gba/media/images/{orbit}.png"), Shows(SCREEN, Any)),
+        (&format!("{roms}gba/media/videos/{orbit}.mp4"), Game(VIDEO.to_vec())),
+    ]));
+    if cover == "box" {
+        files.extend(named([(&format!("{roms}gba/media/wheels/{orbit}.png"), Shows(LOGO, Any))]));
+    }
     files
 }
 
@@ -332,6 +396,8 @@ fn expected(target: &str) -> Vec<(String, Is)> {
         // arkos-family.md: `roms/`, and listed discs are hidden by default.
         "rocknix" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA_ALL, false),
         "knulli" => beside_the_games("roms/", KNULLI_PSX, BATOCERA_GBA_ALL, false),
+        "recalbox-9" | "recalbox-10.0" => recalbox("thumbnail"),
+        "recalbox-10.1" => recalbox("box"),
         // retrobat.md: the tags, media and discs of Batocera.
         "retrobat" => beside_the_games("roms/", BATOCERA_PSX, BATOCERA_GBA_ALL, false),
         // emulationstation-retropie.md: `~/RetroPie/roms`, and no `gametime`, `lang` or `region`.
@@ -535,7 +601,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 40, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 43, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {
