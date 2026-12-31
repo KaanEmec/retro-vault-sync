@@ -1587,6 +1587,7 @@ export const text = {
       `Add ${app} to it, so that each update writes ${apps} and ${app} together.`,
     appAdded: (app: string, name: string) => `${app} was added to ${name}.`,
     upToDateNow: (name: string) => `${name} is up to date`,
+    waitsNow: (name: string, counts: string) => `Waiting for ${name} · ${counts}`,
     noMarkReportText: (card: string, name: string) =>
       `${card} now carries the mark of this export. Say that it is ${name}, so that it can be updated from now on.`,
   },

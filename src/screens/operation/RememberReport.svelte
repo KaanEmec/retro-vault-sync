@@ -87,10 +87,12 @@
   {#if said}
     <!-- Said above. -->
   {:else if updated}
+    <!-- Something waits after a file that failed, or after changes since. -->
+    {const counts = $derived(words.counts(updated.waiting))}
     <Notice
-      icon="verified"
-      tone="good"
-      title={words.upToDateNow(updated.name)}
+      icon={counts ? 'changed' : 'verified'}
+      tone={counts ? 'warn' : 'good'}
+      title={counts ? words.waitsNow(updated.name, counts) : words.upToDateNow(updated.name)}
       text={words.showsWaiting}
     />
   {:else if here?.card === 'other_mark' && sameApp}

@@ -422,7 +422,13 @@ export function exportApi(world: World): ExportApi {
       const found = destinationOf(id)
       const other = world.destinations.find((one) => one.path === path && one.id !== id)
       if (other) fail('refused', `this place is remembered already, as ${other.name}`)
-      Object.assign(found, { path, otherMark: false, blank: false, mountedAt: undefined, isTwin: false })
+      Object.assign(found, {
+        path,
+        otherMark: false,
+        blank: false,
+        mountedAt: undefined,
+        isTwin: false,
+      })
       return []
     },
     async moveDestinationToExport(id, operationId) {

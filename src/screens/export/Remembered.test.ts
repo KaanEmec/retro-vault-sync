@@ -377,6 +377,20 @@ test('the report of an export remembers its destination by name', async () => {
   )
 })
 
+test('the report of an update with a failed file says what still waits', async () => {
+  await openApp({
+    arrange: (world) => {
+      handheld(world)
+      const report = world.reports.find(({ operation }) => operation.id === 1)!
+      Object.assign(report, { updated: 1 })
+      report.operation.state = 'partial'
+    },
+  })
+  app.go({ name: 'operation', id: 1 })
+  await screen.findByText('Waiting for Handheld · 1 to add · 1 no longer chosen · 2 changed')
+  expect(screen.queryByText('Handheld is up to date')).toBeNull()
+})
+
 test('the report of another app at a remembered place offers to add it', async () => {
   const { user, world } = await openApp({
     arrange: (world) =>
