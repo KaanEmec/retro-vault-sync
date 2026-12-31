@@ -37,7 +37,7 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
             has_arcade_names(game).then(|| value.clone())
         }
         Writer::ImgsFolder => return Kept::Perhaps,
-        Writer::Minui if field == Field::Title => Some(map_title(target, game, value)),
+        Writer::Minui if field == Field::Title => map_title(target, game, value),
         Writer::SteamRomManager if field == Field::Title => Some(steam_srm::title(value)),
         Writer::Minui
         | Writer::Muos
@@ -52,15 +52,18 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
     }
 }
 
-fn map_title(target: &Target, game: &ExportGame, title: &str) -> String {
+fn map_title(target: &Target, game: &ExportGame, title: &str) -> Option<String> {
     let launcher = Launcher::of(&target.product);
     let shown = shown(target, &game.entry);
     let file = shown.name.to_string();
     if launcher == Launcher::Cannoli && shown.is_folder {
-        return minui::without_brackets(&file);
+        return Some(minui::without_brackets(&file));
     }
     let label = launcher.display_name(&file);
+    if !launcher.takes_titles_for(&file) {
+        return (label == title).then_some(label);
+    }
     let entry = MapEntry { file, title: Some(title.into()), ..MapEntry::default() };
     let map = minui::render_map(launcher, &[], &[entry]);
-    minui::parse_map(launcher, &map.bytes).pop().map_or(label, |line| line.title)
+    Some(minui::parse_map(launcher, &map.bytes).pop().map_or(label, |line| line.title))
 }

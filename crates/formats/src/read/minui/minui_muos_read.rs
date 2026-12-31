@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::SourceEntry;
+use crate::read::es_de::taken_by_name;
 use fixtures::tree;
 use tempfile::TempDir;
 
@@ -274,6 +275,27 @@ fn cannoli_games_in_another_folder_are_read_there_or_asked_for() {
     let [note] = &library.notes[..] else { panic!("{:?}", library.notes) };
     assert_eq!((note.code.as_str(), &note.path), ("assumed-folders", &Some(home.join("Games"))));
     assert!(note.text.contains("/storage/emulated/0/Cannoli/Games"));
+}
+
+#[test]
+fn a_games_folder_is_assumed_only_for_cannoli_and_only_if_the_named_one_is_not_here() {
+    let top = card(&[("Chosen/Cannoli/Games/Retro/GBA/", ""), ("Other/Cannoli/Games/Retro/", "")]);
+    let home = top.path().join("Chosen/Cannoli");
+    let set = |folder: &str| {
+        let settings = serde_json::json!({ "rom_directory": folder }).to_string();
+        tree(&home, &[("Config/settings.json", settings.as_bytes())]);
+    };
+    let device = "/storage/1A2B-3C4D/Cannoli/Games/Retro";
+    set(device);
+    let (named, folder) = taken_by_name(&home, "cannoli").unwrap();
+    assert_eq!(named, device);
+    // The person sees it, so it has one kind of slash.
+    assert_eq!(folder.as_os_str(), home.join("Games").join("Retro").as_os_str());
+    assert_eq!(taken_by_name(&home, "minui"), None);
+
+    let other = top.path().join("Other/Cannoli/Games/Retro");
+    set(&other.to_string_lossy().replace('\\', "/"));
+    assert_eq!(taken_by_name(&home, "cannoli"), None);
 }
 
 /// The MinUI family compares the exact file name.

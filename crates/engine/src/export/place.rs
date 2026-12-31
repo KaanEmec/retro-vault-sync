@@ -117,8 +117,8 @@ impl Notice {
             }
             Notice::TakenByName { settings, folder } => format!(
                 "The launcher's settings keep the games in {settings}. The export takes that for \
-                 {folder}, because the folders have the same name. If it is on another storage \
-                 of the device, the games don't show up there."
+                 {folder}, because the folders have the same name. If the launcher's \
+                 folder is on another storage, the games don't show up there."
             ),
             Notice::HiddenLists { folders, place } => format!(
                 "The launcher takes the games of {} from a new list beside them from now on. It \

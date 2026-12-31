@@ -44,6 +44,12 @@ impl Launcher {
         self == Launcher::Cannoli && self.display_name(file) != self.stem(file)
     }
 
+    /// Cannoli trims the file names in `map.txt`, but not the one it looks up. So a line never
+    /// counts for a file whose name starts or ends with a space.
+    pub fn takes_titles_for(self, file: &str) -> bool {
+        self == Launcher::Minui || file.trim() == file
+    }
+
     /// Whether the launcher shows this title, and only this, without a line.
     fn shows(self, file: &str, title: &str) -> bool {
         title == self.display_name(file) && !self.tells_apart(file)
@@ -141,7 +147,7 @@ pub fn render_map(launcher: Launcher, existing: &[u8], entries: &[MapEntry]) -> 
 
 fn push_line(launcher: Launcher, out: &mut MapFile, entry: &MapEntry, old: Option<&MapLine>) {
     let clean = |text: &str| text.replace(['\t', '\r', '\n'], " ").trim().to_string();
-    if entry.file.contains(['\t', '\r', '\n']) {
+    if entry.file.contains(['\t', '\r', '\n']) || !launcher.takes_titles_for(&entry.file) {
         return;
     }
     let title = match &entry.title {

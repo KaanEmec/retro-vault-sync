@@ -235,7 +235,7 @@ pub fn taken_by_name(home: &Path, product: &str) -> Option<(String, PathBuf)> {
     let configured = rom_directory(home).filter(|_| product == "cannoli")?;
     let name = home.file_name()?.to_string_lossy();
     let (_, inside) = configured.split_once(&format!("/{name}/"))?;
-    let folder = home.join(inside);
+    let folder = home.join(inside.split('/').collect::<PathBuf>());
     let is_guess = folder.is_dir() && !Path::new(&configured).is_dir();
     is_guess.then_some((configured, folder))
 }

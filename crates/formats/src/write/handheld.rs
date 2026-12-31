@@ -292,17 +292,18 @@ fn add_arcade_names(
     let is_untitled = |entry: &MapEntry| entry.title.as_ref().is_none_or(String::is_empty);
     let is_nameless = |entry: &MapEntry| is_untitled(entry) && without.contains(&entry.file);
     let list = out.target.options.get("title-file").filter(|list| out.read(list).is_none());
-    if let Some(list) = list.filter(|_| wanted.iter().any(is_nameless)) {
-        out.notes.push(Note {
-            code: "settings-file-missing".into(),
-            path: Some(list.into()),
-            text: format!(
-                "{} has its names for arcade games in this file, which isn't there yet. Until \
-                 then games without a title show their file names in {folder}. Start it once and \
-                 export again.",
-                out.target.name
-            ),
-        });
+    const CODE: &str = "settings-file-missing";
+    // Once is enough for all arcade folders.
+    if let Some(list) = list
+        && wanted.iter().any(is_nameless)
+        && out.notes.iter().all(|note| note.code != CODE)
+    {
+        let text = format!(
+            "Start {} once and export again. Until then, arcade games without a title show their \
+             file names.",
+            out.target.name
+        );
+        out.notes.push(Note { code: CODE.into(), path: Some(list.into()), text });
     }
 }
 

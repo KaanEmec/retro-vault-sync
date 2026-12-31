@@ -410,13 +410,36 @@ mod cannoli_write {
         let mut card = Card::default();
         let out = card.update("cannoli", None, &games);
         assert_eq!(codes(&out), ["settings-file-missing"]);
-        assert!(out.notes[0].text.ends_with("Start it once and export again."));
+        assert!(out.notes[0].text.starts_with("Start Cannoli once and export again."));
+        // One note says it for all arcade folders.
+        let other = ["a.zip", "b.zip"].map(|entry| game("cannoli", "neogeo", entry, &[]));
+        let titled = titled("cannoli", "neogeo", "c.zip", "Glide!");
+        let both = [&games[..], &other, &[titled]].concat();
+        let out = Card::default().update("cannoli", None, &both);
+        assert_eq!(codes(&out), ["settings-file-missing"]);
+        assert_eq!(out.files.len(), 2);
         card.0.insert("Config/arcade_map.txt".into(), b"moss.zip\tMoss Fighter\n".into());
         assert!(card.update("cannoli", None, &games).notes.is_empty());
         let map = "orbitk.zip\tOrbit!\nmoss.zip\tMoss Fighter\n";
         assert_eq!(card.text("Roms/MAME/map.txt"), map);
         // With a title for every game, nothing is missing.
         assert!(Card::default().update("cannoli", None, &games[1..]).notes.is_empty());
+    }
+
+    /// `RomDirectoryWalker.kt` looks up the name as it is, among names without spaces around them.
+    #[test]
+    fn a_file_name_with_a_space_at_the_start_gets_no_line_in_cannoli_and_the_report_knows() {
+        for file in [" Orbit.gba", "\u{3000}Orbit.gba"] {
+            let orbit = titled("cannoli", "gba", file, "Moon");
+            assert_eq!(kept(target("cannoli"), &orbit, Field::Title), Kept::Nothing, "{file:?}");
+            let same = titled("cannoli", "gba", file, "Orbit");
+            assert_eq!(kept(target("cannoli"), &same, Field::Title), Kept::Same, "{file:?}");
+            // `update` exports twice.
+            let games = [orbit, titled("cannoli", "gba", "Drift.gba", "Fast")];
+            let mut card = Card::default();
+            card.update("cannoli", None, &games);
+            assert_eq!(card.text(MAP), "Drift.gba\tFast\n", "{file:?}");
+        }
     }
 
     #[test]
