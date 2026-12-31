@@ -1,6 +1,7 @@
 //! Works out every file of an export. It reads the vault and the destination and writes to
 //! neither.
 
+use super::apps::OtherApps;
 use super::artwork;
 use super::assign::{Assigner, Rivals};
 use super::consoles;
@@ -55,7 +56,7 @@ pub fn total(catalog: &Catalog, request: &Request) -> Result<(u64, u64)> {
     catalog.size_of(&request.scope, &systems, &kinds, block)
 }
 
-fn target(request: &Request) -> Result<&'static Target> {
+pub(super) fn target(request: &Request) -> Result<&'static Target> {
     rules::get(&request.target)
         .ok_or_else(|| Error::Invalid(format!("there are no rules for {:?}", request.target)))
 }
@@ -66,6 +67,30 @@ pub(super) fn build(
     look: Look,
     progress: &dyn Progress,
 ) -> Result<Plan> {
+    let mut drafted = [draft(vault, request, look, &OtherApps::default(), progress)?];
+    finish(vault, &mut drafted, progress)?;
+    let [drafted] = drafted;
+    Ok(drafted.plan)
+}
+
+/// A plan with its files and lists, before it is compared with what the app left there.
+pub(super) struct Drafted {
+    pub plan: Plan,
+    records: Records,
+    rules: Vec<Vec<FileSystem>>,
+    /// Every game list of the vault.
+    all_lists: game_lists::Names,
+}
+
+/// Plans the files and lists of one app. `others` are what the apps before it at the same
+/// destination put there.
+pub(super) fn draft(
+    vault: &Vault,
+    request: Request,
+    look: Look,
+    others: &OtherApps,
+    progress: &dyn Progress,
+) -> Result<Drafted> {
     update::check_card(vault, &request)?;
     let Look { target: followed, places, drives, .. } = look;
     let target: &Target = &followed;
@@ -94,7 +119,7 @@ pub(super) fn build(
     let version = look.launcher_version.as_deref();
     consoles::settle(&mut drafts, &places, target, version, &common, &mut notices);
     let mut files = Vec::new();
-    let mut assigner = Assigner::new(vault, target, (&places, &drives), &common);
+    let mut assigner = Assigner::new(vault, target, (&places, &drives), &common, others);
     let lost_names = assigner.games(&mut drafts, &mut files)?;
     check(&mut checker, &drafts, &lost_names, &hashes);
     let (checks, system_files) = checker.finish();
@@ -145,6 +170,7 @@ pub(super) fn build(
         blockers,
         request,
         gone: Vec::new(),
+        gone_apps: Vec::new(),
         added: Vec::new(),
         changed: Vec::new(),
         game_lists,
@@ -162,15 +188,34 @@ pub(super) fn build(
     }
     progress.check()?;
     add_lists(&mut plan, &records, &rules, progress)?;
-    update::compare(vault, &mut plan, &records, progress)?;
-    plan.notices.extend(update::notice(&plan));
-    game_lists::add(vault, &mut plan, &records, &rules, &all_lists, progress)?;
-    plan.notices.extend(consoles::elsewhere(&plan));
-    if plan.included().next().is_none() {
-        plan.blockers.push(Blocker::NothingChosen);
+    Ok(Drafted { plan, records, rules, all_lists })
+}
+
+/// Compares the plans of the apps at one destination with what the app left there, and adds the
+/// person's game lists.
+pub(super) fn finish(
+    vault: &Vault,
+    drafted: &mut [Drafted],
+    progress: &dyn Progress,
+) -> Result<()> {
+    for at in 0..drafted.len() {
+        let (before, rest) = drafted.split_at_mut(at);
+        let (one, after) = rest.split_first_mut().expect("a plan at each position");
+        let others: Vec<&Plan> = before.iter().chain(after.iter()).map(|one| &one.plan).collect();
+        update::compare(vault, &mut one.plan, &one.records, &others, progress)?;
     }
-    plan.blockers.extend(full_drives(&plan));
-    Ok(plan)
+    // An update removes these, so no list may name them.
+    let all = drafted.iter().flat_map(|one| &one.plan.gone);
+    let removed: HashSet<i64> = all.filter(|game| game.remove).map(|game| game.release).collect();
+    for Drafted { plan, records, rules, all_lists } in drafted {
+        game_lists::add(vault, plan, records, rules, all_lists, &removed, progress)?;
+        plan.notices.extend(consoles::elsewhere(plan));
+        if plan.included().next().is_none() {
+            plan.blockers.push(Blocker::NothingChosen);
+        }
+        plan.blockers.extend(full_drives(plan));
+    }
+    Ok(())
 }
 
 /// What is inside the arcade archives, when there is a list to compare them with.

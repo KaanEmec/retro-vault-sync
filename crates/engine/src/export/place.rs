@@ -54,6 +54,9 @@ pub enum Notice {
     /// Files that nothing chosen needs stay, because the launcher's lists are its menu and would
     /// still show their games without them.
     StayListed { games: usize },
+    /// Games whose files get other names than another app at the destination gives them, so they
+    /// are there twice.
+    NotShared { games: usize, app: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -137,6 +140,15 @@ impl Notice {
                  lists yet, so the files stay.",
                 if *games == 1 { "1 game has".into() } else { format!("{games} games have") },
                 if *games == 1 { "it" } else { "them" }
+            ),
+            Notice::NotShared { games, app } => format!(
+                "{} other names than {app} gives them, so {} there twice.",
+                if *games == 1 {
+                    "1 game's files get".into()
+                } else {
+                    format!("{games} games' files get")
+                },
+                if *games == 1 { "it is" } else { "they are" }
             ),
         }
     }

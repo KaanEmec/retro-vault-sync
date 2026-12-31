@@ -2,7 +2,9 @@
 //!
 //! [`plan::plan`] works out every file and writes nothing. [`journal::begin`] gives an
 //! export its number and [`write::run`] carries the plan out.
-//! [`report::Report`] says what the destination won't show, before and after.
+//! [`report::Report`] says what the destination won't show, before and after. [`apps`] does
+//! the same for several apps at one destination.
+pub mod apps;
 pub mod artwork;
 mod assign;
 pub mod check;
@@ -47,7 +49,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
-pub use update::{Gone, Update};
+pub use update::{Gone, GoneApp, Update};
 
 /// What to send where. It is all that is needed to plan again, so an interrupted export
 /// continues from it.
@@ -171,8 +173,11 @@ pub struct Plan {
     pub changed_choices: Vec<ChangedThere>,
     pub blockers: Vec<Blocker>,
     /// For an update: the games that the card's record lists for this vault and that are no
-    /// longer chosen.
+    /// longer chosen, or whose files are at a place that no app uses now.
     pub gone: Vec<Gone>,
+    /// For an update: the apps that are no longer at the destination and whose own files are
+    /// still there.
+    pub gone_apps: Vec<GoneApp>,
     /// For an update: chosen games that are new at the destination, by position in `games`.
     pub added: Vec<usize>,
     /// For an update: chosen games that are there and change, by position in `games`.

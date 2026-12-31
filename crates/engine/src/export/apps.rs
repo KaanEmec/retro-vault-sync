@@ -1,0 +1,260 @@
+//! Several apps at one destination, such as ES-DE and RetroArch on one card.
+//!
+//! Each app gets the plan that it would get alone, in the order of the destination's apps, with
+//! the launchers that start each game by its whole path last. A later app shares every file that
+//! an earlier one puts at the same path with the same bytes, which is then written once. A
+//! launcher that starts games by their whole paths takes an earlier app's copy of a game on
+//! several files as it is. An app takes no name that an earlier app uses for another file, or
+//! that differs only where one of them tells capitals apart: such a game stays behind for it,
+//! and a list or other file of its own blocks the export. The record says which apps need each
+//! file, so a file goes only once no app at the destination needs it.
+
+use super::journal::begin;
+use super::place::{self, Look, Notice, name_rules};
+use super::places::{Places, common_rules};
+use super::plan::{draft, finish, target};
+use super::report::Report;
+use super::write::run;
+use super::{Blocker, Plan, PlannedFile, Request, Source, State, What};
+use crate::file_names::{self, FileSystem, key};
+use crate::hash::sha256_of;
+use crate::progress::Progress;
+use crate::vault::Vault;
+use crate::{Error, Result};
+use formats::paths::file_name;
+use formats::rules::{Target, Writer};
+use formats::write;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// The plans of the apps at one destination, in the order that they are written.
+#[derive(Debug)]
+pub struct Together {
+    pub plans: Vec<Plan>,
+    /// Files of each plan that an earlier plan writes, by position.
+    shared: Vec<Vec<usize>>,
+}
+
+/// Plans each app with what the apps before it put there.
+pub fn plan(vault: &Vault, requests: Vec<Request>, progress: &dyn Progress) -> Result<Together> {
+    let mut looks = Vec::new();
+    for request in requests {
+        let look = place::look(vault, &request, target(&request)?)?;
+        looks.push((request, look));
+    }
+    plan_looked(vault, looks, progress)
+}
+
+/// The same with what each app finds at the destination.
+pub(super) fn plan_looked(
+    vault: &Vault,
+    mut looks: Vec<(Request, Look)>,
+    progress: &dyn Progress,
+) -> Result<Together> {
+    // Those that start games by their whole paths can share the copies of the others.
+    looks.sort_by_key(|(_, look)| by_whole_path(&look.target));
+    let rules = looks.iter().flat_map(|(_, look)| {
+        look.drives.iter().map(|on| name_rules(&on.file_system, &look.target))
+    });
+    let rules = common_rules(&rules.collect::<Vec<_>>());
+    let drives = looks.iter().flat_map(|(_, look)| &look.drives);
+    let drives = drives.filter_map(|on| FileSystem::parse(&on.file_system)).collect();
+    let mut others = OtherApps { rules, drives, ..OtherApps::default() };
+    let (mut drafted, mut shared) = (Vec::new(), Vec::new());
+    for (request, look) in looks {
+        let mut one = draft(vault, request, look, &others, progress)?;
+        shared.push(others.share(&mut one.plan));
+        others.add(&one.plan, |_| true);
+        drafted.push(one);
+    }
+    finish(vault, &mut drafted, progress)?;
+    let mut plans: Vec<Plan> = drafted.into_iter().map(|one| one.plan).collect();
+    // The person's game lists come last.
+    let is_list = |file: &PlannedFile| file.what == What::GameList;
+    for plan in &mut plans {
+        let mut lists = plan.files.iter().filter(|file| is_list(file));
+        let clash = lists.find_map(|file| others.clash(plan, &file.path, &fingerprint(file)));
+        plan.blockers.extend(clash);
+        others.add(plan, is_list);
+    }
+    Ok(Together { plans, shared })
+}
+
+/// Writes the plans one after another, each as an export of its own. Nothing is written while
+/// one of them can't go on.
+pub fn write(vault: &Vault, together: Together, progress: &dyn Progress) -> Result<Vec<Report>> {
+    if let Some(blocker) = together.plans.iter().flat_map(|plan| &plan.blockers).next() {
+        return Err(Error::Refused(blocker.text()));
+    }
+    let mut reports = Vec::new();
+    for (mut plan, shared) in together.plans.into_iter().zip(together.shared) {
+        // An earlier app couldn't write it, so this one tries.
+        for at in shared {
+            let file = &mut plan.files[at];
+            if !plan.places.join(&file.path).is_file() {
+                file.state = State::New;
+            }
+        }
+        let operation = begin(vault, &plan)?;
+        reports.push(run(vault, plan, operation, progress)?);
+    }
+    Ok(reports)
+}
+
+/// What the apps planned before this one put at the destination. Keys are whole paths, as the
+/// drives tell names apart for every one of the apps.
+#[derive(Default)]
+pub(super) struct OtherApps {
+    rules: Vec<FileSystem>,
+    /// Those of the drives alone. Two names that they take for one are one file.
+    drives: Vec<FileSystem>,
+    files: HashMap<String, Other>,
+    /// The folders above them, with the name of the app.
+    folders: HashMap<String, String>,
+    /// The apps of the games' files, by what their bytes are made from.
+    games: HashMap<String, String>,
+    /// The file that starts each game on several files, and all its files, by its id. Whole paths.
+    copies: HashMap<i64, (String, Vec<PlannedFile>)>,
+}
+
+struct Other {
+    /// The whole path as it is spelled.
+    path: String,
+    made_from: String,
+    app: String,
+    is_written: bool,
+}
+
+impl OtherApps {
+    fn add(&mut self, plan: &Plan, which: impl Fn(&PlannedFile) -> bool) {
+        let files = plan.files.iter().filter(|file| file.state != State::Excluded && which(file));
+        for file in files {
+            let path = whole(&plan.places, &file.path);
+            let key = key(&path, &self.rules);
+            for (end, _) in key.match_indices('/').filter(|(end, _)| *end > 0) {
+                if !self.folders.contains_key(&key[..end]) {
+                    self.folders.insert(key[..end].to_string(), plan.target.name.clone());
+                }
+            }
+            let (made_from, app) = (fingerprint(file), plan.target.name.clone());
+            if file.what == What::Game {
+                self.games.insert(made_from.clone(), app.clone());
+            }
+            let is_written = plan.is_written(file);
+            self.files.insert(key, Other { path, made_from, app, is_written });
+        }
+        let mut by_game: HashMap<usize, Vec<&PlannedFile>> = HashMap::new();
+        for file in plan.files.iter().filter(|file| file.what == What::Game && which(file)) {
+            by_game.entry(file.game.unwrap_or(usize::MAX)).or_default().push(file);
+        }
+        for (at, game_files) in by_game.into_iter().filter(|(_, files)| files.len() > 1) {
+            let Some(game) = plan.games.get(at).filter(|game| game.excluded.is_none()) else {
+                continue;
+            };
+            let base = write::place(&plan.target, &plan.target.roms.path, &game.listed);
+            let entry = format!("{base}/{}", game.listed.entry);
+            // A folder that the launcher shows as a file starts the file of its name inside.
+            let inside = format!("{entry}/{}", file_name(&game.listed.entry));
+            let is_file = |path: &String| game_files.iter().any(|file| file.path == *path);
+            let Some(entry) = [entry, inside].into_iter().find(is_file) else { continue };
+            let copy = game_files
+                .into_iter()
+                .map(|file| PlannedFile { path: whole(&plan.places, &file.path), ..file.clone() });
+            let copy = (whole(&plan.places, &entry), copy.collect());
+            self.copies.insert(game.release, copy);
+        }
+    }
+
+    /// The whole path of the file that starts the game, and its files with whole paths, as an
+    /// app before put them there. Only for a game on several files.
+    pub fn copy_of(&self, release: i64) -> Option<(&str, &[PlannedFile])> {
+        let (entry, files) = self.copies.get(&release)?;
+        Some((entry, files))
+    }
+
+    /// The app that has another file at this path, a file where it needs a folder, or a folder
+    /// where it needs a file. `path` is below one of the places.
+    pub fn holder(&self, places: &Places, path: &str, made_from: &str) -> Option<&str> {
+        let path = whole(places, path);
+        let key = key(&path, &self.rules);
+        if let Some(app) = self.folders.get(&key) {
+            return Some(app);
+        }
+        let above = key.match_indices('/').map(|(end, _)| &key[..end]);
+        if let Some(other) = above.filter_map(|folder| self.files.get(folder)).next() {
+            return Some(&other.app);
+        }
+        let other = self.files.get(&key)?;
+        let on_drive = |path: &str| file_names::key(path, &self.drives);
+        let is_one = on_drive(&other.path) == on_drive(&path);
+        (!is_one || other.made_from != made_from).then_some(&other.app)
+    }
+
+    /// Why the export can't go on with a file at this path.
+    fn clash(&self, plan: &Plan, path: &str, made_from: &str) -> Option<Blocker> {
+        let app = self.holder(&plan.places, path, made_from)?;
+        let (this, shown) = (&plan.target.name, plan.places.shown(path));
+        let text = format!(
+            "{app} and {this} each need another file at {shown}. Choose another folder for one \
+             of them."
+        );
+        Some(Blocker::OtherFolder { text })
+    }
+
+    /// Takes the files that an earlier app writes as this one's, and returns their positions.
+    /// Notes a clash of the files that aren't games' and pictures, which only the plan of this
+    /// app can leave out with their games, and the games whose files get other names.
+    fn share(&self, plan: &mut Plan) -> Vec<usize> {
+        let (mut shared, mut clash) = (Vec::new(), None);
+        let mut renamed: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+        for (at, file) in plan.files.iter().enumerate() {
+            if file.state == State::Excluded {
+                continue;
+            }
+            let made_from = fingerprint(file);
+            if self.holder(&plan.places, &file.path, &made_from).is_some() {
+                // Only the first, as the others need the same answer.
+                clash = clash.or_else(|| self.clash(plan, &file.path, &made_from));
+                continue;
+            }
+            let path = whole(&plan.places, &file.path);
+            match self.files.get(&key(&path, &self.rules)) {
+                Some(other) if other.is_written => shared.push(at),
+                Some(_) => {}
+                None if file.what == What::Game => {
+                    if let Some(app) = self.games.get(&file.made_from) {
+                        renamed.entry(app).or_default().extend(file.game);
+                    }
+                }
+                None => {}
+            }
+        }
+        for &at in &shared {
+            plan.files[at].state = State::Identical;
+        }
+        let renamed = renamed.into_iter().map(|(app, games)| (app.to_string(), games.len()));
+        plan.notices.extend(renamed.map(|(app, games)| Notice::NotShared { games, app }));
+        plan.blockers.extend(clash);
+        shared
+    }
+}
+
+/// What tells the bytes of a file apart. A list has its bytes already.
+fn fingerprint(file: &PlannedFile) -> String {
+    match (file.what, &file.source) {
+        (What::List | What::GameList, Source::Bytes(bytes)) => sha256_of(bytes),
+        _ => file.made_from.clone(),
+    }
+}
+
+/// Whether the launcher starts each game by its whole path, and so needs no folder of its own.
+pub(super) fn by_whole_path(target: &Target) -> bool {
+    matches!(target.writer, Writer::Playlist | Writer::SteamRomManager)
+}
+
+/// The path of a planned file as the computer names it, with `/`.
+pub(super) fn whole(places: &Places, path: &str) -> String {
+    places.join(path).to_string_lossy().replace('\\', "/")
+}
+
+#[cfg(test)]
+mod tests;

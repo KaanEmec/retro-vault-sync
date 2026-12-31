@@ -249,6 +249,23 @@ fn export_work(
     expect("games to export", planned.included().count(), complete(all))?;
     let paths: BTreeSet<&str> = planned.files.iter().map(|file| file.path.as_str()).collect();
     expect("different files to export", paths.len(), planned.files.len())?;
+    let retroarch = export::Request {
+        target: "retroarch-linux".into(),
+        root_on_device: Some("/home/ada".into()),
+        ..everything.clone()
+    };
+    let both = [everything.clone(), retroarch];
+    let together =
+        results.time("export: plan all games for two apps together", 120_000, 1, |_| {
+            Ok(export::apps::plan(vault, both.to_vec(), &())?)
+        })?;
+    let [es_de, retroarch] = &together.plans[..] else { return Err("two plans".into()) };
+    expect("games for the second app", retroarch.included().count(), complete(all))?;
+    let roms = |plan: &export::Plan| {
+        let files = plan.files.iter().filter(|file| file.what == export::What::Game);
+        files.map(|file| file.path.clone()).collect::<BTreeSet<_>>()
+    };
+    expect("game files that both apps share", roms(retroarch), roms(es_de))?;
 
     let first = plan(imported)?;
     let mut first = Some(first);
@@ -277,7 +294,7 @@ fn update_work(
     let choice = Choice { rules: rules.collect(), added: Vec::new(), removed: imported.to_vec() };
     vault.catalog.set_choice(destination, &choice)?;
     grow_record(vault, card)?;
-    let request = export::update::request(vault, destination)?;
+    let request = export::update::requests(vault, destination)?.remove(0);
     // The same games once without the comparison, for the time that it takes alone.
     let once = export::Request { update: None, ..request.clone() };
     results.time("update: plan its games without comparing", 60_000, 1, |_| {

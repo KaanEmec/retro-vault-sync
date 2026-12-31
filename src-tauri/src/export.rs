@@ -372,9 +372,12 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
 }
 
 /// Reviews the update of a remembered destination like any export. Refused when the card at its
-/// place isn't the one that it was written to last.
+/// place isn't the one that it was written to last, and for several apps at one destination,
+/// which this review can't show yet.
 pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
-    let request = app.read(|vault| Ok(update::request(vault, destination_id)?))?;
+    let requests = app.read(|vault| Ok(update::requests(vault, destination_id)?))?;
+    let [request] = <[_; 1]>::try_from(requests)
+        .map_err(|_| refused("This window reviews the update of a destination with one app."))?;
     let update = request.update.clone();
     plan_export(app, ExportRequest { update, ..request::choices(request) })
 }

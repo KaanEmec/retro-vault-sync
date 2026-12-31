@@ -556,6 +556,19 @@ impl<'a> Writer<'a> {
                 }
             }
         }
+        for app in self.plan.gone_apps.iter().filter(|app| app.remove) {
+            if let Some(path) = app.files.iter().find(|path| done.contains(*path)) {
+                let text = format!(
+                    "{} is no longer at the destination, so its files were removed.",
+                    app.name
+                );
+                report.notes.push((self.plan.places.shown(path), text));
+            }
+            for path in &app.changed {
+                let path = Some(self.plan.places.shown(path));
+                report.skipped.push(Item { title: None, path, reason: Reason::ChangedThere });
+            }
+        }
         for game in self.plan.gone.iter().filter(|game| game.remove) {
             if let Some(path) = game.files.iter().find(|path| done.contains(*path)) {
                 let text =

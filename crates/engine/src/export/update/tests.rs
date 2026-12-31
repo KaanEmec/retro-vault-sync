@@ -1,4 +1,3 @@
-use super::request as request_of;
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::files::FileKind;
@@ -71,7 +70,7 @@ fn add(vault: &Vault, title: &str) -> i64 {
 impl Card {
     /// The update with a yes for removing these games.
     fn request(&self, remove: &[i64]) -> Request {
-        let mut request = request(&self.vault, self.destination).unwrap();
+        let mut request = request_of(&self.vault, self.destination).unwrap();
         request.update.as_mut().unwrap().remove = remove.to_vec();
         request
     }
@@ -93,6 +92,12 @@ impl Card {
     fn record(&self) -> String {
         fs::read_to_string(self.card.join(RECORD)).unwrap()
     }
+}
+
+/// The update of a destination with one app.
+fn request_of(vault: &Vault, destination: i64) -> Result<Request> {
+    let [app] = <[Request; 1]>::try_from(requests(vault, destination)?).unwrap();
+    Ok(app)
 }
 
 /// The titles of the games at these positions.
@@ -475,18 +480,6 @@ fn destination_update_counts_a_game_at_a_new_place_as_changed_and_offers_its_old
     assert!(!card.has(OLD) && card.has(ORBIT) && card.has(KITE));
     assert!(card.has("ES-DE/downloaded_media/gba/covers/Orbit.png"));
     assert!(card.plan(&[card.orbit]).gone.is_empty());
-}
-
-#[test]
-fn destination_update_refuses_a_destination_with_several_apps() {
-    let card = remembered("es-de-linux");
-    let found = card.vault.catalog.destination(card.destination).unwrap();
-    let other = Request { target: "retroarch-linux".into(), ..found.apps[0].clone() };
-    let apps = [found.apps[0].clone(), other];
-    let place = card.card.with_file_name("other");
-    let catalog = &card.vault.catalog;
-    let id = catalog.add_destination("Two", &found.volume, &place, None, &apps, &found.choice);
-    assert!(matches!(request(&card.vault, id.unwrap()), Err(Error::Refused(_))));
 }
 
 #[test]
