@@ -436,3 +436,32 @@ mod import_enrich {
         assert_eq!((chosen(mine), chosen(theirs), chosen(imported)), (true, false, false));
     }
 }
+
+#[test]
+fn filling_counts_the_games_it_changed_keeps_only_this_run_s_values_and_unfills_only_guesses() {
+    use super::database_details::Found;
+    let (_dir, vault) = vault();
+    let catalog = &vault.catalog;
+    let id = voyage(&vault);
+    let found = |field, values: &[&str]| Found {
+        release: id,
+        field,
+        values: values.iter().map(|v| ("lists.dat".into(), v.to_string())).collect(),
+    };
+    catalog.fill_from_databases(&[found(Field::Developer, &["A", "B", "C"])]).unwrap();
+    catalog.execute("DELETE FROM release_fields WHERE field = 'developer'", []).unwrap();
+    let filled = catalog
+        .fill_from_databases(&[found(Field::Developer, &["D"]), found(Field::Publisher, &["E"])])
+        .unwrap();
+    assert_eq!(filled, (1, 2), "one game, two fields");
+    let values = catalog.database_values(id).unwrap();
+    assert_eq!(values[&Field::Developer], [("lists.dat".into(), "D".into())]);
+
+    // A value that is no longer the run's own is left by its undo.
+    catalog
+        .execute("UPDATE release_fields SET edited = 'Mine' WHERE field = 'developer'", [])
+        .unwrap();
+    catalog.unfill(&[(Field::Developer, vec![id]), (Field::Publisher, vec![id])]).unwrap();
+    assert_eq!(catalog.field(id, Field::Developer).unwrap().imported.as_deref(), Some("D"));
+    assert_eq!(catalog.field(id, Field::Publisher).unwrap().imported, None);
+}

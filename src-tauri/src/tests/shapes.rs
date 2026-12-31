@@ -9,13 +9,14 @@ use crate::details::{KnownValue, Recognised, game_details};
 use crate::export::covers::ChosenCover;
 use crate::export::{
     ExportRequest, ExportSwitch, MissingGame, NotKnown, export_folders, export_total, plan_export,
-    planned_files,
+    plan_update, planned_files,
 };
 use crate::library::{library_summary, list_games, removal_preview};
 use crate::report::report;
 use crate::system_files::{system_file_details, system_files};
 use crate::vault::{open_last_vault, vault_storage};
 use engine::catalog::operations::{StopReason, Stopped};
+use engine::export::destinations::remember_export;
 use serde::Serialize;
 use serde_json::to_value;
 use std::collections::BTreeSet;
@@ -141,6 +142,21 @@ fn an_export_sends_the_shapes_of_the_border() {
     let done = report(app, done.id).unwrap();
     check("Report", &done);
     check("ExportRequest", done.request.as_ref().unwrap());
+
+    // Remembered, and with one game no longer chosen, the card gets an update.
+    let vault = app.vault().unwrap();
+    let destination = remember_export(&vault, done.operation.id, "Card").unwrap();
+    let mut choice = vault.catalog.destination(destination).unwrap().choice;
+    let games = list_games(app, every_game(), 0, 100).unwrap().rows;
+    choice.removed.push(games.iter().find(|row| row.title.starts_with("Orbit")).unwrap().id);
+    vault.catalog.set_choice(destination, &choice).unwrap();
+    let plan = plan_update(app, destination).unwrap();
+    check("ExportPlan", &plan);
+    check("ExportRequest", &plan.request);
+    check("UpdateRequest", plan.request.update.as_ref().unwrap());
+    let update = plan.update.unwrap();
+    check("ExportUpdate", &update);
+    check("GoneGame", &update.left_over[0]);
 
     // The PlayStation asks for a BIOS that this vault never had. It is known since the export.
     let rows = system_files(app, None).unwrap();

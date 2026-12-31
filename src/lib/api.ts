@@ -169,6 +169,9 @@ export interface Api {
   exportTotal(request: T.ExportRequest): Promise<T.ExportTotal>
   /** Writes nothing. Call it again after every change of the request. */
   planExport(request: T.ExportRequest): Promise<T.ExportPlan>
+  /** The update of a remembered destination, reviewed like any export: call `planExport` with
+   *  its request after every change. Refused when the card there isn't the one written last. */
+  planUpdate(destinationId: number): Promise<T.ExportPlan>
   plannedFiles(
     planId: string,
     state: T.PlannedFileState,
@@ -216,6 +219,11 @@ export interface Api {
   /** Adds the file read last, with a system per console name; `null` leaves its lists out. */
   addDatabaseFile(systems: Record<string, string | null>): Promise<void>
   forgetDatabaseFile(): Promise<void>
+  /** Fills empty details of every game from the databases. `undoFill` takes the run back.
+   *  Reports `details` progress. */
+  fillDetails(): Promise<T.FilledDetails>
+  /** Takes back one run of `fillDetails`; refused once anything else changed. */
+  undoFill(change: number): Promise<void>
   /** The databases for this vault's consoles. No site is asked. */
   databaseSources(): Promise<T.DatabaseSource[]>
   /** Whether a list that was added for this vault changed on its site, `null` when none was.
@@ -334,6 +342,7 @@ const tauri: Api = {
   exportFolders: (targetId, path, chosen) => invoke('export_folders', { targetId, path, chosen }),
   exportTotal: (request) => invoke('export_total', { request }),
   planExport: (request) => invoke('plan_export', { request }),
+  planUpdate: (destinationId) => invoke('plan_update', { destinationId }),
   plannedFiles: (planId, state, offset, limit) =>
     invoke('planned_files', { planId, state, offset, limit }),
   warningGames: (planId, warningId) => invoke('warning_games', { planId, warningId }),
@@ -362,6 +371,8 @@ const tauri: Api = {
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
   addDatabaseFile: (systems) => invoke('add_database_file', { systems }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
+  fillDetails: () => invoke('fill_details'),
+  undoFill: (change) => invoke('undo_fill', { change }),
   databaseSources: () => invoke('database_sources'),
   checkDatabase: (source) => invoke('check_database', { source }),
   downloadDatabase: (source) => invoke('download_database', { source }),

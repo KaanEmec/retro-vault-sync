@@ -4,7 +4,7 @@
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
 use crate::catalog::files::{FileHash, StoredFile};
-use crate::catalog::matches::Match;
+use crate::catalog::matches::{ANSWER, Match};
 use crate::catalog::questions::{NewQuestion, Proposal};
 use crate::catalog::releases::{Part, Release, Role};
 use crate::group::discs::is_descriptor;
@@ -152,7 +152,11 @@ fn look_up(
                 store(catalog, release.id, &found)?;
             }
             Some(found) if title_key(release.title()) == title_key(&found.title) => {
-                if stored.is_none_or(|stored| !stored.verified) {
+                // The person's yes to this entry stays until its content proves it.
+                let answered = stored.is_some_and(|stored| {
+                    stored.algo == ANSWER && is_entry(stored, &found) && found.by == Evidence::Name
+                });
+                if stored.is_none_or(|stored| !stored.verified) && !answered {
                     catalog.set_match(release.id, &match_of(&found))?;
                 }
             }

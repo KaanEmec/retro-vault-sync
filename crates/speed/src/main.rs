@@ -3,11 +3,13 @@
 //! `cargo run --release -p speed` takes three to six minutes and 2 GB in the temporary
 //! folder (`TMPDIR`). It fails when a count is wrong or a limit is exceeded.
 
+mod details;
 mod library;
 mod lists;
 mod measure;
 mod shelf;
 
+use engine::catalog::destinations::{Choice, Rule};
 use engine::catalog::files::Status;
 use engine::catalog::questions::QuestionState;
 use engine::catalog::search::{Filter, Sort};
@@ -66,6 +68,7 @@ fn main() -> Result<()> {
     let imported = import_work(&vault, folder.path(), &mut results)?;
     results.time("recognise: read 15,000 new games", 60_000, 1, recognise)?;
     export_work(&vault, &contents, &imported, folder.path(), &mut results)?;
+    details::work(&vault, folder.path(), &mut results)?;
     drop(vault);
     check_work(&folder.path().join("small"), &mut results)?;
     folder.close()?;
@@ -254,13 +257,62 @@ fn export_work(
 
     let first = plan(imported)?;
     let mut first = Some(first);
-    results.time("export: write 5,000 games, 10,000 files", 120_000, 1, |_| {
+    let operation = results.time("export: write 5,000 games, 10,000 files", 120_000, 1, |_| {
         let plan = first.take().ok_or("written already")?;
         let id = export::journal::begin(vault, &plan)?;
-        Ok(export::write::run(vault, plan, id, &())?)
+        export::write::run(vault, plan, id, &())?;
+        Ok(id)
     })?;
     let again = results.time("export: plan 5,000 games again", 5000, 3, |_| plan(imported))?;
-    expect("nothing new to export", again.is_up_to_date(), true)
+    expect("nothing new to export", again.is_up_to_date(), true)?;
+    update_work(vault, &root, operation, imported, results)
+}
+
+/// The card of the last export is remembered, with a record of 1,000,000 files for all games.
+/// Its update chooses every console without the 5,000 games that are on the card.
+fn update_work(
+    vault: &Vault,
+    card: &Path,
+    operation: i64,
+    imported: &[i64],
+    results: &mut Results,
+) -> Result<()> {
+    let destination = export::destinations::remember_export(vault, operation, "Card")?;
+    let rules = SYSTEMS.iter().map(|system| Rule::System { system: system.to_string() });
+    let choice = Choice { rules: rules.collect(), added: Vec::new(), removed: imported.to_vec() };
+    vault.catalog.set_choice(destination, &choice)?;
+    grow_record(vault, card)?;
+    let request = export::update::request(vault, destination)?;
+    // The same games once without the comparison, for the time that it takes alone.
+    let once = export::Request { update: None, ..request.clone() };
+    results.time("update: plan its games without comparing", 60_000, 1, |_| {
+        Ok(export::plan::plan(vault, once.clone(), &())?)
+    })?;
+    let update = results.time("update: compare the vault, card and record", 60_000, 2, |_| {
+        Ok(export::plan::plan(vault, request.clone(), &())?)
+    })?;
+    let files: usize = update.gone.iter().map(|game| game.files.len()).sum();
+    let wanted = (imported.len(), 2 * imported.len());
+    expect("games and files no longer chosen", (update.gone.len(), files), wanted)
+}
+
+/// Adds lines for files of every game to the card's record, up to a million. Few of them are
+/// there.
+fn grow_record(vault: &Vault, card: &Path) -> Result<()> {
+    let catalog = rusqlite::Connection::open(vault.root().join("library.sqlite"))?;
+    let mut games = catalog.prepare("SELECT id, added_at FROM releases ORDER BY id")?;
+    let games = games.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)));
+    let games: Vec<(i64, String)> = games?.collect::<rusqlite::Result<_>>()?;
+    let record = card.join(".retro-vault-sync/manifest.tsv");
+    let mut text = fs::read_to_string(&record)?;
+    let lines = text.lines().count() as u64 - 1;
+    for line in 0..FILES - lines {
+        let (id, added_at) = &games[line as usize % games.len()];
+        let game = format!("{}/{id}/{added_at}", vault.id());
+        text.push_str(&format!("{:064}\t1\t0\t\t{game}\tROMs/more/{id}/{line}.bin\n", 0));
+    }
+    fs::write(record, text)?;
+    Ok(())
 }
 
 fn check_work(root: &Path, results: &mut Results) -> Result<()> {

@@ -13,6 +13,8 @@ use crate::pictures;
 use crate::system_files::{
     accept_files, check_file, find_missing_files, system_file_details, system_files,
 };
+use engine::catalog::questions::{NewQuestion, Proposal};
+use engine::online_sources::screenscraper::NAME_MATCH;
 use fixtures::bytes;
 use formats::model::{Field, MediaType};
 use sha2::{Digest, Sha256};
@@ -361,4 +363,31 @@ fn settings_name_the_files_that_no_import_took() {
         system_files(&desk.app, None).unwrap().into_iter().find(|row| row.name == "Orbit.cfg");
     let details = system_file_details(&desk.app, row.unwrap().id, None).unwrap();
     assert_eq!(details.left_out, ["retroarch.cfg"]);
+}
+
+#[test]
+fn a_description_found_online_by_name_waits_as_a_question_from_the_site() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    let kite = id_of(&desk, "Kite");
+    let catalog = &app.vault().unwrap().catalog;
+    let source = catalog.add_source("screenscraper", None, "").unwrap();
+    let proposal = Proposal::Field {
+        field: Field::Description,
+        value: "A kite in the wind.".into(),
+        raw: None,
+        source: Some(source),
+        matched: None,
+    };
+    let subject = format!("{NAME_MATCH}:{kite}:screenscraper:90001:description");
+    let release = Some(kite);
+    catalog.ask(&NewQuestion { group: NAME_MATCH.into(), subject, release, proposal }).unwrap();
+
+    let groups = attention(app, false).unwrap().questions;
+    let question = &groups.iter().find(|group| group.id == NAME_MATCH).unwrap().questions[0];
+    assert_eq!(question.evidence, "Found online by the file name, not by the checksum.");
+    assert_eq!(question.incoming.source.as_deref(), Some("ScreenScraper"));
+    let fields = game_details(app, kite).unwrap().fields;
+    let description = fields.iter().find(|value| value.field == Field::Description);
+    assert!(description.is_none_or(|value| value.value.is_none()));
 }

@@ -81,6 +81,43 @@ fn listxml_is_read_with_its_build_as_version() {
 }
 
 #[test]
+fn details_of_libretro_listxml_and_software_lists_are_read_by_their_own_keys() {
+    let libretro = r#"clrmamepro (
+	name "Nintendo - Game Boy"
+)
+
+game (
+	comment "Orbit Kite (World) (Rev 1)"
+	genre "Shoot'em Up"
+	users 2
+	releaseyear "1991"
+	rom ( crc 0000000A )
+)
+"#;
+    let dat = parse(libretro.as_bytes()).unwrap();
+    let game = &dat.games[0];
+    assert_eq!(game.name, "Orbit Kite (World) (Rev 1)", "the comment names the game");
+    let pairs = [("genre", "Shoot'em Up"), ("users", "2"), ("releaseyear", "1991")];
+    assert_eq!(game.details, pairs.map(|(k, v)| (k.to_string(), v.to_string())));
+    assert_eq!(game.roms[0].crc32, Some(10));
+
+    let listxml = r#"<mame build="0.289"><machine name="orbitk"><description>Orbit Kite</description>
+        <year>1991</year><manufacturer>Nobody</manufacturer>
+        <input players="2" coins="1"><control type="joy"/></input></machine></mame>"#;
+    let game = parse(listxml.as_bytes()).unwrap().games.remove(0);
+    assert_eq!(game.details, [("players".to_string(), "2".to_string())]);
+    let software = r#"<softwarelist name="gameboy"><software name="orbitk">
+        <description>Orbit Kite</description><year>1991</year><publisher>Nobody</publisher>
+        </software></softwarelist>"#;
+    let game = parse(software.as_bytes()).unwrap().games.remove(0);
+    assert_eq!(game.details, [("publisher".to_string(), "Nobody".to_string())]);
+
+    // A name stays a name when a comment follows it.
+    let named = "game (\n\tname \"Orbit\"\n\tcomment \"a note\"\n)\n";
+    assert_eq!(parse(named.as_bytes()).unwrap().games[0].name, "Orbit");
+}
+
+#[test]
 fn broken_or_foreign_files_are_errors_not_panics() {
     let cases = [
         "",

@@ -7,6 +7,7 @@ pub mod disc;
 mod layouts;
 mod media;
 pub mod rom;
+pub mod screenscraper;
 mod skyscraper;
 mod snapshot;
 
@@ -14,6 +15,10 @@ pub use layouts::{alternate_cover, cover, layout_a, layout_b};
 pub use media::{jpeg, png, zip};
 pub use skyscraper::{CachedGame, FEBRUARY, JANUARY, skyscraper_cache};
 pub use snapshot::{Diff, Snapshot};
+
+/// An invented listing of a folder of the libretro thumbnails, as their web server lists one:
+/// links to the pictures, with their names encoded. No name is of a real game.
+pub const THUMBNAIL_LIST: &str = include_str!("thumbnail-list.html");
 
 use std::fs;
 use std::path::Path;

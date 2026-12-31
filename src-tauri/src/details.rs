@@ -12,13 +12,14 @@ use engine::catalog::releases::{Media, Part, Release, Role};
 use engine::catalog::sources::Source;
 use engine::locate::Wanted;
 use engine::media;
+use engine::online_sources::SITES;
 use engine::vault::Vault;
 use formats::detect;
 use formats::model::{Field, MediaType, Provided, SourceEntry};
 use formats::names;
 use formats::paths::file_name;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 /// Details the screen always shows, also without a value.
@@ -196,7 +197,7 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
             by: found.algo,
             verified: found.verified,
         }),
-        fields: fields(&game, &name_of, &records),
+        fields: fields(&game, &name_of, &records, &catalog.database_values(id)?),
         other_fields: records
             .iter()
             .flat_map(|(source, record)| record.extra.iter().map(move |extra| (source, extra)))
@@ -255,6 +256,7 @@ fn fields(
     game: &Release,
     name_of: &dyn Fn(Option<i64>) -> Option<String>,
     records: &[(i64, SourceEntry)],
+    databases: &BTreeMap<Field, Vec<(String, String)>>,
 ) -> Vec<FieldValue> {
     let mut names: Vec<Field> = CORE_FIELDS.to_vec();
     names.extend(game.fields.keys().filter(|field| !CORE_FIELDS.contains(field)));
@@ -262,8 +264,12 @@ fn fields(
         let value = game.fields.get(&field).cloned().unwrap_or_default();
         let mut of_source = records.iter().filter(|(source, _)| Some(*source) == value.source);
         let provided = of_source.find_map(|(_, record)| record.provided.get(&field));
+        let database = databases.get(&field).and_then(|values| values.first());
+        let database = database.map(|(database, _)| database.clone());
         FieldValue {
-            provided: provided.cloned().filter(|_| value.imported.is_some()),
+            // A scraper's cache names its site and day; otherwise the database that filled it in.
+            provided: (provided.cloned().filter(|_| value.imported.is_some()))
+                .or_else(|| database.map(|by| Provided { by, ..Default::default() })),
             field,
             value: value.shown().map(String::from),
             edited: value.is_personal(),
@@ -309,6 +315,7 @@ fn media_file(media: &Media, source: Option<String>) -> MediaFile {
 /// Such as `OLD CARD · ES-DE`.
 pub fn source_name(source: &Source) -> String {
     let place = Path::new(&source.root).file_name().unwrap_or_default().to_string_lossy();
-    let product = detect::product_name(&source.product).unwrap_or(&source.product);
+    let site = SITES.iter().find(|site| site.id == source.product).map(|site| site.name);
+    let product = detect::product_name(&source.product).or(site).unwrap_or(&source.product);
     if place.is_empty() { product.into() } else { format!("{place} · {product}") }
 }

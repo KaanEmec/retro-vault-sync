@@ -1,0 +1,66 @@
+{
+  "header": {
+    "APIversion": "2.0",
+    "commandRequested": "https://api.screenscraper.fr/api2/jeuInfos.php?devid=(hidden)&devpassword=(hidden)&softname=test&ssid=(hidden)&sspassword=(hidden)&output=json&systemeid=4&romtype=rom&crc=1A2B3C4D",
+    "success": "true",
+    "error": ""
+  },
+  "response": {
+    "ssuser": {
+      "id": "invented-member",
+      "niveau": "1",
+      "maxthreads": "1",
+      "requeststoday": "120",
+      "requestskotoday": "3",
+      "maxrequestspermin": "240",
+      "maxrequestsperday": "20000",
+      "maxrequestskoperday": "2000"
+    },
+    "jeu": {
+      "id": "90001",
+      "notgame": "false",
+      "noms": [
+        { "region": "ss", "text": "Orbit" },
+        { "region": "us", "text": "Orbit: Lost Signal" },
+        { "region": "jp", "text": "Orbit Gaiden" }
+      ],
+      "systeme": { "id": "4", "text": "Super Nintendo" },
+      "editeur": { "id": "7001", "text": "Invented Soft" },
+      "developpeur": { "id": "7002", "text": "Homebrew Collective" },
+      "joueurs": { "text": "1-2" },
+      "note": { "text": "16" },
+      "synopsis": [
+        { "langue": "fr", "text": "Un vaisseau perdu cherche la Terre." },
+        { "langue": "en", "text": "A lost ship looks for home.\nIt has two endings." }
+      ],
+      "classifications": [{ "type": "ESRB", "text": "E" }],
+      "dates": [
+        { "region": "jp", "text": "1993" },
+        { "region": "us", "text": "1994-03-01" }
+      ],
+      "genres": [
+        { "id": "11", "noms": [{ "langue": "fr", "text": "Tir" }, { "langue": "en", "text": "Shooter" }] },
+        { "id": "12", "noms": [{ "langue": "en", "text": "Space" }] }
+      ],
+      "medias": [
+        { "type": "box-2D", "parent": "jeu", "region": "jp", "format": "png", "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=(hidden)&jeuid=90001&media=box-2D(jp)" },
+        { "type": "box-2D", "parent": "jeu", "region": "us", "format": "png", "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=(hidden)&jeuid=90001&media=box-2D(us)" },
+        { "type": "box-2D", "parent": "jeu", "region": "eu", "format": "png", "url": "https://neoclone.screenscraper.fr/api2/mediaJeu.php?devid=(hidden)&jeuid=90001&media=box-2D(eu)" },
+        { "type": "box-2D-side", "parent": "jeu", "region": "us", "format": "png", "url": "" },
+        { "type": "ss", "parent": "jeu", "region": "wor", "format": "png", "url": "" },
+        { "type": "wheel", "parent": "jeu", "region": "us", "format": "png", "url": "" },
+        { "type": "wheel-hd", "parent": "jeu", "region": "eu", "format": "png", "url": "" },
+        { "type": "fanart", "parent": "jeu", "format": "jpg", "url": "" },
+        { "type": "steamgrid", "parent": "jeu", "format": "png", "url": "" },
+        { "type": "manuel", "parent": "jeu", "region": "us", "format": "pdf", "url": "" },
+        { "type": "box-2D", "parent": "roms", "region": "us", "format": "png", "url": "" }
+      ],
+      "rom": {
+        "romfilename": "Orbit (USA).sfc",
+        "romsize": "4096",
+        "romcrc": "1A2B3C4D",
+        "romsha1": "5C1F0A6E2B9D4C7A8E3F1B0D9C6A5E4F3B2A1C0D"
+      }
+    }
+  }
+}

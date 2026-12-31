@@ -137,14 +137,14 @@ impl Overwrite {
         Ok(())
     }
 
-    pub(super) fn answers(&self) -> Answers<'_> {
+    pub(crate) fn answers(&self) -> Answers<'_> {
         let given = self.answers.iter();
         Answers(given.map(|a| ((a.kind, a.game.as_deref()), a.answer)).collect())
     }
 }
 
 /// The answers of Compare, found quickly. A later answer wins.
-pub(super) struct Answers<'a>(HashMap<(Kind, Option<&'a str>), Answer>);
+pub(crate) struct Answers<'a>(HashMap<(Kind, Option<&'a str>), Answer>);
 
 impl Answers<'_> {
     /// The answer for one game. A personal edit takes only an answer for its own game.
@@ -265,7 +265,7 @@ pub(super) fn is_same_file(candidates: &[Candidate], game: usize, release: i64) 
 
 /// How an incoming detail stands to the one in the vault.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Look {
+pub(crate) enum Look {
     Same,
     /// A gap, or a guess: every rule but Skip fills it.
     Fill,
@@ -278,7 +278,7 @@ pub(super) enum Look {
 /// edited and that came from the same source. Another value comes only by Overwrite or Ask.
 /// A value that the app only guessed, from the file name or the game database, has no source
 /// and counts as a gap (D-59).
-pub(super) fn look(current: &FieldValue, incoming: &str) -> Look {
+pub(crate) fn look(current: &FieldValue, incoming: &str) -> Look {
     let personal = current.is_personal();
     if current.imported.as_deref() == Some(incoming) {
         return Look::Same;
@@ -292,7 +292,7 @@ pub(super) fn look(current: &FieldValue, incoming: &str) -> Look {
 
 /// What happens to a detail.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Change {
+pub(crate) enum Change {
     Leave,
     /// Takes the value and keeps a personal edit over it.
     Fill,
@@ -335,7 +335,7 @@ pub(super) enum Placing {
 
 /// What the game has of the kind.
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Had {
+pub(crate) struct Had {
     pub any: bool,
     /// The person chose the main one.
     pub chosen: bool,
@@ -367,7 +367,7 @@ pub(super) fn is_counter(field: Field) -> bool {
 }
 
 /// The rules and answers of an import, for one game of the source.
-pub(super) struct Settle<'a> {
+pub(crate) struct Settle<'a> {
     pub overwrite: &'a Overwrite,
     pub answers: &'a Answers<'a>,
     /// The key of the game's entry in the source.
@@ -376,7 +376,7 @@ pub(super) struct Settle<'a> {
 
 /// What the rules did, and what they left to the person.
 #[derive(Debug, Default)]
-pub(super) struct Brought {
+pub(crate) struct Brought {
     /// New questions for Needs attention.
     pub asked: usize,
     /// Personal edits that a rule would have replaced.
@@ -502,7 +502,7 @@ impl Settle<'_> {
     }
 
     /// What the rules do with an incoming detail, by how it stands to the game's.
-    fn change(&self, field: Field, look: Look, is_other_edition: bool) -> Change {
+    pub fn change(&self, field: Field, look: Look, is_other_edition: bool) -> Change {
         let kind = Kind::Detail(field);
         let answer = self.answers.of(kind, self.game, look == Look::Differs { personal: true });
         // Another edition's details only fill gaps. Its description may be asked about.
@@ -576,8 +576,19 @@ impl Settle<'_> {
     }
 }
 
+/// Links pictures that a site online found for a game of the vault as an import with Fill gaps
+/// links them: a kind that the game has keeps its main picture, also one the person chose.
+pub(crate) fn link_found(catalog: &Catalog, release: &Release, media: &[NewMedia]) -> Result<()> {
+    let overwrite = Overwrite::default();
+    let answers = overwrite.answers();
+    let settle = Settle { overwrite: &overwrite, answers: &answers, game: "" };
+    // Nothing of an import to undo: the person removes a picture they don't want.
+    settle.media(catalog, release, media, &mut ImportChanges::default())?;
+    Ok(())
+}
+
 /// What a game has of each kind of media.
-pub(super) fn had(release: &Release) -> HashMap<MediaType, Had> {
+pub(crate) fn had(release: &Release) -> HashMap<MediaType, Had> {
     let mut had: HashMap<MediaType, Had> = HashMap::new();
     for media in &release.media {
         let kind = had.entry(media.kind).or_default();

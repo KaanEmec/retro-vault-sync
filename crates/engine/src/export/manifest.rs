@@ -170,6 +170,11 @@ impl Manifest {
         Ok(same_size().find(|entry| entry.sha256 == sha256).map_or(Owner::Someone, Owner::App))
     }
 
+    /// A path as the drive tells names apart.
+    pub fn key(&self, path: &str) -> String {
+        key(path, &self.rules)
+    }
+
     /// The newest file that the app put at this path, whatever became of it.
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         self.entries.get(&key(path, &self.rules))?.last()

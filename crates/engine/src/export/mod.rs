@@ -33,6 +33,7 @@ mod testing;
 mod transfer;
 #[cfg(test)]
 mod two_drives;
+pub mod update;
 pub mod warnings;
 pub mod write;
 
@@ -46,6 +47,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 pub use proposal::{Proposal, choose, propose};
+pub use update::{Gone, Update};
 
 /// What to send where. It is all that is needed to plan again, so an interrupted export
 /// continues from it.
@@ -75,6 +77,9 @@ pub struct Request {
     /// DAT file of the arcade sets that the destination's emulator takes.
     #[serde(default)]
     pub arcade_list: Option<PathBuf>,
+    /// When this export updates a remembered destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<Update>,
     /// The person's game lists that go along, by id.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub game_lists: Vec<i64>,
@@ -165,6 +170,13 @@ pub struct Plan {
     /// stays until its key is in [`Emulators::replace`].
     pub changed_choices: Vec<ChangedThere>,
     pub blockers: Vec<Blocker>,
+    /// For an update: the games that the card's record lists for this vault and that are no
+    /// longer chosen.
+    pub gone: Vec<Gone>,
+    /// For an update: chosen games that are new at the destination, by position in `games`.
+    pub added: Vec<usize>,
+    /// For an update: chosen games that are there and change, by position in `games`.
+    pub changed: Vec<usize>,
     /// The person's game lists that go along, in the order of the request.
     pub game_lists: Vec<PlannedList>,
     /// Games of the lists that this export leaves out and an earlier one left there, unchanged.
@@ -560,7 +572,7 @@ impl Plan {
     }
 
     pub fn is_up_to_date(&self) -> bool {
-        !self.files.iter().any(|file| self.is_written(file))
+        !self.files.iter().any(|file| self.is_written(file)) && self.removed().is_empty()
     }
 
     pub fn is_written(&self, file: &PlannedFile) -> bool {

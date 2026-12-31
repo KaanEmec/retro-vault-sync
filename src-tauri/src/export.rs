@@ -25,10 +25,11 @@ use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
 use engine::export::report::{Loss as EngineLoss, LossKind};
+use engine::export::update;
 use engine::export::warnings::{Cause, Warning};
 use engine::export::write;
 use engine::export::{
-    self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, What,
+    self as engine_export, Answer, Plan, PlannedGame, Reason, Scope, State, Update, What,
 };
 use engine::locate::Wanted;
 use engine::system_files::{self, Condition, Row};
@@ -61,6 +62,9 @@ pub struct ExportRequest {
     pub media: Vec<MediaType>,
     pub answers: Vec<ConflictAnswer>,
     pub accepted_risks: Vec<String>,
+    /// When the export updates a remembered destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<Update>,
     /// The person's game lists that go along, by id.
     #[serde(default)]
     pub game_lists: Vec<i64>,
@@ -102,10 +106,42 @@ pub struct ExportPlan {
     pub not_known: Vec<NotKnown>,
     /// `None` when no arcade game is chosen.
     pub arcade_list: Option<ArcadeList>,
+    /// What changed since the last export to a remembered destination.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<ExportUpdate>,
     /// Every game list of the vault, and what the chosen ones will be at the destination.
     pub game_lists: Vec<ExportList>,
     /// The launcher's settings file, when it doesn't show some of the chosen lists yet.
     pub switch: Option<ExportSwitch>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportUpdate {
+    /// The remembered destination's name.
+    pub destination: String,
+    /// Games that aren't there yet.
+    pub added_games: usize,
+    /// Games that are there and change, also only in a list or by a new place.
+    pub changed_games: usize,
+    /// Games with files there that nothing chosen needs: no longer chosen, or left at an old
+    /// place. They stay until the person says yes.
+    pub left_over: Vec<GoneGame>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoneGame {
+    pub id: i64,
+    pub title: String,
+    pub system: String,
+    /// Still chosen, and the files are at an old place.
+    pub chosen: bool,
+    /// Files that go with a yes.
+    pub files: usize,
+    /// Files that someone changed there. They stay.
+    pub changed: Vec<String>,
+    pub remove: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -322,6 +358,11 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
         arcade_list: plan.games.iter().any(|game| has_sets(&game.system)).then_some(arcade_list),
         files: State::ALL.iter().map(|state| (state.as_str(), plan.count(*state))).collect(),
         conflicts,
+        update: request
+            .update
+            .as_ref()
+            .map(|update| update_of(&vault, &plan, update))
+            .transpose()?,
         game_lists: game_lists(&plan, vault.catalog.game_lists()?),
         switch: plan.switch.as_ref().map(|switch| ExportSwitch {
             place: plan.places.shown(&switch.path),
@@ -332,6 +373,32 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     };
     *lock(&app.planned) = Some(Arc::new(Planned { id, plan, blockers, changes }));
     Ok(answer)
+}
+
+/// Reviews the update of a remembered destination like any export. Refused when the card at its
+/// place isn't the one that it was written to last.
+pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
+    let request = app.read(|vault| Ok(update::request(vault, destination_id)?))?;
+    let update = request.update.clone();
+    plan_export(app, ExportRequest { update, ..request::choices(request) })
+}
+
+fn update_of(vault: &Vault, plan: &Plan, update: &Update) -> Result<ExportUpdate> {
+    let gone = plan.gone.iter().map(|game| GoneGame {
+        id: game.release,
+        title: game.title.clone(),
+        system: game.system.clone(),
+        chosen: game.chosen,
+        files: game.files.len(),
+        changed: game.changed.iter().map(|path| plan.places.shown(path)).collect(),
+        remove: game.remove,
+    });
+    Ok(ExportUpdate {
+        destination: vault.catalog.destination(update.destination)?.name,
+        added_games: plan.added.len(),
+        changed_games: plan.changed.len(),
+        left_over: gone.collect(),
+    })
 }
 
 /// Every list of the vault in its order, so that the person can tick them here.

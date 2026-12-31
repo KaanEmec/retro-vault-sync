@@ -254,10 +254,7 @@ struct Remote {
 /// Whether `source` has anything for these consoles of the vault. Nothing is asked.
 pub fn is_offered(source: &Source, systems: &[String]) -> bool {
     match source.how {
-        How::Redump => !per_console(source, systems).is_empty(),
-        // Its lists name no games, so they bring nothing before J25.4 reads their details
-        // (D-86).
-        How::Libretro => false,
+        How::Redump | How::Libretro => !per_console(source, systems).is_empty(),
         How::Arcade | How::MameRelease => systems.iter().any(|s| arcade::has_sets(s)),
         How::Person => true,
     }

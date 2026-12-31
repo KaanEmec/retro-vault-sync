@@ -28,6 +28,8 @@ pub(super) struct Before {
     pub systems: BTreeMap<i64, String>,
     /// The match of a game database that each release had.
     pub matches: Vec<(i64, Option<Match>)>,
+    /// Fields that game databases filled, each with its releases. They were empty before.
+    pub filled: Vec<(Field, Vec<i64>)>,
 }
 
 impl Before {
@@ -35,7 +37,9 @@ impl Before {
         let fields = self.fields.iter().map(|(game, ..)| game);
         let tags = self.tags.iter().flat_map(|(.., games)| games);
         let media = self.main_media.iter().map(|(game, ..)| game);
-        fields.chain(tags).chain(media).chain(self.systems.keys()).collect::<HashSet<_>>().len()
+        let filled = self.filled.iter().flat_map(|(_, games)| games);
+        let systems = self.systems.keys();
+        fields.chain(tags).chain(media).chain(systems).chain(filled).collect::<HashSet<_>>().len()
             as u64
     }
 }
@@ -44,8 +48,8 @@ impl Before {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     pub id: i64,
-    /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers` or
-    /// `system`.
+    /// Name of the field, `details`, `tag`, `tags`, `delete_tag`, `main_media`, `answers`,
+    /// `system` or `database_details`.
     pub action: String,
     /// Games that Undo would change.
     pub games: u64,
@@ -113,6 +117,7 @@ impl Catalog {
             self.set_main_media(*release, *kind, *main)?;
             self.touch(&[*release]);
         }
+        self.unfill(&before.filled)?;
         self.put_systems(before.systems.iter().map(|(&id, system)| (id, system.as_str())))?;
         for (release, found) in before.matches.iter().rev() {
             match found {

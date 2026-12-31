@@ -32,6 +32,10 @@ pub enum Error {
     /// Only the game it was for is left out.
     #[error("{0}")]
     Private(String),
+    /// A site's answer about one game can't be used, such as one that can't be read or is too
+    /// large. Only that game is left out.
+    #[error("{0}")]
+    Unusable(String),
     /// A site online asked not to be asked again before `until`, in seconds since 1970.
     #[error("{site} asked to wait until {}", formats::model::utc(.until * 1000))]
     Wait { site: String, until: u64 },
