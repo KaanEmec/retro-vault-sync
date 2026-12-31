@@ -271,7 +271,8 @@ pub struct FieldRule {
     /// What the target changes, such as `rating in tenths`, shown in the report.
     #[serde(default)]
     pub changed: Option<String>,
-    /// Where the value goes instead of the game list.
+    /// Where the value goes instead of the game list: a settings file of `key=value` lines, or
+    /// with `{folder}` a file for user data beside each list, as Recalbox 10 has.
     #[serde(default)]
     pub file: Option<String>,
 }
@@ -299,6 +300,12 @@ pub struct Sign {
     /// Only this program leaves it, so its product counts beside another one although it is weak.
     #[serde(default)]
     pub strong: bool,
+    /// The sign doesn't fit when `version_file` names a version before this one, such as `10.1`.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The sign doesn't fit when `version_file` names this version or a later one.
+    #[serde(default)]
+    pub before: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

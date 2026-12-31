@@ -168,7 +168,10 @@ fn an_export_names_the_other_launchers_of_the_card() {
         |name: &str| -> Destination { inspect_destination(&desk.app, desk.path(name)).unwrap() };
     both(&desk.path("card"));
     let detected = seen("card").detected.unwrap();
-    assert_eq!((&*detected.target_id, names(&detected.others)), ("minui", vec!["ES-DE"]));
+    assert_eq!(
+        (detected.target_id.as_deref(), names(&detected.others)),
+        (Some("minui"), vec!["ES-DE"])
+    );
     check("Detected", &detected);
 
     // Playnite can't be written, but ES-DE beside it can.
@@ -205,7 +208,10 @@ fn a_target_that_the_person_picks_is_recognised_behind_the_proposed_one() {
     write(&card, ".tmp_update/onionVersion/version.txt", b"0.0.7\n");
     write(&card, "Roms/GB/note.txt", b"");
     let detected = inspect_destination(&desk.app, card).unwrap().detected.unwrap();
-    assert_eq!((&*detected.target_id, names(&detected.others)), ("minui", vec!["Onion"]));
+    assert_eq!(
+        (detected.target_id.as_deref(), names(&detected.others)),
+        (Some("minui"), vec!["Onion"])
+    );
     let plan = plan_export(&desk.app, everything(&desk, "onion", "card")).unwrap();
     let notices = serde_json::to_string(&plan.notices).unwrap();
     assert!(notices.contains("0.0.7"), "{notices}");

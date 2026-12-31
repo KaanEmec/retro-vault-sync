@@ -2,7 +2,7 @@
 
 use super::handheld::has_arcade_names;
 use super::{emulator, shown};
-use crate::gamelist::Dialect;
+use crate::gamelist::{self, Dialect};
 use crate::minui::{self, Launcher, MapEntry};
 use crate::model::{ExportGame, Field};
 use crate::pegasus;
@@ -25,6 +25,9 @@ pub fn kept(target: &Target, game: &ExportGame, field: Field) -> Kept {
     let Some(value) = game.fields.get(&field).filter(|value| !value.is_empty()) else {
         return Kept::Same;
     };
+    if gamelist::has_no_form(target, game, field) {
+        return Kept::Nothing;
+    }
     let by_list = || Dialect::of(&target.product).shown(field, value);
     let there = match target.writer {
         _ if matches!(field, Field::Emulator | Field::Core) => {

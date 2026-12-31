@@ -794,7 +794,9 @@ export interface Destination {
 
 /** The software that a folder is prepared for. */
 export interface Detected {
-  targetId: string
+  /** `null` when several versions of the product fit, so the person chooses one. */
+  targetId: string | null
+  product: string
   name: string
   version: string | null
   evidence: string[]

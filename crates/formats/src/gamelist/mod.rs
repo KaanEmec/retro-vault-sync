@@ -8,11 +8,14 @@ mod dialect;
 mod merge;
 #[cfg(test)]
 mod tests;
+mod user_data;
 pub(crate) mod xml;
 
 pub use dialect::Dialect;
 pub(crate) use dialect::players;
 pub use merge::{render, with_pending_edits};
+pub use user_data::{UserData, read_user_data, render_user_data, with_user_data};
+pub(crate) use user_data::{below_folder, has_no_form, user_data_file};
 
 use crate::model::Fields;
 use dialect::Value;
@@ -159,6 +162,12 @@ fn entry(text: &str, element: &Element, dialect: &Dialect) -> Option<Entry> {
                     entry.media.push((tag.into(), dialect.file(&raw)));
                 }
             }
+        }
+        if tag == "maps" && dialect.media.contains(&tag) {
+            let paths = child.children.iter().filter(|map| map.name == "map");
+            let paths = paths.flat_map(|map| &map.attributes).filter(|(name, _)| name == "path");
+            let paths = paths.filter(|(_, path)| !path.is_empty());
+            entry.media.extend(paths.map(|(_, path)| ("map".into(), dialect.file(path))));
         }
         if !plain || !child.attributes.is_empty() {
             entry.extra.push((tag.into(), text[child.outer.clone()].into()));
