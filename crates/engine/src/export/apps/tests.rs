@@ -557,3 +557,25 @@ fn several_apps_that_stop_anywhere_end_with_every_file_of_both() {
     }
     assert!(finished);
 }
+
+#[test]
+fn several_apps_removing_retroarch_leaves_a_playlist_that_held_the_persons_own_item() {
+    let card = card();
+    let destination = card.remembered();
+    // The person's own homebrew game was in RetroArch's playlist before the app came.
+    let homebrew = r#"{"version": "1.5", "items": [{"path": "/home/ada/homebrew/Dot.gba",
+        "label": "Dot", "core_path": "DETECT", "core_name": "DETECT", "crc32": "DETECT",
+        "db_name": "Nintendo - Game Boy Advance.lpl"}]}"#;
+    fixtures::write(&card.card, PLAYLIST, homebrew.as_bytes());
+    write(&card.vault, card.update(destination, &[], &[]), &()).unwrap();
+    let playlist = card.text(PLAYLIST);
+    assert!(playlist.contains("Dot.gba") && playlist.contains("Kite.gba"), "{playlist}");
+    assert!(card.has(&format!(".retro-vault-sync/kept/original/{PLAYLIST}")));
+
+    card.without(destination, RETROARCH);
+    let together = card.update(destination, &[], &[RETROARCH]);
+    let [gone] = &together.plans[0].gone_apps[..] else { panic!("{:?}", together.plans[0]) };
+    assert!(gone.kept.contains(&PLAYLIST.into()) && !gone.files.contains(&PLAYLIST.into()));
+    write(&card.vault, together, &()).unwrap();
+    assert!(card.text(PLAYLIST).contains("Dot.gba") && !card.has(THUMBNAIL));
+}

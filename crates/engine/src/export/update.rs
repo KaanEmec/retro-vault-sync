@@ -13,9 +13,10 @@
 //! Where several apps share the destination, a file goes only once none of them needs it any
 //! more, as the record says, and only where none of them would still show its game in its menu.
 //! The files that only apps that left the destination need go after a yes of their own, but only
-//! those that the app made whole: games, pictures and the lists that are its menu. Its settings
-//! and the lists that keep the person's edits stay (D-90). A line that doesn't say which apps
-//! need a file, from before v1.5, is for any of them.
+//! those that the app made whole: games, pictures and the lists that are its menu, unless the
+//! app merged them with a list that was there. Its settings and the lists that keep the person's
+//! edits stay (D-90). A line that doesn't say which apps need a file, from before v1.5, is for
+//! any of them.
 //!
 //! The drive alone doesn't prove the card, because a clone has the same id (D-83). So the card at
 //! the root has to carry the token of the destination's last export before anything is planned
@@ -24,7 +25,7 @@
 use super::manifest::{Entry, Header, Owner, header};
 use super::places::{Places, common_rules};
 use super::records::Records;
-use super::{Plan, Source, What, apps, place};
+use super::{KEPT, Plan, Source, What, apps, place};
 use crate::catalog::releases::ReleaseKind;
 use crate::file_names::{FileSystem, key};
 use crate::progress::Progress;
@@ -38,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
+use std::path::Path;
 
 const BATCH: usize = 1000;
 
@@ -320,7 +322,9 @@ pub(super) fn compare(
                 }
                 let app = entry.apps().and_then(|mut apps| apps.next()).unwrap_or_default();
                 let [files, kept] = by_app.entry(app).or_default();
-                match games.peek().is_some() || made_whole(app, &path) {
+                let folder = plan.places.folders().nth(at).unwrap_or(&plan.request.root);
+                let is_whole = made_whole(app, &path) && !has_original(folder, &entry.path);
+                match games.peek().is_some() || is_whole {
                     true => files.push((at, &entry.path)),
                     false => kept.push((at, &entry.path)),
                 }
@@ -394,6 +398,12 @@ pub(super) fn compare(
     }
     plan.gone_apps = gone_apps;
     Ok(())
+}
+
+/// Whether the app kept the first copy of this list before it changed it. Then the list may hold
+/// items of the person's that the app merged with its own, and it stays.
+fn has_original(folder: &Path, below: &str) -> bool {
+    folder.join(KEPT).join("original").join(below).exists()
 }
 
 /// Lines of the record: the position of the place, and the path below it.
