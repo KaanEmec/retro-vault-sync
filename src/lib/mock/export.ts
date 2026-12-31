@@ -164,8 +164,17 @@ export function exportApi(world: World): ExportApi {
     const lists = world.gameLists.map((list): T.ExportList => {
       const { id, name } = list
       const isChosen = request.gameLists?.includes(id) ?? false
-      const place = isChosen ? listPlace[target.product]?.(name) : undefined
-      const why = isChosen && !place ? 'A plain folder has no lists.' : null
+      const noLists = !listPlace[target.product]
+      // ES-DE skips a list whose name has one of these.
+      const bad = target.product === 'es-de' ? /[*",./:;<>\\|]/.exec(name)?.[0] : undefined
+      const place = isChosen && !bad ? listPlace[target.product]?.(name) : undefined
+      const why = !isChosen
+        ? null
+        : noLists
+          ? 'A plain folder has no lists.'
+          : bad
+            ? `The launcher skips a list whose name has "${bad}". Rename the list to send it.`
+            : null
       const members = world.some(membersOf(world, list))
       // An earlier export left some there, verified as they are in the vault.
       const isThere = (game: MockGame) =>
@@ -183,11 +192,12 @@ export function exportApi(world: World): ExportApi {
           reason: chosen.includes(game) ? 'The vault misses a file of this game.' : null,
         })),
         order: place && target.product === 'es-de' ? ordered : null,
+        noLists,
       }
     })
     const blockers: T.ExportBlocker[] = []
     // A list alone names the games that are there already.
-    if (!ready.length && !lists.some((list) => list.place)) {
+    if (!ready.length && !lists.some((list) => list.place && list.entries)) {
       blockers.push({ cause: 'nothing_chosen' })
     }
     for (const { path, bytes, freeBytes } of drives) {
@@ -217,7 +227,7 @@ export function exportApi(world: World): ExportApi {
       request,
       outcome: blockers.length
         ? 'blocked'
-        : bytes === 0 && !lists.some((list) => list.place)
+        : bytes === 0 && !lists.some((list) => list.place && list.entries)
           ? 'up_to_date'
           : warnings.length || losses.length
             ? 'warnings'

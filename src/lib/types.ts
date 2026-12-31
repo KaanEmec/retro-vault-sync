@@ -949,6 +949,8 @@ export interface ExportList {
   missing: MissingGame[]
   /** What the launcher does instead of keeping its order. */
   order: string | null
+  /** The target has no game lists at all, so only the games can go. */
+  noLists: boolean
 }
 
 /** A game of a list that won't be at the destination. Without a reason the export can take it. */

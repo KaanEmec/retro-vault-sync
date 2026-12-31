@@ -32,6 +32,9 @@
       case 'space':
         return text.export.over(blocker.missingBytes, blocker.folder)
       case 'nothing_chosen':
+        if (plan.gameLists.some((list) => list.id === task.list && list.place) && !task.selected) {
+          return text.export.listNone
+        }
         return task.selected ? text.export.noneEligible : text.export.noneChosen
       default:
         return text.export.reviewFirst

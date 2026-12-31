@@ -44,7 +44,8 @@
   {#if offer.unresolved.length}
     <p>{t.unresolved(offer.unresolved.length)}</p>
     <ul>
-      {#each offer.unresolved as entry (entry)}<li class="mono">{entry}</li>{/each}
+      <!-- A collection can name the same missing file twice. -->
+      {#each offer.unresolved as entry, at (at)}<li class="mono">{entry}</li>{/each}
     </ul>
   {/if}
   <TextField label={t.name} bind:value={name} {error} oninput={() => (error = undefined)} />

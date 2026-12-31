@@ -303,6 +303,7 @@ export const text = {
     moved: (title: string, at: number, of: number) => `${title} moved to place ${at} of ${of}.`,
     removed: (title: string) => `${title} removed from the list. It stays in the vault.`,
     more: (games: number) => `And ${count(games, 'more game')}.`,
+    showMore: (games: number) => `Show ${number(games)} more`,
     /** Such as `Favourites, Racing tag, “night”`. */
     rule: (rule: ListRule, systemName: (id: string) => string) =>
       list(
@@ -1340,7 +1341,11 @@ export const text = {
     listAllText: 'This export copies the missing games too, and the list names them.',
     listShows: (games: number, launcher: string) =>
       `${launcher} will show ${count(games, 'game')} in this list.`,
-    listNamed: 'In the list',
+    listRefused: 'This list can’t go along as it is',
+    renameList: 'Rename the list',
+    listMissingGames: (games: number) => `The list doesn’t name ${count(games, 'game')}:`,
+    showAllMissing: (games: number) => `Show all ${number(games)}`,
+    listNone: 'The list would name no game. Include the missing games, or leave the list out.',
     listNotThere: 'Not there · left out of the list',
     listBehind: (reason: string) => `Left out · ${reason}`,
     switchMissing: (place: string) =>
