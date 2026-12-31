@@ -12,6 +12,7 @@ use crate::catalog::matches::Match;
 use crate::catalog::questions::QuestionState;
 use crate::online_sources::{Keys, decoded, lock};
 use crate::testing;
+use std::time::Instant;
 
 const SNES: &str = "/Nintendo - Super Nintendo Entertainment System";
 
@@ -82,8 +83,36 @@ fn setup() -> (TempDir, Vault, Online, PathBuf) {
     let (dir, vault) = testing::vault();
     let online = Online::new(&dir.path().join("settings"), Box::new(NoKeys));
     online.answer(&LIBRETRO_THUMBNAILS, true).unwrap();
+    // Faster than the site's own pace, so that the tests don't wait.
+    online.set_pace(&LIBRETRO_THUMBNAILS, 60_000).unwrap();
     let lists = dir.path().join("data/thumbnail-lists");
     (dir, vault, online, lists)
+}
+
+/// An arcade game of the set `set`, that the arcade database knows by its content, with the
+/// description `description` as its title.
+fn arcade_game(vault: &Vault, set: &str, description: &str) -> i64 {
+    let mut new = testing::game("arcade", description);
+    let zip = format!("{set}.zip");
+    let rom = testing::put(vault, FileKind::Rom, &format!("roms/arcade/{zip}"), set.as_bytes());
+    new.parts.push(testing::part(&zip, rom, crate::catalog::releases::Role::Entry));
+    let release = vault.catalog.add_release(&new).unwrap();
+    let found = Match {
+        database: "arcade".into(),
+        list: "MAME".into(),
+        version: "MAME 0.280".into(),
+        entry: set.into(),
+        algo: "crc32".into(),
+        verified: true,
+    };
+    vault.catalog.set_match(release, &found).unwrap();
+    release
+}
+
+/// A folder's page that lists these pictures.
+fn page(names: &[&str]) -> Vec<u8> {
+    let links = names.iter().map(|name| format!("<a href=\"{}.png\">x</a>\n", encoded(name)));
+    links.collect::<String>().into_bytes()
 }
 
 /// A Super Nintendo game whose file is called `file`. With `database`, the game database knows
@@ -282,4 +311,80 @@ fn libretro_thumbnails_are_asked_nothing_before_the_person_agreed() {
     assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
     assert!(site.asked().is_empty());
     assert_eq!(vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap(), [orbit]);
+}
+
+#[test]
+fn libretro_thumbnails_keep_a_record_for_each_game_that_finds_one_picture() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(covers_only());
+    let europe = game(&vault, "Tidal Drift (Europe).sfc", None);
+    let japan = game(&vault, "Tidal Drift (Japan).sfc", None);
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[europe, japan]).unwrap();
+    run(&vault, &online, &site, &lists);
+    let first = site.asked();
+
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[europe, japan]).unwrap();
+    run(&vault, &online, &site, &lists);
+    assert_eq!(site.asked(), first, "nothing was asked again");
+    for release in [europe, japan] {
+        assert_eq!(vault.catalog.records(release).unwrap().len(), 1, "{release}");
+    }
+}
+
+#[test]
+fn libretro_thumbnails_find_an_arcade_game_by_its_description() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        ("/MAME/Named_Boxarts/".into(), page(&["Orbit Kite (World)", "Orbit Kite (Japan)"])),
+        ("/MAME/Named_Boxarts/Orbit Kite (World).png".into(), cover()),
+    ]);
+    let kite = arcade_game(&vault, "orbitk", "Orbit Kite (World)");
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[kite]).unwrap();
+    run(&vault, &online, &site, &lists);
+    let release = vault.catalog.releases(&[kite]).unwrap().remove(0);
+    assert_eq!(release.media[0].file.path, "media/arcade/covers/Orbit Kite (World).png");
+    assert!(release.media[0].is_main);
+}
+
+#[test]
+fn libretro_thumbnails_prefer_a_whole_name_in_any_console_to_a_title_in_the_first() {
+    let (_dir, vault, online, lists) = setup();
+    let site = pretend(vec![
+        ("/MAME/Named_Boxarts/".into(), page(&["Orbit Kite (Japan)"])),
+        ("/MAME/Named_Boxarts/Orbit Kite (Japan).png".into(), fixtures::png(8, 8, [1, 1, 1])),
+        ("/FBNeo - Arcade Games/Named_Boxarts/".into(), page(&["Orbit Kite (World)"])),
+        ("/FBNeo - Arcade Games/Named_Boxarts/Orbit Kite (World).png".into(), cover()),
+    ]);
+    let kite = arcade_game(&vault, "orbitk", "Orbit Kite (World)");
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[kite]).unwrap();
+    run(&vault, &online, &site, &lists);
+    let release = vault.catalog.releases(&[kite]).unwrap().remove(0);
+    assert_eq!(release.media[0].file.path, "media/arcade/covers/Orbit Kite (World).png");
+    assert!(vault.catalog.questions(QuestionState::Open).unwrap().is_empty());
+    assert!(!site.asked().iter().any(|path| path.ends_with("(Japan).png")), "{:?}", site.asked());
+}
+
+#[test]
+fn libretro_thumbnails_keep_no_list_from_a_page_without_pictures() {
+    let (_dir, vault, online, lists) = setup();
+    let busy = b"<html><body>Down for maintenance</body></html>".to_vec();
+    let site = pretend(vec![(format!("{SNES}/Named_Boxarts/"), busy)]);
+    let orbit = game(&vault, "a.sfc", Some("Orbit Racer (USA)"));
+    vault.catalog.queue_lookups(LIBRETRO_THUMBNAILS.id, &[orbit]).unwrap();
+    let result = find_thumbnails(&vault, &online, &site.url, &lists, &());
+    assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
+    assert!(!lists.join(&SNES[1..]).join("Named_Boxarts.txt").exists());
+    assert_eq!(vault.catalog.queued_lookups(LIBRETRO_THUMBNAILS.id).unwrap(), [orbit]);
+}
+
+#[test]
+fn libretro_thumbnails_are_asked_once_a_second_unless_the_site_says_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let online = Online::new(&dir.path().join("settings"), Box::new(NoKeys));
+    online.answer(&LIBRETRO_THUMBNAILS, true).unwrap();
+    let site = pretend(Vec::new());
+    online.get(&LIBRETRO_THUMBNAILS, &format!("{}/a", site.url), &[]).unwrap();
+    let first = Instant::now();
+    online.get(&LIBRETRO_THUMBNAILS, &format!("{}/b", site.url), &[]).unwrap();
+    assert!(first.elapsed() >= Duration::from_millis(990), "{:?}", first.elapsed());
 }

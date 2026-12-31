@@ -67,6 +67,8 @@ pub struct Site {
     /// Parameters of the app's developer login, from the environment of the build. The public
     /// code has none, and without them the site is off.
     pub developer: &'static [(&'static str, Option<&'static str>)],
+    /// Requests a minute until the site's answers set a pace. `None` for no wait.
+    pub pace: Option<u32>,
 }
 
 pub const LIBRETRO_THUMBNAILS: Site = Site {
@@ -79,6 +81,9 @@ pub const LIBRETRO_THUMBNAILS: Site = Site {
               stays with their owners.",
     keys: &[],
     developer: &[],
+    // It states no limit and asks for polite downloads in small numbers
+    // (`files/retro-gaming/providers.md`): one request a second, as one person browsing.
+    pace: Some(60),
 };
 
 pub const SCREENSCRAPER: Site = Site {
@@ -111,6 +116,8 @@ pub const SCREENSCRAPER: Site = Site {
         ("devid", option_env!("RVS_SCREENSCRAPER_DEVID")),
         ("devpassword", option_env!("RVS_SCREENSCRAPER_DEVPASSWORD")),
     ],
+    // Its answers give the account's limits (J22.2).
+    pace: None,
 };
 
 pub const SITES: [&Site; 2] = [&LIBRETRO_THUMBNAILS, &SCREENSCRAPER];
@@ -310,7 +317,7 @@ impl Online {
         if let Some(until) = self.waits_until(site)? {
             return Err(Error::Wait { site: site.name.into(), until });
         }
-        let pace = self.state(site)?.per_minute.filter(|n| *n > 0);
+        let pace = self.state(site)?.per_minute.or(site.pace).filter(|n| *n > 0);
         if let (Some(per_minute), Some(last)) = (pace, line.last) {
             std::thread::sleep(
                 (Duration::from_secs(60) / per_minute).saturating_sub(last.elapsed()),

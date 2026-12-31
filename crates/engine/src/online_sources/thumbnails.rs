@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use formats::libretro_thumbnails::{FOLDERS, Found, List, read_list, thumbnail_name};
-use formats::model::{MediaType, SourceEntry, SourceMedia};
+use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
 
 use super::{LIBRETRO_THUMBNAILS, Online, Outcome, encoded, work_through};
 use crate::catalog::files::FileKind;
@@ -70,6 +70,8 @@ pub fn find_thumbnails(
         let had: HashSet<MediaType> = had.into_iter().chain(fetched).collect();
         let (name, by_content) = name_of(vault, &game)?;
         for (folder, kind) in FOLDERS.into_iter().filter(|(_, kind)| !had.contains(kind)) {
+            // A whole name in any of the console's folders comes before a title in the first.
+            let mut best: Option<(&str, String, Found)> = None;
             for &console in &consoles {
                 let list = match known.entry((console, folder)) {
                     Entry::Occupied(list) => list.into_mut(),
@@ -77,37 +79,47 @@ pub fn find_thumbnails(
                         place.insert(List::new(list_of(online, server, lists, console, folder)?))
                     }
                 };
-                let Some((found, how)) = list.find(&name) else { continue };
-                let picture = format!("{console}/{folder}/{found}.png");
-                let url = format!("{server}/{}/{folder}/{}.png", encoded(console), encoded(found));
-                if let Some(file) =
-                    fetch(vault, online, &url, &picture, &game.system, kind, progress)?
-                {
-                    let media = NewMedia::named(file, kind, &format!("{found}.png"), Some(source));
-                    match how {
-                        Found::Name if by_content => link_found(&vault.catalog, &game, &[media])?,
-                        _ => ask(vault, &game, media, how, found)?,
+                match list.find(&name) {
+                    Some((found, Found::Name)) => {
+                        best = Some((console, found.to_string(), Found::Name));
+                        break;
                     }
-                    let key = format!("{console}/{found}");
-                    let at = match records.iter().position(|entry| entry.key == key) {
-                        Some(at) => at,
-                        None => {
-                            let folder = console.to_string();
-                            records.push(SourceEntry { key, folder, ..SourceEntry::default() });
-                            records.len() - 1
-                        }
-                    };
-                    records[at].media.push(SourceMedia {
-                        kind,
-                        path: url.into(),
-                        guessed: false,
-                        smaller: false,
-                        provided: Some(site.provided(&picture)),
-                    });
-                    vault.catalog.keep_record(source, Some(release), &records[at])?;
+                    Some((found, how)) if best.is_none() => {
+                        best = Some((console, found.to_string(), how));
+                    }
+                    _ => {}
                 }
-                break;
             }
+            let Some((console, found, how)) = best else { continue };
+            let picture = format!("{console}/{folder}/{found}.png");
+            let url = format!("{server}/{}/{folder}/{}.png", encoded(console), encoded(&found));
+            let Some(file) = fetch(vault, online, &url, &picture, &game.system, kind, progress)?
+            else {
+                continue;
+            };
+            let media = NewMedia::named(file, kind, &format!("{found}.png"), Some(source));
+            match how {
+                Found::Name if by_content => link_found(&vault.catalog, &game, &[media])?,
+                _ => ask(vault, &game, media, how, &found)?,
+            }
+            // Two games can find one picture, and each keeps its own record of it.
+            let folder = format!("{release}/{console}");
+            let key = format!("{folder}/{found}");
+            let at = match records.iter().position(|entry| entry.key == key) {
+                Some(at) => at,
+                None => {
+                    records.push(SourceEntry { key, folder, ..SourceEntry::default() });
+                    records.len() - 1
+                }
+            };
+            records[at].media.push(SourceMedia {
+                kind,
+                path: url.into(),
+                guessed: false,
+                smaller: false,
+                provided: Some(site.provided(&picture)),
+            });
+            vault.catalog.keep_record(source, Some(release), &records[at])?;
         }
         Ok(())
     })
@@ -151,10 +163,19 @@ fn fetch(
 }
 
 /// The name to look for, and whether the game database gave it from the file's content: its
-/// checksum or serial. Else the file's own name, or the title.
+/// checksum or serial. Else the file's own name, or the title. The arcade databases name a game
+/// by its set, such as `sf2`, and the thumbnails by its description, which is the title that
+/// the database gave; an edited title isn't used.
 fn name_of(vault: &Vault, game: &Release) -> Result<(String, bool)> {
     if let Some(found) = vault.catalog.matches(&[game.id])?.remove(&game.id) {
-        return Ok((found.entry, found.algo != "name"));
+        let by_content = found.algo != "name";
+        if !matches!(found.database.as_str(), "arcade" | "mame") {
+            return Ok((found.entry, by_content));
+        }
+        let title = game.fields.get(&Field::Title).and_then(|title| title.imported.clone());
+        if let Some(description) = title {
+            return Ok((description, by_content));
+        }
     }
     let file = game.entry().map(|part| Path::new(&part.name));
     let stem = file.and_then(Path::file_stem).map(|stem| stem.to_string_lossy().into_owned());
@@ -179,7 +200,15 @@ fn list_of(
     let site = &LIBRETRO_THUMBNAILS;
     let reply = online.get(site, &format!("{server}/{}/{folder}/", encoded(console)), &[])?;
     let names = match reply.status {
-        200 => read_list(&String::from_utf8_lossy(&reply.body)),
+        200 => {
+            let names = read_list(&String::from_utf8_lossy(&reply.body));
+            // Such as a page of the server while it is down. Kept, it would hide every picture.
+            if names.is_empty() {
+                let why = format!("{} listed no picture for {console}.", site.name);
+                return Err(Error::Invalid(why));
+            }
+            names
+        }
         // The console has no pictures of this kind.
         404 => Vec::new(),
         status => {

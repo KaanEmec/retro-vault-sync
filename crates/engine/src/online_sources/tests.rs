@@ -32,6 +32,7 @@ const SITE: Site = Site {
     licence: "Invented for tests",
     keys: &["ssid", "sspassword"],
     developer: &[("devid", Some("dev-41")), ("devpassword", Some("dev-word-9c1e"))],
+    pace: None,
 };
 
 /// A pretend site on this computer. It gives its answers in turn, one for each connection, and
