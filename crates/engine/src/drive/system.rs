@@ -234,21 +234,21 @@ mod linux {
 
 #[cfg(windows)]
 mod windows {
-    use super::super::parse::tasklist;
     use super::super::{Drive, PATIENCE, reachable, space};
     use crate::Result;
     use std::io;
     use std::os::windows::ffi::OsStrExt;
-    use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
-    use std::process::Command;
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         GetDiskFreeSpaceExW, GetDiskFreeSpaceW, GetDriveTypeW, GetLogicalDrives,
         GetVolumeInformationW, GetVolumePathNameW,
     };
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
     use windows_sys::Win32::System::WindowsProgramming::{DRIVE_REMOTE, DRIVE_REMOVABLE};
-
-    const NO_WINDOW: u32 = 0x0800_0000;
 
     fn wide(path: &Path) -> Vec<u16> {
         path.as_os_str().encode_wide().chain([0]).collect()
@@ -375,13 +375,26 @@ mod windows {
     }
 
     pub(in super::super) fn processes() -> io::Result<Vec<String>> {
-        let output = Command::new("tasklist")
-            .args(["/FO", "CSV", "/NH"])
-            .creation_flags(NO_WINDOW)
-            .output()?;
-        if !output.status.success() {
-            return Err(io::Error::other("tasklist failed"));
+        // SAFETY: takes no pointers.
+        let list = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if list == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
         }
-        Ok(tasklist(&String::from_utf8_lossy(&output.stdout)))
+        let size = size_of::<PROCESSENTRY32W>() as u32;
+        let mut process = PROCESSENTRY32W { dwSize: size, ..Default::default() };
+        let mut names = Vec::new();
+        // SAFETY: `list` is open until the end, and `process` says how large it is.
+        let end = unsafe {
+            let mut is_there = Process32FirstW(list, &mut process);
+            while is_there != 0 {
+                names.push(text(&process.szExeFile));
+                is_there = Process32NextW(list, &mut process);
+            }
+            let end = io::Error::last_os_error();
+            CloseHandle(list);
+            end
+        };
+        // With a list cut short, an export would go on beside a launcher that runs.
+        if end.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32) { Ok(names) } else { Err(end) }
     }
 }

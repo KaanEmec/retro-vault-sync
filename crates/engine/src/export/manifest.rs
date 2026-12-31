@@ -284,8 +284,8 @@ impl Manifest {
         self.entries.remove(&key(path, &self.rules));
     }
 
-    /// Writes the whole record again, without lines that no longer count.
-    pub fn save(&self, vault: &str) -> Result<()> {
+    /// Writes the whole record again, without lines that no longer count, and ends adding lines.
+    pub fn save(&mut self, vault: &str) -> Result<()> {
         let mut entries: Vec<&Entry> = self.entries.values().flatten().collect();
         entries.sort_by(|a, b| a.path.cmp(&b.path));
         let lines: String = entries.into_iter().map(line).collect();
@@ -295,6 +295,8 @@ impl Manifest {
         file.write_all(format!("{HEADER}\t{vault}{token}\n{lines}").as_bytes()).at(&new)?;
         file.sync_all().at(&new)?;
         remove_companion(&new);
+        // On FAT32 and exFAT, Windows replaces no file that is open.
+        self.log = None;
         fs::rename(&new, &self.path).at(&self.path)
     }
 
@@ -426,7 +428,13 @@ mod tests {
     fn a_record_of_the_last_version_is_read_and_its_files_stay_those_of_any_app() {
         let card = tempfile::tempdir().unwrap();
         let game = "vault/1/2026-12-30T01:02:03Z";
-        let old = format!("retro-vault-sync manifest 2\tvault\naa\t5\t7\tbb\t{game}\tA\tb.gba\n");
+        // The last line is that of a file whose name Windows can look for, as it does when the
+        // record is opened.
+        let old = format!(
+            "retro-vault-sync manifest 2\tvault\n\
+             aa\t5\t7\tbb\t{game}\tA\tb.gba\n\
+             cc\t5\t7\tdd\t{game}\tC.gba\n"
+        );
         fixtures::write(card.path(), ".retro-vault-sync/manifest.tsv", old.as_bytes());
         let mut manifest = Manifest::load(card.path(), &[]).unwrap();
         let entry = manifest.newest("A\tb.gba").unwrap();

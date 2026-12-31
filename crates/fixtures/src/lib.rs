@@ -52,6 +52,41 @@ pub fn bin(path: &Path) -> std::io::Result<()> {
     fs::rename(path, bin.join(path.file_name().expect("a file has a name")))
 }
 
+/// Puts a link to the folder `to` at `at`. A relative `to` is seen from the folder of the link. On
+/// Windows it is a junction, because only some people may make a symbolic link there.
+pub fn link(to: &Path, at: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, at).expect("link a folder");
+    #[cfg(windows)]
+    {
+        // `mklink` takes what follows a `/` for a switch.
+        let plain = |path: &Path| path.components().collect::<std::path::PathBuf>();
+        let to = plain(&at.with_file_name("").join(to));
+        let mut link = std::process::Command::new("cmd");
+        let made = link.args(["/C", "mklink", "/J"]).args([plain(at), to]).output();
+        assert!(made.expect("run mklink").status.success(), "link {}", at.display());
+    }
+}
+
+/// Makes `path` a folder that can be renamed while files in it are open, because a drive goes away
+/// whatever is open on it. Windows refuses that for an ordinary folder, but not for a link to one.
+pub fn drive(path: &Path) {
+    let name = path.file_name().expect("a folder has a name").to_string_lossy();
+    let real = path.with_file_name(format!(".drive {name}"));
+    let folder = if cfg!(windows) { &*real } else { path };
+    fs::create_dir_all(folder).expect("create fixture folder");
+    if cfg!(windows) {
+        link(&real, path);
+    }
+}
+
+/// Whether Windows lets nobody read this file while its vault is open. SQLite's index of its log
+/// holds only page numbers, and the other file is empty.
+pub fn is_locked(path: &Path) -> bool {
+    let locked = ["library.sqlite-shm", ".vault.lock"];
+    cfg!(windows) && path.file_name().is_some_and(|name| locked.iter().any(|one| name == *one))
+}
+
 /// `len` bytes of noise that depend only on `seed` (SplitMix64).
 pub fn bytes(seed: u64, len: usize) -> Vec<u8> {
     let mut state = seed;

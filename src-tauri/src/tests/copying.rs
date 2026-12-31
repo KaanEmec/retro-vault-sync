@@ -26,6 +26,7 @@ use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::channel;
 
 pub fn everything(desk: &Desk, target: &str, folder: &str) -> ExportRequest {
     let summary = crate::library::library_summary(&desk.app).unwrap();
@@ -198,6 +199,46 @@ fn a_copy_stops_also_before_its_first_file() {
     is_done(&desk.finished(id));
 }
 
+/// An export planned at once would be refused if the library still changed after its plan.
+#[test]
+fn games_are_looked_up_from_the_moment_a_copy_has_ended_however_it_ended() {
+    let desk = Desk::with_games();
+    fs::create_dir(desk.path("card")).unwrap();
+    let id = export(&desk, "folders", "card").id;
+    let changes = || desk.app.changes.load(Ordering::Relaxed);
+    let ends: [fn() -> crate::error::Result<()>; 4] = [
+        || Ok(()),
+        || Err(engine::Error::Cancelled.into()),
+        || Err(engine::Error::Invalid("odd".into()).into()),
+        || panic!("a copy that breaks"),
+    ];
+    for (number, end) in ends.into_iter().enumerate() {
+        let (go, wait) = channel();
+        let looked = desk.events("library-changed").len();
+        let copies = move |_: &Vault, _: i64, _: &Copy| {
+            wait.recv().unwrap();
+            end()
+        };
+        operations::go_on(&desk.app, id, copies).unwrap();
+        // The lookup waits for the vault, so it can't be over before this test looks.
+        let open = lock(&desk.app.open);
+        go.send(()).unwrap();
+        while desk.app.is_copying() {
+            std::hint::spin_loop();
+        }
+        let (is_looking, before) = (desk.app.hashing.is_running(), changes());
+        desk.app.wait_for_copy();
+        let after = changes();
+        drop(open);
+        assert!(is_looking, "end {number}: the lookup is claimed");
+        assert_eq!(before, after, "end {number}: the library changed later");
+        desk.wait(|| !desk.app.hashing.is_running());
+        // The copy that breaks tells nothing itself.
+        let told = if number == 3 { 1 } else { 2 };
+        desk.wait(|| desk.events("library-changed").len() >= looked + told);
+    }
+}
+
 #[test]
 fn a_new_import_answers_at_once_and_can_be_stopped_before_it_compares() {
     let desk = Desk::with_games();
@@ -233,7 +274,8 @@ fn a_copy_that_cannot_begin_says_why_and_blocks_nothing() {
     let plan = plan_export(&desk.app, request).unwrap();
     fs::remove_dir(desk.path("card")).unwrap();
     let before = operations(&desk.app).unwrap().len();
-    assert_eq!(start_export(&desk.app, plan.id).unwrap_err().kind, "destination_offline");
+    let error = start_export(&desk.app, plan.id).unwrap_err();
+    assert_eq!(error.kind, "destination_offline", "{}", error.message);
     assert_eq!(operations(&desk.app).unwrap().len(), before);
     assert!(!desk.app.is_copying());
 }
@@ -588,15 +630,15 @@ fn an_update_review_shows_what_came_back_from_the_destination() {
     assert!(unreadable.len() == 1 && unreadable[0].ends_with("gamelist.xml"), "{unreadable:?}");
 }
 
-/// The card of `remembered_card` with RetroArch beside ES-DE.
-fn card_with_two_apps() -> (Desk, i64) {
+/// The card of `remembered_card` with a second app beside ES-DE.
+fn card_with_two_apps(second: &str) -> (Desk, i64) {
     let (desk, destination) = remembered_card();
     let vault = desk.app.vault().unwrap();
     let mut apps = vault.catalog.destination(destination).unwrap().apps;
     // The root as the device names it, for the paths in the playlists.
     let root_on_device = Some("/home/ada".into());
-    let retroarch = "retroarch-linux".into();
-    apps.push(engine::export::Request { target: retroarch, root_on_device, ..apps[0].clone() });
+    let target = second.into();
+    apps.push(engine::export::Request { target, root_on_device, ..apps[0].clone() });
     vault.catalog.set_apps(destination, &apps).unwrap();
     (desk, destination)
 }
@@ -617,7 +659,7 @@ fn accepting(review: &crate::export::ExportPlan) -> ExportRequest {
 
 #[test]
 fn an_update_of_two_apps_brings_back_once_and_writes_both_after_one_review() {
-    let (desk, destination) = card_with_two_apps();
+    let (desk, destination) = card_with_two_apps("retroarch-linux");
     let list = first_list(&desk.path("card"));
     let text = fs::read_to_string(&list).unwrap();
     fs::write(&list, text.replacen("</game>", "<favorite>true</favorite></game>", 1)).unwrap();
@@ -782,16 +824,23 @@ fn an_update_review_stopped_after_changes_came_back_says_that_the_library_change
     assert!(desk.app.changes.load(Ordering::Relaxed) > before);
 }
 
-/// A program that the list of running programs shows as RetroArch, until it is dropped.
+/// A program that the list of running programs shows as Ludo, until it is dropped.
 struct Open(std::process::Child);
 
 impl Open {
-    fn retroarch(folder: &Path) -> Open {
+    fn ludo(folder: &Path) -> Open {
         // A copy of `sleep` with the name, as macOS lists the file's name and not the first
         // argument.
-        let program = folder.join("retroarch");
-        fs::copy("/bin/sleep", &program).unwrap();
-        Open(std::process::Command::new(program).arg("30").spawn().unwrap())
+        #[cfg(unix)]
+        let (from, name, wait) = ("/bin/sleep", "ludo", &["30"]);
+        // Windows has no `sleep`, but `ping` waits a second between two calls.
+        #[cfg(windows)]
+        let (from, name, wait) =
+            (r"C:\Windows\System32\PING.EXE", "ludo.exe", &["-n", "30", "127.0.0.1"]);
+        let program = folder.join(name);
+        fs::copy(from, &program).unwrap();
+        let mut program = std::process::Command::new(program);
+        Open(program.args(wait).stdout(std::process::Stdio::null()).spawn().unwrap())
     }
 }
 
@@ -804,7 +853,7 @@ impl Drop for Open {
 
 #[test]
 fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
-    let (desk, destination) = card_with_two_apps();
+    let (desk, destination) = card_with_two_apps("ludo");
     let review = plan_update(&desk.app, destination).unwrap();
     let review = plan_export(&desk.app, accepting(&review)).unwrap();
     let vault = desk.app.vault().unwrap();
@@ -812,14 +861,14 @@ fn an_update_of_two_apps_with_a_launcher_open_starts_nothing() {
     let count = operations::operations(&desk.app).unwrap().len();
     let before = Snapshot::take(&desk.path("card"));
     fs::create_dir(desk.path("programs")).unwrap();
-    // RetroArch, the second app's launcher, is opened after the review. Others see it too, so
-    // it is open only as long as needed.
+    // The second app's launcher is opened after the review. Tests that run at the same time see it
+    // too, so it is one that no other test here exports to.
     let refused = {
-        let _open = Open::retroarch(&desk.path("programs"));
+        let _open = Open::ludo(&desk.path("programs"));
         start_export(&desk.app, review.id.clone())
     };
     let refused = refused.unwrap_err();
-    assert!(refused.message.contains("retroarch"), "{refused:?}");
+    assert!(refused.message.contains("ludo"), "{refused:?}");
     assert!(!desk.app.is_copying());
     assert_eq!(operations::operations(&desk.app).unwrap().len(), count);
     assert!(before.diff(&Snapshot::take(&desk.path("card"))).is_empty());
