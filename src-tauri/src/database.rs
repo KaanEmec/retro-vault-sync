@@ -4,6 +4,7 @@ use crate::error::{Result, refused};
 use crate::log;
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
+use engine::catalog::matches::ANSWER;
 use engine::catalog::questions::Proposal;
 use engine::import::recognise;
 use engine::reference::database_files::{self, Console, PROJECT, Prepared, Skipped, Support};
@@ -78,13 +79,29 @@ pub fn move_old_files(app: &App) {
             open.into_iter().collect()
         }
     };
-    let names = known.into_iter().filter(|vault| waiting.contains(&vault.id));
-    *lock(&app.old_databases) = names.map(|vault| vault.name).collect();
+    let known = known.into_iter().filter(|vault| waiting.contains(&vault.id));
+    *lock(&app.old_databases) =
+        known.map(|vault| WaitingVault { id: vault.id, name: vault.name }).collect();
 }
 
-/// The vaults that wait for their copies of the databases in the app's data folder.
-pub fn databases_waiting(app: &App) -> Result<Vec<String>> {
+/// A vault that waits for its copies of the databases in the app's data folder.
+#[derive(Debug, Clone, Serialize)]
+pub struct WaitingVault {
+    pub id: String,
+    pub name: String,
+}
+
+pub fn databases_waiting(app: &App) -> Result<Vec<WaitingVault>> {
     Ok(lock(&app.old_databases).clone())
+}
+
+/// The databases in the app's data folder stop waiting for this vault, such as one that was
+/// deleted, and leave once every other vault has its copy.
+pub fn stop_waiting_for(app: &App, id: String) -> Result<()> {
+    let old = app.folders.data.join(database_files::FOLDER);
+    database_files::stop_waiting(&old, &id)?;
+    move_old_files(app);
+    Ok(())
 }
 
 /// One database in Settings.
@@ -239,6 +256,8 @@ pub struct DatabaseChange {
     pub title: Option<String>,
     /// The person edited its title, and that stays.
     pub edited: bool,
+    /// The person chose its present match, so it isn't ticked.
+    pub chosen: bool,
 }
 
 /// The games that the last database change would match differently, until the person
@@ -273,6 +292,8 @@ pub fn database_changes(app: &App) -> Result<Vec<DatabaseChange>> {
                 after: matched.entry.clone(),
                 title: after.filter(|_| !title.is_personal() && title.source.is_none()).cloned(),
                 edited: title.is_personal(),
+                chosen: now.get(&game.id).is_some_and(|found| found.algo == ANSWER)
+                    || catalog.accepted_title(game.id)?,
             });
         }
         Ok(changes)

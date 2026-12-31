@@ -3,7 +3,7 @@ use crate::attention::{Answer, answer_questions, attention, undo_answers};
 use crate::database::{
     FilledDetails, add_database_file, ask_each, database_changes, databases, databases_waiting,
     download_game_database, fill_details, move_old_files, read_database_file, remove_database,
-    remove_game_database, set_database_order, undo_fill, use_game_database_file,
+    remove_game_database, set_database_order, stop_waiting_for, undo_fill, use_game_database_file,
 };
 use crate::details::{Provided, game_details};
 use crate::error::Result;
@@ -167,7 +167,10 @@ fn an_update_asks_before_it_changes_a_match_and_never_in_needs_attention() {
         (change.after.as_str(), change.title.as_deref()),
         ("Kite Deluxe (Europe)", Some("Kite Deluxe"))
     );
-    assert_eq!((change.file.as_str(), change.edited), ("Kite (Europe).gba", false));
+    assert_eq!(
+        (change.file.as_str(), change.edited, change.chosen),
+        ("Kite (Europe).gba", false, false)
+    );
     assert_eq!(kite(&desk).1, "Kite", "nothing changed before a yes");
     assert!(attention(app, true).unwrap().questions.is_empty());
 
@@ -175,6 +178,25 @@ fn an_update_asks_before_it_changes_a_match_and_never_in_needs_attention() {
     assert_eq!(kite(&desk).1, "Kite Deluxe");
     assert!(database_changes(app).unwrap().is_empty());
     undo_answers(app).unwrap();
+    assert_eq!(kite(&desk).1, "Kite");
+}
+
+#[test]
+fn a_match_the_person_chose_is_asked_about_in_settings_too_and_marked() {
+    let desk = Desk::with_games();
+    let app = &desk.app;
+    add_list(&desk, "gba.dat", &gba_list("v1", "Kite (Europe)", false), None);
+    let (id, _) = kite(&desk);
+    let vault = app.vault().unwrap();
+    let mut chosen = vault.catalog.matches(&[id]).unwrap().remove(&id).unwrap();
+    chosen.algo = engine::catalog::matches::ANSWER.into();
+    vault.catalog.set_match(id, &chosen).unwrap();
+    drop(vault);
+
+    add_list(&desk, "gba v2.dat", &gba_list("v2", "Kite Deluxe (Europe)", true), Some("0001"));
+    let changes = database_changes(app).unwrap();
+    assert_eq!((changes.len(), changes[0].chosen), (1, true));
+    assert!(attention(app, true).unwrap().questions.is_empty(), "never in Needs attention");
     assert_eq!(kite(&desk).1, "Kite");
 }
 
@@ -244,10 +266,12 @@ fn databases_from_the_app_s_folder_move_into_the_vault_that_opens() {
     assert_eq!(databases(&desk.app).unwrap()[0].name, "gba.dat");
     assert!(desk.path("vault/databases/0001.sqlite").is_file());
     assert_eq!(database_files::files(&old).unwrap().len(), 1, "until Old Vault has its copy");
-    assert_eq!(databases_waiting(&desk.app).unwrap(), ["Old Vault"]);
+    let waiting = databases_waiting(&desk.app).unwrap();
+    super::shapes::check("WaitingVault", &waiting[0]);
+    assert_eq!((waiting[0].id.as_str(), waiting[0].name.as_str()), ("other", "Old Vault"));
 
-    fs::write(&list, serde_json::to_vec(&known[..1]).unwrap()).unwrap();
-    move_old_files(&desk.app);
+    // Old Vault was deleted: the person stops waiting for it.
+    stop_waiting_for(&desk.app, "other".into()).unwrap();
     assert!(database_files::files(&old).unwrap().is_empty());
     assert!(databases_waiting(&desk.app).unwrap().is_empty());
     assert_eq!(databases(&desk.app).unwrap().len(), 1, "one copy");

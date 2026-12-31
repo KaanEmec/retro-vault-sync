@@ -16,6 +16,7 @@
     DatabaseSource,
     FilledDetails,
     GameDatabase,
+    WaitingVault,
   } from '../../lib/types'
   import AddDatabaseFile from '../../parts/AddDatabaseFile.svelte'
   import Button from '../../parts/Button.svelte'
@@ -52,7 +53,7 @@
   let fillStatus = $state('')
 
   /** The vaults that wait for their copies of the databases that earlier versions kept. */
-  let waiting = $state.raw<string[]>([])
+  let waiting = $state.raw<WaitingVault[]>([])
 
   /** Check now couldn't reach its site. */
   const away = (database: Database) => check.unreachable.includes(database.id)
@@ -100,6 +101,13 @@
         check.at = new Date()
         checking = false
       }
+    })
+
+  /** Such as for a vault that was deleted: the files go once every other vault has its copy. */
+  const stopWaiting = (vault: WaitingVault) =>
+    attempt(async () => {
+      await api.stopWaitingFor(vault.id)
+      waiting = await api.databasesWaiting()
     })
 
   async function move(database: Database, by: -1 | 1) {
@@ -296,7 +304,19 @@
   {:else if list}
     <p>{words.listText}</p>
     {#if waiting.length}
-      <Notice icon="unknown" title={words.waiting(...waiting)} text={words.waitingText} />
+      <Notice
+        icon="unknown"
+        title={words.waiting(...waiting.map((vault) => vault.name))}
+        text={words.waitingText}
+      >
+        {#snippet action()}
+          {#each waiting as vault (vault.id)}
+            <Button kind="link" onclick={() => stopWaiting(vault)}>
+              {words.stopWaiting(vault.name)}
+            </Button>
+          {/each}
+        {/snippet}
+      </Notice>
     {/if}
     {#if check.unreachable.length}
       {const names = $derived(asked.filter(away).map((one) => one.name))}

@@ -1210,6 +1210,14 @@ export interface DatabaseChange {
   title: string | null
   /** The person edited its title, and that stays. */
   edited: boolean
+  /** The person chose its present match, so it isn't ticked. */
+  chosen: boolean
+}
+
+/** A vault that waits for its copies of the databases that earlier versions kept. */
+export interface WaitingVault {
+  id: string
+  name: string
 }
 
 /** What a database file that the person dropped or picked brings, before it is added. */

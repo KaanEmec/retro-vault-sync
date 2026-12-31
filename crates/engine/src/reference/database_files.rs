@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use formats::dat::{self, Dat, Header};
 use formats::systems;
 use rusqlite::{Connection, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use super::database_sources::{self, Downloaded};
@@ -350,6 +350,8 @@ impl<R: Read> Read for Capped<'_, R> {
 const STAGED: &str = ".adding-";
 /// Which vaults had their copies of the files in the app's data folder.
 const COPIED: &str = "copied.json";
+/// The databases that left a vault, by SHA-256.
+const REMOVED: &str = "removed.json";
 
 struct Reading<'a> {
     db: &'a Connection,
@@ -564,6 +566,7 @@ pub fn add(
     db.close().map_err(|(_, e)| failed(e))?;
     match replaced {
         Some((id, path)) => {
+            forget(folder, &path)?;
             prepared.staged.persist(&path).map_err(|e| e.error).at(&path)?;
             Ok(id)
         }
@@ -595,28 +598,30 @@ fn path_of(folder: &Path, id: &str) -> Result<(String, PathBuf)> {
 /// Copies the databases that earlier versions kept in `old`, the app's data folder, into the
 /// vault (D-100), oldest first, each behind those the vault has. Each vault that the app knows
 /// gets its own copy when it opens, so a file leaves `old` only once every vault in `vaults`,
-/// their ids, has had one. A vault that doesn't open, such as one on a drive that is away,
-/// keeps the files in `old`. `copied.json` in `old` says which vaults had their copies, so a
-/// database that the person removed from a vault doesn't come back. A copy that the vault has
-/// already, from a stop between copying and writing that down, isn't made twice. Returns the
-/// ids of the vaults that still wait for their copies.
+/// their ids, has had one, apart from those that the person stopped waiting for. A vault that
+/// doesn't open, such as one on a drive that is away, keeps the files in `old`. `copied.json`
+/// in `old` says which vaults had their copies, so a database that the person removed from a
+/// vault doesn't come back. A copy that the vault has, or had until the person removed it, isn't
+/// made twice, also after a stop before `copied.json` was written. Returns the ids of the
+/// vaults that still wait for their copies.
 pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<String>> {
     let moving = files(old)?;
     let to = folder(vault);
     let record = old.join(COPIED);
-    let mut copied: BTreeMap<String, BTreeSet<String>> =
-        serde_json::from_slice(&fs::read(&record).unwrap_or_default()).unwrap_or_default();
+    let mut copied = recall_copied(old);
     let mut sums = Vec::new();
-    let mut here: Option<HashSet<String>> = None;
+    let mut here: Option<BTreeSet<String>> = None;
     for path in &moving {
         let sum = hash::sha256(path, &())?;
-        let had = copied.get(&sum).is_some_and(|ids| ids.contains(vault.id()));
+        let had = copied.vaults.get(&sum).is_some_and(|ids| ids.contains(vault.id()));
         if !had {
             if here.is_none() {
                 fs::create_dir_all(&to).at(&to)?;
-                let found: Result<HashSet<String>> =
-                    files(&to)?.iter().map(|path| hash::sha256(path, &())).collect();
-                here = Some(found?);
+                let mut found = removed(&to);
+                for path in files(&to)? {
+                    found.insert(hash::sha256(&path, &())?);
+                }
+                here = Some(found);
             }
             if here.as_mut().is_some_and(|here| here.insert(sum.clone())) {
                 let staged = tempfile::Builder::new().prefix(STAGED).tempfile_in(&to).at(&to)?;
@@ -625,7 +630,7 @@ pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<Str
                 let id = keep_new(staged, &to)?;
                 durable::names(&to, [to.join(format!("{id}.sqlite")).as_path()])?;
             }
-            copied.entry(sum.clone()).or_default().insert(vault.id().to_string());
+            copied.vaults.entry(sum.clone()).or_default().insert(vault.id().to_string());
         }
         sums.push(sum);
     }
@@ -635,7 +640,10 @@ pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<Str
     }
     let mut waiting: Vec<String> = Vec::new();
     for (path, sum) in moving.iter().zip(&sums) {
-        let lacking: Vec<&String> = vaults.iter().filter(|id| !copied[sum].contains(*id)).collect();
+        let lacking: Vec<&String> = vaults
+            .iter()
+            .filter(|id| !copied.vaults[sum].contains(*id) && !copied.not_waited_for.contains(*id))
+            .collect();
         if lacking.is_empty() {
             fs::remove_file(path).at(path)?;
         }
@@ -659,6 +667,42 @@ pub fn move_into(old: &Path, vault: &Vault, vaults: &[String]) -> Result<Vec<Str
     Ok(waiting)
 }
 
+/// What `copied.json` in the app's data folder says.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Copied {
+    /// The vaults that had their copy, by the SHA-256 of each file.
+    vaults: BTreeMap<String, BTreeSet<String>>,
+    /// The vaults that the person said not to wait for, such as one that was deleted.
+    not_waited_for: BTreeSet<String>,
+}
+
+fn recall_copied(old: &Path) -> Copied {
+    serde_json::from_slice(&fs::read(old.join(COPIED)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The files in `old` no longer wait for this vault. The next [`move_into`] removes those that
+/// every other vault has.
+pub fn stop_waiting(old: &Path, vault: &str) -> Result<()> {
+    let mut copied = recall_copied(old);
+    copied.not_waited_for.insert(vault.to_string());
+    write_json(&old.join(COPIED), &copied)
+}
+
+/// The SHA-256 of the databases that were removed from `folder`, or replaced by a newer file,
+/// so that a copy of the app's data folder doesn't bring one back.
+fn removed(folder: &Path) -> BTreeSet<String> {
+    serde_json::from_slice(&fs::read(folder.join(REMOVED)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// Writes down that the file at `path` leaves `folder`, before it does.
+fn forget(folder: &Path, path: &Path) -> Result<()> {
+    let mut gone = removed(folder);
+    if gone.insert(hash::sha256(path, &())?) {
+        write_json(&folder.join(REMOVED), &gone)?;
+    }
+    Ok(())
+}
+
 /// Writes a small file whole or not at all.
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let new = path.with_extension("json.new");
@@ -675,5 +719,6 @@ fn to_json(ids: &[i64]) -> String {
 /// Removes an added file. What it brought into a vault stays.
 pub fn remove(folder: &Path, id: &str) -> Result<()> {
     let (_, path) = path_of(folder, id)?;
+    forget(folder, &path)?;
     fs::remove_file(&path).at(&path)
 }

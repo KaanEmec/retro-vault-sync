@@ -199,7 +199,9 @@ export interface Api {
    *  `answerQuestions`: accept changes the match, reject keeps it. */
   databaseChanges(): Promise<T.DatabaseChange[]>
   /** The vaults that wait for their copies of the databases that earlier versions kept. */
-  databasesWaiting(): Promise<string[]>
+  databasesWaiting(): Promise<T.WaitingVault[]>
+  /** Such as for a vault that was deleted. */
+  stopWaitingFor(id: string): Promise<void>
   /** A list, a zip with a pack of lists, or a support file. Reports `database-file` progress. */
   readDatabaseFile(path: string): Promise<T.DatabaseFile>
   /** Adds the file read last, with a system per console name; `null` leaves its lists out.
@@ -345,6 +347,7 @@ const tauri: Api = {
   removeDatabase: (id) => invoke('remove_database', { id }),
   databaseChanges: () => invoke('database_changes'),
   databasesWaiting: () => invoke('databases_waiting'),
+  stopWaitingFor: (id) => invoke('stop_waiting_for', { id }),
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
   addDatabaseFile: (systems, replaces) => invoke('add_database_file', { systems, replaces }),
   forgetDatabaseFile: () => invoke('forget_database_file'),

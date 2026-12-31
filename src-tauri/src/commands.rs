@@ -8,6 +8,7 @@ use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{
     Database, DatabaseChange, DatabaseFile, DatabaseSource, FilledDetails, GameDatabase,
+    WaitingVault,
 };
 use crate::destinations::{Destination, Drive, ExportTarget};
 use crate::details::{DetailChanges, GameDetails};
@@ -191,7 +192,8 @@ commands! {
         set_database_order(ids: Vec<String>) -> ();
         remove_database(id: String) -> ();
         database_changes() -> Vec<DatabaseChange>;
-        databases_waiting() -> Vec<String>;
+        databases_waiting() -> Vec<WaitingVault>;
+        stop_waiting_for(id: String) -> ();
         read_database_file(path: PathBuf) -> DatabaseFile;
         add_database_file(systems: BTreeMap<String, Option<String>>, replaces: Option<String>)
             -> ();

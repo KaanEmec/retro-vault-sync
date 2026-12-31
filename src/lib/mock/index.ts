@@ -213,6 +213,7 @@ function databaseApi(world: World) {
         after: `${game.original.title} (Europe) (Rev 1)`,
         title: i ? null : `${game.original.title} Deluxe`,
         edited: 'title' in game.edits,
+        chosen: false,
       }))
   }
   return {
@@ -246,6 +247,9 @@ function databaseApi(world: World) {
       return databases().map((one) => ({ ...one, unreachable: one.kind !== 'file' && away(one.id) }))
     },
     databasesWaiting: async () => [...world.waitingVaults],
+    async stopWaitingFor(id: string) {
+      world.waitingVaults = world.waitingVaults.filter((vault) => vault.id !== id)
+    },
     async setDatabaseOrder(ids: string[]) {
       const known = databases().map((one) => one.id)
       if ([...ids].sort().join() !== [...known].sort().join()) {

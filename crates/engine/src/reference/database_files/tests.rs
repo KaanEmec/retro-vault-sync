@@ -444,10 +444,12 @@ fn an_accepted_similar_title_survives_adding_a_file_and_another_title_is_asked()
         .unwrap();
     recognise(&vault, &open_all(&project, &databases), &()).unwrap();
     assert_eq!(title(&vault), "Star Hopper", "the person's yes stays");
-    // An answer of the person's is no automatic match that Settings ticks (D-104).
-    assert!(vault.catalog.database_updates().unwrap().is_empty());
-    let asked = open(&vault);
-    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-match"));
+    // Settings asks, and Needs attention stays empty (D-103). Settings knows the match is the
+    // person's choice, and leaves it unticked.
+    assert!(open(&vault).is_empty());
+    let asked = vault.catalog.database_updates().unwrap();
+    assert_eq!((asked.len(), asked[0].group.as_str()), (1, "database-update"));
+    assert!(vault.catalog.accepted_title(asked[0].release.unwrap()).unwrap());
     let matched = || {
         let found = vault.catalog.matches(&vault.catalog.all_releases().unwrap()).unwrap();
         found.into_values().next().map(|found| (found.database, found.entry, found.verified))
@@ -774,14 +776,41 @@ fn databases_move_from_the_app_s_folder_into_every_vault_and_a_stopped_move_lose
     assert_eq!(files(&old).unwrap().len(), 2);
     assert!(old.join("downloads.json").exists());
 
-    // Once the drive is forgotten, every vault that the app knows has its copies.
-    let known = [a.id().to_string(), b.id().to_string()];
-    assert_eq!(move_into(&old, &b, &known).unwrap(), Vec::<String>::new());
+    // The person doesn't wait for the vault that is away: every other one has its copies.
+    stop_waiting(&old, &away).unwrap();
+    assert_eq!(move_into(&old, &b, &all).unwrap(), Vec::<String>::new());
     assert!(files(&old).unwrap().is_empty());
     for gone in ["downloads.json", "downloads", COPIED] {
         assert!(!old.join(gone).exists(), "{gone}");
     }
     assert_eq!(in_vault(&b).len(), 2);
-    assert!(move_into(&old, &a, &known).unwrap().is_empty());
-    assert!(move_into(&dir.path().join("never there"), &a, &known).unwrap().is_empty());
+    assert!(move_into(&old, &a, &all).unwrap().is_empty());
+    assert!(move_into(&dir.path().join("never there"), &a, &all).unwrap().is_empty());
+}
+
+#[test]
+fn a_database_removed_after_a_stopped_move_stays_removed() {
+    let dir = tempdir().unwrap();
+    let old = dir.path().join("app data").join(FOLDER);
+    fs::create_dir_all(&old).unwrap();
+    add(prepare(dir.path(), "md.dat", CLRMAMEPRO.as_bytes()), &old, &BTreeMap::new(), None)
+        .unwrap();
+    let (_vault_dir, vault) = vault();
+    // The move stopped after the copy and before it was written down.
+    fs::create_dir_all(folder(&vault)).unwrap();
+    fs::copy(old.join("0001.sqlite"), folder(&vault).join("0001.sqlite")).unwrap();
+    remove(&folder(&vault), "0001").unwrap();
+    assert!(move_into(&old, &vault, &[vault.id().to_string()]).unwrap().is_empty());
+    assert!(files(&folder(&vault)).unwrap().is_empty(), "it doesn't come back");
+    assert!(files(&old).unwrap().is_empty());
+
+    // A newer file that took the place of an older one doesn't bring the older one back.
+    let list = prepare(dir.path(), "megadriv.xml", SOFTWARE_LIST.as_bytes());
+    add(list, &old, &BTreeMap::new(), None).unwrap();
+    fs::copy(old.join("0001.sqlite"), folder(&vault).join("0001.sqlite")).unwrap();
+    let newer = CLRMAMEPRO.replace("20261201", "20270101");
+    let read_newer = prepare(dir.path(), "md new.dat", newer.as_bytes());
+    add(read_newer, &folder(&vault), &BTreeMap::new(), Some("0001")).unwrap();
+    assert!(move_into(&old, &vault, &[vault.id().to_string()]).unwrap().is_empty());
+    assert_eq!(files(&folder(&vault)).unwrap().len(), 1);
 }

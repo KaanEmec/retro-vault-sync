@@ -1501,6 +1501,7 @@ export const text = {
     someOffline: (...names: string[]) => `${list(names)} can’t be reached`,
     someOfflineText: 'The other answers stand. Your databases keep working.',
     waiting: (...vaults: string[]) => `Waiting for ${list(vaults)}`,
+    stopWaiting: (vault: string) => `Don’t wait for ${vault}`,
     waitingText:
       'Game databases that you added in an earlier version stay in the app’s folder until each vault you opened here has its own copy. Open each one once.',
     updates: (databases: number) => `${count(databases, 'database')} can be updated`,
@@ -1546,6 +1547,7 @@ export const text = {
       `After: ${entry}${edited ? ' · your title stays' : title ? ` · title becomes ${title}` : ''}`,
     changeTick: (title: string, entry: string) => `${title}: change the match to ${entry}`,
     changesNote: 'Titles you edited stay yours. A game you leave unticked keeps its present match.',
+    chosen: 'You chose this match',
     keepAll: 'Keep all as they are',
     change: (matches: number) =>
       matches ? `Change ${count(matches, 'match', 'matches')}` : 'Change matches',

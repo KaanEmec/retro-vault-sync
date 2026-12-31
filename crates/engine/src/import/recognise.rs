@@ -161,14 +161,11 @@ fn look_up(
             catalog.forget_database_updates(release.id)?;
         }
         match found {
-            // After a database changed, nothing changes before the person's yes (D-104). Only
-            // automatic matches are asked about in Settings, ticked; one that the person chose
-            // is asked about in Needs attention, as before.
+            // After a database changed, nothing changes before the person's yes, which Settings
+            // asks for, also for a match that the person chose (D-103, D-104).
             Some(found)
                 if seen.contains(&release.id)
-                    && stored.is_none_or(|stored| !is_entry(stored, &found))
-                    && !stored.is_some_and(|stored| stored.algo == ANSWER)
-                    && !catalog.accepted_title(release.id)? =>
+                    && stored.is_none_or(|stored| !is_entry(stored, &found)) =>
             {
                 ask_update(catalog, release.id, &found)?;
             }

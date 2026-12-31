@@ -23,9 +23,9 @@
   } = $props()
 
   const words = text.gameDatabase
-  // Ticked once, when the dialog opens.
+  // Ticked once, when the dialog opens: only matches that the person didn't choose (D-104).
   // svelte-ignore state_referenced_locally
-  let ticked = $state(changes.map((change) => change.questionId))
+  let ticked = $state(changes.filter((one) => !one.chosen).map((one) => one.questionId))
   const keep = $derived(
     changes.map((change) => change.questionId).filter((id) => !ticked.includes(id)),
   )
@@ -49,6 +49,7 @@
           <b>{change.game.title}</b>
           <small>{change.now ? words.now(change.now) : words.unmatched(change.file)}</small>
           <small>{words.after(change.after, change.title, change.edited)}</small>
+          {#if change.chosen}<small>{words.chosen}</small>{/if}
         </span>
       </li>
     {/each}

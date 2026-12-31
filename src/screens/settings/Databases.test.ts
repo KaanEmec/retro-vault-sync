@@ -210,6 +210,43 @@ test('an update asks before it changes a match, every game ticked, and Undo puts
   expect(titles()).toEqual(before)
 })
 
+test('a match the person chose is asked about too, unticked and marked', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.newerOnSite = ['project']
+    const [first, second] = world.games
+    const change = (game: typeof first, questionId: number, chosen: boolean) => ({
+      questionId,
+      game: { id: game!.id, title: game!.original.title ?? '', system: game!.system },
+      now: `${game!.original.title} (Europe)`,
+      file: `${game!.base}.${game!.extension}`,
+      after: `${game!.original.title} (USA)`,
+      title: `${game!.original.title} USA`,
+      edited: false,
+      chosen,
+    })
+    world.changesOnUpdate = [change(first, 1, false), change(second, 2, true)]
+  })
+  const [first, second] = world.games
+  const before = world.games.slice(0, 2).map((game) => game.original.title)
+  await user.click(button('Check now'))
+  await user.click(await screen.findByRole('button', { name: /^Update Retro Vault Sync/ }))
+  expect(await screen.findByRole('dialog')).toHaveTextContent('2 games would get a different match')
+  const tick = (game: typeof first) =>
+    within(dialog()).getByRole('checkbox', {
+      name: new RegExp(`^${game!.original.title}:`),
+    }) as HTMLInputElement
+  expect([tick(first).checked, tick(second).checked]).toEqual([true, false])
+  const marked = within(dialog()).getAllByText('You chose this match')
+  expect(marked).toHaveLength(1)
+  expect(marked[0]!.closest('li')).toHaveTextContent(second!.original.title!)
+  await user.click(within(dialog()).getByRole('button', { name: 'Change 1 match' }))
+  await noDialog()
+  const titles = world.games.slice(0, 2).map((game) => game.original.title)
+  expect(titles).toEqual([`${before[0]} USA`, before[1]])
+  expect(world.databaseChanges).toEqual([])
+})
+
 test('keeping all changes nothing and leaves nothing in Needs attention (D-103)', async () => {
   const { user, world } = await openSettings((world) => {
     three(world)
@@ -275,12 +312,21 @@ test('a site that can’t be reached is named, and the other answers stand', asy
 })
 
 test('the vaults that still wait for their copies of earlier databases are named', async () => {
-  await openSettings((world) => {
+  const { user, world } = await openSettings((world) => {
     three(world)
-    world.waitingVaults = ['Old Vault', 'Travel Vault']
+    world.waitingVaults = [
+      { id: 'a', name: 'Old Vault' },
+      { id: 'b', name: 'Travel Vault' },
+    ]
   })
   const notice = await screen.findByText('Waiting for Old Vault and Travel Vault')
   expect(notice.parentElement).toHaveTextContent('Open each one once.')
+  // A vault that was deleted can't be opened.
+  await user.click(button('Don’t wait for Old Vault'))
+  expect(await screen.findByText('Waiting for Travel Vault')).toBeVisible()
+  expect(world.waitingVaults.map((vault) => vault.id)).toEqual(['b'])
+  await user.click(button('Don’t wait for Travel Vault'))
+  await waitFor(() => expect(screen.queryByText(/^Waiting for/)).toBeNull())
 })
 
 test('nothing is said about earlier databases while no vault waits', async () => {

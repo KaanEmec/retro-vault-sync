@@ -49,7 +49,7 @@ pub struct App {
     pub arcade_list: Mutex<Option<PathBuf>>,
     /// The vaults, by name, that wait for their copies of the databases that earlier versions
     /// kept in the app's data folder.
-    pub old_databases: Mutex<Vec<String>>,
+    pub old_databases: Mutex<Vec<crate::database::WaitingVault>>,
     /// Goes up when the library changes or another vault opens.
     pub changes: AtomicU64,
     /// Goes up when the vault closes, so that work begun with it can tell.
