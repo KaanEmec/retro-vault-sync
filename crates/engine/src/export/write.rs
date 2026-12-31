@@ -113,12 +113,15 @@ fn work(
     result.map(|()| report)
 }
 
-/// An update finished: what it chose is what waits no longer.
+/// An update finished: what it chose is what waits no longer. With several apps, only once the
+/// last of them finished, which goes on only after those before it.
 fn noted(vault: &Vault, stored: &Stored) -> Result<()> {
-    match &stored.request.update {
-        Some(update) => vault.catalog.note_exported(update.destination, &stored.request.scope),
-        None => Ok(()),
+    let Some(update) = &stored.request.update else { return Ok(()) };
+    let apps = vault.catalog.destination(update.destination).map_or(0, |found| found.apps.len());
+    if stored.earlier.len() + 1 < apps {
+        return Ok(());
     }
+    vault.catalog.note_exported(update.destination, &stored.request.scope)
 }
 
 struct Writer<'a> {

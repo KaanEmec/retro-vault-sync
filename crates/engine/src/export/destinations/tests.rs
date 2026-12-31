@@ -537,3 +537,26 @@ fn a_destination_remembered_before_waiting_was_counted_starts_with_the_games_tha
     let destination = vault.catalog.destination(id).unwrap();
     assert_eq!(destination.exported_at, destination.remembered_at);
 }
+
+#[test]
+fn an_update_of_two_apps_waits_until_the_last_app_finished() {
+    let (_dir, vault, card, operation) = exported();
+    let id = remember_export(&vault, operation, "Card").unwrap();
+    let retroarch = on_device(&vault, whole("retroarch-linux", &card, &["gba"]));
+    let (other, _) = write(&vault, planned(&vault, &retroarch), &()).unwrap();
+    add_app(&vault, id, other).unwrap();
+    single(&vault, "gba", "Lantern", "gba");
+    let waiting = || vault.catalog.waiting(id).unwrap().added;
+    assert_eq!(waiting(), 1);
+
+    let requests = crate::export::update::requests(&vault, id).unwrap();
+    let together = crate::export::apps::plan(&vault, requests, &()).unwrap();
+    let begun = crate::export::apps::begin_all(&vault, &together).unwrap();
+    let mut plans = together.plans.into_iter().zip(begun);
+    let (plan, first) = plans.next().unwrap();
+    run(&vault, plan, first, &()).unwrap();
+    assert_eq!(waiting(), 1);
+    let (plan, second) = plans.next().unwrap();
+    run(&vault, plan, second, &()).unwrap();
+    assert_eq!(waiting(), 0);
+}
