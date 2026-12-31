@@ -811,11 +811,17 @@ struct Open(std::process::Child);
 
 impl Open {
     fn retroarch(folder: &Path) -> Open {
-        // A copy of `sleep` with the name, as macOS lists the file's name and not the first
-        // argument.
-        let program = folder.join("retroarch");
-        fs::copy("/bin/sleep", &program).unwrap();
-        Open(std::process::Command::new(program).arg("30").spawn().unwrap())
+        // A copy of a program that waits, with the name, as macOS lists the file's name and not
+        // the first argument.
+        let (waits, name, args): (_, _, &[&str]) = if cfg!(windows) {
+            (r"C:\Windows\System32\PING.EXE", "retroarch.exe", &["-n", "60", "127.0.0.1"])
+        } else {
+            ("/bin/sleep", "retroarch", &["60"])
+        };
+        let program = folder.join(name);
+        fs::copy(waits, &program).unwrap();
+        let mut open = std::process::Command::new(program);
+        Open(open.args(args).stdout(std::process::Stdio::null()).spawn().unwrap())
     }
 }
 
@@ -902,6 +908,13 @@ fn a_remembered_destination_says_what_waits_and_what_is_at_its_place() {
     vault.catalog.edit(&games[..1], formats::model::Field::Title, &title).unwrap();
     assert_eq!(shown().waiting.changed, 1);
     assert_eq!(destinations_waiting(&desk.app).unwrap(), 1);
+
+    // A clone of the card, while the card is there.
+    let record = ".retro-vault-sync/manifest.tsv";
+    fs::create_dir_all(desk.path("clone/.retro-vault-sync")).unwrap();
+    fs::copy(card.join(record), desk.path("clone").join(record)).unwrap();
+    let clone = recognise_destination(&desk.app, desk.path("clone")).unwrap();
+    assert_eq!((clone.found, clone.destination_id), ("twin", Some(id)));
 
     // Another card at the place, then none.
     fs::rename(&card, desk.path("away")).unwrap();
