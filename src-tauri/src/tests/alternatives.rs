@@ -47,7 +47,7 @@ fn a_cover_is_chosen_and_removed_and_undo_brings_it_back() {
     undo_alternative(app, removal).unwrap();
     let back = alternatives(app, orbit, cover).unwrap();
     let file = back.iter().find(|a| a.current).map(|a| a.file_id);
-    assert_eq!(file, Some(card.file_id), "back in use, under a new id");
+    assert_eq!(file, Some(card.file_id), "back in use");
 
     let genre = Kind::Detail(Field::Genre);
     assert!(remove_alternative(app, orbit, genre, first).is_err(), "a picture is no value");
@@ -113,13 +113,13 @@ fn a_choice_for_ticked_games_is_undone_by_the_librarys_undo() {
     assert!(library_summary(app).unwrap().last_change.is_none());
 }
 
-/// D-119: as the app closes, or else as it opens the vault again.
+/// D-119: as the app or its vault closes, never as a vault opens.
 #[test]
-fn a_removed_picture_goes_to_the_bin_as_the_app_closes_or_opens() {
+fn a_removed_picture_goes_to_the_bin_as_the_vault_closes() {
     let desk = Desk::with_games();
     let (app, orbit) = (&desk.app, orbit(&desk));
     let cover = Kind::Media(MediaType::Cover);
-    let remove_one = |seed: u8| -> PathBuf {
+    let remove_one = |seed: u8| -> (PathBuf, i64) {
         let picture = desk.path(&format!("own{seed}.png"));
         std::fs::write(&picture, png(300, 400, [seed, 7, 7])).unwrap();
         add_media(app, orbit, MediaType::Cover, picture).unwrap();
@@ -130,8 +130,7 @@ fn a_removed_picture_goes_to_the_bin_as_the_app_closes_or_opens() {
             Ok(vault.resolve(&media.file.path)?)
         });
         let removed = remove_alternative(app, orbit, cover, added.pick).unwrap();
-        assert!(removed.change.is_some());
-        file.unwrap()
+        (file.unwrap(), removed.change.unwrap())
     };
     let open = || {
         let mut vault = Vault::open(&desk.path("vault")).unwrap();
@@ -141,19 +140,58 @@ fn a_removed_picture_goes_to_the_bin_as_the_app_closes_or_opens() {
     app.close_vault();
     open();
 
-    let file = remove_one(1);
+    let (file, _) = remove_one(1);
     assert!(file.is_file(), "it stays while the app is open");
     app.shut_down();
     assert!(!file.exists(), "in the bin as the app closes");
 
     open();
-    let file = remove_one(2);
-    // The app ended without closing properly.
+    let (file, change) = remove_one(2);
+    // Its drive was away, or the app ended without closing.
     app.close_vault();
-    assert!(file.is_file());
     open();
-    assert!(!file.exists(), "in the bin as the vault opens");
+    assert!(file.is_file());
+    undo_alternative(app, change).unwrap();
+    let left = alternatives(app, orbit, cover).unwrap().len();
+
+    let (file, _) = remove_one(3);
+    crate::vault::create_vault(app, desk.path("another")).unwrap();
+    assert!(!file.exists(), "in the bin as another vault opens");
+    app.close_vault();
+    open();
+    assert_eq!(alternatives(app, orbit, cover).unwrap().len(), left);
     assert_eq!(app.read(|vault| Ok(vault.catalog.changes()?)).unwrap(), []);
+}
+
+/// A backup from while a removal could be undone, restored after its Undo: the catalog that it
+/// replaces uses the picture, and restoring that one again must find it.
+#[test]
+fn a_restored_backup_takes_no_picture_from_the_catalog_that_it_replaces() {
+    let desk = Desk::with_games();
+    let (app, orbit) = (&desk.app, orbit(&desk));
+    let cover = Kind::Media(MediaType::Cover);
+    let picture = desk.path("own.png");
+    std::fs::write(&picture, png(300, 400, [1, 7, 7])).unwrap();
+    add_media(app, orbit, MediaType::Cover, picture).unwrap();
+    let added = alternatives(app, orbit, cover).unwrap().pop().unwrap();
+    let files = || {
+        let folder = app.read(|vault| Ok(vault.resolve("media/gba/covers")?)).unwrap();
+        std::fs::read_dir(folder).unwrap().count()
+    };
+    let before = files();
+    let removed = remove_alternative(app, orbit, cover, added.pick).unwrap();
+    let taken = app.read(|vault| Ok(engine::backup::take(vault)?)).unwrap();
+    undo_alternative(app, removed.change.unwrap()).unwrap();
+
+    app.close_vault();
+    // Never the computer's real bin.
+    let mut vault = engine::backup::restore(&desk.path("vault"), &taken).unwrap();
+    vault.bin = fixtures::bin;
+    crate::vault::show(app, &desk.path("vault"), Ok(vault)).unwrap();
+    assert_eq!(app.read(|vault| Ok(vault.catalog.changes()?)).unwrap(), [], "no Undo is left");
+    app.shut_down();
+    crate::vault::open_vault(app, desk.path("vault")).unwrap();
+    assert_eq!(files(), before);
 }
 
 #[test]

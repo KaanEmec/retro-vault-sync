@@ -159,7 +159,9 @@ pub fn restore(root: &Path, backup: &Backup) -> Result<Vault> {
     durable::names(root, [catalog.as_path()])?;
     durable::rename(&new, &catalog)?;
     durable::names(root, [catalog.as_path()])?;
-    Vault::open_locked(root, lock)
+    let vault = Vault::open_locked(root, lock)?;
+    vault.catalog.keep_removed_files()?;
+    Ok(vault)
 }
 
 fn beside(catalog: &Path, suffix: &str) -> PathBuf {

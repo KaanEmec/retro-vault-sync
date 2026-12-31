@@ -176,16 +176,17 @@ pub(crate) fn show(app: &App, path: &Path, result: engine::Result<Vault>) -> Res
     if let VaultState::Open { vault } = &state {
         remember(app, vault)?;
     }
+    // Undo of its removals ends with it.
+    bin_removed_media(app);
     app.close_vault();
     let waiting = matches!(state, VaultState::DriveOffline { .. }).then(|| path.to_path_buf());
     *lock(&app.open) = Open { vault, waiting, last_backup_check: None };
-    // What the app couldn't put into the bin when it last closed.
-    bin_removed_media(app);
     Ok(state)
 }
 
-/// Puts the files of pictures that the person removed into the computer's bin. A failure only
-/// leaves them for the next time.
+/// Puts the files of pictures that the person removed into the computer's bin. It is for closing
+/// the vault: Undo works until then, also after its drive was away or the app ended without
+/// closing. A failure only leaves the files for the next time.
 pub fn bin_removed_media(app: &App) {
     let binned = app.read(|vault| Ok(engine::manage::bin_removed_media(vault)?));
     if let Err(error) = binned

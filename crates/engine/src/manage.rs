@@ -104,8 +104,8 @@ pub(crate) fn undo_import(vault: &Vault, operation: i64, games: &[i64]) -> Resul
 }
 
 /// Puts the files of pictures that the person removed, and that nothing else uses, into the
-/// computer's bin: as the app closes, or as it opens the vault after it didn't close cleanly
-/// (D-119). Undo of a removal ends here. Without a bin the files stay until the next time.
+/// computer's bin, as the vault closes (D-119). Undo of a removal ends here. Without a bin the
+/// files stay until the next time.
 pub fn bin_removed_media(vault: &Vault) -> Result<()> {
     if vault.catalog.removed_files()?.is_empty() {
         return vault.catalog.forget_removals();

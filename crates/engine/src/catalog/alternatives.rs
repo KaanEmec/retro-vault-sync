@@ -237,6 +237,15 @@ impl Catalog {
         )
     }
 
+    /// Ends Undo of the removals and leaves their files in the vault. A restored catalog doesn't
+    /// know what the one it replaced uses, which can be restored again.
+    pub(crate) fn keep_removed_files(&self) -> Result<()> {
+        self.batch(|| {
+            self.execute("UPDATE removed_media SET file_id = NULL", [])?;
+            self.forget_removals()
+        })
+    }
+
     /// Whether the person removed this file, or the same bytes, from the game's media of
     /// this kind.
     pub(crate) fn is_removed_media(
