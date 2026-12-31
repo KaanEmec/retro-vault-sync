@@ -1257,12 +1257,14 @@ export const text = {
     safeSourceText: 'The source is unchanged. Back up the whole vault on another drive.',
     keepCard: 'Saved games are in the vault',
     keepCardToo: 'Keep your original card',
-    saves: ({ files, inVault, statesLeft, place, leftOut }: SavesFound) => {
+    saves: ({ files, inVault, statesLeft, place, leftOut = [] }: SavesFound) => {
       const wanted = files - statesLeft
       const missing = wanted - inVault
       const rest = [
         statesLeft ? text.saves.statesLeft(statesLeft) : '',
-        leftOut.length ? text.operation.savesLeftOut(leftOut) : '',
+        leftOut.length
+          ? text.operation.savesLeftOut(leftOut.slice(0, 5).join(', '), leftOut.length - 5)
+          : '',
       ].filter(Boolean)
       if (!wanted) return rest.join(' ')
       const there =
@@ -1271,11 +1273,8 @@ export const text = {
           : `${number(inVault)} of ${count(wanted, 'saved game')} from ${place} are in the vault now. ${missing === 1 ? '1 isn’t: it couldn’t be copied, or you removed its copy' : `${number(missing)} aren’t: they couldn’t be copied, or you removed their copies`}. Keep that card.`
       return [there, ...rest].join(' ')
     },
-    savesLeftOut: (places: string[]) => {
-      const more = places.length - 5
-      const named = places.slice(0, 5).join(', ') + (more > 0 ? ` and ${number(more)} more` : '')
-      return `These places may hold other saves, and nothing was copied from them: ${named}.`
-    },
+    savesLeftOut: (places: string, more: number) =>
+      `These places may hold other saves, and nothing was copied from them: ${places}${more > 0 ? ` and ${number(more)} more` : ''}.`,
     afterExport: 'After export',
     untouched: 'Saved games and unrelated files were left untouched.',
     result: 'Result',
