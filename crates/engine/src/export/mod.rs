@@ -11,6 +11,8 @@ mod gather;
 #[cfg(test)]
 mod given_up;
 pub mod journal;
+#[cfg(test)]
+mod launchbox;
 mod layout;
 mod lists;
 mod manifest;

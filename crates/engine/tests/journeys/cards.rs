@@ -632,6 +632,47 @@ fn retroarch(roms: &str, on_device: &str, lists: &str, thumbnails: &str) -> Vec<
     files
 }
 
+/// launchbox.md: no line break at the end, and only the elements that have a value. No emulator,
+/// because this LaunchBox has none yet. The IDs are the hash of the folder and the game.
+const LAUNCHBOX_PSX: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
+    <LaunchBox>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Sony Playstation\\Sea\\Voyage.m3u</ApplicationPath>\r\n    \
+    <ID>2ea23b6a-cd73-85c7-b4c8-42c481f723f5</ID>\r\n    \
+    <Platform>Sony Playstation</Platform>\r\n    \
+    <Title>Voyage &amp; Tide</Title>\r\n    \
+    <Favorite>true</Favorite>\r\n    \
+    <ReleaseDate>1998-10-03</ReleaseDate>\r\n    \
+    <SortTitle>Voyage</SortTitle>\r\n    \
+    <StarRatingFloat>4</StarRatingFloat>\r\n  \
+    </Game>\r\n\
+    </LaunchBox>";
+const LAUNCHBOX_GBA: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n\
+    <LaunchBox>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Nintendo Game Boy Advance\\Hacks\\Drift.gba</ApplicationPath>\r\n    \
+    <ID>04815615-c3c9-8db8-a49f-4fa0f3f3fd04</ID>\r\n    \
+    <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
+    <Title>Drift</Title>\r\n  \
+    </Game>\r\n  \
+    <Game>\r\n    \
+    <ApplicationPath>Games\\Nintendo Game Boy Advance\\Orbit (World) (Rev 1).gba</ApplicationPath>\r\n    \
+    <ID>53d408f8-0089-8e16-95a1-56d9fb1d3804</ID>\r\n    \
+    <Platform>Nintendo Game Boy Advance</Platform>\r\n    \
+    <Title>Orbit &amp; Moon</Title>\r\n    \
+    <Notes>A fictional racer.</Notes>\r\n    \
+    <PlayTime>125</PlayTime>\r\n    \
+    <Region>World</Region>\r\n    \
+    <ReleaseDate>1998-04-12</ReleaseDate>\r\n  \
+    </Game>\r\n\
+    </LaunchBox>";
+const LAUNCHBOX_PLATFORMS: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n<LaunchBox>\r\n  \
+    <Platform>\r\n    <Name>Nintendo Game Boy Advance</Name>\r\n  </Platform>\r\n  \
+    <Platform>\r\n    <Name>Sony Playstation</Name>\r\n  </Platform>\r\n</LaunchBox>";
+const LAUNCHBOX_PARENTS: &str = "<?xml version=\"1.0\" standalone=\"yes\"?>\r\n<LaunchBox>\r\n  \
+    <Parent>\r\n    <PlatformName>Nintendo Game Boy Advance</PlatformName>\r\n  </Parent>\r\n  \
+    <Parent>\r\n    <PlatformName>Sony Playstation</PlatformName>\r\n  </Parent>\r\n</LaunchBox>";
+
 fn expected(target: &str) -> Vec<(String, Is)> {
     match target {
         // arkos-family.md: the games' partition is the root.
@@ -942,6 +983,29 @@ fn expected(target: &str) -> Vec<(String, Is)> {
             ]));
             files
         }
+        // launchbox.md: the names, folders and elements of LaunchBox. A picture has the title and
+        // a number, and `&` is allowed in its name.
+        "launchbox" => {
+            let (psx, gba) = ("Sony Playstation", "Nintendo Game Boy Advance");
+            let mut files = discs(&format!("Games/{psx}/Sea/Voyage"));
+            files.extend(cartridges(&format!("Games/{gba}"), "Hacks/"));
+            files.extend(named([
+                (&format!("Games/{psx}/Sea/Voyage.m3u"), Text(BESIDE)),
+                (&format!("Data/Platforms/{psx}.xml"), Text(LAUNCHBOX_PSX)),
+                (&format!("Data/Platforms/{gba}.xml"), Text(LAUNCHBOX_GBA)),
+                ("Data/Platforms.xml", Text(LAUNCHBOX_PLATFORMS)),
+                ("Data/Parents.xml", Text(LAUNCHBOX_PARENTS)),
+                (&format!("Images/{psx}/Box - Front/Voyage & Tide-01.png"), VOYAGE),
+                (&format!("Images/{gba}/Box - Front/Orbit & Moon-01.png"), ORBIT),
+                (
+                    &format!("Images/{gba}/Screenshot - Gameplay/Orbit & Moon-01.png"),
+                    Shows(SCREEN, Any),
+                ),
+                (&format!("Images/{gba}/Clear Logo/Orbit & Moon-01.png"), Shows(LOGO, Any)),
+                (&format!("Videos/{gba}/Orbit & Moon-01.mp4"), Game(VIDEO.to_vec())),
+            ]));
+            files
+        }
         // other-desktop.md: a line per game by the name of its file, artwork by the same name
         // below a folder for each label, and the favourites in a tag file. The program doesn't
         // look into subfolders, so Drift moves up.
@@ -1012,7 +1076,7 @@ const IN_DEVICES: [&str; 7] =
 fn every_target_writes_the_folders_lists_and_pictures_of_its_research_card() {
     let targets = formats::rules::all().iter().filter(|t| !IN_DEVICES.contains(&t.id.as_str()));
     let targets: Vec<&str> = targets.map(|target| target.id.as_str()).collect();
-    assert_eq!(targets.len() + IN_DEVICES.len(), 61, "every target has a tree");
+    assert_eq!(targets.len() + IN_DEVICES.len(), 62, "every target has a tree");
     std::thread::scope(|scope| {
         for group in targets.chunks(4) {
             scope.spawn(move || {

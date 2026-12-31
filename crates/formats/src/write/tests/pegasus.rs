@@ -184,11 +184,11 @@ fn pegasus_needs_the_root_only_where_its_settings_are() {
         _ => Vec::new(),
     };
     let destination = Destination {
+        root: Path::new(""),
         read: &read,
         files: &files,
         same: &|_, _| false,
         is_ours: &|_| false,
-        root: Path::new(""),
     };
     let error = super::render(target("pegasus"), None, None, &games, &destination);
     assert!(matches!(error, Err(WriteError::DeviceRoot { .. })), "{error:?}");

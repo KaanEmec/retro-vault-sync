@@ -63,7 +63,7 @@ publisher = { name = "Manufacturer" }
 genre = { name = "Category" }
 series = { name = "Series" }
 # One number, the most that can play. `1-4` is `4` there and comes back as `1-4`.
-players = { name = "Players" }
+players = { name = "Players", changed = "only the highest number" }
 release_date = { name = "Year", changed = "only the year" }
 region = { name = "Region" }
 language = { name = "Language" }

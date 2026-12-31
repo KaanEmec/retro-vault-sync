@@ -261,8 +261,10 @@ impl Places<'_> {
     }
 
     pub fn known(&self, configured: &str) -> Option<PathBuf> {
+        let as_written = Some(expand(self.home, configured))
+            .filter(|folder| !super::super::is_on_foreign_server(self.found, folder));
         first_folder(self.found.moved.get(configured).cloned())
-            .or_else(|| first_folder([expand(self.home, configured)]))
+            .or_else(|| first_folder(as_written))
             .or_else(|| self.answered(configured))
     }
 

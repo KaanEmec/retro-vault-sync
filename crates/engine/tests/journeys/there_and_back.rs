@@ -388,6 +388,11 @@ fn cabinet_launchers_lose_only_what_the_report_names() {
 }
 
 #[test]
+fn launchbox_loses_only_what_the_report_names() {
+    all_there_and_back(&["launchbox"]);
+}
+
+#[test]
 fn desktop_launchers_lose_only_what_the_report_names() {
     all_there_and_back(&DESKTOP);
 }
@@ -421,7 +426,7 @@ fn every_target_is_read_back_or_has_no_reader_yet() {
         &DESKTOP,
         &PEGASUS,
     ];
-    let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders"]].concat();
+    let tried = [tried.concat(), ANDROID_LAUNCHERS.to_vec(), vec!["folders", "launchbox"]].concat();
     // OpenEmu's library is read, but what an export makes for it is a plain folder to drag into
     // its window. `cards.rs` has that one.
     for target in rules::all().iter().filter(|target| target.id != "openemu") {

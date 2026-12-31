@@ -525,6 +525,29 @@ def folder_table(target, entries):
     return rows
 
 
+# --- LaunchBox
+
+def launchbox():
+    """LaunchBox takes a platform of any name. It knows those in data/launchbox/platforms.tsv, so a console gets
+    the first one of its own there, then the one that LaunchBox calls by the console's name or that every target
+    gives it, then our name for it."""
+    # As in `file_name` of crates/formats/src/launchbox.rs.
+    file_name = lambda name: re.sub("_+", "_", re.sub("[<>:\"/\\\\|?*'\x00-\x1f]", "_", name)).strip()
+    row = lambda name, note="": {**dict.fromkeys(COLUMNS, ""), "folder": file_name(name), "note": note}
+    lines = lambda table: [line.split("\t") for line in read(os.path.join(DATA, f"launchbox/{table}.tsv")).splitlines()[1:]]
+    rows, other_names = {}, collections.defaultdict(set)
+    for name, console, _ in lines("platforms"):
+        if console: rows.setdefault(console, row(name))
+    for name, alternate, *_ in lines("alternates"): other_names[alternate].add(name)
+    for console in NAMES.keys() - rows.keys():
+        names = other_names[NAMES[console]["name"]]
+        if len(names) == 1: rows[console] = row(*names, "LaunchBox keeps these games in this platform.")
+    for rule in SHARED:
+        host = next((h for h in rule["shares"].split() if h in rows and not rows[h]["note"]), None)
+        if rule["sets"] == "*" and host and rule["system"] not in rows: rows[rule["system"]] = {**rows[host], "note": rule["note"]}
+    return {**{console: row(names["name"]) for console, names in NAMES.items()}, **rows}
+
+
 # --- Everything together
 
 FOLDER_SETS = {
@@ -612,7 +635,9 @@ def main():
 
     # RetroArch and plain folders have no names of their own, so they get the ids.
     tables["vault"] = {i: {**dict.fromkeys(COLUMNS, ""), "folder": i} for i in NAMES}
-    for console, row in tables["vault"].items(): complete_default("vault", console, row)
+    tables["launchbox"] = launchbox()
+    for target in ["vault", "launchbox"]:
+        for console, row in tables[target].items(): complete_default(target, console, row)
     for target, rows in tables.items():
         write(f"folders/{target}.tsv", COLUMNS, [[{**row, "system": i}[c] for c in COLUMNS] for i, row in sorted(rows.items())])
     rows = []

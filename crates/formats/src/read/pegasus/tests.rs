@@ -488,3 +488,19 @@ fn a_metadata_txt_alone_does_not_hide_another_launcher() {
         assert_ne!(detect(dir.path())[0].product, "pegasus", "{files:?}");
     }
 }
+
+/// Asking about a folder on a server that isn't there takes 20 seconds.
+#[test]
+fn no_server_that_only_the_settings_name_is_contacted() {
+    let dir = library(&[
+        ("Pegasus/config/game_dirs.txt", "//192.0.2.8/games/snes\n../../Games/snes\n"),
+        ("Games/snes/metadata.pegasus.txt", "game: Tide\nfile: Tide.sfc\n"),
+        ("Games/snes/Tide.sfc", "1"),
+    ]);
+    let start = std::time::Instant::now();
+    let library = read(&dir.path().join("Pegasus"));
+    assert_eq!(keys(&library), ["snes/Tide.sfc"]);
+    let left = notes(&library, "folder-missing");
+    assert!(left.len() == 1 && left[0].contains("on a server"), "{left:?}");
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}

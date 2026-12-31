@@ -6,7 +6,7 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::ops::Range;
 
-/// `gameList`, `game`, its fields and one level inside them. Deeper elements stay plain text.
+/// `gameList`, `game`, its fields and one level inside them.
 const DEPTH: usize = 4;
 
 pub(crate) struct Element {
@@ -21,6 +21,11 @@ pub(crate) struct Element {
 
 /// The top-level elements. Several are fine, because ES-DE writes two.
 pub(crate) fn elements(text: &str) -> Result<Vec<Element>, ListError> {
+    elements_to(text, DEPTH)
+}
+
+/// The same down to this level. Deeper elements stay plain text.
+pub(crate) fn elements_to(text: &str, most: usize) -> Result<Vec<Element>, ListError> {
     let mut reader = Reader::from_str(text);
     // Onion's own generator writes a bare `&`.
     reader.config_mut().allow_dangling_amp = true;
@@ -37,15 +42,15 @@ pub(crate) fn elements(text: &str) -> Result<Vec<Element>, ListError> {
         let closed = match event {
             Event::Start(tag) => {
                 depth += 1;
-                if depth <= DEPTH {
+                if depth <= most {
                     open.push(element(&tag, start..end));
                 }
                 None
             }
-            Event::Empty(tag) if depth < DEPTH => Some(element(&tag, start..end)),
+            Event::Empty(tag) if depth < most => Some(element(&tag, start..end)),
             Event::End(_) => {
                 depth -= 1;
-                if depth < DEPTH { open.pop() } else { None }.map(|mut element| {
+                if depth < most { open.pop() } else { None }.map(|mut element| {
                     element.inner.end = start;
                     element.outer.end = end;
                     element

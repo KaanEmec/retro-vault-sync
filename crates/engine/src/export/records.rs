@@ -91,6 +91,11 @@ impl Records {
         Ok(Owner::Someone)
     }
 
+    /// Every file that an export put into the export root for a game.
+    pub fn of_exports(&self) -> impl Iterator<Item = &Entry> {
+        self.own[0].newest_of_all().filter(|entry| !entry.games.is_empty())
+    }
+
     pub fn newest(&self, path: &str) -> Option<&Entry> {
         let (at, below) = self.places.split(path);
         self.own[at].newest(below)

@@ -31,6 +31,8 @@ pub(super) struct Draft {
     pub placed: Placed,
     /// It lay deeper in folders than the target looks.
     pub is_flattened: bool,
+    /// The launcher has the game in another place, so its files aren't copied.
+    pub starts_elsewhere: bool,
     /// Names are part of how the game works.
     pub locked: bool,
     /// Name and file of every part, as in `Release::parts`.
@@ -43,6 +45,11 @@ pub(super) struct Draft {
 }
 
 impl Draft {
+    /// Whether its files are copied.
+    pub fn goes_along(&self) -> bool {
+        self.game.excluded.is_none() && !self.starts_elsewhere
+    }
+
     /// The catalog's file that is launched. A folder and a new playlist have none.
     pub fn entry_file(&self) -> Option<&StoredFile> {
         let (index, _) = self.placed.files.iter().find(|(_, path)| *path == self.placed.entry)?;
@@ -189,6 +196,7 @@ fn draft(
         system: release.system.clone(),
         folder: folder.map_or("", |folder| folder.name).into(),
         entry: placed.entry.clone(),
+        starts: placed.starts(),
         fields: fields(release),
         ..ExportGame::default()
     };
@@ -216,6 +224,7 @@ fn draft(
         locked: placed.locked || has_fixed_names(release),
         placed,
         is_flattened,
+        starts_elsewhere: false,
         apart: apart.filter_map(|part| part.file.clone()).collect(),
         parts: release.parts.iter().map(|part| (part.name.clone(), part.file.clone())).collect(),
         choices,

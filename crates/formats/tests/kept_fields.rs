@@ -195,6 +195,12 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
     },
     Correction {
+        products: "launchbox",
+        added: &[SortTitle, Developer, Publisher, Series, AgeRating, Region, Hidden, Completed, Broken, PlayTime, LastPlayed],
+        removed: &[], why: NO_COLUMN,
+        source: "https://github.com/nixxou/Litebox/blob/b58e3b451fee22c728a7bbfbfa8a7275b5d84e63/Host/Data/GameStore.cs",
+    },
+    Correction {
         products: "attract-mode",
         added: &[AltTitles, Publisher, Series, Region, Language], removed: &[], why: NO_COLUMN,
         source: "https://github.com/mickelson/attract/blob/v2.7.0/src/fe_info.cpp",

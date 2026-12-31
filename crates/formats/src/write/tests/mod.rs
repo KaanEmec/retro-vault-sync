@@ -35,11 +35,11 @@ impl Card {
             None,
             games,
             &Destination {
+                root: Path::new(""),
                 read: &read,
                 files: &files,
                 same: &|_, _| false,
                 is_ours: &|_| false,
-                root: Path::new(""),
             },
         )
         .unwrap()

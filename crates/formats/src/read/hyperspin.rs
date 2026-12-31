@@ -140,8 +140,7 @@ impl Place {
         if let Some(answer) = places.answered(&self.written) {
             return Some(answer);
         }
-        let chosen = places.found.moved.values().map(PathBuf::as_path).chain([places.home]);
-        if is_on_other_server(&self.written, chosen) {
+        if super::is_on_foreign_server(places.found, Path::new(&self.written)) {
             return None;
         }
         let folder = match self.is_absolute() {
@@ -158,12 +157,6 @@ impl Place {
 
 fn is_absolute(written: &str) -> bool {
     written.starts_with(['/', '\\']) || written.contains(':')
-}
-
-/// A path on another share than those that the person chose a folder on.
-fn is_on_other_server<'a>(written: &str, chosen: impl Iterator<Item = &'a Path>) -> bool {
-    let shares = chosen.filter_map(|folder| folder.ancestors().last());
-    is_on_unknown_server(Path::new(written), shares)
 }
 
 /// Where a relative path leads.
@@ -289,7 +282,8 @@ pub(crate) fn rocket_launcher(root: &Path, chosen: &[&Path]) -> RocketLauncher {
     });
     let is_known = |path: &&PathBuf| {
         let chosen = chosen.iter().copied().chain([root]);
-        path.is_absolute() && !is_on_other_server(&path.to_string_lossy(), chosen)
+        let shares = chosen.filter_map(|folder| folder.ancestors().last());
+        path.is_absolute() && !is_on_unknown_server(path, shares)
     };
     let here = named.as_ref().filter(is_known).filter(|path| path.is_dir()).cloned();
     let near = [Some(root), root.parent()].into_iter().flatten();

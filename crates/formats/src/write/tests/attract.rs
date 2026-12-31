@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::attract::values;
+use std::path::Path;
 
 const ROOT: Option<&str> = Some("/home/ada/.attract");
 const COMMAND: Option<&str> = Some("/usr/bin/retroarch -L {core} {file}");
@@ -45,7 +46,7 @@ fn rendered(
         root,
         command,
         games,
-        &Destination { read, files: &files, same: &same, is_ours: &|_| false, root: Path::new("") },
+        &Destination { root: Path::new(""), read, files: &files, same: &same, is_ours: &|_| false },
     )
 }
 

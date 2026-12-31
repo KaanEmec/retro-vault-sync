@@ -10,14 +10,6 @@
 #         be read, whose signs could stand at the top of a drive
 
 [[product]]
-id = "launchbox"
-name = "LaunchBox"
-
-[[product.sign]]
-all = ["Data/Platforms.xml", "Data/Platforms/*.xml"]
-version_file = "Core/LaunchBox.dll"
-
-[[product]]
 id = "playnite"
 name = "Playnite"
 
@@ -163,6 +155,12 @@ version = "before 3.0"
 
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
+
+# Its signs are in its rule file. It is named here so that ES-DE in the same folder comes first.
+[[product]]
+id = "launchbox"
+name = "LaunchBox"
+sign = []
 
 # A first start makes the settings before there is any list.
 [[product]]

@@ -102,6 +102,10 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
                     let game = "<game name=\"mine\"><description>Mine</description></game>";
                     add(&list, &format!("<menu>\n  {game}\n</menu>"))
                 }
+                _ if target.writer == Writer::Launchbox => add(
+                    &list,
+                    r"<LaunchBox><Game><ApplicationPath>mine.zip</ApplicationPath><ID>1</ID><Title>Mine</Title><Shelf>mine</Shelf></Game></LaunchBox>",
+                ),
                 Some((_, "xml")) => add(
                     &list,
                     "<gameList><game><path>./mine.zip</path><name>Mine</name><shelf>mine</shelf></game></gameList>",
@@ -129,11 +133,11 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
     let destination = Destination {
+        root: Path::new(""),
         read: &read,
         files: &names,
         same: &|_, _| false,
         is_ours: &|_| false,
-        root: Path::new(""),
     };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
@@ -184,6 +188,12 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
             let items = steam_srm::read(bytes).unwrap();
             let files = items.iter().filter_map(|item| item.get("romFile")?.as_str());
             files.filter_map(|file| file.strip_prefix(&start)).map(Into::into).collect()
+        }
+        Writer::Launchbox => {
+            let text = String::from_utf8_lossy(bytes).replace("&amp;", "&");
+            let start = format!("<ApplicationPath>{roms}/").replace('/', "\\");
+            let files = text.split(&start).skip(1).filter_map(|rest| rest.split('<').next());
+            files.map(|file| file.replace('\\', "/")).collect()
         }
         Writer::AttractMode => {
             let text = String::from_utf8_lossy(bytes);

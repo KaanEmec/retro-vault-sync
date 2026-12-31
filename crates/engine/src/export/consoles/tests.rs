@@ -16,9 +16,10 @@ fn followed(target: &str, config: &str) -> (Settings, Vec<Notice>) {
 #[test]
 fn settings_on_the_card_move_the_games_and_pictures() {
     let config = r#"{"rompath":"../../Games/PSX","imgpath":"/mnt/SDCARD/Art/PSX",}"#;
-    let moved = Moved { games: Some("Games/PSX".into()), pictures: Some("Art/PSX".into()) };
+    let (games, pictures) = (Some("Games/PSX".into()), Some("Art/PSX".into()));
+    let moved = Moved { games, pictures, ..Moved::default() };
     for (target, no_titles) in [("trimui", false), ("onion", true)] {
-        let expected = Settings { moved: moved.clone(), no_titles, own_pictures: false };
+        let expected = Settings { moved: moved.clone(), no_titles, ..Settings::default() };
         assert_eq!(followed(target, config), (expected, vec![]));
     }
 }
