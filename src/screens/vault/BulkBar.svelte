@@ -6,12 +6,13 @@
   import Dialog from '../../parts/Dialog.svelte'
   import Row from '../../parts/Row.svelte'
   import NewList from '../lists/NewList.svelte'
+  import ChooseDialog from './ChooseDialog.svelte'
   import { list } from './list.svelte'
   import RemoveDialog from './RemoveDialog.svelte'
   import SystemDialog from './SystemDialog.svelte'
   import TagDialog from './TagDialog.svelte'
 
-  let dialog = $state<'tags' | 'more' | 'system' | 'remove' | 'list' | null>(null)
+  let dialog = $state<'tags' | 'more' | 'system' | 'remove' | 'list' | 'choose' | null>(null)
   const games = $derived(app.selected.size)
   const change = $derived(list.canUndo ? app.summary?.lastChange : null)
   const close = () => (dialog = null)
@@ -83,6 +84,12 @@
       onclick={() => (dialog = 'list')}
     />
     <Row
+      icon="image"
+      title={text.choose.menu}
+      text={text.choose.menuText}
+      onclick={() => (dialog = 'choose')}
+    />
+    <Row
       icon="folder"
       title={text.vault.changeSystem}
       text={text.vault.changeSystemText}
@@ -97,6 +104,8 @@
   </Dialog>
 {:else if dialog === 'system'}
   <SystemDialog gameIds={[...app.selected]} onclose={close} />
+{:else if dialog === 'choose'}
+  <ChooseDialog gameIds={[...app.selected]} onclose={close} />
 {:else if dialog === 'list'}
   <NewList games={[...app.selected]} onclose={close} />
 {:else if dialog === 'remove'}
