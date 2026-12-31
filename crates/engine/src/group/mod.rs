@@ -128,7 +128,8 @@ impl Grouped {
     /// The whole game behind a file or folder that a launcher starts. Two discs that a
     /// launcher lists one by one give the same game, so compare `entry`.
     ///
-    /// `None` when nothing is there.
+    /// A folder around one game stands for that game. `None` when nothing is there, or when the
+    /// folder holds several games.
     pub fn launched(&self, scan: &Scan, path: &str) -> Option<Game> {
         let real = scan.find(path).and_then(|file| file.link_to.as_deref()).unwrap_or(path);
         if let Some(&index) = self.by_entry.get(real).or_else(|| self.by_part.get(real)) {
@@ -141,7 +142,22 @@ impl Grouped {
             return Some(game);
         }
         let files = scan.below(real);
-        (!files.is_empty()).then(|| folders::whole(real, files, None, None))
+        let of_game = |file: &FoundFile| {
+            self.by_part.get(file.link_to.as_deref().unwrap_or(&file.path)).copied()
+        };
+        let mut inside: Vec<usize> = files.iter().filter_map(of_game).collect();
+        inside.sort_unstable();
+        inside.dedup();
+        match inside[..] {
+            [] if files.is_empty() => None,
+            [] => {
+                let mut game = folders::whole(real, files, None, None);
+                game.finish();
+                Some(game)
+            }
+            [one] => self.games.get(one).cloned(),
+            _ => None,
+        }
     }
 }
 

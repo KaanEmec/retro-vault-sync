@@ -95,7 +95,9 @@ pub(super) fn attach_unlisted(
             file_name == stem && file.1.is_dir()
                 || without_type(&file_name) == stem && file.1.is_file()
         };
-        let Some((file, path)) = files.iter().filter(fits).min_by_key(|file| order(&file.0)) else {
+        // `kinst.zip` is the game, and `kinst` beside it only holds its disk.
+        let rank = |file: &&(String, PathBuf)| (file.1.is_dir(), order(&file.0));
+        let Some((file, path)) = files.iter().filter(fits).min_by_key(rank) else {
             lost += media.len();
             continue;
         };

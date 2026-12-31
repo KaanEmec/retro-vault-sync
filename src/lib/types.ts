@@ -995,10 +995,10 @@ export interface Loss {
   detail: string | null
 }
 
-/** Games that may not start, grouped by one cause. */
+/** Games that may not start or show as they should, grouped by one cause. */
 export interface ExportWarning {
   id: string
-  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'excluded'
+  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'same_name' | 'excluded'
   text: string
   games: number
   examples: GameRef[]
