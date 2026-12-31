@@ -8,7 +8,7 @@ Everything that differs between launchers and devices is here, not in the code. 
 | `products.toml` | Signs of products the app recognises but can't write for |
 | `folders/*.tsv` | Console folders, accepted file types and emulators of a target |
 | `systems.tsv` | The app's own console ids and names |
-| `launchbox/*.tsv` | LaunchBox's platforms, image types and region folders, with the vault's console, kind and region for each. [LaunchBox tables](#launchbox-tables) explains them |
+| `launchbox/*.tsv` | LaunchBox's platforms and their alternate names, image types and region folders, with the vault's console, kind and region for each. [LaunchBox tables](#launchbox-tables) explains them |
 | Other tables | Facts about BIOS files, emulators and arcade sets. [SOURCES.md](SOURCES.md) says where they come from |
 
 ## Add a target
@@ -90,6 +90,7 @@ LaunchBox has no rule file yet; the app reads LaunchBox libraries but doesn't wr
 | --- | --- |
 | `platforms.tsv` | `platform`: LaunchBox's name, spelt as in its own list. `system`: the vault console. `note`: why `system` is empty, or what else the platform holds |
 | `images.tsv` | `type`: an image type, which is also its folder. `kind`: the vault kind. A type that isn't here becomes `other` |
+| `alternates.tsv` | `platform`: LaunchBox's name. `alternate`: another name for it in LaunchBox's own list, which finds a renamed platform. An alternate of several platforms finds none, and one whose console a folder name contradicts is asked |
 | `regions.tsv` | `folder`: a region folder below an image type. `region`: the vault region, or the same name when the vault has none |
 
 A row without `system` makes the app ask the person. `cargo test -p formats launchbox_rules` checks the tables.

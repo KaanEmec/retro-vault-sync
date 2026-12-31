@@ -86,6 +86,25 @@ fn a_renamed_platform_is_found_by_its_scrape_as_then_by_its_name() {
 }
 
 #[test]
+fn launchbox_s_alternate_names_are_found_without_asking() {
+    assert_eq!(ALTERNATES.len(), 431);
+    assert!(ALTERNATES.iter().all(|row| row.iter().all(|cell| !cell.trim().is_empty())));
+    assert_eq!(alternate("ms xbox"), Some("Microsoft Xbox"));
+    assert_eq!(id(system("MS Xbox", None)), Some("xbox"));
+    assert_eq!(id(system("Studio II", None)), Some("studio2"));
+    assert_eq!(id(system("NEC PC Engine", None)), Some("pcengine"));
+    assert_eq!(id(system("My Games", Some("PSX"))), Some("psx"));
+    // LaunchBox's own name comes before an alternate of another platform.
+    assert_eq!(id(system("Nintendo 64", None)), Some("n64"));
+    // An alternate of two platforms is no answer.
+    assert_eq!(alternate("NES/Famicom"), None);
+    // A loose alternate that a folder name contradicts is asked.
+    assert_eq!(alternate("MSX 2"), Some("Microsoft MSX"));
+    assert_eq!(id(system("MSX 2", None)), None);
+    assert_eq!(id(system("Super Game Boy", None)), None);
+}
+
+#[test]
 fn an_export_uses_launchbox_s_own_name() {
     assert_eq!(platform_name("psx"), Some("Sony Playstation"));
     assert_eq!(platform_name("neogeo"), Some("SNK Neo Geo AES"));
