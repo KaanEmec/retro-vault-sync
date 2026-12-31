@@ -46,7 +46,7 @@ fn rendered(
         root,
         command,
         games,
-        &Destination { root: Path::new(""), read, files: &files, same: &same },
+        &Destination { root: Path::new(""), read, files: &files, same: &same, is_ours: &|_| false },
     )
 }
 

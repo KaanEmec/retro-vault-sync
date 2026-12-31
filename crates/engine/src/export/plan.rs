@@ -348,6 +348,11 @@ fn add_lists(
                 plan.notices.push(Notice::UnsavedEdits { files: pending.merged.len() });
             }
             plan.notices.extend(hidden_lists(hidden));
+            // Before the export, because the person can still choose another place.
+            let (moved, notes): (Vec<_>, Vec<_>) =
+                notes.into_iter().partition(|note| note.code == "other-folder");
+            let moved = moved.into_iter().map(|note| Notice::OtherFolder { text: note.text });
+            plan.notices.extend(moved);
             let notes = notes.into_iter().map(|note| {
                 let path = note.path.unwrap_or_default();
                 (plan.places.shown(&path.to_string_lossy()), note.text)

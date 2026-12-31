@@ -2,7 +2,7 @@
 
 # Supported devices and frontends
 
-The app has rules to export to 59 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
+The app has rules to export to 62 targets. None of them has been tried on the real thing. A target that is not tried follows the public sources in its rule file, and nobody has checked it on a device. Select a name for the steps left to you.
 
 ## [Attract-Mode](devices/attract-mode.md)
 
@@ -10,6 +10,14 @@ The app has rules to export to 59 targets. None of them has been tried on the re
 | --- | --- | --- | --- |
 | [Attract-Mode](devices/attract-mode.md#attract-mode) | Linux, Windows, macOS | 2.7.0 | Not tried |
 | [Attract-Mode Plus](devices/attract-mode.md#attract-mode-plus) | Linux, Windows, macOS | 3.2.3 | Not tried |
+
+## [Launchers for arcade cabinets](devices/cabinets.md)
+
+| Target | Runs on | Rules from version | Tried |
+| --- | --- | --- | --- |
+| [HyperSpin 1](devices/cabinets.md#hyperspin-1) | Windows | 1 | Not tried |
+| [HyperSpin 2](devices/cabinets.md#hyperspin-2) | Windows, Linux | 2.0.336 | Not tried |
+| [RetroFE](devices/cabinets.md#retrofe) | Windows, Linux, macOS | commit fc73011 | Not tried |
 
 ## [EmulationStation firmware](devices/emulationstation-firmware.md)
 

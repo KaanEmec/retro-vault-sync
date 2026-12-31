@@ -185,6 +185,16 @@ const CORRECTIONS: &[Correction] = &[
         source: "https://github.com/skyzyx/rg35xx-garlicos-macos-instructions/blob/1eadfe01d13f4c4dbd2b840a1c019a8948507e31/cleanup-mame-csv.sh",
     },
     Correction {
+        products: "hyperspin",
+        added: &[Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://hyperspin-fe.com/forums/topic/40147-create-xml-for-arcade-games",
+    },
+    Correction {
+        products: "retrofe",
+        added: &[Developer, Publisher, AgeRating, Hidden], removed: &[], why: NO_COLUMN,
+        source: "https://github.com/CoinOPS-Official/RetroFE/blob/fc730115e652aee790a7e9e712966f2fa080723f/RetroFE/Source/Database/MetadataDatabase.cpp",
+    },
+    Correction {
         products: "launchbox",
         added: &[SortTitle, Developer, Publisher, Series, AgeRating, Region, Hidden, Completed, Broken, PlayTime, LastPlayed],
         removed: &[], why: NO_COLUMN,

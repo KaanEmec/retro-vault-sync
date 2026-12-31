@@ -57,7 +57,8 @@ fn export_to(root: &Path, files: &Files, games: &[ExportGame]) -> Rendered {
         let below = |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(Into::into);
         files.keys().filter_map(below).filter(|name: &String| !name.contains('/')).collect()
     };
-    let destination = Destination { root, read: &read, files: &names, same: &|_, _| false };
+    let destination =
+        Destination { root, read: &read, files: &names, same: &|_, _| false, is_ours: &|_| false };
     let mut games = games.to_vec();
     let settled = settle_folders(target, &destination, &games.iter().collect::<Vec<_>>());
     for (game, settled) in games.iter_mut().zip(settled.unwrap()) {
@@ -286,6 +287,7 @@ fn pictures_are_named_after_the_title_in_launchbox_or_the_id_of_a_shared_one() {
     let files = there(&[(LIST, EDITED), ("Data/Platforms.xml", PLATFORMS)]);
     let read = |path: &str| files.get(path).map(|text| text.clone().into_bytes());
     let destination = Destination {
+        is_ours: &|_| false,
         root: Path::new(ROOT),
         read: &read,
         same: &|_, _| false,

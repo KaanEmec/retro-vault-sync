@@ -8,7 +8,7 @@ mod tests;
 use crate::rules::{self, Sign, Target};
 use crate::{read, systems};
 use serde::{Deserialize, Serialize};
-use signs::Probe;
+use signs::{Probe, fits};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,8 @@ struct Product {
     places: Vec<String>,
     #[serde(default)]
     weak: bool,
+    #[serde(default)]
+    not_from_below: bool,
     #[serde(default, rename = "sign")]
     signs: Vec<Sign>,
 }
@@ -114,6 +116,17 @@ pub fn detect(chosen: &Path) -> Vec<Found> {
     found
 }
 
+/// Whether the folder is, or is part of, one of these products.
+pub fn lies_in(folder: &Path, products: &[String]) -> bool {
+    let mut probe = Probe::default();
+    let named: Vec<_> = PRODUCTS.iter().filter(|product| products.contains(&product.id)).collect();
+    folder.ancestors().any(|root| {
+        named.iter().filter(|product| owns(product, root, folder)).any(|product| {
+            product.signs.iter().any(|sign| probe.check(sign, root, &mut Found::default()))
+        })
+    })
+}
+
 /// The first launcher among the results of [`detect`] that `fits`, and the other launchers, for the
 /// person to take instead. When none fits, the first result is the best there is.
 pub fn choose(mut found: Vec<Found>, fits: impl Fn(&Found) -> bool) -> (Found, Vec<Found>) {
@@ -148,7 +161,10 @@ fn folders_below(probe: &mut Probe, folder: &Path) -> Vec<PathBuf> {
 /// The products whose signs are in `root` and that the chosen folder belongs to.
 fn products_at(probe: &mut Probe, root: &Path, level: usize, chosen: &Path) -> Vec<Found> {
     let mut all = Vec::new();
-    for product in PRODUCTS.iter().filter(|p| owns(p, root, chosen)) {
+    let counts = |product: &&Product| {
+        owns(product, root, chosen) && !(product.not_from_below && root != chosen)
+    };
+    for product in PRODUCTS.iter().filter(counts) {
         let mut found = Found {
             product: product.id.clone(),
             name: product.name.clone(),
@@ -217,7 +233,7 @@ fn owns(product: &Product, root: &Path, folder: &Path) -> bool {
         .chain(targets.iter().flat_map(|t| t.templates()));
     paths.any(|path| {
         let start = path.split('/').next().unwrap_or(path);
-        start.contains(['{', '*']) || start.eq_ignore_ascii_case(&first)
+        start.contains('{') || fits(start, &first)
     })
 }
 

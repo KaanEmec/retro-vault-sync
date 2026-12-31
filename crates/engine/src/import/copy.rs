@@ -83,7 +83,7 @@ fn work(
         Goal { vault: Some(vault.root()), space, compared: Some(&compared), ..Goal::default() };
     let plan = plan::plan(source, choices, &goal)?;
     if plan.blockers.contains(&Blocker::Question) {
-        return Err(Error::Refused("choose a console for every folder first".into()));
+        return Err(Error::Refused("answer the questions about the folders first".into()));
     }
     if plan.missing_bytes > 0 {
         let text = format!("the vault's drive needs {} more bytes", plan.missing_bytes);
@@ -498,16 +498,19 @@ impl<'a> Run<'a> {
         let settle =
             Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: game.key() };
         let taken: Vec<_> = (game.media.iter())
-            .filter(|media| self.choices.takes(media.kind) && !self.is_copy(&media.file, existing))
-            .map(|media| {
-                let had = had.get(&media.kind).copied().unwrap_or_default();
-                (media, settle.takes_media(media.kind, had))
+            .map(|media| (media, self.choices.kind(self.source, media)))
+            .filter(|(media, kind)| {
+                self.choices.takes(*kind) && !self.is_copy(&media.file, existing)
+            })
+            .map(|(media, kind)| {
+                let had = had.get(&kind).copied().unwrap_or_default();
+                (media, kind, settle.takes_media(kind, had))
             })
             .collect();
         let mut found = Vec::new();
-        for (picture, is_used) in taken {
+        for (picture, kind, is_used) in taken {
             let copied = if is_used {
-                self.picture(&picture.file, picture.kind, system, name, new)
+                self.picture(&picture.file, kind, system, name, new)
             } else {
                 // Nothing would use a new file, so none is copied. The vault's own counts.
                 match self.known.same(&picture.file, None, self.meter.progress)? {
@@ -527,7 +530,7 @@ impl<'a> Run<'a> {
                 Err(stop) => return Err(stop),
             };
             let source = Some(self.source_id);
-            let mut media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
+            let mut media = NewMedia::named(0, kind, &picture.file.name(), source);
             // A region folder says more than a name.
             media.region = picture.region.clone().or(media.region);
             found.push((media, slot));

@@ -28,6 +28,10 @@ fn products(found: &[Found]) -> Vec<&str> {
 const SIGNATURES: &[(&[&str], &str, &str)] = &[
     (&["Data/Platforms.xml", "Data/Platforms/Orbit.xml"], "launchbox", "Data"),
     (&["library/database.json", "library/games.db"], "playnite", "library"),
+    (&["settings.conf", "collections/", "layouts/", "meta/"], "retrofe", "collections"),
+    (&["HyperSpin.exe", "Databases/", "Media/"], "hyperspin", "Databases"),
+    (&["Media/Sega Genesis/Logos - Game/"], "hyperspin-2", "Media"),
+    (&["settings.conf", "collections/", "layouts/", "start.bat", "exit.bat"], "coinops", "collections"),
     (&["retrobat.ini", "RetroBat.exe", "roms/snes/", "system/version.info"], "retrobat", "roms"),
     (&["system/recalbox.conf", "roms/snes/Orbit.sfc"], "recalbox", "system"),
     (&["roms/snes/gamelist.xml", "roms/snes/gamelist-userdata.ini"], "recalbox", "roms"),
@@ -127,9 +131,58 @@ fn choosing_the_parent_or_a_child_finds_the_same_library() {
         let root = parent.path().join("card");
         add(&root, paths);
         for chosen in [parent.path(), &root.join(child)] {
+            if *product == "hyperspin-2" && chosen != parent.path() {
+                continue;
+            }
             let found = first(chosen);
             assert_eq!((&*found.product, &*found.root), (*product, &*root), "{chosen:?}");
         }
+    }
+}
+
+/// An export to HyperSpin 2 can go to the top of a drive, and a CoinOPS pack can lie there.
+#[test]
+fn an_ordinary_folder_below_the_signs_of_another_product_stays_its_own() {
+    let drive = library(signs_of("hyperspin-2"));
+    add(drive.path(), &["Roms/gba/Orbit.gba"]);
+    for chosen in ["Roms", "Roms/gba"] {
+        let chosen = drive.path().join(chosen);
+        let found = first(&chosen);
+        assert_eq!((&*found.product, &*found.root), ("folders", &*chosen));
+    }
+
+    let pack = ["coinops"].map(str::to_string);
+    for signs in
+        [signs_of("coinops"), &["settings.conf", "collections/", "layouts/", "CoinOPS.txt"]]
+    {
+        let drive = library(signs);
+        add(drive.path(), &["My Games/gba/Orbit.gba", "collections/gba/roms/Orbit.gba"]);
+        let ordinary = drive.path().join("My Games");
+        assert_eq!(first(&ordinary).product, "folders");
+        assert!(!lies_in(&ordinary, &pack));
+        for inside in ["", "collections", "collections/gba/roms", "meta"] {
+            assert!(lies_in(&drive.path().join(inside), &pack), "{inside}");
+        }
+        assert_eq!(first(&drive.path().join("collections")).product, "coinops");
+    }
+}
+
+/// The app takes the first result. ES-DE keeps more details than the others, and nobody can read
+/// HyperSpin 2.
+#[test]
+fn of_two_launchers_in_one_folder_the_one_that_says_more_is_first() {
+    for (better, other) in [
+        ("es-de", "hyperspin"),
+        ("es-de", "retrofe"),
+        ("es-de", "hyperspin-2"),
+        ("retrofe", "hyperspin-2"),
+        ("hyperspin", "hyperspin-2"),
+    ] {
+        let folder = library(signs_of(other));
+        assert_eq!(first(folder.path()).product, other);
+        add(folder.path(), signs_of(better));
+        let found = detect(folder.path());
+        assert_eq!(products(&found), [better, other]);
     }
 }
 

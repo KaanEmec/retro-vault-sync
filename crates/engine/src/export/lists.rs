@@ -104,11 +104,18 @@ pub(super) fn render(
         files_of_plan.iter().map(|file| (file.path.as_str(), file)).collect::<HashMap<_, _>>()
     });
     let same = |ours: &str, theirs: &str| {
-        let ours = by_path.get(ours);
-        ours.is_some_and(|file| is_same(places, file, theirs))
+        // Or with our file of the same name beside it, such as the track of a cue sheet.
+        let beside = ours.rsplit_once('/').zip(theirs.rsplit_once('/'));
+        let beside = beside.map(|((dir, _), (_, name))| format!("{dir}/{name}"));
+        [Some(ours), beside.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|ours| by_path.get(ours).is_some_and(|file| is_same(places, file, theirs)))
     };
+    let is_ours = |path: &str| by_path.get(path).is_some_and(|file| file.state != State::Excluded);
+    let root = places.root();
     let destination =
-        write::Destination { root: places.root(), read: &read, files: &files, same: &same };
+        write::Destination { read: &read, files: &files, same: &same, is_ours: &is_ours, root };
     let (root, command) = (request.root_on_device.as_deref(), request.launch_command.as_deref());
     let mut rendered = match write::render(target, root, command, games, &destination) {
         Ok(rendered) => rendered,
@@ -178,8 +185,13 @@ pub(super) fn settle_folders(
 ) -> Option<Vec<write::Settled>> {
     let read = |path: &str| read(places, path).ok().flatten();
     let files = |folder: &str| names(places, folder).unwrap_or_default();
-    let destination =
-        write::Destination { root: places.root(), read: &read, files: &files, same: &|_, _| false };
+    let destination = write::Destination {
+        root: places.root(),
+        read: &read,
+        files: &files,
+        same: &|_, _| false,
+        is_ours: &|_| false,
+    };
     write::settle_folders(target, &destination, games)
 }
 
@@ -193,8 +205,13 @@ pub(super) fn settle_titles(
 ) -> Vec<Note> {
     let read = |path: &str| read(places, path).ok().flatten();
     let files = |folder: &str| names(places, folder).unwrap_or_default();
-    let destination =
-        write::Destination { root: places.root(), read: &read, files: &files, same: &|_, _| false };
+    let destination = write::Destination {
+        read: &read,
+        files: &files,
+        same: &|_, _| false,
+        is_ours: &|_| false,
+        root: places.root(),
+    };
     write::settle_titles(target, request.root_on_device.as_deref(), &destination, games)
 }
 

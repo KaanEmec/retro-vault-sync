@@ -216,6 +216,7 @@ mod retroarch_family {
             read: &|_| None,
             files: &|_| Vec::new(),
             same: &|_, _| false,
+            is_ours: &|_| false,
         };
         let games = [titled(id, "snes", "otter.sfc", "Otter")];
         render(target(id), root, None, &games, &destination).unwrap_err().to_string()

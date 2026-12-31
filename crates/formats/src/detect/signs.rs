@@ -50,10 +50,12 @@ impl Probe {
         let mut evidence = Vec::new();
         if let Some(volume) = &sign.volume {
             // A drive is shown as a folder with its name, except on Windows.
-            if root.file_name().is_none_or(|name| name != volume.as_str()) {
+            let name = root.file_name().unwrap_or_default().to_string_lossy();
+            // Many folders are called `games`, so a whole name counts in its own case.
+            if name != volume.as_str() && !(volume.contains('*') && fits(volume, &name)) {
                 return false;
             }
-            evidence.push(volume.clone());
+            evidence.push(name.into_owned());
         }
         for pattern in &sign.all {
             match self.find(root, pattern) {
@@ -93,7 +95,7 @@ impl Probe {
 }
 
 /// `*` stands for any part of a name.
-fn fits(pattern: &str, name: &str) -> bool {
+pub(super) fn fits(pattern: &str, name: &str) -> bool {
     let (pattern, name) = (pattern.to_lowercase(), name.to_lowercase());
     let Some((start, rest)) = pattern.split_once('*') else { return pattern == name };
     let Some(mut name) = name.strip_prefix(start) else { return false };

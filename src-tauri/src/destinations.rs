@@ -99,7 +99,11 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         detect::choose(found, |one| !one.targets.is_empty() && Some(&one.root) == root.as_ref())
     });
     let found = found.filter(|(found, _)| found.product != "folders");
-    let is_unsupported = found.as_ref().is_some_and(|(found, _)| found.targets.is_empty());
+    let unsupported = found.as_ref().filter(|(found, _)| found.targets.is_empty());
+    let unsupported = unsupported.map(|(found, _)| {
+        let is_ready_made = rules::all().iter().any(|t| t.never_into.contains(&found.product));
+        if is_ready_made { "ready_made" } else { "unsupported" }
+    });
     let detected = found.and_then(|(found, others)| {
         // The same signs can stand for several systems. This computer's own comes first.
         let targets: Vec<&Target> = found.targets.iter().filter_map(|id| rules::get(id)).collect();
@@ -122,7 +126,7 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         online: drive.is_some(),
         free_bytes: drive.and_then(|drive| drive.space).map(|space| space.free),
         detected,
-        problem: problem.map(problem_name).or(is_unsupported.then_some("unsupported")),
+        problem: problem.map(problem_name).or(unsupported),
         path,
     })
 }
@@ -135,6 +139,7 @@ pub fn problem_name(problem: Problem) -> &'static str {
         Problem::InSource => "in_source",
         Problem::Overlap => "overlap",
         Problem::OtherProgram => "other_program",
+        Problem::ReadyMade => "ready_made",
     }
 }
 

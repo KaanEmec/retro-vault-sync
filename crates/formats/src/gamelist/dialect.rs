@@ -492,7 +492,7 @@ pub(crate) fn players(raw: &str) -> Option<String> {
 
 /// Year, month and day of `YYYYMMDD` with an optional time. A shorter date, or zeros for the
 /// month or day, means that the rest isn't known.
-fn release_date(raw: &str) -> Option<String> {
+pub(crate) fn release_date(raw: &str) -> Option<String> {
     let date = raw.split('T').next()?;
     if !matches!(date.len(), 4 | 6 | 8) || !date.bytes().all(|b| b.is_ascii_digit()) {
         return None;

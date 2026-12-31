@@ -78,6 +78,8 @@ pub struct ImportChoices {
     pub rest: BTreeMap<String, CompareAnswer>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub limit: Option<ImportLimit>,
+    /// What the pictures of a numbered artwork folder show, by the folder's id.
+    pub artwork: BTreeMap<String, MediaType>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -148,6 +150,7 @@ impl ImportChoices {
             answers: Vec::new(),
             rest: BTreeMap::new(),
             limit: None,
+            artwork: remembered.artwork,
         }
     }
 
@@ -213,6 +216,7 @@ impl ImportChoices {
             left_out: self.left_out.clone(),
             // From what Check matches showed, when the import starts.
             same_files: BTreeSet::new(),
+            artwork: self.artwork.clone(),
         })
     }
 }
@@ -243,6 +247,7 @@ pub struct ImportPlan {
     pub left_out_games: usize,
     pub restored_files: usize,
     pub media: Vec<engine_import::plan::MediaTotal>,
+    pub artwork: Vec<engine_import::plan::PlannedArtwork>,
     pub system_files: Vec<String>,
     pub settings: Vec<String>,
     pub excluded: Vec<engine_import::plan::Excluded>,
@@ -573,6 +578,7 @@ fn plan(
         left_out_games: plan.left_out_games,
         restored_files: plan.restored.len(),
         media: plan.media,
+        artwork: plan.artwork,
         system_files: names(plan.system_files),
         settings: names(plan.settings),
         excluded: plan.excluded,

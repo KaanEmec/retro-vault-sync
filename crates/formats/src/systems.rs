@@ -131,6 +131,13 @@ pub fn recognised_folders() -> impl Iterator<Item = &'static Folder> {
     SETS.iter().flat_map(|set| set.iter())
 }
 
+/// The file types that start games of a console, for any launcher that the app recognises.
+pub(crate) fn game_types(system: &str) -> HashSet<&'static str> {
+    let folders = recognised_folders().filter(|folder| folder.system == system);
+    let types = folders.flat_map(|folder| &folder.extensions);
+    types.map(|kind| kind.trim_start_matches('.')).collect()
+}
+
 impl FolderSet {
     /// None means that the launcher doesn't support the console.
     pub fn for_system(&self, id: &str) -> Option<&Folder> {
@@ -203,9 +210,9 @@ impl Folder {
             })
     }
 
-    /// The names in older versions, without the versions.
+    /// The names in older versions, without the versions, and those that people use.
     pub fn former_names(&self) -> impl Iterator<Item = &'static str> {
-        self.former.iter().filter_map(|name| name.split(' ').next())
+        self.former.iter().filter_map(|name| name.split(" before ").next())
     }
 
     /// The name that a version of the launcher uses, such as `8.3.0`.
@@ -254,7 +261,7 @@ macro_rules! tables {
         [$(($name, $exact_case, include_str!(concat!("../../../data/folders/", $name, ".tsv")))),*]
     };
 }
-static TABLES: [(&str, bool, &str); 40] = tables![
+static TABLES: [(&str, bool, &str); 42] = tables![
     "vault" false,
     "es-de-windows" true,
     "es-de-macos" true,
@@ -289,6 +296,8 @@ static TABLES: [(&str, bool, &str); 40] = tables![
     "anbernic-stock" false,
     "garlicos" false,
     "muos" false,
+    "hyperspin" false,
+    "retrofe" false,
     "launchbox" false,
     "openemu" false,
     "lemuroid" false,

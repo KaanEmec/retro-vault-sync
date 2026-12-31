@@ -2,6 +2,7 @@
 //! by being there. `cargo test -p formats all_targets -- --nocapture` prints a line for each.
 
 use formats::gamelist::{self, Dialect};
+use formats::hyperspin;
 use formats::model::{ExportGame, Field, Rendered};
 use formats::rules::{self, DiscLayout, Target, Writer};
 use formats::write::{Destination, media_place, place, render};
@@ -95,6 +96,12 @@ fn device(target: &Target, games: &[ExportGame]) -> Files {
     for game in games {
         for list in target.lists.iter().map(|list| place(target, list, game)).take(1) {
             match list.rsplit_once('.') {
+                Some((_, "xml"))
+                    if matches!(target.writer, Writer::Hyperspin | Writer::Retrofe) =>
+                {
+                    let game = "<game name=\"mine\"><description>Mine</description></game>";
+                    add(&list, &format!("<menu>\n  {game}\n</menu>"))
+                }
                 _ if target.writer == Writer::Launchbox => add(
                     &list,
                     r"<LaunchBox><Game><ApplicationPath>mine.zip</ApplicationPath><ID>1</ID><Title>Mine</Title><Shelf>mine</Shelf></Game></LaunchBox>",
@@ -125,8 +132,13 @@ fn export(target: &Target, root: &str, games: &[ExportGame], files: &Files) -> R
             |path: &String| path.strip_prefix(folder)?.strip_prefix('/').map(str::to_string);
         files.keys().filter_map(below).filter(|name| !name.contains('/')).collect()
     };
-    let destination =
-        Destination { root: Path::new(""), read: &read, files: &names, same: &|_, _| false };
+    let destination = Destination {
+        root: Path::new(""),
+        read: &read,
+        files: &names,
+        same: &|_, _| false,
+        is_ours: &|_| false,
+    };
     // Targets that start games themselves need a command. The others ignore it.
     let command = "/usr/bin/retroarch -L {core} {file}";
     render(target, Some(root), Some(command), games, &destination).unwrap()
@@ -143,6 +155,10 @@ fn listed(target: &Target, root: &str, files: &Files, game: &ExportGame) -> Vec<
         Writer::Gamelist | Writer::ImgsFolder => {
             let list = gamelist::read(bytes, Dialect::of(&target.product)).unwrap();
             list.entries.into_iter().map(|entry| entry.file).collect()
+        }
+        Writer::Hyperspin | Writer::Retrofe => {
+            let entries = hyperspin::read(bytes).unwrap().entries;
+            entries.into_iter().map(|entry| entry.name).collect()
         }
         Writer::Playlist => {
             let start = format!("{root}/{roms}/");
@@ -254,6 +270,7 @@ fn broken_promise(target: &Target) -> Option<String> {
                 };
                 (name, !title.is_empty() && titled)
             }
+            Writer::Hyperspin | Writer::Retrofe => (entry.rsplit_once('.').unwrap().0, true),
             // The type of the file isn't in the list.
             Writer::AttractMode => (paths::file_stem(entry), true),
             _ => (entry, !target.lists.is_empty()),

@@ -241,21 +241,15 @@ pub fn taken_by_name(home: &Path, product: &str) -> Option<(String, PathBuf)> {
 }
 
 /// Finds folders that the settings of another computer may name.
-struct Places<'a> {
-    found: &'a Found,
+pub(in crate::read) struct Places<'a> {
+    pub found: &'a Found,
     /// What `~` stands for.
-    home: &'a Path,
+    pub home: &'a Path,
 }
 
 impl Places<'_> {
-    fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
-        self.known(configured).ok_or_else(|| ReadError::FolderMissing {
-            holds,
-            configured: configured.into(),
-            suggestion: self.suggestion(configured),
-            link_to: None,
-            games: None,
-        })
+    pub fn locate(&self, holds: &'static str, configured: &str) -> Result<PathBuf, ReadError> {
+        self.known(configured).ok_or_else(|| self.question(holds, configured))
     }
 
     /// Artwork can be left out: an empty path is the answer for that.
@@ -266,14 +260,29 @@ impl Places<'_> {
         self.locate("artwork", configured).map(Some)
     }
 
-    fn known(&self, configured: &str) -> Option<PathBuf> {
-        let moved = &self.found.moved;
-        let answers = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
+    pub fn known(&self, configured: &str) -> Option<PathBuf> {
         let as_written = Some(expand(self.home, configured))
             .filter(|folder| !super::super::is_on_foreign_server(self.found, folder));
-        first_folder(moved.get(configured).cloned())
+        first_folder(self.found.moved.get(configured).cloned())
             .or_else(|| first_folder(as_written))
-            .or_else(|| first_folder(answers))
+            .or_else(|| self.answered(configured))
+    }
+
+    /// Where the person's answers lead, without a look at the configured folder itself.
+    pub fn answered(&self, configured: &str) -> Option<PathBuf> {
+        let moved = &self.found.moved;
+        let carried = moved.iter().filter_map(|(old, new)| carry(old, new, configured));
+        first_folder(moved.get(configured).cloned().into_iter().chain(carried))
+    }
+
+    pub fn question(&self, holds: &'static str, configured: &str) -> ReadError {
+        ReadError::FolderMissing {
+            holds,
+            configured: configured.into(),
+            suggestion: self.suggestion(configured),
+            link_to: None,
+            games: None,
+        }
     }
 
     /// The longest end of the path that leads to a folder near the library.

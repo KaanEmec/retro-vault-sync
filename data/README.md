@@ -65,7 +65,7 @@ Only `system` (an id from `systems.tsv`), `folder` and one of `default_emulator`
 | `arcade_set` | The arcade set the emulator needs, such as `fbneo` |
 | `artwork`, `catalogue` | Artwork folder if it has another name, and the muOS catalogue name |
 | `emulator_note` | Needed when `default_emulator` is empty: why, or that it isn't known |
-| `former` | Names of the folder in older versions, such as `gw before 8.4.1`. Imports read them, and an export uses such a folder when the new one isn't there |
+| `former` | Names of the folder in older versions, such as `gw before 8.4.1`, or other names that people give the same console, such as `Sega Mega Drive`. Imports read them, and an export uses such a folder when the usual one isn't there |
 | `note` | Needed when two consoles share a folder: all but one of them say why |
 
 A table has more than ten consoles. The larger tables here are built by `build/systems.py`; a table you write by hand stays as you wrote it.
@@ -105,8 +105,9 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 
 | Key | Meaning |
 | --- | --- |
-| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `pegasus`, `attract-mode`, `launchbox` or `folders` |
+| `writer` | `gamelist`, `playlist`, `imgs-folder`, `minui`, `muos`, `steam-rom-manager`, `hyperspin`, `retrofe`, `pegasus`, `attract-mode`, `launchbox` or `folders` |
 | `roms.path` | Console folder for games. `roms.discs` says how a game with several discs is placed. With `roms.or_in_root` the console folders can lie in the root when the folder above them is missing. `roms.name_from_database` means that the launcher finds artwork by itself, so the export offers the names of the game database |
+| `own_names` | Each person names the consoles, as in HyperSpin. An export then looks for the name of a console among the lists and pictures too, not only among the games |
 | `lists` | Places of the game list. The first one that exists is updated, otherwise the first is created |
 | `system_list` | A last place for the list, below `/` of a device whose home folder is the export root. It is read, never written |
 | `folder_lists` | Files in which the launcher keeps the folders it searches, one whole path on each line. The first one whose folder has the launcher's settings gets our console folders, and its other lines stay |
@@ -122,10 +123,11 @@ A row without `system` makes the app ask the person. `cargo test -p formats laun
 | `delete`, `create` | Caches to delete, and empty files the target needs |
 | `close`, `before` | Programs the app checks for, and what only the person can do first |
 | `never_inside` | Signs of another program's own folder, such as Steam's `config/loginusers.vdf`. The export refuses a folder that has one or lies below one |
+| `never_into` | Products from `products.toml` that only change as a whole, such as a CoinOPS pack. The export refuses a folder that holds one or lies in one |
 | `most_games` | More games than the launcher handles well. The plan says so above it |
 | `steps`, `list_steps`, `help` | What is left to do on the device, what is left only after a list changed, three at most together, and tips for games that don't show up |
 | `file_systems` | What the card may have: `FAT32`, `exFAT`, `NTFS`, `ext4`, `btrfs`. Leave out for any |
-| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name, `version_file` names the version. With `since` and `before` the sign doesn't fit a version outside that range, when the file names one |
+| `detect` | Signs of the target. One complete sign is enough: all paths in `all` exist and none in `none`. `contains` asks for text in a file, `volume` for the drive's name or, with a `*`, the name of the root folder, `version_file` names the version. With `since` and `before` the sign doesn't fit a version outside that range, when the file names one |
 
 ## Paths
 

@@ -6,6 +6,8 @@
 # places  more folders below the root that belong to the product, besides those in its signs and
 #         rule file. Without either, everything below the root does
 # weak    only counts when no other product was recognised, unless a sign with `strong = true` fits
+# not_from_below  a folder in it that a person chooses is read by itself. For a product that can't
+#         be read, whose signs could stand at the top of a drive
 
 [[product]]
 id = "playnite"
@@ -222,6 +224,37 @@ all = ["config/loginusers.vdf"]
 id = "romm"
 name = "RomM"
 
+# A ready-made pack that is built on RetroFE. No list of the files of a real pack was found. RetroFE
+# runs start.bat and exit.bat for CoinOPS only, and the other two signs go by the name.
+[[product]]
+id = "coinops"
+name = "CoinOPS"
+places = ["meta"]
+
+[[product.sign]]
+volume = "*coinops*"
+all = ["settings.conf", "collections", "layouts"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "*coinops*"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts", "start.bat", "exit.bat"]
+
+[[product]]
+id = "retrofe"
+name = "RetroFE"
+inside = ["coinops"]
+
+[[product.sign]]
+all = ["settings.conf", "collections", "layouts"]
+
+# Its rule file has the signs. A folder that holds ES-DE too is read as ES-DE, whose lists say more.
+[[product]]
+id = "hyperspin"
+name = "HyperSpin"
+sign = []
+
 [[product]]
 id = "es-de-roms"
 name = "ES-DE games folder without its settings"
@@ -294,6 +327,13 @@ all = ["retroarch.cfg", "playlists/*.lpl"]
 [[product]]
 id = "ludo"
 name = "Ludo"
+
+# Its rule file has the signs. It can't be read, so whatever else a folder holds goes first.
+[[product]]
+id = "hyperspin-2"
+name = "HyperSpin 2"
+not_from_below = true
+sign = []
 
 # Copied out of some product. The root is the folder that holds the console folders, or a
 # single console folder.

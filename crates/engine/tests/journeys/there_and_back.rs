@@ -2,6 +2,7 @@ use crate::support::*;
 use engine::catalog::edits::Edit;
 use engine::catalog::releases::Release;
 use engine::export::report::LossKind;
+use engine::import::{Choices, Goal, Source, plan};
 use engine::vault::Vault;
 use fixtures::{Snapshot, png, rom, tree};
 use formats::detect::detect;
@@ -131,6 +132,8 @@ fn device_files(target: &Target) -> &'static [&'static str] {
         "minui" => &[".system/rg35xx/paks/"],
         "nextui" => &[".userdata/shared/game_logs.sqlite"],
         "muos" => &["MUOS/info/catalogue/"],
+        "hyperspin" => &["HyperSpin.exe", "Databases/", "Media/"],
+        "retrofe" => &["settings.conf", "collections/", "layouts/"],
         "lakka" => &["savefiles/", "savestates/", "remappings/"],
         "ludo" => &[".local/share/ludo/playlists/"],
         "pegasus" if target.id == "pegasus" => &[".config/pegasus-frontend/settings.txt"],
@@ -229,7 +232,7 @@ fn there_and_back(vault: &Vault, target: &str) {
     // ArkOS and dArkOS look the same.
     let is_known = detect(card).iter().any(|found| found.product == target.product);
     assert!(is_known, "{id} isn't recognised");
-    let came = import(&other, &source);
+    let came = import_with(&other, &source, &answers(target, &source));
     assert_eq!((came.questions, came.saves), (0, None), "{id}");
     assert!(before.diff(&Snapshot::take(card)).is_empty(), "{id}: the card changed");
 
@@ -281,6 +284,14 @@ fn there_and_back(vault: &Vault, target: &str) {
         let there = arrived[&example.title].get(&loss.field.unwrap());
         assert_eq!(there, Some(&example.destination), "{id}: {}", loss.text());
     }
+}
+
+/// What the slots of the target hold, for a source that can't say it itself.
+fn answers(target: &Target, source: &Source) -> Choices {
+    let plan = plan(source, &Choices::default(), &Goal::default()).unwrap();
+    let kind = |name: &str| target.media.iter().find(|slot| slot.name == name).unwrap().from[0];
+    let artwork = plan.artwork.iter().map(|folder| (folder.id.clone(), kind(&folder.name)));
+    Choices { artwork: artwork.collect(), ..Choices::default() }
 }
 
 /// Side by side, because every target means writing and reading a whole library.
@@ -335,6 +346,7 @@ const HANDHELDS: [&str; 9] = [
     "garlicos",
     "anbernic-stock",
 ];
+const CABINETS: [&str; 2] = ["hyperspin", "retrofe"];
 const MINUI_AND_MUOS: [&str; 6] = ["minui", "nextui", "myminui", "pakui", "muos", "cannoli"];
 const DESKTOP: [&str; 2] = ["attract-mode", "attract-mode-plus"];
 const RETROARCH: [&str; 7] = [
@@ -368,6 +380,11 @@ fn handhelds_lose_only_what_the_report_names() {
 fn the_minui_family_muos_and_plain_folders_lose_only_what_the_report_names() {
     all_there_and_back(&MINUI_AND_MUOS);
     all_there_and_back(&["folders"]);
+}
+
+#[test]
+fn cabinet_launchers_lose_only_what_the_report_names() {
+    all_there_and_back(&CABINETS);
 }
 
 #[test]
@@ -405,6 +422,7 @@ fn every_target_is_read_back_or_has_no_reader_yet() {
         &HANDHELDS,
         &MINUI_AND_MUOS,
         &RETROARCH,
+        &CABINETS,
         &DESKTOP,
         &PEGASUS,
     ];

@@ -6,10 +6,12 @@
 mod attract;
 mod emulator;
 mod handheld;
+mod hyperspin;
 mod kept;
 mod launchbox;
 mod pegasus;
 mod place;
+mod retrofe;
 mod steam;
 #[cfg(test)]
 mod tests;
@@ -19,6 +21,7 @@ pub(crate) use place::shown;
 pub use place::{media_place, place, start_of};
 
 use crate::gamelist::{self, Dialect};
+use crate::hyperspin::add_names;
 use crate::model::{ExportGame, Field, Note, Rendered};
 use crate::paths::file_name;
 use crate::playlist::{self, is_windows};
@@ -38,6 +41,8 @@ pub struct Destination<'a> {
     /// Whether the file that the export puts at the first path has the same bytes as the one
     /// that is at the second. False when nobody can say.
     pub same: &'a dyn Fn(&str, &str) -> bool,
+    /// Whether the export itself writes a file.
+    pub is_ours: &'a dyn Fn(&str) -> bool,
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -62,9 +67,11 @@ pub enum WriteError {
 /// `launch_command` is the person's command that starts a game, for a target that needs one.
 ///
 /// Codes of the notes: `display-missing`, `emulator-left-out`, `kept-line`, `listed-twice`,
-/// `no-emulator`, `not-started`, `other-collection`, `other-file`, `other-list`, `other-path`,
-/// `own-command`, `part-of-game`, `same-file-name`, `settings-file-missing`, `several-platforms`,
-/// `shared-entry`, `shared-picture`, `shared-title`, `title-kept`, `title-shortened`,
+/// `no-emulator`, `not-started`, `other-collection`, `other-file`, `other-folder`, `other-game`,
+/// `other-list`, `other-path`, `own-command`, `own-menu`, `part-of-game`, `renamed-console`,
+/// `same-file-name`, `settings-file-missing`, `several-platforms`, `shared-entry`,
+/// `shared-name`, `shared-picture`, `shared-title`, `title-kept`, `title-shortened`,
+/// `unlisted-name`,
 /// `unused-user-data`, `value-left-out`.
 pub fn render(
     target: &Target,
@@ -108,6 +115,14 @@ pub fn render(
             let command = command.expect("made above for this writer");
             steam::list(&mut out, &root, &command, &games);
         }
+        Writer::Hyperspin => folders.for_each(|games| {
+            let is_elsewhere = out.note_other_games_folder(games[0]);
+            let games = out.hyperspin(games, is_elsewhere);
+            if let Some((path, names)) = out.flagged(&games, Field::Favorite) {
+                out.add_names(path, &names);
+            }
+        }),
+        Writer::Retrofe => folders.for_each(|games| retrofe::collection(&mut out, games)),
         Writer::Launchbox => launchbox::lists(&mut out, &games),
         Writer::AttractMode => {
             folders.for_each(|games| attract::console(&mut out, &root, command.as_ref(), games))
@@ -363,6 +378,26 @@ impl<'a> Output<'a> {
         match playlist::render(self.target, root, folder, &name, games, old.as_deref()) {
             Ok(list) => self.put(path, list),
             Err(_) => self.leave_alone(path),
+        }
+    }
+
+    /// The list for a flag, such as `favorites.txt`, and the names of the games that have it.
+    fn flagged<'b>(&self, games: &[&'b ExportGame], flag: Field) -> Option<(String, Vec<&'b str>)> {
+        let target = self.target;
+        let path = target.field(flag).and_then(|rule| rule.file.as_ref())?;
+        let is_set =
+            |game: &&&'b ExportGame| game.fields.get(&flag).is_some_and(|value| value == "true");
+        let names = games.iter().filter(is_set).map(|game| shown(target, &game.entry).stem);
+        Some((place(target, path, games.first()?), names.collect()))
+    }
+
+    fn add_names(&mut self, path: String, names: &[&str]) {
+        if names.is_empty() {
+            return;
+        }
+        match add_names(&self.read(&path).unwrap_or_default(), names) {
+            Some(list) => self.put(path, list),
+            None => self.leave_alone(path),
         }
     }
 

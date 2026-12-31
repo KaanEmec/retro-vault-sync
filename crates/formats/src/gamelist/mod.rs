@@ -12,7 +12,7 @@ mod user_data;
 pub(crate) mod xml;
 
 pub use dialect::Dialect;
-pub(crate) use dialect::players;
+pub(crate) use dialect::{players, release_date};
 pub use merge::{render, with_pending_edits};
 pub use user_data::{UserData, read_user_data, render_user_data, with_user_data};
 pub(crate) use user_data::{below_folder, has_no_form, user_data_file};
@@ -30,10 +30,12 @@ pub enum ListError {
     Broken { line: usize, problem: String },
     #[error("there is no <gameList> in it")]
     NoList,
+    #[error("there is no <menu> in it")]
+    NoMenu,
 }
 
 impl ListError {
-    fn broken(text: &str, at: usize, problem: &dyn std::fmt::Display) -> ListError {
+    pub(crate) fn broken(text: &str, at: usize, problem: &dyn std::fmt::Display) -> ListError {
         let before = &text.as_bytes()[..at.min(text.len())];
         let line = 1 + before.iter().filter(|b| **b == b'\n').count();
         ListError::Broken { line, problem: problem.to_string() }

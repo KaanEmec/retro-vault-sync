@@ -1,0 +1,57 @@
+# The export root is the HyperSpin folder that holds Media, by default C:\ProgramData\HyperSpin or ~/HyperSpin.
+# HyperHQ keeps the library in a private database, main.hsdata, which is never opened. So there is no list to write.
+# Pictures go into its folders for overrides, which win over what it downloads. On Linux their case matters.
+id = "hyperspin-2"
+name = "HyperSpin 2"
+product = "hyperspin-2"
+writer = "folders"
+runs_on = ["windows", "linux"]
+version = "2.0.336"
+sources = [
+  "https://docs.hyperspin-fe.com/docs/hyperhq/media-overrides",
+  "https://docs.hyperspin-fe.com/docs/hyperhq/adding-and-importing-systems",
+  "https://docs.hyperspin-fe.com/docs/hyperhq/data-and-reinstall",
+]
+folders = "hyperspin"
+own_names = true
+steps = [
+  "In HyperHQ, open Settings > Library > Auto Import, pick the folder Roms and look over the consoles it found.",
+  "Refresh the games of consoles that HyperHQ already has.",
+  "Refresh the media of each console, so that HyperHQ takes the new pictures.",
+]
+help = [
+  "HyperHQ names the games itself. It takes no titles or other details from files, so those stay in the vault.",
+  "A console with another name in HyperHQ needs its folder in Media under that name.",
+  "Leave Search Subfolders off. The folders in Roms hold the discs of games with a playlist.",
+]
+not_established = [
+  "Which folder names Auto Import recognises. The names are those that HyperSpin 1 and RocketLauncher use.",
+  "Which picture types HyperSpin 2 reads besides PNG.",
+]
+
+media = [
+  { name = "Logos - Game", from = ["logo"], path = "Media/{folder}/Logos - Game/{stem}.png", formats = ["png"] },
+  { name = "Boxes - 2D", from = ["cover"], path = "Media/{folder}/Boxes - 2D/{stem}.png", formats = ["png"] },
+  { name = "Snaps - Gameplay", from = ["screenshot"], path = "Media/{folder}/Snaps - Gameplay/{stem}.png", formats = ["png"] },
+  { name = "Backgrounds - Game", from = ["fanart"], path = "Media/{folder}/Backgrounds - Game/{stem}.png", formats = ["png"] },
+  { name = "Marquees - Game", from = ["marquee"], path = "Media/{folder}/Marquees - Game/{stem}.png", formats = ["png"] },
+  { name = "Video Snaps", from = ["video"], path = "Media/{folder}/Video Snaps/{stem}.mp4", formats = ["mp4"] },
+]
+media_not_kept = [
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "title_screen",
+  "mix",
+  "bezel",
+  "map",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "Roms/{folder}"
+subfolders = false
+
+[[detect]]
+all = ["Media/*/Logos - Game"]

@@ -88,7 +88,7 @@ pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Pic
 
 /// One that the reader found, but not a game for it.
 pub(super) fn unsure(media: &SourceMedia) -> Option<Picture> {
-    Some(Picture::of(listed_media(media)?.file, media.kind, false))
+    Some(Picture::of(listed_media(media, &[])?.file, media.kind, false))
 }
 
 impl Picture {
@@ -145,7 +145,8 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
-                games[game].media.push(FoundMedia { file: picture.file, kind, region: None });
+                let (region, unnamed) = (None, None);
+                games[game].media.push(FoundMedia { file: picture.file, kind, region, unnamed });
             }
         }
     }

@@ -63,7 +63,9 @@ fn the_window_must_send_every_choice_and_nothing_else() {
     let plan = desk.scan("source");
     let sent = to_value(&plan.choices).unwrap();
     // Nothing is left out because it is empty.
-    for name in ["picked", "leftOut", "matched", "notSame", "answers", "rest", "limit", "kinds"] {
+    for name in
+        ["picked", "leftOut", "matched", "notSame", "answers", "rest", "limit", "kinds", "artwork"]
+    {
         assert!(sent.get(name).is_some(), "{name} is missing in {sent}");
     }
     assert!(serde_json::from_value::<ImportChoices>(sent.clone()).is_ok());
@@ -93,6 +95,33 @@ fn the_window_must_send_every_choice_and_nothing_else() {
     assert!(error.message.contains("posters"), "{error:?}");
     let part = ImportChoices { route: Route::Part, ..plan.choices.clone() };
     assert!(plan_import(&desk.app, plan.scan_id, part).is_err());
+}
+
+#[test]
+fn numbered_artwork_waits_for_an_answer_and_the_next_scan_knows_it() {
+    let desk = Desk::with_games();
+    let gba = "Nintendo Game Boy Advance";
+    let list = "<menu><game name=\"Moss\"><description>Moss</description></game></menu>";
+    tree(
+        &desk.path("HyperSpin"),
+        &[
+            ("HyperSpin.exe", b""),
+            ("Databases/Main Menu/Main Menu.xml", b"<menu></menu>"),
+            (&format!("Databases/{gba}/{gba}.xml"), list.as_bytes()),
+            (&format!("Roms/{gba}/Moss.gba"), &rom::gba(31)),
+            (&format!("Media/{gba}/Images/Artwork2/Moss.png"), &png(80, 60, [5, 6, 7])),
+        ],
+    );
+    let plan = desk.scan("HyperSpin");
+    assert_eq!(plan.blockers, ["question"]);
+    assert_eq!(plan.artwork[0].examples[0].game, "Moss");
+    let artwork = [(plan.artwork[0].id.clone(), formats::model::MediaType::PhysicalMedia)].into();
+    let choices = ImportChoices { artwork, ..plan.choices.clone() };
+    assert!(
+        plan_import(&desk.app, plan.scan_id.clone(), choices.clone()).unwrap().blockers.is_empty()
+    );
+    run(&desk, &plan, choices.clone());
+    assert_eq!(desk.scan("HyperSpin").choices.artwork, choices.artwork);
 }
 
 #[test]

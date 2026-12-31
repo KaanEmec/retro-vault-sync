@@ -42,7 +42,13 @@ fn export(
         Some(root),
         command,
         games,
-        &Destination { root: Path::new(""), read: &read, files: &names, same: &|_, _| false },
+        &Destination {
+            root: Path::new(""),
+            read: &read,
+            files: &names,
+            same: &|_, _| false,
+            is_ours: &|_| false,
+        },
     )
 }
 

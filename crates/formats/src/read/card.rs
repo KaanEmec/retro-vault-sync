@@ -108,7 +108,7 @@ pub(super) fn child(folder: &Path, name: &str) -> Option<PathBuf> {
     near
 }
 
-pub(super) fn below(root: &Path, path: &str) -> Option<PathBuf> {
+pub(crate) fn below(root: &Path, path: &str) -> Option<PathBuf> {
     path.split('/').try_fold(root.to_path_buf(), |folder, name| child(&folder, name))
 }
 
@@ -258,6 +258,11 @@ impl Art {
         for (_, key, path) in found {
             self.0.entry(key).or_insert(path);
         }
+    }
+
+    /// The paths without type, in lower case.
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
     }
 
     pub fn get(&self, key: &str) -> Option<&Path> {

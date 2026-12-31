@@ -21,6 +21,7 @@ use formats::arcade::{SetList, has_sets};
 use formats::detect::Found;
 use formats::model::{
     Field, Fields, MediaType, Note, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
+    UnnamedArtwork,
 };
 use formats::names;
 use formats::paths::{extension, file_name, join, parent};
@@ -140,7 +141,10 @@ pub(super) struct FoundPart {
 #[derive(Debug, Clone)]
 pub(super) struct FoundMedia {
     pub file: SourceFile,
+    /// As the source has it. [`super::Choices::kind`] is what the picture comes in as.
     pub kind: MediaType,
+    /// The folder that the person is asked about, by its position in `library.unnamed`.
+    pub unnamed: Option<usize>,
     /// The region the source files it under. Otherwise its name may say one.
     pub region: Option<String>,
 }
@@ -428,7 +432,11 @@ impl Source {
             is_folder: false,
             entries: vec![entry.clone()],
             parts: vec![part],
-            media: entry.media.iter().filter_map(listed_media).collect(),
+            media: entry
+                .media
+                .iter()
+                .filter_map(|media| listed_media(media, &self.library.unnamed))
+                .collect(),
             arcade: None,
             needs: Vec::new(),
         });
@@ -500,7 +508,8 @@ impl Source {
         parts.retain(|part| seen.insert(part.name.clone()));
         let mut media = Vec::new();
         for entry in &entries {
-            for picture in entry.media.iter().filter_map(listed_media) {
+            let unnamed = &self.library.unnamed;
+            for picture in entry.media.iter().filter_map(|media| listed_media(media, unnamed)) {
                 // The discs of a game often name the same cover.
                 if !media.iter().any(|m: &FoundMedia| m.file.path == picture.file.path) {
                     media.push(picture);
@@ -685,7 +694,7 @@ pub(super) fn source_file(scan: &Scan, file: &FoundFile) -> SourceFile {
 }
 
 /// A picture that the source names itself. One that isn't there is skipped.
-pub(super) fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
+pub(super) fn listed_media(media: &SourceMedia, unnamed: &[UnnamedArtwork]) -> Option<FoundMedia> {
     let about = std::fs::metadata(&media.path).ok().filter(|about| about.is_file())?;
     pictures::listed_type(&media.path)?;
     let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
@@ -693,6 +702,7 @@ pub(super) fn listed_media(media: &SourceMedia) -> Option<FoundMedia> {
         file: SourceFile { path: media.path.clone(), size: about.len(), modified },
         kind: media.kind,
         region: media.region.clone(),
+        unnamed: unnamed.iter().position(|folder| media.path.starts_with(&folder.path)),
     })
 }
 

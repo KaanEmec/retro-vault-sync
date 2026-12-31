@@ -238,8 +238,12 @@ pub(super) fn settle(
     notices: &mut Vec<Notice>,
 ) {
     let root = places.root();
-    let above = target.roms.path.strip_suffix("{folder}");
-    let there = above.map(|above| folders_in(&places.join(above))).unwrap_or_default();
+    // The launcher shows the console of a list, wherever its games and pictures are.
+    let others = target.lists.iter().chain(target.media.iter().map(|slot| &slot.path));
+    let above: BTreeSet<&str> =
+        others.filter(|_| target.own_names).filter_map(|path| above_console(path)).collect();
+    let above = above.into_iter().chain(above_console(&target.roms.path));
+    let there: Vec<_> = above.map(|above| folders_in(&places.join(above))).collect();
     let server = server_layout(root, &target.product).and_then(Result::ok);
     let mut known: HashMap<String, Console> = HashMap::new();
     let mut links: HashMap<String, Option<PathBuf>> = HashMap::new();
@@ -262,8 +266,13 @@ pub(super) fn settle(
         let console = known.entry(name).or_insert_with_key(|name| {
             let there = match (&own, &server) {
                 (Some(_), _) => Some(name.clone()),
-                (None, Some(server)) => server.console_folder(usual, &there),
-                (None, None) => name_there(target, usual, &there, rules).map(String::from),
+                (None, Some(server)) => {
+                    server.console_folder(usual, there.first().map_or(&[], Vec::as_slice))
+                }
+                (None, None) => there
+                    .iter()
+                    .find_map(|there| name_there(target, usual, there, rules))
+                    .map(String::from),
             };
             if let Some(there) = there {
                 listed.folder = there;
@@ -329,6 +338,11 @@ pub(super) fn settle(
         place,
         choose: None,
     }));
+}
+
+/// The folder that holds the folders of the consoles.
+fn above_console(path: &str) -> Option<&str> {
+    path.split_once("{folder}").map(|(above, _)| above).filter(|above| above.ends_with('/'))
 }
 
 /// Names of the folders directly in this one.

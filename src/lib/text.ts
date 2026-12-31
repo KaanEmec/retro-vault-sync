@@ -749,6 +749,10 @@ export const text = {
     folderExamples: (games: number, ...examples: string[]) =>
       `${count(games, 'game')}, for example ${examples.join(', ')}`,
     foundBy: (reason: string) => `Found: ${reason}`,
+    artworkQuestion: (name: string, folder: string) => `What does ${name} of “${folder}” show?`,
+    artworkFiles: (files: number) => `${count(files, 'picture')}. Your answer is for all of them.`,
+    kindOf: (name: string, folder: string) => `Kind of ${name} of ${folder}`,
+    chooseArtwork: 'Choose a kind',
     use: (system: string) => `Use ${system}`,
     systemOf: (folder: string) => `System of ${folder}`,
     chooseSystem: 'Choose a system',
@@ -803,7 +807,7 @@ export const text = {
     chooseVault: 'Choose vault folder',
     otherVault: 'Choose another folder',
     blocked: {
-      question: 'Choose a system for each folder, or leave it out.',
+      question: 'Answer the questions about your folders first.',
       no_vault: 'Choose a folder for your vault first.',
       busy: 'Another copy is still running. Start this one when it is finished.',
       nothing_new: 'There is nothing to import.',
@@ -1155,6 +1159,7 @@ export const text = {
       in_source: 'Games were imported from this folder',
       overlap: 'This folder is already in use',
       other_program: 'This folder belongs to another program',
+      ready_made: 'This is a ready-made pack',
       not_prepared: 'This card is not set up yet',
       unsupported: 'This library cannot be written yet',
     } satisfies Record<DestinationProblem, string>,
@@ -1165,6 +1170,8 @@ export const text = {
       overlap: 'Another part of this export goes there. Choose a folder of its own.',
       other_program:
         'Steam and similar programs change their own folders alone. Choose a folder outside.',
+      ready_made:
+        'The layouts of such a pack depend on exactly the files that it has. Choose a RetroFE of your own.',
       not_prepared:
         'Start the handheld once with this card, so that it creates its folders. Then connect the card again.',
       unsupported: 'Choose another location. Nothing here was changed.',

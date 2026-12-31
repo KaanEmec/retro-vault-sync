@@ -4,8 +4,10 @@ mod attract;
 mod desktop;
 mod emulationstation;
 mod handhelds;
+mod hyperspin;
 mod pegasus;
 mod recalbox_write;
+mod retrofe;
 
 use super::*;
 use crate::model::{MediaType, Moved};
@@ -32,7 +34,13 @@ impl Card {
             root,
             None,
             games,
-            &Destination { root: Path::new(""), read: &read, files: &files, same: &|_, _| false },
+            &Destination {
+                root: Path::new(""),
+                read: &read,
+                files: &files,
+                same: &|_, _| false,
+                is_ours: &|_| false,
+            },
         )
         .unwrap()
     }

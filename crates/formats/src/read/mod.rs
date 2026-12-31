@@ -10,6 +10,7 @@ pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
+pub(crate) mod hyperspin;
 pub mod launchbox;
 pub mod lutris;
 pub mod minui;
@@ -17,6 +18,7 @@ pub mod muos;
 pub mod openemu;
 pub mod pegasus;
 pub mod retroarch;
+mod retrofe;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
@@ -70,6 +72,8 @@ fn reader(product: &str) -> Option<Reader> {
         | "anbernic-stock" | "garlicos" => handheld::read,
         "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "hyperspin" => hyperspin::read,
+        "retrofe" | "coinops" => retrofe::read,
         "attract-mode" => attract::read,
         // The caller reads their databases, and `database::read_tables` the rest.
         "openemu" => openemu::read,

@@ -262,6 +262,7 @@ fn a_source_from_before_choices_were_remembered_remembers_them_after_migrating()
     let remembered = sources::Remembered {
         folders: [("Family picks".to_string(), Some("snes".to_string()))].into(),
         left_out: ["gb/Pebble.gb".to_string()].into(),
+        artwork: [("MAME/Artwork1".to_string(), formats::model::MediaType::Cover)].into(),
     };
     catalog.remember_choices(source, &remembered).unwrap();
     // Importing the source again keeps them until the import replaces them.
