@@ -21,6 +21,7 @@ use engine::Error;
 use engine::catalog::game_lists::GameList;
 use engine::catalog::operations::Reached;
 use engine::catalog::search::SystemTotal;
+use engine::export::changes_back;
 use engine::export::journal::{self, Leftover};
 use engine::export::place;
 use engine::export::plan;
@@ -371,9 +372,12 @@ pub fn plan_export(app: &App, request: ExportRequest) -> Result<ExportPlan> {
     Ok(answer)
 }
 
-/// Reviews the update of a remembered destination like any export. Refused when the card at its
-/// place isn't the one that it was written to last.
+/// Reviews the update of a remembered destination like any export, once what changed there is
+/// in the vault. Refused when the card at its place isn't the one that it was written to last.
 pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
+    let vault = app.vault()?;
+    changes_back::bring(&vault, destination_id, &())?;
+    app.library_changed();
     let request = app.read(|vault| Ok(update::request(vault, destination_id)?))?;
     let update = request.update.clone();
     plan_export(app, ExportRequest { update, ..request::choices(request) })
