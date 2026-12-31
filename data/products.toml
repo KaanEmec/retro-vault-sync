@@ -15,12 +15,6 @@ name = "Playnite"
 all = ["library/database.json", "library/games.db"]
 version_file = "library/database.json"
 
-# Its signs are in its rule file. It is named here so that ES-DE in the same folder comes first.
-[[product]]
-id = "launchbox"
-name = "LaunchBox"
-sign = []
-
 [[product]]
 id = "recalbox"
 name = "Recalbox"
@@ -159,6 +153,12 @@ version = "before 3.0"
 
 [[product.sign]]
 all = ["settings/es_settings.xml", "gamelists"]
+
+# Its signs are in its rule file. It is named here so that ES-DE in the same folder comes first.
+[[product]]
+id = "launchbox"
+name = "LaunchBox"
+sign = []
 
 [[product]]
 id = "steam-rom-manager"

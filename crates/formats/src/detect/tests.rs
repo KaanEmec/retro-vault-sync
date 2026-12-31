@@ -447,9 +447,7 @@ fn one_place_that_fits_two_names_is_not_two_launchers() {
 
 #[test]
 fn es_de_comes_before_launchbox_in_one_folder() {
-    let library = library(&["ES-DE/settings/es_settings.xml"]);
+    let library = library(signs_of("es-de"));
     add(library.path(), signs_of("launchbox"));
-    let found = detect(library.path());
-    let products: Vec<&str> = found.iter().map(|one| one.product.as_str()).collect();
-    assert_eq!(products, ["es-de", "launchbox"]);
+    assert_eq!(products(&detect(library.path())), ["es-de", "launchbox"]);
 }
