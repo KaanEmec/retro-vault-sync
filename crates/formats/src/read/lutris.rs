@@ -6,29 +6,37 @@ use super::database::{Database, Row, console, here, label, number, text, time};
 use super::{ReadError, key, note, read_file};
 use crate::detect::Found;
 use crate::model::{
-    Field, MediaType, Note, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
+    Field, MediaType, SourceCollection, SourceEntry, SourceLibrary, SourceMedia, SourceSystem,
 };
-use std::collections::{BTreeMap, HashMap};
+use crate::names::title_key;
+use crate::paths::{extension, resolve};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// The data folder below the root and the settings folder beside it: Lutris in a home folder,
-/// from Flatpak, or the data folder itself.
-const PLACES: [(&str, &str); 3] = [
+/// The data folder and the settings folder in a home folder: Lutris, and Lutris from Flatpak.
+const PLACES: [(&str, &str); 2] = [
     (".local/share/lutris", ".config/lutris"),
     (".var/app/net.lutris.Lutris/data/lutris", ".var/app/net.lutris.Lutris/config/lutris"),
-    ("", ""),
 ];
 
 /// Runners that start programs of the computer, stores and web pages.
 const NO_EMULATOR: [&str; 5] = ["linux", "wine", "steam", "flatpak", "web"];
 
 /// Settings of a game that name its files, best first. Cemu has its own for `.wua` files, FS-UAE
-/// for discs and several disks, and Hatari for its first disk.
+/// for discs and several disks, and Hatari for its first drive.
 const FILES: [&str; 5] = ["main_file", "wua_rom", "cdrom_image", "disks", "disk-a"];
 
+/// Those that name the other disks.
+const MORE_FILES: [&str; 2] = ["disks", "disk-b"];
+
+/// Those that name a folder: of ScummVM and of EasyRPG.
+const FOLDERS: [&str; 2] = ["path", "project_path"];
+
 pub fn databases(found: &Found) -> Vec<PathBuf> {
-    let places = PLACES.iter().map(|(data, _)| found.root.join(data).join("pga.db"));
+    // In a home folder, or the data folder itself.
+    let folders = PLACES.iter().map(|(data, _)| found.root.join(data));
+    let places = folders.chain([found.root.clone()]).map(|data| data.join("pga.db"));
     places.filter(|path| path.is_file()).collect()
 }
 
@@ -45,8 +53,21 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
 pub fn read_tables(found: &Found, databases: &[Database]) -> Result<SourceLibrary, ReadError> {
     let mut library = read(found)?;
     let mut folders = BTreeMap::new();
+    let mut games = Vec::new();
+    let mut listed = Listed::new();
+    let mut number = 0;
     for database in databases {
-        read_library(found, database, &mut folders, &mut library)?;
+        let mut read = Vec::new();
+        for row in database.table("games")? {
+            let game = Game::read(found, database, number, row);
+            listed.extend(game.paths.iter().map(|path| (path.clone(), number)));
+            read.push(game);
+            number += 1;
+        }
+        games.push(read);
+    }
+    for (database, games) in databases.iter().zip(&games) {
+        read_library(found, database, games, &listed, &mut folders, &mut library);
     }
     for (path, consoles) in folders {
         // A folder has a console when all its games have it.
@@ -65,63 +86,141 @@ pub fn read_tables(found: &Found, databases: &[Database]) -> Result<SourceLibrar
 /// The consoles of the games in each folder.
 type Folders = BTreeMap<PathBuf, Vec<Option<String>>>;
 
+/// What Lutris says about one game.
+struct Game<'a> {
+    number: usize,
+    row: &'a Row,
+    settings: Result<Yaml, (PathBuf, String)>,
+    files: Vec<PathBuf>,
+    /// The folder that Lutris made or found for it.
+    folder: Option<PathBuf>,
+    /// All paths that show where the game lies.
+    paths: Vec<PathBuf>,
+}
+
+impl Game<'_> {
+    fn read<'a>(found: &Found, database: &Database, number: usize, row: &'a Row) -> Game<'a> {
+        let data = database.path.parent().unwrap_or(&found.root);
+        let settings = settings(data, row);
+        let game = settings.as_ref().map_or(&Yaml::BadValue, |settings| &settings["game"]);
+        let folder = text(row, "directory");
+        let locate = |value: &Yaml| {
+            let written = value.as_str().filter(|path| !path.trim().is_empty())?;
+            if written.starts_with(['/', '~']) || Path::new(written).is_absolute() {
+                return locate(found, data, written);
+            }
+            locate(found, data, &format!("{}/{written}", folder?))
+        };
+        let named = |name: &&str| match &game[*name] {
+            Yaml::Array(values) => values.iter().filter_map(locate).collect(),
+            value => locate(value).into_iter().collect::<Vec<_>>(),
+        };
+        let mut files = FILES.iter().map(named).find(|files| !files.is_empty()).unwrap_or_default();
+        // The first disk is the main file, and the list has all of them.
+        for disk in MORE_FILES.iter().flat_map(named) {
+            if !files.contains(&disk) {
+                files.push(disk);
+            }
+        }
+        let folder = folder.and_then(|folder| self::locate(found, data, folder));
+        // Programs for Windows are left out, but they show whose folder it is.
+        let others = FOLDERS.iter().chain(&["exe"]).flat_map(named);
+        let paths = files.iter().cloned().chain(folder.clone()).chain(others).collect();
+        Game { number, row, settings, files, folder, paths }
+    }
+
+    /// The folder that ScummVM and EasyRPG start.
+    fn started_folder(&self) -> Option<&str> {
+        let settings = self.settings.as_ref().ok()?;
+        FOLDERS.iter().find_map(|name| settings["game"][*name].as_str())
+    }
+}
+
+/// Where the games lie, with a number for each game.
+type Listed = BTreeSet<(PathBuf, usize)>;
+
 fn read_library(
     found: &Found,
     database: &Database,
+    games: &[Game],
+    listed: &Listed,
     folders: &mut Folders,
     library: &mut SourceLibrary,
-) -> Result<(), ReadError> {
+) {
     let data = database.path.parent().unwrap_or(&found.root);
     let categories = categories(database);
     let mut collections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut others = 0;
-    let games = database.table("games")?;
+    let (mut others, mut absent) = (0, 0);
     for game in games {
-        let runner = text(game, "runner").unwrap_or_default();
-        if runner.is_empty() || NO_EMULATOR.contains(&runner) {
+        let row = game.row;
+        let runner = text(row, "runner").unwrap_or_default();
+        let has_settings = text(row, "configpath").is_some();
+        if runner.is_empty() || (text(row, "installed") == Some("0") && !has_settings) {
+            absent += 1;
+            continue;
+        }
+        if NO_EMULATOR.contains(&runner) {
             others += 1;
             continue;
         }
-        let name = text(game, "name").unwrap_or("A game");
-        let settings = match settings(found, data, game) {
+        let name = text(row, "name").unwrap_or("A game");
+        let settings = match &game.settings {
             Ok(settings) => settings,
             Err((path, problem)) => {
                 let text = format!("{name}: its settings can't be read: {problem}");
-                library.notes.push(note("broken-list", &path, text));
+                library.notes.push(note("broken-list", path, text));
                 continue;
             }
         };
-        let files = files(found, game, &settings["game"]);
-        if files.is_empty() {
-            let text = format!("{name}: Lutris names no game file for it.");
+        if game.files.is_empty() {
+            let text = match game.started_folder() {
+                Some(folder) => format!(
+                    "{name}: Lutris starts the folder {folder}, not a file. It was left out. To \
+                     bring this game in, import the folder by itself."
+                ),
+                None => format!("{name}: Lutris names no game file for it."),
+            };
             library.notes.push(note("entry-without-file", &database.path, text));
         }
-        for file in files {
+        for file in &game.files {
             if !file.exists() {
                 let text = format!("{name}: the game file that Lutris names isn't there.");
-                library.notes.push(note("entry-without-file", &file, text));
+                library.notes.push(note("entry-without-file", file, text));
                 continue;
             }
-            // A folder that several games share, such as `Games`, is none of them.
-            let own = text(game, "directory").filter(|folder| {
-                games.iter().filter(|game| text(game, "directory") == Some(folder)).count() == 1
-            });
-            let path = whole_game(own, runner, file, &mut library.notes);
+            let whole = game_folder(game, runner, file)
+                .filter(|folder| is_own(&found.root, listed, game, folder));
+            if whole.is_none() && file.is_dir() {
+                let text = format!(
+                    "{name}: Lutris names a folder that can hold more than this game. It was \
+                     left out. To bring this game in, import the folder by itself."
+                );
+                library.notes.push(note("entry-without-file", file, text));
+                continue;
+            }
+            if whole.is_none() && only_starts(runner, file) {
+                let text = format!(
+                    "{name}: only this file came in, because its folder can hold more than this \
+                     game. If it needs the files beside it, import its folder by itself."
+                );
+                library.notes.push(note("missing-part", file, text));
+            }
+            let path = whole.unwrap_or(file);
             let Some(folder) = path.parent().map(Path::to_path_buf) else { continue };
-            let system = text(game, "platform").and_then(|name| console("lutris", name));
+            let system = text(row, "platform").and_then(|name| console("lutris", name));
             let system = system.map(|system| system.id.to_string());
             let place = SourceSystem {
                 folder: label(&found.root, &folder),
                 path: folder.clone(),
                 system: None,
             };
-            let Some(key) = key(&place, &path) else { continue };
+            let Some(key) = key(&place, path) else { continue };
+            let path = path.to_path_buf();
             let mut entry =
                 SourceEntry { key, folder: place.folder, path, system, ..SourceEntry::default() };
-            describe(&mut entry, game, settings["game"]["core"].as_str());
-            entry.media = media(data, game);
-            for &category in
-                text(game, "id").and_then(|id| categories.get(id)).into_iter().flatten()
+            describe(&mut entry, row, settings["game"]["core"].as_str());
+            entry.media = media(data, row);
+            for &category in text(row, "id").and_then(|id| categories.get(id)).into_iter().flatten()
             {
                 match category {
                     "favorite" => entry.fields.insert(Field::Favorite, "true".into()),
@@ -143,12 +242,15 @@ fn read_library(
         );
         library.notes.push(note("no-emulator", &database.path, text));
     }
+    if absent > 0 {
+        let text = format!("{absent} entries are games that aren't installed. They were left out.");
+        library.notes.push(note("not-installed", &database.path, text));
+    }
     library.collections.extend(collections.into_iter().map(|(name, entries)| SourceCollection {
         name: name.to_string(),
         entries,
         missing: Vec::new(),
     }));
-    Ok(())
 }
 
 /// The names of the categories of each game. Favourites and hidden games are categories too.
@@ -166,85 +268,105 @@ fn categories(database: &Database) -> HashMap<&str, Vec<&str>> {
     found
 }
 
+/// The home folder that holds a data folder, and the settings folder in it.
+fn home(data: &Path) -> Option<(&Path, PathBuf)> {
+    let (place, config) = PLACES.iter().find(|(place, _)| data.ends_with(place))?;
+    let home = data.ancestors().nth(Path::new(place).components().count())?;
+    Some((home, home.join(config)))
+}
+
+/// Where a path of the settings or the table leads to.
+fn locate(found: &Found, data: &Path, written: &str) -> Option<PathBuf> {
+    match (written.strip_prefix("~/"), home(data)) {
+        (Some(inside), Some((home, _))) => Some(home.join(resolve("", inside)?)),
+        _ => here(&found.root, written),
+    }
+}
+
 /// The file with the settings of a game. Older installs keep it in the data folder.
-fn settings(found: &Found, data: &Path, game: &Row) -> Result<Yaml, (PathBuf, String)> {
+fn settings(data: &Path, game: &Row) -> Result<Yaml, (PathBuf, String)> {
     let Some(name) = text(game, "configpath") else { return Ok(Yaml::BadValue) };
-    let place = PLACES.iter().find(|(place, _)| found.root.join(place) == data);
-    let config = place.map_or_else(|| data.to_path_buf(), |(_, config)| found.root.join(config));
     let file = format!("games/{name}.yml");
     let usual = data.join(&file);
-    let path = Some(config.join(&file)).filter(|path| path.is_file()).unwrap_or(usual);
+    let path = home(data).map(|(_, config)| config.join(&file)).filter(|path| path.is_file());
+    let path = path.unwrap_or(usual);
     let bytes = read_file(&path).map_err(|problem| (path.clone(), problem))?;
     let documents = YamlLoader::load_from_str(&String::from_utf8_lossy(&bytes))
         .map_err(|problem| (path, problem.to_string()))?;
     Ok(documents.into_iter().next().unwrap_or(Yaml::BadValue))
 }
 
-fn files(found: &Found, game: &Row, settings: &Yaml) -> Vec<PathBuf> {
-    let one = |value: &Yaml| {
-        let written = value.as_str().filter(|path| !path.trim().is_empty())?;
-        if written.starts_with('/') || Path::new(written).is_absolute() {
-            return Some(here(&found.root, written));
-        }
-        Some(here(&found.root, text(game, "directory")?).join(written))
-    };
-    let named = FILES.iter().map(|name| &settings[*name]).find_map(|value| {
-        let files: Vec<PathBuf> = match value {
-            Yaml::Array(values) => values.iter().filter_map(one).collect(),
-            value => one(value).into_iter().collect(),
-        };
-        (!files.is_empty()).then_some(files)
-    });
-    let mut files = named.unwrap_or_default();
-    // The first disk is the main file, and the list has all of them.
-    if let Yaml::Array(disks) = &settings["disks"] {
-        for disk in disks.iter().filter_map(one) {
-            if !files.contains(&disk) {
-                files.push(disk);
-            }
-        }
-    }
-    files
+/// The end of a path in lower case, the file for 0 and the folder of the file for 1.
+fn name_above(file: &Path, levels: usize) -> String {
+    let path = file.ancestors().nth(levels).and_then(Path::file_name).unwrap_or_default();
+    path.to_string_lossy().to_lowercase()
 }
 
-/// The folder of a game that is more than the file which starts it. Otherwise the file.
-fn whole_game(
-    own_folder: Option<&str>,
-    runner: &str,
-    file: PathBuf,
-    notes: &mut Vec<Note>,
-) -> PathBuf {
-    let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    let above = |levels: usize| file.ancestors().nth(levels).map(Path::to_path_buf);
-    let whole = match name(&file).as_str() {
-        "eboot.bin" if above(1).is_some_and(|folder| name(&folder) == "usrdir") => {
-            // `Orbit/PS3_GAME/USRDIR` on a disc, `NPEB00000/USRDIR` for an installed game.
-            let is_disc = above(2).is_some_and(|folder| name(&folder) == "ps3_game");
-            above(if is_disc { 3 } else { 2 })
-        }
-        "eboot.bin" | "default.xex" | "default.xbe" => above(1),
-        _ if runner == "dosbox" && file.extension().is_some_and(is_program) => {
-            let folder = own_folder.and_then(|folder| {
-                let name = Path::new(folder).file_name()?;
-                file.ancestors().skip(1).find(|above| above.file_name() == Some(name))
-            });
-            if folder.is_none() {
-                let text = "Only this file of the DOS game came in. If it needs the files beside \
-                            it, import the folder of the game by itself.";
-                notes.push(note("missing-part", &file, text));
-            }
-            folder.map(Path::to_path_buf)
-        }
-        _ => None,
-    };
-    whole.unwrap_or(file)
-}
-
-fn is_program(file_type: &std::ffi::OsStr) -> bool {
+/// Whether a game has more files than this one.
+fn only_starts(runner: &str, file: &Path) -> bool {
+    let name = name_above(file, 0);
     let types = ["exe", "com", "bat", "conf"];
-    types.iter().any(|program| file_type.eq_ignore_ascii_case(program))
+    matches!(name.as_str(), "eboot.bin" | "default.xex" | "default.xbe")
+        || (runner == "dosbox" && types.contains(&&*extension(&name)))
 }
 
+/// The folder with all files of a game, as far as Lutris or the folder itself says so.
+fn game_folder<'a>(game: &'a Game, runner: &str, file: &'a Path) -> Option<&'a Path> {
+    let above = |levels: usize| file.ancestors().nth(levels);
+    let own = game.folder.as_deref().filter(|folder| file.starts_with(folder));
+    if file.is_dir() {
+        return Some(file);
+    }
+    match name_above(file, 0).as_str() {
+        "eboot.bin" if name_above(file, 1) == "usrdir" => {
+            // `Orbit/PS3_GAME/USRDIR` on a disc, `NPEB00000/USRDIR` for an installed game.
+            above(if name_above(file, 2) == "ps3_game" { 3 } else { 2 })
+        }
+        "eboot.bin" | "default.xex" | "default.xbe" => {
+            // Anybody's downloads can have a file with this name.
+            let title = text(game.row, "name").map(title_key);
+            let has_name = title == Some(title_key(&name_above(file, 1)));
+            own.or(above(1).filter(|folder| has_name || has_console_files(folder)))
+        }
+        _ => own.filter(|_| only_starts(runner, file)),
+    }
+}
+
+/// Whether a folder has something that only games of a PlayStation or an Xbox have, besides the
+/// file that starts them.
+fn has_console_files(folder: &Path) -> bool {
+    let names = ["ps3_game", "sce_sys", "sce_module", "param.sfo", "nxeart", "$systemupdate"];
+    std::fs::read_dir(folder).into_iter().flatten().flatten().any(|child| {
+        let name = child.file_name().to_string_lossy().to_lowercase();
+        let is_part = ["xex", "xbe", "xzp"].contains(&&*extension(&name));
+        names.contains(&&*name) || (is_part && !name.starts_with("default."))
+    })
+}
+
+/// Whether nothing else is known to lie in a folder.
+fn is_own(root: &Path, listed: &Listed, game: &Game, folder: &Path) -> bool {
+    let below = listed.range((folder.to_path_buf(), 0)..);
+    let mut below = below.take_while(|(path, _)| path.starts_with(folder));
+    // One game can be there twice.
+    let is_same =
+        |(path, number): &(PathBuf, usize)| *number == game.number || game.files.contains(path);
+    !is_shared(root, folder) && below.all(is_same)
+}
+
+/// Whether a folder is the library, a home folder or one that everybody has, or holds one of
+/// these. It never comes in as one game.
+fn is_shared(root: &Path, folder: &Path) -> bool {
+    let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos"];
+    let is = |levels: usize, names: &[&str]| {
+        names.iter().any(|name| name.eq_ignore_ascii_case(&name_above(folder, levels)))
+    };
+    folder.parent().is_none()
+        || root.starts_with(folder)
+        || is(0, &known)
+        || is(1, &["home", "Users"])
+        // A game can have a folder for its own music, but none for downloads.
+        || known[..3].iter().any(|name| folder.join(name).is_dir())
+}
 fn describe(entry: &mut SourceEntry, game: &Row, core: Option<&str>) {
     let mut set = |field, value: Option<String>| entry.fields.extend(value.map(|v| (field, v)));
     set(Field::Title, text(game, "name").map(str::to_string));

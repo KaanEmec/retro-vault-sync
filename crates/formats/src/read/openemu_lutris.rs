@@ -340,7 +340,9 @@ fn lutris_gives_only_games_that_an_emulator_plays() {
     assert_eq!(games, expected);
     let left_out = notes(&library, "no-emulator");
     assert_eq!(left_out.len(), 1);
-    assert!(left_out[0].starts_with("3 entries"), "{left_out:?}");
+    assert!(left_out[0].starts_with("2 entries"), "{left_out:?}");
+    let absent = notes(&library, "not-installed");
+    assert!(absent[0].starts_with("1 entries"), "{absent:?}");
     let missing = notes(&library, "entry-without-file");
     let starts = ["Gone: ", "Nothing: "];
     assert!(missing.iter().zip(starts).all(|(note, start)| note.starts_with(start)), "{missing:?}");
@@ -417,4 +419,145 @@ fn lutris_from_flatpak_is_read_beside_the_other() {
     let library = read_tables(&found, &read).unwrap();
     assert_eq!(library.entries.len(), 1);
     assert_eq!(library.entries[0].path, home.path().join("Orbit.sfc"));
+}
+
+/// Games as `name runner directory settings`, and the files of the home folder.
+fn some_lutris(home: &Path, games: &[(&str, &str, &str, &str)], files: &[&str]) -> SourceLibrary {
+    write(home, &format!("{LUTRIS}/pga.db"), b"read by the engine");
+    for file in files {
+        write(home, file, b"x");
+    }
+    let mut rows = Vec::new();
+    for (name, runner, directory, settings) in games {
+        let slug = name.replace(' ', "-");
+        let path = format!(".config/lutris/games/{slug}.yml");
+        write(home, &path, format!("game: {{{settings}}}\n").as_bytes());
+        let name = name.replace(' ', "_");
+        rows.push(format!("name={name} runner={runner} directory={directory} configpath={slug}"));
+    }
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    let found = found(home, "lutris");
+    read_tables(&found, &[database(databases(&found).remove(0), &[("games", &rows)])]).unwrap()
+}
+
+fn keys(library: &SourceLibrary) -> Vec<&str> {
+    library.entries.iter().map(|entry| &*entry.key).collect()
+}
+
+/// The people's own files are not part of a game, whatever Lutris calls its folder.
+#[test]
+fn a_folder_that_holds_more_than_one_lutris_game_never_comes_in_whole() {
+    let moss = "main_file: /home/ada/Games/MOSS.EXE";
+    let fern = ("Fern", "snes9x", "", "main_file: /home/ada/Games/roms/Fern.sfc");
+    let xbox = "main_file: /home/ada/Downloads/default.xex";
+    let named = "main_file: /home/ada/Games";
+    for (game, other, key) in [
+        // Another game lies in it: an emulated one, one for Windows, or one with only a folder.
+        (("Moss", "dosbox", "/home/ada/Games", moss), fern, Some("Games/MOSS.EXE")),
+        (
+            ("Moss", "dosbox", "/home/ada/Games", moss),
+            ("Fern", "wine", "", "exe: /home/ada/Games/Fern/fern.exe"),
+            Some("Games/MOSS.EXE"),
+        ),
+        (
+            ("Moss", "dosbox", "/home/ada/Games", moss),
+            ("Fern", "scummvm", "", "path: /home/ada/Games/Fern"),
+            Some("Games/MOSS.EXE"),
+        ),
+        (("Dir", "snes9x", "", named), fern, None),
+        // Everybody has this folder, and somebody can call it a game.
+        (("Downloads", "xenia", "/home/ada/Downloads", xbox), fern, Some("Downloads/default.xex")),
+        // The home folder.
+        (
+            ("Reef", "dosbox", "/home/ada/", "main_file: /home/ada/Games/MOSS.EXE"),
+            fern,
+            Some("Games/MOSS.EXE"),
+        ),
+        // Nothing says that it is the folder of the game.
+        (
+            ("Tide", "xenia", "", "main_file: /home/ada/Stuff/default.xex"),
+            fern,
+            Some("Stuff/default.xex"),
+        ),
+        (
+            ("Tide", "rpcs3", "", "main_file: /home/ada/Stuff/EBOOT.BIN"),
+            fern,
+            Some("Stuff/EBOOT.BIN"),
+        ),
+        (
+            ("Tide", "rpcs3", "", "main_file: /home/ada/Documents/PS3_GAME/USRDIR/EBOOT.BIN"),
+            fern,
+            Some("Documents/PS3_GAME/USRDIR/EBOOT.BIN"),
+        ),
+    ] {
+        let home = tempdir().unwrap();
+        let files = [
+            "Games/MOSS.EXE",
+            "Games/Taxes.pdf",
+            "Games/roms/Fern.sfc",
+            "Downloads/default.xex",
+            "Downloads/Taxes.pdf",
+            "Stuff/default.xex",
+            "Stuff/EBOOT.BIN",
+            "Stuff/Taxes.pdf",
+            "Documents/PS3_GAME/USRDIR/EBOOT.BIN",
+        ];
+        let library = some_lutris(home.path(), &[game, other], &files);
+        let expected: Vec<&str> = key.into_iter().collect();
+        let mut found = keys(&library);
+        found.retain(|key| !key.ends_with("Fern.sfc"));
+        assert_eq!(found, expected, "{game:?}");
+        let code = if key.is_some() { "missing-part" } else { "entry-without-file" };
+        let told = notes(&library, code);
+        assert!(told.iter().any(|note| note.starts_with(game.0)), "{game:?}: {told:?}");
+    }
+}
+
+#[test]
+fn a_folder_of_one_lutris_game_comes_in_whole() {
+    let home = tempdir().unwrap();
+    let library = some_lutris(
+        home.path(),
+        &[
+            ("Moss", "dosbox", "~/Games/Moss", "main_file: GAME/MOSS.EXE"),
+            // The same game a second time takes nothing from the first.
+            ("Tide", "xenia", "", "main_file: /home/ada/Games/Tide/default.xex"),
+            ("Tide", "xenia", "", "main_file: /home/ada/Games/Tide/default.xex"),
+            ("Reef", "xenia", "", "main_file: /home/ada/Games/other name/default.xex"),
+            ("Kelp", "rpcs3", "", "main_file: /home/ada/Games/disc/PS3_GAME/USRDIR/EBOOT.BIN"),
+            ("Orbit", "xenia", "/home/ada/Games/OX", "main_file: /home/ada/Games/OX/default.xex"),
+        ],
+        &[
+            "Games/Moss/GAME/MOSS.EXE",
+            "Games/Moss/Music/SONG.MID",
+            "Games/Tide/default.xex",
+            "Games/other name/default.xex",
+            "Games/other name/nxeart",
+            "Games/disc/PS3_GAME/USRDIR/EBOOT.BIN",
+            "Games/OX/default.xex",
+        ],
+    );
+    let expected =
+        ["Games/Moss", "Games/OX", "Games/Tide", "Games/Tide", "Games/disc", "Games/other name"];
+    assert_eq!(keys(&library), expected);
+    assert_eq!(notes(&library, "missing-part"), [""; 0]);
+}
+
+#[test]
+fn lutris_disks_folders_and_absent_games_are_told_apart() {
+    let home = tempdir().unwrap();
+    let library = some_lutris(
+        home.path(),
+        &[
+            ("Kelp", "hatari", "", "disk-a: ~/Games/a.st, disk-b: /home/ada/Games/b.st"),
+            ("Quest", "scummvm", "", "game_id: quest, path: /home/ada/Games/Quest"),
+            ("Story", "easyrpg", "", "project_path: /home/ada/Games/Story"),
+        ],
+        &["Games/a.st", "Games/b.st", "Games/Quest/quest.dat", "Games/Story/RPG_RT.ldb"],
+    );
+    assert_eq!(keys(&library), ["Games/a.st", "Games/b.st"]);
+    let told = notes(&library, "entry-without-file");
+    assert_eq!(told.len(), 2);
+    assert!(told[0].starts_with("Quest: Lutris starts the folder /home/ada/Games/Quest"));
+    assert!(told[1].starts_with("Story: Lutris starts the folder /home/ada/Games/Story"));
 }

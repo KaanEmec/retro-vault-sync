@@ -134,7 +134,7 @@ fn place(found: &Found, roms: &Path, location: &str) -> Option<PathBuf> {
     let path = decoded.strip_prefix("localhost").unwrap_or(&decoded);
     // `/C:/Games` names a drive.
     let has_drive = path.as_bytes().get(2) == Some(&b':');
-    Some(on_disk(here(&found.root, if has_drive { &path[1..] } else { path })))
+    Some(on_disk(here(&found.root, if has_drive { &path[1..] } else { path })?))
 }
 
 /// Takes the `%` codes out, once: `100%25.nes` is the file `100%.nes`. A `%` that starts no code

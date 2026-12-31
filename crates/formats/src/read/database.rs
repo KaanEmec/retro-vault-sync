@@ -4,6 +4,7 @@
 use super::{ReadError, lutris, openemu};
 use crate::detect::Found;
 use crate::model::SourceLibrary;
+use crate::paths::resolve;
 use crate::systems::{self, System};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -69,20 +70,27 @@ pub(super) fn console(product: &str, name: &str) -> Option<&'static System> {
 }
 
 /// Where a file with a full path is now. The home folder of a backup, or one that is looked at
-/// from another computer, is the root.
-pub(super) fn here(root: &Path, path: &str) -> PathBuf {
-    let in_home = ["/home/", "/Users/", "/var/home/"].iter().find_map(|homes| {
-        let (_, inside) = path.strip_prefix(homes)?.split_once('/')?;
-        Some(root.join(inside)).filter(|path| path.exists())
+/// from another computer, is the root. Windows has no `/roms` itself, so there everything has to
+/// be below the root. `None` when `..` leads nowhere.
+pub(super) fn here(root: &Path, path: &str) -> Option<PathBuf> {
+    if !path.starts_with('/') && Path::new(path).is_absolute() {
+        return Some(PathBuf::from(path));
+    }
+    let inside = resolve("", path)?;
+    let native = (!cfg!(windows)).then(|| Path::new("/").join(&inside));
+    let in_home = ["home/", "Users/", "var/home/"].iter().find_map(|homes| {
+        let (person, inside) = inside.strip_prefix(homes)?.split_once('/')?;
+        let is_here = !cfg!(windows) && Path::new("/").join(homes).join(person).is_dir();
+        Some(root.join(inside)).filter(|path| !is_here || path.exists())
     });
-    in_home.unwrap_or_else(|| PathBuf::from(path))
+    Some(in_home.or(native).unwrap_or_else(|| root.join(inside)))
 }
 
-/// A folder outside the library as the source shows it: below the root, or its whole path.
+/// A folder outside the library as the source shows it: below the root, or its whole path, which
+/// starts with `/` or a drive. So two folders never have the same name.
 pub(super) fn label(root: &Path, folder: &Path) -> String {
     let inside = folder.strip_prefix(root).ok().filter(|inside| !inside.as_os_str().is_empty());
-    let path = inside.unwrap_or(folder).to_string_lossy().replace('\\', "/");
-    path.trim_matches('/').to_string()
+    inside.unwrap_or(folder).to_string_lossy().replace('\\', "/")
 }
 
 /// Seconds since 1970 as `2026-12-31T18:05:00`, in UTC.
