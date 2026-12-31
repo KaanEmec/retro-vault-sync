@@ -93,6 +93,32 @@ test('the message about saved games comes again at the end', async () => {
   expect(await screen.findByText(message)).toBeVisible()
 })
 
+const saves = { files: 5, place: 'OLD CARD', inVault: 3, states: 2, statesLeft: 2, bytes: 24_576 }
+
+test('save states that the person left behind are not taken for saves that failed', async () => {
+  await withReport({ state: 'done' }, { saves })
+  expect(await screen.findByText('Saved games are in the vault')).toBeVisible()
+  const message = /^3 saved games from OLD CARD are in the vault now\. Nothing there changed\. 2 /
+  expect(screen.getByText(message)).toBeVisible()
+  expect(screen.queryByText(/couldn’t be copied/)).toBeNull()
+})
+
+test('a save that could not be copied says to keep the card', async () => {
+  await withReport({ state: 'partial' }, { saves: { ...saves, inVault: 2 } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(
+    screen.getByText(
+      /^2 of 3 saved games from OLD CARD are in the vault now\. The others couldn’t/,
+    ),
+  ).toBeVisible()
+})
+
+test('nothing says that saves are in the vault when only save states were found and left', async () => {
+  await withReport({ state: 'done' }, { saves: { ...saves, files: 2, inVault: 0 } })
+  expect(await screen.findByText('Keep your original card')).toBeVisible()
+  expect(screen.queryByText('Saved games are in the vault')).toBeNull()
+})
+
 test('a copy that still compares files can be stopped', async () => {
   const { api } = await withReport({ state: 'running', stage: null })
   const stop = vi.spyOn(api, 'stopOperation')

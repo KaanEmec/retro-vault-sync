@@ -1182,6 +1182,7 @@ export const text = {
     keepCardToo: 'Keep your original card',
     saves: ({ files, inVault, statesLeft, place }: SavesFound) => {
       const wanted = files - statesLeft
+      if (!wanted) return text.saves.statesLeft(statesLeft)
       const there =
         inVault === wanted
           ? `${count(wanted, 'saved game')} from ${place} ${wanted === 1 ? 'is' : 'are'} in the vault now. Nothing there changed.`

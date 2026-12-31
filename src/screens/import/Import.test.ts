@@ -380,6 +380,9 @@ describe('what to import', () => {
     expect(screen.queryByRole('radio', { name: /^Everything/ })).toBeNull()
     expect(screen.getByRole('radio', { name: /^Media and details/ })).toBeChecked()
     expect(part('In your vault')).toBe('3')
+    // Its saves may have changed since, so they come again and are named here too.
+    expect(screen.getByText(/^Saved games on OLD CARD are copied into the vault/)).toBeVisible()
+    expect(next()).toBeEnabled()
   })
 
   test('a collection that brings back lost files says how many', async () => {

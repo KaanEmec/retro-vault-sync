@@ -24,7 +24,8 @@
   const complete = $derived(operation.state === 'done' && !isPartial(report))
   /** Whether the vault has every saved game that the person wanted. */
   const hasSaves = $derived(
-    !!report.saves && report.saves.inVault === report.saves.files - report.saves.statesLeft,
+    !!report.saves?.inVault &&
+      report.saves.inVault === report.saves.files - report.saves.statesLeft,
   )
 
   let saving = $state(false)

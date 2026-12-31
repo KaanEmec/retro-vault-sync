@@ -201,6 +201,7 @@ fn counts(report: &Report) -> Vec<String> {
     let saves = report.saves.as_ref();
     lines.extend(saves.map(|saves| format!("Saved games found: {}", saves.files)));
     lines.extend(saves.map(|saves| format!("Saved games in the vault: {}", saves.in_vault)));
+    lines.extend(saves.map(|saves| format!("Save states left there: {}", saves.states_left)));
     lines
 }
 
