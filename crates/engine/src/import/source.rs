@@ -245,7 +245,9 @@ impl Source {
             // The other pictures in the folder belong to games nobody asked for.
             source.loose.retain(|loose| loose.game.is_some());
         }
-        source.saves.extend(saves::in_own_folders(&source.request.found, progress)?);
+        let (saves, notes) = saves::in_own_folders(&source.request.found, progress)?;
+        source.saves.extend(saves);
+        source.notes.extend(notes);
         source.saves.sort();
         source.saves.dedup();
         let size = |save: &PathBuf| std::fs::metadata(save).map_or(0, |about| about.len());

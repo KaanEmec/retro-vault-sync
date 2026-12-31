@@ -99,6 +99,11 @@ impl App {
         self.emit("library-changed", &());
     }
 
+    /// Copies of saves came or went. Game details show them, and no plan has them.
+    pub fn saves_changed(&self) {
+        self.emit("library-changed", &());
+    }
+
     /// Short work with the open vault. Others wait meanwhile.
     pub fn read<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
         let open = lock(&self.open);
@@ -122,12 +127,24 @@ impl App {
     /// Work that moves or removes files. It waits for nothing: a check or a copy that reads the
     /// same files has to end first.
     pub fn change_files<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
-        self.refuse_while_copying()?;
-        let vault = self.vault()?;
-        let result = self.task.run("files", |_| work(&vault))?;
+        let result = self.work_on_files(work)?;
         // Some of it may be done even when a later part failed.
         self.library_changed();
         result
+    }
+
+    /// Like [`App::change_files`], for copies of saves. No export holds them, so the one under
+    /// review can still start.
+    pub fn change_saves<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<T> {
+        let result = self.work_on_files(work)?;
+        self.saves_changed();
+        result
+    }
+
+    fn work_on_files<T>(&self, work: impl FnOnce(&Vault) -> Result<T>) -> Result<Result<T>> {
+        self.refuse_while_copying()?;
+        let vault = self.vault()?;
+        self.task.run("files", |_| work(&vault))
     }
 
     /// The open vault for long work or another thread.

@@ -12,7 +12,7 @@ use crate::drive::{Drive, Space, check_apart, size_on_drive};
 use crate::identify::types;
 use crate::system_files::FoundSystemFile;
 use formats::model::{Field, MediaType, Note};
-use formats::paths::{file_name, slashed};
+use formats::paths::file_name;
 use formats::systems;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -257,6 +257,9 @@ pub struct Saves {
     /// How many of them are save states.
     #[serde(default)]
     pub states: usize,
+    /// How many save states stay there, because the person said so.
+    #[serde(default, rename = "statesLeft")]
+    pub states_left: usize,
     /// What the copies take, without the states when they stay there.
     #[serde(default)]
     pub bytes: u64,
@@ -518,7 +521,11 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     let has_news = plan.new_games + plan.changed_games + plan.restored.len() > 0
         || pictures.count() > 0
         || system_bytes > 0
-        || brings_details;
+        || brings_details
+        // A save that was played on keeps its name and mostly its size, so only the copy finds
+        // out whether one is new.
+        || plan.saves.as_ref().is_some_and(|saves| saves.files > saves.states_left)
+            && choices.picked.as_ref().is_none_or(|picked| !picked.is_empty());
     plan.blockers = [
         (plan.vault_path.is_none(), Blocker::NoVault),
         (plan.groups.iter().any(|group| group.question), Blocker::Question),
@@ -614,17 +621,19 @@ pub(super) fn saves(source: &Source, choices: &Choices) -> Option<Saves> {
     while !rest.iter().all(|save| save.starts_with(place)) {
         place = place.parent()?;
     }
-    let (mut states, mut bytes) = (0, 0);
+    let (mut states, mut states_left, mut bytes) = (0, 0, 0);
     let root = PathBuf::from(source.root());
     for (path, size) in source.saves.iter().zip(&source.save_sizes) {
-        let below = path.strip_prefix(&root).ok().and_then(slashed).unwrap_or_default();
-        let is_state = super::saves::is_state(&below);
+        let is_state = super::saves::is_state(&super::saves::below(&root, path));
         states += usize::from(is_state);
-        if !(is_state && choices.leave_states) {
+        if is_state && choices.leave_states {
+            states_left += 1;
+        } else {
             bytes += size;
         }
     }
-    Some(Saves { files: source.saves.len(), place: place.into(), in_vault: 0, states, bytes })
+    let (files, place) = (source.saves.len(), place.into());
+    Some(Saves { files, place, in_vault: 0, states, states_left, bytes })
 }
 
 /// Notes that `saves` and `excluded` don't cover, and those about logins: the vault goes on

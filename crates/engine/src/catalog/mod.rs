@@ -146,8 +146,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE destination_seen ADD COLUMN app TEXT;",
     // Copies of saved games, brought from devices and sources and never written to one (D-113).
     // Each copy stays until the person removes it. `slot` is what the copies of one save share:
-    // `game:<release>:<ending>`, or the place it was found for one of no single game. `newest`
-    // marks the copy that counts as the latest of its slot. `save_backups` are the runs that
+    // `game:<release>:<core>:<ending>`, or the place it was found for one of no single game.
+    // `newest` marks the copy that counts as the latest of its slot. `save_backups` are the runs that
     // brought them, each with what Undo puts back as JSON of `saves::Undo`. `save_seen` is the
     // fingerprint of each save as a place showed it last, by `destination:<id>` or `source:<id>`.
     // `save_states_left` are the destinations whose save states the person leaves out.

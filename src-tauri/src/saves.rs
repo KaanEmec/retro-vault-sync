@@ -36,6 +36,8 @@ pub struct SavesBackup {
     pub renamed: Vec<RenamedSave>,
     /// Folders left out, because no source settles which saves they hold.
     pub left_out: Vec<String>,
+    /// Links there, which aren't followed. Saves behind them were not copied.
+    pub links: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,17 +101,18 @@ pub fn backup_of(vault: &Vault, destination: i64, back: SavesBack) -> Result<Sav
             })
             .collect(),
         left_out: back.left_out,
+        links: back.links,
     })
 }
 
 /// Takes back one backup of saves, and nothing else: a later backup refuses it.
 pub fn undo_save_backup(app: &App, backup_id: i64) -> Result<()> {
-    app.change_files(|vault| Ok(manage::undo_backup(vault, backup_id)?))
+    app.change_saves(|vault| Ok(manage::undo_backup(vault, backup_id)?))
 }
 
 /// Removes one copy of a save from the vault. Its file goes to the computer's bin.
 pub fn remove_save_copy(app: &App, copy_id: i64) -> Result<()> {
-    app.change_files(|vault| Ok(manage::remove_save_copies(vault, &[copy_id])?))
+    app.change_saves(|vault| Ok(manage::remove_save_copies(vault, &[copy_id])?))
 }
 
 /// Whether the next updates of a destination back up save states too.

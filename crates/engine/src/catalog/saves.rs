@@ -12,10 +12,14 @@ use super::{Catalog, from_json, id_list, named, to_json};
 use crate::Result;
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The group of questions about a save that changed at two places.
 pub const SAVE_CHANGED: &str = "save-changed";
+
+/// What the slot of a save starts with whose name two games had. Nothing links it later: one of
+/// them may have another name by then.
+pub(crate) const SEVERAL: &str = "several:";
 
 formats::named_enum! {
     SaveKind {
@@ -133,6 +137,37 @@ impl Catalog {
         Ok(found.into_iter().collect())
     }
 
+    /// The fingerprint and name of each copy without a game that can still get one: its game
+    /// wasn't in the vault, or left it.
+    pub(crate) fn loose_saves(&self) -> Result<HashSet<(String, String)>> {
+        let found = self.rows(
+            "SELECT DISTINCT sha256, name FROM saves
+             WHERE release_id IS NULL AND slot NOT LIKE ?1 || '%'",
+            [SEVERAL],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(found.into_iter().collect())
+    }
+
+    /// Gives a save its copies that have no game, from before its game was in the vault. The
+    /// newest of the game's copies stays.
+    fn link_loose(&self, save: &Found) -> Result<()> {
+        let slots: Vec<String> = self.rows(
+            "SELECT slot FROM saves WHERE release_id IS NULL AND sha256 = ?1 AND name = ?2
+               AND system IN (?3, 'unknown') AND slot NOT LIKE ?4 || '%' LIMIT 1",
+            (&save.sha256, &save.name, &save.system, SEVERAL),
+            |r| r.get(0),
+        )?;
+        let Some(slot) = slots.first() else { return Ok(()) };
+        let has_newest = self.newest(&save.slot)?.is_some();
+        self.execute(
+            "UPDATE saves SET release_id = ?2, system = ?3, slot = ?4,
+               newest = newest AND NOT ?5 WHERE slot = ?1 AND release_id IS NULL",
+            (slot, save.release, &save.system, &save.slot, has_newest),
+        )?;
+        Ok(())
+    }
+
     /// Notes the saves that a backup found, as one run that Undo takes back. A copy with the bytes
     /// of one that its slot has is not added again.
     pub(crate) fn record_backup(
@@ -143,6 +178,8 @@ impl Catalog {
     ) -> Result<Recorded> {
         self.batch(|| {
             let seen = self.seen_saves(origin)?;
+            let loose = self.loose_saves()?;
+            let mut questioned = self.questioned()?;
             let backup = self.insert(
                 "INSERT INTO save_backups (origin, came_from, undo) VALUES (?1, ?2, '{}')",
                 (origin, came_from),
@@ -150,6 +187,11 @@ impl Catalog {
             let mut undo = Undo::default();
             let mut recorded = Recorded::default();
             for save in found {
+                if save.release.is_some()
+                    && loose.contains(&(save.sha256.clone(), save.name.clone()))
+                {
+                    self.link_loose(save)?;
+                }
                 let last = seen.get(&save.seen_as);
                 if last == Some(&save.sha256) {
                     continue;
@@ -197,10 +239,14 @@ impl Catalog {
                 };
                 match newest {
                     Some((id, ..)) if id == copy => {}
-                    // A save of no single game is only ever found at one place, and its newest
-                    // copy stays until the person says otherwise.
-                    Some((_, sha256, size)) if sha256 != *base || is_doubtful(size) => {
-                        if save.release.is_none() {
+                    // A save of no single game is only ever found at one place, so what changed
+                    // there is newer, and a doubtful one leaves the newest as it is.
+                    Some((_, _, size)) if save.release.is_none() && is_doubtful(size) => {}
+                    Some((_, sha256, size))
+                        if save.release.is_some() && (sha256 != *base || is_doubtful(size)) =>
+                    {
+                        // One open question about a copy is enough.
+                        if !questioned.insert(copy) {
                             continue;
                         }
                         let question = NewQuestion {
@@ -246,6 +292,37 @@ impl Catalog {
         Ok(found.into_iter().next())
     }
 
+    /// The copies that an open question asks about.
+    fn questioned(&self) -> Result<HashSet<i64>> {
+        let open = self.rows(
+            "SELECT json_extract(proposal, '$.copy') FROM questions
+             WHERE grp = ?1 AND state = 'open'",
+            [SAVE_CHANGED],
+            |r| r.get(0),
+        )?;
+        Ok(open.into_iter().collect())
+    }
+
+    /// The copy that counts as the newest when the one that did is gone: the latest that no
+    /// question doubts, or else the latest.
+    fn latest(&self, slot: &str) -> Result<Option<i64>> {
+        let found = self.rows(
+            "SELECT id FROM saves WHERE slot = ?1 ORDER BY EXISTS (SELECT 1 FROM questions
+               WHERE grp = ?2 AND state != 'accepted'
+                 AND json_extract(proposal, '$.copy') = saves.id), id DESC LIMIT 1",
+            (slot, SAVE_CHANGED),
+            |r| r.get(0),
+        )?;
+        Ok(found.into_iter().next())
+    }
+
+    /// Puts back the newest copy of a slot. The person may have removed it since.
+    fn put_back_newest(&self, slot: &str, copy: Option<i64>) -> Result<()> {
+        let there = self.rows("SELECT 1 FROM saves WHERE id = ?1", [copy], |_| Ok(()))?;
+        let copy = if there.is_empty() { self.latest(slot)? } else { copy };
+        self.set_newest(slot, copy)
+    }
+
     fn set_newest(&self, slot: &str, copy: Option<i64>) -> Result<()> {
         self.execute(
             "UPDATE saves SET newest = (id IS ?2) WHERE slot = ?1 AND (newest OR id IS ?2)",
@@ -268,7 +345,7 @@ impl Catalog {
     /// Puts back the newest copies that answers changed.
     pub(super) fn put_newest(&self, newest: &[(String, Option<i64>)]) -> Result<()> {
         for (slot, copy) in newest.iter().rev() {
-            self.set_newest(slot, *copy)?;
+            self.put_back_newest(slot, *copy)?;
         }
         Ok(())
     }
@@ -406,7 +483,7 @@ impl Catalog {
                 self.rows("SELECT id FROM saves WHERE backup_id = ?1", [backup], |r| r.get(0))?;
             self.forget_copies(&copies)?;
             for (slot, copy) in undo.newest.iter().rev() {
-                self.set_newest(slot, *copy)?;
+                self.put_back_newest(slot, *copy)?;
             }
             let origin: String = self.rows(
                 "SELECT origin FROM save_backups WHERE id = ?1",
@@ -431,7 +508,8 @@ impl Catalog {
     }
 
     /// Removes copies that the person no longer wants. A save whose newest copy goes gets the
-    /// latest of the others. `files` are those that only these copies used.
+    /// latest of the others that no question doubts. `files` are those that only these copies
+    /// used.
     pub(crate) fn remove_copies(&self, copies: &[i64], files: &[i64]) -> Result<()> {
         self.batch(|| {
             let slots: Vec<String> = self.rows(
@@ -442,11 +520,14 @@ impl Catalog {
             )?;
             self.forget_copies(copies)?;
             for slot in slots {
-                let latest =
-                    self.rows("SELECT max(id) FROM saves WHERE slot = ?1", [&slot], |r| {
-                        r.get::<_, Option<i64>>(0)
-                    })?;
-                self.set_newest(&slot, latest.into_iter().flatten().next())?;
+                let latest = self.latest(&slot)?;
+                self.set_newest(&slot, latest)?;
+                // Nothing is newer than the only copy left.
+                self.execute(
+                    "DELETE FROM questions WHERE grp = ?2 AND state = 'open'
+                       AND json_extract(proposal, '$.copy') = ?1",
+                    (latest, SAVE_CHANGED),
+                )?;
             }
             self.drop_files(files)
         })

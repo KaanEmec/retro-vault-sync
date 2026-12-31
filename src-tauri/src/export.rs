@@ -363,10 +363,15 @@ pub fn plan_update(app: &App, destination_id: i64) -> Result<ExportPlan> {
         let plans = &planned.0.plans;
         // The card's record is read once, for the changes and the saves.
         let lists = changes_back::Lists::read(&vault, plans, progress)?;
-        let brought = changes_back::take(&vault, plans, &lists, progress)?;
+        // The saves first: reading them can take a while, and Stop then leaves no change that
+        // the window hasn't heard of.
         let saves = export_saves::back_up(&vault, plans, &lists.old_names, progress)?;
-        drop(lists);
+        if saves.backup.recorded.backup.is_some() {
+            app.saves_changed();
+        }
         let saves = saves::backup_of(&vault, destination_id, saves)?;
+        let brought = changes_back::take(&vault, plans, &lists, progress)?;
+        drop(lists);
         let brought = (brought, Some(saves));
         if !brought.0.changed_vault() {
             return Ok((planned, brought, changes));

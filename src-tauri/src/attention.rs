@@ -261,7 +261,10 @@ fn groups(vault: &Vault, asked: Vec<Asked>) -> Result<Vec<QuestionGroup>> {
 fn picture(proposal: &Proposal) -> Option<i64> {
     match proposal {
         Proposal::Media(media) => Some(media.file),
-        Proposal::Field { .. } | Proposal::Fetched { .. } | Proposal::Match { .. } | Proposal::Save { .. } => None,
+        Proposal::Field { .. }
+        | Proposal::Fetched { .. }
+        | Proposal::Match { .. }
+        | Proposal::Save { .. } => None,
     }
 }
 

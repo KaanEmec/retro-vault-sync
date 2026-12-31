@@ -622,3 +622,69 @@ fn import_copies_the_saves_of_a_handheld_into_the_vault_and_leaves_the_card_as_i
     assert_eq!(again.saves.unwrap().in_vault, 2);
     assert_eq!(vault.catalog.save_copies(orbit.id).unwrap().len(), 3);
 }
+
+/// A card whose games the vault has all is still imported for its saves.
+#[test]
+fn an_import_brings_changed_saves_of_known_games_and_links_those_of_games_that_come_later() {
+    let dir = tempdir().unwrap();
+    let card = dir.path().join("card");
+    tree(
+        &card,
+        &[
+            (".system/rg35xx/paks/", b""),
+            ("Roms/Game Boy (GB)/Orbit.gb", &rom::gb(1)),
+            ("Roms/Game Boy (GB)/Kite.gb", &rom::gb(2)),
+            ("Saves/GB/Orbit.gb.sav", b"orbit battery"),
+            ("Saves/GB/Kite.gb.sav", b"kite battery"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&card);
+    let copies = |title: &str| {
+        let game = releases(&vault).into_iter().find(|game| game.title() == title).unwrap();
+        vault.catalog.save_copies(game.id).unwrap().len()
+    };
+    // Only a part: Orbit. The save of Kite comes too, without a game.
+    let orbit = source.games.iter().find(|game| game.name.contains("Orbit")).unwrap();
+    let picked = Some([orbit.key().to_string()].into());
+    start(&vault, &source, &Choices { picked, ..Choices::default() }, &()).unwrap();
+    assert_eq!((titles(&vault), copies("Orbit")), (vec!["Orbit".to_string()], 1));
+
+    let report = import(&vault, &read(&card));
+    assert_eq!((report.saves.unwrap().in_vault, copies("Orbit"), copies("Kite")), (2, 1, 1));
+
+    // Undo takes the games away, and the saves find them again with the next import.
+    let seen = super::super::undo::undo_preview(&vault).unwrap().unwrap();
+    super::super::undo::undo(&vault, &seen).unwrap();
+    assert_eq!(titles(&vault), ["Orbit"]);
+    import(&vault, &read(&card));
+    assert_eq!((copies("Orbit"), copies("Kite")), (1, 1));
+
+    write(&card, "Saves/GB/Kite.gb.sav", b"kite battery, later");
+    let source = read(&card);
+    assert_eq!(planned(&source, &Choices::default(), Some(&vault)).blockers, []);
+    import(&vault, &source);
+    assert_eq!(copies("Kite"), 2);
+    // Nothing ticked is nothing to import, with saves or without.
+    let none = Choices { picked: Some(Default::default()), ..Choices::default() };
+    let blockers = planned(&source, &none, Some(&vault)).blockers;
+    assert_eq!(blockers, [super::super::plan::Blocker::NothingNew]);
+}
+
+#[test]
+fn a_saved_game_that_an_import_cant_copy_is_named_in_the_report() {
+    let dir = tempdir().unwrap();
+    fixtures::layout_a(dir.path());
+    tree(&dir.path().join("ROMs/psx"), &[("Voyage.srm", b"battery"), ("Voyage.state1", b"state")]);
+    let source = read_a(dir.path());
+    let (_vault_dir, vault) = vault();
+    // The vault's drive refuses the copy's folder.
+    let sha256 = crate::hash::sha256_of(b"battery");
+    write(vault.root(), &format!("saves/{}", &sha256[..2]), b"in the way");
+    let leave = Choices { leave_states: true, ..Choices::default() };
+    let report = start(&vault, &source, &leave, &()).unwrap();
+    let saves = report.saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault, saves.states_left), (2, 0, 1));
+    assert_eq!(report.failed.len(), 1);
+    assert!(report.failed[0].name.ends_with("Voyage.srm"), "{:?}", report.failed);
+}

@@ -230,6 +230,13 @@ impl<'a> Run<'a> {
             let (vault, source) = (self.vault, self.source);
             let backup = saves::back_up(vault, source, self.source_id, names, states, &quiet)?;
             saves.in_vault = backup.found - backup.unreadable.len();
+            let detail = match backup.missing_bytes {
+                0 => "this saved game couldn't be read or copied into the vault".to_string(),
+                more => format!("the vault's drive needs {more} more bytes for the saved games"),
+            };
+            let failed = backup.unreadable.into_iter();
+            let failed = failed.map(|name| ReportItem { name, detail: detail.clone() });
+            self.report.failed.extend(failed);
         }
         self.report.notes = plan::other_notes(self.source);
         let catalog = &self.vault.catalog;

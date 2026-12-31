@@ -60,9 +60,9 @@ pub struct Brought {
 /// The lists at a destination that give changes back.
 pub struct Lists {
     apps: Vec<AppLists>,
-    /// The names that the card's record gives games and the update changes, which their saves
-    /// may still have. For [`super::saves::back_up`], so that the record is read once.
-    pub old_names: Vec<(i64, String)>,
+    /// The other names that the card's record gives games, which their saves may have. For
+    /// [`super::saves::back_up`], so that the record is read once.
+    pub old_names: Vec<super::saves::NameThere>,
 }
 
 /// The lists of one app, and the games that come back from them.

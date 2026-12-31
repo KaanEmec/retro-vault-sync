@@ -7,19 +7,25 @@
 //! file is named after neither: the catalog keeps each copy's game, name and place.
 
 use crate::catalog::files::FileKind;
-use crate::catalog::saves::{Found, Recorded, SaveKind};
+use crate::catalog::saves::{Found, Recorded, SEVERAL, SaveKind};
+use crate::drive::{Space, size_on_drive};
 use crate::import::saves::{FOLDERS, is_save, is_state};
 use crate::progress::Progress;
+use crate::scan::is_leftover;
 use crate::vault::Vault;
 use crate::{Error, Result, copy, hash};
 use formats::paths::{extension, file_name, file_stem, parent};
-use formats::systems;
-use std::collections::{HashMap, HashSet};
-use std::fs;
+use formats::{players, systems};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
-/// Files in a folder of saves that are no saves: pictures of save states, notes and logs.
-const NOT_SAVES: &[&str] = &["png", "jpg", "jpeg", "bmp", "txt", "log", "db", "cfg", "ini", "xml"];
+/// Files in a folder of saves that are no saves: pictures of save states and logs. Any other type
+/// may be one, such as `Orbit.p8d.txt` of PICO-8: a file too many costs only space.
+const NOT_SAVES: &[&str] = &["png", "jpg", "jpeg", "bmp", "log"];
+
+/// Consoles that keep a save as a folder of files, where a picture belongs to the save.
+const SAVE_FOLDER: &str = "savedata";
 
 /// A file at a place that may be a saved game.
 #[derive(Debug, Clone)]
@@ -29,6 +35,17 @@ pub struct Candidate {
     pub below: String,
     /// As the person is shown where it is.
     pub shown: String,
+}
+
+/// What a folder of saves holds.
+#[derive(Debug, Default)]
+pub struct Looked {
+    pub saves: Vec<Candidate>,
+    /// Files and folders that couldn't be read, below the place.
+    pub unreadable: BTreeSet<String>,
+    /// Links, which aren't followed: one could lead anywhere. EmuDeck on Linux links to the
+    /// folders of its emulators.
+    pub links: BTreeSet<String>,
 }
 
 /// The name of a game's file at a place, which its saves are named after.
@@ -50,6 +67,17 @@ pub struct Names {
     games: Vec<GameName>,
     by_name: HashMap<String, Vec<usize>>,
     systems: HashMap<String, String>,
+    /// The games that the next export gives a name.
+    current: HashSet<i64>,
+}
+
+/// Whom a save belongs to, by its name and folders.
+enum Fit<'a> {
+    /// With the part of its name that follows the game's, such as `.srm`.
+    Game(&'a GameName, String),
+    /// Two games or more have the name, so it belongs to none for sure.
+    Several,
+    Nobody,
 }
 
 impl Names {
@@ -57,11 +85,19 @@ impl Names {
         let at = self.games.len();
         let name = game.name.to_lowercase();
         let stem = file_stem(&name).to_string();
-        for key in [name, stem] {
+        let mut keys = vec![name];
+        // `Kite Bros. 3` of a game in a folder has no type.
+        if is_ending(&keys[0][stem.len()..]) {
+            keys.push(stem);
+        }
+        for key in keys {
             let games = self.by_name.entry(key).or_default();
-            if !games.contains(&at) {
+            if games.last() != Some(&at) {
                 games.push(at);
             }
+        }
+        if game.current {
+            self.current.insert(game.release);
         }
         for hint in &game.hints {
             self.systems.entry(hint.clone()).or_insert_with(|| game.system.clone());
@@ -69,27 +105,39 @@ impl Names {
         self.games.push(game);
     }
 
-    /// The game that a save is named after, with the part of its name that follows the game's,
-    /// such as `.srm`. `None` when no single game fits.
-    fn link(&self, below: &str) -> Option<(&GameName, String)> {
+    /// The game that a save is named after.
+    fn link(&self, below: &str) -> Fit<'_> {
         let name = file_name(below).to_lowercase();
         let folders: Vec<String> = parent(below).split('/').map(str::to_lowercase).collect();
         let mut end = name.len();
         while let Some(dot) = name[..end].rfind('.') {
             end = dot;
+            // `Kite Bros. 3.srm` is no save of `Kite Bros`.
+            if !is_ending(&name[end..]) {
+                break;
+            }
             let Some(found) = self.by_name.get(&name[..end]) else { continue };
             let mut games: Vec<&GameName> = found.iter().map(|&at| &self.games[at]).collect();
             // A save in the folder of another console is another game of that name.
             games.retain(|game| !folders.iter().any(|folder| names_other(folder, game)));
-            if !is_one(&games) {
-                let hinted = |game: &&GameName| game.hints.iter().any(|h| folders.contains(h));
-                games.retain(hinted);
+            if games.is_empty() {
+                continue;
             }
-            // Two games of that name: it belongs to neither for sure.
+            if !is_one(&games) {
+                let is_hinted = |folder: &String, hint: &String| {
+                    folder == hint || tag_of(folder) == Some(hint.as_str())
+                };
+                games.retain(|game| {
+                    game.hints.iter().any(|hint| folders.iter().any(|f| is_hinted(f, hint)))
+                });
+            }
             let game = games.iter().find(|game| game.current).or(games.first());
-            return game.filter(|_| is_one(&games)).map(|game| (*game, name[end..].to_string()));
+            return match game.filter(|_| is_one(&games)) {
+                Some(game) => Fit::Game(game, name[end..].to_string()),
+                None => Fit::Several,
+            };
         }
-        None
+        Fit::Nobody
     }
 
     /// The console that the folders of a save name, `unknown` when none does.
@@ -97,20 +145,43 @@ impl Names {
         let mut folders = parent(below).split('/').rev().map(str::to_lowercase);
         let system = |folder: String| match self.systems.get(&folder) {
             Some(system) => Some(system.clone()),
-            None => systems::find(&folder).map(|system| system.id.to_string()),
+            None => {
+                let system = systems::find(&folder).filter(|system| !is_core(&folder, system.id));
+                system.map(|system| system.id.to_string())
+            }
         };
         folders.find_map(system).unwrap_or("unknown".into())
     }
+}
 
-    fn has_current(&self, release: i64) -> bool {
-        self.games.iter().any(|game| game.release == release && game.current)
-    }
+/// Whether this can follow a game's name in the name of its save, such as `.gba.sav`. One with a
+/// space is a part of a title.
+fn is_ending(text: &str) -> bool {
+    !text.contains(char::is_whitespace)
+}
+
+/// MinUI keeps save states in a folder of the console's tag and the core: `GB` of `gb-gambatte`.
+fn tag_of(folder: &str) -> Option<&str> {
+    folder.split_once('-').map(|(tag, _)| tag)
+}
+
+/// Whether a folder has the name of a core that runs games of this console, as RetroArch sorts
+/// saves. Some cores have the name of one of their consoles: `mGBA` plays Game Boy too. A folder
+/// with a console's id is taken for the console, as in Batocera's `saves/mame`.
+fn is_core(folder: &str, system: &str) -> bool {
+    systems::get(folder).is_none() && players::emulator_id(system, folder).is_some()
 }
 
 /// Whether a folder names a console other than the game's.
 fn names_other(folder: &str, game: &GameName) -> bool {
-    !game.hints.iter().any(|hint| hint == folder)
-        && systems::find(folder).is_some_and(|system| system.id != game.system)
+    let is_other = |name: &str| {
+        !game.hints.iter().any(|hint| hint == name)
+            && systems::find(name).is_some_and(|system| system.id != game.system)
+    };
+    if game.hints.iter().any(|hint| hint == folder) {
+        return false;
+    }
+    (is_other(folder) || tag_of(folder).is_some_and(is_other)) && !is_core(folder, &game.system)
 }
 
 /// The folder of the emulator or core that keeps a save of a game, such as `mgba`, in lower
@@ -122,7 +193,7 @@ fn core_of(below: &str, game: &GameName) -> String {
     let is_other = |folder: &str| {
         FOLDERS.contains(&folder)
             || game.hints.iter().any(|hint| hint == folder)
-            || systems::is_known(folder)
+            || (systems::is_known(folder) && !is_core(folder, &game.system))
             || folder == game_name
     };
     if folder.is_empty() || is_other(&folder) { String::new() } else { folder }
@@ -150,31 +221,65 @@ pub struct Backup {
     pub renamed: Vec<(i64, String)>,
 }
 
-/// Every file below a folder that can be a save, without following links: one could lead
-/// anywhere. `below` is the folder's path below the place.
-pub fn files_in(folder: &Path, below: &str, progress: &dyn Progress) -> Result<Vec<Candidate>> {
-    let mut found = Vec::new();
+/// Every file below a folder that can be a save. `below` is the folder's path below the place.
+pub fn files_in(folder: &Path, below: &str, progress: &dyn Progress) -> Result<Looked> {
+    let mut looked = Looked::default();
     let mut folders = vec![(folder.to_path_buf(), below.to_string())];
     while let Some((folder, below)) = folders.pop() {
-        // A folder that isn't there or can't be read holds nothing to copy.
-        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            // The device made no save yet.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                looked.unreadable.insert(below);
+                continue;
+            }
+        };
+        for entry in entries {
             progress.check()?;
-            let name = entry.file_name();
-            let (Ok(kind), Some(name)) = (entry.file_type(), name.to_str()) else { continue };
-            let path = formats::paths::join(&below, name);
+            let Ok(entry) = entry else {
+                looked.unreadable.insert(below.clone());
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = formats::paths::join(&below, &name);
+            if is_leftover(&name) {
+                continue;
+            }
+            // Its size isn't known, and a folder can have saves of its own.
+            let may_be_save = || is_save(&path, 0) || is_save(&format!("{path}/any"), 0);
+            let (Ok(kind), Some(_)) = (entry.file_type(), entry.file_name().to_str()) else {
+                if may_be_save() {
+                    looked.unreadable.insert(path);
+                }
+                continue;
+            };
             if kind.is_dir() {
                 folders.push((entry.path(), path));
-            } else if kind.is_file()
-                && !name.starts_with('.')
-                && !NOT_SAVES.contains(&extension(name).as_str())
-                && entry.metadata().is_ok_and(|about| is_save(&path, about.len()))
-            {
-                found.push(Candidate { path: entry.path(), shown: path.clone(), below: path });
+            } else if kind.is_symlink() {
+                if may_be_save() {
+                    looked.links.insert(path);
+                }
+            } else if !is_no_save(&path) {
+                match entry.metadata() {
+                    Ok(about) if is_save(&path, about.len()) => {
+                        let (shown, path) = (path.clone(), entry.path());
+                        looked.saves.push(Candidate { path, below: shown.clone(), shown });
+                    }
+                    Err(_) if may_be_save() => _ = looked.unreadable.insert(path),
+                    _ => {}
+                }
             }
         }
     }
-    found.sort_by(|a, b| a.below.cmp(&b.below));
-    Ok(found)
+    looked.saves.sort_by(|a, b| a.below.cmp(&b.below));
+    Ok(looked)
+}
+
+/// Whether the type of a file in a folder of saves says that it is none.
+fn is_no_save(path: &str) -> bool {
+    let is_part = || parent(path).split('/').any(|name| name.eq_ignore_ascii_case(SAVE_FOLDER));
+    NOT_SAVES.contains(&extension(path).as_str()) && !is_part()
 }
 
 /// Whether a file lies in one of these folders, where `*` is any one folder name.
@@ -191,7 +296,10 @@ pub fn is_below(folders: &[String], path: &str) -> bool {
 /// and notes them as one backup. `origin` is `destination:<id>` or `source:<id>`, `came_from`
 /// its name. Save states only with `states`. `names` gives the games' names there, every one
 /// only when a save changed: else it is only asked which saves the update renames. `room` is the
-/// free space of the vault's drive, when it is known.
+/// space of the vault's drive, when it is known.
+///
+/// A save that had no game when it came is linked once its game is there, also when it didn't
+/// change: the game was imported later, or again.
 #[allow(clippy::too_many_arguments)]
 pub fn back_up(
     vault: &Vault,
@@ -200,10 +308,11 @@ pub fn back_up(
     candidates: &[Candidate],
     names: impl FnOnce(bool) -> Result<Names>,
     states: bool,
-    room: Option<u64>,
+    room: Option<Space>,
     progress: &dyn Progress,
 ) -> Result<Backup> {
     let seen = vault.catalog.seen_saves(origin)?;
+    let loose = vault.catalog.loose_saves()?;
     let mut backup = Backup::default();
     let mut read = Vec::new();
     let total = candidates.len() as u64;
@@ -219,45 +328,51 @@ pub fn back_up(
         match size.map(|size| (size, hash::sha256(&candidate.path, progress))) {
             Ok((size, Ok(sha256))) => {
                 let changed = seen.get(&candidate.below) != Some(&sha256);
-                read.push((candidate, kind, size, sha256, changed));
+                let is_loose = !changed && loose.contains(&(sha256.clone(), name_of(candidate)));
+                read.push((candidate, kind, size, sha256, changed, is_loose));
             }
             Ok((_, Err(Error::Cancelled))) => return Err(Error::Cancelled),
             _ => backup.unreadable.push(candidate.shown.clone()),
         }
     }
-    let changed: Vec<_> = read.iter().filter(|(.., changed)| *changed).collect();
-    let names = names(!changed.is_empty())?;
+    let names = names(read.iter().any(|(.., changed, is_loose)| *changed || *is_loose))?;
     let mut renamed = HashSet::new();
     for (candidate, ..) in &read {
-        if let Some((game, _)) = names.link(&candidate.below)
+        if let Fit::Game(game, _) = names.link(&candidate.below)
             && !game.current
-            && names.has_current(game.release)
+            && names.current.contains(&game.release)
             && renamed.insert(game.release)
         {
             backup.renamed.push((game.release, candidate.shown.clone()));
         }
     }
-    let needed: u64 = changed.iter().map(|(_, _, size, ..)| size).sum();
-    if let Some(room) = room
-        && needed > room
-    {
-        backup.missing_bytes = needed - room;
-        backup.unreadable.extend(changed.iter().map(|(candidate, ..)| candidate.shown.clone()));
-        progress.report("saves", total, total, "");
-        return Ok(backup);
+    read.retain(|(candidate, .., changed, is_loose)| {
+        *changed || (*is_loose && matches!(names.link(&candidate.below), Fit::Game(..)))
+    });
+    if let Some(room) = room {
+        let changed = read.iter().filter(|(.., changed, _)| *changed);
+        let needed: u64 = changed.map(|(_, _, size, ..)| size_on_drive(*size, room.block)).sum();
+        if needed > room.free {
+            backup.missing_bytes = needed - room.free;
+            let (left, linked) = read.into_iter().partition(|(.., changed, _)| *changed);
+            let left: Vec<_> = left;
+            backup.unreadable.extend(left.iter().map(|(candidate, ..)| candidate.shown.clone()));
+            read = linked;
+        }
     }
     let mut found = Vec::new();
-    for (candidate, kind, size, sha256, _) in changed {
-        let name = file_name(&candidate.below).to_string();
+    for (candidate, kind, size, sha256, ..) in &read {
         let (release, system, slot) = match names.link(&candidate.below) {
-            Some((game, ending)) => {
+            Fit::Game(game, ending) => {
                 let core = core_of(&candidate.below, game);
                 let slot = format!("game:{}:{core}:{ending}", game.release);
                 (Some(game.release), game.system.clone(), slot)
             }
-            None => {
+            nobody => {
                 let system = names.system_of(&candidate.below);
-                (None, system, format!("{origin}:{}", candidate.below))
+                let place = format!("{origin}:{}", candidate.below);
+                let several = matches!(nobody, Fit::Several);
+                (None, system, if several { format!("{SEVERAL}{place}") } else { place })
             }
         };
         let wanted = format!("saves/{}/{}", &sha256[..2], &sha256[..16]);
@@ -281,7 +396,7 @@ pub fn back_up(
             system,
             slot,
             kind: *kind,
-            name,
+            name: name_of(candidate),
             found_at: candidate.shown.clone(),
             seen_as: candidate.below.clone(),
         });
@@ -291,8 +406,15 @@ pub fn back_up(
     Ok(backup)
 }
 
+fn name_of(candidate: &Candidate) -> String {
+    file_name(&candidate.below).to_string()
+}
+
 /// Whether a save holds one byte over and over, as a new or deleted one does.
 fn is_blank(path: &Path) -> bool {
     let Ok(bytes) = fs::read(path) else { return false };
     bytes.first().is_some_and(|first| bytes.iter().all(|byte| byte == first))
 }
+
+#[cfg(test)]
+mod tests;

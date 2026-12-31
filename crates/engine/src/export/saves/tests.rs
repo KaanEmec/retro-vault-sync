@@ -1,6 +1,7 @@
 use super::*;
 use crate::catalog::questions::QuestionState;
 use crate::catalog::saves::{SaveCopy, SaveKind};
+use crate::drive::Space;
 use crate::export::destinations::remember_export;
 use crate::export::testing::{on_device, one_file, planned, whole, write};
 use crate::manage::{remove_save_copies, undo_backup};
@@ -254,15 +255,16 @@ fn saves_that_dont_fit_on_the_vaults_drive_are_named_and_none_is_copied() {
     let card = remembered("rocknix");
     card.play("roms/gba/Orbit.srm", b"orbit");
     card.play("roms/gba/Kite.srm", b"kite");
-    let found = crate::saves::files_in(&card.card.join("roms"), "roms", &()).unwrap();
+    let found = crate::saves::files_in(&card.card.join("roms"), "roms", &()).unwrap().saves;
     let names = |_| Ok(crate::saves::Names::default());
-    let back_up = |room| {
+    let back_up = |free| {
+        let room = Some(Space { total: 100, free, block: 1 });
         crate::saves::back_up(&card.vault, "source:1", "Card", &found, names, true, room, &())
             .unwrap()
     };
-    let back = back_up(Some(5));
+    let back = back_up(5);
     assert_eq!((back.missing_bytes, back.unreadable.len(), back.recorded.backup), (4, 2, None));
-    let back = back_up(Some(9));
+    let back = back_up(9);
     assert_eq!((back.missing_bytes, back.recorded.copies.len()), (0, 2));
 }
 
@@ -389,4 +391,178 @@ fn saves_states_stay_out_when_the_person_says_so_and_unconfirmed_folders_are_nam
     assert_eq!((back.backup.found, back.backup.states_left), (1, 1));
     assert_eq!(back.left_out, ["saves/gba/mgba"]);
     assert_eq!(summary(&card.copies(card.orbit)), [("Orbit.srm", SaveKind::Save, true)]);
+}
+
+/// The first backup came before the game was in the vault, or the game left it and came again.
+#[test]
+fn a_save_without_a_game_is_linked_once_its_game_is_there_though_it_didnt_change() {
+    let card = remembered("rocknix");
+    card.play("roms/gba/Tide.srm", b"tide 1");
+    card.bring();
+    card.play("roms/gba/Tide.srm", b"tide 2");
+    let back = card.bring();
+    let loose = card.vault.catalog.backup_copies(back.backup.recorded.backup.unwrap()).unwrap();
+    assert_eq!((loose[0].release, loose[0].newest), (None, true));
+
+    let tide = card.vault.catalog.add_release(&one_file(&card.vault, "gba", "Tide", "gba"));
+    let tide = tide.unwrap();
+    let back = card.bring();
+    // Nothing new was copied, so there is nothing to undo.
+    assert_eq!(back.backup.recorded, Default::default());
+    assert_eq!(card.newest(tide), [true, false]);
+    let copies = card.copies(tide);
+    assert_eq!(
+        (card.bytes(&copies[0]), card.bytes(&copies[1])),
+        (b"tide 2".into(), b"tide 1".into())
+    );
+    // From now on it is the game's save like any other.
+    card.play("roms/gba/Tide.srm", b"tide 3");
+    assert_eq!(card.bring().backup.recorded.questions, 0);
+    assert_eq!(card.newest(tide), [true, false, false]);
+}
+
+#[test]
+fn a_save_whose_name_two_games_had_is_linked_to_neither_later() {
+    const OLD: &str = "roms/gba/Kite.gba";
+    let card = remembered("rocknix");
+    // The card has another game under the name that the update gives Kite.
+    let record = card.card.join(".retro-vault-sync/manifest.tsv");
+    let before = fs::read_to_string(&record).unwrap();
+    let kite = before.lines().find(|line| line.ends_with(OLD)).unwrap();
+    let orbit = before.lines().find(|line| line.ends_with("roms/gba/Orbit.gba")).unwrap();
+    let swapped = orbit.replace("Orbit.gba", "Kite.gba");
+    fs::write(&record, before.replace(kite, &swapped).replace(&format!("{orbit}\n"), "")).unwrap();
+    card.play("roms/gba/Kite.srm", b"played as Orbit");
+    let back = card.bring();
+    let copies = card.vault.catalog.backup_copies(back.backup.recorded.backup.unwrap()).unwrap();
+    assert_eq!(copies[0].release, None);
+
+    // After the update only Kite has the name, and the save is still the other game's.
+    fs::write(&record, before).unwrap();
+    card.bring();
+    assert!(card.copies(card.kite).is_empty() && card.copies(card.orbit).is_empty());
+}
+
+#[test]
+fn a_memory_card_put_back_to_an_older_copy_is_followed_again_once_it_changes() {
+    let card = remembered("es-de-linux");
+    card.with_app("retroarch-linux");
+    let mut last = 0;
+    for bytes in [&b"card 1"[..], b"card 2", b"card 1", b"card 3"] {
+        card.play(".config/retroarch/saves/pcsx-card2.mcd", bytes);
+        let back = card.bring();
+        assert_eq!(back.backup.recorded.questions, 0);
+        last = back.backup.recorded.backup.unwrap_or(last);
+    }
+    let copies = card.vault.catalog.backup_copies(last).unwrap();
+    assert_eq!((card.bytes(&copies[0]), copies[0].newest), (b"card 3".to_vec(), true));
+}
+
+#[test]
+fn the_newest_copy_after_a_removal_is_none_that_a_question_doubts() {
+    let card = remembered("rocknix");
+    let played: Vec<u8> = (0..64).collect();
+    let more: Vec<u8> = (1..65).collect();
+    for bytes in [&played[..], &more, &[0; 64]] {
+        card.play("roms/gba/Orbit.srm", bytes);
+        card.bring();
+    }
+    let copies = card.copies(card.orbit);
+    assert_eq!(card.newest(card.orbit), [false, true, false]);
+    remove_save_copies(&card.vault, &[copies[1].id]).unwrap();
+    assert_eq!(card.newest(card.orbit), [false, true]);
+    // The question goes with the last copy that it could be newer than.
+    remove_save_copies(&card.vault, &[copies[2].id]).unwrap();
+    assert_eq!(card.newest(card.orbit), [true]);
+    assert!(card.vault.catalog.questions(QuestionState::Open).unwrap().is_empty());
+}
+
+#[test]
+fn undo_after_the_older_copy_was_removed_leaves_the_latest_of_the_others_the_newest() {
+    let card = remembered("rocknix");
+    let mut backup = 0;
+    for bytes in [&b"level 1"[..], b"level 2", b"level 3"] {
+        card.play("roms/gba/Orbit.srm", bytes);
+        backup = card.bring().backup.recorded.backup.unwrap();
+    }
+    remove_save_copies(&card.vault, &[card.copies(card.orbit)[1].id]).unwrap();
+    undo_backup(&card.vault, backup).unwrap();
+    assert_eq!(card.newest(card.orbit), [true]);
+}
+
+#[test]
+fn a_copy_that_a_question_asks_about_is_not_asked_about_twice() {
+    let card = remembered("rocknix");
+    let decks = ["Deck", "Second deck"].map(|name| {
+        let place = card.dir.path().join(name);
+        (export_to(&card.vault, &place, "rocknix", name), place)
+    });
+    card.play("roms/gba/Orbit.srm", b"played on the handheld");
+    card.bring();
+    for (destination, place) in &decks {
+        fixtures::write(place, "roms/gba/Orbit.srm", b"played on the decks");
+        bring(&card.vault, *destination, &()).unwrap();
+    }
+    assert_eq!(card.vault.catalog.questions(QuestionState::Open).unwrap().len(), 1);
+}
+
+#[test]
+fn a_save_of_the_last_game_of_a_console_comes_when_the_update_drops_the_game() {
+    let card = remembered("rocknix");
+    let tide = card.vault.catalog.add_release(&one_file(&card.vault, "gb", "Tide", "gb")).unwrap();
+    let mut apps = card.vault.catalog.destination(card.destination).unwrap().apps;
+    let request = on_device(&card.vault, whole("rocknix", &card.card, &["gba", "gb"]));
+    write(&card.vault, planned(&card.vault, &request), &()).unwrap();
+    // The person chose only the other console since.
+    apps[0].scope.systems = vec!["gba".into()];
+    card.vault.catalog.set_apps(card.destination, &apps).unwrap();
+    card.play("roms/gb/Tide.srm", b"tide battery");
+    card.bring();
+    assert_eq!(summary(&card.copies(tide)), [("Tide.srm", SaveKind::Save, true)]);
+}
+
+/// RetroArch names a save after the disc when it was started without the playlist.
+#[test]
+fn a_save_named_after_a_disc_that_stays_is_linked_and_no_renamed_game() {
+    let (dir, vault) = vault();
+    let discs = ["Voyage (Disc 1).chd", "Voyage (Disc 2).chd"].map(|name| {
+        let file = crate::testing::put(
+            &vault,
+            crate::catalog::files::FileKind::Rom,
+            &format!("roms/psx/Voyage/{name}"),
+            name.as_bytes(),
+        );
+        (name, file)
+    });
+    let list = crate::testing::put(
+        &vault,
+        crate::catalog::files::FileKind::Rom,
+        "roms/psx/Voyage/Voyage.m3u",
+        b"Voyage (Disc 1).chd\nVoyage (Disc 2).chd\n",
+    );
+    let mut release = crate::testing::game("psx", "Voyage");
+    use crate::catalog::releases::Role;
+    release.parts.push(crate::testing::part("Voyage.m3u", list, Role::Playlist));
+    for (at, (name, file)) in discs.into_iter().enumerate() {
+        let mut disc = crate::testing::part(name, file, Role::Disc);
+        disc.disc = Some(at as u32 + 1);
+        release.parts.push(disc);
+    }
+    let voyage = vault.catalog.add_release(&release).unwrap();
+    let card = dir.path().join("card");
+    fs::create_dir_all(&card).unwrap();
+    let request = on_device(&vault, whole("rocknix", &card, &["psx"]));
+    let (operation, _) = write(&vault, planned(&vault, &request), &()).unwrap();
+    let destination = remember_export(&vault, operation, "Handheld").unwrap();
+    let place = walk(&card).into_iter().find(|path| path.contains("(Disc 1).chd")).unwrap();
+    fixtures::write(&card, &place.replace(".chd", ".srm"), b"memory card");
+    let back = bring(&vault, destination, &()).unwrap();
+    assert_eq!(vault.catalog.save_copies(voyage).unwrap().len(), 1);
+    assert!(back.backup.renamed.is_empty(), "{:?}", back.backup.renamed);
+}
+
+/// The files below a folder, with `/`.
+fn walk(folder: &Path) -> Vec<String> {
+    let scan = crate::scan::scan(folder, &()).unwrap();
+    scan.files.into_iter().map(|file| file.path).collect()
 }

@@ -9,10 +9,11 @@ use crate::saves::{Backup, Candidate, GameName, Names};
 use crate::scan::scan;
 use crate::vault::Vault;
 use formats::detect::Found;
+use formats::model::Note;
 use formats::paths::{extension, file_name, parent, slashed};
 use formats::rules;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 const PS1_CARD: u64 = 131_072;
 
@@ -87,8 +88,12 @@ fn has_vmu_slot(name: &str) -> bool {
     matches!(slot, Some([b'a'..=b'd', b'1' | b'2']))
 }
 
-/// Saves outside the games' folders, in the places the rules name for the launcher.
-pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<Vec<PathBuf>> {
+/// Saves outside the games' folders, in the places the rules name for the launcher, with what
+/// couldn't be read there and links that lead out of them.
+pub(super) fn in_own_folders(
+    found: &Found,
+    progress: &dyn Progress,
+) -> Result<(Vec<PathBuf>, Vec<Note>)> {
     let mut folders: Vec<PathBuf> = rules::all()
         .iter()
         .filter(|target| target.product == found.product)
@@ -100,15 +105,24 @@ pub(super) fn in_own_folders(found: &Found, progress: &dyn Progress) -> Result<V
         .collect();
     folders.sort();
     folders.dedup();
-    let mut saves = Vec::new();
+    let (mut saves, mut notes) = (Vec::new(), Vec::new());
     for folder in folders {
         let scan = scan(&folder, progress)?;
         // The MinUI family keeps its states among its own lists and logs.
         let is_mixed = folder.ends_with(".userdata");
         let files = scan.files.iter().filter(|file| !is_mixed || is_save(&file.path, file.size));
         saves.extend(files.map(|file| scan.full_path(&file.path)));
+        let is_loss = |note: &Note| matches!(note.code.as_str(), "unreadable" | "link-outside");
+        notes.extend(scan.notes.into_iter().filter(is_loss));
     }
-    Ok(saves)
+    Ok((saves, notes))
+}
+
+/// Where a save lies below the source, with `/`. The whole path of one outside it, such as in a
+/// folder of games that the launcher's settings name.
+pub(super) fn below(root: &Path, save: &Path) -> String {
+    let below = save.strip_prefix(root).ok().and_then(slashed);
+    below.unwrap_or_else(|| save.to_string_lossy().replace(MAIN_SEPARATOR, "/"))
 }
 
 /// The names of the games that the import brought, or that the vault had from it, which the
@@ -146,8 +160,7 @@ pub(super) fn back_up(
         .saves
         .iter()
         .map(|path| {
-            let below = path.strip_prefix(&root).ok().and_then(slashed);
-            let below = below.unwrap_or_else(|| path.to_string_lossy().into_owned());
+            let below = below(&root, path);
             Candidate { path: path.clone(), shown: below.clone(), below }
         })
         .collect();
@@ -160,7 +173,6 @@ pub(super) fn back_up(
     };
     let origin = format!("source:{source_id}");
     let room = crate::drive::drive_of(vault.root()).ok().and_then(|drive| drive.space);
-    let room = room.map(|space| space.free);
     let names = |_| Ok(names);
     crate::saves::back_up(vault, &origin, &came_from, &candidates, names, states, room, progress)
 }

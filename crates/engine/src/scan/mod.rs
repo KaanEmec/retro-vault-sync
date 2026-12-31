@@ -245,7 +245,7 @@ pub(crate) fn note(code: &str, path: PathBuf, text: &str) -> Note {
 }
 
 /// Files that systems and launchers leave behind and make again.
-fn is_leftover(name: &str) -> bool {
+pub(crate) fn is_leftover(name: &str) -> bool {
     const NAMES: &[&str] = &[
         "$recycle.bin",
         "#recycle",
