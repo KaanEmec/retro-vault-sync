@@ -10,7 +10,7 @@ use crate::catalog::releases::{Release, Role};
 use crate::hash::RAW;
 use crate::import::Overwrite;
 use crate::online_sources::screenscraper::{
-    Found, NAME_MATCH, Run, ScreenScraper, next_midnight_in_paris as next_midnight,
+    self, Found, NAME_MATCH, Run, ScreenScraper, next_midnight_in_paris as next_midnight,
 };
 use fixtures::screenscraper::{GAME, SYSTEMS};
 use formats::model::MediaType;
@@ -164,21 +164,8 @@ fn screenscraper_brings_details_and_artwork_by_checksum_and_keeps_edits_and_chos
 
 #[test]
 fn screenscraper_puts_a_match_by_name_in_questions_and_not_in_the_games_details() {
-    let (_dir, vault, online, id) = orbit();
+    let (_dir, vault, id, site) = matched_by_name();
     let catalog = &vault.catalog;
-    let site = serve(vec![
-        ok(SYSTEMS),
-        status("404 Not Found"),
-        ok(GAME),
-        ok(png(1)),
-        ok(png(2)),
-        ok(png(3)),
-        ok("NOMEDIA"),
-        ok("NOMEDIA"),
-    ]);
-
-    let run = run(&vault, &online, &site).unwrap();
-    assert_eq!(run.found, [(id, Found::Name)]);
     let requests = site.requests();
     assert!(requests[1].contains(&format!("sha1={SHA1}")) && !requests[1].contains("romnom"));
     let by_name = &requests[2];
@@ -195,13 +182,7 @@ fn screenscraper_puts_a_match_by_name_in_questions_and_not_in_the_games_details(
     assert!(catalog.records(id).unwrap().is_empty());
     let questions = catalog.questions(QuestionState::Open).unwrap();
     assert!(questions.iter().all(|q| q.group == NAME_MATCH && q.release == Some(id)));
-    let about: Vec<String> = questions
-        .iter()
-        .map(|q| match &q.proposal {
-            Proposal::Field { field, .. } => field.to_string(),
-            Proposal::Media(media) => media.kind.to_string(),
-        })
-        .collect();
+    let about: Vec<String> = questions.iter().map(|q| about(&q.proposal)).collect();
     assert_eq!(about, ["description", "cover", "screenshot", "logo"]);
 
     // Only the person's yes brings it.
@@ -210,6 +191,73 @@ fn screenscraper_puts_a_match_by_name_in_questions_and_not_in_the_games_details(
     let game = release(&vault, id);
     assert!(game.shown(Field::Description).unwrap().starts_with("A lost ship"));
     assert_eq!(game.shown(Field::Title), Some("Orbit"));
+}
+
+#[test]
+fn screenscraper_stores_a_picture_of_a_name_match_only_on_yes_and_nothing_of_a_rejected_one() {
+    let (_dir, vault, id, _site) = matched_by_name();
+    let catalog = &vault.catalog;
+    // The pictures wait in the cache, outside the catalog, until the person answers.
+    assert_eq!(catalog.file_count().unwrap(), 1, "only the game");
+    assert!(walk(&vault.root().join("media")).is_empty());
+    assert_eq!(waiting(&vault).len(), 3);
+    let questions = catalog.questions(QuestionState::Open).unwrap();
+    let asked = |kind: &str| questions.iter().find(|q| about(&q.proposal) == kind).unwrap().id;
+    let (cover, screenshot, logo) = (asked("cover"), asked("screenshot"), asked("logo"));
+
+    screenscraper::answer(&vault, &[cover], QuestionState::Rejected, &()).unwrap();
+    assert_eq!(waiting(&vault).len(), 2);
+    assert_eq!(catalog.file_count().unwrap(), 1);
+    assert!(release(&vault, id).media.is_empty());
+    assert!(walk(&vault.root().join("media")).is_empty());
+
+    // An ignored one can still be answered, so its picture waits.
+    screenscraper::answer(&vault, &[logo], QuestionState::Ignored, &()).unwrap();
+    screenscraper::answer(&vault, &[screenshot], QuestionState::Accepted, &()).unwrap();
+    assert_eq!(waiting(&vault).len(), 1);
+    let game = release(&vault, id);
+    let shot = main_media(&game, MediaType::Screenshot).unwrap();
+    assert_eq!(shot.0, "media/snes/screenshots/Orbit (USA).png");
+    assert_eq!(game.media.len(), 1);
+    assert_eq!(catalog.file_count().unwrap(), 2);
+
+    // A question that goes away takes its picture along.
+    vault.catalog.answer(&[logo], QuestionState::Rejected).unwrap();
+    screenscraper::forget_waiting(&vault).unwrap();
+    assert!(waiting(&vault).is_empty());
+}
+
+/// Orbit, found by ScreenScraper only by its file name, with three pictures for questions.
+fn matched_by_name() -> (TempDir, Vault, i64, Pretend) {
+    let (dir, vault, online, id) = orbit();
+    let site = serve(vec![
+        ok(SYSTEMS),
+        status("404 Not Found"),
+        ok(GAME),
+        ok(png(1)),
+        ok(png(2)),
+        ok(png(3)),
+        ok("NOMEDIA"),
+        ok("NOMEDIA"),
+    ]);
+    let run = run(&vault, &online, &site).unwrap();
+    assert_eq!(run.found, [(id, Found::Name)]);
+    (dir, vault, id, site)
+}
+
+/// What a question is about: a detail or a kind of media.
+fn about(proposal: &Proposal) -> String {
+    match proposal {
+        Proposal::Field { field, .. } => field.to_string(),
+        Proposal::Media(media) => media.kind.to_string(),
+        Proposal::Fetched { kind, .. } => kind.to_string(),
+    }
+}
+
+/// The pictures that wait in the vault's cache.
+fn waiting(vault: &Vault) -> Vec<PathBuf> {
+    let folder = vault.root().join("cache/online");
+    if folder.exists() { walk(&folder) } else { Vec::new() }
 }
 
 #[test]

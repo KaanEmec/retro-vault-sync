@@ -6,7 +6,7 @@ use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
 use crate::{Error, Result};
-use formats::model::Field;
+use formats::model::{Field, MediaType};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,11 @@ pub enum Proposal {
     /// Link a file that is already in the vault to the game. It becomes the main one, except
     /// in the group [`UNMATCHED`].
     Media(NewMedia),
+    /// A picture fetched online for a match that the person hasn't confirmed. It waits at
+    /// `path` in the vault's rebuildable `cache/` folder and goes into the vault only on yes,
+    /// by
+    /// [`crate::online_sources::screenscraper::answer`].
+    Fetched { path: String, kind: MediaType, region: Option<String>, source: Option<i64> },
 }
 
 #[derive(Debug, Clone)]
@@ -173,7 +178,20 @@ impl Catalog {
                 self.link_media(release, new, before).map(drop)
             }
             Proposal::Media(new) => self.link_main_media(release, new, before),
+            Proposal::Fetched { .. } => {
+                Err(Error::Refused("a fetched picture is stored before it is linked".into()))
+            }
         }
+    }
+
+    pub fn question(&self, id: i64) -> Result<Option<Question>> {
+        Ok(self.rows("SELECT * FROM questions WHERE id = ?1", [id], question)?.pop())
+    }
+
+    /// Replaces what a question proposes, such as a fetched picture once it is stored.
+    pub(crate) fn set_proposal(&self, id: i64, proposal: &Proposal) -> Result<()> {
+        self.execute("UPDATE questions SET proposal = ?2 WHERE id = ?1", (id, to_json(proposal)?))?;
+        Ok(())
     }
 
     /// Whether the question is about a picture of the region that its game is of.

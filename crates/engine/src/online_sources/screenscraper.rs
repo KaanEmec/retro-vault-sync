@@ -5,6 +5,8 @@
 //! bring waits as questions in Needs attention, and only what another edition may give (D-52).
 //! The person's own limits, which every answer repeats, set the pace and end the day.
 
+use std::collections::HashSet;
+use std::fs;
 use std::io::Write;
 
 use formats::model::{Field, MediaType, SourceEntry, SourceMedia};
@@ -14,11 +16,11 @@ use formats::screenscraper::{self, Game, Media, region_codes, region_name};
 use super::{Online, Outcome, Reply, Site, seconds, work_through};
 use crate::catalog::edits::Imported;
 use crate::catalog::files::FileKind;
-use crate::catalog::questions::{NewQuestion, Proposal};
+use crate::catalog::questions::{NewQuestion, Proposal, QuestionState};
 use crate::catalog::releases::{NewMedia, Release};
 use crate::catalog::undo::ImportChanges;
 use crate::error::IoPath;
-use crate::hash::RAW;
+use crate::hash::{RAW, sha256_of};
 use crate::import::Overwrite;
 use crate::import::enrich::{Change, Settle, had, look};
 use crate::progress::Progress;
@@ -30,6 +32,9 @@ pub const BASE: &str = "https://api.screenscraper.fr/api2";
 
 /// The group of the questions about what a match by name would bring.
 pub const NAME_MATCH: &str = "online-name-match";
+
+/// Where fetched pictures wait for a question, in the vault's rebuildable cache.
+const WAITING: &str = "cache/online";
 
 /// The app's name for ScreenScraper, without anything of the person.
 const SOFTNAME: &str = concat!("RetroVaultSync ", env!("CARGO_PKG_VERSION"));
@@ -79,6 +84,7 @@ impl ScreenScraper<'_> {
     /// list of consoles is read first, so that a console id that it doesn't have is found.
     pub fn run(&self, progress: &dyn Progress) -> Result<Run> {
         let mut run = Run::default();
+        forget_waiting(self.vault)?;
         if self.vault.catalog.queued_lookups(self.site.id)?.is_empty() {
             return Ok(run);
         }
@@ -190,24 +196,30 @@ impl ScreenScraper<'_> {
             if !settle.takes_media(wanted.kind, had) {
                 continue;
             }
-            if let Some(file) = self.fetch(game, &found.id, system, wanted, progress)? {
-                fetched.push((wanted, file));
+            if let Some(path) = self.fetch(&found.id, system, wanted)? {
+                fetched.push((wanted, path));
             }
         }
         let source = catalog.add_source(self.site.id, None, "")?;
         let provided = self.site.provided(&found.id);
-        let media: Vec<NewMedia> = fetched
-            .iter()
-            .map(|(wanted, file)| NewMedia {
-                file: *file,
-                kind: wanted.kind,
-                region: wanted.region.as_deref().and_then(region_name).map(String::from),
-                language: None,
-                disc: None,
-                source: Some(source),
-                smaller: false,
-            })
-            .collect();
+        let region =
+            |wanted: &Media| wanted.region.as_deref().and_then(region_name).map(String::from);
+        // A match by checksum stores its pictures in the vault. Those of a match by name wait in
+        // the cache until the person says yes.
+        let mut media = Vec::new();
+        if !by_name {
+            for (wanted, path) in &fetched {
+                media.push(NewMedia {
+                    file: store(self.vault, game, wanted.kind, path, progress)?,
+                    kind: wanted.kind,
+                    region: region(wanted),
+                    language: None,
+                    disc: None,
+                    source: Some(source),
+                    smaller: false,
+                });
+            }
+        }
         let record = SourceEntry {
             key: key.clone(),
             folder: game.system.clone(),
@@ -244,8 +256,10 @@ impl ScreenScraper<'_> {
                         ask("description", Proposal::Field { field, value, raw, source, matched })?;
                     }
                 }
-                for new in &media {
-                    ask(new.kind.as_str(), Proposal::Media(new.clone()))?;
+                for (wanted, path) in &fetched {
+                    let (path, kind) = (path.clone(), wanted.kind);
+                    let (region, source) = (region(wanted), Some(source));
+                    ask(kind.as_str(), Proposal::Fetched { path, kind, region, source })?;
                 }
             } else {
                 let details = Imported {
@@ -263,16 +277,10 @@ impl ScreenScraper<'_> {
         })
     }
 
-    /// Downloads one picture, video or manual of a game into the vault, at its original size.
-    /// `None` when ScreenScraper has none after all, or sent something else.
-    fn fetch(
-        &self,
-        game: &Release,
-        id: &str,
-        system: &str,
-        wanted: &Media,
-        progress: &dyn Progress,
-    ) -> Result<Option<i64>> {
+    /// Downloads one picture, video or manual of a game at its original size into the vault's
+    /// cache, as `cache/online/<SHA-256>.<type>`. `None` when ScreenScraper has none after all,
+    /// or sent something else.
+    fn fetch(&self, id: &str, system: &str, wanted: &Media) -> Result<Option<String>> {
         let asked = wanted.asked();
         let query =
             [("softname", SOFTNAME), ("systemeid", system), ("jeuid", id), ("media", &asked)];
@@ -281,18 +289,17 @@ impl ScreenScraper<'_> {
         if !reply.keep || reply.body.starts_with(b"NOMEDIA") {
             return Ok(None);
         }
-        let temporary = std::env::temp_dir();
-        let mut file = tempfile::NamedTempFile::new().at(&temporary)?;
+        let folder = self.vault.resolve(WAITING)?;
+        fs::create_dir_all(&folder).at(&folder)?;
+        let mut file = tempfile::NamedTempFile::new_in(&folder).at(&folder)?;
         file.write_all(&reply.body).at(file.path())?;
         let Some(extension) = media::content_type(file.path(), wanted.kind)? else {
             return Ok(None);
         };
-        let entry = game.entry().or(game.parts.first());
-        let stem = entry.map(|part| file_stem(file_name(&part.name))).unwrap_or(game.title());
-        let stem = stem.replace(['/', '\\', ':'], "_");
-        let place = format!("{}/{stem}.{extension}", media_folder(&game.system, wanted.kind));
-        let sha256 = hash::sha256(file.path(), progress)?;
-        copy::add(self.vault, file.path(), &sha256, FileKind::Media, &place, progress).map(Some)
+        let path = format!("{WAITING}/{}.{extension}", sha256_of(&reply.body));
+        let place = self.vault.resolve(&path)?;
+        file.persist(&place).map_err(|e| e.error).at(&place)?;
+        Ok(Some(path))
     }
 
     /// Where a file of a game is, without any key, for its record.
@@ -340,6 +347,77 @@ impl ScreenScraper<'_> {
         self.online.wait(self.site, until)?;
         Err(Error::Wait { site: self.site.name.into(), until })
     }
+}
+
+/// Answers questions, as [`crate::catalog::Catalog::answer`] does. A picture that waits in the
+/// cache goes into the vault on yes. One that no open or ignored question shows any more is
+/// deleted, so that nothing of it stays.
+pub fn answer(
+    vault: &Vault,
+    questions: &[i64],
+    answer: QuestionState,
+    progress: &dyn Progress,
+) -> Result<()> {
+    let catalog = &vault.catalog;
+    for id in questions.iter().filter(|_| answer == QuestionState::Accepted) {
+        let Some(question) = catalog.question(*id)? else { continue };
+        let Proposal::Fetched { path, kind, region, source } = question.proposal else { continue };
+        let Some(game) = question.release.and_then(|id| catalog.releases(&[id]).ok()?.pop()) else {
+            continue;
+        };
+        let file = store(vault, &game, kind, &path, progress)?;
+        let (language, disc, smaller) = (None, None, false);
+        let media = NewMedia { file, kind, region, language, disc, source, smaller };
+        catalog.set_proposal(question.id, &Proposal::Media(media))?;
+    }
+    catalog.answer(questions, answer)?;
+    forget_waiting(vault)
+}
+
+/// Deletes the pictures in the cache that no open or ignored question shows, such as those of a
+/// question that was answered or a game that was removed.
+pub fn forget_waiting(vault: &Vault) -> Result<()> {
+    let mut shown = HashSet::new();
+    for state in [QuestionState::Open, QuestionState::Ignored] {
+        for question in vault.catalog.questions(state)? {
+            if let Proposal::Fetched { path, .. } = question.proposal {
+                shown.insert(vault.resolve(&path)?);
+            }
+        }
+    }
+    let folder = vault.resolve(WAITING)?;
+    let entries = match fs::read_dir(&folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries.at(&folder)?,
+    };
+    for entry in entries {
+        let path = entry.at(&folder)?.path();
+        if !shown.contains(&path) {
+            fs::remove_file(&path).at(&path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts a picture that waits in the cache into the vault, named after the game. A file with the
+/// same bytes is stored once. The waiting copy goes.
+fn store(
+    vault: &Vault,
+    game: &Release,
+    kind: MediaType,
+    path: &str,
+    progress: &dyn Progress,
+) -> Result<i64> {
+    let waiting = vault.resolve(path)?;
+    let extension = path.rsplit('.').next().unwrap_or_default();
+    let entry = game.entry().or(game.parts.first());
+    let stem = entry.map(|part| file_stem(file_name(&part.name))).unwrap_or(game.title());
+    let stem = stem.replace(['/', '\\', ':'], "_");
+    let place = format!("{}/{stem}.{extension}", media_folder(&game.system, kind));
+    let sha256 = hash::sha256(&waiting, progress)?;
+    let file = copy::add(vault, &waiting, &sha256, FileKind::Media, &place, progress)?;
+    fs::remove_file(&waiting).at(&waiting)?;
+    Ok(file)
 }
 
 /// The page that sends a file of the kind.
