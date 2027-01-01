@@ -40,6 +40,7 @@ named_enum! {
     /// - `Players`: `1` or `1-4`
     /// - `PlayTime`: seconds. `LastPlayed`: `1998-10-03T12:30:00`
     /// - flags: `true` or `false`
+    /// - `Revision`: what the screen calls the version, such as `Rev 1` or `World, set 1`
     /// - several genres, developers or publishers: joined with `; ` in source order
     Field {
         Title = "title",

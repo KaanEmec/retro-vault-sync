@@ -51,6 +51,7 @@ impl Vault {
         let catalog = Catalog::create(&root.join(FILE_NAME))?;
         let id = uuid::Uuid::new_v4().to_string();
         catalog.set_meta("vault_id", &id)?;
+        catalog.search_versions()?;
         for folder in FILE_FOLDERS {
             fs::create_dir(root.join(folder)).at(root.join(folder))?;
         }
@@ -71,6 +72,7 @@ impl Vault {
             backup::take(&vault)?;
             vault.catalog.migrate()?;
         }
+        vault.catalog.search_versions()?;
         vault.catalog.interrupt_operations()?;
         manage::recover(&vault)?;
         Ok(vault)

@@ -64,13 +64,14 @@ fn case_accents_and_punctuation_do_not_matter() {
 }
 
 #[test]
-fn file_names_other_titles_genres_tags_and_systems_are_searched() {
+fn file_names_versions_other_titles_genres_tags_and_systems_are_searched() {
     let catalog = Catalog::in_memory().unwrap();
     let file = listed_file(&catalog, FileKind::Rom, "roms/psx/x.bin", 1);
     let values = [
         (Field::Title, "Flight"),
         (Field::SortTitle, "Aviator"),
         (Field::AltTitles, "Hikou"),
+        (Field::Revision, "World, set 1"),
         (Field::Genre, "Racing"),
     ];
     let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
@@ -85,6 +86,7 @@ fn file_names_other_titles_genres_tags_and_systems_are_searched() {
         "flight",
         "aviator",
         "hikou",
+        "flight set 1",
         "night",
         "racing",
         "party",
@@ -215,6 +217,53 @@ fn a_new_title_takes_the_sort_title_along_that_the_app_worked_out() {
     catalog.edit(&[guess], Field::Title, &Edit::Set("Aviator".into())).unwrap();
     assert_eq!(sort_title(guess), None);
     assert_eq!(titles(&catalog, &Filter::default()), ["Aviator", "Alpha"]);
+}
+
+#[test]
+fn games_with_one_title_show_their_file_where_the_version_is_no_help() {
+    let catalog = Catalog::in_memory().unwrap();
+    let add = |system: &str, title: &str, version: &str, file: &str| {
+        let path = format!("roms/{system}/{file}");
+        let parts = vec![part(file, listed_file(&catalog, FileKind::Rom, &path, 1), Role::Entry)];
+        let values = [(Field::Title, title), (Field::Revision, version)];
+        let values = if version.is_empty() { &values[..1] } else { &values };
+        let new = NewRelease { parts, details: details(None, values), ..game(system, "") };
+        catalog.add_release(&new).unwrap()
+    };
+    let set = add("arcade", "Orbit Kite", "World, set 1", "kite.zip");
+    add("arcade", "Orbit Kite", "bootleg", "kiteb.zip");
+    add("arcade", "Orbit kite", "", "kitec.zip");
+    add("arcade", "Orbit Kite", "", "kited.zip");
+    add("nes", "Orbit Kite", "", "Orbit Kite.nes");
+    add("nes", "Comet", "Rev 1", "Comet (USA).nes");
+    let again = add("nes", "Comet", "rev 1", "Comet (Europe).nes");
+    let seen = |filter: &Filter| -> Vec<(Option<String>, Option<String>)> {
+        let page = catalog.list(filter, Sort::Title, false, 0, 100).unwrap();
+        page.rows.into_iter().map(|row| (row.version, row.file_name)).collect()
+    };
+    let row = |version: &str, file: &str| {
+        let text = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
+        (text(version), text(file))
+    };
+    let all = [
+        row("Rev 1", "Comet (USA).nes"),
+        row("rev 1", "Comet (Europe).nes"),
+        row("World, set 1", ""),
+        row("bootleg", ""),
+        row("", "kitec.zip"),
+        row("", "kited.zip"),
+        row("", ""),
+    ];
+    assert_eq!(seen(&Filter::default()), all);
+    // The other games count too when a search hides them.
+    let one = Filter { among: Some(vec![again]), ..Filter::default() };
+    assert_eq!(seen(&one), all[1..2]);
+
+    catalog.edit(&[again], Field::Revision, &Edit::Set("Rev 2".into())).unwrap();
+    assert_eq!(seen(&one), [row("Rev 2", "")]);
+    catalog.edit(&[set], Field::Revision, &Edit::Clear).unwrap();
+    let set = Filter { among: Some(vec![set]), ..Filter::default() };
+    assert_eq!(seen(&set), [row("", "kite.zip")]);
 }
 
 #[test]
