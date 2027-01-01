@@ -497,7 +497,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             game.files().for_each(|(_, file)| note_lost(&file.path));
         }
         let pictures = game.media.iter().map(|picture| (picture, choices.kind(source, picture)));
-        for (picture, kind) in pictures.filter(|(_, kind)| is_placed(*kind)) {
+        let comes = |(picture, kind): &(&FoundMedia, MediaType)| {
+            is_placed(*kind) || is_lost(&picture.file.path)
+        };
+        for (picture, kind) in pictures.filter(comes) {
             if choices.takes(kind) {
                 note_lost(&picture.file.path);
             }

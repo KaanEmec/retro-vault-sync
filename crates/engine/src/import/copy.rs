@@ -534,10 +534,14 @@ impl<'a> Run<'a> {
             let copied = if is_used {
                 self.picture(&picture.file, kind, system, name, new)
             } else {
-                // Nothing would use a new file, so none is copied. The vault's own counts.
+                // Nothing would use a new file, so none is copied. The vault's own counts, and
+                // comes back when it is lost.
                 match self.known.same(&picture.file, None, self.meter.progress)? {
-                    Some(held) if !held.is_lost => Ok(Slot::Stored(held.id)),
-                    _ => continue,
+                    Some(held) if held.is_lost => {
+                        self.picture(&picture.file, kind, system, name, new)
+                    }
+                    Some(held) => Ok(Slot::Stored(held.id)),
+                    None => continue,
                 }
             };
             let slot = match copied {

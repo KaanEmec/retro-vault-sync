@@ -93,6 +93,8 @@ export class World {
   answers = new Map<string, T.Answer>()
   /** Incoming changes a test or the preview asks about, beside the unknown games. */
   questions: T.Question[] = []
+  /** Questions that `settleQuestions` answers. */
+  certain = new Set<number>()
   undoAnswers: {
     answers: Map<string, T.Answer>
     games: MockGame[]

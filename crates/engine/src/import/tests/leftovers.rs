@@ -1,0 +1,193 @@
+//! Pictures whose names say more than a game's name, and questions that need no person.
+
+use super::*;
+use crate::catalog::files::FileKind;
+use crate::catalog::questions::{NewQuestion, Proposal, Question, QuestionState, UNMATCHED};
+use crate::catalog::releases::{NewMedia, Role};
+use crate::import::leftovers::{certain, said_by_name, settle};
+use crate::testing::{game, listed_file, part, vault};
+use fixtures::{png, rom, write};
+use formats::model::MediaType;
+use tempfile::{TempDir, tempdir};
+
+/// An ES-DE card with one game for the NES, pictures in folders by kind, and those of another
+/// scraper in `images`.
+fn card(pictures: &[(&str, u8)]) -> TempDir {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "ROMs/nes/Orbit.nes", &rom::gb(1));
+    let list = "<gameList><game><path>./Orbit.nes</path><name>Orbit</name></game></gameList>";
+    write(dir.path(), "ES-DE/gamelists/nes/gamelist.xml", list.as_bytes());
+    for (path, shade) in pictures {
+        write(dir.path(), &format!("ROMs/nes/{path}"), &png(8, 8, [*shade, 0, 0]));
+    }
+    dir
+}
+
+fn open(vault: &Vault) -> Vec<Question> {
+    vault.catalog.questions(QuestionState::Open).unwrap()
+}
+
+fn kinds(vault: &Vault, game: usize) -> Vec<(MediaType, bool)> {
+    let mut kinds: Vec<_> =
+        releases(vault)[game].media.iter().map(|m| (m.kind, m.is_main)).collect();
+    kinds.sort();
+    kinds
+}
+
+#[test]
+fn the_end_of_a_name_says_what_a_picture_shows() {
+    let dir = card(&[
+        ("images/Orbit-image.png", 1),
+        ("images/Orbit-thumb.png", 2),
+        ("images/Orbit-MARQUEE.png", 3),
+        ("images/Orbit-titleshot.png", 4),
+        ("images/Orbit-fanart.png", 5),
+        ("images/Orbit-bezel.png", 6),
+    ]);
+    write(dir.path(), "ROMs/nes/videos/Orbit-video.mp4", b"a film");
+    write(dir.path(), "ROMs/nes/manuals/Orbit-manual.pdf", b"%PDF a manual");
+    let (_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(dir.path())).questions, 0);
+    use MediaType::*;
+    let mut expected = vec![Screenshot, Cover, Logo, TitleScreen, Fanart, Bezel, Video, Manual];
+    expected.sort();
+    assert_eq!(kinds(&vault, 0), Vec::from_iter(expected.into_iter().map(|kind| (kind, true))));
+}
+
+#[test]
+fn a_copy_under_such_a_name_is_neither_linked_twice_nor_asked_about() {
+    // The same screenshot twice, and a second cover that differs.
+    let dir = card(&[
+        ("covers/Orbit.png", 1),
+        ("screenshots/Orbit.png", 2),
+        ("images/Orbit-image.png", 2),
+        ("images/Orbit-box.png", 2),
+        ("images/Orbit-thumb.png", 3),
+    ]);
+    let (_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(dir.path())).questions, 0);
+    use MediaType::*;
+    assert_eq!(kinds(&vault, 0), [(Cover, false), (Cover, true), (Screenshot, true)]);
+    let game = &releases(&vault)[0];
+    let main = game.media.iter().find(|m| m.kind == Cover && m.is_main).unwrap();
+    let bytes = std::fs::read(vault.resolve(&main.file.path).unwrap()).unwrap();
+    assert_eq!(bytes, png(8, 8, [1, 0, 0]), "the one in the folder of covers goes first");
+}
+
+#[test]
+fn a_cover_that_lies_there_as_the_image_too_is_one_cover() {
+    let dir = card(&[("images/Orbit-image.png", 1), ("images/Orbit-thumb.png", 1)]);
+    // Without its list, as a plain folder.
+    std::fs::remove_dir_all(dir.path().join("ES-DE")).unwrap();
+    let (_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(dir.path())).questions, 0);
+    assert_eq!(kinds(&vault, 0), [(MediaType::Cover, true)]);
+}
+
+#[test]
+fn a_game_whose_own_name_ends_so_keeps_its_picture() {
+    let dir = card(&[("images/Star-map.png", 1)]);
+    write(dir.path(), "ROMs/nes/Star-map.nes", &rom::gb(2));
+    let (_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(dir.path())).questions, 0);
+    let star = releases(&vault).iter().position(|r| r.entry().unwrap().name == "Star-map.nes");
+    assert_eq!(kinds(&vault, star.unwrap()), [(MediaType::Cover, true)]);
+}
+
+#[test]
+fn a_picture_of_a_game_that_is_not_here_says_what_it_shows() {
+    let dir = card(&[("images/Comet-marquee.png", 1)]);
+    let (_dir, vault) = vault();
+    assert_eq!(import(&vault, &read(dir.path())).questions, 1);
+    let Proposal::Media(media) = &open(&vault)[0].proposal else { panic!("a picture") };
+    assert_eq!(media.kind, MediaType::Logo);
+    assert_eq!(certain(&vault).unwrap(), 0);
+}
+
+#[test]
+fn names_say_the_game_and_the_kind() {
+    use MediaType::*;
+    let said = |path, kind| said_by_name(path, kind);
+    assert_eq!(said("media/unmatched/covers/sf2-video.mp4", Video), ("sf2".into(), Video));
+    assert_eq!(said("media/unmatched/covers/sf2-bezel (2).png", Cover), ("sf2".into(), Bezel));
+    // A picture is no video, and an ending alone is a name.
+    assert_eq!(said("a/sf2-video.png", Cover), ("sf2-video".into(), Cover));
+    assert_eq!(said("a/-thumb.png", Cover), ("-thumb".into(), Cover));
+    assert_eq!(said("a/Voyage (Japan).png", Cover), ("Voyage (Japan)".into(), Cover));
+}
+
+fn ask(vault: &Vault, name: &str, kind: MediaType) -> i64 {
+    let path = format!("media/unmatched/covers/{name}");
+    let file = listed_file(&vault.catalog, FileKind::Media, &path, 1);
+    let question = NewQuestion {
+        group: UNMATCHED.into(),
+        subject: format!("{UNMATCHED}:{file}"),
+        release: None,
+        proposal: Proposal::Media(NewMedia::named(file, kind, name, None)),
+    };
+    vault.catalog.ask(&question).unwrap();
+    file
+}
+
+#[test]
+fn what_the_vault_can_tell_is_settled_at_once_and_undone_at_once() {
+    let (_dir, vault) = vault();
+    let add = |system: &str, name: &str| {
+        let rom = listed_file(&vault.catalog, FileKind::Rom, &format!("roms/{system}/{name}"), 9);
+        let entry = part(name, rom, Role::Entry);
+        let new = crate::catalog::releases::NewRelease { parts: vec![entry], ..game(system, name) };
+        vault.catalog.add_release(&new).unwrap()
+    };
+    let (fbneo, cps1) = (add("fbneo", "sf2.zip"), add("cps1", "SF2.zip"));
+    let nes = add("nes", "orbit.nes");
+    ask(&vault, "sf2-marquee.png", MediaType::Cover);
+    ask(&vault, "sf2-video.mp4", MediaType::Video);
+    let shown = ask(&vault, "whatever.png", MediaType::Cover);
+    vault.catalog.add_media(nes, &NewMedia::named(shown, MediaType::Cover, "", None)).unwrap();
+    // No arcade set, so the console stays unknown, and a set that isn't here.
+    ask(&vault, "orbit-thumb.png", MediaType::Cover);
+    ask(&vault, "kof94-thumb.png", MediaType::Cover);
+
+    assert_eq!(certain(&vault).unwrap(), 3);
+    assert_eq!(settle(&vault).unwrap(), 3);
+    assert_eq!((certain(&vault).unwrap(), open(&vault).len()), (0, 2));
+    let media = |id: i64| {
+        let game = &vault.catalog.releases(&[id]).unwrap()[0];
+        Vec::from_iter(game.media.iter().map(|m| (m.kind, m.is_main)))
+    };
+    let both = [(MediaType::Logo, true), (MediaType::Video, true)];
+    for game in [fbneo, cps1] {
+        let mut found = media(game);
+        found.sort();
+        assert_eq!(found, both);
+    }
+    assert_eq!(media(nes).len(), 1);
+
+    let last = vault.catalog.last_change().unwrap().unwrap();
+    assert_eq!(last.action, "answers");
+    crate::manage::undo(&vault, last.id).unwrap();
+    assert_eq!((open(&vault).len(), media(fbneo).len(), media(cps1).len()), (5, 0, 0));
+}
+
+#[test]
+fn a_second_import_of_the_source_places_what_an_earlier_version_asked_about() {
+    let dir = card(&[("images/Orbit-marquee.png", 1)]);
+    let (_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    // As 1.5.0 left it: the picture is in the vault, belongs to no game and is asked about.
+    let link = releases(&vault)[0].media[0].clone();
+    let catalog = rusqlite::Connection::open(vault.root().join("library.sqlite")).unwrap();
+    catalog.execute("DELETE FROM media", []).unwrap();
+    let question = NewQuestion {
+        group: UNMATCHED.into(),
+        subject: format!("{UNMATCHED}:{}", link.file.id),
+        release: None,
+        proposal: Proposal::Media(NewMedia::named(link.file.id, MediaType::Cover, "", None)),
+    };
+    vault.catalog.ask(&question).unwrap();
+    import(&vault, &read(dir.path()));
+    assert_eq!(kinds(&vault, 0), [(MediaType::Logo, true)]);
+    assert_eq!(certain(&vault).unwrap(), 1);
+    settle(&vault).unwrap();
+    assert!(open(&vault).is_empty());
+}

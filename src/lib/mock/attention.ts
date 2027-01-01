@@ -6,7 +6,12 @@ import { fail, reference, type World } from './world'
 
 type AttentionApi = Pick<
   Api,
-  'attention' | 'answerProblem' | 'answerQuestions' | 'undoAnswers' | 'checkFiles'
+  | 'attention'
+  | 'answerProblems'
+  | 'answerQuestions'
+  | 'settleQuestions'
+  | 'undoAnswers'
+  | 'checkFiles'
 >
 
 export function attentionApi(world: World): AttentionApi {
@@ -62,6 +67,8 @@ export function attentionApi(world: World): AttentionApi {
     id: game.id,
     kind: 'file-name-match',
     game: reference(game),
+    shows: null,
+    about: null,
     current: {
       text: `${titleOf(game).replaceAll(' ', '_').toUpperCase()}01.${game.extension}`,
       field: null,
@@ -98,14 +105,23 @@ export function attentionApi(world: World): AttentionApi {
           questions: shown.filter((item) => item.kind === kind),
         })),
         ignored: [...problems, ...questions].filter((item) => item.ignored).length,
+        certain: questions.filter((item) => world.certain.has(item.id)).length,
         canUndo: world.undoAnswers !== null,
         lastCheck: world.lastCheck,
       }
     },
-    async answerProblem(id, answer) {
-      world.answer([id], answer)
-      if (answer === 'accept') accept([Number(id.replace('game-', ''))])
+    async answerProblems(ids, answer) {
+      world.answer(ids, answer)
+      if (answer === 'accept') accept(ids.map((id) => Number(id.replace('game-', ''))))
       world.changed()
+    },
+    async settleQuestions() {
+      const ids = [...world.certain].filter((id) => !settled(`question-${id}`))
+      world.answer(
+        ids.map((id) => `question-${id}`),
+        'accept',
+      )
+      return ids.length
     },
     async answerQuestions(ids, answer, gameId) {
       const unmatched = world.questions.some(

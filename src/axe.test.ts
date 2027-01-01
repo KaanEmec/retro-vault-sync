@@ -253,9 +253,10 @@ test('needs attention', async () => {
   await expectClean('list')
   await user.click(screen.getAllByRole('button', { name: 'Ignore' })[0]!)
   await screen.findByRole('button', { name: 'Undo last action' })
-  await user.click(screen.getByRole('checkbox'))
+  await user.click(screen.getByRole('checkbox', { name: /^Show ignored/ }))
   await screen.findByRole('button', { name: 'Stop ignoring' })
-  await expectClean('ignored')
+  await user.click(screen.getByRole('checkbox', { name: 'Select everything in this list' }))
+  await expectClean('ignored, with a selection')
   await user.click(screen.getAllByRole('button', { name: 'Compare' })[0]!)
   await dialog()
   await expectClean('compare')
@@ -268,6 +269,7 @@ test('needs attention', async () => {
     problems: [],
     questions: [],
     ignored: 0,
+    certain: 0,
     canUndo: false,
     lastCheck: null,
   })
@@ -312,7 +314,15 @@ test('a picture that fits no game', async () => {
   const side = { text: 'stray.png', field: null, fileId: 210, source: 'OLD CARD' }
   const { user } = await openApp({
     arrange: (world) => {
-      const about = { game: null, current: null, incoming: side, evidence: '', ignored: false }
+      const about = {
+        game: null,
+        shows: 'cover' as const,
+        about: 'stray',
+        current: null,
+        incoming: side,
+        evidence: '',
+        ignored: false,
+      }
       world.questions = [{ id: 2000, kind: 'unmatched-media', ...about }]
     },
   })

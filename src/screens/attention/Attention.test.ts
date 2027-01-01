@@ -7,11 +7,19 @@ import type { World } from '../../lib/mock'
 async function openAttention(options?: Parameters<typeof openApp>[0]) {
   const opened = await openApp(options)
   await opened.user.click(railItem('Needs attention'))
-  await screen.findByRole('region', { name: 'Problems' })
+  await screen.findByRole('table')
   return opened
 }
-const problems = () => screen.getByRole('region', { name: 'Problems' })
-const questions = () => screen.getByRole('region', { name: 'Questions' })
+const table = () => screen.getByRole('table', { name: 'Files and questions' })
+/** The lines in view, without the heading. */
+const lines = () => within(table()).getAllByRole('row').slice(1)
+const names = () => lines().map((line) => line.getAttribute('aria-label'))
+const line = (name: string) => within(table()).getByRole('row', { name })
+/** All lines, also those out of view. */
+const total = () => Number(table().getAttribute('aria-rowcount')) - 1
+const bulk = () => screen.getByRole('group', { name: 'Answers for the selection' })
+const tick = (name: string) => screen.getByRole('checkbox', { name: `Select ${name}` })
+const everything = () => screen.getByRole('checkbox', { name: 'Select everything in this list' })
 const button = (name: string | RegExp, within_: HTMLElement = document.body) =>
   within(within_).getByRole('button', { name })
 
@@ -23,6 +31,8 @@ const covers = (world: World) => {
       id: 1000 + i,
       kind: 'media',
       game: { id: game.id, title: `Cover ${i}`, system: game.system },
+      shows: 'cover',
+      about: null,
       current: { text: 'Your cover', field: null, fileId: game.id * 10, source: null },
       incoming: { text: 'New cover', field: null, fileId: game.id * 10, source: 'OLD CARD' },
       evidence: 'The import brought another picture.',
@@ -31,24 +41,31 @@ const covers = (world: World) => {
   })
 }
 
+/** Artwork of two games that the vault doesn't have: three files of one, one of the other. */
 const strayPictures = (world: World) => {
-  world.questions = [0, 1].map((i): Question => {
-    const incoming = { text: `stray ${i}.png`, field: null, fileId: 210, source: 'OLD CARD' }
+  const files = [
+    ['kof94', 'cover', 'kof94-thumb.png'],
+    ['kof94', 'logo', 'kof94-marquee.png'],
+    ['kof94', 'video', 'kof94-video.mp4'],
+    ['sf2', 'cover', 'sf2-thumb.png'],
+  ] as const
+  world.questions = files.map(([about, shows, name], i): Question => {
+    const incoming = { text: name, field: null, fileId: 210, source: 'OLD CARD' }
     const evidence = 'Its name leads to no single game.'
     const kind = 'unmatched-media'
-    return { id: 2000 + i, kind, game: null, current: null, incoming, evidence, ignored: false }
+    const rest = { current: null, incoming, evidence, ignored: false }
+    return { id: 2000 + i, kind, game: null, about, shows, ...rest }
   })
 }
 
-test('problems and questions are two groups, and only problems are counted in the rail', async () => {
+test('problems and questions are one list, and only problems are counted in the rail', async () => {
   await openAttention()
-  const rows = within(problems()).getAllByRole('listitem')
-  expect(rows).toHaveLength(5)
-  expect(within(questions()).getAllByRole('listitem')).toHaveLength(2)
+  expect(total()).toBe(7)
+  expect(screen.getByText('7 lines')).toBeVisible()
   expect(railItem('Needs attention')).toHaveAccessibleName('Needs attention 5')
 })
 
-test('one missing file used by 40 games is one row', async () => {
+test('one missing file used by 40 games is one line', async () => {
   await openAttention({
     arrange: (world) => {
       const europe = world.games.find((g) => g.system === 'psx' && g.region === 'Europe')!
@@ -56,51 +73,69 @@ test('one missing file used by 40 games is one row', async () => {
       world.games = Array.from({ length: 40 }, (_, i) => ({ ...game, id: i + 1 }))
     },
   })
-  const rows = within(problems()).getAllByRole('listitem')
-  expect(rows).toHaveLength(1)
-  expect(rows[0]).toHaveAccessibleName('scph5502.bin')
-  expect(rows[0]).toHaveTextContent(/40 games .+ and 37 more/)
-  expect(rows[0]).toHaveTextContent('May not start in Beetle PSX.')
+  expect(names()).toEqual(['scph5502.bin'])
+  expect(lines()[0]).toHaveTextContent('and 39 other games')
+  expect(lines()[0]).toHaveTextContent('May not start in Beetle PSX.')
 })
 
 test('accepting 38 covers and pressing Undo brings back all 38 questions', async () => {
   const { user } = await openAttention({ arrange: covers })
-  await user.click(button('Use all 38 new pictures'))
-  await screen.findByText('No open questions.')
+  await user.selectOptions(screen.getByLabelText('Type'), 'Incoming pictures · 38')
+  await user.click(everything())
+  expect(within(bulk()).getByText('38 selected')).toBeVisible()
+  await user.click(button('Use new picture · 38'))
+  await screen.findByRole('button', { name: 'Undo last action' })
+  await waitFor(() => expect(screen.queryByText('Cover 0')).toBeNull())
   await user.click(button('Undo last action'))
-  await waitFor(() => expect(within(questions()).getAllByRole('listitem')).toHaveLength(38))
+  await user.selectOptions(screen.getByLabelText('Type'), 'Incoming pictures · 38')
+  await waitFor(() => expect(total()).toBe(38))
 })
 
 test('a cover is compared with the incoming one before it is used', async () => {
   const { user, world } = await openAttention({ arrange: covers })
-  const row = within(questions()).getByRole('listitem', { name: 'Cover 0' })
-  await user.click(button('Review', row))
-  const dialog = screen.getByRole('dialog', { name: 'Cover 0' })
+  await user.type(screen.getByRole('searchbox'), 'Cover 7')
+  await user.click(button('Review', line('Cover 7')))
+  const dialog = screen.getByRole('dialog', { name: 'Cover 7' })
   expect(within(dialog).getAllByRole('img')).toHaveLength(2)
   await user.click(button('Keep mine', dialog))
-  await waitFor(() => expect(within(questions()).getAllByRole('listitem')).toHaveLength(37))
-  expect(world.answers.get('question-1000')).toBe('reject')
+  await screen.findByText('Nothing fits this search.')
+  expect(world.answers.get('question-1007')).toBe('reject')
 })
 
 test('an ignored item is hidden until asked for, and can be restored', async () => {
   const { user } = await openAttention()
-  await user.click(button('Ignore', within(problems()).getAllByRole('listitem')[0]!))
-  await waitFor(() => expect(within(problems()).getAllByRole('listitem')).toHaveLength(4))
+  await user.click(button('Ignore', line('scph5502.bin')))
+  await waitFor(() => expect(total()).toBe(6))
   await user.click(screen.getByRole('checkbox', { name: 'Show ignored · 1' }))
   await user.click(await screen.findByRole('button', { name: 'Stop ignoring' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop ignoring' })).toBeNull())
-  expect(within(problems()).getAllByRole('listitem')).toHaveLength(5)
+  expect(total()).toBe(7)
+})
+
+test('files and questions are ignored and restored together', async () => {
+  const { user, api } = await openAttention()
+  const questions = vi.spyOn(api, 'answerQuestions')
+  const problems = vi.spyOn(api, 'answerProblems')
+  await user.click(everything())
+  await user.click(button('Ignore 7'))
+  await screen.findByText('Nothing left but 7 ignored items')
+  expect(problems.mock.calls.map(([ids]) => ids.length)).toEqual([5])
+  expect(questions.mock.calls.map(([ids]) => ids.length)).toEqual([2])
+  await user.click(screen.getByRole('checkbox', { name: 'Show ignored · 7' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Select everything in this list' }))
+  await user.click(button('Stop ignoring 7'))
+  await screen.findByRole('checkbox', { name: 'Show ignored · 0' })
+  expect(total()).toBe(7)
 })
 
 test('a changed file is compared with the expected one and can be taken as it is', async () => {
   const { user } = await openAttention()
-  const before = within(problems()).getAllByRole('listitem').length
   await user.click(screen.getAllByRole('button', { name: 'Compare' })[0]!)
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).getByRole('region', { name: 'Expected' })).toHaveTextContent('a41c')
   expect(within(dialog).getByRole('region', { name: 'Current' })).toHaveTextContent('5e1f')
   await user.click(button('Use the current file', dialog))
-  await waitFor(() => expect(within(problems()).getAllByRole('listitem')).toHaveLength(before - 1))
+  await waitFor(() => expect(total()).toBe(6))
 })
 
 const nothingWrong = (world: World) => {
@@ -156,7 +191,7 @@ test('one problem opened from a game returns to the game once it is solved', asy
   const { user } = await openApp()
   app.go({ name: 'attention', item: 'game-7' })
   await screen.findByRole('button', { name: 'Back to the game' })
-  expect(within(problems()).getAllByRole('listitem')).toHaveLength(1)
+  expect(total()).toBe(1)
   await user.click(button('Compare'))
   await user.click(button('Use the current file'))
   await waitFor(() => expect(app.place.name).toBe('vault'))
@@ -170,35 +205,85 @@ test('ignoring the one item of a game also returns to the game', async () => {
   await waitFor(() => expect(app.place.name).toBe('vault'))
 })
 
-test('a game of a problem is opened from its line', async () => {
-  const { user } = await openApp()
-  await user.click(railItem('Needs attention'))
-  const [link] = await screen.findAllByRole('button', { name: 'Blue Meridian' })
-  await user.click(link!)
-  expect(await screen.findByRole('heading', { name: 'Blue Meridian' })).toBeVisible()
-})
-
-test('a picture without a game is linked to the one that the person finds', async () => {
+test('all artwork of an unknown game is one line, and one game takes all of it', async () => {
   const { user, api } = await openAttention({ arrange: strayPictures })
   const answer = vi.spyOn(api, 'answerQuestions')
-  const group = within(questions()).getByRole('region', { name: 'Media without a certain game' })
-  expect(within(group).getByRole('button', { name: 'Leave all of them out' })).toBeVisible()
-  expect(within(group).queryByRole('button', { name: /^Link/ })).toBeNull()
+  await user.selectOptions(screen.getByLabelText('Type'), 'Artwork without a game · 4')
+  expect(names()).toEqual(['kof94', 'sf2'])
+  expect(line('kof94')).toHaveTextContent('Cover, Logo, Video')
+  expect(screen.getByText('2 lines, 4 items')).toBeVisible()
 
-  await user.click(within(group).getAllByRole('button', { name: 'Review' })[0]!)
+  await user.click(button('Review', line('kof94')))
   const link = await screen.findByRole('button', { name: 'Link to this game' })
   expect(link).toBeDisabled()
-  await user.type(screen.getByRole('searchbox'), 'alpine')
+  const dialog = screen.getByRole('dialog', { name: 'kof94' })
+  expect(within(dialog).getAllByRole('img'), 'a video is no picture').toHaveLength(2)
+  await user.type(within(dialog).getByRole('searchbox'), 'alpine')
   await user.click(await screen.findByRole('button', { name: /^Alpine Run/ }))
-  expect(link).toBeEnabled()
   await user.click(link)
-  expect(answer).toHaveBeenCalledWith([2000], 'accept', 21)
-  await waitFor(() => expect(within(questions()).queryByText('stray 0.png')).toBeNull())
-  expect(within(questions()).getAllByText('stray 1.png')[0]).toBeVisible()
+  expect(answer).toHaveBeenCalledWith([2000, 2001, 2002], 'accept', 21)
+  await waitFor(() => expect(names()).toEqual(['sf2']))
 })
 
-test('of thousands of missing files a hundred are drawn at first', async () => {
+test('artwork of games that are not here is left out at once', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  const answer = vi.spyOn(api, 'answerQuestions')
+  await user.selectOptions(screen.getByLabelText('What it shows'), 'Logo')
+  expect(names()).toEqual(['kof94'])
+  await user.selectOptions(screen.getByLabelText('What it shows'), 'Any picture or video')
+  await user.selectOptions(screen.getByLabelText('Type'), 'Artwork without a game · 4')
+  await user.click(everything())
+  expect(button('Link to a game')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Accept/ }), 'each needs a game').toBeNull()
+  await user.click(button('Leave out · 4'))
+  expect(answer).toHaveBeenCalledWith([2000, 2001, 2002, 2003], 'reject', undefined)
+})
+
+test('the app answers what it can tell by itself, and Undo takes it back', async () => {
   const { user } = await openAttention({
+    arrange: (world) => {
+      strayPictures(world)
+      world.certain = new Set([2003])
+    },
+  })
+  expect(screen.getByText('The app can answer 1 question for you')).toBeVisible()
+  await user.click(button('Answer 1'))
+  await waitFor(() => expect(screen.queryByText('sf2')).toBeNull())
+  expect(screen.queryByText(/The app can answer/)).toBeNull()
+  await user.click(button('Undo last action'))
+  expect(await screen.findByText('The app can answer 1 question for you')).toBeVisible()
+})
+
+test('the heading sorts, and Shift ticks everything between two lines', async () => {
+  const { user } = await openAttention({ arrange: covers })
+  await user.type(screen.getByRole('searchbox'), 'Cover')
+  await user.click(screen.getByRole('button', { name: 'Name' }))
+  expect(names().slice(0, 3)).toEqual(['Cover 0', 'Cover 1', 'Cover 2'])
+  await user.click(tick('Cover 2'))
+  await user.keyboard('{Shift>}')
+  await user.click(tick('Cover 6'))
+  await user.keyboard('{/Shift}')
+  expect(within(bulk()).getByText('5 selected')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Name' }))
+  expect(names()[0]).toBe('Cover 37')
+  expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  )
+})
+
+test('an answer never touches a ticked line that a filter hides', async () => {
+  const { user, api } = await openAttention({ arrange: covers })
+  const answer = vi.spyOn(api, 'answerQuestions')
+  await user.type(screen.getByRole('searchbox'), 'Cover')
+  await user.click(everything())
+  await user.type(screen.getByRole('searchbox'), ' 12')
+  await user.click(button('Keep mine · 1'))
+  expect(answer).toHaveBeenCalledWith([1012], 'reject', undefined)
+})
+
+test('of thousands of missing files only those in view are drawn', async () => {
+  await openAttention({
     arrange: (_, api) => {
       const ask = api.attention
       api.attention = async (ignored) => {
@@ -209,11 +294,8 @@ test('of thousands of missing files a hundred are drawn at first', async () => {
       }
     },
   })
-  const rows = () => problems().querySelectorAll('ul > li').length
-  expect(rows()).toBe(100)
-  expect(problems()).toHaveTextContent('3,000')
-  await user.click(button('Show 100 more of 3,000'))
-  expect(rows()).toBe(200)
+  expect(total()).toBe(3002)
+  expect(lines().length).toBeLessThan(100)
 })
 
 test('a check goes on while another place is open', async () => {

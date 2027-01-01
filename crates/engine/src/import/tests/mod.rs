@@ -9,6 +9,7 @@ mod import_names;
 mod import_plan;
 mod import_repair;
 mod import_safety;
+mod leftovers;
 mod match_certainty;
 mod openemu_lutris;
 mod recognise;

@@ -1,28 +1,33 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { text } from '../../lib/text'
-  import type { Answer, Question, QuestionSide } from '../../lib/types'
+  import type { Answer, MediaType, Question, QuestionSide } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
   import PickGame from './PickGame.svelte'
-  import { questionTitle } from './words'
 
   interface Props {
-    question: Question
+    /** One question, or those about artwork that one game can take. */
+    questions: Question[]
+    /** What they are about. */
+    name: string
     onanswer: (answer: Answer, gameId?: number) => void
     onclose: () => void
   }
-  let { question, onanswer, onclose }: Props = $props()
+  let { questions, name, onanswer, onclose }: Props = $props()
   const t = text.attention
+  /** More pictures than this say nothing new, and each has to be read. */
+  const MOST = 12
+  const question = $derived(questions[0]!)
   const needsGame = $derived(question.kind === 'unmatched-media')
   let game = $state<number | null>(null)
   const group = $derived(t.groups[question.kind])
 </script>
 
-{#snippet side(title: string, value: QuestionSide)}
+{#snippet side(title: string, value: QuestionSide, shows: MediaType | null)}
   <section aria-label={title}>
     <h3 class="kicker">{title}</h3>
-    {#if value.fileId !== null}
+    {#if value.fileId !== null && shows !== 'video' && shows !== 'manual'}
       <img src={api.pictureUrl(value.fileId, 'small')} alt={value.text} />
     {/if}
     <p class="value">{value.text}</p>
@@ -30,13 +35,16 @@
   </section>
 {/snippet}
 
-<Dialog title={questionTitle(question)} {onclose}>
+<Dialog title={name} {onclose}>
   <p>{question.evidence}</p>
-  <div class="sides">
-    {#if question.current}{@render side(t.vaultNow, question.current)}{/if}
-    {@render side(t.incoming, question.incoming)}
-  </div>
   {#if needsGame}<PickGame bind:chosen={game} />{/if}
+  <div class="sides">
+    {#if question.current}{@render side(t.vaultNow, question.current, question.shows)}{/if}
+    {#each questions.slice(0, MOST) as { id, incoming, shows } (id)}
+      {@render side(needsGame && shows ? text.media[shows] : t.incoming, incoming, shows)}
+    {/each}
+  </div>
+  {#if questions.length > MOST}<p>{t.moreFiles(questions.length - MOST)}</p>{/if}
   {#snippet actions()}
     <Button kind="plain" onclick={() => onanswer(question.ignored ? 'restore' : 'ignore')}>
       {question.ignored ? t.restore : t.ignore}
@@ -58,6 +66,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 16px;
+    margin-top: 14px;
   }
   .value {
     color: var(--text);

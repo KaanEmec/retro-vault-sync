@@ -17,6 +17,8 @@ pub(super) struct Picture {
     pub kind: MediaType,
     /// Whole path without the file type, in lower case and with `/`.
     stem: String,
+    /// The same when the name ends in what the file shows, such as `-marquee`.
+    ended: Option<(String, MediaType)>,
     /// From the folder the person named. It goes before artwork that lies around.
     chosen: bool,
 }
@@ -45,6 +47,33 @@ const FOLDERS: &[(MediaType, &[&str])] = &[
     (MediaType::Bezel, &["bezels", "bezel"]),
     (MediaType::Map, &["maps", "map"]),
 ];
+
+/// What scrapers of the EmulationStation family write after a game's name.
+#[rustfmt::skip]
+const ENDINGS: &[(&str, MediaType)] = &[
+    ("-image", MediaType::Screenshot), ("-screenshot", MediaType::Screenshot),
+    ("-thumb", MediaType::Cover), ("-thumbnail", MediaType::Cover), ("-cover", MediaType::Cover),
+    ("-box", MediaType::Cover), ("-boxart", MediaType::Cover),
+    ("-boxback", MediaType::BackCover), ("-cartridge", MediaType::PhysicalMedia),
+    ("-marquee", MediaType::Logo), ("-wheel", MediaType::Logo), ("-logo", MediaType::Logo),
+    ("-titleshot", MediaType::TitleScreen), ("-fanart", MediaType::Fanart),
+    ("-bezel", MediaType::Bezel), ("-mix", MediaType::Mix), ("-map", MediaType::Map),
+    ("-video", MediaType::Video), ("-manual", MediaType::Manual),
+];
+
+/// The name before such an ending, and what the file shows. `kind` is that of its file type: a
+/// picture is no video, whatever its name says.
+pub fn without_ending(stem: &str, kind: MediaType) -> Option<(&str, MediaType)> {
+    let of_type = |shown| match shown {
+        MediaType::Video | MediaType::Manual => shown == kind,
+        _ => !matches!(kind, MediaType::Video | MediaType::Manual),
+    };
+    ENDINGS.iter().filter(|(_, shown)| of_type(*shown)).find_map(|&(ending, shown)| {
+        let at = stem.len().checked_sub(ending.len())?;
+        let (name, end) = (stem.get(..at)?, stem.get(at..)?);
+        (!file_name(name).is_empty() && end.eq_ignore_ascii_case(ending)).then_some((name, shown))
+    })
+}
 
 /// What a file type is, or `None` when it is no artwork. Pictures count as covers.
 pub(super) fn type_of(path: &Path) -> Option<MediaType> {
@@ -99,11 +128,16 @@ pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Pic
                 .map(|(kind, _)| *kind)
         })
     };
-    let kind = match type_of(Path::new(&file.path))? {
-        MediaType::Cover => by_folder().unwrap_or(MediaType::Cover),
-        kind => kind,
+    let (kind, folder) = match type_of(Path::new(&file.path))? {
+        MediaType::Cover => (MediaType::Cover, by_folder()),
+        kind => (kind, Some(kind)),
     };
-    Some(Picture::of(source_file(scan, file), kind, chosen))
+    let mut picture = Picture::of(source_file(scan, file), folder.unwrap_or(kind), chosen);
+    // A folder that says what it holds knows better than the name.
+    if let (Some((_, shown)), Some(folder)) = (&mut picture.ended, folder) {
+        *shown = folder;
+    }
+    Some(picture)
 }
 
 /// One that the reader found, but not a game for it.
@@ -114,7 +148,9 @@ pub(super) fn unsure(media: &SourceMedia) -> Option<Picture> {
 impl Picture {
     fn of(file: SourceFile, kind: MediaType, chosen: bool) -> Picture {
         let path = file.path.to_string_lossy().replace('\\', "/").to_lowercase();
-        Picture { kind, stem: stem(&path).to_string(), chosen, file }
+        let stem = stem(&path).to_string();
+        let ended = without_ending(&stem, kind).map(|(name, shown)| (name.to_string(), shown));
+        Picture { kind, stem, ended, chosen, file }
     }
 }
 
@@ -144,18 +180,57 @@ pub(super) fn attach(
 ) -> Vec<Loose> {
     let names = Names::of(games, groups);
     let mut loose = Vec::new();
-    let mut fitting: HashMap<(usize, MediaType), Vec<(Fit, Picture)>> = HashMap::new();
-    for picture in pictures {
-        match names.exact(&picture) {
-            Some((game, fit)) => {
-                fitting.entry((game, picture.kind)).or_default().push((fit, picture));
-            }
-            None => {
-                let game = names.similar(&picture);
-                loose.push(Loose { file: picture.file, kind: picture.kind, game });
+    let (mut fitting, mut by_ending) = (Fitting::new(), Fitting::new());
+    for mut picture in pictures {
+        if let Some((game, fit)) = names.exact(&picture) {
+            fitting.entry((game, picture.kind)).or_default().push((fit, picture));
+            continue;
+        }
+        if let Some((name, kind)) = picture.ended.take() {
+            (picture.stem, picture.kind) = (name, kind);
+            if let Some((game, fit)) = names.exact(&picture) {
+                by_ending.entry((game, kind)).or_default().push((fit, picture));
+                continue;
             }
         }
+        let game = names.similar(&picture);
+        loose.push(Loose { file: picture.file, kind: picture.kind, game });
     }
+    link(games, fitting, &mut loose);
+    // Such files are often copies of the others or of each other. RetroPie gets its covers once
+    // more as `-image`, so covers go first.
+    let mut by_ending = Vec::from_iter(by_ending);
+    by_ending.sort_by_key(|(key, _)| *key);
+    for (key, pictures) in by_ending {
+        let mut new: Vec<(Fit, Picture)> = Vec::new();
+        for (fit, picture) in pictures {
+            let linked = games[key.0].media.iter().map(|media| &media.file);
+            if !is_copy(&picture.file, linked.chain(new.iter().map(|(_, other)| &other.file))) {
+                new.push((fit, picture));
+            }
+        }
+        if !new.is_empty() {
+            link(games, Fitting::from([(key, new)]), &mut loose);
+        }
+    }
+    loose.sort_by(|a, b| a.file.path.cmp(&b.file.path));
+    loose
+}
+
+/// Whether one of the others has the same bytes.
+fn is_copy<'a>(file: &SourceFile, others: impl Iterator<Item = &'a SourceFile>) -> bool {
+    let mut same_size = others.filter(|other| other.size == file.size).peekable();
+    if same_size.peek().is_none() {
+        return false;
+    }
+    let Ok(bytes) = std::fs::read(&file.path) else { return false };
+    same_size.any(|other| std::fs::read(&other.path).is_ok_and(|other| other == bytes))
+}
+
+/// The pictures of one kind that fit a game.
+type Fitting = HashMap<(usize, MediaType), Vec<(Fit, Picture)>>;
+
+fn link(games: &mut [FoundGame], fitting: Fitting, loose: &mut Vec<Loose>) {
     for ((game, kind), mut pictures) in fitting {
         pictures.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.file.path.cmp(&y.file.path)));
         let has_main = games[game].media.iter().any(|media| media.kind == kind);
@@ -177,8 +252,6 @@ pub(super) fn attach(
             }
         }
     }
-    loose.sort_by(|a, b| a.file.path.cmp(&b.file.path));
-    loose
 }
 
 /// Games by the names a picture can have.
@@ -243,7 +316,11 @@ impl<'a> Names<'a> {
     }
 
     fn similar(&self, picture: &Picture) -> Option<usize> {
-        let name = picture.file.path.file_name()?.to_string_lossy();
+        let whole = picture.file.name();
+        let name = match without_ending(stem(&whole), picture.kind) {
+            Some((name, _)) => format!("{name}.{}", extension(&whole)),
+            None => whole,
+        };
         let key = title_key(&names::parse(&name, false).title);
         let games = self.titles.get(&key).filter(|_| !key.is_empty())?;
         match self.of_console(games, picture)[..] {

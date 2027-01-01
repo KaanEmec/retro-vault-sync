@@ -12,6 +12,7 @@ use engine::catalog::questions::{
 use engine::catalog::releases::{NewMedia, Release};
 use engine::catalog::saves::SaveCopy;
 use engine::health::{self, Depth, LastCheck};
+use engine::import::leftovers::{self, said_by_name};
 use engine::import::recognise::{DATABASE_MATCH, FILE_NAME_MATCH};
 use engine::locate::Wanted;
 use engine::manage;
@@ -36,6 +37,8 @@ pub struct Attention {
     pub problems: Vec<Problem>,
     pub questions: Vec<QuestionGroup>,
     pub ignored: usize,
+    /// Questions that the vault itself can answer.
+    pub certain: usize,
     pub can_undo: bool,
     pub last_check: Option<CheckResult>,
 }
@@ -77,6 +80,10 @@ pub struct Question {
     pub id: i64,
     pub kind: &'static str,
     pub game: Option<GameRef>,
+    /// What a picture or another media file shows.
+    pub shows: Option<MediaType>,
+    /// The game's name in the name of a picture without a game.
+    pub about: Option<String>,
     pub current: Option<QuestionSide>,
     pub incoming: QuestionSide,
     pub evidence: &'static str,
@@ -157,6 +164,7 @@ pub fn attention(app: &App, include_ignored: bool) -> Result<Attention> {
             problems: problems.collect::<Result<_>>()?,
             questions: groups(vault, asked)?,
             ignored: count,
+            certain: leftovers::certain(vault)?,
             can_undo: vault.catalog.last_change()?.is_some_and(|last| last.action == "answers"),
             last_check: health::last_check(vault)?.map(CheckResult::from),
         })
@@ -276,6 +284,18 @@ fn question(
     saves: &HashMap<i64, (SaveCopy, Option<SaveCopy>)>,
 ) -> Question {
     let source = |id: Option<i64>| sources.get(&id?).cloned();
+    let (mut shows, mut about) = (None, None);
+    if let Proposal::Media(NewMedia { kind, .. }) | Proposal::Fetched { kind, .. } = asked.proposal
+    {
+        shows = Some(kind);
+    }
+    if let Proposal::Media(NewMedia { file, kind, .. }) = asked.proposal
+        && asked.group == UNMATCHED
+        && let Some(file) = pictures.get(&file)
+    {
+        let (name, kind) = said_by_name(&file.path, kind);
+        (shows, about) = (Some(kind), Some(name));
+    }
     let (kind, current, incoming, evidence) = match asked.proposal {
         Proposal::Field { field, value, source: from, .. } => {
             let is_similar = asked.group == FILE_NAME_MATCH;
@@ -373,6 +393,8 @@ fn question(
             title: game.title().into(),
             system: game.system.clone(),
         }),
+        shows,
+        about,
         current,
         incoming,
         evidence,
@@ -402,20 +424,31 @@ fn main_picture(
     })
 }
 
-pub fn answer_problem(app: &App, problem_id: String, answer: Answer) -> Result<()> {
+/// Answers each of them, and stops at the first that can't be.
+pub fn answer_problems(app: &App, problem_ids: Vec<String>, answer: Answer) -> Result<()> {
     let vault = app.vault()?;
-    match answer {
-        Answer::Ignore => vault.catalog.ignore(&problem_id, true)?,
-        Answer::Restore => vault.catalog.ignore(&problem_id, false)?,
-        Answer::Accept => {
-            let file = problem_id.strip_prefix("file:").and_then(|id| id.parse().ok());
-            let file = file.ok_or_else(|| refused("Only a changed file can be accepted."))?;
-            health::accept_change(&vault, file, &())?;
+    let answer_one = |id: &String| -> Result<()> {
+        match answer {
+            Answer::Ignore => vault.catalog.ignore(id, true)?,
+            Answer::Restore => vault.catalog.ignore(id, false)?,
+            Answer::Accept => {
+                let file = id.strip_prefix("file:").and_then(|id| id.parse().ok());
+                let file = file.ok_or_else(|| refused("Only a changed file can be accepted."))?;
+                health::accept_change(&vault, file, &())?;
+            }
+            Answer::Reject => return Err(refused("Locate the file or ignore the problem.")),
         }
-        Answer::Reject => return Err(refused("Locate the file or ignore the problem.")),
-    }
+        Ok(())
+    };
+    let answered = problem_ids.iter().try_for_each(answer_one);
+    // Those before the one that failed are answered.
     app.library_changed();
-    Ok(())
+    answered
+}
+
+/// Answers the questions that need no person. Returns how many there were.
+pub fn settle_questions(app: &App) -> Result<usize> {
+    app.change(|vault| Ok(leftovers::settle(vault)?))
 }
 
 /// `game_id` is the game that the person picked for a picture without one.

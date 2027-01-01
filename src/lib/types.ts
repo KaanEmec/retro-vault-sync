@@ -1502,6 +1502,8 @@ export interface Attention {
   questions: QuestionGroup[]
   /** Hidden unless they were asked for. */
   ignored: number
+  /** Questions that the vault itself can answer, with `settleQuestions`. */
+  certain: number
   /** The last answers can be taken back. */
   canUndo: boolean
   lastCheck: CheckResult | null
@@ -1545,6 +1547,10 @@ export interface Question {
   id: number
   kind: QuestionKind
   game: GameRef | null
+  /** What a picture or another media file shows. */
+  shows: MediaType | null
+  /** The game's name in the name of a picture without a game. */
+  about: string | null
   /** What the vault has now. */
   current: QuestionSide | null
   /** What came in or is suggested. */

@@ -195,12 +195,20 @@ test('a game is looked up, what was found is answered, and the lookup is undone'
 test('an answered line passes the focus on to the next one', async () => {
   const { user } = await openVault('inspector')
   app.go({ name: 'attention' })
-  const problems = await screen.findByRole('region', { name: 'Problems' })
-  const [first, second] = within(problems).getAllByRole('listitem')
-  within(first!).getByRole('button', { name: 'Ignore' }).focus()
+  const table = await screen.findByRole('table')
+  const names = () =>
+    within(table)
+      .getAllByRole('row')
+      .map((row) => row.getAttribute('aria-label'))
+  const [, first, second] = names()
+  within(screen.getByRole('row', { name: first! }))
+    .getByRole('button', { name: 'Ignore' })
+    .focus()
   await user.keyboard('{Enter}')
-  await waitFor(() => expect(first).not.toBeInTheDocument())
-  expect(second).toHaveFocus()
+  await waitFor(() => expect(names()).not.toContain(first))
+  expect(screen.getByRole('row', { name: second! })).toContainElement(
+    document.activeElement as HTMLElement,
+  )
 })
 
 test('a click beside everything is left alone', async () => {

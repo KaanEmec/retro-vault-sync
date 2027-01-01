@@ -1,6 +1,7 @@
 use super::*;
 use crate::attention::{
-    Answer, answer_problem, answer_questions, attention, check_files, undo_answers,
+    Answer, answer_problems, answer_questions, attention, check_files, settle_questions,
+    undo_answers,
 };
 use crate::database::{remove_game_database, use_game_database_file};
 use crate::details::{DetailChanges, add_media, game_details, save_details, set_main_media};
@@ -250,12 +251,12 @@ fn a_lost_file_is_found_again_and_its_problem_goes() {
         check_file(app, problem.locate.clone(), desk.path("attic/old name.gba"), None).unwrap();
     assert_eq!(serde_json::to_value(&one).unwrap()["match"], "exact");
 
-    answer_problem(app, problem.id.clone(), Answer::Ignore).unwrap();
+    answer_problems(app, vec![problem.id.clone()], Answer::Ignore).unwrap();
     assert_eq!(
         (attention(app, false).unwrap().ignored, library_summary(app).unwrap().problems),
         (1, 0)
     );
-    answer_problem(app, problem.id.clone(), Answer::Restore).unwrap();
+    answer_problems(app, vec![problem.id.clone()], Answer::Restore).unwrap();
 
     let matches = find_missing_files(app, desk.path("attic"), None).unwrap();
     crate::tests::shapes::check("LocateMatch", &matches[0]);
@@ -334,6 +335,11 @@ fn a_picture_without_a_game_gets_the_picked_one_and_can_go_back() {
     };
     let question = open().unwrap().questions.remove(0);
     assert!(question.game.is_none() && question.incoming.file_id.is_some());
+    assert_eq!(question.about.as_deref(), Some("Unknown Thing"));
+    assert_eq!(question.shows, Some(formats::model::MediaType::Cover));
+    super::shapes::check("Question", &question);
+    // No game shows the file, and its name is no arcade set.
+    assert_eq!((attention(app, false).unwrap().certain, settle_questions(app).unwrap()), (0, 0));
     let answer = |game| answer_questions(app, vec![question.id], Answer::Accept, game);
     assert_eq!(answer(None).unwrap_err().kind, "refused");
     let kite = id_of(&desk, "Kite");

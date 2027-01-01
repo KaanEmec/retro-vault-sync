@@ -254,10 +254,12 @@ export interface Api {
   // Needs attention
   attention(includeIgnored: boolean): Promise<T.Attention>
   /** `accept` on a changed file takes it as it is now. */
-  answerProblem(problemId: string, answer: T.Answer): Promise<void>
+  answerProblems(problemIds: string[], answer: T.Answer): Promise<void>
   /** Questions answered together are undone together. `gameId` is the game that the person picked
    *  for a picture without one. */
   answerQuestions(questionIds: number[], answer: T.Answer, gameId?: number): Promise<void>
+  /** Answers what needs no person, as one change for `undoAnswers`. Returns how many it was. */
+  settleQuestions(): Promise<number>
   undoAnswers(): Promise<void>
   /** Reads all files of the vault and reports `check` progress. `quick` compares only sizes
    *  and times. */
@@ -472,7 +474,8 @@ const tauri: Api = {
     invoke('save_report', { operationId, path, anonymous }),
 
   attention: (includeIgnored) => invoke('attention', { includeIgnored }),
-  answerProblem: (problemId, answer) => invoke('answer_problem', { problemId, answer }),
+  answerProblems: (problemIds, answer) => invoke('answer_problems', { problemIds, answer }),
+  settleQuestions: () => invoke('settle_questions'),
   answerQuestions: (questionIds, answer, gameId) =>
     invoke('answer_questions', { questionIds, answer, gameId }),
   undoAnswers: () => invoke('undo_answers'),

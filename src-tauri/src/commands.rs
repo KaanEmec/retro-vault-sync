@@ -221,7 +221,8 @@ commands! {
     }
     attention {
         attention(include_ignored: bool) -> Attention;
-        answer_problem(problem_id: String, answer: Answer) -> ();
+        answer_problems(problem_ids: Vec<String>, answer: Answer) -> ();
+        settle_questions() -> usize;
         answer_questions(question_ids: Vec<i64>, answer: Answer, game_id: Option<i64>) -> ();
         undo_answers() -> ();
         check_files(quick: bool) -> CheckResult;

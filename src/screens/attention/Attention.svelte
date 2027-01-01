@@ -4,48 +4,114 @@
   import { app, type Place } from '../../lib/app.svelte'
   import { dateTime } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { Answer, Attention, LocateTarget, Problem, Question } from '../../lib/types'
+  import type { Answer, Attention, LocateTarget, MediaType, QuestionKind } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import CheckFiles from '../../parts/CheckFiles.svelte'
   import Icon from '../../parts/Icon.svelte'
   import Locate from '../../parts/Locate.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import SearchField from '../../parts/SearchField.svelte'
+  import Select from '../../parts/Select.svelte'
   import Tick from '../../parts/Tick.svelte'
   import CompareFile from './CompareFile.svelte'
   import CompareQuestion from './CompareQuestion.svelte'
-  import ProblemRow from './ProblemRow.svelte'
-  import QuestionRow from './QuestionRow.svelte'
+  import {
+    itemsOf,
+    rowsOf,
+    sortValue,
+    systemOf,
+    typeName,
+    type Row,
+    type RowType,
+    type SortKey,
+  } from './rows'
+  import Table from './Table.svelte'
 
   let { place }: { place: Extract<Place, { name: 'attention' }> } = $props()
   const t = text.attention
 
   let data = $state.raw<Attention | null>(null)
   let showIgnored = $state(false)
+  let search = $state('')
+  let type = $state<RowType | null>(null)
+  let system = $state<string | null>(null)
+  let shows = $state<MediaType | null>(null)
+  let sort = $state<SortKey>('type')
+  let descending = $state(false)
+  let picked = $state.raw(new Set<string>())
   let locating = $state.raw<LocateTarget | null>(null)
-  let comparing = $state.raw<Problem | null>(null)
-  let reviewing = $state.raw<Question | null>(null)
-  /** How many rows of a list are drawn. Thousands of files can be missing at once. */
-  const PAGE = 100
-  let drawn = $state<Record<string, number>>({})
-  const first = <I,>(list: string, items: I[]) => items.slice(0, drawn[list] ?? PAGE)
+  let comparing = $state.raw<Row | null>(null)
+  let reviewing = $state.raw<Row[] | null>(null)
   /** The place whose one item has been on screen, to go back once it is answered. */
   let seen: Place | null = null
   let asked = 0
 
   /** The one item a game sent the person here for. Ids of questions are numbers. */
-  const isItem = (item: Problem | Question) => String(item.id) === place.item
-  const one = $derived(
-    data !== null &&
-      place.item !== undefined &&
-      [...data.problems, ...data.questions.flatMap((group) => group.questions)].some(isItem),
+  const isItem = (row: Row) =>
+    place.item !== undefined &&
+    (row.problem?.id === place.item || row.questions.some(({ id }) => String(id) === place.item))
+
+  const all = $derived(data ? rowsOf(data) : [])
+  const one = $derived(all.some(isItem))
+  const visible = $derived(all.filter((row) => (one ? isItem(row) : showIgnored || !row.ignored)))
+
+  /** What a filter offers: each value of the visible lines, and the chosen one. */
+  function offered<V extends string>(values: (V | null)[], chosen: V | null): V[] {
+    return [...new Set([...values, chosen])].filter((value) => value !== null)
+  }
+  const types = $derived(
+    offered(
+      visible.map((row) => row.type),
+      type,
+    ),
   )
-  const visible = (item: Problem | Question) => (one ? isItem(item) : showIgnored || !item.ignored)
-  const problems = $derived(data?.problems.filter(visible) ?? [])
-  const groups = $derived(
-    (data?.questions ?? [])
-      .map((group) => ({ ...group, questions: group.questions.filter(visible) }))
-      .filter((group) => group.questions.length),
+  const systems = $derived(offered(visible.map(systemOf), system).sort())
+  const kinds = $derived(
+    offered(
+      visible.flatMap((row) => row.shows),
+      shows,
+    ),
   )
+  const ofType = (wanted: RowType) => itemsOf(visible.filter((row) => row.type === wanted))
+
+  const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+  const rows = $derived.by(() => {
+    const typed = search.trim().toLowerCase()
+    const value = sortValue[sort]
+    const names = (row: Row) => [row.name, ...row.questions.map(({ incoming }) => incoming.text)]
+    return visible
+      .filter(
+        (row) =>
+          (type === null || row.type === type) &&
+          (system === null || systemOf(row) === system) &&
+          (shows === null || row.shows.includes(shows)) &&
+          (!typed ||
+            [...names(row), row.detail].some((part) => part.toLowerCase().includes(typed))),
+      )
+      .sort((a, b) => {
+        const by = order.compare(value(a), value(b)) * (descending ? -1 : 1)
+        return by || order.compare(a.name, b.name)
+      })
+  })
+
+  /** Only what is on the list counts, so that a filter never hides what an answer touches. */
+  const chosen = $derived(rows.filter((row) => picked.has(row.key)))
+  const open = $derived(chosen.filter((row) => !row.ignored))
+  const ignored = $derived(chosen.filter((row) => row.ignored))
+  const unmatched = $derived(open.filter((row) => row.type === 'unmatched-media'))
+  const changed = $derived(open.filter((row) => row.type === 'changed'))
+  const refusable = $derived(open.filter((row) => row.questions.length))
+  const acceptable = $derived(refusable.filter((row) => row.type !== 'unmatched-media'))
+
+  /** The words of the one kind of question, or those that fit every kind. */
+  function label(which: 'accept' | 'reject', rows: Row[]) {
+    const [first, ...others] = new Set(rows.map((row) => row.type as QuestionKind))
+    const some = which === 'accept' ? t.acceptSome : t.rejectSome
+    return first && !others.length
+      ? `${t.groups[first][which]} · ${itemsOf(rows)}`
+      : some(itemsOf(rows))
+  }
+
   const clean = $derived(data !== null && !data.problems.length && !data.questions.length)
   const unchecked = $derived(data?.lastCheck?.unchecked ?? 0)
 
@@ -63,16 +129,15 @@
       const answer = await api.attention(include)
       if (question !== asked || app.place !== here) return
       data = answer
-      const all = [...answer.problems, ...answer.questions.flatMap((group) => group.questions)]
       // Solving or ignoring the one item ends the visit from a game.
-      if (all.some((item) => isItem(item) && !item.ignored)) seen = here
+      if (all.some((row) => isItem(row) && !row.ignored)) seen = here
       else if (seen === here) app.back()
     } catch (error) {
       app.fail(error, () => load(here, include))
     }
   }
 
-  async function run(command: () => Promise<void>) {
+  async function run(command: () => Promise<unknown>) {
     comparing = reviewing = null
     try {
       await command()
@@ -80,33 +145,31 @@
       app.fail(error)
     }
   }
-  const problem = (id: string, answer: Answer) => run(() => api.answerProblem(id, answer))
-  const answer = (questions: Question[], answer: Answer, gameId?: number) =>
-    run(() =>
-      api.answerQuestions(
-        questions.map((question) => question.id),
-        answer,
-        gameId,
-      ),
-    )
-  const open = (questions: Question[]) => questions.filter((question) => !question.ignored)
 
-  function fix(item: Problem) {
-    if (item.kind === 'missing') locating = item.locate
-    else comparing = item
+  const answer = (rows: Row[], answer: Answer, gameId?: number) =>
+    run(async () => {
+      const problems = rows.flatMap((row) => row.problem?.id ?? [])
+      const questions = rows.flatMap((row) => row.questions.map(({ id }) => id))
+      if (problems.length) await api.answerProblems(problems, answer)
+      if (questions.length) await api.answerQuestions(questions, answer, gameId)
+      const done = new Set(rows.map((row) => row.key))
+      picked = new Set([...picked].filter((key) => !done.has(key)))
+    })
+  const ignore = (row: Row) => answer([row], row.ignored ? 'restore' : 'ignore')
+
+  function look(row: Row) {
+    if (row.type === 'missing') locating = row.problem!.locate
+    else if (row.type === 'changed') comparing = row
+    else reviewing = [row]
+  }
+
+  function sortBy(key: SortKey) {
+    descending = sort === key && !descending
+    sort = key
   }
 </script>
 
-{#snippet more(list: string, total: number)}
-  {const now = $derived(drawn[list] ?? PAGE)}
-  {#if total > now}
-    <Button kind="link" onclick={() => (drawn[list] = now + PAGE)}>
-      {t.showMore(Math.min(PAGE, total - now), total)}
-    </Button>
-  {/if}
-{/snippet}
-
-<div class="page">
+<div class="page list">
   <div class="heading">
     <div>
       <h2>{t.title}</h2>
@@ -154,67 +217,114 @@
       {#if clean && data.ignored}
         <Notice icon="dash" title={t.onlyIgnored(data.ignored)} />
       {/if}
-      <section class="part" aria-label={t.problemsTitle}>
-        <h3 class="kicker">{t.problems(problems.filter((item) => !item.ignored).length)}</h3>
-        {#if problems.length}
-          <ul>
-            {#each first('problems', problems) as item (item.id)}
-              <ProblemRow
-                problem={item}
-                onfix={() => fix(item)}
-                onignore={() => problem(item.id, item.ignored ? 'restore' : 'ignore')}
+      {#if data.certain && !one}
+        <Notice icon="check" title={t.settleTitle(data.certain)} text={t.settleText}>
+          {#snippet action()}
+            <Button kind="primary" onclick={() => run(() => api.settleQuestions())}>
+              {t.settle(data!.certain)}
+            </Button>
+          {/snippet}
+        </Notice>
+      {/if}
+      {#if visible.length}
+        {#if !one}
+          <div class="filters">
+            <SearchField label={t.search} value={search} onsearch={(typed) => (search = typed)} />
+            <Select
+              label={t.type}
+              value={type}
+              options={[
+                { value: null, label: t.everyType(itemsOf(visible)) },
+                ...types.map((value) => ({
+                  value,
+                  label: `${typeName(value)} · ${ofType(value)}`,
+                })),
+              ]}
+              onchoose={(value) => (type = value)}
+            />
+            <Select
+              label={t.system}
+              value={system}
+              options={[
+                { value: null, label: t.everySystem },
+                ...systems.map((value) => ({ value, label: value || t.noSystem })),
+              ]}
+              onchoose={(value) => (system = value)}
+            />
+            {#if kinds.length}
+              <Select
+                label={t.shows}
+                value={shows}
+                options={[
+                  { value: null, label: t.showsAny },
+                  ...kinds.map((value) => ({ value, label: text.media[value] })),
+                ]}
+                onchoose={(value) => (shows = value)}
               />
-            {/each}
-          </ul>
-          {@render more('problems', problems.length)}
-        {:else}
-          <p>{t.noProblems}</p>
-        {/if}
-      </section>
-
-      <section class="part" aria-label={t.questionsTitle}>
-        <h3 class="kicker">{t.questionsTitle}</h3>
-        {#each groups as group (group.id)}
-          {const words = $derived(t.groups[group.kind])}
-          <section aria-label={words.title}>
-            <h4>{words.title} · {group.questions.length}</h4>
-            <ul>
-              {#each first(group.id, group.questions) as item (item.id)}
-                <QuestionRow
-                  question={item}
-                  onanswer={(choice) => answer([item], choice)}
-                  onreview={() => (reviewing = item)}
-                />
-              {/each}
-            </ul>
-            {@render more(group.id, group.questions.length)}
-            {#if open(group.questions).length > 1}
-              <div class="actions">
-                <Button kind="link" onclick={() => answer(open(group.questions), 'reject')}>
-                  {words.rejectAll}
-                </Button>
-                {#if 'acceptAll' in words}
-                  <Button icon="check" onclick={() => answer(open(group.questions), 'accept')}>
-                    {words.acceptAll(open(group.questions).length)}
-                  </Button>
-                {/if}
-              </div>
             {/if}
-          </section>
+          </div>
+          <div class="bulk" role="group" aria-label={t.bulk}>
+            {#if chosen.length}
+              <b role="status">{t.picked(itemsOf(chosen))}</b>
+              {#if acceptable.length}
+                <Button icon="check" onclick={() => answer(acceptable, 'accept')}>
+                  {label('accept', acceptable)}
+                </Button>
+              {/if}
+              {#if changed.length}
+                <Button icon="check" onclick={() => answer(changed, 'accept')}>
+                  {t.useCurrentSome(changed.length)}
+                </Button>
+              {/if}
+              {#if unmatched.length}
+                <Button onclick={() => (reviewing = unmatched)}>{t.linkTo}</Button>
+              {/if}
+              {#if refusable.length}
+                <Button onclick={() => answer(refusable, 'reject')}>
+                  {label('reject', refusable)}
+                </Button>
+              {/if}
+              {#if open.length}
+                <Button onclick={() => answer(open, 'ignore')}>
+                  {t.ignoreSome(itemsOf(open))}
+                </Button>
+              {/if}
+              {#if ignored.length}
+                <Button onclick={() => answer(ignored, 'restore')}>
+                  {t.restoreSome(itemsOf(ignored))}
+                </Button>
+              {/if}
+              <Button kind="link" onclick={() => (picked = new Set())}>{t.clear}</Button>
+            {:else}
+              <small role="status">{t.rows(rows.length, itemsOf(rows))}</small>
+            {/if}
+          </div>
+        {/if}
+        {#if rows.length}
+          <Table
+            {rows}
+            {picked}
+            {sort}
+            {descending}
+            onpick={(keys) => (picked = keys)}
+            onsort={sortBy}
+            onopen={look}
+            onignore={ignore}
+          />
         {:else}
-          <p>{t.noQuestions}</p>
-        {/each}
-      </section>
+          <p>{t.nothingFits}</p>
+        {/if}
+      {/if}
     {/if}
   {/if}
 </div>
 
-{#if comparing}
+{#if comparing?.problem}
   <CompareFile
-    problem={comparing}
-    onaccept={() => problem(comparing!.id, 'accept')}
+    problem={comparing.problem}
+    onaccept={() => answer([comparing!], 'accept')}
     onlocate={() => {
-      locating = comparing!.locate
+      locating = comparing!.problem!.locate
       comparing = null
     }}
     onclose={() => (comparing = null)}
@@ -222,8 +332,9 @@
 {/if}
 {#if reviewing}
   <CompareQuestion
-    question={reviewing}
-    onanswer={(choice, gameId) => answer([reviewing!], choice, gameId)}
+    questions={reviewing.flatMap((row) => row.questions)}
+    name={reviewing.length === 1 ? reviewing[0]!.name : t.linkTitle(itemsOf(reviewing))}
+    onanswer={(choice, gameId) => answer(reviewing!, choice, gameId)}
     onclose={() => (reviewing = null)}
   />
 {/if}
@@ -232,36 +343,30 @@
 {/if}
 
 <style>
-  h4 {
-    margin: 14px 0 2px;
-    font: inherit;
-    font-weight: 620;
+  /* The list takes the height that is left, and scrolls by itself. */
+  .list {
+    display: flex;
+    flex-direction: column;
   }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .list > :global(*) {
+    flex-shrink: 0;
   }
-  ul > :global(li) {
+  .list > :global(.table) {
+    flex-shrink: 1;
+  }
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) repeat(auto-fit, minmax(150px, 200px));
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .bulk {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
-    min-height: 62px;
-    padding: 13px 10px;
-    border-bottom: 1px solid var(--line);
-  }
-  ul > :global(li > div) {
-    flex: 1;
-    min-width: 115px;
-  }
-  ul > :global(li b) {
-    font-size: 13.5px;
-    font-weight: 580;
-  }
-  ul > :global(li small) {
-    display: block;
-    margin-top: 4px;
+    gap: 8px;
+    min-height: 38px;
+    margin: 8px 0;
   }
   .blank {
     display: flex;

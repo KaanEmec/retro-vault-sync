@@ -5,6 +5,7 @@ use super::matches::{ANSWER, Match};
 use super::releases::NewMedia;
 use super::undo::Before;
 use super::{Catalog, from_json, named, to_json};
+use crate::import::leftovers::said_by_name;
 use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
 use rusqlite::Row;
@@ -210,6 +211,47 @@ impl Catalog {
         })
     }
 
+    /// Whether a game has the file as a picture, video or manual.
+    pub(crate) fn is_shown(&self, file: i64) -> Result<bool> {
+        let found =
+            self.rows("SELECT 1 FROM media WHERE file_id = ?1 LIMIT 1", [file], |_| Ok(()))?;
+        Ok(!found.is_empty())
+    }
+
+    /// Answers questions of [`UNMATCHED`] without the person: links each file to its games, or
+    /// to none when a game shows it already. Undo takes all of it back at once.
+    pub(crate) fn settle(&self, settled: &[(i64, Vec<(i64, NewMedia)>)]) -> Result<()> {
+        self.batch(|| {
+            let mut before = Before::default();
+            for (question, links) in settled {
+                for (release, media) in links {
+                    self.link_media(*release, media, &mut before)?;
+                }
+                let answer = match links[..] {
+                    [] => QuestionState::Rejected,
+                    _ => QuestionState::Accepted,
+                };
+                before.questions.push((*question, QuestionState::Open));
+                self.execute(
+                    "UPDATE questions SET state = ?2 WHERE id = ?1",
+                    (question, answer.as_str()),
+                )?;
+            }
+            self.remember("answers", &before)?;
+            Ok(())
+        })
+    }
+
+    /// The started file of each game, by its console.
+    pub(crate) fn entry_names(&self) -> Result<Vec<(i64, String, String)>> {
+        self.rows(
+            "SELECT r.id, r.system, p.name FROM releases r
+             JOIN release_files p ON p.release_id = r.id WHERE p.is_entry",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
     fn accept(&self, question: &Question, before: &mut Before) -> Result<()> {
         let Some(release) = question.release else {
             return Err(Error::Refused("choose the game first".into()));
@@ -266,9 +308,13 @@ impl Catalog {
                 }
                 Ok(())
             }
-            Proposal::Media(new)
-                if question.group == UNMATCHED || is_name_match(&question.group) =>
-            {
+            Proposal::Media(new) if question.group == UNMATCHED => {
+                // Version 1.5.0 took most of them for covers, whatever their names say.
+                let file = self.files(&[new.file])?.pop();
+                let kind = file.map_or(new.kind, |file| said_by_name(&file.path, new.kind).1);
+                self.link_media(release, &NewMedia { kind, ..new.clone() }, before).map(drop)
+            }
+            Proposal::Media(new) if is_name_match(&question.group) => {
                 self.link_media(release, new, before).map(drop)
             }
             Proposal::Media(new) => self.link_main_media(release, new, before),

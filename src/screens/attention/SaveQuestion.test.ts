@@ -10,6 +10,8 @@ const changedTwice = (world: World) => {
       id: 3000,
       kind: 'save',
       game: { id: game.id, title: 'Orbit', system: game.system },
+      shows: null,
+      about: null,
       current: { text: 'Orbit.srm, 2026-12-30', field: null, fileId: null, source: 'Handheld' },
       incoming: { text: 'Orbit.srm, 2026-12-31', field: null, fileId: null, source: 'Deck' },
       evidence:
@@ -22,13 +24,12 @@ const changedTwice = (world: World) => {
 test('a save changed at two places is a question, and both copies are shown', async () => {
   const { user, world } = await openApp({ arrange: changedTwice })
   await user.click(railItem('Needs attention'))
-  const questions = await screen.findByRole('region', { name: 'Questions' })
-  const row = within(questions).getByRole('listitem', { name: 'Orbit' })
-  expect(within(row).getByRole('button', { name: 'Keep the newest as it is' })).toBeVisible()
+  const row = await screen.findByRole('row', { name: 'Orbit' })
   await user.click(within(row).getByRole('button', { name: 'Review' }))
   const dialog = screen.getByRole('dialog', { name: 'Orbit' })
   expect(within(dialog).getByText('Handheld')).toBeVisible()
   expect(within(dialog).getByText('Deck')).toBeVisible()
+  expect(within(dialog).getByRole('button', { name: 'Keep the newest as it is' })).toBeVisible()
   await user.click(within(dialog).getByRole('button', { name: 'This copy is newer' }))
   await waitFor(() => expect(world.answers.get('question-3000')).toBe('accept'))
 })

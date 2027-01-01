@@ -208,7 +208,10 @@ impl Run<'_> {
         if let Some(file) = work.file.id(&files) {
             let name = work.path.file_name().unwrap_or_default().to_string_lossy();
             let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
-            let is_new = ask_media(&self.vault.catalog, media, work.release, &mut changes)?;
+            // A game that shows the same bytes has answered already.
+            let catalog = &self.vault.catalog;
+            let is_new = (work.release.is_some() || !catalog.is_shown(file)?)
+                && ask_media(catalog, media, work.release, &mut changes)?;
             brought.asked = usize::from(is_new);
         }
         let release = work.release.unwrap_or_default();
