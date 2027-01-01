@@ -94,19 +94,27 @@ pub fn find(
     Ok(found)
 }
 
-/// The field and the value in the app's form, for a detail as a list writes it: libretro's
-/// keys, MAME's, and the sections of catver.ini, genre.ini and nplayers.ini.
-fn value_of(key: &str, value: &str) -> Option<(Field, String)> {
-    let value = value.trim();
-    let field = match key {
+/// The field that a detail fills, by the key that a list gives it: libretro's keys, MAME's, and
+/// the sections of catver.ini, genre.ini and nplayers.ini.
+pub(super) fn field_of(key: &str) -> Option<Field> {
+    Some(match key {
         "genre" | "Category" => Field::Genre,
-        "users" | "players" | "NPlayers" => return Some((Field::Players, players(value)?)),
+        "users" | "players" | "NPlayers" => Field::Players,
         "releaseyear" | "year" => Field::ReleaseDate,
         "developer" | "manufacturer" => Field::Developer,
         "publisher" => Field::Publisher,
         "franchise" => Field::Series,
         _ => return None,
-    };
+    })
+}
+
+/// The field and the value in the app's form, for a detail as a list writes it.
+fn value_of(key: &str, value: &str) -> Option<(Field, String)> {
+    let value = value.trim();
+    let field = field_of(key)?;
+    if field == Field::Players {
+        return Some((field, players(value)?));
+    }
     let is_year = value.len() == 4 && value.bytes().all(|b| b.is_ascii_digit());
     // MAME writes `199?` for a year it doesn't know, and `<unknown>` for a maker.
     let is_known = match field {

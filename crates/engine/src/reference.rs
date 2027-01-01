@@ -7,13 +7,14 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use formats::arcade::has_sets;
+use formats::arcade::{SetList, has_sets};
 use formats::dat::name_key;
 use formats::names::{self, title_key};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
 
 use crate::{Error, Result, hash};
 
+pub mod arcade_sets;
 pub mod database_details;
 pub mod database_download;
 pub mod database_files;
@@ -205,7 +206,17 @@ impl Reference {
 
     /// One for each database, which changes with every list or version in it.
     pub(crate) fn ids(&self) -> Result<Vec<String>> {
-        self.dbs.iter().map(id_of).collect()
+        self.dbs.iter().zip(&self.has_details).map(|(db, details)| id_of(db, *details)).collect()
+    }
+
+    /// The arcade lists of the databases in their order, each only with those of the named sets
+    /// that it knows and the sets that these rely on.
+    pub(crate) fn arcade_lists(&self, sets: &[String]) -> Result<Vec<SetList>> {
+        let mut found = Vec::new();
+        for (db, _) in self.dbs.iter().zip(&self.has_details).filter(|(_, has)| **has) {
+            found.extend(arcade_sets::read(db, sets).map_err(unreadable)?);
+        }
+        Ok(found)
     }
 
     pub fn lists(&self) -> Result<Vec<List>> {
@@ -280,7 +291,8 @@ impl Reference {
             let mut query = db
                 .prepare_cached(
                     "SELECT l.source, l.system, d.field, d.value FROM details d
-                     JOIN lists l ON l.id = d.list_id WHERE d.name = ?1 ORDER BY d.list_id, d.rowid",
+                     JOIN lists l ON l.id = d.list_id
+                     WHERE d.name = ?1 AND d.field <> 'set' ORDER BY d.list_id, d.rowid",
                 )
                 .map_err(unreadable)?;
             for name in names {
@@ -371,10 +383,15 @@ fn connect(path: &Path) -> Result<Option<Connection>> {
     Ok(Some(db))
 }
 
-fn id_of(db: &Connection) -> Result<String> {
+fn id_of(db: &Connection, has_details: bool) -> Result<String> {
     let lists = lists(db)?.into_iter();
     let names: Vec<_> = lists.map(|list| (list.source, list.name, list.version)).collect();
-    Ok(hash::sha256_of(format!("{names:?}")))
+    let sets = if has_details { arcade_sets::are_kept(db).map_err(unreadable)? } else { None };
+    // An arcade list that is read again says more of the same sets, also in the same version.
+    Ok(hash::sha256_of(match sets {
+        Some(kept) => format!("{names:?} sets: {kept}"),
+        None => format!("{names:?}"),
+    }))
 }
 
 fn lists(db: &Connection) -> Result<Vec<List>> {

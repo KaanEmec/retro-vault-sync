@@ -3,6 +3,7 @@
 //! hash of the ZIP, because repacking changes that.
 
 use crate::dat::{Dat, DatError, Game, Rom};
+use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::sync::OnceLock;
@@ -85,6 +86,16 @@ pub struct Match {
     /// Members found, out of those the game has without its BIOS and device sets.
     pub present: usize,
     pub expected: usize,
+}
+
+/// What an archive lacks of its set, by the names in the list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Differences {
+    pub missing: Vec<String>,
+    /// Files that are there under their name with other content.
+    pub other: Vec<String>,
+    /// The parent set that the other missing files belong to.
+    pub parent: Option<String>,
 }
 
 /// The sets of one DAT file.
@@ -355,6 +366,31 @@ impl SetList {
         })
     }
 
+    /// What the archive of a set lacks. BIOS and device files are left out: they are sets of
+    /// their own.
+    pub fn differences(&self, set: &str, entries: &[Entry]) -> Differences {
+        let mut found = Differences::default();
+        let Some(game) = self.games.get(set) else { return found };
+        for (owner, rom) in self.closure(set, game) {
+            let why = self.why(&owner, set);
+            if rom.crc32.is_none()
+                || rom.optional
+                || holds(entries, &rom)
+                || matches!(why, Why::Bios | Why::Device)
+            {
+                continue;
+            }
+            if entries.iter().any(|entry| entry.name.eq_ignore_ascii_case(&rom.name)) {
+                found.other.push(rom.name);
+            } else if why == Why::Parent {
+                found.parent.get_or_insert(owner);
+            } else {
+                found.missing.push(rom.name);
+            }
+        }
+        found
+    }
+
     fn holds_clones(&self, set: &str, entries: &[Entry]) -> bool {
         let mut any = false;
         for clone in self.clones.get(set).into_iter().flatten() {
@@ -374,9 +410,13 @@ impl SetList {
 
 /// Every list that knows the archive, complete sets first. An archive is often valid
 /// for several versions, because many sets never change. Empty means unverified.
-pub fn identify(lists: &[SetList], short_name: &str, entries: &[Entry]) -> Vec<Match> {
+pub fn identify<L: Borrow<SetList>>(
+    lists: &[L],
+    short_name: &str,
+    entries: &[Entry],
+) -> Vec<Match> {
     let found = lists.iter().enumerate().filter_map(|(index, list)| {
-        list.inspect(short_name, entries).map(|m| Match { list: index, ..m })
+        list.borrow().inspect(short_name, entries).map(|m| Match { list: index, ..m })
     });
     let mut matches: Vec<Match> = found.collect();
     matches.sort_by_key(|m| (m.style.is_none(), m.expected - m.present));

@@ -402,6 +402,7 @@ fn a_console_named_with_its_maker_or_several_names_is_suggested() {
         ("Nintendo Super Famicom & Super Entertainment System", Some("snes")),
         ("Sega Mark III & Master System", Some("mastersystem")),
         ("MSX MSX2", Some("msx2")),
+        ("FinalBurn Neo - Arcade Games", Some("fbneo")),
         ("Kaypro II", None),
         ("Invented Gizmo", None),
     ];
