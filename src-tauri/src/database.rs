@@ -11,11 +11,12 @@ use engine::progress::Progress;
 use engine::reference::database_files::{self, Console, PROJECT, Prepared, Skipped, Support};
 use engine::reference::database_sources::{self as sources, How, Source};
 use engine::reference::{Reference, database_details, database_download as download};
+use engine::vault::Vault;
 use formats::model::Field;
 use formats::paths::file_name;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard};
 
@@ -123,6 +124,10 @@ pub struct Database {
     pub licence: Option<&'static str>,
     /// Where it came from and on which terms, as its lists say.
     pub credit: String,
+    /// The details that it can fill in.
+    pub fields: Vec<Field>,
+    /// An earlier version of the app read its arcade list and kept no chip files.
+    pub read_again: bool,
     /// Whether its site has a newer version, as the last Check now found. `None` before a
     /// check, and for a file of the person's.
     pub newer: Option<bool>,
@@ -171,6 +176,8 @@ pub fn databases(app: &App) -> Result<Vec<Database>> {
                 source.map(|s| s.licence)
             },
             credit: about.notice,
+            fields: about.fields,
+            read_again: about.read_again,
             newer: source.and_then(|source| sources::known(source, &systems, &folder)),
             size: source.map(|source| source.size.into()),
             unreachable: false,
@@ -178,6 +185,38 @@ pub fn databases(app: &App) -> Result<Vec<Database>> {
         });
     }
     Ok(found)
+}
+
+/// What one database knows of the games in the vault, whatever the others know.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseKnown {
+    pub games: usize,
+    /// Those of them that it knows by their file name only.
+    pub by_name: usize,
+    /// The empty details that it can fill in, and of how many games.
+    pub details: usize,
+    pub unfilled: usize,
+}
+
+/// Counts what the database `id` knows, such as right after it was added. Changes nothing.
+pub fn database_known(app: &App, id: String) -> Result<DatabaseKnown> {
+    let vault = app.vault()?;
+    // Removing it waits: Windows removes no file that is open.
+    let _reading = lock(&app.looking.databases);
+    let all = database_files::in_order(&vault, &path(app))?;
+    let found = all.into_iter().find(|(other, _)| *other == id);
+    let (_, path) = found.ok_or_else(|| refused("This database is no longer there."))?;
+    let reference = Reference::open(&path)?;
+    let known = recognise::count_known(&vault, &reference)?;
+    let found = database_details::find(&vault.catalog, &reference, None, &())?;
+    let unfilled: HashSet<i64> = found.iter().map(|found| found.release).collect();
+    Ok(DatabaseKnown {
+        games: known.games,
+        by_name: known.by_name,
+        details: found.len(),
+        unfilled: unfilled.len(),
+    })
 }
 
 /// Asks whether a newer version of each database is out, only on request (D-105), and
@@ -343,7 +382,14 @@ pub struct DatabaseFile {
     pub skipped: Vec<Skipped>,
 }
 
-/// Whether imported games are compared with a game database.
+/// The databases of `vault` in their order, for work that holds the vault already.
+pub fn of(app: &App, vault: &Vault) -> Result<Reference> {
+    let paths = database_files::in_order(vault, &path(app))?;
+    let paths: Vec<PathBuf> = paths.into_iter().map(|(_, path)| path).collect();
+    Ok(Reference::open_all(&paths).0)
+}
+
+/// Whether imported games are compared with the project's database.
 pub fn is_installed(app: &App) -> bool {
     path(app).is_file()
 }
@@ -462,12 +508,12 @@ pub fn open_database_page(_: &App, source: String) -> Result<()> {
 /// Adds the file that was read last, or with `replaces` puts it in the place of an added
 /// database as its newer version. `systems` holds the person's answer for a console, `None` to
 /// leave it out. Every game is looked up in it before this returns: [`database_changes`] then
-/// says which games it would match differently.
+/// says which games it would match differently. Returns the id of the database.
 pub fn add_database_file(
     app: &Arc<App>,
     systems: BTreeMap<String, Option<String>>,
     replaces: Option<String>,
-) -> Result<()> {
+) -> Result<String> {
     let prepared = lock(&app.database_file).take();
     let mut prepared = prepared.ok_or_else(|| refused("Choose the database file again."))?;
     let downloaded = prepared.take_downloaded();
@@ -481,8 +527,7 @@ pub fn add_database_file(
         log::failure(app, "remembering a downloaded database", &error.into());
     }
     look_up_now(app);
-    done?;
-    Ok(())
+    Ok(done?)
 }
 
 /// What one run of Fill in details filled.

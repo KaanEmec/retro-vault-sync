@@ -311,6 +311,7 @@ export function row(world: World, game: MockGame): T.GameRow {
     status: game.status,
     missingDisc: game.missingDisc,
     media: mediaKinds(game),
+    arcadeSet: game.arcadeSet ?? null,
   }
 }
 
@@ -336,7 +337,21 @@ function files(game: MockGame): T.GameFile[] {
 }
 
 function recognised(game: MockGame): T.Recognised | null {
-  if (game.status === 'unknown') return null
+  if (game.status === 'unknown' || game.arcadeSet === 'none') return null
+  if (game.arcadeSet) {
+    const verified = game.arcadeSet === 'content'
+    return {
+      database: 'arcade',
+      list: 'Invented Arcade',
+      version: 'Invented Arcade 1',
+      by: verified ? 'crc32' : 'name',
+      verified,
+      differs: [],
+      lacks: verified
+        ? null
+        : { missing: ['one.bin', 'two.bin'], other: ['sound.bin'], parent: 'orbitk' },
+    }
+  }
   const onDiscs = game.system === 'psx'
   const title = game.base.replace(/ \(.*/, '')
   return {
@@ -346,6 +361,7 @@ function recognised(game: MockGame): T.Recognised | null {
     by: onDiscs ? 'serial' : 'sha1',
     verified: !onDiscs && game.status === 'verified',
     differs: titleOf(game) === title ? [] : [{ field: 'title', value: title }],
+    lacks: null,
   }
 }
 

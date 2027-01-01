@@ -335,7 +335,12 @@ export interface GameRow {
   missingDisc: number | null
   /** Kinds of media the game has. */
   media: MediaType[]
+  arcadeSet: ArcadeSet | null
 }
+
+/** How a list knows an arcade game: the content of its archive is a set of the list, only its
+ *  file name is, or no list has it. `null` for other games and while no list was asked. */
+export type ArcadeSet = 'content' | 'name' | 'none'
 
 export interface GameDetails {
   id: number
@@ -352,6 +357,7 @@ export interface GameDetails {
   issue: GameIssue | null
   /** `null` when no list knows this game, or none is installed. */
   recognised: Recognised | null
+  arcadeSet: ArcadeSet | null
   /** Every field with a value, plus genre, release_date, players, developer and publisher. */
   fields: FieldValue[]
   /** Fields of the source without a place of their own. */
@@ -375,6 +381,17 @@ export interface Recognised {
   verified: boolean
   /** What the entry says otherwise than the game. */
   differs: KnownValue[]
+  /** For an arcade game known by its name only. `null` when no list can tell. */
+  lacks: Lacks | null
+}
+
+/** What an archive lacks of its arcade set, by the file names in the list. */
+export interface Lacks {
+  missing: string[]
+  /** There, with other content. */
+  other: string[]
+  /** The parent set, such as `sf2`, that has the other missing files. */
+  parent: string | null
 }
 
 export interface KnownValue {
@@ -1609,6 +1626,11 @@ export interface Database {
   licence: string | null
   /** Where it came from and on which terms, for the credits. */
   credit: string
+  /** The details that it can fill in. */
+  fields: Field[]
+  /** An earlier version of the app read its arcade list, which has to be read again before the
+   *  content of games can be compared with it. */
+  readAgain: boolean
   /** Whether its site has a newer version, as the last check found. `null` before a check,
    *  and for a file. */
   newer: boolean | null
@@ -1616,6 +1638,17 @@ export interface Database {
   size: string | null
   /** Check now couldn't reach its site. */
   unreachable: boolean
+}
+
+/** What one database knows of the games in the vault, whatever the others know. */
+export interface DatabaseKnown {
+  games: number
+  /** Those of them that it knows by their file name only. */
+  byName: number
+  /** The empty details that it can fill in. */
+  details: number
+  /** The games that have them. */
+  unfilled: number
 }
 
 /** A game that a changed database would match differently. */

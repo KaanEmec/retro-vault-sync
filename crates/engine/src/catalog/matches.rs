@@ -39,10 +39,17 @@ impl Match {
 
 impl Catalog {
     /// A game that becomes another entry loses the details that databases filled in for the
-    /// one before. The next filling brings those of the new one.
+    /// one before. The next filling brings those of the new one. An arcade set is the same in
+    /// every list.
     pub fn set_match(&self, release: i64, found: &Match) -> Result<()> {
-        let entry = |m: &Match| (m.database.clone(), m.list.clone(), m.entry.clone());
-        if self.matches(&[release])?.get(&release).is_some_and(|old| entry(old) != entry(found)) {
+        let is_other = |old: &Match| match old.names_a_set() && found.names_a_set() {
+            true => old.entry != found.entry,
+            false => {
+                (&old.database, &old.list, &old.entry)
+                    != (&found.database, &found.list, &found.entry)
+            }
+        };
+        if self.matches(&[release])?.get(&release).is_some_and(is_other) {
             self.drop_database_values(release)?;
         }
         self.execute(
@@ -95,7 +102,7 @@ impl Catalog {
 
     /// Those of the releases that were looked up before, in some database, since their files or
     /// console last changed.
-    pub(crate) fn looked_up(&self, releases: &[i64]) -> Result<HashSet<i64>> {
+    pub fn looked_up(&self, releases: &[i64]) -> Result<HashSet<i64>> {
         let found: Vec<i64> = self.rows(
             "SELECT release_id FROM lookups WHERE release_id IN (SELECT value FROM json_each(?1))",
             [id_list(releases)],

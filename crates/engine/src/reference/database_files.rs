@@ -13,7 +13,9 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
 
+use formats::arcade::has_sets;
 use formats::dat::{self, Dat, Header};
+use formats::model::Field;
 use formats::systems;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -21,7 +23,7 @@ use tempfile::NamedTempFile;
 
 use super::database_sources::{self, Downloaded};
 use super::write::{self, ListRow, SCHEMA};
-use super::{connect, unreadable};
+use super::{arcade_sets, connect, database_details, unreadable};
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -162,6 +164,11 @@ pub struct About {
     /// Where it came from and on which terms, as its lists say, each once.
     pub notice: String,
     pub bytes: u64,
+    /// The details that it can fill in, in the order of [`database_details::FIELDS`].
+    pub fields: Vec<Field>,
+    /// An earlier version read its arcade list and kept no chip files, so it only knows the
+    /// names of its sets until it is read again.
+    pub read_again: bool,
 }
 
 pub fn about(path: &Path) -> Result<About> {
@@ -186,7 +193,18 @@ pub fn about(path: &Path) -> Result<About> {
             |r| r.get::<_, Option<String>>(0),
         )?;
         let [name, version, notice] = [name, version, notice].map(Option::unwrap_or_default);
-        Ok(About { name, consoles, games, version, notice, bytes: 0 })
+        let (mut fields, mut read_again) = (Vec::new(), false);
+        // The project's database has no details.
+        if db.table_exists(None, "details")? {
+            let mut keys = db.prepare("SELECT DISTINCT field FROM details")?;
+            let keys: Vec<String> =
+                keys.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let given: HashSet<Field> =
+                keys.iter().filter_map(|key| database_details::field_of(key)).collect();
+            fields = database_details::FIELDS.into_iter().filter(|f| given.contains(f)).collect();
+            read_again = arcade_sets::are_kept(&db)? == Some(false);
+        }
+        Ok(About { name, consoles, games, version, notice, bytes: 0, fields, read_again })
     };
     let bytes = fs::metadata(path).at(path)?.len();
     Ok(About { bytes, ..read().map_err(unreadable)? })
@@ -303,7 +321,8 @@ pub(crate) fn read_files(
 const DETAILS: &str = "
     CREATE TABLE details (
       list_id INTEGER NOT NULL REFERENCES lists(id),
-      name TEXT NOT NULL,  -- the set, or the entry as the list names or describes it
+      name TEXT NOT NULL,  -- the set, or the entry as the list names or describes it; empty for
+                           -- the mark of `arcade_sets`
       field TEXT NOT NULL, -- the section, such as Category, the kind of file, such as genre, or
                            -- the list's own key, such as year or users
       value TEXT NOT NULL
@@ -415,6 +434,10 @@ impl<'a> Reading<'a> {
         // description of a game in other lists is its name.
         let games = write::add_entries(self.db, id, true, list, None).map_err(failed)?;
         self.game_details(id, list).map_err(failed)?;
+        // A list without a known console may become one of arcade games.
+        if system.is_none_or(has_sets) {
+            arcade_sets::write(self.db, id, list).map_err(failed)?;
+        }
         let (found, known) = self.consoles.entry(console.clone()).or_insert_with(|| {
             let found = Console { name: console.clone(), system: None, lists: 0, games: 0 };
             (found, HashSet::new())
@@ -505,7 +528,10 @@ fn suggest(console: &str) -> Option<&'static str> {
         let rest = part.split_once(' ').map(|(_, rest)| rest.to_string());
         [Some(part), rest.filter(|rest| rest.len() > 3)]
     });
+    // FinalBurn Neo has one list for arcade games and one for each console it plays.
+    let arcade = console.strip_suffix(" - Arcade Games").map(String::from);
     std::iter::once(console.to_string())
+        .chain(arcade)
         .chain(names.flatten())
         .find_map(|name| systems::find(&name))
         .map(|system| system.id)
@@ -551,6 +577,7 @@ pub fn add(
             )?;
         }
         for lists in &leave {
+            db.execute(&format!("DELETE FROM details WHERE list_id IN ({ids})"), [lists])?;
             db.execute(&format!("DELETE FROM serials WHERE entry_id IN ({entries})"), [lists])?;
             db.execute(&format!("DELETE FROM files WHERE entry_id IN ({entries})"), [lists])?;
             db.execute(&format!("DELETE FROM entries WHERE list_id IN ({ids})"), [lists])?;

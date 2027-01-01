@@ -1,12 +1,15 @@
 //! Recognises games by their bytes. That reads every file once, so it runs after the import,
 //! in the background, and goes on where it stopped.
 
+use super::arcade;
+use crate::arcade_list;
 use crate::catalog::Catalog;
 use crate::catalog::edits::Imported;
-use crate::catalog::files::{FileHash, StoredFile};
+use crate::catalog::files::{FileHash, StoredFile, members};
 use crate::catalog::matches::{ANSWER, Match};
 use crate::catalog::questions::{DATABASE_UPDATE, NewQuestion, Proposal};
 use crate::catalog::releases::{Part, Release, Role};
+use crate::catalog::search::{Filter, Sort};
 use crate::group::discs::is_descriptor;
 use crate::hash::{self, HEADERLESS, RAW};
 use crate::identify::content::sniff;
@@ -16,12 +19,13 @@ use crate::reference::{self, Evidence, Fingerprint, Reference};
 use crate::scan::{FoundFile, archive};
 use crate::vault::Vault;
 use crate::{Error, Result};
-use formats::arcade::has_sets;
+use formats::arcade::{Differences, Entry, SetList, has_sets};
 use formats::model::{Field, Fields};
 use formats::names::title_key;
 use formats::paths::file_stem;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const STEP: usize = 64;
@@ -34,7 +38,7 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// `Error::Cancelled` when it was stopped; what it did so far is kept.
 pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let databases = reference.ids()?;
+    let databases = ids(vault, reference)?;
     look_up_again(vault, reference, progress)?;
     let mut after = 0;
     loop {
@@ -69,7 +73,7 @@ pub fn recognise(vault: &Vault, reference: &Reference, progress: &dyn Progress) 
 /// differently, as questions of [`DATABASE_UPDATE`].
 pub fn look_up_again(vault: &Vault, reference: &Reference, progress: &dyn Progress) -> Result<()> {
     let catalog = &vault.catalog;
-    let databases = reference.ids()?;
+    let databases = ids(vault, reference)?;
     let releases =
         if databases.is_empty() { Vec::new() } else { catalog.releases_to_look_up(&databases)? };
     for (index, chunk) in releases.chunks(STEP).enumerate() {
@@ -78,6 +82,13 @@ pub fn look_up_again(vault: &Vault, reference: &Reference, progress: &dyn Progre
         catalog.batch(|| look_up(vault, reference, &databases, chunk))?;
     }
     Ok(())
+}
+
+/// One for each database, and one for the arcade list that the person chose.
+fn ids(vault: &Vault, reference: &Reference) -> Result<Vec<String>> {
+    let mut ids = reference.ids()?;
+    ids.extend(arcade_list::id(&vault.catalog)?);
+    Ok(ids)
 }
 
 /// Stores the hashes of files, and looks up the games that use them.
@@ -137,25 +148,22 @@ fn look_up(
     let known = catalog.matches(releases)?;
     // Looked up before in other databases, or other versions: a database changed.
     let seen = catalog.looked_up(releases)?;
-    for release in catalog.releases(releases)? {
-        let is_known = known.get(&release.id).is_some_and(|found| found.verified);
-        // Arcade sets are known by their lists of files, which the import compares.
-        if is_known || has_sets(&release.system) {
+    let releases = catalog.releases(releases)?;
+    let is_known = |id: i64| known.get(&id).is_some_and(|found| found.verified);
+    // This changes no title and no detail, so nobody is asked.
+    let sets = releases.iter().filter(|r| has_sets(&r.system) && !is_known(r.id)).collect();
+    for (release, found) in arcade_sets(vault, reference, true, sets)? {
+        if known.get(&release) != Some(&found) {
+            catalog.set_match(release, &found)?;
+        }
+    }
+    for release in releases {
+        if is_known(release.id) || has_sets(&release.system) {
             catalog.set_looked_up(release.id, databases)?;
             continue;
         }
-        let files: Vec<i64> =
-            release.parts.iter().filter_map(|p| Some(p.file.as_ref()?.id)).collect();
-        let hashes = catalog.hashes(&files)?;
-        // The rest of the game is still to be read.
-        if files.is_empty() || !files.iter().all(|file| is_read(hashes.get(file))) {
-            continue;
-        }
-        let name = file_stem(&release.entry().unwrap_or(&release.parts[0]).name);
-        let found = match by_content(vault, reference, &release, &hashes)? {
-            Some(found) => Some(found),
-            None => reference.name(&release.system, name)?,
-        };
+        let Some(hashes) = read_hashes(catalog, &release)? else { continue };
+        let found = find(vault, reference, &release, &hashes)?;
         let stored = known.get(&release.id);
         if seen.contains(&release.id) {
             catalog.forget_database_updates(release.id)?;
@@ -186,7 +194,8 @@ fn look_up(
             Some(found) if stored.is_some_and(|stored| is_entry(stored, &found)) => {}
             Some(found) => ask_title(catalog, &release, &found, DATABASE_MATCH)?,
             None => {
-                if let Some((similar, _)) = reference.similar(&release.system, name)?.first() {
+                let similar = reference.similar(&release.system, name_of(&release))?;
+                if let Some((similar, _)) = similar.first() {
                     ask_title(catalog, &release, similar, FILE_NAME_MATCH)?;
                 }
             }
@@ -194,6 +203,135 @@ fn look_up(
         catalog.set_looked_up(release.id, databases)?;
     }
     Ok(())
+}
+
+/// What the arcade lists say of arcade games, by the checksums that the catalog has of the files
+/// in each archive. A game whose archive wasn't read or can't be read is known by its name, and
+/// so is one that is a disk image. With `chosen`, the list that the person chose goes first.
+fn arcade_sets(
+    vault: &Vault,
+    reference: &Reference,
+    chosen: bool,
+    games: Vec<&Release>,
+) -> Result<Vec<(i64, Match)>> {
+    if games.is_empty() {
+        return Ok(Vec::new());
+    }
+    let compared = Compared::read(vault, reference, chosen, games)?;
+    let lists = compared.lists();
+    let sets = compared.sets.iter();
+    Ok(sets
+        .filter_map(|(game, set, files)| Some((*game, arcade::compare(&lists, set, files)?)))
+        .collect())
+}
+
+/// What the archive of an arcade game lacks of the set that it is named like. `None` when no list
+/// can tell, such as one that an earlier version of the app read.
+pub fn set_differences(
+    vault: &Vault,
+    reference: &Reference,
+    game: &Release,
+) -> Result<Option<Differences>> {
+    let compared = Compared::read(vault, reference, true, vec![game])?;
+    let Some((_, set, files)) = compared.sets.first() else { return Ok(None) };
+    Ok(arcade::differences(&compared.lists(), set, files))
+}
+
+/// Arcade games with the lists that know them.
+struct Compared {
+    chosen: Option<Arc<SetList>>,
+    databases: Vec<SetList>,
+    /// Each game, the name of its set and the files in its archive.
+    sets: Vec<(i64, String, Vec<Entry>)>,
+}
+
+impl Compared {
+    fn read(
+        vault: &Vault,
+        reference: &Reference,
+        chosen: bool,
+        games: Vec<&Release>,
+    ) -> Result<Compared> {
+        let entry = |game: &Release| game.entry().or(game.parts.first()).cloned();
+        let parts: Vec<(i64, Part)> =
+            games.into_iter().filter_map(|game| Some((game.id, entry(game)?))).collect();
+        let files: Vec<i64> = parts.iter().filter_map(|(_, p)| Some(p.file.as_ref()?.id)).collect();
+        let hashes = vault.catalog.hashes(&files)?;
+        let sets: Vec<(i64, String, Vec<Entry>)> = parts
+            .into_iter()
+            .map(|(game, part)| {
+                let hashes = part.file.and_then(|file| hashes.get(&file.id));
+                let files = hashes.map(|hashes| members(hashes)).unwrap_or_default();
+                (game, file_stem(&part.name).to_lowercase(), files)
+            })
+            .collect();
+        let names: Vec<String> = sets.iter().map(|(_, set, _)| set.clone()).collect();
+        let chosen = if chosen { arcade_list::of(&vault.catalog)? } else { None };
+        Ok(Compared { chosen, databases: reference.arcade_lists(&names)?, sets })
+    }
+
+    fn lists(&self) -> Vec<&SetList> {
+        self.chosen.as_deref().into_iter().chain(&self.databases).collect()
+    }
+}
+
+/// How many games of the vault a database knows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Known {
+    pub games: usize,
+    /// Those of them that it knows by their file name only.
+    pub by_name: usize,
+}
+
+/// What the databases in `reference` know of the vault, whatever its games are matched with.
+/// Nothing is stored. Games whose files weren't read yet count only by an arcade name.
+pub fn count_known(vault: &Vault, reference: &Reference) -> Result<Known> {
+    let catalog = &vault.catalog;
+    let mut known = Known::default();
+    let games = catalog.list_ids(&Filter::default(), Sort::Title, false)?;
+    for chunk in games.chunks(STEP) {
+        let (sets, games): (Vec<Release>, Vec<Release>) =
+            catalog.releases(chunk)?.into_iter().partition(|game| has_sets(&game.system));
+        let sets = arcade_sets(vault, reference, false, sets.iter().collect())?;
+        let mut found: Vec<bool> = sets.iter().map(|(_, set)| !set.verified).collect();
+        for game in games {
+            let Some(hashes) = read_hashes(catalog, &game)? else { continue };
+            let by = find(vault, reference, &game, &hashes)?.map(|found| found.by);
+            found.extend(by.map(|by| by == Evidence::Name));
+        }
+        known.games += found.len();
+        known.by_name += found.into_iter().filter(|by_name| *by_name).count();
+    }
+    Ok(known)
+}
+
+/// The entry of a game by its content, else by its name.
+fn find(
+    vault: &Vault,
+    reference: &Reference,
+    release: &Release,
+    hashes: &HashMap<i64, Vec<FileHash>>,
+) -> Result<Option<reference::Match>> {
+    match by_content(vault, reference, release, hashes)? {
+        Some(found) => Ok(Some(found)),
+        None => reference.name(&release.system, name_of(release)),
+    }
+}
+
+/// The name of the started file, without its type.
+fn name_of(release: &Release) -> &str {
+    file_stem(&release.entry().unwrap_or(&release.parts[0]).name)
+}
+
+/// The hashes of a game's files, `None` while some of them are still to be read.
+fn read_hashes(
+    catalog: &Catalog,
+    release: &Release,
+) -> Result<Option<HashMap<i64, Vec<FileHash>>>> {
+    let files: Vec<i64> = release.parts.iter().filter_map(|p| Some(p.file.as_ref()?.id)).collect();
+    let hashes = catalog.hashes(&files)?;
+    let is_read = !files.is_empty() && files.iter().all(|file| is_read(hashes.get(file)));
+    Ok(is_read.then_some(hashes))
 }
 
 fn is_read(hashes: Option<&Vec<FileHash>>) -> bool {

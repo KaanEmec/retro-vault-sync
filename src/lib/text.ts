@@ -13,6 +13,7 @@ import { bytes, count, number } from './format'
 import type {
   ApiError,
   AppInfo,
+  ArcadeSet,
   CheckResult,
   DestinationProblem,
   ExportWarning,
@@ -45,6 +46,10 @@ import type {
 const list = (parts: string[]) =>
   parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
 
+/** The first few names of files. */
+const some = (names: string[]) =>
+  names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : list(names)
+
 /** A launcher in a folder, with its place when that is another one. */
 const launcher = ({ name, place }: OtherLibrary) => (place ? `${name} in ${place}` : name)
 
@@ -55,12 +60,34 @@ const added = ({ games, pictures, systemFiles }: Later) => [
   ...(systemFiles ? [count(systemFiles, 'system file')] : []),
 ]
 
-const status: Record<FileStatus, string> & { discMissing: string } = {
+const statuses: Record<FileStatus, string> & { discMissing: string } = {
   verified: 'Verified',
   missing: 'Missing',
   changed: 'Changed',
   unknown: 'Unknown',
   discMissing: 'Disc missing',
+}
+
+/** An arcade game is verified only when its content is a set of a list. */
+const sets: Record<ArcadeSet, string> = {
+  content: statuses.verified,
+  name: 'Known by name',
+  none: 'In no list',
+}
+
+const status = {
+  ...statuses,
+  of: (status: FileStatus, missingDisc: number | null, set: ArcadeSet | null) =>
+    missingDisc
+      ? statuses.discMissing
+      : status === 'verified' && set
+        ? sets[set]
+        : statuses[status],
+  setText: {
+    content: 'The content is that of a set in an arcade list',
+    name: 'An arcade list has a set with this file name. Whether the content is the same isn’t proven',
+    none: 'No list has an arcade set with this file name',
+  } satisfies Record<ArcadeSet, string>,
 }
 
 const media: Record<MediaType, string> = {
@@ -437,8 +464,15 @@ export const text = {
       'no-intro': 'No-Intro',
       redump: 'Redump',
       mame: 'MAME',
-      arcade: 'Your arcade list',
+      arcade: 'Arcade list',
     } as Record<string, string>,
+    knownByName: 'Known by its file name only',
+    otherVersion: 'The archive differs from the set in this list:',
+    lacksFiles: (...files: string[]) => `${count(files.length, 'file')} missing: ${some(files)}`,
+    otherContent: (...files: string[]) =>
+      `${count(files.length, 'file')} with other content: ${some(files)}`,
+    needsParent: (set: string) => `Other files belong to its parent set, ${set}.zip`,
+    notCompared: 'Its content couldn’t be compared with the list.',
     inList: (field: KnownValue['field'], value: string) => `${fields[field]} in the list: ${value}`,
     useTitle: 'Use this title',
     notRecognised: 'Not recognised',
@@ -1947,6 +1981,43 @@ export const text = {
         ? `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`
         : 'No database knows more about the games.',
     unfilled: 'The filled-in details were taken out again.',
+    fillNow: 'Fill in details',
+    knows: (name: string, games: number) =>
+      games ? `${name} knows ${number(games)} of your games` : `${name} knows none of your games`,
+    knowsText: (content: number, name: number, details: number, games: number) =>
+      [
+        content && name
+          ? `${number(content)} by their content and ${number(name)} by their file name only.`
+          : content
+            ? 'All of them by their content.'
+            : name
+              ? 'All of them by their file name only.'
+              : '',
+        details
+          ? `It can fill in ${count(details, 'empty detail')} of ${count(games, 'game')}.`
+          : 'It has nothing for their empty details.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    /** What a database is good for, by its details. */
+    gives: (games: boolean, ...given: Field[]) => {
+      const words: Partial<Record<Field, string>> = {
+        release_date: 'years',
+        developer: 'makers',
+        publisher: 'makers',
+        players: 'players',
+        genre: 'genres',
+        series: 'series',
+      }
+      const details = given.flatMap((field) => words[field] ?? [])
+      return `Gives ${list([...new Set([...(games ? ['names', 'checksums'] : []), ...details])])}`
+    },
+    readAgainTitle: (...names: string[]) => `Read ${list(names)} once more`,
+    readAgainText:
+      'An earlier version of the app kept only the names of these arcade sets. Once read again, the content of your arcade games is compared with them. Until then, games are known by their file names. For a list that came from a file, choose that file again.',
+    readAgain: (size: string | null) => (size ? `Read again · ${size}` : 'Read again'),
+    readAgainLabel: (name: string, size: string | null) =>
+      size ? `Read ${name} again · ${size}` : `Read ${name} again`,
     downloadTitle: (name: string) => `Download ${name}?`,
     downloadMore: 'Download…',
     downloadingSource: (name: string) => `Downloading ${name}`,

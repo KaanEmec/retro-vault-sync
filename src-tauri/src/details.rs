@@ -1,7 +1,8 @@
 //! One game with everything that belongs to it.
 
+use crate::database;
 use crate::error::{ApiError, Result};
-use crate::library::{self, FileStatus, Tag};
+use crate::library::{self, ArcadeSet, FileStatus, Tag};
 use crate::state::App;
 use crate::system_files::{self, SystemFileRow};
 use engine::catalog::edits::Edit;
@@ -11,10 +12,12 @@ use engine::catalog::questions::QuestionState;
 use engine::catalog::releases::{Media, Part, Release, Role};
 use engine::catalog::saves::SaveCopy;
 use engine::catalog::sources::Source;
+use engine::import::recognise;
 use engine::locate::Wanted;
 use engine::media;
 use engine::online_sources::SITES;
 use engine::vault::Vault;
+use formats::arcade::has_sets;
 use formats::detect;
 use formats::model::{Field, MediaType, Provided, SourceEntry};
 use formats::names;
@@ -42,6 +45,7 @@ pub struct GameDetails {
     pub tags: Vec<Tag>,
     pub issue: Option<GameIssue>,
     pub recognised: Option<Recognised>,
+    pub arcade_set: Option<ArcadeSet>,
     pub fields: Vec<FieldValue>,
     pub other_fields: Vec<SourceField>,
     pub media: Vec<MediaFile>,
@@ -63,6 +67,18 @@ pub struct Recognised {
     pub verified: bool,
     /// What the entry says otherwise than the game: its title, region or revision.
     pub differs: Vec<KnownValue>,
+    /// What an arcade game lacks that is known by its name only, when a list can tell.
+    pub lacks: Option<Lacks>,
+}
+
+/// The files of an arcade set that its archive lacks, by the names in the list.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Lacks {
+    pub missing: Vec<String>,
+    /// There with other content.
+    pub other: Vec<String>,
+    /// The parent set that has the other missing files.
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -135,7 +151,7 @@ pub struct DetailChanges {
 }
 
 pub fn game_details(app: &App, game_id: i64) -> Result<GameDetails> {
-    app.read(|vault| details(vault, game_id))
+    app.read(|vault| details(app, vault, game_id))
 }
 
 pub fn save_details(app: &App, game_id: i64, changes: DetailChanges) -> Result<GameDetails> {
@@ -145,28 +161,28 @@ pub fn save_details(app: &App, game_id: i64, changes: DetailChanges) -> Result<G
     let edits: Vec<(Field, Edit)> = set.chain(revert).collect();
     app.change(|vault| {
         vault.catalog.edit_details(game_id, &edits)?;
-        details(vault, game_id)
+        details(app, vault, game_id)
     })
 }
 
 pub fn set_main_media(app: &App, media_id: i64, kind: MediaType) -> Result<GameDetails> {
     app.change(|vault| {
         let game = vault.catalog.choose_main_media(media_id, kind)?;
-        details(vault, game)
+        details(app, vault, game)
     })
 }
 
 pub fn add_media(app: &App, game_id: i64, kind: MediaType, path: PathBuf) -> Result<GameDetails> {
     // A video can take a while to copy, and the list stays usable meanwhile.
     media::add(&app.vault()?, game_id, kind, &path, &())?;
-    app.change(|vault| details(vault, game_id))
+    app.change(|vault| details(app, vault, game_id))
 }
 
-fn details(vault: &Vault, id: i64) -> Result<GameDetails> {
-    vault.catalog.read(|| Ok(collect(vault, id)))?
+fn details(app: &App, vault: &Vault, id: i64) -> Result<GameDetails> {
+    vault.catalog.read(|| Ok(collect(app, vault, id)))?
 }
 
-fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
+fn collect(app: &App, vault: &Vault, id: i64) -> Result<GameDetails> {
     let catalog = &vault.catalog;
     let game = catalog.releases(&[id])?.pop();
     let gone = || ApiError::new("invalid", "This game is no longer in the vault.");
@@ -192,14 +208,22 @@ fn collect(vault: &Vault, id: i64) -> Result<GameDetails> {
         missing_disc: game.missing_disc(),
         tags: library::tags(catalog.tags_among(&[id])?),
         issue: issue(vault, &game, status)?,
-        recognised: catalog.matches(&[id])?.remove(&id).map(|found| Recognised {
-            differs: differences(&game, &found),
-            database: found.database,
-            list: found.list,
-            version: found.version,
-            by: found.algo,
-            verified: found.verified,
-        }),
+        arcade_set: match has_sets(&game.system) {
+            true => library::arcade_sets(vault, vec![id])?.remove(&id),
+            false => None,
+        },
+        recognised: match catalog.matches(&[id])?.remove(&id) {
+            Some(found) => Some(Recognised {
+                differs: differences(&game, &found),
+                lacks: lacks(app, vault, &game, &found)?,
+                database: found.database,
+                list: found.list,
+                version: found.version,
+                by: found.algo,
+                verified: found.verified,
+            }),
+            None => None,
+        },
         fields: fields(&game, &name_of, &records, &catalog.database_values(id)?),
         other_fields: records
             .iter()
@@ -227,6 +251,19 @@ fn differences(game: &Release, found: &Match) -> Vec<KnownValue> {
         .filter_map(|field| Some(KnownValue { field, value: known.remove(&field)? }))
         .filter(|known| game.shown(known.field) != Some(&known.value))
         .collect()
+}
+
+/// What the archive of an arcade game lacks that is known by its name only.
+fn lacks(app: &App, vault: &Vault, game: &Release, found: &Match) -> Result<Option<Lacks>> {
+    if found.verified || !has_sets(&game.system) {
+        return Ok(None);
+    }
+    let differences = recognise::set_differences(vault, &database::of(app, vault)?, game)?;
+    Ok(differences.map(|found| Lacks {
+        missing: found.missing,
+        other: found.other,
+        parent: found.parent,
+    }))
 }
 
 /// The worst condition among the parts, as in the list.

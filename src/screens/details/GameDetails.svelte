@@ -164,7 +164,7 @@
         </div>
       </div>
       <div class="between status">
-        <Status status={game.status} missingDisc={game.missingDisc} />
+        <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
         {@render issue(game)}
       </div>
       <div class="tags" bind:this={tags}>

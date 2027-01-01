@@ -294,8 +294,10 @@ export interface Api {
   readDatabaseFile(path: string): Promise<T.DatabaseFile>
   /** Adds the file read last, with a system per console name; `null` leaves its lists out.
    *  `replaces` puts it in the place of an added database as its newer version. Every game is
-   *  looked up in it before this returns. */
-  addDatabaseFile(systems: Record<string, string | null>, replaces: string | null): Promise<void>
+   *  looked up in it before this returns the id of the database. */
+  addDatabaseFile(systems: Record<string, string | null>, replaces: string | null): Promise<string>
+  /** Counts what one database knows of the vault. Changes nothing. */
+  databaseKnown(id: string): Promise<T.DatabaseKnown>
   forgetDatabaseFile(): Promise<void>
   /** Fills empty details of every game from the databases. `undoFill` takes the run back.
    *  Reports `details` progress. */
@@ -499,6 +501,7 @@ const tauri: Api = {
   stopWaitingFor: (id) => invoke('stop_waiting_for', { id }),
   readDatabaseFile: (path) => invoke('read_database_file', { path }),
   addDatabaseFile: (systems, replaces) => invoke('add_database_file', { systems, replaces }),
+  databaseKnown: (id) => invoke('database_known', { id }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
   fillDetails: () => invoke('fill_details'),
   undoFill: (change) => invoke('undo_fill', { change }),

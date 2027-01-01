@@ -1,7 +1,7 @@
 // The invented vault of the browser preview and of all screen tests: 42 games on five systems.
 // Six of them have something wrong. No title, company or file belongs to a real game.
 
-import type { Field, FileStatus, MediaFile, MediaType, System } from '../types'
+import type { ArcadeSet, Field, FileStatus, MediaFile, MediaType, System } from '../types'
 
 export interface MockGame {
   id: number
@@ -13,6 +13,7 @@ export interface MockGame {
   region: string
   status: FileStatus
   missingDisc: number | null
+  arcadeSet?: ArcadeSet
   /** Kinds that came from the source, one file each. */
   media: MediaType[]
   /** Files the person added, or uses for a second kind. */

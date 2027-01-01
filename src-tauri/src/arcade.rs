@@ -36,7 +36,8 @@ pub fn open(app: &App) -> Result<(ArcadeList, Option<Arc<SetList>>)> {
 }
 
 /// Takes a list for this vault, or none. A file that isn't one is refused, and nothing changes.
-pub fn choose_arcade_list(app: &App, path: Option<PathBuf>) -> Result<()> {
+/// The arcade games of the vault are then compared with it in the background.
+pub fn choose_arcade_list(app: &Arc<App>, path: Option<PathBuf>) -> Result<()> {
     if let Some(path) = &path {
         arcade_list::read(path)?;
     }
@@ -44,5 +45,8 @@ pub fn choose_arcade_list(app: &App, path: Option<PathBuf>) -> Result<()> {
         *lock(&app.arcade_list) = path;
         return Ok(());
     }
-    app.change(|vault| Ok(vault.catalog.set_arcade_list(path.as_deref())?))
+    app.change(|vault| Ok(vault.catalog.set_arcade_list(path.as_deref())?))?;
+    app.hashing.stop();
+    crate::import::recognise_games(app);
+    Ok(())
 }

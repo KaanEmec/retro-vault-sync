@@ -172,7 +172,20 @@ fn the_style_of_an_archive_comes_from_its_members() {
 fn an_archive_that_matches_nothing_is_unverified() {
     assert!(identify(&[sets()], "orbitk", &entries(&[77])).is_empty());
     assert!(identify(&[sets()], "nothing", &entries(&[1])).is_empty());
-    assert!(identify(&[], "orbitk", &entries(&[1])).is_empty());
+    assert!(identify::<SetList>(&[], "orbitk", &entries(&[1])).is_empty());
+}
+
+#[test]
+fn an_archive_of_another_version_says_what_differs() {
+    let list = sets();
+    let named = |name: &str, crc: u32| Entry { name: name.into(), size: crc.into(), crc32: crc };
+    let found = list.differences("orbitk", &[named("other name", 1), named("SHARED2", 77)]);
+    assert_eq!((found.missing, found.other), (vec!["parent.bin".into()], vec!["shared2".into()]));
+    assert_eq!(found.parent, None);
+    let clone = list.differences("orbitkj", &[named("japan.bin", 88)]);
+    assert_eq!((clone.missing.len(), clone.other), (0, vec!["japan.bin".to_string()]));
+    assert_eq!(clone.parent.as_deref(), Some("orbitk"));
+    assert_eq!(list.differences("nothing", &[]), Differences::default());
 }
 
 #[test]

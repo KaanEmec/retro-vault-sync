@@ -7,9 +7,9 @@ use super::layout::split_type;
 use super::media::Choice;
 use crate::Result;
 use crate::catalog::Catalog;
-use crate::catalog::files::{FileHash, Status, StoredFile};
+use crate::catalog::files::{FileHash, Status, StoredFile, members};
 use crate::system_files::sources::facts;
-use formats::arcade::{self, Entry, SetList, Why};
+use formats::arcade::{self, SetList, Why};
 use formats::bios::{self, BiosFile, Found, Level, Need, Query, State};
 use formats::model::{ExportGame, Field};
 use formats::paths::file_name;
@@ -441,17 +441,6 @@ fn emulator(
 fn names(need: &Need) -> String {
     let names: BTreeSet<&str> = need.files.iter().map(|file| file_name(&file.path)).collect();
     names.into_iter().collect::<Vec<_>>().join(" or ")
-}
-
-fn members(hashes: &[FileHash]) -> Vec<Entry> {
-    let member = |hash: &FileHash| {
-        Some(Entry {
-            name: hash.scope.strip_prefix("member:").filter(|_| hash.algo == "crc32")?.into(),
-            size: hash.size.unwrap_or_default(),
-            crc32: u32::from_str_radix(&hash.value, 16).ok()?,
-        })
-    };
-    hashes.iter().filter_map(member).collect()
 }
 
 #[cfg(test)]

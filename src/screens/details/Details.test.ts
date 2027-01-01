@@ -340,6 +340,24 @@ test('a recognised game names the list, and only a verified one is a known good 
   expect(await known('Crystal Wing')).toContain('Recognised by its content')
 })
 
+test('an arcade game known by its name only says what differs and never that it is verified', async () => {
+  const { user } = await openGame('Alpine Run', {
+    arrange: (world) => {
+      world.gameDatabase = true
+      world.game(ALPINE).arcadeSet = 'name'
+    },
+  })
+  expect(within(panel()).getByText('Known by name')).toBeVisible()
+  expect(within(panel()).queryByText('Verified')).toBeNull()
+  await user.click(button(/^ROM files/, panel()))
+  expect(within(panel()).getByText('Known by its file name only')).toBeVisible()
+  expect(panel()).toHaveTextContent('2 files missing: one.bin and two.bin')
+  expect(panel()).toHaveTextContent('1 file with other content: sound.bin')
+  expect(panel()).toHaveTextContent('Other files belong to its parent set, orbitk.zip')
+  expect(panel()).not.toHaveTextContent('Known good copy')
+  expect(within(panel()).queryByText('Verified')).toBeNull()
+})
+
 test('a title that the list has otherwise is shown and can be taken over', async () => {
   const { user, world } = await openGame('Alpine Race', {
     arrange: (world) => {
