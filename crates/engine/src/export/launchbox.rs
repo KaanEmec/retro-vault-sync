@@ -13,12 +13,12 @@ use crate::progress::Progress;
 use crate::testing::{details, media, put, vault};
 use crate::vault::Vault;
 use crate::{Error, Result};
-use fixtures::{Snapshot, png};
+use fixtures::{Snapshot, png, program};
 use formats::model::{Field, MediaType};
 use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::TempDir;
@@ -55,20 +55,6 @@ fn with_platform(root: &Path, rows: &str) {
     fixtures::write(root, LIST, games("Nintendo Game Boy Advance").as_bytes());
 }
 
-/// A program of this name that runs for half a minute.
-fn start(folder: &Path, name: &str) -> Child {
-    #[cfg(unix)]
-    let (program, wait) = (folder.join(name), &["30"]);
-    #[cfg(unix)]
-    std::os::unix::fs::symlink("/bin/sleep", &program).unwrap();
-    // Windows has no `sleep`, but `ping` waits a second between two calls.
-    #[cfg(windows)]
-    let (program, wait) = (folder.join(name), &["-n", "30", "127.0.0.1"]);
-    #[cfg(windows)]
-    fs::copy(r"C:\Windows\System32\PING.EXE", &program).unwrap();
-    Command::new(&program).args(wait).stdout(Stdio::null()).spawn().unwrap()
-}
-
 /// The plan with another program than `LaunchBox.exe` to close. Every other test that exports to
 /// LaunchBox would stop while that one runs.
 fn closing(plan: Plan, name: &str) -> Plan {
@@ -89,7 +75,7 @@ struct Opens<'a> {
 
 impl Opens<'_> {
     fn start(&self) {
-        self.running.lock().unwrap().get_or_insert_with(|| start(self.folder, self.name));
+        self.running.lock().unwrap().get_or_insert_with(|| program(self.folder, self.name));
     }
 }
 
@@ -122,7 +108,7 @@ fn launchbox_that_runs_stops_the_export_until_it_is_closed() {
     let lists = || FILES.map(|file| fs::read(root.join(file)).ok());
     let old = lists();
 
-    let mut open = start(dir.path(), name);
+    let mut open = program(dir.path(), name);
     let refused = write(&vault, closing(planned(&vault, &request), name), &());
     open.kill().unwrap();
     open.wait().unwrap();

@@ -22,6 +22,7 @@ pub const THUMBNAIL_LIST: &str = include_str!("thumbnail-list.html");
 
 use std::fs;
 use std::path::Path;
+use std::process::{Child, Command, Stdio};
 
 /// Writes one file below `root`, creating its folders. `path` uses `/`.
 /// A path ending in `/` creates an empty folder.
@@ -78,6 +79,32 @@ pub fn drive(path: &Path) {
     if cfg!(windows) {
         link(&real, path);
     }
+}
+
+/// Starts a program that the system lists by this name, until the test kills it or 30 seconds
+/// pass.
+pub fn program(folder: &Path, name: &str) -> Child {
+    let name = if cfg!(windows) && !name.ends_with(".exe") {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    let program = folder.join(name);
+    // The `sleep` of Ubuntu 26.04 refuses to run by another name, but a shell does. It waits for
+    // a line that never comes.
+    #[cfg(target_os = "linux")]
+    let (made, wait) = (std::os::unix::fs::symlink("/bin/sh", &program), ["-c", "read line"]);
+    // macOS lists the file's own name, so a link isn't enough.
+    #[cfg(target_os = "macos")]
+    let (made, wait) = (fs::copy("/bin/sleep", &program), ["30"]);
+    // Windows has no `sleep`, but `ping` waits a second between two calls.
+    #[cfg(windows)]
+    let (made, wait) =
+        (fs::copy(r"C:\Windows\System32\PING.EXE", &program), ["-n", "30", "127.0.0.1"]);
+    made.expect("make the program");
+    let mut command = Command::new(&program);
+    command.args(wait).stdin(Stdio::piped()).stdout(Stdio::null());
+    command.spawn().expect("start the program")
 }
 
 /// Whether Windows lets nobody read this file while its vault is open. SQLite's index of its log

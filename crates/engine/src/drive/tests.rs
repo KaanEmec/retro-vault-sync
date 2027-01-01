@@ -1,7 +1,6 @@
 use super::parse::{Mount, is_program, mounts, without_login};
 use super::*;
 use std::fs;
-use std::process::Stdio;
 use tempfile::tempdir;
 
 #[test]
@@ -148,17 +147,7 @@ fn a_path_that_climbs_out_of_the_destination_is_refused() {
 fn a_running_launcher_must_be_closed_first() {
     let folder = tempdir().unwrap();
     let name = format!("frontend-{}", std::process::id());
-    #[cfg(unix)]
-    let (program, wait) = (folder.path().join(&name), &["30"]);
-    #[cfg(unix)]
-    std::os::unix::fs::symlink("/bin/sleep", &program).unwrap();
-    // Windows has no `sleep`, but `ping` waits a second between two calls.
-    #[cfg(windows)]
-    let (program, wait) = (folder.path().join(format!("{name}.exe")), &["-n", "30", "127.0.0.1"]);
-    #[cfg(windows)]
-    fs::copy(r"C:\Windows\System32\PING.EXE", &program).unwrap();
-    let mut child =
-        std::process::Command::new(&program).args(wait).stdout(Stdio::null()).spawn().unwrap();
+    let mut child = fixtures::program(folder.path(), &name);
     let running = check_closed(std::slice::from_ref(&name));
     child.kill().unwrap();
     child.wait().unwrap();
