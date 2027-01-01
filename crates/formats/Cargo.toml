@@ -4,6 +4,7 @@ description = "Reads and writes launcher formats, and holds the rules of every t
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 flate2.workspace = true
