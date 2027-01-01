@@ -8,8 +8,8 @@ use crate::alternatives::{Alternative, ChoiceCounts, ChoiceOption, Chosen, Pick}
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{
-    Database, DatabaseChange, DatabaseFile, DatabaseSource, FilledDetails, GameDatabase,
-    WaitingVault,
+    Database, DatabaseChange, DatabaseFile, DatabaseKnown, DatabaseSource, FilledDetails,
+    GameDatabase, WaitingVault,
 };
 use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace, Remembered};
 use crate::details::{DetailChanges, GameDetails};
@@ -254,7 +254,8 @@ commands! {
         stop_waiting_for(id: String) -> ();
         read_database_file(path: PathBuf) -> DatabaseFile;
         add_database_file(systems: BTreeMap<String, Option<String>>, replaces: Option<String>)
-            -> ();
+            -> String;
+        database_known(id: String) -> DatabaseKnown;
         forget_database_file() -> ();
         fill_details() -> FilledDetails;
         undo_fill(change: i64) -> ();
