@@ -1,6 +1,6 @@
 # Install
 
-Each release on GitHub has these files. Take the one for your system. Version 1.5.1 has only the Windows installer, the source and the checksums.
+Each release on GitHub has these files. Take the one for your system.
 
 | System | File | Needs |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Each release on GitHub has these files. Take the one for your system. Version 1.
 
 ## Your system warns at the first start
 
-The app is not signed yet, because signing needs paid accounts with Apple and a certificate for Windows. Your system can't tell who made it, so it warns once. The installer of 1.5.1 was built on the developer's computer from the tagged source. Later releases are built on GitHub. Either way, [check them against SHA256SUMS](#check-the-files) before you open them.
+The app is not signed yet, because signing needs paid accounts with Apple and a certificate for Windows. Your system can't tell who made it, so it warns once. The files are built on GitHub from the tagged source. [Check them against SHA256SUMS](#check-the-files) before you open them.
 
 ### macOS
 
@@ -46,7 +46,7 @@ Download `SHA256SUMS` into the folder of the files, then:
 
 ## New versions
 
-The app doesn't update itself and doesn't look for new versions on its own. In **Settings**, **About and logs**, **Check for a new version** asks GitHub once and links to the release. Install a new version over the old one the same way.
+The app doesn't update itself and doesn't look for new versions on its own. In **Settings**, **About & logs**, **Check for updates** asks GitHub once and links to the release. Install a new version over the old one the same way.
 
 ## Remove the app
 

@@ -4,7 +4,7 @@ Curate once. Deploy anywhere.
 
 A desktop app for people who collect retro games. It copies your existing game libraries into one portable vault, keeps every game, picture and edit there, and writes ready-to-use libraries for the device or frontend you choose.
 
-**State:** 1.5 is the first release, for Windows. No target has been tried on a real device yet, and the app hasn't been built for macOS or Linux at this version. Don't trust it with the only copy of anything.
+**State:** 1.6 has installers for Windows, macOS and Linux. Only the Windows app has been used so far, and no target has been tried on a real device yet. Don't trust it with the only copy of anything.
 
 ## What it does
 
