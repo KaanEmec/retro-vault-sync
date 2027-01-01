@@ -219,7 +219,8 @@ fn last_change(vault: &Vault) -> Result<Option<(Change, i64)>> {
         "favorite" => "favorite",
         "tag" | "tags" | "delete_tag" => "tags",
         "system" => "system",
-        "database_details" => "details",
+        // A run that only asked about titles changed no game.
+        "database_details" if change.games > 0 => "details",
         "choose_for_games" => "choices",
         _ => return Ok(None),
     };

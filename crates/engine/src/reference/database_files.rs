@@ -164,7 +164,8 @@ pub struct About {
     /// Where it came from and on which terms, as its lists say, each once.
     pub notice: String,
     pub bytes: u64,
-    /// The details that it can fill in, in the order of [`database_details::FIELDS`].
+    /// The details that it can fill in, in the order of [`database_details::FIELDS`], then those
+    /// that only arcade sets get.
     pub fields: Vec<Field>,
     /// An earlier version read its arcade list and kept no chip files, so it only knows the
     /// names of its sets until it is read again.
@@ -202,6 +203,9 @@ pub fn about(path: &Path) -> Result<About> {
             let given: HashSet<Field> =
                 keys.iter().filter_map(|key| database_details::field_of(key)).collect();
             fields = database_details::FIELDS.into_iter().filter(|f| given.contains(f)).collect();
+            if keys.iter().any(|key| key == arcade_sets::DESCRIPTION) {
+                fields.extend(database_details::OF_SETS);
+            }
             read_again = arcade_sets::are_kept(&db)? == Some(false);
         }
         Ok(About { name, consoles, games, version, notice, bytes: 0, fields, read_again })

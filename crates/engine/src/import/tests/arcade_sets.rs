@@ -41,7 +41,7 @@ fn list(name: &str) -> String {
 
 const FBNEO: &str = "FinalBurn Neo - Arcade Games";
 
-fn set(files: &[&str]) -> Vec<u8> {
+pub(super) fn set(files: &[&str]) -> Vec<u8> {
     let members: Vec<(&str, &[u8])> = files.iter().map(|name| (*name, name.as_bytes())).collect();
     zip(&members)
 }
@@ -61,7 +61,7 @@ fn library(root: &Path) {
 }
 
 /// Adds a list as a database of the vault, or in the place of one.
-fn add(vault: &Vault, text: &str, replaces: Option<&str>) -> String {
+pub(super) fn add(vault: &Vault, text: &str, replaces: Option<&str>) -> String {
     let dir = tempdir().unwrap();
     fixtures::write(dir.path(), "sets.dat", text.as_bytes());
     let folder = database_files::folder(vault);
@@ -70,20 +70,20 @@ fn add(vault: &Vault, text: &str, replaces: Option<&str>) -> String {
 }
 
 /// What an earlier version kept of a list: nothing but details.
-fn as_before(vault: &Vault, id: &str) {
+pub(super) fn as_before(vault: &Vault, id: &str) {
     let path = database_files::folder(vault).join(format!("{id}.sqlite"));
     let old = "DELETE FROM details WHERE name = '' OR field IN ('set', 'description')";
     assert!(Connection::open(path).unwrap().execute(old, []).unwrap() > 4);
 }
 
-fn databases(vault: &Vault) -> Reference {
+pub(super) fn databases(vault: &Vault) -> Reference {
     let (reference, broken) =
         Reference::open_all(&database_files::files(&database_files::folder(vault)).unwrap());
     assert!(broken.is_empty());
     reference
 }
 
-fn look_up(vault: &Vault) {
+pub(super) fn look_up(vault: &Vault) {
     recognise(vault, &databases(vault), &()).unwrap();
 }
 
@@ -181,7 +181,8 @@ fn a_list_that_an_earlier_version_read_knows_names_until_it_is_read_again() {
     add(&vault, &list(FBNEO), Some(&id));
     let about = about(&id);
     assert!(!about.read_again);
-    assert_eq!(about.fields, [Field::ReleaseDate, Field::Developer]);
+    let given = [Field::ReleaseDate, Field::Developer, Field::Title, Field::Revision];
+    assert_eq!(about.fields, given);
     look_up(&vault);
     is_all(&vault);
 }
@@ -244,7 +245,7 @@ fn the_list_that_the_person_chose_goes_before_the_databases() {
     look_up(&vault);
     // Details that the databases filled stay when another list knows the same set.
     let filled = database_details::fill(&vault.catalog, &databases(&vault), &()).unwrap();
-    assert_eq!((filled.games, filled.fields), (3, 4));
+    assert_eq!((filled.games, filled.fields), (3, 9));
     let chosen = list("Mine").replace("orbitd", "other");
     fixtures::write(lists.path(), "mine.dat", chosen.as_bytes());
     vault.catalog.set_arcade_list(Some(&lists.path().join("mine.dat"))).unwrap();

@@ -370,7 +370,7 @@ function databaseApi(world: World) {
         world.undo = { ...undo, tags: world.tags, id: change }
       }
       world.changed()
-      return { games, details, change }
+      return { games, details, titles: 0, change }
     },
     async undoFill(change: number) {
       const undo = world.undo

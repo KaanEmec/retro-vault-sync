@@ -243,7 +243,7 @@
     fillStatus = words.filling
     try {
       const run = await api.fillDetails()
-      fillStatus = words.filled(run.details, run.games)
+      fillStatus = words.filled(run.details, run.games, run.titles)
       // A run that filled nothing leaves the Undo of the one before.
       if (run.change !== null) filled = run
       // Their counts of empty details are out of date.

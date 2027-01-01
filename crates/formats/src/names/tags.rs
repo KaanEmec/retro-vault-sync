@@ -299,7 +299,7 @@ fn some(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-fn is_digits(text: &str) -> bool {
+pub fn is_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -332,7 +332,17 @@ fn is_revision(inner: &str) -> bool {
     inner.strip_prefix("Rev ").is_some_and(short)
         || inner.strip_prefix("REV").is_some_and(is_digits)
         || inner.strip_prefix("PRG").is_some_and(is_digits)
+        || inner
+            .strip_prefix("Version ")
+            .is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))
         || super::title::is_version(inner)
+        || is_altered(inner)
+}
+
+/// `Hack`, `Hack by Nobody`, `bootleg, set 2`. No list has one spelling for these.
+fn is_altered(inner: &str) -> bool {
+    let words = inner.split(|c: char| !c.is_alphanumeric());
+    words.into_iter().any(|word| ["hack", "bootleg"].iter().any(|w| word.eq_ignore_ascii_case(w)))
 }
 
 fn track(inner: &str) -> Option<u32> {

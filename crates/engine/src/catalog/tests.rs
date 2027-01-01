@@ -526,12 +526,15 @@ fn filling_counts_the_games_it_changed_keeps_only_this_run_s_values_and_unfills_
         field,
         values: values.iter().map(|v| ("lists.dat".into(), v.to_string())).collect(),
     };
-    catalog.fill_from_databases(&[found(Field::Developer, &["A", "B", "C"])]).unwrap();
+    catalog.fill_from_databases(&[found(Field::Developer, &["A", "B", "C"])], &[]).unwrap();
     catalog.execute("DELETE FROM release_fields WHERE field = 'developer'", []).unwrap();
     let filled = catalog
-        .fill_from_databases(&[found(Field::Developer, &["D"]), found(Field::Publisher, &["E"])])
+        .fill_from_databases(
+            &[found(Field::Developer, &["D"]), found(Field::Publisher, &["E"])],
+            &[],
+        )
         .unwrap();
-    assert_eq!(filled, (1, 2), "one game, two fields");
+    assert_eq!(filled, (1, 2, 0), "one game, two fields");
     let values = catalog.database_values(id).unwrap();
     assert_eq!(values[&Field::Developer], [("lists.dat".into(), "D".into())]);
 

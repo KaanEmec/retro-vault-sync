@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { useApi } from '../../lib/api'
+import { text } from '../../lib/text'
 import { createMock, type World } from '../../lib/mock'
 import type { Database } from '../../lib/types'
 import { openApp, railItem } from '../../open-app'
@@ -549,6 +550,16 @@ test('empty details are filled in from the databases, and the run is undone as o
   await waitFor(() => expect(said()).toHaveTextContent('No database knows more about the games.'))
   await user.click(databases.getByRole('button', { name: 'Undo' }))
   await waitFor(() => expect(world.games).toBe(before))
+})
+
+test('titles that arcade lists have for other games are named after a run', () => {
+  const words = text.gameDatabase
+  expect(words.filled(3, 2, 0)).toBe('Filled in 3 details of 2 games.')
+  expect(words.filled(3, 2, 1)).toBe(
+    'Filled in 3 details of 2 games. 1 other title for arcade games in Needs attention.',
+  )
+  expect(words.filled(0, 0, 2)).toBe('2 other titles for arcade games in Needs attention.')
+  expect(words.filled(0, 0, 0)).toBe('No database knows more about the games.')
 })
 
 test('after a database is added it says what it knows, and one press fills the details', async () => {
