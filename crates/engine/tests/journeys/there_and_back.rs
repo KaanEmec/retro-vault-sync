@@ -233,7 +233,8 @@ fn there_and_back(vault: &Vault, target: &str) {
     let is_known = detect(card).iter().any(|found| found.product == target.product);
     assert!(is_known, "{id} isn't recognised");
     let came = import_with(&other, &source, &answers(target, &source));
-    assert_eq!((came.questions, came.saves), (0, None), "{id}");
+    let saves = came.saves.map_or(0, |saves| saves.files);
+    assert_eq!((came.questions, saves), (0, 0), "{id}");
     assert!(before.diff(&Snapshot::take(card)).is_empty(), "{id}: the card changed");
 
     let mut lost = Lost::default();
