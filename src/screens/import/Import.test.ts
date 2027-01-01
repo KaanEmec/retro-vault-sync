@@ -80,12 +80,15 @@ function failOnce(api: Api) {
     throw { kind: 'refused', message: 'The engine stopped.' }
   }
 }
-/** Sets the rule for games the vault has. */
-async function rule(user: User, name: RegExp) {
-  await user.click(button(/^Fill gaps only/))
-  await user.click(await screen.findByRole('radio', { name }))
-  await user.click(button('Done'))
+/** Sets one rule for everything, on the page Import rules. */
+async function rule(user: User, name: string) {
+  await heading('Import rules')
+  await user.selectOptions(screen.getByLabelText('Preset for media and details'), name)
 }
+/** The number on a tile of the review, such as `New games`. */
+const stat = (name: string) =>
+  within(document.querySelector<HTMLElement>('.stats')!).getByText(name).nextElementSibling!
+    .textContent
 
 describe('source', () => {
   test('connected cards, a folder and a file can be chosen, an offline share can not', async () => {
@@ -678,47 +681,52 @@ describe('a game database that arrives later', () => {
   })
 })
 
-describe('if I already have a game', () => {
-  test('one rule for all, or one for each kind', async () => {
+describe('import rules from What to import', () => {
+  test('the line says the rules, and the page is a step of its own', async () => {
     const { user } = await arrive('/Volumes/BIG CARD')
-    await user.click(button(/^Fill gaps only/))
-    const dialog = await screen.findByRole('dialog', { name: 'What if you already have a game?' })
-    await user.click(within(dialog).getByRole('radio', { name: /Overwrite all/ }))
-    await user.click(within(dialog).getByRole('button', { name: 'Set per kind' }))
-    const grid = within(await within(dialog).findByRole('table'))
-    expect(grid.getByRole('radio', { name: 'Cover: Overwrite' })).toBeChecked()
-    // Videos were on, so they take the rule too.
-    expect(grid.getByRole('radio', { name: 'Video: Overwrite' })).toBeChecked()
-    expect(grid.getByRole('radio', { name: 'All media: Overwrite' })).toBeChecked()
-    await user.click(grid.getByRole('radio', { name: 'All media: Skip' }))
-    await user.click(grid.getByRole('radio', { name: 'Video: Fill gaps' }))
-    expect(grid.getByRole('radio', { name: 'Cover: Skip' })).toBeChecked()
-    expect(grid.getByRole('radio', { name: 'All media: Skip' })).not.toBeChecked()
-    await user.click(within(dialog).getByRole('button', { name: 'Details' }))
-    expect(within(dialog).getByRole('radio', { name: 'Description: Overwrite' })).toBeChecked()
-    expect(within(dialog).queryByRole('radio', { name: 'Description: Add beside' })).toBeNull()
-    await user.click(within(dialog).getByRole('radio', { name: 'All details: Skip' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
-    expect(await screen.findByRole('button', { name: /^Only video/ })).toBeVisible()
-    // Per kind, videos are a kind of their own.
-    expect(screen.queryByRole('switch', { name: 'Videos' })).toBeNull()
+    expect(steps()).toEqual(['Source', 'What to import'])
+    expect(screen.getByText('Fill gaps only')).toBeVisible()
+    await user.click(button('Edit rules'))
+    expect(await heading('Import rules')).toHaveFocus()
+    expect(steps()).toEqual(['Source', 'What to import', 'Import rules', 'Review import'])
+    // With the usual rules Everything stays two steps.
+    await user.click(button('Back'))
+    await what('BIG CARD')
+    expect(steps()).toEqual(['Source', 'What to import'])
+    expect(start()).toBeEnabled()
   })
 
-  test('one rule for all keeps the videos left out per kind', async () => {
+  test('Ask me adds Compare to the steps', async () => {
     const { user } = await arrive('/Volumes/BIG CARD')
-    await user.click(button(/^Fill gaps only/))
-    await user.click(await screen.findByRole('button', { name: 'Set per kind' }))
-    await user.click(await screen.findByRole('radio', { name: 'Video: Skip' }))
-    await user.click(button('One rule for all'))
-    await user.click(button('Done'))
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Videos' })).not.toBeChecked())
+    await user.click(button('Edit rules'))
+    await rule(user, 'Ask me each time')
+    expect(await screen.findByRole('button', { name: /^Compare \d+$/ })).toBeEnabled()
+    expect(steps()).toEqual([
+      'Source',
+      'What to import',
+      'Import rules',
+      'Compare',
+      'Review import',
+    ])
   })
 
-  test('Ask me adds Compare and the summary to the steps', async () => {
+  test('the switch for videos and the row Video say the same', async () => {
     const { user } = await arrive('/Volumes/BIG CARD')
-    await rule(user, /Ask me each time/)
-    await waitFor(() => expect(next()).toBeVisible())
-    expect(steps()).toEqual(['Source', 'What to import', 'Compare', 'Summary'])
+    const videos = () => screen.getByRole('switch', { name: 'Videos' })
+    await user.click(videos())
+    await waitFor(() => expect(videos().closest('label')).toHaveTextContent('Left out'))
+    await user.click(button('Edit rules'))
+    await heading('Import rules')
+    const row = within(screen.getByRole('radiogroup', { name: 'Video' }))
+    expect(row.getByRole('radio', { name: 'Skip' })).toBeChecked()
+    await user.click(row.getByRole('radio', { name: 'Overwrite' }))
+    await user.click(button('Back'))
+    await what('BIG CARD')
+    expect(videos()).toBeChecked()
+    expect(screen.getByText('Custom rules')).toBeVisible()
+    await user.click(videos())
+    await user.click(videos())
+    await waitFor(() => expect(screen.getByText('Fill gaps only')).toBeVisible())
   })
 })
 
@@ -755,8 +763,8 @@ describe('only a part', () => {
 
     const scanSource = vi.spyOn(api, 'scanSource')
     await user.click(next())
-    await heading(/games? ready to import/)
-    expect(screen.getByText('Nothing is copied yet.')).toBeVisible()
+    await heading('Review import')
+    expect(screen.getByText(/Only a part · Nothing is copied yet\.$/)).toBeVisible()
     // Back keeps every answer.
     await user.click(button('Change the selection'))
     await heading('Choose games')
@@ -824,7 +832,8 @@ describe('only a part', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select Arcade' }))
     await waitFor(() => expect(dock()).toHaveTextContent(/come along, because a chosen game/))
     await user.click(next())
-    await heading('3 games ready to import')
+    await heading('Review import')
+    expect(stat('New games')).toBe('3')
     expect(screen.getByText(/^Arcade BIOS/)).toBeVisible()
   })
 
@@ -1077,7 +1086,12 @@ describe('media and details for games I have', () => {
     const { user } = await matches()
     await user.click(button('Accept 1 on PlayStation'))
     await user.click(next())
-    expect(await heading(/games? get media and details/)).toHaveFocus()
+    await heading('Import rules')
+    await user.click(button('Review import'))
+    expect(await heading('Review import')).toHaveFocus()
+    expect(screen.getByText(/games? you already have$/)).toBeVisible()
+    expect(stat('New games')).toBe('0')
+    expect(screen.getByText('No game is added.')).toBeVisible()
     expect(screen.getByText('1 match confirmed')).toBeVisible()
     expect(screen.getByText(/aren’t in your vault/)).toBeVisible()
     expect(screen.getByText(/questions? for later/)).toBeVisible()
@@ -1096,14 +1110,18 @@ describe('media and details for games I have', () => {
     await choose(user)
     await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
     await user.click(next())
-    await heading(/ready to import$/)
-    expect(screen.getByText('Cover').nextElementSibling).toHaveTextContent(/^[\d,]+ files · /)
-    expect(screen.getByText('Video').nextElementSibling).toHaveTextContent(/ files · [\d.]+ [MG]B$/)
+    await heading('Review import')
+    const row = (name: string) => screen.getByText(name).closest('li')
+    expect(row('Cover')).toHaveTextContent(/Fill gaps\s*[\d,]+ files · /)
+    expect(row('Video')).toHaveTextContent(/ files · [\d.]+ [MG]B$/)
+    const all = wizard.plan!.kinds.filter((one) => one.bytes).reduce((n, one) => n + one.planned, 0)
+    expect(stat('Media files')).toBe(all.toLocaleString('en'))
   })
 
   test('games that are not in the vault can still be chosen', async () => {
     const { user } = await matches()
     await user.click(next())
+    await user.click(await screen.findByRole('button', { name: 'Review import' }))
     await user.click(await screen.findByRole('button', { name: 'Choose from them' }))
     expect(await heading('Choose games')).toBeVisible()
   })
@@ -1164,25 +1182,93 @@ describe('compare', () => {
     const opened = await arrive('/Volumes/BIG CARD', arrange)
     const { user } = opened
     await route(user, /^Media and details/)
-    await rule(user, /Ask me each time/)
     await user.click(next())
     await heading('Are these the same games?')
     await user.click(next())
-    expect(await heading(/^Which .* do you want\?$/)).toHaveFocus()
+    await rule(user, 'Ask me each time')
+    await user.click(await screen.findByRole('button', { name: /^Compare \d+$/ }))
+    await waitFor(() => expect(answered()).toBe(0))
     return opened
   }
   const answered = () => Number(dock().textContent!.match(/(\d+) of \d+ answered/)![1])
 
   test('old and new side by side, keys 1, 2 and 3 answer', async () => {
     const { user } = await compare()
-    expect(answered()).toBe(0)
     await user.keyboard('1')
     await waitFor(() => expect(answered()).toBe(1))
     await user.keyboard('2')
     await waitFor(() => expect(answered()).toBe(2))
     await user.keyboard('{ArrowLeft}')
-    expect(button(/Take the new one/)).toHaveAttribute('aria-pressed', 'true')
-    expect(button('Decide the rest later')).toBeVisible()
+    expect(button(/Take incoming/)).toHaveAttribute('aria-pressed', 'true')
+    expect(button('Defer remaining')).toBeVisible()
+  })
+
+  test('the title is the game, and Keep both leaves the main one', async () => {
+    const { user } = await compare()
+    const at = wizard.questions.findIndex((one) => one.kind === 'cover')
+    const cover = wizard.questions[at]!
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Kinds' })).getByRole('button', {
+        name: /^Cover/,
+      }),
+    )
+    expect(await heading(cover.vaultGame.title)).toBeVisible()
+    expect(screen.getByText(/^Cover · 1 of \d+$/)).toBeVisible()
+    const replaced = wizard.plan!.replaced
+    await user.keyboard('3')
+    await waitFor(() => expect(answered()).toBe(1))
+    await waitFor(() => expect(wizard.waiting).toBe(false))
+    expect(wizard.answerOf(cover)).toBe('both')
+    expect(wizard.plan!.replaced).toBe(replaced)
+  })
+
+  test('taking the new one for an own edit is asked about', async () => {
+    const { user } = await compare((world) => {
+      world.games.find((game) => game.base === 'Arc Drift (Japan)')!.edits = { genre: 'Racing' }
+    })
+    const edited = wizard.questions.find((one) => one.edited && one.kind === 'genre')!
+    for (let i = 0; i < wizard.questions.indexOf(edited); i++) await user.keyboard('{ArrowRight}')
+    expect(screen.getByText('Your personal choice')).toBeVisible()
+    await user.keyboard('2')
+    const dialog = await screen.findByRole('dialog', { name: 'Replace your personal choice?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Keep mine' }))
+    expect(wizard.answerOf(edited)).toBeUndefined()
+    await user.keyboard('2')
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take incoming' }),
+    )
+    expect(wizard.answerOf(edited)).toBe('new')
+  })
+
+  test('Decide later takes one question out of an answer for all of its kind', async () => {
+    const { user } = await compare()
+    const same = wizard.questions.filter((one) => one.kind === wizard.questions[0]!.kind)
+    // Each kind is one run, so that the arrows and "1 of 9" stay within it.
+    expect(wizard.questions.slice(0, same.length)).toEqual(same)
+    await user.click(screen.getByRole('checkbox', { name: /^Same answer for \d+ more of/ }))
+    await user.keyboard('1')
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Kinds' })).getAllByRole('button')[0]!,
+    )
+    await user.keyboard('{ArrowRight}')
+    await user.click(button('Decide later'))
+    const open = same.filter((one) => !one.edited && !wizard.answerOf(one))
+    expect(open).toEqual([same[1]])
+    await user.click(button('Defer remaining'))
+    await heading('Review import')
+    expect(screen.getByText(/questions? for later/)).toBeVisible()
+  })
+
+  test('the compared games that were answered stay so after a stop in between', async () => {
+    const { user } = await compare()
+    await user.keyboard('1')
+    await user.keyboard('1')
+    await user.click(button('Back'))
+    await heading('Import rules')
+    await user.click(await screen.findByRole('button', { name: /^Compare \d+$/ }))
+    await waitFor(() => expect(answered()).toBe(2))
+    // It opens at the first one that is still open.
+    expect(screen.getByText(/ · 3 of \d+$/)).toBeVisible()
   })
 
   test('one answer can settle the rest of a kind', async () => {
@@ -1215,11 +1301,11 @@ describe('compare', () => {
 
   test('decide later goes on to the summary, and the questions wait', async () => {
     const { user } = await compare()
-    await user.click(button('Decide the rest later'))
-    await heading(/get media and details/)
+    await user.click(button('Defer remaining'))
+    await heading('Review import')
     expect(screen.getByText(/questions? for later/)).toBeVisible()
     await user.click(button('Back'))
-    expect(await heading(/^Which .* do you want\?$/)).toBeVisible()
+    expect(await screen.findByRole('navigation', { name: 'Kinds' })).toBeVisible()
   })
 })
 
@@ -1231,7 +1317,8 @@ describe('moving between steps', () => {
     await user.click(next())
     await user.click(await screen.findByRole('checkbox', { name: 'Select Game Boy' }))
     await user.click(next())
-    await heading(/^71\d games ready to import$/)
+    await heading('Review import')
+    expect(stat('New games')).toMatch(/^71\d$/)
     await user.keyboard('{Escape}')
     await heading('Choose games')
     expect(dock()).toHaveTextContent('720 games selected')
@@ -1245,7 +1332,8 @@ describe('moving between steps', () => {
     await user.click(next())
     await user.click(next())
     await user.click(next())
-    await heading(/^71\d games ready to import$/)
+    await heading('Review import')
+    expect(stat('New games')).toMatch(/^71\d$/)
   })
 
   test('nothing is copied before Start import', async () => {
@@ -1254,7 +1342,8 @@ describe('moving between steps', () => {
     await choose(user)
     await user.click(screen.getByRole('checkbox', { name: 'Select Game Boy' }))
     await user.click(next())
-    await heading(/^71\d games ready to import$/)
+    await heading('Review import')
+    expect(stat('New games')).toMatch(/^71\d$/)
     expect(startImport).not.toHaveBeenCalled()
     await user.click(start())
     expect(startImport).toHaveBeenCalledOnce()
@@ -1319,7 +1408,7 @@ describe('opened from the vault', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select all 1,120 shown' }))
     const startImport = vi.spyOn(api, 'startImport')
     await user.click(next())
-    await heading(/ready to import$/)
+    await heading('Review import')
     await user.click(start())
     expect(startImport.mock.calls[0]![1]).toMatchObject({
       route: 'part',

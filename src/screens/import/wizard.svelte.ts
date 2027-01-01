@@ -5,9 +5,22 @@
 import { api } from '../../lib/api'
 import { app, type Place } from '../../lib/app.svelte'
 import type * as T from '../../lib/types'
+import { allKinds, toChoices, type Rules } from './rules'
 
 export type ImportPlace = Extract<Place, { name: 'import' }>
-export type Step = 'source' | 'what' | 'games' | 'matches' | 'compare' | 'summary'
+export type Step = 'source' | 'what' | 'games' | 'matches' | 'rules' | 'compare' | 'summary'
+
+/** What a change of a rule can change: its rule and the answers that were given under it. */
+type RuleState = Pick<T.ImportChoices, 'rule' | 'kinds' | 'includeVideos' | 'answers' | 'rest'>
+const ruleState = (choices: T.ImportChoices): RuleState => {
+  const { rule, kinds, includeVideos, answers, rest } = choices
+  return { rule, kinds, includeVideos, answers, rest }
+}
+const without = <V>(all: Partial<Record<T.ImportKind, V>>, kinds: Set<T.ImportKind>) =>
+  Object.fromEntries(
+    Object.entries(all).filter(([kind]) => !kinds.has(kind as T.ImportKind)),
+  ) as Partial<Record<T.ImportKind, V>>
+const key = ({ game, kind }: { game: string; kind: T.ImportKind }) => `${kind} ${game}`
 
 /** Verdicts that a person may accept. The others are shown so that nobody wonders. */
 export const acceptable = (verdict: T.MatchVerdict) =>
@@ -57,8 +70,17 @@ class Wizard {
   questions = $state.raw<T.ImportQuestion[]>([])
   /** Waiting for the engine's numbers after an answer. */
   waiting = $state(false)
-  /** "Check them" from the second page or the summary. The steps end with the matches. */
-  checking = $state<Step | null>(null)
+  /** A page that was opened beside the steps and leads back: Check them, and the rules before
+   *  the games or matches are settled. The steps end with it. */
+  aside = $state<{ step: 'matches' | 'rules'; from: Step } | null>(null)
+  checking = $derived(this.aside?.step === 'matches')
+  /** With new games the rules are a step only once they were opened, so that Everything stays
+   *  short. */
+  private withRules = $state(false)
+  /** The rules before each change since the page opened. */
+  undoable = $state.raw<RuleState[]>([])
+  /** What Cancel on that page brings back, and where it leads. */
+  private entry: { rules: RuleState; from: Step } | null = null
   /** The line of Check matches being reviewed. */
   line = $state<string | null>(null)
   /** Folders whose system the scan couldn't tell. Their question stays after the answer. */
@@ -72,6 +94,9 @@ class Wizard {
   private turn = 0
   /** The last choices the engine answered. A failed answer goes back to them. */
   private settled: T.ImportChoices | null = null
+  private settledUndoable: RuleState[] = []
+  /** Every kind of the whole collection, for the rules while no game is chosen yet. */
+  private firstKinds = $state.raw<T.KindPlan[]>([])
   private asking = 0
   private looking = 0
   private ending: Promise<unknown> = Promise.resolve()
@@ -218,15 +243,18 @@ class Wizard {
     return this.plan?.groups.find((group) => group.system === id)?.name ?? app.systemName(id)
   }
 
+  private hasMatches = $derived(
+    this.choices?.route === 'media' && this.inScope.some((match) => acceptable(match.verdict)),
+  )
+
   steps = $derived.by((): Step[] => {
     const steps: Step[] = ['source', 'what']
     const route = this.choices?.route
     if (!route) return steps
-    if (this.checking) return [...steps, 'matches']
+    if (this.aside) return [...steps, this.aside.step]
     if (route === 'part') steps.push('games')
-    if (route === 'media' && this.inScope.some((match) => acceptable(match.verdict))) {
-      steps.push('matches')
-    }
+    if (this.hasMatches) steps.push('matches')
+    if (route === 'media' || this.withRules) steps.push('rules')
     if (this.plan?.questions) steps.push('compare')
     if (steps.length > 2 || route !== 'everything') steps.push('summary')
     return steps
@@ -257,7 +285,10 @@ class Wizard {
     this.asking++
     this.waiting = false
     this.matches = this.questions = []
-    this.checking = this.line = null
+    this.aside = this.line = this.entry = null
+    this.withRules = false
+    this.undoable = this.settledUndoable = []
+    this.firstKinds = []
     this.ticked = new Set()
     this.version++
   }
@@ -308,6 +339,7 @@ class Wizard {
           : plan
       if (mine !== this.turn) return
       this.plan = ready
+      this.firstKinds = plan.kinds.map((one) => ({ ...one, planned: 0, bytes: 0, differ: 0 }))
       this.choices = this.settled = ready.choices
       this.asked = plan.groups.filter((group) => group.system === null).map((group) => group.id)
       this.reading = 'idle'
@@ -383,9 +415,10 @@ class Wizard {
   }
 
   /** Shows an answer at once. Numbers follow when the engine has them. Only a part sends the
-   *  ticked games, the other routes take all. */
-  async update(next: Partial<T.ImportChoices>) {
-    if (!this.choices || !this.plan) return
+   *  ticked games, the other routes take all. Tells whether the engine took this answer, and
+   *  no later one came. */
+  async update(next: Partial<T.ImportChoices>): Promise<boolean> {
+    if (!this.choices || !this.plan) return false
     if (next.route) {
       const leftOut = this.choices.leftOut
       // Only a part starts without what the last import of this source left out.
@@ -397,22 +430,27 @@ class Wizard {
       next = { ...next, picked: next.route === 'part' ? [...this.ticked] : null }
     }
     const asked = (this.choices = { ...this.choices, ...next })
+    const undoable = this.undoable
     const mine = ++this.asking
     this.waiting = true
     try {
       const answer = await api.planImport(this.plan.scanId, asked)
-      if (mine !== this.asking) return
+      if (mine !== this.asking) return false
       this.plan = answer
       this.settled = asked
+      this.settledUndoable = undoable
+      return true
     } catch (error) {
-      if (mine !== this.asking) return
+      if (mine !== this.asking) return false
       const settled = this.settled!
       this.choices = settled
+      this.undoable = this.settledUndoable
       if (settled.picked) {
         this.ticked = new Set(settled.picked)
         this.version++
       }
       app.fail(error)
+      return false
     } finally {
       if (mine === this.asking) this.waiting = false
     }
@@ -474,43 +512,140 @@ class Wizard {
     void this.update({ matched, notSame })
   }
 
+  // Rules
+
+  /** The kinds that the chosen games have. */
+  kinds = $derived(this.plan?.kinds.length ? this.plan.kinds : this.firstKinds)
+
+  ruleOf(kind: T.ImportKind): T.KindRule {
+    const { rule, kinds, includeVideos } = this.choices!
+    if (kind === 'video' && !includeVideos) return 'skip'
+    return rule === 'per_kind' ? (kinds[kind] ?? 'fill') : rule
+  }
+
+  /** Changes the rules of some kinds in one go. Answers that were given under another rule of
+   *  their kind no longer count. */
+  setRules(next: Partial<Rules>) {
+    const changed = new Set(
+      allKinds.filter((kind) => next[kind] && next[kind] !== this.ruleOf(kind)),
+    )
+    if (!changed.size) return
+    const { answers, rest } = this.choices!
+    const rules = Object.fromEntries(
+      allKinds.map((kind) => [kind, next[kind] ?? this.ruleOf(kind)]),
+    ) as Rules
+    this.undoable = [...this.undoable, ruleState(this.choices!)]
+    void this.update({
+      ...toChoices(rules),
+      answers: answers.filter(({ kind }) => !changed.has(kind)),
+      rest: without(rest, changed),
+    })
+  }
+
+  undoRules() {
+    const last = this.undoable.at(-1)
+    if (!last) return
+    this.undoable = this.undoable.slice(0, -1)
+    void this.update(last)
+  }
+
+  /** Before the games or matches are settled the page leads back here. Otherwise it is the next
+   *  step. */
+  editRules() {
+    if (this.step === 'what' && (this.choices!.route === 'part' || this.hasMatches)) {
+      this.move('rules')
+      this.aside = { step: 'rules', from: 'what' }
+    } else {
+      this.withRules = true
+      this.move('rules')
+    }
+  }
+
+  /** Leaves the rules as they were when the page opened. */
+  async cancelRules() {
+    const { rules, from } = this.entry!
+    const now = ruleState(this.choices!)
+    if (JSON.stringify(now) !== JSON.stringify(rules)) {
+      this.undoable = []
+      if (!(await this.update(rules)) || this.step !== 'rules') return
+    }
+    this.aside = null
+    this.move(from)
+  }
+
+  /** From the rules to the choice of games, which decides whether new ones come. */
+  toScope() {
+    this.aside = null
+    this.move('what')
+  }
+
   // Compare
+
+  private given = $derived(
+    new Map((this.choices?.answers ?? []).map((answer) => [key(answer), answer.answer])),
+  )
 
   async loadQuestions() {
     if (!this.plan || !this.choices) return
     try {
-      this.questions = await api.importQuestions(this.plan.scanId, this.choices)
+      const questions = await api.importQuestions(this.plan.scanId, this.choices)
+      // One kind after the other, as Compare lists them. The engine goes game by game.
+      this.questions = questions.sort((a, b) => allKinds.indexOf(a.kind) - allKinds.indexOf(b.kind))
     } catch (error) {
       app.fail(error)
     }
   }
 
   answerOf(question: T.ImportQuestion): T.CompareAnswer | undefined {
-    const choices = this.choices!
-    const given = choices.answers.find(
-      (answer) => answer.game === question.game && answer.kind === question.kind,
-    )
-    return given?.answer ?? (question.edited ? undefined : choices.rest[question.kind])
+    const given = this.given.get(key(question))
+    return given ?? (question.edited ? undefined : this.choices!.rest[question.kind])
   }
 
-  answer(question: T.ImportQuestion, answer: T.CompareAnswer, rest: boolean) {
+  /** Whether this question has an answer that isn't only the one for the rest of its kind. */
+  hasOwnAnswer(question: T.ImportQuestion): boolean {
+    return this.given.has(key(question))
+  }
+
+  /** `null` leaves the question for Needs attention. */
+  answer(question: T.ImportQuestion, answer: T.CompareAnswer | null, rest: boolean) {
+    const { game, kind, edited } = question
     const choices = this.choices!
-    const answers = choices.answers.filter(
-      (other) => other.game !== question.game || other.kind !== question.kind,
-    )
-    answers.push({ game: question.game, kind: question.kind, answer })
-    void this.update({
-      answers,
-      ...(rest && !question.edited && { rest: { ...choices.rest, [question.kind]: answer } }),
-    })
+    let forRest = choices.rest
+    const answers = choices.answers.filter((other) => key(other) !== key(question))
+    if (answer) {
+      answers.push({ game, kind, answer })
+      if (rest && !edited) forRest = { ...forRest, [kind]: answer }
+    } else if (forRest[kind] && !edited) {
+      // The one answer for the rest covers this question too. The others keep it as their own.
+      const given = forRest[kind]
+      for (const other of this.questions) {
+        if (other === question || other.kind !== kind || other.edited) continue
+        if (!this.hasOwnAnswer(other)) answers.push({ game: other.game, kind, answer: given })
+      }
+      forRest = without(forRest, new Set([kind]))
+    }
+    void this.update({ answers, rest: forRest })
   }
 
   // Moving between steps
 
-  go(step: Step) {
+  /** The rules remember how they were whenever their page opens. Back on What to import, rules
+   *  that are the usual ones need no step. */
+  private move(step: Step) {
+    if (step === 'rules' && this.step !== 'rules') {
+      this.entry = { rules: ruleState(this.choices!), from: this.step }
+      this.undoable = this.settledUndoable = []
+    }
+    if (step === 'what' || step === 'source') {
+      if (this.choices?.rule === 'fill') this.withRules = false
+    }
     this.step = step
+  }
+
+  go(step: Step) {
     this.line = null
-    if (step !== 'matches') this.checking = null
+    if (step !== this.aside?.step) this.aside = null
+    this.move(step)
   }
 
   next() {
@@ -521,18 +656,18 @@ class Wizard {
   /** One step back. Every answer stays. */
   back() {
     if (this.line) this.line = null
-    else if (this.checking) {
-      const from = this.checking
-      this.checking = null
-      this.step = from
+    else if (this.aside) {
+      const { from } = this.aside
+      this.aside = null
+      this.move(from)
     } else {
       const steps = this.steps
-      this.step = steps[Math.max(0, steps.indexOf(this.step) - 1)]!
+      this.move(steps[Math.max(0, steps.indexOf(this.step) - 1)]!)
     }
   }
 
   check() {
-    this.checking = this.step
+    this.aside = { step: 'matches', from: this.step }
     this.step = 'matches'
   }
 

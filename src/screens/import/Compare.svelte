@@ -4,14 +4,16 @@
   import { arrive } from '../../lib/focus'
   import { isFree } from '../../lib/keys'
   import { text } from '../../lib/text'
+  import type * as T from '../../lib/types'
   import type { CompareAnswer, CompareSide, ImportKind } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Dialog from '../../parts/Dialog.svelte'
   import Icon from '../../parts/Icon.svelte'
   import SystemMark from '../../parts/SystemMark.svelte'
   import Tick from '../../parts/Tick.svelte'
   import Comparison from './Comparison.svelte'
   import Dock from './Dock.svelte'
-  import { isMedia, kindName } from './RulesDialog.svelte'
+  import { isMedia, kindName } from './rules'
   import { wizard } from './wizard.svelte'
 
   /** 5. Old and new side by side, for kinds with the rule "Ask me". Keys 1, 2 and 3 answer. */
@@ -19,7 +21,15 @@
 
   let at = $state(0)
   let same = $state(false)
-  onMount(() => void wizard.loadQuestions())
+  /** Taking the new one in place of a personal edit is asked about once more. */
+  let replacing = $state<T.ImportQuestion | null>(null)
+  onMount(async () => {
+    await wizard.loadQuestions()
+    at = Math.max(
+      0,
+      wizard.questions.findIndex((one) => !wizard.answerOf(one)),
+    )
+  })
 
   const questions = $derived(wizard.questions)
   const question = $derived(questions[Math.min(at, questions.length - 1)])
@@ -45,17 +55,24 @@
             one !== question &&
             one.kind === question.kind &&
             !one.edited &&
-            !wizard.choices!.answers.some(
-              (given) => given.game === one.game && given.kind === one.kind,
-            ),
+            !wizard.hasOwnAnswer(one),
         ).length
       : 0,
   )
 
   function choose(value: CompareAnswer) {
     if (!question) return
-    wizard.answer(question, value, same)
+    if (question.edited && value === 'new' && answer !== 'new') replacing = question
+    else give(value)
+  }
+  function give(value: CompareAnswer | null) {
+    replacing = null
+    wizard.answer(question!, value, same)
     same = false
+    if (!value) {
+      at = Math.min(questions.length - 1, at + 1)
+      return
+    }
     const open = questions.filter((one) => !wizard.answerOf(one))
     const next = open.find((one) => questions.indexOf(one) > at) ?? open[0]
     if (next) at = questions.indexOf(next)
@@ -89,7 +106,7 @@
   <button
     type="button"
     class="choice"
-    aria-pressed={answer === value || answer === 'both'}
+    aria-pressed={answer === value}
     onclick={() => choose(value)}
   >
     <span class="stand">
@@ -106,7 +123,12 @@
 
 <section class="body">
   {#if question && here}
-    <h2 {@attach arrive}>{text.import.which(kindName(question.kind))}</h2>
+    <div>
+      <h2 {@attach arrive}>{question.vaultGame.title}</h2>
+      <p class="lead" role="status">
+        {kindName(question.kind)} · {text.import.position(at - here.first + 1, here.all)}
+      </p>
+    </div>
     <Comparison label={text.import.kinds} {at}>
       {#snippet items()}
         {#each kinds as entry (entry.kind)}
@@ -126,21 +148,22 @@
       {/snippet}
       <div class="who">
         <SystemMark system={question.vaultGame.system} />
-        <b>{question.vaultGame.title}</b>
+        {#if question.edited}
+          <span class="own"><Icon name="shield" />{text.import.personal}</span>
+        {/if}
         <span class="push"></span>
-        <span class="muted" role="status">
-          {text.import.position(at - here.first + 1, here.all)}
-        </span>
         <Button
           kind="icon"
           icon="prev"
           label={text.import.previous}
+          disabled={at === 0}
           onclick={() => (at = Math.max(0, at - 1))}
         />
         <Button
           kind="icon"
           icon="next"
           label={text.import.following}
+          disabled={at >= questions.length - 1}
           onclick={() => (at = Math.min(questions.length - 1, at + 1))}
         />
       </div>
@@ -165,12 +188,22 @@
         {:else}
           <span></span>
         {/if}
-        {#if picture}
-          <Button icon="stack" aria-pressed={answer === 'both'} onclick={() => choose('both')}>
-            {text.import.keepBoth}
+        <span class="who">
+          <Button kind="link" icon="clock" onclick={() => give(null)}>
+            {text.import.decideLater}
           </Button>
-        {/if}
+          {#if picture}
+            <Button icon="stack" aria-pressed={answer === 'both'} onclick={() => choose('both')}>
+              {text.import.keepBoth}
+            </Button>
+          {/if}
+        </span>
       </div>
+      <p class="hint">
+        <Icon name="shield" />
+        {#if picture}{text.import.keepBothText}{/if}
+        {text.import.deferredText}
+      </p>
     </Comparison>
   {:else}
     <h2 {@attach arrive}>{text.import.nothingToCompare}</h2>
@@ -181,10 +214,20 @@
     <span class="muted" role="status">{text.import.answered(answered, questions.length)}</span>
   {/snippet}
   <Button kind="plain" icon="prev" onclick={() => wizard.back()}>{text.import.back}</Button>
-  <Button kind="primary" onclick={() => wizard.next()}>
-    {answered < questions.length ? text.import.later : text.import.next}
+  <Button kind="primary" icon="arrow" disabled={wizard.waiting} onclick={() => wizard.next()}>
+    {answered < questions.length ? text.import.later : text.import.steps.summary}
   </Button>
 </Dock>
+
+{#if replacing}
+  <Dialog title={text.import.replaceTitle} onclose={() => (replacing = null)}>
+    <p>{text.import.replaceText(kindName(replacing.kind), replacing.vaultGame.title)}</p>
+    {#snippet actions()}
+      <Button onclick={() => (replacing = null)}>{text.import.keepMine}</Button>
+      <Button kind="primary" onclick={() => give('new')}>{text.import.takeNew}</Button>
+    {/snippet}
+  </Dialog>
+{/if}
 
 <style>
   em {
@@ -197,6 +240,22 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+  }
+  .own,
+  .hint {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  .own {
+    color: var(--warn);
+  }
+  .hint {
+    color: var(--muted);
+  }
+  .hint :global(svg) {
+    color: var(--accent);
   }
   .push {
     flex: 1;

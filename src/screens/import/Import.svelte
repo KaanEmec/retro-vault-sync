@@ -9,6 +9,7 @@
   import Compare from './Compare.svelte'
   import Matches from './Matches.svelte'
   import Reading from './Reading.svelte'
+  import Rules from './Rules.svelte'
   import ScanProblem from './ScanProblem.svelte'
   import Source from './Source.svelte'
   import Summary from './Summary.svelte'
@@ -90,6 +91,8 @@
         <Choose />
       {:else if wizard.step === 'matches'}
         <Matches {name} />
+      {:else if wizard.step === 'rules'}
+        <Rules />
       {:else if wizard.step === 'compare'}
         <Compare {name} />
       {:else}

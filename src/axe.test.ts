@@ -392,15 +392,30 @@ describe('import', () => {
     await expectClean(title)
   })
 
-  test('the rule for games the vault has, for all and per kind', async () => {
+  test('the rules, the guide, a comparison and the review', async () => {
     const { user } = await choose('/Volumes/BIG CARD')
     await what('BIG CARD')
-    await click(user, /^Fill gaps only/)
+    await click(user, 'Edit rules')
+    await heading('Import rules')
+    await expectClean('rules')
+    await click(user, 'Rule guide')
     await dialog()
-    await expectClean('one rule')
-    await click(user, 'Set per kind')
-    await screen.findByRole('table')
-    await expectClean('per kind')
+    await expectClean('guide')
+    await closeDialog(user)
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: 'Cover' })).getByRole('radio', {
+        name: 'Ask me',
+      }),
+    )
+    await expectClean('mixed rules')
+    await click(user, /^Details/)
+    await expectClean('rules for details')
+    await user.click(await screen.findByRole('button', { name: /^Compare \d+$/ }))
+    await screen.findByRole('navigation', { name: 'Kinds' })
+    await expectClean('compare')
+    await click(user, 'Defer remaining')
+    await heading('Review import')
+    await expectClean('review')
   })
 
   test('a part, as systems, lists and games', async () => {
@@ -420,7 +435,7 @@ describe('import', () => {
     await screen.findByRole('listbox')
     await expectClean('games')
     await click(user, 'Continue')
-    await heading(/ready to import$/)
+    await heading('Review import')
     await expectClean('summary')
   })
 
@@ -428,9 +443,6 @@ describe('import', () => {
     const { user } = await choose('/Volumes/BIG CARD', (world) => (world.gameDatabase = true))
     await what('BIG CARD')
     await radio(user, /^Media and details/)
-    await click(user, /^Fill gaps only/)
-    await user.click(await screen.findByRole('radio', { name: /Ask me each time/ }))
-    await click(user, 'Done')
     await waitFor(() => expect(button('Continue')).toBeEnabled())
     await click(user, 'Continue')
     await heading('Are these the same games?')
@@ -445,10 +457,16 @@ describe('import', () => {
     await expectClean('different')
     await click(user, 'Back to the list')
     await click(user, 'Continue')
-    await heading(/^Which .* do you want\?$/)
+    await heading('Import rules')
+    await user.selectOptions(
+      screen.getByLabelText('Preset for media and details'),
+      'Ask me each time',
+    )
+    await user.click(await screen.findByRole('button', { name: /^Compare \d+$/ }))
+    await screen.findByRole('navigation', { name: 'Kinds' })
     await expectClean('compare')
-    await click(user, 'Decide the rest later')
-    await heading(/get media and details$/)
+    await click(user, 'Defer remaining')
+    await heading('Review import')
     await expectClean('media summary')
   })
 

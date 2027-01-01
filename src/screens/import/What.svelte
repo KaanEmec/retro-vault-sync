@@ -17,7 +17,7 @@
   import Line from './Line.svelte'
   import OtherFiles from './OtherFiles.svelte'
   import Others from './Others.svelte'
-  import RulesDialog, { ruleName } from './RulesDialog.svelte'
+  import { allKinds, common, ruleName } from './rules'
   import { wizard } from './wizard.svelte'
 
   /** 2. What do you want from this collection? Everything starts here. */
@@ -30,7 +30,7 @@
   const limit = $derived(wizard.limit)
   const firstVault = $derived(app.vault?.state !== 'open')
   const noFiles = $derived(wizard.collection?.noGameFiles ?? false)
-  let dialog = $state<'rules' | 'files' | null>(null)
+  let dialog = $state<'files' | null>(null)
 
   /** Questions about unknown folders. On a part they wait for Choose games. */
   const asked = $derived(
@@ -39,6 +39,15 @@
       : [],
   )
   const video = $derived(plan.media.find((item) => item.kind === 'video'))
+  const withVideos = $derived(wizard.ruleOf('video') !== 'skip')
+  /** Back in, videos follow the rule of everything else, if there is one. */
+  function setVideos(on: boolean) {
+    const others = common(
+      allKinds.filter((kind) => kind !== 'video'),
+      (kind) => wizard.ruleOf(kind),
+    )
+    wizard.setRules({ video: !on ? 'skip' : others && others !== 'skip' ? others : 'fill' })
+  }
   const otherFiles = $derived(
     plan.systemFiles.length + plan.settings.length + plan.excluded.length > 0,
   )
@@ -161,31 +170,33 @@
         {/snippet}
       </Line>
     {/if}
-    {#if counts.in_vault + counts.familiar}
-      <Line icon="refresh" title={text.import.ruleLine}>
+    {#if wizard.kinds.length}
+      <Line
+        icon="settings"
+        title={text.import.steps.rules}
+        text={ruleName(
+          choices,
+          wizard.kinds.map(({ kind }) => kind),
+        )}
+      >
         {#snippet end()}
-          <Button aria-haspopup="dialog" onclick={() => (dialog = 'rules')}>
-            {ruleName(
-              choices,
-              plan.kinds.map(({ kind }) => kind),
-            )}<Icon name="down" />
-          </Button>
+          <Button icon="edit" onclick={() => wizard.editRules()}>{text.import.editRules}</Button>
         {/snippet}
       </Line>
     {/if}
-    {#if choices.rule !== 'per_kind' && plan.kinds.some(({ kind }) => kind === 'video')}
+    {#if wizard.kinds.some(({ kind }) => kind === 'video')}
       <label class="answer">
         <Icon name="video" />
         <span class="grow"><b>{text.import.videos}</b></span>
         <span class="end">
-          {video && choices.includeVideos ? bytes(video.bytes) : text.import.leftOut}
+          {withVideos ? bytes(video?.bytes ?? 0) : text.import.leftOut}
         </span>
         <input
           type="checkbox"
           role="switch"
           aria-label={text.import.videos}
-          checked={choices.includeVideos}
-          onchange={(event) => wizard.update({ includeVideos: event.currentTarget.checked })}
+          checked={withVideos}
+          onchange={(event) => setVideos(event.currentTarget.checked)}
         />
       </label>
     {/if}
@@ -302,9 +313,7 @@
   {/if}
 </Dock>
 
-{#if dialog === 'rules'}
-  <RulesDialog onclose={() => (dialog = null)} />
-{:else if dialog === 'files'}
+{#if dialog === 'files'}
   <Dialog title={text.import.otherFiles} onclose={() => (dialog = null)}>
     <OtherFiles {plan} />
   </Dialog>
