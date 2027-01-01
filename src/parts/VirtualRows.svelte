@@ -7,11 +7,13 @@
     rowHeight: number
     /** Kept by the parent, so that a list can return to its place. */
     scrollTop: number
+    /** The row the person is on. It stays in view when the list gets shorter. */
+    current?: number
     /** First and last row in view. */
     onview: (first: number, last: number) => void
     row: Snippet<[index: number]>
   }
-  let { total, rowHeight, scrollTop = $bindable(), onview, row }: Props = $props()
+  let { total, rowHeight, scrollTop = $bindable(), current, onview, row }: Props = $props()
 
   /** Rows drawn above and below the view, so that quick scrolling shows no gap. */
   const SPARE = 12
@@ -33,6 +35,19 @@
   $effect(() => {
     void total
     if (Math.abs(element.scrollTop - top) > 1) element.scrollTop = top
+  })
+
+  let tall = 0
+  $effect(() => {
+    const before = tall
+    tall = height
+    if (tall >= before) return
+    untrack(() => {
+      if (current === undefined) return
+      const start = current * rowHeight
+      // One that the person scrolled away from stays away.
+      if (start < scrollTop + before && start + rowHeight > scrollTop) reveal(current)
+    })
   })
 
   function follow() {

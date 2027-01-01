@@ -171,6 +171,7 @@
     total={list.total}
     {rowHeight}
     bind:scrollTop={list.scrollTop}
+    current={list.focused}
     onview={(from, to) => {
       first = from
       last = to
