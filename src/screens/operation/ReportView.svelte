@@ -68,12 +68,14 @@
   {/if}
 {/snippet}
 
-<div class="stage welcome">
-  <div class={['symbol', { complete }]}>
-    <Icon name={complete ? 'verified' : 'warn'} size={26} />
-  </div>
+<div class="stage report">
   <div class="kicker">{text.operation.from(operation.place, operation.productName)}</div>
-  <h2>{report.undo === 'undone' ? text.operation.undone : headline(report)}</h2>
+  <div class="line">
+    <span class={['symbol', { complete }]}>
+      <Icon name={complete ? 'verified' : 'warn'} size={22} />
+    </span>
+    <h2>{report.undo === 'undone' ? text.operation.undone : headline(report)}</h2>
+  </div>
   {#if report.undo === 'undone'}
     <p>{report.saves?.inVault ? text.operation.undoneSavesStay : text.operation.undoneText}</p>
   {/if}
@@ -93,6 +95,25 @@
       <ul>{@render items(report.failed)}</ul>
     </Notice>
   {/if}
+  <section class="part">
+    <div class="kicker">{text.operation.result}</div>
+    {#if isImport}
+      <Info name={text.operation.added} value={number(report.gamesAdded)} />
+    {/if}
+    <Info name={text.operation.written} value={number(report.filesWritten)} />
+    {#if report.filesUpdated}
+      <Info name={text.operation.updated} value={number(report.filesUpdated)} />
+    {/if}
+    <Info name={text.operation.identical} value={number(report.filesIdentical)} />
+    {#if isImport}
+      {#each [[report.gamesUpdated, text.operation.gamesUpdated], [report.filledDetails, text.operation.filledIn], [report.replaced, text.operation.replacedKept], [report.later, text.operation.later], [report.artworkLinked, text.operation.artworkLinked], [report.artworkLeftOut, text.operation.artworkLeftOut]] as const as [amount, words], i (i)}
+        {#if amount}<p>{words(amount)}</p>{/if}
+      {/each}
+    {/if}
+    {#if operation.endedAt}
+      <Info name={text.operation.endedAt} value={dateTime(operation.endedAt)} />
+    {/if}
+  </section>
   {#if report.saves}
     <Notice
       icon="shield"
@@ -121,41 +142,26 @@
     </Notice>
   {/if}
 
-  <section class="part">
-    <div class="kicker">{text.operation.result}</div>
-    {#if isImport}
-      <Info name={text.operation.added} value={number(report.gamesAdded)} />
-    {/if}
-    <Info name={text.operation.written} value={number(report.filesWritten)} />
-    {#if report.filesUpdated}
-      <Info name={text.operation.updated} value={number(report.filesUpdated)} />
-    {/if}
-    <Info name={text.operation.identical} value={number(report.filesIdentical)} />
-    {#if isImport}
-      {#each [[report.gamesUpdated, text.operation.gamesUpdated], [report.filledDetails, text.operation.filledIn], [report.replaced, text.operation.replacedKept], [report.later, text.operation.later], [report.artworkLinked, text.operation.artworkLinked], [report.artworkLeftOut, text.operation.artworkLeftOut]] as const as [amount, words], i (i)}
-        {#if amount}<p>{words(amount)}</p>{/if}
-      {/each}
-    {/if}
-    {#if operation.endedAt}
-      <Info name={text.operation.endedAt} value={dateTime(operation.endedAt)} />
-    {/if}
-    {@render group(text.operation.skipped(report.skipped.length), report.skipped)}
-    {@render group(text.operation.renamed(report.renamed.length), report.renamed)}
-    {#if report.losses.length}
-      <details>
-        <summary>{text.operation.losses(report.losses.length)}</summary>
-        <Losses losses={report.losses} />
-      </details>
-    {/if}
-    {#if !isImport && report.help.length}
-      <details>
-        <summary>{text.operation.help}</summary>
-        <ul>
-          {#each report.help as line (line)}<li>{line}</li>{/each}
-        </ul>
-      </details>
-    {/if}
-  </section>
+  {#if report.skipped.length || report.renamed.length || report.losses.length || (!isImport && report.help.length)}
+    <section class="part">
+      {@render group(text.operation.skipped(report.skipped.length), report.skipped)}
+      {@render group(text.operation.renamed(report.renamed.length), report.renamed)}
+      {#if report.losses.length}
+        <details>
+          <summary>{text.operation.losses(report.losses.length)}</summary>
+          <Losses losses={report.losses} />
+        </details>
+      {/if}
+      {#if !isImport && report.help.length}
+        <details>
+          <summary>{text.operation.help}</summary>
+          <ul>
+            {#each report.help as line (line)}<li>{line}</li>{/each}
+          </ul>
+        </details>
+      {/if}
+    </section>
+  {/if}
 
   {#if !isImport && report.request && ['done', 'partial'].includes(operation.state)}
     <RememberReport {report} />
@@ -232,15 +238,22 @@
 {/if}
 
 <style>
+  .report {
+    --column: 720px;
+  }
+  .report > p {
+    margin-block: 8px;
+  }
+  .actions {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  .actions :global(.link) {
+    margin-inline-end: auto;
+  }
   .symbol {
-    width: 50px;
-    height: 50px;
-    display: grid;
-    place-items: center;
-    margin-bottom: 20px;
+    display: flex;
     color: var(--warn);
-    background: color-mix(in srgb, currentColor 11%, var(--bg));
-    border-radius: 13px;
   }
   .complete {
     color: var(--good);

@@ -7,6 +7,7 @@
   import type { ImportMatch, MatchSide } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
+  import Comparison from './Comparison.svelte'
   import Dock from './Dock.svelte'
   import { acceptable, together, wizard, type MatchLine } from './wizard.svelte'
 
@@ -97,47 +98,45 @@
 
 <section class="body">
   <h2 {@attach arrive}>{line.kind === 'different' ? text.import.whyOut : text.import.isSame}</h2>
-  <div class="panes">
-    <nav aria-label={text.import.views.games}>
+  <Comparison label={text.import.views.games} {at}>
+    {#snippet items()}
       {#each matches as one, i (one.game)}
         {const decided = $derived(wizard.decision(one.game))}
         <button type="button" aria-current={i === at ? 'true' : undefined} onclick={() => (at = i)}>
-          <span class="ellipsis">{one.vaultGame.title}</span>
+          <span class="ellipsis" title={one.vaultGame.title}>{one.vaultGame.title}</span>
           {#if decided === 'yes'}<Icon name="check" />{/if}
           {#if decided === 'no'}<Icon name="close" />{/if}
         </button>
       {/each}
-    </nav>
-    <div class="detail">
-      <p class="why">
-        <span class={tone}><Icon name={mayAccept ? 'unknown' : 'missing'} /></span>
-        <span><b>{text.import.verdict[match.verdict]}</b> {why}</span>
-      </p>
-      <div class="facts">
-        <span></span>
-        <span>
-          {@render cover(
-            match.ours.cover === null ? null : api.pictureUrl(match.ours.cover, 'small'),
-            `${text.media.cover}: ${text.import.yours}`,
-          )}
-        </span>
-        <span>
-          {@render cover(
-            match.theirs.cover === null
-              ? null
-              : api.sourcePictureUrl(wizard.plan!.scanId, match.theirs.cover),
-            `${text.media.cover}: ${name}`,
-          )}
-        </span>
-        <i></i><b>{text.import.yours}</b><b>{name}</b>
-        {#each facts as fact (fact.name)}
-          <i>{fact.name}</i>
-          <span>{fact.ours}</span>
-          <span class={{ differs: fact.ours !== fact.theirs }}>{fact.theirs}</span>
-        {/each}
-      </div>
+    {/snippet}
+    <p class="why">
+      <span class={tone}><Icon name={mayAccept ? 'unknown' : 'missing'} /></span>
+      <span><b>{text.import.verdict[match.verdict]}</b> {why}</span>
+    </p>
+    <div class="facts">
+      <span></span>
+      <span>
+        {@render cover(
+          match.ours.cover === null ? null : api.pictureUrl(match.ours.cover, 'small'),
+          `${text.media.cover}: ${text.import.yours}`,
+        )}
+      </span>
+      <span>
+        {@render cover(
+          match.theirs.cover === null
+            ? null
+            : api.sourcePictureUrl(wizard.plan!.scanId, match.theirs.cover),
+          `${text.media.cover}: ${name}`,
+        )}
+      </span>
+      <i></i><b>{text.import.yours}</b><b>{name}</b>
+      {#each facts as fact (fact.name)}
+        <i>{fact.name}</i>
+        <span>{fact.ours}</span>
+        <span class={{ differs: fact.ours !== fact.theirs }}>{fact.theirs}</span>
+      {/each}
     </div>
-  </div>
+  </Comparison>
 </section>
 <Dock>
   {#snippet left()}
@@ -162,46 +161,6 @@
 </Dock>
 
 <style>
-  .panes {
-    display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    flex: 1 1 300px !important;
-    min-height: 330px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raised);
-    overflow: hidden;
-  }
-  nav {
-    padding: 6px;
-    overflow: auto;
-    background: var(--bar);
-    border-right: 1px solid var(--line);
-  }
-  nav button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 31px;
-    padding: 0 10px;
-    text-align: left;
-  }
-  nav span {
-    flex: 1;
-  }
-  nav [aria-current] {
-    background: var(--tint);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .detail {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 14px 20px 16px;
-    overflow: auto;
-  }
   .why {
     display: flex;
     gap: 10px;
@@ -252,14 +211,6 @@
     color: var(--muted);
   }
   @media (max-width: 760px) {
-    .panes {
-      grid-template-columns: 1fr;
-      grid-template-rows: 112px 1fr;
-    }
-    nav {
-      border-right: 0;
-      border-bottom: 1px solid var(--line);
-    }
     .facts {
       grid-template-columns: 76px 1fr 1fr;
       font-size: 12px;

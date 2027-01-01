@@ -66,13 +66,19 @@ test('an error that nothing can load again has no such button', async () => {
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
-test('the rail shows the game lists below the systems and above the tags', async () => {
-  await openApp()
+test('game lists stay above the system filters and open a dedicated workspace', async () => {
+  const { user } = await openApp()
   const lists = railItem('Game lists')
   const systems = screen.getByRole('heading', { name: 'Systems' })
   const tags = screen.getByRole('heading', { name: 'Tags' })
-  expect(systems.compareDocumentPosition(lists)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-  expect(lists.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(lists.compareDocumentPosition(systems)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(systems.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  await user.click(lists)
+  expect(lists).toHaveAttribute('aria-current', 'page')
+  expect(systems).not.toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'New list' })).toBeVisible()
+  await user.click(railItem('All games'))
+  expect(screen.getByRole('heading', { name: 'Systems' })).toBeVisible()
 })
 
 test('the keyboard alone reaches the places and opens one', async () => {

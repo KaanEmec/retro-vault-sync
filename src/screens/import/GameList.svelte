@@ -125,7 +125,7 @@
               system={names.get(game.group)?.system ?? game.group}
               name={names.get(game.group)?.name}
             />
-            <b class="ellipsis">{game.title}</b>
+            <b class="ellipsis" title={game.title}>{game.title}</b>
             <span class="muted ellipsis">{game.region ?? ''}</span>
             <span class="n muted">{game.bytes ? bytes(game.bytes) : ''}</span>
             <span class={['status', game.status]}>
@@ -147,10 +147,10 @@
   .table {
     display: flex;
     flex-direction: column;
-    flex: 1 1 260px !important;
-    min-height: 260px;
+    flex: 1 1 200px;
+    min-height: 200px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--raised);
     overflow: hidden;
   }

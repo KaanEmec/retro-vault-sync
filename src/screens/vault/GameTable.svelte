@@ -319,11 +319,7 @@
     background: var(--soft);
   }
   .table .focused {
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--accent) 15%, var(--bg)),
-      var(--tint)
-    );
+    background: var(--tint);
     box-shadow: inset 3px 0 var(--accent);
   }
   .game:focus-visible {
@@ -445,7 +441,7 @@
 
   /* Less important columns go first. Title and status always stay. */
   :global(:where(.w645)) .table {
-    min-height: 280px;
+    min-height: 156px;
     --columns: 55px minmax(0, 1fr) 70px 104px;
   }
   :global(:where(.w645)) .single {
@@ -460,7 +456,7 @@
   }
   @media (max-width: 675px) {
     .table {
-      min-height: var(--page);
+      min-height: min(var(--page), max(150px, 32vh));
     }
   }
   :global(:where(.w521)) .table {

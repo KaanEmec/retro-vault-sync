@@ -9,6 +9,7 @@
   import Icon from '../../parts/Icon.svelte'
   import SystemMark from '../../parts/SystemMark.svelte'
   import Tick from '../../parts/Tick.svelte'
+  import Comparison from './Comparison.svelte'
   import Dock from './Dock.svelte'
   import { isMedia, kindName } from './RulesDialog.svelte'
   import { wizard } from './wizard.svelte'
@@ -106,8 +107,8 @@
 <section class="body">
   {#if question && here}
     <h2 {@attach arrive}>{text.import.which(kindName(question.kind))}</h2>
-    <div class="panes">
-      <nav aria-label={text.import.kinds}>
+    <Comparison label={text.import.kinds} {at}>
+      {#snippet items()}
         {#each kinds as entry (entry.kind)}
           <button
             type="button"
@@ -122,57 +123,55 @@
             {/if}
           </button>
         {/each}
-      </nav>
-      <div class="detail">
-        <div class="who">
-          <SystemMark system={question.vaultGame.system} />
-          <b>{question.vaultGame.title}</b>
-          <span class="push"></span>
-          <span class="muted" role="status">
-            {text.import.position(at - here.first + 1, here.all)}
-          </span>
-          <Button
-            kind="icon"
-            icon="prev"
-            label={text.import.previous}
-            onclick={() => (at = Math.max(0, at - 1))}
-          />
-          <Button
-            kind="icon"
-            icon="next"
-            label={text.import.following}
-            onclick={() => (at = Math.min(questions.length - 1, at + 1))}
-          />
-        </div>
-        <div class="pair">
-          {@render side(
-            'mine',
-            question.mine,
-            text.import.keepMine,
-            question.edited ? text.import.editedByYou : text.import.inYourVault,
-          )}
-          {@render side('new', question.theirs, text.import.takeNew, text.import.from(name))}
-        </div>
-        <div class="under">
-          {#if question.edited}
-            <span class="warn">{text.import.ownEdit}</span>
-          {:else if rest}
-            <Tick
-              label={text.import.sameAnswer(rest, kindName(question.kind))}
-              checked={same}
-              ontick={(on) => (same = on)}
-            />
-          {:else}
-            <span></span>
-          {/if}
-          {#if picture}
-            <Button icon="stack" aria-pressed={answer === 'both'} onclick={() => choose('both')}>
-              {text.import.keepBoth}
-            </Button>
-          {/if}
-        </div>
+      {/snippet}
+      <div class="who">
+        <SystemMark system={question.vaultGame.system} />
+        <b>{question.vaultGame.title}</b>
+        <span class="push"></span>
+        <span class="muted" role="status">
+          {text.import.position(at - here.first + 1, here.all)}
+        </span>
+        <Button
+          kind="icon"
+          icon="prev"
+          label={text.import.previous}
+          onclick={() => (at = Math.max(0, at - 1))}
+        />
+        <Button
+          kind="icon"
+          icon="next"
+          label={text.import.following}
+          onclick={() => (at = Math.min(questions.length - 1, at + 1))}
+        />
       </div>
-    </div>
+      <div class="pair">
+        {@render side(
+          'mine',
+          question.mine,
+          text.import.keepMine,
+          question.edited ? text.import.editedByYou : text.import.inYourVault,
+        )}
+        {@render side('new', question.theirs, text.import.takeNew, text.import.from(name))}
+      </div>
+      <div class="under">
+        {#if question.edited}
+          <span class="warn">{text.import.ownEdit}</span>
+        {:else if rest}
+          <Tick
+            label={text.import.sameAnswer(rest, kindName(question.kind))}
+            checked={same}
+            ontick={(on) => (same = on)}
+          />
+        {:else}
+          <span></span>
+        {/if}
+        {#if picture}
+          <Button icon="stack" aria-pressed={answer === 'both'} onclick={() => choose('both')}>
+            {text.import.keepBoth}
+          </Button>
+        {/if}
+      </div>
+    </Comparison>
   {:else}
     <h2 {@attach arrive}>{text.import.nothingToCompare}</h2>
   {/if}
@@ -188,53 +187,14 @@
 </Dock>
 
 <style>
-  .panes {
-    display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    flex: 1 1 300px !important;
-    min-height: 330px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raised);
-    overflow: hidden;
-  }
-  nav {
-    padding: 6px;
-    overflow: auto;
-    background: var(--bar);
-    border-right: 1px solid var(--line);
-  }
-  nav button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 31px;
-    padding: 0 10px;
-    text-align: left;
-  }
-  nav span {
-    flex: 1;
-  }
-  nav em {
+  em {
     font-style: normal;
     color: var(--muted);
     font-size: 12.5px;
   }
-  nav [aria-current] {
-    background: var(--tint);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .detail {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 14px 20px 16px;
-    overflow: auto;
-  }
   .who {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
   }
@@ -245,14 +205,14 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14px;
-    flex: 1;
+    flex: 1 0 auto;
   }
   .choice {
     display: flex;
     flex-direction: column;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     overflow: hidden;
     background: var(--bg);
     text-align: left;
@@ -262,7 +222,7 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
   .stand {
-    flex: 1;
+    flex: 1 0 auto;
     display: grid;
     place-items: center;
     min-height: 150px;
@@ -271,7 +231,7 @@
     color: var(--muted);
   }
   .words {
-    font-size: 16px;
+    font-size: 14px;
     color: var(--text);
     text-align: center;
   }
@@ -312,11 +272,7 @@
   .warn {
     color: var(--warn);
   }
-  @media (max-width: 760px) {
-    .panes {
-      grid-template-columns: 1fr;
-      grid-template-rows: 112px 1fr;
-    }
+  @media (max-width: 520px) {
     .pair {
       grid-template-columns: 1fr;
     }

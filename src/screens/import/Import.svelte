@@ -61,39 +61,42 @@
 
 <div class="wizard">
   <TaskHead
-    title={wizard.step === 'source' ? text.import.title : name}
+    title={text.import.title}
+    icon="import"
+    context={name}
     steps={steps.map((step) => text.import.steps[step])}
     step={at}
     onstep={(i) => wizard.go(steps[i]!)}
-  />
-  {#if wizard.step === 'source'}
-    {#if wizard.reading === 'scan'}
-      <Reading {name} />
-    {:else if wizard.reading === 'problem'}
-      <ScanProblem
-        {name}
-        path={wizard.path!}
-        problem={wizard.problem}
-        onback={() => (wizard.reading = 'idle')}
-        onretry={() => wizard.scan()}
-        onlocate={(configured, folder) => wizard.locate(configured, folder)}
-      />
-    {:else}
-      <Source />
+  >
+    {#if wizard.step === 'source'}
+      {#if wizard.reading === 'scan'}
+        <Reading {name} />
+      {:else if wizard.reading === 'problem'}
+        <ScanProblem
+          {name}
+          path={wizard.path!}
+          problem={wizard.problem}
+          onback={() => (wizard.reading = 'idle')}
+          onretry={() => wizard.scan()}
+          onlocate={(configured, folder) => wizard.locate(configured, folder)}
+        />
+      {:else}
+        <Source />
+      {/if}
+    {:else if wizard.plan && wizard.choices}
+      {#if wizard.step === 'what'}
+        <What {name} />
+      {:else if wizard.step === 'games'}
+        <Choose />
+      {:else if wizard.step === 'matches'}
+        <Matches {name} />
+      {:else if wizard.step === 'compare'}
+        <Compare {name} />
+      {:else}
+        <Summary {name} />
+      {/if}
     {/if}
-  {:else if wizard.plan && wizard.choices}
-    {#if wizard.step === 'what'}
-      <What {name} />
-    {:else if wizard.step === 'games'}
-      <Choose />
-    {:else if wizard.step === 'matches'}
-      <Matches {name} />
-    {:else if wizard.step === 'compare'}
-      <Compare {name} />
-    {:else}
-      <Summary {name} />
-    {/if}
-  {/if}
+  </TaskHead>
 </div>
 
 <style>
@@ -110,10 +113,10 @@
     flex-direction: column;
     gap: 16px;
     overflow: auto;
-    padding: 24px max(var(--panel), (100% - 860px) / 2);
+    padding: var(--panel) var(--task-inset);
   }
   .wizard :global(.body > *) {
-    flex: none;
+    flex-shrink: 0;
   }
   .wizard :global(.body h2) {
     font-size: 21px;
@@ -123,7 +126,7 @@
   }
   .wizard :global(.lines) {
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--raised);
     overflow: hidden;
   }
@@ -140,6 +143,12 @@
     .wizard :global(.body) {
       padding-block: 16px;
       gap: 12px;
+    }
+  }
+  @media (max-height: 480px) {
+    .wizard :global(.body) {
+      flex: none;
+      overflow: visible;
     }
   }
 </style>

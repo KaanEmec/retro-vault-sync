@@ -37,7 +37,7 @@
   </section>
 {/snippet}
 
-<Dialog title={name} {onclose}>
+<Dialog title={name} width={640} {onclose}>
   <p>{question.evidence}</p>
   {#if needsGame}<PickGame bind:chosen={game} />{/if}
   <div class="sides">
@@ -68,9 +68,16 @@
 <style>
   .sides {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
     gap: 16px;
     margin-top: 14px;
+  }
+  section {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  h3 {
+    margin-bottom: 8px;
   }
   .value {
     color: var(--text);

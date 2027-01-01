@@ -64,68 +64,105 @@
     </h2>
     <p class="lead">{text.import.whereText}</p>
   </div>
-  <div class="lines" role="group" aria-label={text.import.sources}>
-    {#each cards as card (card.path)}
-      <Row
-        icon="sd"
-        title={card.name}
-        text={card.path}
-        chosen={card.path === wizard.path}
-        onclick={() => wizard.choose(card.path)}
-      />
-    {/each}
-    {#if cache}
-      <Row
-        icon="stack"
-        title={text.import.skyscraper}
-        text={text.import.skyscraperText}
-        chosen={cache === wizard.path}
-        onclick={() => wizard.choose(cache!)}
-      />
-    {/if}
-    {@render own('folder')}
-    {@render own('file')}
-  </div>
-  <p class="note"><Icon name="import" />{text.import.drop}</p>
-  {#if wizard.mediaPath}
-    <p class="note">
-      <Icon name="image" />
-      <span>{text.import.mediaFolder}: {wizard.mediaPath}</span>
-      <Button
-        kind="icon"
-        icon="close"
-        label={text.import.removeMediaFolder}
-        onclick={() => wizard.setMediaPath(null)}
-      />
-    </p>
-  {:else}
+  <div class="sources">
     <div>
-      <Button
-        kind="link"
-        icon="image"
-        onclick={() => pickMedia().catch((error) => app.fail(error))}
-      >
-        {text.import.addMediaFolder}
-      </Button>
+      <div class="lines" role="group" aria-label={text.import.sources}>
+        {#each cards as card (card.path)}
+          <Row
+            icon="sd"
+            title={card.name}
+            text={card.path}
+            chosen={card.path === wizard.path}
+            onclick={() => wizard.choose(card.path)}
+          />
+        {/each}
+        {#if cache}
+          <Row
+            icon="stack"
+            title={text.import.skyscraper}
+            text={text.import.skyscraperText}
+            chosen={cache === wizard.path}
+            onclick={() => wizard.choose(cache!)}
+          />
+        {/if}
+        {@render own('folder')}
+        {@render own('file')}
+      </div>
+      <p class="note drop"><Icon name="import" size={19} />{text.import.drop}</p>
     </div>
-  {/if}
-  {#if !wizard.databaseLater}
-    <GameDatabase
-      onlater={() => (wizard.databaseLater = true)}
-      oninstalled={() => wizard.databaseInstalled()}
-    />
-  {/if}
+    <div class="extras">
+      {#if wizard.mediaPath}
+        <p class="note media">
+          <Icon name="image" />
+          <span>{text.import.mediaFolder}: {wizard.mediaPath}</span>
+          <Button
+            kind="icon"
+            icon="close"
+            label={text.import.removeMediaFolder}
+            onclick={() => wizard.setMediaPath(null)}
+          />
+        </p>
+      {:else}
+        <Button icon="image" onclick={() => pickMedia().catch((error) => app.fail(error))}>
+          {text.import.addMediaFolder}
+        </Button>
+      {/if}
+      {#if !wizard.databaseLater}
+        <GameDatabase
+          onlater={() => (wizard.databaseLater = true)}
+          oninstalled={() => wizard.databaseInstalled()}
+        />
+      {/if}
+    </div>
+  </div>
 </section>
-<Dock>
-  {#if wizard.plan}
+{#if wizard.plan}
+  <Dock>
     <Button kind="primary" onclick={() => wizard.go('what')}>{text.import.next}</Button>
-  {/if}
-</Dock>
+  </Dock>
+{/if}
 
 <style>
+  .sources {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+    align-items: start;
+    gap: var(--panel);
+  }
+  .drop {
+    justify-content: center;
+    padding: 16px;
+    margin-top: 12px;
+    border: 1px dashed var(--field);
+    border-radius: var(--radius);
+  }
+  .extras {
+    display: grid;
+    gap: 14px;
+  }
+  .extras :global(.offer) {
+    background: var(--bar);
+    border-radius: var(--radius);
+  }
+  .media {
+    padding: 6px 10px;
+    background: var(--tint);
+    border-radius: var(--radius);
+  }
+  .media span {
+    flex: 1;
+  }
   .lines :global(button) {
-    min-height: 54px;
+    min-height: 60px;
     border-bottom: 0;
     padding-inline: 14px;
+  }
+  .lines :global(button > svg:first-child) {
+    color: var(--accent);
+  }
+  @media (max-width: 695px) {
+    .sources {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

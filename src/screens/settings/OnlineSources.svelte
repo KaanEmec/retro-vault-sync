@@ -30,7 +30,7 @@
 </script>
 
 <section class="part">
-  <h3 class="kicker">{find.onlineSources}</h3>
+  <h3 id="sources" tabindex="-1">{find.onlineSources}</h3>
   <p class="muted">{find.onlineSourcesText}</p>
   {#each sites as site (site.id)}
     <div class="site">
@@ -80,6 +80,7 @@
   .site {
     display: grid;
     gap: 3px;
-    margin-top: 12px;
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
   }
 </style>

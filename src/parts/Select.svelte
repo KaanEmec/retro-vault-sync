@@ -69,19 +69,16 @@
   select {
     appearance: none;
     width: 100%;
-    min-height: 32px;
-    padding: 7px 30px 7px 11px;
+    min-height: calc(var(--control) - 2px);
+    padding: 5px 30px 5px 10px;
     border-radius: inherit;
     font-weight: 520;
     line-height: 1.3;
     cursor: pointer;
   }
-  .titled select {
-    min-height: 38px;
-  }
   .small select {
     font-size: 12px;
-    min-height: 29px;
+    min-height: calc(var(--compact) - 2px);
     padding-block: 4px;
   }
   option {

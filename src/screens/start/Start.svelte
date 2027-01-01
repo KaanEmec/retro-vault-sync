@@ -49,8 +49,10 @@
 <div class="stage welcome">
   <div>
     <div class="intro" role={failed ? 'alert' : undefined}>
-      <span class="symbol"><Icon name={words.icon} size={26} /></span>
-      <h2>{words.title}</h2>
+      <div class="line">
+        <span class="symbol"><Icon name={words.icon} size={21} /></span>
+        <h2>{words.title}</h2>
+      </div>
       <p>{words.text}</p>
       {#if failed}<small>{text.start.lastSeen}: <span class="mono">{shownPath}</span></small>{/if}
     </div>
@@ -72,6 +74,16 @@
       disabled={busy}
       onclick={() => run(() => pick(text.start.open, api.openVault))}
     />
+    {#if !failed}
+      <Button
+        kind="link"
+        icon="plus"
+        disabled={busy}
+        onclick={() => run(() => pick(text.start.createIn, api.createVault))}
+      >
+        {text.start.create}
+      </Button>
+    {/if}
     {#if others.length}
       <section class="part">
         <h3 class="kicker">{text.start.recent}</h3>
@@ -86,22 +98,19 @@
         {/each}
       </section>
     {/if}
-    {#if !failed}
-      <Button
-        kind="link"
-        disabled={busy}
-        onclick={() => run(() => pick(text.start.createIn, api.createVault))}
-      >
-        {text.start.create}
-      </Button>
-    {/if}
     <div class="version"><Version /></div>
   </div>
 </div>
 
 <style>
   .intro {
-    margin-bottom: 22px;
+    margin-bottom: 16px;
+  }
+  h2 {
+    flex: 1;
+  }
+  .welcome :global(.link) {
+    margin-top: 8px;
   }
   p {
     margin-block: 12px;
@@ -113,10 +122,9 @@
   .symbol {
     display: grid;
     place-items: center;
-    width: 50px;
-    height: 50px;
-    margin-bottom: 20px;
-    border-radius: 13px;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius);
     color: var(--accent);
     background: var(--tint);
   }

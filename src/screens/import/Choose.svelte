@@ -129,6 +129,12 @@
     {/if}
   </div>
 
+  {#if questions.length || wizard.plan!.artwork.length}
+    <div class={['lines', { missing }]}>
+      {#each questions as group (group.id)}<FolderQuestion {group} />{/each}
+      {#each wizard.plan!.artwork as artwork (artwork.id)}<ArtworkQuestion {artwork} />{/each}
+    </div>
+  {/if}
   {#if view === 'games'}
     <GameList games={shown} />
   {:else if view === 'lists'}
@@ -150,12 +156,6 @@
       {/each}
     </div>
   {:else}
-    {#if questions.length || wizard.plan!.artwork.length}
-      <div class="lines">
-        {#each questions as group (group.id)}<FolderQuestion {group} />{/each}
-        {#each wizard.plan!.artwork as artwork (artwork.id)}<ArtworkQuestion {artwork} />{/each}
-      </div>
-    {/if}
     <div class="lines" role="group" aria-label={text.import.views.systems}>
       <div class="row head" aria-hidden="true">
         <span class="mark"></span>
@@ -237,7 +237,7 @@
       </Button>
     {/if}
   {/snippet}
-  <small class="muted" role="status">{missing ? text.import.blocked.question : ''}</small>
+  <small role="status">{missing ? text.import.blocked.question : ''}</small>
   <Button kind="plain" icon="prev" onclick={() => wizard.back()}>{text.import.back}</Button>
   <Button kind="primary" disabled={!picked || missing} onclick={() => wizard.next()}>
     {text.import.next}
@@ -245,6 +245,12 @@
 </Dock>
 
 <style>
+  .lines.missing {
+    border-inline-start: 3px solid var(--warn);
+  }
+  small[role='status'] {
+    color: var(--warn);
+  }
   .toolbar {
     display: flex;
     align-items: center;
@@ -258,17 +264,17 @@
     display: inline-flex;
     padding: 2px;
     background: var(--soft);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   .tabs button {
-    min-height: 30px;
+    min-height: var(--compact);
     padding: 0 14px;
     color: var(--muted);
   }
   .tabs [aria-pressed='true'] {
     background: var(--raised);
-    color: var(--text);
-    box-shadow: 0 1px 2px #0002;
+    color: var(--accent);
+    font-weight: 650;
   }
   .row {
     display: grid;
@@ -287,6 +293,7 @@
   }
   .row:has(:global(input:checked)) {
     background: var(--tint);
+    box-shadow: inset 3px 0 var(--accent);
   }
   .head {
     min-height: 34px;

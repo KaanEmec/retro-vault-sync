@@ -152,9 +152,6 @@
 </div>
 
 <style>
-  .choices > :global(*) {
-    margin-inline: var(--pad);
-  }
   .picks {
     margin-top: 9px;
     display: flex;
@@ -163,14 +160,16 @@
     padding: 3px 3px 2px;
   }
   .pick {
-    position: relative;
     display: grid;
-    gap: 3px;
+    grid-template-columns: 62px var(--compact);
+    align-content: start;
+    gap: 5px;
     flex: none;
-    width: 62px;
+    width: 110px;
   }
   .wide .pick {
-    width: 96px;
+    grid-template-columns: 96px var(--compact);
+    width: 136px;
   }
   .thumb {
     position: relative;
@@ -201,13 +200,14 @@
     justify-content: center;
     gap: 3px;
     padding: 2px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    color: #fff;
+    color: var(--on-accent);
     background: var(--accent);
   }
   small {
-    font-size: 10px;
+    grid-column: 1 / -1;
+    font-size: 11px;
     line-height: 1.3;
     color: var(--muted);
     overflow-wrap: anywhere;
@@ -221,15 +221,16 @@
     display: block;
   }
   .bin {
-    position: absolute;
-    top: 2px;
-    right: 2px;
+    grid-row: 1;
+    grid-column: 2;
   }
   .bin :global(button) {
     min-height: 0;
     padding: 3px;
     border-radius: 4px;
-    background: #ffffffd9;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    background: var(--raised);
   }
   .info {
     margin: 6px 0 0;

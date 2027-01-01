@@ -16,50 +16,47 @@
   const over = $derived(plan ? plan.neededBytes > plan.freeBytes : false)
 </script>
 
-<footer class="dock">
-  {#if plan && plan.vaultPath}
-    <div class={['room', { over }]}>
-      <small>
-        {over
-          ? text.import.tooMuch(plan.neededBytes, plan.neededBytes - plan.freeBytes)
-          : text.import.room(plan.neededBytes, plan.freeBytes)}
-      </small>
-      <Progress
-        label={text.import.room(plan.neededBytes, plan.freeBytes)}
-        value={plan.neededBytes}
-        total={Math.max(1, plan.freeBytes)}
-        tone={over ? 'bad' : 'accent'}
-      />
+<footer class="dock task-dock">
+  {#if plan || left}
+    <div class="line context">
+      {#if plan && plan.vaultPath}
+        <div class={['room', { over }]}>
+          <small>
+            {over
+              ? text.import.tooMuch(plan.neededBytes, plan.neededBytes - plan.freeBytes)
+              : text.import.room(plan.neededBytes, plan.freeBytes)}
+          </small>
+          <Progress
+            label={text.import.room(plan.neededBytes, plan.freeBytes)}
+            value={plan.neededBytes}
+            total={Math.max(1, plan.freeBytes)}
+            tone={over ? 'bad' : 'accent'}
+          />
+        </div>
+      {:else if plan}
+        <small>{bytes(plan.neededBytes)}</small>
+      {/if}
+      {@render left?.()}
     </div>
-  {:else if plan}
-    <small>{bytes(plan.neededBytes)}</small>
   {/if}
-  {@render left?.()}
-  <span class="push"></span>
-  {@render children?.()}
+  <div class="line controls">{@render children?.()}</div>
 </footer>
 
 <style>
-  .dock {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px 14px;
-    min-height: 58px;
-    padding: 10px var(--panel);
-    background: var(--bar);
-    border-top: 1px solid var(--line);
+  .context {
+    margin-inline-end: auto;
+    gap: 4px 12px;
+  }
+  .controls {
+    justify-content: flex-end;
   }
   .room {
     display: grid;
     gap: 4px;
-    width: 230px;
+    width: min(210px, 100%);
   }
   .over small {
     color: var(--bad);
-  }
-  .push {
-    flex: 1;
   }
   .dock :global(.primary) {
     min-width: 104px;

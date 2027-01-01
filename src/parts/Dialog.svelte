@@ -5,10 +5,9 @@
 
   interface Props {
     title: string
-    /** Room for a large picture. */
+    /** Full width for pictures and tables, or a specific width for a form. */
     wide?: boolean
-    /** The content shows its own title. This one is only read aloud. */
-    titleHidden?: boolean
+    width?: number
     /** Focus starts on Close, so that the explanation is read before the choices. */
     closeFirst?: boolean
     /** Close button, Escape and a click beside the dialog. Ask here before a draft gets lost. */
@@ -20,7 +19,7 @@
   let {
     title,
     wide = false,
-    titleHidden = false,
+    width = 480,
     closeFirst = false,
     onclose,
     children,
@@ -51,7 +50,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <dialog
   {@attach show}
-  class={{ wide }}
+  style:--width="{wide ? 980 : width}px"
   aria-labelledby={id}
   {onkeydown}
   oncancel={(event) => {
@@ -62,8 +61,8 @@
   onclick={(event) => event.target === event.currentTarget && onclose()}
 >
   <div class="inside">
-    <h2 {id} class={{ 'sr-only': titleHidden }}>{title}</h2>
-    {@render children()}
+    <h2 {id}>{title}</h2>
+    <div class="content">{@render children()}</div>
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
     <div class="close">
       <Button kind="icon" icon="close" label={text.common.close} onclick={onclose} />
@@ -73,45 +72,65 @@
 
 <style>
   dialog {
-    width: min(100% - 24px, 480px);
-    max-height: calc(100vh - 48px);
-    margin: 36px auto auto;
+    --gutter: clamp(14px, 3vw, 20px);
+    width: min(100% - 24px, var(--width));
+    max-height: calc(100vh - 24px);
+    margin: auto;
     padding: 0;
     color: var(--text);
     background: var(--raised);
     border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: 0 20px 70px #080b1840;
+    border-radius: 12px;
+    box-shadow: 0 18px 60px #07132235;
     overflow: auto;
-  }
-  .wide {
-    width: min(100% - 24px, 980px);
+    overscroll-behavior: contain;
   }
   dialog::backdrop {
-    background: #0b10235c;
-    backdrop-filter: blur(3px);
+    background: #08152c55;
   }
   .inside {
     position: relative;
-    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 26px);
   }
   h2 {
-    padding-right: 26px;
+    flex: none;
+    padding: 14px 52px 14px var(--gutter);
+    border-bottom: 1px solid var(--line);
+    font-size: 18px;
   }
-  .inside > :global(p) {
+  .content {
+    padding: 16px var(--gutter);
+    /* A long title and wrapped actions must still leave some space for the body. */
+    min-height: 64px;
+    overflow: auto;
+    scroll-padding-block: 12px;
+  }
+  .content > :global(p) {
     margin: 14px 0;
+  }
+  .content > :global(:first-child) {
+    margin-top: 0;
+  }
+  .content > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  .actions {
+    flex: none;
+    margin-top: 0;
+    padding: 12px var(--gutter);
+    border-top: 1px solid var(--line);
+    background: var(--bar);
   }
   .close {
     position: absolute;
-    top: 6px;
-    right: 7px;
+    top: 9px;
+    right: 10px;
   }
-  @media (max-width: 675px) {
+  @media (max-height: 300px) {
     .inside {
-      padding: 18px;
-    }
-    dialog {
-      margin-top: 14px;
+      max-height: none;
     }
   }
 </style>

@@ -88,26 +88,23 @@
 <div class={['work', { panel: app.layout === 'panel' }]}>
   <section class={['listing', steps]} aria-label={title} bind:clientWidth={listWidth}>
     <div class="bar">
-      <div class="narrow-nav">
-        <Select
-          label={text.shell.systems}
-          value={system}
-          options={[
-            { value: null, label: text.shell.allSystems },
-            ...summary.systems.map(({ id, name }) => ({ value: id, label: name })),
-          ]}
-          onchoose={(id) =>
-            app.go({ name: 'vault', games: id ? { kind: 'system', system: id } : { kind: 'all' } })}
-        />
-        <Button kind="link" icon="chip" onclick={() => app.go({ name: 'system-files' })}>
-          {text.shell.systemFiles}
-        </Button>
-        <Button kind="link" icon="warn" onclick={() => app.go({ name: 'attention' })}>
-          {text.shell.review(summary.problems)}
-        </Button>
-      </div>
       <div class="title">
-        <h2>{title}</h2>
+        <h2 class={{ scope: system !== null || place.games.kind === 'all' }}>{title}</h2>
+        <div class="narrow-nav">
+          <Select
+            label={text.shell.systems}
+            value={system}
+            options={[
+              { value: null, label: text.shell.allSystems },
+              ...summary.systems.map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+            onchoose={(id) =>
+              app.go({
+                name: 'vault',
+                games: id ? { kind: 'system', system: id } : { kind: 'all' },
+              })}
+          />
+        </div>
         <small aria-live="polite">{text.vault.summary(list.total, list.bytes)}</small>
         {#if system}
           <Button
@@ -184,7 +181,7 @@
     {#if !wide}
       <GameDetails gameId={list.focusedId} layout={app.layout === 'panel' ? 'bottom' : 'side'} />
     {:else if opened}
-      <Dialog title={text.details.label} titleHidden onclose={() => (opened = null)}>
+      <Dialog title={text.details.label} width={800} onclose={() => (opened = null)}>
         <GameDetails gameId={list.focusedId} layout="dialog" media={opened.media} />
       </Dialog>
     {/if}
@@ -197,11 +194,11 @@
   .work {
     flex: 1 0 0;
     display: flex;
-    min-height: 480px;
+    min-height: 354px;
   }
   .panel {
     flex-direction: column;
-    min-height: 700px;
+    min-height: 550px;
   }
   .listing {
     /* Sizes in cqw inside the list, such as --pad, follow its width. */
@@ -210,13 +207,15 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    /* Filters and the bulk actions can wrap onto several lines in a short window. */
+    overflow: auto;
   }
   /* The details scroll before they cover the list. */
   .panel .listing {
-    min-height: 350px;
+    min-height: 310px;
   }
   .bar {
-    padding: 16px var(--pad) 14px;
+    padding: 14px var(--pad) 12px;
   }
   .title,
   .search,
@@ -227,13 +226,12 @@
     gap: 8px;
   }
   .title {
-    min-height: 32px;
-    margin-bottom: 13px;
+    min-height: var(--control);
+    margin-bottom: 10px;
   }
   .narrow-nav {
     display: none;
-    justify-content: space-between;
-    margin-bottom: 13px;
+    max-width: min(190px, 100%);
   }
   .blank {
     flex: 1;
@@ -246,11 +244,14 @@
     color: var(--muted);
   }
   @media (max-width: 880px) {
-    .narrow-nav {
-      display: flex;
+    .scope {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
     }
-    .panel .listing {
-      min-height: 396px;
+    .narrow-nav {
+      display: block;
     }
   }
   @media (max-width: 675px) {
@@ -258,9 +259,19 @@
     .work {
       flex: 1 0 auto;
       flex-direction: column;
+      min-height: 0;
     }
-    .listing {
+    .listing,
+    .panel .listing {
       flex: 1 0 auto;
+      min-height: 0;
+      overflow: visible;
+    }
+    .bar {
+      padding-block: 8px;
+    }
+    .title {
+      margin-bottom: 6px;
     }
   }
   :where(.w355) .search :global(label) {

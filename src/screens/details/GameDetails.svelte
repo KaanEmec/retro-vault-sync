@@ -3,7 +3,7 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { bytes } from '../../lib/format'
-  import { markedMedia } from '../../lib/media'
+  import { markedMedia, mediaIcon } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameDetails, LocateTarget, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -37,6 +37,25 @@
   let { gameId, layout = 'side', media = 'cover' }: Props = $props()
 
   let game = $state.raw<GameDetails | null>(null)
+  let pane: HTMLElement
+  let metadata = $state<HTMLElement>()
+  let artwork = $state<HTMLElement>()
+  let files = $state<ReturnType<typeof GameFiles>>()
+  let saves = $state<ReturnType<typeof GameSaves>>()
+
+  const cover = $derived(game && mainOf(game.media, 'cover'))
+  let failedCover = $state<number | null>(null)
+  const thumbnail = $derived(
+    cover && cover.status !== 'missing' && cover.fileId !== failedCover
+      ? api.pictureUrl(cover.fileId, 'small')
+      : null,
+  )
+
+  function jump(section: HTMLElement | undefined) {
+    section?.focus({ preventScroll: true })
+    section?.scrollIntoView?.({ block: 'start' })
+  }
+
   /** Another game starts with the first kind again. */
   let kind = $derived.by<MediaType>(() => {
     void gameId
@@ -73,7 +92,11 @@
   })
 
   function show(details: GameDetails) {
-    if (details.id === gameId) game = details
+    if (details.id === gameId) {
+      // A new selection starts at its title. Edits keep the section being worked on in view.
+      if (pane && game?.id !== details.id) pane.scrollTop = 0
+      game = details
+    }
     if (open && 'game' in open && open.game.id === details.id) open = { ...open, game: details }
     if (!open && hasDraft(details.id)) open = { dialog: 'edit', game: details }
   }
@@ -121,26 +144,27 @@
     >
       {text.details.reviewMatch}
     </Button>
-  {:else}
-    <Button kind="link" icon="edit" onclick={() => (open = { dialog: 'edit', game })}>
-      {game.edited ? text.vault.edited : text.details.edit}
-    </Button>
   {/if}
 {/snippet}
 
-<aside aria-label={text.details.label} class={layout}>
+<aside aria-label={text.details.label} class={layout} bind:this={pane}>
   {#if game}
     <div class="identity">
-      <Gallery
-        {game}
-        {kinds}
-        bind:kind
-        onopen={() => game && openMedia(game)}
-        onadd={() => game && (open = { dialog: 'manage', game })}
-      />
-      {#key `${game.id} ${kind}`}<PictureChoices {game} {kind} />{/key}
       <div class="head">
-        <div>
+        {#if thumbnail}
+          <img class="haze" src={thumbnail} alt="" />
+          <img
+            class="cover"
+            src={thumbnail}
+            alt=""
+            onerror={() => (failedCover = cover?.fileId ?? null)}
+          />
+        {:else}
+          <div class="cover fallback" aria-hidden="true">
+            <Icon name={mediaIcon('physical_media', game.system)} size={26} />
+          </div>
+        {/if}
+        <div class="title">
           <h3>{game.title}</h3>
           <small>
             {[
@@ -152,6 +176,10 @@
               .filter(Boolean)
               .join(' · ')}
           </small>
+          <div class="line status">
+            <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
+            {@render issue(game)}
+          </div>
         </div>
         <div class={['favorite', { on: game.favorite }]}>
           <Button
@@ -163,10 +191,57 @@
           </Button>
         </div>
       </div>
-      <div class="between status">
-        <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
-        {@render issue(game)}
+      <div class="commands">
+        <Button
+          kind="primary"
+          icon="edit"
+          onclick={() => game && (open = { dialog: 'edit', game })}
+        >
+          {game.edited && !game.issue ? text.vault.edited : text.details.edit}
+        </Button>
+        <Button
+          kind="plain"
+          icon="search"
+          label={find.fromDetails}
+          onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
+        >
+          {find.fromTicked}
+        </Button>
+        <Button
+          kind="plain"
+          icon="export"
+          label={text.details.exportGame}
+          onclick={() => game && app.go({ name: 'export', games: [game.id] })}
+        >
+          {text.shell.export}
+        </Button>
+        <Button
+          kind="icon"
+          icon="more"
+          label={text.details.moreFor(game.title)}
+          onclick={() => game && (open = { dialog: 'more', game })}
+        />
       </div>
+    </div>
+    {#if layout === 'side'}
+      <div class="jumps">
+        <button type="button" onclick={() => jump(metadata)}>
+          <Icon name="list" size={14} />{text.details.metadata}
+        </button>
+        <button type="button" onclick={() => files?.reveal()}>
+          <Icon name="folder" size={14} />Files
+        </button>
+        {#if game.saves.length}
+          <button type="button" onclick={() => saves?.reveal()}>
+            <Icon name="shield" size={14} />{text.saves.title}
+          </button>
+        {/if}
+        <button type="button" onclick={() => jump(artwork)}>
+          <Icon name="image" size={14} />{text.details.media}
+        </button>
+      </div>
+    {/if}
+    <div class="details">
       <div class="tags" bind:this={tags}>
         {#each game.tags as tag (tag.id)}
           <button
@@ -187,47 +262,29 @@
         >
           <Icon name="plus" size={13} />{text.details.addTag}
         </button>
-        <span class="end">
-          {#if game.issue}
-            <Button
-              kind="icon"
-              icon="edit"
-              label={text.details.edit}
-              onclick={() => game && (open = { dialog: 'edit', game })}
-            />
-          {/if}
-          <Button
-            kind="icon"
-            icon="more"
-            label={text.details.moreFor(game.title)}
-            onclick={() => game && (open = { dialog: 'more', game })}
-          />
-        </span>
       </div>
+      {#key game.id}
+        <div bind:this={metadata} tabindex="-1"><Metadata {game} /></div>
+        <GameFiles bind:this={files} {game} onchange={show} />
+      {/key}
+      <GameSaves bind:this={saves} {game} onchange={show} />
     </div>
-    <div class="inventory">
-      {#key game.id}<Metadata {game} />{/key}
+    <div class="media" tabindex="-1" bind:this={artwork}>
       <MediaSection
         {game}
         {kinds}
         bind:kind
         onmanage={() => game && (open = { dialog: 'manage', game })}
-      />
-    </div>
-    <div class="related">
-      {#key game.id}<GameFiles {game} onchange={show} />{/key}
-      <GameSaves {game} onchange={show} />
-      <div class="export">
-        <Button icon="export" onclick={() => game && app.go({ name: 'export', games: [game.id] })}>
-          {text.details.exportGame}
-        </Button>
-        <Button
-          icon="search"
-          onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
-        >
-          {find.fromDetails}
-        </Button>
-      </div>
+      >
+        <Gallery
+          {game}
+          {kinds}
+          bind:kind
+          onopen={() => game && openMedia(game)}
+          onadd={() => game && (open = { dialog: 'manage', game })}
+        />
+      </MediaSection>
+      {#key `${game.id} ${kind}`}<PictureChoices {game} {kind} />{/key}
     </div>
   {/if}
 </aside>
@@ -289,63 +346,168 @@
 
 <style>
   aside {
-    --inset: 18px;
-    --poster: clamp(139px, 12cqw, 166px);
-    flex: 0 0 clamp(278px, 26.5cqw, 356px);
-    padding: 0 var(--inset) 6px;
+    --poster: 120px;
+    --edge: clamp(12px, 1.4cqw, 18px);
+    flex: 0 0 clamp(325px, 30cqw, 410px);
     overflow-y: auto;
-    background: var(--bar);
+    background: var(--raised);
     border-left: 1px solid var(--line);
+    scroll-padding-block: 46px 8px;
   }
-  .identity > :global(.gallery) {
-    margin: 0 calc(-1 * var(--inset)) 14px;
-  }
+
+  /* The title stays readable on a fixed dark surface regardless of the cover. */
   .head {
+    --muted: #d6e2ed;
+    --good: #86ebc6;
+    --bad: #ffb49e;
+    --warn: #ffcf8d;
+    --info: #d6c7ff;
+    --accent: #a2f3dd;
+    --soft: #ffffff1a;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 16px var(--edge);
+    color: #fff;
+    background: linear-gradient(115deg, #23465a, #14283d 68%, #1a3346);
+  }
+  .head::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    width: 38px;
+    height: 4px;
+    transform: skew(-28deg);
+    background: linear-gradient(
+      90deg,
+      #67d7bf 40%,
+      transparent 40% 47%,
+      #ffd181 47% 72%,
+      transparent 72% 79%,
+      #ff8858 79%
+    );
+  }
+  .haze {
+    position: absolute;
+    z-index: -1;
+    width: 70%;
+    height: 160%;
+    left: -12%;
+    object-fit: cover;
+    opacity: 0.23;
+    filter: blur(22px);
+    mask-image: linear-gradient(90deg, black 30%, transparent);
+  }
+  .cover {
+    width: 54px;
+    height: 68px;
+    flex: none;
+    object-fit: contain;
+    border-radius: 4px;
+    filter: drop-shadow(0 3px 5px #050c2080);
+  }
+  .fallback {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(
+      145deg,
+      #27475b 57%,
+      #68d9be 57% 62%,
+      #f5bc70 62% 67%,
+      #f58256 67% 72%,
+      #142739 72%
+    );
+    color: #e1f1f5;
+    border: 1px solid #ffffff44;
+    padding-bottom: 12px;
+  }
+  .title {
+    flex: 1;
   }
   h3 {
-    margin-bottom: 3px;
-    font-size: 20px;
+    margin-bottom: 4px;
+    font-size: 19px;
+    line-height: 1.15;
+    letter-spacing: -0.022em;
   }
   .favorite {
     flex: none;
-    margin-left: auto;
+    align-self: flex-start;
   }
   .favorite :global(button) {
-    width: 31px;
-    height: 31px;
-    min-height: 0;
-    border-radius: 50%;
-    background: var(--soft);
+    border: 1px solid #ffffff40;
+    background: #0a152b40;
   }
   .favorite.on :global(button) {
-    color: var(--warn);
+    color: #ffd36c;
   }
   .status {
-    min-height: 22px;
-    margin: 8px 0;
+    margin-top: 6px;
+    gap: 3px 9px;
   }
   .status :global(button) {
-    padding-block: 3px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .commands,
+  .jumps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .commands :global(button:not(.icon)) {
+    flex: auto;
+    min-height: 30px;
+    gap: 5px;
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+  .media:focus-visible {
+    outline-offset: -3px;
+  }
+  .jumps {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bar);
+    padding: 3px 6px;
+  }
+  .jumps button {
+    display: flex;
+    flex: auto;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: var(--muted);
+    min-height: 29px;
+    font-size: 12px;
+  }
+  .jumps button :global(svg) {
+    color: var(--accent);
   }
   .tags {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 5px;
-    padding-bottom: 13px;
+    padding-bottom: 12px;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-height: 24px;
-    padding: 4px 8px;
+    padding: 3px 7px;
     border: 1px solid transparent;
-    border-radius: 6px;
-    font-size: 11.5px;
+    border-radius: var(--radius);
+    font-size: 12px;
     background: var(--soft);
   }
   .chip:not(:disabled):hover {
@@ -357,108 +519,128 @@
   .new {
     color: var(--muted);
     background: transparent;
-    border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+    border: 1px dashed var(--field);
   }
-  .end {
-    display: flex;
-    margin-left: auto;
+  .details,
+  .media {
+    padding: 12px var(--edge);
   }
-  .choices {
-    margin-top: 12px;
+  .details {
+    padding-bottom: 0;
   }
-  .inventory :global(section) {
-    padding: 12px 0;
+  .media {
     border-top: 1px solid var(--line);
+    background: var(--bar);
   }
-  .inventory :global(.kicker) {
-    margin-bottom: 7px;
+  aside :global(.kicker) {
+    margin-bottom: 8px;
   }
-  .inventory :global(.kicker h4) {
+  aside :global(.kicker h4) {
+    color: var(--text);
     margin: 0;
-    font: inherit;
+    font-size: 14px;
+    font-weight: 660;
+    text-transform: none;
+    letter-spacing: -0.01em;
   }
-  .inventory :global(.kicker span) {
-    font-weight: 530;
-    letter-spacing: 0.01em;
-  }
-  .export :global(button) {
-    width: 100%;
-    margin: 6px 0 10px;
-    border: 0;
+  aside :global(.kicker span) {
     color: var(--accent);
     background: var(--tint);
+    font-weight: 620;
+    padding: 2px 7px;
+    border-radius: 4px;
+    letter-spacing: 0.01em;
   }
 
-  /* Three columns under the list. */
-  .bottom {
-    --poster: 105px;
-    flex: 0 1 auto;
-    max-height: 58%;
+  .bottom,
+  .dialog {
     display: grid;
-    grid-template-columns: 1fr 1.08fr 1fr;
-    align-items: start;
-    gap: 18px;
-    padding: 14px var(--pad);
+    grid-template-columns: 1fr 1fr;
     border-left: 0;
+    scroll-padding-block: 8px;
+  }
+  .bottom {
+    max-height: 50%;
+    flex: 0 1 auto;
     border-top: 1px solid var(--line);
   }
-  .bottom .inventory > :global(section:first-child) {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .bottom .related > :global(:first-child) {
-    border-top: 0;
-  }
   .dialog {
-    --poster: 105px;
-    padding: 0;
+    --poster: 150px;
     overflow: visible;
     background: none;
-    border: 0;
   }
-  :is(.bottom, .dialog) .identity > :global(.gallery) {
-    margin-inline: 0;
-    border-radius: 8px;
+  :is(.bottom, .dialog) .identity {
+    grid-column: 1 / -1;
   }
-  /* Room for the close button of the dialog. */
-  .dialog .identity > :global(.gallery) {
-    margin-top: 15px;
+  :is(.bottom, .dialog) .media {
+    border-top: 0;
+    border-left: 1px solid var(--line);
   }
-
-  @media (max-width: 1020px) {
-    .side {
-      --inset: 14px;
-      flex-basis: 264px;
+  @media (min-width: 676px) {
+    aside.dialog {
+      margin: -16px calc(-1 * var(--gutter));
     }
+    .dialog .commands {
+      justify-content: flex-end;
+      gap: 6px;
+      padding: 8px var(--edge);
+    }
+    .dialog .commands :global(button:not(.icon)) {
+      flex: none;
+      padding-inline: 11px;
+      font-size: 13px;
+    }
+    .dialog .commands :global(.primary) {
+      margin-right: auto;
+    }
+    .dialog .details {
+      padding-bottom: 16px;
+    }
+  }
+  @media (min-width: 1090px) {
     .bottom {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1.08fr 1fr 1fr;
     }
-    .bottom .related {
-      grid-column: 1 / -1;
-    }
-    .bottom .related > :global(:first-child) {
-      border-top: 1px solid var(--line);
+    .bottom .identity {
+      grid-column: auto;
+      border-right: 1px solid var(--line);
     }
   }
-  /* Under the list in a narrow window. The whole place scrolls, not the panel. */
+  @media (max-width: 1040px) {
+    .side {
+      flex-basis: 292px;
+    }
+  }
+  @media (max-width: 1140px) {
+    :is(.bottom, .side) .commands :global(.plain svg) {
+      display: none;
+    }
+  }
   @media (max-width: 675px) {
     .side,
     .bottom {
-      --inset: 14px;
       display: block;
       flex: 0 0 auto;
       max-height: none;
-      padding: 0 var(--inset) 6px;
       overflow: visible;
       border-left: 0;
       border-top: 1px solid var(--line);
     }
-    .bottom .identity > :global(.gallery) {
-      margin-inline: calc(-1 * var(--inset));
-      border-radius: 0;
+    .dialog {
+      --poster: 108px;
+      grid-template-columns: 1fr;
     }
-    .bottom .inventory > :global(section:first-child) {
-      padding-top: 12px;
+    .dialog .head {
+      border-radius: var(--radius);
+    }
+    .dialog .media {
+      grid-row: 2;
+    }
+    .jumps {
+      position: static;
+    }
+    :is(.bottom, .dialog) .media {
+      border-left: 0;
       border-top: 1px solid var(--line);
     }
   }

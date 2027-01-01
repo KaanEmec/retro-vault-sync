@@ -37,9 +37,6 @@
   )
   const mediaBytes = $derived(media.reduce((sum, item) => sum + item.bytes, 0))
   const videoBytes = $derived(media.find((item) => item.kind === 'video')?.bytes ?? 0)
-  const canStart = $derived(
-    ['ready', 'warnings'].includes(plan.outcome) && !task.planning && !task.starting,
-  )
 
   /** The software of a handheld or a server can't be open on this computer. */
   const runsHere = $derived(
@@ -126,7 +123,7 @@
   {/if}
 {/snippet}
 
-<aside class="well" aria-busy={task.planning}>
+<aside id="export-summary" class="well" aria-busy={task.planning} tabindex="-1">
   <div class="kicker">{text.export.summary}</div>
   <div class="between">
     <h3>{text.common.games(total.games)}</h3>
@@ -218,17 +215,6 @@
       : text.export.untried}. {runsHere ? text.export.closeFirst(plan.target.productName) : ''}
     {text.export.savesStay}
   </p>
-  <div class="actions">
-    <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
-      {#if task.updating && plan.update}
-        {text.remembered.update(plan.update.destination)}
-      {:else}
-        {task.list !== null && !total.games
-          ? text.export.startList
-          : text.export.start(total.games)}
-      {/if}
-    </Button>
-  </div>
 </aside>
 
 {#if locating}

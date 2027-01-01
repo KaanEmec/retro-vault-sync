@@ -100,8 +100,7 @@
   <dl>
     {#each core as detail (detail.field)}
       <div>
-        <dt class={{ present: detail.value }}>
-          <Icon name={detail.value ? 'check' : 'dash'} size={14} />
+        <dt>
           {text.fields[detail.field]}
           {#if detail.edited}
             <span title={text.vault.edited}><Icon name="edit" size={11} /></span>
@@ -110,12 +109,12 @@
         <dd>
           {#if detail.value}
             <b>{fieldText(detail.field, detail.value)}</b>
-            {const origin = $derived(from(detail))}
-            {#if origin}<small>{origin}</small>{/if}
           {:else}
             <small>{missing(detail)}</small>
           {/if}
           {@render values(detail.field)}
+          {const origin = $derived(detail.value && from(detail))}
+          {#if origin}<small class="origin">{origin}</small>{/if}
         </dd>
         {#if open === detail.field}
           <dd class="choose"><ValueChoices {game} field={detail.field} /></dd>
@@ -152,40 +151,48 @@
   dl {
     margin: 0;
   }
+  section {
+    padding-bottom: 10px;
+  }
   dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    min-height: 23px;
+    display: grid;
+    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+    align-items: start;
+    gap: 5px 8px;
+    padding-block: 6px;
     font-size: 12px;
     color: var(--muted);
+  }
+  dl > div + div {
+    border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
   }
   dt {
     display: flex;
     align-items: center;
-    gap: 7px;
-  }
-  dt > :global(svg) {
-    opacity: 0.8;
-  }
-  .present > :global(svg:first-child) {
-    color: var(--good);
-    opacity: 1;
+    gap: 5px;
   }
   dd {
-    margin: 0 0 0 auto;
+    margin: 0;
     color: var(--text);
-    text-align: right;
+  }
+  section > dl dd:not(.choose) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
   }
   b {
-    font-weight: 510;
+    font-size: 13px;
+    font-weight: 560;
   }
   dd small {
-    font-style: italic;
+    font-size: 11px;
   }
-  b + small {
+  dd .count {
+    margin-inline-start: 5px;
+  }
+  .origin {
     display: block;
+    grid-column: 1 / -1;
     color: var(--muted);
   }
   .more {
@@ -204,15 +211,17 @@
     gap: 3px;
     padding: 1px 5px;
     border: 1px solid var(--line);
-    border-radius: 9px;
+    min-height: 22px;
+    border-radius: var(--radius);
     font-size: 11px;
     color: var(--accent);
   }
   .count[aria-expanded='true'] {
-    background: var(--tint);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   dd.choose {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
     margin: 0;
     text-align: left;
   }

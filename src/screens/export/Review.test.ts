@@ -23,6 +23,8 @@ test('nothing is written before Export is pressed', async () => {
   const start = vi.spyOn(api, 'startExport')
   expect(headline()).toHaveTextContent('Ready with warnings')
   expect(screen.getByText('MinUI → /Games/Library')).toBeVisible()
+  await user.click(button('Ready with warnings'))
+  expect(summary()).toHaveFocus()
   await user.click(tick('Game Boy'))
   await waitFor(() => expect(startButton()).toHaveTextContent('Export 30 games'))
   expect(start).not.toHaveBeenCalled()

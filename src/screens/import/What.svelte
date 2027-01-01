@@ -135,7 +135,8 @@
       </label>
     {/each}
   </div>
-  <div class="lines" role="group" aria-label={text.import.settings}>
+  <div class="lines settings" role="group" aria-label={text.import.settings}>
+    <div class="kicker">{text.import.settings}</div>
     {#if wizard.databaseArrived}
       <Line icon="stack" title={text.import.databaseArrived} text={text.import.databaseArrivedText}>
         {#snippet end()}
@@ -310,6 +311,14 @@
 {/if}
 
 <style>
+  .settings:has(.kicker:only-child) {
+    display: none;
+  }
+  .settings > .kicker {
+    padding: 8px 14px;
+    background: var(--bar);
+    margin-bottom: 0;
+  }
   .answer {
     display: flex;
     align-items: center;
@@ -324,6 +333,12 @@
   }
   .chosen {
     background: var(--tint);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  .chosen b,
+  .chosen .end {
+    color: var(--accent);
+    font-weight: 650;
   }
   .answer > :global(svg) {
     color: var(--muted);

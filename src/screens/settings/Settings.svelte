@@ -13,11 +13,26 @@
   import Select from '../../parts/Select.svelte'
   import Backups from '../start/Backups.svelte'
   import RestoreBackup from '../start/RestoreBackup.svelte'
+  import Icon from '../../parts/Icon.svelte'
+  import { find } from '../find/words'
   import About from './About.svelte'
   import Databases from './Databases.svelte'
   import OnlineSources from './OnlineSources.svelte'
 
   const words = text.settings
+  const links = [
+    ['storage', words.vault, 'drive'],
+    ['databases', text.gameDatabase.titles, 'stack'],
+    ['sources', find.onlineSources, 'network'],
+    ['appearance', words.appearance, 'moon'],
+    ['maintenance', words.maintenance, 'settings'],
+  ] as const
+
+  function jump(id: string) {
+    const heading = document.getElementById(id)
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView({ block: 'start' })
+  }
   const themes: Theme[] = ['system', 'light', 'dark']
 
   // Settings is only reachable with an open vault.
@@ -85,61 +100,66 @@
 </script>
 
 {#if vault}
-  <div class="page">
-    <div class="heading">
-      <div>
-        <h2>{words.title}</h2>
-        <p>{vault.name} · {vault.path}</p>
+  <div class="settings">
+    <div class="index">
+      <h2>{words.title}</h2>
+      <div class="links">
+        {#each links as [id, label, icon] (id)}
+          <button type="button" onclick={() => jump(id)}>
+            <Icon name={icon} />{label}
+          </button>
+        {/each}
       </div>
-      <Button icon="folder" onclick={() => app.go({ name: 'start' })}>{words.openOther}</Button>
     </div>
-    {#if done}<Notice icon="verified" tone="good" role="status" title={done} />{/if}
-    <div class="split">
-      <div>
-        <section class="part">
-          <h3 class="kicker">{words.vault}</h3>
-          {#if storage}
-            <Info name={words.size} value={bytes(storage.bytes)} />
-            <Info name={words.free} value={bytes(storage.freeBytes)} />
-            <Info
-              name={words.lastBackup}
-              value={latest ? dateTime(latest.madeAt) : words.noBackup}
-            />
-          {/if}
-          <Row
-            icon="folder"
-            title={words.showFolder}
-            text={words.showFolderText}
-            onclick={() => attempt(() => api.showFolder(vault.path))}
-          />
-          <Row
-            icon="undo"
-            title={words.restore}
-            text={words.restoreText}
-            disabled={!storage?.backups.length}
-            onclick={() => (dialog = 'restore')}
-          />
-          <Row
-            icon="drive"
-            title={words.move}
-            text={words.moveText}
-            onclick={() => (dialog = 'move')}
-          />
-        </section>
-        <Databases />
-        <OnlineSources />
-        <section class="part">
-          <h3 class="kicker">{words.appearance}</h3>
-          <Select
-            label={words.theme}
-            value={app.theme}
-            options={themes.map((value) => ({ value, label: words.themes[value] }))}
-            onchoose={(theme) => app.setTheme(theme)}
-          />
-        </section>
+    <div class="page">
+      <div class="heading">
+        <div>
+          <h3 id="storage" tabindex="-1">{words.vault}</h3>
+          <p>{vault.name} · {vault.path}</p>
+        </div>
+        <Button icon="folder" onclick={() => app.go({ name: 'start' })}>{words.openOther}</Button>
       </div>
-      <aside class="well">
-        <div class="kicker">{words.maintenance}</div>
+      <section class="storage">
+        {#if storage}
+          <Info name={words.size} value={bytes(storage.bytes)} />
+          <Info name={words.free} value={bytes(storage.freeBytes)} />
+          <Info name={words.lastBackup} value={latest ? dateTime(latest.madeAt) : words.noBackup} />
+        {/if}
+        <Notice icon="shield" title={words.backupsTitle} text={words.backupsText} />
+        <Row
+          icon="undo"
+          title={words.restore}
+          text={words.restoreText}
+          disabled={!storage?.backups.length}
+          onclick={() => (dialog = 'restore')}
+        />
+        <Row
+          icon="folder"
+          title={words.showFolder}
+          text={words.showFolderText}
+          onclick={() => attempt(() => api.showFolder(vault.path))}
+        />
+        <Row
+          icon="drive"
+          title={words.move}
+          text={words.moveText}
+          onclick={() => (dialog = 'move')}
+        />
+      </section>
+      <Databases />
+      <OnlineSources />
+      <section class="part">
+        <h3 id="appearance" tabindex="-1">{words.appearance}</h3>
+        <Select
+          label={words.theme}
+          value={app.theme}
+          options={themes.map((value) => ({ value, label: words.themes[value] }))}
+          onchoose={(theme) => app.setTheme(theme)}
+        />
+      </section>
+      <section class="part">
+        <h3 id="maintenance" tabindex="-1">{words.maintenance}</h3>
+        {#if done}<Notice icon="verified" tone="good" role="status" title={done} />{/if}
         <Row
           icon="refresh"
           title={words.rebuild}
@@ -158,8 +178,7 @@
           text={words.aboutText}
           onclick={() => (dialog = 'about')}
         />
-        <Notice icon="shield" title={words.backupsTitle} text={words.backupsText} />
-      </aside>
+      </section>
     </div>
   </div>
 
@@ -204,3 +223,70 @@
     <About onclose={close} />
   {/if}
 {/if}
+
+<style>
+  .settings {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+  }
+  .index {
+    background: var(--bar);
+    width: clamp(208px, 19vw, 252px);
+    padding: var(--pad);
+    border-right: 1px solid var(--line);
+    overflow: auto;
+  }
+  .links {
+    display: grid;
+    gap: 4px;
+    margin: 18px -6px 0;
+  }
+  .links button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    min-height: var(--control);
+    padding: 6px 9px;
+  }
+  .links :global(svg) {
+    color: var(--accent);
+  }
+  .page {
+    padding-inline: max(var(--panel), (100% - clamp(208px, 19vw, 252px) - 880px)/2);
+  }
+  .page :global(h3[tabindex]) {
+    font-size: 19px;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    margin-bottom: 10px;
+    scroll-margin-top: var(--panel);
+  }
+  .heading h3 {
+    margin-bottom: 0;
+  }
+  .page :global(.part) {
+    padding-top: var(--panel);
+    margin-top: var(--panel);
+  }
+  @media (max-width: 720px) {
+    .settings {
+      flex-direction: column;
+    }
+    .index {
+      width: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--line);
+      max-height: 28vh;
+    }
+    .links {
+      display: flex;
+      overflow-x: auto;
+      margin-top: 6px;
+    }
+    .links button {
+      flex: none;
+    }
+  }
+</style>

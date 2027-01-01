@@ -27,8 +27,8 @@
     gap: 8px;
     flex: 1;
     min-width: 129px;
-    min-height: 34px;
-    padding: 6px 10px;
+    min-height: var(--control);
+    padding: 5px 10px;
     background: var(--raised);
     border: 1px solid var(--field);
     border-radius: var(--radius);

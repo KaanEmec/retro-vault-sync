@@ -59,7 +59,7 @@
 
 <style>
   .system {
-    padding-block: 7px;
+    padding-block: 4px;
     border-bottom: 1px solid var(--line);
   }
   .line > small {

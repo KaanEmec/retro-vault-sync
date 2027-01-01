@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { mediaName } from '../../lib/media'
@@ -14,8 +15,9 @@
     kinds: MediaType[]
     kind: MediaType
     onmanage: () => void
+    children: Snippet
   }
-  let { game, kinds, kind = $bindable(), onmanage }: Props = $props()
+  let { game, kinds, kind = $bindable(), onmanage, children }: Props = $props()
 
   const files = (kind: MediaType) => game.media.filter((file) => file.kind === kind).length
   const shown = $derived(mainOf(game.media, kind))
@@ -26,6 +28,7 @@
     <h4>{text.details.media}</h4>
     <span>{text.details.filled(kinds.filter(files).length, kinds.length)}</span>
   </div>
+  {@render children()}
   <div class="assets">
     {#each kinds as each (each)}
       {const name = $derived(mediaName(each, game.system))}
@@ -62,18 +65,19 @@
 <style>
   .assets {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px 7px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 114px), 1fr));
+    gap: 5px;
+    margin-top: 8px;
   }
   button {
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-height: 31px;
-    padding: 6px 7px;
+    gap: 5px;
+    min-height: var(--compact);
+    padding: 4px 6px;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
+    border-radius: var(--radius);
+    background: var(--raised);
     font-size: 12px;
     font-weight: 490;
     text-align: left;
